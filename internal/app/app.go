@@ -279,7 +279,20 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 		if err != nil {
 			return err
 		}
-		explicitProfile = resolvedProfile
+		canCrossResume := false
+		if reg := initRegistry(); reg != nil {
+			if adp, ok := reg.Get(provName); ok {
+				canCrossResume = adp.Capabilities().CrossAccountResume
+			}
+		}
+		if explicitProfile == "" && canCrossResume {
+			// When no specific profile was requested and the provider supports
+			// cross-account session resume (shared history), do not lock to the
+			// historical profile. Let smart/balanced selection pick the profile
+			// with available quota while resuming the session.
+		} else {
+			explicitProfile = resolvedProfile
+		}
 		args = append(removeProviderLaunchFlag(args, "--continue"), resumeArgs...)
 	}
 	resolver := NewLaunchModeResolver(LaunchModeInput{
