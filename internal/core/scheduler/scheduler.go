@@ -130,6 +130,57 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 			}
 		}
 
+		// When NO account has verifiable quota (all UNKNOWN/STALE), fall back to
+		// any authenticated profile as a last resort rather than failing hard.
+		// This avoids blocking the user entirely when quota probes cannot run.
+		// Codex keeps its own stricter fail-closed path above; this path applies
+		// only to non-Codex providers.
+		if provider != "codex" {
+			var lastResort *CandidateEvaluation
+			for i := range evals {
+				ev := &evals[i]
+				if !ev.Account.Authenticated {
+					continue
+				}
+				if ev.Profile.Disabled || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][ev.Profile.Name]) {
+					continue
+				}
+				excluded := false
+				for _, name := range excludeProfiles {
+					if name == ev.Profile.Name {
+						excluded = true
+						break
+					}
+				}
+				if excluded {
+					continue
+				}
+				if ev.Eligible {
+					continue // already handled by eligible path above
+				}
+				// Only consider quota-related rejection reasons for last resort.
+				if ev.RejectReason != "" &&
+					!strings.Contains(ev.RejectReason, "desatualizada") &&
+					!strings.Contains(ev.RejectReason, "stale") &&
+					!strings.Contains(ev.RejectReason, "unknown") &&
+					!strings.Contains(ev.RejectReason, "inelegível") &&
+					!strings.Contains(ev.RejectReason, "quota esgotada") &&
+					!strings.Contains(ev.RejectReason, "conta indisponível") {
+					continue
+				}
+				if lastResort == nil || (ev.Bound && !lastResort.Bound) || (ev.IsDefault && !lastResort.Bound && !lastResort.IsDefault) {
+					lastResort = ev
+				}
+			}
+			if lastResort != nil {
+				return &SelectionResult{
+					SelectedProfile: &lastResort.Profile,
+					Reason:          "quota unverified for all profiles; using authenticated profile as last resort",
+					Evaluations:     evals,
+				}, nil
+			}
+		}
+
 		// Check if non-disabled profiles exist where auth can be attempted on launch.
 		// Excluded profiles from the current fallback cycle must never be
 		// re-offered here, otherwise A↔B ping-pong becomes possible.
@@ -238,6 +289,42 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 	defaultProfile := s.cfg.Defaults[provider]
 
 	var evals []CandidateEvaluation
+
+	// Hierarquia de grupos de modelo: Gemini (primário) sempre primeiro.
+	// Só considera Claude/GPT quando NENHUMA conta tem quota disponível no
+	// grupo primário. Dentro do grupo primário, conta é usável se QUALQUER
+	// janela tiver quota restante (5h ou weekly), mesmo que a outra esteja zerada.
+	primaryUsable := make(map[string]bool)
+	anyPrimaryUsable := false
+	for _, p := range candidates {
+		if p.Provider != provider {
+			continue
+		}
+		acc, hasAcc := accounts[p.Name]
+		if !hasAcc {
+			continue
+		}
+		snap := acc.Usage
+		scope := p.AccountScope
+		if !scope.Verifiable() {
+			scope = acc.AccountScope
+		}
+		if snap.ProviderID == "" || snap.ProfileID == "" {
+			if scope.Verifiable() {
+				snap, _ = s.quotaEng.GetCachedUsageForScope(scope)
+			} else {
+				snap, _ = s.quotaEng.GetCachedUsage(provider, p.Name)
+			}
+		}
+		qvHier := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
+		primRem, primOk := qvHier.PrimaryGroupRemaining()
+		if primOk && primRem > 0 {
+			primaryUsable[p.Name] = true
+			anyPrimaryUsable = true
+		}
+	}
+	usePrimaryOnly := anyPrimaryUsable
+
 	for _, p := range candidates {
 		if p.Provider != provider {
 			continue
@@ -340,6 +427,49 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		}
 
 		ev.Eligible = true
+
+		// Reject accounts with known exhausted quota (0% remaining across all
+		// pools with measurable data). Unknown/stale quota is already rejected
+		// by the eligibility gate above, but a known 0% must never be
+		// auto-selected: it would steer every launch to an empty account while
+		// sibling accounts with available quota stay unused.
+		bestRemaining, hasRemaining := qv.BestGroupRemaining()
+		if hasRemaining && bestRemaining <= 0 {
+			ev.Eligible = false
+			ev.RejectReason = "quota esgotada: 0% restante em todos os pools de modelo"
+			ev.NeedsRefresh = proj.NeedsResetReprobe
+			evals = append(evals, ev)
+			continue
+		}
+		if !qv.IsAvailable() {
+			ev.Eligible = false
+			ev.RejectReason = "quota esgotada: conta indisponível"
+			ev.NeedsRefresh = proj.NeedsResetReprobe
+			evals = append(evals, ev)
+			continue
+		}
+
+		// Hierarquia de grupos: se há contas com primário usável, ignorar
+		// contas que só têm auxiliar. Se não há primário em nenhuma, permitir
+		// auxiliar como fallback.
+		if usePrimaryOnly && !primaryUsable[p.Name] {
+			ev.Eligible = false
+			ev.RejectReason = "quota primária esgotada: aguardando fallback para grupo auxiliar"
+			ev.NeedsRefresh = proj.NeedsResetReprobe
+			evals = append(evals, ev)
+			continue
+		}
+		if !usePrimaryOnly && !anyPrimaryUsable && !primaryUsable[p.Name] {
+			// Nenhum perfil tem primário usável; permitir apenas quem tem auxiliar
+			auxRem, auxOk := qv.AuxiliaryGroupRemaining()
+			if !auxOk || auxRem <= 0 {
+				ev.Eligible = false
+				ev.RejectReason = "sem quota disponível em nenhum grupo de modelo"
+				ev.NeedsRefresh = proj.NeedsResetReprobe
+				evals = append(evals, ev)
+				continue
+			}
+		}
 
 		// 2. Score Calculation
 		score := 100.0 // Base availability score

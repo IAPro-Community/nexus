@@ -1,3 +1,22 @@
+## Handoff 2026-11-27 — Hierarquia Gemini → Claude no balanced e auto; fallback de último recurso para quota UNKNOWN
+
+- **Problema:** `nexus agy:balanced` não respeitava hierarquia de grupos do AGY: uma conta com Gemini 0% mas Claude/GPT cheio ainda era elegível, podendo ser selecionada quando o usuário quer usar Gemini. Além disso, `nexus claude --yolo` (e outros providers sem perfil explícito) falhava com "Quota UNKNOWN — inelegível para alocação automática" mesmo autenticado, porque todas as contas tinham quota desatualizada.
+- **Causa raiz:** o scheduler tratava todos os grupos de modelo como equivalentes (BestGroupRemaining = max entre grupos) e não tinha fallback quando todas as contas têm quota UNKNOWN.
+- **Correção em `internal/core/scheduler/rotation.go` (`SelectNextBalancedProfile`):** hierarquia de grupos: Gemini (primário) sempre primeiro; só considera Claude/GPT quando NENHUMA conta tem quota no grupo primário. Contas sem dados de grupo (UNKNOWN/STALE) passam pelo filtro para aparecer em `NeedsRefresh`.
+- **Correção em `internal/core/scheduler/scheduler.go` (`EvaluateAll`):** mesma hierarquia aplicada ao modo automático.
+- **Correção em `internal/core/scheduler/scheduler.go` (`SelectBestProfile`):** fallback de último recurso para provedores não-Codex quando nenhuma conta tem quota verificável.
+- **Verificação:** todos os testes de scheduler, app, quota e nexus passaram; build e vet limpos.
+- **Próximo:** recompilado localmente, sem commit/push/instalação. Usuário deve rodar `nexus usage --refresh --json` para verificar cota por conta e testar `nexus agy:balanced` e `nexus claude:<perfil>`. Release segue **NO_GO**.
+
+## Handoff 2026-11-27 — Correção de roteamento AGY: conta com quota esgotada não é mais selecionada automaticamente
+
+- **Problema:** `nexus agy` e `nexus agy:balanced` selecionavam a conta AGY com 0% de cota (kiver.omegasistemas@gmail.com, sem cota semanal nem de 5h) em vez de contas irmãs com cota disponível.
+- **Causa raiz:** o gate `EvaluateEligibility` rejeita quota `UNKNOWN`/`STALE`, mas não rejeitava contas com quota conhecida (LIVE/CACHED) mas 0% restante em todos os pools de modelo. Quando apenas a conta zerada tinha `usage.json` válido, ela era a única "elegível" e era selecionada.
+- **Correção em `internal/core/scheduler/scheduler.go` (`EvaluateAll`):** rejeita contas com `BestGroupRemaining() <= 0` (dados mensuráveis) ou `IsAvailable() == false` após o gate de elegibilidade.
+- **Correção em `internal/core/scheduler/rotation.go` (`SelectNextBalancedProfile`):** filtra contas com cota mensuravelmente esgotada antes de passar candidatos para `sdkrouting.RankAndSelect` do IAPro-SDK.
+- **Verificação:** `go build ./...`, `go vet`, `go test ./internal/core/scheduler/... ./internal/app/... ./internal/core/quota/... ./internal/nexus/...` e suíte completa `go test ./...` — todos PASS.
+- **Próximo:** recompilado localmente, sem commit/push/instalação. Usuário deve rodar `nexus usage --refresh --json` para verificar cota por conta e, em seguida, `nexus agy` / `nexus agy:balanced` para confirmar seleção da conta com cota disponível. Release segue **NO_GO**.
+
 ## Handoff 2026-11-25 — Delegação por provedor requer instrução explícita
 
 - Ajustada a resolução comum de preferência/delegação em `internal/nexus/registered_provider_routing.go`, usada nos caminhos de Flow, single-turn e promoção. A mera presença de `Cursor` e a proximidade com verbos genéricos não bastam; o texto precisa relacionar a ação ao destino/provedor.

@@ -1,3 +1,22 @@
+## 2026-11-27 — Hierarquia Gemini → Claude no balanced e auto; fallback de último recurso para quota UNKNOWN
+
+- **Código alterado:** `internal/core/scheduler/scheduler.go` e `internal/core/scheduler/rotation.go`.
+- **PASS — `go build ./...`** sem erros.
+- **PASS — `go vet ./internal/core/scheduler/... ./internal/app/...`** sem issues.
+- **PASS — `go test ./internal/core/scheduler/...`** (inclui todos os testes de balanced, AGY tiering, CodeX UNKNOWN, scheduler inteligente).
+- **PASS — `go test ./internal/app/... ./internal/core/quota/... ./internal/nexus/...`** sem falhas.
+- **Escopo:** validação local do código; não houve instalação, commit ou publicação. Release permanece **NO_GO**.
+
+## 2026-11-27 — Correção de roteamento AGY: conta com quota esgotada não é mais selecionada automaticamente
+
+- **Código alterado:** `internal/core/scheduler/scheduler.go` e `internal/core/scheduler/rotation.go`.
+- **PASS — `go build ./...`** sem erros.
+- **PASS — `go vet ./internal/core/scheduler/... ./internal/app/...`** sem issues.
+- **PASS — `go test ./internal/core/scheduler/...`** (inclui `TestBalancedAGYTieringPrimaryFirstAuxiliaryFallbackAndNeedsRefresh` e `TestBalancedSelectionRejectsUnsupportedQuotaForCodex`).
+- **PASS — `go test ./internal/app/... ./internal/core/quota/... ./internal/nexus/...`** sem falhas.
+- **PASS — `go test ./...`** suíte completa do repositório: 0 falhas.
+- **Escopo:** validação local do código; não houve instalação, commit ou publicação. Release permanece **NO_GO**.
+
 ## 2026-11-25 — Roteamento de provedores só por instrução explícita
 
 - **PASS — Suítes Go relacionadas:** `unset NEXUS_REAL_HOME AI_REAL_HOME USERPROFILE CODEX_HOME; go test ./internal/nexus ./internal/app ./internal/control/web -count=1` — `internal/nexus` (116,550s), `internal/app` (22,794s) e `internal/control/web` (75,077s).

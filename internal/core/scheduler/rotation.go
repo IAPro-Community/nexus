@@ -12,6 +12,7 @@ import (
 	sdkrouting "github.com/IAPro-Community/IAPro-SDK/routing"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
 const rotationStateFile = "account-rotation.json"
@@ -45,6 +46,58 @@ func (s *Selector) SelectNextBalancedProfile(
 
 	profileByName := make(map[string]model.Profile, len(candidates))
 	routingCandidates := make([]sdkrouting.SelectionCandidate, 0, len(candidates))
+
+	// Hierarquia de grupos de modelo para AGY:
+	// - Gemini (primário) sempre primeiro: só considera Claude/GPT quando
+	//   NENHUMA conta tem quota disponível no grupo primário.
+	// - Dentro do grupo primário, conta é usável se QUALQUER janela tiver
+	//   quota restante (5h ou weekly), mesmo que a outra esteja zerada.
+	// - Contas sem dados de grupo (UNKNOWN/STALE) são deixadas passar para
+	//   que o SDK as avalie e as coloque em NeedsRefresh quando apropriado.
+	groupTier := make(map[string]string) // "primary" | "aux" | "none" | "unknown"
+	anyPrimaryUsable := false
+
+	for _, p := range candidates {
+		if !strings.EqualFold(strings.TrimSpace(p.Provider), provider) {
+			continue
+		}
+		acc, hasAcc := accounts[p.Name]
+		if !hasAcc {
+			acc = model.AccountInfo{
+				Authenticated: false,
+				Health:        model.HealthUnknown,
+			}
+		}
+		snap := acc.Usage
+		scope := p.AccountScope
+		if !scope.Verifiable() {
+			scope = acc.AccountScope
+		}
+		if (snap.ProviderID == "" || snap.ProfileID == "") && s.quotaEng != nil {
+			if scope.Verifiable() {
+				snap, _ = s.quotaEng.GetCachedUsageForScope(scope)
+			} else {
+				snap, _ = s.quotaEng.GetCachedUsage(provider, p.Name)
+			}
+		}
+		qvHier := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
+		primRem, primOk := qvHier.PrimaryGroupRemaining()
+		auxRem, auxOk := qvHier.AuxiliaryGroupRemaining()
+		switch {
+		case primOk && primRem > 0:
+			groupTier[p.Name] = "primary"
+			anyPrimaryUsable = true
+		case auxOk && auxRem > 0:
+			groupTier[p.Name] = "aux"
+		case primOk || auxOk:
+			groupTier[p.Name] = "none"
+		default:
+			groupTier[p.Name] = "unknown"
+		}
+	}
+
+	// Decide quais candidatos são elegíveis com base na hierarquia de grupos.
+	usePrimaryOnly := anyPrimaryUsable
 	for _, p := range candidates {
 		if !strings.EqualFold(strings.TrimSpace(p.Provider), provider) {
 			continue
@@ -79,6 +132,28 @@ func (s *Selector) SelectNextBalancedProfile(
 				Source:     model.SourceNone,
 			}
 		}
+
+		// Aplicar hierarquia: se há contas com primário usável, ignorar
+		// contas que só têm auxiliar. Contas sem dados de grupo (unknown)
+		// são deixadas passar para que o SDK as avalie e coloque em
+		// NeedsRefresh quando apropriado. Contas com grupo "none" (dados
+		// de grupo mas sem quota) são ignoradas quando há primário usável.
+		if usePrimaryOnly && groupTier[p.Name] != "primary" && groupTier[p.Name] != "unknown" {
+			continue
+		}
+		if !usePrimaryOnly && !anyPrimaryUsable && groupTier[p.Name] == "none" {
+			continue
+		}
+
+		// Skip accounts with known exhausted quota (0% remaining across all
+		// pools with measurable data) so balanced rotation never picks a
+		// zero-quota leader while sibling accounts still have capacity.
+		qvCheck := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
+		bestRemaining, hasRemaining := qvCheck.BestGroupRemaining()
+		if hasRemaining && bestRemaining <= 0 {
+			continue
+		}
+
 		var isLimited bool
 		if s.cooldown != nil {
 			if scope.Verifiable() {
@@ -229,6 +304,7 @@ func writeRotationState(path string, state rotationState) error {
 		return fmt.Errorf("sync account rotation state: %w", err)
 	}
 	if err := temp.Close(); err != nil {
+		_ = temp.Close()
 		return fmt.Errorf("close account rotation state: %w", err)
 	}
 	if err := os.Rename(tempName, path); err != nil {

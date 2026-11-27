@@ -1120,3 +1120,101 @@ func TestMeasuredQuotaOutranksOpaqueQuota(t *testing.T) {
 		t.Fatalf("measured capacity must outrank opaque capacity, got %#v", res.SelectedProfile)
 	}
 }
+
+func TestNonCodexUnknownQuotaLastResortFallback(t *testing.T) {
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
+	stateDir := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_CLI_STATE_DIR", stateDir)
+
+	selector := NewSelector(config.NewDefaultConfig(), quota.NewEngine(5*time.Minute), cooldown.NewTracker())
+	candidates := []model.Profile{
+		{Provider: "claude", Name: "claude-work"},
+	}
+	accounts := map[string]model.AccountInfo{
+		"claude-work": {
+			Authenticated: true,
+			Health:        model.HealthHealthy,
+			Usage: model.UsageSnapshot{
+				ProviderID: "claude",
+				ProfileID:  "claude-work",
+				Status:     model.UsageUnknown,
+				Source:     model.SourceNone,
+				FetchedAt:  time.Now(),
+			},
+		},
+	}
+
+	res, err := selector.SelectBestProfile(context.Background(), "claude", "/tmp", candidates, accounts, nil)
+	if err != nil {
+		t.Fatalf("unexpected error for non-Codex UNKNOWN quota fallback: %v", err)
+	}
+	if res.SelectedProfile == nil || res.SelectedProfile.Name != "claude-work" {
+		t.Fatalf("expected claude-work as last resort fallback, got %#v", res.SelectedProfile)
+	}
+	if !strings.Contains(res.Reason, "last resort") {
+		t.Fatalf("expected last resort reason, got %q", res.Reason)
+	}
+}
+
+func TestHierarchyGeminiPrimaryOverClaudeAuxiliary(t *testing.T) {
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
+	stateDir := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_CLI_STATE_DIR", stateDir)
+
+	selector := NewSelector(config.NewDefaultConfig(), quota.NewEngine(5*time.Minute), cooldown.NewTracker())
+	pGemRem := 20.0
+	pAuxRem := 0.0
+	cGemRem := 0.0
+	cAuxRem := 80.0
+
+	candidates := []model.Profile{
+		{Provider: "agy", Name: "gemini-lead"},
+		{Provider: "agy", Name: "claude-only"},
+	}
+	accounts := map[string]model.AccountInfo{
+		"gemini-lead": {
+			Authenticated: true,
+			Health:        model.HealthHealthy,
+			Usage: model.UsageSnapshot{
+				ProviderID: "agy",
+				ProfileID:  "gemini-lead",
+				Status:     model.UsageLive,
+				Source:     model.SourceObservation,
+				FetchedAt:  time.Now(),
+				Windows: []model.UsageWindow{
+					{Kind: "weekly", Group: "gemini", RemainingPercent: &pGemRem},
+					{Kind: "claude_weekly", Group: "claude_gpt", RemainingPercent: &pAuxRem},
+				},
+			},
+		},
+		"claude-only": {
+			Authenticated: true,
+			Health:        model.HealthHealthy,
+			Usage: model.UsageSnapshot{
+				ProviderID: "agy",
+				ProfileID:  "claude-only",
+				Status:     model.UsageLive,
+				Source:     model.SourceObservation,
+				FetchedAt:  time.Now(),
+				Windows: []model.UsageWindow{
+					{Kind: "weekly", Group: "gemini", RemainingPercent: &cGemRem},
+					{Kind: "claude_weekly", Group: "claude_gpt", RemainingPercent: &cAuxRem},
+				},
+			},
+		},
+	}
+
+	res, err := selector.SelectBestProfile(context.Background(), "agy", "/tmp", candidates, accounts, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.SelectedProfile == nil || res.SelectedProfile.Name != "gemini-lead" {
+		t.Fatalf("expected gemini-lead due to primary tier hierarchy, got %#v", res.SelectedProfile)
+	}
+}
