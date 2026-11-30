@@ -1,3 +1,10 @@
+## Estado operacional mais recente — 2026-11-30 — Nexus/Calango smoke
+
+- Nexus `release/v1.0.0@d775cd73`, SDK pin `7ff06ee`; Calango PR #235 merged em `develop@a84befb2`.
+- Build/instalação, refresh AGY, startup balanceado Gemini (sem prompt) e Claude `--version` passaram. Quotas: três snapshots AGY `CACHED`, dois elegíveis e um esgotado.
+- `go test ./...` continua **NO_GO** por uma falha reproduzida em `internal/nexus/TestQuotaMonitorServiceSkipsUnsupportedProviders`: o teste tenta criar `cursor:default`, já existente no perfil host. Não alterar dados reais de Cursor.
+- Detalhes em [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md) e [relatório](validation/current/NEXT_STEPS_20261130.md).
+
 ## Estado operacional mais recente — 2026-11-30
 
 - Calango PR #235 já está merged em `develop` (`a84befb2`).

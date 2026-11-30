@@ -1,3 +1,9 @@
+## 2026-11-30 — Reexecução NEXT_STEPS: Nexus, Gemini, Claude e suíte Go
+
+- **Execução:** build com cache isolado e instalação PATH concluídos; refresh de quota passou; `nexus agy:balanced` iniciou Gemini 3.8 Flash e foi interrompido antes de prompt; `nexus claude:claude --version` passou.
+- **Suíte:** `go test ./...` repetido com identidade externa limpa; todos os pacotes passam exceto `internal/nexus/TestQuotaMonitorServiceSkipsUnsupportedProviders`, que colide com o perfil host `cursor:default`. A falha isolada foi reproduzida e o trace confirmou a leitura do perfil real.
+- **Estado:** NO_GO para suíte completa. Próximo: corrigir isolamento do teste sem tocar no perfil do usuário e repetir. Sem commit/push. Evidência: [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md).
+
 ## 2026-11-30 — Fechamento operacional de Calango PR #235 e Nexus CLI
 
 - **Calango:** GitHub confirmou o PR #235 merged em `develop` no commit `a84befb2`; a lista consultada não contém aprovação formal. Nenhuma ação adicional foi necessária.

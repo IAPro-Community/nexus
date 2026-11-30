@@ -2,8 +2,8 @@
 
 - **Escopo:** verificar o estado/merge do PR #235; compilar e instalar o CLI Nexus; atualizar quota AGY e validar os caminhos AGY balanced e Claude explícito sem enviar prompts.
 - **Aceitação:** registrar estado real do PR, SHA/hash do binário, PATH, resumo sanitizado da quota e resultado de cada ensaio.
-- **Resultado:** PR já merged; build, instalação, PATH, refresh e Claude explícito passaram. AGY balanced permanece **BLOCKED/NO_GO** porque os snapshots não têm evidência 5h para todos os grupos de modelos; lint Go também está bloqueado pelo carregamento de `unsafe` no toolchain.
-- Evidência: [NEXT_STEPS_20261130](../validation/current/NEXT_STEPS_20261130.md). Próximo passo é repetir o refresh e o dry-run quando as janelas estiverem completas.
+- **Resultado atualizado:** PR já merged; build, instalação, PATH, refresh, startup de Gemini balanceado (sem prompt) e Claude explícito passaram. `go test ./...` **FAIL** em `TestQuotaMonitorServiceSkipsUnsupportedProviders`, por perfil Cursor host já existente apesar do HOME temporário. Não alterar perfil real.
+- Evidência: [NEXT_STEPS_20261130](../validation/current/NEXT_STEPS_20261130.md). Próximo passo é corrigir isolamento do teste e repetir a suíte.
 
 ## 2026-11-25 — Roteamento entre provedores somente com instrução explícita
 

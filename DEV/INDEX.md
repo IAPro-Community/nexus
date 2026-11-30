@@ -1,6 +1,6 @@
 ## Validação operacional Nexus + Calango — 2026-11-30
 
-- PR #235 já estava merged em `develop`; Nexus compilado/instalado e refresh de quota realizado. O caminho explícito Claude passou; AGY balanced segue bloqueado por evidência 5h incompleta. Evidências em [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md), [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md) e [ACTIVE](SPECS/ACTIVE.md).
+- PR #235 está merged em `develop`; no Nexus atual, build/instalação, refresh, startup balanceado Gemini e Claude explícito passaram; `go test ./...` falha em um teste que lê perfil host `cursor:default`. Evidências em [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md), [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md) e [ACTIVE](SPECS/ACTIVE.md).
 
 ## Controle de quotas, `:balanced` paralelo e histórico compartilhado — 2026-11-26
 

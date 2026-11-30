@@ -1,5 +1,15 @@
 # Fechamento NEXT_STEPS — 2026-11-30
 
+## Reexecução completa solicitada — fonte `release/v1.0.0@d775cd73`
+
+- **Passo 1 — PASS:** o comando literal falhou por permissão em `~/.cache/go-build`; com `GOCACHE=/tmp/nexus-go-build`, `go build -o ~/bin/nexus ./cmd/nexus` passou. `ls -la ~/bin/nexus`: `-rwxrwxr-x 1 desenvolvedor desenvolvedor 41938920 Nov 30 18:58 /home/desenvolvedor/bin/nexus`.
+- **Passo 2 — PASS:** movido para `~/.local/bin`; `nexus --version` retornou `IAPro Nexus dev (linux/amd64, go1.26.11) commit unknown built unknown`; `nexus version --json` retornou versão `dev`, Linux/amd64, Go 1.26.11, commit/build date `unknown`.
+- **Passo 3 — PASS (exit 0):** `nexus usage --refresh --json` atualizou as quotas. O schema apresenta status de snapshot (ex.: `CACHED`, `UNKNOWN`, `RATE_LIMITED`, `UNSUPPORTED`) e campos separados de elegibilidade/projeção, não os rótulos literais `AVAILABLE/UNKNOWN/STALE`. Resumo AGY sanitizado: três perfis `CACHED/CLI_OUTPUT`; dois elegíveis e com Gemini primário confirmado (~1% e ~2% restantes), um `EXHAUSTED` com 0%. O JSON completo contém dados de conta e não foi copiado para esta documentação.
+- **Passo 4 — PASS, startup/seleção:** `nexus agy:balanced` revalidou 1 conta, iniciou runtime balanceado AGY e selecionou um perfil com Gemini 3.8 Flash (Medium). O terminal Gemini apareceu; foi interrompido com Ctrl+C antes de enviar prompt. Nenhuma geração foi solicitada.
+- **Passo 5 — PASS:** `nexus claude:claude --version` selecionou o perfil explicitamente indicado e retornou `2.1.325 (Claude Code)`; endereço de conta omitido.
+- **Passo 8 — FAIL:** `go test ./...` executou duas vezes. A primeira, com HOME real, teve falhas por fixture/environment host. Na segunda, com variáveis de identidade externas removidas, os pacotes passaram exceto `internal/nexus`: `TestQuotaMonitorServiceSkipsUnsupportedProviders` falhou porque `cursor:default` já existe. A execução isolada repetiu a falha; `strace` confirmou leitura de `/home/desenvolvedor/.local/share/ai-manager/profiles/cursor/default/profile.json`, embora o teste configure HOME temporário. Nenhum arquivo de perfil foi alterado.
+- Nenhum commit ou push foi feito. A suíte completa está **NO_GO** até corrigir o isolamento do teste/perfil e passar novamente.
+
 ## Calango — PR #235
 
 - Consulta ao GitHub: [PR #235](https://github.com/IAPro-Community/calango/pull/235) está `closed` e `merged` em `develop`.

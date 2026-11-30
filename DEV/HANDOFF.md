@@ -1,3 +1,11 @@
+## Handoff 2026-11-30 — smoke Gemini/Claude passou; suíte Go falha por colisão de perfil host
+
+- Execução atual em `release/v1.0.0@d775cd73` (SDK pin `7ff06ee`). PR Calango #235 continua merged em `develop` (`a84befb2`).
+- Build/instalação CLI e PATH passaram. O build direto reporta `dev`/commit desconhecido.
+- Quota refresh passou; três perfis AGY recentes. `nexus agy:balanced` iniciou Gemini 3.8 Flash em perfil selecionado e foi interrompido antes do prompt. `nexus claude:claude --version` passou (Claude Code 2.1.325).
+- `go test ./...` falha somente em `internal/nexus/TestQuotaMonitorServiceSkipsUnsupportedProviders` na execução isolada e completa; a criação de `cursor:default` colide com `/home/desenvolvedor/.local/share/ai-manager/profiles/cursor/default/profile.json`, apesar de HOME temporário no teste. O primeiro teste full com HOME real também teve falhas ambientais adicionais.
+- **Próximo:** corrigir o isolamento de dados/configuração desse teste e repetir `go test ./...`; não modificar a conta Cursor real. Relatório detalhado: [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md). Sem commit/push nesta validação.
+
 ## Handoff 2026-11-30 — PR #235 merged; Nexus instalado; AGY balanced bloqueado por evidência
 
 - Calango PR #235 já está merged em `develop` (`a84befb2`); GitHub não mostra review formal `APPROVED`, mas não há merge pendente.
