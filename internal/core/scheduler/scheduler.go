@@ -26,8 +26,9 @@ type CandidateEvaluation struct {
 	Bound          bool                  `json:"bound"`
 	IsDefault      bool                  `json:"is_default"`
 	ActiveTier     quota.GroupTier       `json:"active_tier,omitempty"`
-	NeedsRefresh   bool                  `json:"needs_refresh,omitempty"`
-	Projection     quota.QuotaProjection `json:"projection,omitempty"`
+	NeedsRefresh       bool                  `json:"needs_refresh,omitempty"`
+	Projection         quota.QuotaProjection `json:"projection,omitempty"`
+	lastResortEligible bool
 }
 
 // SelectionResult represents the outcome of the smart account selection algorithm.
@@ -155,17 +156,7 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 				if excluded {
 					continue
 				}
-				if ev.Eligible {
-					continue // already handled by eligible path above
-				}
-				// Only consider quota-related rejection reasons for last resort.
-				if ev.RejectReason != "" &&
-					!strings.Contains(ev.RejectReason, "desatualizada") &&
-					!strings.Contains(ev.RejectReason, "stale") &&
-					!strings.Contains(ev.RejectReason, "unknown") &&
-					!strings.Contains(ev.RejectReason, "inelegível") &&
-					!strings.Contains(ev.RejectReason, "quota esgotada") &&
-					!strings.Contains(ev.RejectReason, "conta indisponível") {
+				if ev.Eligible || !ev.lastResortEligible {
 					continue
 				}
 				if lastResort == nil || (ev.Bound && !lastResort.Bound) || (ev.IsDefault && !lastResort.Bound && !lastResort.IsDefault) {
@@ -414,10 +405,15 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			}
 			if elig.Reason == quota.ReasonCooldown && rec != nil {
 				ev.RejectReason = fmt.Sprintf("rate limited until %s (%s)", rec.ResetAt.Format("15:04"), rec.Reason)
-			} else if elig.Message != "" {
-				ev.RejectReason = elig.Message
 			} else {
-				ev.RejectReason = fmt.Sprintf("unavailable: %s", qv.AvailabilityLabel())
+				if elig.Reason == quota.ReasonUnknownQuota || elig.Reason == quota.ReasonStaleQuota || elig.Reason == quota.ReasonExhausted || elig.Reason == quota.ReasonUnavailable {
+					ev.lastResortEligible = true
+				}
+				if elig.Message != "" {
+					ev.RejectReason = elig.Message
+				} else {
+					ev.RejectReason = fmt.Sprintf("unavailable: %s", qv.AvailabilityLabel())
+				}
 			}
 			evals = append(evals, ev)
 			continue
@@ -436,6 +432,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		bestRemaining, hasRemaining := qv.BestGroupRemaining()
 		if hasRemaining && bestRemaining <= 0 {
 			ev.Eligible = false
+			ev.lastResortEligible = true
 			ev.RejectReason = "quota esgotada: 0% restante em todos os pools de modelo"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
 			evals = append(evals, ev)
@@ -443,6 +440,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		}
 		if !qv.IsAvailable() {
 			ev.Eligible = false
+			ev.lastResortEligible = true
 			ev.RejectReason = "quota esgotada: conta indisponível"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
 			evals = append(evals, ev)

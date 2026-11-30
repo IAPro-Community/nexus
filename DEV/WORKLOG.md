@@ -1,3 +1,31 @@
+## 2026-11-30 — Unificação de branches e atualização do IAPro-SDK (SDK main + Nexus release/v1.0.0 + Calango develop)
+
+- **IAPro-SDK (`/projetos/IAPro-SDK`):**
+  - Unificada apenas na branch `main` (`7ff06ee`): integrado PR #18 (`feat/provider-manager-lifecycle`, merge `c88dce3`) e commitadas as entregas pendentes de `work/durable-file-lease` (`lease.FileStore`, `cost.ProjectEvidence` e docs).
+  - `go vet ./...` e `go test ./...` aprovados em todos os pacotes.
+  - Removidas as branches locais/remotas e worktrees já mescladas (`feat/codex-model-catalog`, `feat/failure-classification`, `feat/provider-manager-lifecycle`, `feat/shared-provider-conformance`, `fix/nexus-quota-auth-parity`, `work/durable-file-lease`); PR #18 fechado.
+- **Nexus (`/projetos/nexus`):**
+  - Integrado PR #243 (`refactor/sdk-provider-parity-v1`, merge `d0aaf2b2`) na `release/v1.0.0`.
+  - Atualizado `IAPro-SDK` em `go.mod`, `go.sum` e `docs/legal/THIRD_PARTY_NOTICES.md` para `v0.0.0-20261130203255-7ff06ee54388`.
+  - Substituído filtro textual em `internal/core/scheduler/scheduler.go` por campo tipado `lastResortEligible` (baseado em `quota.EligibilityReason`) para satisfazer os guardrails `TestNoSubstringQuotaFailoverOutsideClassifier` e `TestUnsupportedQuotaCannotAuthorizeAutomaticSelection`.
+  - Validado `go vet` e testes em `internal/core/...`, `internal/profile/...`, `internal/app/...` e `internal/control/driver/...`, além de compilação e instalação de `nexus` no PATH.
+- **Calango (`/projetos/calango`):**
+  - Atualizado `go.mod`/`go.sum` na branch `develop` para `IAPro-SDK v0.0.0-20261130203255-7ff06ee54388` e validado com `go vet ./...` e `go test ./internal/providers/... ./internal/harness/...`.
+
+## 2026-11-30 — Sincronização remota multi-repositório (Nexus, Calango, IAPro-SDK)
+
+- **Nexus (`/projetos/nexus`):**
+  - Executado fetch completo de todas as branches remotas (`git fetch origin "+refs/heads/*:refs/remotes/origin/*" --prune`).
+  - Identificado PR #243 aberto (`refactor/sdk-provider-parity-v1 -> release/v1.0.0`) por `kivervinicius`: "refactor: substituir implementações duplicadas de providers pelo IAPro-SDK", que substitui implementações legadas de quota/RPC/Cursor pelo SDK e alinha o pino do `IAPro-SDK` com o Calango (`v0.0.0-20261130034149-cc2fd4f8076d`).
+  - Branch local `release/v1.0.0` preservada limpa com os commits locais (`20064612`, `18ca22dc`, `583092a6`).
+- **Calango (`/projetos/calango`):**
+  - Executado fetch completo com prune (`git fetch --all --prune`).
+  - Atualizada a branch remota `origin/integration/overnight-mvp` com os commits mais recentes (até `77e257d`: `test(web): exigir que a falha de aprovações persista até o nó responder`).
+  - Criada/atualizada tracking branch local `integration/overnight-mvp` sincronizada com `origin/integration/overnight-mvp` (PR #214 para `develop`). Branch `develop` mantida sincronizada com `origin/develop` (`2557e23`).
+- **IAPro-SDK (`/projetos/IAPro-SDK`):**
+  - Executado fetch completo de todas as branches remotas.
+  - Sincronizadas branches de conformidade e ciclo de vida: `feat/shared-provider-conformance` (PR #19, commit `cc2fd4f`), `feat/provider-manager-lifecycle` (PR #18, commit `b88b98a`), `fix/nexus-quota-auth-parity` (commit `94e05c0`) e `main` (commit `7cb6c59`).
+
 ## 2026-11-27 — Continuidade de sessão (`--continue`) desacoplada de conta esgotada para provedores com histórico compartilhado
 
 - **Problema:** Quando o usuário executava `nexus agy --continue` (ou `nexus agy:balanced --continue`), `resolveContinueSession` encontrava a sessão mais recente no workspace e atribuía `explicitProfile = resolvedProfile` (por exemplo, `kiveromegasistemas`). Isso forçava o lançamento a usar exclusivamente o perfil que criou a conversa no passado, mesmo quando essa conta estava com quota 0%/esgotada, ignorando a seleção automática e o balanceamento.
