@@ -1,3 +1,7 @@
+## Validação operacional Nexus + Calango — 2026-11-30
+
+- PR #235 já estava merged em `develop`; Nexus compilado/instalado e refresh de quota realizado. O caminho explícito Claude passou; AGY balanced segue bloqueado por evidência 5h incompleta. Evidências em [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md), [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md) e [ACTIVE](SPECS/ACTIVE.md).
+
 ## Controle de quotas, `:balanced` paralelo e histórico compartilhado — 2026-11-26
 
 - Integrados tiering primário/auxiliar (`QuotaProjection`), `RefreshUsageBatch` paralelo, `DefaultRegistry()`, catálogo único sem contas fantasmas, histórico compartilhado não destrutivo em `agy`/`claude`/`gemini`/`opencode`/`cursor` + sync incremental Codex, e paridade CLI/TUI/Web. Detalhes em [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md) e [ACTIVE](SPECS/ACTIVE.md). Estado de release segue **NO_GO**.

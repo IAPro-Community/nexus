@@ -1,3 +1,10 @@
+## Estado operacional mais recente — 2026-11-30
+
+- Calango PR #235 já está merged em `develop` (`a84befb2`).
+- Nexus está em `release/v1.0.0@fdf85dbb`; CLI recompilado e instalado em `/home/desenvolvedor/.local/bin/nexus` (build direto: versão `dev`, commit desconhecido). O PATH do usuário já inclui o binário.
+- Refresh AGY retornou três snapshots recentes, mas nenhum perfil tem 5h mensurada em todos os grupos observados; `nexus agy:balanced --version` falha fechado. Perfil explícito Claude passou com `--version`; sem geração.
+- Ver [handoff](HANDOFF.md), [verificação](VERIFY.md) e [relatório NEXT_STEPS](validation/current/NEXT_STEPS_20261130.md). Release permanece **NO_GO**.
+
 ## Atualização corrente — integração local das lanes — 2026-11-09
 
 - Árvore `release/v1.0.0`, base `e7268be6`, ainda modificada localmente. `make quality-full` e `make build` passaram: Web 134/845, Go completo + race, govulncheck sem vulnerabilidades; um aviso ESLint preexistente em FlowRunSurface.

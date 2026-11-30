@@ -1,3 +1,10 @@
+## 2026-11-30 — NEXT_STEPS operacional: Calango PR #235 e Nexus CLI
+
+- **Escopo:** verificar o estado/merge do PR #235; compilar e instalar o CLI Nexus; atualizar quota AGY e validar os caminhos AGY balanced e Claude explícito sem enviar prompts.
+- **Aceitação:** registrar estado real do PR, SHA/hash do binário, PATH, resumo sanitizado da quota e resultado de cada ensaio.
+- **Resultado:** PR já merged; build, instalação, PATH, refresh e Claude explícito passaram. AGY balanced permanece **BLOCKED/NO_GO** porque os snapshots não têm evidência 5h para todos os grupos de modelos; lint Go também está bloqueado pelo carregamento de `unsafe` no toolchain.
+- Evidência: [NEXT_STEPS_20261130](../validation/current/NEXT_STEPS_20261130.md). Próximo passo é repetir o refresh e o dry-run quando as janelas estiverem completas.
+
 ## 2026-11-25 — Roteamento entre provedores somente com instrução explícita
 
 - **Contrato ativo:** mencionar `Cursor` ou outro provedor no texto, ou aproximar seu nome de um verbo genérico, não autoriza delegação. Exigir uma construção clara ligada ao provedor (`use Cursor to review`, `delegate ... to Cursor`). Declarações de escolha pessoal como `I want to use Cursor` permanecem na sessão atual; pedidos dirigidos ao agente como `I want you to use Cursor` continuam válidos.

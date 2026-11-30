@@ -1,3 +1,12 @@
+## Handoff 2026-11-30 — PR #235 merged; Nexus instalado; AGY balanced bloqueado por evidência
+
+- Calango PR #235 já está merged em `develop` (`a84befb2`); GitHub não mostra review formal `APPROVED`, mas não há merge pendente.
+- Nexus `release/v1.0.0@fdf85dbb` foi compilado com cache Go isolado e instalado em `/home/desenvolvedor/.local/bin/nexus`; PATH já inclui o diretório. O build direto reporta `dev`/commit `unknown`.
+- Refresh recente retornou três perfis AGY `CACHED/CLI_OUTPUT`. Nenhum tem evidência 5h numérica em todos os grupos conhecidos; `nexus agy:balanced --version` falha fechado sem geração.
+- `nexus claude:claude --version` passou e confirmou o perfil explícito. Isso não prova fallback automático de uma execução AGY.
+- **Gate Go:** `make lint:go` não existe; `make lint-go` falhou carregando o pacote padrão `unsafe`, então o lint não foi verificado.
+- **Próximo:** corrigir/verificar o Go toolchain/GOROOT para lint; repetir `nexus usage --refresh --json` quando AGY expuser todas as janelas 5h e então tentar novamente `nexus agy:balanced --version`. Detalhes e quota sanitizada em [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md). Release permanece **NO_GO**.
+
 ## Handoff 2026-11-27 — Hierarquia Gemini → Claude no balanced e auto; fallback de último recurso para quota UNKNOWN
 
 - **Problema:** `nexus agy:balanced` não respeitava hierarquia de grupos do AGY: uma conta com Gemini 0% mas Claude/GPT cheio ainda era elegível, podendo ser selecionada quando o usuário quer usar Gemini. Além disso, `nexus claude --yolo` (e outros providers sem perfil explícito) falhava com "Quota UNKNOWN — inelegível para alocação automática" mesmo autenticado, porque todas as contas tinham quota desatualizada.

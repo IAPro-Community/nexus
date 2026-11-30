@@ -1,3 +1,10 @@
+## 2026-11-30 — Fechamento operacional de Calango PR #235 e Nexus CLI
+
+- **Calango:** GitHub confirmou o PR #235 merged em `develop` no commit `a84befb2`; a lista consultada não contém aprovação formal. Nenhuma ação adicional foi necessária.
+- **Nexus:** build direto em `release/v1.0.0@fdf85dbb` e instalação em `/home/desenvolvedor/.local/bin/nexus`; hash e versão `dev` registrados no relatório. O PATH já estava configurado.
+- **Verificação:** refresh de quota exit 0; Claude explícito `--version` exit 0. AGY `:balanced --version` falhou fechado porque nenhum perfil tem evidência 5h para todos os grupos de modelos; nenhum prompt foi enviado. `make lint:go` não existe; o alvo real `make lint-go` falhou carregando `unsafe` no Go toolchain.
+- **Próximo:** verificar GOROOT para lint e aguardar janelas 5h completas nos perfis AGY antes de repetir o balanceamento. Release continua **NO_GO**. Evidência: [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md).
+
 ## 2026-11-30 — Unificação de branches e atualização do IAPro-SDK (SDK main + Nexus release/v1.0.0 + Calango develop)
 
 - **IAPro-SDK (`/projetos/IAPro-SDK`):**

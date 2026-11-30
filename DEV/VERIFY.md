@@ -1,3 +1,13 @@
+## 2026-11-30 — Calango PR #235 e Nexus CLI
+
+- **PASS — PR #235 (GitHub):** estado `closed/merged`, base `develop`, merge `a84befb2`; não havia merge pendente. A lista de reviews não mostra `APPROVED`.
+- **PASS — Build/instalação:** `GOCACHE=/tmp/nexus-go-build go build -o /home/desenvolvedor/bin/nexus ./cmd/nexus`; instalado em `/home/desenvolvedor/.local/bin/nexus`. `version --json` reporta Linux/amd64, Go 1.26.11, `dev`/commit desconhecido. PATH já resolve para esse binário.
+- **PASS — Refresh:** `NEXUS_REAL_HOME=/home/desenvolvedor nexus usage --refresh --json` exit 0; três snapshots AGY recentes `CACHED/CLI_OUTPUT`. Resumo sem identificadores em [relatório da tarefa](validation/current/NEXT_STEPS_20261130.md).
+- **BLOCKED/NO_GO — AGY balanced:** `nexus agy:balanced --version` exit 1, sem geração, por falta de evidência 5h em todos os grupos de modelos nos perfis disponíveis.
+- **PASS COM LIMITE — Claude:** `nexus claude:claude --version` exit 0, perfil explícito confirmado, Claude Code 2.1.332; nenhum prompt enviado e fallback automático durante geração não exercitado.
+- **BLOCKED — Go lint:** o padrão prescrito `make lint:go` não existe (Makefile define `lint-go`); `make lint-go` falha no carregamento do pacote padrão `unsafe` sob `/home/desenvolvedor/.local/go/src/unsafe`.
+- Sem testes de suíte, commit ou push nesta validação operacional.
+
 ## 2026-11-27 — Hierarquia Gemini → Claude no balanced e auto; fallback de último recurso para quota UNKNOWN
 
 - **Código alterado:** `internal/core/scheduler/scheduler.go` e `internal/core/scheduler/rotation.go`.
