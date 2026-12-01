@@ -26,6 +26,9 @@ func extractTunnelHost(tunnelURL string) string {
 }
 
 func tunnelCmd(args []string) error {
+	if len(args) > 0 && (args[0] == "provision" || args[0] == "identity") {
+		return remoteEnrollmentCmd(args, os.Stdout)
+	}
 	port := web.DefaultPort
 	host := "127.0.0.1"
 
@@ -178,6 +181,8 @@ func tunnelHelp() {
 
 USO:
   %s tunnel [flags]
+  nexus tunnel provision  Preparar identidade local para cadastro administrativo (Windows)
+  nexus tunnel identity   Exibir os dados públicos da identidade existente
 
 .DESCRIÇÃO:
   Inicia o Nexus Web Server e cria um túnel público via Cloudflare,
