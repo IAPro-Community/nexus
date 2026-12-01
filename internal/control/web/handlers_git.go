@@ -23,10 +23,12 @@ const maxGitDiffBytes = 256 * 1024
 
 // ProjectGitDiffFile summarizes one changed path in a repository or worktree.
 type ProjectGitDiffFile struct {
-	Path      string `json:"path"`
-	Status    string `json:"status"`
-	Additions int    `json:"additions"`
-	Deletions int    `json:"deletions"`
+	Path           string `json:"path"`
+	Status         string `json:"status"`
+	Additions      int    `json:"additions"`
+	Deletions      int    `json:"deletions"`
+	IndexStatus    string `json:"index_status"`
+	WorktreeStatus string `json:"worktree_status"`
 }
 
 // ProjectGitDiffResponse is returned by GET /api/v1/projects/:id/git/diff.
@@ -328,6 +330,15 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	scope := r.URL.Query().Get("scope")
+	if scope == "" {
+		scope = "all"
+	}
+	if scope != "all" && scope != "staged" && scope != "unstaged" {
+		writeError(w, http.StatusBadRequest, "invalid git diff scope")
+		return
+	}
+
 	branch := readGitBranchFast(targetDir)
 	if branch == "" {
 		branch = getGitBranch(targetDir)
@@ -342,9 +353,29 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	numstatOut, err := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD").Output()
+	diffArgs := []string{"-C", targetDir, "diff", "--no-ext-diff", "--no-textconv"}
+	var revisionArgs []string
+	switch scope {
+	case "staged":
+		revisionArgs = []string{"--cached"}
+	case "all":
+		revisionArgs = []string{"HEAD"}
+	}
+	runDiff := func(option string) ([]byte, error) {
+		args := append(append([]string{}, diffArgs...), option)
+		args = append(args, revisionArgs...)
+		args = append(args, "--")
+		out, err := executil.GitCommandContext(ctx, "git", args...).Output()
+		if err != nil && scope == "all" {
+			// Preserve the existing unborn-branch fallback.
+			out, err = executil.GitCommandContext(ctx, "git", append(append([]string{}, diffArgs...), option, "--")...).Output()
+		}
+		return out, err
+	}
+	numstatOut, err := runDiff("--numstat")
 	if err != nil {
-		numstatOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--numstat").Output()
+		writeError(w, http.StatusServiceUnavailable, "git diff statistics unavailable")
+		return
 	}
 	numstats := parseGitNumstat(string(numstatOut))
 
@@ -352,6 +383,19 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 	seen := make(map[string]struct{})
 	for _, change := range changes {
 		xy := change.Index + change.Worktree
+		if scope == "staged" {
+			if change.Index == " " || change.Index == "?" || change.Index == "!" {
+				continue
+			}
+			xy = change.Index + " "
+		} else if scope == "unstaged" {
+			if change.Worktree == " " {
+				continue
+			}
+			if xy != "??" {
+				xy = " " + change.Worktree
+			}
+		}
 		path := change.Path
 		if _, dup := seen[path]; dup {
 			continue
@@ -359,16 +403,19 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		seen[path] = struct{}{}
 		counts := numstats[path]
 		files = append(files, ProjectGitDiffFile{
-			Path:      path,
-			Status:    classifyGitPorcelainStatus(xy),
-			Additions: counts[0],
-			Deletions: counts[1],
+			Path:           path,
+			Status:         classifyGitPorcelainStatus(xy),
+			Additions:      counts[0],
+			Deletions:      counts[1],
+			IndexStatus:    change.Index,
+			WorktreeStatus: change.Worktree,
 		})
 	}
 
-	diffOut, diffErr := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD").Output()
+	diffOut, diffErr := runDiff("--no-color")
 	if diffErr != nil {
-		diffOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--no-color").Output()
+		writeError(w, http.StatusServiceUnavailable, "git diff unavailable")
+		return
 	}
 	truncated := false
 	if len(diffOut) > maxGitDiffBytes {
@@ -377,7 +424,7 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 	}
 
 	var draft *gitops.CommitDraft
-	if proposal, ok := gitops.SuggestStagedCommit(changes); ok {
+	if proposal, ok := gitops.SuggestStagedCommit(changes); ok && scope != "unstaged" {
 		draft = &proposal
 	}
 	writeJSON(w, http.StatusOK, ProjectGitDiffResponse{
@@ -387,7 +434,7 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		Files:       files,
 		DiffText:    string(diffOut),
 		Truncated:   truncated,
-		IsClean:     len(files) == 0 && len(diffOut) == 0,
+		IsClean:     len(changes) == 0 && len(diffOut) == 0,
 		CommitDraft: draft,
 	})
 }

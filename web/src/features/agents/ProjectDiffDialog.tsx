@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Badge, Button, Dialog, EmptyState, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
-import type { Agent, GitDiffFile, GitDiffResult, GitWorktree, Project } from '../../types';
+import type { Agent, GitDiffFile, GitDiffResult, GitDiffScope, GitWorktree, Project } from '../../types';
 import styles from './ProjectDiffDialog.module.scss';
 
 export function buildDiffCommentPrompt(
@@ -32,6 +32,7 @@ export const ProjectDiffDialog: React.FC<{
   const safeAgents = asArray<Agent>(agents);
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
   const [selectedWorktree, setSelectedWorktree] = useState('');
+  const [scope, setScope] = useState<GitDiffScope>('all');
   const [diff, setDiff] = useState<GitDiffResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -55,7 +56,7 @@ export const ProjectDiffDialog: React.FC<{
       setError('');
       try {
         const [diffRes, branchesRes] = await Promise.all([
-          nexus.getProjectGitDiff(project.id, wt),
+          nexus.getProjectGitDiff(project.id, wt, scope),
           nexus.getProjectBranches(project.id),
         ]);
         if (id !== requestId.current) return;
@@ -69,7 +70,7 @@ export const ProjectDiffDialog: React.FC<{
         if (id === requestId.current) setLoading(false);
       }
     },
-    [project.id],
+    [project.id, scope],
   );
 
   useEffect(() => {
@@ -132,6 +133,24 @@ export const ProjectDiffDialog: React.FC<{
             ) : null}
           </div>
           <div className={styles.feedbackRow}>
+            <select
+              aria-label={t('agents.diffDialog.diffScope')}
+              className={styles.selectInput}
+              value={scope}
+              onChange={(e) => {
+                const value = e.currentTarget.value;
+                if (value === 'all' || value === 'staged' || value === 'unstaged') {
+                  setDiff(null);
+                  setSelectedFile('');
+                  setComment('');
+                  setScope(value);
+                }
+              }}
+            >
+              <option value="all">{t('agents.diffDialog.scopeAll')}</option>
+              <option value="staged">{t('agents.diffDialog.scopeStaged')}</option>
+              <option value="unstaged">{t('agents.diffDialog.scopeUnstaged')}</option>
+            </select>
             {worktrees.length > 1 ? (
               <select
                 aria-label={t('agents.diffDialog.worktreeLabel')}
@@ -167,10 +186,10 @@ export const ProjectDiffDialog: React.FC<{
 
         {loading && !diff ? (
           <Spinner />
-        ) : diff?.is_clean && files.length === 0 ? (
+        ) : diff && files.length === 0 && !diff.diff_text ? (
           <EmptyState
-            title={t('agents.diffDialog.cleanTitle')}
-            hint={t('agents.diffDialog.cleanHint')}
+            title={t(diff.is_clean ? 'agents.diffDialog.cleanTitle' : 'agents.diffDialog.scopeEmpty')}
+            hint={diff.is_clean ? t('agents.diffDialog.cleanHint') : undefined}
           />
         ) : (
           <div className={styles.layout}>
@@ -185,6 +204,18 @@ export const ProjectDiffDialog: React.FC<{
                 >
                   <span className={styles.filePath}>{file.path}</span>
                   <span className={styles.fileStats}>
+                    {file.index_status === '?' ? (
+                      <Badge tone="default">{t('agents.diffDialog.untrackedLabel')}</Badge>
+                    ) : (
+                      <>
+                        {file.index_status?.trim() && (
+                          <Badge tone="success">{t('agents.diffDialog.stagedLabel')}</Badge>
+                        )}
+                        {file.worktree_status?.trim() && (
+                          <Badge tone="warning">{t('agents.diffDialog.unstagedLabel')}</Badge>
+                        )}
+                      </>
+                    )}
                     +{file.additions} -{file.deletions}
                   </span>
                 </button>

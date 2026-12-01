@@ -21,3 +21,7 @@ The existing Nexus agent-worktree creation path now delegates new-branch creatio
 ## Index and cleanup pin
 
 Pin updated to `v0.0.0-20261201014408-028ae3a56c48` with all SDK matrix jobs successful (https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46555695634). Stage, unstage, normal commit and conservative cleanup are now available to the host through SDK contracts. New user-facing write routes remain disabled pending full host authorization, coordinated exclusion and UI review. Linux/Windows exact-SHA gates and full consumer CI must be checked again.
+
+## Source Control review slice
+
+The existing Git review dialog can select all, staged or unstaged changes. The API exposes independent index and working-tree statuses and uses the same scope for file filtering and patch/stat commands. Staged suggestions remain read-only; no write endpoints are exposed before authorization and concurrency contracts are integrated. Windows PATH fixture now sets both HOME and USERPROFILE and an empty inherited PATH, preserving its original precedence assertions. Exact-SHA tests pending; Windows first-run web test failure still requires diagnostics.

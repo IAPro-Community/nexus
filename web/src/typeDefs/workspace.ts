@@ -153,11 +153,15 @@ export interface GitCheckoutResult {
   error?: string;
 }
 
+export type GitDiffScope = 'all' | 'staged' | 'unstaged';
+
 export interface GitDiffFile {
   path: string;
   status: 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked' | string;
   additions: number;
   deletions: number;
+  index_status?: string;
+  worktree_status?: string;
 }
 
 export interface GitDiffResult {

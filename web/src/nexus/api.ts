@@ -719,8 +719,15 @@ export const nexus = {
     request<import('../types').GitBranchesResult>(
       `/api/v1/projects/${projectId}/git/branches${options?.summary ? '?summary=1' : ''}`,
     ),
-  getProjectGitDiff: (projectId: string, worktree?: string) => {
-    const query = worktree ? `?worktree=${encodeURIComponent(worktree)}` : '';
+  getProjectGitDiff: (
+    projectId: string,
+    worktree?: string,
+    scope: import('../types').GitDiffScope = 'all',
+  ) => {
+    const params = new URLSearchParams();
+    if (worktree) params.set('worktree', worktree);
+    if (scope !== 'all') params.set('scope', scope);
+    const query = params.size ? `?${params.toString()}` : '';
     return request<import('../types').GitDiffResult>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/git/diff${query}`,
     );

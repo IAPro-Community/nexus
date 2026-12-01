@@ -292,6 +292,36 @@ func TestHandleProjectGitDiffAndWorktreeValidation(t *testing.T) {
 		t.Fatalf("unexpected staged draft: %+v", staged)
 	}
 
+	// Mixed staged/unstaged changes must be shown independently.
+	if err := os.WriteFile(filepath.Join(repo, "app.go"), []byte("package main\nfunc main() { println(2) }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		scope string
+		want  string
+		files int
+	}{
+		{scope: "staged", want: "println(1)", files: 1},
+		{scope: "unstaged", want: "println(2)", files: 2},
+	} {
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/diff?scope="+tc.scope, nil)
+		handler.handleProjectGitDiff(rec, req)
+		var response ProjectGitDiffResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || len(response.Files) != tc.files || !strings.Contains(response.DiffText, tc.want) {
+			t.Fatalf("%s scope: status=%d response=%+v", tc.scope, rec.Code, response)
+		}
+		if response.Files[0].IndexStatus != "M" || response.Files[0].WorktreeStatus != "M" {
+			t.Fatalf("mixed index status lost: %+v", response.Files)
+		}
+		if tc.scope == "staged" && strings.Contains(response.DiffText, "println(2)") {
+			t.Fatal("staged diff leaked unstaged content")
+		}
+	}
+
 	// 3. Invalid external worktree must be rejected with 400 Bad Request
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/diff?worktree=/etc", nil)

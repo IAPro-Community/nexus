@@ -55,7 +55,8 @@ func TestEnhancedPATHPrioritizesRealHomeLocalBinOverProfileHome(t *testing.T) {
 
 	t.Setenv("NEXUS_REAL_HOME", realHome)
 	t.Setenv("HOME", profileHome)
-	t.Setenv("PATH", "/usr/bin:/bin")
+	t.Setenv("USERPROFILE", profileHome)
+	t.Setenv("PATH", "")
 
 	pathVal := EnhancedPATH()
 	parts := strings.Split(pathVal, string(os.PathListSeparator))
