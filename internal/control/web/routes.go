@@ -170,10 +170,10 @@ func registerFilesystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 func registerTunnelRoutes(mux *http.ServeMux, deps routeDependencies) {
 	s := deps.server
 	mux.HandleFunc("/api/v1/tunnel/status", s.authMiddleware(s.handleTunnelStatus))
-	mux.HandleFunc("/api/v1/tunnel/start", s.authMiddleware(s.handleTunnelStart))
-	mux.HandleFunc("/api/v1/tunnel/stop", s.authMiddleware(s.handleTunnelStop))
-	mux.HandleFunc("/api/v1/tunnel/qr", s.authMiddleware(s.handleTunnelQR))
-	mux.HandleFunc("/api/v1/tunnel/invite", s.authMiddleware(s.handleTunnelQR))
+	mux.HandleFunc("/api/v1/tunnel/start", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelStart)))
+	mux.HandleFunc("/api/v1/tunnel/stop", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelStop)))
+	mux.HandleFunc("/api/v1/tunnel/qr", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelQR)))
+	mux.HandleFunc("/api/v1/tunnel/invite", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelQR)))
 }
 
 // Browser is a workspace capability, not a second orchestration layer.
