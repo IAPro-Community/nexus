@@ -9,3 +9,7 @@ Validation: SDK consumer-pin workflow https://github.com/IAPro-Community/IAPro-S
 ## Second slice
 
 Pin updated to `v0.0.0-20261201002621-cdc9e7c79f3f` using SDK CI https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46545211786 (all matrix jobs passed). The existing diff review dialog displays and copies the staged-only deterministic commit suggestion, without executing a commit or sending source to a model. No new editor, polling, or separate surface. Existing Git diff review discovery announcement is revised. Full consumer quality and exact-SHA platform validation remain pending. SDK staged fingerprints and admitted worktree creation are available for future host integration; worktree mutation routes are not enabled until host leases and authorization are implemented.
+
+## Release gate reconciliation
+
+The Windows terminal suite still expected automatic ConPTY for the Gemini CLI after its intentional retirement in 6b778fb0dd5a0db07228b32cd8d84bf8711db4bd. Align the test matrix with the supervised registry and explicitly assert generic policy for the retired ID. Do not re-enable the provider or bypass the Windows gate. The dependency inventory is synchronized with the pinned SDK; legal review remains open.

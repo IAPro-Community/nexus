@@ -184,6 +184,19 @@ func TestWindowsBackendUnknownProviderDefaultsToStandardPipes(t *testing.T) {
 	}
 }
 
+// Gemini CLI was removed from the supervised registry in 6b778fb.
+// Keep the retired ID on the generic policy, without re-enabling the driver.
+func TestWindowsRetiredGeminiUsesGenericTerminalPolicy(t *testing.T) {
+	unsetenv(t, "AI_CLI_ENABLE_CONPTY")
+	unsetenv(t, "AI_CLI_DISABLE_CONPTY")
+	if shouldUseConPTY("gemini") {
+		t.Fatal("retired Gemini CLI must not have automatic ConPTY")
+	}
+	if got := BackendMechanismForProvider("gemini"); got != BackendMechanism() {
+		t.Fatalf("retired Gemini mechanism = %q, want generic policy", got)
+	}
+}
+
 func TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByDefault(t *testing.T) {
 	providers := []struct {
 		id                 string
@@ -193,7 +206,6 @@ func TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByD
 		{id: "agy", automaticMechanism: "automatic for supervised AGY"},
 		{id: "opencode", automaticMechanism: "automatic for supervised OpenCode"},
 		{id: "claude", automaticMechanism: "automatic for supervised Claude"},
-		{id: "gemini", automaticMechanism: "automatic for supervised Gemini"},
 		{id: "cursor", automaticMechanism: "automatic for supervised Cursor"},
 		{id: "zcode", automaticMechanism: "automatic for supervised ZCode"},
 		{id: "shell", automaticMechanism: "automatic for interactive Shell"},
