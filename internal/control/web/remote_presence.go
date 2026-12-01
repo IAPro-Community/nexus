@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
@@ -35,8 +36,8 @@ func (tm *tunnelManager) startPresenceLocked(p RemotePresencePublisher, address 
 		if ctx.Err() != nil {
 			return
 		}
-		if err := p.Run(ctx, address, nil); err != nil && ctx.Err() == nil {
-			slog.Warn("remote connect presence ended before tunnel shutdown")
+		if err := p.Run(ctx, address, nil); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("remote connect presence synchronization ended with an error")
 		}
 	}()
 }
