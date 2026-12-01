@@ -456,6 +456,7 @@ func (a *AuthManager) AnnotateDevice(sessionID, label, kind string) (string, boo
 		label = label[:64]
 	}
 	sess.Remote = true
+	sess.NonPersistable = true
 	sess.DeviceID = hex.EncodeToString(raw)
 	sess.DeviceLabel = label
 	sess.DeviceKind = kind
@@ -506,16 +507,19 @@ func (a *AuthManager) RevokeDevice(deviceID string) bool {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	revoked := false
 	for id, sess := range a.sessions {
 		if sess == nil || !sess.Remote || sess.DeviceID != deviceID {
 			continue
 		}
 		delete(a.sessions, id)
 		a.notifySessionRevokedLocked(id)
-		_ = a.persistLocked()
-		return true
+		revoked = true
 	}
-	return false
+	if revoked {
+		_ = a.persistLocked()
+	}
+	return revoked
 }
 
 // DeviceLabelFromUserAgent derives a short human label such as "Chrome ·
@@ -574,6 +578,12 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	previous := a.sessions[oldSessionID]
+	now := a.now()
+	if previous == nil || !now.Before(previous.ExpiresAt) || now.Sub(previous.LastActiveAt) > sessionIdleTTL {
+		return nil, fmt.Errorf("session is no longer active")
+	}
+
 	bytes := make([]byte, 32)
 	if _, err := io.ReadFull(a.entropyReader(), bytes); err != nil {
 		return nil, err
@@ -586,12 +596,7 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 	}
 	csrfToken := hex.EncodeToString(csrfBytes)
 
-	now := time.Now()
-	previous := a.sessions[oldSessionID]
-	nonPersistable := a.effectiveExposureLocked() != ExposureLoopback
-	if previous != nil && previous.NonPersistable {
-		nonPersistable = true
-	}
+	nonPersistable := a.effectiveExposureLocked() != ExposureLoopback || previous.NonPersistable || previous.Remote
 	sess := &Session{
 		ID:             sessID,
 		CSRFToken:      csrfToken,
@@ -599,6 +604,11 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 		ExpiresAt:      now.Add(sessionTTL),
 		LastActiveAt:   now,
 		NonPersistable: nonPersistable,
+		Remote:         previous.Remote,
+		DeviceID:       previous.DeviceID,
+		DeviceLabel:    previous.DeviceLabel,
+		DeviceKind:     previous.DeviceKind,
+		Role:           previous.Role,
 	}
 	delete(a.sessions, oldSessionID)
 	a.notifySessionRevokedLocked(oldSessionID)
@@ -620,6 +630,16 @@ func (a *AuthManager) SetTunnelActive(active bool) {
 	if a.tunnelActive != active {
 		a.remoteInvitations = nil // revoke links when tunnel stops or changes generation
 		a.accessCodeFailures = 0
+		if !active {
+			// Persistent device grants are distinct from live sessions. Never
+			// carry a remote bearer session into a different tunnel generation.
+			for id, sess := range a.sessions {
+				if sess != nil && sess.Remote {
+					delete(a.sessions, id)
+					a.notifySessionRevokedLocked(id)
+				}
+			}
+		}
 	}
 	a.tunnelActive = active
 	if active {
