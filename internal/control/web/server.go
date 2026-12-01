@@ -225,7 +225,7 @@ func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setAuthenticatedSessionCookie(w, next)
-	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf_token": next.CSRFToken, "expires_at": next.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds())})
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf_token": next.CSRFToken, "expires_at": next.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds()), "role": sessionRole(next)})
 }
 
 func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {

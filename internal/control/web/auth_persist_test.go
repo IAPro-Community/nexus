@@ -333,13 +333,19 @@ func TestRotatedRemoteSessionNeverBecomesPersistent(t *testing.T) {
 	if !ok || remote == nil {
 		t.Fatal("failed to create remote session")
 	}
-	auth.SetTunnelActive(false)
 	rotated, err := auth.RotateSession(remote.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rotated.NonPersistable {
+	if !rotated.NonPersistable || !rotated.Remote {
 		t.Fatal("rotation must preserve remote session provenance")
+	}
+	auth.SetTunnelActive(false)
+	if auth.SessionActive(rotated.ID) {
+		t.Fatal("stopping the tunnel must revoke the remote session")
+	}
+	if _, err := auth.RotateSession(rotated.ID); err == nil {
+		t.Fatal("revoked remote session must not be renewable")
 	}
 	restored, _, err := NewAuthManagerWithStore("127.0.0.1", "13000", dir)
 	if err != nil {
