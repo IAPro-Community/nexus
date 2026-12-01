@@ -34,6 +34,9 @@ type ServerOptions struct {
 	Remote           bool
 	DisableHostsFile bool   // embedded native surfaces must not require administrator access
 	TunnelHost       string // public hostname of Cloudflare Quick Tunnel (e.g., xxx.trycloudflare.com)
+	// RemotePresence is the publisher of an explicitly enrolled installation.
+	// It is not a feature flag and does not enable remote access by itself.
+	RemotePresence RemotePresencePublisher
 }
 
 type Server struct {
@@ -54,6 +57,8 @@ type Server struct {
 	push       *pushService
 	pushInit   sync.Once
 	pushErr    error
+
+	remotePresence RemotePresencePublisher
 
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
@@ -136,6 +141,8 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		loopback:  loopback,
 		tunnel:    &tunnelManager{},
 	}
+
+	s.remotePresence = opts.RemotePresence
 
 	mux := http.NewServeMux()
 	registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
@@ -778,6 +785,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	removeListenState(s.pid)
 	if tunnel := s.tunnelManager(); tunnel != nil {
 		tunnel.mu.Lock()
+		tunnel.closed = true
+		tunnel.cancelPresenceLocked()
+		presenceDone := tunnel.presenceDone
 		active := tunnel.tunnel
 		tunnel.tunnel = nil
 		tunnel.starting = false
@@ -792,6 +802,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 				originpolicy.UnregisterTunnelHost(host)
 			}
 			_ = active.Stop()
+		}
+		if presenceDone != nil {
+			select {
+			case <-presenceDone:
+			case <-ctx.Done():
+			}
 		}
 	}
 	if s.hostname != "" {
