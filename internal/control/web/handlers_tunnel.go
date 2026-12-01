@@ -46,6 +46,10 @@ type tunnelManager struct {
 	startCancel context.CancelFunc
 	starting    bool
 	startSeq    uint64
+
+	closed         bool
+	presenceCancel context.CancelFunc
+	presenceDone   chan struct{}
 }
 
 // trackTunnelExit ensures that an old cloudflared process cannot invalidate
@@ -66,6 +70,7 @@ func (s *Server) trackTunnelExit(tunnel *Tunnel) {
 		owned := tm.tunnel == tunnel
 		var host string
 		if owned {
+			tm.cancelPresenceLocked()
 			tm.tunnel = nil
 			tm.cancel = nil
 			host = extractTunnelHost(tunnel.URL)
@@ -100,12 +105,13 @@ func (s *Server) AttachExternalTunnel(tunnel *Tunnel) error {
 	}
 	tm := s.tunnelManager()
 	tm.mu.Lock()
-	if tunnelIsActive(tm.tunnel) {
+	if tm.closed || tm.starting || tunnelIsActive(tm.tunnel) || !tunnelIsActive(tunnel) {
 		tm.mu.Unlock()
-		return fmt.Errorf("another tunnel is already active")
+		return fmt.Errorf("tunnel cannot be attached to the current server generation")
 	}
 	tm.tunnel = tunnel
 	tm.cancel = tunnel.cancel
+	tm.startPresenceLocked(s.remotePresence, tunnel.URL)
 	tm.mu.Unlock()
 	s.trackTunnelExit(tunnel)
 	return nil
@@ -206,7 +212,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	tm := s.tunnelManager()
 	tm.mu.Lock()
-	if tunnelIsActive(tm.tunnel) || tm.starting {
+	if tm.closed || tunnelIsActive(tm.tunnel) || tm.starting {
 		tm.mu.Unlock()
 		writeError(w, http.StatusConflict, "tunnel already active")
 		return
@@ -297,7 +303,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tm.mu.Lock()
-	running := tm.tunnel == tunnel && tunnelIsActive(tunnel) && ctx.Err() == nil
+	running := !tm.closed && tm.tunnel == tunnel && tunnelIsActive(tunnel) && ctx.Err() == nil
 	tm.starting = false
 	if !running && tm.tunnel == tunnel {
 		tm.tunnel = nil
@@ -306,6 +312,9 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 			originpolicy.UnregisterTunnelHost(tunnelHost)
 		}
 		s.auth.SetTunnelActive(false)
+	}
+	if running {
+		tm.startPresenceLocked(s.remotePresence, tunnel.URL)
 	}
 	tm.mu.Unlock()
 	if !running {
@@ -340,6 +349,7 @@ func (s *Server) handleTunnelStop(w http.ResponseWriter, r *http.Request) {
 	if tm.starting && tm.startCancel != nil {
 		tm.startCancel()
 	}
+	tm.cancelPresenceLocked()
 	if !tunnelIsActive(tm.tunnel) {
 		writeJSON(w, http.StatusOK, TunnelStatusResponse{Active: false})
 		return
