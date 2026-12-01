@@ -777,8 +777,7 @@ export const es = {
       commitSuggestion: 'Commit sugerido (solo archivos staged)',
       copyCommit: 'Copiar mensaje',
       commitCopied: 'Mensaje de commit copiado',
-      commitCopyFailed:
-        'Portapapeles no disponible; seleccione y copie el mensaje manualmente.',
+      commitCopyFailed: 'Portapapeles no disponible; seleccione y copie el mensaje manualmente.',
       title: 'Revisión de Diff Git y Comentario al Agente',
       filesCount: '{{count}} archivo(s)',
       truncated: 'Diff truncado (256 KiB)',
