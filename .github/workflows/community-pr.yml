@@ -167,3 +167,26 @@ jobs:
         if: steps.scope.outputs.source_changed == 'true'
         shell: pwsh
         run: bun run --cwd web typecheck
+
+  windows-remoteconnect-vault:
+    name: Windows Remote Connect vault
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+    steps:
+      - name: Checkout pull request (no persistent credentials)
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install release Go toolchain
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Test real user-scoped DPAPI vault
+        shell: pwsh
+        run: go test -count=1 -run '^TestWindowsRemoteIdentityVault' ./internal/core/security
