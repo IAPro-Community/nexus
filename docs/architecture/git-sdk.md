@@ -1,0 +1,7 @@
+# Git & worktrees — SDK migration
+
+First backend slice for Nexus v1. Shared dependency pinned to `v0.0.0-20261201000536-6cec2c89e66f` using SDK CI consumer-pin checksums. Existing status and worktree discovery delegate to the shared SDK; project authorization and agent lifecycle remain in Nexus. The diff endpoint includes an optional conservative staged commit draft (metadata only; no AI, no mutation). Existing UI is unchanged; internal backend capability, no new feature announcement.
+
+Scope: no embedded editor. Next slices: Git Manager, worktree creation/removal and concurrency gates, stage/commit/push and branch operations, human review, Smart Commit using approved SDK model paths, recipes, recovery and control center. Do not treat a read-only observation as permission to mutate. Summary mode remains a fast branch-only projection, not an authoritative status. No new release tag or publication.
+
+Validation: SDK consumer-pin workflow https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46542294458. Consumer compilation and full quality gates must pass on the exact new SHA. Rollback by reverting the migration commit and pin.

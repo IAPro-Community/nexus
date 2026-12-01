@@ -1,13 +1,14 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/gitops"
 	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
@@ -23,52 +24,51 @@ type ProjectGitWorktree struct {
 	Prunable  bool   `json:"prunable"`
 }
 
-// listProjectGitWorktrees reads Git's NUL-delimited porcelain format so paths
-// containing whitespace or newlines cannot corrupt record boundaries.
-// This endpoint does not call prune, remove or mutate worktrees.
+func projectGitClient() gitops.Client {
+	return gitops.Client{Command: func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		cmd := executil.CommandContext(ctx, name, args...)
+		cmd.Env = make([]string, 0)
+		for _, entry := range os.Environ() {
+			key, _, _ := strings.Cut(entry, "=")
+			if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+				cmd.Env = append(cmd.Env, entry)
+			}
+		}
+		return cmd
+	}}
+}
+
+// listProjectGitWorktrees delegates Git framing and execution to the shared SDK.
 func listProjectGitWorktrees(parent context.Context, dir string) ([]ProjectGitWorktree, error) {
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
-
-	output, err := executil.CommandContext(ctx, "git", "-C", dir, "worktree", "list", "--porcelain", "-z").Output()
+	worktrees, err := projectGitClient().Worktrees(ctx, dir)
 	if err != nil {
-		return nil, fmt.Errorf("list git worktrees: %w", err)
+		return nil, err
 	}
-	if len(output) > 512*1024 {
-		return nil, fmt.Errorf("git worktree list output exceeds allowed limit")
-	}
-	return parseGitWorktreesPorcelain(output), nil
+	return projectGitWorktreeViews(worktrees), nil
 }
 
 func parseGitWorktreesPorcelain(output []byte) []ProjectGitWorktree {
-	worktrees := make([]ProjectGitWorktree, 0)
-	for _, record := range bytes.Split(output, []byte{0, 0}) {
-		if len(record) == 0 {
-			continue
-		}
-		var worktree ProjectGitWorktree
-		for _, lineBytes := range bytes.Split(record, []byte{0}) {
-			line := string(lineBytes)
-			switch {
-			case strings.HasPrefix(line, "worktree "):
-				worktree.Path = filepath.Clean(strings.TrimPrefix(line, "worktree "))
-			case strings.HasPrefix(line, "HEAD "):
-				worktree.Head = strings.TrimPrefix(line, "HEAD ")
-			case strings.HasPrefix(line, "branch refs/heads/"):
-				worktree.Branch = strings.TrimPrefix(line, "branch refs/heads/")
-			case line == "detached":
-				worktree.Detached = true
-			case line == "locked" || strings.HasPrefix(line, "locked "):
-				worktree.Locked = true
-			case line == "prunable" || strings.HasPrefix(line, "prunable "):
-				worktree.Prunable = true
-			}
-		}
-		if worktree.Path == "" || worktree.Path == "." {
-			continue
-		}
-		worktree.IsPrimary = len(worktrees) == 0
-		worktrees = append(worktrees, worktree)
+	worktrees, err := gitops.ParseWorktrees(output)
+	if err != nil {
+		return []ProjectGitWorktree{}
 	}
-	return worktrees
+	return projectGitWorktreeViews(worktrees)
+}
+
+func projectGitWorktreeViews(worktrees []gitops.Worktree) []ProjectGitWorktree {
+	views := make([]ProjectGitWorktree, 0, len(worktrees))
+	for i, wt := range worktrees {
+		views = append(views, ProjectGitWorktree{
+			Path:      filepath.Clean(wt.Path),
+			Head:      wt.Head,
+			Branch:    wt.Branch,
+			IsPrimary: i == 0,
+			Detached:  wt.Detached,
+			Locked:    wt.Locked,
+			Prunable:  wt.Prunable,
+		})
+	}
+	return views
 }

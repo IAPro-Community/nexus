@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/gitops"
 	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -30,13 +31,14 @@ type ProjectGitDiffFile struct {
 
 // ProjectGitDiffResponse is returned by GET /api/v1/projects/:id/git/diff.
 type ProjectGitDiffResponse struct {
-	ProjectID string               `json:"project_id"`
-	Dir       string               `json:"dir"`
-	Branch    string               `json:"branch"`
-	Files     []ProjectGitDiffFile `json:"files"`
-	DiffText  string               `json:"diff_text"`
-	Truncated bool                 `json:"truncated"`
-	IsClean   bool                 `json:"is_clean"`
+	ProjectID   string               `json:"project_id"`
+	Dir         string               `json:"dir"`
+	Branch      string               `json:"branch"`
+	Files       []ProjectGitDiffFile `json:"files"`
+	DiffText    string               `json:"diff_text"`
+	Truncated   bool                 `json:"truncated"`
+	IsClean     bool                 `json:"is_clean"`
+	CommitDraft *gitops.CommitDraft  `json:"commit_draft,omitempty"`
 }
 
 // ProjectGitBranchesResponse is returned by GET /api/v1/projects/:id/git/branches
@@ -132,20 +134,14 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	// 3. Status check for uncommitted changes
-	isClean := true
-	modifiedCount := 0
-	cmdStatus := exec.Command("git", "status", "--porcelain")
-	cmdStatus.Dir = dir
-	executil.HideConsoleWindow(cmdStatus)
-	if out, err := cmdStatus.Output(); err == nil {
-		trimmed := strings.TrimSpace(string(out))
-		if trimmed != "" {
-			lines := strings.Split(trimmed, "\n")
-			modifiedCount = len(lines)
-			isClean = false
-		}
+	// 3. Status check: an unavailable observation is never clean.
+	changes, err := projectGitClient().Status(r.Context(), dir)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "git status unavailable")
+		return
 	}
+	modifiedCount := len(changes)
+	isClean := modifiedCount == 0
 
 	worktrees, worktreesErr := listProjectGitWorktrees(r.Context(), dir)
 	if worktrees == nil {
@@ -340,7 +336,7 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		branch = proj.DefaultBranch
 	}
 
-	statusOut, err := executil.CommandContext(ctx, "git", "-C", targetDir, "status", "--porcelain=v1", "-uall").Output()
+	changes, err := projectGitClient().Status(ctx, targetDir)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("git status failed: %v", err))
 		return
@@ -354,19 +350,9 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 
 	files := make([]ProjectGitDiffFile, 0)
 	seen := make(map[string]struct{})
-	for _, line := range strings.Split(strings.TrimRight(string(statusOut), "\n"), "\n") {
-		if len(line) < 4 {
-			continue
-		}
-		xy := line[:2]
-		path := strings.TrimSpace(line[3:])
-		if idx := strings.Index(path, " -> "); idx >= 0 {
-			path = strings.TrimSpace(path[idx+4:])
-		}
-		path = strings.Trim(path, `"`)
-		if path == "" {
-			continue
-		}
+	for _, change := range changes {
+		xy := change.Index + change.Worktree
+		path := change.Path
 		if _, dup := seen[path]; dup {
 			continue
 		}
@@ -390,14 +376,19 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		truncated = true
 	}
 
+	var draft *gitops.CommitDraft
+	if proposal, ok := gitops.SuggestStagedCommit(changes); ok {
+		draft = &proposal
+	}
 	writeJSON(w, http.StatusOK, ProjectGitDiffResponse{
-		ProjectID: proj.ID,
-		Dir:       targetDir,
-		Branch:    branch,
-		Files:     files,
-		DiffText:  string(diffOut),
-		Truncated: truncated,
-		IsClean:   len(files) == 0 && len(diffOut) == 0,
+		ProjectID:   proj.ID,
+		Dir:         targetDir,
+		Branch:      branch,
+		Files:       files,
+		DiffText:    string(diffOut),
+		Truncated:   truncated,
+		IsClean:     len(files) == 0 && len(diffOut) == 0,
+		CommitDraft: draft,
 	})
 }
 

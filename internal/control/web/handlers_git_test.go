@@ -279,6 +279,19 @@ func TestHandleProjectGitDiffAndWorktreeValidation(t *testing.T) {
 		t.Fatalf("unexpected dirty diff response: %+v", dirtyResp)
 	}
 
+	// A commit draft must reflect staged files only.
+	addCommit("add", "app.go")
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/diff", nil)
+	handler.handleProjectGitDiff(rec, req)
+	var staged ProjectGitDiffResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &staged); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || staged.CommitDraft == nil || staged.CommitDraft.Files != 1 {
+		t.Fatalf("unexpected staged draft: %+v", staged)
+	}
+
 	// 3. Invalid external worktree must be rejected with 400 Bad Request
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/diff?worktree=/etc", nil)
