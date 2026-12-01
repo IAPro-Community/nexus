@@ -787,6 +787,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		tunnel.mu.Lock()
 		tunnel.closed = true
 		tunnel.cancelPresenceLocked()
+		if s.auth != nil {
+			s.auth.SetTunnelActive(false)
+		}
 		presenceDone := tunnel.presenceDone
 		active := tunnel.tunnel
 		tunnel.tunnel = nil
