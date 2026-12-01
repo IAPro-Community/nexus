@@ -27,7 +27,11 @@ func TestEnrolledPresenceRequiresRegistryApproval(t *testing.T) {
 	var publishes atomic.Int32
 	var withdrawals atomic.Int32
 	var approved atomic.Bool
-	var enrolled remoteconnect.PublicEnrollment
+	ctx := context.Background()
+	enrolled, err := localEnrollment(ctx, vault, st, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		switch r.URL.Path {
@@ -76,7 +80,7 @@ func TestEnrolledPresenceRequiresRegistryApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	locked := false
-	p := &enrolledPresence{vault: vault, store: st, registry: registry,
+	p := &enrolledPresence{vault: &enrollmentTestVault{}, store: st, registry: registry,
 		lock: func() (func(), error) {
 			if locked {
 				t.Fatal("lock already held")
@@ -86,14 +90,10 @@ func TestEnrolledPresenceRequiresRegistryApproval(t *testing.T) {
 		},
 	}
 	const address = "https://fixture.trycloudflare.com"
-	ctx := context.Background()
 	if err := p.Run(ctx, address, nil); err != nil || requests.Load() != 0 {
 		t.Fatal("missing local enrollment performed network I/O")
 	}
-	enrolled, err = localEnrollment(ctx, vault, st, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p.vault = vault
 	if err := p.Run(ctx, address, nil); err == nil || publishes.Load() != 0 || locked {
 		t.Fatal("unapproved host published or retained its lock")
 	}
