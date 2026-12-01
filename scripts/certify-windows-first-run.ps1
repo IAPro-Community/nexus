@@ -93,6 +93,14 @@ try {
                 $goDiagnostics = Get-Content -LiteralPath $script:activeLog -Raw -ErrorAction SilentlyContinue
                 $detail = Get-NexusGoFailureSummary -RawDiagnostics ([string]$goDiagnostics)
             }
+            if ($Id -eq 'web-first-run-unit-tests' -and (Test-Path -LiteralPath $script:activeLog)) {
+                $webDiagnostics = Get-Content -LiteralPath $script:activeLog -Raw -ErrorAction SilentlyContinue
+                $allowedTests = @(
+                    & git -C $root ls-files -- web/src web/scripts 2>$null |
+                        ForEach-Object { $_ -replace '^web/', '' }
+                )
+                $detail = Get-NexusWebFailureSummary -RawDiagnostics ([string]$webDiagnostics) -AllowedTests $allowedTests
+            }
             Add-Gate $Id 'FAIL' $detail
             $_.Exception.ToString() | Out-File -LiteralPath $script:activeLog -Append -Encoding utf8
         } finally {

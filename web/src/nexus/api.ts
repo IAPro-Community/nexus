@@ -724,10 +724,10 @@ export const nexus = {
     worktree?: string,
     scope: import('../types').GitDiffScope = 'all',
   ) => {
-    const params = new URLSearchParams();
-    if (worktree) params.set('worktree', worktree);
-    if (scope !== 'all') params.set('scope', scope);
-    const query = params.size ? `?${params.toString()}` : '';
+    const params: string[] = [];
+    if (worktree) params.push(`worktree=${encodeURIComponent(worktree)}`);
+    if (scope !== 'all') params.push(`scope=${scope}`);
+    const query = params.length ? `?${params.join('&')}` : '';
     return request<import('../types').GitDiffResult>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/git/diff${query}`,
     );

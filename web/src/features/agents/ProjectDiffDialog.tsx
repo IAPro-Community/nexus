@@ -5,7 +5,14 @@ import { toast } from 'sonner';
 import { Badge, Button, Dialog, EmptyState, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
-import type { Agent, GitDiffFile, GitDiffResult, GitDiffScope, GitWorktree, Project } from '../../types';
+import type {
+  Agent,
+  GitDiffFile,
+  GitDiffResult,
+  GitDiffScope,
+  GitWorktree,
+  Project,
+} from '../../types';
 import styles from './ProjectDiffDialog.module.scss';
 
 export function buildDiffCommentPrompt(
@@ -188,7 +195,9 @@ export const ProjectDiffDialog: React.FC<{
           <Spinner />
         ) : diff && files.length === 0 && !diff.diff_text ? (
           <EmptyState
-            title={t(diff.is_clean ? 'agents.diffDialog.cleanTitle' : 'agents.diffDialog.scopeEmpty')}
+            title={t(
+              diff.is_clean ? 'agents.diffDialog.cleanTitle' : 'agents.diffDialog.scopeEmpty',
+            )}
             hint={diff.is_clean ? t('agents.diffDialog.cleanHint') : undefined}
           />
         ) : (

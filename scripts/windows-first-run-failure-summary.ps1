@@ -16,3 +16,22 @@ function Get-NexusGoFailureSummary {
     }
     return 'Go test failed; see private log'
 }
+
+# Only report test paths that are in the checked-out source allowlist.
+# Never print assertion messages, titles, raw output or absolute paths.
+function Get-NexusWebFailureSummary {
+    param([AllowEmptyString()][string]$RawDiagnostics = '', [string[]]$AllowedTests = @())
+
+    $plain = [regex]::Replace($RawDiagnostics, '\x1b\[[0-9;]*[A-Za-z]', '')
+    $paths = @(
+        [regex]::Matches($plain, '(?m)^[ \t]*(?:FAIL[ \t]+|test at[ \t]+)((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))(?=[:\s>]|$)') |
+            ForEach-Object { $_.Groups[1].Value.Replace('\', '/') } |
+            Where-Object { $AllowedTests -ccontains $_ } |
+            Sort-Object -Unique |
+            Select-Object -First 8
+    )
+    if ($paths.Count -gt 0) {
+        return ('Web test failures: ' + ($paths -join ', ') + '; see private log')
+    }
+    return 'Web tests failed; see private log'
+}

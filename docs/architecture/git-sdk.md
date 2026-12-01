@@ -25,3 +25,5 @@ Pin updated to `v0.0.0-20261201014408-028ae3a56c48` with all SDK matrix jobs suc
 ## Source Control review slice
 
 The existing Git review dialog can select all, staged or unstaged changes. The API exposes independent index and working-tree statuses and uses the same scope for file filtering and patch/stat commands. Staged suggestions remain read-only; no write endpoints are exposed before authorization and concurrency contracts are integrated. Windows PATH fixture now sets both HOME and USERPROFILE and an empty inherited PATH, preserving its original precedence assertions. Exact-SHA tests pending; Windows first-run web test failure still requires diagnostics.
+
+Windows first-run Web failure reporting now emits only tracked repository-relative test paths (never assertion messages, test titles, absolute paths or raw stderr), with sanitizer regressions. The private historical Web log was not available, so its root cause is still unverified. No gate is weakened.

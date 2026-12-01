@@ -23,3 +23,24 @@ if ((Get-NexusGoFailureSummary -RawDiagnostics 'FAIL') -ne 'Go test failed; see 
     throw 'Sanitizer did not fail closed'
 }
 Write-Host '[PASS] Sanitized ConPTY diagnostics expose only test identifiers.'
+
+$webRaw = @'
+FAIL src/features/projects/gitWorktrees.test.ts > example
+FAIL src/secret/TOKEN.test.ts
+test at scripts/e2e-platform.node-test.mjs:12:1
+C:\Users\alice\secret-project
+NEXUS_SESSION_TOKEN=SECRET_TOKEN_WOULD_LEAK
+'@
+$webSummary = Get-NexusWebFailureSummary -RawDiagnostics $webRaw -AllowedTests @(
+    'src/features/projects/gitWorktrees.test.ts', 'scripts/e2e-platform.node-test.mjs'
+)
+if ($webSummary -ne 'Web test failures: scripts/e2e-platform.node-test.mjs, src/features/projects/gitWorktrees.test.ts; see private log') {
+    throw 'Web sanitizer did not report only allowlisted test paths'
+}
+if ($webSummary -match 'alice|secret|TOKEN|Users|example') {
+    throw 'Web sanitizer emitted confidential test output'
+}
+if ((Get-NexusWebFailureSummary -RawDiagnostics $webRaw) -ne 'Web tests failed; see private log') {
+    throw 'Web sanitizer did not fail closed'
+}
+Write-Host '[PASS] Sanitized Web diagnostics expose only allowlisted test paths.'
