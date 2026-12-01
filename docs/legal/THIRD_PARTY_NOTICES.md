@@ -13,7 +13,7 @@
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261201002621-cdc9e7c79f3f` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261201014408-028ae3a56c48` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |

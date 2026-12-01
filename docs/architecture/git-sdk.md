@@ -17,3 +17,7 @@ The Windows terminal suite still expected automatic ConPTY for the Gemini CLI af
 ## Managed agent provisioning
 
 The existing Nexus agent-worktree creation path now delegates new-branch creation to SDK `CreateWorktree`, with an exact base and host-managed admission. Existing branch attachment remains the established Git operation (no force). The host checks managed roots and target absence inside the admission, serializes provisioning in-process and rejects foreign repositories at existing managed paths by checking actual linked-worktree registration. Shared Git command factory preserves Windows process behavior and removes inherited Git overrides. This is not cross-process exclusion and does not enable a new mutation endpoint or cleanup; repository hooks/configuration remain subject to host trust. Consumer CI pending.
+
+## Index and cleanup pin
+
+Pin updated to `v0.0.0-20261201014408-028ae3a56c48` with all SDK matrix jobs successful (https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46555695634). Stage, unstage, normal commit and conservative cleanup are now available to the host through SDK contracts. New user-facing write routes remain disabled pending full host authorization, coordinated exclusion and UI review. Linux/Windows exact-SHA gates and full consumer CI must be checked again.
