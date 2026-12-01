@@ -766,6 +766,11 @@ export const ptBR = {
     worktreeQuick: 'Worktree isolado',
     worktreeQuickDefaultName: 'wt-dev',
     diffDialog: {
+      commitSuggestion: 'Commit sugerido (somente arquivos staged)',
+      copyCommit: 'Copiar mensagem',
+      commitCopied: 'Mensagem de commit copiada',
+      commitCopyFailed:
+        'Área de transferência indisponível; selecione e copie a mensagem manualmente.',
       title: 'Revisão de Diff Git e Comentário ao Agente',
       filesCount: '{{count}} arquivo(s)',
       truncated: 'Diff truncado (256 KiB)',

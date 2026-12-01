@@ -265,7 +265,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'agents-git-diff-review',
-    revision: 1,
+    revision: 2,
     surfaces: ['agents'],
     openSurface: 'agents',
     target: '[data-tour="project-diff-review"]',

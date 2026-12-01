@@ -5,3 +5,7 @@ First backend slice for Nexus v1. Shared dependency pinned to `v0.0.0-2026120100
 Scope: no embedded editor. Next slices: Git Manager, worktree creation/removal and concurrency gates, stage/commit/push and branch operations, human review, Smart Commit using approved SDK model paths, recipes, recovery and control center. Do not treat a read-only observation as permission to mutate. Summary mode remains a fast branch-only projection, not an authoritative status. No new release tag or publication.
 
 Validation: SDK consumer-pin workflow https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46542294458. Consumer compilation and full quality gates must pass on the exact new SHA. Rollback by reverting the migration commit and pin.
+
+## Second slice
+
+Pin updated to `v0.0.0-20261201002621-cdc9e7c79f3f` using SDK CI https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46545211786 (all matrix jobs passed). The existing diff review dialog displays and copies the staged-only deterministic commit suggestion, without executing a commit or sending source to a model. No new editor, polling, or separate surface. Existing Git diff review discovery announcement is revised. Full consumer quality and exact-SHA platform validation remain pending. SDK staged fingerprints and admitted worktree creation are available for future host integration; worktree mutation routes are not enabled until host leases and authorization are implemented.

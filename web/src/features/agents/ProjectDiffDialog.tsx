@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { FileDiff, RefreshCw, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy, FileDiff, RefreshCw, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Badge, Button, Dialog, EmptyState, Spinner } from '../../design-system';
@@ -39,6 +39,7 @@ export const ProjectDiffDialog: React.FC<{
   const [selectedFile, setSelectedFile] = useState('');
   const [targetAgentId, setTargetAgentId] = useState('');
   const [comment, setComment] = useState('');
+  const requestId = useRef(0);
 
   useEffect(() => {
     if (!targetAgentId && safeAgents.length > 0) {
@@ -48,19 +49,24 @@ export const ProjectDiffDialog: React.FC<{
 
   const loadDiff = useCallback(
     async (wt?: string) => {
+      const id = ++requestId.current;
       setLoading(true);
+      setDiff(null);
       setError('');
       try {
         const [diffRes, branchesRes] = await Promise.all([
           nexus.getProjectGitDiff(project.id, wt),
           nexus.getProjectBranches(project.id),
         ]);
+        if (id !== requestId.current) return;
         setDiff(diffRes);
         setWorktrees(asArray<GitWorktree>(branchesRes.worktrees));
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        if (id === requestId.current) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setLoading(false);
+        if (id === requestId.current) setLoading(false);
       }
     },
     [project.id],
@@ -69,9 +75,22 @@ export const ProjectDiffDialog: React.FC<{
   useEffect(() => {
     if (!open) return;
     void loadDiff(selectedWorktree || undefined);
+    return () => {
+      requestId.current += 1;
+    };
   }, [loadDiff, open, selectedWorktree]);
 
   const files = asArray<GitDiffFile>(diff?.files);
+
+  const copyCommitDraft = async () => {
+    if (!diff?.commit_draft?.message) return;
+    try {
+      await navigator.clipboard.writeText(diff.commit_draft.message);
+      toast.success(t('agents.diffDialog.commitCopied'));
+    } catch {
+      toast.error(t('agents.diffDialog.commitCopyFailed'));
+    }
+  };
 
   const handleSelectFile = (path: string) => {
     setSelectedFile(path);
@@ -118,7 +137,12 @@ export const ProjectDiffDialog: React.FC<{
                 aria-label={t('agents.diffDialog.worktreeLabel')}
                 className={styles.selectInput}
                 value={selectedWorktree}
-                onChange={(e) => setSelectedWorktree(e.currentTarget.value)}
+                onChange={(e) => {
+                  setDiff(null);
+                  setSelectedFile('');
+                  setComment('');
+                  setSelectedWorktree(e.currentTarget.value);
+                }}
               >
                 <option value="">{t('agents.diffDialog.primaryWorktree')}</option>
                 {worktrees.map((wt) => (
@@ -173,6 +197,18 @@ export const ProjectDiffDialog: React.FC<{
             </div>
           </div>
         )}
+
+        {!loading && !error && diff?.commit_draft?.message ? (
+          <div className={styles.feedbackForm}>
+            <strong>{t('agents.diffDialog.commitSuggestion')}</strong>
+            <div className={styles.feedbackRow}>
+              <code>{diff.commit_draft.message}</code>
+              <Button size="sm" tone="ghost" onClick={() => void copyCommitDraft()}>
+                <Copy size={13} /> {t('agents.diffDialog.copyCommit')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         <div className={styles.feedbackForm}>
           <div className={styles.feedbackRow}>

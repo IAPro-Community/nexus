@@ -762,6 +762,11 @@ export const en = {
     worktreeQuick: 'Isolated Worktree',
     worktreeQuickDefaultName: 'wt-dev',
     diffDialog: {
+      commitSuggestion: 'Suggested commit (staged files only)',
+      copyCommit: 'Copy message',
+      commitCopied: 'Commit message copied',
+      commitCopyFailed:
+        'Clipboard unavailable; select and copy the message manually.',
       title: 'Git Diff Review & Comment to Agent',
       filesCount: '{{count}} file(s)',
       truncated: 'Diff truncated (256 KiB)',

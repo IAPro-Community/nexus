@@ -342,9 +342,9 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	numstatOut, err := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--numstat", "HEAD").Output()
+	numstatOut, err := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD").Output()
 	if err != nil {
-		numstatOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--numstat").Output()
+		numstatOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--numstat").Output()
 	}
 	numstats := parseGitNumstat(string(numstatOut))
 
@@ -366,9 +366,9 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		})
 	}
 
-	diffOut, diffErr := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-color", "HEAD").Output()
+	diffOut, diffErr := executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD").Output()
 	if diffErr != nil {
-		diffOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-color").Output()
+		diffOut, _ = executil.CommandContext(ctx, "git", "-C", targetDir, "diff", "--no-ext-diff", "--no-textconv", "--no-color").Output()
 	}
 	truncated := false
 	if len(diffOut) > maxGitDiffBytes {

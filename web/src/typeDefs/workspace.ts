@@ -168,6 +168,7 @@ export interface GitDiffResult {
   diff_text: string;
   truncated: boolean;
   is_clean: boolean;
+  commit_draft?: { message: string; files: number };
 }
 
 export type ContextReadinessState = 'MISSING' | 'HYDRATING' | 'READY' | 'STALE' | 'FAILED';
