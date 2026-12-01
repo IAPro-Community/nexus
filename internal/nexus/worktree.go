@@ -8,13 +8,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
+	"github.com/IAPro-Community/IAPro-SDK/gitops"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 var unsafeBranchChars = regexp.MustCompile(`[^A-Za-z0-9._/-]+`)
+
+// Serializes managed provisioning within this process. Git still owns its
+// repository locks; external processes do not participate in this mutex.
+var managedWorktreeProvision sync.Mutex
 
 // resolveExecutionWorkspace returns the concrete working directory for an
 // Agent. "project" uses the canonical checkout; "worktree" creates/reuses a
@@ -76,13 +82,19 @@ func validateWorktreeBase(ctx context.Context, project store.Project) error {
 	if _, err := exec.LookPath("git"); err != nil {
 		return fmt.Errorf("worktree isolation requires git: %w", err)
 	}
-	if out, err := executil.CommandContext(ctx, "git", "-C", project.CanonicalPath, "rev-parse", "--is-inside-work-tree").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "true" {
+	if out, err := executil.GitCommandContext(ctx, "git", "-C", project.CanonicalPath, "rev-parse", "--is-inside-work-tree").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "true" {
 		return fmt.Errorf("worktree isolation requires a git repository at %s", project.CanonicalPath)
 	}
 	return nil
 }
 
 func ensureAgentWorktree(ctx context.Context, project store.Project, agent store.Agent) (string, error) {
+	managedWorktreeProvision.Lock()
+	defer managedWorktreeProvision.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	client := gitops.Client{Command: executil.GitCommandContext}
 	if err := validateWorktreeBase(ctx, project); err != nil {
 		return "", err
 	}
@@ -129,20 +141,24 @@ func ensureAgentWorktree(ctx context.Context, project store.Project, agent store
 		if !info.IsDir() {
 			return "", fmt.Errorf("existing worktree path is not a directory: %s", path)
 		}
-		if out, err := executil.CommandContext(ctx, "git", "-C", path, "rev-parse", "--show-toplevel").CombinedOutput(); err == nil {
-			resolved := strings.TrimSpace(string(out))
-			if resolved != "" {
-				canonicalResolved, canonicalErr := config.CanonicalWorkspacePath(resolved)
-				if canonicalErr != nil {
-					return "", canonicalErr
-				}
-				if !pathWithinRoot(canonicalResolved, canonicalProjectRoot) {
-					return "", fmt.Errorf("existing agent worktree escapes Nexus managed project root")
-				}
-				return canonicalResolved, nil
+		resolved, err := config.CanonicalWorkspacePath(path)
+		if err != nil || !pathWithinRoot(resolved, canonicalProjectRoot) {
+			return "", fmt.Errorf("existing agent worktree escapes Nexus managed project root")
+		}
+		trees, err := client.Worktrees(ctx, project.CanonicalPath)
+		if err != nil {
+			return "", fmt.Errorf("verify registered agent worktree: %w", err)
+		}
+		for i, tree := range trees {
+			if i == 0 || tree.Bare || tree.Prunable {
+				continue
+			}
+			candidate, err := config.CanonicalWorkspacePath(tree.Path)
+			if err == nil && candidate == resolved {
+				return resolved, nil
 			}
 		}
-		return "", fmt.Errorf("existing worktree path is not a valid git worktree: %s", path)
+		return "", fmt.Errorf("existing path is not a registered worktree of this project: %s", path)
 	} else if statErr != nil && !os.IsNotExist(statErr) {
 		return "", statErr
 	}
@@ -154,15 +170,41 @@ func ensureAgentWorktree(ctx context.Context, project store.Project, agent store
 	}
 	branch := "iapro/agent/" + branchSuffix
 
-	branchExists := executil.CommandContext(ctx, "git", "-C", project.CanonicalPath, "show-ref", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
-	args := []string{"-C", project.CanonicalPath, "worktree", "add"}
+	branchExists := executil.GitCommandContext(ctx, "git", "-C", project.CanonicalPath, "show-ref", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
 	if branchExists {
-		args = append(args, path, branch)
+		// Preserve the established branch-reuse behavior. No force or checkout
+		// of an already occupied branch is allowed.
+		cmd := executil.GitCommandContext(ctx, "git", "-C", project.CanonicalPath, "worktree", "add", "--", path, branch)
+		if err := cmd.Run(); err != nil {
+			return "", fmt.Errorf("attach existing agent branch: %w", err)
+		}
 	} else {
-		args = append(args, "-b", branch, path, "HEAD")
-	}
-	if out, err := executil.CommandContext(ctx, "git", args...).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("create agent worktree: %w: %s", err, strings.TrimSpace(string(out)))
+		base, err := client.Head(ctx, project.CanonicalPath)
+		if err != nil {
+			return "", fmt.Errorf("resolve agent worktree base: %w", err)
+		}
+		plan := gitops.WorktreeCreatePlan{Source: project.CanonicalPath, Destination: path, Branch: branch, Base: base}
+		err = client.CreateWorktree(ctx, plan, func(ctx context.Context, approved gitops.WorktreeCreatePlan, effect func() error) error {
+			if approved != plan || ctx.Err() != nil {
+				return gitops.ErrInvalidPlan
+			}
+			currentRoot, err := canonicalExistingManagedDir(root)
+			if err != nil || currentRoot != canonicalProjectRoot {
+				return gitops.ErrInvalidPlan
+			}
+			if err := rejectManagedSymlink(path, "agent worktree"); err != nil {
+				return err
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				return gitops.ErrInvalidPlan
+			}
+			// This is the existing host-authorized managed provisioning path,
+			// not a remote mutation endpoint. The mutex is held throughout.
+			return effect()
+		})
+		if err != nil {
+			return "", fmt.Errorf("create agent worktree: %w", err)
+		}
 	}
 	resolved, err := config.CanonicalWorkspacePath(path)
 	if err != nil {

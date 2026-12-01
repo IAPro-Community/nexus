@@ -200,3 +200,27 @@ func TestEnsureAgentWorktreeRejectsSymlinkRedirect(t *testing.T) {
 		t.Fatalf("managed worktree symlink redirect must fail closed, got %v", err)
 	}
 }
+
+func TestEnsureAgentWorktreeRejectsForeignRepositoryAtManagedPath(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	repo := t.TempDir()
+	data := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", data)
+	project := store.Project{ID: "project", CanonicalPath: repo, DefaultIsolation: "worktree"}
+	agent := store.Agent{ID: "agent", ProjectID: project.ID}
+	foreign := filepath.Join(data, "worktrees", project.ID, agent.ID)
+	if err := os.MkdirAll(foreign, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo, foreign} {
+		cmd := exec.Command("git", "init", "-q", dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v: %s", err, out)
+		}
+	}
+	if _, err := ensureAgentWorktree(context.Background(), project, agent); err == nil || !strings.Contains(err.Error(), "not a registered worktree") {
+		t.Fatalf("foreign repository must fail closed: %v", err)
+	}
+}

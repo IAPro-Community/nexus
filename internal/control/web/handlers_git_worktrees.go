@@ -2,10 +2,7 @@ package web
 
 import (
 	"context"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/gitops"
@@ -25,17 +22,7 @@ type ProjectGitWorktree struct {
 }
 
 func projectGitClient() gitops.Client {
-	return gitops.Client{Command: func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		cmd := executil.CommandContext(ctx, name, args...)
-		cmd.Env = make([]string, 0)
-		for _, entry := range os.Environ() {
-			key, _, _ := strings.Cut(entry, "=")
-			if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
-				cmd.Env = append(cmd.Env, entry)
-			}
-		}
-		return cmd
-	}}
+	return gitops.Client{Command: executil.GitCommandContext}
 }
 
 // listProjectGitWorktrees delegates Git framing and execution to the shared SDK.

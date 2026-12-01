@@ -13,3 +13,7 @@ Pin updated to `v0.0.0-20261201002621-cdc9e7c79f3f` using SDK CI https://github.
 ## Release gate reconciliation
 
 The Windows terminal suite still expected automatic ConPTY for the Gemini CLI after its intentional retirement in 6b778fb0dd5a0db07228b32cd8d84bf8711db4bd. Align the test matrix with the supervised registry and explicitly assert generic policy for the retired ID. Do not re-enable the provider or bypass the Windows gate. The dependency inventory is synchronized with the pinned SDK; legal review remains open.
+
+## Managed agent provisioning
+
+The existing Nexus agent-worktree creation path now delegates new-branch creation to SDK `CreateWorktree`, with an exact base and host-managed admission. Existing branch attachment remains the established Git operation (no force). The host checks managed roots and target absence inside the admission, serializes provisioning in-process and rejects foreign repositories at existing managed paths by checking actual linked-worktree registration. Shared Git command factory preserves Windows process behavior and removes inherited Git overrides. This is not cross-process exclusion and does not enable a new mutation endpoint or cleanup; repository hooks/configuration remain subject to host trust. Consumer CI pending.
