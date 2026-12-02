@@ -13,7 +13,7 @@
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261201143718-f72969f2bb89` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261202140358-8d5bf1e55db2` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -30,7 +30,7 @@
 | `modernc.org/sqlite` | `v1.57.0` |
 
 **IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `f72969f2bb89e075910b2b63a8a495aaf3e6946f`. O `NOTICE`
+source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos no candidato experimental fixado `8d5bf1e55db26faae3a6d5a2b1a3eb4526433fd0` (não é release do SDK). O `NOTICE`
 atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
 procedência (#74). Este inventário registra a dependência; não substitui a
 inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.
