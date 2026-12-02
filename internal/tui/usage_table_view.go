@@ -32,6 +32,9 @@ func (m usageTableModel) View() string {
 	if m.modalMode == ModalAddProfile {
 		return m.renderAddProfileModal(availWidth)
 	}
+	if m.modalMode == ModalConfirmRemoveAccount {
+		return m.renderRemoveAccountModal(availWidth)
+	}
 
 	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
 	subStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("242"))
@@ -168,7 +171,7 @@ func (m usageTableModel) View() string {
 		previewLine = previewLine + "  " + status
 	}
 
-	helpText := "↑↓  ⏎ lançar  a add  r conta  R tudo  s detalhe  d padrão  l login  / filtro  q sair"
+	helpText := "↑↓  ⏎ lançar  a add  r conta  R tudo  s detalhe  d padrão  x remover  l login  / filtro  q sair"
 	if m.filter.Focused() {
 		helpText = "digite para filtrar · Enter/Esc conclui"
 	} else if m.activeTab == TabAccounts && m.accountTable.Cursor() >= 0 && m.accountTable.Cursor() < len(m.filteredAccounts) && m.filteredAccounts[m.accountTable.Cursor()].IsUnconfigured {

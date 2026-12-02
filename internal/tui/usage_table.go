@@ -73,6 +73,7 @@ const (
 	ModalQuotaDetails
 	ModalResumeChoice
 	ModalAddProfile
+	ModalConfirmRemoveAccount
 )
 
 // InstalledProviderInfo describes an AI CLI detected on the system.
@@ -185,6 +186,8 @@ type usageTableModel struct {
 	// Add profile modal
 	addProfileProvider string
 	addProfileInput    textinput.Model
+	// removeAccountRow is the configured account awaiting removal confirmation.
+	removeAccountRow UsageTableRow
 
 	// Selection & lifecycle
 	chosenResult *SelectionResult
@@ -1049,6 +1052,14 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
+		if m.modalMode == ModalConfirmRemoveAccount {
+			m.modalMode = ModalNone
+			if k == "y" || k == "Y" {
+				m.removeAccount(m.removeAccountRow)
+			}
+			m.resizeTables()
+			return m, nil
+		}
 		if m.modalMode != ModalNone {
 			if k == "esc" || k == "q" || k == "Q" || k == "enter" || k == " " {
 				m.modalMode = ModalNone
@@ -1164,6 +1175,16 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						m.setAccountRows()
 						m.statusMsg = fmt.Sprintf("✓ Definido %s:%s como perfil padrão.", row.Provider, row.Profile)
 					}
+				}
+			}
+			return m, nil
+		case "x", "X":
+			// Ask before removing the highlighted configured account.
+			if m.activeTab == TabAccounts && len(m.filteredAccounts) > 0 {
+				idx := m.accountTable.Cursor()
+				if idx >= 0 && idx < len(m.filteredAccounts) && !m.filteredAccounts[idx].IsUnconfigured {
+					m.removeAccountRow = m.filteredAccounts[idx]
+					m.modalMode = ModalConfirmRemoveAccount
 				}
 			}
 			return m, nil
