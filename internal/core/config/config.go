@@ -15,6 +15,10 @@ import (
 
 const CurrentConfigVersion = 2
 
+// DefaultBindingMinRemaining is the default floor, in percent of remaining
+// quota, below which a workspace binding stops overriding capacity ranking.
+const DefaultBindingMinRemaining = 15.0
+
 type IntelligenceMode string
 
 const (
@@ -47,17 +51,20 @@ type IntelligenceMemory struct {
 
 // Config represents persistent application settings and user preferences.
 type Config struct {
-	ConfigVersion         int                            `json:"config_version"`
-	Defaults              map[string]string              `json:"defaults"`                      // provider -> profile
-	Priorities            map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
-	ProviderPriorities    map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
-	Disabled              map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
-	Labels                map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
-	Strategy              string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
-	StickyTTL             string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
-	IsolationPreset       model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
-	Bindings              map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
-	AutomaticFallback     bool                           `json:"automatic_fallback"`
+	ConfigVersion      int                            `json:"config_version"`
+	Defaults           map[string]string              `json:"defaults"`                      // provider -> profile
+	Priorities         map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
+	ProviderPriorities map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
+	Disabled           map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
+	Labels             map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
+	Strategy           string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
+	StickyTTL          string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
+	IsolationPreset    model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
+	Bindings           map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
+	AutomaticFallback  bool                           `json:"automatic_fallback"`
+	// BindingMinRemaining is the remaining-quota percentage a workspace-bound
+	// account must keep for the binding to outrank other accounts (0 = default 15).
+	BindingMinRemaining   float64                        `json:"binding_min_remaining,omitempty"`
 	MaxConcurrency        int                            `json:"max_concurrency"`
 	Language              string                         `json:"language,omitempty"`
 	Intelligence          IntelligenceConfig             `json:"intelligence,omitempty"`
@@ -71,20 +78,21 @@ var configMu sync.RWMutex
 // NewDefaultConfig returns a well-configured default Configuration.
 func NewDefaultConfig() Config {
 	return Config{
-		ConfigVersion:      CurrentConfigVersion,
-		Defaults:           make(map[string]string),
-		Priorities:         make(map[string]map[string]int),
-		ProviderPriorities: map[string]int{"codex": 1, "agy": 2, "opencode": 3},
-		Disabled:           make(map[string]map[string]bool),
-		Labels:             make(map[string]map[string][]string),
-		Strategy:           "best-capacity",
-		StickyTTL:          "30m",
-		IsolationPreset:    model.IsolationDeveloper,
-		Bindings:           make(map[string]map[string]string),
-		AutomaticFallback:  false,
-		MaxConcurrency:     4,
-		Language:           "auto",
-		Intelligence:       IntelligenceConfig{Mode: IntelligenceOff},
+		ConfigVersion:       CurrentConfigVersion,
+		Defaults:            make(map[string]string),
+		Priorities:          make(map[string]map[string]int),
+		ProviderPriorities:  map[string]int{"codex": 1, "agy": 2, "opencode": 3},
+		Disabled:            make(map[string]map[string]bool),
+		Labels:              make(map[string]map[string][]string),
+		Strategy:            "best-capacity",
+		StickyTTL:           "30m",
+		IsolationPreset:     model.IsolationDeveloper,
+		Bindings:            make(map[string]map[string]string),
+		AutomaticFallback:   true,
+		BindingMinRemaining: DefaultBindingMinRemaining,
+		MaxConcurrency:      4,
+		Language:            "auto",
+		Intelligence:        IntelligenceConfig{Mode: IntelligenceOff},
 	}
 }
 

@@ -50,7 +50,7 @@ func TestConfigLoadSaveBindings(t *testing.T) {
 	}
 }
 
-func TestAutomaticFallbackDefaultsDisabledAndCanBeExplicitlyEnabled(t *testing.T) {
+func TestAutomaticFallbackDefaultsEnabledForNewConfigsAndCanBeDisabled(t *testing.T) {
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
 
@@ -58,11 +58,11 @@ func TestAutomaticFallbackDefaultsDisabledAndCanBeExplicitlyEnabled(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AutomaticFallback {
-		t.Fatal("automatic account fallback must be disabled by default")
+	if !cfg.AutomaticFallback {
+		t.Fatal("new configs must enable automatic account fallback by default")
 	}
 
-	cfg.AutomaticFallback = true
+	cfg.AutomaticFallback = false
 	if err := SaveConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +70,8 @@ func TestAutomaticFallbackDefaultsDisabledAndCanBeExplicitlyEnabled(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !loaded.AutomaticFallback {
-		t.Fatal("explicit fallback opt-in was not persisted")
+	if loaded.AutomaticFallback {
+		t.Fatal("explicit fallback opt-out was not persisted")
 	}
 }
 

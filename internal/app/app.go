@@ -1339,10 +1339,19 @@ func bindingsCmd(args []string) error {
 }
 
 func explainCmd(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: %s explain <provider>", progName())
+	asJSON := false
+	var positional []string
+	for _, a := range args {
+		if a == "--json" {
+			asJSON = true
+			continue
+		}
+		positional = append(positional, a)
 	}
-	prov := args[0]
+	if len(positional) != 1 {
+		return fmt.Errorf("usage: %s explain <provider> [--json]", progName())
+	}
+	prov := positional[0]
 	cfg, _ := config.LoadConfig()
 	qEng := quota.NewEngine(5 * time.Minute)
 	cdTracker := cooldown.NewTracker()
@@ -1363,7 +1372,16 @@ func explainCmd(args []string) error {
 	}
 
 	cwd, _ := os.Getwd()
-	fmt.Print(sel.ExplainSelection(context.Background(), prov, cwd, candidates, accounts))
+	res, _ := sel.SelectBestProfile(context.Background(), prov, cwd, candidates, accounts, nil)
+	if asJSON {
+		b, err := json.MarshalIndent(res, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Println(security.Redact(string(b)))
+		return nil
+	}
+	fmt.Print(renderSelectionExplanation(prov, res))
 	return nil
 }
 

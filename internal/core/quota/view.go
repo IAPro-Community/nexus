@@ -384,3 +384,18 @@ func GroupKeys(windows []model.UsageWindow) []string {
 func NormalizeGroupLabel(s string) string {
 	return strings.TrimSpace(s)
 }
+
+// SchedulingPointsAt ranks the account inside the first model tier that still
+// has capacity: remaining percentage scaled up to 2x when the limiting window
+// resets soon. Compare points only between accounts that report the same tier.
+func (qv *QuotaView) SchedulingPointsAt(now time.Time) (points float64, tier GroupTier, ok bool) {
+	shared := sdkView(*qv)
+	return shared.SchedulingPointsAt(now)
+}
+
+// ReplenishUrgencyForTierAt returns 0..1 for how soon the limiting window of
+// the best group in a tier resets. Zero means unknown or far away.
+func (qv *QuotaView) ReplenishUrgencyForTierAt(tier GroupTier, now time.Time) float64 {
+	shared := sdkView(*qv)
+	return shared.ReplenishUrgencyForTierAt(tier, now)
+}

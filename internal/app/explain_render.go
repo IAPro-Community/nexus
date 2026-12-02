@@ -1,0 +1,76 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/IAPro-Community/nexus/internal/core/scheduler"
+	"github.com/IAPro-Community/nexus/internal/localization"
+)
+
+// explainFactorKey maps a scheduler score factor to its localized sentence.
+// Factors with no user-facing meaning (plain authentication) are omitted.
+func explainFactorText(f scheduler.ScoreFactor) string {
+	data := map[string]any{
+		"Value": fmt.Sprintf("%.0f", f.Value),
+		"Floor": fmt.Sprintf("%.0f", f.Floor),
+	}
+	switch f.Code {
+	case "capacity", "resets_soon", "priority", "bound", "binding_ignored",
+		"default", "opaque_quota", "unknown_quota", "unmeasured_capacity":
+		return localization.T("explain.factor."+f.Code, data)
+	}
+	return ""
+}
+
+func explainFactors(factors []scheduler.ScoreFactor) []string {
+	out := make([]string, 0, len(factors))
+	for _, f := range factors {
+		if text := explainFactorText(f); text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// renderSelectionExplanation describes an account selection in plain language.
+// Raw scores stay available through `nexus explain <provider> --json`.
+func renderSelectionExplanation(provider string, res *scheduler.SelectionResult) string {
+	if res == nil || len(res.Evaluations) == 0 {
+		return localization.T("explain.no_profiles", map[string]any{"Provider": provider}) + "\n"
+	}
+
+	var sb strings.Builder
+	sb.WriteString(localization.T("explain.title", map[string]any{"Provider": strings.ToUpper(provider)}) + "\n\n")
+
+	if res.SelectedProfile != nil {
+		sb.WriteString(localization.T("explain.choice", map[string]any{"Profile": res.SelectedProfile.Name}) + "\n")
+		for _, ev := range res.Evaluations {
+			if ev.Profile.Name != res.SelectedProfile.Name {
+				continue
+			}
+			if reasons := explainFactors(ev.Factors); len(reasons) > 0 {
+				sb.WriteString(localization.T("explain.because", map[string]any{"Reasons": strings.Join(reasons, "; ")}) + "\n")
+			} else if res.Reason != "" {
+				sb.WriteString(localization.T("explain.because", map[string]any{"Reasons": res.Reason}) + "\n")
+			}
+		}
+	} else {
+		sb.WriteString(localization.T("explain.none_eligible") + "\n")
+	}
+	sb.WriteString("\n")
+
+	for _, ev := range res.Evaluations {
+		name := ev.Profile.Name
+		if res.SelectedProfile != nil && name == res.SelectedProfile.Name {
+			name += " *"
+		}
+		if !ev.Eligible {
+			fmt.Fprintf(&sb, "  %-24s %s\n", name, localization.T("explain.rejected", map[string]any{"Reason": ev.RejectReason}))
+			continue
+		}
+		fmt.Fprintf(&sb, "  %-24s %s\n", name, strings.Join(explainFactors(ev.Factors), "; "))
+	}
+	sb.WriteString("\n" + localization.T("explain.tip", map[string]any{"Command": fmt.Sprintf("%s explain %s --json", progName(), provider)}) + "\n")
+	return sb.String()
+}

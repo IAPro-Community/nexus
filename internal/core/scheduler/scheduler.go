@@ -14,18 +14,47 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
+// Score bands keep the decision order strict: binding > priority > capacity >
+// default. Capacity points stay below 1000 (see quota SchedulingPointsAt), so
+// a user priority can never be outweighed by quota, and a binding can never be
+// outweighed by priority.
+const (
+	priorityBand    = 1000.0
+	maxPriorityBand = 100
+	bindingBand     = 1000000.0
+)
+
+// bindingMinRemaining is the remaining-quota floor, in percent, below which a
+// workspace binding stops overriding capacity ranking.
+func (s *Selector) bindingMinRemaining() float64 {
+	if s.cfg.BindingMinRemaining > 0 {
+		return s.cfg.BindingMinRemaining
+	}
+	return config.DefaultBindingMinRemaining
+}
+
+// ScoreFactor is one localizable reason behind a candidate score. Value and
+// Floor carry the numbers the reason refers to (percentages, priority level).
+type ScoreFactor struct {
+	Code  string  `json:"code"`
+	Value float64 `json:"value,omitempty"`
+	Floor float64 `json:"floor,omitempty"`
+}
+
 // CandidateEvaluation holds the scoring breakdown for a single candidate profile.
 type CandidateEvaluation struct {
-	Profile        model.Profile         `json:"profile"`
-	Account        model.AccountInfo     `json:"account"`
-	Usage          model.UsageSnapshot   `json:"usage"`
-	Score          float64               `json:"score"`
-	Eligible       bool                  `json:"eligible"`
-	RejectReason   string                `json:"reject_reason,omitempty"`
-	ScoreBreakdown []string              `json:"score_breakdown"`
-	Bound          bool                  `json:"bound"`
-	IsDefault      bool                  `json:"is_default"`
-	ActiveTier     quota.GroupTier       `json:"active_tier,omitempty"`
+	Profile        model.Profile       `json:"profile"`
+	Account        model.AccountInfo   `json:"account"`
+	Usage          model.UsageSnapshot `json:"usage"`
+	Score          float64             `json:"score"`
+	Eligible       bool                `json:"eligible"`
+	RejectReason   string              `json:"reject_reason,omitempty"`
+	ScoreBreakdown []string            `json:"score_breakdown"`
+	// Factors is the structured form of ScoreBreakdown for localized rendering.
+	Factors            []ScoreFactor         `json:"factors,omitempty"`
+	Bound              bool                  `json:"bound"`
+	IsDefault          bool                  `json:"is_default"`
+	ActiveTier         quota.GroupTier       `json:"active_tier,omitempty"`
 	NeedsRefresh       bool                  `json:"needs_refresh,omitempty"`
 	Projection         quota.QuotaProjection `json:"projection,omitempty"`
 	lastResortEligible bool
@@ -469,24 +498,31 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			}
 		}
 
-		// 2. Score Calculation
+		// 2. Score Calculation. The decision order is explicit and encoded in
+		// magnitude bands, so a lower rule can never outweigh a higher one:
+		//   workspace binding > user priority > capacity (reset-aware) > default.
 		score := 100.0 // Base availability score
 		var breakdown []string
 		breakdown = append(breakdown, "authenticated")
+		var factors []ScoreFactor
 
 		// Opaque quota is routable but never capacity evidence. UNKNOWN is
 		// rejected by the canonical eligibility gate before scoring.
 		if qv.Status == string(model.UsageUnsupported) {
 			score -= 10.0
 			breakdown = append(breakdown, "opaque quota (-10.0)")
+			factors = append(factors, ScoreFactor{Code: "opaque_quota"})
 		} else if qv.AvailReasons.UnknownQuota {
 			score -= 10.0
 			breakdown = append(breakdown, "unknown quota (-10.0)")
+			factors = append(factors, ScoreFactor{Code: "unknown_quota"})
 		}
 
-		// Capacity ranking is an internal scheduler signal. It may encode model
-		// family breadth and therefore must never be presented as a percentage.
-		capacityRank, bottleneckKind, avgRemaining := quota.BottleneckScore(&qv)
+		// Capacity ranking is an internal scheduler signal. It never becomes a
+		// public percentage. Quota whose limiting window resets soon is worth
+		// more, so it is spent before quota that would otherwise be lost.
+		now := time.Now()
+		points, tier, pointsOK := qv.SchedulingPointsAt(now)
 		hasWindows := false
 		for _, window := range qv.AllWindows() {
 			if window.Kind != "unknown" {
@@ -494,55 +530,72 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 				break
 			}
 		}
-
-		if hasWindows {
-			capScore := capacityRank * 10.0
-			score += capScore
-
-			bestRemaining, _ := qv.BestGroupRemaining()
-			minPct, _ := qv.Bottleneck()
-			if !qv.HasMultipleGroups() {
-				breakdown = append(breakdown, fmt.Sprintf("%.0f%% quota remaining (+%.1f capacity rank)", bestRemaining, capScore))
+		measured := hasWindows && pointsOK
+		var tierRemaining float64
+		if measured {
+			var remOK bool
+			if tier == quota.GroupTierAuxiliary {
+				tierRemaining, remOK = qv.AuxiliaryGroupRemaining()
 			} else {
-				breakdown = append(breakdown, fmt.Sprintf("capacity rank %.0f (best pool: %.0f%%, min: %.0f%% [%s], avg: %.0f%%) (+%.1f)", capacityRank, bestRemaining, minPct, bottleneckKind, avgRemaining, capScore))
+				tierRemaining, remOK = qv.PrimaryGroupRemaining()
+			}
+			if !remOK {
+				tierRemaining, _ = qv.BestGroupRemaining()
+			}
+			score += points
+			breakdown = append(breakdown, fmt.Sprintf("capacity %.0f%% remaining", tierRemaining))
+			factors = append(factors, ScoreFactor{Code: "capacity", Value: tierRemaining})
+			if urgency := qv.ReplenishUrgencyForTierAt(tier, now); urgency >= 0.05 {
+				breakdown = append(breakdown, "quota resets soon, spend first")
+				factors = append(factors, ScoreFactor{Code: "resets_soon"})
 			}
 		} else {
 			// Opaque/unmeasured capacity never gets a synthetic percentage and
 			// must not outrank a resource backed by measured positive quota.
-			breakdown = append(breakdown, "opaque/unmeasured capacity (+0.0)")
+			breakdown = append(breakdown, "opaque/unmeasured capacity")
+			factors = append(factors, ScoreFactor{Code: "unmeasured_capacity"})
 		}
 
-		// User Configured Priority
+		// User configured priority outranks capacity.
 		priority := p.Priority
 		if s.cfg.Priorities[provider] != nil {
 			priority = s.cfg.Priorities[provider][p.Name]
 		}
+		if priority > maxPriorityBand {
+			priority = maxPriorityBand
+		} else if priority < -maxPriorityBand {
+			priority = -maxPriorityBand
+		}
 		if priority != 0 {
-			pScore := float64(priority) * 10.0
-			score += pScore
-			breakdown = append(breakdown, fmt.Sprintf("priority %d (+%.1f)", priority, pScore))
+			score += float64(priority) * priorityBand
+			breakdown = append(breakdown, fmt.Sprintf("priority %d", priority))
+			factors = append(factors, ScoreFactor{Code: "priority", Value: float64(priority)})
 		}
 
-		// Project / Workspace Binding Boost
+		// A workspace binding outranks priority while the bound account still
+		// has meaningful capacity; below the floor it stops steering launches.
 		if ev.Bound {
-			score += 50.0
-			breakdown = append(breakdown, "workspace bound (+50.0)")
+			floor := s.bindingMinRemaining()
+			if !measured || tierRemaining >= floor {
+				score += bindingBand
+				breakdown = append(breakdown, "workspace bound")
+				factors = append(factors, ScoreFactor{Code: "bound"})
+			} else {
+				breakdown = append(breakdown, fmt.Sprintf("workspace binding ignored: %.0f%% left (minimum %.0f%%)", tierRemaining, floor))
+				factors = append(factors, ScoreFactor{Code: "binding_ignored", Value: tierRemaining, Floor: floor})
+			}
 		}
 
-		// Default Profile Boost (Used as minor tie-breaker)
+		// Default Profile Boost (minor tie-breaker)
 		if ev.IsDefault {
 			score += 1.0
-			breakdown = append(breakdown, "default profile (+1.0)")
-		}
-
-		// Recency / Plan Type (Used as minor tie-breaker)
-		if acc.Plan == "ChatGPT Pro" || acc.Plan == "Google AI Pro" {
-			score += 2.0
-			breakdown = append(breakdown, "pro tier (+2.0)")
+			breakdown = append(breakdown, "default profile")
+			factors = append(factors, ScoreFactor{Code: "default"})
 		}
 
 		ev.Score = score
 		ev.ScoreBreakdown = breakdown
+		ev.Factors = factors
 		evals = append(evals, ev)
 	}
 
