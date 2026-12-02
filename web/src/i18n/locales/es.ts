@@ -1745,7 +1745,6 @@ export const es = {
     group: {
       project: 'Proyecto',
       run: 'Ejecución',
-      accounts: 'Cuentas',
       system: 'Sistema',
     },
     filterPlaceholder: 'Filtrar proyectos u outline…',
@@ -1799,7 +1798,7 @@ export const es = {
   surfaces: {
     terminalUnavailable: 'Terminal del Agente no disponible',
     resourcesEyebrow: 'Inteligencia de recursos',
-    resourcesTitle: 'Proveedores, cuentas y cuota',
+    resourcesTitle: 'Cuentas y cuota',
     resourcesIntro:
       'Nexus explica la selección sin fingir que la mayor cuota siempre es el mejor recurso.',
     allocation: 'Política de asignación',
@@ -2136,7 +2135,7 @@ export const es = {
     removeAccountConfirmDesc:
       'Las configuraciones y el directorio de datos de esta cuenta se eliminarán.',
     balancing: {
-      inUseTitle: 'Balanceo de cuentas',
+      inUseTitle: 'En uso ahora',
       inUseHint:
         'Sesiones abiertas desde la terminal (nexus <provider>) que están usando cada cuenta ahora. No aparecen en los proyectos.',
       inUseEmpty: 'Ninguna sesión de terminal usa cuentas ahora.',

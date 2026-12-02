@@ -1740,7 +1740,6 @@ export const ptBR = {
     group: {
       project: 'Projeto',
       run: 'Execução',
-      accounts: 'Contas',
       system: 'Sistema',
     },
     filterPlaceholder: 'Filtrar projetos ou outline…',
@@ -1793,7 +1792,7 @@ export const ptBR = {
   surfaces: {
     terminalUnavailable: 'Terminal do Agente indisponível',
     resourcesEyebrow: 'Inteligência de recursos',
-    resourcesTitle: 'Provedores, contas e quota',
+    resourcesTitle: 'Contas e quota',
     resourcesIntro:
       'O Nexus explica a seleção sem fingir que a maior quota é sempre o melhor recurso.',
     allocation: 'Política de alocação',
@@ -2130,7 +2129,7 @@ export const ptBR = {
     removeAccountConfirmDesc:
       'As configurações e o diretório de dados desta conta serão removidos.',
     balancing: {
-      inUseTitle: 'Balanceamento de contas',
+      inUseTitle: 'Em uso agora',
       inUseHint:
         'Sessões abertas pelo terminal (nexus <provider>) e que estão usando cada conta agora. Elas não aparecem nos projetos.',
       inUseEmpty: 'Nenhuma sessão de terminal usando contas agora.',

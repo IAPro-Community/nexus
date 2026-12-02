@@ -1,5 +1,5 @@
 // Groups the rail tools by what the user is doing, instead of one flat list.
-export type RailToolGroupId = 'project' | 'run' | 'accounts' | 'system';
+export type RailToolGroupId = 'project' | 'run' | 'system';
 
 type RailToolGroupDefinition = {
   id: RailToolGroupId;
@@ -13,8 +13,11 @@ export const RAIL_TOOL_GROUPS: readonly RailToolGroupDefinition[] = [
     titleKey: 'rail.group.project',
     toolIds: ['overview', 'work', 'missions', 'agents', 'outputs'],
   },
-  { id: 'run', titleKey: 'rail.group.run', toolIds: ['terminals', 'sessions', 'maestro'] },
-  { id: 'accounts', titleKey: 'rail.group.accounts', toolIds: ['resources'] },
+  {
+    id: 'run',
+    titleKey: 'rail.group.run',
+    toolIds: ['terminals', 'resources', 'sessions', 'maestro'],
+  },
   { id: 'system', titleKey: 'rail.group.system', toolIds: ['projects', 'settings'] },
 ];
 

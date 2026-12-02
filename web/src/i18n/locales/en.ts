@@ -1731,7 +1731,6 @@ export const en = {
     group: {
       project: 'Project',
       run: 'Run',
-      accounts: 'Accounts',
       system: 'System',
     },
     filterPlaceholder: 'Filter projects or outline…',
@@ -1784,7 +1783,7 @@ export const en = {
   surfaces: {
     terminalUnavailable: 'Agent terminal unavailable',
     resourcesEyebrow: 'Resource intelligence',
-    resourcesTitle: 'Providers, accounts & quota',
+    resourcesTitle: 'Accounts & quota',
     resourcesIntro:
       'Nexus explains selection rather than pretending the largest quota is always the best resource.',
     allocation: 'Allocation policy',
@@ -2120,7 +2119,7 @@ export const en = {
     removeAccountConfirmTitle: 'Remove account {{name}}?',
     removeAccountConfirmDesc: 'Configurations and data directory for this account will be deleted.',
     balancing: {
-      inUseTitle: 'Account balancing',
+      inUseTitle: 'In use now',
       inUseHint:
         'Sessions opened from the terminal (nexus <provider>) that are using each account right now. They do not appear in projects.',
       inUseEmpty: 'No terminal session is using an account right now.',

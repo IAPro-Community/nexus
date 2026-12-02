@@ -51,7 +51,8 @@
     "test:e2e:composer-vague-spine": "node scripts/e2e-composer-vague-execution-spine.mjs",
     "test:e2e:composer-themes": "node scripts/e2e-composer-themes.mjs",
     "art:nex:hero:preview": "node scripts/nex-site-hero-preview.mjs",
-    "art:nex:hybrid:qa": "node scripts/nex-hybrid-browser-qa.mjs --require-assets"
+    "art:nex:hybrid:qa": "node scripts/nex-hybrid-browser-qa.mjs --require-assets",
+    "test:e2e:onboarding-accounts": "node scripts/e2e-onboarding-accounts.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.20",

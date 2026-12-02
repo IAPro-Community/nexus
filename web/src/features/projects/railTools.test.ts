@@ -20,7 +20,7 @@ describe('groupRailTools', () => {
         'projects',
       ].map(tool),
     );
-    expect(groups.map((group) => group.id)).toEqual(['project', 'run', 'accounts', 'system']);
+    expect(groups.map((group) => group.id)).toEqual(['project', 'run', 'system']);
     expect(groups[0].items.map((item) => item.id)).toEqual([
       'overview',
       'work',
@@ -28,13 +28,18 @@ describe('groupRailTools', () => {
       'agents',
       'outputs',
     ]);
-    expect(groups[2].items.map((item) => item.id)).toEqual(['resources']);
-    expect(groups[3].items.map((item) => item.id)).toEqual(['projects', 'settings']);
+    expect(groups[1].items.map((item) => item.id)).toEqual([
+      'terminals',
+      'resources',
+      'sessions',
+      'maestro',
+    ]);
+    expect(groups[2].items.map((item) => item.id)).toEqual(['projects', 'settings']);
   });
 
   it('drops groups emptied by feature flags without losing the others', () => {
     const groups = groupRailTools(['overview', 'terminals', 'resources', 'settings'].map(tool));
-    expect(groups.map((group) => group.id)).toEqual(['project', 'run', 'accounts', 'system']);
+    expect(groups.map((group) => group.id)).toEqual(['project', 'run', 'system']);
     expect(groupRailTools(['settings'].map(tool)).map((group) => group.id)).toEqual(['system']);
     expect(groupRailTools([])).toEqual([]);
   });
