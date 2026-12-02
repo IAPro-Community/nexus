@@ -253,7 +253,13 @@ func (h *APIHandler) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 // Runtimes List & Start Handler
 func (h *APIHandler) handleRuntimes(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		all, err := h.runtimes.List(r.Context())
+		// Dashboards get project and user-facing runtimes only; ?scope=all also
+		// returns provider-scoped terminal plumbing.
+		list := h.runtimes.ListVisible
+		if r.URL.Query().Get("scope") == "all" {
+			list = h.runtimes.List
+		}
+		all, err := list(r.Context())
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, err.Error())
 			return

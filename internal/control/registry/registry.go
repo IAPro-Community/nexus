@@ -389,6 +389,9 @@ func (r *Registry) UpdateInteractiveLeadBinding(runtimeID, agentID, projectID, p
 			labels[key] = value
 		}
 		labels["nexus.interactive_lead"] = fmt.Sprintf("%t", strings.TrimSpace(agentID) != "")
+		if strings.TrimSpace(projectID) != "" {
+			labels[LabelScope] = ScopeProject
+		}
 		s.Labels = labels
 		s.UpdatedAt = time.Now()
 		fresh[runtimeID] = s

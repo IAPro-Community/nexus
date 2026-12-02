@@ -172,3 +172,18 @@ func (s RuntimeSession) HostLive() bool {
 	}
 	return IsProcessAlive(s.HostPID)
 }
+
+// Runtime scope labels. A provider-scoped session is terminal plumbing for a
+// provider (quota balancing, supervision, continuity), not project work, so
+// dashboards and HUD surfaces hide it. Legacy records without the label stay
+// visible.
+const (
+	LabelScope    = "nexus.scope"
+	ScopeProvider = "provider"
+	ScopeProject  = "project"
+)
+
+// IsProviderScoped reports whether the session is provider plumbing only.
+func (s RuntimeSession) IsProviderScoped() bool {
+	return s.Labels[LabelScope] == ScopeProvider && s.ProjectID == "" && s.AgentID == ""
+}

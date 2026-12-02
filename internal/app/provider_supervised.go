@@ -10,6 +10,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/browsercontrol"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -60,6 +61,7 @@ func supervisedRuntimeLabelsForArgs(args []string) map[string]string {
 		"nexus.delegation_mode":  string(nexus.DelegationOff),
 		"nexus.interactive_lead": "false",
 		"nexus.execution_mode":   mode,
+		"nexus.scope":            registry.ScopeProvider,
 	}
 }
 
@@ -143,7 +145,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 	// project noise. Registration stays an explicit `nexus projects add` or the
 	// Web/Desktop project dialog.
 	browserProjectID := ""
-	if browsercontrol.DiscoverBrowserEndpoint() != "" {
+	if withLead && browsercontrol.DiscoverBrowserEndpoint() != "" {
 		if st, openErr := nexus.Default().OpenProject(); openErr == nil {
 			if canonical, canonErr := store.CanonicalPath(workspace); canonErr == nil {
 				if project, projectErr := st.GetProjectByPath(canonical); projectErr == nil {

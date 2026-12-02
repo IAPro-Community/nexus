@@ -33,6 +33,9 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 		if projectID != "" && session.ProjectID != projectID {
 			continue
 		}
+		if session.IsProviderScoped() {
+			continue
+		}
 		if session.State != registry.StateWaiting && session.State != registry.StateApproval {
 			continue
 		}

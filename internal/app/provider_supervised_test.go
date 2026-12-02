@@ -21,13 +21,13 @@ func TestProviderLaunchFlagsAreNexusOwned(t *testing.T) {
 	}
 }
 
-func TestWantInteractiveLeadDefaultsToStickyForTTY(t *testing.T) {
+func TestWantInteractiveLeadIsOptInForTTY(t *testing.T) {
 	r := NewLaunchModeResolver(LaunchModeInput{StdinIsTTY: true, Provider: "codex"})
-	if !r.WantInteractiveLead() {
-		t.Fatal("interactive supervised TTY must bind STICKY_LEAD by default")
+	if r.WantInteractiveLead() {
+		t.Fatal("interactive TTY must not bind a project Lead without --lead")
 	}
 	if r.RequireInteractiveLead() {
-		t.Fatal("implicit STICKY_LEAD must be best-effort, not required")
+		t.Fatal("Lead must not be required without --lead")
 	}
 }
 
@@ -153,5 +153,12 @@ func TestStripControlFlagsRemovesNoLead(t *testing.T) {
 	got := r.StripControlFlags()
 	if len(got) != 1 || got[0] != "--yolo" {
 		t.Fatalf("StripControlFlags = %#v", got)
+	}
+}
+
+func TestSupervisedRuntimeLabelsMarkProviderScope(t *testing.T) {
+	labels := supervisedRuntimeLabels([]string{"--yolo"})
+	if got := labels["nexus.scope"]; got != "provider" {
+		t.Fatalf("nexus.scope = %q, want provider", got)
 	}
 }

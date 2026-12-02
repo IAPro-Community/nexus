@@ -64,6 +64,24 @@ func (s *RuntimeApplicationService) List(ctx context.Context) ([]registry.Runtim
 	return s.registry.List(), nil
 }
 
+// ListVisible returns runtime sessions meant for dashboards and HUD surfaces.
+// Provider-scoped terminal plumbing is excluded; List keeps every record for
+// CLI, TUI and diagnostics.
+func (s *RuntimeApplicationService) ListVisible(ctx context.Context) ([]registry.RuntimeSession, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]registry.RuntimeSession, 0, len(all))
+	for _, session := range all {
+		if session.IsProviderScoped() {
+			continue
+		}
+		visible = append(visible, session)
+	}
+	return visible, nil
+}
+
 // Cleanup removes stale and inactive runtime records without exposing
 // registry maintenance details to a transport adapter.
 func (s *RuntimeApplicationService) Cleanup(ctx context.Context) (cleaned, purged int, err error) {

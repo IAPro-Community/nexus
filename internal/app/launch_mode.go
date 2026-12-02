@@ -125,8 +125,9 @@ func (r *LaunchModeResolver) StripControlFlags() []string {
 }
 
 // WantInteractiveLead reports whether a supervised launch should bind a
-// persistent Lead identity. Interactive TTYs use STICKY_LEAD by default, while
-// --no-lead disables the binding. Binding identity never authorizes Mission
+// persistent Lead identity. Only an explicit --lead binds a registered project;
+// interactive TTYs no longer bind by default, so provider-only sessions stay
+// out of the project dashboard. Binding identity never authorizes Mission
 // promotion; delegation remains OFF unless a separate orchestration decision
 // explicitly enables ASK/AUTO.
 func (r *LaunchModeResolver) WantInteractiveLead() bool {
@@ -136,7 +137,7 @@ func (r *LaunchModeResolver) WantInteractiveLead() bool {
 	if hasProviderLaunchFlag(r.input.Args, "--lead") {
 		return true
 	}
-	return r.input.StdinIsTTY
+	return false
 }
 
 // RequireInteractiveLead is true only for the explicit --lead contract. The

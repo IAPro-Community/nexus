@@ -69,3 +69,17 @@ func TestHUDRuntimeAttentionIgnoresDeadHost(t *testing.T) {
 		t.Fatalf("dead runtime must not keep attention active: %+v", got)
 	}
 }
+
+func TestHUDRuntimeAttentionIgnoresProviderScopedSessions(t *testing.T) {
+	now := time.Now()
+	plumbing := registry.RuntimeSession{
+		RuntimeID: "provider-only", ProviderID: "agy", Transport: "mock",
+		State: registry.StateWaiting, AttentionKind: "needs_user", AttentionReason: "QUESTION",
+		AttentionContext: "private terminal question", PromptKind: "yn",
+		AttentionFingerprint: "provider-only:v1", UpdatedAt: now,
+		Labels: map[string]string{registry.LabelScope: registry.ScopeProvider},
+	}
+	if got := BuildHUDRuntimeAttention([]registry.RuntimeSession{plumbing}, ""); len(got) != 0 {
+		t.Fatalf("provider-scoped session must not reach the HUD: %+v", got)
+	}
+}
