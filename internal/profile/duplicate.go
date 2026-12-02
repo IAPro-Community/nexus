@@ -153,13 +153,13 @@ func FindDuplicateAccountGroups(ctx context.Context, profiles []model.Profile) [
 // DuplicateCleanupResult describes a non-destructive duplicate advisory.
 // RemovedProfiles remains for wire compatibility and is always empty here.
 type DuplicateCleanupResult struct {
-	Provider        string   `json:"provider"`
-	Identity        string   `json:"identity"`
-	AccountLabel    string   `json:"account_label,omitempty"`
-	KeptProfile     string   `json:"kept_profile"`
+	Provider          string   `json:"provider"`
+	Identity          string   `json:"identity"`
+	AccountLabel      string   `json:"account_label,omitempty"`
+	KeptProfile       string   `json:"kept_profile"`
 	RemovedProfiles   []string `json:"removed_profiles,omitempty"`
 	SuggestedProfiles []string `json:"suggested_profiles,omitempty"`
-	SkippedLocked   []string `json:"skipped_locked,omitempty"`
+	SkippedLocked     []string `json:"skipped_locked,omitempty"`
 }
 
 // HasDuplicateAccounts checks in-memory account info for multiple non-disabled
