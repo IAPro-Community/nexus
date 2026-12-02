@@ -57,6 +57,7 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/runtimes", s.authMiddleware(api.handleRuntimes))
 	mux.HandleFunc("/api/v1/runtimes/", s.routeRuntime(deps.nexusHandler))
 	mux.HandleFunc("/api/v1/providers", s.authMiddleware(api.handleProviders))
+	mux.HandleFunc("/api/v1/accounts/preferences", s.authMiddleware(api.handleAccountPreferences))
 	mux.HandleFunc("/api/v1/profiles", s.authMiddleware(api.handleProfiles))
 	mux.HandleFunc("/api/v1/profiles/import-host-sessions", s.authMiddleware(api.handleHostSessionImport))
 	mux.HandleFunc("/api/v1/profiles/default", s.authMiddleware(api.handleProfileDefault))
