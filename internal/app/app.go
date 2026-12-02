@@ -70,6 +70,7 @@ func runCommand(args []string) error {
 	localization.Set(localization.Resolve(flagLanguage, cfg.Language))
 
 	if len(args) == 0 {
+		suggestSetupOnFirstRun()
 		return interactive(nil)
 	}
 
@@ -89,6 +90,10 @@ func runCommand(args []string) error {
 
 	switch args[0] {
 	case "help", "-h", "--help":
+		if len(args) > 1 && args[1] == "all" {
+			usageAll()
+			return nil
+		}
 		if len(args) > 1 && isSupportedProvider(args[1]) {
 			if args[1] == "omp" {
 				showOMPPreviewHelp()
@@ -181,6 +186,12 @@ func runCommand(args []string) error {
 		return bindingsCmd(args[1:])
 	case "explain":
 		return explainCmd(args[1:])
+	case "setup":
+		return setupCmd(args[1:])
+	case "accounts", "account":
+		return accountsCmd(args[1:])
+	case "runtime", "runtimes":
+		return runtimeCmd(args[1:])
 	case "history":
 		return historyCmd(args[1:])
 	case "stats":

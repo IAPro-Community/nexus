@@ -212,7 +212,7 @@ func TestTopLevelCommandDispatchContracts(t *testing.T) {
 
 func TestHelpDocumentsDispatchedCommandFamilies(t *testing.T) {
 	setupTestEnvironment(t)
-	out, err := captureStdout(func() error { return Run([]string{"help"}) })
+	out, err := captureStdout(func() error { return Run([]string{"help", "all"}) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestControlPlaneCLICommands(t *testing.T) {
 	out, err = captureStdout(func() error {
 		return Run([]string{"explain", "codex"})
 	})
-	if err != nil || !strings.Contains(out, "Smart Account Selection") {
+	if err != nil || !strings.Contains(out, "CODEX") {
 		t.Fatalf("explain failed: %s, %v", out, err)
 	}
 

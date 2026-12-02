@@ -332,7 +332,8 @@ func statsCmd(args []string) error {
 	return nil
 }
 
-func usage() {
+// usageAll prints every command, including aliases kept for compatibility.
+func usageAll() {
 	p := progName()
 	fmt.Println(localization.T("help.header", map[string]any{"Version": buildinfo.Version}))
 	fmt.Println(localization.T("help.usage"))
@@ -348,11 +349,11 @@ func usage() {
   %s attach <runtime-id>          Attach terminal to running runtime
   %s handoff <id> <target>        Same-provider account handoff
   %s continue <id> --with <prov>  Cross-provider context handoff
-  run "<goal>"                    Classify, route and execute a Nexus task
+  nexus run "<goal>"              Classify, route and execute a Nexus task
 
   %s <provider> [flags]           Launch provider with intelligent account selection
   %s <provider> --supervised      Launch through SessionHost; enables /nexus control
-  %s <provider> --lead            Require persistent Lead identity (delegation stays OFF)
+  %s <provider> --lead            Bind this session to the registered project as persistent Lead (delegation stays OFF)
   %s <provider>:<profile> [flags] Launch specific profile (e.g. %s codex:work)
   %s <provider>:auto [flags]      Rotate to the next eligible account (alias: :balance)
   %s <provider>:balance [flags]   Persisted round-robin across eligible accounts
@@ -410,7 +411,7 @@ func usage() {
 
 Canonical Aliases (translated to native options; Codex keeps short -c/-p native):
   --yolo / -y                     Bypass approval prompts and permissions
-  --lead                          Bind Interactive Lead Agent (Mission promotion on submit)
+  --lead                          Bind this session to the registered project as persistent Lead (delegation stays OFF)
   --continue                      Continue most recent session (AGY/Claude also accept -c)
   --resume <id> / -r <id>         Resume session by ID
   --print                         Run non-interactively (AGY/Claude also accept -p)
