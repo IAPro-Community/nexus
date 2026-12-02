@@ -2,8 +2,7 @@
 .nx-projects-surface {
   display: grid;
   gap: var(--nx-space-4);
-  max-width: 1400px;
-  margin: 0 auto;
+  width: 100%;
 }
 .nx-projects-toolbar {
   display: flex;
