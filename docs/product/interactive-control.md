@@ -9,10 +9,12 @@ capacity/cost and explicit control actions. The provider owns its native TUI,
 keyboard protocol, selectors, slash commands, prompts and ordinary Enter
 semantics.
 
-CLI shortcuts (`nexus codex`, `nexus agy`, …) therefore use
-**STICKY_LEAD by default on an interactive supervised TTY**: Nexus binds a
-persistent Lead identity/context for continuity, while keeping
-`nexus.delegation_mode=OFF`. Ordinary prompts stay with the active provider;
+CLI shortcuts (`nexus codex`, `nexus agy`, …) are **provider-scoped** by default: the
+session exists for the provider itself (account balancing, supervision and
+continuity), is not bound to a project, and stays out of the dashboard and HUD.
+Pass `--lead` to bind a persistent Lead identity/context to the registered
+project of the current directory, with `nexus.delegation_mode=OFF`. With a Lead
+bound, ordinary prompts stay with the active provider;
 complexity, decomposition heuristics and mentions of the active provider do
 not create a Mission or trigger a handoff. An explicit request for another
 registered provider can run one bounded in-session turn without creating a
@@ -26,11 +28,11 @@ start a Mission. The `LineShadow` capture must not reinterpret native commands
 or menus. Keyboard transparency still requires smoke tests with real providers
 on the release SHA.
 
-The implicit STICKY_LEAD binding is best-effort. If Nexus cannot prepare or bind
-its metadata after the provider runtime has started, it falls back to the same
-provider-native attach instead of terminating a healthy CLI session.
+Without `--lead` there is no Lead binding to fail. With `--lead` the binding is
+required: if Nexus cannot prepare or bind its metadata, the launch stops instead
+of attaching an unbound session.
 
-`--lead` makes persistent Lead binding explicit/required. Mission execution
+`--lead` is the only way to request persistent Lead binding. Mission execution
 remains explicit through Nexus orchestration surfaces such as
 Composer/Flow/`nexus run`, or a direct Mission request in the interactive Lead.
 `NEXUS_DELEGATION_MODE=ASK|AUTO` does not turn task complexity alone into

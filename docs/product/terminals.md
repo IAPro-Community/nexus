@@ -16,7 +16,7 @@ Na interface Web/Desktop, use **Projects → + New → AI Session → Provider �
 
 - **Direct** (`--direct`): inicia o provider fora do transporte supervisionado.
 - **Supervised** (`--supervised`): Nexus supervisiona processo, terminal e runtime, sem assumir o teclado do provider.
-- **STICKY_LEAD** em TTY supervisionado: mantém contexto/identidade de Lead quando possível, com delegação `OFF` por padrão.
+- **STICKY_LEAD** só com `--lead`: mantém contexto/identidade de Lead no projeto registrado, com delegação `OFF` por padrão. Sem a flag, a sessão do provider é de escopo `provider` e não aparece no dashboard/HUD.
 - **ASK/AUTO**: delegação precisa de ativação explícita; nenhum evento do terminal equivale a autorizar uma Mission.
 - **GO**: somente o fluxo formal de planejamento autoriza executar uma revisão específica.
 

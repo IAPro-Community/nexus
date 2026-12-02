@@ -104,8 +104,8 @@ O nome posicional legado continua aceito; `--isolation` aceita `project`,
 
 Lançar um harness (`nexus codex`, `nexus agy`, ...) **não** registra o diretório
 atual como projeto: a sessão só reutiliza um workspace já adicionado. Fora de um
-projeto registrado, o Browser MCP fica sem project scope e o `STICKY_LEAD` cai
-para o TTY nativo com um aviso; adicione o diretório com `nexus projects add .`
+projeto registrado, o Browser MCP fica sem project scope e o `STICKY_LEAD` (só com
+`--lead`) cai para o TTY nativo com um aviso; adicione o diretório com `nexus projects add .`
 para ter ambos.
 
 ### Limpeza de projetos sem evidência
@@ -140,7 +140,7 @@ oficial. Verifique disponibilidade antes com `nexus providers status --json`.
 | Alias Nexus | Significado | Descrição e Comportamento |
 | --- | --- | --- |
 | `--yolo` / `-y` | Execução autônoma sem prompts | Pede bypass de aprovações e confirmações interativas ao provider quando suportado |
-| `--lead` | Agente Lead Interativo (`STICKY_LEAD`) | Vincula a sessão ao papel Lead persistente; promove tarefas para WorkPlans estruturados |
+| `--lead` | Agente Lead Interativo (`STICKY_LEAD`) | Vincula a sessão ao projeto registrado e ao papel Lead persistente; promove tarefas para WorkPlans estruturados. Sem a flag, a sessão é de escopo `provider` e fica fora do dashboard |
 | `--continue` | Continuidade da sessão anterior | Continua a sessão mais recente no mesmo workspace (AGY/Claude também aceitam `-c`) |
 | `--resume <id>` / `-r <id>` | Retomada por ID | Retoma uma sessão existente pelo seu identificador único de histórico |
 | `--print` / `-p` | Saída não-interativa | Executa em modo pipeline/print (AGY/Claude aceitam `-p`; Codex reserva `-p` para `--profile`) |
