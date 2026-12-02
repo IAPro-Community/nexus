@@ -535,9 +535,20 @@ func freshnessLine(status, source string, at time.Time) string {
 }
 
 func compactResetDesc(reset string) string {
+	return compactResetDescAt(reset, time.Now())
+}
+
+// compactResetDescAt is compactResetDesc with an explicit clock. Some providers
+// (Claude) report the reset as a raw RFC 3339 timestamp, which is unreadable and
+// gets truncated in the table; show the time left instead, in the same
+// "4h 42m" shape the AGY descriptions use.
+func compactResetDescAt(reset string, now time.Time) string {
 	reset = strings.TrimSpace(reset)
 	if reset == "" {
 		return "?"
+	}
+	if at, err := time.Parse(time.RFC3339, reset); err == nil {
+		return compactUntil(at, now)
 	}
 	if strings.EqualFold(reset, "Quota available") {
 		return "disponível"
@@ -552,6 +563,28 @@ func compactResetDesc(reset string) string {
 	reset = strings.TrimPrefix(reset, "Resets ")
 	reset = strings.ReplaceAll(reset, " on ", " ")
 	return reset
+}
+
+// compactUntil renders the time left until at as "Xh Ym" (hours are not folded
+// into days so weekly windows read like the other providers').
+func compactUntil(at, now time.Time) string {
+	left := at.Sub(now)
+	if left <= 0 {
+		return "agora"
+	}
+	minutes := int(left.Round(time.Minute) / time.Minute)
+	if minutes < 1 {
+		return "<1m"
+	}
+	hours, mins := minutes/60, minutes%60
+	switch {
+	case hours == 0:
+		return fmt.Sprintf("%dm", mins)
+	case mins == 0:
+		return fmt.Sprintf("%dh", hours)
+	default:
+		return fmt.Sprintf("%dh %dm", hours, mins)
+	}
 }
 
 // formatResetLine renders a provider reset description for the detail modal.
@@ -685,11 +718,29 @@ func RunUsageTable(rows []UsageTableRow) (*UsageTableRow, error) {
 func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo) {
 	// Quota cells carry a bar, a percentage and a reset time, so their columns are
 	// wider than the identity ones; narrower widths would misalign every row.
-	const layout = "%-10s %-20s %-20s %-14s %-30s %-30s %-10s\n"
-	fmt.Println("Nexus · Uso por grupo de modelo")
-	fmt.Printf(layout, "PROVEDOR", "PERFIL", "CONTA", "PLANO", "5H", "SEMANA", "STATUS")
+	// Profiles with several model groups (e.g. AGY: Gemini vs Claude & GPT) print one
+	// row per group; without a MODELO column those rows look like duplicates.
+	groupsPerProfile := map[string]int{}
 	for _, row := range rows {
-		fmt.Printf(layout,
+		groupsPerProfile[row.Provider+"/"+row.Profile]++
+	}
+	showGroup := false
+	for _, n := range groupsPerProfile {
+		if n > 1 {
+			showGroup = true
+			break
+		}
+	}
+	layout := "%-10s %-20s %-20s %-14s %-30s %-30s %-10s\n"
+	headers := []any{"PROVEDOR", "PERFIL", "CONTA", "PLANO", "5H", "SEMANA", "STATUS"}
+	if showGroup {
+		layout = "%-10s %-20s %-20s %-14s %-16s %-30s %-30s %-10s\n"
+		headers = []any{"PROVEDOR", "PERFIL", "CONTA", "PLANO", "MODELOS", "5H", "SEMANA", "STATUS"}
+	}
+	fmt.Println("Nexus · Uso por grupo de modelo")
+	fmt.Printf(layout, headers...)
+	for _, row := range rows {
+		cells := []any{
 			row.Provider,
 			truncateMiddle(row.Profile, 20),
 			truncateMiddle(row.Account, 20),
@@ -697,7 +748,15 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 			truncateMiddle(row.FiveHour, 30),
 			truncateMiddle(row.Weekly, 30),
 			row.Status,
-		)
+		}
+		if showGroup {
+			group := ""
+			if groupsPerProfile[row.Provider+"/"+row.Profile] > 1 {
+				group = truncateMiddle(strings.TrimSuffix(row.Group, " Models"), 16)
+			}
+			cells = append(cells[:4], append([]any{group}, cells[4:]...)...)
+		}
+		fmt.Printf(layout, cells...)
 	}
 	configured := len(rows)
 	for _, cli := range unconfigured {
@@ -708,15 +767,11 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 		if version == "" {
 			version = "instalado"
 		}
-		fmt.Printf(layout,
-			cli.ID,
-			"(sem perfil)",
-			truncateMiddle(cli.Name+" · "+version, 20),
-			"—",
-			"—",
-			"—",
-			"OFF",
-		)
+		cells := []any{cli.ID, "(sem perfil)", truncateMiddle(cli.Name+" · "+version, 20), "—", "—", "—", "OFF"}
+		if showGroup {
+			cells = append(cells[:4], append([]any{""}, cells[4:]...)...)
+		}
+		fmt.Printf(layout, cells...)
 	}
 	if configured == 0 {
 		fmt.Println()
