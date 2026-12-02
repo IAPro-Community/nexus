@@ -3253,55 +3253,7 @@ Worktree `C:\Dev\nexus-hud-validation`, base `f6098b8c684a97bf7e8e56804109ca491c
 - **BLOCKED** — `node scripts/docs-verify.mjs` falha por alterações visuais não commitadas em `web/src`/`internal/desktop`; o gate exige SHA imutável. Nenhum GO, tag ou release.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-11-22T04:42:15Z
+## Frontend gate — 2026-12-02T16:54:50Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 
-## Lane A + CI — 2026-11-23 (SHA `1963b441`)
-
-- **PASS** — `go vet ./internal/control/web/`, `gofmt -l` vazio e `go test ./internal/control/web/ -run TestDirector -count=1` (projeção Director com lineage e quota UNKNOWN).
-- **PASS** — `tsc --noEmit` (exit 0), ESLint sem avisos em `DirectorAgentPanel.tsx`, Prettier limpo em `types.ts`/`resources.ts`/`DirectorAgentPanel.tsx`/`AgentsSurface.test.ts`.
-- **PASS** — Vitest `web/src/features/agents`: 10 arquivos / 47 testes; `AgentsSurface.test.ts` 4/4 com o contrato do Inspector.
-- **PASS** — `web/scripts/e2e-surface-isolation.mjs` local (worktree `dd1b384a` + fixture nova): o único 503 do fixture era `maestro/submissions`; com o Bridge falso o E2E fecha com "All Surface Isolation assertions PASSED".
-- **PASS** — container do runner `nexus-ci`: `pkg-config --exists gtk4` e `webkitgtk-6.0` verdadeiros; `go test -count=1 ./cmd/nexus-hud` ok dentro de `/tmp/nexus-runner-work/nexus/nexus`.
-- **PENDENTE** — CI do SHA `1963b441` (Linux E2E, Frontend, Browser E2E, Desktop Linux, GoReleaser Snapshot, Smoke DEB) e artefato `workspace-acceptance-linux-amd64.json` no SHA exato; aceite externo por capacidade continua NO_GO.
-
-## Race de attach e acceptance linux-amd64 — 2026-11-23 (SHA `94412171`)
-
-- **PASS** — `go vet ./internal/control/host/`, `gofmt -l` vazio, `go test ./internal/control/host/ -count=2` verde; o teste de handoff com dois clientes passa 10/10 no commit `1963b441` (worktree limpa) e 5/5 com o fix de fila do ack.
-- **PASS** (local) — `web/scripts/e2e-surface-isolation.mjs` completo com o Bridge Maestro falso; `tsc --noEmit` exit 0; ESLint/Prettier limpos; Vitest `web/src/features/agents` 47/47 e `web/src/features/browser/BrowserSurface.test.ts` 16/16.
-- **PENDENTE** — CI do SHA `94412171` e novo `workspace-acceptance-linux-amd64.json` com os passos `vitest:` executando de verdade; aceite externo por capacidade continua NO_GO.
-
-## Lane A — `device-preview` (E2E de escala, foco e Axe) — 2026-11-24
-
-- **PASS** — `npm --prefix web run test:e2e:device-preview`: ciclo desktop (1280x800) -> celular (390x844) -> tablet (820x1180) -> desktop na MESMA sessao, um `POST /action` viewport por passo, foco de teclado retido no botao e Axe (WCAG 2 AA) sem violacoes serious/critical nos tres presets. Saida: `Device preview E2E: PASS (3 presets, same session, Axe clean)`.
-- **PASS** — `npm --prefix web run test -- BrowserSurface.test.ts`: 18/18 (2 novos casos de `applyBrowserActionViewport`: avanco de viewport e no-op para action nao-viewport).
-- **PASS** — `npm --prefix web run typecheck` (exit 0); `npx eslint src/features/browser/BrowserSurface.tsx src/features/browser/BrowserSurface.test.ts` sem erros; `npm --prefix web run lint:styles` limpo; `npx prettier --check` limpo nos arquivos tocados.
-- **PASS** — `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0 (48 capabilities, 97 clauses, nenhuma certificada); `node scripts/verify-agent-workspace-v1.mjs` exit 0.
-- **PENDENTE** — CI do SHA exato com o novo step `device-preview-e2e` e recaptura sintetica (a mudanca em `web/src` invalida o manifest visual); aceite visual externo no SHA publicado. Capability `verification: pending`; release **NO_GO**.
-
-## Lane A — `smart-layouts` (sugestão por atividade) — 2026-11-24 (SHA `8f78fb76`/`b0bab66f`)
-
-- **PASS** — `npm --prefix web run test -- --run src/workspace/arrangePresets.test.ts`: 12 pass após corrigir `deriveArrangeActivity` (`:agent-config` no fim do ID; antes exigia sufixo `:` extra → `mixed` em vez de `review`).
-- **PASS** — `npm --prefix web run test:e2e:smart-layouts`: preset Automático aplicado com zero spawns; IDs de surface (`view:shell:shell-…`) idênticos após reload integral; exatamente 1 `POST /shell` no fluxo todo; troca de preset sem `POST /agents`.
-- **PASS** — `node --check web/scripts/e2e-smart-layouts.mjs`.
-- **CI** — SHA `8f78fb76`: "Verify documentation" falhou (manifest visual stale); recapture sintético `c370692f` publicado a jusante; SHA `b0bab66f` com CI em execução na última checagem.
-- **PENDENTE** — E2E device-preview/surface-isolation no CI do SHA novo; aceite externo por capacidade; capability `smart-layouts` continua `verification: pending`; release **NO_GO**.
-
-## Lane A — `smart-layouts` (persistência, split e isolamento) — 2026-11-24 (SHA `fc86056f`/`6a08e9c6`)
-
-- **PASS** — `GOCACHE=/tmp/opencode/go-build GOFLAGS=-mod=readonly npm --prefix web run test:e2e:smart-layouts`: Automático sem spawn; segundo PTY pelo command palette; split com dois runtimes distintos após reload; exatamente 2 `POST /shell`; segundo projeto vazio; retorno restaura o split do primeiro.
-- **PASS** — `npm --prefix web run typecheck` exit 0; Prettier focado limpo; ESLint focado sem erros; `git diff --check` limpo.
-- **PASS** — `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0 (48 capabilities, 97 acceptance clauses, nenhuma certificada); `node scripts/verify-agent-workspace-v1.mjs` exit 0.
-- **PENDENTE** — CI e `workspace-acceptance-linux-amd64.json` no SHA exato final; aceite externo por capacidade. Capability `verification: pending`; release **NO_GO**.
-
-## HUD Linux — ícone do launcher e erro `n.slice` — 2026-11-24
-
-- **PASS** — `NexAssistantPanel.test.tsx`: 3/3; turnos persistidos sem conteúdo textual são filtrados antes de `content.slice()`.
-- **PASS** — `GOCACHE=/tmp/opencode/go-build GOFLAGS=-mod=readonly npm --prefix web run test:e2e:hud`.
-- **PASS** — TypeScript, ESLint (0 erros; aviso preexistente em `FlowRunSurface.tsx:122`), Prettier, `check:styles`, Stylelint.
-- **PASS** — `GOCACHE=/tmp/opencode/go-build GOFLAGS=-mod=readonly go test -count=1 ./internal/desktop ./cmd/nexus-hud`.
-- **PASS** — `bash -n install.sh uninstall.sh`; `desktop-file-validate` no launcher instalado; SHA-256 do PNG instalado igual ao source (`fbeef796…8e4638b`); smoke dos archives Desktop/HUD confirmou o binário e o ícone esperado.
-- **PASS estrutural** — `verify-nex-visual.mjs` e `verify-nex-identity-lock.mjs`; nenhuma arte ou lock NEX foi alterada.
-- **BLOQUEADO/PENDENTE** — `verify-nex-release-readiness.mjs`: BLOCKED (2/11 gates), site público não permitido. Não houve inspeção visual nativa pós-restart, pois as instâncias abertas foram preservadas; o erro original não foi reproduzido em sessão autenticada. Verificação externa permanece pending; release **NO_GO**.
-- **Ambiente** — a primeira execução do E2E falhou ao usar `/home/desenvolvedor/.cache/go-build` (permissão negada); a repetição com cache isolado em `/tmp/opencode/go-build` passou.
