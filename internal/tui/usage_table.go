@@ -107,6 +107,8 @@ type UsageTableRow struct {
 	IsDefault      bool
 	Projection     quota.QuotaProjection
 	HasProjection  bool
+	// ResetsSoon marks quota that still has capacity and renews within the hour.
+	ResetsSoon bool
 }
 
 // UnifiedUsageOptions holds all context needed to run the unified TUI.
@@ -410,6 +412,7 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 			Status: formatGroupStatus(group, qv.Status), ModelName: modelName,
 			LastUpdated: lastUpdated, Source: qv.Source, SnapshotStatus: qv.Status,
 			FetchedAt: qv.FetchedAt, IsDefault: isDefault, Projection: proj, HasProjection: true,
+			ResetsSoon: groupResetsSoon(group.Windows, time.Now()),
 		})
 	}
 	if !acc.Authenticated {

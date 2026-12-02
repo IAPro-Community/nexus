@@ -133,6 +133,12 @@ func (m usageTableModel) View() string {
 						previewLine = candidate
 					}
 				}
+				if row.ResetsSoon {
+					candidate := previewLine + accentStyle.Render(" · ↻ renova em menos de 1 h")
+					if lipgloss.Width(candidate) <= availWidth {
+						previewLine = candidate
+					}
+				}
 			}
 		}
 	} else {
