@@ -1651,6 +1651,7 @@ export const ptBR = {
   },
   onboarding: {
     progressLabel: 'Etapas da configuração',
+    stepOf: 'Etapa {{n}} de {{total}}',
     steps: {
       providers: 'Providers',
       accounts: 'Contas',

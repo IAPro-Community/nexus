@@ -152,3 +152,25 @@
   justify-content: space-between;
   gap: var(--nx-space-2, 8px);
 }
+
+.progressNumber {
+  font-family: var(--nx-font-mono, ui-monospace, monospace);
+  font-size: var(--nx-font-size-caption);
+  font-weight: 600;
+}
+
+.kicker {
+  color: var(--nx-muted);
+  font-family: var(--nx-font-mono, ui-monospace, monospace);
+  font-size: var(--nx-font-size-caption);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.choiceHint {
+  margin-top: auto;
+  color: var(--nx-text);
+  font-family: var(--nx-font-mono, ui-monospace, monospace);
+  font-size: var(--nx-font-size-xs);
+}

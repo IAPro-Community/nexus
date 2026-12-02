@@ -35,6 +35,7 @@ describe('OnboardingGuide', () => {
     expect(html).toContain('data-tour="onboarding-guide"');
     expect(html).toContain('data-feature-tour-scope="onboarding"');
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+    expect(html).toContain('Etapa 3 de 5');
     expect(ONBOARDING_STEPS).toHaveLength(5);
     expect(html.match(/<li/g)?.length).toBeGreaterThanOrEqual(5);
   });
@@ -65,6 +66,7 @@ describe('OnboardingGuide', () => {
     expect(html.match(/role="radio"/g)).toHaveLength(2);
     expect(html).toContain('Pelo terminal');
     expect(html).toContain('Com projetos');
+    expect(html).toContain('nexus codex');
   });
 
   it('ends with the terminal commands and a close action', () => {

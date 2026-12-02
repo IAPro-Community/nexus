@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Download, Compass } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Download, Compass } from 'lucide-react';
 import { Badge, Button, Switch } from '../../design-system';
 import { nexus, type AccountPreferences } from '../../nexus/api';
 import {
@@ -117,7 +117,11 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
             aria-current={id === step ? 'step' : undefined}
           >
             <span className={styles.progressIcon} aria-hidden="true">
-              {index < stepIndex(step) ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+              {index < stepIndex(step) ? (
+                <CheckCircle2 size={14} />
+              ) : (
+                <span className={styles.progressNumber}>{index + 1}</span>
+              )}
             </span>
             <span>{t(`onboarding.steps.${id}`)}</span>
           </li>
@@ -125,6 +129,9 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
       </ol>
 
       <div className={styles.body} role="region" aria-live="polite">
+        <span className={styles.kicker}>
+          {t('onboarding.stepOf', { n: stepIndex(step) + 1, total: ONBOARDING_STEPS.length })}
+        </span>
         <h4 className={styles.heading}>{t(`onboarding.${step}.title`)}</h4>
         <p className={styles.text}>{t(`onboarding.${step}.body`)}</p>
 
@@ -212,6 +219,9 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
               >
                 <strong>{t(`onboarding.mode.${option}.title`)}</strong>
                 <span>{t(`onboarding.mode.${option}.body`)}</span>
+                <code className={styles.choiceHint}>
+                  {option === 'terminal' ? 'nexus codex' : 'nexus'}
+                </code>
               </button>
             ))}
           </div>

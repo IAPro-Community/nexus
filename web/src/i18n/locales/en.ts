@@ -1642,6 +1642,7 @@ export const en = {
   },
   onboarding: {
     progressLabel: 'Setup steps',
+    stepOf: 'Step {{n}} of {{total}}',
     steps: {
       providers: 'Providers',
       accounts: 'Accounts',
