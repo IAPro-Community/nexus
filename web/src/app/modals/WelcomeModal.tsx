@@ -3,9 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Compass,
   Sparkles,
-  Bot,
-  FolderGit2,
-  TerminalSquare,
   Command,
   CheckCircle2,
   AlertCircle,
@@ -13,11 +10,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Dialog, Button, Badge } from '../../design-system';
+import { OnboardingGuide } from './OnboardingGuide';
 import { nexus } from '../../nexus/api';
-import {
-  deriveFirstRunReadiness,
-  OFFICIAL_PROVIDER_INSTALL_GUIDES,
-} from '../../features/projects/firstRunReadiness';
+import { deriveFirstRunReadiness } from '../../features/projects/firstRunReadiness';
 import type { ProviderInfo } from '../../types';
 import styles from './WelcomeModal.module.scss';
 
@@ -122,71 +117,13 @@ export const WelcomeModal: React.FC<{
 
           {activeTab === 'quickstart' && (
             <div className="nx-welcome-panel">
-              <h4>{t('welcome.quickstartTitle')}</h4>
-              <div className="nx-system-versions-card" role="status" aria-live="polite">
-                <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
-                <p>{t(readiness.descriptionKey)}</p>
-                {readiness.status === 'needs-provider' && (
-                  <p>
-                    Instalação oficial:{' '}
-                    {OFFICIAL_PROVIDER_INSTALL_GUIDES.map((guide) => (
-                      <a
-                        key={guide.label}
-                        href={guide.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ marginRight: 12 }}
-                      >
-                        {guide.label}
-                      </a>
-                    ))}
-                  </p>
-                )}
-                <Button
-                  size="sm"
-                  tone="brand"
-                  onClick={() => {
-                    onClose();
-                    onOpenAccounts();
-                  }}
-                >
-                  {readiness.status === 'ready'
-                    ? t('projects.readinessManageAccounts')
-                    : readiness.status === 'verification-unknown'
-                      ? t('projects.readinessReviewAccounts')
-                      : t('projects.readinessConfigureAccounts')}
-                  <ArrowRight size={13} />
-                </Button>
-              </div>
-              <div className="nx-quickstart-grid">
-                <div className="nx-quickstart-step">
-                  <div className="nx-step-badge">
-                    <FolderGit2 size={16} />
-                  </div>
-                  <div className="nx-step-body">
-                    <strong>{t('welcome.step1Title')}</strong>
-                    <p>{t('welcome.step1Desc')}</p>
-                  </div>
-                </div>
-                <div className="nx-quickstart-step">
-                  <div className="nx-step-badge">
-                    <Bot size={16} />
-                  </div>
-                  <div className="nx-step-body">
-                    <strong>{t('welcome.step2Title')}</strong>
-                    <p>{t('welcome.step2Desc')}</p>
-                  </div>
-                </div>
-                <div className="nx-quickstart-step">
-                  <div className="nx-step-badge">
-                    <TerminalSquare size={16} />
-                  </div>
-                  <div className="nx-step-body">
-                    <strong>{t('welcome.step3Title')}</strong>
-                    <p>{t('welcome.step3Desc')}</p>
-                  </div>
-                </div>
-              </div>
+              <OnboardingGuide
+                providers={providers}
+                readiness={readiness}
+                onOpenAccounts={onOpenAccounts}
+                onStartTour={onStartTour}
+                onClose={onClose}
+              />
             </div>
           )}
 
@@ -245,7 +182,7 @@ export const WelcomeModal: React.FC<{
                       onOpenAccounts();
                     }}
                   >
-                    Concluir login em Uso/Contas
+                    {t('projects.readinessCompleteLogin')}
                   </Button>
                 )}
               </div>

@@ -61,8 +61,15 @@ export const ProviderReadinessBanner: React.FC<{ onOpenAccounts: () => void }> =
                 : t('projects.readinessConfigureAccounts')}
           </Button>
         )}
+        <Button
+          size="sm"
+          tone="ghost"
+          onClick={() => window.dispatchEvent(new CustomEvent('nexus:open-welcome'))}
+        >
+          {t('onboarding.guideCta')}
+        </Button>
         <Button size="sm" tone="ghost" onClick={() => void refresh()}>
-          <RefreshCw size={13} /> Verificar novamente
+          <RefreshCw size={13} /> {t('onboarding.recheck')}
         </Button>
       </div>
     </Card>

@@ -1640,6 +1640,76 @@ export const en = {
     splashEyebrow: 'Workspace OS',
     protectedLocalEnv: 'Protected Local Environment',
   },
+  onboarding: {
+    progressLabel: 'Setup steps',
+    steps: {
+      providers: 'Providers',
+      accounts: 'Accounts',
+      mode: 'Your use',
+      balancing: 'Balancing',
+      done: 'Ready',
+    },
+    providers: {
+      title: 'Providers on this machine',
+      body: 'Nexus uses the AI CLIs already installed here. Installed does not mean signed in; the next step connects accounts.',
+      signedIn: 'signed in',
+      needsLogin: 'needs login',
+      checking: 'Checking providers…',
+      none: 'No provider CLI found. Install at least one, then press Next.',
+    },
+    accounts: {
+      title: 'Connect your accounts',
+      body: 'Reuse the logins you already have on this machine or sign in from Accounts. Nothing is uploaded and nothing runs until you press a button.',
+      import: 'Import existing logins',
+      manage: 'Open Accounts',
+    },
+    mode: {
+      title: 'How will you use Nexus?',
+      body: 'This only changes what the last step suggests. You can use both at any time.',
+      terminal: {
+        title: 'From the terminal',
+        body: 'Run nexus <provider> and let Nexus pick the best account. Those sessions stay out of your projects.',
+      },
+      projects: {
+        title: 'With projects',
+        body: 'Open projects, agents and tasks in the Web workspace.',
+      },
+    },
+    balancing: {
+      title: 'Automatic account switching',
+      body: 'When an account is busy or out of quota, Nexus can start the next eligible account and tell you. Only accounts with recent, verified quota are used.',
+      unavailable: 'Could not load this setting. You can change it later in Accounts.',
+    },
+    done: {
+      title: 'You are ready',
+      body: 'Useful commands for the terminal:',
+      openAccounts: 'Open Accounts',
+      startTour: 'Start the tour',
+      close: 'Close',
+      commands: {
+        codex: {
+          cmd: 'nexus codex',
+          desc: 'launch with automatic account choice',
+        },
+        accounts: {
+          cmd: 'nexus accounts',
+          desc: 'accounts, quota and health',
+        },
+        explain: {
+          cmd: 'nexus explain codex',
+          desc: 'why an account was chosen',
+        },
+        setup: {
+          cmd: 'nexus setup',
+          desc: 'guided setup in the terminal',
+        },
+      },
+    },
+    back: 'Back',
+    next: 'Next',
+    recheck: 'Check again',
+    guideCta: 'First steps guide',
+  },
   rail: {
     aria: 'Projects and global navigation',
     close: 'Close projects',

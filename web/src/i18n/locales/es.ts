@@ -1654,6 +1654,76 @@ export const es = {
     splashEyebrow: 'Workspace OS',
     protectedLocalEnv: 'Ambiente Local Protegido',
   },
+  onboarding: {
+    progressLabel: 'Pasos de la configuración',
+    steps: {
+      providers: 'Providers',
+      accounts: 'Cuentas',
+      mode: 'Tu uso',
+      balancing: 'Balanceo',
+      done: 'Listo',
+    },
+    providers: {
+      title: 'Providers en esta máquina',
+      body: 'Nexus usa las CLI de IA ya instaladas aquí. Instalado no significa con sesión; el siguiente paso conecta las cuentas.',
+      signedIn: 'con sesión',
+      needsLogin: 'requiere login',
+      checking: 'Verificando providers…',
+      none: 'No se encontró ninguna CLI de provider. Instala al menos una y pulsa Siguiente.',
+    },
+    accounts: {
+      title: 'Conecta tus cuentas',
+      body: 'Reutiliza los logins que ya tienes en esta máquina o inicia sesión desde Cuentas. No se envía nada fuera y nada se ejecuta hasta que pulses un botón.',
+      import: 'Importar logins existentes',
+      manage: 'Abrir Cuentas',
+    },
+    mode: {
+      title: '¿Cómo usarás Nexus?',
+      body: 'Esto solo cambia lo que sugiere el último paso. Puedes usar ambos en cualquier momento.',
+      terminal: {
+        title: 'Desde la terminal',
+        body: 'Ejecuta nexus <provider> y deja que Nexus elija la mejor cuenta. Esas sesiones quedan fuera de tus proyectos.',
+      },
+      projects: {
+        title: 'Con proyectos',
+        body: 'Abre proyectos, agents y tareas en el workspace Web.',
+      },
+    },
+    balancing: {
+      title: 'Cambio automático de cuenta',
+      body: 'Cuando una cuenta está ocupada o sin cuota, Nexus puede iniciar la siguiente cuenta elegible y avisarte. Solo se usan cuentas con cuota reciente y verificada.',
+      unavailable: 'No se pudo cargar esta configuración. Puedes cambiarla luego en Cuentas.',
+    },
+    done: {
+      title: 'Todo listo',
+      body: 'Comandos útiles en la terminal:',
+      openAccounts: 'Abrir Cuentas',
+      startTour: 'Iniciar el tour',
+      close: 'Cerrar',
+      commands: {
+        codex: {
+          cmd: 'nexus codex',
+          desc: 'abrir con elección automática de cuenta',
+        },
+        accounts: {
+          cmd: 'nexus accounts',
+          desc: 'cuentas, cuota y salud',
+        },
+        explain: {
+          cmd: 'nexus explain codex',
+          desc: 'por qué se eligió una cuenta',
+        },
+        setup: {
+          cmd: 'nexus setup',
+          desc: 'configuración guiada en la terminal',
+        },
+      },
+    },
+    back: 'Atrás',
+    next: 'Siguiente',
+    recheck: 'Verificar de nuevo',
+    guideCta: 'Guía de primeros pasos',
+  },
   rail: {
     aria: 'Proyectos y navegación global',
     close: 'Cerrar proyectos',

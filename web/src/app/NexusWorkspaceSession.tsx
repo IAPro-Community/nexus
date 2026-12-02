@@ -507,6 +507,14 @@ const WorkspaceCoordinator: React.FC<{
     'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud' | 'notifications'
   >('appearance');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+
+  // Surfaces deep in the tree (readiness banner) ask for the first-steps guide
+  // with a window event instead of threading a callback through every layer.
+  useEffect(() => {
+    const open = () => setWelcomeOpen(true);
+    window.addEventListener('nexus:open-welcome', open);
+    return () => window.removeEventListener('nexus:open-welcome', open);
+  }, []);
   const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
 
