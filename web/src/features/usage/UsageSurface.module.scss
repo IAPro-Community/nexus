@@ -43,6 +43,7 @@
 
 .discoveryBanner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -61,7 +62,7 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   font-size: 13px;
 
   strong {

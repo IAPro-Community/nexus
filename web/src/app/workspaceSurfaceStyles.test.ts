@@ -11,7 +11,7 @@ describe('workspace surface layering and responsive resource layout', () => {
       /\.nx-attention-radar__panel\s*\{[\s\S]*?z-index:\s*var\(--nx-z-attention\);/,
     );
     expect(styles).toMatch(
-      /\.nx-context-drawer\s*\{[\s\S]*?z-index:\s*calc\(var\(--nx-z-drawer\) \+ 1\);/,
+      /\.nx-context-drawer\s*\{[\s\S]*?z-index:\s*calc\(1 \+ var\(--nx-z-drawer\)\);/,
     );
     expect(styles).toMatch(/--nx-z-modal-backdrop:\s*13000;/);
     expect(styles).toMatch(/--nx-z-toast:\s*12500;/);
@@ -37,5 +37,11 @@ describe('workspace surface layering and responsive resource layout', () => {
     expect(styles).toMatch(
       /@media \(max-width:\s*680px\)\s*\{[\s\S]*?\.nx-resource-account-list\s*\{[\s\S]*?grid-template-columns:\s*1fr;/,
     );
+  });
+  it('never writes calc() with var() as the first operand', () => {
+    // The production minifier drops the space before "+"/"-" after var(),
+    // which makes the declaration invalid (e.g. the drawer lost its z-index
+    // and rendered under its own blurred backdrop).
+    expect(styles).not.toMatch(/calc\(\s*var\([^)]*\)\s*[+-]/);
   });
 });

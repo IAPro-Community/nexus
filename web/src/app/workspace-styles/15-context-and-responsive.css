@@ -42,7 +42,7 @@
   position: fixed;
   top: 0;
   bottom: 0;
-  z-index: calc(var(--nx-z-drawer) + 1);
+  z-index: calc(1 + var(--nx-z-drawer));
   display: flex;
   flex-direction: column;
   background: var(--nx-surface);
@@ -65,11 +65,12 @@
 }
 
 .nx-context-drawer__header {
-  height: var(--nx-topbar, 46px);
+  min-height: var(--nx-topbar, 46px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  gap: var(--nx-space-2);
+  padding: 8px 14px;
   border-bottom: 1px solid var(--nx-border);
   background: var(--nx-bg-elevated);
 }

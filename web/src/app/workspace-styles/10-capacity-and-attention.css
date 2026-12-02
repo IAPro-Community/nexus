@@ -209,7 +209,7 @@
 .nx-notification-center {
   position: fixed;
   right: 14px;
-  bottom: calc(var(--nx-taskbar) + 12px);
+  bottom: calc(12px + var(--nx-taskbar));
   z-index: var(--nx-z-toast);
   display: grid;
   gap: var(--nx-space-2);
@@ -255,7 +255,7 @@
 @media (max-width: 560px) {
   .nx-notification-center {
     right: 8px;
-    bottom: calc(var(--nx-taskbar) + 8px);
+    bottom: calc(8px + var(--nx-taskbar));
     width: calc(100vw - 16px);
   }
   .nx-notification-toast {

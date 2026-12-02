@@ -307,7 +307,7 @@
 .nx-button[data-size="sm"] {
   min-height: max(26px, var(--nx-density-btn-h, 28px));
   padding: var(--nx-density-pad-btn, 0 9px);
-  font-size: calc(var(--nx-density-font-body, 0.893rem) - 0.071rem);
+  font-size: calc(-0.071rem + var(--nx-density-font-body, 0.893rem));
 }
 .nx-icon-button {
   width: 30px;
