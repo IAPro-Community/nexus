@@ -28,6 +28,8 @@ export interface RuntimeSession {
     | 'FAILED'
     | 'STALE';
   control_level: string;
+  // labels carries Nexus runtime metadata such as nexus.scope ("provider" | "project").
+  labels?: Record<string, string>;
   control_endpoint: string;
   parent_runtime_id?: string;
   handoff_type?: string;

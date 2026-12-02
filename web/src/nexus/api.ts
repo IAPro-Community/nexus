@@ -88,6 +88,11 @@ export type NexusErrorPayload = {
   [key: string]: unknown;
 };
 
+export type AccountPreferences = {
+  automatic_fallback: boolean;
+  binding_min_remaining: number;
+};
+
 export type ProjectDeleteMode = 'detach' | 'stop_agents';
 
 export type ProjectLiveAgentInfo = {
@@ -615,6 +620,14 @@ export const nexus = {
         method: 'DELETE',
       },
     ),
+  getAccountPreferences: () => request<AccountPreferences>('/api/v1/accounts/preferences'),
+  setAccountPreferences: (prefs: Partial<AccountPreferences>) =>
+    request<AccountPreferences>('/api/v1/accounts/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(prefs),
+    }),
+  // Includes provider-scoped terminal runtimes that dashboards normally hide.
+  getAllRuntimes: () => request<RuntimeSession[]>('/api/v1/runtimes?scope=all'),
   logoutProfile: (provider: string, profile: string) =>
     request<{ status: string; logged_out: boolean }>('/api/v1/profiles/logout', {
       method: 'POST',

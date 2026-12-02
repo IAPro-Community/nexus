@@ -1,0 +1,58 @@
+.panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--nx-space-4, 16px);
+  width: 100%;
+  padding: var(--nx-space-3, 12px) var(--nx-space-4, 16px);
+  background: var(--nx-bg-elevated);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2, 8px);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+}
+
+.hint,
+.empty {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2, 8px);
+  min-width: 0;
+}
+
+.account {
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-xs);
+  font-weight: 600;
+}
+
+.count {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}

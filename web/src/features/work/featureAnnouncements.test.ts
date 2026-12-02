@@ -24,6 +24,7 @@ const sourcePaths = [
   'FlowRunSurface.tsx',
   'ComparisonLabPanel.tsx',
   '../usage/UsageSurface.tsx',
+  '../usage/UsageBalancingPanel.tsx',
   '../agents/AgentsSurface.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionNotificationCard.tsx',

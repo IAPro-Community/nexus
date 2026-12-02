@@ -342,14 +342,6 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                   <LogOut size={14} />
                   {t('usage.logoutCta')}
                 </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  className={styles.menuItem}
-                  data-danger="true"
-                  onClick={() => setConfirmRemove(true)}
-                >
-                  <Trash2 size={14} />
-                  {t('usage.removeAccountCta')}
-                </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -501,6 +493,10 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                 {t('usage.openTerminalCta')}
               </Button>
             ) : null}
+            <Button size="sm" tone="danger" onClick={() => setConfirmRemove(true)}>
+              <Trash2 size={13} />
+              {t('usage.removeAccountCta')}
+            </Button>
           </div>
         </footer>
       </article>

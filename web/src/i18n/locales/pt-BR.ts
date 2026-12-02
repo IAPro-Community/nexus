@@ -175,7 +175,8 @@ export const ptBR = {
     agents: 'Agentes',
     maestro: 'Maestro',
     sessions: 'Sessões',
-    resources: 'Uso',
+    resources: 'Contas',
+    outputs: 'Saídas',
     events: 'Eventos',
     settings: 'Configurações',
     providers: 'Provedores',
@@ -1441,6 +1442,9 @@ export const ptBR = {
     providerDiscoveryTitle: 'Conecte uma sessão de provedor existente',
     providerDiscoveryBody:
       'O Nexus detecta uma sessão compatível neste computador e a copia para um perfil isolado após você escolher Conectar.',
+    accountBalancingTitle: 'Balanceamento de contas',
+    accountBalancingBody:
+      'Veja quais contas as sessões de terminal estão usando agora e controle a troca automática de conta.',
     usageDiagnosticsTitle: 'Diagnóstico de uso num relance',
     usageDiagnosticsBody:
       'Veja a saúde da coleta por conta, evidências stale e problemas de integração com o Maestro, com uma ação direta para cada um.',
@@ -1498,6 +1502,9 @@ export const ptBR = {
     providerDiscoveryTitle: 'Sessões existentes de provedores',
     providerDiscoveryBody:
       'Conecte uma sessão compatível detectada neste computador a um perfil isolado.',
+    accountBalancingTitle: 'Contas em uso e troca automática',
+    accountBalancingBody:
+      'Este painel mostra as contas que o terminal está usando e liga ou desliga a troca automática quando uma conta fica ocupada ou sem cota.',
     usageDiagnosticsTitle: 'Diagnóstico de uso',
     usageDiagnosticsBody:
       'Saúde da coleta, evidências stale e problemas de integração com o Maestro, cada um com uma ação direta.',
@@ -1658,6 +1665,12 @@ export const ptBR = {
     maestroMethod: 'Orquestrador Maestro',
     agents: 'Agentes',
     tools: 'Ferramentas',
+    group: {
+      project: 'Projeto',
+      run: 'Execução',
+      accounts: 'Contas',
+      system: 'Sistema',
+    },
     filterPlaceholder: 'Filtrar projetos ou outline…',
     noProjectsFound: 'Nenhum projeto encontrado',
     noAgentsFound: 'Nenhum agente encontrado',
@@ -2040,10 +2053,24 @@ export const ptBR = {
     makeDefaultSuccess: 'Perfil {{name}} definido como padrão para {{provider}}',
     logoutCta: 'Desconectar conta',
     logoutSuccess: 'Conta desconectada com sucesso',
-    removeAccountCta: 'Remover perfil',
-    removeAccountConfirmTitle: 'Remover perfil {{name}}?',
+    removeAccountCta: 'Remover conta',
+    removeAccountConfirmTitle: 'Remover conta {{name}}?',
     removeAccountConfirmDesc:
-      'As configurações e o diretório de dados deste perfil serão removidos.',
+      'As configurações e o diretório de dados desta conta serão removidos.',
+    balancing: {
+      inUseTitle: 'Balanceamento de contas',
+      inUseHint:
+        'Sessões abertas pelo terminal (nexus <provider>) e que estão usando cada conta agora. Elas não aparecem nos projetos.',
+      inUseEmpty: 'Nenhuma sessão de terminal usando contas agora.',
+      sessions_one: '{{count}} sessão ativa',
+      sessions_other: '{{count}} sessões ativas',
+      needsUser: 'aguardando você ({{count}})',
+      fallbackLabel: 'Troca automática de conta',
+      fallbackDescription:
+        'Quando uma conta está ocupada ou sem cota, o Nexus inicia a próxima conta elegível e avisa. Só entram contas com cota recente e verificada.',
+      fallbackEnabled: 'Troca automática ligada',
+      fallbackDisabled: 'Troca automática desligada',
+    },
     explainSchedulerCta: 'Explicar decisão do scheduler',
     installedCliTitle: 'Provedores CLI detectados no sistema',
     installedCliSubtitle: 'CLIs instalados que podem ser registrados com novas contas.',

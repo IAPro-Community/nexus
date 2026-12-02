@@ -1,6 +1,7 @@
 import { useOptionalFeatures, isExperimentalComposerFlowSurface } from '../../app/composerFlowFlag';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Bot,
   Gauge,
   History,
   Home,
@@ -28,6 +29,7 @@ import {
 import { AddProjectModal } from './AddProjectModal';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ProjectTreeItem } from './ProjectTreeItem';
+import { groupRailTools } from './railTools';
 import { useProjectRailOutline } from './useProjectRailOutline';
 import type { Agent, AttentionItem, Project } from '../../types';
 import { useTranslation } from 'react-i18next';
@@ -172,8 +174,8 @@ export const ProjectRail: React.FC<{
       { id: 'maestro', label: t('nav.maestro'), icon: Sparkles },
       { id: 'work', label: t('nav.work'), icon: Layers },
       { id: 'missions', label: t('nav.missions'), icon: Workflow },
-      { id: 'agents', label: t('nav.agents'), icon: TerminalSquare },
-      { id: 'outputs', label: 'Outputs · Arquivos', icon: Images },
+      { id: 'agents', label: t('nav.agents'), icon: Bot },
+      { id: 'outputs', label: t('nav.outputs'), icon: Images },
       { id: 'resources', label: t('nav.resources'), icon: Gauge },
       { id: 'sessions', label: t('nav.sessions'), icon: History },
       { id: 'projects', label: t('projectManager.desktopsTitle'), icon: LayoutGrid },
@@ -352,21 +354,35 @@ export const ProjectRail: React.FC<{
           </div>
 
           {toolsExpanded && (
-            <div className="nx-project-rail__global nx-rail-tools-grid">
-              {optionalTools.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className="nx-rail-tool-btn"
-                  onClick={() => {
-                    onOpenGlobal(item.id);
-                    onClose();
-                  }}
-                  title={item.label}
+            <div className={styles.toolGroups}>
+              {groupRailTools(optionalTools).map((group) => (
+                <div
+                  key={group.id}
+                  role="group"
+                  aria-label={t(group.titleKey)}
+                  className={styles.toolGroup}
                 >
-                  <item.icon size={13} />
-                  <span>{item.label}</span>
-                </button>
+                  <p className={styles.toolGroupTitle} aria-hidden="true">
+                    {t(group.titleKey)}
+                  </p>
+                  <div className="nx-project-rail__global nx-rail-tools-grid">
+                    {group.items.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className="nx-rail-tool-btn"
+                        onClick={() => {
+                          onOpenGlobal(item.id);
+                          onClose();
+                        }}
+                        title={item.label}
+                      >
+                        <item.icon size={13} />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           )}

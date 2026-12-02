@@ -134,6 +134,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'usage-diagnostics',
   },
   {
+    id: 'account-balancing-panel',
+    revision: 1,
+    surfaces: ['resources'],
+    openSurface: 'resources',
+    target: '[data-tour="usage-balancing"]',
+    title: 'discovery.accountBalancingTitle',
+    summary: 'discovery.accountBalancingBody',
+    tourStep: 'account-balancing',
+  },
+  {
     id: 'agent-terminal-follow',
     revision: 1,
     surfaces: ['agent-terminal'],

@@ -41,6 +41,7 @@ import { UsageDiagnosticsPanel } from './UsageDiagnosticsPanel';
 import { UsagePolicyPanel } from './UsagePolicyPanel';
 import { UsageRecommendRail } from './UsageRecommendRail';
 import { UsageSummaryStrip } from './UsageSummaryStrip';
+import { UsageBalancingPanel } from './UsageBalancingPanel';
 import { FeatureTour } from '../work';
 import {
   filterAccounts,
@@ -595,6 +596,8 @@ export const UsageSurface: React.FC<{
                 onSelectBest={handleSelectBest}
               />
             ) : null}
+
+            {!loading && accounts.length > 0 ? <UsageBalancingPanel /> : null}
 
             {!loading && accounts.length > 0 ? (
               <>

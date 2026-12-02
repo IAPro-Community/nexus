@@ -20,6 +20,7 @@ const sourceFiles = [
   'FlowRunSurface.tsx',
   'ComparisonLabPanel.tsx',
   '../usage/UsageSurface.tsx',
+  '../usage/UsageBalancingPanel.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionNotificationCard.tsx',
   '../browser/BrowserSurface.tsx',

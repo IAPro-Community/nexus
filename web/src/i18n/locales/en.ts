@@ -174,7 +174,8 @@ export const en = {
     agents: 'Agents',
     maestro: 'Maestro',
     sessions: 'Sessions',
-    resources: 'Usage',
+    resources: 'Accounts',
+    outputs: 'Outputs',
     events: 'Events',
     settings: 'Settings',
     providers: 'Providers',
@@ -1432,6 +1433,9 @@ export const en = {
     providerDiscoveryTitle: 'Connect an existing provider session',
     providerDiscoveryBody:
       'Nexus can detect a supported CLI session on this computer and copy it into an isolated account profile after you choose Connect.',
+    accountBalancingTitle: 'Account balancing',
+    accountBalancingBody:
+      'See which accounts terminal sessions are using right now and control automatic account switching.',
     usageDiagnosticsTitle: 'Usage diagnostics at a glance',
     usageDiagnosticsBody:
       'See collection health per account, stale evidence and Maestro integration problems with a direct action for each one.',
@@ -1489,6 +1493,9 @@ export const en = {
     providerDiscoveryTitle: 'Existing provider sessions',
     providerDiscoveryBody:
       'Connect a supported session detected on this computer to an isolated account profile.',
+    accountBalancingTitle: 'Accounts in use and automatic switching',
+    accountBalancingBody:
+      'This panel shows the accounts the terminal is using and turns automatic switching on or off when an account is busy or out of quota.',
     usageDiagnosticsTitle: 'Usage diagnostics',
     usageDiagnosticsBody:
       'Collection health, stale evidence and Maestro integration issues, each with a direct action.',
@@ -1649,6 +1656,12 @@ export const en = {
     maestroMethod: 'Maestro method',
     agents: 'Agents',
     tools: 'Tools',
+    group: {
+      project: 'Project',
+      run: 'Run',
+      accounts: 'Accounts',
+      system: 'System',
+    },
     filterPlaceholder: 'Filter projects or outline…',
     noProjectsFound: 'No projects found',
     noAgentsFound: 'No agents found',
@@ -2031,9 +2044,23 @@ export const en = {
     makeDefaultSuccess: 'Profile {{name}} set as default for {{provider}}',
     logoutCta: 'Disconnect account',
     logoutSuccess: 'Account disconnected successfully',
-    removeAccountCta: 'Remove profile',
-    removeAccountConfirmTitle: 'Remove profile {{name}}?',
-    removeAccountConfirmDesc: 'Configurations and home directory for this profile will be deleted.',
+    removeAccountCta: 'Remove account',
+    removeAccountConfirmTitle: 'Remove account {{name}}?',
+    removeAccountConfirmDesc: 'Configurations and data directory for this account will be deleted.',
+    balancing: {
+      inUseTitle: 'Account balancing',
+      inUseHint:
+        'Sessions opened from the terminal (nexus <provider>) that are using each account right now. They do not appear in projects.',
+      inUseEmpty: 'No terminal session is using an account right now.',
+      sessions_one: '{{count}} active session',
+      sessions_other: '{{count}} active sessions',
+      needsUser: 'waiting for you ({{count}})',
+      fallbackLabel: 'Automatic account switching',
+      fallbackDescription:
+        'When an account is busy or out of quota, Nexus starts the next eligible account and tells you. Only accounts with recent, verified quota are considered.',
+      fallbackEnabled: 'Automatic switching enabled',
+      fallbackDisabled: 'Automatic switching disabled',
+    },
     explainSchedulerCta: 'Explain scheduler decision',
     installedCliTitle: 'Detected CLI providers on host',
     installedCliSubtitle: 'Installed CLIs available to register with new profiles.',

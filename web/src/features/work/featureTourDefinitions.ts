@@ -187,6 +187,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.usageDiagnosticsTitle',
       body: 'tour.usageDiagnosticsBody',
     },
+    {
+      id: 'account-balancing',
+      target: '[data-tour="usage-balancing"]',
+      title: 'tour.accountBalancingTitle',
+      body: 'tour.accountBalancingBody',
+    },
   ],
   agents: [
     {
