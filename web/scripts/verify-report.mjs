@@ -167,7 +167,15 @@ function checkCriticalUiMarkers() {
     };
   }
   const css = readFileSync(cssPath, 'utf8');
-  const js = readFileSync(jsPath, 'utf8');
+  // The build code-splits lazy surfaces into dist/chunks, so a marker may live in
+  // the entry bundle or in any chunk.
+  const chunksDir = resolve(webDir, 'dist/chunks');
+  const chunkSources = existsSync(chunksDir)
+    ? readdirSync(chunksDir)
+        .filter((name) => name.endsWith('.js'))
+        .map((name) => readFileSync(resolve(chunksDir, name), 'utf8'))
+    : [];
+  const js = [readFileSync(jsPath, 'utf8'), ...chunkSources].join('\n');
   /** Markers that catch common “UI quebrada” regressions after embed/build. */
   const required = [
     { where: 'css', hay: css, needle: 'nx-os-shell', label: 'shell layout' },
