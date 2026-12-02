@@ -8,7 +8,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Sparkles,
   Stethoscope,
   Users,
 } from 'lucide-react';
@@ -42,6 +41,7 @@ import { UsagePolicyPanel } from './UsagePolicyPanel';
 import { UsageRecommendRail } from './UsageRecommendRail';
 import { UsageSummaryStrip } from './UsageSummaryStrip';
 import { UsageBalancingPanel } from './UsageBalancingPanel';
+import { HostSessionsDiscovery } from './HostSessionsDiscovery';
 import { FeatureTour } from '../work';
 import {
   filterAccounts,
@@ -394,6 +394,12 @@ export const UsageSurface: React.FC<{
     }
   };
 
+  const handleConnectAll = async () => {
+    for (const prov of discoverableProviders) {
+      await handleQuickConnect(prov.id);
+    }
+  };
+
   return (
     <div className={`nx-surface-scroll ${styles.root}`} data-feature-tour-scope>
       <div className="nx-page-header">
@@ -457,45 +463,13 @@ export const UsageSurface: React.FC<{
       ) : null}
 
       {discoverableProviders.length > 0 ? (
-        <div
-          className={styles.discoveryList}
-          data-tour="usage-provider-discovery"
-          data-feature-tour-scope
-        >
-          {discoverableProviders.map((prov) => (
-            <div key={prov.id} className={styles.discoveryBanner} role="status">
-              <Sparkles size={16} className={styles.discoveryIcon} />
-              <div className={styles.discoveryContent}>
-                <strong>
-                  {t('usage.discoveryTitle', {
-                    provider: prov.id,
-                    defaultValue: 'Sessão de {{provider}} encontrada neste computador',
-                  })}
-                </strong>
-                <span>
-                  {prov.host_session?.email
-                    ? t('usage.discoveryEmailDesc', {
-                        email: prov.host_session.email,
-                        defaultValue: 'Conta ativa ({{email}}) pronta para ser conectada.',
-                      })
-                    : t('usage.discoveryReadyDesc', {
-                        defaultValue: 'Autenticação pronta para uso.',
-                      })}
-                </span>
-              </div>
-              <Button
-                tone="brand"
-                size="sm"
-                disabled={connectingProvider === prov.id}
-                onClick={() => void handleQuickConnect(prov.id)}
-              >
-                <Plus size={14} />
-                {connectingProvider === prov.id
-                  ? t('usage.connecting', 'Conectando…')
-                  : t('usage.quickConnect', 'Conectar com 1 clique')}
-              </Button>
-            </div>
-          ))}
+        <div data-tour="usage-provider-discovery" data-feature-tour-scope>
+          <HostSessionsDiscovery
+            providers={discoverableProviders}
+            connectingProvider={connectingProvider}
+            onConnect={(id) => void handleQuickConnect(id)}
+            onConnectAll={() => void handleConnectAll()}
+          />
         </div>
       ) : null}
       <FeatureTour projectId={projectId} surface="resources" compact />

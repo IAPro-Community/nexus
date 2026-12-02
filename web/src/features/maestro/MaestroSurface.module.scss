@@ -14,8 +14,6 @@
 
 .container {
   width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: clamp(14px, 1.6vw, 20px);
@@ -178,10 +176,36 @@
   }
 }
 
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: clamp(14px, 1.6vw, 24px);
+  align-items: start;
+}
+
 .overviewGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--nx-space-2);
+  min-width: 0;
+}
+
+.asideTitle {
+  margin: 0;
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+  font-weight: 700;
+}
+
+.manifestPath {
+  max-width: 100%;
+  padding: 6px 10px;
+  color: var(--nx-text);
+  background: var(--nx-surface-1);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  font-family: var(--nx-font-mono, monospace);
+  font-size: var(--nx-font-size-caption);
+  overflow-wrap: anywhere;
 }
 
 .infoCard {
@@ -577,10 +601,13 @@
   }
 }
 
-@media (max-width: 900px) {
-  .overviewGrid {
-    grid-template-columns: 1fr;
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 900px) {
   .hero {
     align-items: stretch;
     flex-direction: column;

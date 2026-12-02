@@ -158,7 +158,7 @@ export const MaestroSurface: React.FC = () => {
             <div className={styles.heroTitleRow}>
               <Sparkles className={styles.heroIcon} size={22} />
               <h1 className={styles.heroTitle} id="maestro-page-title">
-                Maestro · Contexto e skills
+                {t('maestroSurface.title', 'Maestro')}
               </h1>
             </div>
             <p className={styles.heroDesc}>
@@ -211,217 +211,240 @@ export const MaestroSurface: React.FC = () => {
           </div>
         </header>
 
-        {/* Overview Cards */}
-        <section
-          className={styles.overviewGrid}
-          aria-label={t('maestroSurface.overviewLabel', 'Como o Maestro funciona')}
-        >
-          <div className={styles.infoCard}>
-            <div className={styles.infoCardTitle}>
-              <BrainCircuit size={16} className="nx-text-accent" />
-              <span>{t('maestroSurface.cardGovernanceTitle', 'Governança & Persistência')}</span>
-            </div>
-            <p className={styles.infoCardText}>
-              {t(
-                'maestroSurface.cardGovernanceDesc',
-                'Coordena múltiplos agentes com continuidade real de contexto (DEV/WORKLOG.md), isolamento seguro de workspaces e supervisão em tempo real.',
-              )}
-            </p>
-          </div>
-
-          <div className={styles.infoCard}>
-            <div className={styles.infoCardTitle}>
-              <Sparkles size={16} className="text-[var(--nx-warning)]" />
-              <span>{t('maestroSurface.cardDiscoveryTitle', 'Catálogo 100% Dinâmico')}</span>
-            </div>
-            <p className={styles.infoCardText}>
-              {t(
-                'maestroSurface.cardDiscoveryDesc',
-                'As capacidades e instruções são carregadas em tempo de execução via ~/.orquestrador/SKILLS_MANIFEST.json. Nenhuma skill é codificada de forma estática no Nexus.',
-              )}
-            </p>
-          </div>
-
-          <div className={styles.infoCard}>
-            <div className={styles.infoCardTitle}>
-              <Terminal size={16} className="text-[var(--nx-success)]" />
-              <span>{t('maestroSurface.cardExecutionTitle', 'Execução no Terminal & YOLO')}</span>
-            </div>
-            <p className={styles.infoCardText}>
-              {t(
-                'maestroSurface.cardExecutionDesc',
-                'Injete triggers diretamente nas abas de terminal PTY com um clique, ou acione automações com validação de segurança Safe vs YOLO.',
-              )}
-            </p>
-          </div>
-        </section>
-
-        {/* Catalog Section */}
-        <section className={styles.catalogSection} aria-labelledby="maestro-catalog-title">
-          <div className={styles.catalogHeader}>
-            <div className={styles.catalogHeadingRow}>
-              <div>
-                <span className={styles.sectionEyebrow}>
-                  {t('maestroSurface.catalogEyebrow', 'Catálogo')}
+        <div className={styles.layout}>
+          {/* Catalog Section */}
+          <section className={styles.catalogSection} aria-labelledby="maestro-catalog-title">
+            <div className={styles.catalogHeader}>
+              <div className={styles.catalogHeadingRow}>
+                <div>
+                  <span className={styles.sectionEyebrow}>
+                    {t('maestroSurface.catalogEyebrow', 'Catálogo')}
+                  </span>
+                  <h2 className={styles.catalogTitle} id="maestro-catalog-title">
+                    {t('maestroSurface.catalogTitle', 'Skills disponíveis')}
+                  </h2>
+                </div>
+                <span className={styles.catalogCount} aria-live="polite">
+                  {t('maestroSurface.filteredCount', '{{visible}} de {{total}} disponíveis', {
+                    visible: filteredSkills.length,
+                    total: skills.length,
+                  })}
                 </span>
-                <h2 className={styles.catalogTitle} id="maestro-catalog-title">
-                  {t('maestroSurface.catalogTitle', 'Skills disponíveis')}
-                </h2>
               </div>
-              <span className={styles.catalogCount} aria-live="polite">
-                {t('maestroSurface.filteredCount', '{{visible}} de {{total}} disponíveis', {
-                  visible: filteredSkills.length,
-                  total: skills.length,
-                })}
-              </span>
-            </div>
-            <div className={styles.catalogToolbar}>
-              <label className={styles.searchBox}>
-                <Search size={15} className="nx-text-muted" />
-                <input
-                  type="text"
-                  placeholder={t(
-                    'maestroSurface.searchPlaceholder',
-                    'Buscar skills por nome, categoria, trigger ou descrição...',
-                  )}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    className="nx-btn-ghost"
-                    onClick={() => setSearchQuery('')}
-                    title={t('common.clear', 'Limpar')}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </label>
-            </div>
-
-            <div
-              className={styles.categoryFilterRow}
-              role="toolbar"
-              aria-label={t('maestroSurface.categoryLabel', 'Filtrar por categoria')}
-            >
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={styles.categoryButton}
-                  data-active={selectedCategory === cat.id ? 'true' : 'false'}
-                  onClick={() => setSelectedCategory(cat.id)}
-                >
-                  <span>{cat.label}</span>
-                  <span className={styles.categoryCount}>{cat.count}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {isLoading ? (
-            <div className={styles.emptyState} role="status">
-              <LoaderCircle size={28} className={styles.loadingIcon} />
-              <p>{t('maestroSurface.loadingCatalog', 'Carregando catálogo de skills…')}</p>
-            </div>
-          ) : status?.error ? (
-            <div className={styles.emptyState} data-tone="danger" role="alert">
-              <ShieldAlert size={28} />
-              <strong>
-                {t('maestroSurface.loadError', 'Não foi possível carregar o Maestro')}
-              </strong>
-              <p>{status.error}</p>
-              <button
-                type="button"
-                className={styles.retryButton}
-                onClick={() => void loadData(true)}
-              >
-                <RefreshCw size={13} /> {t('common.retry', 'Tentar novamente')}
-              </button>
-            </div>
-          ) : filteredSkills.length === 0 ? (
-            <div className={styles.emptyState}>
-              <Sparkles size={28} />
-              <p>
-                {skills.length === 0
-                  ? t(
-                      'maestroSurface.emptyCatalog',
-                      'Nenhuma skill descoberta ou manifesto inacessível.',
-                    )
-                  : t(
-                      'maestroSurface.emptyFilter',
-                      'Nenhuma skill encontrada com o termo ou categoria selecionados.',
+              <div className={styles.catalogToolbar}>
+                <label className={styles.searchBox}>
+                  <Search size={15} className="nx-text-muted" />
+                  <input
+                    type="text"
+                    placeholder={t(
+                      'maestroSurface.searchPlaceholder',
+                      'Buscar skills por nome, categoria, trigger ou descrição...',
                     )}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="nx-btn-ghost"
+                      onClick={() => setSearchQuery('')}
+                      title={t('common.clear', 'Limpar')}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </label>
+              </div>
+
+              <div
+                className={styles.categoryFilterRow}
+                role="toolbar"
+                aria-label={t('maestroSurface.categoryLabel', 'Filtrar por categoria')}
+              >
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={styles.categoryButton}
+                    data-active={selectedCategory === cat.id ? 'true' : 'false'}
+                    onClick={() => setSelectedCategory(cat.id)}
+                  >
+                    <span>{cat.label}</span>
+                    <span className={styles.categoryCount}>{cat.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className={styles.emptyState} role="status">
+                <LoaderCircle size={28} className={styles.loadingIcon} />
+                <p>{t('maestroSurface.loadingCatalog', 'Carregando catálogo de skills…')}</p>
+              </div>
+            ) : status?.error ? (
+              <div className={styles.emptyState} data-tone="danger" role="alert">
+                <ShieldAlert size={28} />
+                <strong>
+                  {t('maestroSurface.loadError', 'Não foi possível carregar o Maestro')}
+                </strong>
+                <p>{status.error}</p>
+                <button
+                  type="button"
+                  className={styles.retryButton}
+                  onClick={() => void loadData(true)}
+                >
+                  <RefreshCw size={13} /> {t('common.retry', 'Tentar novamente')}
+                </button>
+              </div>
+            ) : filteredSkills.length === 0 ? (
+              <div className={styles.emptyState}>
+                <Sparkles size={28} />
+                <p>
+                  {skills.length === 0
+                    ? t(
+                        'maestroSurface.emptyCatalog',
+                        'Nenhuma skill descoberta ou manifesto inacessível.',
+                      )
+                    : t(
+                        'maestroSurface.emptyFilter',
+                        'Nenhuma skill encontrada com o termo ou categoria selecionados.',
+                      )}
+                </p>
+                {skills.length === 0 ? (
+                  <>
+                    <p>
+                      {t(
+                        'maestroSurface.emptyCatalogHint',
+                        'O catálogo vem do manifesto local. Inclua uma skill nele e atualize.',
+                      )}
+                    </p>
+                    <code className={styles.manifestPath}>
+                      ~/.orquestrador/SKILLS_MANIFEST.json
+                    </code>
+                    <button
+                      type="button"
+                      className={styles.retryButton}
+                      onClick={() => void loadData(true)}
+                    >
+                      <RefreshCw size={13} /> {t('common.refresh', 'Atualizar')}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : (
+              <div className={styles.skillsGrid}>
+                {filteredSkills.map((skill) => {
+                  const isCopied = copiedSkillId === skill.id;
+                  return (
+                    <article key={skill.id} className={styles.skillItem}>
+                      <div className={styles.skillItemTop}>
+                        <span className={styles.skillItemTitle}>
+                          <Sparkles size={14} className="nx-text-accent" />
+                          {skill.name || skill.id}
+                        </span>
+
+                        <div className={styles.skillBadges}>
+                          {skill.category && (
+                            <span className={styles.categoryTag}>{skill.category}</span>
+                          )}
+                          <span className={styles.riskTag} data-risk={skill.risk || 'safe'}>
+                            {skill.risk || 'safe'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {skill.description && <p className={styles.skillDesc}>{skill.description}</p>}
+
+                      {skill.triggers && skill.triggers.length > 0 && (
+                        <div className={styles.skillTriggers}>
+                          {skill.triggers.map((trig) => (
+                            <span key={trig} className={styles.triggerPill}>
+                              {trig}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <details className={styles.promptDetails}>
+                        <summary>
+                          {t('maestroSurface.promptSummary', 'Como usar esta skill')}
+                        </summary>
+                        <pre>{skillPrompt(skill)}</pre>
+                      </details>
+
+                      <div className={styles.skillBottomRow}>
+                        <button
+                          type="button"
+                          className={styles.copyTriggerBtn}
+                          onClick={() => handleCopySkillPrompt(skill)}
+                          title={t(
+                            'maestroSurface.copyPromptTitle',
+                            'Copiar contexto completo da skill',
+                          )}
+                        >
+                          {isCopied ? (
+                            <Check size={12} className="text-[var(--nx-success)]" />
+                          ) : (
+                            <Copy size={12} />
+                          )}
+                          <span>
+                            {isCopied
+                              ? t('common.copied', 'Copiado!')
+                              : t('maestroSurface.copyPrompt', 'Copiar contexto de uso')}
+                          </span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+          {/* How it works: compact side column */}
+          <aside className={styles.overviewGrid} aria-labelledby="maestro-how-title">
+            <h2 className={styles.asideTitle} id="maestro-how-title">
+              {t('maestroSurface.overviewLabel', 'Como o Maestro funciona')}
+            </h2>
+            <div className={styles.infoCard}>
+              <div className={styles.infoCardTitle}>
+                <BrainCircuit size={16} className="nx-text-accent" />
+                <span>{t('maestroSurface.cardGovernanceTitle', 'Governança & Persistência')}</span>
+              </div>
+              <p className={styles.infoCardText}>
+                {t(
+                  'maestroSurface.cardGovernanceDesc',
+                  'Coordena múltiplos agentes com continuidade real de contexto (DEV/WORKLOG.md), isolamento seguro de workspaces e supervisão em tempo real.',
+                )}
               </p>
             </div>
-          ) : (
-            <div className={styles.skillsGrid}>
-              {filteredSkills.map((skill) => {
-                const isCopied = copiedSkillId === skill.id;
-                return (
-                  <article key={skill.id} className={styles.skillItem}>
-                    <div className={styles.skillItemTop}>
-                      <span className={styles.skillItemTitle}>
-                        <Sparkles size={14} className="nx-text-accent" />
-                        {skill.name || skill.id}
-                      </span>
 
-                      <div className={styles.skillBadges}>
-                        {skill.category && (
-                          <span className={styles.categoryTag}>{skill.category}</span>
-                        )}
-                        <span className={styles.riskTag} data-risk={skill.risk || 'safe'}>
-                          {skill.risk || 'safe'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {skill.description && <p className={styles.skillDesc}>{skill.description}</p>}
-
-                    {skill.triggers && skill.triggers.length > 0 && (
-                      <div className={styles.skillTriggers}>
-                        {skill.triggers.map((trig) => (
-                          <span key={trig} className={styles.triggerPill}>
-                            {trig}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <details className={styles.promptDetails}>
-                      <summary>{t('maestroSurface.promptSummary', 'Como usar esta skill')}</summary>
-                      <pre>{skillPrompt(skill)}</pre>
-                    </details>
-
-                    <div className={styles.skillBottomRow}>
-                      <button
-                        type="button"
-                        className={styles.copyTriggerBtn}
-                        onClick={() => handleCopySkillPrompt(skill)}
-                        title={t(
-                          'maestroSurface.copyPromptTitle',
-                          'Copiar contexto completo da skill',
-                        )}
-                      >
-                        {isCopied ? (
-                          <Check size={12} className="text-[var(--nx-success)]" />
-                        ) : (
-                          <Copy size={12} />
-                        )}
-                        <span>
-                          {isCopied
-                            ? t('common.copied', 'Copiado!')
-                            : t('maestroSurface.copyPrompt', 'Copiar contexto de uso')}
-                        </span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className={styles.infoCard}>
+              <div className={styles.infoCardTitle}>
+                <Sparkles size={16} className="text-[var(--nx-warning)]" />
+                <span>{t('maestroSurface.cardDiscoveryTitle', 'Catálogo 100% Dinâmico')}</span>
+              </div>
+              <p className={styles.infoCardText}>
+                {t(
+                  'maestroSurface.cardDiscoveryDesc',
+                  'As capacidades e instruções são carregadas em tempo de execução via ~/.orquestrador/SKILLS_MANIFEST.json. Nenhuma skill é codificada de forma estática no Nexus.',
+                )}
+              </p>
             </div>
-          )}
-        </section>
+
+            <div className={styles.infoCard}>
+              <div className={styles.infoCardTitle}>
+                <Terminal size={16} className="text-[var(--nx-success)]" />
+                <span>{t('maestroSurface.cardExecutionTitle', 'Execução no Terminal & YOLO')}</span>
+              </div>
+              <p className={styles.infoCardText}>
+                {t(
+                  'maestroSurface.cardExecutionDesc',
+                  'Injete triggers diretamente nas abas de terminal PTY com um clique, ou acione automações com validação de segurança Safe vs YOLO.',
+                )}
+              </p>
+            </div>
+          </aside>
+        </div>
       </div>
     </main>
   );
