@@ -1685,6 +1685,7 @@ export const ptBR = {
         body: 'Abra projetos, agents e tarefas no workspace Web.',
       },
     },
+    resetsSoon: 'Renova em menos de 1 h',
     balancing: {
       title: 'Troca automática de conta',
       body: 'Quando uma conta está ocupada ou sem cota, o Nexus pode iniciar a próxima conta elegível e avisar. Só entram contas com cota recente e verificada.',

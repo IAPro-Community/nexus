@@ -39,6 +39,7 @@ import {
   isAccountAuthRequired,
   relativeAge,
   windowKindLabelKey,
+  windowResetsSoon,
 } from './usageModel';
 import styles from './UsageAccountCard.module.scss';
 
@@ -436,6 +437,7 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                         (key, options) => t(key, options),
                       );
                       const remainingVal = Number(window.remaining) || 0;
+                      const resetsSoon = windowResetsSoon(window, now ?? Date.now());
                       const tone = getQuotaProgressTone(remainingVal);
                       return (
                         <div key={window.kind || window.label} className={styles.window}>
@@ -453,6 +455,7 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                               {reset}
                             </span>
                           ) : null}
+                          {resetsSoon ? <Badge tone="brand">{t('usage.resetsSoon')}</Badge> : null}
                         </div>
                       );
                     },

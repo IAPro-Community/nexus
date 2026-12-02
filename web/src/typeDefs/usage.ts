@@ -162,6 +162,7 @@ export interface ProviderAccount {
         label?: string;
         remaining?: number;
         reset_desc?: string;
+        reset_time?: string;
         status?: string;
         bar?: string;
       }>;

@@ -340,3 +340,17 @@ export function groupAccountsByProvider(
       }),
     }));
 }
+
+// A window whose quota resets within this time is worth spending before the
+// reset, and the account card says so. The scheduler weighs reset time too;
+// this is only the plain-language cue, not the ranking rule.
+export const RESETS_SOON_MS = 60 * 60 * 1000;
+
+export function windowResetsSoon(
+  window: { remaining?: number; reset_time?: string },
+  nowMs: number,
+): boolean {
+  if (!window.reset_time || !(Number(window.remaining) > 0)) return false;
+  const until = Date.parse(window.reset_time) - nowMs;
+  return Number.isFinite(until) && until > 0 && until <= RESETS_SOON_MS;
+}

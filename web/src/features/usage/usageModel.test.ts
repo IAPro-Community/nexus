@@ -15,6 +15,7 @@ import {
   relativeAge,
   summarizeAccounts,
   windowKindLabelKey,
+  windowResetsSoon,
 } from './usageModel';
 
 const base = (partial: Partial<ProviderAccount>): ProviderAccount => ({
@@ -232,5 +233,23 @@ describe('usageModel', () => {
     ]);
     expect(grouped[0].accounts.map((a) => a.profile)).toEqual(['prim', 'aux']);
     expect(accountQuotaState(grouped[0].accounts[0])).toBe('confirmed');
+  });
+});
+
+describe('windowResetsSoon', () => {
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+
+  it('flags quota that still has capacity and resets within the hour', () => {
+    expect(windowResetsSoon({ remaining: 40, reset_time: at(20) }, now)).toBe(true);
+    expect(windowResetsSoon({ remaining: 40, reset_time: at(60) }, now)).toBe(true);
+  });
+
+  it('stays quiet when the reset is far, past, unknown or there is nothing left to spend', () => {
+    expect(windowResetsSoon({ remaining: 40, reset_time: at(61) }, now)).toBe(false);
+    expect(windowResetsSoon({ remaining: 40, reset_time: at(-5) }, now)).toBe(false);
+    expect(windowResetsSoon({ remaining: 40 }, now)).toBe(false);
+    expect(windowResetsSoon({ remaining: 0, reset_time: at(10) }, now)).toBe(false);
+    expect(windowResetsSoon({ remaining: 40, reset_time: 'not-a-date' }, now)).toBe(false);
   });
 });

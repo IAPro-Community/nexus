@@ -1690,6 +1690,7 @@ export const es = {
         body: 'Abre proyectos, agents y tareas en el workspace Web.',
       },
     },
+    resetsSoon: 'Se renueva en menos de 1 h',
     balancing: {
       title: 'Cambio automático de cuenta',
       body: 'Cuando una cuenta está ocupada o sin cuota, Nexus puede iniciar la siguiente cuenta elegible y avisarte. Solo se usan cuentas con cuota reciente y verificada.',

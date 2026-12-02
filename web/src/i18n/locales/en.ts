@@ -1676,6 +1676,7 @@ export const en = {
         body: 'Open projects, agents and tasks in the Web workspace.',
       },
     },
+    resetsSoon: 'Resets in under 1 h',
     balancing: {
       title: 'Automatic account switching',
       body: 'When an account is busy or out of quota, Nexus can start the next eligible account and tell you. Only accounts with recent, verified quota are used.',
