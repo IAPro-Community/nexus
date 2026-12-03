@@ -85,7 +85,22 @@ Write-Host '[PASS] Sanitized Web diagnostics expose uncollectable suites.'
 if ((Get-NexusWebFailureSummary -RawDiagnostics ' Tests  3 failed | 1109 passed') -ne 'Web test failures: 3 failed test(s); see private log') {
     throw 'Web sanitizer did not report the vitest failure count'
 }
-if ((Get-NexusWebFailureSummary -RawDiagnostics 'Unhandled Error: boom') -ne 'Web test runner reported an unhandled error; see private log') {
+$unhandledRaw = @'
+Vitest caught 1 unhandled error during the test run.
+  ❯ src/features/projects/projectPruneModel.test.ts:12:5
+  TypeError: Cannot read properties of undefined
+'@
+$unhandledSummary = Get-NexusWebFailureSummary -RawDiagnostics $unhandledRaw -AllowedTests @(
+    'src/features/projects/projectPruneModel.test.ts'
+)
+$expectedUnhandled = 'Web test runner reported an unhandled error (TypeError) in src/features/projects/projectPruneModel.test.ts; see private log'
+if ($unhandledSummary -ne $expectedUnhandled) {
+    throw "Web sanitizer did not report the unhandled error source: $unhandledSummary"
+}
+if ($unhandledSummary -match 'Cannot read|properties of undefined') {
+    throw 'Web sanitizer leaked the unhandled error message'
+}
+if ((Get-NexusWebFailureSummary -RawDiagnostics 'Unhandled Error: boom') -ne 'Web test runner reported an unhandled error (Error); see private log') {
     throw 'Web sanitizer did not recognize unhandled errors'
 }
 Write-Host '[PASS] Sanitized Web diagnostics expose vitest counts and unhandled errors.'

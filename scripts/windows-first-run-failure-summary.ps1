@@ -70,7 +70,29 @@ function Get-NexusWebFailureSummary {
         return ('Web test failures: ' + $Matches['failed'] + ' failed test(s); see private log')
     }
     if ($plain -match 'Unhandled (?:Error|Rejection)') {
-        return 'Web test runner reported an unhandled error; see private log'
+        # Name the source file and the error class only. Both are identifiers
+        # defined in the checked-out sources, never raw output.
+        $unhandledPaths = @(
+            [regex]::Matches($plain, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))') |
+                ForEach-Object { $_.Groups[1].Value.Replace('\', '/') } |
+                Where-Object { $AllowedTests -ccontains $_ } |
+                Sort-Object -Unique |
+                Select-Object -First 8
+        )
+        $errorClass = @(
+            [regex]::Matches($plain, '\b(ReferenceError|TypeError|SyntaxError|RangeError|DOMException|Error)\b') |
+                ForEach-Object { $_.Groups[1].Value } |
+                Sort-Object -Unique |
+                Select-Object -First 3
+        )
+        $detail = 'Web test runner reported an unhandled error'
+        if ($errorClass.Count -gt 0) {
+            $detail += ' (' + ($errorClass -join ', ') + ')'
+        }
+        if ($unhandledPaths.Count -gt 0) {
+            $detail += ' in ' + ($unhandledPaths -join ', ')
+        }
+        return $detail + '; see private log'
     }
     return 'Web tests failed; see private log'
 }
