@@ -87,18 +87,24 @@ if ((Get-NexusWebFailureSummary -RawDiagnostics ' Tests  3 failed | 1109 passed'
 }
 $unhandledRaw = @'
 Vitest caught 1 unhandled error during the test run.
-  ❯ src/features/projects/projectPruneModel.test.ts:12:5
-  TypeError: Cannot read properties of undefined
+Unhandled Error: Cannot log after tests are done. Did you forget to wait for something async in your test?
+  ❯ src/api.test.ts:12:5
+      TypeError: Cannot read properties of undefined
 '@
 $unhandledSummary = Get-NexusWebFailureSummary -RawDiagnostics $unhandledRaw -AllowedTests @(
-    'src/features/projects/projectPruneModel.test.ts'
+    'src/features/projects/projectPruneModel.test.ts', 'src/api.test.ts'
 )
-$expectedUnhandled = 'Web test runner reported an unhandled error (TypeError) in src/features/projects/projectPruneModel.test.ts; see private log'
+$expectedUnhandled = 'Web test runner reported an unhandled error (Error, TypeError) [post-test logging] in src/api.test.ts; see private log'
 if ($unhandledSummary -ne $expectedUnhandled) {
     throw "Web sanitizer did not report the unhandled error source: $unhandledSummary"
 }
-if ($unhandledSummary -match 'Cannot read|properties of undefined') {
+if ($unhandledSummary -match 'Cannot log|Cannot read|properties of undefined') {
     throw 'Web sanitizer leaked the unhandled error message'
+}
+# A reported failing test stays the primary signal even if an unhandled error
+# was captured afterwards.
+if ((Get-NexusWebFailureSummary -RawDiagnostics ("FAIL src/api.test.ts > example`n" + $unhandledRaw) -AllowedTests @('src/api.test.ts')) -ne 'Web test failures: src/api.test.ts; see private log') {
+    throw 'Web sanitizer did not keep the failing test as the primary signal'
 }
 if ((Get-NexusWebFailureSummary -RawDiagnostics 'Unhandled Error: boom') -ne 'Web test runner reported an unhandled error (Error); see private log') {
     throw 'Web sanitizer did not recognize unhandled errors'

@@ -72,15 +72,20 @@ function Get-NexusWebFailureSummary {
     if ($plain -match 'Unhandled (?:Error|Rejection)') {
         # Name the source file and the error class only. Both are identifiers
         # defined in the checked-out sources, never raw output.
+        # Restrict the scan to the unhandled-error section: elsewhere in the log
+        # every test file is mentioned, which would hide the actual culprit.
+        $marker = [regex]::Matches($plain, 'Unhandled (?:Error|Rejection)') |
+            Select-Object -Last 1
+        $section = if ($marker.Count -gt 0) { $plain.Substring($marker[0].Index) } else { $plain }
         $unhandledPaths = @(
-            [regex]::Matches($plain, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))') |
+            [regex]::Matches($section, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))') |
                 ForEach-Object { $_.Groups[1].Value.Replace('\', '/') } |
                 Where-Object { $AllowedTests -ccontains $_ } |
                 Sort-Object -Unique |
                 Select-Object -First 8
         )
         $errorClass = @(
-            [regex]::Matches($plain, '\b(ReferenceError|TypeError|SyntaxError|RangeError|DOMException|Error)\b') |
+            [regex]::Matches($section, '\b(ReferenceError|TypeError|SyntaxError|RangeError|DOMException|Error)\b') |
                 ForEach-Object { $_.Groups[1].Value } |
                 Sort-Object -Unique |
                 Select-Object -First 3
@@ -88,6 +93,14 @@ function Get-NexusWebFailureSummary {
         $detail = 'Web test runner reported an unhandled error'
         if ($errorClass.Count -gt 0) {
             $detail += ' (' + ($errorClass -join ', ') + ')'
+        }
+        # Fixed runner messages only. The raw text never leaves the private log.
+        if ($section -match 'Cannot log after tests are done') {
+            $detail += ' [post-test logging]'
+        } elseif ($section -match 'Worker[^\r\n]{0,40}terminated') {
+            $detail += ' [worker termination]'
+        } elseif ($section -match 'Test timed out') {
+            $detail += ' [test timeout]'
         }
         if ($unhandledPaths.Count -gt 0) {
             $detail += ' in ' + ($unhandledPaths -join ', ')
