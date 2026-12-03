@@ -74,9 +74,10 @@ function Get-NexusWebFailureSummary {
         # defined in the checked-out sources, never raw output.
         # Restrict the scan to the unhandled-error section: elsewhere in the log
         # every test file is mentioned, which would hide the actual culprit.
-        $marker = [regex]::Matches($plain, 'Unhandled (?:Error|Rejection)') |
-            Select-Object -Last 1
-        $section = if ($marker.Count -gt 0) { $plain.Substring($marker[0].Index) } else { $plain }
+        # The matches are wrapped in an array so StrictMode never has to resolve
+        # a Count property on a single Match instance.
+        $markers = @([regex]::Matches($plain, 'Unhandled (?:Error|Rejection)'))
+        $section = if ($markers.Count -gt 0) { $plain.Substring($markers[$markers.Count - 1].Index) } else { $plain }
         $unhandledPaths = @(
             [regex]::Matches($section, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))') |
                 ForEach-Object { $_.Groups[1].Value.Replace('\', '/') } |

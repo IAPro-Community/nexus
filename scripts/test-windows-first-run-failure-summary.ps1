@@ -1,5 +1,8 @@
 # Verify public diagnostics contain test names only, with synthetic secrets.
 $ErrorActionPreference = 'Stop'
+# The certification script runs under StrictMode, so the summary helpers must
+# not rely on scalar properties that only exist on collections.
+Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'windows-first-run-failure-summary.ps1')
 
 $raw = @'
