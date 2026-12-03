@@ -321,16 +321,19 @@ func (s *Server) routeRuntime(h *NexusHandler) http.HandlerFunc {
 			parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/runtimes/"), "/")
 			if len(parts) == 2 && parts[1] == "terminal" {
 				if !s.auth.ValidateOrigin(r) {
+					logTerminalWSRejection(r, http.StatusForbidden, "invalid origin")
 					writeError(w, http.StatusForbidden, "invalid origin")
 					return
 				}
 				if s.auth.AuthenticateRequest(r) == nil {
+					logTerminalWSRejection(r, http.StatusUnauthorized, "authentication required")
 					writeError(w, http.StatusUnauthorized, "authentication required")
 					return
 				}
 				// A viewer session may observe but never attach an interactive
 				// terminal, which can execute arbitrary commands.
 				if sess := s.auth.AuthenticateRequest(r); sess != nil && !sess.CanControl() {
+					logTerminalWSRejection(r, http.StatusForbidden, "read-only session")
 					writeError(w, http.StatusForbidden, "read-only session: terminal access is not allowed")
 					return
 				}

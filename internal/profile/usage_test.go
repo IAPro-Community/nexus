@@ -11,6 +11,7 @@ import (
 	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/testutil"
 )
@@ -558,8 +559,12 @@ func TestSnapshotBelongsToProfileRejectsCodexIdentityOutsideHistory(t *testing.T
 // no sleeps, no goroutines, fully deterministic.
 func agyAccountSwitchFixture(t *testing.T) (scopeA model.AccountScope, home string) {
 	t.Helper()
+	hostHome := t.TempDir()
 	dataDir := t.TempDir()
 	cfgDir := t.TempDir()
+	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", "")
+	t.Setenv("AI_REAL_HOME", "")
 	t.Setenv("NEXUS_DATA_DIR", dataDir)
 	t.Setenv("AI_MANAGER_DATA_DIR", dataDir)
 	t.Setenv("AI_CLI_DATA_DIR", dataDir)
@@ -581,6 +586,8 @@ func agyAccountSwitchFixture(t *testing.T) (scopeA model.AccountScope, home stri
 	if err := os.WriteFile(filepath.Join(home, ".gemini", "google_accounts.json"), []byte(`{"active":"a@example.test"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// Clear any host-adopted token so only the deterministic test fixture token exists.
+	_ = os.Remove(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
 	// A valid, non-expired OAuth token is the only authentication evidence the
 	// live probe accepts (google_accounts.json alone fails closed).
 	token := fmt.Sprintf(`{"token":{"access_token":"at-test","refresh_token":"rt-test","expiry":%q}}`, time.Now().Add(2*time.Hour).UTC().Format(time.RFC3339Nano))
@@ -612,7 +619,15 @@ func agyAccountSwitchFixture(t *testing.T) (scopeA model.AccountScope, home stri
 	}
 
 	fakeBinDir := t.TempDir()
-	_ = testutil.WriteSpecBinary(t, fakeBinDir, "agy")
+	fakeBin := testutil.WriteSpecBinary(t, fakeBinDir, "agy")
+	prevLookPath := spec.BinaryLookPath
+	spec.BinaryLookPath = func(name string) (string, error) {
+		if name == "agy" || name == "antigravity" || name == "antigravity-cli" {
+			return fakeBin, nil
+		}
+		return prevLookPath(name)
+	}
+	t.Cleanup(func() { spec.BinaryLookPath = prevLookPath })
 	t.Setenv("FIXTURE_CLI_SPEC", fmt.Sprintf(
 		`{"files":{%q:"{\"active\":\"b@example.test\"}",%q:"{\"account\":\"b@example.test\"}",%q:"{\"account\":\"b@example.test\"}"},"stdout":["gemini\t5h\t77%%\t2h"]}`,
 		filepath.Join(home, ".gemini", "google_accounts.json"),

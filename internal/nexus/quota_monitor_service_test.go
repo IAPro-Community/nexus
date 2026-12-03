@@ -92,8 +92,16 @@ func TestIsFreshIdleMonitorSnapshot(t *testing.T) {
 
 func TestQuotaMonitorServiceSkipsUnsupportedProviders(t *testing.T) {
 	home := t.TempDir()
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("NEXUS_REAL_HOME", "")
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_MANAGER_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 
 	bus := events.NewBus(16)
 	svc := NewQuotaMonitorService(NewQuotaDropMonitor(nil, bus, 0.30, 0.05), bus)

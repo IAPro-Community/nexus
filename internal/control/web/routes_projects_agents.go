@@ -107,12 +107,19 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 // routeAgent dispatches agent detail, actions, and the agent-scoped terminal WS.
 func (s *Server) routeAgent(h *NexusHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		isTerminalWS := strings.HasSuffix(r.URL.Path, "/terminal")
 		if !s.auth.ValidateOrigin(r) {
+			if isTerminalWS {
+				logTerminalWSRejection(r, http.StatusForbidden, "invalid origin")
+			}
 			writeError(w, http.StatusForbidden, "invalid origin")
 			return
 		}
 		sess := s.auth.AuthenticateRequest(r)
 		if sess == nil {
+			if isTerminalWS {
+				logTerminalWSRejection(r, http.StatusUnauthorized, "authentication required")
+			}
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
@@ -133,6 +140,7 @@ func (s *Server) routeAgent(h *NexusHandler) http.HandlerFunc {
 			// An interactive terminal executes arbitrary host commands, so a
 			// read-only (viewer) session may never attach.
 			if !sess.CanControl() {
+				logTerminalWSRejection(r, http.StatusForbidden, "read-only session")
 				writeError(w, http.StatusForbidden, "read-only session: terminal access is not allowed")
 				return
 			}
@@ -145,12 +153,14 @@ func (s *Server) routeAgent(h *NexusHandler) http.HandlerFunc {
 					if freshID, err := h.resolveAgentRuntimeID(agentID); err == nil && freshID != "" {
 						runtimeID = freshID
 					} else {
+						logTerminalWSRejection(r, http.StatusNotFound, "runtime not found: "+runtimeID)
 						writeError(w, http.StatusNotFound, "runtime not found: "+runtimeID)
 						return
 					}
 				} else if !s.terminalRuntimeOwnedByAgent(h, agentID, runtimeID) {
 					// A live runtime owned by another agent must never be
 					// attached through this agent-scoped route.
+					logTerminalWSRejection(r, http.StatusNotFound, "runtime not owned by agent: "+runtimeID)
 					writeError(w, http.StatusNotFound, "runtime not found: "+runtimeID)
 					return
 				}
@@ -158,6 +168,7 @@ func (s *Server) routeAgent(h *NexusHandler) http.HandlerFunc {
 				var err error
 				runtimeID, err = h.resolveAgentRuntimeID(agentID)
 				if err != nil {
+					logTerminalWSRejection(r, http.StatusNotFound, "agent has no active runtime: "+err.Error())
 					writeError(w, http.StatusNotFound, "agent has no active runtime: "+err.Error())
 					return
 				}

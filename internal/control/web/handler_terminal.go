@@ -117,9 +117,16 @@ func dialAttachControlBudget(
 	}
 }
 
+func logTerminalWSRejection(r *http.Request, status int, reason string) {
+	_, cookieErr := r.Cookie(sessionCookieName)
+	log.Printf("[terminal-ws] rejected status=%d reason=%q path=%s host=%q origin=%q has_cookie=%v has_token_query=%v",
+		status, reason, r.URL.Path, r.Host, r.Header.Get("Origin"), cookieErr == nil, r.URL.Query().Get("token") != "")
+}
+
 func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, agentID string, runtimeID string) {
 	traceDocsCaptureTerminalStage("request")
 	if !CheckOrigin(r) {
+		logTerminalWSRejection(r, http.StatusForbidden, "invalid origin")
 		writeError(w, http.StatusForbidden, "invalid origin")
 		return
 	}
@@ -127,6 +134,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	if h.auth != nil {
 		authenticatedSession = h.auth.AuthenticateRequest(r)
 		if authenticatedSession == nil {
+			logTerminalWSRejection(r, http.StatusUnauthorized, "authentication required")
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
@@ -137,6 +145,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	}
 	clientIdentity, err := newTerminalClientIdentity(sessionID, agentID)
 	if err != nil {
+		logTerminalWSRejection(r, http.StatusInternalServerError, "client identity error: "+err.Error())
 		http.Error(w, "unable to establish terminal client identity", http.StatusInternalServerError)
 		return
 	}
@@ -146,6 +155,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	sess, exists := reg.Get(runtimeID)
 	if !exists {
 		traceDocsCaptureTerminalStage("runtime-missing")
+		logTerminalWSRejection(r, http.StatusNotFound, "runtime not found")
 		writeError(w, http.StatusNotFound, "runtime not found")
 		return
 	}
@@ -153,6 +163,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	if !sess.HostLive() {
 		// Do not upgrade: a "connected" WebSocket into a dead host leaves the
 		// UI on a black xterm with no recover action (especially window chrome).
+		logTerminalWSRejection(r, http.StatusNotFound, "runtime host is not running")
 		writeError(w, http.StatusNotFound, "runtime host is not running")
 		return
 	}
@@ -172,6 +183,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		if os.Getenv("NEXUS_DOCS_CAPTURE") == "1" {
 			log.Printf("nexus_docs_capture_diagnostic=pipe_dial_error %s", err.Error())
 		}
+		logTerminalWSRejection(r, http.StatusNotFound, "pipe dial failed: "+err.Error())
 		writeError(w, http.StatusNotFound, "runtime host is not running ("+err.Error()+")")
 		return
 	}
@@ -179,6 +191,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 
 	ws, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		logTerminalWSRejection(r, http.StatusBadRequest, "websocket upgrade failed: "+err.Error())
 		_ = client.Close()
 		return
 	}
