@@ -36,11 +36,6 @@ type HostAuthDetector interface {
 	DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool)
 }
 
-// UsageProvider retrieves live or local usage metrics.
-type UsageProvider interface {
-	GetUsage(ctx context.Context, p model.Profile) model.UsageSnapshot
-}
-
 // UsageRefresher performs a live quota refresh for an isolated profile.
 type UsageRefresher interface {
 	RefreshUsage(ctx context.Context, p model.Profile) model.UsageSnapshot
@@ -50,9 +45,4 @@ type UsageRefresher interface {
 type ConversationProvider interface {
 	ListConversations(ctx context.Context, p model.Profile, workspace string) ([]model.Session, error)
 	Resume(ctx context.Context, p model.Profile, sessionID string, args []string) (model.Failure, error)
-}
-
-// ErrorClassifier classifies provider-specific errors.
-type ErrorClassifier interface {
-	ClassifyError(err error, output string) model.Failure
 }

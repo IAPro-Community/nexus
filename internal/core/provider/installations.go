@@ -22,8 +22,6 @@ const (
 	RegistrationUnknown     = sdk.RegistrationUnknown
 	PendingAuth             = sdk.PendingAuth
 	RegisteredAuthenticated = sdk.RegisteredAuthenticated
-	RegisteredAuthExpired   = sdk.RegisteredAuthExpired
-	UnmanagedEphemeral      = sdk.UnmanagedEphemeral
 )
 
 // The Nexus wrapper supplies only storage and legacy API compatibility.

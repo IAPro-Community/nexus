@@ -144,7 +144,3 @@ func (s Spec) OverlayEnv(base []string, profileHome, binDir, profileName string)
 	}
 	return overlayEnv(base, profileHome, s.EnvKeys(profileHome, binDir, profileName), s.EnvDelete)
 }
-
-func (s Spec) NormalizeFlags(args []string) []string {
-	return Normalize(s.ID, args, nil)
-}

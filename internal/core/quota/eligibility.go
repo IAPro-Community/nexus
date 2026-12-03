@@ -20,7 +20,6 @@ const (
 	ReasonRateLimited      EligibilityReason = "RATE_LIMITED"
 	ReasonAuthRequired     EligibilityReason = "AUTH_REQUIRED"
 	ReasonUnavailable      EligibilityReason = "UNAVAILABLE"
-	ReasonNetworkError     EligibilityReason = "NETWORK_ERROR"
 	ReasonCooldown         EligibilityReason = "COOLDOWN"
 	ReasonNotAuthenticated EligibilityReason = "NOT_AUTHENTICATED"
 )
