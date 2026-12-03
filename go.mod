@@ -7,7 +7,7 @@ go 1.25.0
 toolchain go1.26.11
 
 require (
-	github.com/IAPro-Community/IAPro-SDK v0.0.0-20261202160529-0c1c07a29dec
+	github.com/IAPro-Community/IAPro-SDK v0.0.0-20261203141325-09f043af536e
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/Xuanwo/go-locale v1.1.3
 	github.com/charmbracelet/bubbles v0.21.1
