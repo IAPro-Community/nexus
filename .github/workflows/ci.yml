@@ -40,7 +40,7 @@ env:
 jobs:
   workspace-sanitize:
     name: Sanitize self-hosted workspace
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Remove stale root-owned build output
@@ -59,7 +59,7 @@ jobs:
   frontend:
     needs: workspace-sanitize
     name: Frontend (Format, Lint, Styles, Typecheck, Unit & Build)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -113,7 +113,7 @@ jobs:
     needs: workspace-sanitize
     name: Documentation visual capture evidence
     if: github.event_name != 'pull_request'
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -133,7 +133,7 @@ jobs:
         run: bun run build
       - name: Install Chromium for synthetic capture
         working-directory: web
-        run: bunx playwright install chromium
+        run: bunx playwright install --with-deps chromium
       - name: Build exact-SHA Nexus binary
         run: go build -trimpath -o nexus ./cmd/nexus
       - name: Capture isolated synthetic documentation surfaces
@@ -160,7 +160,7 @@ jobs:
   release-config:
     needs: workspace-sanitize
     name: Release configuration
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Verify canonical V1 release refs
@@ -193,7 +193,7 @@ jobs:
   security:
     needs: workspace-sanitize
     name: Security
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -204,7 +204,7 @@ jobs:
 
   browser:
     name: Browser E2E, Axe & visual smoke
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     needs: frontend
     steps:
       - uses: actions/checkout@v5
@@ -222,7 +222,7 @@ jobs:
         run: bun run build
       - name: Install Chromium browser only
         working-directory: web
-        run: bunx playwright install chromium
+        run: bunx playwright install --with-deps chromium
       - run: go build -trimpath -o nexus ./cmd/nexus
       - id: browser-e2e
         working-directory: web
@@ -331,7 +331,7 @@ jobs:
   test-linux:
     needs: workspace-sanitize
     name: Linux E2E (Go 1.26.11)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     env:
       GOFLAGS: -mod=readonly -tags=gtk3
     steps:
@@ -378,9 +378,9 @@ jobs:
         with:
           version: v2.12.2
           args: --timeout=5m
-      - run: go test -v -race ./...
-      - run: go test -race -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/...
-      - run: go test -race -v -count=1 ./internal/control/host/... ./internal/control/web/...
+      - run: go test -v -race -timeout=30m ./...
+      - run: go test -race -v -count=1 -timeout=15m ./internal/control/terminal/... ./internal/control/protocol/...
+      - run: go test -race -v -count=1 -timeout=15m ./internal/control/host/... ./internal/control/web/...
       - run: go build -trimpath -v ./cmd/nexus
       - uses: oven-sh/setup-bun@v2
         with:
@@ -434,10 +434,16 @@ jobs:
 
   desktop-linux:
     name: Desktop Linux (Wails v3 native build)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     needs: frontend
     steps:
       - uses: actions/checkout@v5
+      - name: Install Wails v3 native dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev
       - name: Verify Wails v3 Linux compatibility dependencies
         run: |
           set -euo pipefail
@@ -642,7 +648,7 @@ jobs:
   cross-platform-compile:
     needs: workspace-sanitize
     name: Cross-platform compile guard
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -676,7 +682,7 @@ jobs:
   native-windows:
     name: Windows native certification
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && (inputs.native_platform == 'windows' || inputs.native_platform == 'all')
-    runs-on: [self-hosted, Windows, X64, nexus-windows]
+    runs-on: windows-2022
     environment: native-signing
     timeout-minutes: 180
     steps:
@@ -924,7 +930,7 @@ jobs:
   native-macos:
     name: macOS arm64 native certification
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && (inputs.native_platform == 'macos' || inputs.native_platform == 'all')
-    runs-on: [self-hosted, macOS, ARM64, nexus-macos]
+    runs-on: macos-15
     environment: native-signing
     timeout-minutes: 240
     steps:
@@ -1172,7 +1178,7 @@ jobs:
     name: Seal native certification evidence
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && inputs.native_platform == 'all'
     needs: [native-windows, native-macos]
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -1251,7 +1257,7 @@ jobs:
 
   snapshot:
     name: GoReleaser Snapshot Build
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     needs: [test-linux, frontend, desktop-linux]
     steps:
       - uses: actions/checkout@v5

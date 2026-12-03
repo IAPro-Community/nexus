@@ -97,7 +97,7 @@ release-proof: format-check lint-frontend lint-styles typecheck lint-go test-go 
 	@echo "release-proof local gates finished"
 
 race:
-	@if [ -n "$(GO_TAGS)" ]; then go test -tags="$(GO_TAGS)" -race ./...; else go test -race ./...; fi
+	@if [ -n "$(GO_TAGS)" ]; then go test -tags="$(GO_TAGS)" -race -timeout=30m ./...; else go test -race -timeout=30m ./...; fi
 
 # ─── Formatting ─────────────────────────────────────────────────────
 
