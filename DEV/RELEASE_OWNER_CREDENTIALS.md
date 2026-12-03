@@ -111,6 +111,16 @@ conhecidas desse refresh token estão revogadas (`invalid_refresh_token` /
 CODEX_HOME="$HOME/.local/share/ai-manager/profiles/codex/kivergmail/home" codex login
 ```
 
+**Dependência de recurso externo (importante para o soak de 8h):** o
+`Stable Certification` exige `codex` `LIVE` e faz uma chamada direta real por
+provider em cada checkpoint (início e fim de cada segmento de 4 h). A conta
+`802cf130…` (ChatGPT Plus) tem **janela de 5 h**: quando ela esgota, o
+`smoke-providers.sh` falha com `missing LIVE for: codex` mesmo com a credencial
+perfeitamente válida. Medição de 2026-12-03: janela de 5 h em 100% usada com
+reset em `2026-12-03T23:27:27Z`, semanal em 23%. O soak precisa ser disparado
+com a janela fresca; um segundo perfil codex com cota própria
+(`kivergmail`, após re-login) reduziria a dependência de uma única conta.
+
 Além disso, o perfil `codex/kiver.omegasistemas` tinha symlinks
 auto-referentes (`~/.codex/rules -> .../rules`) que faziam o CLI abortar com
 `Symbolic link loop`; já foram repontados para `/home/desenvolvedor/.codex/rules`

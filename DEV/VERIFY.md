@@ -3379,6 +3379,16 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   O environment `native-signing` existe e não exige aprovação manual; sem os
   certificados o job reprova por desenho no passo de pré-requisitos de
   assinatura, **depois** de a suíte nativa já ter rodado.
+- **PASS (CI)** — `Stable Certification` no SHA `82fcd466`: `Pin certification to
+  exact SHA`, `Build exact-SHA candidate`, `Run release trust and lifecycle tests`
+  e `Certify signed install upgrade self-update and uninstall` em `success` — o
+  ciclo de vida assinado (install → upgrade → self-update → tamper → uninstall →
+  purge) roda e aprova dentro do CI, com o trust root rotacionado.
+- **FAIL (externo, não bloqueia código)** — soak de 8h: reprovou no primeiro
+  checkpoint com `missing LIVE for: codex` enquanto `agy` e `claude` estavam
+  `LIVE`. Medição local: janela de 5h do codex (ChatGPT Plus, conta
+  `802cf130…`) em 100% usada, reset em `2026-12-03T23:27:27Z`; semanal em 23%.
+  Recurso externo e compartilhado, consumido pelo próprio smoke do gate.
 - **BLOCKED** — `Stable Certification` (soak vivo de 8 h) no SHA final: credencial
   alinhada e provider `codex` `LIVE`, mas o gate exige 2 segmentos de 4 h
   fixos no SHA congelado; não executado nesta fatia.

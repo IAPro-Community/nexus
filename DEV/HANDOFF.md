@@ -3590,7 +3590,16 @@ O controle `Popup independente` agora fica imediatamente abaixo do cabeçalho do
 - **O que mudou (commits `d295f6a2`, `fd68c686`, `927e3f6d` na `release/v1.0.0`):** trust root do updater rotacionado para `nexus-signing-key-2026-v2` (`c6d2bd9e…`) com o secret do CI alinhado no repositório e no environment `beta-signing`; Browser E2E devolvido à rota de projeto (a URL capturada no artefato de falha era `/projects`, e o Project Hub não monta o shell); audit do site de documentação zerado por overrides.
 - **Credenciais:** nada novo é exigido do owner para assinar. O secret `NEXUS_UPDATE_PRIVATE_KEY` continua sendo a única chave de assinatura do CI; a privada correspondente está em `~/.local/share/nexus-release-keys/ed25519-private.pem` (0600). Se o owner quiser uma chave pessoalmente mantida, a rotação é o caminho (e o gate deixa de estar bloqueado por credencial ausente).
 - **Codex:** perfil default `kiver.omegasistemas` opera com a credencial do login global (conta `802cf130…`) — `LIVE`. `codex/kivergmail` segue `ERROR` (refresh token revogado em todas as cópias) e precisa de `codex login` interativo; não bloqueia o smoke, que exige o provider `codex` `LIVE` e uma chamada direta pelo perfil default.
-- **Próximo passo imediato:** congelar o SHA (push dos commits acima), esperar o `ci.yml` de push com os 9 jobs verdes, e então disparar `stable-certification.yml` (2×4 h) e `ci.yml` com `native_target_sha=<SHA>` + `native_platform=all` **no mesmo SHA** — qualquer commit posterior invalida as certificações.
+- **Próximo passo imediato:** este commit de documentação fecha o SHA de release
+  candidato; nele o `ci.yml` de push precisa ficar **verde** (9/9 checks
+  obrigatórios) e a `Stable Certification` precisa passar. Em `82fcd466` o CI de
+  push já ficou verde e a certificação já provou `Pin certification to exact SHA`
+  e o ciclo de vida assinado completo; o soak de 8h reprovou só porque a janela
+  de 5h do codex (ChatGPT Plus) estava esgotada (reset `2026-12-03T23:27:27Z`).
+  Re-dispatch agendado por automação (23:50Z e 01:10Z), condicionado a codex
+  voltar a `LIVE` e a não haver certificação em curso no mesmo SHA.
+  **Depois do dispatch, não fazer push:** qualquer commit invalida a
+  certificação, que é pineada por SHA.
 - **Bloqueios que exigem o maestro:** (1) certificados `WINDOWS_SIGNING_PFX_*` e `APPLE_*` — o job nativo roda a suíte e só reprova no passo de assinatura; (2) aceite visual do NEX + decisões `hud_compact`/relicenciamento Apache-2.0; (3) regras de org (`admin:org`) para rulesets/required checks/CODEOWNERS.
 - **Cuidado operacional:** o `ci.yml` usa `cancel-in-progress` no grupo `ci-CI-refs/heads/release/v1.0.0` — um `workflow_dispatch` cancela o run de push em andamento e vice-versa. Despachar push e dispatch na ordem, nunca em paralelo.
 - **Estado:** release **NO_GO**; tag `v1.0.0`/`v1.0.0-rc.1` intocadas; NEX `NEX-ID-v1` `FROZEN` e `public_site_allowed: false`.
