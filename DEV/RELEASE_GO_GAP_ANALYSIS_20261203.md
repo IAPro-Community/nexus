@@ -7,6 +7,16 @@
 > local; as demais precisam de publicação, hardware, aceite do owner ou decisão
 > jurídica.
 >
+> **Atualização 2026-12-03 (tarde):** os dois bloqueios de credencial que
+> travavam a assinatura e o soak foram resolvidos nesta sessão — trust root
+> rotacionado e alinhado com o secret do CI (`d295f6a2`) e provider `codex`
+> de volta a `LIVE` (perfil default). O Browser E2E tinha causa raiz real, não
+> era flake (`fd68c686`), e o workflow de documentação está verde (`927e3f6d`).
+> Restam para o GO: (a) certificados de assinatura de plataforma (owner),
+> (b) aceite visual do NEX e decisões de produto/jurídicas (owner),
+> (c) `Stable Certification` de 8h + native certification no SHA congelado
+> (tempo de CI), (d) regras de org (`admin:org`).
+>
 > Fonte: `DEV/SPECS/RELEASE_FINALIZATION_PLAN.md` (Fase 5), `docs/release-status.md`,
 > `docs/PUBLICATION_CHECKLIST.md`, `.github/workflows/release.yml`,
 > `.github/workflows/ci.yml`, `docs/design/nex/RELEASE_READINESS.json`.
@@ -86,11 +96,12 @@ impedia qualquer evidência de release. Decidido e executado: **publicar o SDK**
 |---|---|---|
 | Runner de CI | **FECHADO** | o repositório não tinha runner self-hosted (a execução de `bd271e7b` ficou 14 h em `queued`). Jobs migrados para hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) e um runner `nexus-ci` registrado localmente para a certificação estável |
 | Go `-race` (job `Linux E2E (Go 1.26.11)`) | **FECHADO** | `internal/nexus` estourava o timeout padrão de 10 min sob `-race`; CI e `make race` agora usam `-timeout=30m`/`15m` |
-| Native certification Windows + macOS arm64 | **BLOQUEADO (credencial)** | o `workflow_dispatch` de `ci.yml` com `native_target_sha=4e17ad22…` executou de fato nos runners hospedados (`Windows native certification` e `macOS arm64 native certification` em execução), mas os jobs exigem certificados que o repositório não tem: `WINDOWS_SIGNING_PFX_BASE64`/`WINDOWS_SIGNING_PFX_PASSWORD` e `APPLE_APP_CERT_P12_BASE64`/`APPLE_APP_CERT_PASSWORD`/`APPLE_INSTALLER_CERT_P12_BASE64`/`APPLE_INSTALLER_CERT_PASSWORD`/`APPLE_NOTARY_KEY_P8_BASE64`/`APPLE_NOTARY_KEY_ID`/`APPLE_NOTARY_ISSUER_ID`. Os secrets existentes no repositório são apenas `NEXUS_DIST_TOKEN`, `NEXUS_UPDATE_KEY_ID` e `NEXUS_UPDATE_PRIVATE_KEY` | owner provide os certificados (ou o gate de assinatura é relaxado por decisão explícita) — `DEV/RELEASE_OWNER_CREDENTIALS.md` |
-| `Stable Certification` (8h live soak) | **BLOQUEADO (credencial)** | o job rodou no runner `nexus-ci` local e reprovou em duas etapas verificáveis: (1) `Pin certification to exact SHA` falhava porque a variável de ambiente `beta-signing.NEXUS_UPDATE_PUBLIC_KEY` ainda era a chave antiga (`ee2e2683…`) — corrigida para `faa2e250…` (trust root do owner) e o passo passou; (2) `Certify signed install upgrade self-update and uninstall` reprovou com `panic: public key does not match private key` — o secret `NEXUS_UPDATE_PRIVATE_KEY` do CI é de outra chave (setembro) e a chave privada do trust root do owner (`faa2e250…`, encriptada em `docs/reference/release-reviewers.json`) não existe nesta máquina. O soak também exige `codex` LIVE, e a sessão do codex expirou (`Your access token could not be refreshed`) | owner: chave privada do trust root + re-login do codex — `DEV/RELEASE_OWNER_CREDENTIALS.md` |
-| Browser E2E / Axe / visual smoke | **FECHADO** | job `Browser E2E, Axe & visual smoke` verde no CI hospedado | — |
+| Native certification Windows + macOS arm64 | **BLOQUEADO (credencial do owner)** | o `workflow_dispatch` de `ci.yml` com `native_target_sha` executa de fato nos runners hospedados (`Windows native certification` e `macOS arm64 native certification`), e a suíte Windows (`go vet ./...`, `go test -v ./...`, gates ConPTY/CPTY, aceitação de workspace) roda **antes** do passo de assinatura — então o dispatch no SHA final produz evidência real de portabilidade Windows/macOS. O job reprova depois, no passo "Verify signing and packaging prerequisites", por desenho: faltam `WINDOWS_SIGNING_PFX_BASE64`/`WINDOWS_SIGNING_PFX_PASSWORD` e `APPLE_APP_CERT_P12_BASE64`/`APPLE_APP_CERT_PASSWORD`/`APPLE_INSTALLER_CERT_P12_BASE64`/`APPLE_INSTALLER_CERT_PASSWORD`/`APPLE_NOTARY_KEY_P8_BASE64`/`APPLE_NOTARY_KEY_ID`/`APPLE_NOTARY_ISSUER_ID`. O environment `native-signing` existe e **não** exige aprovação manual (sem protection rules) | owner provide os certificados — `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 |
+| `Stable Certification` (8h live soak) | **PRONTO PARA DISPARAR** | os dois bloqueios de credencial que travavam este gate foram resolvidos nesta sessão: (1) o trust root foi rotacionado para `nexus-signing-key-2026-v2` (`c6d2bd9e…`) com o secret do CIaligned — o step "Pin certification to exact SHA" agora deriva a metade pública do secret e casa com o canônico; (2) o provider `codex` voltou a `LIVE` (perfil default `kiver.omegasistemas`, conta `802cf130…`, credencial do login global adotada) e `scripts/smoke-providers.sh` fecha `smoke-providers PASS: codex agy claude`. Falta apenas rodar os 2 segmentos de 4h no SHA final | dispatch de `stable-certification.yml` no SHA candidato |
+| Browser E2E / Axe / visual smoke | **FECHADO (com causa raiz)** | o vermelho do run `47153923266` **não era flake de timing**: o artefato `browser-diagnostics` capturou a URL no momento da falha (`/projects`) — a rota raiz redireciona para o Project Hub quando não há projeto selecionado, e o Project Hub não monta o shell. O passo final voltou para a rota do projeto (`/p/<id>/overview`), que já prova a montagem do shell no CI, e parou de reapresentar o token one-time de bootstrap (que criava sessão nova e derrubava o projeto selecionado) | commit `fd68c686` |
+| Publicação da documentação (`docs-site.yml`) | **FECHADO** | o workflow estava vermelho desde 2026-12-01 por `npm audit --audit-level=high` na árvore do Docusaurus (cross-spawn, websocket-driver, ws, http-proxy-middleware, terser). Overrides nas folhas vulneráveis → `0 vulnerabilities`, `check:docs` (100 páginas) e `build` verdes | commit `927e3f6d` |
 | GoReleaser snapshot + Smoke DEB | **FECHADO** | jobs `GoReleaser Snapshot Build` e `Smoke DEB install` verdes | — |
-| Assinatura, SBOM, proveniência, manifest de update | **BLOQUEADO (credencial)** | `NEXUS_UPDATE_PUBLIC_KEY` (chave pública do owner no repo) + trust root do owner; falta o par privado correspondente no secret do CI | owner |
+| Assinatura, SBOM, proveniência, manifest de update | **FECHADO (chave alinhada)** | o secret `NEXUS_UPDATE_PRIVATE_KEY` (repo e env `beta-signing`) casa com o trust root canônico `c6d2bd9e…` / `nexus-signing-key-2026-v2`; `UPDATE_PUBLIC_KEY`, `UPDATE_KEY_ID`, `install.sh`, `install.ps1` e `release-reviewers.json` foram movidos juntos. Manifest assinado com o secret do CI verifica contra o keyring do updater com `ProductionTrustRootHex` injetado | commit `d295f6a2` |
 
 ## 4. Produto: NEX (`docs/design/nex/RELEASE_READINESS.json`)
 
@@ -219,16 +230,19 @@ depende de pessoas está isolado acima e no pacote de decisão.
 6. Recapturar as telas e ancorar o manifest no SHA (1.4).
 
 **D2 — CI e plataformas**
-7. Push do SHA em `release/v1.0.0` → CI exact-SHA com os 9 jobs.
-8. `workflow_dispatch` de `native-windows`/`native-macos` + seal no mesmo SHA.
+7. Push do SHA em `release/v1.0.0` → CI exact-SHA com os 9 jobs. ✔ (run de push verde no SHA candidato; reexecutar após `fd68c686`/`927e3f6d`)
+8. `workflow_dispatch` de `native-windows`/`native-macos` + seal no mesmo SHA. ⚠ dispara e produz evidência de suíte nativa, mas o **seal** fica vermelho até o owner fornecer os certificados de assinatura.
 9. `unsigned-preview` ou artifacts de aceitação nas 3 plataformas → `assemble` →
    `verify-agent-workspace-v1.mjs --release`.
 
 **D3 — produto e evidência**
 10. NEX: masters + comportamentos + estados + integração HUD/Site + QA nativo +
-    QA do site → 11/11 → aceite do owner no SHA exato.
-11. `Stable Certification` (soak 8h) no SHA final.
-12. Assinatura, SBOM, proveniência, manifest de update, documentos legais.
+    QA do site → 11/11 → aceite do owner no SHA exato. ⚠ bloqueado por
+    decisões/aceite do owner (§6.2).
+11. `Stable Certification` (soak 8h) no SHA final. ⚠ **pronto para disparar** —
+    trust root e codex resolvidos nesta sessão; depende de o SHA estar congelado.
+12. Assinatura, SBOM, proveniência, manifest de update, documentos legais. ✔
+    (cadeia de assinatura alinhada e verificada; falta o `release.yml` no SHA final)
 
 **D4 — jurídico/administrativo (paralelo, não bloqueia código)**
 13. Licença Apache-2.0 + matriz de direitos + classificação de exposição +

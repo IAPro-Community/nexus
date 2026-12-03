@@ -3328,3 +3328,42 @@ Worktree `C:\Dev\nexus-hud-validation`, base `f6098b8c684a97bf7e8e56804109ca491c
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 
+## Gate de release — trust root, codex e Browser E2E — 2026-12-03
+
+- **PASS** — cadeia de assinatura do updater: manifest assinado com o secret do
+  CI (`scripts/sign-update-manifest --key-id nexus-signing-key-2026-v2`) verifica
+  contra o keyring do updater com `ProductionTrustRootHex` injetado via ldflags;
+  `go test -count=1 ./internal/release/... ./internal/update/...` verde; a derivação
+  da metade pública do secret (mesma lógica do step "Pin certification to exact
+  SHA") casa com `UPDATE_PUBLIC_KEY`.
+- **PASS** — evidência offline: payload assinado com a chave de
+  `maestro-owner` (`scripts/sign-offline-release-evidence.mjs`) verifica contra
+  `docs/reference/release-reviewers.json` (`createPublicKey` + Ed25519,
+  `signature valid: true`).
+- **PASS** — provider codex: `nexus codex --direct --print` → `NEXUS_CODEX_OK`;
+  `nexus usage --refresh --json` → `codex | kiver.omegasistemas | LIVE |
+  OFFICIAL_API | 802cf130-605a-4489-94f4-a6570dbdf8e7`;
+  `scripts/smoke-providers.sh` → `smoke-providers PASS: codex agy claude`.
+- **PASS** — Browser E2E: `node web/scripts/e2e-hardening-verify.mjs` local →
+  "All E2E Hardening assertions PASSED successfully!". A causa raiz do vermelho
+  no CI foi extraída do artefato `browser-diagnostics` do run `47153923266`
+  (URL no instante da falha = `/projects`); a correção navega para a rota do
+  projeto, que já monta o shell no CI hospedado.
+- **PASS** — documentação: `npm --prefix docs-site run check:docs` (100 páginas),
+  `npm --prefix docs-site run build` e `npm --prefix docs-site audit
+  --audit-level=high` (0 vulnerabilidades).
+- **NOT_RUN (owner)** — native certification Windows/macOS: exige
+  `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PFX_PASSWORD`,
+  `APPLE_APP_CERT_P12_BASE64`, `APPLE_APP_CERT_PASSWORD`,
+  `APPLE_INSTALLER_CERT_P12_BASE64`, `APPLE_INSTALLER_CERT_PASSWORD`,
+  `APPLE_NOTARY_KEY_P8_BASE64`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID`.
+  O environment `native-signing` existe e não exige aprovação manual; sem os
+  certificados o job reprova por desenho no passo de pré-requisitos de
+  assinatura, **depois** de a suíte nativa já ter rodado.
+- **BLOCKED** — `Stable Certification` (soak vivo de 8 h) no SHA final: credencial
+  alinhada e provider `codex` `LIVE`, mas o gate exige 2 segmentos de 4 h
+  fixos no SHA congelado; não executado nesta fatia.
+- **BLOCKED** — `verify-nex-release-readiness.mjs --require-ready`: 2/11
+  requisitos NEX aprovados; `public_site_allowed: false`. Nenhuma arte NEX foi
+  gerada ou alterada e o lock `NEX-ID-v1` segue `FROZEN`.
+
