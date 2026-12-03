@@ -85,6 +85,15 @@ function Get-NexusWebFailureSummary {
                 Sort-Object -Unique |
                 Select-Object -First 8
         )
+        # The exact source position identifies the failing statement without
+        # exposing any of the surrounding code or values.
+        $unhandledSites = @(
+            [regex]::Matches($section, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?)):\d+(?::\d+)?') |
+                ForEach-Object { $_.Value.Replace('\', '/') } |
+                Where-Object { $AllowedTests -ccontains (($_ -split ':')[0]) } |
+                Sort-Object -Unique |
+                Select-Object -First 8
+        )
         $errorClass = @(
             [regex]::Matches($section, '\b(ReferenceError|TypeError|SyntaxError|RangeError|DOMException|Error)\b') |
                 ForEach-Object { $_.Groups[1].Value } |
@@ -105,6 +114,9 @@ function Get-NexusWebFailureSummary {
         }
         if ($unhandledPaths.Count -gt 0) {
             $detail += ' in ' + ($unhandledPaths -join ', ')
+        }
+        if ($unhandledSites.Count -gt 0) {
+            $detail += ' at ' + ($unhandledSites -join ', ')
         }
         return $detail + '; see private log'
     }

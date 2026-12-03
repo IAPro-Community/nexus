@@ -97,7 +97,7 @@ Unhandled Error: Cannot log after tests are done. Did you forget to wait for som
 $unhandledSummary = Get-NexusWebFailureSummary -RawDiagnostics $unhandledRaw -AllowedTests @(
     'src/features/projects/projectPruneModel.test.ts', 'src/api.test.ts'
 )
-$expectedUnhandled = 'Web test runner reported an unhandled error (Error, TypeError) [post-test logging] in src/api.test.ts; see private log'
+$expectedUnhandled = 'Web test runner reported an unhandled error (Error, TypeError) [post-test logging] in src/api.test.ts at src/api.test.ts:12:5; see private log'
 if ($unhandledSummary -ne $expectedUnhandled) {
     throw "Web sanitizer did not report the unhandled error source: $unhandledSummary"
 }
