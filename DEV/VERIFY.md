@@ -1,3 +1,49 @@
+## 2026-12-03 — Preparação do GO: SDK publicado, gates locais verdes, CI em runners hospedados
+
+- **PASS — SDK publicado e pinado:** branch `feat/nexus-parity-runtime-classifier-flags` do IAPro-SDK rebaseado sobre `origin/main` e publicado (`f914630`, `09f043a`), PR [#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) aberto com evidência (`consumer-pin` verde, resolve a revisão como dependência imutável). Nexus pinado em `v0.0.0-20261203141325-09f043af536e`; `replace` local removido; `go mod tidy` sem diff; `go.sum` atualizado.
+- **PASS — build/vet/test com o SDK publicado:** `go build -tags=gtk3 ./...`, `go vet -tags=gtk3 ./internal/...`, `gofmt -l internal cmd` limpos; `go test -tags=gtk3 -count=1 -p 2 $(go list ./... | grep -v node_modules)` → **EXIT 0, 72 pacotes ok**.
+- **PASS — `make lint-go`:** verde (0 issues). Correções: wrapper `resolveLaunchProfile` removido (só testes o usavam) e exclusões de `misspell` para copy pt-BR.
+- **PASS — `npm --prefix web run check:styles`:** verde (`484 accepted literals, 0 regressions`) após trocar `gap: 8px` por `var(--nx-spacing-2)`.
+- **PASS — `node scripts/verify-release-docs.mjs`:** verde após atualizar o pin do SDK na tabela de notices.
+- **PASS — navegador interno:** `internal/browsercontrol` com registro de endpoint por PID; teste de regressão `TestBrowserEndpointSurvivesAnotherInstanceStop` prova que a instância viva continua descobrível depois de outra instância parar; `TestBrowserEndpointIgnoresDeadOwner` rejeita registro de dono morto. Fluxo MCP validado ponta a ponta contra o servidor real (`initialize` 200, `tools/list` 200).
+- **PASS — `govulncheck -tags=gtk3 ./...`:** 0 vulnerabilidades no código.
+- **PASS — portabilidade:** `scripts/portability-gate.sh` compila o CLI para 6 targets e o grafo de testes para windows/darwin. O passo final (`go vet ./...` sem `-tags=gtk3`) exige `gtk4`/`webkitgtk-6.0`, ausente neste host; o CI instala os dev packages no job do desktop.
+- **FIX — corrida do `-race`:** `internal/nexus` estoura o timeout padrão de 10 min sob `-race` (`panic: test timed out after 10m0s`). CI e `make race` agora usam `-timeout=30m`/`15m`.
+- **FIX — CI sem runner:** o repositório não tinha runner self-hosted registrado (a execução de `bd271e7b` ficou 14 h em `queued`). Jobs do `ci.yml` migrados para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) com o mesmo nome de gate; dev packages do Wails v3 e deps do Playwright passaram a ser instalados no runner hospedado.
+- **PENDENTE — evidência do SHA final:** `docs-verify` exige recaptura visual ancorada no SHA de release (`bun run docs:capture`); o manifest atual aponta para `d8f019b6`.
+
+## 2026-12-03 — Navegador interno: defeito de descoberta do browser MCP confirmado e reparado
+
+- **PASS — broker MCP saudável:** contra o servidor real (`nexus web` PID 3478271, `127.0.0.1:13000`), `POST /api/v1/browser/mcp` sem token → 401 `AUTH_REQUIRED` (esperado); com capability real do runtime `agy-06H35SC9HYZQWBAW8R32D6J06C` → `initialize` 200 (`nexus-browser` 1.0.0, protocol 2025-06-18) e `tools/list` 200 com o catálogo.
+- **FAIL — descoberta:** `~/.local/share/ai-manager/browser-capabilities/core-endpoint.json` **ausente** → `browsercontrol.DiscoverBrowserEndpoint()` = `""` → `launcher.configureBrowserMCP` sai cedo → nenhum provider recebe `NEXUS_BROWSER_TOKEN`/`NEXUS_BROWSER_MCP_URL` → **agentes sem acesso ao navegador interno**; `internal/app/provider_supervised.go:148` também não resolve `browserProjectID`.
+- **Causa reproduzida de forma determinística:** `PublishBrowserEndpoint` é *last-writer-wins* em arquivo único e `UnpublishBrowserEndpoint` apaga o arquivo quando o PID do arquivo bate com o processo que encerra. Sequência publish A → publish B → unpublish B deixa a instância A viva **sem endpoint descobrível**. Agravante: `internal/control/web/server.go:537` descarta o erro de publicação (`_ =`).
+- **Estado reparado:** endpoint republicado com o PID do servidor real (`{"url":"http://127.0.0.1:13000/api/v1/browser/mcp","pid":3478271}`) e validado ponta a ponta. Runtimes já em execução só recebem o MCP após relançamento. Fix de código pendente (endpoint por-PID + republicação + erro propagado).
+- **Sem efeito colateral:** probes temporários removidos (`tmp_probe_browser/`), nenhuma capability de teste deixada no disco, nenhum binário instalado ou serviço reiniciado.
+
+## 2026-12-03 — Convergência IAPro-SDK → Nexus, Etapa 2 concluída (local, NO_GO)
+
+- **PASS — build/vet/formatação:** `go build -tags=gtk3 ./...`, `go vet -tags=gtk3 ./internal/...` e `gofmt -l internal cmd` sem erros/saída.
+- **PASS — suíte Go completa:** `go test -tags=gtk3 -count=1 -p 2 $(go list ./... | grep -v node_modules)` → `EXIT:0`, **72 pacotes `ok`**, nenhuma falha. `node_modules` é excluído porque `web/node_modules/flatted/golang/pkg/flatted` é um pacote Go de terceiro dentro de `node_modules` e falha apenas pelo cache do linker (não é código do Nexus).
+- **Nota de cache (não é falha de código):** duas execuções de `go test` em paralelo sobre o mesmo `GOCACHE` produziram `could not import errors (open …/go-build/…: no such file or directory)` em `internal/nexus/...` e `internal/profile`. Executadas isoladamente, todas passam; a execução final acima é verde e sequencial.
+- **PASS — suítes direcionadas:** `internal/runtime`, `internal/core/classifier`, `internal/core/provider/spec`, `internal/control/flags`, `internal/core/quota`, `internal/core/provider/adapters/codex`, `internal/nexus`, `internal/nexus/capacitymonitor`, `internal/nexus/store`, `internal/nexus/runner` — todas `ok`.
+- **PASS — lint:** `golangci-lint run --build-tags=gtk3 -E unused ./...` → **0 issues de `unused`**; 4 achados pré-existentes e não relacionados (`misspell` em textos PT-BR de `internal/app/app.go:874` e `internal/control/web/handlers_nex_assistant.go:237,266`; `unparam` em `internal/app/busy_failover.go:35`).
+- **PASS — varredura de duplicação:** comparação de corpos de função (hash normalizado) entre o Nexus e o **SDK publicado** (`0c1c07a`) e também contra o branch local do SDK → **0 duplicatas exatas**. Antes: 8 funções duplicadas (`resolveCommand`, `splitPathList`, `dedupeStrings`, `LookPath`, `expandWindowsShimDir`, `withExtensions`, `windowsResolved`, `resolveWindowsNPMShellShim`) em `internal/runtime/executable.go`, mais o normalizador de flags e os regexes do classifier.
+- **PASS — código morto:** `golangci-lint -E unused` → 0; removidos `appendHomeToolPaths`, `internal/runtime/executable_test.go`, `statusClaimsMeasuredPercent` e constantes sem uso (`ReasonNetworkError`, `RegisteredAuthExpired`, `UnmanagedEphemeral`). Lote total: **+457/−1857**.
+- **PASS — SDK:** `go test ./...`, `go vet ./...` e `gofmt -l .` verdes em `/projetos/IAPro-SDK` no branch local `feat/nexus-parity-runtime-classifier-flags` (commits `703101c`, `31399ac`, **sem push**). O Nexus consome esse branch pelo `replace` interino em `go.mod` (`=> ../IAPro-SDK`); `go.sum` inalterado.
+- **Contrato preservado no host:** `EnvSet` mantém o dedupe da primeira ocorrência por chave (case-insensitive no Windows) sobre a política compartilhada de override/unset; `EnhancedPATH` mantém a prioridade do home real sobre o home do perfil; `AUTH_REQUIRED` continua política do host (`applyAuthRequiredDiagnostic`); o ledger de custo continua no SQLite do host.
+- **Escopo:** validação local do código; sem commit, push, instalação ou publicação no Nexus e sem push do SDK. Release permanece **NO_GO**.
+
+## 2026-12-02 — Convergência IAPro-SDK → Nexus (fonte, NO_GO)
+
+- **PASS — build/vet Nexus:** `go build -tags=gtk3 ./...` e `go vet -tags=gtk3 ./internal/...` sem erros; `gofmt -l internal` vazio.
+- **PASS — suíte Go completa do Nexus:** `go test -tags=gtk3 -count=1 -p 2 ./...` → `EXIT:0`, 72 pacotes `ok`, nenhuma falha. (A primeira execução com paralelismo default encontrou uma falha de cache do linker em `internal/desktop` e um flake de PTY em `internal/runtime`; ambos os pacotes passam isolados e a execução serial completa é verde.)
+- **PASS — suítes direcionadas:** `internal/core/quota`, `internal/core/scheduler`, `internal/core/classifier`, `internal/core/provider/...` (incl. adapters claude/codex/agy/cursor/opencode/zcode), `internal/runtime`, `internal/nexus/capacitymonitor`, `internal/nexus`, `internal/profile`, `internal/tui` — todas `ok`.
+- **PASS — lint:** `golangci-lint run --build-tags=gtk3` nos pacotes alterados: 2 achados pré-existentes e não relacionados (`internal/app/app.go:874` `misspell` em texto PT-BR; `internal/app/busy_failover.go:35` `unparam` em `resolveLaunchProfile`).
+- **PASS — SDK:** `go test ./...`, `go vet ./...` e `gofmt -l .` verdes em `/projetos/IAPro-SDK` no commit `703101c` (branch local `feat/nexus-parity-runtime-classifier-flags`, sem push). Novos testes: shim npm no `runtime`, diagnósticos/resets no `classifier`, `NormalizePreservingRepeatedArgs` em `providers/spec`.
+- **PASS — varredura de duplicação:** script de comparação de corpos de função entre os dois repositórios; restam cópias exatas apenas em `internal/runtime/executable.go` (bloqueado até publicar o SDK), `BuildQuotaViewFromDetails` (wrapper sobre o builder local, que tem semântica própria) e `statusHasMeasuredPercent` (predicado privado de 6 linhas).
+- **PASS — código morto:** `golangci-lint -E unused ./...` → 0 issues; varredura de pacotes sem importadores removeu `internal/control/websocketio`, `internal/nexus/plangraph` e `internal/testutil/fakeagent` (este último substituído por `internal/testutil/fixturecli`, ainda usado).
+- **Escopo:** validação local do código; sem commit, push, instalação ou publicação no Nexus e sem push do SDK. Release permanece **NO_GO**.
+
 ## 2026-11-30 — Calango PR #235 e Nexus CLI
 
 - **PASS — PR #235 (GitHub):** estado `closed/merged`, base `develop`, merge `a84befb2`; não havia merge pendente. A lista de reviews não mostra `APPROVED`.
@@ -3253,7 +3299,7 @@ Worktree `C:\Dev\nexus-hud-validation`, base `f6098b8c684a97bf7e8e56804109ca491c
 - **BLOCKED** — `node scripts/docs-verify.mjs` falha por alterações visuais não commitadas em `web/src`/`internal/desktop`; o gate exige SHA imutável. Nenhum GO, tag ou release.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-02T20:11:47Z
+## Frontend gate — 2026-12-02T20:19:44Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 

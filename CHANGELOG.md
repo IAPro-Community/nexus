@@ -1,5 +1,18 @@
 # Changelog
 
+## IAPro-SDK convergence — 2026-12-03 (source, NO_GO)
+
+- Consume the SDK for HUD read-model DTOs and primary selection, quota view formatting/scoring (`CompactGroupSummary`, bars, labels, group sorting), capacity fingerprints/timing contracts and collection cadence, the measured-percent status rule, the Claude usage parser, message-only classification with reset-window parsing, flag alias normalization and the browser helper path.
+- Remove superseded local implementations: `internal/runtime/executable.go` (LookPath/ResolveCommand/npm shim/PATHEXT), the local flag normalizer, the classifier regexes and reset parsers, and the local `DetermineCollectionInterval`. The host keeps `EnvSet` deduplication, `EnhancedPATH` home priority, quota `AUTH_REQUIRED` policy and the cost ledger.
+- Replace eight ad-hoc `bufio.Scanner` JSONL readers in the Codex adapter with one helper over the SDK's bounded framer (4 MB per event, 128 MB per stream, sticky errors).
+- Remove dead code: Codex spec stub, unused launch-refresh wrapper, `websocketio`, `plangraph`, `fakeagent`, unused provider interfaces, runtime wrapper, `Spec.NormalizeFlags`, unused installation constants and `appendHomeToolPaths` (+457/−1857 lines).
+- Extend the SDK in [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) (`f914630`, `09f043a`): npm `.cmd` shim resolution, provider quota/rate-limit diagnostics and reset windows, `NormalizePreservingRepeatedArgs`, `capacity.DetermineCollectionInterval`, `quota.HasMeasuredPercent` and `runtime.EnhancedPATHForHomes`.
+- Nexus consumes the shared contracts through the published pin `v0.0.0-20261203141325-09f043af536e` (SDK PR #38); the interim local `replace` was removed and the third-party notice table matches the pin. See [convergence plan](DEV/plans/2026-12-02-iapro-sdk-convergence.md).
+- Align the Claude parser with the shared contract: an out-of-range utilization is unknown evidence instead of a clamped 0/100 value.
+- Keep the browser MCP broker discoverable: each Nexus web server owns its own endpoint record, so a second instance can no longer erase the pointer of an instance that is still serving. Agents keep access to the internal browser.
+- Run the release gates on GitHub-hosted runners (the repository had no self-hosted runner registered, so every exact-SHA CI run stayed queued) and bound the race suite, which exceeded the Go default timeout in `internal/nexus`.
+- No user-visible feature, default or public JSON shape changed. Release remains **NO_GO** until the exact-SHA evidence, NEX acceptance and legal gates close.
+
 ## IAPro-SDK consumer follow-up — 2026-11-25
 
 - Require explicit `nexus config fallback enable` authorization before the CLI switches to another account for a busy supervised profile. New and legacy configurations default to disabled; `nexus config fallback disable` revokes authorization.

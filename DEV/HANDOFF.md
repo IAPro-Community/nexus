@@ -1,3 +1,38 @@
+## Handoff 2026-12-03 — GO em execução: SDK publicado, CI liberada, browser MCP corrigido
+
+- **SDK publicado e pinado:** PR [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) (`f914630`, `09f043a`), `consumer-pin` verde; Nexus pinado em `v0.0.0-20261203141325-09f043af536e` **sem `replace` local**. O bloqueio de CI do SDK está resolvido.
+- **Defeito do navegador interno corrigido:** o endpoint MCP do browser era compartilhado em arquivo único; uma segunda instância sobrescrevia o ponteiro da primeira e, ao encerrar, apagava o arquivo — os agentes perdiam o navegador interno. Agora cada instância tem registro por PID, a descoberta varre todos os registros e ignora dono morto. Commits `1788833d` e `ec6b6814`.
+- **Gates locais verdes:** `make lint-go` (0 issues), `npm run check:styles` (0 regressions), `verify-release-docs` PASS, `go build/vet/gofmt` limpos, `go test -tags=gtk3` → EXIT 0 (72 pacotes), `govulncheck` 0 vulnerabilidades, `make version-check` PASS, portabilidade 6/6 targets.
+- **Corrida do `-race` corrigida:** `internal/nexus` estourava o timeout padrão de 10 min; CI e `make race` usam `-timeout=30m`/`15m` (`ce1e756e`).
+- **CI liberada:** o repositório não tinha runner self-hosted (execução de `bd271e7b` 14 h em `queued`); jobs migrados para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) mantendo os nomes de gate, e um runner `nexus-ci` local foi registrado para a certificação estável de 8h (que precisa dos perfis de provider reais).
+- **Plano e gaps:** `DEV/RELEASE_GO_GAP_ANALYSIS_20261203.md` (gate a gate) e `DEV/plans/2026-12-02-iapro-sdk-convergence.md`.
+- **Próximos passos:** push do SHA em `release/v1.0.0` → CI exact-SHA; `workflow_dispatch` de native certification (Windows/macOS) + seal; `Stable Certification` (soak 8h); recaptura visual ancorada no SHA final (`bun run docs:capture`) para fechar `docs-verify`; NEX 11/11 com aceite humano do owner; relicenciamento Apache-2.0 e gates administrativos.
+- **Estado:** release ainda **NO_GO** (faltam evidências de plataforma, aceite do owner e gates legais).
+
+## Handoff 2026-12-03 — Avaliação de gaps para GO (NO_GO) + convergência SDK local
+
+- **Nova avaliação:** `DEV/RELEASE_GO_GAP_ANALYSIS_20261203.md` mapeia, com evidência executada, tudo que falta para GO: 7 gates locais quebrados (lint Go 4 achados, token parity do Web, notices do pin do SDK, manifest visual stale, árvore suja, `replace` do SDK no `go.mod`, higiene de branches), gates de CI/plataforma (9 jobs exact-SHA, native certification Win/macOS, soak de 8h, assinatura/SBOM), produto (NEX **BLOCKED 2/11**), as **48/48 capacidades com `verification: pending`**, Maestro (#47/#48/#113) e legal/administração (Apache-2.0, exposição pública, rulesets).
+- **Decisão pendente do owner (bloqueia CI):** o `replace github.com/IAPro-Community/IAPro-SDK => ../IAPro-SDK` não resolve em runner limpo (`GOFLAGS=-mod=readonly`). Ou o SDK é publicado e repincado, ou a Etapa 2 é revertida e o pin publicado (`0c1c07a`) volta. Não existe terceira opção enquanto o `replace` existir.
+- **Estado:** release permanece **NO_GO**; sem commit/push; SDK ainda sem push.
+
+## Handoff 2026-12-03 — Etapa 2 concluída localmente; `replace` local é o gate pendente
+
+- **Nexus:** consumindo o SDK atualizado via `replace` interino (`../IAPro-SDK`). HUD, quota view, capacidade/cadência, parser Claude, classifier, flags, runtime e JSONL do Codex agora delegam ao SDK; código morto removido. Lote: **+457/−1857**. Plano: `DEV/plans/2026-12-02-iapro-sdk-convergence.md`.
+- **SDK:** branch local `feat/nexus-parity-runtime-classifier-flags` com `703101c` (shim npm `.cmd`, diagnósticos de quota/rate-limit + janelas de reset, `NormalizePreservingRepeatedArgs`) e `31399ac` (`DetermineCollectionInterval`, `HasMeasuredPercent`, `EnhancedPATHForHomes`). `go test ./...`, `go vet ./...`, `gofmt` verdes. **Sem push** por decisão do owner.
+- **Verificação:** `go build -tags=gtk3 ./...`, `go vet -tags=gtk3 ./internal/...`, `gofmt -l internal cmd` limpos; `go test -tags=gtk3 -count=1 -p 2 ./...` verde; `golangci-lint -E unused ./...` → 0 issues; 0 duplicatas exatas de corpo de função contra o SDK publicado. Detalhes em `DEV/VERIFY.md`.
+- **Gate para CI:** o `replace` aponta para um caminho fora do repositório e não pode ir para CI. Antes de enviar: publicar o branch do SDK, `go get github.com/IAPro-Community/IAPro-SDK@<commit>`, `go mod tidy` e remover o `replace`.
+- **Candidatos avaliados e não adotados (contrato/persistência):** `ProfileService`/`AccountManager`, `DedicatedQuota` (Codex), `lease`, `providers/process`, `providers/gemini` + `parsers/gemini`, `providers/conformance`, `cost.CanReserve`/`Summarize`, `ui/react`. Justificativas no plano.
+- **Estado:** sem commit/push no Nexus; sem push no SDK; sem instalação ou publicação. Release permanece **NO_GO**.
+
+## Handoff 2026-12-02 — SDK atualizado e Nexus convergido para o SDK pinado (superado)
+
+- **Nexus:** HUD, quota view, capacidade, parser Claude, classifier e helper de runtime agora consumem o SDK pinado (`v0.0.0-20261202160529-0c1c07a29dec`). Código morto removido (`websocketio`, `plangraph`, `fakeagent`, `zcodeSpec`, wrapper de refresh, interfaces sem uso). Lote: +93/−832 linhas. Plano completo: `DEV/plans/2026-12-02-iapro-sdk-convergence.md`.
+- **SDK:** commit `703101c` no branch local `feat/nexus-parity-runtime-classifier-flags` (sem push): shim npm `.cmd` no `ResolveCommand`, padrões de quota/rate-limit e janelas de reset no `classifier` (quota passa a carregar `RetryAfter`/`ResetAt`), `NormalizePreservingRepeatedArgs` em `providers/spec`. `go test ./...`, `go vet ./...`, `gofmt` verdes.
+- **Verificação:** `go build -tags=gtk3 ./...`, `go vet -tags=gtk3 ./internal/...`, `gofmt -l internal` limpos; `go test -tags=gtk3 -count=1 -p 2 ./...` → EXIT 0 (72 pacotes ok); `golangci-lint -E unused ./...` → 0 issues. Detalhes em `DEV/VERIFY.md`.
+- **Bloqueio (decisão do owner):** para remover `internal/runtime/executable.go`, o `normalize` local de flags e os regexes locais do classifier, é preciso publicar o commit do SDK e repincar no Nexus (`go get github.com/IAPro-Community/IAPro-SDK@<commit>` + `go mod tidy`). Push/PR do SDK não foi feito nesta sessão.
+- **Próximos passos sugeridos:** (1) revisar e publicar o branch do SDK; (2) repincar e executar a Etapa 2 do plano; (3) decidir os candidatos de contrato novo (ProfileService, DedicatedQuota Codex, cost/ledger, lease, `DetermineCollectionInterval`, ui/react).
+- **Estado:** sem commit/push no Nexus; sem push no SDK; sem instalação ou publicação. Release permanece **NO_GO**.
+
 ## Handoff 2026-11-30 — smoke Gemini/Claude passou; suíte Go falha por colisão de perfil host
 
 - Execução atual em `release/v1.0.0@d775cd73` (SDK pin `7ff06ee`). PR Calango #235 continua merged em `develop` (`a84befb2`).
