@@ -1,3 +1,13 @@
+## 2026-12-03 — CI em runners hospedados: GTK provisionado, guardrail corrigido, QA do site em três motores
+
+- **Runner:** o repositório não tinha runner self-hosted registrado; a execução de `bd271e7b` ficou 14 h em `queued`. Um runner `nexus-ci` foi registrado nesta máquina (`/home/desenvolvedor/actions-runner-nexus`, labels `self-hosted,Linux,X64,nexus-ci`) para a certificação estável, que precisa dos perfis de provider reais, e o `ci.yml` passou para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) mantendo os nomes de gate exigidos por `release.yml`.
+- **GTK no runner hospedado:** `govulncheck`/`go vet` quebravam com `could not import C (no metadata for C)` e o gate de portabilidade faltava `gtk4`/`webkitgtk-6.0`. Criada a action composta `.github/actions/linux-native-deps` (GTK 3 + WebKitGTK 4.1 para o build `-tags=gtk3`; GTK 4 + WebKitGTK 6.0 para o Wails v3), aplicada em Security, Linux E2E, Desktop Linux e Cross-platform compile guard.
+- **Guardrail do pipeline privilegiado:** `TestForkPullRequestsNeverReachPrivilegedRunners` passou a afirmar a propriedade de segurança (sem gatilho de PR, `contents: read`, workflow comunitário hospedado/sem secrets) em vez do substrato do runner.
+- **Recaptura visual:** o relabel de "Usage" para "Accounts" deixou o manifest sem VIS-010 e o `docs-verify` vermelho. O `docs-capture.mjs` passou a casar os rótulos atuais e as 11 capturas foram regeneradas e ancoradas no SHA candidato.
+- **QA do site em três motores:** o `nex-hero-qa.mjs` do Nexus-Site passou a aceitar `webkit`/`all`; pass completo em Chrome, Firefox 155 e WebKit 2359 (motor do Safari) — 5 viewports sem overflow, 8 cliques de comportamento, reduced-motion imóvel, LCP 112/86/69 ms. Dependências do WebKit extraídas sem root para o cache do Playwright.
+- **Pacote de decisão do owner:** `DEV/NEX_OWNER_DECISION_PACKAGE.md` isola as decisões humanas restantes (Compact 64px rig vs derivado, aprovação final HUD+Site, QA físico Windows/macOS, mobile físico, relicenciamento Apache-2.0).
+- **Higiene:** 6 worktrees `prunable` removidos; os 2 stashes de outro workstream foram preservados.
+
 ## 2026-12-03 — GO: SDK publicado, gates locais verdes, CI liberada, browser MCP corrigido
 
 - **SDK publicado:** branch `feat/nexus-parity-runtime-classifier-flags` rebaseada sobre `origin/main` e publicada (`f914630`, `09f043a`); PR [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) aberto com evidência; job `consumer-pin` verde. Nexus pinado em `v0.0.0-20261203141325-09f043af536e`, `replace` local removido, `go mod tidy` sem diff, notices alinhados.

@@ -1,3 +1,13 @@
+## Handoff 2026-12-03 — GO em execução: CI verde nos runners hospedados; certificações e aceite humano pendentes
+
+- **CI verde no candidato:** `Frontend`, `Security`, `Browser E2E`, `Release configuration`, `Documentation visual capture evidence` e `Cross-platform compile guard` aprovados no runner hospedado. Correções: action `.github/actions/linux-native-deps` (GTK 3/WebKitGTK 4.1 para o build `-tags=gtk3` e GTK 4/WebKitGTK 6.0 para o Wails v3) e guardrail do pipeline privilegiado reescrito para afirmar a propriedade de segurança (sem gatilho de PR, `contents: read`) em vez do substrato do runner.
+- **Evidência visual:** recaptura no SHA do candidato com as 11 capturas exigidas; `docs-verify` verde (`263 Markdown files, 33 required assets/files`).
+- **Site QA em três motores:** Chrome, Firefox 155 e WebKit 2359 (motor do Safari) com pass completo (`Nexus-Site` `a8b180b`). Mobile físico, outros motores e aprovação humana seguem NOT_RUN.
+- **Runner self-hosted** registrado nesta máquina (`nexus-ci`) para a `Stable Certification` de 8h, que precisa dos perfis de provider reais.
+- **Decisões do owner isoladas:** `DEV/NEX_OWNER_DECISION_PACKAGE.md` (Compact 64px rig vs derivado, aprovação final HUD+Site, QA físico Windows/macOS, mobile físico, relicenciamento Apache-2.0). O `RELEASE_READINESS.json` segue `BLOCKED (2/11)` e `public_site_allowed: false`.
+- **Próximos passos:** (1) push do SHA final; (2) `workflow_dispatch` de native certification (Windows/macOS) no mesmo SHA + seal; (3) `Stable Certification` (soak 8h); (4) `workspace-acceptance-e2e.mjs assemble` com os três artefatos e `verify-agent-workspace-v1.mjs --release`; (5) aprovação do owner nos gates NEX; (6) relicenciamento e regras administrativas.
+- **Estado:** release ainda **NO_GO** — faltam as certificações no SHA final, o aceite humano e os gates legais.
+
 ## Handoff 2026-12-03 — GO em execução: SDK publicado, CI liberada, browser MCP corrigido
 
 - **SDK publicado e pinado:** PR [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) (`f914630`, `09f043a`), `consumer-pin` verde; Nexus pinado em `v0.0.0-20261203141325-09f043af536e` **sem `replace` local**. O bloqueio de CI do SDK está resolvido.

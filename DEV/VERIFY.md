@@ -1,3 +1,16 @@
+## 2026-12-03 — Gates de release em runners hospedados: correções e evidência
+
+- **PASS — `Frontend`, `Security`, `Browser E2E, Axe & visual smoke`, `Release configuration`, `Documentation visual capture evidence`, `Cross-platform compile guard`:** verdes no CI hospedado da `release/v1.0.0`.
+- **FIX — runner sem GTK:** no runner hospedado, `govulncheck` e `go vet` falhavam com `could not import C (no metadata for C)` e o gate de portabilidade faltava `gtk4`/`webkitgtk-6.0`. A action composta `.github/actions/linux-native-deps` instala GTK 3 + WebKitGTK 4.1 (build com `-tags=gtk3`) e GTK 4 + WebKitGTK 6.0 (Wails v3) e verifica cada módulo `pkg-config`.
+- **FIX — guardrail do pipeline privilegiado:** `TestForkPullRequestsNeverReachPrivilegedRunners` afirmava o substrato do runner (`runs-on: [self-hosted,`) em vez da propriedade de segurança. Passou a afirmar a separação: o workflow privilegiado não tem gatilho `pull_request`/`pull_request_target` e mantém `permissions: contents: read`, e o workflow comunitário segue hospedado, somente leitura e sem secrets.
+- **PASS — `make lint-go`:** 0 issues (wrapper de lançamento removido, exclusões de `misspell` pt-BR).
+- **PASS — `npm --prefix web run check:styles`:** `484 accepted literals, 0 regressions`.
+- **PASS — `node scripts/docs-verify.mjs`:** verde (`263 Markdown files, 33 required assets/files`) após a recaptura visual ancorada no SHA do candidato; o manifest passou a conter as 11 capturas exigidas (VIS-010 voltou depois do relabel de "Usage" para "Accounts").
+- **PASS — `node scripts/verify-release-docs.mjs`:** verde com o pin publicado do SDK.
+- **PASS — site hero QA em três motores (Nexus-Site `a8b180b`):** Chrome (executável do sistema), Firefox 155 e WebKit 2359 (motor do Safari) com 5 viewports sem overflow, click-through dos 8 comportamentos, `prefers-reduced-motion` → `data-live=off` e LCP 112/86/69 ms (limite 2500 ms). Mobile físico, outros motores e aprovação humana seguem NOT_RUN.
+- **PASS — `govulncheck -tags=gtk3 ./...`:** 0 vulnerabilidades no código; `go test -tags=gtk3` EXIT 0 (72 pacotes); portabilidade 6/6 targets.
+- **PENDENTE — certificações no SHA final:** native certification (Windows/macOS) e `Stable Certification` (soak 8h) ainda não disparadas para o SHA candidato; NEX 11/11 e gates legais dependem de decisão do owner (`DEV/NEX_OWNER_DECISION_PACKAGE.md`).
+
 ## 2026-12-03 — Preparação do GO: SDK publicado, gates locais verdes, CI em runners hospedados
 
 - **PASS — SDK publicado e pinado:** branch `feat/nexus-parity-runtime-classifier-flags` do IAPro-SDK rebaseado sobre `origin/main` e publicado (`f914630`, `09f043a`), PR [#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) aberto com evidência (`consumer-pin` verde, resolve a revisão como dependência imutável). Nexus pinado em `v0.0.0-20261203141325-09f043af536e`; `replace` local removido; `go mod tidy` sem diff; `go.sum` atualizado.

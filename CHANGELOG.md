@@ -10,7 +10,10 @@
 - Nexus consumes the shared contracts through the published pin `v0.0.0-20261203141325-09f043af536e` (SDK PR #38); the interim local `replace` was removed and the third-party notice table matches the pin. See [convergence plan](DEV/plans/2026-12-02-iapro-sdk-convergence.md).
 - Align the Claude parser with the shared contract: an out-of-range utilization is unknown evidence instead of a clamped 0/100 value.
 - Keep the browser MCP broker discoverable: each Nexus web server owns its own endpoint record, so a second instance can no longer erase the pointer of an instance that is still serving. Agents keep access to the internal browser.
-- Run the release gates on GitHub-hosted runners (the repository had no self-hosted runner registered, so every exact-SHA CI run stayed queued) and bound the race suite, which exceeded the Go default timeout in `internal/nexus`.
+- Run the release gates on GitHub-hosted runners (the repository had no self-hosted runner registered, so every exact-SHA CI run stayed queued) and bound the race suite, which exceeded the Go default timeout in `internal/nexus`. A shared action provisions the GTK 3 and GTK 4 development packages the tagged build and the Wails v3 desktop build need.
+- Keep the privileged pipeline unreachable from untrusted pull requests: the guardrail now asserts the separation property instead of the runner substrate.
+- Recapture the visual evidence at the candidate SHA: the usage surface was missing from the manifest after the accounts relabel.
+- Site hero QA now also runs on WebKit (the Safari engine) besides Chrome and Firefox.
 - No user-visible feature, default or public JSON shape changed. Release remains **NO_GO** until the exact-SHA evidence, NEX acceptance and legal gates close.
 
 ## IAPro-SDK consumer follow-up — 2026-11-25

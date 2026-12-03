@@ -43,7 +43,7 @@
 | 1.4 | `node scripts/docs-verify.mjs` | **ABERTO** | manifest de capturas visuais stale: `source_sha` `d8f019b6…` vs mudanças visuais em `6acb5048`/`bd271e7b` | recapturar no SHA final: `cd web && bun run docs:capture` (o manifest precisa ancorar no SHA do release) |
 | 1.5 | Árvore de trabalho | **FECHADO** | commits pequenos e reversíveis na `release/v1.0.0`: browser MCP, lint, token parity, CI/timeout, pin do SDK, delegações, código morto, workstream do frontend | `1788833d`…`ec6b6814` |
 | 1.6 | `go.mod` | **FECHADO** | `replace` removido; SDK publicado e pinado como `v0.0.0-20261203141325-09f043af536e` (PR SDK #38) | commit `045eb386` |
-| 1.7 | Higiene de repo | **ABERTO** | 4 worktrees `prunable`, 2 stashes, branches remotas históricas (`pr-55..64`, `pr-review/*`, `release/v1.0.0-beta.2`) | reconciliar antes do congelamento do SHA (Fase 2 do plano) |
+| 1.7 | Higiene de repo | **PARCIAL** | 6 worktrees `prunable` removidos (`git worktree prune`); permanecem 2 stashes de outro workstream (preservados, não descartados) e branches remotas históricas (`pr-55..64`, `pr-review/*`, `release/v1.0.0-beta.2`) | revisar os refs remotos antes de apagar; não descartar stash alheio |
 
 > 1.1–1.4 já falhavam antes deste lote (verificado com as alterações locais em
 > stash): são dívida pré-existente, não regressão da convergência SDK.
@@ -175,6 +175,21 @@ Verificado em 2026-12-03 contra o servidor real (`nexus web` PID 3478271,
   apaga o próprio registro.
 
 
+
+## 6.2 Gates que dependem do owner (não fecháveis por agente)
+
+| Gate | Estado | O que falta | Onde está o material |
+|---|---|---|---|
+| `hud_compact` | BLOCKED | escolha **rig 64px** vs **derivado nearest-neighbor** e a aprovação visual do Compact | `DEV/NEX_OWNER_DECISION_PACKAGE.md` §1.1 |
+| `owner_visual_approval` | BLOCKED | aprovação humana final do HUD + Site + arte-mestre no SHA exato | `DEV/NEX_OWNER_DECISION_PACKAGE.md` §1.2 |
+| `runtime_qa` / `hud_integration` | BLOCKED | janelas nativas Wails em Windows e macOS (máquinas do owner) e smoke Wayland do HUD neste host | `docs/design/NEX_VISUAL_REVIEW_CHECKLIST.md` |
+| `site_qa` / `site_integration` | BLOCKED | aparelho físico mobile, motores fora de Chrome/Firefox/WebKit e a promoção conjunta do Site (o gate exige `public_site_allowed: true`) | `Nexus-Site` `DEV/validation/current/nex-hero-qa/` |
+| Legal (Apache-2.0) | BLOCKED | aprovação jurídica e matriz de direitos por parte | `docs/PUBLICATION_CHECKLIST.md`; o código exige PolyForm Strict como licença vigente e os READMEs distinguem licença atual de alvo |
+| Rulesets / environments | BLOCKED | configuração administrativa de rulesets, required checks, CODEOWNERS e ambientes de assinatura | `docs/community/ADMIN_SETUP.md` |
+
+O que a automação **conseguiu** fechar até aqui está em §1 (gates locais), §2
+(SDK publicado e pinado) e §3 (runner de CI e timeout de `-race`); o que
+depende de pessoas está isolado acima e no pacote de decisão.
 
 ## 7. Legal, licença e administração (independentes de código)
 
