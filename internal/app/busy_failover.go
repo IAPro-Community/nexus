@@ -32,10 +32,6 @@ type balancedProfileSelector interface {
 	SelectNextBalancedProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string) (*scheduler.SelectionResult, error)
 }
 
-func resolveLaunchProfile(ctx context.Context, provider, explicit, workspace, configuredDefault string, candidates []model.Profile, accounts map[string]model.AccountInfo, selector profileSelector, excluded []string, stderr io.Writer, balanced ...bool) (string, error) {
-	return resolveLaunchProfileTracked(ctx, provider, explicit, workspace, configuredDefault, candidates, accounts, selector, excluded, stderr, nil, balanced...)
-}
-
 func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, workspace, configuredDefault string, candidates []model.Profile, accounts map[string]model.AccountInfo, selector profileSelector, excluded []string, stderr io.Writer, attemptedRefresh map[string]bool, balanced ...bool) (string, error) {
 	if stderr == nil {
 		stderr = os.Stderr
@@ -146,10 +142,6 @@ func isStaleOrUnknownQuotaError(err error) bool {
 		strings.Contains(lower, "5h quota") ||
 		strings.Contains(lower, "atualize antes de selecionar automaticamente") ||
 		strings.Contains(lower, "inelegível para alocação automática")
-}
-
-func refreshLaunchCandidates(ctx context.Context, providerName, explicitProfile string, candidates []model.Profile, accounts map[string]model.AccountInfo, stderr io.Writer) bool {
-	return refreshLaunchCandidatesTracked(ctx, providerName, explicitProfile, candidates, accounts, stderr, nil)
 }
 
 func refreshLaunchCandidatesTracked(ctx context.Context, providerName, explicitProfile string, candidates []model.Profile, accounts map[string]model.AccountInfo, stderr io.Writer, attempted map[string]bool) bool {

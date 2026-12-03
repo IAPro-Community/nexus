@@ -26,8 +26,8 @@ func TestResolveLaunchProfileFailsClosedOnUnverifiedQuota(t *testing.T) {
 	candidates := []model.Profile{{Name: "default", Provider: "codex"}}
 	var stderr bytes.Buffer
 
-	selected, err := resolveLaunchProfile(
-		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr,
+	selected, err := resolveLaunchProfileTracked(
+		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil,
 	)
 	if err == nil {
 		t.Fatalf("unverified quota must fail closed; selected=%q stderr=%q", selected, stderr.String())
@@ -52,8 +52,8 @@ func TestResolveLaunchProfileOverrideAcceptsFallback(t *testing.T) {
 	candidates := []model.Profile{{Name: "default", Provider: "codex"}}
 	var stderr bytes.Buffer
 
-	selected, err := resolveLaunchProfile(
-		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr,
+	selected, err := resolveLaunchProfileTracked(
+		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil,
 	)
 	if err != nil {
 		t.Fatalf("explicit override should launch fallback: %v", err)
@@ -70,8 +70,8 @@ func TestResolveLaunchProfileExplicitTargetNeverFailsClosed(t *testing.T) {
 	accounts := map[string]model.AccountInfo{}
 	candidates := []model.Profile{{Name: "mine", Provider: "codex"}}
 
-	selected, err := resolveLaunchProfile(
-		context.Background(), "codex", "mine", "/tmp", "", candidates, accounts, sel, nil, nil,
+	selected, err := resolveLaunchProfileTracked(
+		context.Background(), "codex", "mine", "/tmp", "", candidates, accounts, sel, nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("explicit profile launch: %v", err)

@@ -68,7 +68,7 @@ func TestResolveLaunchProfilePropagatesContextToSelector(t *testing.T) {
 	cancel()
 	selector := &stubSelector{order: []string{"free"}}
 
-	selected, err := resolveLaunchProfile(
+	selected, err := resolveLaunchProfileTracked(
 		ctx,
 		"codex",
 		"",
@@ -77,6 +77,7 @@ func TestResolveLaunchProfilePropagatesContextToSelector(t *testing.T) {
 		[]model.Profile{{Name: "free", Provider: "codex"}},
 		map[string]model.AccountInfo{},
 		selector,
+		nil,
 		nil,
 		nil,
 	)

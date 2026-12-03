@@ -42,6 +42,13 @@ linters:
       - path: internal/app/tunnel_cmd\.go
         linters:
           - misspell
+      # pt-BR CLI copy ("duplicatas", "operacional", "momento").
+      - path: internal/app/app\.go
+        linters:
+          - misspell
+      - path: internal/control/web/handlers_nex_assistant\.go
+        linters:
+          - misspell
       - path: internal/nexus/composer_flow_handoff_v1_test\.go
         linters:
           - misspell
