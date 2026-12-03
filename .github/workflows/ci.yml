@@ -200,6 +200,7 @@ jobs:
         with:
           go-version: '1.26.11'
           cache: false
+      - uses: ./.github/actions/linux-native-deps
       - run: GOFLAGS='-mod=readonly -tags=gtk3' GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 
   browser:
@@ -367,6 +368,7 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+      - uses: ./.github/actions/linux-native-deps
       - run: go vet ./...
       - name: Codex input safety gate (mouse, selectors and fragmented PTY traffic)
         shell: bash
@@ -438,12 +440,7 @@ jobs:
     needs: frontend
     steps:
       - uses: actions/checkout@v5
-      - name: Install Wails v3 native dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev
+      - uses: ./.github/actions/linux-native-deps
       - name: Verify Wails v3 Linux compatibility dependencies
         run: |
           set -euo pipefail
@@ -673,12 +670,12 @@ jobs:
         run: |
           set -euo pipefail
           go test -exec=/bin/true -run '^$'             ./cmd/nexus             ./internal/runtime             ./internal/browser             ./internal/update             ./internal/control/...             ./internal/core/...             ./internal/nexus/...
+      - uses: ./.github/actions/linux-native-deps
       - name: Run Linux portability gate
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/portability-gate.sh
-
   native-windows:
     name: Windows native certification
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && (inputs.native_platform == 'windows' || inputs.native_platform == 'all')

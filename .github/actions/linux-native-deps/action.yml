@@ -1,0 +1,27 @@
+name: Linux native dependencies
+description: >
+  Installs the GTK/WebKitGTK development packages required by the Nexus
+  desktop, HUD and Wails v3 builds. The tagged build (-tags=gtk3) needs GTK 3
+  and WebKitGTK 4.1, while the Wails v3 native build needs GTK 4 and
+  WebKitGTK 6.0; both sets are installed so every gate compiles the same way
+  on a hosted runner.
+
+runs:
+  using: composite
+  steps:
+    - name: Install GTK and WebKitGTK development packages
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update -qq
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          build-essential pkg-config \
+          libgtk-3-dev libwebkit2gtk-4.1-dev \
+          libgtk-4-dev libwebkitgtk-6.0-dev \
+          libsoup-3.0-dev
+        pkg-config --exists gtk+-3.0
+        pkg-config --exists webkit2gtk-4.1
+        pkg-config --exists gtk4
+        pkg-config --exists webkitgtk-6.0
+        pkg-config --exists libsoup-3.0
+        pkg-config --exists gio-unix-2.0
