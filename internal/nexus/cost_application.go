@@ -11,16 +11,20 @@ import (
 	"strings"
 	"time"
 
+	sdkcost "github.com/IAPro-Community/IAPro-SDK/cost"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-type CostEvidenceState string
+// CostEvidenceState is the shared accounting-evidence vocabulary. The host
+// still owns how its ledger counters map onto it (see evidenceState).
+type CostEvidenceState = sdkcost.Evidence
 
 const (
-	CostEvidenceEmpty           CostEvidenceState = "EMPTY"
-	CostEvidenceAttributionOnly CostEvidenceState = "ATTRIBUTION_ONLY"
-	CostEvidencePartial         CostEvidenceState = "PARTIAL"
-	CostEvidenceMeasured        CostEvidenceState = "MEASURED"
+	CostEvidenceEmpty           = sdkcost.Empty
+	CostEvidenceAttributionOnly = sdkcost.AttributionOnly
+	CostEvidencePartial         = sdkcost.Partial
+	CostEvidenceMeasured        = sdkcost.Measured
+	CostEvidenceEstimated       = sdkcost.Estimated
 )
 
 type CostBudgetLevel string

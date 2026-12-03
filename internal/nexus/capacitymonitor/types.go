@@ -1,9 +1,6 @@
 package capacitymonitor
 
 import (
-	"crypto/rand"
-	"math"
-	"math/big"
 	"time"
 
 	sdkcapacity "github.com/IAPro-Community/IAPro-SDK/capacity"
@@ -33,43 +30,14 @@ func DefaultThresholds() Thresholds {
 	return sdkcapacity.DefaultThresholds()
 }
 
-// Clock abstracts time measurement for deterministic testing.
-type Clock interface {
-	Now() time.Time
-}
-
-// RealClock uses standard system time.
-type RealClock struct{}
-
-func (RealClock) Now() time.Time { return time.Now().UTC() }
-
-// JitterSource adds bounded random jitter to intervals.
-type JitterSource interface {
-	Duration(base time.Duration) time.Duration
-}
-
-// RealJitter adds 0-10% randomized jitter. The bound holds for every positive
-// base: sub-millisecond bases jitter by a fraction of a nanosecond slice.
-type RealJitter struct{}
-
-func (RealJitter) Duration(base time.Duration) time.Duration {
-	if base <= 0 {
-		return base
-	}
-	tenth := int64(base / 10)
-	if tenth <= 0 {
-		tenth = 1
-	}
-	n, err := rand.Int(rand.Reader, big.NewInt(tenth))
-	if err != nil {
-		return base
-	}
-	add := time.Duration(n.Int64())
-	if add > 0 && base > time.Duration(math.MaxInt64)-add {
-		return time.Duration(math.MaxInt64)
-	}
-	return base + add
-}
+// Clock, RealClock, JitterSource and RealJitter are the shared SDK timing
+// contracts, so capacity pacing behaves identically across IAPro products.
+type (
+	Clock        = sdkcapacity.Clock
+	RealClock    = sdkcapacity.RealClock
+	JitterSource = sdkcapacity.JitterSource
+	RealJitter   = sdkcapacity.RealJitter
+)
 
 // ResourceState provides a snapshot of a monitored resource.
 type ResourceState struct {

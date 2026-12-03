@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/parsers/claude"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/oauthutil"
@@ -26,18 +27,6 @@ var (
 	claudeUsageHTTPClient = oauthutil.HTTPClient(claudeUsageTimeout)
 	claudeUsageURL        = claudeUsageEndpoint
 )
-
-type claudeUsagePeriod struct {
-	Utilization float64 `json:"utilization"`
-	ResetsAt    string  `json:"resets_at"`
-}
-
-type claudeUsageResponse struct {
-	FiveHour       *claudeUsagePeriod `json:"five_hour"`
-	SevenDay       *claudeUsagePeriod `json:"seven_day"`
-	SevenDaySonnet *claudeUsagePeriod `json:"seven_day_sonnet"`
-	SevenDayOpus   *claudeUsagePeriod `json:"seven_day_opus"`
-}
 
 func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool) model.UsageSnapshot {
 	_ = force // Refresh always forces; reserved for future TTL short-circuits.
@@ -108,14 +97,14 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 		return snap
 	}
 
-	var usage claudeUsageResponse
-	parsed := json.Unmarshal(body, &usage) == nil
+	windows, parseErr := sdkclaude.ParseUsage(body)
+	parsed := parseErr == nil
 	if resp.StatusCode == http.StatusTooManyRequests {
 		snap.Status = model.UsageRateLimited
 		snap.Source = model.SourceOfficialAPI
 		snap.Confidence = model.UsageConfidenceHigh
 		if parsed {
-			snap.Windows = claudeUsageWindows(usage)
+			snap.Windows = windows
 		}
 		snap.Error = "Anthropic usage API rate limited the request"
 		return snap
@@ -133,7 +122,7 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 		return snap
 	}
 
-	snap.Windows = claudeUsageWindows(usage)
+	snap.Windows = windows
 	snap.Status = model.UsageLive
 	snap.Source = model.SourceOfficialAPI
 	snap.Confidence = model.UsageConfidenceHigh
@@ -148,44 +137,6 @@ func newClaudeUsageSnapshot(p model.Profile) model.UsageSnapshot {
 		Source:     model.SourceNone,
 		FetchedAt:  time.Now(),
 	}
-}
-
-func claudeUsageWindows(usage claudeUsageResponse) []model.UsageWindow {
-	windows := make([]model.UsageWindow, 0, 4)
-	appendWindow := func(period *claudeUsagePeriod, kind, group string) {
-		if period == nil {
-			return
-		}
-		used := clampPercent(period.Utilization)
-		remaining := 100 - used
-		window := model.UsageWindow{
-			Kind:             kind,
-			Group:            group,
-			UsedPercent:      &used,
-			RemainingPercent: &remaining,
-		}
-		if reset, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(period.ResetsAt)); err == nil {
-			reset = reset.UTC()
-			window.ResetTime = &reset
-			window.ResetDescription = reset.Format(time.RFC3339)
-		}
-		windows = append(windows, window)
-	}
-	appendWindow(usage.FiveHour, "5h", "")
-	appendWindow(usage.SevenDay, "weekly", "")
-	appendWindow(usage.SevenDayOpus, "weekly", "opus")
-	appendWindow(usage.SevenDaySonnet, "weekly", "sonnet")
-	return windows
-}
-
-func clampPercent(value float64) float64 {
-	if value < 0 {
-		return 0
-	}
-	if value > 100 {
-		return 100
-	}
-	return value
 }
 
 func claudeAccountEmail(home, credentialEmail string) string {

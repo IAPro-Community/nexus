@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -403,17 +402,10 @@ func synthesizeIndexEntry(rolloutPath, sessionID string, modTime time.Time) *ses
 		ThreadName: "Codex Thread " + shortSessionTitle(sessionID),
 		UpdatedAt:  modTime.UTC().Format(time.RFC3339Nano),
 	}
-	f, err := os.Open(rolloutPath)
-	if err != nil {
-		return entry
-	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for i := 0; scanner.Scan() && i < 20; i++ {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || !strings.Contains(line, "session_meta") {
-			continue
+	found := false
+	_ = forEachJSONLFile(rolloutPath, 20, func(line []byte) error {
+		if found || !strings.Contains(string(line), "session_meta") {
+			return nil
 		}
 		var ev struct {
 			Timestamp string `json:"timestamp"`
@@ -424,8 +416,8 @@ func synthesizeIndexEntry(rolloutPath, sessionID string, modTime time.Time) *ses
 				CWD       string `json:"cwd"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal([]byte(line), &ev) != nil || ev.Type != "session_meta" {
-			continue
+		if json.Unmarshal(line, &ev) != nil || ev.Type != "session_meta" {
+			return nil
 		}
 		// Filename session id is authoritative for resume/picker matching.
 		// Only adopt payload ids when the filename did not already carry one.
@@ -440,8 +432,9 @@ func synthesizeIndexEntry(rolloutPath, sessionID string, modTime time.Time) *ses
 		if ts := strings.TrimSpace(ev.Timestamp); ts != "" {
 			entry.UpdatedAt = ts
 		}
-		break
-	}
+		found = true
+		return errStopJSONL
+	})
 	return entry
 }
 
@@ -475,24 +468,18 @@ func mergeSessionIndexFromFile(home, sessionID, indexPath string) bool {
 }
 
 func readSessionIndexEntries(path string) ([]sessionIndexEntry, error) {
-	f, err := os.Open(path)
+	var entries []sessionIndexEntry
+	err := forEachJSONLFile(path, 0, func(line []byte) error {
+		var entry sessionIndexEntry
+		if json.Unmarshal(line, &entry) == nil && entry.ID != "" {
+			entries = append(entries, entry)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var entries []sessionIndexEntry
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var entry sessionIndexEntry
-		if json.Unmarshal([]byte(line), &entry) == nil && entry.ID != "" {
-			entries = append(entries, entry)
-		}
-	}
-	return entries, scanner.Err()
+	return entries, nil
 }
 
 func findSessionIndexEntry(entries []sessionIndexEntry, sessionID string) (sessionIndexEntry, bool) {
@@ -540,24 +527,18 @@ func indexEntryNewer(a, b sessionIndexEntry) bool {
 
 func readSessionIndexMap(path string) (map[string]sessionIndexEntry, error) {
 	out := map[string]sessionIndexEntry{}
-	f, err := os.Open(path)
-	if err != nil {
-		return out, err
-	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
+	err := forEachJSONLFile(path, 0, func(line []byte) error {
 		var entry sessionIndexEntry
-		if json.Unmarshal([]byte(line), &entry) != nil || entry.ID == "" {
-			continue
+		if json.Unmarshal(line, &entry) != nil || entry.ID == "" {
+			return nil
 		}
 		if prev, ok := out[entry.ID]; !ok || indexEntryNewer(entry, prev) {
 			out[entry.ID] = entry
 		}
+		return nil
+	})
+	if err != nil {
+		return out, err
 	}
 	return out, nil
 }
@@ -641,23 +622,14 @@ func appendCrossAccountSessionRecords(home string, records []crossAccountSession
 func readCrossAccountSessionIDs(home string) map[string]bool {
 	out := map[string]bool{}
 	path := filepath.Join(home, crossAccountMarkerFile)
-	f, err := os.Open(path)
-	if err != nil {
-		return out
-	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
+	_ = forEachJSONLFile(path, 0, func(line []byte) error {
 		var rec crossAccountSessionRecord
-		if json.Unmarshal([]byte(line), &rec) != nil || rec.SessionID == "" {
-			continue
+		if json.Unmarshal(line, &rec) != nil || rec.SessionID == "" {
+			return nil
 		}
 		out[rec.SessionID] = true
-	}
+		return nil
+	})
 	return out
 }
 
@@ -708,28 +680,23 @@ func isCrossAccountResumeSession(home, rolloutPath string) bool {
 // readRolloutAccountID extracts a chatgpt_account_id / account_id from a rollout
 // when present. Many rollouts omit it; callers must treat empty as unverifiable.
 func readRolloutAccountID(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for i := 0; scanner.Scan() && i < 80; i++ {
-		line := scanner.Text()
-		if !strings.Contains(line, "account_id") && !strings.Contains(line, "chatgpt_account_id") {
-			continue
+	found := ""
+	_ = forEachJSONLFile(path, 80, func(line []byte) error {
+		if !strings.Contains(string(line), "account_id") && !strings.Contains(string(line), "chatgpt_account_id") {
+			return nil
 		}
 		var probe map[string]json.RawMessage
-		if json.Unmarshal([]byte(line), &probe) != nil {
-			continue
+		if json.Unmarshal(line, &probe) != nil {
+			return nil
 		}
 		// Flat or nested payload search.
-		if id := findAccountIDInJSON([]byte(line)); id != "" {
-			return id
+		if id := findAccountIDInJSON(line); id != "" {
+			found = id
+			return errStopJSONL
 		}
-	}
-	return ""
+		return nil
+	})
+	return found
 }
 
 func findAccountIDInJSON(raw []byte) string {

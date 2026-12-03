@@ -1,8 +1,6 @@
 package capacitymonitor
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"time"
 
 	sdkcapacity "github.com/IAPro-Community/IAPro-SDK/capacity"
@@ -28,9 +26,7 @@ func EvaluateTransition(
 // properties. It explicitly excludes email, filesystem paths, prompt content,
 // and tokens: only provider/profile/group/window/severity/reset-cycle participate.
 func DeriveFingerprint(provider, profile, group, window, severity, resetCycle string) string {
-	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s", provider, profile, group, window, severity, resetCycle)
-	sum := sha256.Sum256([]byte(raw))
-	return fmt.Sprintf("alert-%x", sum[:12])
+	return sdkcapacity.DeriveFingerprint(provider, profile, group, window, severity, resetCycle)
 }
 
 // ResetCycleKey derives the real quota-window cycle for fingerprinting.
@@ -42,11 +38,5 @@ func DeriveFingerprint(provider, profile, group, window, severity, resetCycle st
 // ResetDesc out of its state identity. Without time evidence the cycle is
 // unknown and dedup falls back to provider/profile/group/window/severity.
 func ResetCycleKey(windowReset *time.Time, snapshotExpiry time.Time) string {
-	if windowReset != nil && !windowReset.IsZero() {
-		return "reset:" + windowReset.UTC().Format(time.RFC3339)
-	}
-	if !snapshotExpiry.IsZero() {
-		return "exp:" + snapshotExpiry.UTC().Format(time.RFC3339)
-	}
-	return ""
+	return sdkcapacity.ResetCycleKey(windowReset, snapshotExpiry)
 }

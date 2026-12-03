@@ -1,8 +1,6 @@
 package quota
 
 import (
-	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -11,10 +9,9 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
-// QuotaProjection, QuotaTruthState, and GroupTier re-export canonical SDK types
-// so CLI, TUI, Web, and Scheduler consume one shared quota truth contract.
+// QuotaProjection and GroupTier re-export canonical SDK types so CLI, TUI,
+// Web, and Scheduler consume one shared quota truth contract.
 type QuotaProjection = sdkquota.QuotaProjection
-type QuotaTruthState = sdkquota.QuotaTruthState
 type GroupTier = sdkspec.GroupTier
 
 const (
@@ -48,13 +45,7 @@ type QuotaView struct {
 }
 
 // AvailReasons holds structured reasons for availability status.
-type AvailReasons struct {
-	ExhaustedWindows []string `json:"exhausted_windows,omitempty"`
-	RateLimited      bool     `json:"rate_limited,omitempty"`
-	UnknownQuota     bool     `json:"unknown_quota,omitempty"`
-	AuthRequired     bool     `json:"auth_required,omitempty"`
-	AllOK            bool     `json:"all_ok,omitempty"`
-}
+type AvailReasons = sdkquota.AvailReasons
 
 // ModelGroup clusters usage windows by model family.
 // A provider like AGY exposes two groups (Gemini, Claude/GPT).
@@ -139,73 +130,27 @@ func (qv *QuotaView) ProjectionAt(now time.Time, ttl time.Duration, authenticate
 
 // CompactGroupSummary lists each group's capacity for compact UIs
 // ("Gemini 0% · Claude 100%" or "5h 70% · weekly 95%" for a single pool).
+// Formatting, label rules and invalid-measurement filtering are the shared
+// SDK implementation.
 func (qv *QuotaView) CompactGroupSummary() string {
-	if qv == nil || len(qv.ModelGroups) == 0 {
+	if qv == nil {
 		return ""
 	}
-	if qv.HasMultipleGroups() {
-		parts := make([]string, 0, len(qv.ModelGroups))
-		for _, g := range qv.ModelGroups {
-			rem, ok := g.GroupRemaining()
-			if !ok {
-				continue
-			}
-			parts = append(parts, fmt.Sprintf("%s %.0f%%", shortGroupLabel(g), rem))
-		}
-		return strings.Join(parts, " · ")
-	}
-	g := qv.ModelGroups[0]
-	parts := make([]string, 0, len(g.Windows))
-	for _, w := range g.Windows {
-		if w.Kind == "unknown" {
-			continue
-		}
-		parts = append(parts, fmt.Sprintf("%s %.0f%%", shortWindowLabel(w.Kind), w.Remaining))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func shortGroupLabel(g ModelGroup) string {
-	key := g.Key
-	if key == "" {
-		key = strings.ToLower(g.Name)
-	}
-	switch {
-	case key == "gemini" || strings.Contains(key, "gemini"):
-		return "Gemini"
-	case key == "claude_gpt" || strings.Contains(key, "claude") || strings.Contains(key, "gpt"):
-		return "Claude"
-	case strings.TrimSpace(g.Name) != "":
-		return g.Name
-	default:
-		return "Quota"
-	}
-}
-
-func shortWindowLabel(kind string) string {
-	switch kind {
-	case "5h", "daily", "claude_5h", "claude_five_hour":
-		return "5h"
-	case "weekly", "claude_weekly":
-		return "weekly"
-	default:
-		return kind
-	}
+	shared := sdkView(*qv)
+	return shared.CompactGroupSummary()
 }
 
 // AllWindows returns a flat list of all windows across all groups.
 // Used by scheduler for multi-window bottleneck scoring.
 func (qv *QuotaView) AllWindows() []Window {
-	var all []Window
-	for _, g := range qv.ModelGroups {
-		all = append(all, g.Windows...)
-	}
-	return all
+	shared := sdkView(*qv)
+	return shared.AllWindows()
 }
 
 // HasMultipleGroups returns true when the provider exposes separate model families.
 func (qv *QuotaView) HasMultipleGroups() bool {
-	return len(qv.ModelGroups) > 1
+	shared := sdkView(*qv)
+	return shared.HasMultipleGroups()
 }
 
 // IsAvailable returns true if at least one model group can accept work RIGHT NOW.
@@ -216,27 +161,14 @@ func (qv *QuotaView) HasMultipleGroups() bool {
 // UNKNOWN quota is a hard gate for automatic allocation / Mission routing —
 // missing evidence is never treated as capacity.
 func (qv *QuotaView) IsAvailable() bool {
-	return qv.Available
+	shared := sdkView(*qv)
+	return shared.IsAvailable()
 }
 
 // AvailabilityLabel returns a human-readable availability status.
 func (qv *QuotaView) AvailabilityLabel() string {
-	if qv.AvailReasons.UnknownQuota {
-		return "SEM DADOS"
-	}
-	if qv.Available {
-		return "DISPONIVEL"
-	}
-	if qv.AvailReasons.RateLimited {
-		return "RATE LIMITED"
-	}
-	if len(qv.AvailReasons.ExhaustedWindows) > 0 {
-		return "QUOTA ESGOTADA"
-	}
-	if qv.AvailReasons.AuthRequired {
-		return "SEM AUTENTICACAO"
-	}
-	return "INDISPONIVEL"
+	shared := sdkView(*qv)
+	return shared.AvailabilityLabel()
 }
 
 // ComputeAvailability analyzes all windows and sets Available + AvailReasons.
@@ -246,6 +178,12 @@ func (qv *QuotaView) ComputeAvailability() {
 
 func (qv *QuotaView) computeAvailabilityAt(now time.Time) {
 	applySDKAvailability(qv, now)
+	qv.applyAuthRequiredDiagnostic()
+}
+
+// applyAuthRequiredDiagnostic is host policy: an expired session is not
+// capacity, even when the SDK view only sees a generic status.
+func (qv *QuotaView) applyAuthRequiredDiagnostic() {
 	if strings.EqualFold(strings.TrimSpace(qv.DiagnosticCode), "AUTH_REQUIRED") {
 		qv.Available = false
 		qv.AvailReasons.AuthRequired = true
@@ -255,135 +193,25 @@ func (qv *QuotaView) computeAvailabilityAt(now time.Time) {
 
 // RenderBar renders a progress bar for a given remaining percentage.
 func RenderBar(remaining float64, status string, width int) string {
-	var pctPtr *float64
-	if statusHasMeasuredPercent(status) {
-		pctPtr = &remaining
-	}
-	return RenderProgressBar(model.UsageStatus(status), pctPtr, width)
+	return sdkquota.RenderBar(remaining, status, width)
 }
 
 // RenderBarWithPercent renders a progress bar with a percentage label.
 func RenderBarWithPercent(remaining float64, status string, width int) string {
-	bar := RenderBar(remaining, status, width)
-	if statusHasMeasuredPercent(status) {
-		return fmt.Sprintf("%s %2.0f%%", bar, remaining)
-	}
-	return bar
-}
-
-// statusHasMeasuredPercent reports whether a status is backed by a real
-// measurement. RATE_LIMITED qualifies: the official provider read supplies exact
-// percentages alongside the block.
-func statusHasMeasuredPercent(status string) bool {
-	switch model.UsageStatus(status) {
-	case model.UsageLive, model.UsageCached, model.UsageEstimated, model.UsageRateLimited:
-		return true
-	default:
-		return false
-	}
+	return sdkquota.RenderBarWithPercent(remaining, status, width)
 }
 
 // WindowLabel returns the display label for a window kind.
-func WindowLabel(kind string) string {
-	switch kind {
-	case "5h", "daily":
-		return "Limite 5 Horas"
-	case "weekly":
-		return "Limite Semanal"
-	case "claude_5h", "claude_five_hour":
-		return "Limite 5 Horas"
-	case "claude_weekly":
-		return "Limite Semanal"
-	default:
-		return kind
-	}
-}
+func WindowLabel(kind string) string { return sdkquota.WindowLabel(kind) }
 
 // GroupDisplayName returns the display name for a model group.
-func GroupDisplayName(groupKey string) string {
-	switch groupKey {
-	case "gemini":
-		return "Gemini Models"
-	case "claude_gpt":
-		return "Claude & GPT Models"
-	case "":
-		return ""
-	default:
-		return groupKey
-	}
-}
-
-// sortGroupOrder defines a stable display order for model groups.
-var sortGroupOrder = map[string]int{
-	"":           0,
-	"gemini":     1,
-	"claude_gpt": 2,
-}
+func GroupDisplayName(groupKey string) string { return sdkquota.GroupDisplayName(groupKey) }
 
 // SortModelGroups orders model groups for consistent display.
-func SortModelGroups(groups []ModelGroup) {
-	sort.Slice(groups, func(i, j int) bool {
-		oi, okI := sortGroupOrder[groupSortKey(groups[i])]
-		oj, okJ := sortGroupOrder[groupSortKey(groups[j])]
-		if okI && okJ {
-			return oi < oj
-		}
-		if okI {
-			return true
-		}
-		if okJ {
-			return false
-		}
-		return groups[i].Name < groups[j].Name
-	})
-}
-
-func groupSortKey(g ModelGroup) string {
-	if g.Key != "" {
-		return g.Key
-	}
-	name := strings.ToLower(g.Name)
-	switch {
-	case strings.Contains(name, "gemini"):
-		return "gemini"
-	case strings.Contains(name, "claude") || strings.Contains(name, "gpt"):
-		return "claude_gpt"
-	default:
-		return g.Name
-	}
-}
+func SortModelGroups(groups []ModelGroup) { sdkquota.SortModelGroups(groups) }
 
 // GroupKeys returns a sorted slice of unique group keys from windows.
-func GroupKeys(windows []model.UsageWindow) []string {
-	seen := make(map[string]bool)
-	for _, w := range windows {
-		seen[w.Group] = true
-	}
-	var keys []string
-	for k := range seen {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		oi, okI := sortGroupOrder[keys[i]]
-		oj, okJ := sortGroupOrder[keys[j]]
-		if okI && okJ {
-			return oi < oj
-		}
-		if okI {
-			return true
-		}
-		if okJ {
-			return false
-		}
-		return keys[i] < keys[j]
-	})
-	return keys
-}
-
-// NormalizeGroupLabel removes trailing whitespace and normalizes group names for display.
-func NormalizeGroupLabel(s string) string {
-	return strings.TrimSpace(s)
-}
+func GroupKeys(windows []model.UsageWindow) []string { return sdkquota.GroupKeys(windows) }
 
 // SchedulingPointsAt ranks the account inside the first model tier that still
 // has capacity: remaining percentage scaled up to 2x when the limiting window

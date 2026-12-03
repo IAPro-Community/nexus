@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -202,14 +201,8 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 }
 
 func resumeTitle(path, id string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return "Codex " + shortSessionTitle(id)
-	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	for count := 0; count < 100 && scanner.Scan(); count++ {
+	title := ""
+	_ = forEachJSONLFile(path, 100, func(line []byte) error {
 		var event struct {
 			Type    string `json:"type"`
 			Payload struct {
@@ -217,15 +210,21 @@ func resumeTitle(path, id string) string {
 				Message string `json:"message"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal(scanner.Bytes(), &event) == nil && event.Type == "event_msg" && event.Payload.Type == "user_message" {
-			if text := strings.TrimSpace(event.Payload.Message); text != "" {
-				runes := []rune(strings.Join(strings.Fields(text), " "))
-				if len(runes) > 120 {
-					runes = runes[:120]
-				}
-				return string(runes)
-			}
+		if json.Unmarshal(line, &event) != nil || event.Type != "event_msg" || event.Payload.Type != "user_message" {
+			return nil
 		}
+		if text := strings.TrimSpace(event.Payload.Message); text != "" {
+			runes := []rune(strings.Join(strings.Fields(text), " "))
+			if len(runes) > 120 {
+				runes = runes[:120]
+			}
+			title = string(runes)
+			return errStopJSONL
+		}
+		return nil
+	})
+	if title != "" {
+		return title
 	}
 	return "Codex " + shortSessionTitle(id)
 }

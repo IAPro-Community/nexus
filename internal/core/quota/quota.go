@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	sdkquota "github.com/IAPro-Community/IAPro-SDK/quota"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
@@ -54,9 +54,7 @@ func (e *Engine) Trustworthy(snap model.UsageSnapshot) bool {
 	// RATE_LIMITED belongs here: a provider that reports a block alongside exact
 	// window percentages has given us attributable data. Excluding it would throw
 	// away the most accurate reading we can get for an exhausted account.
-	switch snap.Status {
-	case model.UsageLive, model.UsageCached, model.UsageEstimated, model.UsageRateLimited:
-	default:
+	if !sdkquota.HasMeasuredPercent(string(snap.Status)) {
 		if debug {
 			slog.Debug("Trustworthy: false (bad status)", "status", snap.Status)
 		}
@@ -152,7 +150,7 @@ func (e *Engine) GetCachedUsage(provider, profileName string) (model.UsageSnapsh
 	// A cache file is not evidence of current capacity after the trust window.
 	// This applies to every provider, especially AGY where selecting a stale
 	// default profile can launch against the wrong Google account.
-	if statusHasMeasuredPercent(string(snap.Status)) && !e.Trustworthy(snap) {
+	if sdkquota.HasMeasuredPercent(string(snap.Status)) && !e.Trustworthy(snap) {
 		if debug {
 			slog.Debug("GetCachedUsage: cache not trustworthy", "provider", provider, "profile", profileName, "status", snap.Status, "fetchedAt", snap.FetchedAt, "age", time.Since(snap.FetchedAt))
 		}
@@ -466,63 +464,10 @@ func FormatFreshness(fetchedAt time.Time) string {
 	return fmt.Sprintf("%d days ago", days)
 }
 
-// RenderProgressBar builds an honest visual progress bar.
+// RenderProgressBar builds an honest visual progress bar. Rendering rules are
+// shared with the SDK so every IAPro surface shows the same bar.
 func RenderProgressBar(status model.UsageStatus, remainingPercent *float64, width int) string {
-	if width < 6 {
-		width = 10
-	}
-
-	switch status {
-	// RATE_LIMITED now carries exact percentages when it comes from the official
-	// provider read. Rendering the bar keeps the consumption visible; the status
-	// column is what tells the operator the account is blocked.
-	case model.UsageLive, model.UsageCached, model.UsageEstimated, model.UsageRateLimited:
-		if remainingPercent == nil {
-			if status == model.UsageRateLimited {
-				return formatProgressLabel("LIMITED", width)
-			}
-			return formatProgressLabel("UNKNOWN", width)
-		}
-		pct := *remainingPercent
-		if pct < 0 {
-			pct = 0
-		}
-		if pct > 100 {
-			pct = 100
-		}
-		fillCount := int((pct / 100.0) * float64(width))
-		if fillCount > width {
-			fillCount = width
-		}
-		emptyCount := width - fillCount
-
-		// On Windows console (cmd.exe, PowerShell, legacy OEM code pages CP437/CP850/CP1252),
-		// UTF-8 block characters (█, ░) frequently render as '???' or mojibake.
-		// We use universal ASCII characters (# and -) on Windows to ensure 100% clean rendering.
-		if runtime.GOOS == "windows" {
-			return "[" + strings.Repeat("#", fillCount) + strings.Repeat("-", emptyCount) + "]"
-		}
-		return "[" + strings.Repeat("█", fillCount) + strings.Repeat("░", emptyCount) + "]"
-
-	case model.UsageUnsupported:
-		return formatProgressLabel("UNSUPPORT", width)
-
-	case model.UsageError:
-		return formatProgressLabel("ERROR", width)
-
-	default:
-		return formatProgressLabel("UNKNOWN", width)
-	}
-}
-
-func formatProgressLabel(label string, width int) string {
-	if len(label) >= width {
-		return "[" + label[:width] + "]"
-	}
-	pad := width - len(label)
-	left := pad / 2
-	right := pad - left
-	return "[" + strings.Repeat(" ", left) + label + strings.Repeat(" ", right) + "]"
+	return sdkquota.RenderProgressBar(status, remainingPercent, width)
 }
 
 // RenderShortStatus returns a compact 1-line representation for tables and status bars.

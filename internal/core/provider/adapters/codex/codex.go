@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -941,45 +940,37 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 	seen := make(map[string]bool)
 	for _, h := range homeCandidates {
 		indexFile := filepath.Join(h, "session_index.jsonl")
-		f, err := os.Open(indexFile)
-		if err != nil {
-			continue
-		}
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" {
-				continue
-			}
+		_ = forEachJSONLFile(indexFile, 0, func(line []byte) error {
 			var entry struct {
 				ID         string `json:"id"`
 				ThreadName string `json:"thread_name"`
 				UpdatedAt  string `json:"updated_at"`
 			}
-			if json.Unmarshal([]byte(line), &entry) == nil && entry.ID != "" {
-				if seen[entry.ID] {
-					continue
-				}
-				seen[entry.ID] = true
-
-				t, _ := time.Parse(time.RFC3339, entry.UpdatedAt)
-				title := entry.ThreadName
-				if title == "" {
-					title = "Codex Thread " + entry.ID[:8]
-				}
-				sessions = append(sessions, model.Session{
-					ProviderID:      string(a.ID()),
-					ProfileID:       p.Name,
-					ID:              entry.ID,
-					Title:           title,
-					Workspace:       workspace,
-					CreatedAt:       t,
-					UpdatedAt:       t,
-					ResumeSupported: true,
-				})
+			if json.Unmarshal(line, &entry) != nil || entry.ID == "" {
+				return nil
 			}
-		}
-		f.Close()
+			if seen[entry.ID] {
+				return nil
+			}
+			seen[entry.ID] = true
+
+			t, _ := time.Parse(time.RFC3339, entry.UpdatedAt)
+			title := entry.ThreadName
+			if title == "" {
+				title = "Codex Thread " + entry.ID[:8]
+			}
+			sessions = append(sessions, model.Session{
+				ProviderID:      string(a.ID()),
+				ProfileID:       p.Name,
+				ID:              entry.ID,
+				Title:           title,
+				Workspace:       workspace,
+				CreatedAt:       t,
+				UpdatedAt:       t,
+				ResumeSupported: true,
+			})
+			return nil
+		})
 	}
 
 	return sessions, nil
