@@ -148,6 +148,14 @@ func getBaseHome() string {
 			return v
 		}
 	}
+	// HOME carries the profile sandbox path on every platform. Strip it so the
+	// base home is the real host home, matching the USERPROFILE contract.
+	if v := os.Getenv("HOME"); v != "" {
+		v = StripProfileSandboxPath(v)
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
 	if h, err := os.UserHomeDir(); err == nil && h != "" {
 		return StripProfileSandboxPath(h)
 	}

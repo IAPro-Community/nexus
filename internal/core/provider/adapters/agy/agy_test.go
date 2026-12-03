@@ -64,11 +64,19 @@ func TestListConversationsReadsSharedNativeSummaryDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Create(filepath.Join(conversationDir, "shared-chat-id.db")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Create(filepath.Join(filepath.Dir(conversationDir), "outside.db")); err != nil {
-		t.Fatal(err)
+	// Close every handle before the test ends: on Windows an open file cannot
+	// be removed, so the TempDir cleanup would fail on the leaked descriptor.
+	for _, marker := range []string{
+		filepath.Join(conversationDir, "shared-chat-id.db"),
+		filepath.Join(filepath.Dir(conversationDir), "outside.db"),
+	} {
+		f, err := os.Create(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

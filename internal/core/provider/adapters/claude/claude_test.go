@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 func setupClaudeProfile(t *testing.T, name string) string {
@@ -190,12 +192,11 @@ func TestLoginInvokesAuthLoginSubcommand(t *testing.T) {
 	setupClaudeProfile(t, "login-test")
 	binDir := t.TempDir()
 	argsFile := filepath.Join(t.TempDir(), "claude-args.txt")
-	t.Setenv("CLAUDE_TEST_ARGS_FILE", argsFile)
+	// The portable fixture CLI is a real executable on every platform, so the
+	// login contract is verified identically on Linux, macOS and Windows.
+	testutil.WriteSpecBinary(t, binDir, "claude")
+	t.Setenv("FIXTURE_CLI_SPEC", fmt.Sprintf(`{"version":"claude-code 1.0.0","args_file":%q}`, argsFile))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	script := "#!/bin/sh\nprintf '%s\n' \"$*\" > \"$CLAUDE_TEST_ARGS_FILE\"\n"
-	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
 
 	if err := New().Login(t.Context(), model.Profile{Provider: "claude", Name: "login-test"}); err != nil {
 		t.Fatalf("Login failed: %v", err)
@@ -204,7 +205,8 @@ func TestLoginInvokesAuthLoginSubcommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(got)) != "auth login" {
-		t.Fatalf("claude invoked with %q, want %q", strings.TrimSpace(string(got)), "auth login")
+	args := strings.Split(strings.TrimSuffix(string(got), "\x00"), "\x00")
+	if len(args) != 2 || args[0] != "auth" || args[1] != "login" {
+		t.Fatalf("claude invoked with %q, want %q", args, []string{"auth", "login"})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,27 +14,20 @@ import (
 	coreconfig "github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/profile"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
+// installFakeCodexCLI puts the portable `codex` stand-in at the front of PATH.
+// It is a real executable on every platform, so the readiness contract is
+// verified identically on Linux, macOS and Windows.
 func installFakeCodexCLI(t *testing.T, argsCapturePath, replyText string) string {
 	t.Helper()
 	binDir := t.TempDir()
-	scriptPath := filepath.Join(binDir, "codex")
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = \"--version\" ]; then\n" +
-		"  echo \"codex-cli 0.99.0\"\n" +
-		"  exit 0\n" +
-		"fi\n" +
-		"printf '%s\\n' \"$*\" > " + shellQuoteTest(argsCapturePath) + "\n" +
-		"printf '%s\\n' " + shellQuoteTest(replyText) + "\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake codex CLI: %v", err)
-	}
+	testutil.WriteSpecBinary(t, binDir, "codex")
+	t.Setenv("FIXTURE_CLI_SPEC", fmt.Sprintf(
+		`{"version":"codex-cli 0.99.0","args_file":%q,"stdout":[%q]}`,
+		argsCapturePath, replyText))
 	return binDir
-}
-
-func shellQuoteTest(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 func setupIsolatedNexIntelligenceEnv(t *testing.T, withBinDir string) string {
@@ -46,7 +40,7 @@ func setupIsolatedNexIntelligenceEnv(t *testing.T, withBinDir string) string {
 	t.Setenv("HOME", homeDir)
 	t.Setenv("NEXUS_REAL_HOME", "")
 	if withBinDir != "" {
-		t.Setenv("PATH", withBinDir+":"+os.Getenv("PATH"))
+		t.Setenv("PATH", withBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	} else {
 		t.Setenv("PATH", t.TempDir())
 	}
@@ -124,7 +118,7 @@ func TestResolveNexChatProviderAutoUsesReadyReadOnlyCodexAndEnforcesSandboxArgs(
 	if err != nil {
 		t.Fatalf("read captured args: %v", err)
 	}
-	invoked := string(rawArgs)
+	invoked := strings.Join(strings.Split(strings.TrimSuffix(string(rawArgs), "\x00"), "\x00"), " ")
 	if !strings.Contains(invoked, "--sandbox read-only --ask-for-approval never exec") {
 		t.Fatalf("expected read-only sandbox flags before exec, got %q", invoked)
 	}

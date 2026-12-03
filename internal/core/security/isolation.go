@@ -135,6 +135,16 @@ func FindHostHome() string {
 			return v
 		}
 	}
+	// HOME is the profile sandbox home on every platform Nexus isolates, but
+	// Windows tools (Git Bash, MSYS, Node) also expose it as the host home
+	// candidate. Strip the sandbox prefix exactly like USERPROFILE so both
+	// platforms resolve the same real host home.
+	if v := os.Getenv("HOME"); v != "" {
+		v = config.StripProfileSandboxPath(v)
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
 	if h, err := os.UserHomeDir(); err == nil && h != "" {
 		h = config.StripProfileSandboxPath(h)
 		if st, err := os.Stat(h); err == nil && st.IsDir() {
