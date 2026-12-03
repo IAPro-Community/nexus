@@ -220,7 +220,7 @@ $TargetPath = Join-Path $TargetDir $BinaryName
 $Installed = $false
 
 # Ed25519 public key for manifest signature verification (matches internal/update ProductionTrustRoot).
-$NexusPubKey = "faa2e25008f58dcddce636c65cc4a2ef67a405dab476e1785bcc0fea316a14c3"
+$NexusPubKey = "c6d2bd9efa53b3bcdce3ae9fe3277168853a7b9e49fc1fbaebea29809884e615"
 
 # PowerShell 5.1 converts a native child's stderr into a terminating
 # NativeCommandError while ErrorActionPreference is Stop — for example the

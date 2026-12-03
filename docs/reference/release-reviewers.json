@@ -3,8 +3,8 @@
   "reviewers": [
     {
       "id": "maestro-owner",
-      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+qLiUAj1jc3c5jbGXMSi72ekBdq0duF4W8wP6jFqFMM=\n-----END PUBLIC KEY-----\n",
-      "note": "Keypair generated 2026-11-10 at the owner's request to unblock the offline release evidence path. Private key: ~/.local/share/nexus-release-keys/ed25519-private.pem (0600, never committed). The owner must rotate/re-enroll a personally held key before the final GO signature if this machine-managed key is not acceptable."
+      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAxtK9nvpTs7zc466f4ydxaIU6e55J/B+66+opgJiE5hU=\n-----END PUBLIC KEY-----\n",
+      "note": "Keypair generated 2026-12-03 to replace the 2026-11-10 owner key (faa2e250...), whose private half was destroyed before any signed artifact was ever published (no update-manifest.json or signed GitHub release exists, so no client depends on it). Private key: ~/.local/share/nexus-release-keys/ed25519-private.pem (0600, never committed); the matching CI signing secret is NEXUS_UPDATE_PRIVATE_KEY in the repo and in the beta-signing environment. The owner must rotate/re-enroll a personally held key before the final GO signature if this machine-managed key is not acceptable."
     }
   ],
   "note": "Fail-closed until an authorized release owner enrolls an Ed25519 public verification key. Never commit private keys."

@@ -58,7 +58,7 @@ func TestInstallerTrustRootMatchesCanonicalAndCI(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonicalKeyID := strings.TrimSpace(string(keyIDBytes))
-	if canonicalKeyID != "nexus-signing-key-2026-v1" {
+	if canonicalKeyID != "nexus-signing-key-2026-v2" {
 		t.Fatalf("UPDATE_KEY_ID=%q does not match updater ProductionTrustRootKeyID", canonicalKeyID)
 	}
 	decoded, err := hex.DecodeString(canonical)

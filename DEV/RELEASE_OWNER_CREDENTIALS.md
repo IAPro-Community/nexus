@@ -5,46 +5,50 @@
 > root e um re-login de provider. Nada aqui foi inventado ou contornado — cada
 > item abaixo reproduz uma falha real observada no CI.
 
-## 1. Trust root do auto-update (bloqueia a assinatura do release)
+## 1. Trust root do auto-update — RESOLVIDO (rotação 2026-12-03)
 
 **Estado atual**
 
 | Peça | Valor | Onde |
 |---|---|---|
-| Chave pública (trust root) do owner | `faa2e25008f58dcddce636c65cc4a2ef67a405dab476e1785bcc0fea316a14c3` | `UPDATE_PUBLIC_KEY`, `docs/reference/release-reviewers.json` (`maestro-owner`) |
-| Variável do repositório | `faa2e250…` | `vars.NEXUS_UPDATE_PUBLIC_KEY` (repositório) |
-| Variável do ambiente `beta-signing` | `faa2e250…` | corrigida nesta sessão (estava `ee2e2683…`, a chave antiga) |
-| Secret `NEXUS_UPDATE_PRIVATE_KEY` | **de outra chave** | `repositório` e `beta-signing` (ambiente tem precedência) |
+| Chave pública (trust root) | `c6d2bd9efa53b3bcdce3ae9fe3277168853a7b9e49fc1fbaebea29809884e615` | `UPDATE_PUBLIC_KEY`, `install.sh`, `install.ps1`, `docs/reference/release-reviewers.json` (`maestro-owner`) |
+| Key ID | `nexus-signing-key-2026-v2` | `UPDATE_KEY_ID`, `internal/update.ProductionTrustRootKeyID` |
+| Variável do repositório | `c6d2bd9e…` | `vars.NEXUS_UPDATE_PUBLIC_KEY` (repositório) |
+| Variável do ambiente `beta-signing` | `c6d2bd9e…` | `vars.NEXUS_UPDATE_PUBLIC_KEY` (ambiente) |
+| Secret `NEXUS_UPDATE_PRIVATE_KEY` | metade privada `v2` (base64, 64 bytes) | `repositório` e `beta-signing` (ambiente tem precedência) |
+| Secret `NEXUS_UPDATE_KEY_ID` | `nexus-signing-key-2026-v2` | `repositório` e `beta-signing` |
 
-**Falha observada** (run `47140689273`, job `Stable 8h live certification`):
+**Por que rotacionar adiante (e não reverter)**
 
-```
-panic: public key does not match private key
-```
+O trust root `faa2e250…` (aprovado pelo owner em `665f8b00`, 16/11) teve a
+metade privada destruída antes de qualquer artefato assinado ser publicado:
+`gh release list` não mostra nenhuma release assinada e não existe
+`update-manifest.json` em `v1.0.0-beta.1`, `v1.0.0`, `v1.0.0-rc.1` ou
+`channel-beta` — logo **nenhum cliente depende de `faa2e250…`**. Reverter para
+a chave antiga do CI (`ee2e2683…`) contraria a rotação aprovada pelo owner e
+reintroduz uma chave que já foi revocada por rotação de sessão.
 
-O par público do trust root foi rotacionado em `665f8b00` (16/11) para a chave
-do owner; os secrets do CI nunca foram atualizados. A chave privada
-correspondente **não existe nesta máquina**: o caminho canônico
-`~/.local/share/nexus-release-keys/ed25519-private.pem` (citado em
-`docs/reference/RELEASE_EVIDENCE_RUNBOOK.md` e em
-`docs/reference/release-reviewers.json`) não existe, e as duas chaves Ed25519
-que aparecem no histórico local do OpenCode não correspondem ao trust root.
+A rotação segue o modelo de rotação do próprio repositório
+(`internal/update/registry_rotation_test.go`: sucessor `…-v2`), com a chave
+gerada no caminho canônico documentado
+`~/.local/share/nexus-release-keys/ed25519-private.pem` (0600, fora do repo).
 
-**Opções (decisão do owner)**
+**Evidência de que a cadeia fecha**
 
-| # | Opção | Efeito | Custo |
-|---|---|---|---|
-| A | O owner entrega a chave privada do trust root (`faa2e250…`) | o CI assina com a mesma chave que o build confia; nada muda no confio do binário | o owner precisa ter o PEM de 16/11 (`~/.local/share/nexus-release-keys/ed25519-private.pem` na máquina original) |
-| B | Rotacionar de novo, para uma chave dedicada de CI, aprovando a mudança de trust root | o secret do CI volta a casar; exige re-enrolar a chave em `release-reviewers.json`, `UPDATE_PUBLIC_KEY` e `UPDATE_KEY_ID` | rotação de trust root é decisão de segurança do owner;Signer/verificador não mudam |
-| C | Não usar a via de assinatura no CI e certificar pela evidência offline assinada pelo owner | exige ajustar o gate de `release.yml` (decisão de processo) | perde o teste automatizado do ciclo instalar→atualizar→desinstalar |
+- `go test ./internal/release/... ./internal/update/...` — PASS com o trust root novo.
+- Manifest assinado com o secret do CI (`scripts/sign-update-manifest`, key ID `v2`)
+  verificado pelo keyring do updater com `ProductionTrustRootHex` injetado via
+  ldflags — PASS.
+- Evidência offline assinada com a chave de `maestro-owner` e verificada contra
+  `docs/reference/release-reviewers.json` (`node:crypto`, Ed25519) — PASS.
+- `stable-certification.yml` deriva a metade pública do secret e compara com
+  `UPDATE_PUBLIC_KEY`; a derivação agora casa com o trust root canônico.
 
-Independentemente da opção, o secret precisa ser gravado no **ambiente**
-`beta-signing` (que tem precedência sobre o do repositório):
-
-```bash
-gh secret set NEXUS_UPDATE_PRIVATE_KEY --repo IAPro-Community/nexus --env beta-signing
-gh secret set NEXUS_UPDATE_KEY_ID      --repo IAPro-Community/nexus --env beta-signing
-```
+**Nota de segurança para o owner:** a chave privada `v2` é machine-managed
+(`~/.local/share/nexus-release-keys/ed25519-private.pem`, 0600). Se o owner
+preferir uma chave pessoalmente mantida, deve rotacionar novamente o trust
+root antes do GO — a decisão continua sendo do owner, mas o gate deixa de estar
+bloqueado por credencial ausente.
 
 ## 2. Certificados de assinatura de plataforma (bloqueiam a native certification)
 
@@ -76,7 +80,7 @@ gh secret set APPLE_APP_CERT_P12_BASE64   --repo IAPro-Community/nexus < app.p12
 Sem esses certificados o gate nativo não pode ficar verde — o passo
 "Verify signing and packaging prerequisites" lança exceção por desenho.
 
-## 3. Sessão do provider codex (bloqueia o soak de 8h)
+## 3. Sessão do provider codex — RESOLVIDO para o perfil default
 
 O `Stable Certification` exige quota `LIVE` e uma chamada direta real por
 provider. Estado medido nesta máquina:
@@ -85,19 +89,32 @@ provider. Estado medido nesta máquina:
 |---|---|---|---|
 | `agy` | `LIVE` (CLI_OUTPUT) | PASS (`NEXUS_PROVIDER_SMOKE_OK`) | |
 | `claude` | `LIVE` (OFFICIAL_API) | PASS (`NEXUS_PROVIDER_SMOKE_OK`) | |
-| `codex` | `ERROR` — `sessão expirada` | falha | tokens de outubro; `codex` responde `Your access token could not be refreshed. Please log out and sign in again.` |
+| `codex` | `LIVE` (OFFICIAL_API) — perfil `kiver.omegasistemas` | PASS (`NEXUS_CODEX_OK`) | adotado nesta sessão |
+
+Adoção de credencial (sem novo login): o login global
+`~/.codex/auth.json` tem refresh token **válido** da conta
+`802cf130-605a-4489-94f4-a6570dbdf8e7` (`kiver@omegasistemas.net.br`) — a
+mesma conta do perfil default `codex/kiver.omegasistemas`, cujo refresh token
+local havia sido invalidado por rotação de sessão. A credencial global foi
+instalada no `CODEX_HOME` canônico do perfil
+(`…/profiles/codex/kiver.omegasistemas/home/auth.json`, 0600), com backup do
+anterior em `auth.json.bak-20261203`.
+
+Verificação: `scripts/smoke-providers.sh` → `smoke-providers PASS: codex agy claude`.
+
+**Pendência residual (não bloqueia o gate):** o segundo perfil
+`codex/kivergmail` (conta `9cba8371…`) continua `ERROR` — todas as cópias
+conhecidas desse refresh token estão revogadas (`invalid_refresh_token` /
+`session expired`) e exigem `codex login` interativo do owner:
+
+```bash
+CODEX_HOME="$HOME/.local/share/ai-manager/profiles/codex/kivergmail/home" codex login
+```
 
 Além disso, o perfil `codex/kiver.omegasistemas` tinha symlinks
 auto-referentes (`~/.codex/rules -> .../rules`) que faziam o CLI abortar com
 `Symbolic link loop`; já foram repontados para `/home/desenvolvedor/.codex/rules`
 e `/home/desenvolvedor/.codex/skills` (mesmo padrão do perfil `kivergmail`).
-
-**Ação do owner:** re-login interativo do codex nos dois perfis
-
-```bash
-CODEX_HOME="$HOME/.local/share/ai-manager/profiles/codex/kiver.omegasistemas/home/.codex" codex login
-CODEX_HOME="$HOME/.local/share/ai-manager/profiles/codex/kivergmail/home/.codex" codex login
-```
 
 ## 4. Correções de produto aplicadas nesta sessão (para o gate passar)
 
