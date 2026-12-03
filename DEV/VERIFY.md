@@ -3351,7 +3351,26 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   projeto, que já monta o shell no CI hospedado.
 - **PASS** — documentação: `npm --prefix docs-site run check:docs` (100 páginas),
   `npm --prefix docs-site run build` e `npm --prefix docs-site audit
-  --audit-level=high` (0 vulnerabilidades).
+  --audit-level=high` (0 vulnerabilidades). Publicação no GitHub Pages verde no
+  run `47168463359` (SHA `d7ee297c`).
+- **PASS** — ciclo de vida assinado (o mesmo script do `Stable Certification`):
+  `bash scripts/certify-release-lifecycle.sh` com o trust root rotacionado e o
+  secret do CI → `signed install: PASS`, `signed upgrade: PASS`,
+  `signed self-update: PASS`, `explicit beta-to-stable channel promotion: PASS`,
+  `embedded version identity: PASS`, `tamper rejection: PASS`,
+  `uninstall preserve-data: PASS`, `uninstall idempotency: PASS`,
+  `explicit purge: PASS`, `certify-release-lifecycle PASS`. O candidato foi
+  compilado com `make build` (trust root injetado via ldflags).
+- **PASS** — sanitizador de diagnóstico Windows: `pwsh -NoProfile -File
+  scripts/test-windows-first-run-failure-summary.ps1` → 6/6 [PASS] sob
+  `Set-StrictMode -Version Latest` (mesmo modo do preflight Windows), e o mesmo
+  teste roda no job `Release configuration` do `ci.yml`.
+- **NOT_TESTED (owner)** — `src/app/useNexusData.test.tsx` no Windows: o job
+  `web-first-run-unit-tests` do `windows-beta10-homologation.yml` reprova só no
+  Windows com *unhandled error* do vitest atribuído a esse arquivo (o Linux roda
+  178 arquivos / 1110 testes verdes; o arquivo isolado passa 12/12 execuções
+  locais). Arquivo identificado pelo resumo sanitizado; o log privado não é
+  publicado por política. Não é gate do `release.yml`.
 - **NOT_RUN (owner)** — native certification Windows/macOS: exige
   `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PFX_PASSWORD`,
   `APPLE_APP_CERT_P12_BASE64`, `APPLE_APP_CERT_PASSWORD`,
