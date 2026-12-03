@@ -1,3 +1,15 @@
+## Handoff 2026-12-03 — CI exact-SHA verde; GO depende de credenciais do owner
+
+- **CI verde no SHA `4e17ad22`:** os 9 checks obrigatórios do `release.yml` passaram no run `47135486841` (runners hospedados). `docs-verify` também verde (manifest ancorado em `bedc62a4`).
+- **Corrigido nesta fatia:** `beta-signing.NEXUS_UPDATE_PUBLIC_KEY` (chave antiga → `faa2e250…`); `nexus usage --refresh --json` agora reporta `LIVE` (overlay do snapshot sondado); lista do soak sem `gemini` (CLI descontinuado) e sem `opencode` (sem quota); symlink loop do perfil codex reparado.
+- **Bloqueios de credencial (evidência real, sem contorno):**
+  1. **Trust root:** `panic: public key does not match private key` na certificação assinada — a chave privada do trust root do owner não está na máquina e o secret do CI é de outra chave. Opções em `DEV/RELEASE_OWNER_CREDENTIALS.md` §1.
+  2. **Native certification:** faltam `WINDOWS_SIGNING_PFX_*` e `APPLE_*` no repositório; o job falha closed por desenho (`DEV/RELEASE_OWNER_CREDENTIALS.md` §2).
+  3. **codex:** sessão expirada nos dois perfis; `agy` e `claude` passam o smoke direto real (§3).
+  4. **NEX 11/11 + aceite visual**, **legal (Apache-2.0)** e **org admin** continuam com o owner (`DEV/NEX_OWNER_DECISION_PACKAGE.md`, `DEV/RELEASE_OWNER_CREDENTIALS.md` §5).
+- **Próximos passos do agente (assim que houver credencial):** re-dispatch de `ci.yml` com `native_target_sha=<SHA final>` (Windows/macOS + seal), `workflow_dispatch` de `stable-certification.yml` (2×4h de soak) e `release.yml` para o gate mecânico completo.
+- **Estado:** release ainda **NO_GO** — o gate mecânico está a um conjunto de credenciais do owner; nenhuma evidência foi inventada para contornar as falhas.
+
 ## Handoff 2026-12-03 — GO em execução: CI verde nos runners hospedados; certificações e aceite humano pendentes
 
 - **CI verde no candidato:** `Frontend`, `Security`, `Browser E2E`, `Release configuration`, `Documentation visual capture evidence` e `Cross-platform compile guard` aprovados no runner hospedado. Correções: action `.github/actions/linux-native-deps` (GTK 3/WebKitGTK 4.1 para o build `-tags=gtk3` e GTK 4/WebKitGTK 6.0 para o Wails v3) e guardrail do pipeline privilegiado reescrito para afirmar a propriedade de segurança (sem gatilho de PR, `contents: read`) em vez do substrato do runner.

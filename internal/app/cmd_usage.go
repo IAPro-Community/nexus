@@ -75,6 +75,7 @@ func usageCmd(args []string) error {
 			initialContinue = true
 		}
 	}
+	var refreshed map[string]model.UsageSnapshot
 	if refresh && isJSON {
 		fmt.Fprintln(os.Stderr, "Atualizando quotas ao vivo em paralelo…")
 		var quotaTargets []model.Profile
@@ -84,11 +85,12 @@ func usageCmd(args []string) error {
 			}
 			quotaTargets = append(quotaTargets, candidate)
 		}
-		_ = profile.RefreshUsageBatch(context.Background(), quotaTargets, sdkproviders.BatchOptions{
+		outcomes := profile.RefreshUsageBatch(context.Background(), quotaTargets, sdkproviders.BatchOptions{
 			MaxConcurrency:  6,
 			PerProbeTimeout: 10 * time.Second,
 			GlobalTimeout:   25 * time.Second,
 		})
+		refreshed = freshUsageOverlay(outcomes)
 	}
 
 	// Detect installed CLIs across the system so both the TUI and the
@@ -123,6 +125,12 @@ func usageCmd(args []string) error {
 		list := make([]usageJSONRow, 0, len(ps))
 		for _, p := range ps {
 			snap := profile.GetUsageSnapshot(p.Provider, p.Name)
+			if fresh, ok := refreshed[usageProfileKey(p.Provider, p.Name)]; ok {
+				// `--refresh` was explicit: report the snapshot the probe just
+				// produced instead of the cache copy (which is written and then
+				// downgraded to CACHED on read, hiding live evidence).
+				snap = fresh
+			}
 			acc := profile.GetAccountInfo(p.Provider, p.Name)
 			qv := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
 			proj := qv.ProjectionAt(now, quota.DefaultTTL, acc.Authenticated, string(acc.Health))
@@ -209,6 +217,41 @@ func usageCmd(args []string) error {
 	default:
 		return nil
 	}
+}
+
+// usageProfileKey identifies a provider profile independently of string
+// concatenation collisions (profile names may contain ":").
+func usageProfileKey(provider, profile string) string {
+	return provider + "\x00" + profile
+}
+
+// freshUsageOverlay keeps the snapshots produced by an explicit `--refresh` so
+// the machine-readable surface reports the evidence the probe just collected.
+// Reading the snapshot back from disk downgrades LIVE to CACHED by design, which
+// would make a successful live refresh indistinguishable from a stale cache.
+func freshUsageOverlay(outcomes []sdkproviders.ProbeOutcome) map[string]model.UsageSnapshot {
+	if len(outcomes) == 0 {
+		return nil
+	}
+	overlay := make(map[string]model.UsageSnapshot, len(outcomes))
+	for _, outcome := range outcomes {
+		if outcome.Code != sdkproviders.ProbeOK {
+			continue
+		}
+		snap := outcome.Snapshot
+		if snap.ProviderID == "" || snap.ProfileID == "" {
+			snap.ProviderID = outcome.Account.Scope.ProviderID
+			snap.ProfileID = outcome.Account.Scope.ProfileID
+		}
+		if snap.ProviderID == "" || snap.ProfileID == "" {
+			continue
+		}
+		overlay[usageProfileKey(snap.ProviderID, snap.ProfileID)] = snap
+	}
+	if len(overlay) == 0 {
+		return nil
+	}
+	return overlay
 }
 
 // unconfiguredUsageRows renders installed-but-unconfigured providers for

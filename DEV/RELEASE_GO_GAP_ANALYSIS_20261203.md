@@ -40,7 +40,7 @@
 | 1.1 | `make lint-go` | **FECHADO** | wrapper `resolveLaunchProfile` removido (só testes o usavam); exclusões de `misspell` para copy pt-BR | commit `b44df32d` |
 | 1.2 | `npm --prefix web run check:styles` | **FECHADO** | `gap: 8px` → `var(--nx-spacing-2)` | commit `59f1459e` |
 | 1.3 | `node scripts/verify-release-docs.mjs` | **FECHADO** | pin do SDK atualizado na tabela de notices | commit `045eb386` |
-| 1.4 | `node scripts/docs-verify.mjs` | **ABERTO** | manifest de capturas visuais stale: `source_sha` `d8f019b6…` vs mudanças visuais em `6acb5048`/`bd271e7b` | recapturar no SHA final: `cd web && bun run docs:capture` (o manifest precisa ancorar no SHA do release) |
+| 1.4 | `node scripts/docs-verify.mjs` | **FECHADO** | manifest de capturas visuais recapturado e ancorado no SHA candidato (`bedc62a4`); `docs-verify` verde (`263 Markdown files, 33 required assets/files`) | recapturar de novo apenas se um commit tocar `web/src`, `cmd/nexus-desktop`, `internal/desktop`, `web/public` ou `web/scripts/*.mjs` |
 | 1.5 | Árvore de trabalho | **FECHADO** | commits pequenos e reversíveis na `release/v1.0.0`: browser MCP, lint, token parity, CI/timeout, pin do SDK, delegações, código morto, workstream do frontend | `1788833d`…`ec6b6814` |
 | 1.6 | `go.mod` | **FECHADO** | `replace` removido; SDK publicado e pinado como `v0.0.0-20261203141325-09f043af536e` (PR SDK #38) | commit `045eb386` |
 | 1.7 | Higiene de repo | **PARCIAL** | 6 worktrees `prunable` removidos (`git worktree prune`); permanecem 2 stashes de outro workstream (preservados, não descartados) e branches remotas históricas (`pr-55..64`, `pr-review/*`, `release/v1.0.0-beta.2`) | revisar os refs remotos antes de apagar; não descartar stash alheio |
@@ -86,12 +86,11 @@ impedia qualquer evidência de release. Decidido e executado: **publicar o SDK**
 |---|---|---|
 | Runner de CI | **FECHADO** | o repositório não tinha runner self-hosted (a execução de `bd271e7b` ficou 14 h em `queued`). Jobs migrados para hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) e um runner `nexus-ci` registrado localmente para a certificação estável |
 | Go `-race` (job `Linux E2E (Go 1.26.11)`) | **FECHADO** | `internal/nexus` estourava o timeout padrão de 10 min sob `-race`; CI e `make race` agora usam `-timeout=30m`/`15m` |
-| Native certification Windows + macOS arm64 | `PENDING` | `workflow_dispatch` de `ci.yml` com `native_target_sha` nos runners hospedados; 2 registros aceitos + seal |
-| `Stable Certification` (8h live soak) | `PENDING` | runner self-hosted `nexus-ci`; 2×4h de soak com provider/Mission reais |
-| Browser E2E / Axe / visual smoke | não executado localmente | precisa de Chromium e do build do SHA final |
-| GoReleaser snapshot + Smoke DEB | não executado localmente | `goreleaser check` + instalação `.deb` no SHA final |
-| Assinatura, SBOM, proveniência, manifest de update | não executado | `NEXUS_UPDATE_PUBLIC_KEY` (chave pública presente no repo) + trust root do owner |
-| Evidência visual do release | stale | recaptura ancorada no SHA (§1.4) |
+| Native certification Windows + macOS arm64 | **BLOQUEADO (credencial)** | o `workflow_dispatch` de `ci.yml` com `native_target_sha=4e17ad22…` executou de fato nos runners hospedados (`Windows native certification` e `macOS arm64 native certification` em execução), mas os jobs exigem certificados que o repositório não tem: `WINDOWS_SIGNING_PFX_BASE64`/`WINDOWS_SIGNING_PFX_PASSWORD` e `APPLE_APP_CERT_P12_BASE64`/`APPLE_APP_CERT_PASSWORD`/`APPLE_INSTALLER_CERT_P12_BASE64`/`APPLE_INSTALLER_CERT_PASSWORD`/`APPLE_NOTARY_KEY_P8_BASE64`/`APPLE_NOTARY_KEY_ID`/`APPLE_NOTARY_ISSUER_ID`. Os secrets existentes no repositório são apenas `NEXUS_DIST_TOKEN`, `NEXUS_UPDATE_KEY_ID` e `NEXUS_UPDATE_PRIVATE_KEY` | owner provide os certificados (ou o gate de assinatura é relaxado por decisão explícita) — `DEV/RELEASE_OWNER_CREDENTIALS.md` |
+| `Stable Certification` (8h live soak) | **BLOQUEADO (credencial)** | o job rodou no runner `nexus-ci` local e reprovou em duas etapas verificáveis: (1) `Pin certification to exact SHA` falhava porque a variável de ambiente `beta-signing.NEXUS_UPDATE_PUBLIC_KEY` ainda era a chave antiga (`ee2e2683…`) — corrigida para `faa2e250…` (trust root do owner) e o passo passou; (2) `Certify signed install upgrade self-update and uninstall` reprovou com `panic: public key does not match private key` — o secret `NEXUS_UPDATE_PRIVATE_KEY` do CI é de outra chave (setembro) e a chave privada do trust root do owner (`faa2e250…`, encriptada em `docs/reference/release-reviewers.json`) não existe nesta máquina. O soak também exige `codex` LIVE, e a sessão do codex expirou (`Your access token could not be refreshed`) | owner: chave privada do trust root + re-login do codex — `DEV/RELEASE_OWNER_CREDENTIALS.md` |
+| Browser E2E / Axe / visual smoke | **FECHADO** | job `Browser E2E, Axe & visual smoke` verde no CI hospedado | — |
+| GoReleaser snapshot + Smoke DEB | **FECHADO** | jobs `GoReleaser Snapshot Build` e `Smoke DEB install` verdes | — |
+| Assinatura, SBOM, proveniência, manifest de update | **BLOQUEADO (credencial)** | `NEXUS_UPDATE_PUBLIC_KEY` (chave pública do owner no repo) + trust root do owner; falta o par privado correspondente no secret do CI | owner |
 
 ## 4. Produto: NEX (`docs/design/nex/RELEASE_READINESS.json`)
 

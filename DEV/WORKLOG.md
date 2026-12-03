@@ -1,3 +1,14 @@
+## 2026-12-03 — CI exato verde; trust root, certificado de plataforma e codex isolados como blockers de credencial
+
+- **CI exato verde:** run `47135486841` no SHA `4e17ad22` concluiu com os 9 checks obrigatórios do `release.yml` em `success` (Frontend, Security, Release configuration, Browser E2E, Linux E2E, Cross-platform compile guard, Desktop Linux, GoReleaser Snapshot, Smoke DEB) — todos no runner hospedado.
+- **Variável de ambiente corrigida:** `beta-signing.NEXUS_UPDATE_PUBLIC_KEY` estava com a chave antiga (`ee2e2683…`); passou a `faa2e250…` (trust root do owner). A variável de ambiente sobrescreve a do repositório e era a causa da falha em `Pin certification to exact SHA`.
+- **Trust root sem par privado:** o `Stable Certification` reprovou em `panic: public key does not match private key`. A chave privada do owner não está nesta máquina e o secret do CI é de outra chave. Três opções de decisão documentadas (entregar a chave do owner / rotacionar de novo / usar a via offline assinada) em `DEV/RELEASE_OWNER_CREDENTIALS.md`.
+- **`nexus usage --refresh --json` passa a expor a evidência viva:** o snapshot era relido do disco e rebaixado de `LIVE` para `CACHED`, tornando o `smoke-providers.sh` (exige `LIVE`) insatisfazível. O JSON agora usa o snapshot da própria sondagem (`agy` e `claude` reportam `LIVE`).
+- **Providers do soak corrigidos:** `gemini` (CLI descontinuado) e `opencode` (local, sem quota) saíram da lista; permanece `codex agy claude`.
+- **Symlink loop do codex reparado:** `rules`/`skills` do perfil `codex/kiver.omegasistemas` apontavam para si mesmos e abortavam o CLI; repontados para `~/.codex/rules` e `~/.codex/skills`.
+- **Native certification executou de fato** nos runners hospedados (`workflow_dispatch` com `native_target_sha`), mas esbarra nos certificados `WINDOWS_SIGNING_PFX_*` e `APPLE_*`, ausentes no repositório.
+- **Codex:** sessão expirada em ambos os perfis (`Your access token could not be refreshed`); `agy` e `claude` passam o smoke direto real.
+
 ## 2026-12-03 — CI em runners hospedados: GTK provisionado, guardrail corrigido, QA do site em três motores
 
 - **Runner:** o repositório não tinha runner self-hosted registrado; a execução de `bd271e7b` ficou 14 h em `queued`. Um runner `nexus-ci` foi registrado nesta máquina (`/home/desenvolvedor/actions-runner-nexus`, labels `self-hosted,Linux,X64,nexus-ci`) para a certificação estável, que precisa dos perfis de provider reais, e o `ci.yml` passou para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) mantendo os nomes de gate exigidos por `release.yml`.

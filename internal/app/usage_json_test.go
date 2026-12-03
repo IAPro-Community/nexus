@@ -5,8 +5,62 @@ import (
 	"strings"
 	"testing"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
+
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/tui"
 )
+
+// `nexus usage --refresh --json` must report the live evidence it just probed.
+// The snapshot is written to disk and read back as CACHED, so without the
+// overlay a successful live refresh would look identical to a stale cache.
+func TestFreshUsageOverlayKeepsLiveEvidence(t *testing.T) {
+	outcomes := []sdkproviders.ProbeOutcome{
+		{
+			Code:     sdkproviders.ProbeOK,
+			Snapshot: model.UsageSnapshot{ProviderID: "codex", ProfileID: "kiver", Status: model.UsageLive},
+		},
+		{
+			Code:     sdkproviders.ProbeAuthExpired,
+			Snapshot: model.UsageSnapshot{ProviderID: "claude", ProfileID: "claude", Status: model.UsageError, Error: "sessão expirada"},
+		},
+	}
+
+	overlay := freshUsageOverlay(outcomes)
+	if len(overlay) != 1 {
+		t.Fatalf("only successful probes may overlay live evidence, got %d entries", len(overlay))
+	}
+	snap, ok := overlay[usageProfileKey("codex", "kiver")]
+	if !ok {
+		t.Fatal("successful probe is missing from the overlay")
+	}
+	if snap.Status != model.UsageLive {
+		t.Fatalf("overlay downgraded live evidence to %s", snap.Status)
+	}
+	if _, ok := overlay[usageProfileKey("claude", "claude")]; ok {
+		t.Fatal("failed probe must not shadow the cached snapshot")
+	}
+}
+
+func TestFreshUsageOverlayFallsBackToAccountScope(t *testing.T) {
+	outcomes := []sdkproviders.ProbeOutcome{{
+		Code:    sdkproviders.ProbeOK,
+		Account: sdkproviders.Account{Scope: model.AccountScope{ProviderID: "agy", ProfileID: "owner"}},
+		Snapshot: model.UsageSnapshot{
+			Status: model.UsageLive,
+		},
+	}}
+	overlay := freshUsageOverlay(outcomes)
+	if _, ok := overlay[usageProfileKey("agy", "owner")]; !ok {
+		t.Fatalf("overlay must key by the account scope when the snapshot has no ids: %v", overlay)
+	}
+}
+
+func TestFreshUsageOverlayEmptyForNoOutcomes(t *testing.T) {
+	if overlay := freshUsageOverlay(nil); overlay != nil {
+		t.Fatalf("want nil overlay without refresh outcomes, got %v", overlay)
+	}
+}
 
 // An installed provider without any profile (e.g. OpenCode freshly installed)
 // must stay visible in `nexus usage --json`: the Windows/Linux beta gates
