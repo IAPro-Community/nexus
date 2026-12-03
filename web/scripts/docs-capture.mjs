@@ -959,7 +959,7 @@ try {
     { id: 'VIS-008', file: 'flow.png', surface: 'web/flow', pattern: /flow/i },
     { id: 'VIS-006', file: 'agents.png', surface: 'web/agents', pattern: /agents|agentes/i },
     { id: 'VIS-009', file: 'mission.png', surface: 'web/mission', pattern: /flow runs|missions|mission/i },
-    { id: 'VIS-010', file: 'usage-quota.png', surface: 'web/usage-quota', pattern: /uso|usage|quota|resources/i },
+    { id: 'VIS-010', file: 'usage-quota.png', surface: 'web/usage-quota', pattern: /uso|usage|quota|resources|accounts|contas|cuentas/i },
   ];
   for (const candidate of candidates) {
     const button = page.getByRole('button', { name: candidate.pattern }).first();
