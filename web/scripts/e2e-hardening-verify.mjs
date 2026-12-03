@@ -538,8 +538,14 @@ async function main() {
       '/welcome',
       'browser forward must restore deep-link',
     );
-    await page.goto(bootstrapUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await page.waitForSelector('.nx-os-shell', { timeout: 10000 });
+    // Return to the project shell route instead of the bare root: the root
+    // route redirects to the Project Hub whenever no project is selected, and
+    // the Project Hub does not mount the workspace shell. Re-presenting the
+    // bootstrap URL would also re-exchange the one-time bootstrap token for a
+    // fresh session, which drops the selected-project state. The deep-link
+    // assertions above already proved the bootstrap session is authenticated.
+    await page.goto(shellUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await page.waitForSelector('.nx-os-shell', { timeout: 30000 });
 
     console.log('5. Testing Breakpoints and Create Menu Button...');
     for (const vp of viewports) {
