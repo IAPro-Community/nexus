@@ -28,12 +28,71 @@ jobs:
 
       - name: Pin certification to exact SHA
         shell: bash
+        env:
+          NEXUS_UPDATE_PRIVATE_KEY: ${{ secrets.NEXUS_UPDATE_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -n "$NEXUS_UPDATE_PUBLIC_KEY"
           canonical="$(tr -d '[:space:]' < UPDATE_PUBLIC_KEY)"
           test "$NEXUS_UPDATE_PUBLIC_KEY" = "$canonical"
+          # The signing key is a secret, but its public half is not. Derive it
+          # here so a trust-root mismatch fails closed with an actionable
+          # message instead of an opaque signature error much later.
+          #
+          # An Ed25519 private key is 64 bytes: seed (32) || public (32). The
+          # public half is therefore the last 32 bytes of the decoded secret,
+          # exactly what crypto/ed25519 exposes as PrivateKey.Public().
+          derived="$(python3 - "$NEXUS_UPDATE_PRIVATE_KEY" <<'PY'
+          import base64, binascii, sys
+
+          raw = sys.argv[1].strip()
+          data = None
+
+          def attempt(decode):
+              try:
+                  return decode()
+              except (binascii.Error, ValueError):
+                  return None
+
+          data = attempt(lambda: base64.b64decode(raw, validate=True))
+          if data is None:
+              data = attempt(lambda: base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+          if data is None:
+              data = attempt(lambda: bytes.fromhex(raw))
+
+          if data is None or len(data) not in (32, 64):
+              print(f"undecodable(len={len(data) if data else 'none'})")
+              raise SystemExit(0)
+
+          if len(data) == 64:
+              print(binascii.hexlify(data[32:]).decode())
+          else:
+              # A bare 32-byte seed needs Ed25519 derivation; use the same
+              # library the release signer relies on when it is available.
+              try:
+                  from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+                  from cryptography.hazmat.primitives import serialization
+                  key = Ed25519PrivateKey.from_private_bytes(data)
+                  pub = key.public_key().public_bytes(
+                      encoding=serialization.Encoding.Raw,
+                      format=serialization.PublicFormat.Raw,
+                  )
+              except Exception:
+                  print("seed-undecodable")
+                  raise SystemExit(0)
+              print(binascii.hexlify(pub).decode())
+          PY
+          )"
+          echo "CI signing key public half (derived): $derived"
+          echo "Canonical trust root (repo):         $canonical"
+          if [ "$derived" != "$canonical" ]; then
+            echo "The CI signing secret does not match the canonical update trust root." >&2
+            echo "CI secret public half: $derived" >&2
+            echo "Canonical trust root:   $canonical" >&2
+            echo "Install the matching private key as NEXUS_UPDATE_PRIVATE_KEY (env beta-signing) or rotate the trust root as documented in DEV/RELEASE_OWNER_CREDENTIALS.md." >&2
+            exit 1
+          fi
 
       - uses: actions/setup-go@v6
         with:
