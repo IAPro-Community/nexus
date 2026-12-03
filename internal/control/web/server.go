@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -531,7 +532,11 @@ func (s *Server) Start() error {
 	// A Nexus CLI process discovers only the loopback broker URL. Browser
 	// grants are separately scoped and cannot authenticate the Nexus UI.
 	if tcp, ok := s.listener.Addr().(*net.TCPAddr); ok {
-		_ = browsercontrol.PublishBrowserEndpoint(tcp.Port, s.pid)
+		if err := browsercontrol.PublishBrowserEndpoint(tcp.Port, s.pid); err != nil {
+			// A broker that cannot be discovered leaves every provider without
+			// browser access, so the failure must be visible, not swallowed.
+			slog.Error("publish browser endpoint failed", "port", tcp.Port, "pid", s.pid, "error", err)
+		}
 	}
 	defer browsercontrol.UnpublishBrowserEndpoint(s.pid)
 	err := s.httpServer.Serve(s.listener)

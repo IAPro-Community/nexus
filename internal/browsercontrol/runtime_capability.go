@@ -145,27 +145,85 @@ func endpointFile() (string, error) {
 	}
 	return filepath.Join(dir, "core-endpoint.json"), nil
 }
+
+// endpointFileForPID returns the per-instance endpoint record. Every Nexus web
+// server owns exactly one record, so a second instance can never erase the
+// discovery pointer of an instance that is still serving.
+func endpointFileForPID(pid int) (string, error) {
+	if pid < 1 {
+		return "", errors.New("invalid endpoint pid")
+	}
+	dir, err := browserDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, fmt.Sprintf("core-endpoint-%d.json", pid)), nil
+}
+
+func endpointPrefix() string { return "core-endpoint-" }
+
+// PublishBrowserEndpoint records the loopback MCP broker of one Nexus web
+// server. The per-PID record is authoritative; the legacy single record is
+// kept only for older readers and is never stolen from a live instance.
 func PublishBrowserEndpoint(port, pid int) error {
 	if port < 1 || port > 65535 || pid < 1 {
 		return errors.New("invalid core endpoint")
 	}
-	path, err := endpointFile()
+	dir, err := browserDataDir()
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	if err = os.Chmod(filepath.Dir(path), 0700); err != nil {
+	if err = os.Chmod(dir, 0700); err != nil {
 		return err
 	}
 	b, err := json.Marshal(localEndpoint{URL: "http://127.0.0.1:" + strconv.Itoa(port) + "/api/v1/browser/mcp", PID: pid})
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0600)
+	path, err := endpointFileForPID(pid)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(path, b, 0600); err != nil {
+		return err
+	}
+	// The legacy pointer is a convenience for readers that do not scan. A live
+	// instance keeps it, so discovery survives another instance starting or
+	// stopping.
+	legacy, err := endpointFile()
+	if err != nil {
+		return nil
+	}
+	if existing, readErr := os.ReadFile(legacy); readErr != nil || !endpointOwnedByLiveProcess(existing) {
+		if writeErr := os.WriteFile(legacy, b, 0600); writeErr != nil {
+			return writeErr
+		}
+	}
+	return nil
 }
+
+// endpointOwnedByLiveProcess reports whether the record points at a process
+// that is still running.
+func endpointOwnedByLiveProcess(raw []byte) bool {
+	var ep localEndpoint
+	if json.Unmarshal(raw, &ep) != nil {
+		return false
+	}
+	return ep.PID > 0 && registry.IsProcessAlive(ep.PID)
+}
+
+// UnpublishBrowserEndpoint removes only the record owned by this process. A
+// different instance that is still serving keeps its own discovery pointer.
 func UnpublishBrowserEndpoint(pid int) {
+	if pid < 1 {
+		return
+	}
+	if path, err := endpointFileForPID(pid); err == nil {
+		_ = os.Remove(path)
+	}
 	path, err := endpointFile()
 	if err != nil {
 		return
@@ -179,17 +237,46 @@ func UnpublishBrowserEndpoint(pid int) {
 		_ = os.Remove(path)
 	}
 }
+
+// DiscoverBrowserEndpoint returns the MCP broker URL of a running Nexus web
+// server. The legacy pointer is checked first, then every per-PID record, so a
+// live instance is always discoverable even after another instance exits.
 func DiscoverBrowserEndpoint() string {
-	path, err := endpointFile()
+	dir, err := browserDataDir()
 	if err != nil {
 		return ""
 	}
+	if url := endpointURLFromFile(filepath.Join(dir, "core-endpoint.json")); url != "" {
+		return url
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, endpointPrefix()) || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		if url := endpointURLFromFile(filepath.Join(dir, name)); url != "" {
+			return url
+		}
+	}
+	return ""
+}
+
+// endpointURLFromFile validates one endpoint record: the owner must be alive,
+// the URL must be the loopback MCP route and the broker must answer health.
+func endpointURLFromFile(path string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
 	var ep localEndpoint
 	if json.Unmarshal(b, &ep) != nil {
+		return ""
+	}
+	if ep.PID > 0 && !registry.IsProcessAlive(ep.PID) {
 		return ""
 	}
 	hp := strings.TrimPrefix(ep.URL, "http://127.0.0.1:")

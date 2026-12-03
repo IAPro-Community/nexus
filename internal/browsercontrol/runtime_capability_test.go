@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -71,6 +72,68 @@ func TestBrowserEndpointIsLocalAndEphemeral(t *testing.T) {
 	UnpublishBrowserEndpoint(os.Getpid())
 	if DiscoverBrowserEndpoint() != "" {
 		t.Fatal("endpoint remained after shutdown")
+	}
+}
+func TestBrowserEndpointSurvivesAnotherInstanceStop(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/health" {
+			w.WriteHeader(http.StatusOK)
+		} else {
+			http.NotFound(w, r)
+		}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	// Instance A owns the live broker.
+	if err := PublishBrowserEndpoint(port, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	first := DiscoverBrowserEndpoint()
+	if first == "" {
+		t.Fatal("instance A is not discoverable")
+	}
+
+	// Instance B starts and publishes its own record while A keeps serving.
+	otherPID := os.Getppid()
+	if otherPID <= 1 {
+		otherPID = os.Getpid()
+	}
+	if err := PublishBrowserEndpoint(port, otherPID); err != nil {
+		t.Fatal(err)
+	}
+	// B stops: A must stay discoverable.
+	UnpublishBrowserEndpoint(otherPID)
+	if got := DiscoverBrowserEndpoint(); got != first {
+		t.Fatalf("live instance lost discovery after another instance stopped: %q != %q", got, first)
+	}
+	UnpublishBrowserEndpoint(os.Getpid())
+	if got := DiscoverBrowserEndpoint(); got != "" {
+		t.Fatalf("endpoint remained after owner shutdown: %q", got)
+	}
+}
+
+func TestBrowserEndpointIgnoresDeadOwner(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	dir, err := browserDataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stale := []byte(`{"url":"http://127.0.0.1:59999/api/v1/browser/mcp","pid":999999}`)
+	if err := os.WriteFile(filepath.Join(dir, "core-endpoint-999999.json"), stale, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := DiscoverBrowserEndpoint(); got != "" {
+		t.Fatalf("dead owner endpoint was discovered: %q", got)
 	}
 }
 func TestBrowserRuntimeRejectsEmptyScope(t *testing.T) {
