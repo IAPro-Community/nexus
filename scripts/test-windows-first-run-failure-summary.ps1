@@ -44,3 +44,48 @@ if ((Get-NexusWebFailureSummary -RawDiagnostics $webRaw) -ne 'Web tests failed; 
     throw 'Web sanitizer did not fail closed'
 }
 Write-Host '[PASS] Sanitized Web diagnostics expose only allowlisted test paths.'
+
+# node --test reports failures in TAP, so the vitest-only extraction cannot see
+# them. The failing case must still be identifiable in the public summary.
+$tapRaw = @'
+# Subtest: scripts/process-termination.node-test.mjs
+not ok 1 - terminateProcess waits until the child has actually exited
+  ---
+  duration_ms: 12.6
+# fail 1
+'@
+$tapSummary = Get-NexusWebFailureSummary -RawDiagnostics $tapRaw
+$expectedTap = 'Web test failures: terminateProcess waits until the child has actually exited; see private log'
+if ($tapSummary -ne $expectedTap) {
+    throw "Web sanitizer did not report the TAP failure: $tapSummary"
+}
+Write-Host '[PASS] Sanitized Web diagnostics expose node --test TAP failures.'
+
+# A dynamic TAP title that carries environment data must never be surfaced.
+$tapSecretRaw = @'
+not ok 1 - session token SECRET_TOKEN_WOULD_LEAK for C:\Users\alice
+'@
+$tapSecretSummary = Get-NexusWebFailureSummary -RawDiagnostics $tapSecretRaw
+if ($tapSecretSummary -ne 'Web tests failed; see private log') {
+    throw "Web sanitizer leaked a dynamic TAP title: $tapSecretSummary"
+}
+Write-Host '[PASS] Sanitized Web diagnostics never leak dynamic TAP titles.'
+
+$loadRaw = @'
+Failed to load ./src/features/projects/gitWorktrees.test.ts
+'@
+$loadSummary = Get-NexusWebFailureSummary -RawDiagnostics $loadRaw -AllowedTests @(
+    'src/features/projects/gitWorktrees.test.ts'
+)
+if ($loadSummary -ne 'Web test load failures: src/features/projects/gitWorktrees.test.ts; see private log') {
+    throw "Web sanitizer did not report the load failure: $loadSummary"
+}
+Write-Host '[PASS] Sanitized Web diagnostics expose uncollectable suites.'
+
+if ((Get-NexusWebFailureSummary -RawDiagnostics ' Tests  3 failed | 1109 passed') -ne 'Web test failures: 3 failed test(s); see private log') {
+    throw 'Web sanitizer did not report the vitest failure count'
+}
+if ((Get-NexusWebFailureSummary -RawDiagnostics 'Unhandled Error: boom') -ne 'Web test runner reported an unhandled error; see private log') {
+    throw 'Web sanitizer did not recognize unhandled errors'
+}
+Write-Host '[PASS] Sanitized Web diagnostics expose vitest counts and unhandled errors.'

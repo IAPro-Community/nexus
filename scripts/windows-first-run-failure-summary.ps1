@@ -33,5 +33,44 @@ function Get-NexusWebFailureSummary {
     if ($paths.Count -gt 0) {
         return ('Web test failures: ' + ($paths -join ', ') + '; see private log')
     }
+
+    # node --test speaks TAP, not the vitest reporter format: a failing case is
+    # reported as "not ok <n> - <test name>". Only a conservative identifier
+    # shape is surfaced (no paths, separators, assignments or values), so a
+    # dynamic test title can never leak environment data.
+    $tapFailures = @(
+        [regex]::Matches($plain, '(?m)^not ok \d+ - (?<name>[^\r\n]+?)\s*$') |
+            ForEach-Object { $_.Groups['name'].Value } |
+            Where-Object {
+                $_.Length -le 80 -and
+                $_ -match "^[A-Za-z0-9 _\-.,()'`]+$" -and
+                $_ -notmatch '[\\:=@$]'
+            } |
+            Sort-Object -Unique |
+            Select-Object -First 8
+    )
+    if ($tapFailures.Count -gt 0) {
+        return ('Web test failures: ' + ($tapFailures -join ', ') + '; see private log')
+    }
+
+    # A suite that cannot even be collected (import or transform failure) names
+    # the module it could not load instead of a failing case.
+    $loadFailures = @(
+        [regex]::Matches($plain, '(?:Failed to load|Cannot find module|Failed to resolve import)[^\r\n]*?((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?))') |
+            ForEach-Object { $_.Groups[1].Value.Replace('\', '/') } |
+            Where-Object { $AllowedTests -ccontains $_ } |
+            Sort-Object -Unique |
+            Select-Object -First 8
+    )
+    if ($loadFailures.Count -gt 0) {
+        return ('Web test load failures: ' + ($loadFailures -join ', ') + '; see private log')
+    }
+
+    if ($plain -match '(?m)^\s*Tests\s+(?<failed>\d+)\s+failed') {
+        return ('Web test failures: ' + $Matches['failed'] + ' failed test(s); see private log')
+    }
+    if ($plain -match 'Unhandled (?:Error|Rejection)') {
+        return 'Web test runner reported an unhandled error; see private log'
+    }
     return 'Web tests failed; see private log'
 }

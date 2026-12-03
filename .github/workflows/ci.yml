@@ -184,6 +184,22 @@ jobs:
             echo "active V1 surfaces must reference release/v1.0.0, not historical release branches" >&2
             exit 1
           fi
+      - name: Validate Windows first-run PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $file = Join-Path $env:GITHUB_WORKSPACE 'scripts/certify-windows-first-run.ps1'
+          [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            foreach ($parseError in $errors) {
+              Write-Host "::error file=$file,line=$($parseError.Extent.StartLineNumber)::$($parseError.Message)"
+            }
+            throw 'Invalid Windows first-run PowerShell syntax'
+          }
+      - name: Validate sanitized Windows first-run diagnostics
+        shell: pwsh
+        run: ./scripts/test-windows-first-run-failure-summary.ps1
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
