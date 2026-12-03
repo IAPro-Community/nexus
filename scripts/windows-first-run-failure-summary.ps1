@@ -86,9 +86,11 @@ function Get-NexusWebFailureSummary {
                 Select-Object -First 8
         )
         # The exact source position identifies the failing statement without
-        # exposing any of the surrounding code or values.
+        # exposing any of the surrounding code or values. The stack of an
+        # unhandled error points at the source under test, not only at the
+        # test file, so every tracked file under src/ and scripts/ qualifies.
         $unhandledSites = @(
-            [regex]::Matches($section, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:test|spec|node-test)\.(?:[cm]?js|tsx?)):\d+(?::\d+)?') |
+            [regex]::Matches($section, '((?:src|scripts)[/\\][A-Za-z0-9_./\\-]+\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)):\d+(?::\d+)?') |
                 ForEach-Object { $_.Value.Replace('\', '/') } |
                 Where-Object { $AllowedTests -ccontains (($_ -split ':')[0]) } |
                 Sort-Object -Unique |

@@ -109,6 +109,21 @@ if ($unhandledSummary -match 'Cannot log|Cannot read|properties of undefined') {
 if ((Get-NexusWebFailureSummary -RawDiagnostics ("FAIL src/api.test.ts > example`n" + $unhandledRaw) -AllowedTests @('src/api.test.ts')) -ne 'Web test failures: src/api.test.ts; see private log') {
     throw 'Web sanitizer did not keep the failing test as the primary signal'
 }
+# The stack of an unhandled error points at the source under test, so the
+# position must be reported for tracked source files as well.
+$stackRaw = @'
+Unhandled Error: TypeError
+    at refreshGlobal (D:\a\nexus\web\src\app\useNexusData.ts:245:20)
+'@
+$stackSummary = Get-NexusWebFailureSummary -RawDiagnostics $stackRaw -AllowedTests @(
+    'src/app/useNexusData.ts'
+)
+if ($stackSummary -notmatch 'at src/app/useNexusData\.ts:245:20') {
+    throw "Web sanitizer did not report the source position: $stackSummary"
+}
+if ($stackSummary -match 'D:\\a\\nexus') {
+    throw 'Web sanitizer leaked the absolute build path'
+}
 if ((Get-NexusWebFailureSummary -RawDiagnostics 'Unhandled Error: boom') -ne 'Web test runner reported an unhandled error (Error); see private log') {
     throw 'Web sanitizer did not recognize unhandled errors'
 }
