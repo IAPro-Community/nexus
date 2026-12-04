@@ -3396,3 +3396,32 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   requisitos NEX aprovados; `public_site_allowed: false`. Nenhuma arte NEX foi
   gerada ou alterada e o lock `NEX-ID-v1` segue `FROZEN`.
 
+## 2026-12-04 — Verificação do runtime codex e do fixture da Mission
+
+- **PASS (local)** — `nexus start codex` com o profile real
+  (`kiver.omegasistemas`, 9,7 GB / 84 857 arquivos): `exit 0` em **0,32 s**,
+  runtime `codex-06H44AE72PXHEF6EMA0Y273JTW` em `RUNNING`. Antes da correção
+  o mesmo comando expirava no handshake (`timed out waiting for endpoint`,
+  20 dials em 10 s).
+- **PASS (local)** — causa raiz provada por dump de goroutines (`SIGQUIT`) no
+  host detached: `goroutine 1` em `syscall.Fsync` ← `security.CopyFile` ←
+  `security.CopyDir` ← `security.applyIsolation` ← `driver.bootstrapProfile` ←
+  `CodexDriver.BuildCommand`. Origem da cópia: `~/.config/Omega` (cache do
+  Chromium) → `…/profiles/codex/kiver.omegasistemas/home/.config/Omega`
+  (512 MB já copiados), disparada porque o destino existia como diretório real
+  e o symlink falhava com `EEXIST`.
+- **PASS (local)** — `go test ./internal/core/security/...` (inclui os dois
+  testes novos: diretório do profile preservado sem cópia da árvore do host;
+  diretório vazio convertido em link) e `go test ./scripts/...` (fixture da
+  Mission íntegro + falha fechada com marcador errado).
+- **PASS (local)** — `bash ./scripts/certify-live-mission.sh` com o binário
+  local e o codex ao vivo: `live Mission PASS: run_06H44AHSK14JCS8CPRFKWQSNKG`
+  e `certify-live-mission PASS` (exit 0). O estado da Mission foi
+  `COMPLETED_VERIFIED` com `run_id` presente — o mesmo caminho que o soak do
+  `Stable Certification` exercita. Fixture gerada com heredocs quoted,
+  marcador em `expected-marker.txt`, flags de Mission ativas e `NEXUS_BIN`
+  absoluto.
+- **PENDENTE (CI)** — `Stable Certification` no SHA novo: o soak de 8 h exige
+  codex `LIVE` em 4 checkpoints; a cota de 5 h da conta `802cf130…` é recurso
+  externo e compartilhado.
+

@@ -21,6 +21,18 @@
 > (c) soak de 8h + native certification no SHA congelado (tempo de CI e quota),
 > (d) regras de org (`admin:org`).
 >
+> **Atualização 2026-12-04:** o soak de 8h tinha **duas** causas, não uma. A
+> cota externa do codex (janela de 5 h esgotada) expliquei o reprovamento no
+> *primeiro* checkpoint; o checkpoint de Mission reprovou por **defeito de
+> código**: o bootstrap do profile re-copiava o `~/.config` do host inteiro a
+> cada start (`~/.config/Omega`, 512 MB, `fsync` por arquivo) e o host do
+> codex estourava o timeout de 10 s do handshake — causa raiz provada por dump
+> de goroutines. Corrigido em `internal/core/security/isolation.go`
+> (`linkHostEntry`): `nexus start codex` saiu de timeout para `exit 0` em
+> **0,32 s** com o profile real de 9,7 GB. A fixture da Mission também foi
+> corrigida (`scripts/certify-live-mission.sh` + teste de regressão). O que
+> resta do soak é **tempo de CI e cota**, não defeito conhecido.
+>
 > Fonte: `DEV/SPECS/RELEASE_FINALIZATION_PLAN.md` (Fase 5), `docs/release-status.md`,
 > `docs/PUBLICATION_CHECKLIST.md`, `.github/workflows/release.yml`,
 > `.github/workflows/ci.yml`, `docs/design/nex/RELEASE_READINESS.json`.
@@ -101,7 +113,7 @@ impedia qualquer evidência de release. Decidido e executado: **publicar o SDK**
 | Runner de CI | **FECHADO** | o repositório não tinha runner self-hosted (a execução de `bd271e7b` ficou 14 h em `queued`). Jobs migrados para hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) e um runner `nexus-ci` registrado localmente para a certificação estável |
 | Go `-race` (job `Linux E2E (Go 1.26.11)`) | **FECHADO** | `internal/nexus` estourava o timeout padrão de 10 min sob `-race`; CI e `make race` agora usam `-timeout=30m`/`15m` |
 | Native certification Windows + macOS arm64 | **BLOQUEADO (credencial do owner)** | o `workflow_dispatch` de `ci.yml` com `native_target_sha` executa de fato nos runners hospedados (`Windows native certification` e `macOS arm64 native certification`), e a suíte Windows (`go vet ./...`, `go test -v ./...`, gates ConPTY/CPTY, aceitação de workspace) roda **antes** do passo de assinatura — então o dispatch no SHA final produz evidência real de portabilidade Windows/macOS. O job reprova depois, no passo "Verify signing and packaging prerequisites", por desenho: faltam `WINDOWS_SIGNING_PFX_BASE64`/`WINDOWS_SIGNING_PFX_PASSWORD` e `APPLE_APP_CERT_P12_BASE64`/`APPLE_APP_CERT_PASSWORD`/`APPLE_INSTALLER_CERT_P12_BASE64`/`APPLE_INSTALLER_CERT_PASSWORD`/`APPLE_NOTARY_KEY_P8_BASE64`/`APPLE_NOTARY_KEY_ID`/`APPLE_NOTARY_ISSUER_ID`. O environment `native-signing` existe e **não** exige aprovação manual (sem protection rules) | owner provide os certificados — `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 |
-| `Stable Certification` (8h live soak) | **EM EXECUÇÃO (bloqueio externo de cota)** | no SHA `82fcd466` os quatro primeiros passos passaram no CI: `Pin certification to exact SHA` (a derivação da metade pública do secret casa com o trust root canônico), `Build exact-SHA candidate`, `Run release trust and lifecycle tests` e `Certify signed install upgrade self-update and uninstall` (ciclo de vida assinado completo, que antes reprovava com `panic: public key does not match private key`). O soak de 8h reprovou no **primeiro checkpoint** com `missing LIVE for: codex` (agy e claude `LIVE`): a janela de 5 h do codex (ChatGPT Plus, conta `802cf130…`) estava em 100% usada, reset em `2026-12-03T23:27:27Z`. Recurso externo e compartilhado, consumido pelo próprio smoke do gate — não há bypass; o re-dispatch está agendado para depois do reset, condicionado a codex voltar a `LIVE` | re-dispatch do soak com a janela de cota fresca; idealmente um segundo perfil codex com cota própria (re-login do owner em `kivergmail`) |
+| `Stable Certification` (8h live soak) | **EM EXECUÇÃO (bloqueio externo de cota)** | no SHA `82fcd466` os quatro primeiros passos passaram no CI: `Pin certification to exact SHA` (a derivação da metade pública do secret casa com o trust root canônico), `Build exact-SHA candidate`, `Run release trust and lifecycle tests` e `Certify signed install upgrade self-update and uninstall` (ciclo de vida assinado completo, que antes reprovava com `panic: public key does not match private key`). O soak de 8h reprovou no **primeiro checkpoint** com `missing LIVE for: codex` (agy e claude `LIVE`): a janela de 5 h do codex (ChatGPT Plus, conta `802cf130…`) estava em 100% usada, reset em `2026-12-03T23:27:27Z`. Recurso externo e compartilhado, consumido pelo próprio smoke do gate — não há bypass; o re-dispatch está agendado para depois do reset, condicionado a codex voltar a `LIVE`. Em 2026-12-04 o checkpoint de **Mission** reprovou por **defeito de código** (não por cota): o bootstrap do profile re-copiava o `~/.config` do host a cada start e o host do codex estourava o timeout de 10 s do handshake — causa raiz provada por dump de goroutines e corrigida em `internal/core/security/isolation.go` (`nexus start codex`: timeout → `exit 0` em 0,32 s) | re-dispatch do soak com a janela de cota fresca, no SHA novo; idealmente um segundo perfil codex com cota própria (re-login do owner em `kivergmail`) |
 | Browser E2E / Axe / visual smoke | **FECHADO (com causa raiz)** | o vermelho do run `47153923266` **não era flake de timing**: o artefato `browser-diagnostics` capturou a URL no momento da falha (`/projects`) — a rota raiz redireciona para o Project Hub quando não há projeto selecionado, e o Project Hub não monta o shell. O passo final voltou para a rota do projeto (`/p/<id>/overview`), que já prova a montagem do shell no CI, e parou de reapresentar o token one-time de bootstrap (que criava sessão nova e derrubava o projeto selecionado) | commit `fd68c686` |
 | Publicação da documentação (`docs-site.yml`) | **FECHADO** | o workflow estava vermelho desde 2026-12-01 por `npm audit --audit-level=high` na árvore do Docusaurus (cross-spawn, websocket-driver, ws, http-proxy-middleware, terser). Overrides nas folhas vulneráveis → `0 vulnerabilities`, `check:docs` (100 páginas) e `build` verdes | commit `927e3f6d` |
 | GoReleaser snapshot + Smoke DEB | **FECHADO** | jobs `GoReleaser Snapshot Build` e `Smoke DEB install` verdes | — |
@@ -244,7 +256,10 @@ depende de pessoas está isolado acima e no pacote de decisão.
     QA do site → 11/11 → aceite do owner no SHA exato. ⚠ bloqueado por
     decisões/aceite do owner (§6.2).
 11. `Stable Certification` (soak 8h) no SHA final. ⚠ **pronto para disparar** —
-    trust root e codex resolvidos nesta sessão; depende de o SHA estar congelado.
+    trust root e codex resolvidos nesta sessão; o defeito do checkpoint de
+    Mission foi corrigido em 2026-12-04 (bootstrap do profile re-copiava o
+    `~/.config` do host e estourava o handshake do codex); depende de o SHA
+    estar congelado e de a janela de cota do codex estar fresca.
 12. Assinatura, SBOM, proveniência, manifest de update, documentos legais. ✔
     (cadeia de assinatura alinhada e verificada; falta o `release.yml` no SHA final)
 
