@@ -45,8 +45,10 @@ func TestWaitForContinuityReplacementWaitsForRunningSuccessor(t *testing.T) {
 	source := continuityFollowRuntime("rt-a", "", "", registry.StateHandoff, "")
 	source.Labels["nexus.continuity_pending"] = "true"
 	_ = reg.Register(source)
-	// Successor still starting; the follower must wait for a usable state.
-	_ = reg.Register(continuityFollowRuntime("rt-b", "rt-a", "rt-a", registry.StateStarting, ""))
+	// The successor exists but is not usable yet, so the follower has to keep
+	// waiting. StateStarting is already usable for the follower, so it cannot
+	// express "not usable yet" without racing the registry write that follows.
+	_ = reg.Register(continuityFollowRuntime("rt-b", "rt-a", "rt-a", registry.StateHandoff, ""))
 
 	go func() {
 		time.Sleep(100 * time.Millisecond)
@@ -55,6 +57,9 @@ func TestWaitForContinuityReplacementWaitsForRunningSuccessor(t *testing.T) {
 	got, ok := waitForContinuityReplacementReg(reg, "rt-a", "")
 	if !ok || got.RuntimeID != "rt-b" {
 		t.Fatalf("follow target=%+v ok=%t, want rt-b after it started", got, ok)
+	}
+	if got.State != registry.StateRunning {
+		t.Fatalf("follower returned successor in state %q before it was usable", got.State)
 	}
 }
 
