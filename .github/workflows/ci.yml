@@ -643,9 +643,15 @@ jobs:
           install -m 0644 internal/desktop/assets/brand/nex-hud-icon-256.png "$hud_package/nex-hud-icon-256.png"
           tar -C "$desktop_package" -czf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" nexus-desktop nexus-icon-256.png
           tar -C "$hud_package" -czf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" nexus-hud nexus-icon-256.png nex-hud-icon-256.png
-          tar -tzf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" | grep -Fxq nexus-icon-256.png
-          tar -tzf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" | grep -Fxq nexus-icon-256.png
-          tar -tzf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" | grep -Fxq nex-hud-icon-256.png
+          # The archive listing is written to a file instead of a pipe:
+          # `grep -q` closes the pipe as soon as it matches, which makes tar
+          # fail with "stdout: write error" and, under pipefail, fails the
+          # job. Reading the whole listing keeps tar's exit status honest.
+          tar -tzf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-desktop-listing.txt"
+          tar -tzf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-hud-listing.txt"
+          grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-desktop-listing.txt"
+          grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
+          grep -Fxq nex-hud-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-linux-${{ github.sha }}
