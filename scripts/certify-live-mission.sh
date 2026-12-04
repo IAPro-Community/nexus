@@ -21,9 +21,12 @@ if [ -x "$NEXUS_BIN" ]; then
 else
     NEXUS_BIN="$(command -v "$NEXUS_BIN")"
 fi
-command -v git >/dev/null
-command -v node >/dev/null
-command -v "$TIMEOUT_BIN" >/dev/null
+for tool in git node "$TIMEOUT_BIN"; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "required tool not found: $tool" >&2
+        exit 2
+    fi
+done
 
 root="$(mktemp -d)"
 project="$root/project"

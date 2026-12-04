@@ -62,10 +62,14 @@ func TestLiveMissionHarnessBuildsAWorkingFixture(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("live Mission harness is a Bash local release gate")
 	}
-	for _, bin := range []string{"bash", "git", "node", "python3"} {
+	for _, bin := range []string{"bash", "git", "node", "python3", "timeout"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skip(bin + " is unavailable")
 		}
+	}
+	timeoutBin, err := exec.LookPath("timeout")
+	if err != nil {
+		t.Skip("timeout is unavailable")
 	}
 
 	root := t.TempDir()
@@ -82,6 +86,7 @@ func TestLiveMissionHarnessBuildsAWorkingFixture(t *testing.T) {
 	cmd := exec.Command("bash", script)
 	cmd.Env = append(os.Environ(),
 		"NEXUS_BIN="+fake,
+		"TIMEOUT_BIN="+timeoutBin,
 		"NEXUS_LIVE_MISSION_MARKER=NEXUS_LIVE_MISSION_OK",
 		"NEXUS_LIVE_MISSION_TIMEOUT=2m",
 	)
@@ -103,10 +108,14 @@ func TestLiveMissionHarnessFailsClosedOnWrongMarker(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("live Mission harness is a Bash local release gate")
 	}
-	for _, bin := range []string{"bash", "git", "node", "python3"} {
+	for _, bin := range []string{"bash", "git", "node", "python3", "timeout"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skip(bin + " is unavailable")
 		}
+	}
+	timeoutBin, err := exec.LookPath("timeout")
+	if err != nil {
+		t.Skip("timeout is unavailable")
 	}
 
 	root := t.TempDir()
@@ -123,6 +132,7 @@ func TestLiveMissionHarnessFailsClosedOnWrongMarker(t *testing.T) {
 	cmd := exec.Command("bash", script)
 	cmd.Env = append(os.Environ(),
 		"NEXUS_BIN="+fake,
+		"TIMEOUT_BIN="+timeoutBin,
 		"NEXUS_LIVE_MISSION_MARKER=NEXUS_LIVE_MISSION_OK",
 		"NEXUS_LIVE_MISSION_TIMEOUT=2m",
 	)

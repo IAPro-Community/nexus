@@ -3438,6 +3438,22 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   da Mission passaram. A causa da falha por tentativa não é exposta no
   `mission.json`/stderr; fica registrada como risco a observar no soak do CI
   (4 checkpoints por segmento).
+- **PASS (CI)** — `ci.yml` de push no SHA `445c1b40` (run `47401357089`):
+  **9/9 checks obrigatórios verdes** — `Frontend`, `Security`,
+  `Release configuration`, `Browser E2E, Axe & visual smoke`,
+  `Linux E2E (Go 1.26.11)`, `Cross-platform compile guard`,
+  `Desktop Linux (Wails v3 native build)`, `GoReleaser Snapshot Build`,
+  `Smoke DEB install` (mais `Documentation visual capture evidence` e
+  `Sanitize self-hosted workspace`).
+- **FAIL (portabilidade do gate, corrigido)** — `macOS arm64 native
+  certification` no SHA `445c1b40` (run `47405138485`) reprovou em
+  `certify_live_mission_test.go`: o macOS não tem `timeout` do GNU e o
+  `command -v` sob `set -e` abortava o script em silêncio. Corrigido com
+  mensagem explícita de ferramenta ausente e com o teste pulando quando
+  `timeout` não existe; ver `DEV/WORKLOG.md`.
+- **PASS (local, checkpoint do soak)** — o primeiro checkpoint da
+  `Stable Certification` no SHA `445c1b40` (run `47401433936`) passou: smoke
+  `codex agy claude` + Mission `COMPLETED_VERIFIED`.
 - **PASS (local)** — `bash ./scripts/certify-live-mission.sh` com o binário
   local e o codex ao vivo: `live Mission PASS: run_06H44AHSK14JCS8CPRFKWQSNKG`
   e `certify-live-mission PASS` (exit 0). O estado da Mission foi
