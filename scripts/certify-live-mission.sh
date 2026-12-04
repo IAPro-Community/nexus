@@ -13,6 +13,14 @@ if [ ! -x "$NEXUS_BIN" ] && ! command -v "$NEXUS_BIN" >/dev/null 2>&1; then
     echo "NEXUS_BIN is not executable: $NEXUS_BIN" >&2
     exit 2
 fi
+# The Mission runs with the fixture project as its working directory, so a
+# relative binary path would no longer resolve once the script changes into
+# the project. Pin the absolute path before that happens.
+if [ -x "$NEXUS_BIN" ]; then
+    NEXUS_BIN="$(cd "$(dirname "$NEXUS_BIN")" && pwd)/$(basename "$NEXUS_BIN")"
+else
+    NEXUS_BIN="$(command -v "$NEXUS_BIN")"
+fi
 command -v git >/dev/null
 command -v node >/dev/null
 command -v "$TIMEOUT_BIN" >/dev/null
@@ -52,34 +60,42 @@ cat > "$project/package.json" <<'JSON'
 }
 JSON
 
-cat > "$project/verify.mjs" <<EOF
+# The fixture files are written with quoted heredocs on purpose: an unquoted
+# heredoc lets bash expand `${...}` and execute backticks, which corrupts the
+# JavaScript verifier and turns the Markdown fence into a command.
+cat > "$project/verify.mjs" <<'EOF'
 import { readFileSync } from 'node:fs';
+const expected = readFileSync('expected-marker.txt', 'utf8').trim();
 const value = readFileSync('mission-output.txt', 'utf8').trim();
-if (value !== '${MARKER}') {
-  throw new Error(`mission-output.txt=${JSON.stringify(value)}, expected ${JSON.stringify('${MARKER}')}`);
+if (value !== expected) {
+  throw new Error(`mission-output.txt=${JSON.stringify(value)}, expected ${JSON.stringify(expected)}`);
 }
 console.log('NEXUS_LIVE_MISSION_VERIFIED');
 EOF
 
-cat > "$project/README.md" <<EOF
+# The expected marker travels in its own file so no interpolation is needed.
+printf '%s\n' "$MARKER" > "$project/expected-marker.txt"
+
+cat > "$project/README.md" <<'EOF'
 # Nexus live Mission certification fixture
 
-The certification task must create `mission-output.txt` containing exactly:
-
-```
-${MARKER}
-```
+The certification task must create `mission-output.txt` containing exactly the
+marker recorded in `expected-marker.txt`.
 
 Verification is `npm test`.
 EOF
 
-git -C "$project" add package.json verify.mjs README.md
+git -C "$project" add package.json verify.mjs expected-marker.txt README.md
 git -C "$project" commit -qm "certification fixture"
 
 export NEXUS_DATA_DIR="$data"
 export AI_CLI_DATA_DIR="$data"
 export NEXUS_STATE_DIR="$state"
 export AI_CLI_STATE_DIR="$state"
+# Autonomous execution is opt-in in the product; this certification exists to
+# exercise that path, so it enables the feature explicitly.
+export NEXUS_FEATURES_ENABLED=true
+export NEXUS_FEATURE_MISSIONS=true
 
 "$NEXUS_BIN" projects add "$project" --name "Nexus Live Mission Certification" --isolation worktree >"$root/project-add.log"
 
