@@ -23,9 +23,18 @@ type fingerprintCacheKey struct {
 	modTime time.Time
 }
 
+// fingerprintCacheEntry keeps the file identity of the version that was hashed.
+// A replacement file can repeat the path, the size and the timestamp of the
+// file it replaces, so the identity is what proves the cached hash still
+// belongs to the file that is on disk now.
+type fingerprintCacheEntry struct {
+	fingerprint string
+	info        os.FileInfo
+}
+
 var (
 	fingerprintCacheMu sync.Mutex
-	fingerprintCache   = map[fingerprintCacheKey]string{}
+	fingerprintCache   = map[fingerprintCacheKey]fingerprintCacheEntry{}
 )
 
 // cachedBinaryFingerprint resolves a cached fingerprint for the exact on-disk
@@ -38,8 +47,17 @@ func cachedBinaryFingerprint(path string, info os.FileInfo) (string, bool) {
 	}
 	fingerprintCacheMu.Lock()
 	defer fingerprintCacheMu.Unlock()
-	fingerprint, ok := fingerprintCache[key]
-	return fingerprint, ok
+	entry, ok := fingerprintCache[key]
+	if !ok {
+		return "", false
+	}
+	if !os.SameFile(entry.info, info) {
+		// Another file now occupies the path with the same size and
+		// timestamp: the cached hash describes a file that is gone.
+		delete(fingerprintCache, key)
+		return "", false
+	}
+	return entry.fingerprint, true
 }
 
 func storeBinaryFingerprint(path string, info os.FileInfo, fingerprint string) {
@@ -50,14 +68,14 @@ func storeBinaryFingerprint(path string, info os.FileInfo, fingerprint string) {
 	}
 	fingerprintCacheMu.Lock()
 	defer fingerprintCacheMu.Unlock()
-	fingerprintCache[key] = fingerprint
+	fingerprintCache[key] = fingerprintCacheEntry{fingerprint: fingerprint, info: info}
 }
 
 // BinaryFingerprint is a content identity, not a timestamp. It detects an
 // in-place upgrade at the same path as well as a removed executable. The
-// content hash is memoized per on-disk version (path+size+mtime) so repeated
-// attach validations of the same executable do not re-read a multi-megabyte
-// binary on every WebSocket connection.
+// content hash is memoized per on-disk version (path, size, mtime and file
+// identity) so repeated attach validations of the same executable do not
+// re-read a multi-megabyte binary on every WebSocket connection.
 func BinaryFingerprint(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {

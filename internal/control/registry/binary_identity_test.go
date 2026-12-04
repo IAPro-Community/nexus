@@ -23,8 +23,56 @@ func TestBinaryFingerprintDetectsInPlaceReplacement(t *testing.T) {
 	if err := os.WriteFile(path, []byte("new"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// The memo is keyed by the on-disk version. Windows defers the last-write
+	// timestamp update, so the version marker is committed explicitly here:
+	// without it the replacement can stay invisible to the memo for an
+	// arbitrary amount of time on NTFS.
+	commitVersionMarker(t, path)
 	if err := ValidateBinaryIdentity(path, fingerprint); err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Fatalf("expected in-place replacement to be rejected, got %v", err)
+	}
+}
+
+// TestBinaryFingerprintDetectsReplacementFileWithSameVersion proves a file
+// replaced by another file that repeats the size and the timestamp of the old
+// one is still rejected: the file identity changed.
+func TestBinaryFingerprintDetectsReplacementFileWithSameVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "provider")
+	if err := os.WriteFile(path, []byte("old"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprint, err := BinaryFingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	replacement := filepath.Join(filepath.Dir(path), "provider.new")
+	if err := os.WriteFile(replacement, []byte("new"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ValidateBinaryIdentity(path, fingerprint); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected replaced file to be rejected, got %v", err)
+	}
+}
+
+// commitVersionMarker moves the version marker of a file forward so a rewrite
+// is observable to the fingerprint memo on every platform.
+func commitVersionMarker(t *testing.T, path string) {
+	t.Helper()
+	future := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatalf("commit version marker: %v", err)
 	}
 }
 
