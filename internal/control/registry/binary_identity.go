@@ -81,18 +81,21 @@ func BinaryFingerprint(path string) (string, error) {
 	if path == "" {
 		return "", errors.New("binary path is empty")
 	}
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	// The identity is read from the open handle on purpose: a path lookup can
+	// return the file index cached by the directory entry, which still points
+	// at the file the path used to hold.
+	info, err := file.Stat()
 	if err != nil {
 		return "", err
 	}
 	if cached, ok := cachedBinaryFingerprint(path, info); ok {
 		return cached, nil
 	}
-	file, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
 		return "", err
