@@ -357,6 +357,89 @@ func TestApplyIsolationSharesMissingConfigDirectory(t *testing.T) {
 	}
 }
 
+func TestApplyIsolationDoesNotCopyHostTreeIntoProfileOwnedConfigDirectory(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	hostCache := filepath.Join(hostHome, ".config", "omega", "Cache", "Cache_Data")
+	if err := os.MkdirAll(hostCache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hostCache, "blob"), []byte("host cache"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	profileHome := t.TempDir()
+	profileCache := filepath.Join(profileHome, ".config", "omega", "Cache", "Cache_Data")
+	if err := os.MkdirAll(profileCache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	profileBlob := filepath.Join(profileCache, "blob")
+	if err := os.WriteFile(profileBlob, []byte("profile cache"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := os.ReadFile(profileBlob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "profile cache" {
+		t.Fatalf("profile-owned cache overwritten by host copy: got %q", got)
+	}
+	info, err := os.Lstat(filepath.Join(profileHome, ".config", "omega"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("profile-owned config directory was replaced by a link")
+	}
+}
+
+func TestApplyIsolationLinksEmptyProfileConfigDirectory(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	hostTool := filepath.Join(hostHome, ".config", "tool")
+	if err := os.MkdirAll(hostTool, 0700); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte(`{"theme":"host"}`)
+	if err := os.WriteFile(filepath.Join(hostTool, "settings.json"), want, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	profileHome := t.TempDir()
+	profileTool := filepath.Join(profileHome, ".config", "tool")
+	if err := os.MkdirAll(profileTool, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(profileTool, "settings.json"))
+	if err != nil {
+		t.Fatalf("host config was not shared with the profile: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("shared config = %q, want %q", got, want)
+	}
+	info, err := os.Lstat(profileTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("empty profile config directory was copied instead of linked")
+	}
+}
+
 func TestFindHostHomeHonorsNexusRealHome(t *testing.T) {
 	hostHome := t.TempDir()
 	t.Setenv("NEXUS_REAL_HOME", hostHome)

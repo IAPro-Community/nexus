@@ -208,7 +208,7 @@ func applyIsolation(profileHome string, policy Policy, preservedConfigDirs map[s
 			return
 		}
 
-		_ = SafeLinkOrCopy(src, dst)
+		linkHostEntry(src, dst)
 	}
 
 	syncLink(".gitconfig", policy.AllowGitConfig)
@@ -239,11 +239,35 @@ func applyIsolation(profileHome string, policy Policy, preservedConfigDirs map[s
 							continue
 						}
 					}
+					_ = SafeLinkOrCopy(src, dst)
+					continue
 				}
-				_ = SafeLinkOrCopy(src, dst)
+				linkHostEntry(src, dst)
 			}
 		}
 	}
 
 	return nil
+}
+
+// linkHostEntry exposes a host entry inside the profile home through a link.
+//
+// The profile home may already own a real directory at the destination, for
+// example an application cache created while the profile was active. A real
+// directory cannot be replaced by a link, and the recursive copy fallback
+// would duplicate the whole host tree - caches included - on every launch,
+// blocking runtime startup. Profile-owned content is preserved instead, and
+// an empty directory is replaced so the host entry can be linked.
+func linkHostEntry(src, dst string) {
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+		if fi.IsDir() {
+			if entries, readErr := os.ReadDir(dst); readErr != nil || len(entries) > 0 {
+				return
+			}
+		}
+		if err := os.Remove(dst); err != nil {
+			return
+		}
+	}
+	_ = SafeLinkOrCopy(src, dst)
 }
