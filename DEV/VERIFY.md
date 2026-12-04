@@ -3454,6 +3454,24 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **PASS (local, checkpoint do soak)** — o primeiro checkpoint da
   `Stable Certification` no SHA `445c1b40` (run `47401433936`) passou: smoke
   `codex agy claude` + Mission `COMPLETED_VERIFIED`.
+- **PASS (CI)** — `ci.yml` de push no SHA `02d1b8f4` (run `47426065993`):
+  **9/9 checks obrigatórios verdes** (Frontend, Security, Release
+  configuration, Browser E2E/Axe/visual smoke, Linux E2E, Cross-platform
+  compile guard, Desktop Linux, GoReleaser Snapshot Build, Smoke DEB install),
+  mais `Documentation visual capture evidence` e `Sanitize self-hosted
+  workspace`.
+- **PASS (nativa, suítes)** — `ci.yml` dispatch `native_target_sha=02d1b8f4…`
+  / `native_platform=all` (run `47429958725`): `Windows native certification` e
+  `macOS arm64 native certification` com **zero falhas de teste** (contagem
+  sobre o log: `--- FAIL` = 0 nos dois jobs) e `Desktop Linux` verde.
+- **BLOCKED (credencial do owner)** — a mesma nativa reprova **apenas** no
+  passo "Verify signing and packaging prerequisites": `APPLE_APP_CERT_P12_BASE64`,
+  `APPLE_APP_CERT_PASSWORD`, `APPLE_INSTALLER_CERT_P12_BASE64`,
+  `APPLE_INSTALLER_CERT_PASSWORD`, `APPLE_NOTARY_KEY_P8_BASE64`,
+  `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID` (macOS) e os equivalentes
+  `WINDOWS_SIGNING_PFX_*` (Windows) estão vazios no environment
+  `native-signing`. Com isso `Seal native certification evidence` fica
+  `skipped` e a evidência nativa não é selada.
 - **PASS (local)** — `bash ./scripts/certify-live-mission.sh` com o binário
   local e o codex ao vivo: `live Mission PASS: run_06H44AHSK14JCS8CPRFKWQSNKG`
   e `certify-live-mission PASS` (exit 0). O estado da Mission foi
