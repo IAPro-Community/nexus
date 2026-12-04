@@ -3413,7 +3413,31 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **PASS (local)** — `go test ./internal/core/security/...` (inclui os dois
   testes novos: diretório do profile preservado sem cópia da árvore do host;
   diretório vazio convertido em link) e `go test ./scripts/...` (fixture da
-  Mission íntegro + falha fechada com marcador errado).
+  Mission íntegro + falha fechada com marcador errado + smoke certificando o
+  binário da árvore de trabalho).
+- **PASS (local)** — `NEXUS_BIN=./nexus bash ./scripts/smoke-providers.sh`:
+  `LIVE providers: agy, claude, codex`, `PASS codex`, `PASS agy`,
+  `PASS claude`, `smoke-providers PASS: codex agy claude`. Janela de 5 h do
+  codex em 0% usada, reset `2026-12-04T22:46:46Z`.
+- **REPRODUZIDO E CORRIGIDO (local)** — `bash ./scripts/smoke-providers.sh`
+  sem `NEXUS_BIN` reprovava com `LIVE providers: (none)`: o default era o
+  `nexus` do PATH, build de `bd271e7b` (2026-12-02), anterior ao fix do
+  overlay de uso fresco — por isso reportava `CACHED` em vez de `LIVE`. O
+  script agora prefere `./nexus`, fixa o caminho absoluto e registra o binário
+  certificado no log.
+- **PASS (local)** — soak completo em miniatura (`NEXUS_LIVE_SOAK_DURATION=70s`,
+  `PROBE_INTERVAL=10s`, `SMOKE_REQUIRED_PROVIDERS="codex agy claude"`):
+  `stable live soak PASS duration=70s restart=true`, exit 0, com **os dois
+  checkpoints** verdes (smoke `codex agy claude` + Mission
+  `run_06H44NYEYZFC2PWQESDTSZHGCW`) e o restart deliberado do Web no meio.
+- **FLAKE RESIDUAL (local, 1 de 4 execuções)** — em uma das execuções a Mission
+  do checkpoint final terminou `BLOCKED_NEEDS_USER` com
+  `package step_review_06H44E347JP5HQFE7KAE7NSCDG failed: limite de tentativas
+  esgotado (3/3)` (3 tentativas da fase de review). **Não foi cota**: a janela
+  de 5 h do codex estava em 1% no momento da medição. As outras três execuções
+  da Mission passaram. A causa da falha por tentativa não é exposta no
+  `mission.json`/stderr; fica registrada como risco a observar no soak do CI
+  (4 checkpoints por segmento).
 - **PASS (local)** — `bash ./scripts/certify-live-mission.sh` com o binário
   local e o codex ao vivo: `live Mission PASS: run_06H44AHSK14JCS8CPRFKWQSNKG`
   e `certify-live-mission PASS` (exit 0). O estado da Mission foi
