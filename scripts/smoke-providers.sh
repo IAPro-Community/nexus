@@ -1,11 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NEXUS_BIN="${NEXUS_BIN:-nexus}"
+NEXUS_BIN="${NEXUS_BIN:-}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 REQUIRED_PROVIDERS="${SMOKE_REQUIRED_PROVIDERS:-codex agy claude}"
 MARKER="${SMOKE_PROVIDER_MARKER:-NEXUS_PROVIDER_SMOKE_OK}"
 TMP_ROOT="${NEXUS_SMOKE_TMPDIR:-${TMPDIR:-/tmp}}"
+
+# The smoke certifies a real provider round trip, so the binary it exercises has
+# to be the one under certification. Prefer the build in the working tree and
+# fall back to PATH only when it is absent: a stale `nexus` in PATH would
+# silently certify an older build than the candidate.
+if [ -z "$NEXUS_BIN" ]; then
+  if [ -x "./nexus" ]; then
+    NEXUS_BIN="./nexus"
+  else
+    NEXUS_BIN="nexus"
+  fi
+fi
+if [ -x "$NEXUS_BIN" ]; then
+  NEXUS_BIN="$(cd "$(dirname "$NEXUS_BIN")" && pwd)/$(basename "$NEXUS_BIN")"
+elif command -v "$NEXUS_BIN" >/dev/null 2>&1; then
+  NEXUS_BIN="$(command -v "$NEXUS_BIN")"
+else
+  echo "NEXUS_BIN is not executable: $NEXUS_BIN" >&2
+  exit 2
+fi
 
 if [[ -z "${MARKER//[[:space:]]/}" || "$MARKER" == *$'\n'* || "$MARKER" == *$'\r'* ]]; then
   echo "SMOKE_PROVIDER_MARKER must be one non-empty line" >&2
@@ -28,6 +48,8 @@ mkdir -p "$TMP_ROOT"
 usage_file="$TMP_ROOT/nexus-usage-smoke.json"
 
 echo "Refreshing live usage (requires authenticated local profiles)…"
+echo "certifying binary: $NEXUS_BIN"
+"$NEXUS_BIN" version 2>/dev/null || "$NEXUS_BIN" --version 2>/dev/null || true
 "$NEXUS_BIN" usage --refresh --json >"$usage_file"
 
 "$PYTHON_BIN" - "$usage_file" "$REQUIRED_PROVIDERS" <<'PY'
