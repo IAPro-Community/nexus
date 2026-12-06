@@ -1,0 +1,45 @@
+name: Windows NSIS ownership (unsigned PR fixture)
+
+on:
+  pull_request:
+    branches: [release/v1.0.0]
+    paths:
+      - packaging/windows/nexus.nsi
+      - scripts/test-nsis-ownership-windows.ps1
+      - .github/workflows/windows-nsis-pr.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows-nsis-ownership:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      EXPECTED_SRC_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download pinned portable NSIS 3.11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:EXPECTED_SRC_SHA) { throw 'Wrong source SHA.' }
+          $compilerDir = Join-Path $env:RUNNER_TEMP "portable-nsis-3.11-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $compilerDir | Out-Null
+          $archive = Join-Path $compilerDir "nsis.zip"
+          Invoke-WebRequest -Uri "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.11/nsis-3.11.zip" -OutFile $archive
+          $expected = "c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw "Portable NSIS archive SHA-256 mismatch."
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $compilerDir
+          $compiler = Join-Path $compilerDir "nsis-3.11\Bin\makensis.exe"
+          if ((& $compiler /VERSION | Out-String).Trim() -cne "v3.11") { throw "Unexpected NSIS compiler version." }
+          "NSIS_FIXTURE_COMPILER=$compiler" >> $env:GITHUB_ENV
+      - name: Verify native unsigned installer and uninstaller
+        shell: pwsh
+        run: ./scripts/test-nsis-ownership-windows.ps1 -Compiler $env:NSIS_FIXTURE_COMPILER
