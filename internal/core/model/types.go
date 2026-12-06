@@ -23,7 +23,7 @@ func (s AccountScope) Verifiable() bool {
 	return s.ProviderID != "" && s.ProfileID != "" && s.AccountID != "" && s.IdentityVersion != ""
 }
 
-// ProviderID identifies a supported AI CLI provider (e.g. "codex", "agy", "claude", "opencode", "gemini", "cursor").
+// ProviderID identifies a supported AI CLI provider (e.g. "codex", "agy", "claude", "opencode", "gemini", "cursor", "devin").
 type ProviderID string
 
 const (
@@ -33,6 +33,7 @@ const (
 	ProviderOpenCode ProviderID = "opencode"
 	ProviderGemini   ProviderID = "gemini"
 	ProviderCursor   ProviderID = "cursor"
+	ProviderDevin    ProviderID = "devin"
 )
 
 // FailureKind categorizes the cause of a CLI execution failure.

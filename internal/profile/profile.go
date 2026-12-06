@@ -43,10 +43,10 @@ func ValidateName(s string) error {
 
 func ValidateProvider(p string) error {
 	switch strings.ToLower(p) {
-	case "codex", "agy", "claude", "opencode", "gemini", "cursor":
+	case "codex", "agy", "claude", "opencode", "gemini", "cursor", "devin":
 		return nil
 	default:
-		return fmt.Errorf("unsupported provider %q (supported: codex, agy, claude, opencode, gemini, cursor)", p)
+		return fmt.Errorf("unsupported provider %q (supported: codex, agy, claude, opencode, gemini, cursor, devin)", p)
 	}
 }
 
@@ -173,7 +173,7 @@ func List() ([]model.Profile, error) {
 	}
 	base := filepath.Join(data, "profiles")
 	var out []model.Profile
-	providers := []string{"agy", "codex", "claude", "cursor", "opencode", "gemini"}
+	providers := []string{"agy", "codex", "claude", "cursor", "devin", "opencode", "gemini"}
 
 	cfg, _ := config.LoadConfig()
 
@@ -371,6 +371,10 @@ func Inspect(provider, name string) (*ProfileInfo, error) {
 	case "gemini":
 		info.IsolationVars["HOME"] = home
 		info.IsolationVars["GEMINI_CLI_HOME"] = home
+	case "devin":
+		info.IsolationVars["HOME"] = home
+		info.IsolationVars["USERPROFILE"] = home
+		info.IsolationVars["APPDATA"] = filepath.Join(home, "AppData", "Roaming")
 	}
 
 	return info, nil

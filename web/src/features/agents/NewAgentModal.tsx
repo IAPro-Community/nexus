@@ -108,6 +108,7 @@ export const NATIVE_PROVIDERS = [
   { id: 'opencode', label: 'OpenCode (nexus opencode)', alias: 'nexus opencode' },
   { id: 'gemini', label: 'Gemini (nexus gemini)', alias: 'nexus gemini' },
   { id: 'cursor', label: 'Cursor (nexus cursor)', alias: 'nexus cursor' },
+  { id: 'devin', label: 'Devin (nexus devin)', alias: 'nexus devin' },
 ];
 
 const CUSTOM_TARGET_KINDS = [

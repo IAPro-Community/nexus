@@ -19,6 +19,7 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--dangerously-skip-permissions"},
 			"claude": {"--dangerously-skip-permissions"},
 			"codex":  {"--dangerously-bypass-approvals-and-sandbox"},
+			"devin":  {"--permission-mode", "dangerous"},
 		},
 	},
 	"-y": {
@@ -27,6 +28,7 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--dangerously-skip-permissions"},
 			"claude": {"--dangerously-skip-permissions"},
 			"codex":  {"--dangerously-bypass-approvals-and-sandbox"},
+			"devin":  {"--permission-mode", "dangerous"},
 		},
 	},
 	"--continue": {
@@ -35,13 +37,15 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--continue"},
 			"claude": {"--continue"},
 			"codex":  {"resume", "--last"},
+			"devin":  {"--continue"},
 		},
 	},
 	"-c": {
-		Description: "Short alias for --continue (AGY/Claude only; Codex uses native -c/--config)",
+		Description: "Short alias for --continue (AGY/Claude/Devin only; Codex uses native -c/--config)",
 		ProviderFlags: map[string][]string{
 			"agy":    {"--continue"},
 			"claude": {"--continue"},
+			"devin":  {"--continue"},
 		},
 	},
 	"--resume": {
@@ -51,6 +55,7 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--conversation={value}"},
 			"claude": {"--resume", "{value}"},
 			"codex":  {"resume", "{value}"},
+			"devin":  {"--resume", "{value}"},
 		},
 	},
 	"-r": {
@@ -60,6 +65,7 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--conversation={value}"},
 			"claude": {"--resume", "{value}"},
 			"codex":  {"resume", "{value}"},
+			"devin":  {"--resume", "{value}"},
 		},
 	},
 	"--print": {
@@ -68,13 +74,15 @@ var BuiltinAliases = map[string]CanonicalAlias{
 			"agy":    {"--print"},
 			"claude": {"--print"},
 			"codex":  {"exec"},
+			"devin":  {"--print"},
 		},
 	},
 	"-p": {
-		Description: "Short alias for --print (AGY/Claude only; Codex uses native -p/--profile)",
+		Description: "Short alias for --print (AGY/Claude/Devin only; Codex uses native -p/--profile)",
 		ProviderFlags: map[string][]string{
 			"agy":    {"--print"},
 			"claude": {"--print"},
+			"devin":  {"--print"},
 		},
 	},
 	"--effort": {
@@ -94,7 +102,8 @@ var BuiltinAliases = map[string]CanonicalAlias{
 	"--accept-edits": {
 		Description: "Start agent in accept edits mode",
 		ProviderFlags: map[string][]string{
-			"agy": {"--mode", "accept-edits"},
+			"agy":   {"--mode", "accept-edits"},
+			"devin": {"--permission-mode", "accept-edits"},
 		},
 	},
 }

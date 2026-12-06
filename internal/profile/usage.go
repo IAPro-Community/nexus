@@ -17,6 +17,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/cursor"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/devin"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/gemini"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/opencode"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
@@ -178,7 +179,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 		}
 		// Cache miss with no last-known: UNSUPPORTED providers stay honest.
 		switch providerName {
-		case "cursor", "opencode":
+		case "cursor", "opencode", "devin":
 			return model.UsageSnapshot{
 				ProviderID: providerName,
 				ProfileID:  name,
@@ -215,6 +216,8 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 		snap = gemini.New().RefreshUsage(probeCtx, p)
 	case "cursor":
 		snap = cursor.New().RefreshUsage(probeCtx, p)
+	case "devin":
+		snap = devin.New().RefreshUsage(probeCtx, p)
 	default:
 		snap = model.UsageSnapshot{
 			ProviderID: providerName,
@@ -423,6 +426,8 @@ func GetQuotaDetails(providerName, name, plan, email string) QuotaDetails {
 			q.ModelName = "OpenCode Provider"
 		case "gemini":
 			q.ModelName = "Gemini Pro"
+		case "devin":
+			q.ModelName = "SWE-2.1"
 		}
 	}
 
@@ -540,6 +545,8 @@ func defaultModelName(provider string) string {
 		return "OpenCode Provider"
 	case "gemini":
 		return "Gemini Pro"
+	case "devin":
+		return "SWE-2.1"
 	default:
 		return provider
 	}
