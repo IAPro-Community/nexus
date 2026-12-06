@@ -211,7 +211,16 @@ try {
         & $uninstaller -InstallDir $legacyDir -SkipPathCleanup -SkipDesktopShortcut
     } catch { $refusedLegacy = $true }
     Assert-True $refusedLegacy 'legacy marker alone is insufficient outside default folder'
-    Assert-True (Test-Path -LiteralPath (Join-Path $legacyDir 'Uninstall.exe')) 'legacy external installer stays untouched' 
+    Assert-True (Test-Path -LiteralPath (Join-Path $legacyDir 'Uninstall.exe')) 'legacy external installer stays untouched'
+    Set-Content -LiteralPath (Join-Path $legacyDir '.nexus-nsis') -Value '' -NoNewline
+    Write-OwnershipFixture -Directory $legacyDir -Names @('Uninstall.exe')
+    $refusedNative = $false
+    try {
+        & $uninstaller -InstallDir $legacyDir -SkipPathCleanup -SkipDesktopShortcut
+    } catch { $refusedNative = $_.Exception.Message -like '*native Nexus uninstaller*' }
+    Assert-True $refusedNative 'PowerShell must delegate native install even if both markers exist'
+    Assert-Equal 'legacy external installer' (Get-Content -LiteralPath (Join-Path $legacyDir 'Uninstall.exe') -Raw) 'native uninstaller remains intact'
+ 
 
     Set-Content -LiteralPath (Join-Path $emptyDir '.nexus-managed') `
         -Value 'IAPro Nexus managed installation' -NoNewline

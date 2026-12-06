@@ -9,6 +9,21 @@ param(
 $ErrorActionPreference = 'Stop'
 $IsWindowsOS = if (Test-Path Variable:IsWindows) { [bool]$IsWindows } else { ($env:OS -like "*Windows*") }
 
+function Remove-NexusWebShortcut {
+    param([string]$LinkPath, [string]$TargetPath, $Shell, [bool]$Registered = $false)
+    if (-not $Registered -or -not (Test-Path -LiteralPath $LinkPath -PathType Leaf)) { return $false }
+    $Entry = Get-Item -LiteralPath $LinkPath -Force
+    if (($Entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    $Link = $Shell.CreateShortcut($LinkPath)
+    if (-not [string]::Equals($Link.Description, "IAPro Nexus Web Workspace", [StringComparison]::Ordinal) -or
+        -not [string]::Equals($Link.Arguments, "web", [StringComparison]::Ordinal) -or
+        -not [string]::Equals($Link.TargetPath, $TargetPath, [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+    Remove-Item -LiteralPath $LinkPath -Force
+    return $true
+}
+
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
     if (-not $IsWindowsOS) {
         throw "Default Nexus Windows install location is available only on Windows. Pass -InstallDir for an explicit location."
@@ -43,7 +58,9 @@ $MarkerInfo = Get-Item -LiteralPath $NexusMarkerPath -Force -ErrorAction Silentl
 $HasNexusMarker = ($null -ne $MarkerInfo) -and (-not $MarkerInfo.PSIsContainer) -and
     (($MarkerInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) -and
     ((Get-Content -LiteralPath $NexusMarkerPath -TotalCount 1) -eq "IAPro Nexus managed installation")
-$HasNSISMarker = Test-Path -LiteralPath $NSISMarkerPath -PathType Leaf
+if (Test-Path -LiteralPath $NSISMarkerPath) {
+    throw "Use the native Nexus uninstaller from Windows Installed Apps. PowerShell will not modify a native installation."
+}
 $LegacyDefaultInstall = $IsCanonicalDir -and (Test-Path -LiteralPath (Join-Path $InstallDir "nexus.exe") -PathType Leaf)
 $OwnedFile = Join-Path $InstallDir ".nexus-owned-files.json"
 $Ownership = $null
@@ -58,7 +75,7 @@ if (Test-Path -LiteralPath $OwnedFile) {
     }
 }
 $InstallRecognized = ($HasNexusMarker -and $null -ne $Ownership) -or
-    ($IsCanonicalDir -and ($HasNexusMarker -or $HasNSISMarker -or $LegacyDefaultInstall))
+    ($IsCanonicalDir -and ($HasNexusMarker -or $LegacyDefaultInstall))
 
 if (Test-Path -LiteralPath $InstallDir -PathType Container) {
     $DirectoryInfo = Get-Item -LiteralPath $InstallDir -Force
@@ -94,7 +111,6 @@ if (Test-Path -LiteralPath $InstallDir -PathType Container) {
         Remove-Item -LiteralPath $OwnedFile -Force
     } else {
         # Legacy records authorize only the dedicated default directory.
-        if ($HasNSISMarker) { $KnownNames += "Uninstall.exe" }
         foreach ($name in $KnownNames) {
             $ManagedFile = Join-Path $InstallDir $name
             if (-not (Test-Path -LiteralPath $ManagedFile -PathType Leaf)) { continue }
@@ -106,7 +122,6 @@ if (Test-Path -LiteralPath $InstallDir -PathType Container) {
         }
     }
     if ($HasNexusMarker) { Remove-Item -LiteralPath $NexusMarkerPath -Force }
-    if ($HasNSISMarker -and $IsCanonicalDir) { Remove-Item -LiteralPath $NSISMarkerPath -Force }
     if (-not @(Get-ChildItem -LiteralPath $InstallDir -Force).Count) {
         Remove-Item -LiteralPath $InstallDir
         Write-Host "Removed empty Nexus installation directory $InstallDir" -ForegroundColor Green
@@ -148,6 +163,23 @@ function Get-NexusPathWithoutOwnedEntry {
         }
     }
     return ($Kept -join ';')
+}
+
+if (-not $SkipDesktopShortcut -and $IsWindowsOS -and $InstallRecognized) {
+    try {
+        $WebShell = New-Object -ComObject WScript.Shell
+        $WebTarget = Join-Path $InstallDir "nexus.exe"
+        foreach ($Folder in @('Desktop', 'Programs')) {
+            $ShortcutFolder = [Environment]::GetFolderPath($Folder)
+            if ([string]::IsNullOrWhiteSpace($ShortcutFolder)) { continue }
+            $WebLinkPath = Join-Path $ShortcutFolder "IAPro Nexus Web.lnk"
+            if (Remove-NexusWebShortcut -LinkPath $WebLinkPath -TargetPath $WebTarget -Shell $WebShell -Registered (@($Ownership.webShortcuts) -ccontains $WebLinkPath)) {
+                Write-Host "Removed Nexus Web shortcut $WebLinkPath" -ForegroundColor Green
+            }
+        }
+    } catch {
+        Write-Host "WARNING: could not inspect a Web shortcut; left in place." -ForegroundColor Yellow
+    }
 }
 
 if (-not $SkipPathCleanup -and $IsWindowsOS -and $InstallRecognized -and

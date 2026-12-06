@@ -37,6 +37,13 @@ smoke completo de install/version/doctor/uninstall. O NSIS instala também o
 continua disponível para automação, mas o instalador nativo é o bootstrap
 recomendado para usuários Windows.
 
+Para instalações só da CLI, use `install.ps1 -Version vX.Y.Z -NoDesktop -WebShortcut`
+se quiser o atalho **IAPro Nexus Web** na área de trabalho e no Menu Iniciar.
+É opcional e abre o Workspace Web local, sem ativar o acesso remoto ou substituir
+o atalho Desktop. Links já existentes não são sobrescritos. Na desinstalação só
+saem os atalhos registrados e que ainda apontem para o executável e ação originais.
+
+
 ### macOS arm64
 
 O caminho de distribuição passa a ser o pacote notarizado:
@@ -171,3 +178,7 @@ Nexus ou uma entrada sem comprovante fica intacta.
 Instalações antigas em pastas compartilhadas que tenham apenas `.nexus-managed`
 não são apagadas automaticamente. Revise esses arquivos ou instale em uma nova
 pasta dedicada; não crie ou edite o registro de propriedade manualmente.
+
+Para trocar entre o instalador PowerShell e o NSIS, desinstale usando o
+mesmo instalador original ou escolha uma pasta nova. Um método não assume
+a propriedade dos arquivos instalados pelo outro.

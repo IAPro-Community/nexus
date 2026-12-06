@@ -3,6 +3,7 @@
 #   .\install.ps1 -Version v0.5.0-beta.23
 #   .\install.ps1 -Version latest
 #   .\install.ps1 -BuildFromSource
+#   .\install.ps1 -Version vX.Y.Z -NoDesktop -WebShortcut
 
 param(
     [switch]$WithMaestro = $false,
@@ -12,7 +13,8 @@ param(
     [switch]$BuildFromSource = $false,
     [string]$SourceRef = $env:NEXUS_SOURCE_REF,
     [switch]$Yes = $false,
-    [switch]$InstallPrerequisites = $false
+    [switch]$InstallPrerequisites = $false,
+    [switch]$WebShortcut = $false
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +30,33 @@ $SourceRepo = if ($env:NEXUS_SOURCE_REPO) { $env:NEXUS_SOURCE_REPO } else { "IAP
 $SourceUrl = "https://github.com/$SourceRepo"
 
 $IsWindowsOS = if (Test-Path Variable:IsWindows) { [bool]$IsWindows } else { ($env:OS -like "*Windows*") }
+
+if ($WebShortcut -and -not $IsWindowsOS) {
+    throw "-WebShortcut is available only on Windows."
+}
+
+function New-NexusWebShortcut {
+    param([string]$LinkPath, [string]$TargetPath, $Shell)
+    if (Test-Path -LiteralPath $LinkPath) { return $false }
+    $Directory = [System.IO.Path]::GetDirectoryName($LinkPath)
+    $Temporary = Join-Path $Directory (".nexus-web-" + [Guid]::NewGuid().ToString("N") + ".lnk")
+    try {
+        $Link = $Shell.CreateShortcut($Temporary)
+        $Link.TargetPath = $TargetPath
+        $Link.Arguments = "web"
+        $Link.WorkingDirectory = [System.IO.Path]::GetDirectoryName($TargetPath)
+        $Link.Description = "IAPro Nexus Web Workspace"
+        $Link.Save()
+        # Same-directory rename without overwrite; a shortcut created after
+        # the initial check must also be preserved.
+        [System.IO.File]::Move($Temporary, $LinkPath)
+        return $true
+    } finally {
+        if (Test-Path -LiteralPath $Temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $Temporary -Force
+        }
+    }
+}
 
 function Ensure-GoCompiler {
     if (Get-Command go -ErrorAction SilentlyContinue) {
@@ -251,13 +280,18 @@ function Assert-NexusInstallSlot {
 
 $Ownership = $null
 $InstalledNames = @()
+$OwnedWebShortcuts = @()
 $PathEntryAdded = ""
 if ($IsWindowsOS) {
     $TargetInfo = Get-Item -LiteralPath $TargetDir -Force
     if (-not $TargetInfo.PSIsContainer -or (($TargetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
         throw "Refusing to install in a linked or non-directory location."
     }
+    if (Test-Path -LiteralPath (Join-Path $TargetDir ".nexus-nsis")) {
+        throw "Use the native NSIS installer or choose another directory. PowerShell will not modify a native installation."
+    }
     $Ownership = Read-NexusInstallOwnership -Directory $TargetDir
+    if ($null -ne $Ownership) { $OwnedWebShortcuts = @($Ownership.webShortcuts | Where-Object { $_ -is [string] }) }
     $Canonical = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "ProgramsIAPro Nexus"))
     $LegacyMarker = Join-Path $TargetDir ".nexus-managed"
     if (Test-Path -LiteralPath $LegacyMarker) {
@@ -669,6 +703,27 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
     }
 }
 
+if ($WebShortcut) {
+    # Independent of -NoDesktop; never replace the native Desktop launcher.
+    try {
+        $WebShell = New-Object -ComObject WScript.Shell
+        foreach ($Folder in @('Desktop', 'Programs')) {
+            $ShortcutFolder = [Environment]::GetFolderPath($Folder)
+            if ([string]::IsNullOrWhiteSpace($ShortcutFolder) -or
+                -not (Test-Path -LiteralPath $ShortcutFolder -PathType Container)) { continue }
+            $WebLinkPath = Join-Path $ShortcutFolder "IAPro Nexus Web.lnk"
+            if (New-NexusWebShortcut -LinkPath $WebLinkPath -TargetPath $TargetPath -Shell $WebShell) {
+                $OwnedWebShortcuts += $WebLinkPath
+                Write-Host "[OK] Web shortcut created at $WebLinkPath"
+            } else {
+                Write-Host "Web shortcut already exists; left unchanged: $WebLinkPath"
+            }
+        }
+    } catch {
+        Write-Host "WARNING: could not create a Web shortcut; Nexus is still installed." -ForegroundColor Yellow
+    }
+}
+
 Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($IsWindowsOS) {
@@ -694,7 +749,7 @@ if ($IsWindowsOS) {
         $File = Join-Path $TargetDir $Name
         $OwnedFiles += @{ name = $Name; sha256 = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash }
     }
-    $Record = @{ schema = 1; directory = $TargetDir; pathEntryAdded = $PathEntryAdded; files = $OwnedFiles }
+    $Record = @{ schema = 1; directory = $TargetDir; pathEntryAdded = $PathEntryAdded; files = $OwnedFiles; webShortcuts = @($OwnedWebShortcuts | Select-Object -Unique) }
     $RecordPath = Join-Path $TargetDir ".nexus-owned-files.json"
     $RecordTemp = "$RecordPath.$([Guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($RecordTemp, ($Record | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))

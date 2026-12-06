@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ExpectedSha = $env:NEXUS_EXPECTED_SHA,
     [string]$OutputDirectory = '',
@@ -166,6 +166,7 @@ try {
         }
         Run-Gate 'powershell-installer-uninstaller-fixtures' {
             Run-Native 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'scripts\test-uninstall-windows.ps1'))
+            Run-Native 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'scripts\test-windows-web-shortcut.ps1'))
         }
         Run-Gate 'project-directory-regression' {
             Run-Native 'go' @('test', '-count=1', './internal/nexus', '-run', 'TestProjectApplicationServiceRejectsInvalidDirectories|TestProjectApplicationServiceCRUDPreservesCoreRules')
