@@ -32,8 +32,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  web-runtime-pr:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Windows Web runtime gate (PR, no certification)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout exact PR merge SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact SHA and Windows architecture
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:TARGET_SHA) {
+            throw "Checked out $head, expected $env:TARGET_SHA"
+          }
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+            throw "Expected Windows AMD64, got $env:PROCESSOR_ARCHITECTURE"
+          }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.3
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - name: Install locked Web dependencies
+        run: bun install --cwd web --frozen-lockfile
+      - name: Run Web first-run unit tests
+        run: bun run --cwd web test
+
   validate:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/v1.0.0'
     name: Windows AMD64 local homologation gates
     runs-on: windows-latest
     timeout-minutes: 180
