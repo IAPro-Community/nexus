@@ -164,17 +164,23 @@ Section "IAPro Nexus" SecMain
 
   Call AddToUserPath
 
-  ; Desktop and Start Menu entries always exist: the Desktop shell when it is
-  ; shipped, otherwise the CLI, whose default command opens the Web Workspace.
-  ; Previously a CLI-only install created no desktop icon at all.
+  ; Desktop and Start Menu entries always exist. "IAPro Nexus" opens the
+  ; Desktop shell when it is shipped, otherwise the CLI, whose default command
+  ; opens the Web Workspace. With the Desktop shell the Web Workspace keeps its
+  ; own "IAPro Nexus (Web)" entry instead of losing its shortcut to the shell.
   CreateDirectory "$SMPROGRAMS\IAPro Nexus"
   IfFileExists "$INSTDIR\nexus-desktop.exe" 0 shortcutsCli
     CreateShortcut "$DESKTOP\IAPro Nexus.lnk" "$INSTDIR\nexus-desktop.exe"
     CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(OpenShortcut).lnk" "$INSTDIR\nexus-desktop.exe"
+    CreateShortcut "$DESKTOP\IAPro Nexus (Web).lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
+    CreateShortcut "$SMPROGRAMS\IAPro Nexus\IAPro Nexus (Web).lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
     Goto shortcutsDone
   shortcutsCli:
     CreateShortcut "$DESKTOP\IAPro Nexus.lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
     CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(OpenShortcut).lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
+    ; "IAPro Nexus" already opens the Web Workspace; drop a leftover duplicate.
+    Delete "$DESKTOP\IAPro Nexus (Web).lnk"
+    Delete "$SMPROGRAMS\IAPro Nexus\IAPro Nexus (Web).lnk"
   shortcutsDone:
   CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(UninstallShortcut).lnk" "$INSTDIR\Uninstall.exe"
 
@@ -201,6 +207,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\nexus.ico"
   Delete "$DESKTOP\IAPro Nexus.lnk"
+  Delete "$DESKTOP\IAPro Nexus (Web).lnk"
   Delete "$SMPROGRAMS\IAPro Nexus\*.lnk"
   RMDir "$SMPROGRAMS\IAPro Nexus"
   Call un.RemoveFromUserPath

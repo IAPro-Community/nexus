@@ -477,9 +477,13 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
 
 # CLI-only installs (no native Desktop shell) previously left nothing to click.
 # `nexus` with no arguments opens the Web Workspace, so give it the same
-# Desktop and Start Menu entries the NSIS installer creates.
+# Desktop and Start Menu entries the NSIS installer creates. When the Desktop
+# shell owns "IAPro Nexus", the Web Workspace gets "IAPro Nexus (Web)" instead
+# of losing its shortcut.
 $DesktopShellPath = Join-Path $TargetDir "nexus-desktop.exe"
-if ($IsWindowsOS -and -not $NoShortcut -and -not (Test-Path $DesktopShellPath)) {
+$HasDesktopShell = Test-Path $DesktopShellPath
+$WebShortcutName = if ($HasDesktopShell) { "IAPro Nexus (Web).lnk" } else { "IAPro Nexus.lnk" }
+if ($IsWindowsOS -and -not $NoShortcut) {
     try {
         # nexus.exe has no icon resource; use the brand icon when one is at hand
         # (release archive or source checkout), else Windows' default.
@@ -493,9 +497,16 @@ if ($IsWindowsOS -and -not $NoShortcut -and -not (Test-Path $DesktopShellPath)) 
         $Shell = New-Object -ComObject WScript.Shell
         $StartMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) "IAPro Nexus"
         New-Item -ItemType Directory -Path $StartMenuDir -Force | Out-Null
+        $DesktopFolder = [Environment]::GetFolderPath('Desktop')
+        if (-not $HasDesktopShell) {
+            # "IAPro Nexus" already opens the Web Workspace; drop a leftover duplicate.
+            foreach ($Stale in @((Join-Path $DesktopFolder "IAPro Nexus (Web).lnk"), (Join-Path $StartMenuDir "IAPro Nexus (Web).lnk"))) {
+                if (Test-Path -LiteralPath $Stale) { Remove-Item -LiteralPath $Stale -Force }
+            }
+        }
         foreach ($ShortcutPath in @(
-            (Join-Path ([Environment]::GetFolderPath('Desktop')) "IAPro Nexus.lnk"),
-            (Join-Path $StartMenuDir "IAPro Nexus.lnk")
+            (Join-Path $DesktopFolder $WebShortcutName),
+            (Join-Path $StartMenuDir $WebShortcutName)
         )) {
             $Shortcut = $Shell.CreateShortcut($ShortcutPath)
             $Shortcut.TargetPath = $TargetPath

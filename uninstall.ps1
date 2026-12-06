@@ -48,18 +48,17 @@ if (Test-Path $InstallDir) {
 
 if (-not $SkipDesktopShortcut -and $IsWindowsOS) {
     $DesktopDir = [Environment]::GetFolderPath('Desktop')
-    if (-not [string]::IsNullOrWhiteSpace($DesktopDir)) {
-        $Shortcut = Join-Path $DesktopDir "IAPro Nexus.lnk"
-        if (Test-Path $Shortcut) {
-            Remove-Item -Path $Shortcut -Force
+    $StartMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) "IAPro Nexus"
+    $Shortcuts = @()
+    foreach ($Name in @("IAPro Nexus.lnk", "IAPro Nexus (Web).lnk")) {
+        if (-not [string]::IsNullOrWhiteSpace($DesktopDir)) { $Shortcuts += (Join-Path $DesktopDir $Name) }
+        $Shortcuts += (Join-Path $StartMenuDir $Name)
+    }
+    foreach ($Shortcut in $Shortcuts) {
+        if (Test-Path -LiteralPath $Shortcut) {
+            Remove-Item -LiteralPath $Shortcut -Force
             Write-Host "Removed $Shortcut" -ForegroundColor Green
         }
-    }
-    $StartMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) "IAPro Nexus"
-    $StartMenuShortcut = Join-Path $StartMenuDir "IAPro Nexus.lnk"
-    if (Test-Path -LiteralPath $StartMenuShortcut) {
-        Remove-Item -LiteralPath $StartMenuShortcut -Force
-        Write-Host "Removed $StartMenuShortcut" -ForegroundColor Green
     }
     if ((Test-Path -LiteralPath $StartMenuDir) -and -not (Get-ChildItem -LiteralPath $StartMenuDir -Force | Select-Object -First 1)) {
         Remove-Item -LiteralPath $StartMenuDir -Force
