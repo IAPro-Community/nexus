@@ -62,6 +62,11 @@ func initRegistry() *provider.Registry {
 func progName() string {
 	if len(os.Args) > 0 && os.Args[0] != "" {
 		base := filepath.Base(os.Args[0])
+		// Windows resolves `nexus` to nexus.exe; printing the suffix in help
+		// and hints ("run nexus.exe web open") is noise users never type.
+		if strings.HasSuffix(strings.ToLower(base), ".exe") {
+			base = base[:len(base)-len(".exe")]
+		}
 		if base != "" && base != "." && base != "/" {
 			return base
 		}

@@ -8,6 +8,17 @@ import (
 	"testing"
 )
 
+func TestHostsRegistrationIsOptInOnWindowsOnly(t *testing.T) {
+	t.Setenv("NEXUS_REGISTER_HOSTS", "")
+	if got, want := HostsRegistrationEnabled(), runtime.GOOS != "windows"; got != want {
+		t.Fatalf("default HostsRegistrationEnabled() = %v, want %v on %s", got, want, runtime.GOOS)
+	}
+	t.Setenv("NEXUS_REGISTER_HOSTS", "1")
+	if !HostsRegistrationEnabled() {
+		t.Fatal("NEXUS_REGISTER_HOSTS=1 must enable hosts registration on every platform")
+	}
+}
+
 func TestFormatHostsLine(t *testing.T) {
 	got := formatHostsLine("127.0.0.1", "nexus.dev")
 	if got != "127.0.0.1\tnexus.dev" {
