@@ -1,6 +1,10 @@
 name: Windows release 1.0.0 exact-SHA homologation (no signing)
 
 on:
+  pull_request:
+    branches: [release/v1.0.0]
+    paths:
+      - .github/workflows/windows-beta10-homologation.yml
   push:
     branches:
       - release/v1.0.0
@@ -29,6 +33,7 @@ concurrency:
 
 jobs:
   validate:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     name: Windows AMD64 local homologation gates
     runs-on: windows-latest
     timeout-minutes: 180
