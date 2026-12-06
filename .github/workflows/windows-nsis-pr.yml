@@ -30,8 +30,18 @@ jobs:
           if ((git rev-parse HEAD).Trim() -ne $env:EXPECTED_SRC_SHA) { throw 'Wrong source SHA.' }
           $compilerDir = Join-Path $env:RUNNER_TEMP "portable-nsis-3.11-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Path $compilerDir | Out-Null
-          $archive = Join-Path $compilerDir "nsis.zip"
-          Invoke-WebRequest -Uri "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.11/nsis-3.11.zip" -OutFile $archive
+          # Extract the exact upstream ZIP from the pinned mirror package;
+          # do not run the package's installation script.
+          $package = Join-Path $compilerDir "nsis-portable-package.zip"
+          curl.exe --fail --location --retry 2 --max-time 90 "https://community.chocolatey.org/api/v2/package/nsis.portable/3.11.0" --output $package
+          if ($LASTEXITCODE -ne 0) { throw "Could not download pinned portable NSIS package." }
+          $packageHash = "af321371b90cea3f42fd35038ce3a59c665c722a123d561a27219d788fe0b33a"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ine $packageHash) {
+            throw "Portable NSIS mirror package SHA-256 mismatch."
+          }
+          $packageDir = Join-Path $compilerDir "package"
+          Expand-Archive -LiteralPath $package -DestinationPath $packageDir
+          $archive = Join-Path $packageDir "tools\nsis-3.11.zip"
           $expected = "c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1"
           if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
             throw "Portable NSIS archive SHA-256 mismatch."
