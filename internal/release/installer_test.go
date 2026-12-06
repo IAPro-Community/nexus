@@ -780,7 +780,9 @@ func TestNSISPathManagementUsesCompleteSegmentsAndPreservesRegistryType(t *testi
 		"Function AddToUserPath",
 		"StrCmp $2 \"$INSTDIR\" donePath",
 		"Function un.RemoveFromUserPath",
-		"StrCmp $2 \"$INSTDIR\" dropPathSegment",
+		"StrCmpS $2 \"$INSTDIR\" 0 keepPathSegment",
+		"OwnedUserPathEntry",
+		"StrCmp $8 1 keepPathSegment",
 		"WriteRegStr HKCU \"Environment\" \"Path\" \"$0\"",
 		"WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0\"",
 		"UserPathOriginalType",
@@ -905,5 +907,29 @@ func TestNSISDesktopShortcutOwnershipAndPreservation(t *testing.T) {
 				t.Errorf("Line %d: Delete \"$DESKTOP\\IAPro Nexus.lnk\" must not be unconditional without CreatedDesktopShortcut verification", i+1)
 			}
 		}
+	}
+}
+
+func TestNSISUsesOwnershipBeforeRemovingPayload(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "nexus.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(raw)
+	for _, text := range []string{
+		`!insertmacro GuardInstallFile "Uninstall.exe" "Uninstaller"`,
+		`!insertmacro CheckOwnedFile "nexus-hud.exe" "Hud" skipHud`,
+		`!insertmacro CheckOwnedFile ".nexus-nsis" "Marker" rejectUninstall`,
+		`FileOwnershipVersion`,
+		`StrCmpS $9 "$INSTDIR" 0 doneRemove`,
+	} {
+		if !strings.Contains(script, text) {
+			t.Errorf("missing ownership guard %q", text)
+		}
+	}
+	guard := strings.Index(script, `!insertmacro GuardInstallFile "Uninstall.exe"`)
+	write := strings.Index(script, `File "payload\nexus.exe"`)
+	if guard < 0 || write < 0 || guard >= write {
+		t.Fatal("check for an unrelated uninstaller must run before any payload is copied")
 	}
 }
