@@ -4,6 +4,11 @@
 !include "MUI2.nsh"
 !include "WinMessages.nsh"
 
+; Optional: makensis /DVERSION=1.0.0-beta.3 nexus.nsi
+!ifndef VERSION
+  !define VERSION "dev"
+!endif
+
 Name "IAPro Nexus"
 OutFile "nexus-setup-Windows_x86_64.exe"
 Unicode True
@@ -11,12 +16,39 @@ InstallDir "$LOCALAPPDATA\Programs\IAPro Nexus"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
+!define MUI_ICON "..\..\favicon.ico"
+!define MUI_UNICON "..\..\favicon.ico"
 !define MUI_ABORTWARNING
+; Offer to open Nexus right away: without this, a CLI-only install leaves the
+; user with nothing obvious to click.
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "$(LaunchNexus)"
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchNexus
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+; First language is the fallback; NSIS picks PortugueseBR on pt-BR systems.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "PortugueseBR"
+
+LangString LaunchNexus ${LANG_ENGLISH} "Open IAPro Nexus"
+LangString LaunchNexus ${LANG_PORTUGUESEBR} "Abrir o IAPro Nexus"
+LangString OpenShortcut ${LANG_ENGLISH} "IAPro Nexus"
+LangString OpenShortcut ${LANG_PORTUGUESEBR} "IAPro Nexus"
+LangString UninstallShortcut ${LANG_ENGLISH} "Uninstall IAPro Nexus"
+LangString UninstallShortcut ${LANG_PORTUGUESEBR} "Desinstalar o IAPro Nexus"
+
+Function LaunchNexus
+  IfFileExists "$INSTDIR\nexus-desktop.exe" 0 launchCli
+    Exec '"$INSTDIR\nexus-desktop.exe"'
+    Return
+  launchCli:
+    ; `nexus` with no arguments opens the Web Workspace in the default browser.
+    Exec '"$INSTDIR\nexus.exe"'
+FunctionEnd
 
 Function AddToUserPath
   ReadRegStr $0 HKCU "Environment" "Path"
@@ -37,18 +69,18 @@ broadcast:
 donePath:
 FunctionEnd
 
-Function RemoveFromUserPath
+Function un.RemoveFromUserPath
   ReadRegStr $0 HKCU "Environment" "Path"
   StrCmp $0 "" doneRemove
   Push $0
   Push "$INSTDIR"
-  Call StrStr
+  Call un.StrStr
   Pop $1
   StrCmp $1 "" doneRemove
   StrCpy $2 "$INSTDIR;"
   Push $0
   Push $2
-  Call StrStr
+  Call un.StrStr
   Pop $1
   StrCmp $1 "" tryTrailing
   StrLen $3 $2
@@ -63,7 +95,7 @@ tryTrailing:
   StrCpy $2 ";$INSTDIR"
   Push $0
   Push $2
-  Call StrStr
+  Call un.StrStr
   Pop $1
   StrCmp $1 "" exactPath
   StrLen $3 $2
@@ -83,8 +115,11 @@ writePath:
 doneRemove:
 FunctionEnd
 
-; Simple substring search (Haystack on stack, Needle on stack)
-Function StrStr
+; Simple substring search (Haystack on stack, Needle on stack).
+; NSIS uninstaller sections may only call "un." functions, so the same body is
+; emitted twice: StrStr for the installer, un.StrStr for the uninstaller.
+!macro DefineStrStr PREFIX
+Function ${PREFIX}StrStr
   Exch $R1 ; needle
   Exch
   Exch $R2 ; haystack
@@ -111,6 +146,9 @@ done:
   Pop $R2
   Exch $R1
 FunctionEnd
+!macroend
+!insertmacro DefineStrStr ""
+!insertmacro DefineStrStr "un."
 
 Section "IAPro Nexus" SecMain
   SetOutPath "$INSTDIR"
@@ -121,13 +159,30 @@ Section "IAPro Nexus" SecMain
   File /nonfatal "payload\nexus-desktop.exe"
   File /nonfatal "payload\nexus-hud.exe"
 
+  ; nexus.exe carries no icon resource, so shortcuts point at the brand icon.
+  File "/oname=nexus.ico" "..\..\favicon.ico"
+
   Call AddToUserPath
 
-  IfFileExists "$INSTDIR\nexus-desktop.exe" 0 skipDesktop
+  ; Desktop and Start Menu entries always exist: the Desktop shell when it is
+  ; shipped, otherwise the CLI, whose default command opens the Web Workspace.
+  ; Previously a CLI-only install created no desktop icon at all.
+  CreateDirectory "$SMPROGRAMS\IAPro Nexus"
+  IfFileExists "$INSTDIR\nexus-desktop.exe" 0 shortcutsCli
     CreateShortcut "$DESKTOP\IAPro Nexus.lnk" "$INSTDIR\nexus-desktop.exe"
-  skipDesktop:
+    CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(OpenShortcut).lnk" "$INSTDIR\nexus-desktop.exe"
+    Goto shortcutsDone
+  shortcutsCli:
+    CreateShortcut "$DESKTOP\IAPro Nexus.lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
+    CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(OpenShortcut).lnk" "$INSTDIR\nexus.exe" "" "$INSTDIR\nexus.ico" 0
+  shortcutsDone:
+  CreateShortcut "$SMPROGRAMS\IAPro Nexus\$(UninstallShortcut).lnk" "$INSTDIR\Uninstall.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "DisplayIcon" "$INSTDIR\nexus.ico"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "Publisher" "IAPro"
 
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "DisplayName" "IAPro Nexus"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "InstallLocation" "$INSTDIR"
@@ -144,8 +199,11 @@ Section "Uninstall"
   Delete "$INSTDIR\nexus-desktop.exe"
   Delete "$INSTDIR\nexus-hud.exe"
   Delete "$INSTDIR\Uninstall.exe"
+  Delete "$INSTDIR\nexus.ico"
   Delete "$DESKTOP\IAPro Nexus.lnk"
-  Call RemoveFromUserPath
+  Delete "$SMPROGRAMS\IAPro Nexus\*.lnk"
+  RMDir "$SMPROGRAMS\IAPro Nexus"
+  Call un.RemoveFromUserPath
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus"
   RMDir "$INSTDIR"
 SectionEnd
