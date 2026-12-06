@@ -157,3 +157,17 @@ No Windows:
 A evidência é gravada por SHA em
 `DEV/validation/local-beta/<VERSION>/<SHA>/<plataforma>/`. O script também gera a
 lista de checks manuais que não podem ser simulados com segurança.
+
+### Pasta personalizada no Windows (instalador PowerShell)
+
+O instalador PowerShell registra os arquivos instalados e seus SHA-256 em
+`.nexus-owned-files.json`. Em `-InstallDir` personalizado, ele recusa sobrescrever
+um arquivo existente que não corresponda àquele registro. O desinstalador
+preserva executáveis de outros programas, arquivos alterados e dados remanescentes.
+Remove do PATH de usuário apenas uma entrada literal que essa instalação registrou
+ter acrescentado, e somente se não sobrou uma pasta em uso. Uma entrada anterior ao
+Nexus ou uma entrada sem comprovante fica intacta.
+
+Instalações antigas em pastas compartilhadas que tenham apenas `.nexus-managed`
+não são apagadas automaticamente. Revise esses arquivos ou instale em uma nova
+pasta dedicada; não crie ou edite o registro de propriedade manualmente.
