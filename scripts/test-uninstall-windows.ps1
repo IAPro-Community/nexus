@@ -220,7 +220,7 @@ try {
     } catch { $refusedNative = $_.Exception.Message -like '*native Nexus uninstaller*' }
     Assert-True $refusedNative 'PowerShell must delegate native install even if both markers exist'
     Assert-Equal 'legacy external installer' (Get-Content -LiteralPath (Join-Path $legacyDir 'Uninstall.exe') -Raw) 'native uninstaller remains intact'
- 
+
 
     Set-Content -LiteralPath (Join-Path $emptyDir '.nexus-managed') `
         -Value 'IAPro Nexus managed installation' -NoNewline
