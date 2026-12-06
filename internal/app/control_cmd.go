@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime"
@@ -151,6 +152,22 @@ func controlWebCmd(args []string) error {
 	if options.help {
 		controlWebHelp()
 		return nil
+	}
+
+	if !options.remote {
+		if active, err := web.ReadLoopbackListenStateForBind(options.host, options.port); err == nil {
+			fmt.Printf("Nexus web is already running at %s.\n", active.URL)
+			if options.noOpen {
+				return nil
+			}
+			// Use the vetted origin rather than a persisted launch URL so the
+			// bootstrap capability stays on this local instance.
+			target := strings.TrimRight(active.URL, "/") + "/"
+			if active.BootstrapToken != "" {
+				target += "#nexus_bootstrap=" + url.QueryEscape(active.BootstrapToken)
+			}
+			return web.OpenBrowser(target)
+		}
 	}
 
 	core, err := NewCore(CoreConfig{

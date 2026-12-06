@@ -1,6 +1,14 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -90,5 +98,44 @@ func TestRunWebRejectsUnknownFlagsBeforeStartup(t *testing.T) {
 	err := Run([]string{"web", "--unknown"})
 	if err == nil || !strings.Contains(err.Error(), "invalid web option") {
 		t.Fatalf("Run web with unknown flag must reject before startup, got %v", err)
+	}
+}
+
+func TestSecondLocalWebLaunchReusesBindWithoutPrintingCapability(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_DATA_DIR", dir)
+	t.Setenv("NEXUS_STATE_DIR", t.TempDir())
+	t.Setenv("NEXUS_HUD_SPAWN", "0")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/health" {
+			t.Errorf("unexpected workspace request %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"status":"ok","version":"fixture"}`)
+	}))
+	defer server.Close()
+	store := filepath.Join(dir, "web-auth")
+	if err := os.Mkdir(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state := web.ListenState{URL: server.URL, Loopback: true, PID: os.Getpid(), BootstrapToken: "synthetic-never-print"}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, "listen.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	port := strconv.Itoa(server.Listener.Addr().(*net.TCPAddr).Port)
+	out, err := captureStdout(func() error { return controlWebCmd([]string{"--port", port, "--no-open"}) })
+	if err != nil {
+		t.Fatalf("expected second launch to reuse the occupied loopback bind: %v", err)
+	}
+	if !strings.Contains(out, "already running at "+server.URL) || strings.Contains(out, state.BootstrapToken) {
+		t.Fatalf("unexpected reopen output: %q", out)
 	}
 }

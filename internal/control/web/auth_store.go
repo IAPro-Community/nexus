@@ -3,10 +3,14 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -282,6 +286,49 @@ func removeListenState(pid int) {
 
 // ReadListenState returns the listen file if a live nexus web process owns it.
 func ReadListenState() (ListenState, error) {
+	return readListenState(nil, listenHealthOK)
+}
+
+// ReadLoopbackListenStateForBind only reuses an existing local server on the
+// address and port requested by a second local launch. Port zero means that
+// the caller explicitly requested a fresh ephemeral socket.
+func ReadLoopbackListenStateForBind(host string, port int) (ListenState, error) {
+	if port <= 0 || host == "" || !isLoopbackHost(host) {
+		return ListenState{}, os.ErrNotExist
+	}
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Timeout:       400 * time.Millisecond,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return readListenState(func(state ListenState) bool {
+		u, err := url.Parse(state.URL)
+		if err != nil || !state.Loopback || u.Hostname() == "" || !isLoopbackHost(u.Hostname()) ||
+			u.Scheme != "http" || u.User != nil || u.Port() != strconv.Itoa(port) ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return false
+		}
+		a, b := net.ParseIP(host), net.ParseIP(u.Hostname())
+		return strings.EqualFold(host, u.Hostname()) || (a != nil && b != nil && a.Equal(b))
+	}, func(base string) bool {
+		resp, err := client.Get(strings.TrimRight(base, "/") + "/api/v1/health")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		var status struct {
+			Status  string `json:"status"`
+			Version string `json:"version"`
+		}
+		return resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") &&
+			json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&status) == nil &&
+			status.Status == "ok" && status.Version != ""
+	})
+}
+
+func readListenState(match func(ListenState) bool, healthy func(string) bool) (ListenState, error) {
 	dir := loopbackAuthStoreDir()
 	if dir == "" {
 		return ListenState{}, os.ErrNotExist
@@ -328,7 +375,7 @@ func ReadListenState() (ListenState, error) {
 		if json.Unmarshal(data, &state) != nil || state.URL == "" || !processAlive(state.PID) {
 			continue
 		}
-		if listenHealthOK(state.URL) {
+		if (match == nil || match(state)) && healthy(state.URL) {
 			return state, nil
 		}
 	}
@@ -336,7 +383,10 @@ func ReadListenState() (ListenState, error) {
 }
 
 func listenHealthOK(baseURL string) bool {
-	client := &http.Client{Timeout: 400 * time.Millisecond}
+	return listenHealthOKWith(&http.Client{Timeout: 400 * time.Millisecond}, baseURL)
+}
+
+func listenHealthOKWith(client *http.Client, baseURL string) bool {
 	resp, err := client.Get(baseURL + "/api/v1/health")
 	if err != nil {
 		return false

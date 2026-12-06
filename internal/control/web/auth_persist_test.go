@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -355,5 +357,80 @@ func TestRotatedRemoteSessionNeverBecomesPersistent(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: rotated.ID})
 	if restored.AuthenticateRequest(req) != nil {
 		t.Fatal("rotated remote session must not survive restart")
+	}
+}
+
+func TestReadLoopbackListenStateForBindValidatesLocalCandidate(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/health" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"status":"ok","version":"fixture"}`)
+	}))
+	t.Cleanup(health.Close)
+	port := health.Listener.Addr().(*net.TCPAddr).Port
+	state := ListenState{URL: health.URL, PID: os.Getpid(), Loopback: true}
+	if err := writeListenState(state); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		host string
+		port int
+		ok   bool
+	}{
+		{"127.0.0.1", port, true},
+		{"127.0.0.1", 0, false},
+		{"127.0.0.1", port + 1, false},
+		{"0.0.0.0", port, false},
+		{"::1", port, false},
+	} {
+		got, err := ReadLoopbackListenStateForBind(tt.host, tt.port)
+		if (err == nil) != tt.ok || (tt.ok && got.URL != state.URL) {
+			t.Errorf("lookup %s:%d = %#v, %v; want ok=%v", tt.host, tt.port, got, err, tt.ok)
+		}
+	}
+	state.Loopback = false
+	if err := writeListenState(state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadLoopbackListenStateForBind("127.0.0.1", port); err == nil {
+		t.Fatal("a remote-mode server must not be reused")
+	}
+}
+
+func TestReadLoopbackListenStateForBindDoesNotFollowRedirectOrAcceptHTML(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	hit := make(chan struct{}, 1)
+	redirectTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit <- struct{}{}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"status":"ok","version":"fixture"}`)
+	}))
+	t.Cleanup(redirectTarget.Close)
+	for _, handler := range []http.HandlerFunc{
+		func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, redirectTarget.URL, http.StatusFound)
+		},
+		func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "<html>not the workspace</html>") },
+	} {
+		server := httptest.NewServer(handler)
+		if err := writeListenState(ListenState{URL: server.URL, PID: os.Getpid(), Loopback: true}); err != nil {
+			server.Close()
+			t.Fatal(err)
+		}
+		_, err := ReadLoopbackListenStateForBind("127.0.0.1", server.Listener.Addr().(*net.TCPAddr).Port)
+		server.Close()
+		if err == nil {
+			t.Fatal("unexpected non-workspace response accepted")
+		}
+	}
+	select {
+	case <-hit:
+		t.Fatal("unexpected health redirect follow")
+	default:
 	}
 }
