@@ -622,11 +622,13 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 	}
 
 	for _, required := range []string{
-		"Function RemoveFromUserPath",
-		"Call RemoveFromUserPath",
+		// NSIS only lets the uninstaller section call "un." functions; a plain
+		// `Call RemoveFromUserPath` there makes makensis abort the build.
+		"Function un.RemoveFromUserPath",
+		"Call un.RemoveFromUserPath",
 		"QuietUninstallString",
-		`File /nonfatal "payload\\nexus-hud.exe"`,
-		`Delete "$INSTDIR\\nexus-hud.exe"`,
+		`File /nonfatal "payload\nexus-hud.exe"`,
+		`Delete "$INSTDIR\nexus-hud.exe"`,
 		"DeleteRegKey HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\IAPro Nexus\"",
 	} {
 		if !strings.Contains(nsis, required) {

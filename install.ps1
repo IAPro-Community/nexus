@@ -11,7 +11,8 @@ param(
     [string]$Version = $env:NEXUS_VERSION,
     [switch]$BuildFromSource = $false,
     [string]$SourceRef = $env:NEXUS_SOURCE_REF,
-    [switch]$Yes = $false
+    [switch]$Yes = $false,
+    [switch]$NoShortcut = $false
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,7 +56,7 @@ function Ensure-GoCompiler {
     if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
         throw "Go was installed but is not available in PATH yet. Restart PowerShell and run the installer again."
     }
-    Write-Host "✓ Go compiler is available." -ForegroundColor Green
+    Write-Host "[OK] Go compiler is available." -ForegroundColor Green
 }
 
 function Ensure-Bun {
@@ -75,7 +76,7 @@ function Ensure-Bun {
     if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
         throw "Bun was installed but is not on PATH yet. Restart PowerShell and run the installer again."
     }
-    Write-Host "✓ Bun is available." -ForegroundColor Green
+    Write-Host "[OK] Bun is available." -ForegroundColor Green
 }
 
 function Resolve-LatestVersion {
@@ -106,7 +107,7 @@ function Ensure-WebView2 {
     ) | Where-Object { Test-Path $_ }
     if ($marker) { return }
 
-    Write-Host "⚠️  WebView2 runtime not detected. Desktop may fail; CLI remains usable." -ForegroundColor Yellow
+    Write-Host "WARNING: WebView2 runtime not detected. Desktop may fail; CLI remains usable." -ForegroundColor Yellow
     $Winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($Winget) {
         Write-Host "Attempting WebView2 install via WinGet..." -ForegroundColor Yellow
@@ -165,12 +166,12 @@ $NexusPubKey = "ee2e268394ce6a0634a9ea2f414ee831dd536d12f7e2b80107f94566e58aa334
 function Verify-ManifestSignature {
     param([string]$ManifestPath, [string]$SigPath)
     if (-not (Test-Path $SigPath)) {
-        Write-Host "ERROR: update-manifest.sig missing — refusing unsigned install" -ForegroundColor Red
+        Write-Host "ERROR: update-manifest.sig missing - refusing unsigned install" -ForegroundColor Red
         return $false
     }
     $SigHex = (Get-Content $SigPath -Raw).Trim().Replace("`n","").Replace("`r","")
     if ([string]::IsNullOrWhiteSpace($SigHex)) {
-        Write-Host "ERROR: update-manifest.sig is empty — refusing unsigned install" -ForegroundColor Red
+        Write-Host "ERROR: update-manifest.sig is empty - refusing unsigned install" -ForegroundColor Red
         return $false
     }
     if (Get-Command python3 -ErrorAction SilentlyContinue) {
@@ -314,16 +315,39 @@ try {
     Write-Host "Verified release unavailable; explicit source build requested." -ForegroundColor Yellow
 }
 
+function Invoke-NexusBuild {
+    # Same steps as `make build`. Windows rarely ships GNU make, so fall back to
+    # running them directly instead of refusing the source build.
+    if (Get-Command make -ErrorAction SilentlyContinue) {
+        make build
+        if ($LASTEXITCODE -ne 0) { throw "make build failed." }
+        return
+    }
+    Write-Host "make not found; running the make build steps directly." -ForegroundColor Gray
+    Push-Location web
+    try {
+        node scripts/build.mjs
+        if ($LASTEXITCODE -ne 0) { throw "Frontend build failed." }
+    } finally {
+        Pop-Location
+    }
+    $BuildVersion = if (Test-Path "./VERSION") { (Get-Content "./VERSION" -Raw).Trim() } else { "dev" }
+    $BuildCommit = (git rev-parse --short HEAD 2>$null)
+    if ([string]::IsNullOrWhiteSpace($BuildCommit)) { $BuildCommit = "unknown" }
+    $BuildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $Module = "github.com/IAPro-Community/nexus"
+    $LdFlags = "-s -w -X $Module/internal/buildinfo.Version=$BuildVersion -X $Module/internal/buildinfo.Commit=$BuildCommit -X $Module/internal/buildinfo.BuildDate=$BuildDate -X $Module/internal/update.ProductionTrustRootHex=$env:NEXUS_UPDATE_PUBLIC_KEY"
+    go build -trimpath -buildvcs=false "-ldflags=$LdFlags" -o $BinaryName ./cmd/nexus
+    if ($LASTEXITCODE -ne 0) { throw "go build failed." }
+}
+
 if (-not $Installed -and $BuildFromSource) {
     Ensure-GoCompiler
     Ensure-Bun
-    if (-not (Get-Command make -ErrorAction SilentlyContinue)) {
-        throw "make is required for -BuildFromSource. Install make (e.g. chocolatey/scoop/MSYS2) and re-run."
-    }
-    Write-Host "Building from source via make build (Go + Bun)..." -ForegroundColor Yellow
+    Write-Host "Building from source (Go + Bun)..." -ForegroundColor Yellow
     if ((Test-Path "./go.mod") -and (Test-Path "./cmd/nexus")) {
         bun --cwd web install --frozen-lockfile
-        make build
+        Invoke-NexusBuild
         $Built = if (Test-Path "./nexus.exe") { "./nexus.exe" } elseif (Test-Path "./nexus") { "./nexus" } else { $null }
         if (-not $Built) { throw "make build did not produce nexus binary." }
         Copy-Item -Path $Built -Destination $TargetPath -Force
@@ -339,7 +363,7 @@ if (-not $Installed -and $BuildFromSource) {
         Push-Location $CloneDir
         try {
             bun --cwd web install --frozen-lockfile
-            make build
+            Invoke-NexusBuild
             $Built = if (Test-Path "./nexus.exe") { "./nexus.exe" } elseif (Test-Path "./nexus") { "./nexus" } else { $null }
             if (-not $Built) { throw "make build did not produce nexus binary." }
             Copy-Item -Path $Built -Destination $TargetPath -Force
@@ -368,11 +392,11 @@ if ($WithMaestro) {
             Write-Host "Installing Orquestrador Maestro CLI (@iapro/orquestrador-maestro-cli)..." -ForegroundColor Yellow
             npm install -g @iapro/orquestrador-maestro-cli
             if ($LASTEXITCODE -ne 0) {
-                Write-Host "⚠️  Maestro npm install failed." -ForegroundColor Yellow
+                Write-Host "WARNING: Maestro npm install failed." -ForegroundColor Yellow
                 $MaestroExit = 2
             }
         } else {
-            Write-Host "⚠️  Node.js / npm not detected. Maestro unavailable." -ForegroundColor Yellow
+            Write-Host "WARNING: Node.js / npm not detected. Maestro unavailable." -ForegroundColor Yellow
             $MaestroExit = 2
         }
     }
@@ -385,13 +409,13 @@ $MaestroCmd = Get-Command orquestrador-maestro -ErrorAction SilentlyContinue
 if ($MaestroCmd) {
     $MaestroAliasPath = Join-Path $TargetDir "maestro.cmd"
     Set-Content -Path $MaestroAliasPath -Value "@echo off`r`norquestrador-maestro %*" -Force
-    Write-Host "✓ Linked Maestro alias ($MaestroAliasPath)" -ForegroundColor Green
+    Write-Host "[OK] Linked Maestro alias ($MaestroAliasPath)" -ForegroundColor Green
 }
 
-Write-Host "✓ Successfully installed IAPro Nexus to $TargetPath" -ForegroundColor Green
+Write-Host "[OK] Successfully installed IAPro Nexus to $TargetPath" -ForegroundColor Green
 
 if ($InstallDesktop -and $IsWindowsOS -and $Arch -ne "x86_64" -and -not [string]::IsNullOrWhiteSpace($Version)) {
-    Write-Host "⚠️  Native Desktop is not published/certified for Windows/$Arch; CLI/Core installation remains valid." -ForegroundColor Yellow
+    Write-Host "WARNING: Native Desktop is not published/certified for Windows/$Arch; CLI/Core installation remains valid." -ForegroundColor Yellow
 }
 
 if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]::IsNullOrWhiteSpace($Version)) {
@@ -437,8 +461,8 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
         $Shortcut.WorkingDirectory = $TargetDir
         $Shortcut.Description = "IAPro Nexus Workspace OS"
         $Shortcut.Save()
-        Write-Host "✓ Native Desktop installed to $DesktopTargetPath" -ForegroundColor Green
-        Write-Host "✓ Shortcut created at $DesktopShortcutPath" -ForegroundColor Green
+        Write-Host "[OK] Native Desktop installed to $DesktopTargetPath" -ForegroundColor Green
+        Write-Host "[OK] Shortcut created at $DesktopShortcutPath" -ForegroundColor Green
 
         # NSIS installer (optional asset): must also be listed in the signed manifest when present.
         $NsisSha = Extract-ShaFromManifest -ManifestPath $ManifestPath -ArtifactName $NsisName
@@ -448,6 +472,52 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
     } catch {
         Write-Host "ERROR: Native Desktop install refused: $_" -ForegroundColor Red
         throw
+    }
+}
+
+# CLI-only installs (no native Desktop shell) previously left nothing to click.
+# `nexus` with no arguments opens the Web Workspace, so give it the same
+# Desktop and Start Menu entries the NSIS installer creates. When the Desktop
+# shell owns "IAPro Nexus", the Web Workspace gets "IAPro Nexus (Web)" instead
+# of losing its shortcut.
+$DesktopShellPath = Join-Path $TargetDir "nexus-desktop.exe"
+$HasDesktopShell = Test-Path $DesktopShellPath
+$WebShortcutName = if ($HasDesktopShell) { "IAPro Nexus (Web).lnk" } else { "IAPro Nexus.lnk" }
+if ($IsWindowsOS -and -not $NoShortcut) {
+    try {
+        # nexus.exe has no icon resource; use the brand icon when one is at hand
+        # (release archive or source checkout), else Windows' default.
+        $IconPath = Join-Path $TargetDir "nexus.ico"
+        foreach ($Candidate in @((Join-Path $TempDir "nexus.ico"), (Join-Path (Get-Location) "favicon.ico"))) {
+            if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+                Copy-Item -LiteralPath $Candidate -Destination $IconPath -Force
+                break
+            }
+        }
+        $Shell = New-Object -ComObject WScript.Shell
+        $StartMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) "IAPro Nexus"
+        New-Item -ItemType Directory -Path $StartMenuDir -Force | Out-Null
+        $DesktopFolder = [Environment]::GetFolderPath('Desktop')
+        if (-not $HasDesktopShell) {
+            # "IAPro Nexus" already opens the Web Workspace; drop a leftover duplicate.
+            foreach ($Stale in @((Join-Path $DesktopFolder "IAPro Nexus (Web).lnk"), (Join-Path $StartMenuDir "IAPro Nexus (Web).lnk"))) {
+                if (Test-Path -LiteralPath $Stale) { Remove-Item -LiteralPath $Stale -Force }
+            }
+        }
+        foreach ($ShortcutPath in @(
+            (Join-Path $DesktopFolder $WebShortcutName),
+            (Join-Path $StartMenuDir $WebShortcutName)
+        )) {
+            $Shortcut = $Shell.CreateShortcut($ShortcutPath)
+            $Shortcut.TargetPath = $TargetPath
+            $Shortcut.WorkingDirectory = $TargetDir
+            $Shortcut.Description = "IAPro Nexus Workspace OS"
+            if (Test-Path -LiteralPath $IconPath) { $Shortcut.IconLocation = "$IconPath,0" }
+            $Shortcut.Save()
+            Write-Host "[OK] Shortcut created at $ShortcutPath" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "WARNING: could not create shortcuts (install is still valid): $_" -ForegroundColor Yellow
     }
 }
 
@@ -462,7 +532,26 @@ if ($IsWindowsOS) {
         $NewPath = if ([string]::IsNullOrEmpty($UserPath)) { $TargetDir } else { "$UserPath;$TargetDir" }
         [Environment]::SetEnvironmentVariable("Path", $NewPath, "User")
         $env:PATH = "$TargetDir;$env:PATH"
-        Write-Host "✓ Added $TargetDir to PATH." -ForegroundColor Green
+        Write-Host "[OK] Added $TargetDir to PATH." -ForegroundColor Green
+    }
+
+    # A new terminal resolves `nexus` from the persisted PATH order. An older
+    # install earlier in PATH (e.g. the legacy ai-cli folder) silently wins and
+    # the user keeps running the stale binary. Detect and explain; never delete.
+    $PersistedPath = @(
+        ([Environment]::GetEnvironmentVariable("Path", "Machine") -split ';') +
+        ([Environment]::GetEnvironmentVariable("Path", "User") -split ';')
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    foreach ($Entry in $PersistedPath) {
+        $Dir = [Environment]::ExpandEnvironmentVariables($Entry).TrimEnd('\')
+        if ([string]::Equals($Dir, $TargetDir.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) { break }
+        $Shadow = Join-Path $Dir $BinaryName
+        if (Test-Path -LiteralPath $Shadow -PathType Leaf) {
+            Write-Host "WARNING: another $BinaryName comes earlier in PATH and will run instead of this install:" -ForegroundColor Yellow
+            Write-Host "  $Shadow" -ForegroundColor Yellow
+            Write-Host "  Remove that folder from PATH (or delete the old binary), then open a new terminal." -ForegroundColor Yellow
+            break
+        }
     }
 }
 
