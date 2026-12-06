@@ -964,6 +964,13 @@ jobs:
             }
             if (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe')) { throw 'Payload was written before collision check' }
             Remove-Item -LiteralPath $foreign
+            $powerShellMarker = Join-Path $dir '.nexus-managed'
+            Set-Content -LiteralPath $powerShellMarker -Value 'IAPro Nexus managed installation' -NoNewline
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe'))) {
+              throw 'NSIS crossed the PowerShell ownership boundary'
+            }
+            Remove-Item -LiteralPath $powerShellMarker
             $envKey.SetValue('Path', $fixturePath, $oldKind)
             $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
             if ($result.ExitCode -ne 0) { throw 'NSIS fixture installation failed' }

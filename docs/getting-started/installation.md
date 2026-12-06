@@ -157,13 +157,3 @@ No Windows:
 A evidência é gravada por SHA em
 `DEV/validation/local-beta/<VERSION>/<SHA>/<plataforma>/`. O script também gera a
 lista de checks manuais que não podem ser simulados com segurança.
-
-
-### Instalador NSIS em pastas personalizadas (Windows)
-
-Em uma pasta compartilhada, o NSIS verifica colisões antes de copiar arquivos.
-Na desinstalação, arquivos sem registro ou cuja data e tamanho mudaram são
-preservados. A entrada do PATH só é removida se foi acrescentada pelo Nexus e a
-pasta ficou vazia. Não use o registro como substituto de verificação de assinatura
-ou de backup. Instalações NSIS antigas fora da pasta padrão, sem comprovante de
-propriedade, requerem revisão manual ou uma reinstalação em pasta nova.

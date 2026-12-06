@@ -270,6 +270,14 @@ rejectOtherLocation:
   MessageBox MB_OK|MB_ICONSTOP "An existing Nexus installation is registered in another folder. Uninstall it first." /SD IDOK
   Abort
 checkPayloadCollisions:
+  ; Different ownership journals must never claim the same files.
+  IfFileExists "$INSTDIR\.nexus-managed" rejectPowerShellDirectory
+  IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectPowerShellDirectory
+  Goto checkNativeNames
+rejectPowerShellDirectory:
+  MessageBox MB_OK|MB_ICONSTOP "This folder belongs to the Nexus PowerShell installer. Choose another folder." /SD IDOK
+  Abort
+checkNativeNames:
   !insertmacro GuardInstallFile "nexus.exe" "Nexus"
   !insertmacro GuardInstallFile ".nexus-nsis" "Marker"
   !insertmacro GuardInstallFile "Uninstall.exe" "Uninstaller"
@@ -330,6 +338,8 @@ Section "Uninstall"
   StrCmp $OwnershipVersion 1 0 rejectUninstall
   StrCmp $RecordedInstallDir "$INSTDIR" 0 rejectUninstall
   !insertmacro CheckOwnedFile ".nexus-nsis" "Marker" rejectUninstall
+  IfFileExists "$INSTDIR\.nexus-managed" rejectUninstall
+  IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectUninstall
   Goto removeOwnedPayloads
 rejectUninstall:
   MessageBox MB_OK|MB_ICONSTOP "Nexus cannot establish ownership of this installation. No files were removed." /SD IDOK

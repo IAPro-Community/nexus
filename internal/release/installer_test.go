@@ -920,6 +920,8 @@ func TestNSISUsesOwnershipBeforeRemovingPayload(t *testing.T) {
 		`!insertmacro GuardInstallFile "Uninstall.exe" "Uninstaller"`,
 		`!insertmacro CheckOwnedFile "nexus-hud.exe" "Hud" skipHud`,
 		`!insertmacro CheckOwnedFile ".nexus-nsis" "Marker" rejectUninstall`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectPowerShellDirectory`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectUninstall`,
 		`FileOwnershipVersion`,
 		`StrCmpS $9 "$INSTDIR" 0 doneRemove`,
 	} {
