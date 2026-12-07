@@ -40,6 +40,8 @@ type structuredBackend struct {
 	inputLines    chan string
 	escapeState   uint8
 	discardInput  bool
+	chatOnly      bool
+	maestroReady  bool
 }
 
 func newStructuredBackend(mode, cwd string, onStatus func(agentwire.WireSignal), onSession func(string)) *structuredBackend {
@@ -82,6 +84,20 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 		return errors.New("missing provider command")
 	}
 	b.cmd = cmd
+	cmd.Env = workspaceReadinessEnv(cmd.Env, nil)
+	var challenge *workspaceReadinessChallenge
+	if b.chatOnly {
+		if b.mode != "acp" {
+			return errors.New("Workspace Chat requires ACP")
+		}
+		var err error
+		challenge, err = newWorkspaceReadinessChallenge()
+		if err != nil {
+			return err
+		}
+		defer challenge.close()
+		cmd.Env = workspaceReadinessEnv(cmd.Env, challenge)
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -107,7 +123,11 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 				_ = cmd.Process.Kill()
 			}
 		}
-	}, func(msg string) { b.emit(msg) })
+	}, func(msg string) {
+		if !b.chatOnly {
+			b.emit(msg)
+		}
+	})
 	if err != nil {
 		return err
 	}
@@ -149,11 +169,22 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 			_ = cmd.Process.Kill()
 			return
 		}
+		if challenge != nil {
+			ctx, cancel := context.WithTimeout(b.ctx, workspaceReadinessTimeout)
+			err := challenge.wait(ctx, cmd.Process.Pid)
+			cancel()
+			if err != nil {
+				b.ready <- err
+				return
+			}
+		}
 		b.ready <- nil
 		if b.onSession != nil && bridge.SessionID() != "" {
 			b.onSession(bridge.SessionID())
 		}
-		b.emit("\r\n[Nexus] Connected to " + strings.ToUpper(b.mode) + " agent. Enter a prompt.\r\n")
+		if !b.chatOnly {
+			b.emit("\r\n[Nexus] Connected to " + strings.ToUpper(b.mode) + " agent. Enter a prompt.\r\n")
+		}
 	}()
 	go func() {
 		// Diagnostics may contain credentials: never show raw stderr in UI or
@@ -174,6 +205,7 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 		_ = b.outputWriter.Close()
 		return fmt.Errorf("agent protocol unavailable: %w", err)
 	}
+	b.maestroReady = challenge != nil
 	return nil
 }
 func (b *structuredBackend) Read(p []byte) (int, error) { return b.outputReader.Read(p) }
@@ -186,6 +218,9 @@ func (b *structuredBackend) Write(p []byte) (int, error) {
 	defer b.mu.Unlock()
 	if !b.started || b.ctx == nil {
 		return 0, errors.New("structured backend not started")
+	}
+	if b.chatOnly {
+		return 0, errors.New("Workspace Chat requires a governed typed turn")
 	}
 	for _, c := range p {
 		// Drop xterm cursor/control sequences rather than forwarding "[A"
