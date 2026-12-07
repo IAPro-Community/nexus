@@ -38,6 +38,9 @@ type ServerOptions struct {
 	// RemotePresence is the publisher of an explicitly enrolled installation.
 	// It is not a feature flag and does not enable remote access by itself.
 	RemotePresence RemotePresencePublisher
+	// RemoteConnect owns the SDK stream and publication lifecycle. Never
+	// configure a second presence publisher for the same installation.
+	RemoteConnect RemoteConnectHost
 }
 
 type Server struct {
@@ -60,6 +63,7 @@ type Server struct {
 	pushErr    error
 
 	remotePresence RemotePresencePublisher
+	remoteConnect  RemoteConnectHost
 
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
@@ -91,6 +95,9 @@ func (s *Server) cookieSecure() bool {
 }
 
 func NewServer(opts ServerOptions) (*Server, error) {
+	if opts.RemotePresence != nil && opts.RemoteConnect != nil {
+		return nil, errors.New("remote connect requires a single presence owner")
+	}
 	if opts.Host == "" {
 		opts.Host = "127.0.0.1"
 	}
@@ -144,6 +151,10 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	s.remotePresence = opts.RemotePresence
+	s.remoteConnect = opts.RemoteConnect
+	if s.remoteConnect != nil {
+		s.remotePresence = s.remoteConnect
+	}
 
 	mux := http.NewServeMux()
 	registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})

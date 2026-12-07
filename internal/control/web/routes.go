@@ -35,6 +35,11 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 	registerSystemRoutes(mux, deps)
 	registerFilesystemRoutes(mux, deps)
 	registerTunnelRoutes(mux, deps)
+	if deps.server.remoteConnect != nil {
+		// The SDK validates the exact launcher origin and inner peer TLS.
+		// Legacy cookie/CSRF middleware is not a substitute for peer proof.
+		mux.HandleFunc(remoteConnectStreamPath, deps.server.handleRemoteConnectStream)
+	}
 	registerBrowserRoutes(mux, deps)
 }
 

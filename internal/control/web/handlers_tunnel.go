@@ -50,6 +50,7 @@ type tunnelManager struct {
 	closed         bool
 	presenceCancel context.CancelFunc
 	presenceDone   chan struct{}
+	presenceHost   RemoteConnectHost
 }
 
 // trackTunnelExit ensures that an old cloudflared process cannot invalidate

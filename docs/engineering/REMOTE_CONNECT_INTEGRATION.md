@@ -28,3 +28,7 @@ on stop/exit; wire owner approval and registry outbox; integrate the shared
 React UI and existing Nexus API/streaming operations, then remove the
 superseded remote path only after full parity. Never silently enable a partial
 replacement or declare GO based on the candidate test alone.
+
+## Host lifecycle integration
+
+The release now owns an explicit `RemoteConnectHost` composition port through CoreConfig and ServerOptions. The existing tunnel generation starts the SDK host and closes its admission synchronously on stop/exit/shutdown, preserving serialized withdrawal and preventing a second presence publisher. The canonical stream is only registered when an SDK host is supplied and only forwarded for the current public tunnel host. Existing product startup does not supply the candidate until the reviewed SDK is pinned; no new public route on ordinary installs. Internal wiring, no feature announcement. Prior candidate Windows job 47854453777 passed native DPAPI, SQLite and authenticated workspace operation. Full Windows homologation 47854453560 separately failed first-run web tests and documentation capture; general CI 47854453546 passed.

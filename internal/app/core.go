@@ -30,6 +30,7 @@ type CoreConfig struct {
 	Language         string
 	TunnelHost       string // Cloudflare Quick Tunnel public hostname
 	RemotePresence   web.RemotePresencePublisher
+	RemoteConnect    web.RemoteConnectHost
 }
 
 // Core encapsulates the entire Nexus backend and control server lifecycle.
@@ -77,6 +78,7 @@ func (c *Core) Start(ctx context.Context) error {
 		DisableHostsFile: c.cfg.DisableHostsFile,
 		TunnelHost:       c.cfg.TunnelHost,
 		RemotePresence:   c.cfg.RemotePresence,
+		RemoteConnect:    c.cfg.RemoteConnect,
 	})
 	if err != nil {
 		c.mu.Unlock()

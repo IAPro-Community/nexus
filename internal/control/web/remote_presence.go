@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
 )
@@ -12,6 +13,16 @@ import (
 // explicitly enrolled host. It neither starts a tunnel nor grants sessions.
 type RemotePresencePublisher interface {
 	Run(context.Context, string, func(error)) error
+}
+
+// RemoteConnectHost is the SDK host runtime, not a second authentication
+// implementation. Its stream is available only for the owned generation.
+// Deactivate closes admission synchronously; it must not call back into
+// tunnelManager or wait for a network request.
+type RemoteConnectHost interface {
+	RemotePresencePublisher
+	http.Handler
+	Deactivate()
 }
 
 // startPresenceLocked is called only for a ready, owned tunnel generation.
@@ -27,6 +38,9 @@ func (tm *tunnelManager) startPresenceLocked(p RemotePresencePublisher, address 
 	done := make(chan struct{})
 	tm.presenceCancel = cancel
 	tm.presenceDone = done
+	if host, ok := p.(RemoteConnectHost); ok {
+		tm.presenceHost = host
+	}
 	go func() {
 		defer close(done)
 		defer cancel()
@@ -48,6 +62,10 @@ func (tm *tunnelManager) cancelPresenceLocked() {
 	if tm.presenceCancel != nil {
 		tm.presenceCancel()
 		tm.presenceCancel = nil
+	}
+	if tm.presenceHost != nil {
+		tm.presenceHost.Deactivate()
+		tm.presenceHost = nil
 	}
 }
 
