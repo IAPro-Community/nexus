@@ -311,6 +311,7 @@ export const es = {
     },
     nexusLatestVersion: 'Última versión de Nexus',
     nexusUpdateUnavailable: 'Estado de actualización de Nexus no disponible',
+    maestroVersionUnknown: 'versión desconocida',
     nexusChannelNotPublishedTitle: 'Aún no hay una release firmada en este canal',
     nexusChannelNotPublishedDescription:
       'El canal "{{channel}}" aún no tiene un manifiesto oficial firmado en GitHub Releases. La instalación local está en v{{version}}.',

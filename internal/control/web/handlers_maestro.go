@@ -157,26 +157,29 @@ func (h *NexusHandler) handleSystemUpdates(w http.ResponseWriter, r *http.Reques
 
 	client := nexus.NewMaestroClient()
 	mStatus := client.Status()
+	// The capability Version is the integration contract ("bridge-v1"), not
+	// the installed release; only a real semver takes part in the comparison.
 	maestroVer := "unknown"
-	if mStatus.Capabilities != nil {
-		maestroVer = mStatus.Capabilities.Version
+	maestroVersionStatus := "missing"
+	if mStatus.Available {
+		if installed := client.InstalledVersion(); installed != "" {
+			maestroVer = installed
+			maestroVersionStatus = "detected"
+		}
 	}
 
 	// Check npm registry for latest maestro version if available
-	latestMaestroVer := maestroVer
-	updateAvailable := false
+	latestMaestroVer := ""
 	if npmPath, err := exec.LookPath("npm"); err == nil {
 		npmCtx, cancelNpm := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancelNpm()
 		cmd := exec.CommandContext(npmCtx, npmPath, "view", "@iapro/orquestrador-maestro-cli", "version")
 		executil.HideConsoleWindow(cmd)
 		if out, err := cmd.Output(); err == nil {
-			latestMaestroVer = strings.TrimSpace(string(out))
-			if latestMaestroVer != "" && maestroVer != "unknown" && latestMaestroVer != maestroVer {
-				updateAvailable = true
-			}
+			latestMaestroVer = nexus.NormalizeMaestroVersion(string(out))
 		}
 	}
+	updateAvailable := maestroUpdateAvailable(maestroVer, maestroVersionStatus, latestMaestroVer)
 
 	nexusUpdateCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -258,6 +261,7 @@ func (h *NexusHandler) handleSystemUpdates(w http.ResponseWriter, r *http.Reques
 		"nexus_installation_method": nexusInstallationMethod,
 		"nexus_allows_self_update":  nexusAllowsSelfUpdate,
 		"maestro_version":           maestroVer,
+		"maestro_version_status":    maestroVersionStatus,
 		"maestro_latest_version":    latestMaestroVer,
 		"maestro_available":         mStatus.Available,
 		"update_available":          updateAvailable,
@@ -305,4 +309,14 @@ func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, performSystemUpdate())
+}
+
+// maestroUpdateAvailable reports an update only when the installed release is
+// known and the registry publishes a strictly newer one. An unknown installed
+// version is never treated as outdated: that comparison was never made.
+func maestroUpdateAvailable(installed, installedStatus, latest string) bool {
+	if installedStatus != "detected" || installed == "" || latest == "" {
+		return false
+	}
+	return update.CompareVersions(installed, latest) < 0
 }
