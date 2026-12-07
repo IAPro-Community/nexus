@@ -41,6 +41,11 @@ func (r *remoteCandidateRegistry) Withdraw(context.Context, rc.Withdrawal, ed255
 	return nil
 }
 
+func (*remoteCandidateRegistry) ChangeGrant(context.Context, rc.RegistryGrant, ed25519.PublicKey, string) error {
+	// Simulate registry outage to exercise the durable local outbox.
+	return errors.New("fixture grant registry unavailable")
+}
+
 func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
@@ -133,34 +138,6 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 				t.Fatal(err)
 			}
 			registry := &remoteCandidateRegistry{published: make(chan rc.Endpoint, 1)}
-			publisher, err := id.Publisher(registry, sequences)
-			if err != nil {
-				t.Fatal(err)
-			}
-			run, stop := context.WithCancel(ctx)
-			finished := make(chan error, 1)
-			go func() { finished <- publisher.Run(run, address, nil) }()
-			defer func() {
-				stop()
-				if err := <-finished; err != nil {
-					t.Errorf("publisher withdrawal: %v", err)
-				}
-			}()
-			var endpoint rc.Endpoint
-			select {
-			case endpoint = <-registry.published:
-			case <-ctx.Done():
-				t.Fatal("presence unavailable")
-			}
-			if endpoint.Sequence <= previous || endpoint.HostID != enrollment.HostID {
-				t.Fatal("durable sequence did not advance")
-			}
-			previous = endpoint.Sequence
-			gate, err := rc.NewSessionGate(id, ledger, origin, endpoint)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer gate.Close()
 			router, err := rc.NewOperationRouter([]rc.Operation{
 				{Name: "workspace.list", Scopes: []string{RoleViewer, RoleController}, Handle: func(ctx context.Context, g rc.DeviceGrant, p json.RawMessage) (json.RawMessage, error) {
 					return remoteWorkspaceList(ctx, g, p, projects.List)
@@ -173,11 +150,70 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			handler, err := gate.ResumeHandler(upgrade, router.Serve)
+			host, err := rc.NewHostRuntime(id, ledger, registry, sequences, origin, upgrade, router,
+				func(context.Context, rc.PairingApproval) (string, bool) { return "", false })
 			if err != nil {
 				t.Fatal(err)
 			}
-			server := httptest.NewServer(handler)
+			var _ RemoteConnectHost = host
+			if remoteConnectStreamPath != rc.RemoteStreamPath {
+				t.Fatal("SDK wire path differs from Nexus")
+			}
+			auth, _, err := NewAuthManager("127.0.0.1", "13000")
+			if err != nil {
+				t.Fatal(err)
+			}
+			auth.SetTunnelActive(true)
+			product := &Server{auth: auth, tunnelHost: extractTunnelHost(address), remotePresence: host, remoteConnect: host}
+			tunnel := &Tunnel{URL: address}
+			if err := product.AttachExternalTunnel(tunnel); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				tunnel.OnExit()
+				tm := product.tunnelManager()
+				tm.mu.Lock()
+				done := tm.presenceDone
+				tm.mu.Unlock()
+				select {
+				case <-done:
+				case <-ctx.Done():
+					t.Error("SDK withdrawal did not finish")
+				}
+			}()
+			var endpoint rc.Endpoint
+			select {
+			case endpoint = <-registry.published:
+			case <-ctx.Done():
+				t.Fatal("presence unavailable")
+			}
+			if endpoint.Sequence <= previous || endpoint.HostID != enrollment.HostID {
+				t.Fatal("durable sequence did not advance")
+			}
+			previous = endpoint.Sequence
+			// The registry fixture emits before the SDK finishes installing
+			// the confirmed endpoint. Await a real, matching owner offer.
+			ready := false
+			for !ready && ctx.Err() == nil {
+				offer, err := host.IssuePairingOffer(RoleViewer)
+				if err == nil {
+					if offer.Endpoint != endpoint {
+						t.Fatal("offer not bound to published endpoint")
+					}
+					ready = true
+				} else {
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			if !ready {
+				t.Fatal("SDK host did not become ready")
+			}
+			// Synthetic loopback edge preserves the advertised tunnel host;
+			// the actual SDK handler and Nexus route are used unchanged.
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				r.Host = extractTunnelHost(address)
+				product.handleRemoteConnectStream(w, r)
+			}))
 			defer server.Close()
 			connect := func() (*rc.OperationClient, func(), error) {
 				nonce, err := rc.NewPeerNonce()
@@ -245,7 +281,7 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 				t.Fatal("unregistered mutation not denied")
 			}
 			if address == "https://second.trycloudflare.com" {
-				if _, err := gate.Revoke(ctx, grant.DeviceID); err != nil {
+				if _, err := host.Revoke(ctx, grant.DeviceID); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := client.Call(ctx, "workspace.list", json.RawMessage("null")); err == nil {
@@ -255,6 +291,10 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 					closeRejected()
 					t.Fatal("revoked device readmitted")
 				}
+			}
+			tunnel.OnExit()
+			if _, err := client.Call(ctx, "workspace.list", json.RawMessage("null")); err == nil {
+				t.Fatal("tunnel exit left the authenticated operation channel alive")
 			}
 		}()
 	}

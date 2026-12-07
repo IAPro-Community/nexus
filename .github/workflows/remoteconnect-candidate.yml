@@ -5,8 +5,13 @@ on:
     branches: ['release/v1.0.0']
     paths:
       - '.github/workflows/remoteconnect-candidate.yml'
-      - 'internal/control/web/remoteconnect_product*.go'
+      - 'internal/control/web/remoteconnect*.go'
       - 'internal/control/web/testdata/remoteconnect_candidate_windows_test.go'
+      - 'internal/control/web/remote_presence.go'
+      - 'internal/control/web/handlers_tunnel.go'
+      - 'internal/control/web/routes.go'
+      - 'internal/control/web/server.go'
+      - 'internal/app/core.go'
       - 'internal/core/security/remoteconnect_vault_windows*.go'
       - 'internal/nexus/store/remoteconnect*.go'
       - 'go.mod'
@@ -22,7 +27,7 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      SDK_SHA: 427563d16ec364f7cceb6722f43683c96e8cfa86
+      SDK_SHA: 747c0be289e7aaec77c0daf7d32809b892623062
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -38,7 +43,7 @@ jobs:
           cat "$RUNNER_TEMP/remote-sdk.json"
           version="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["Version"])' "$RUNNER_TEMP/remote-sdk.json")"
           case "$version" in
-            *-427563d16ec3) ;;
+            *-747c0be289e7) ;;
             *) echo "unexpected candidate version"; exit 1 ;;
           esac
           cp go.mod remote-candidate.mod
@@ -50,6 +55,6 @@ jobs:
         run: |
           set -euo pipefail
           cp internal/control/web/testdata/remoteconnect_candidate_windows_test.go internal/control/web/remoteconnect_candidate_windows_test.go
-          go test -modfile=remote-candidate.mod -mod=mod -count=1 -timeout=3m -v ./internal/control/web -run '^TestRemote(WorkspaceListProductContract|ConnectCandidateWindowsPersistence)$'
+          go test -modfile=remote-candidate.mod -mod=mod -count=1 -timeout=3m -v ./internal/control/web -run '^TestRemote(WorkspaceListProductContract|ConnectCandidateWindowsPersistence|ConnectHostFollowsTunnelLifecycle|ConnectRejectsDuplicatePresenceOwner)$'
           go test -modfile=remote-candidate.mod -mod=mod -count=1 -timeout=3m -v ./internal/core/security ./internal/nexus/store -run 'Test(WindowsRemoteIdentityVault|RemoteConnectDeviceGrantsSurviveRestart|RemoteConnectSequences)'
           git diff --exit-code -- go.mod go.sum
