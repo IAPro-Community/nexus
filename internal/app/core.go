@@ -82,7 +82,7 @@ func (c *Core) Start(ctx context.Context) error {
 		Remote:             c.cfg.Remote,
 		DisableHostsFile:   c.cfg.DisableHostsFile,
 		TunnelHost:         c.cfg.TunnelHost,
-		RemotePresence:     c.cfg.RemotePresence,
+		RemotePresence:     presence,
 		RemoteConnect:      c.cfg.RemoteConnect,
 		RemoteConnectOwner: c.cfg.RemoteConnectOwner,
 	})
