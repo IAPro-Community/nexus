@@ -131,7 +131,7 @@
   .nx-project-rail-overlay {
     position: fixed;
     inset: 0;
-    z-index: var(--nx-z-modal-backdrop);
+    z-index: calc(var(--nx-z-drawer) - 1);
     display: block;
     background: var(--nx-scrim-medium);
     opacity: 0;
