@@ -672,32 +672,41 @@ func TestSessionHost_AttachedLeaseAcquireDoesNotLeakToPTY(t *testing.T) {
 		t.Fatalf("write lease_acquire on attached conn: %v", err)
 	}
 
-	// Read the RPC response; it must be a protocol frame, not PTY echo.
-	_ = client.RawConn().SetReadDeadline(time.Now().Add(2 * time.Second))
+	// Read the RPC response; it must be a protocol frame, not PTY echo. The
+	// attached stream also carries terminal output (a real ConPTY emits title
+	// and cursor sequences on start), so keep reading until a JSON response
+	// line arrives instead of assuming it is in the first read.
 	buf := make([]byte, 4096)
-	n, err := client.RawConn().Read(buf)
-	if err != nil {
-		t.Fatalf("read after lease_acquire: %v", err)
-	}
-	got := string(buf[:n])
-	if strings.Contains(got, "lease_acquire") && !strings.Contains(got, `"ok"`) {
-		t.Fatalf("lease_acquire request leaked toward PTY/fanout: %q", got)
-	}
+	var gotBuilder strings.Builder
 	var resp protocol.Response
-	if err := json.Unmarshal(bytes.TrimSpace(buf[:n]), &resp); err != nil {
-		// May have multiple lines; find the JSON response.
-		for _, line := range strings.Split(got, "\n") {
+	found := false
+	readDeadline := time.Now().Add(2 * time.Second)
+	for !found && time.Now().Before(readDeadline) {
+		_ = client.RawConn().SetReadDeadline(readDeadline)
+		n, err := client.RawConn().Read(buf)
+		if n > 0 {
+			gotBuilder.Write(buf[:n])
+		}
+		for _, line := range strings.Split(gotBuilder.String(), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue
 			}
 			if json.Unmarshal([]byte(line), &resp) == nil && (resp.OK || resp.Error != "") {
+				found = true
 				break
 			}
 		}
-		if !resp.OK && resp.Error == "" {
-			t.Fatalf("expected lease response, got %q", got)
+		if err != nil {
+			break
 		}
+	}
+	got := gotBuilder.String()
+	if strings.Contains(got, "lease_acquire") && !strings.Contains(got, `"ok"`) {
+		t.Fatalf("lease_acquire request leaked toward PTY/fanout: %q", got)
+	}
+	if !found {
+		t.Fatalf("expected lease response, got %q", got)
 	}
 	if !resp.OK {
 		t.Fatalf("lease_acquire not OK: %s (raw=%q)", resp.Error, got)
