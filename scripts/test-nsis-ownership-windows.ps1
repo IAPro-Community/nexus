@@ -12,6 +12,7 @@ $build = Join-Path $env:RUNNER_TEMP "nexus-unsigned-nsis-$([Guid]::NewGuid().ToS
 try {
     New-Item -ItemType Directory -Path (Join-Path $build 'payload') | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo 'packaging\windows\nexus.nsi') -Destination $build
+    Copy-Item -LiteralPath (Join-Path $repo 'packaging\windows\nexus-user-path.ps1') -Destination $build
     # Test inputs are data files, never executed. Omitting the optional Desktop
     # keeps the fixture from creating a real user's Desktop shortcut.
     foreach ($name in @('nexus.exe', 'nexus-hud.exe')) {
@@ -36,9 +37,9 @@ try {
         $envKey.Dispose()
         throw 'Refusing to replace an unexpected PATH registry type.'
     }
-    # Keep the exercised value short and deterministic; save the actual runner
-    # value separately for exact restoration.
-    $fixturePath = "C:\nexus-fixture-tool;;$dir"
+    # Exercise more than the standard NSIS 1024-character string capacity.
+    $longPrefix = (1..60 | ForEach-Object { "C:\nexus-fixture-tool-$($_)-long-segment" }) -join ';'
+    $fixturePath = "$longPrefix;;$dir;"; if ($fixturePath.Length -lt 2048) { throw 'PATH fixture unexpectedly short' }
     $fixtureKind = [Microsoft.Win32.RegistryValueKind]::ExpandString
     try {
       New-Item -ItemType Directory -Path $dir | Out-Null
@@ -78,7 +79,7 @@ try {
       }
       if (Test-Path -LiteralPath $appKey) { throw 'NSIS left fixture registration after uninstall.' }
       Remove-Item -LiteralPath $replaced
-      $ownedOriginal = 'C:\nexus-fixture-unrelated;;C:\other-tool'
+      $ownedOriginal = $longPrefix + ';;%LOCALAPPDATA%\other-tool;'
       $plain = [Microsoft.Win32.RegistryValueKind]::String
       $envKey.SetValue('Path', $ownedOriginal, $plain)
       $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru

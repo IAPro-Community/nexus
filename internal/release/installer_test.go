@@ -667,17 +667,8 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 	}
 
 	for _, required := range []string{
-		"Function CaptureOriginalUserPath",
-		"Call CaptureOriginalUserPath",
 		"Function un.RemoveFromUserPath",
 		"Call un.RemoveFromUserPath",
-		"UserPathOriginalExists",
-		"UserPathOriginalType",
-		"UserPathMetadataVersion",
-		"RegQueryValueExW",
-		"WriteRegStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"DeleteRegValue HKCU \"Environment\" \"Path\"",
 		"QuietUninstallString",
 		"File /nonfatal \"payload\\nexus-hud.exe\"",
 		"Delete \"$INSTDIR\\nexus-hud.exe\"",
@@ -774,30 +765,32 @@ func TestNSISPathManagementUsesCompleteSegmentsAndPreservesRegistryType(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	nsi := string(nsiBytes)
-
+	helperBytes, err := os.ReadFile(filepath.Join(root, "packaging/windows/nexus-user-path.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsi, helper := string(nsiBytes), string(helperBytes)
 	for _, required := range []string{
-		"Function AddToUserPath",
-		"StrCmp $2 \"$INSTDIR\" donePath",
-		"Function un.RemoveFromUserPath",
-		"StrCmpS $2 \"$INSTDIR\" 0 keepPathSegment",
-		"OwnedUserPathEntry",
-		"StrCmp $8 1 keepPathSegment",
-		"WriteRegStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"UserPathOriginalType",
+		"Function AddToUserPath", "Function un.RemoveFromUserPath",
+		"OwnedUserPathEntry", "nexus-user-path.ps1",
 	} {
 		if !strings.Contains(nsi, required) {
-			t.Errorf("NSIS PATH management must contain complete-segment/type-preserving contract %q", required)
+			t.Errorf("NSIS PATH management missing %q", required)
 		}
 	}
-
-	for _, forbidden := range []string{
-		"Call StrStr",
-		"Call un.StrStr",
-	} {
+	for _, forbidden := range []string{"ReadRegStr $0 HKCU \"Environment\" \"Path\"", "Call StrStr", "Call un.StrStr"} {
 		if strings.Contains(nsi, forbidden) {
-			t.Errorf("NSIS PATH management must not use substring matching %q", forbidden)
+			t.Errorf("unsafe NSIS PATH access %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"DoNotExpandEnvironmentNames", "RegistryValueKind]::ExpandString",
+		"RegistryValueKind]::String", "OwnedUserPathEntry",
+		"$matches.Count -ne 0", "$matches.Count -ne 1",
+		"$raw + ';' + $dir", "$remaining -join ';'",
+	} {
+		if !strings.Contains(helper, required) {
+			t.Errorf("PATH helper missing complete-segment/type-preserving contract %q", required)
 		}
 	}
 }

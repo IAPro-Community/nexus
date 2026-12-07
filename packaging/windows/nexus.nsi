@@ -24,93 +24,26 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 
+!macro RunUserPathHelper MODE
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\nexus-user-path.ps1 "nexus-user-path.ps1"
+  System::Call 'Kernel32::SetEnvironmentVariable(t "NEXUS_PATH_INSTALL_DIR", t "$INSTDIR") i .r1'
+  StrCmp $1 "0" 0 +3
+  StrCpy $0 "error"
+  Goto +3
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\nexus-user-path.ps1" ${MODE}'
+  Pop $0
+!macroend
+
 Function AddToUserPath
-  ReadRegStr $0 HKCU "Environment" "Path"
-  StrCpy $1 0
-  StrCpy $2 ""
-  StrLen $3 $0
-checkPathSegment:
-  StrCmp $1 $3 checkLastPathSegment
-  StrCpy $4 $0 1 $1
-  StrCmp $4 ";" completePathSegment
-  StrCpy $2 "$2$4"
-  IntOp $1 $1 + 1
-  Goto checkPathSegment
-completePathSegment:
-  StrCmp $2 "$INSTDIR" donePath
-  StrCpy $2 ""
-  IntOp $1 $1 + 1
-  Goto checkPathSegment
-checkLastPathSegment:
-  StrCmp $2 "$INSTDIR" donePath
-  StrCmp $0 "" setPathOnly
-  StrLen $3 $0
-  IntOp $3 $3 - 1
-  StrCpy $4 $0 1 $3
-  StrCmp $4 ";" appendPath
-  StrCpy $0 "$0;"
-appendPath:
-  StrCpy $0 "$0$INSTDIR"
-  Goto writeUserPath
-setPathOnly:
-  StrCpy $0 "$INSTDIR"
-writeUserPath:
-  ; Preserve REG_SZ versus REG_EXPAND_SZ when the value exists.
-  StrCpy $3 2
-  System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "Environment", i 0, i 0x20019, *p .r5) i .r6'
-  StrCmp $6 0 0 writeExpandedUserPath
-  System::Call 'advapi32::RegQueryValueExW(p r5, w "Path", p 0, *i .r3, p 0, p 0) i .r6'
-  System::Call 'advapi32::RegCloseKey(p r5)'
-  StrCmp $6 0 0 writeExpandedUserPath
-  StrCmp $3 1 writeStringUserPath
-  Goto writeExpandedUserPath
-writeStringUserPath:
-  ClearErrors
-  WriteRegStr HKCU "Environment" "Path" "$0"
-  Goto broadcast
-writeExpandedUserPath:
-  ClearErrors
-  WriteRegExpandStr HKCU "Environment" "Path" "$0"
-broadcast:
-  IfErrors donePath
-  ; Only this branch actually appended the literal directory.
-  WriteRegStr HKCU "${NEXUS_UNINSTALL_KEY}" "OwnedUserPathEntry" "$INSTDIR"
+  !insertmacro RunUserPathHelper Add
+  StrCmp $0 "10" addedPath
+  StrCmp $0 "0" donePath
+  DetailPrint "Could not add the Nexus directory to PATH (PowerShell exit $0)."
+  Goto donePath
+addedPath:
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
 donePath:
-FunctionEnd
-
-Function CaptureOriginalUserPath
-  ClearErrors
-  ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathMetadataVersion"
-  IfErrors captureOriginalPath
-  StrCmp $0 1 doneCaptureUserPath
-
-captureOriginalPath:
-  ClearErrors
-  ReadRegStr $0 HKCU "Environment" "Path"
-  IfErrors originalPathMissing
-
-  ; REG_EXPAND_SZ is the safe fallback if the native type query fails.
-  StrCpy $3 2
-  System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "Environment", i 0, i 0x20019, *p .r1) i .r2'
-  StrCmp $2 0 0 storeOriginalPath
-  StrCpy $4 0
-  System::Call 'advapi32::RegQueryValueExW(p r1, w "Path", p 0, *i .r3, p 0, *i .r4) i .r5'
-  System::Call 'advapi32::RegCloseKey(p r1)'
-  StrCmp $5 0 0 storeOriginalPath
-
-storeOriginalPath:
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists" 1
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalType" $3
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathMetadataVersion" 1
-  Goto doneCaptureUserPath
-
-originalPathMissing:
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists" 0
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalType" 0
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathMetadataVersion" 1
-
-doneCaptureUserPath:
 FunctionEnd
 
 Function un.RemoveFromUserPath
@@ -118,88 +51,13 @@ Function un.RemoveFromUserPath
   ReadRegStr $9 HKCU "${NEXUS_UNINSTALL_KEY}" "OwnedUserPathEntry"
   IfErrors doneRemove
   StrCmpS $9 "$INSTDIR" 0 doneRemove
-  StrCpy $8 0
-  ClearErrors
-  ReadRegStr $0 HKCU "Environment" "Path"
-  IfErrors doneRemove
-  StrCpy $1 0
-  StrCpy $2 ""
-  StrCpy $3 ""
-  StrCpy $4 1
-  StrLen $5 $0
-removePathSegment:
-  StrCmp $1 $5 removeLastPathSegment
-  StrCpy $6 $0 1 $1
-  StrCmp $6 ";" keepOrDropPathSegment
-  StrCpy $2 "$2$6"
-  IntOp $1 $1 + 1
-  Goto removePathSegment
-keepOrDropPathSegment:
-  StrCmpS $2 "$INSTDIR" 0 keepPathSegment
-  StrCmp $8 1 keepPathSegment
-  StrCpy $8 1
-  Goto dropPathSegment
-keepPathSegment:
-  StrCmp $4 1 0 appendKeptPathSegment
-  StrCpy $3 "$2"
-  StrCpy $4 0
-  Goto dropPathSegment
-appendKeptPathSegment:
-  StrCpy $3 "$3;$2"
-dropPathSegment:
-  StrCpy $2 ""
-  IntOp $1 $1 + 1
-  Goto removePathSegment
-removeLastPathSegment:
-  StrCmpS $2 "$INSTDIR" 0 keepLastPathSegment
-  StrCmp $8 1 keepLastPathSegment
-  StrCpy $8 1
-  Goto pathSegmentsDone
-keepLastPathSegment:
-  StrCmp $4 1 0 appendLastPathSegment
-  StrCpy $3 "$2"
-  StrCpy $4 0
-  Goto pathSegmentsDone
-appendLastPathSegment:
-  StrCpy $3 "$3;$2"
-pathSegmentsDone:
-  StrCmp $8 0 doneRemove
-  StrCpy $0 "$3"
-  StrCmp $4 1 emptyCurrentPath
-writePath:
-  ClearErrors
-  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists"
-  IfErrors writePathExpand
-  StrCmp $9 0 deleteEmptyPath
-
-  ClearErrors
-  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalType"
-  IfErrors writePathExpand
-  StrCmp $9 1 writePathString
-  Goto writePathExpand
-
-emptyCurrentPath:
-  ClearErrors
-  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists"
-  IfErrors doneRemove
-  StrCmp $9 0 deleteEmptyPath
-  Goto writePath
-
-deleteEmptyPath:
-  StrCmp $0 "" 0 writePathExpand
-  DeleteRegValue HKCU "Environment" "Path"
-  Goto broadcastPathChange
-
-writePathString:
-  WriteRegStr HKCU "Environment" "Path" "$0"
-  Goto broadcastPathChange
-
-writePathExpand:
-  WriteRegExpandStr HKCU "Environment" "Path" "$0"
-broadcastPathChange:
-  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  !insertmacro RunUserPathHelper Remove
+  StrCmp $0 "10" removedPath
+  StrCmp $0 "0" doneRemove
+  DetailPrint "Could not remove the owned Nexus PATH entry (PowerShell exit $0)."
   Goto doneRemove
-
+removedPath:
+  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
 doneRemove:
 FunctionEnd
 
@@ -309,7 +167,6 @@ checkNativeNames:
     !insertmacro RecordInstalledFile "nexus-hud.exe" "Hud"
   !endif
 
-  Call CaptureOriginalUserPath
   Call AddToUserPath
 
   IfFileExists "$INSTDIR\nexus-desktop.exe" 0 skipDesktop
