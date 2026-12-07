@@ -40,24 +40,26 @@ type permissionWait struct {
 // callback contract. The bridge does not own a terminal, permission policy,
 // authentication, or shared Nexus runtime state.
 type Bridge struct {
-	mode             string
-	acp              *ACP
-	pi               *PiRPC
-	cwd              string
-	sessionID        string
-	ctx              context.Context
-	cancel           context.CancelFunc
-	signals          func(WireSignal)
-	output           func(string)
-	mu               sync.Mutex
-	pending          map[string]*permissionWait
-	next             atomic.Uint64
-	busy             bool
-	promptID         string
-	promptResultSeen bool
-	promptOutcome    string
-	ready            chan struct{}
-	failed           chan struct{}
+	mode               string
+	acp                *ACP
+	pi                 *PiRPC
+	cwd                string
+	sessionID          string
+	ctx                context.Context
+	cancel             context.CancelFunc
+	signals            func(WireSignal)
+	output             func(string)
+	mu                 sync.Mutex
+	pending            map[string]*permissionWait
+	next               atomic.Uint64
+	busy               bool
+	promptID           string
+	promptResultSeen   bool
+	promptOutcome      string
+	conversationTurn   *ACPConversationTurn
+	conversationUnsafe bool
+	ready              chan struct{}
+	failed             chan struct{}
 }
 
 func NewBridge(mode string, input interface{ Read([]byte) (int, error) }, output interface{ Write([]byte) (int, error) }, cwd string, signals func(WireSignal), terminalOutput func(string)) (*Bridge, error) {
@@ -183,6 +185,10 @@ func (b *Bridge) Stop() {
 }
 
 func (b *Bridge) Prompt(ctx context.Context, text string) error {
+	return b.prompt(ctx, text, nil)
+}
+
+func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationTurn) error {
 	select {
 	case <-b.ready:
 	case <-ctx.Done():
@@ -198,15 +204,24 @@ func (b *Bridge) Prompt(ctx context.Context, text string) error {
 		b.mu.Unlock()
 		return errors.New("provider turn already running")
 	}
+	if b.conversationUnsafe {
+		b.mu.Unlock()
+		return errors.New("ACP session requires reconciliation before another prompt")
+	}
 	b.busy = true
 	b.promptID = ""
 	b.promptResultSeen = false
 	b.promptOutcome = ""
 	id := b.sessionID
+	b.conversationTurn = turn
 	b.mu.Unlock()
+	if turn != nil {
+		turn.start(id)
+	}
 	defer func() {
 		if b.acp != nil {
 			b.mu.Lock()
+			b.conversationTurn = nil
 			b.busy = false
 			b.mu.Unlock()
 		}
@@ -215,13 +230,27 @@ func (b *Bridge) Prompt(ctx context.Context, text string) error {
 	if b.acp != nil {
 		result, err := b.acp.Prompt(ctx, id, text)
 		if err != nil {
+			if turn != nil {
+				b.markConversationUnsafe()
+				turn.finish("unverified", "")
+			}
 			b.emit(WireSignal{State: "error", Summary: "Agent prompt failed"})
 			return err
 		}
 		var response struct {
 			StopReason string `json:"stopReason"`
 		}
-		_ = json.Unmarshal(result, &response)
+		decodeErr := json.Unmarshal(result, &response)
+		if turn != nil {
+			state := acpConversationOutcome(response.StopReason)
+			if decodeErr != nil || state == "unverified" {
+				b.markConversationUnsafe()
+				turn.finish("unverified", "")
+				b.emit(WireSignal{State: "error", Summary: "Unverified ACP turn outcome"})
+				return errors.New("unverified ACP turn outcome")
+			}
+			turn.finish(state, response.StopReason)
+		}
 		switch response.StopReason {
 		case "cancelled":
 			b.emit(WireSignal{State: "cancelled", Summary: "Agent turn cancelled"})
@@ -386,6 +415,12 @@ func (b *Bridge) notification(method string, raw json.RawMessage) {
 	switch p.Update.Kind {
 	case "agent_message_chunk":
 		if p.Update.Content.Text != "" {
+			b.mu.Lock()
+			turn := b.conversationTurn
+			b.mu.Unlock()
+			if turn != nil {
+				turn.delta(p.SessionID, p.Update.Content.Text)
+			}
 			b.print(p.Update.Content.Text)
 		}
 	case "tool_call", "tool_call_update":
