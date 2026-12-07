@@ -62,6 +62,12 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectMaestroSubmissions(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/runs"):
 			h.handleProjectMaestroRunSubmit(w, r)
+		case strings.HasSuffix(r.URL.Path, "/workspace-chat/prepare"):
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			h.handleWorkspaceChatPrepare(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/route-preview"):
 			h.handleProjectMaestroRoutePreview(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/compose-preview"):
