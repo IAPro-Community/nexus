@@ -1114,6 +1114,11 @@ func TestSessionHost_AttachedLeaseAcquireDoesNotLeakToPTY(t *testing.T) {
 		// May have multiple lines; find the JSON response.
 		for _, line := range strings.Split(got, "\n") {
 			line = strings.TrimSpace(line)
+			// ConPTY output has no trailing newline, so the response can
+			// share a line with escape sequences emitted just before it.
+			if i := strings.Index(line, `{"version"`); i > 0 {
+				line = line[i:]
+			}
 			if line == "" {
 				continue
 			}
