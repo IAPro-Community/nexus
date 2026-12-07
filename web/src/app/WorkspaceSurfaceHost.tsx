@@ -64,6 +64,11 @@ const AgentConfigurationSurface = React.lazy(() =>
     default: m.AgentConfigurationSurface,
   })),
 );
+const WorkspaceChatSurface = React.lazy(() =>
+  import('../features/workspace-chat/WorkspaceChatSurface').then((m) => ({
+    default: m.WorkspaceChatSurface,
+  })),
+);
 const SessionsSurface = React.lazy(() =>
   import('../features/sessions/SessionsSurface').then((m) => ({ default: m.SessionsSurface })),
 );
@@ -248,6 +253,10 @@ export const WorkspaceSurfaceHost: React.FC<{
           onOpenSettings={() => open('settings')}
         />
       );
+    }
+
+    if (surface.type === 'workspace-chat') {
+      return <WorkspaceChatSurface key={project.id} projectId={project.id} />;
     }
 
     if (surface.type === 'work') {

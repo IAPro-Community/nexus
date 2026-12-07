@@ -65,6 +65,10 @@ func (h *NexusHandler) handleWorkspaceChatPrepare(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
+	if _, err := st.GetWorkspaceChat(r.Context(), parts[0], body.SessionID); err != nil {
+		writeError(w, http.StatusNotFound, "workspace chat not found")
+		return
+	}
 	request := maestro.TurnRequest{
 		SchemaVersion: maestro.SchemaVersion,
 		TurnID:        body.TurnID, SessionID: body.SessionID,

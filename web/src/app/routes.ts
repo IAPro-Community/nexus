@@ -33,6 +33,7 @@ export const validProjectSurfaces = new Set<ProjectSurfaceKind>([
   'work',
   'missions',
   'terminals',
+  'workspace-chat',
   'agents',
   'outputs',
   'maestro',

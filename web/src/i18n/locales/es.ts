@@ -174,6 +174,7 @@ export const es = {
     work: 'Composer',
     missions: 'Flow',
     terminals: 'Terminales',
+    'workspace-chat': 'Chat',
     agents: 'Agentes',
     maestro: 'Maestro',
     sessions: 'Sesiones',
