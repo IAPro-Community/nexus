@@ -32,6 +32,9 @@ func HeadlessPromptArgs(providerID, prompt string) ([]string, error) {
 		return []string{"exec", prompt}, nil
 	case "opencode":
 		return []string{"run", prompt}, nil
+	case "devin":
+		// Print mode cannot answer the workspace-trust prompt.
+		return []string{"--respect-workspace-trust", "false", "-p", prompt}, nil
 	default:
 		return nil, fmt.Errorf("provider %q has no verified headless prompt contract", providerID)
 	}

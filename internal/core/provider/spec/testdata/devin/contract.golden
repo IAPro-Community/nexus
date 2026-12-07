@@ -1,0 +1,41 @@
+{
+  "id": "devin",
+  "binary_candidates": [
+    "devin"
+  ],
+  "env_keys": [
+    "AI_PROFILE",
+    "AI_PROVIDER",
+    "APPDATA",
+    "HOME",
+    "LOCALAPPDATA",
+    "PATH",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME"
+  ],
+  "env_delete": null,
+  "kickoff": [
+    "--respect-workspace-trust",
+    "false",
+    "-p",
+    "{prompt}"
+  ],
+  "resume": [
+    "--resume",
+    "{session}"
+  ],
+  "auto_approval": [
+    "--permission-mode",
+    "dangerous"
+  ],
+  "review_mode": [
+    "--permission-mode",
+    "normal"
+  ],
+  "autonomous_isolation": "UNVERIFIED",
+  "review_isolation": "UNVERIFIED",
+  "quota": "UNSUPPORTED",
+  "known_versions": [
+    "3000.16.16"
+  ]
+}

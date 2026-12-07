@@ -52,11 +52,12 @@ var registry = map[string]Spec{
 	"claude":   claudeSpec,
 	"codex":    codexSpec,
 	"cursor":   cursorSpec,
+	"devin":    devinSpec,
 	"gemini":   geminiSpec,
 	"opencode": opencodeSpec,
 }
 
-var orderedIDs = []string{"agy", "claude", "codex", "cursor", "gemini", "opencode"}
+var orderedIDs = []string{"agy", "claude", "codex", "cursor", "devin", "gemini", "opencode"}
 
 func (s Spec) AutonomousIsolationLevel() IsolationGuarantee {
 	if s.AutonomousIsolation == "" {

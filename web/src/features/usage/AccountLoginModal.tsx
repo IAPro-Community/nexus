@@ -66,6 +66,8 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
         return t('usage.loginInstOpencode');
       case 'cursor':
         return t('usage.loginInstCursor');
+      case 'devin':
+        return t('usage.loginInstDevin');
       default:
         return t('usage.loginDialogSubtitle');
     }

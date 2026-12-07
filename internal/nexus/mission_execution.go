@@ -367,7 +367,7 @@ func missionProviderArgs(provider string, args []string, policy agentPromptPolic
 			out = append(append([]string(nil), providerSpec.AutoApproval...), out...)
 		}
 		return out, nil
-	case "cursor":
+	case "cursor", "devin":
 		return append(out, providerSpec.AutoApproval...), nil
 	default:
 		return nil, fmt.Errorf("provider %s is not approved for autonomous coding", provider)
