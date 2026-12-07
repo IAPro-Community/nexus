@@ -3,6 +3,7 @@
 #   .\install.ps1 -Version v0.5.0-beta.23
 #   .\install.ps1 -Version latest
 #   .\install.ps1 -BuildFromSource
+#   .\install.ps1 -Version vX.Y.Z -NoDesktop -WebShortcut
 
 param(
     [switch]$WithMaestro = $false,
@@ -12,7 +13,8 @@ param(
     [switch]$BuildFromSource = $false,
     [string]$SourceRef = $env:NEXUS_SOURCE_REF,
     [switch]$Yes = $false,
-    [switch]$InstallPrerequisites = $false
+    [switch]$InstallPrerequisites = $false,
+    [switch]$WebShortcut = $false
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +30,33 @@ $SourceRepo = if ($env:NEXUS_SOURCE_REPO) { $env:NEXUS_SOURCE_REPO } else { "IAP
 $SourceUrl = "https://github.com/$SourceRepo"
 
 $IsWindowsOS = if (Test-Path Variable:IsWindows) { [bool]$IsWindows } else { ($env:OS -like "*Windows*") }
+
+if ($WebShortcut -and -not $IsWindowsOS) {
+    throw "-WebShortcut is available only on Windows."
+}
+
+function New-NexusWebShortcut {
+    param([string]$LinkPath, [string]$TargetPath, $Shell)
+    if (Test-Path -LiteralPath $LinkPath) { return $false }
+    $Directory = [System.IO.Path]::GetDirectoryName($LinkPath)
+    $Temporary = Join-Path $Directory (".nexus-web-" + [Guid]::NewGuid().ToString("N") + ".lnk")
+    try {
+        $Link = $Shell.CreateShortcut($Temporary)
+        $Link.TargetPath = $TargetPath
+        $Link.Arguments = "web"
+        $Link.WorkingDirectory = [System.IO.Path]::GetDirectoryName($TargetPath)
+        $Link.Description = "IAPro Nexus Web Workspace"
+        $Link.Save()
+        # Same-directory rename without overwrite; a shortcut created after
+        # the initial check must also be preserved.
+        [System.IO.File]::Move($Temporary, $LinkPath)
+        return $true
+    } finally {
+        if (Test-Path -LiteralPath $Temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $Temporary -Force
+        }
+    }
+}
 
 function Ensure-GoCompiler {
     if (Get-Command go -ErrorAction SilentlyContinue) {
@@ -207,6 +236,7 @@ if (-not [string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 
 Assert-NexusTargetDirectoryIsNotVolumeRoot -Path $TargetDir
+$TargetDir = $TargetDir.TrimEnd([char]92, [char]47)
 
 if (-not (Test-Path $TargetDir)) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
@@ -214,6 +244,69 @@ if (-not (Test-Path $TargetDir)) {
 
 if ($IsWindowsOS -and (-not [string]::IsNullOrWhiteSpace($LegacyTargetDir)) -and (Test-Path $LegacyTargetDir)) {
     Write-Host "Legacy ai-cli installation found at $LegacyTargetDir; leaving it untouched while installing IAPro Nexus to $TargetDir." -ForegroundColor Gray
+}
+
+# An explicit Windows directory may also contain other tools. Only overwrite
+# files we previously installed at this exact location and whose hash still matches.
+function Read-NexusInstallOwnership {
+    param([string]$Directory)
+    $Marker = Join-Path $Directory ".nexus-owned-files.json"
+    if (-not (Test-Path -LiteralPath $Marker)) { return $null }
+    $Item = Get-Item -LiteralPath $Marker -Force
+    if ($Item.PSIsContainer -or (($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or $Item.Length -gt 32768) {
+        throw "Invalid Nexus ownership record. Inspect the installation directory."
+    }
+    $Owned = Get-Content -LiteralPath $Marker -Raw | ConvertFrom-Json
+    if ($Owned.schema -ne 1 -or -not [string]::Equals([string]$Owned.directory, $Directory, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Nexus ownership record belongs to another installation."
+    }
+    return $Owned
+}
+
+function Assert-NexusInstallSlot {
+    param([string]$Directory,[string]$Name,$Ownership,[bool]$AllowCanonicalLegacy)
+    $File = Join-Path $Directory $Name
+    if (-not (Test-Path -LiteralPath $File)) { return }
+    $Item = Get-Item -LiteralPath $File -Force
+    if ($Item.PSIsContainer -or (($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "Refusing to overwrite a linked file or directory at $File."
+    }
+    $Records = @(if ($null -ne $Ownership) { $Ownership.files | Where-Object { $_.name -ieq $Name } })
+    if ($Records.Count -eq 1 -and $Records[0].sha256 -match '^[a-fA-F0-9]{64}$' -and
+            (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ieq $Records[0].sha256) { return }
+    if ($null -eq $Ownership -and $AllowCanonicalLegacy) { return }
+    throw "Refusing to overwrite a file not recorded as belonging to Nexus: $File. Choose a separate install directory."
+}
+
+$Ownership = $null
+$InstalledNames = @()
+$OwnedWebShortcuts = @()
+$PathEntryAdded = ""
+if ($IsWindowsOS) {
+    $TargetInfo = Get-Item -LiteralPath $TargetDir -Force
+    if (-not $TargetInfo.PSIsContainer -or (($TargetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "Refusing to install in a linked or non-directory location."
+    }
+    if (Test-Path -LiteralPath (Join-Path $TargetDir ".nexus-nsis")) {
+        throw "Use the native NSIS installer or choose another directory. PowerShell will not modify a native installation."
+    }
+    $Ownership = Read-NexusInstallOwnership -Directory $TargetDir
+    if ($null -ne $Ownership) { $OwnedWebShortcuts = @($Ownership.webShortcuts | Where-Object { $_ -is [string] }) }
+    $Canonical = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "ProgramsIAPro Nexus"))
+    $LegacyMarker = Join-Path $TargetDir ".nexus-managed"
+    if (Test-Path -LiteralPath $LegacyMarker) {
+        $LegacyInfo = Get-Item -LiteralPath $LegacyMarker -Force
+        if ($LegacyInfo.PSIsContainer -or (($LegacyInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw "Refusing to write to a linked or non-file Nexus marker."
+        }
+    }
+    $AllowCanonicalLegacy = [string]::Equals($TargetDir.TrimEnd(''), $Canonical.TrimEnd(''), [StringComparison]::OrdinalIgnoreCase) -and
+        (Test-Path -LiteralPath $LegacyMarker -PathType Leaf) -and
+        ((Get-Content -LiteralPath $LegacyMarker -TotalCount 1) -eq "IAPro Nexus managed installation")
+    foreach ($Name in @($BinaryName, $AiAliasName, "maestro.cmd", "nexus-desktop.exe")) {
+        Assert-NexusInstallSlot -Directory $TargetDir -Name $Name -Ownership $Ownership -AllowCanonicalLegacy $AllowCanonicalLegacy
+    }
+    if ($null -ne $Ownership -and $Ownership.pathEntryAdded -ceq $TargetDir) { $PathEntryAdded = $TargetDir }
 }
 
 $TargetPath = Join-Path $TargetDir $BinaryName
@@ -502,6 +595,7 @@ if (-not $Installed) {
 $AiAliasPath = Join-Path $TargetDir $AiAliasName
 if (Test-Path $TargetPath) {
     Copy-Item -Path $TargetPath -Destination $AiAliasPath -Force
+    $InstalledNames += @($BinaryName, $AiAliasName)
 }
 
 if ($WithMaestro) {
@@ -532,6 +626,7 @@ if ($MaestroCmd) {
     $MaestroAliasPath = Join-Path $TargetDir "maestro.cmd"
     $MaestroCommandName = $MaestroCmd.Name
     [System.IO.File]::WriteAllText($MaestroAliasPath, "@echo off`r`n$MaestroCommandName %*`r`n", [System.Text.UTF8Encoding]::new($false))
+    $InstalledNames += "maestro.cmd"
     Write-Host "✓ Linked Maestro alias ($MaestroAliasPath)" -ForegroundColor Green
 }
 
@@ -583,6 +678,7 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
         if (-not (Test-Path $DesktopBinary)) { throw "Native Desktop executable missing from $DesktopArchiveName." }
         $DesktopTargetPath = Join-Path $TargetDir "nexus-desktop.exe"
         Copy-Item -Path $DesktopBinary -Destination $DesktopTargetPath -Force
+        $InstalledNames += "nexus-desktop.exe"
 
         Ensure-WebView2
 
@@ -607,6 +703,27 @@ if ($InstallDesktop -and $IsWindowsOS -and $Arch -eq "x86_64" -and -not [string]
     }
 }
 
+if ($WebShortcut) {
+    # Independent of -NoDesktop; never replace the native Desktop launcher.
+    try {
+        $WebShell = New-Object -ComObject WScript.Shell
+        foreach ($Folder in @('Desktop', 'Programs')) {
+            $ShortcutFolder = [Environment]::GetFolderPath($Folder)
+            if ([string]::IsNullOrWhiteSpace($ShortcutFolder) -or
+                -not (Test-Path -LiteralPath $ShortcutFolder -PathType Container)) { continue }
+            $WebLinkPath = Join-Path $ShortcutFolder "IAPro Nexus Web.lnk"
+            if (New-NexusWebShortcut -LinkPath $WebLinkPath -TargetPath $TargetPath -Shell $WebShell) {
+                $OwnedWebShortcuts += $WebLinkPath
+                Write-Host "[OK] Web shortcut created at $WebLinkPath"
+            } else {
+                Write-Host "Web shortcut already exists; left unchanged: $WebLinkPath"
+            }
+        }
+    } catch {
+        Write-Host "WARNING: could not create a Web shortcut; Nexus is still installed." -ForegroundColor Yellow
+    }
+}
+
 Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($IsWindowsOS) {
@@ -618,11 +735,25 @@ if ($IsWindowsOS) {
         Write-Host "Adding $TargetDir to user PATH environment variable..." -ForegroundColor Yellow
         $NewPath = if ([string]::IsNullOrEmpty($UserPath)) { $TargetDir } else { "$UserPath;$TargetDir" }
         [Environment]::SetEnvironmentVariable("Path", $NewPath, "User")
+        $PathEntryAdded = $TargetDir
         Write-Host "✓ Added $TargetDir to PATH." -ForegroundColor Green
     }
     if (-not (($env:PATH -split ';') | Where-Object { $_.TrimEnd('\') -ieq $NormalizedTargetDir })) {
         $env:PATH = "$TargetDir;$env:PATH"
     }
+}
+
+if ($IsWindowsOS) {
+    $OwnedFiles = @($Ownership.files | Where-Object { $null -ne $_ -and $_.name -notin $InstalledNames })
+    foreach ($Name in $InstalledNames) {
+        $File = Join-Path $TargetDir $Name
+        $OwnedFiles += @{ name = $Name; sha256 = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash }
+    }
+    $Record = @{ schema = 1; directory = $TargetDir; pathEntryAdded = $PathEntryAdded; files = $OwnedFiles; webShortcuts = @($OwnedWebShortcuts | Select-Object -Unique) }
+    $RecordPath = Join-Path $TargetDir ".nexus-owned-files.json"
+    $RecordTemp = "$RecordPath.$([Guid]::NewGuid().ToString('N')).tmp"
+    [IO.File]::WriteAllText($RecordTemp, ($Record | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $RecordTemp -Destination $RecordPath -Force
 }
 
 Write-Host "`nRunning nexus doctor (warnings do not fail install)..." -ForegroundColor Yellow
