@@ -939,6 +939,63 @@ jobs:
           Start-Sleep -Seconds 2
           if (Test-Path (Join-Path $installDir "nexus.exe")) { throw "nexus.exe remains after uninstall" }
           if (Test-Path (Join-Path $installDir "nexus-hud.exe")) { throw "Nexus HUD remains after uninstall" }
+      - name: Verify signed NSIS ownership in a shared directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP "native-windows\nexus-setup-Windows_x86_64.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "nexus-shared-$([Guid]::NewGuid().ToString('N'))"
+          $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus'
+          if (Test-Path -LiteralPath $appKey) { throw 'Isolation prerequisite: a Nexus installation is already registered' }
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          if ($null -eq $envKey) { throw 'Cannot access the test user environment' }
+          $hadPath = $envKey.GetValueNames() -contains 'Path'
+          $oldKind = if ($hadPath) { $envKey.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+          $oldPath = if ($hadPath) { [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+          $fixturePath = if ($oldPath -eq '') { $dir } else { "$oldPath;$dir" }
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          try {
+            $foreign = Join-Path $dir 'Uninstall.exe'
+            Set-Content -LiteralPath $foreign -Value 'other tool' -NoNewline
+            $hash = (Get-FileHash -LiteralPath $foreign).Hash
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -eq 0 -or (Get-FileHash -LiteralPath $foreign).Hash -ne $hash) {
+              throw 'NSIS did not reject a colliding unowned uninstaller'
+            }
+            if (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe')) { throw 'Payload was written before collision check' }
+            Remove-Item -LiteralPath $foreign
+            $powerShellMarker = Join-Path $dir '.nexus-managed'
+            Set-Content -LiteralPath $powerShellMarker -Value 'IAPro Nexus managed installation' -NoNewline
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe'))) {
+              throw 'NSIS crossed the PowerShell ownership boundary'
+            }
+            Remove-Item -LiteralPath $powerShellMarker
+            $envKey.SetValue('Path', $fixturePath, $oldKind)
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw 'NSIS fixture installation failed' }
+            if ((Get-ItemProperty -LiteralPath $appKey).PSObject.Properties.Name -contains 'OwnedUserPathEntry') {
+              throw 'NSIS claimed an existing PATH entry'
+            }
+            $replaced = Join-Path $dir 'nexus-hud.exe'
+            Set-Content -LiteralPath $replaced -Value 'replacement managed by another tool' -NoNewline
+            $hash = (Get-FileHash -LiteralPath $replaced).Hash
+            $result = Start-Process -FilePath (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw 'NSIS fixture uninstall failed' }
+            if ((Get-FileHash -LiteralPath $replaced).Hash -ne $hash -or (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe'))) {
+              throw 'NSIS did not preserve the replaced file while removing its original payload'
+            }
+            $actual = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if ($actual -cne $fixturePath -or $envKey.GetValueKind('Path') -ne $oldKind) {
+              throw 'NSIS changed an unowned PATH entry or its registry type'
+            }
+          } finally {
+            if ($hadPath) { $envKey.SetValue('Path', $oldPath, $oldKind) } else { $envKey.DeleteValue('Path', $false) }
+            $envKey.Dispose()
+            $registered = Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue
+            if ($registered -and $registered.InstallLocation -eq $dir) { Remove-Item -LiteralPath $appKey -Recurse -Force }
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: native-windows-${{ inputs.native_target_sha }}

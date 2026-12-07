@@ -667,16 +667,8 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 	}
 
 	for _, required := range []string{
-		"Function CaptureOriginalUserPath",
-		"Call CaptureOriginalUserPath",
 		"Function un.RemoveFromUserPath",
 		"Call un.RemoveFromUserPath",
-		"UserPathOriginalExists",
-		"UserPathOriginalType",
-		"UserPathMetadataVersion",
-		"RegQueryValueExW",
-		"NEXUS_PATH_DELETE_EMPTY",
-		"$$k.DeleteValue('Path')",
 		"QuietUninstallString",
 		"File /nonfatal \"payload\\nexus-hud.exe\"",
 		"Delete \"$INSTDIR\\nexus-hud.exe\"",
@@ -773,28 +765,32 @@ func TestNSISPathManagementUsesCompleteSegmentsAndPreservesRegistryType(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	nsi := string(nsiBytes)
-
+	helperBytes, err := os.ReadFile(filepath.Join(root, "packaging/windows/nexus-user-path.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsi, helper := string(nsiBytes), string(helperBytes)
 	for _, required := range []string{
-		"Function AddToUserPath",
-		"Function un.RemoveFromUserPath",
-		// Complete segments only, compared case-insensitively.
-		`$$_.TrimEnd('\') -ine $$d.TrimEnd('\')`,
-		// Keep REG_SZ versus REG_EXPAND_SZ.
-		"$$k.GetValueKind('Path')",
-		"UserPathOriginalType",
+		"Function AddToUserPath", "Function un.RemoveFromUserPath",
+		"OwnedUserPathEntry", "nexus-user-path.ps1",
 	} {
 		if !strings.Contains(nsi, required) {
-			t.Errorf("NSIS PATH management must contain complete-segment/type-preserving contract %q", required)
+			t.Errorf("NSIS PATH management missing %q", required)
 		}
 	}
-
-	for _, forbidden := range []string{
-		"Call StrStr",
-		"Call un.StrStr",
-	} {
+	for _, forbidden := range []string{"ReadRegStr $0 HKCU \"Environment\" \"Path\"", "Call StrStr", "Call un.StrStr"} {
 		if strings.Contains(nsi, forbidden) {
-			t.Errorf("NSIS PATH management must not use substring matching %q", forbidden)
+			t.Errorf("unsafe NSIS PATH access %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"DoNotExpandEnvironmentNames", "RegistryValueKind]::ExpandString",
+		"RegistryValueKind]::String", "OwnedUserPathEntry",
+		"$matches.Count -ne 0", "$matches.Count -ne 1",
+		"$raw + ';' + $dir", "$remaining -join ';'",
+	} {
+		if !strings.Contains(helper, required) {
+			t.Errorf("PATH helper missing complete-segment/type-preserving contract %q", required)
 		}
 	}
 }
@@ -904,5 +900,31 @@ func TestNSISDesktopShortcutOwnershipAndPreservation(t *testing.T) {
 				t.Errorf("Line %d: Delete \"$DESKTOP\\IAPro Nexus.lnk\" must not be unconditional without CreatedDesktopShortcut verification", i+1)
 			}
 		}
+	}
+}
+
+func TestNSISUsesOwnershipBeforeRemovingPayload(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "nexus.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(raw)
+	for _, text := range []string{
+		`!insertmacro GuardInstallFile "Uninstall.exe" "Uninstaller"`,
+		`!insertmacro CheckOwnedFile "nexus-hud.exe" "Hud" skipHud`,
+		`!insertmacro CheckOwnedFile ".nexus-nsis" "Marker" rejectUninstall`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectPowerShellDirectory`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectUninstall`,
+		`FileOwnershipVersion`,
+		`StrCmpS $9 "$INSTDIR" 0 doneRemove`,
+	} {
+		if !strings.Contains(script, text) {
+			t.Errorf("missing ownership guard %q", text)
+		}
+	}
+	guard := strings.Index(script, `!insertmacro GuardInstallFile "Uninstall.exe"`)
+	write := strings.Index(script, `File "payload\nexus.exe"`)
+	if guard < 0 || write < 0 || guard >= write {
+		t.Fatal("check for an unrelated uninstaller must run before any payload is copied")
 	}
 }
