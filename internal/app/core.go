@@ -69,6 +69,10 @@ func (c *Core) Start(ctx context.Context) error {
 	nexus.Default().StartQuotaMonitor(ctx)
 	nexus.Default().StartCapacityMonitor(ctx)
 	c.mu.Lock()
+	presence := c.cfg.RemotePresence
+	if presence == nil {
+		presence = defaultRemotePresence(nexus.Default().Store())
+	}
 	srv, err := web.NewServer(web.ServerOptions{
 		Host:             c.cfg.Host,
 		Port:             c.cfg.Port,
@@ -76,7 +80,7 @@ func (c *Core) Start(ctx context.Context) error {
 		Remote:           c.cfg.Remote,
 		DisableHostsFile: c.cfg.DisableHostsFile,
 		TunnelHost:       c.cfg.TunnelHost,
-		RemotePresence:   c.cfg.RemotePresence,
+		RemotePresence:   presence,
 	})
 	if err != nil {
 		c.mu.Unlock()
