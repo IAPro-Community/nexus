@@ -1,6 +1,10 @@
 # Plano de finalização do Nexus 1.0 e integração Maestro
 
-Atualizado em 2026-11-24. A missão de continuidade nesta rodada termina após disponibilizar o candidato local e pausar para o ensaio do maestro. O candidato é baseado em `release/v1.0.0@6c322427` com árvore modificada. O estado geral do release permanece **NO_GO**.
+Atualizado em 2026-12-07. A missão de continuidade nesta rodada termina após disponibilizar o candidato local e pausar para o ensaio do maestro. O candidato é baseado em `release/v1.0.0@ebc0b1a8` (árvore reconciliada com `origin/release/v1.0.0`, sem merge pendente; referência histórica anterior era `6c322427`). O estado geral do release permanece **NO_GO**.
+
+## Gate de quota Codex (Fase 2)
+
+A paridade de quota Codex é um gate próprio da Fase 2, definido em [CODEX_QUOTA_PARITY_HOMOLOGATION.md](../CODEX_QUOTA_PARITY_HOMOLOGATION.md) (seção "Linux validation", 10 passos). Contrato implementado em código: `CodexOperationalMaxAge = 15 min` (`internal/core/quota/codex_freshness.go`), preflight de lançamento 10s/5 concorrentes (`internal/app/codex_launch_preflight.go`), isolamento por `chatgpt_account_id` (`internal/core/provider/adapters/codex/codex.go`). Falta a validação ao vivo. Pré-requisito de credencial: re-login do owner nas sessões Codex expiradas em ambos os perfis (`Your access token could not be refreshed`, registro 2026-12-03). Falha de identidade/quota é bloqueio de pré-condição, não de código.
 
 ## Checkpoint atual — continuidade de contas
 
@@ -36,6 +40,7 @@ Usar o candidato isolado informado acima, não o PATH padrão. Preservar sessõe
 4. Reproduzir os gates de lease/handoff pós-revogação Windows anotados em #216/#214, distinguindo falha de adapter, sincronização e fixture. Writer único e reconexão precisam de evidência.
 5. Testar Comparison Lab e atribuição de custo #228 com consentimento e provedores reais. Validar balance AGY com 2/2 perfis elegíveis, evidência 5h em todos os grupos aplicáveis e atribuição correta. Se o provedor não expõe uma janela necessária, manter inelegível e documentar a limitação.
 6. Auditar os 97 critérios das 48 capacidades. Classificar evidência de fonte/teste, provider real, ambiente e aceite. Critérios sem prova permanecem `pending`/`unverified`.
+7. Executar os 10 passos de validação Linux da paridade de quota Codex conforme [CODEX_QUOTA_PARITY_HOMOLOGATION.md](../CODEX_QUOTA_PARITY_HOMOLOGATION.md): suíte focada `go test`/`-race` em quota/profile/scheduler/tui/codex/app/nexus; comparação `nexus usage` vs `/status` no mesmo perfil/sessão; verificação de que TUI ativa não perde lock nem exibe leitura falsa; cache de 25 dias ignorado no display e no auto-roteamento; conta fresca vence stale; perfil explícito/default quando tudo é `UNKNOWN`; 4–5 perfis sem vazamento de quota/identidade (checar `account_id`, não só email); repetir em Windows/ConPTY e Linux/PTY com o mesmo commit. Pré-requisito: re-login do owner nas sessões Codex expiradas.
 
 ## Fase 3 — Homologar Maestro e congelar candidatos
 
