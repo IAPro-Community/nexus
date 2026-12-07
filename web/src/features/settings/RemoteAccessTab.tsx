@@ -28,7 +28,12 @@ const vapidKeyBytes = (base64url: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-export const RemoteAccessTab: React.FC = () => {
+interface RemoteAccessTabProps {
+  persistentOwnerPanel?: React.ReactNode;
+}
+
+export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwnerPanel }) => {
+  const persistent = persistentOwnerPanel != null;
   const { t } = useTranslation();
   const [status, setStatus] = useState<TunnelStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -86,8 +91,8 @@ export const RemoteAccessTab: React.FC = () => {
   );
 
   useEffect(() => {
-    void loadDevices();
-  }, [loadDevices]);
+    if (!persistent) void loadDevices();
+  }, [loadDevices, persistent]);
 
   const [pushInfo, setPushInfo] = useState<PushState | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
@@ -374,7 +379,9 @@ export const RemoteAccessTab: React.FC = () => {
           </div>
         </div>
 
-        <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>{t('settings.remote.intro')}</p>
+        {!persistent && (
+          <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>{t('settings.remote.intro')}</p>
+        )}
         <InlineAlert tone="info">
           {t('settings.remote.lanHttpsRequired', {
             defaultValue:
@@ -398,25 +405,29 @@ export const RemoteAccessTab: React.FC = () => {
                 <code>{status?.url}</code>
               </div>
 
-              <p className={styles.tunnelOriginHint}>
-                {tunnelOriginKind(status?.stable_url) === 'stable' ? (
-                  <>
-                    <strong>{t('settings.remote.stableUrl')}</strong> —{' '}
-                    {t('settings.remote.stableUrlHint')}
-                  </>
-                ) : (
-                  <>
-                    <strong>{t('settings.remote.ephemeralUrl')}</strong> —{' '}
-                    {t('settings.remote.ephemeralUrlHint')}
-                  </>
-                )}
-              </p>
+              {!persistent && (
+                <p className={styles.tunnelOriginHint}>
+                  {tunnelOriginKind(status?.stable_url) === 'stable' ? (
+                    <>
+                      <strong>{t('settings.remote.stableUrl')}</strong> —{' '}
+                      {t('settings.remote.stableUrlHint')}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{t('settings.remote.ephemeralUrl')}</strong> —{' '}
+                      {t('settings.remote.ephemeralUrlHint')}
+                    </>
+                  )}
+                </p>
+              )}
 
               <div className={styles.tunnelActions}>
-                <Button tone="brand" onClick={handleShowQR} disabled={loading}>
-                  <Smartphone size={14} />
-                  {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
-                </Button>
+                {!persistent && (
+                  <Button tone="brand" onClick={handleShowQR} disabled={loading}>
+                    <Smartphone size={14} />
+                    {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
+                  </Button>
+                )}
 
                 <Button tone="danger" onClick={handleStop} disabled={loading}>
                   <WifiOff size={14} />
@@ -457,7 +468,7 @@ export const RemoteAccessTab: React.FC = () => {
                 </Button>
               )}
 
-              {privateMode && (
+              {privateMode && !persistent && (
                 <Button tone="brand" onClick={handleShowQR} disabled={loading}>
                   <Smartphone size={14} />
                   {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
@@ -471,7 +482,7 @@ export const RemoteAccessTab: React.FC = () => {
           )}
         </div>
 
-        {pairable && (
+        {!persistent && pairable && (
           <fieldset className={styles.tunnelControls}>
             <legend className={styles.mutedTextSmall}>
               {t('settings.remote.role.legend', {
@@ -528,7 +539,7 @@ export const RemoteAccessTab: React.FC = () => {
       </Card>
 
       {/* QR Code Card */}
-      {showQR && qrData && (
+      {!persistent && showQR && qrData && (
         <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
           <div className="nx-settings-card__title">
             <Smartphone size={17} />
@@ -678,83 +689,94 @@ export const RemoteAccessTab: React.FC = () => {
         )}
       </Card>
 
-      {/* Paired devices Card */}
-      <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-devices-card">
-        <div className="nx-settings-card__title">
-          <Smartphone size={17} />
-          <div>
-            <strong>
-              {t('settings.remote.devices.title', { defaultValue: 'Dispositivos pareados' })}
-            </strong>
-            <small>
-              {t('settings.remote.devices.subtitle', {
-                defaultValue:
-                  'Revogue um dispositivo individualmente sem encerrar as outras sessões.',
-              })}
-            </small>
-          </div>
-        </div>
+      {/* Persistent owner UI replaces the legacy device list. */}
+      {persistent && (
+        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-devices-card">
+          {persistentOwnerPanel}
+        </Card>
+      )}
 
-        {!devicesManagedHere ? (
-          <InlineAlert tone="info">
-            {t('settings.remote.devices.hostOnly', {
-              defaultValue:
-                'Somente o dispositivo principal do Nexus pode listar e revogar dispositivos pareados.',
-            })}
-          </InlineAlert>
-        ) : devices.length === 0 ? (
-          <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
-            {t('settings.remote.devices.empty', {
-              defaultValue: 'Nenhum dispositivo pareado no momento.',
-            })}
-          </p>
-        ) : (
-          <ul className={styles.tunnelInfoList}>
-            {devices.map((device) => (
-              <li key={device.device_id} className={styles.accessCodeRow}>
-                <span>
-                  <strong>{device.label}</strong>
-                  {device.last_seen_at && (
-                    <small className={styles.mutedTextSmall}>
-                      {' · '}
-                      {t('settings.remote.devices.lastSeen', {
-                        defaultValue: 'visto em {{when}}',
-                        when: formatDeviceSeen(device.last_seen_at),
-                      })}
-                    </small>
-                  )}
-                </span>
-                <Button
-                  tone="danger"
-                  onClick={() => void handleRevokeDevice(device.device_id)}
-                  disabled={revokingDeviceId === device.device_id}
-                >
-                  {revokingDeviceId === device.device_id
-                    ? t('settings.remote.devices.revoking', { defaultValue: 'Revogando…' })
-                    : t('settings.remote.devices.revoke', { defaultValue: 'Revogar' })}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      {/* Paired devices Card */}
+      {!persistent && (
+        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-devices-card">
+          <div className="nx-settings-card__title">
+            <Smartphone size={17} />
+            <div>
+              <strong>
+                {t('settings.remote.devices.title', { defaultValue: 'Dispositivos pareados' })}
+              </strong>
+              <small>
+                {t('settings.remote.devices.subtitle', {
+                  defaultValue:
+                    'Revogue um dispositivo individualmente sem encerrar as outras sessões.',
+                })}
+              </small>
+            </div>
+          </div>
+
+          {!devicesManagedHere ? (
+            <InlineAlert tone="info">
+              {t('settings.remote.devices.hostOnly', {
+                defaultValue:
+                  'Somente o dispositivo principal do Nexus pode listar e revogar dispositivos pareados.',
+              })}
+            </InlineAlert>
+          ) : devices.length === 0 ? (
+            <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
+              {t('settings.remote.devices.empty', {
+                defaultValue: 'Nenhum dispositivo pareado no momento.',
+              })}
+            </p>
+          ) : (
+            <ul className={styles.tunnelInfoList}>
+              {devices.map((device) => (
+                <li key={device.device_id} className={styles.accessCodeRow}>
+                  <span>
+                    <strong>{device.label}</strong>
+                    {device.last_seen_at && (
+                      <small className={styles.mutedTextSmall}>
+                        {' · '}
+                        {t('settings.remote.devices.lastSeen', {
+                          defaultValue: 'visto em {{when}}',
+                          when: formatDeviceSeen(device.last_seen_at),
+                        })}
+                      </small>
+                    )}
+                  </span>
+                  <Button
+                    tone="danger"
+                    onClick={() => void handleRevokeDevice(device.device_id)}
+                    disabled={revokingDeviceId === device.device_id}
+                  >
+                    {revokingDeviceId === device.device_id
+                      ? t('settings.remote.devices.revoking', { defaultValue: 'Revogando…' })
+                      : t('settings.remote.devices.revoke', { defaultValue: 'Revogar' })}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
       {/* How it works Card */}
-      <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
-        <div className="nx-settings-card__title">
-          <Wifi size={17} />
-          <div>
-            <strong>{t('settings.remote.how')}</strong>
-            <small>{t('settings.remote.limitations')}</small>
+      {!persistent && (
+        <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
+          <div className="nx-settings-card__title">
+            <Wifi size={17} />
+            <div>
+              <strong>{t('settings.remote.how')}</strong>
+              <small>{t('settings.remote.limitations')}</small>
+            </div>
           </div>
-        </div>
 
-        <ul className={styles.tunnelInfoList}>
-          {asArray<string>(t('settings.remote.facts', { returnObjects: true })).map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
-      </Card>
+          <ul className={styles.tunnelInfoList}>
+            {asArray<string>(t('settings.remote.facts', { returnObjects: true })).map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </>
   );
 };

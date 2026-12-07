@@ -417,6 +417,7 @@ export async function request<T>(
     const errBody = (await res.json().catch(() => ({ error: res.statusText }))) as APIErrorPayload;
     throw new NexusRequestError(res.status, errBody, errBody.error || `HTTP ${res.status}`);
   }
+  if (res.status === 204 || res.status === 205) return undefined as T;
   return res.json();
 }
 

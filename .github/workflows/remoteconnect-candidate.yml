@@ -14,6 +14,10 @@ on:
       - 'internal/app/core.go'
       - 'internal/core/security/remoteconnect_vault_windows*.go'
       - 'internal/nexus/store/remoteconnect*.go'
+      - 'web/src/api*.ts'
+      - 'web/src/features/settings/RemoteAccessTab.tsx'
+      - 'web/testdata/remote-connect/**'
+      - 'web/src/i18n/locales/**'
       - 'go.mod'
       - 'go.sum'
   workflow_dispatch:
@@ -27,7 +31,7 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      SDK_SHA: aafac6484bb28bc8745a0430e54b2f7ec582d6bf
+      SDK_SHA: e38612070f4c70c8d86e7b440e24bcc38ba1fd38
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -56,3 +60,35 @@ jobs:
           go test -modfile=remote-candidate.mod -mod=mod -count=1 -timeout=3m -v ./internal/control/web -run '^TestRemote(WorkspaceListProductContract|ConnectCandidateWindowsPersistence|ConnectHostFollowsTunnelLifecycle|ConnectRejectsDuplicatePresenceOwner)$'
           go test -modfile=remote-candidate.mod -mod=mod -count=1 -timeout=3m -v ./internal/core/security ./internal/nexus/store -run 'Test(WindowsRemoteIdentityVault|RemoteConnectDeviceGrantsSurviveRestart|RemoteConnectSequences)'
           git diff --exit-code -- go.mod go.sum
+
+  react-owner-consumer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      SDK_SHA: e38612070f4c70c8d86e7b440e24bcc38ba1fd38
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - name: Pack exact SDK React candidate and install in isolated consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          go mod download -json "github.com/IAPro-Community/IAPro-SDK@$SDK_SHA" > "$RUNNER_TEMP/remote-sdk.json"
+          sdk_dir="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["Origin"]["Hash"] == sys.argv[2]; print(d["Dir"])' "$RUNNER_TEMP/remote-sdk.json" "$SDK_SHA")"
+          mkdir -p "$RUNNER_TEMP/sdk-react"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/sdk-react" "$sdk_dir/ui/react"
+          sha256sum "$RUNNER_TEMP"/sdk-react/*.tgz
+          cd web
+          bun install --frozen-lockfile
+          bun add --no-save "$RUNNER_TEMP"/sdk-react/*.tgz
+          cp testdata/remote-connect/*.tsx src/features/settings/
+          bun run typecheck
+          bunx vitest run src/features/settings/NexusPersistentOwnerPanel.test.tsx src/api.test.ts
+          git diff --exit-code -- package.json bun.lock

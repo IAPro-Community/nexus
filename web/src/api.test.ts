@@ -55,6 +55,18 @@ describe('api request layer', () => {
     expect(init.headers.get('X-CSRF-Token')).toBe('shared-csrf');
   });
 
+  it('accepts a no-content mutation without parsing an empty JSON body', async () => {
+    const json = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      request<void>('/api/v1/shared-contract', { method: 'POST' }),
+    ).resolves.toBeUndefined();
+    expect(json).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('throws on non-ok responses', async () => {
     vi.stubGlobal(
       'fetch',

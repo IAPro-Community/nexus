@@ -38,3 +38,7 @@ The dedicated candidate workflow now resolves SDK `747c0be289e7aaec77c0daf7d3280
 ## Local owner consent
 
 Candidate SDK `aafac6484bb28bc8745a0430e54b2f7ec582d6bf` supplies a common OwnerApprovalQueue and OwnerHandler. Nexus mounts the owner API only with its SDK host, under existing origin, local session and CSRF enforcement. The Windows integration now starts with no pre-enrolled grant, requests a QR fragment via the local owner API, performs real TLS pairing, compares the peer and local codes, approves via the authenticated owner route, lists the durable redacted device, and revokes via the same route. Registry delivery and edge remain synthetic. Ordinary product dependency and startup remain unchanged until SDK review; no production exposure or new UI yet.
+
+## React owner candidate
+
+SDK candidate `e38612070f4c70c8d86e7b440e24bcc38ba1fd38` exports the common owner panel and local API client. Nexus RemoteAccessTab accepts the composed owner surface in place of the old QR/device list, retains tunnel start/stop controls and push configuration, and uses PT/EN/ES strings. The candidate adapter uses the existing authenticated request transport, without automatically retrying owner mutations. The consumer job packs the exact SDK source, installs the package into an isolated checkout and tests the real Settings component. Ordinary startup and the production package lock are unchanged until immutable SDK publication and review. No production activation or second frontend implementation is claimed.
