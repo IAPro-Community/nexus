@@ -1,3 +1,11 @@
+## 2026-12-07 — Reconciliação `release/v1.0.0` com Remote Connect
+
+- **PASS — build dos pacotes alterados:** `go build ./internal/app ./internal/control/web`.
+- **PASS — formato/diff:** `gofmt -d internal/app/core.go` vazio; `git diff --check` e `git diff --cached --check` limpos.
+- **BLOCKED — build completo:** `go build ./...` não concluiu neste host por ausência de `gtk4` e `webkitgtk-6.0` (`pkg-config`), exigidos pelo Wails v3.
+- **Não executado:** suítes de teste.
+- **Reconciliação:** `origin/release/v1.0.0` trouxe os seis commits da integração Remote Connect; um conflito em `internal/app/core.go` foi resolvido para usar presença padrão apenas quando nenhum `RemoteConnectHost` foi injetado. O diretório `.grok/` local não rastreado foi preservado.
+
 ## 2026-12-03 — CI exact-SHA verde, native certification executando e blockers de credencial isolados
 
 - **PASS — CI exato no SHA `4e17ad22` (run `47135486841`):** os 9 checks obrigatórios do `release.yml` verdes no runner hospedado — `Frontend`, `Security`, `Release configuration`, `Browser E2E, Axe & visual smoke`, `Linux E2E (Go 1.26.11)`, `Cross-platform compile guard`, `Desktop Linux (Wails v3 native build)`, `GoReleaser Snapshot Build`, `Smoke DEB install` — mais `Documentation visual capture evidence`.

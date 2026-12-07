@@ -1,3 +1,11 @@
+## Handoff 2026-12-07 — Reconciliação da release com Remote Connect
+
+- `release/v1.0.0` local começou 40 commits à frente e 6 atrás de `origin/release/v1.0.0`; os seis commits remotos de Remote Connect foram incorporados em merge, preservando a sequência local.
+- O conflito em `internal/app/core.go` foi resolvido: o publisher padrão só é criado quando não há `RemoteConnectHost` injetado, mantendo um dono de presença.
+- Pacotes afetados compilam (`go build ./internal/app ./internal/control/web`); `go build ./...` requer GTK4/WebKitGTK 6 ausentes neste host. Testes não foram executados.
+- `.grok/` permanece não rastreado e excluído do merge.
+- **Próxima ação:** concluir o merge commit, enviar `release/v1.0.0` e verificar o SHA remoto/CI.
+
 ## Handoff 2026-12-03 — CI exact-SHA verde; GO depende de credenciais do owner
 
 - **CI verde no SHA `4e17ad22`:** os 9 checks obrigatórios do `release.yml` passaram no run `47135486841` (runners hospedados). `docs-verify` também verde (manifest ancorado em `bedc62a4`).

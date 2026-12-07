@@ -1,3 +1,10 @@
+## 2026-12-07 — Reconciliação da release com Remote Connect
+
+- **Mudança:** mesclar os seis commits remotos de Remote Connect aos 40 commits locais de `release/v1.0.0`; conflito em `Core.Start` resolvido para evitar dois publishers de presença quando o host SDK é fornecido.
+- **Motivo:** alinhar a branch de desenvolvimento autorizada com `origin/release/v1.0.0`, preservando as duas linhas de trabalho.
+- **Verificação:** `go build ./internal/app ./internal/control/web`, `gofmt` e verificações de diff passaram. `go build ./...` bloqueado pela ausência local de GTK4/WebKitGTK 6; testes não executados.
+- **Próximo:** concluir merge e push da branch. `.grok/` está não rastreado e foi preservado, sem inclusão no merge.
+
 ## 2026-12-03 — CI exato verde; trust root, certificado de plataforma e codex isolados como blockers de credencial
 
 - **CI exato verde:** run `47135486841` no SHA `4e17ad22` concluiu com os 9 checks obrigatórios do `release.yml` em `success` (Frontend, Security, Release configuration, Browser E2E, Linux E2E, Cross-platform compile guard, Desktop Linux, GoReleaser Snapshot, Smoke DEB) — todos no runner hospedado.

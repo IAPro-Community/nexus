@@ -38,6 +38,12 @@ type ServerOptions struct {
 	// RemotePresence is the publisher of an explicitly enrolled installation.
 	// It is not a feature flag and does not enable remote access by itself.
 	RemotePresence RemotePresencePublisher
+	// RemoteConnect owns the SDK stream and publication lifecycle. Never
+	// configure a second presence publisher for the same installation.
+	RemoteConnect RemoteConnectHost
+	// RemoteConnectOwner is the shared SDK owner handler, protected by
+	// the existing Nexus local-session and CSRF boundary.
+	RemoteConnectOwner http.Handler
 }
 
 type Server struct {
@@ -59,7 +65,9 @@ type Server struct {
 	pushInit   sync.Once
 	pushErr    error
 
-	remotePresence RemotePresencePublisher
+	remotePresence     RemotePresencePublisher
+	remoteConnect      RemoteConnectHost
+	remoteConnectOwner http.Handler
 
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
@@ -91,6 +99,12 @@ func (s *Server) cookieSecure() bool {
 }
 
 func NewServer(opts ServerOptions) (*Server, error) {
+	if opts.RemoteConnectOwner != nil && opts.RemoteConnect == nil {
+		return nil, errors.New("remote connect owner handler requires its host runtime")
+	}
+	if opts.RemotePresence != nil && opts.RemoteConnect != nil {
+		return nil, errors.New("remote connect requires a single presence owner")
+	}
 	if opts.Host == "" {
 		opts.Host = "127.0.0.1"
 	}
@@ -144,6 +158,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	s.remotePresence = opts.RemotePresence
+	s.remoteConnect = opts.RemoteConnect
+	s.remoteConnectOwner = opts.RemoteConnectOwner
+	if s.remoteConnect != nil {
+		s.remotePresence = s.remoteConnect
+	}
 
 	mux := http.NewServeMux()
 	registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
