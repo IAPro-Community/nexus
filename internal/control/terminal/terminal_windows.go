@@ -26,11 +26,14 @@ import (
 // PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE attribute. If ConPTY is unavailable
 // (e.g. Windows < 10.0.17763), Start falls back to standard pipes and reports
 // the backend truthfully as "standard pipes" (no resize / no raw mode).
-// Standard pipes are the default until ConPTY is explicitly enabled with
-// AI_CLI_ENABLE_CONPTY=1, because some Windows environments report a usable
-// ConPTY API while returning no bytes from the output channel.
+// ConPTY is the default. It used to be opt-in (AI_CLI_ENABLE_CONPTY=1)
+// because the output channel looked empty in "some environments": the child
+// was inheriting the host's redirected standard handles and wrote to the
+// host log instead of the pseudoconsole. STARTF_USESTDHANDLES with null
+// handles fixes that. AI_CLI_DISABLE_CONPTY=1 forces standard pipes.
 
 const (
+	startfUseStdHandles              = 0x00000100
 	procThreadAttributePseudoConsole = 0x00020016
 	extendedStartupInfoPresent       = 0x00080000
 	createUnicodeEnvironment         = 0x00000400
@@ -115,7 +118,17 @@ func newPlatformBackend() Backend {
 }
 
 // BackendMechanism reports the platform's primary terminal backend.
-func BackendMechanism() string { return "Windows standard pipes (ConPTY opt-in)" }
+func BackendMechanism() string {
+	if conptyDisabled() {
+		return "Windows standard pipes (ConPTY disabled)"
+	}
+	return "ConPTY (CreatePseudoConsole)"
+}
+
+// conptyDisabled reports whether ConPTY was turned off with
+// AI_CLI_DISABLE_CONPTY=1. Without a pseudoconsole, TUIs that check for a
+// terminal (Codex, OpenCode, Gemini) refuse to start.
+func conptyDisabled() bool { return os.Getenv("AI_CLI_DISABLE_CONPTY") == "1" }
 
 func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) error {
 	b.mu.Lock()
@@ -155,10 +168,10 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 	var hPC uintptr
 	r, _, e = procCreatePseudoConsole.Call(
 		uintptr(sizeVal), uintptr(hInRead), uintptr(hOutWrite), 0, uintptr(unsafe.Pointer(&hPC)))
-	if r != 0 || os.Getenv("AI_CLI_ENABLE_CONPTY") != "1" {
+	if r != 0 || conptyDisabled() {
 		// CreatePseudoConsole returns HRESULT S_OK (0) on success. A non-zero
-		// HRESULT means ConPTY is unavailable. Even when ConPTY reports success,
-		// keep standard pipes as the default until AI_CLI_ENABLE_CONPTY=1.
+		// HRESULT means ConPTY is unavailable; AI_CLI_DISABLE_CONPTY=1 forces
+		// standard pipes even when it is available.
 		if r == 0 {
 			_ = closePseudoConsole(hPC)
 			hPC = 0
@@ -172,8 +185,8 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		b.pid = 0
 		b.isConPTY = false
 		b.mechanism = "standard pipes (ConPTY unavailable)"
-		if r == 0 && os.Getenv("AI_CLI_ENABLE_CONPTY") != "1" {
-			b.mechanism = "standard pipes (ConPTY opt-in)"
+		if r == 0 && conptyDisabled() {
+			b.mechanism = "standard pipes (ConPTY disabled)"
 		}
 		cmd.Stdin = childIn
 		cmd.Stdout = childOut
@@ -282,6 +295,12 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 
 	siEx := startupInfoEx{}
 	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
+	// Without STARTF_USESTDHANDLES the child inherits the host's standard
+	// handles. The detached host writes to its log file and has no stdin, so
+	// CLIs that check fd 0 (Node-based Codex/OpenCode/Gemini) saw a non-terminal
+	// and exited with "stdin is not a terminal". Null handles plus this flag
+	// make the child use the pseudoconsole, as Windows Terminal does.
+	siEx.StartupInfo.DwFlags = startfUseStdHandles
 	siEx.LpAttributeList = uintptr(unsafe.Pointer(&attrBuf[0]))
 
 	var pi processInformation

@@ -37,6 +37,37 @@ func TestResolveCommandWindowsPrefersPathAndBuildsCmdLauncher(t *testing.T) {
 	}
 }
 
+// npm installs an extensionless POSIX shell script next to the .cmd and .ps1
+// shims. Windows cannot execute the script, so the .cmd shim must win.
+func TestResolveCommandWindowsSkipsExtensionlessNpmShellScript(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"codex":     "#!/bin/sh\nexec node codex.js \"$@\"\n",
+		"codex.cmd": "@echo off\r\n",
+		"codex.ps1": "node codex.js $args\r\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := map[string]string{
+		"PATH":    dir,
+		"PATHEXT": ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC;.CPL",
+		"COMSPEC": `C:\Windows\System32\cmd.exe`,
+	}
+	getenv := func(key string) string { return env[key] }
+	stat := func(path string) (os.FileInfo, error) { return os.Stat(path) }
+	lookPath := func(path string) (string, error) { return path, errors.New("not used") }
+
+	resolved, err := resolveCommand("codex", "windows", getenv, stat, lookPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "codex.cmd"); resolved.ArtifactPath != want || resolved.Kind != CommandCmd {
+		t.Fatalf("resolved %+v, want the .cmd shim %s", resolved, want)
+	}
+}
+
 func TestResolveCommandWindowsSupportsPowerShellShim(t *testing.T) {
 	dir := t.TempDir()
 	artifact := filepath.Join(dir, "claude.ps1")
