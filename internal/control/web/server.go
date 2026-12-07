@@ -65,7 +65,7 @@ type Server struct {
 	pushInit   sync.Once
 	pushErr    error
 
-	remotePresence RemotePresencePublisher
+	remotePresence     RemotePresencePublisher
 	remoteConnect      RemoteConnectHost
 	remoteConnectOwner http.Handler
 
