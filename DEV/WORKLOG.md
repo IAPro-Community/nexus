@@ -8629,3 +8629,17 @@ O soak de 8 h reprovava no checkpoint de Mission. A primeira causa corrigida foi
 - **Flake do `Desktop Linux` no CI (corrigido no workflow).** O job reprovava de forma intermitente com `tar: stdout: write error`: `tar -tzf … | grep -Fxq …` fecha o pipe assim que o `grep` casa, e o `tar` falha ao escrever o resto da listagem — com `pipefail` isso reprova o job. A listagem agora é gravada em arquivo e pesquisada a partir dele (sem pipe entre `tar` e `grep`).
 - **Estado dos gates no SHA `02d1b8f4`:** `ci.yml` de push **verde (9/9 checks obrigatórios)** — run `47426065993`; nativa Windows e macOS com **suítes verdes**, reprovando apenas no pré-requisito de assinatura (certificados de plataforma do owner, ausentes no repositório) e com `Seal native certification evidence` skipped; `Stable Certification` aguardando a janela de cota do codex para iniciar (8 h).
 - **Estado:** release **NO_GO**. A parte mecânica do soak deixa de ter causa conhecida no código; o que falta é o *dispatch* da `Stable Certification` no SHA novo (o soak consome cota de 5 h do codex e falha se ela estiver esgotada), mais as credenciais de plataforma, o aceite visual do NEX, a relicenciamento e as regras de org.
+
+## 2026-12-07 — Reconciliação local dos PRs abertos (#252–#271) na release, sem push
+
+Autorização do owner: tudo que estiver aberto para `main` ou outros PRs entra na `release/v1.0.0`; só depois do OK gravar em `develop` e `main`. O soak `47834014355` (SHA `492534d3`) está em curso, então **nada foi enviado** à origem; a integração é local e o push fica para depois do soak (pin por SHA).
+
+- **Integrados localmente (merge, sem conflito):** #259, #262, #264, #256, #267, #268, #269, #258, #265, #266.
+- **#271 (parcial):** só a metade CSS (z-index do backdrop da gaveta) foi portada para `web/src/app/workspace-styles/`. A metade Go mira opções do Wails v2; a release está em Wails v3 e esse código não existe mais.
+- **#263:** superado pelo #266, que contém a mesma spec em versão mais nova. Não integrado.
+- **#252:** superado pelo #258 (mesma ativação de presença Windows, já reconciliada com o SDK da release). Não integrado.
+- **#261:** ConPTY por provedor e `STARTF_USESTDHANDLES` já existem na release; a resolução de shims Windows foi movida para o SDK. Só o commit de teste do host foi aproveitado. **Pendência real:** o launcher grava no envelope os args já construídos e o host executa `BuildCommand` de novo (prefixo duplicado). Não portado porque `configureBrowserMCP` injeta args em `extraArgs` e o envelope só com `configuredArgs` os perderia; precisa de teste em Windows.
+- **Conflito de desenho (decisão do owner):** #257 versus #264 reescrevem o mesmo trecho de PATH do `nexus.nsi` (helper `nexus-user-path.ps1` com controle de propriedade de arquivos versus PowerShell inline). Mesclar à mão exigiria compilar NSIS e testar em Windows. #257 não integrado.
+- **Pendentes de port manual:** #254 (parte coberta por #256/#257), #260 (provider Devin, 11 arquivos em conflito com a linhagem da release), #253 (pin do SDK, conflita com #266).
+- **Não trazer da linhagem `main`:** `chore(license): adopt MIT license` (`ab1efac2`) e os commits de CI de PR de fork. O relicenciamento é decisão do owner.
+- **`develop` não existe na origem.** Criar a branch é decisão do owner.
