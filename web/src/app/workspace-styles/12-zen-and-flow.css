@@ -24,7 +24,7 @@
 .nx-os-shell--zen .nx-project-rail-overlay {
   position: fixed;
   inset: 0;
-  z-index: calc(var(--nx-z-drawer) - 1);
+  z-index: var(--nx-z-drawer-overlay);
   display: block;
   background: var(--nx-scrim-medium);
   opacity: 0;

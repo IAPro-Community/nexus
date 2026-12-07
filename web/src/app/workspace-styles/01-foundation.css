@@ -93,6 +93,7 @@
   --nx-z-popover: 4000;
   --nx-z-attention: 11000;
   --nx-z-drawer: 12000;
+  --nx-z-drawer-overlay: 11999;
   --nx-z-modal-backdrop: 13000;
   --nx-z-modal: 13010;
   --nx-z-contextmenu: 14000;

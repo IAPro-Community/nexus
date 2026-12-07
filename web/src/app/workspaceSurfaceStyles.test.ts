@@ -30,6 +30,16 @@ describe('workspace surface layering and responsive resource layout', () => {
     );
   });
 
+  it('keeps the mobile rail overlay immediately below its drawer layer', () => {
+    expect(styles).toMatch(/--nx-z-drawer-overlay:\s*11999;/);
+    expect(styles).toMatch(
+      /\.nx-project-rail-overlay\s*\{[^}]*?z-index:\s*var\(--nx-z-drawer-overlay\);/,
+    );
+    expect(styles).toMatch(
+      /\.nx-os-shell--zen \.nx-project-rail-overlay\s*\{[^}]*?z-index:\s*var\(--nx-z-drawer-overlay\);/,
+    );
+  });
+
   it('renders provider resources in two desktop columns and one mobile column', () => {
     expect(styles).toMatch(
       /\.nx-resource-account-list\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,

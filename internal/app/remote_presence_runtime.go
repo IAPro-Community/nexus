@@ -8,10 +8,6 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-// The official launcher and Registry share this origin. Never send a
-// publisher credential to an origin supplied by a remote caller.
-const remoteRegistryOrigin = "https://connect.nexus.iapro.club"
-
 // enrolledPresence is lazy: starting the local application never provisions
 // an identity or opens a tunnel. Only the existing ready-tunnel lifecycle
 // invokes Run, which checks the previously approved local enrollment.

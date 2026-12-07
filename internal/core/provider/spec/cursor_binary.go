@@ -47,7 +47,7 @@ func acceptCursorBinary(candidate, path string) bool {
 // versionNamesOtherProduct reports whether --version output starts with a
 // product name other than Cursor ("grok 1.0.92 ..."). Bare versions such as
 // "2025.09.18-7ae6800" or "v1.2.3", empty output and failures are accepted so
-// an unrecognised Cursor release is never rejected.
+// an unrecognized Cursor release is never rejected.
 func versionNamesOtherProduct(out string) bool {
 	fields := strings.Fields(strings.ToLower(out))
 	if len(fields) == 0 {
