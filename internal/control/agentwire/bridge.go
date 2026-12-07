@@ -199,6 +199,11 @@ func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationT
 	if strings.TrimSpace(text) == "" {
 		return errors.New("empty prompt")
 	}
+	if turn != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 	b.mu.Lock()
 	if b.busy {
 		b.mu.Unlock()
@@ -250,6 +255,15 @@ func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationT
 				return errors.New("unverified ACP turn outcome")
 			}
 			turn.finish(state, response.StopReason)
+			switch state {
+			case "completed":
+				b.emit(WireSignal{State: "done", Kind: "prompt_result", Summary: "Agent turn finished"})
+			case "cancelled":
+				b.emit(WireSignal{State: "cancelled", Kind: "prompt_result", Summary: "Agent turn cancelled"})
+			case "incomplete":
+				b.emit(WireSignal{State: "error", Kind: "prompt_result", Summary: "Agent turn ended incomplete"})
+			}
+			return nil
 		}
 		switch response.StopReason {
 		case "cancelled":

@@ -52,3 +52,8 @@ Document and agree cross-repo contract first. Implement reusable provider change
 - Maestro PR #102 provides `workspace.turn.prepare` via the existing project-scoped Bridge.
 - SDK PR #40 provides strict shared contract validation; the consumer pin below is provisional pending review and merge to SDK main.
 - Nexus release adds an authenticated and CSRF-protected read-only preparation endpoint using the existing Bridge transport. This is not a chat runtime or a claim of UI completion. No provider dispatch is enabled. The initial endpoint resolves the canonical project root only; explicit worktree binding must be implemented before execution.
+
+## Second implementation increment
+- IAPro-SDK #40 merged into main (`5a3fa468`); Nexus consumes the immutable, tested ancestor `3c28c062` without losing #38 parity.
+- Reuse `internal/control/agentwire` and its one ACP stdout reader. `PromptACPConversation` projects ordered, session-scoped text deltas and native terminal outcomes. It omits reasoning chunks, ignores foreign sessions, seals completed streams, and fences an ambiguous turn rather than replaying it. ACP v1 does not give every update a native turn ID; the local turn ID is not proof of provider-side per-update identity.
+- This is a transport primitive, not dispatch authority. Do not expose it to the Workspace until the host verifies account/worktree binding, Maestro-governed harness readiness and the actual native session. No new HTTP execution route or UI is enabled by this increment. OpenCode ACP is the first candidate because the existing driver and SessionHost already declare it experimentally. Real authentication, plugin loading and runtime behavior remain to be certified.

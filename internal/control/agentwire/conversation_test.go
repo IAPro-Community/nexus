@@ -16,7 +16,13 @@ func TestACPConversationTurnNativeEvidence(t *testing.T) {
 	defer clientWrite.Close()
 	defer clientRead.Close()
 	defer providerWrite.Close()
-	bridge, err := NewBridge("acp", clientRead, clientWrite, "/workspace/demo", nil, nil)
+	var signalMu sync.Mutex
+	var signals []WireSignal
+	bridge, err := NewBridge("acp", clientRead, clientWrite, "/workspace/demo", func(s WireSignal) {
+		signalMu.Lock()
+		defer signalMu.Unlock()
+		signals = append(signals, s)
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +88,13 @@ func TestACPConversationTurnNativeEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer bridge.Stop()
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if err := bridge.PromptACPConversation(cancelled, "cancelled-before-start", "no dispatch", func(ACPConversationEvent) {
+		t.Error("cancelled request emitted event")
+	}); err == nil {
+		t.Fatal("cancelled request accepted")
+	}
 	for _, tc := range []struct {
 		id, outcome string
 		fail        bool
@@ -102,6 +115,12 @@ func TestACPConversationTurnNativeEvidence(t *testing.T) {
 		if len(got) != 4 || got[0].Kind != "start" || got[1].Text != "hello " ||
 			got[2].Text != "world" || got[3].Kind != "terminal" || got[3].Outcome != tc.outcome {
 			t.Fatalf("invalid events: %+v", got)
+		}
+		signalMu.Lock()
+		last := signals[len(signals)-1]
+		signalMu.Unlock()
+		if tc.outcome != "completed" && last.State == "done" {
+			t.Fatalf("false success from native result: %+v", last)
 		}
 		for i, event := range got {
 			if event.TurnID != tc.id || event.SessionID != "session-1" || event.Sequence != uint64(i+1) {
