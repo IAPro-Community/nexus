@@ -675,9 +675,8 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 		"UserPathOriginalType",
 		"UserPathMetadataVersion",
 		"RegQueryValueExW",
-		"WriteRegStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"DeleteRegValue HKCU \"Environment\" \"Path\"",
+		"NEXUS_PATH_DELETE_EMPTY",
+		"$$k.DeleteValue('Path')",
 		"QuietUninstallString",
 		"File /nonfatal \"payload\\nexus-hud.exe\"",
 		"Delete \"$INSTDIR\\nexus-hud.exe\"",
@@ -778,11 +777,11 @@ func TestNSISPathManagementUsesCompleteSegmentsAndPreservesRegistryType(t *testi
 
 	for _, required := range []string{
 		"Function AddToUserPath",
-		"StrCmp $2 \"$INSTDIR\" donePath",
 		"Function un.RemoveFromUserPath",
-		"StrCmp $2 \"$INSTDIR\" dropPathSegment",
-		"WriteRegStr HKCU \"Environment\" \"Path\" \"$0\"",
-		"WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0\"",
+		// Complete segments only, compared case-insensitively.
+		`$$_.TrimEnd('\') -ine $$d.TrimEnd('\')`,
+		// Keep REG_SZ versus REG_EXPAND_SZ.
+		"$$k.GetValueKind('Path')",
 		"UserPathOriginalType",
 	} {
 		if !strings.Contains(nsi, required) {
