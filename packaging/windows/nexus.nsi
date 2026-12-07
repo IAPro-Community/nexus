@@ -18,54 +18,25 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 
+; The user PATH is edited by PowerShell through the .NET registry API, never in
+; NSIS string variables. Those hold at most NSIS_MAX_STRLEN (1024) characters:
+; for a longer PATH ReadRegStr returns "" and the installer replaced the whole
+; user PATH with $INSTDIR, and "$0;$INSTDIR" was cut at 1024 characters. The
+; script reads the raw value (%VAR% references stay unexpanded), keeps its
+; registry type, matches complete segments only and leaves every other byte
+; as it was. $INSTDIR goes through an environment variable so a quote in the
+; path cannot break the script. On any error PATH is left untouched.
+!define PATH_PS `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='Stop'; $$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $$d=$$env:NEXUS_INSTDIR; $$v=$$k.GetValue('Path',$$null,'DoNotExpandEnvironmentNames'); $$t=if($$null -ne $$v){$$k.GetValueKind('Path')}else{'ExpandString'}; $$s=@(([string]$$v) -split ';'); $$r=@($$s | Where-Object { $$_.TrimEnd('\') -ine $$d.TrimEnd('\') });`
+
 Function AddToUserPath
-  ReadRegStr $0 HKCU "Environment" "Path"
-  StrCpy $1 0
-  StrCpy $2 ""
-  StrLen $3 $0
-checkPathSegment:
-  StrCmp $1 $3 checkLastPathSegment
-  StrCpy $4 $0 1 $1
-  StrCmp $4 ";" completePathSegment
-  StrCpy $2 "$2$4"
-  IntOp $1 $1 + 1
-  Goto checkPathSegment
-completePathSegment:
-  StrCmp $2 "$INSTDIR" donePath
-  StrCpy $2 ""
-  IntOp $1 $1 + 1
-  Goto checkPathSegment
-checkLastPathSegment:
-  StrCmp $2 "$INSTDIR" donePath
-  StrCmp $0 "" setPathOnly
-  StrLen $3 $0
-  IntOp $3 $3 - 1
-  StrCpy $4 $0 1 $3
-  StrCmp $4 ";" appendPath
-  StrCpy $0 "$0;"
-appendPath:
-  StrCpy $0 "$0$INSTDIR"
-  Goto writeUserPath
-setPathOnly:
-  StrCpy $0 "$INSTDIR"
-writeUserPath:
-  ; Preserve REG_SZ versus REG_EXPAND_SZ when the value exists.
-  StrCpy $3 2
-  System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "Environment", i 0, i 0x20019, *p .r5) i .r6'
-  StrCmp $6 0 0 writeExpandedUserPath
-  System::Call 'advapi32::RegQueryValueExW(p r5, w "Path", p 0, *i .r3, p 0, p 0) i .r6'
-  System::Call 'advapi32::RegCloseKey(p r5)'
-  StrCmp $6 0 0 writeExpandedUserPath
-  StrCmp $3 1 writeStringUserPath
-  Goto writeExpandedUserPath
-writeStringUserPath:
-  WriteRegStr HKCU "Environment" "Path" "$0"
-  Goto broadcast
-writeExpandedUserPath:
-  WriteRegExpandStr HKCU "Environment" "Path" "$0"
-broadcast:
+  System::Call 'Kernel32::SetEnvironmentVariable(t "NEXUS_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToLog `${PATH_PS} if ($$r.Count -eq $$s.Count) { $$n=if(-not $$v){$$d}elseif($$v.EndsWith(';')){$$v+$$d}else{$$v+';'+$$d}; $$k.SetValue('Path',$$n,$$t) }"`
+  Pop $0
+  StrCmp $0 "0" pathAdded
+    DetailPrint "Could not add $INSTDIR to the user PATH ($0); PATH was left unchanged."
+    Return
+  pathAdded:
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
-donePath:
 FunctionEnd
 
 Function CaptureOriginalUserPath
@@ -75,20 +46,16 @@ Function CaptureOriginalUserPath
   StrCmp $0 1 doneCaptureUserPath
 
 captureOriginalPath:
-  ClearErrors
-  ReadRegStr $0 HKCU "Environment" "Path"
-  IfErrors originalPathMissing
-
-  ; REG_EXPAND_SZ is the safe fallback if the native type query fails.
+  ; Existence and type come from RegQueryValueExW: ReadRegStr also fails for a
+  ; PATH longer than NSIS_MAX_STRLEN, which would record it as missing.
   StrCpy $3 2
   System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "Environment", i 0, i 0x20019, *p .r1) i .r2'
-  StrCmp $2 0 0 storeOriginalPath
+  StrCmp $2 0 0 originalPathMissing
   StrCpy $4 0
   System::Call 'advapi32::RegQueryValueExW(p r1, w "Path", p 0, *i .r3, p 0, *i .r4) i .r5'
   System::Call 'advapi32::RegCloseKey(p r1)'
-  StrCmp $5 0 0 storeOriginalPath
+  StrCmp $5 0 0 originalPathMissing
 
-storeOriginalPath:
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalType" $3
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathMetadataVersion" 1
@@ -103,79 +70,23 @@ doneCaptureUserPath:
 FunctionEnd
 
 Function un.RemoveFromUserPath
-  ClearErrors
-  ReadRegStr $0 HKCU "Environment" "Path"
-  IfErrors doneRemove
-  StrCpy $1 0
-  StrCpy $2 ""
-  StrCpy $3 ""
-  StrCpy $4 1
-  StrLen $5 $0
-removePathSegment:
-  StrCmp $1 $5 removeLastPathSegment
-  StrCpy $6 $0 1 $1
-  StrCmp $6 ";" keepOrDropPathSegment
-  StrCpy $2 "$2$6"
-  IntOp $1 $1 + 1
-  Goto removePathSegment
-keepOrDropPathSegment:
-  StrCmp $2 "$INSTDIR" dropPathSegment
-  StrCmp $4 1 0 appendKeptPathSegment
-  StrCpy $3 "$2"
-  StrCpy $4 0
-  Goto dropPathSegment
-appendKeptPathSegment:
-  StrCpy $3 "$3;$2"
-dropPathSegment:
-  StrCpy $2 ""
-  IntOp $1 $1 + 1
-  Goto removePathSegment
-removeLastPathSegment:
-  StrCmp $2 "$INSTDIR" pathSegmentsDone
-  StrCmp $4 1 0 appendLastPathSegment
-  StrCpy $3 "$2"
-  StrCpy $4 0
-  Goto pathSegmentsDone
-appendLastPathSegment:
-  StrCpy $3 "$3;$2"
-pathSegmentsDone:
-  StrCpy $0 "$3"
-  StrCmp $4 1 emptyCurrentPath
-writePath:
+  ; A PATH that did not exist before Nexus is deleted again when only the
+  ; Nexus entry was left in it.
+  StrCpy $1 "0"
   ClearErrors
   ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists"
-  IfErrors writePathExpand
-  StrCmp $9 0 deleteEmptyPath
-
-  ClearErrors
-  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalType"
-  IfErrors writePathExpand
-  StrCmp $9 1 writePathString
-  Goto writePathExpand
-
-emptyCurrentPath:
-  ClearErrors
-  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UserPathOriginalExists"
-  IfErrors doneRemove
-  StrCmp $9 0 deleteEmptyPath
-  Goto writePath
-
-deleteEmptyPath:
-  StrCmp $0 "" 0 writePathExpand
-  DeleteRegValue HKCU "Environment" "Path"
-  Goto broadcastPathChange
-
-writePathString:
-  WriteRegStr HKCU "Environment" "Path" "$0"
-  Goto broadcastPathChange
-
-writePathExpand:
-  WriteRegExpandStr HKCU "Environment" "Path" "$0"
-broadcastPathChange:
+  IfErrors +3
+  StrCmp $9 0 0 +2
+  StrCpy $1 "1"
+  System::Call 'Kernel32::SetEnvironmentVariable(t "NEXUS_PATH_DELETE_EMPTY", t "$1")'
+  System::Call 'Kernel32::SetEnvironmentVariable(t "NEXUS_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToLog `${PATH_PS} if ($$r.Count -ne $$s.Count) { $$n=$$r -join ';'; if (-not $$n -and $$env:NEXUS_PATH_DELETE_EMPTY -eq '1') { $$k.DeleteValue('Path') } else { $$k.SetValue('Path',$$n,$$t) } }"`
+  Pop $0
+  StrCmp $0 "0" pathRemoved
+    DetailPrint "Could not remove $INSTDIR from the user PATH ($0); PATH was left unchanged."
+    Return
+  pathRemoved:
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
-  Goto doneRemove
-
-doneRemove:
 FunctionEnd
 
 Section "IAPro Nexus" SecMain
