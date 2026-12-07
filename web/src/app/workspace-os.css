@@ -2360,7 +2360,7 @@ button.nx-workspace-tab__close {
   .nx-project-rail-overlay {
     position: fixed;
     inset: 0;
-    z-index: var(--nx-z-modal-backdrop);
+    z-index: calc(var(--nx-z-drawer) - 1);
     display: block;
     background: rgba(0, 0, 0, 0.5);
     opacity: 0;
@@ -5566,7 +5566,7 @@ button.nx-workspace-tab__close {
 .nx-os-shell--zen .nx-project-rail-overlay {
   position: fixed;
   inset: 0;
-  z-index: var(--nx-z-modal-backdrop);
+  z-index: calc(var(--nx-z-drawer) - 1);
   display: block;
   background: rgba(0, 0, 0, 0.5);
   opacity: 0;
