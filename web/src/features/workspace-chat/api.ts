@@ -18,6 +18,7 @@ export type WorkspaceChatTurn = {
   native_session_id: string;
   prompt: string;
   response: string;
+  prepared_json?: string;
   outcome: 'pending' | 'completed' | 'incomplete' | 'cancelled' | 'unverified';
   stop_reason: string;
   created_at: number;
@@ -41,7 +42,38 @@ export type PreparedWorkspaceTurn = {
 const path = (projectId: string) =>
   `/api/v1/projects/${encodeURIComponent(projectId)}/workspace-chat`;
 
+export type WorkspaceChatState = {
+  latest: WorkspaceChatTurn | null;
+  profile: string;
+  send_enabled: boolean;
+  reason: string;
+};
+
+export type WorkspaceChatAdmission = {
+  session_id: string;
+  turn_id: string;
+  runtime_id: string;
+  reserved: boolean;
+  admission_uncertain?: boolean;
+};
+
+const chatPath = (projectId: string, sessionId: string) =>
+  `${path(projectId)}/${encodeURIComponent(sessionId)}`;
+
 export const workspaceChatAPI = {
+  state: (projectId: string, sessionId: string, signal?: AbortSignal) =>
+    request<WorkspaceChatState>(`${chatPath(projectId, sessionId)}/state`, { signal }),
+  turn: (projectId: string, sessionId: string, turnId: string, signal?: AbortSignal) =>
+    request<WorkspaceChatTurn>(
+      `${chatPath(projectId, sessionId)}/turns/${encodeURIComponent(turnId)}`,
+      { signal },
+    ),
+  send: (projectId: string, sessionId: string, turnId: string, profile: string, prompt: string, signal?: AbortSignal) =>
+    request<WorkspaceChatAdmission>(`${chatPath(projectId, sessionId)}/send`, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ turn_id: turnId, profile, prompt }),
+    }),
   list: (projectId: string, signal?: AbortSignal) =>
     request<{ sessions: WorkspaceChatSession[] }>(path(projectId), { signal }),
   create: (projectId: string, title: string) =>

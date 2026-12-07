@@ -100,33 +100,37 @@ func dedicatedChatRuntime(ctx context.Context, st *store.Store, project store.Pr
 // POST .../workspace-chat/{session}/send: an explicit user send, never a
 // browser-supplied executable, account scope, path, preparation or event.
 // Keep the existing structured-harness opt-in for local certification.
+func workspaceChatNotDispatched(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]any{"error": message, "code": "WORKSPACE_CHAT_NOT_DISPATCHED"})
+}
+
 func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Request, projectID, sessionID string) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		workspaceChatNotDispatched(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if os.Getenv("NEXUS_EXPERIMENTAL_HARNESSES") != "1" {
-		writeError(w, http.StatusServiceUnavailable, "structured harness local validation is not enabled")
+		workspaceChatNotDispatched(w, http.StatusServiceUnavailable, "structured harness local validation is not enabled")
 		return
 	}
 	body, err := parseWorkspaceChatSend(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid workspace chat send")
+		workspaceChatNotDispatched(w, http.StatusBadRequest, "invalid workspace chat send")
 		return
 	}
 	st, err := h.nexus.OpenProject()
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "workspace chat store unavailable")
+		workspaceChatNotDispatched(w, http.StatusServiceUnavailable, "workspace chat store unavailable")
 		return
 	}
 	project, err := st.GetProject(projectID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "project not found")
+		workspaceChatNotDispatched(w, http.StatusNotFound, "project not found")
 		return
 	}
 	chat, err := st.GetWorkspaceChat(r.Context(), projectID, sessionID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "workspace chat not found")
+		workspaceChatNotDispatched(w, http.StatusNotFound, "workspace chat not found")
 		return
 	}
 	request := maestro.TurnRequest{
@@ -134,27 +138,27 @@ func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Re
 		Provider: "opencode", CWD: project.CanonicalPath, Prompt: body.Prompt,
 	}
 	if err := request.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid workspace chat turn")
+		workspaceChatNotDispatched(w, http.StatusBadRequest, "invalid workspace chat turn")
 		return
 	}
 	// An existing ID is never sent again, even after the native host exits.
 	if existing, err := st.GetWorkspaceChatTurn(r.Context(), projectID, sessionID, body.TurnID); err == nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "turn already reserved", "turn": existing})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "turn already reserved", "code": "WORKSPACE_CHAT_ALREADY_RESERVED", "turn": existing})
 		return
 	} else if !errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusServiceUnavailable, "workspace chat history unavailable")
+		workspaceChatNotDispatched(w, http.StatusServiceUnavailable, "workspace chat history unavailable")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	runtime, err := dedicatedChatRuntime(ctx, st, project, chat, body.Profile)
 	if err != nil {
-		writeError(w, http.StatusConflict, "profile/runtime unavailable or conversation requires reconciliation")
+		workspaceChatNotDispatched(w, http.StatusConflict, "profile/runtime unavailable or conversation requires reconciliation")
 		return
 	}
 	client, err := protocol.NewClientContext(ctx, runtime.RuntimeID)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "dedicated runtime not reachable")
+		workspaceChatNotDispatched(w, http.StatusServiceUnavailable, "dedicated runtime not reachable")
 		return
 	}
 	defer client.Close()
@@ -165,7 +169,7 @@ func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Re
 		// A lost ACK can mean a durable reservation already exists. Return
 		// the exact turn ID for polling; never retry or launch a replacement.
 		if resp.Code == "WORKSPACE_CHAT_ADMISSION_REJECTED" || resp.Code == "WORKSPACE_CHAT_TURN_CONFLICT" {
-			writeError(w, http.StatusConflict, "turn admission rejected; inspect conversation and Maestro readiness")
+			workspaceChatNotDispatched(w, http.StatusConflict, "turn admission rejected; inspect conversation and Maestro readiness")
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]any{
@@ -206,4 +210,56 @@ func (h *NexusHandler) handleWorkspaceChatTurnStatus(w http.ResponseWriter, r *h
 		return
 	}
 	writeJSON(w, http.StatusOK, turn)
+}
+
+// Read the durable head and the existing dedicated profile binding without
+// starting a provider or probing account credentials.
+func (h *NexusHandler) handleWorkspaceChatState(w http.ResponseWriter, r *http.Request, projectID, sessionID string) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	st, err := h.nexus.OpenProject()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "workspace chat store unavailable")
+		return
+	}
+	chat, err := st.GetWorkspaceChat(r.Context(), projectID, sessionID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "workspace chat not found")
+		return
+	}
+	var latest *store.WorkspaceChatTurn
+	v, err := st.LatestWorkspaceChatTurn(r.Context(), projectID, chat.ID)
+	if err == nil {
+		latest = &v
+	} else if !errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusServiceUnavailable, "workspace chat history unavailable")
+		return
+	}
+	profileName := ""
+	enabled := os.Getenv("NEXUS_EXPERIMENTAL_HARNESSES") == "1"
+	reason := ""
+	if !enabled {
+		reason = "experimental_harness_disabled"
+	}
+	if runtime, ok := registry.DefaultRegistry().Get("workspace-chat-" + chat.ID); ok {
+		if runtime.ProjectID != projectID || runtime.Labels["nexus.workspace_chat_id"] != chat.ID ||
+			runtime.Labels["nexus.workspace_chat"] != "true" || runtime.ProviderID != "opencode" {
+			enabled, reason = false, "runtime_reconciliation_required"
+		} else {
+			profileName = runtime.ProfileID
+			if !runtime.IsActive() || !runtime.HostLive() {
+				enabled, reason = false, "runtime_reconciliation_required"
+			}
+		}
+	} else if latest != nil {
+		enabled, reason = false, "runtime_reconciliation_required"
+	}
+	if latest != nil && latest.Outcome == "unverified" {
+		enabled, reason = false, "turn_reconciliation_required"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"latest": latest, "profile": profileName, "send_enabled": enabled, "reason": reason,
+	})
 }

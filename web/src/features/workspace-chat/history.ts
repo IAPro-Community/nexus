@@ -40,3 +40,18 @@ export function workspaceChatEvents(
     return events;
   });
 }
+
+/** Polling and paginated history can overlap. Preserve sequence order without
+ * replacing a terminal result with an older pending snapshot. */
+export function mergeWorkspaceChatTurns(
+  current: readonly WorkspaceChatTurn[],
+  incoming: readonly WorkspaceChatTurn[],
+): WorkspaceChatTurn[] {
+  const byId = new Map(current.map((turn) => [turn.turn_id, turn]));
+  for (const turn of incoming) {
+    const previous = byId.get(turn.turn_id);
+    if (previous && previous.outcome !== 'pending' && turn.outcome === 'pending') continue;
+    byId.set(turn.turn_id, turn);
+  }
+  return [...byId.values()].sort((a, b) => a.sequence - b.sequence);
+}
