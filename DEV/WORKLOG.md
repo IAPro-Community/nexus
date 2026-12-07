@@ -8643,3 +8643,11 @@ Autorização do owner: tudo que estiver aberto para `main` ou outros PRs entra 
 - **Pendentes de port manual:** #254 (parte coberta por #256/#257), #260 (provider Devin, 11 arquivos em conflito com a linhagem da release), #253 (pin do SDK, conflita com #266).
 - **Não trazer da linhagem `main`:** `chore(license): adopt MIT license` (`ab1efac2`) e os commits de CI de PR de fork. O relicenciamento é decisão do owner.
 - **`develop` não existe na origem.** Criar a branch é decisão do owner.
+
+### Atualização da reconciliação (mesmo dia)
+
+- **#257 integrado (local)**, resolvendo a sobreposição com #264 a favor do #257: o helper `nexus-user-path.ps1` lê o PATH pela API .NET, então o limite de 1024 caracteres do NSIS (causa do #264) não ocorre. `nexus.nsi` e `installer_test.go` ficam como no #257; `nsis_path_test.go` (do #264) foi removido por testar o script inline substituído. `go test ./internal/release/` verde. Compilação NSIS e prova em Windows seguem pendentes.
+- **#253:** obsoleto. Fixa um SDK de 02/12; a release já usa o de 07/12 (via #266).
+- **#254:** superado. Instalador e PowerShell cobertos por #256/#257; "reusar instância e hosts opt-in" já existe na release (`ReadLoopbackListenStateForBind`, `NEXUS_ENABLE_HOSTS_FILE`). Resta só o workflow `community-pr.yml` (CI de PRs de fork, linhagem `main`), não trazido.
+- **#260 (Devin):** não é port. Catálogo de providers, aliases (`BuiltinAliases = sdkprovider.BuiltinAliases`), tipos e i18n migraram para o SDK. Requer adicionar o Devin ao catálogo do IAPro-SDK e depois consumi-lo no Nexus.
+- **#261:** pendência do envelope (args construídos aplicados duas vezes) segue aberta; ver nota acima.
