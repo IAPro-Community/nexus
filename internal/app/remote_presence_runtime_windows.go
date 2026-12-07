@@ -10,6 +10,10 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
+// The official launcher and Registry share this origin. Never send a
+// publisher credential to an origin supplied by a remote caller.
+const remoteRegistryOrigin = "https://connect.nexus.iapro.club"
+
 func defaultRemotePresence(st *store.Store) web.RemotePresencePublisher {
 	dir, err := config.DataDir()
 	if err != nil || st == nil {
