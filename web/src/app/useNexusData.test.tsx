@@ -118,6 +118,33 @@ describe('useNexusData polling lanes', () => {
     hook.unmount();
   });
 
+  it('stays loading until the project list arrives, even when runtimes answer first', async () => {
+    let resolveProfiles: (value: never[]) => void = () => {};
+    vi.mocked(nexus.listProjects).mockResolvedValue([{ id: 'prj_a', name: 'A' }] as never);
+    vi.mocked(api.getProfiles).mockReturnValue(
+      new Promise<never[]>((resolve) => {
+        resolveProfiles = resolve;
+      }) as never,
+    );
+    const hook = renderHook(useNexusData);
+    await settle();
+    // Runtimes and events are done, but the metadata lane is still waiting on
+    // the (slow) profile probe: ending the load now would expose an empty
+    // project list and send the root route to /projects.
+    expect(api.getRuntimes).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.loading).toBe(true);
+    expect(hook.result.current.projects).toEqual([]);
+
+    await act(async () => {
+      resolveProfiles([]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hook.result.current.loading).toBe(false);
+    expect(hook.result.current.projects).toHaveLength(1);
+    hook.unmount();
+  });
+
   it('refreshGlobal refreshes both lanes and returns the runtime snapshot', async () => {
     const hook = renderHook(useNexusData);
     await settle();

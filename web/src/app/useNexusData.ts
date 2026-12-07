@@ -134,9 +134,10 @@ export function useNexusData() {
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Unable to load Nexus data');
         return { runtimes: [] };
-      } finally {
-        setLoading(false);
       }
+      // Only the metadata lane ends the initial load. This lane usually
+      // answers first; ending the load here exposed an empty project list,
+      // and the root route then redirected to /projects for good.
     });
   }, []);
 
