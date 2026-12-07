@@ -202,25 +202,39 @@ func getOSBookmarks() []FSBookmark {
 		}
 	}
 
-	// Root /projetos if exists on host
-	if _, err := os.Stat("/projetos"); err == nil {
-		bookmarks = append(bookmarks, FSBookmark{Label: "/projetos", Path: "/projetos", Icon: "folder"})
+	if runtime.GOOS == "windows" {
+		// Windows has one root per drive and no "/": offer the drives.
+		// os.Stat("/projetos") there would silently mean C:\projetos.
+		bookmarks = append(bookmarks, volumeBookmarks()...)
+	} else {
+		// Root /projetos if exists on host
+		if _, err := os.Stat("/projetos"); err == nil {
+			bookmarks = append(bookmarks, FSBookmark{Label: "/projetos", Path: "/projetos", Icon: "folder"})
+		}
+
+		// Root filesystem
+		bookmarks = append(bookmarks, FSBookmark{Label: "Root (/)", Path: "/", Icon: "root"})
 	}
 
-	// Root filesystem
-	bookmarks = append(bookmarks, FSBookmark{Label: "Root (/)", Path: "/", Icon: "root"})
-
-	// The picker can only browse allowed roots, so never surface a bookmark
-	// the filesystem policy would reject on click. On Windows "Root (/)" would
-	// resolve to the drive root, which is outside allowed roots.
-	allowed := make([]FSBookmark, 0, len(bookmarks))
+	// Never surface a bookmark that browsing would reject on click.
+	browsable := make([]FSBookmark, 0, len(bookmarks))
 	for _, bookmark := range bookmarks {
-		if isWithinAllowedRoots(bookmark.Path) {
-			allowed = append(allowed, bookmark)
+		if isBrowsableDirectory(bookmark.Path) {
+			browsable = append(browsable, bookmark)
 		}
 	}
 
-	return allowed
+	return browsable
+}
+
+// isBrowsableDirectory reports whether the folder browser can list path.
+// Browsing only lists directory names, so it is limited by what the OS
+// lets the user read, not by isWithinAllowedRoots: projects live on other
+// drives (Windows) and outside home (/srv, /opt). Writes such as mkdir keep
+// the stricter policy. The API is loopback-only and session-protected.
+func isBrowsableDirectory(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // handleFSBrowse GET /api/v1/fs/browse?path=...
@@ -250,11 +264,7 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !isWithinAllowedRoots(absPath) {
-		writeError(w, http.StatusForbidden, "path is outside allowed directories")
-		return
-	}
-
+	// No isWithinAllowedRoots here: see isBrowsableDirectory.
 	info, err := os.Stat(absPath)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "path not found: "+err.Error())
@@ -263,11 +273,6 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 
 	if !info.IsDir() {
 		absPath = filepath.Dir(absPath)
-	}
-
-	if !isWithinAllowedRoots(absPath) {
-		writeError(w, http.StatusForbidden, "path is outside allowed directories")
-		return
 	}
 
 	entries, err := os.ReadDir(absPath)
