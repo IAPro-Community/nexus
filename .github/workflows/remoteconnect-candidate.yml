@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      SDK_SHA: 747c0be289e7aaec77c0daf7d32809b892623062
+      SDK_SHA: aafac6484bb28bc8745a0430e54b2f7ec582d6bf
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -43,7 +43,7 @@ jobs:
           cat "$RUNNER_TEMP/remote-sdk.json"
           version="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["Version"])' "$RUNNER_TEMP/remote-sdk.json")"
           case "$version" in
-            *-747c0be289e7) ;;
+            *-aafac6484bb28) ;;
             *) echo "unexpected candidate version"; exit 1 ;;
           esac
           cp go.mod remote-candidate.mod

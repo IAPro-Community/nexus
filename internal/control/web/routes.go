@@ -40,6 +40,7 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 		// Legacy cookie/CSRF middleware is not a substitute for peer proof.
 		mux.HandleFunc(remoteConnectStreamPath, deps.server.handleRemoteConnectStream)
 	}
+	deps.server.registerRemoteConnectOwnerRoutes(mux)
 	registerBrowserRoutes(mux, deps)
 }
 

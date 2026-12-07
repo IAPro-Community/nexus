@@ -41,6 +41,9 @@ type ServerOptions struct {
 	// RemoteConnect owns the SDK stream and publication lifecycle. Never
 	// configure a second presence publisher for the same installation.
 	RemoteConnect RemoteConnectHost
+	// RemoteConnectOwner is the shared SDK owner handler, protected by
+	// the existing Nexus local-session and CSRF boundary.
+	RemoteConnectOwner http.Handler
 }
 
 type Server struct {
@@ -63,7 +66,8 @@ type Server struct {
 	pushErr    error
 
 	remotePresence RemotePresencePublisher
-	remoteConnect  RemoteConnectHost
+	remoteConnect      RemoteConnectHost
+	remoteConnectOwner http.Handler
 
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
@@ -95,6 +99,9 @@ func (s *Server) cookieSecure() bool {
 }
 
 func NewServer(opts ServerOptions) (*Server, error) {
+	if opts.RemoteConnectOwner != nil && opts.RemoteConnect == nil {
+		return nil, errors.New("remote connect owner handler requires its host runtime")
+	}
 	if opts.RemotePresence != nil && opts.RemoteConnect != nil {
 		return nil, errors.New("remote connect requires a single presence owner")
 	}
@@ -152,6 +159,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 
 	s.remotePresence = opts.RemotePresence
 	s.remoteConnect = opts.RemoteConnect
+	s.remoteConnectOwner = opts.RemoteConnectOwner
 	if s.remoteConnect != nil {
 		s.remotePresence = s.remoteConnect
 	}

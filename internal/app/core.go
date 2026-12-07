@@ -26,11 +26,12 @@ type CoreConfig struct {
 	Remote bool
 	// DisableHostsFile prevents embedded/native surfaces from requiring
 	// administrator privileges just to register the optional nexus.localhost alias.
-	DisableHostsFile bool
-	Language         string
-	TunnelHost       string // Cloudflare Quick Tunnel public hostname
-	RemotePresence   web.RemotePresencePublisher
-	RemoteConnect    web.RemoteConnectHost
+	DisableHostsFile   bool
+	Language           string
+	TunnelHost         string // Cloudflare Quick Tunnel public hostname
+	RemotePresence     web.RemotePresencePublisher
+	RemoteConnect      web.RemoteConnectHost
+	RemoteConnectOwner http.Handler
 }
 
 // Core encapsulates the entire Nexus backend and control server lifecycle.
@@ -71,14 +72,15 @@ func (c *Core) Start(ctx context.Context) error {
 	nexus.Default().StartCapacityMonitor(ctx)
 	c.mu.Lock()
 	srv, err := web.NewServer(web.ServerOptions{
-		Host:             c.cfg.Host,
-		Port:             c.cfg.Port,
-		NoOpen:           c.cfg.NoOpen,
-		Remote:           c.cfg.Remote,
-		DisableHostsFile: c.cfg.DisableHostsFile,
-		TunnelHost:       c.cfg.TunnelHost,
-		RemotePresence:   c.cfg.RemotePresence,
-		RemoteConnect:    c.cfg.RemoteConnect,
+		Host:               c.cfg.Host,
+		Port:               c.cfg.Port,
+		NoOpen:             c.cfg.NoOpen,
+		Remote:             c.cfg.Remote,
+		DisableHostsFile:   c.cfg.DisableHostsFile,
+		TunnelHost:         c.cfg.TunnelHost,
+		RemotePresence:     c.cfg.RemotePresence,
+		RemoteConnect:      c.cfg.RemoteConnect,
+		RemoteConnectOwner: c.cfg.RemoteConnectOwner,
 	})
 	if err != nil {
 		c.mu.Unlock()

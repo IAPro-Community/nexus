@@ -94,10 +94,10 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Enrollment is an explicitly approved test fixture, not a production
-	// pairing bypass. Real pairing is covered by the SDK Chromium E2E.
-	if err := grants.Enroll(ctx, grant); err != nil {
-		t.Fatal(err)
+	// No grant is pre-enrolled: the first generation must complete the
+	// actual TLS pairing and local owner API decision.
+	if _, err := grants.Active(ctx, enrollment.HostID, grant.DeviceID); !errors.Is(err, rc.ErrDeviceGrant) {
+		t.Fatal("device unexpectedly pre-enrolled")
 	}
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
@@ -150,21 +150,57 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			host, err := rc.NewHostRuntime(id, ledger, registry, sequences, origin, upgrade, router,
-				func(context.Context, rc.PairingApproval) (string, bool) { return "", false })
+			queue := rc.NewOwnerApprovalQueue()
+			host, err := rc.NewHostRuntime(id, ledger, registry, sequences, origin, upgrade, router, queue.Request)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var _ RemoteConnectHost = host
-			if remoteConnectStreamPath != rc.RemoteStreamPath {
+			if remoteConnectStreamPath != rc.RemoteStreamPath || remoteConnectOwnerPath != rc.OwnerAPIPath {
 				t.Fatal("SDK wire path differs from Nexus")
 			}
 			auth, _, err := NewAuthManager("127.0.0.1", "13000")
 			if err != nil {
 				t.Fatal(err)
 			}
+			ownerSession, err := auth.CreateSession()
+			if err != nil {
+				t.Fatal(err)
+			}
 			auth.SetTunnelActive(true)
-			product := &Server{auth: auth, tunnelHost: extractTunnelHost(address), remotePresence: host, remoteConnect: host}
+			remoteSession, err := auth.CreateSession()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := auth.AnnotateDevice(remoteSession.ID, "Remote", "mobile"); !ok {
+				t.Fatal("remote session fixture unavailable")
+			}
+			ownerAPI, err := rc.NewOwnerHandler(host, queue, []string{RoleViewer, RoleController})
+			if err != nil {
+				t.Fatal(err)
+			}
+			product := &Server{auth: auth, tunnelHost: extractTunnelHost(address), remotePresence: host, remoteConnect: host, remoteConnectOwner: ownerAPI}
+			mux := http.NewServeMux()
+			product.registerRemoteConnectOwnerRoutes(mux)
+			ownerRequest := func(method, path, body string, session *Session, csrf bool) *httptest.ResponseRecorder {
+				request := httptest.NewRequest(method, "http://127.0.0.1:13000"+remoteConnectOwnerPath+path, strings.NewReader(body)).WithContext(ctx)
+				request.Header.Set("Origin", "http://127.0.0.1:13000")
+				request.Header.Set("Content-Type", "application/json")
+				if session != nil {
+					request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session.ID})
+					if csrf {
+						request.Header.Set(csrfHeaderName, session.CSRFToken)
+					}
+				}
+				result := httptest.NewRecorder()
+				mux.ServeHTTP(result, request)
+				return result
+			}
+			if ownerRequest(http.MethodGet, "state", "", nil, false).Code != http.StatusUnauthorized ||
+				ownerRequest(http.MethodGet, "state", "", remoteSession, true).Code != http.StatusForbidden ||
+				ownerRequest(http.MethodPost, "offer", `{"scope":"viewer"}`, ownerSession, false).Code != http.StatusForbidden {
+				t.Fatal("owner route accepted unauthorized request")
+			}
 			tunnel := &Tunnel{URL: address}
 			if err := product.AttachExternalTunnel(tunnel); err != nil {
 				t.Fatal(err)
@@ -191,21 +227,22 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 				t.Fatal("durable sequence did not advance")
 			}
 			previous = endpoint.Sequence
-			// The registry fixture emits before the SDK finishes installing
-			// the confirmed endpoint. Await a real, matching owner offer.
-			ready := false
-			for !ready && ctx.Err() == nil {
-				offer, err := host.IssuePairingOffer(RoleViewer)
-				if err == nil {
-					if offer.Endpoint != endpoint {
-						t.Fatal("offer not bound to published endpoint")
-					}
-					ready = true
-				} else {
-					time.Sleep(10 * time.Millisecond)
-				}
+			// Request the owner offer through the actual authenticated API.
+			var offer struct {
+				ID          string `json:"id"`
+				LauncherURL string `json:"launcher_url"`
 			}
-			if !ready {
+			for ctx.Err() == nil {
+				response := ownerRequest(http.MethodPost, "offer", `{"scope":"viewer"}`, ownerSession, true)
+				if response.Code == http.StatusOK {
+					if err := json.Unmarshal(response.Body.Bytes(), &offer); err != nil || offer.ID == "" {
+						t.Fatal("invalid owner offer")
+					}
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if offer.ID == "" {
 				t.Fatal("SDK host did not become ready")
 			}
 			// Synthetic loopback edge preserves the advertised tunnel host;
@@ -215,6 +252,108 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 				product.handleRemoteConnectStream(w, r)
 			}))
 			defer server.Close()
+			if address == "https://first.trycloudflare.com" {
+				fragment := strings.TrimPrefix(offer.LauncherURL, origin+"/#rc1=")
+				raw, err := base64.RawURLEncoding.Strict().DecodeString(fragment)
+				if err != nil {
+					t.Fatal("invalid owner QR")
+				}
+				var fields []json.RawMessage
+				var secret string
+				if json.Unmarshal(raw, &fields) != nil || len(fields) != 11 || json.Unmarshal(fields[2], &secret) != nil {
+					t.Fatal("invalid pairing fragment")
+				}
+				nonce, err := rc.NewPeerNonce()
+				if err != nil {
+					t.Fatal(err)
+				}
+				peer, err := rc.NewPeerContext(endpoint, hostKey, deviceKey, origin, rc.PeerPair, nonce, time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				binding := rc.ChannelContext{PeerContext: peer, Scope: RoleViewer}
+				selector, err := json.Marshal(struct {
+					rc.ChannelContext
+					OfferID         string `json:"offer_id"`
+					DevicePublicKey string `json:"device_public_key"`
+				}{binding, offer.ID, base64.RawURLEncoding.EncodeToString(deviceKey)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+rc.RemoteStreamPath, &websocket.DialOptions{
+					HTTPHeader:   http.Header{"Origin": []string{origin}},
+					Subprotocols: []string{rc.RemoteStreamSubprotocol},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer socket.CloseNow()
+				if err := socket.Write(ctx, websocket.MessageBinary, selector); err != nil {
+					t.Fatal(err)
+				}
+				codes := make(chan string, 1)
+				paired := make(chan error, 1)
+				go func() {
+					paired <- rc.PairOverBoundStream(ctx, websocket.NetConn(ctx, socket, websocket.MessageBinary), rc.ClientPeerConfig{
+						Endpoint: endpoint, HostKey: hostKey, Signer: devicePrivate, Context: binding, MinSequence: previous,
+					}, offer.ID, secret, readerHash, func(code string) { codes <- code })
+				}()
+				var phoneCode string
+				select {
+				case phoneCode = <-codes:
+				case <-ctx.Done():
+					t.Fatal("device comparison unavailable")
+				}
+				var pending rc.PendingOwnerApproval
+				for ctx.Err() == nil {
+					response := ownerRequest(http.MethodGet, "state", "", ownerSession, false)
+					var state struct {
+						Pending []rc.PendingOwnerApproval `json:"pending"`
+						Devices []rc.OwnerDevice          `json:"devices"`
+					}
+					if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &state) != nil {
+						t.Fatal("local owner state unavailable")
+					}
+					if len(state.Devices) != 0 {
+						t.Fatal("device granted before approval")
+					}
+					if len(state.Pending) == 1 {
+						pending = state.Pending[0]
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				if pending.ID != offer.ID || pending.DeviceID != grant.DeviceID || pending.VerificationCode != phoneCode {
+					t.Fatal("device and owner comparison differ")
+				}
+				decision, err := json.Marshal(map[string]any{"id": pending.ID, "device_id": pending.DeviceID, "scope": pending.RequestedScope, "compared_code": phoneCode, "label": "Test phone", "approve": true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if ownerRequest(http.MethodPost, "decision", string(decision), remoteSession, true).Code != http.StatusForbidden {
+					t.Fatal("remote device could approve pairing")
+				}
+				if ownerRequest(http.MethodPost, "decision", string(decision), ownerSession, true).Code != http.StatusAccepted {
+					t.Fatal("local decision rejected")
+				}
+				select {
+				case err := <-paired:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-ctx.Done():
+					t.Fatal("pairing did not finish")
+				}
+			}
+			list := ownerRequest(http.MethodGet, "state", "", ownerSession, false)
+			var devices struct {
+				Devices []rc.OwnerDevice `json:"devices"`
+			}
+			if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &devices) != nil ||
+				len(devices.Devices) != 1 || devices.Devices[0].ID != grant.DeviceID ||
+				strings.Contains(list.Body.String(), readerHash) {
+				t.Fatal("durable device projection invalid")
+			}
 			connect := func() (*rc.OperationClient, func(), error) {
 				nonce, err := rc.NewPeerNonce()
 				if err != nil {
@@ -281,8 +420,12 @@ func TestRemoteConnectCandidateWindowsPersistence(t *testing.T) {
 				t.Fatal("unregistered mutation not denied")
 			}
 			if address == "https://second.trycloudflare.com" {
-				if _, err := host.Revoke(ctx, grant.DeviceID); err != nil {
+				body, err := json.Marshal(map[string]string{"device_id": grant.DeviceID})
+				if err != nil {
 					t.Fatal(err)
+				}
+				if ownerRequest(http.MethodPost, "revoke", string(body), ownerSession, true).Code != http.StatusNoContent {
+					t.Fatal("local owner revocation rejected")
 				}
 				if _, err := client.Call(ctx, "workspace.list", json.RawMessage("null")); err == nil {
 					t.Fatal("revoked channel retained access")
