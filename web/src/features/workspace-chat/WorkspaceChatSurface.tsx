@@ -39,9 +39,10 @@ function savePending(projectId: string, sessionId: string, turnId: string) {
 }
 
 function preparedTurn(turn?: WorkspaceChatTurn): PreparedWorkspaceTurn | null {
+  if (!turn) return null;
   try {
-    const p = JSON.parse(turn?.prepared_json || 'null') as PreparedWorkspaceTurn | null;
-    if (!p || p.schemaVersion !== 1 || p.turnId !== turn?.turn_id ||
+    const p = JSON.parse(turn.prepared_json || 'null') as PreparedWorkspaceTurn | null;
+    if (!p || p.schemaVersion !== 1 || p.turnId !== turn.turn_id ||
         p.sessionId !== turn.session_id || p.dispatchAllowed !== false ||
         !Array.isArray(p.skills) || !Number.isFinite(p.contextBudget) ||
         !Number.isFinite(p.estimatedSkillTokens)) return null;
@@ -138,6 +139,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
     if (!sessionId || !pendingId || sending || loading) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const startedAt = Date.now();
     const poll = async () => {
       try {
         const turn = await workspaceChatAPI.turn(projectId, sessionId, pendingId, controller.signal);
@@ -160,14 +162,20 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
         if (controller.signal.aborted) return;
         if (!(err instanceof NexusRequestError && err.status === 404)) setError(errorMessage(err));
       }
-      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 2000);
+      if (controller.signal.aborted) return;
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= 11 * 60 * 1000) {
+        setError(t('workspaceChat.pollPaused', 'Status polling paused. Refresh status to reconcile this turn; do not resend.'));
+        return;
+      }
+      timer = setTimeout(() => void poll(), elapsed < 30000 ? 2000 : 5000);
     };
     void poll();
     return () => {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [projectId, sessionId, pendingId, sending, loading]);
+  }, [projectId, sessionId, pendingId, sending, loading, t]);
 
   const create = async () => {
     if (busy || sending) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workspaceChatEvents } from './history';
+import { mergeWorkspaceChatTurns, workspaceChatEvents } from './history';
 import type { WorkspaceChatTurn } from './api';
 
 const turn: WorkspaceChatTurn = {
@@ -32,5 +32,20 @@ describe('workspace chat history projection', () => {
     ]);
     expect(events.map((event) => event.kind)).toEqual(['user', 'warning']);
     expect(events[1].content).toContain('unverified');
+  });
+});
+
+describe('workspace chat history merge', () => {
+  it('deduplicates paginated history and preserves native order', () => {
+    const second: WorkspaceChatTurn = { ...turn, turn_id: 'turn-2', sequence: 2 };
+    expect(mergeWorkspaceChatTurns([second], [turn, second])).toEqual([turn, second]);
+  });
+
+  it('does not replace terminal evidence with stale pending history', () => {
+    const pending: WorkspaceChatTurn = {
+      ...turn, outcome: 'pending', response: '', stop_reason: '', finished_at: 0,
+    };
+    expect(mergeWorkspaceChatTurns([turn], [pending])).toEqual([turn]);
+    expect(mergeWorkspaceChatTurns([pending], [turn])).toEqual([turn]);
   });
 });

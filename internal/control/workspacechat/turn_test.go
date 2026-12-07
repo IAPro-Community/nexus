@@ -181,3 +181,27 @@ func TestCaptureRejectsWrongSessionGapOverflowAndInventedSuccess(t *testing.T) {
 		})
 	}
 }
+
+func TestReservationAcknowledgmentPrecedesNativeDispatch(t *testing.T) {
+	ctx := context.Background()
+	s, p, r, runtime := fixture(t)
+	ack := false
+	runtime.prompt = func(_ context.Context, emit func(agentwire.ACPConversationEvent)) error {
+		if !ack {
+			t.Fatal("native dispatch before reservation acknowledgement")
+		}
+		emit(event(1, "start", "", "", ""))
+		emit(event(2, "terminal", "", "completed", "end_turn"))
+		return nil
+	}
+	err := Execute(ctx, s, p, r, runtime, prepareFixture, func() {
+		v, err := s.GetWorkspaceChatTurn(ctx, p, r.SessionID, r.TurnID)
+		if err != nil || v.Outcome != "pending" {
+			t.Fatalf("ack before durable reservation: %+v %v", v, err)
+		}
+		ack = true
+	})
+	if err != nil || !ack || runtime.calls != 1 {
+		t.Fatalf("unexpected admission outcome: %v ack=%v calls=%d", err, ack, runtime.calls)
+	}
+}

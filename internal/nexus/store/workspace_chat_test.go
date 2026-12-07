@@ -61,6 +61,15 @@ func TestWorkspaceChatDurabilityAndTurnFence(t *testing.T) {
 	if err := s.FinishWorkspaceChatTurn(ctx, a.ID, chat.ID, r.TurnID, wrong, "fake", "completed", "end_turn"); !errors.Is(err, ErrWorkspaceChatConflict) {
 		t.Fatalf("foreign native session accepted: %v", err)
 	}
+	if _, err := s.GetWorkspaceChatTurn(ctx, b.ID, chat.ID, r.TurnID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("foreign exact turn accepted: %v", err)
+	}
+	if _, err := s.LatestWorkspaceChatTurn(ctx, b.ID, chat.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("foreign chat head accepted: %v", err)
+	}
+	if v, err := s.GetWorkspaceChatTurn(ctx, a.ID, chat.ID, r.TurnID); err != nil || v.Outcome != "pending" {
+		t.Fatalf("exact pending turn unavailable: %+v %v", v, err)
+	}
 	if _, err := s.ListWorkspaceChatTurns(ctx, b.ID, chat.ID, 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-project transcript: %v", err)
 	}
@@ -135,6 +144,9 @@ func TestWorkspaceChatSequentialTurnsAndBinding(t *testing.T) {
 	turns, err := s.ListWorkspaceChatTurns(ctx, project.ID, chat.ID, 0)
 	if err != nil || len(turns) != 2 || turns[0].Response != "first" || turns[1].Outcome != "incomplete" || turns[1].AccountID != "account-b" {
 		t.Fatalf("unexpected turns: %+v %v", turns, err)
+	}
+	if latest, err := s.LatestWorkspaceChatTurn(ctx, project.ID, chat.ID); err != nil || latest.TurnID != r2.TurnID || latest.Outcome != "incomplete" {
+		t.Fatalf("wrong durable head: %+v %v", latest, err)
 	}
 	page, err := s.ListWorkspaceChatTurns(ctx, project.ID, chat.ID, turns[0].Sequence)
 	if err != nil || len(page) != 1 || page[0].TurnID != r2.TurnID {
