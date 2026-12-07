@@ -238,3 +238,31 @@ func (s *Store) ListWorkspaceChatTurns(ctx context.Context, projectID, sessionID
 	}
 	return out, rows.Err()
 }
+
+const workspaceChatTurnColumns = `t.seq,t.session_id,t.turn_id,t.provider,t.account_id,t.runtime_id,t.native_session_id,
+	t.prompt_digest,t.prompt,t.prepared_json,t.response,t.outcome,t.stop_reason,t.created_at,t.finished_at`
+
+func scanWorkspaceChatTurn(row *sql.Row) (WorkspaceChatTurn, error) {
+	var v WorkspaceChatTurn
+	err := row.Scan(&v.Sequence, &v.SessionID, &v.TurnID, &v.Provider, &v.AccountID, &v.RuntimeID,
+		&v.NativeSessionID, &v.PromptDigest, &v.Prompt, &v.PreparedJSON, &v.Response, &v.Outcome,
+		&v.StopReason, &v.CreatedAt, &v.FinishedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WorkspaceChatTurn{}, ErrNotFound
+	}
+	return v, err
+}
+
+// GetWorkspaceChatTurn reads a single durable turn, including pending state.
+// The caller must not interpret a missing row after a lost ACK as safe retry.
+func (s *Store) GetWorkspaceChatTurn(ctx context.Context, projectID, sessionID, turnID string) (WorkspaceChatTurn, error) {
+	return scanWorkspaceChatTurn(s.db.QueryRowContext(ctx, `SELECT `+workspaceChatTurnColumns+`
+		FROM workspace_chat_turns t JOIN workspace_chat_sessions c ON c.id=t.session_id
+		WHERE c.project_id=? AND t.session_id=? AND t.turn_id=?`, projectID, sessionID, turnID))
+}
+
+func (s *Store) LatestWorkspaceChatTurn(ctx context.Context, projectID, sessionID string) (WorkspaceChatTurn, error) {
+	return scanWorkspaceChatTurn(s.db.QueryRowContext(ctx, `SELECT `+workspaceChatTurnColumns+`
+		FROM workspace_chat_turns t JOIN workspace_chat_sessions c ON c.id=t.session_id
+		WHERE c.project_id=? AND t.session_id=? ORDER BY t.seq DESC LIMIT 1`, projectID, sessionID))
+}

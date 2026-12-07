@@ -59,14 +59,24 @@ func (r *chatNativeRuntime) Verify(ctx context.Context, projectID string, reques
 	// Reuse existing account scope inspection. OpenCode's current adapter
 	// identifies configured provider/profile scope, not a verified cloud user.
 	// No automatic rotation or claim of cross-account continuity.
+	registered, err := profile.Get(sess.ProviderID, sess.ProfileID)
+	if err != nil || registered.Disabled {
+		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
 	info, err := profile.GetAccountInfoContext(ctx, sess.ProviderID, sess.ProfileID)
-	if err != nil || !info.Authenticated || info.Health != model.HealthHealthy ||
+	if err != nil || !info.Authenticated || info.Email == "" || info.Health != model.HealthHealthy ||
 		info.AccountScope != r.account {
 		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
 	}
 	usage := profile.GetSanitizedUsageSnapshot(sess.ProviderID, sess.ProfileID, info.Email)
 	if usage.Status == model.UsageRateLimited {
 		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
+	for _, window := range usage.Windows {
+		if (window.RemainingPercent != nil && *window.RemainingPercent <= 0) ||
+			(window.Remaining != nil && *window.Remaining <= 0) {
+			return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+		}
 	}
 	return store.WorkspaceChatBinding{
 		AccountID: r.account.AccountID, RuntimeID: sess.RuntimeID, NativeSessionID: bridge.SessionID(),
@@ -115,6 +125,8 @@ func (sh *SessionHost) handleWorkspaceChatRPC(conn net.Conn, req protocol.Reques
 			admission, err := sh.admitWorkspaceChatTurn(payload)
 			if err == nil {
 				resp, _ = protocol.NewResponse(admission)
+			} else if errors.Is(err, workspacechat.ErrUnverified) {
+				resp = protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_UNCERTAIN")
 			} else if errors.Is(err, store.ErrWorkspaceChatConflict) {
 				resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TURN_CONFLICT")
 			}
@@ -176,6 +188,22 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 			return
 		}
 		defer ledger.Close()
+		// An existing transcript can only continue on its original native
+		// session. Rehydration / account handoff is a separate Maestro contract.
+		latest, err := ledger.LatestWorkspaceChatTurn(ctx, p.ProjectID, p.SessionID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			result <- err
+			return
+		}
+		if err == nil {
+			binding, verifyErr := runtime.Verify(ctx, p.ProjectID, request)
+			if verifyErr != nil || latest.RuntimeID != binding.RuntimeID ||
+				latest.NativeSessionID != binding.NativeSessionID || latest.AccountID != binding.AccountID ||
+				latest.Outcome == "pending" || latest.Outcome == "unverified" {
+				result <- store.ErrWorkspaceChatConflict
+				return
+			}
+		}
 		reserved := false
 		err = workspacechat.Execute(ctx, ledger, p.ProjectID, request, runtime, prepare, func() {
 			reserved = true
