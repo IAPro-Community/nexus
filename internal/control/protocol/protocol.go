@@ -19,6 +19,7 @@ const (
 	CmdResize            CommandType = "resize"
 	CmdInput             CommandType = "input"
 	CmdSubmitPrompt      CommandType = "submit_prompt"
+	CmdWorkspaceChatTurn CommandType = "workspace_chat_turn"
 	CmdChooseInteraction CommandType = "choose_interaction"
 	CmdStop              CommandType = "stop"
 	CmdTerminate         CommandType = "terminate"
@@ -124,6 +125,23 @@ type UsageData struct {
 // and is forwarded literally, including a leading slash.
 type SubmitPromptPayload struct {
 	Prompt string `json:"prompt"`
+}
+
+// Keep escaped JSON within the existing 64 KiB IPC frame budget.
+const MaxWorkspaceChatPromptBytes = 8 * 1024
+
+type WorkspaceChatTurnPayload struct {
+	ProjectID string `json:"project_id"`
+	SessionID string `json:"session_id"`
+	TurnID    string `json:"turn_id"`
+	Prompt    string `json:"prompt"`
+}
+
+type WorkspaceChatTurnAdmission struct {
+	SessionID string `json:"session_id"`
+	TurnID    string `json:"turn_id"`
+	RuntimeID string `json:"runtime_id"`
+	Reserved  bool   `json:"reserved"`
 }
 
 // ChooseInteractionPayload carries exact provider-owned option identifiers.

@@ -89,6 +89,7 @@ type SessionHost struct {
 	wireReducer       *agentwire.Reducer
 	wireEpoch         uint64
 	wireSequence      atomic.Uint64
+	chatTurnMu        sync.Mutex
 }
 
 // NewSessionHost creates a new SessionHost for a given runtime.
@@ -113,6 +114,7 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 	chatOnly := cfg.Session.Labels["nexus.workspace_chat"] == "true"
 	if chatOnly && (protocolMode != "acp" || cfg.Session.ProviderID != "opencode" ||
 		!cfg.Session.AccountScope.Verifiable() || cfg.Session.ProjectID == "" ||
+		cfg.Session.Labels["nexus.workspace_chat_id"] == "" ||
 		cfg.Session.Workspace == "" || cfg.Session.Workspace != cfg.Cwd || termBackend != nil) {
 		return nil, errors.New("invalid dedicated Workspace Chat runtime")
 	}

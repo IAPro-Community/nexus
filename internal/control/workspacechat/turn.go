@@ -13,7 +13,6 @@ import (
 
 	"github.com/IAPro-Community/IAPro-SDK/maestro"
 	"github.com/IAPro-Community/nexus/internal/control/agentwire"
-	"github.com/IAPro-Community/nexus/internal/control/handoff"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -36,17 +35,23 @@ type NativeRuntime interface {
 	Prompt(context.Context, store.WorkspaceChatBinding, string, string, func(agentwire.ACPConversationEvent)) error
 }
 
-type prepareFunc func(context.Context, maestro.TurnRequest) (maestro.PreparedTurn, error)
+type PrepareFunc func(context.Context, maestro.TurnRequest) (maestro.PreparedTurn, error)
+
+type prepareFunc = PrepareFunc
 
 // Execute performs one turn, with the external Maestro Bridge as the only
 // preparation authority. No retries, provider fallback or other dispatch
 // path. This internal function is not a browser route. NativeRuntime still
 // needs its production SessionHost implementation and certification.
-func Execute(ctx context.Context, ledger *store.Store, projectID string, request maestro.TurnRequest, runtime NativeRuntime) error {
-	return execute(ctx, ledger, projectID, request, runtime, handoff.FetchMaestroWorkspaceTurn)
+func Execute(ctx context.Context, ledger *store.Store, projectID string, request maestro.TurnRequest, runtime NativeRuntime, prepare PrepareFunc, onReserved func()) error {
+	return executeReserved(ctx, ledger, projectID, request, runtime, prepare, onReserved)
 }
 
 func execute(ctx context.Context, ledger *store.Store, projectID string, request maestro.TurnRequest, runtime NativeRuntime, prepare prepareFunc) error {
+	return executeReserved(ctx, ledger, projectID, request, runtime, prepare, nil)
+}
+
+func executeReserved(ctx context.Context, ledger *store.Store, projectID string, request maestro.TurnRequest, runtime NativeRuntime, prepare PrepareFunc, onReserved func()) error {
 	if ledger == nil || runtime == nil || prepare == nil || request.Provider != "opencode" {
 		return ErrAdmission
 	}
@@ -92,6 +97,10 @@ func execute(ctx context.Context, ledger *store.Store, projectID string, request
 	}
 	if err := ledger.ReserveWorkspaceChatTurn(ctx, projectID, request, prepared, binding); err != nil {
 		return err
+	}
+
+	if onReserved != nil {
+		onReserved()
 	}
 
 	// After reservation a failure is uncertain until native evidence proves

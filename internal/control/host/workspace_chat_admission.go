@@ -1,0 +1,202 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/IAPro-Community/IAPro-SDK/maestro"
+	"github.com/IAPro-Community/nexus/internal/control/agentwire"
+	"github.com/IAPro-Community/nexus/internal/control/protocol"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/control/workspacechat"
+	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
+	"github.com/IAPro-Community/nexus/internal/profile"
+)
+
+// Installed by handoff.init using the existing external Bridge. No fallback
+// to direct provider execution when the dependency is missing.
+var PrepareWorkspaceChatTurn workspacechat.PrepareFunc
+
+type chatNativeRuntime struct {
+	host        *SessionHost
+	projectID   string
+	request     maestro.TurnRequest
+	generation  int64
+	account     model.AccountScope
+}
+
+func (r *chatNativeRuntime) Verify(ctx context.Context, projectID string, request maestro.TurnRequest) (store.WorkspaceChatBinding, error) {
+	sh := r.host
+	sh.mu.RLock()
+	sess := sh.session
+	backend, ok := sh.termBackend.(*structuredBackend)
+	sh.mu.RUnlock()
+	if !ok || projectID != r.projectID || request != r.request ||
+		sess.ProjectID != projectID || sess.Workspace != request.CWD ||
+		sess.ProviderID != "opencode" || sess.Labels["nexus.workspace_chat"] != "true" ||
+		sess.Labels["nexus.workspace_chat_id"] != request.SessionID ||
+		sess.ProviderGeneration == 0 || sess.ProviderGeneration != r.generation ||
+		sess.AccountScope != r.account || !r.account.Verifiable() ||
+		sess.State != registry.StateRunning {
+		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
+	backend.mu.Lock()
+	bridge := backend.bridge
+	ready := backend.chatOnly && backend.maestroReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
+	backend.mu.Unlock()
+	if !ready || bridge == nil || bridge.SessionID() == "" {
+		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
+	// Reuse existing account scope inspection. OpenCode's current adapter
+	// identifies configured provider/profile scope, not a verified cloud user.
+	// No automatic rotation or claim of cross-account continuity.
+	info, err := profile.GetAccountInfoContext(ctx, sess.ProviderID, sess.ProfileID)
+	if err != nil || !info.Authenticated || info.Health != model.HealthHealthy ||
+		info.AccountScope != r.account {
+		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
+	usage := profile.GetSanitizedUsageSnapshot(sess.ProviderID, sess.ProfileID, info.Email)
+	if usage.Status == model.UsageRateLimited {
+		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
+	}
+	return store.WorkspaceChatBinding{
+		AccountID: r.account.AccountID, RuntimeID: sess.RuntimeID, NativeSessionID: bridge.SessionID(),
+	}, nil
+}
+
+func (r *chatNativeRuntime) Prompt(ctx context.Context, expected store.WorkspaceChatBinding, turnID, prompt string, observe func(agentwire.ACPConversationEvent)) error {
+	if turnID != r.request.TurnID || prompt != r.request.Prompt {
+		return workspacechat.ErrAdmission
+	}
+	binding, err := r.Verify(ctx, r.projectID, r.request)
+	if err != nil || binding != expected {
+		return workspacechat.ErrAdmission
+	}
+	r.host.mu.RLock()
+	backend, ok := r.host.termBackend.(*structuredBackend)
+	r.host.mu.RUnlock()
+	if !ok {
+		return workspacechat.ErrAdmission
+	}
+	return backend.promptWorkspaceChat(ctx, expected.NativeSessionID, turnID, prompt, observe)
+}
+
+func parseChatTurn(payload json.RawMessage) (protocol.WorkspaceChatTurnPayload, error) {
+	var p protocol.WorkspaceChatTurnPayload
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&p); err != nil {
+		return p, workspacechat.ErrAdmission
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return p, workspacechat.ErrAdmission
+	}
+	if p.ProjectID == "" || p.SessionID == "" || p.TurnID == "" ||
+		strings.TrimSpace(p.Prompt) == "" || len(p.Prompt) > protocol.MaxWorkspaceChatPromptBytes {
+		return p, workspacechat.ErrAdmission
+	}
+	return p, nil
+}
+
+func (sh *SessionHost) handleWorkspaceChatRPC(conn net.Conn, req protocol.Request) {
+	resp := protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_REJECTED")
+	if req.Version == protocol.ProtocolVersion {
+		if payload, err := parseChatTurn(req.Payload); err == nil {
+			admission, err := sh.admitWorkspaceChatTurn(payload)
+			if err == nil {
+				resp, _ = protocol.NewResponse(admission)
+			} else if errors.Is(err, store.ErrWorkspaceChatConflict) {
+				resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TURN_CONFLICT")
+			}
+		}
+	}
+	resp.CorrelationID = req.ID
+	data, _ := json.Marshal(resp)
+	_, _ = conn.Write(append(data, '\n'))
+}
+
+func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayload) (protocol.WorkspaceChatTurnAdmission, error) {
+	prepare := PrepareWorkspaceChatTurn
+	if prepare == nil || !sh.chatTurnMu.TryLock() {
+		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
+	}
+	sh.mu.RLock()
+	sess := sh.session
+	backend, ok := sh.termBackend.(*structuredBackend)
+	sh.mu.RUnlock()
+	if !ok || sess.Labels["nexus.workspace_chat"] != "true" ||
+		sess.Labels["nexus.workspace_chat_id"] != p.SessionID ||
+		sess.ProjectID != p.ProjectID || sess.ProviderID != "opencode" {
+		sh.chatTurnMu.Unlock()
+		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
+	}
+	backend.mu.Lock()
+	lifetime := backend.ctx
+	backend.mu.Unlock()
+	if lifetime == nil || lifetime.Err() != nil {
+		sh.chatTurnMu.Unlock()
+		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
+	}
+	request := maestro.TurnRequest{
+		SchemaVersion: maestro.SchemaVersion, TurnID: p.TurnID, SessionID: p.SessionID,
+		Provider: "opencode", CWD: sess.Workspace, Prompt: p.Prompt,
+	}
+	if err := request.Validate(); err != nil {
+		sh.chatTurnMu.Unlock()
+		return protocol.WorkspaceChatTurnAdmission{}, err
+	}
+	runtime := &chatNativeRuntime{host: sh, projectID: p.ProjectID, request: request,
+		generation: sess.ProviderGeneration, account: sess.AccountScope}
+	result := make(chan error, 1)
+	// The SessionHost owns turn lifetime. A browser disconnect must not cause
+	// another prompt or erase the reservation. The ACK is emitted only after
+	// the SQLite transaction commits. A lost ACK requires history inspection.
+	go func() {
+		defer sh.chatTurnMu.Unlock()
+		ctx, cancel := context.WithTimeout(lifetime, 10*time.Minute)
+		defer cancel()
+		dir, err := config.DataDir()
+		if err != nil {
+			result <- err
+			return
+		}
+		ledger, err := store.Open(filepath.Join(dir, "nexus.db"))
+		if err != nil {
+			result <- err
+			return
+		}
+		defer ledger.Close()
+		reserved := false
+		err = workspacechat.Execute(ctx, ledger, p.ProjectID, request, runtime, prepare, func() {
+			reserved = true
+			result <- nil
+		})
+		if !reserved {
+			result <- err
+		}
+	}()
+	timer := time.NewTimer(40 * time.Second)
+	defer timer.Stop()
+	select {
+	case err := <-result:
+		if err != nil {
+			return protocol.WorkspaceChatTurnAdmission{}, err
+		}
+		return protocol.WorkspaceChatTurnAdmission{SessionID: p.SessionID, TurnID: p.TurnID, RuntimeID: sess.RuntimeID, Reserved: true}, nil
+	case <-timer.C:
+		// Preparation may still finish; never report a safe retry.
+		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrUnverified
+	case <-lifetime.Done():
+		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrUnverified
+	}
+}

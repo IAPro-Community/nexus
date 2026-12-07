@@ -119,7 +119,11 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 		return Response{}, err
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
+	timeout := 5 * time.Second
+	if cmd == CmdWorkspaceChatTurn {
+		timeout = 45 * time.Second // bounded preparation + durable reservation, not model completion
+	}
+	deadline := time.Now().Add(timeout)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
