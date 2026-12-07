@@ -20,6 +20,7 @@ export type ConversationInspectorVariant = 'split' | 'drawer' | 'responsive';
 
 export type ConversationSurfaceProps = {
   runtime: AssistantRuntime;
+  hideComposer?: boolean;
   emptyLabel?: string;
   inspector?: React.ReactNode;
   inspectorOpen?: boolean;
@@ -59,6 +60,7 @@ function useMediaQuery(query: string): boolean {
  */
 export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   runtime,
+  hideComposer = false,
   emptyLabel,
   inspector,
   inspectorOpen = true,
@@ -185,65 +187,67 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
               </ul>
             ) : null}
 
-            <div className={styles.composerDock}>
-              <ComposerPrimitive.Root
-                className={`${styles.composer} ${dragging ? styles.dragging : ''}`.trim()}
-              >
-                <div className={styles.composerTools}>
-                  {onAddFiles ? (
-                    <>
-                      <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        multiple
-                        className={styles.fileInput}
-                        onChange={(e) => {
-                          acceptFiles(e.target.files);
-                          e.target.value = '';
-                        }}
-                      />
-                      <IconButton
-                        label={t('conversation.attachImage', 'Attach image')}
-                        onClick={() => fileRef.current?.click()}
-                      >
-                        <Paperclip size={16} />
+            {!hideComposer && (
+              <div className={styles.composerDock}>
+                <ComposerPrimitive.Root
+                  className={`${styles.composer} ${dragging ? styles.dragging : ''}`.trim()}
+                >
+                  <div className={styles.composerTools}>
+                    {onAddFiles ? (
+                      <>
+                        <input
+                          ref={fileRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          multiple
+                          className={styles.fileInput}
+                          onChange={(e) => {
+                            acceptFiles(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                        <IconButton
+                          label={t('conversation.attachImage', 'Attach image')}
+                          onClick={() => fileRef.current?.click()}
+                        >
+                          <Paperclip size={16} />
+                        </IconButton>
+                      </>
+                    ) : null}
+                    {composerLeading}
+                  </div>
+                  <ComposerPrimitive.Input
+                    className={styles.input}
+                    rows={1}
+                    placeholder={t('conversation.placeholder', 'Write a message…')}
+                    submitOnEnter
+                    onPaste={(e) => {
+                      if (!onAddFiles) return;
+                      const files = Array.from(e.clipboardData.files).filter((f) =>
+                        isAllowedImageMime(f.type),
+                      );
+                      if (files.length) {
+                        e.preventDefault();
+                        onAddFiles(files);
+                      }
+                    }}
+                  />
+                  <div className={styles.composerActions}>
+                    {composerTrailing}
+                    <ComposerPrimitive.Cancel asChild>
+                      <Button tone="ghost" size="sm" className={styles.cancelBtn}>
+                        <Square size={14} /> {t('conversation.stop', 'Stop')}
+                      </Button>
+                    </ComposerPrimitive.Cancel>
+                    <ComposerPrimitive.Send asChild>
+                      <IconButton label={t('conversation.send', 'Send')} tone="brand">
+                        <Send size={16} />
                       </IconButton>
-                    </>
-                  ) : null}
-                  {composerLeading}
-                </div>
-                <ComposerPrimitive.Input
-                  className={styles.input}
-                  rows={1}
-                  placeholder={t('conversation.placeholder', 'Write a message…')}
-                  submitOnEnter
-                  onPaste={(e) => {
-                    if (!onAddFiles) return;
-                    const files = Array.from(e.clipboardData.files).filter((f) =>
-                      isAllowedImageMime(f.type),
-                    );
-                    if (files.length) {
-                      e.preventDefault();
-                      onAddFiles(files);
-                    }
-                  }}
-                />
-                <div className={styles.composerActions}>
-                  {composerTrailing}
-                  <ComposerPrimitive.Cancel asChild>
-                    <Button tone="ghost" size="sm" className={styles.cancelBtn}>
-                      <Square size={14} /> {t('conversation.stop', 'Stop')}
-                    </Button>
-                  </ComposerPrimitive.Cancel>
-                  <ComposerPrimitive.Send asChild>
-                    <IconButton label={t('conversation.send', 'Send')} tone="brand">
-                      <Send size={16} />
-                    </IconButton>
-                  </ComposerPrimitive.Send>
-                </div>
-              </ComposerPrimitive.Root>
-            </div>
+                    </ComposerPrimitive.Send>
+                  </div>
+                </ComposerPrimitive.Root>
+              </div>
+            )}
             {footer}
           </ThreadPrimitive.Root>
         </div>

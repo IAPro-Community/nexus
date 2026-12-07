@@ -788,6 +788,13 @@ const WorkspaceCoordinator: React.FC<{
         run: () => openKind('terminals'),
       },
       {
+        id: 'workspace-chat',
+        label: t('commands.open', { name: t('nav.workspace-chat', 'Chat') }),
+        group: t('commands.project'),
+        keywords: ['chat', 'conversation', 'maestro'],
+        run: () => openKind('workspace-chat'),
+      },
+      {
         id: 'new-ai-session',
         label: t('commands.newAiSession', { defaultValue: 'New AI Session' }),
         group: t('commands.project'),

@@ -172,6 +172,7 @@ export const ptBR = {
     work: 'Composer',
     missions: 'Flow',
     terminals: 'Terminais',
+    'workspace-chat': 'Chat',
     agents: 'Agentes',
     maestro: 'Maestro',
     sessions: 'Sessões',

@@ -52,3 +52,17 @@ Document and agree cross-repo contract first. Implement reusable provider change
 - Maestro PR #102 provides `workspace.turn.prepare` via the existing project-scoped Bridge.
 - SDK PR #40 provides strict shared contract validation; the consumer pin below is provisional pending review and merge to SDK main.
 - Nexus release adds an authenticated and CSRF-protected read-only preparation endpoint using the existing Bridge transport. This is not a chat runtime or a claim of UI completion. No provider dispatch is enabled. The initial endpoint resolves the canonical project root only; explicit worktree binding must be implemented before execution.
+
+## Second implementation increment
+- IAPro-SDK #40 merged into main (`5a3fa468`); Nexus consumes the immutable, tested ancestor `3c28c062` without losing #38 parity.
+- Reuse `internal/control/agentwire` and its one ACP stdout reader. `PromptACPConversation` projects ordered, session-scoped text deltas and native terminal outcomes. It omits reasoning chunks, ignores foreign sessions, seals completed streams, and fences an ambiguous turn rather than replaying it. ACP v1 does not give every update a native turn ID; the local turn ID is not proof of provider-side per-update identity.
+- This is a transport primitive, not dispatch authority. Do not expose it to the Workspace until the host verifies account/worktree binding, Maestro-governed harness readiness and the actual native session. No new HTTP execution route or UI is enabled by this increment. OpenCode ACP is the first candidate because the existing driver and SessionHost already declare it experimentally. Real authentication, plugin loading and runtime behavior remain to be certified.
+
+## Third implementation increment — release reconciliation
+- Reconciled onto release/v1.0.0 at `ebc0b1a8`; preserve all release changes and use this branch, not main, as the Nexus implementation baseline.
+- Operational SQLite session/turn history, durable pre-dispatch reservation with one unresolved turn per chat, project and native account/runtime/session binding, bounded responses, redacted assembled transcript, terminal outcome CAS, cursor pagination. Unverified or pending turns block replay after restart; explicit reconciliation is not implemented yet.
+- Authenticated control-only session creation/list and turn history endpoints; no HTTP dispatch or browser-authored transcript, no new model call. The next increment must bind these primitives to real host admission and the existing Assistant UI surface. No claim of functional chat or live CLI certification.
+
+## Fourth implementation increment
+- `internal/control/workspacechat.Execute` composes the existing external Maestro preparation, durable reservation, native transport and terminal persistence. It rejects missing or over-budget preparation, changed runtime binding, foreign sessions, sequence gaps and invented success, and persists unverified results even when the request is cancelled. It never retries a native turn.
+- The trusted runtime controller must still implement `NativeRuntime` against SessionHost, with real account/worktree and active Maestro harness verification at dispatch. This is deliberately not exposed by HTTP yet. Test fixtures exercise the transaction and event contract, not a real authenticated CLI. Initial provider is OpenCode; no automatic account rotation.

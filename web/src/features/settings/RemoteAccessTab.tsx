@@ -691,14 +691,20 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
 
       {/* Persistent owner UI replaces the legacy device list. */}
       {persistent && (
-        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-devices-card">
+        <Card
+          className={`nx-settings-card ${styles.gridFullWidth}`}
+          data-tour="remote-devices-card"
+        >
           {persistentOwnerPanel}
         </Card>
       )}
 
       {/* Paired devices Card */}
       {!persistent && (
-        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-devices-card">
+        <Card
+          className={`nx-settings-card ${styles.gridFullWidth}`}
+          data-tour="remote-devices-card"
+        >
           <div className="nx-settings-card__title">
             <Smartphone size={17} />
             <div>
