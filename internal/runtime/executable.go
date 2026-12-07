@@ -84,15 +84,21 @@ func windowsCandidates(name string, getenv func(string) string, pathext []string
 	return dedupeStrings(candidates)
 }
 
+// withExtensions lists the Windows candidates for path. PATHEXT variants come
+// first and the bare name last: Windows never runs an extensionless file
+// through PATHEXT, and npm installs an extensionless POSIX shell script next to
+// codex.cmd/codex.ps1. Trying the bare name first resolved that script, which
+// CreateProcess cannot execute, so supervised (ConPTY) launches of npm-installed
+// providers exited immediately with status 1.
 func withExtensions(path string, pathext []string) []string {
 	if strings.Contains(filepath.Base(path), ".") {
 		return []string{path}
 	}
-	result := []string{path}
+	result := make([]string, 0, len(pathext)+1)
 	for _, ext := range pathext {
 		result = append(result, path+strings.ToLower(ext))
 	}
-	return result
+	return append(result, path)
 }
 
 func windowsResolved(artifact string, getenv func(string) string, lookPath func(string) (string, error), _ []string) ResolvedCommand {
