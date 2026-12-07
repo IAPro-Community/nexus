@@ -67,9 +67,9 @@ func (h *NexusHandler) handleWorkspaceChatPrepare(w http.ResponseWriter, r *http
 	}
 	request := maestro.TurnRequest{
 		SchemaVersion: maestro.SchemaVersion,
-		TurnID: body.TurnID, SessionID: body.SessionID,
+		TurnID:        body.TurnID, SessionID: body.SessionID,
 		Provider: maestro.CanonicalProvider(body.Provider),
-		CWD: project.CanonicalPath, Prompt: body.Prompt,
+		CWD:      project.CanonicalPath, Prompt: body.Prompt,
 	}
 	if err := request.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid workspace chat preparation request")
