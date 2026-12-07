@@ -42,10 +42,8 @@ jobs:
           go mod download -json "$module@$SDK_SHA" > "$RUNNER_TEMP/remote-sdk.json"
           cat "$RUNNER_TEMP/remote-sdk.json"
           version="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["Version"])' "$RUNNER_TEMP/remote-sdk.json")"
-          case "$version" in
-            *-aafac6484bb28) ;;
-            *) echo "unexpected candidate version"; exit 1 ;;
-          esac
+          # Validate the full origin hash plus the Go-standard 12-digit suffix.
+          python -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("Origin", {}).get("Hash") == sys.argv[2] and data["Version"].endswith("-"+sys.argv[2][:12]), "unexpected candidate identity"' "$RUNNER_TEMP/remote-sdk.json" "$SDK_SHA"
           cp go.mod remote-candidate.mod
           cp go.sum remote-candidate.sum
           go mod edit -modfile=remote-candidate.mod -require="$module@$version"
