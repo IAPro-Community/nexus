@@ -131,9 +131,16 @@ func (s Spec) ReviewIsolationLevel() IsolationGuarantee {
 
 func (s Spec) ResolveBinary() (string, error) {
 	for _, candidate := range s.BinaryCandidates {
-		if path, err := BinaryLookPath(candidate); err == nil {
-			return path, nil
+		path, err := BinaryLookPath(candidate)
+		if err != nil {
+			continue
 		}
+		// Cursor's generic "agent" name collides with Grok's agent.exe; running
+		// Grok's `agent status` opens its device sign-in page.
+		if s.ID == "cursor" && !acceptCursorBinary(candidate, path) {
+			continue
+		}
+		return path, nil
 	}
 	return "", fmt.Errorf("%s binary not found (tried %s)", s.ID, strings.Join(s.BinaryCandidates, ", "))
 }
