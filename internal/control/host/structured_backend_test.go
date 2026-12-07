@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,22 @@ import (
 func TestMockWireAgentProcess(t *testing.T) {
 	if os.Getenv("NEXUS_WIRE_TEST_CHILD") != "1" {
 		return
+	}
+	// The fake child only simulates the plugin receipt; this is not a real
+	// OpenCode or Maestro integration test.
+	if dir := os.Getenv("NEXUS_MAESTRO_READY_DIR"); dir != "" {
+		receipt := workspaceReadinessReceipt{
+			SchemaVersion: 1, Plugin: "maestro.harness-coexistence", Provider: "opencode",
+			Nonce: os.Getenv("NEXUS_MAESTRO_READY_NONCE"), PID: os.Getpid(),
+			Hooks: []string{"prompt", "context", "experimental.idle"}, RoutingEnabled: true,
+		}
+		if os.Getenv("NEXUS_WIRE_TEST_INVALID_RECEIPT") == "1" {
+			receipt.PID++
+		}
+		raw, err := json.Marshal(receipt)
+		if err != nil || os.WriteFile(filepath.Join(dir, "ready.json"), raw, 0600) != nil {
+			os.Exit(5)
+		}
 	}
 	input := bufio.NewScanner(os.Stdin)
 	w := bufio.NewWriter(os.Stdout)
@@ -169,5 +186,56 @@ func TestStructuredBackendEmitSanitization(t *testing.T) {
 		}
 	default:
 		t.Fatal("expected emitted line")
+	}
+}
+
+func TestDedicatedWorkspaceChatUsesVerifiedPipeAndRejectsOtherInputs(t *testing.T) {
+	backend := newStructuredBackend("acp", t.TempDir(), nil, nil)
+	backend.chatOnly = true
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMockWireAgentProcess$")
+	cmd.Env = append(os.Environ(), "NEXUS_WIRE_TEST_CHILD=1")
+	cmd.Dir = t.TempDir()
+	if err := backend.Start(cmd, 24, 80); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = backend.Kill(); _ = backend.Close(); _ = backend.Wait() }()
+	if !backend.maestroReady {
+		t.Fatal("dedicated transport did not verify the fixture receipt")
+	}
+	if _, err := backend.Write([]byte("direct prompt\r")); err == nil {
+		t.Fatal("direct prompt bypassed the chat path")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := backend.promptWorkspaceChat(ctx, "other-session", "turn-1", "review", func(agentwire.ACPConversationEvent) {
+		t.Error("foreign session emitted event")
+	}); err == nil {
+		t.Fatal("foreign native session accepted")
+	}
+	var events []agentwire.ACPConversationEvent
+	if err := backend.promptWorkspaceChat(ctx, "owned-sess-1", "turn-1", "review", func(e agentwire.ACPConversationEvent) {
+		events = append(events, e)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].Kind != "start" || events[1].Outcome != "completed" {
+		t.Fatalf("unexpected native events: %+v", events)
+	}
+}
+
+func TestDedicatedWorkspaceChatRejectsForeignProcessReceipt(t *testing.T) {
+	backend := newStructuredBackend("acp", t.TempDir(), nil, nil)
+	backend.chatOnly = true
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMockWireAgentProcess$")
+	cmd.Env = append(os.Environ(), "NEXUS_WIRE_TEST_CHILD=1", "NEXUS_WIRE_TEST_INVALID_RECEIPT=1")
+	cmd.Dir = t.TempDir()
+	if err := backend.Start(cmd, 24, 80); err == nil {
+		_ = backend.Kill()
+		_ = backend.Close()
+		_ = backend.Wait()
+		t.Fatal("foreign readiness receipt accepted")
+	}
+	if backend.maestroReady {
+		t.Fatal("failed startup published readiness")
 	}
 }
