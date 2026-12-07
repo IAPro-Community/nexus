@@ -253,25 +253,38 @@ func TestGetGitRemoteRedactsCredentials(t *testing.T) {
 	}
 }
 
-func TestFSBrowseRejectsOutsideAllowedRoots(t *testing.T) {
+func TestFSBrowseListsDirectoriesOutsideAllowedRoots(t *testing.T) {
 	auth, _, _ := NewAuthManager("127.0.0.1", "")
 	handler := NewNexusHandler(auth)
 
-	outside := "/etc"
+	// A filesystem root: "/" on Unix, the temp directory's drive on Windows.
+	// Both are outside isWithinAllowedRoots, and browsing them only lists
+	// directory names.
+	outside := "/"
 	if runtime.GOOS == "windows" {
 		outside = filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+	}
+	if isWithinAllowedRoots(outside) {
+		t.Skipf("precondition missing: %q inside allowed roots", outside)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/fs/browse?path="+outside, nil)
 	w := httptest.NewRecorder()
 
 	handler.handleFSBrowse(w, req)
 
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for path outside allowed roots, got %d: %s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing %q, got %d: %s", outside, w.Code, w.Body.String())
+	}
+	var resp FSBrowseResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(resp.Entries) == 0 {
+		t.Fatalf("expected entries in %q, got none", outside)
 	}
 }
 
-func TestFSBrowseRejectsNonexistentOutsideAllowedRoots(t *testing.T) {
+func TestFSBrowseReportsMissingPathOutsideAllowedRoots(t *testing.T) {
 	auth, _, _ := NewAuthManager("127.0.0.1", "")
 	handler := NewNexusHandler(auth)
 
@@ -285,16 +298,13 @@ func TestFSBrowseRejectsNonexistentOutsideAllowedRoots(t *testing.T) {
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
 		t.Skipf("precondition missing: %q exists", outside)
 	}
-	if isWithinAllowedRoots(outside) {
-		t.Skipf("precondition missing: %q inside allowed roots", outside)
-	}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/fs/browse?path="+outside, nil)
 	w := httptest.NewRecorder()
 
 	handler.handleFSBrowse(w, req)
 
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for nonexistent outside path, got %d: %s", w.Code, w.Body.String())
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for nonexistent path, got %d: %s", w.Code, w.Body.String())
 	}
 }
 
@@ -382,14 +392,44 @@ func TestFSBrowseWithoutPathPrefersAllowedWorkingDirectory(t *testing.T) {
 	}
 }
 
-func TestGetOSBookmarksOnlyExposeAllowedRoots(t *testing.T) {
+func TestGetOSBookmarksOnlyExposeBrowsableFolders(t *testing.T) {
 	bookmarks := getOSBookmarks()
 	if bookmarks == nil {
 		t.Fatal("expected a JSON-safe array, got nil")
 	}
 	for _, bookmark := range bookmarks {
-		if !isWithinAllowedRoots(bookmark.Path) {
-			t.Errorf("bookmark %q points to %q, which is outside allowed roots", bookmark.Label, bookmark.Path)
+		if !isBrowsableDirectory(bookmark.Path) {
+			t.Errorf("bookmark %q points to %q, which the browser cannot list", bookmark.Label, bookmark.Path)
 		}
+	}
+}
+
+func TestOSBookmarksMatchHostFilesystemLayout(t *testing.T) {
+	bookmarks := getOSBookmarks()
+	byPath := map[string]FSBookmark{}
+	for _, b := range bookmarks {
+		byPath[b.Path] = b
+	}
+
+	if runtime.GOOS != "windows" {
+		if _, ok := byPath["/"]; !ok {
+			t.Fatalf("expected a root bookmark on %s, got %+v", runtime.GOOS, bookmarks)
+		}
+		return
+	}
+
+	if _, ok := byPath["/"]; ok {
+		t.Fatalf("Windows has no \"/\" root; got %+v", bookmarks)
+	}
+	if _, ok := byPath["/projetos"]; ok {
+		t.Fatalf("/projetos is a Linux path; got %+v", bookmarks)
+	}
+	systemDrive := filepath.VolumeName(os.Getenv("SystemRoot")) + `\`
+	drive, ok := byPath[systemDrive]
+	if !ok {
+		t.Fatalf("expected system drive %q in bookmarks, got %+v", systemDrive, bookmarks)
+	}
+	if drive.Icon != "drive" {
+		t.Fatalf("system drive icon = %q, want drive", drive.Icon)
 	}
 }
