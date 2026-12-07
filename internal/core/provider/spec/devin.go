@@ -2,6 +2,7 @@ package spec
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -11,6 +12,19 @@ import (
 // OS user, so with two Nexus profiles one account's daemon could answer the
 // other's session.
 var DevinInProcessArgs = []string{"--process-model", "in-process"}
+
+// WithDevinInProcess prepends DevinInProcessArgs unless the arguments already
+// choose a process model. Supervised launches build the command twice (once
+// in the launcher, once in the detached host from the stored launch args), and
+// Devin rejects a repeated --process-model with exit status 2.
+func WithDevinInProcess(args []string) []string {
+	for _, arg := range args {
+		if arg == "--process-model" || strings.HasPrefix(arg, "--process-model=") {
+			return append([]string(nil), args...)
+		}
+	}
+	return append(append([]string(nil), DevinInProcessArgs...), args...)
+}
 
 // DevinProfileDirs are the per-profile directories Devin needs before it
 // starts. On Windows Devin derives its config and credential paths from

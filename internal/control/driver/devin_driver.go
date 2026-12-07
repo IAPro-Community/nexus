@@ -105,7 +105,7 @@ func (d *DevinDriver) BuildCommand(ctx context.Context, p model.Profile, extraAr
 	_ = security.ApplyIsolation(home, security.GetPolicy(cfgObj.IsolationPreset))
 
 	env := s.OverlayEnv(os.Environ(), home, filepath.Dir(bin), p.Name)
-	args := append(append([]string(nil), spec.DevinInProcessArgs...), extraArgs...)
+	args := spec.WithDevinInProcess(extraArgs)
 	return bin, args, env, nil
 }
 

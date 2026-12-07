@@ -104,7 +104,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		return model.Failure{Kind: model.FailureProvider, Message: "devin binary not found"}, err
 	}
 	cwd, _ := os.Getwd()
-	fullArgs := append(append([]string(nil), spec.DevinInProcessArgs...), args...)
+	fullArgs := spec.WithDevinInProcess(args)
 	return runtime.RunInteractive(bin, fullArgs, a.profileEnv(p, bin), cwd)
 }
 
@@ -168,7 +168,7 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	}
 	statusCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	args := append(append([]string(nil), spec.DevinInProcessArgs...), "auth", "status")
+	args := spec.WithDevinInProcess([]string{"auth", "status"})
 	out, err := devinStatusRun(statusCtx, bin, args, a.profileEnv(p, bin), "")
 	if authenticated, email, plan := ParseAuthStatus(out); err == nil && authenticated {
 		info.Authenticated = true

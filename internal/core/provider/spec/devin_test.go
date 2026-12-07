@@ -46,4 +46,22 @@ func TestDevinStaysOutOfSharedDaemon(t *testing.T) {
 	if !reflect.DeepEqual(DevinInProcessArgs, []string{"--process-model", "in-process"}) {
 		t.Fatalf("DevinInProcessArgs = %q", DevinInProcessArgs)
 	}
+	if got := WithDevinInProcess([]string{"--model", "swe-2-1"}); !reflect.DeepEqual(got, []string{"--process-model", "in-process", "--model", "swe-2-1"}) {
+		t.Fatalf("WithDevinInProcess = %q", got)
+	}
+}
+
+// Supervised launches build the command in the launcher and again in the
+// detached host from the stored args. A repeated --process-model made Devin
+// exit with status 2 before the session started.
+func TestDevinProcessModelIsNotDuplicatedWhenBuiltTwice(t *testing.T) {
+	once := WithDevinInProcess([]string{"--model", "swe-2-1"})
+	twice := WithDevinInProcess(once)
+	if !reflect.DeepEqual(once, twice) {
+		t.Fatalf("second build changed args: %q -> %q", once, twice)
+	}
+	user := WithDevinInProcess([]string{"--process-model=daemon"})
+	if !reflect.DeepEqual(user, []string{"--process-model=daemon"}) {
+		t.Fatalf("explicit user process model was overridden: %q", user)
+	}
 }
