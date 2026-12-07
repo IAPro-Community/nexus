@@ -307,6 +307,7 @@ export const ptBR = {
     },
     nexusLatestVersion: 'Versão mais recente do Nexus',
     nexusUpdateUnavailable: 'Status de atualização do Nexus indisponível',
+    maestroVersionUnknown: 'versão desconhecida',
     nexusChannelNotPublishedTitle: 'Nenhuma release assinada publicada neste canal ainda',
     nexusChannelNotPublishedDescription:
       'O canal "{{channel}}" ainda não possui manifesto oficial assinado publicado no GitHub Releases. Instalação local em v{{version}}.',

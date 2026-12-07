@@ -114,6 +114,7 @@ export const SettingsSurface: React.FC<{
     installation_method?: string;
     allows_self_update?: boolean;
     maestro_version: string;
+    maestro_version_status?: 'detected' | 'missing';
     maestro_latest_version?: string;
     maestro_available: boolean;
     update_available?: boolean;
@@ -691,7 +692,9 @@ export const SettingsSurface: React.FC<{
                   <div className={styles.infoRow}>
                     <span>Orquestrador Maestro:</span>
                     <Badge tone={updateInfo.maestro_available ? 'brand' : 'warning'}>
-                      v{updateInfo.maestro_version}
+                      {updateInfo.maestro_version_status === 'missing'
+                        ? t('settings.maestroVersionUnknown')
+                        : `v${updateInfo.maestro_version}`}
                     </Badge>
                   </div>
                   {updateInfo.nexus_update_status === 'channel_not_published' ? (

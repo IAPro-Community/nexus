@@ -146,6 +146,10 @@ func (m Manifest) Validate(policy ManifestPolicy) error {
 	return nil
 }
 
+// CompareVersions orders two semantic versions: -1 when a < b, 0 when
+// equal, 1 when a > b. Callers must validate both inputs first.
+func CompareVersions(a, b string) int { return compareVersions(a, b) }
+
 func compareVersions(a, b string) int {
 	type semver struct {
 		major, minor, patch int

@@ -316,13 +316,18 @@ func MergeSkillCatalog(groups ...[]CatalogSkill) SkillCatalog {
 
 // MaestroCapability describes what the Maestro instance supports.
 type MaestroCapability struct {
-	Version   string                     `json:"version"`
-	Modes     []string                   `json:"modes"` // supported modes
-	Contracts MaestroContracts           `json:"contracts,omitempty"`
-	Bridge    *MaestroBridgeCapabilities `json:"bridge,omitempty"`
-	Skills    []MaestroSkillDesc         `json:"skills"`    // available skills
-	Gates     []string                   `json:"gates"`     // available gate types
-	Processes []string                   `json:"processes"` // available process types
+	// Version identifies the integration contract ("bridge-v1"), not the
+	// installed Maestro release; see InstalledVersion.
+	Version string `json:"version"`
+	// InstalledVersion is the Maestro release reported by the Bridge
+	// (serverInfo.version) or by `--version`; empty when neither is a semver.
+	InstalledVersion string                     `json:"installed_version,omitempty"`
+	Modes            []string                   `json:"modes"` // supported modes
+	Contracts        MaestroContracts           `json:"contracts,omitempty"`
+	Bridge           *MaestroBridgeCapabilities `json:"bridge,omitempty"`
+	Skills           []MaestroSkillDesc         `json:"skills"`    // available skills
+	Gates            []string                   `json:"gates"`     // available gate types
+	Processes        []string                   `json:"processes"` // available process types
 }
 
 // MaestroBridgeCapabilities is the canonical, read-only capability projection
@@ -743,7 +748,10 @@ func (c *MaestroClient) queryCapabilities() (*MaestroCapability, error) {
 		ID      int    `json:"id"`
 		Result  struct {
 			ProtocolVersion int `json:"protocolVersion"`
-			Capabilities    struct {
+			ServerInfo      struct {
+				Version string `json:"version"`
+			} `json:"serverInfo"`
+			Capabilities struct {
 				ProjectContext    bool `json:"projectContext"`
 				ContextBrief      bool `json:"contextBrief"`
 				PlansValidate     bool `json:"plansValidate"`
@@ -771,8 +779,9 @@ func (c *MaestroClient) queryCapabilities() (*MaestroCapability, error) {
 		return nil, fmt.Errorf("maestro Bridge v1 exposes no supported Nexus integration methods")
 	}
 	return &MaestroCapability{
-		Version: "bridge-v1",
-		Modes:   []string{"OFF", "ASSIST"},
+		Version:          "bridge-v1",
+		InstalledVersion: NormalizeMaestroVersion(reply.Result.ServerInfo.Version),
+		Modes:            []string{"OFF", "ASSIST"},
 		Bridge: &MaestroBridgeCapabilities{
 			ProtocolVersion:   reply.Result.ProtocolVersion,
 			ProjectContext:    bridge.ProjectContext,
