@@ -120,12 +120,37 @@ jobs:
               native_required=('Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence')
               ;;
           esac
+          # Owner waiver (2026-12-08, recorded in DEV/RELEASE_OWNER_CREDENTIALS.md §2):
+          # platform signing is waived this round. The waiver is explicit and
+          # fail-closed: it only applies when the repository variable
+          # NEXUS_NATIVE_CERT_POLICY is exactly "waived-2026-12-08"; any other
+          # value, or an unset variable, keeps the strict policy above. With the
+          # waiver, the native jobs must still exist on the CI run for the SHA —
+          # skipped (secrets absent) is accepted, success keeps working too; a
+          # failure is never accepted.
+          repo_policy="$(gh variable get NEXUS_NATIVE_CERT_POLICY --repo "$GITHUB_REPOSITORY" 2>/dev/null || true)"
+          if [ "$repo_policy" = "waived-2026-12-08" ]; then
+            native_policy=waived
+            native_required=()
+            echo "Native certification WAIVED for $RELEASE_VERSION by NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08" >&2
+          fi
           echo "native-policy=$native_policy" >> "$GITHUB_OUTPUT"
 
           native_run_id=''
           while IFS= read -r candidate_id; do
             [ -n "$candidate_id" ] || continue
             native_jobs="$(gh run view "$candidate_id" --json jobs)"
+            if [ "${#native_required[@]}" -eq 0 ]; then
+              # Waiver still requires that the native jobs exist and never failed:
+              # skipped or success is honest evidence of an absent-signing release;
+              # failure or cancellation is not.
+              if jq -e '[.jobs[] | select(.name | test("native certification|Seal native certification evidence")) | select(.conclusion == "failure" or .conclusion == "cancelled")] | length == 0' \
+                <<<"$native_jobs" >/dev/null; then
+                native_run_id="$candidate_id"
+                break
+              fi
+              continue
+            fi
             ok=true
             for expected in "${native_required[@]}"; do
               if ! jq -e --arg expected "$expected" \

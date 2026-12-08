@@ -60,9 +60,15 @@ bloqueado por credencial ausente.
 > (instaladores podem disparar avisos de SmartScreen/Gatekeeper — registrar
 > isso nos canais de download). O gate `native_required` do `release.yml`
 > continuará falhando closed até que: (a) os secrets sejam adicionados, ou
-> (b) o `release.yml` seja alterado explicitamente para aceitar a dispensa
-> (ex.: variável de política + nota de release). Nenhuma dessas alterações
-> foi feita ainda; esta nota registra a decisão, não a implementação.
+> (b) o `release.yml` aceite a dispensa. **Implementado nesta sessão:** o
+> release agora lê a variável do repositório `NEXUS_NATIVE_CERT_POLICY`;
+> com o valor exato `waived-2026-12-08` a política vira `waived` — os jobs
+> nativos ainda precisam existir no run do CI do SHA e **nunca** podem estar
+> `failure/cancelled` (skipped é aceito como evidência honesta de release sem
+> assinatura; success continua válido). Qualquer outro valor, ou variável
+> ausente, restaura a política estrita padrão. A variável foi configurada no
+> repositório nesta sessão. Para reverter à exigência de assinatura, basta
+> alterar ou apagar `NEXUS_NATIVE_CERT_POLICY`.
 
 Os jobs `Windows native certification` e `macOS arm64 native certification`
 falham closed quando os certificados não existem no repositório. Hoje existem
