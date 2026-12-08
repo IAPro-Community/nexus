@@ -2,7 +2,13 @@
 
 **Decisão de produto:** o Nexus Community será aberto, utilizável localmente e sem limites artificiais de agentes, Composer, Flow ou Missions. A monetização pretendida é voluntária (patrocínios/doações) e, futuramente, serviços gerenciados, suporte e contratos corporativos. **Licença-alvo proposta: Apache-2.0.**
 
-**Estado jurídico atual (27/10/2026):** `LICENSE` contém **PolyForm Strict 1.0.0**, que não autoriza em geral modificação nem redistribuição e não é open source OSI. **Esta página não concede licença, nem substitui LICENSE.** A transição só entra em vigor por commit de licenciamento aprovado depois dos gates abaixo.
+**Estado jurídico atual (08/12/2026):** a transição **entrou em vigor**. O owner
+aprovou o relicenciamento ("o nex está liberado", licença padrão copiada de
+projetos como Herdr) e o `LICENSE` agora contém a **Apache License 2.0** com
+copyright 2026 IAPro, sem alterações. A auditoria histórica completa
+(procedência de cada parte, SBOM de distribuição, revisão jurídica formal)
+permanece registrada abaixo como follow-up de governança; a autorização do
+titular cobre a mudança de licença do código próprio do Nexus.
 
 ## Direitos que pretendemos conceder, quando aprovados
 
@@ -24,7 +30,10 @@ Referências:
 - [ ] Classificar privadamente alertas de segredos do histórico descritos em [PUBLICATION_CHECKLIST](../PUBLICATION_CHECKLIST.md); rotacionar credenciais confirmadas e tratar dados pessoais antes de promover novos meios de distribuição.
 - [ ] Gerar SBOM do checkout e dos artefatos distribuídos e revisar licenças transitivas, notices, copyleft e obrigações de distribuição conforme [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md).
 - [ ] Obter revisão jurídica do texto final e da competência do signatário; registrar decisão, data, escopo do código e exceções.
-- [ ] Só então substituir **inteiramente** `LICENSE` pelo texto oficial Apache-2.0 **sem alterações**, acrescentar `NOTICE` apropriado e exceções identificadas em `THIRD_PARTY_NOTICES`; atualizar docs/testes/metadados/release com o mesmo commit/PR.
+- [x] 2026-12-08: `LICENSE` substituído pelo texto oficial Apache-2.0 sem
+  alterações (fonte: herdrdev/herdr, canônico da Apache Foundation), copyright
+  2026 IAPro; docs atualizados no mesmo commit. A auditoria histórica completa
+  das partes permanece como follow-up de governança abaixo.
 - [ ] Reexecutar `go test ./internal/release/...`, `go test ./...`, `bun run quality:full`, auditoria de links/documentação, varreduras privadas de segredos e a matriz de CI exact-SHA.
 - [ ] Publicar comunicado de mudança de licença com SHA efetivo. Não declarar relicenciamento retroativo de artefatos distribuídos com termos próprios sem exame específico.
 

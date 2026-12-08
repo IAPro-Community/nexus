@@ -79,8 +79,9 @@ ou o release distribuído sem a homologação física exigida pela issue #115.
 ## Certificação atual (22/11/2026)
 
 A versão-fonte declarada `1.0.1` está sob mudança contínua.
-A preparação comunitária e jurídica para Apache-2.0 **não constitui uma mudança
-na licença vigente**: o [LICENSE](../LICENSE) ainda é PolyForm Strict.
+A relicença para Apache-2.0 **entrou em vigor em 2026-12-08 por decisão do
+owner**: o [LICENSE](../LICENSE) agora é Apache License 2.0 (histórico PolyForm
+Strict preservado no git e na [transição](legal/OPEN_SOURCE_TRANSITION.md)).
 Não existe certificação de release estável nem de binários por plataforma
 para o HEAD atual neste registro. Consulte o
 [plano de transição](legal/OPEN_SOURCE_TRANSITION.md) e

@@ -1,9 +1,8 @@
 # Nexus Community — participação e sustentabilidade
 
-O Nexus Community está preparando sua migração para **open source real**.
-O projeto pretende liberar seu núcleo completo sob a **Apache-2.0**, com
-forks e uso comercial permitidos **somente depois da mudança autorizada da
-licença**. Enquanto isso, o [LICENSE](../../LICENSE) vigente é PolyForm Strict.
+O Nexus Community é **open source sob a [Apache-2.0](../../LICENSE)** desde
+2026-12-08: forks, modificações e uso comercial são permitidos nos termos da
+licença, e contribuições passam a ser licenciadas sob Apache-2.0.
 
 ## Como participar hoje
 

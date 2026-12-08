@@ -6,7 +6,8 @@
 
 **Decisão de produto:** Nexus Community completo, disponível para forks,
 redistribuição e uso comercial quando uma licença OSI for efetivamente publicada.
-**Licença-alvo:** Apache-2.0; **licença vigente:** PolyForm Strict 1.0.0.
+**Licença vigente:** Apache-2.0 desde 2026-12-08 (decisão do owner; texto
+canônico da Apache Foundation, mesmo padrão adotado por Herdr).
 
 - [x] Documentar o modelo pretendido, instruções comunitárias, revisão, marca,
       sustentabilidade e limites jurídicos sem conceder permissões fictícias.
@@ -15,10 +16,13 @@ redistribuição e uso comercial quando uma licença OSI for efetivamente public
 - [ ] Classificar/remediar alertas de exposição do histórico; não presumir que
       flags históricos sejam credenciais ativas.
 - [ ] Auditar dependências completas, licenças, notices e SBOM de distribuição.
-- [ ] Aprovar juridicamente a alteração e substituir `LICENSE` pelo texto
-      oficial Apache-2.0; preservar notices de terceiros.
-- [ ] Atualizar testes de metadados de licença, READMEs nos 3 idiomas, pacote
-      de distribuição e guias legais **no mesmo commit de relicenciamento**.
+- [x] 2026-12-08: owner aprovou e `LICENSE` foi substituído pelo texto oficial
+      Apache-2.0; notices de terceiros preservados em
+      [THIRD_PARTY_NOTICES](legal/THIRD_PARTY_NOTICES.md). Revisão jurídica
+      formal externa permanece recomendada como follow-up de governança.
+- [x] 2026-12-08: READMEs/guias legais atualizados no commit de relicenciamento;
+      verificar testes de metadados de licença e metadados de pacote de
+      distribuição no build do freeze.
 - [ ] Ativar DCO/PRs de terceiros só depois do licenciamento aplicável.
 - [x] Separar PRs externos em workflow isolado (ubuntu GitHub-hosted, token
       read-only), retirando `pull_request` da CI que usa runners self-hosted.

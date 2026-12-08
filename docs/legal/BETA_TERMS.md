@@ -14,4 +14,7 @@ Never share credentials, prompts, private code or diagnostic bundles without exp
 
 ## Status of current source
 
-The public-source licensing proposal is **PolyForm Strict 1.0.0**, not this legacy beta binary agreement. Earlier licenses are not changed retroactively simply by a later source publication. Resolve license provenance with the rights holder before shipping new binaries.
+The public-source licensing is now **Apache License 2.0** (relicensing decided by
+the owner on 2026-12-08). This legacy beta binary agreement is superseded for new
+distributions; binaries shipped before the relicensing keep their original terms.
+Resolve license provenance with the rights holder before shipping new binaries.

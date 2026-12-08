@@ -10,9 +10,9 @@
 ## Direitos e licenciamento
 
 - [ ] Confirmei que tenho direito de enviar todos os trechos, assets e dependências propostos.
-- [ ] Li a licença vigente e o plano de migração: **a PolyForm Strict atual não dá autorização geral para contribuições de patches**. Até o relicenciamento, só enviar código com permissão jurídica específica documentada.
+- [ ] Li a licença vigente: **Apache-2.0 (desde 2026-12-08)** — contribuições enviadas são licenciadas sob Apache-2.0.
 - [ ] Identifiquei partes de terceiros, respectivos autores, termos e avisos quando aplicável.
-- [ ] Para patch de terceiro antes do relicenciamento, a autorização específica e documentada para incorporação e relicenciamento futuro foi verificada pelo mantenedor (ou o PR ficará bloqueado para merge).
+- [ ] Para conteúdo de terceiro, a autorização específica e documentada para incorporação foi verificada pelo mantenedor (ou o PR ficará bloqueado para merge).
 - [ ] Quando o DCO da fase open source estiver ativado, os commits terão `Signed-off-by` (use `git commit -s`).
 
 ## Qualidade e arquitetura

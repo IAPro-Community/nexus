@@ -60,9 +60,12 @@ La [integración con Maestro](docs/product/maestro.md) es opcional para el camin
 
 ## Comunidad
 
-[TL;DR](docs/TLDR.md) · [Documentación](docs/README.md) · [Seguridad](SECURITY.md) · [Soporte](SUPPORT.md) · [Gobernanza](GOVERNANCE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [PolyForm Strict](LICENSE)
+[TL;DR](docs/TLDR.md) · [Documentación](docs/README.md) · [Seguridad](SECURITY.md) · [Soporte](SUPPORT.md) · [Gobernanza](GOVERNANCE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Apache-2.0](LICENSE)
 
-**Licencia vigente:** [PolyForm Strict 1.0.0](LICENSE), código visible pero **no open source OSI**. No concede permisos generales para modificar o redistribuir el proyecto. **Licencia objetivo:** Apache-2.0, **aún no vigente**. El cambio depende de verificar autoría, derechos de terceros/assets y seguridad del historial. Publicar el código no autoriza distribuir forks modificados.
+**Licencia vigente:** [Apache License 2.0](LICENSE) — efectiva desde el
+08/12/2026. Forks, modificaciones, redistribución y uso comercial están
+permitidos según la licencia; las contribuciones al proyecto se licencian
+bajo Apache-2.0.
 
 **Objetivo comunitario:** Nexus Community completo, local, sin límites artificiales en Composer, Flow, Agents o Missions; financiación futura por donaciones, servicios opcionales y soporte empresarial. Los modelos/proveedores externos pueden tener costes propios.
 

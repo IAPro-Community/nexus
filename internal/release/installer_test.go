@@ -505,33 +505,32 @@ func TestPublicLicenseMetadataMatchesLicenseFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	licenseStr := strings.TrimSpace(string(license))
-	if !strings.HasPrefix(licenseStr, "# PolyForm Strict License 1.0.0") {
-		t.Fatalf("expected the vigente LICENSE file to be PolyForm Strict License 1.0.0, got %q", strings.SplitN(licenseStr, "\n", 2)[0])
+	if !strings.Contains(licenseStr, "Apache License\n                           Version 2.0, January 2004") {
+		t.Fatalf("expected the effective LICENSE file to be Apache License 2.0, got %q", strings.SplitN(licenseStr, "\n", 2)[0])
 	}
 
-	// During legal clearance the README may describe an Apache-2.0 TARGET,
-	// but must not falsely claim it is the current effective project license.
-	// When LICENSE actually changes, update this assertion together with the
-	// legal-clearance evidence and all language versions, never in isolation.
-	for name, targetQualifier := range map[string]string{
-		"README.md":    "Licença-alvo:",
-		"README.en.md": "Target license:",
-		"README.es.md": "Licencia objetivo:",
-	} {
+	// The relicensing to Apache-2.0 took effect on 2026-12-08 by owner decision
+	// (canonical Apache text, same pattern as herdrdev/herdr). Every language
+	// version must identify the effective license together with LICENSE, never
+	// in isolation. PolyForm Strict remains valid historical context only.
+	for _, name := range []string{"README.md", "README.en.md", "README.es.md"} {
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := string(data)
-		if !strings.Contains(text, "PolyForm Strict") {
-			t.Errorf("%s must identify the effective PolyForm Strict license", name)
+		if !strings.Contains(text, "Apache-2.0") {
+			t.Errorf("%s must identify the effective Apache-2.0 license", name)
 		}
-		if !strings.Contains(text, targetQualifier) || !strings.Contains(text, "Apache-2.0") {
-			t.Errorf("%s must clearly distinguish proposed Apache-2.0 from current license", name)
+		if strings.Contains(text, "PolyForm Strict 1.0.0](LICENSE)") || strings.Contains(text, "licença vigente:** [PolyForm") {
+			t.Errorf("%s must no longer present PolyForm Strict as the effective license", name)
 		}
 		if strings.Contains(text, "MIT License") || strings.Contains(text, "Licencia MIT") || strings.Contains(text, "licença MIT") {
-			t.Errorf("%s must not claim an MIT license while PolyForm Strict remains effective", name)
+			t.Errorf("%s must not claim an MIT license", name)
 		}
+	}
+	if !strings.Contains(licenseStr, "Copyright 2026 IAPro") {
+		t.Fatal("LICENSE appendix must carry the project copyright notice")
 	}
 }
 

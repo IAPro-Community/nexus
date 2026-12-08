@@ -1,6 +1,6 @@
 # Governança do IAPro Nexus Community
 
-**Estado:** maintainer-led, transição preparada para open source; **não** há conselho comunitário, fundação ou pessoa jurídica de manutenção formalmente anunciada. `LICENSE` ainda é PolyForm Strict. O roadmap jurídico está em [OPEN_SOURCE_TRANSITION](docs/legal/OPEN_SOURCE_TRANSITION.md).
+**Estado:** maintainer-led, transição preparada para open source; **não** há conselho comunitário, fundação ou pessoa jurídica de manutenção formalmente anunciada. `LICENSE` é Apache-2.0 desde 2026-12-08 (relicenciamento aprovado pelo owner). O roadmap jurídico está em [OPEN_SOURCE_TRANSITION](docs/legal/OPEN_SOURCE_TRANSITION.md).
 
 ## Valores operacionais
 

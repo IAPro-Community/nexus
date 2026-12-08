@@ -9,7 +9,7 @@ exige Composer, Flow ou Mission.
 > Estado em 18/10/2026: `release/v1.0.0` com source `1.0.0-beta.10`.
 > A versão **não equivale a v1 estável, instalador público ou plataforma homologada**.
 > O repositório está público; **isso não significa que existam binários certificados**. Veja [release status](release-status.md).
-> License: [PolyForm Strict](../LICENSE), uso não comercial sem alterações/redistribuição.
+> License: [Apache-2.0](../LICENSE) — forks, modificações e uso comercial permitidos nos termos da licença.
 > Confirme providers com `nexus doctor` e `nexus providers status --json`.
 
 ## 1. Compile o candidato

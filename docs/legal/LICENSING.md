@@ -1,29 +1,28 @@
 # Licenciamento do IAPro Nexus v1
 
-> **Direção aprovada de produto (27/10/2026):** migrar para um modelo open
-> source verdadeiro, com **Apache-2.0 como licença-alvo**, Community completa
-> e doações/serviços opcionais. **Isso ainda não constitui relicenciamento.**
-> A PolyForm Strict vigente permanece obrigatória até a autorização dos
-> titulares e a substituição do arquivo LICENSE. Leia o
-> [plano de migração e gates](OPEN_SOURCE_TRANSITION.md) e a
+> **Relicenciamento concluído (2026-12-08):** por decisão do owner, o Nexus é
+> distribuído sob a **Apache License 2.0** — o texto integral está em
+> [LICENSE](../../LICENSE), sem alterações, com copyright 2026 IAPro (mesmo
+> padrão de projetos como Herdr). Forks, modificações, redistribuição e uso
+> comercial são permitidos nos termos da licença; contribuições enviadas a
+> partir desta data são licenciadas sob Apache-2.0. O histórico PolyForm
+> Strict e os gates da transição permanecem registrados em
+> [OPEN_SOURCE_TRANSITION](OPEN_SOURCE_TRANSITION.md) e na
 > [política de identidade](TRADEMARK_POLICY.md).
 
-**Modelo:** source-available, não comercial — **PolyForm Strict License 1.0.0**.
-
-> Este documento explica a licença; em caso de conflito, prevalece o texto integral de [LICENSE](../../LICENSE). Não é uma licença open source aprovada pela OSI. Como o código já está público, confirmar prioritariamente com o titular dos direitos autorais a autoridade para relicenciar todas as partes de código próprias ou recebidas de terceiros.
+> Este documento explica a licença; em caso de conflito, prevalece o texto integral de [LICENSE](../../LICENSE). Contribuições recebidas antes de 2026-12-08 foram aceitas sob a decisão de relicenciamento do titular; dúvidas de procedência de trechos específicos continuam rastreáveis em [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md).
 
 ## TL;DR jurídico
 
 | Atividade | Situação |
 | --- | --- |
-| Visualizar e estudar o source | Permitido nos limites da licença e dos Termos do GitHub |
-| Executar para estudos, hobbies e uso não comercial | Permitido |
-| Usar em organizações expressamente contempladas pela licença | Permitido conforme o texto da licença, inclusive instituições educacionais e governamentais |
-| Uso comercial ou com aplicação comercial antecipada | Não autorizado sem licença separada |
-| Alterar, criar obra derivada, redistribuir, revender ou sublicenciar o Nexus | Não autorizado por esta licença |
+| Visualizar, estudar e executar o source | Permitido sob Apache-2.0 |
+| Alterar, criar obra derivada, distribuir, vender ou sublicenciar | Permitido nos termos da Apache-2.0 (NOTICE, avisos e clause de patentes aplicáveis) |
+| Uso comercial | Permitido |
+| Forks hospedados por terceiros | Permitidos; marca, logo e identidade são regidos pela [TRADEMARK_POLICY](TRADEMARK_POLICY.md) |
 | Usar dependências de terceiros | Governado pelas licenças próprias de cada dependência |
 
-A PolyForm Strict autoriza **uso não comercial**, mas **não autoriza distribuir cópias nem fazer alterações/obras derivadas**. Por isso, não usar os termos “open source”, “código aberto sob licença livre” ou “contribuições de código abertas” em marketing.
+A relicença não é retroativa a artefatos distribuídos anteriormente sob PolyForm Strict: cada release mantém os termos vigentes na sua data.
 
 ## O que é considerado uso comercial?
 
@@ -37,7 +36,9 @@ Um repositório público pode ser visualizado e bifurcado no GitHub nos limites 
 
 ## Builds, binários beta antigos e terceiros
 
-- O texto vigente de [LICENSE](../../LICENSE) governa o código próprio do Nexus distribuído sob seus termos, sujeito às questões de titularidade. A futura licença Apache-2.0 **não** está em vigor e não produz autorização retroativa automática.
+- O texto vigente de [LICENSE](../../LICENSE) (Apache-2.0) governa o código próprio
+  do Nexus distribuído a partir de 2026-12-08. Releases anteriores sob PolyForm
+  Strict mantêm seus termos originais — a relicença não é retroativa.
 - Distribuições beta previamente entregues sob termos proprietários não são automaticamente relicenciadas de forma retroativa; consulte o acordo efetivamente fornecido com cada distribuição.
 - [Termos beta históricos](BETA_TERMS.md) são mantidos para contexto de distribuição anterior. Não constituem autorização para publicar artefatos novos.
 - Bibliotecas, assets e componentes de terceiros permanecem sob suas próprias licenças. Veja [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) e faça auditoria completa de licença/SBOM antes de abrir o repositório.

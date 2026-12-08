@@ -26,7 +26,7 @@ make build
 ./nexus web
 ```
 
-O repositório de source está público; usar o source exige respeitar a licença PolyForm Strict. A publicação do código **não** prova que há instalador assinado ou v1 estável. Após abrir a UI: **Projects → + New → AI Session → provider → terminal**. A disponibilidade/autenticação dos providers depende da instalação local.
+O repositório de source está público sob **Apache-2.0** (relicença de 2026-12-08). A publicação do código **não** prova que há instalador assinado ou v1 estável. Após abrir a UI: **Projects → + New → AI Session → provider → terminal**. A disponibilidade/autenticação dos providers depende da instalação local.
 
 **Não use links presumidos de installers.** Veja a [instalação](getting-started/installation.md) para saber quais binários foram efetivamente verificados.
 
@@ -42,7 +42,11 @@ nexus ps --json
 
 ## Licença
 
-**Vigente: source-available, PolyForm Strict 1.0.0; não é open source OSI.** A autorização geral para modificar, redistribuir ou utilizar comercialmente o código **ainda não está concedida**. A decisão estratégica é migrar para **Apache-2.0 após clearance jurídico e de segurança**, sem tornar Composer, Flow ou Agents premium. Consulte a [licença vigente](../LICENSE), o [guia legal](legal/LICENSING.md), o [plano de abertura](legal/OPEN_SOURCE_TRANSITION.md) e as [orientações de contribuição](../CONTRIBUTING.md).
+**Vigente: Apache License 2.0 (desde 2026-12-08).** Modificar, redistribuir e usar
+comercialmente é permitido nos termos da licença, sem tornar Composer, Flow ou Agents
+premium. Consulte a [licença vigente](../LICENSE), o [guia legal](legal/LICENSING.md),
+o [registro da transição](legal/OPEN_SOURCE_TRANSITION.md) e as [orientações de
+contribuição](../CONTRIBUTING.md).
 
 ## Próximo passo
 

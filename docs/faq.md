@@ -81,12 +81,11 @@ Consulte [status da release](release-status.md).
 
 ## O Nexus já é open source? Posso criar um fork e distribuir?
 
-**Ainda não.** O código é público, mas a licença vigente PolyForm Strict
-não permite genericamente modificar ou redistribuir o produto. A licença
-**Apache-2.0 é o objetivo**, ainda dependente de auditoria de direitos
-autorais, componentes de terceiros e segurança do histórico. Até o
-relicenciamento autorizado, sugerimos participar por issues e feedback de
-produto/documentação. Leia [plano de abertura](legal/OPEN_SOURCE_TRANSITION.md).
+**Sim.** Desde 2026-12-08 o Nexus é distribuído sob **Apache License 2.0**:
+você pode modificar, criar forks e redistribuir conforme os termos da licença,
+com uso comercial permitido. Contribuições enviadas ao projeto passam a ser
+licenciadas sob Apache-2.0. Leia o [registro da transição](legal/OPEN_SOURCE_TRANSITION.md)
+e a [licença vigente](../LICENSE).
 
 ## Quando aberto, serei obrigado a enviar meu fork de volta?
 

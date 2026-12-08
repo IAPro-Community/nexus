@@ -308,11 +308,9 @@ Flow, Missions, agentes e terminal sem limites artificiais de assinatura.
 Doações, patrocínios, hospedagem opcional e suporte empresarial poderão
 sustentar o projeto; provedores externos de IA podem cobrar pelo uso.
 
-**Licença vigente:** [PolyForm Strict 1.0.0](LICENSE), **source-available,
-não open source OSI**. A licença ainda não autoriza modificar ou redistribuir
-livremente o código. **Licença-alvo:** Apache-2.0, **ainda não vigente**,
-dependente de titularidade, auditoria de terceiros/assets e segurança do
-histórico. Código público não concede por si só permissão de fork modificado.
+**Licença vigente:** [Apache License 2.0](LICENSE) — desde 2026-12-08. Forks,
+modificações e uso comercial são permitidos nos termos da Apache-2.0; contribuições
+passam a ser licenciadas sob a mesma licença.
 
 - [Plano para migração open source](docs/legal/OPEN_SOURCE_TRANSITION.md)
 - [Licenciamento vigente](docs/legal/LICENSING.md)

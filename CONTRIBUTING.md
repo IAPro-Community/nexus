@@ -1,6 +1,6 @@
 # Contribuindo para o IAPro Nexus
 
-O Nexus quer se tornar uma **plataforma open source comunitária** para planejamento e operação com agentes de IA. **Neste momento, o texto jurídico vigente é [LICENSE](LICENSE) — PolyForm Strict 1.0.0, não OSI open source, sem autorização geral para publicar versões modificadas.** A [migração proposta para Apache-2.0](docs/legal/OPEN_SOURCE_TRANSITION.md) depende de validação da titularidade, segurança e licenças de terceiros.
+O Nexus é uma **plataforma open source comunitária** para planejamento e operação com agentes de IA. **O texto jurídico vigente é [LICENSE](LICENSE) — Apache License 2.0**, relicenciado por decisão do owner em 2026-12-08 (padrão adotado por projetos como Herdr). Contribuições enviadas a partir desta data são licenciadas sob Apache-2.0; o histórico da [transição](docs/legal/OPEN_SOURCE_TRANSITION.md) permanece registrado para auditoria.
 
 Enquanto essa migração não for efetivada, ajude por **issues, sugestões de produto, reprodução de bugs, propostas de arquitetura e feedback de documentação**. Não tratamos a abertura de PR com código de terceiros como autorização presumida para incorporar esse código. Uma contribuição de patch precisa de autorização específica/documentada até a migração.
 

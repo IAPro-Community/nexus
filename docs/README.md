@@ -244,7 +244,9 @@ antes de marketing**.
 
 ## Comunidade, documentação jurídica e abertura
 
-**Licença vigente:** [PolyForm Strict 1.0.0](../LICENSE), sem autorização geral para modificar/redistribuir; **não anunciar como open source** antes da publicação efetiva da licença OSI. **Proposta:** Apache-2.0 após validação jurídica e de segurança. Veja [plano de transição](legal/OPEN_SOURCE_TRANSITION.md) e [checklist de abertura](PUBLICATION_CHECKLIST.md).
+**Licença vigente:** [Apache License 2.0](../LICENSE) desde 2026-12-08. A transição
+está concluída por decisão do owner; o histórico está em [registro da transição](legal/OPEN_SOURCE_TRANSITION.md)
+e o checklist em [PUBLICATION_CHECKLIST](PUBLICATION_CHECKLIST.md).
 
 - [Licenciamento atual](legal/LICENSING.md) e [terceiros](legal/THIRD_PARTY_NOTICES.md)
 - [Portal Community](community/README.md), [contribuir](../CONTRIBUTING.md), [governança](../GOVERNANCE.md) e [guia de revisão](community/REVIEW_GUIDE.md)

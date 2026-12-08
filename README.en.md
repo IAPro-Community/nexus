@@ -65,9 +65,11 @@ The [Maestro integration](docs/product/maestro.md) is optional for the Direct pa
 
 ## Community
 
-[TL;DR](docs/TLDR.md) · [Docs](docs/README.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Governance](GOVERNANCE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [PolyForm Strict License](LICENSE) · [Licensing guide](docs/legal/LICENSING.md)
+[TL;DR](docs/TLDR.md) · [Docs](docs/README.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Governance](GOVERNANCE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Apache-2.0 License](LICENSE) · [Licensing guide](docs/legal/LICENSING.md)
 
-**Current license:** [PolyForm Strict 1.0.0](LICENSE), source-available, **not OSI open source**. It does not grant general rights to modify or redistribute the project. **Target license:** Apache-2.0, **not yet effective**. Relicensing requires verified ownership, third-party and asset rights, and a private security/history review. Public source visibility is not permission to publish modified forks.
+**Current license:** [Apache License 2.0](LICENSE) — effective since 2026-12-08.
+Forks, modifications, redistribution and commercial use are permitted under the
+license terms; contributions sent to the project are licensed under Apache-2.0.
 
 **Community direction:** a fully functional, local Nexus Community with Composer, Flow, agents and Missions, funded voluntarily and eventually through optional managed services and enterprise support—not paywalls on core functionality. External AI providers may charge their own fees.
 

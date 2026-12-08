@@ -1,6 +1,8 @@
 # Forks, colaboração e melhorias upstream
 
-**Importante:** a licença atual na branch é a [PolyForm Strict 1.0.0](../../LICENSE). No estado atual, o repositório público não concede permissão geral para modificar, distribuir ou publicar derivados. O fluxo abaixo se tornará aplicável a contribuições de código após a aprovação e publicação da migração descrita em [OPEN_SOURCE_TRANSITION](../legal/OPEN_SOURCE_TRANSITION.md). Até lá, questões e propostas de melhoria são bem-vindas em issues/discussões; não presumir autorização geral para enviar patches.
+**Importante:** a licença vigente é a [Apache License 2.0](../../LICENSE) desde
+2026-12-08 — forks, modificações e redistribuição são permitidos nos termos da
+licença, e patches enviados ao upstream são bem-vindos e licenciados sob Apache-2.0.
 
 ## Como queremos trabalhar quando a licença abrir
 

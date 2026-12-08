@@ -68,7 +68,9 @@ Bibliotecas utilizadas apenas em build/desenvolvimento também podem impor aviso
 
 1. Gerar SBOM CycloneDX/SPDX para **cada artefato** do exato SHA.
 2. Resolver a árvore transitiva, incluindo dependências Go, Bun, Wails, WebView/NSIS, assets, fontes, logos e binários baixados de terceiros (ex.: `cloudflared`).
-3. Conferir licenças, avisos, atribuições e redistribuição, incluindo compatibilidade com a licença **atual PolyForm Strict** e com a licença **alvo Apache-2.0**, além de obrigações/copyleft que continuem aplicáveis; obter revisão jurídica quando necessária.
+3. Conferir licenças, avisos, atribuições e redistribuição, incluindo compatibilidade
+   com a licença **vigente Apache-2.0** e obrigações/copyleft que continuem aplicáveis;
+   obter revisão jurídica quando necessária.
 4. Distribuir os textos de licença e notices exigidos no próprio pacote, além do documento legível.
 5. Anexar logs/checksums e auditoria de dependências à evidência da release; `UNKNOWN` não é aprovado.
 

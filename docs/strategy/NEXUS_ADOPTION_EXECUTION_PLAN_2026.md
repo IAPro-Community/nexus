@@ -29,7 +29,7 @@ A adoção não exige abandonar o agente atual: o caminho de entrada é Direct; 
 - `AgentMatcher` escolhe **quem**; `ResourceScheduler` escolhe **com qual recurso**; `MissionRunner` controla **estado de execução**; `WorkPlan` define **o que foi autorizado**.
 - Maestro permanece produto independente. A arquitetura-alvo é Maestro como autoridade de memória semântica/skills/método; Nexus mantém checkpoints operacionais. Na beta, integração ainda é opcional e migração não foi concluída.
 - Execução com políticas fail-closed; push, merge, deploy, rede, secrets e mudanças destrutivas demandam autorização explícita e gates próprios.
-- Licença vigente **PolyForm Strict 1.0.0 (source-available)**; Apache-2.0 é apenas intenção condicionada ao clearance jurídico. Community completa não deverá depender de assinatura artificial quando a abertura for aprovada.
+- Licença vigente **Apache-2.0** (relicenciamento concluído em 2026-12-08, decisão do owner); a Community completa não depende de assinatura artificial.
 - `release/v1.0.0` segue candidata; nenhuma tarefa futura deste plano é automaticamente um gate novo para 1.0. Preservar freeze e separar desenvolvimento pós-v1 de estabilização.
 - Desktop e sistemas operacionais: a matriz contemporânea é `docs/operations/platform-support.md`. **Nunca** promover plataforma sem certificação no SHA exato.
 
