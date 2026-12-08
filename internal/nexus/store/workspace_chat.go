@@ -162,6 +162,27 @@ func (s *Store) ReserveWorkspaceChatTurn(ctx context.Context, projectID string, 
 	return tx.Commit()
 }
 
+// UpdateWorkspaceChatProgress stores a provisional snapshot of the assembled
+// response, never raw provider fragments. The exact binding and pending CAS
+// prevent foreign or late writes. Terminal evidence is written separately.
+func (s *Store) UpdateWorkspaceChatProgress(ctx context.Context, projectID, sessionID, turnID string, binding WorkspaceChatBinding, response string) error {
+	if len(response) > workspaceChatResponseLimit || !utf8.ValidString(response) {
+		return ErrWorkspaceChatInvalid
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE workspace_chat_turns SET response=?
+		WHERE session_id=? AND turn_id=? AND account_id=? AND runtime_id=? AND native_session_id=? AND outcome='pending'
+		AND EXISTS(SELECT 1 FROM workspace_chat_sessions WHERE id=? AND project_id=?)`,
+		security.Redact(response), sessionID, turnID, binding.AccountID, binding.RuntimeID,
+		binding.NativeSessionID, sessionID, projectID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return ErrWorkspaceChatConflict
+	}
+	return nil
+}
+
 // FinishWorkspaceChatTurn is a compare-and-set from pending and accepts only
 // recognized ACP outcome/reason pairs. Never infer success from disconnect.
 // Redact the assembled response, not individual deltas (a token can span them).

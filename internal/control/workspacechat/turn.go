@@ -42,7 +42,7 @@ type prepareFunc = PrepareFunc
 // Execute performs one turn, with the external Maestro Bridge as the only
 // preparation authority. No retries, provider fallback or other dispatch
 // path. This internal function is not a browser route. NativeRuntime still
-// needs its production SessionHost implementation and certification.
+// is wired through SessionHost; authenticated provider certification remains pending.
 func Execute(ctx context.Context, ledger *store.Store, projectID string, request maestro.TurnRequest, runtime NativeRuntime, prepare PrepareFunc, onReserved func()) error {
 	return executeReserved(ctx, ledger, projectID, request, runtime, prepare, onReserved)
 }
@@ -106,7 +106,37 @@ func executeReserved(ctx context.Context, ledger *store.Store, projectID string,
 	// After reservation a failure is uncertain until native evidence proves
 	// otherwise. Persist the terminal state even if the client disconnects.
 	capture := &turnCapture{turnID: request.TurnID, nativeSessionID: binding.NativeSessionID}
+	// Snapshot writes run outside the native event reader. The existing exact-turn
+	// polling endpoint exposes only persisted, redacted progress.
+	progressCtx, stopProgress := context.WithCancel(ctx)
+	progressDone := make(chan struct{})
+	go func() {
+		defer close(progressDone)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		last := ""
+		for {
+			select {
+			case <-progressCtx.Done():
+				return
+			case <-ticker.C:
+				preview := capture.preview()
+				if preview == "" || preview == last {
+					continue
+				}
+				writeCtx, cancelWrite := context.WithTimeout(progressCtx, time.Second)
+				err := ledger.UpdateWorkspaceChatProgress(writeCtx, projectID, request.SessionID, request.TurnID, binding, preview)
+				cancelWrite()
+				if err == nil {
+					last = preview
+				}
+			}
+		}
+	}()
+	// Stop and join before terminal CAS: no progress can overwrite a final result.
 	runErr := runtime.Prompt(ctx, binding, request.TurnID, request.Prompt, capture.observe)
+	stopProgress()
+	<-progressDone
 	response, outcome, reason := capture.result(runErr)
 	finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -199,4 +229,13 @@ func (c *turnCapture) result(runErr error) (string, string, string) {
 		return response, "unverified", ""
 	}
 	return response, c.outcome, c.reason
+}
+
+func (c *turnCapture) preview() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.invalid || c.terminal || !c.started {
+		return ""
+	}
+	return strings.Clone(safePreviewPrefix(c.text.String()))
 }

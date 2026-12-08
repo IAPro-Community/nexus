@@ -49,3 +49,16 @@ describe('workspace chat history merge', () => {
     expect(mergeWorkspaceChatTurns([pending], [turn])).toEqual([turn]);
   });
 });
+
+describe('workspace chat provisional progress', () => {
+  it('shows persisted pending text as running and ignores older snapshots', () => {
+    const pending: WorkspaceChatTurn = {
+      ...turn, outcome: 'pending', response: 'first line\n', stop_reason: '', finished_at: 0,
+    };
+    const old = { ...pending, response: '' };
+    expect(workspaceChatEvents([pending])[1].status).toBe('running');
+    expect(mergeWorkspaceChatTurns([pending], [old])).toEqual([pending]);
+    const terminal: WorkspaceChatTurn = { ...turn, outcome: 'unverified', response: '', stop_reason: '' };
+    expect(mergeWorkspaceChatTurns([pending], [terminal])).toEqual([terminal]);
+  });
+});

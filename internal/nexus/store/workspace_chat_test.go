@@ -153,3 +153,46 @@ func TestWorkspaceChatSequentialTurnsAndBinding(t *testing.T) {
 		t.Fatalf("unexpected page: %+v %v", page, err)
 	}
 }
+
+func TestWorkspaceChatProgressIsScopedAndCannotOverwriteTerminal(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "nexus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p, err := s.CreateProject(Project{Name: "A", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := s.CreateWorkspaceChat(ctx, p.ID, "Development")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, prepared, binding := workspaceChatFixture(t, p, chat, "turn-1")
+	if err := s.ReserveWorkspaceChatTurn(ctx, p.ID, r, prepared, binding); err != nil {
+		t.Fatal(err)
+	}
+	wrong := binding
+	wrong.NativeSessionID = "other"
+	if err := s.UpdateWorkspaceChatProgress(ctx, p.ID, chat.ID, r.TurnID, wrong, "foreign"); !errors.Is(err, ErrWorkspaceChatConflict) {
+		t.Fatalf("foreign progress accepted: %v", err)
+	}
+	if err := s.UpdateWorkspaceChatProgress(ctx, p.ID, chat.ID, r.TurnID, binding, "token=example-secret-123"); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.GetWorkspaceChatTurn(ctx, p.ID, chat.ID, r.TurnID)
+	if err != nil || v.Outcome != "pending" || v.FinishedAt != 0 || v.Response == "" || strings.Contains(v.Response, "example-secret-123") {
+		t.Fatalf("unexpected provisional record: %+v %v", v, err)
+	}
+	if err := s.FinishWorkspaceChatTurn(ctx, p.ID, chat.ID, r.TurnID, binding, "final", "completed", "end_turn"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateWorkspaceChatProgress(ctx, p.ID, chat.ID, r.TurnID, binding, "late"); !errors.Is(err, ErrWorkspaceChatConflict) {
+		t.Fatalf("late progress accepted: %v", err)
+	}
+	v, err = s.GetWorkspaceChatTurn(ctx, p.ID, chat.ID, r.TurnID)
+	if err != nil || v.Outcome != "completed" || v.Response != "final" {
+		t.Fatalf("terminal overwritten: %+v %v", v, err)
+	}
+}

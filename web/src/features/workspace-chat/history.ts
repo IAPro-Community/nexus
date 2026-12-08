@@ -24,7 +24,7 @@ export function workspaceChatEvents(
         kind: 'assistant',
         content: turn.response,
         createdAt: new Date(turn.finished_at || turn.created_at).toISOString(),
-        status: turn.outcome === 'completed' ? 'complete' : 'error',
+        status: turn.outcome === 'pending' ? 'running' : turn.outcome === 'completed' ? 'complete' : 'error',
       });
     }
     events.push({
@@ -50,7 +50,9 @@ export function mergeWorkspaceChatTurns(
   const byId = new Map(current.map((turn) => [turn.turn_id, turn]));
   for (const turn of incoming) {
     const previous = byId.get(turn.turn_id);
-    if (previous && previous.outcome !== 'pending' && turn.outcome === 'pending') continue;
+    if (previous && turn.outcome === 'pending') {
+      if (previous.outcome !== 'pending' || previous.response.length > turn.response.length) continue;
+    }
     byId.set(turn.turn_id, turn);
   }
   return [...byId.values()].sort((a, b) => a.sequence - b.sequence);
