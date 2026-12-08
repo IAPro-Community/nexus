@@ -109,7 +109,7 @@ func TestRemoteWorkspaceListEnforcesGrantAndPayload(t *testing.T) {
 		{"non-null payload", context.Background(), allowed, json.RawMessage(`{"all":true}`), list},
 		{"missing store", context.Background(), allowed, json.RawMessage("null"), nil},
 	}
-	cancelled, cancel := context.WithCancel(context.Background())
+	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	denied = append(denied, struct {
 		name    string
@@ -117,7 +117,7 @@ func TestRemoteWorkspaceListEnforcesGrantAndPayload(t *testing.T) {
 		grant   remoteconnect.DeviceGrant
 		payload json.RawMessage
 		list    func() []workspace.Project
-	}{"canceled context", cancelled, allowed, json.RawMessage("null"), list})
+	}{"canceled context", canceled, allowed, json.RawMessage("null"), list})
 
 	for _, tc := range denied {
 		t.Run(tc.name, func(t *testing.T) {
