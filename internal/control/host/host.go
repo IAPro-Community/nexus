@@ -90,6 +90,7 @@ type SessionHost struct {
 	wireEpoch         uint64
 	wireSequence      atomic.Uint64
 	chatTurnMu        sync.Mutex
+	chatTurnID        string // guarded by chatTurnMu; one admitted turn per host
 }
 
 // NewSessionHost creates a new SessionHost for a given runtime.
