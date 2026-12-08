@@ -168,7 +168,18 @@ func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		// A lost ACK can mean a durable reservation already exists. Return
 		// the exact turn ID for polling; never retry or launch a replacement.
-		if resp.Code == "WORKSPACE_CHAT_ADMISSION_REJECTED" || resp.Code == "WORKSPACE_CHAT_TURN_CONFLICT" {
+		if resp.Code == "WORKSPACE_CHAT_TURN_CONFLICT" {
+			// A concurrent client may have reserved this exact ID after our
+			// initial lookup. Return durable evidence, not a safe-retry code.
+			if existing, lookupErr := st.GetWorkspaceChatTurn(r.Context(), projectID, sessionID, body.TurnID); lookupErr == nil {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": "turn already reserved", "code": "WORKSPACE_CHAT_ALREADY_RESERVED", "turn": existing})
+				return
+			} else if errors.Is(lookupErr, store.ErrNotFound) {
+				workspaceChatNotDispatched(w, http.StatusConflict, "another turn is active or conversation requires reconciliation")
+				return
+			}
+		}
+		if resp.Code == "WORKSPACE_CHAT_ADMISSION_REJECTED" {
 			workspaceChatNotDispatched(w, http.StatusConflict, "turn admission rejected; inspect conversation and Maestro readiness")
 			return
 		}
