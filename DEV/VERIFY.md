@@ -3650,3 +3650,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - SBOM: `scripts/gen-sbom-go.sh` (CycloneDX 1.5, 183 componentes Go) commitado; snapshot do candidato em `docs/legal/sbom-go-cyclonedx.json`. SBOM de artefato binário no pipeline de release: follow-up.
 - Run de certificação 48100289695 (15:59Z, 90297f45) FALHOU no segmento 1/2: missão live `package` esgotou 3 tentativas (janela codex pré-reset). Run atual 48103562318 (16:15Z) in_progress com janela fresca — monitorar; se repetir o erro, diagnosticar a missão.
 - Rebase sobre 3 commits de outra sessão (fixes Remote Connect + CRLF do teste de licença); push limpo; arquivos alheios preservados.
+
+## Qualidade adicional do candidato — 2026-12-08 (tarde)
+
+- PASS: `NEXUS_HUD_BIN=<build gtk3 production> node scripts/e2e-hud.mjs` — HUD Web E2E PASS (inclui varredura axe de acessibilidade na HUD).
+- PASS: `go test -race ./internal/core/security`; `-race` focado `./internal/control/web -run 'RemoteConnect|RemotePresence|Tunnel'`; `-race` focado `./internal/app -run 'RemoteConnect|Enrollment|RemotePresence'`.
+- docs-site/generated: artefato de build não versionado — regenerado localmente (licença Apache-2.0 agora refletida); sem mudança de repositório.
+- Certificação 48103562318 (90297f45): in_progress, segmento 1/2 rodando; run prévio 48100289695 falhou por missão live com janela codex esgotada (pré-reset 16:12Z) — sem alteração de código necessária.
