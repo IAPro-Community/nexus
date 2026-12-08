@@ -354,6 +354,7 @@ export const ptBR = {
     notificationsToggleDescription:
       'Permite pop-ups do navegador quando a aba do Nexus está em segundo plano.',
     soundToggle: 'Sons de Alerta',
+    buildInfo: 'Servidor local atualizado em',
     soundToggleDescription: 'Beep curto ao receber atenção. Independente das notificações visuais.',
     notificationCategoriesTitle: 'Pop-ups por categoria',
     notificationCategoriesDescription:

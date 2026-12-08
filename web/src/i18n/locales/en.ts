@@ -351,6 +351,7 @@ export const en = {
     notificationsToggleDescription:
       'Allow browser pop-ups while the Nexus tab is in the background.',
     soundToggle: 'Alert Sounds',
+    buildInfo: 'Local server updated on',
     soundToggleDescription:
       'Short beep when attention is requested. Independent of visual notifications.',
     notificationCategoriesTitle: 'Pop-ups by category',

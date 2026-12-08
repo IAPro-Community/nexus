@@ -359,6 +359,7 @@ export const es = {
     notificationsToggleDescription:
       'Permite pop-ups del navegador cuando la pestaña de Nexus está en segundo plano.',
     soundToggle: 'Sonidos de Alerta',
+    buildInfo: 'Servidor local actualizado el',
     soundToggleDescription:
       'Pitido corto al recibir atención. Independiente de las notificaciones visuales.',
     notificationCategoriesTitle: 'Pop-ups por categoría',

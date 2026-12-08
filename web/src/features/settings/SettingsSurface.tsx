@@ -25,6 +25,7 @@ import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { nexus } from '../../nexus/api';
 import { getPlatformBridge } from '../../platform';
 import type { IntelligenceMode, IntelligenceStatus, ProviderAccount } from '../../types';
+import type { NexusSystemInfo } from '../../typeDefs/missions';
 import { useTranslation } from 'react-i18next';
 import { asArray } from '../../lib/safeArray';
 import { intelligenceCLIProfiles } from './intelligenceProfiles';
@@ -145,6 +146,29 @@ export const SettingsSurface: React.FC<{
   );
   const [intelligenceProbeMessage, setIntelligenceProbeMessage] = useState('');
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
+  const [buildInfo, setBuildInfo] = useState<NexusSystemInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    nexus
+      .getSystemInfo()
+      .then((info) => {
+        if (!cancelled && info?.serverVersion) setBuildInfo(info);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const buildDateLabel = useMemo(() => {
+    const raw = buildInfo?.build?.build_date;
+    if (!raw) return '';
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime())
+      ? raw
+      : new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(date);
+  }, [buildInfo]);
 
   const updateNotifyPrefs = (patch: Partial<NotificationPrefs>) => {
     setNotifyPrefs((current) => {
@@ -306,6 +330,13 @@ export const SettingsSurface: React.FC<{
           <span className="nx-eyebrow">{t('settings.eyebrow')}</span>
           <h1>{t('settings.title')}</h1>
           <p>{t('settings.intro')}</p>
+          {buildInfo && (
+            <p className={`nx-muted-copy ${styles.mutedTextSmall}`} data-tour="settings-build-info">
+              v{buildInfo.serverVersion} · {buildInfo.build?.commit || ''} ·{' '}
+              {t('settings.buildInfo', 'Servidor atualizado nesta máquina em')}{' '}
+              {buildDateLabel}
+            </p>
+          )}
         </div>
       </div>
       {/* 5 Modular Navigation Tabs */}
