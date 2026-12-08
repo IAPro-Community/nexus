@@ -71,13 +71,13 @@ func maestroRouteEntrypoint() (string, string, error) {
 	return node, entry, nil
 }
 
-type boundedMaestroRoute struct{ bytes.Buffer }
+type boundedMaestroRoute struct{ buf bytes.Buffer }
 
 func (b *boundedMaestroRoute) Write(p []byte) (int, error) {
-	if len(p) > 128*1024-b.Len() {
+	if len(p) > 128*1024-b.buf.Len() {
 		return 0, maestro.ErrInvalidResponse
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
 
 // decodeMaestroCompactRoute projects only facts returned by the official
@@ -153,5 +153,5 @@ func FetchMaestroWorkspaceTurn(ctx context.Context, request maestro.TurnRequest)
 		}
 		return maestro.PreparedTurn{}, maestro.ErrPreparation
 	}
-	return decodeMaestroCompactRoute(output.Bytes(), request)
+	return decodeMaestroCompactRoute(output.buf.Bytes(), request)
 }

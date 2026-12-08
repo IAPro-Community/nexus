@@ -1,6 +1,8 @@
 package handoff
 
 import (
+	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -25,5 +27,15 @@ func TestMaestroCompactRouteProjection(t *testing.T) {
 		if _, err := decodeMaestroCompactRoute([]byte(bad), request); err == nil {
 			t.Fatal("invalid compact route accepted")
 		}
+	}
+}
+
+func TestMaestroRouteOutputBoundCannotBeBypassedByCopy(t *testing.T) {
+	var output boundedMaestroRoute
+	// Hide the source WriterTo method so io.Copy would select a destination
+	// ReaderFrom if bytes.Buffer were embedded instead of encapsulated.
+	source := struct{ io.Reader }{bytes.NewReader(make([]byte, 128*1024+1))}
+	if _, err := io.Copy(&output, source); err == nil || output.buf.Len() > 128*1024 {
+		t.Fatal("subprocess output limit bypassed")
 	}
 }
