@@ -49,6 +49,10 @@ func parseWorkspaceChatSend(reader io.Reader) (workspaceChatSendBody, error) {
 // The SessionHost separately serializes and durably reserves each turn.
 var workspaceChatLaunchMu sync.Mutex
 
+// Fence exact duplicate HTTP admissions before launcher/runtime resolution.
+// The durable ledger and host admission remain authoritative across requests.
+var workspaceChatAdmissions sync.Map
+
 func dedicatedChatRuntime(ctx context.Context, st *store.Store, project store.Project, chat store.WorkspaceChatSession, profileName string) (registry.RuntimeSession, error) {
 	registered, err := profile.Get("opencode", profileName)
 	if err != nil || registered.Disabled {
@@ -141,6 +145,18 @@ func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Re
 		workspaceChatNotDispatched(w, http.StatusBadRequest, "invalid workspace chat turn")
 		return
 	}
+	// A concurrent request for the exact turn might be launching or preparing
+	// but not yet reserved. Report uncertainty instead of a definitive rejection.
+	admissionKey := [3]string{projectID, sessionID, body.TurnID}
+	if _, loaded := workspaceChatAdmissions.LoadOrStore(admissionKey, struct{}{}); loaded {
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"session_id": sessionID, "turn_id": body.TurnID,
+			"runtime_id": "workspace-chat-" + chat.ID,
+			"reserved": false, "admission_uncertain": true,
+		})
+		return
+	}
+	defer workspaceChatAdmissions.Delete(admissionKey)
 	// An existing ID is never sent again, even after the native host exits.
 	if existing, err := st.GetWorkspaceChatTurn(r.Context(), projectID, sessionID, body.TurnID); err == nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "turn already reserved", "code": "WORKSPACE_CHAT_ALREADY_RESERVED", "turn": existing})

@@ -74,7 +74,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
   const [refresh, setRefresh] = useState(0);
   const actionRef = useRef<AbortController | null>(null);
   const sendLock = useRef(false);
-  const cancelLock = useRef(false);
+  const cancelRef = useRef<AbortController | null>(null);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -133,6 +133,11 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
     });
     return () => controller.abort();
   }, [projectId, sessionId, refresh]);
+
+  useEffect(() => () => {
+    cancelRef.current?.abort();
+    cancelRef.current = null;
+  }, [projectId, sessionId]);
 
   // Poll the exact turn after admission. A missing row after a lost ACK is
   // not proof that dispatch failed. Never send a second request here.
@@ -255,18 +260,18 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
   const canCancel = Boolean(pendingId && state?.latest?.turn_id === pendingId &&
     state.latest.outcome === 'pending');
   const cancelTurn = async () => {
-    if (!canCancel || cancelLock.current) return;
-    cancelLock.current = true;
+    if (!canCancel || cancelRef.current) return;
     const controller = new AbortController();
+    cancelRef.current = controller;
     try {
       const result = await workspaceChatAPI.cancel(projectId, sessionId, pendingId, controller.signal);
-      if (alive.current && (result.turn_id !== pendingId || !result.cancel_requested)) {
+      if (!controller.signal.aborted && alive.current && (result.turn_id !== pendingId || !result.cancel_requested)) {
         setError(t('workspaceChat.uncertainCancel', 'Cancellation not confirmed. Checking the same turn.'));
       }
     } catch (err) {
-      if (alive.current) setError(errorMessage(err));
+      if (!controller.signal.aborted && alive.current) setError(errorMessage(err));
     } finally {
-      cancelLock.current = false;
+      if (cancelRef.current === controller) cancelRef.current = null;
     }
   };
 
@@ -357,7 +362,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
             />
           </div>
           <InlineAlert tone="info">
-            {t('workspaceChat.localValidation', 'Experimental local validation. Native model responses are shown after durable persistence.')}
+            {t('workspaceChat.localValidation', 'Experimental local validation. Partial native responses are displayed after safe persistence.')}
           </InlineAlert>
           {state && !state.send_enabled && (
             <InlineAlert tone="warning">
