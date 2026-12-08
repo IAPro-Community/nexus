@@ -3643,3 +3643,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - NEX: `RELEASE_READINESS.json` — `owner_visual_approval` e `hud_compact` PASSED com evidência da decisão do owner (approval record `NEX-RELEASE-20261208.md`); waiver registrado para runtime_qa/site_qa/hud_integration/site_integration/behavior_8/operational_5/interaction_safety **sem substituir evidência técnica** (gates permanecem BLOCKED). Script oficial: BLOCKED (4/11), public_site_allowed=false — honesto e validado.
 - Native certification: dispensa do owner registrada em `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 — instaladores Windows/macOS sem assinatura de plataforma nesta rodada; `release.yml` `native_required` segue fail-closed até implementação da política de dispensa ou adição dos secrets.
 - Freeze: tip pós-commits de hoje passa a ser o candidato de certificação.
+
+## Ajustes das decisões do owner — 2026-12-08 (tarde)
+
+- Waiver de assinatura implementado (não só registrado): `release.yml` lê `NEXUS_NATIVE_CERT_POLICY`; só `waived-2026-12-08` relaxa (jobs nativos ainda precisam existir e não pode haver failure/cancelled — skipped é aceito). Variável configurada no repo; default continua fail-closed.
+- SBOM: `scripts/gen-sbom-go.sh` (CycloneDX 1.5, 183 componentes Go) commitado; snapshot do candidato em `docs/legal/sbom-go-cyclonedx.json`. SBOM de artefato binário no pipeline de release: follow-up.
+- Run de certificação 48100289695 (15:59Z, 90297f45) FALHOU no segmento 1/2: missão live `package` esgotou 3 tentativas (janela codex pré-reset). Run atual 48103562318 (16:15Z) in_progress com janela fresca — monitorar; se repetir o erro, diagnosticar a missão.
+- Rebase sobre 3 commits de outra sessão (fixes Remote Connect + CRLF do teste de licença); push limpo; arquivos alheios preservados.
