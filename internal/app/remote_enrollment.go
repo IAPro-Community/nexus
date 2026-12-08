@@ -40,12 +40,25 @@ func localEnrollment(ctx context.Context, vault remoteconnect.IdentityVault, st 
 		return empty, err
 	}
 	if created {
-		if err := sequences.RegisterNewIdentity(ctx, enrollment.HostID); err != nil {
+		// Vault creation is the durable half of an explicit owner action. If
+		// cancellation races after the OS credential store confirms its commit,
+		// finish the matching sequence registration under a short fresh deadline
+		// so this installation cannot be stranded with an enrolled key but no
+		// high-water mark.
+		registerCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := sequences.RegisterNewIdentity(registerCtx, enrollment.HostID); err != nil {
 			return empty, errors.New("identity created but local sequence registration failed; administrative recovery required")
 		}
 	}
+	verifyCtx := ctx
+	if created {
+		var cancel context.CancelFunc
+		verifyCtx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+	}
 	var registered int
-	if err := st.DB().QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM remoteconnect_sequences WHERE host_id = ?)", enrollment.HostID).Scan(&registered); err != nil || registered != 1 {
+	if err := st.DB().QueryRowContext(verifyCtx, "SELECT EXISTS(SELECT 1 FROM remoteconnect_sequences WHERE host_id = ?)", enrollment.HostID).Scan(&registered); err != nil || registered != 1 {
 		return empty, errors.New("identity sequence unavailable; administrative recovery required")
 	}
 	return enrollment, nil

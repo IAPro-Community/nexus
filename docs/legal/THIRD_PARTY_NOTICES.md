@@ -13,7 +13,7 @@
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261207105726-3c28c062b97e` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261207165404-e38612070f4c` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -21,6 +21,7 @@
 | `github.com/charmbracelet/lipgloss` | `v1.1.1-0.20250404203927-76690c660834` |
 | `github.com/creack/pty` | `v1.1.24` |
 | `github.com/gorilla/websocket` | `v1.5.4-0.20240701034025-d67f41855da4` |
+| `github.com/nfx/go-keyring` | `v0.1.1` |
 | `github.com/nicksnyder/go-i18n/v2` | `v2.6.1` |
 | `github.com/wailsapp/wails/v3` | `v3.0.0-beta.25` |
 | `golang.org/x/image` | `v0.45.0` |
@@ -30,7 +31,7 @@
 | `modernc.org/sqlite` | `v1.57.0` |
 
 **IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin `v0.0.0-20261207105726-3c28c062b97e`, PR #40 do SDK, com paridade do #38). O `NOTICE`
+source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `e38612070f4c70c8d86e7b440e24bcc38ba1fd38` (pin `v0.0.0-20261207165404-e38612070f4c`, branch candidata `feat/24-peer-proof`, sem revisão independente nem publicação). O `NOTICE`
 atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
 procedência (#74). Este inventário registra a dependência; não substitui a
 inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.
@@ -79,3 +80,36 @@ não autoriza presumir que logos, fontes, binários empacotados, código de terc
 ou assets estejam sob Apache-2.0. Cada componente deve manter licença e atribuição
 próprias; gerar SBOM e notices para o exato artefato distribuído. O estado
 jurídico do source atual permanece conforme [LICENSE](../../LICENSE).
+
+## Candidate dependency notice — `github.com/nfx/go-keyring v0.1.1`
+
+This module is present in the current uncommitted Remote Connect vault adapter.
+Its license is MIT. Its use has not been approved for a release artifact: the
+current `Set` API performs an upsert and does not meet the Nexus identity
+vault's create-only contract. This notice records the source-tree dependency;
+the final artifact SBOM and notice must be regenerated after the backend is
+replaced or approved.
+
+```text
+MIT License
+
+Copyright (c) 2026 Serge Smertin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

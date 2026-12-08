@@ -12,6 +12,7 @@ import (
 
 type enrollmentTestVault struct {
 	payload []byte
+	cancel  context.CancelFunc
 }
 
 func (v *enrollmentTestVault) Load(context.Context) ([]byte, error) {
@@ -26,6 +27,9 @@ func (v *enrollmentTestVault) Create(_ context.Context, payload []byte) error {
 		return remoteconnect.ErrIdentityExists
 	}
 	v.payload = append([]byte(nil), payload...)
+	if v.cancel != nil {
+		v.cancel()
+	}
 	return nil
 }
 
@@ -70,5 +74,26 @@ func TestLocalRemoteEnrollment(t *testing.T) {
 	}
 	if _, err := sequences.NextSequence(ctx, enrollment.HostID); err == nil {
 		t.Fatal("sequence unexpectedly exists after failed recovery")
+	}
+}
+
+func TestLocalRemoteEnrollmentRegistersSequenceAfterCommitCancellation(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "nexus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	vault := &enrollmentTestVault{cancel: cancel}
+	enrollment, err := localEnrollment(ctx, vault, st, true)
+	if err != nil {
+		t.Fatalf("confirmed vault creation should finish sequence registration: %v", err)
+	}
+	sequences, err := st.RemoteConnectSequences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sequence, err := sequences.NextSequence(context.Background(), enrollment.HostID); err != nil || sequence != 1 {
+		t.Fatalf("registered sequence after cancellation: %d, %v", sequence, err)
 	}
 }

@@ -7,8 +7,8 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-// Native vaults for Linux and macOS remain a separate prerequisite.
-// Do not silently use a plaintext credential store.
+// The SDK HostRuntime has not been wired into normal startup on these targets.
+// Do not expose presence until canonical runtime composition is available.
 func defaultRemotePresence(_ *store.Store) web.RemotePresencePublisher {
 	return nil
 }
