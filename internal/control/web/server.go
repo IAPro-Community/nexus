@@ -65,7 +65,11 @@ type Server struct {
 	pushInit   sync.Once
 	pushErr    error
 
-	remotePresence     RemotePresencePublisher
+	remotePresence RemotePresencePublisher
+
+	// remoteConnectMu orders the asynchronous SDK host installation with the
+	// readers that project it: the peer stream, the owner API and system info.
+	remoteConnectMu    sync.RWMutex
 	remoteConnect      RemoteConnectHost
 	remoteConnectOwner http.Handler
 

@@ -22,3 +22,20 @@ func remoteWorkspaceList(ctx context.Context, grant remoteconnect.DeviceGrant, p
 	}
 	return json.Marshal(list())
 }
+
+// RemoteConnectOperations returns the typed product operations exposed to the
+// SDK Remote Connect transport. Only read-only workspace listing is
+// registered; no other operation is implicit. The product keeps ownership of
+// the workspace store and the role labels.
+func RemoteConnectOperations(projects *workspace.Store) ([]remoteconnect.Operation, error) {
+	if projects == nil {
+		return nil, errors.New("remote workspace store unavailable")
+	}
+	return []remoteconnect.Operation{{
+		Name:   "workspace.list",
+		Scopes: []string{RoleViewer, RoleController},
+		Handle: func(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage) (json.RawMessage, error) {
+			return remoteWorkspaceList(ctx, grant, payload, projects.List)
+		},
+	}}, nil
+}

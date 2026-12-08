@@ -35,11 +35,7 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 	registerSystemRoutes(mux, deps)
 	registerFilesystemRoutes(mux, deps)
 	registerTunnelRoutes(mux, deps)
-	if deps.server.remoteConnect != nil {
-		// The SDK validates the exact launcher origin and inner peer TLS.
-		// Legacy cookie/CSRF middleware is not a substitute for peer proof.
-		mux.HandleFunc(remoteConnectStreamPath, deps.server.handleRemoteConnectStream)
-	}
+	deps.server.registerRemoteConnectStream(mux)
 	deps.server.registerRemoteConnectOwnerRoutes(mux)
 	registerBrowserRoutes(mux, deps)
 }
@@ -128,7 +124,10 @@ func registerMissionRoutes(mux *http.ServeMux, deps routeDependencies) {
 
 func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	s, h := deps.server, deps.nexusHandler
-	mux.HandleFunc("/api/v1/system/info", s.authMiddleware(deps.api.handleSystemInfo))
+	mux.HandleFunc("/api/v1/system/info", s.authMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		host, _ := s.remoteConnectSnapshot()
+		deps.api.handleSystemInfoWith(w, r, host != nil)
+	}))
 	mux.HandleFunc("/api/v1/system/features", s.authMiddleware(handleEffectiveAdvancedFeatures))
 	mux.HandleFunc("/api/v1/system/doctor", s.authMiddleware(h.handleSystemDoctor))
 	mux.HandleFunc("/api/v1/system/updates", s.authMiddleware(h.handleSystemUpdates))

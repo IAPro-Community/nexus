@@ -160,6 +160,12 @@ func (h *APIHandler) handleHealth(w http.ResponseWriter, r *http.Request) {
 // intentionally read-only and derives capabilities from the existing driver
 // registry rather than adding another provider switch.
 func (h *APIHandler) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
+	h.handleSystemInfoWith(w, r, false)
+}
+
+// handleSystemInfoWith allows the caller to report whether the SDK Remote
+// Connect host was composed at startup. The legacy response is unchanged.
+func (h *APIHandler) handleSystemInfoWith(w http.ResponseWriter, r *http.Request, remoteConnectSDK bool) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -174,7 +180,7 @@ func (h *APIHandler) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(providerIDs)
 
-	writeJSON(w, http.StatusOK, newSystemInfoResponse(capabilities, providerIDs))
+	writeJSON(w, http.StatusOK, newSystemInfoResponse(capabilities, providerIDs, remoteConnectSDK))
 }
 
 // Session Handler (checks authentication status & returns CSRF token)

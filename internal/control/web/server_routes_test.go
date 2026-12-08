@@ -50,6 +50,37 @@ func TestSystemInfoExposesVersionAndCapabilities(t *testing.T) {
 	}
 }
 
+func TestSystemInfoReportsRemoteConnectSDK(t *testing.T) {
+	cases := []struct {
+		name string
+		sdk  bool
+	}{
+		{"legacy remote access", false},
+		{"sdk composed host", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewAPIHandler(nil)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/system/info", nil)
+			res := httptest.NewRecorder()
+			h.handleSystemInfoWith(res, req, tc.sdk)
+
+			if res.Code != http.StatusOK {
+				t.Fatalf("system info status=%d want=%d", res.Code, http.StatusOK)
+			}
+			var body struct {
+				RemoteConnectSDK bool `json:"remote_connect_sdk"`
+			}
+			if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+				t.Fatalf("decode system info: %v", err)
+			}
+			if body.RemoteConnectSDK != tc.sdk {
+				t.Fatalf("remote_connect_sdk=%v want=%v", body.RemoteConnectSDK, tc.sdk)
+			}
+		})
+	}
+}
+
 func TestProjectSubrouteClassification(t *testing.T) {
 	cases := map[string]string{
 		"/api/v1/projects/proj-1/layout":       "layout",
