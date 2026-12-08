@@ -94,6 +94,12 @@ func (c *Core) Start(ctx context.Context) error {
 	close(c.readyChan)
 	c.mu.Unlock()
 
+	// The SDK Remote Connect host is composed asynchronously behind the
+	// explicit opt-in flag. The OS credential store can block without a
+	// cancellable deadline, so composition must never delay server readiness:
+	// the legacy remote access flow stays untouched until installation.
+	composeRemoteConnectForStartup(ctx, c.server, nexus.Default().Store())
+
 	if os.Getenv("NEXUS_DISABLE_ORPHAN_REAP") != "1" {
 		go func() {
 			if reg := nexus.Default().RuntimeRegistry(); reg != nil {
