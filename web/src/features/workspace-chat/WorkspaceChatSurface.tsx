@@ -74,6 +74,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
   const [refresh, setRefresh] = useState(0);
   const actionRef = useRef<AbortController | null>(null);
   const sendLock = useRef(false);
+  const cancelLock = useRef(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -249,6 +250,26 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
     }
   };
 
+  // Cancellation is available only after observing the durable pending turn.
+  // Acknowledging the request is not proof of a cancelled native outcome.
+  const canCancel = Boolean(pendingId && state?.latest?.turn_id === pendingId &&
+    state.latest.outcome === 'pending');
+  const cancelTurn = async () => {
+    if (!canCancel || cancelLock.current) return;
+    cancelLock.current = true;
+    const controller = new AbortController();
+    try {
+      const result = await workspaceChatAPI.cancel(projectId, sessionId, pendingId, controller.signal);
+      if (alive.current && (result.turn_id !== pendingId || !result.cancel_requested)) {
+        setError(t('workspaceChat.uncertainCancel', 'Cancellation not confirmed. Checking the same turn.'));
+      }
+    } catch (err) {
+      if (alive.current) setError(errorMessage(err));
+    } finally {
+      cancelLock.current = false;
+    }
+  };
+
   const latest = turns[turns.length - 1];
   const prepared = useMemo(() => preparedTurn(latest), [latest]);
   const events = useMemo(() => workspaceChatEvents(turns), [turns]);
@@ -257,6 +278,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
     isRunning: sending || Boolean(pendingId),
     isDisabled: loading || busy || blocked || !sessionId || !profile || Boolean(pendingId),
     onSend: send,
+    onCancel: canCancel ? cancelTurn : undefined,
   });
 
   const inspector = prepared ? (

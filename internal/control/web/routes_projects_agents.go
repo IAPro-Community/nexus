@@ -47,6 +47,8 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 				h.handleWorkspaceChatState(w, r, parts[0], parts[2])
 			} else if len(parts) == 4 && parts[3] == "send" {
 				h.handleWorkspaceChatSend(w, r, parts[0], parts[2])
+			} else if len(parts) == 6 && parts[3] == "turns" && parts[5] == "cancel" {
+				h.handleWorkspaceChatCancel(w, r, parts[0], parts[2], parts[4])
 			} else if len(parts) == 5 && parts[3] == "turns" {
 				h.handleWorkspaceChatTurnStatus(w, r, parts[0], parts[2], parts[4])
 			} else {

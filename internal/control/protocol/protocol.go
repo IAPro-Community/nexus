@@ -20,6 +20,7 @@ const (
 	CmdInput             CommandType = "input"
 	CmdSubmitPrompt      CommandType = "submit_prompt"
 	CmdWorkspaceChatTurn CommandType = "workspace_chat_turn"
+	CmdWorkspaceChatCancel CommandType = "workspace_chat_cancel"
 	CmdChooseInteraction CommandType = "choose_interaction"
 	CmdStop              CommandType = "stop"
 	CmdTerminate         CommandType = "terminate"
@@ -135,6 +136,12 @@ type WorkspaceChatTurnPayload struct {
 	SessionID string `json:"session_id"`
 	TurnID    string `json:"turn_id"`
 	Prompt    string `json:"prompt"`
+}
+
+type WorkspaceChatCancelPayload struct {
+	ProjectID string `json:"project_id"`
+	SessionID string `json:"session_id"`
+	TurnID    string `json:"turn_id"`
 }
 
 type WorkspaceChatTurnAdmission struct {

@@ -74,6 +74,11 @@ export const workspaceChatAPI = {
       signal,
       body: JSON.stringify({ turn_id: turnId, profile, prompt }),
     }),
+  cancel: (projectId: string, sessionId: string, turnId: string, signal?: AbortSignal) =>
+    request<{ turn_id: string; cancel_requested: boolean }>(
+      `${chatPath(projectId, sessionId)}/turns/${encodeURIComponent(turnId)}/cancel`,
+      { method: 'POST', signal },
+    ),
   list: (projectId: string, signal?: AbortSignal) =>
     request<{ sessions: WorkspaceChatSession[] }>(path(projectId), { signal }),
   create: (projectId: string, title: string) =>

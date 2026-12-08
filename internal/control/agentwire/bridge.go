@@ -58,6 +58,8 @@ type Bridge struct {
 	promptOutcome      string
 	conversationTurn   *ACPConversationTurn
 	conversationUnsafe bool
+	// Serializes correlated cancellation with admission of a new prompt.
+	conversationDispatchMu sync.Mutex
 	ready              chan struct{}
 	failed             chan struct{}
 }
@@ -204,13 +206,18 @@ func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationT
 			return err
 		}
 	}
+	if !b.conversationDispatchMu.TryLock() {
+		return errors.New("provider conversation control busy")
+	}
 	b.mu.Lock()
 	if b.busy {
 		b.mu.Unlock()
+		b.conversationDispatchMu.Unlock()
 		return errors.New("provider turn already running")
 	}
 	if b.conversationUnsafe {
 		b.mu.Unlock()
+		b.conversationDispatchMu.Unlock()
 		return errors.New("ACP session requires reconciliation before another prompt")
 	}
 	b.busy = true
@@ -220,6 +227,7 @@ func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationT
 	id := b.sessionID
 	b.conversationTurn = turn
 	b.mu.Unlock()
+	b.conversationDispatchMu.Unlock()
 	if turn != nil {
 		turn.start(id)
 	}
@@ -233,7 +241,11 @@ func (b *Bridge) prompt(ctx context.Context, text string, turn *ACPConversationT
 	}()
 	b.emit(WireSignal{State: "working", Summary: "Agent is working"})
 	if b.acp != nil {
-		result, err := b.acp.Prompt(ctx, id, text)
+		var written func()
+		if turn != nil {
+			written = turn.markWritten
+		}
+		result, err := b.acp.prompt(ctx, id, text, written)
 		if err != nil {
 			if turn != nil {
 				b.markConversationUnsafe()

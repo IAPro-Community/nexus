@@ -218,6 +218,10 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		sh.handleWorkspaceChatRPC(conn, req)
 		return
 	}
+	if req.Command == protocol.CmdWorkspaceChatCancel {
+		sh.handleWorkspaceChatCancelRPC(conn, req)
+		return
+	}
 	sh.mu.Lock()
 
 	if req.Version != 0 && req.Version != protocol.ProtocolVersion {

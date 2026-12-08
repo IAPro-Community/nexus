@@ -53,3 +53,18 @@ func TestWorkspaceChatAdmissionDistinguishesDuplicateFromCompetingTurn(t *testin
 	}
 	sh.releaseWorkspaceChatTurn("second")
 }
+
+func TestWorkspaceChatCancelRejectsInjectedAuthority(t *testing.T) {
+	for _, raw := range []string{
+		`{}`,
+		`{"project_id":"p","session_id":"s","turn_id":"t","native_session_id":"foreign"}`,
+		`{"project_id":"p","session_id":"s","turn_id":"t"}{}`,
+	} {
+		if _, err := parseChatCancel(json.RawMessage(raw)); err == nil {
+			t.Fatal("invalid cancel accepted")
+		}
+	}
+	if _, err := parseChatCancel(json.RawMessage(`{"project_id":"p","session_id":"s","turn_id":"t"}`)); err != nil {
+		t.Fatal(err)
+	}
+}

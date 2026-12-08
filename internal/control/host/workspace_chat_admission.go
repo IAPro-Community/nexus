@@ -255,3 +255,76 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrUnverified
 	}
 }
+
+func parseChatCancel(raw json.RawMessage) (protocol.WorkspaceChatCancelPayload, error) {
+	var p protocol.WorkspaceChatCancelPayload
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&p); err != nil {
+		return p, err
+	}
+	var extra any
+	if err := d.Decode(&extra); !errors.Is(err, io.EOF) {
+		return p, workspacechat.ErrAdmission
+	}
+	if p.ProjectID == "" || p.SessionID == "" || p.TurnID == "" ||
+		len(p.ProjectID) > 128 || len(p.SessionID) > 128 || len(p.TurnID) > 128 {
+		return p, workspacechat.ErrAdmission
+	}
+	return p, nil
+}
+
+func (sh *SessionHost) handleWorkspaceChatCancelRPC(conn net.Conn, req protocol.Request) {
+	resp := protocol.NewErrorResponse("WORKSPACE_CHAT_CANCEL_REJECTED")
+	if req.Version == protocol.ProtocolVersion {
+		if p, err := parseChatCancel(req.Payload); err == nil {
+			if err := sh.cancelWorkspaceChatTurn(p); err == nil {
+				resp, _ = protocol.NewResponse(map[string]any{"turn_id": p.TurnID, "cancel_requested": true})
+			}
+		}
+	}
+	resp.CorrelationID = req.ID
+	data, _ := json.Marshal(resp)
+	_, _ = conn.Write(append(data, '\n'))
+}
+
+func (sh *SessionHost) cancelWorkspaceChatTurn(p protocol.WorkspaceChatCancelPayload) error {
+	sh.mu.RLock()
+	sess := sh.session
+	backend, ok := sh.termBackend.(*structuredBackend)
+	sh.mu.RUnlock()
+	if !ok || sess.ProjectID != p.ProjectID || sess.ProviderID != "opencode" ||
+		sess.Labels["nexus.workspace_chat"] != "true" || sess.Labels["nexus.workspace_chat_id"] != p.SessionID {
+		return workspacechat.ErrAdmission
+	}
+	sh.chatTurnMu.Lock()
+	active := sh.chatTurnID == p.TurnID
+	sh.chatTurnMu.Unlock()
+	if !active {
+		return workspacechat.ErrAdmission
+	}
+	backend.mu.Lock()
+	bridge := backend.bridge
+	ready := backend.chatOnly && backend.maestroReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
+	backend.mu.Unlock()
+	if !ready || bridge == nil {
+		return workspacechat.ErrAdmission
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dir, err := config.DataDir()
+	if err != nil {
+		return err
+	}
+	ledger, err := store.Open(filepath.Join(dir, "nexus.db"))
+	if err != nil {
+		return err
+	}
+	defer ledger.Close()
+	turn, err := ledger.GetWorkspaceChatTurn(ctx, p.ProjectID, p.SessionID, p.TurnID)
+	if err != nil || turn.Outcome != "pending" || turn.RuntimeID != sess.RuntimeID ||
+		turn.AccountID != sess.AccountScope.AccountID || turn.NativeSessionID != bridge.SessionID() {
+		return workspacechat.ErrAdmission
+	}
+	return bridge.CancelACPConversation(turn.NativeSessionID, p.TurnID)
+}

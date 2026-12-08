@@ -274,3 +274,52 @@ func (h *NexusHandler) handleWorkspaceChatState(w http.ResponseWriter, r *http.R
 		"latest": latest, "profile": profileName, "send_enabled": enabled, "reason": reason,
 	})
 }
+
+// handleWorkspaceChatCancel requests provider cancellation, not runtime
+// termination. Only native terminal evidence may finalize the stored turn.
+func (h *NexusHandler) handleWorkspaceChatCancel(w http.ResponseWriter, r *http.Request, projectID, sessionID, turnID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	st, err := h.nexus.OpenProject()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "workspace chat store unavailable")
+		return
+	}
+	turn, err := st.GetWorkspaceChatTurn(r.Context(), projectID, sessionID, turnID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "turn not recorded")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "workspace chat history unavailable")
+		return
+	}
+	if turn.Outcome != "pending" || turn.RuntimeID != "workspace-chat-"+sessionID {
+		writeError(w, http.StatusConflict, "turn is not pending")
+		return
+	}
+	runtime, ok := registry.DefaultRegistry().Get(turn.RuntimeID)
+	if !ok || runtime.ProjectID != projectID || runtime.ProviderID != "opencode" ||
+		runtime.Labels["nexus.workspace_chat"] != "true" || runtime.Labels["nexus.workspace_chat_id"] != sessionID ||
+		!runtime.HostLive() || runtime.AccountScope.AccountID != turn.AccountID {
+		writeError(w, http.StatusConflict, "turn runtime unavailable; reconcile the same turn")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	client, err := protocol.NewClientContext(ctx, turn.RuntimeID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "dedicated runtime not reachable")
+		return
+	}
+	defer client.Close()
+	if _, err := client.SendContext(ctx, protocol.CmdWorkspaceChatCancel, protocol.WorkspaceChatCancelPayload{
+		ProjectID: projectID, SessionID: sessionID, TurnID: turnID,
+	}); err != nil {
+		writeError(w, http.StatusConflict, "cancellation not confirmed; inspect the same turn")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"turn_id": turnID, "cancel_requested": true})
+}

@@ -33,6 +33,7 @@ type ACPConversationTurn struct {
 	sessionID string
 	sequence  uint64
 	closed    bool
+	written   bool
 	observe   func(ACPConversationEvent)
 }
 
@@ -49,6 +50,18 @@ func (t *ACPConversationTurn) start(sessionID string) {
 	defer t.mu.Unlock()
 	t.sessionID = sessionID
 	t.send("start", "", "", "")
+}
+
+func (t *ACPConversationTurn) markWritten() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.written = true
+}
+
+func (t *ACPConversationTurn) cancellable(sessionID, turnID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.id == turnID && t.sessionID == sessionID && t.written && !t.closed
 }
 
 func (t *ACPConversationTurn) delta(sessionID, text string) {
@@ -100,4 +113,26 @@ func (b *Bridge) PromptACPConversation(ctx context.Context, turnID, prompt strin
 		return errors.New("invalid ACP conversation turn")
 	}
 	return b.prompt(ctx, prompt, &ACPConversationTurn{id: turnID, observe: observe})
+}
+
+// CancelACPConversation sends native cancellation for one exact dispatched
+// turn. It does not synthesize completion; session/prompt remains authoritative.
+// Serialize against new prompt admission so a delayed cancel cannot hit the
+// next turn of the same native ACP session.
+func (b *Bridge) CancelACPConversation(sessionID, turnID string) error {
+	if b == nil || b.acp == nil || sessionID == "" || !conversationTurnID.MatchString(turnID) {
+		return errors.New("invalid ACP conversation cancellation")
+	}
+	if !b.conversationDispatchMu.TryLock() {
+		return errors.New("ACP conversation control busy")
+	}
+	defer b.conversationDispatchMu.Unlock()
+	b.mu.Lock()
+	turn := b.conversationTurn
+	active := b.busy && b.sessionID == sessionID && turn != nil
+	b.mu.Unlock()
+	if !active || !turn.cancellable(sessionID, turnID) {
+		return errors.New("ACP conversation turn not cancellable")
+	}
+	return b.acp.Cancel(sessionID)
 }

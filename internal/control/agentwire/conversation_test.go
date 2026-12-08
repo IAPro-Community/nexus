@@ -160,3 +160,24 @@ func TestACPConversationDropsSealedAndForeignChunks(t *testing.T) {
 		t.Fatalf("unexpected events: %+v", events)
 	}
 }
+
+func TestACPConversationCancelRequiresWrittenMatchingLiveTurn(t *testing.T) {
+	var events []ACPConversationEvent
+	turn := &ACPConversationTurn{id: "turn-1", observe: func(e ACPConversationEvent) { events = append(events, e) }}
+	turn.start("session-1")
+	if turn.cancellable("session-1", "turn-1") {
+		t.Fatal("cancel admitted before prompt frame was written")
+	}
+	turn.markWritten()
+	if !turn.cancellable("session-1", "turn-1") || turn.cancellable("session-2", "turn-1") ||
+		turn.cancellable("session-1", "turn-2") {
+		t.Fatal("cancellation correlation invalid")
+	}
+	turn.finish("cancelled", "cancelled")
+	if turn.cancellable("session-1", "turn-1") {
+		t.Fatal("terminal turn accepted cancellation")
+	}
+	if len(events) != 2 || events[1].Outcome != "cancelled" {
+		t.Fatalf("unexpected native evidence: %+v", events)
+	}
+}
