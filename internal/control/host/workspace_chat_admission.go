@@ -137,9 +137,36 @@ func (sh *SessionHost) handleWorkspaceChatRPC(conn net.Conn, req protocol.Reques
 	_, _ = conn.Write(append(data, '\n'))
 }
 
+// claimWorkspaceChatTurn distinguishes a duplicate in-flight turn from a
+// competing turn. A duplicate may already be preparing or reserved, so its
+// caller must reconcile the same ID instead of treating it as not dispatched.
+func (sh *SessionHost) claimWorkspaceChatTurn(turnID string) error {
+	sh.chatTurnMu.Lock()
+	defer sh.chatTurnMu.Unlock()
+	if turnID == "" {
+		return workspacechat.ErrAdmission
+	}
+	if sh.chatTurnID == turnID {
+		return workspacechat.ErrUnverified
+	}
+	if sh.chatTurnID != "" {
+		return store.ErrWorkspaceChatConflict
+	}
+	sh.chatTurnID = turnID
+	return nil
+}
+
+func (sh *SessionHost) releaseWorkspaceChatTurn(turnID string) {
+	sh.chatTurnMu.Lock()
+	defer sh.chatTurnMu.Unlock()
+	if sh.chatTurnID == turnID {
+		sh.chatTurnID = ""
+	}
+}
+
 func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayload) (protocol.WorkspaceChatTurnAdmission, error) {
 	prepare := PrepareWorkspaceChatTurn
-	if prepare == nil || !sh.chatTurnMu.TryLock() {
+	if prepare == nil {
 		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
 	}
 	sh.mu.RLock()
@@ -149,14 +176,12 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 	if !ok || sess.Labels["nexus.workspace_chat"] != "true" ||
 		sess.Labels["nexus.workspace_chat_id"] != p.SessionID ||
 		sess.ProjectID != p.ProjectID || sess.ProviderID != "opencode" {
-		sh.chatTurnMu.Unlock()
 		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
 	}
 	backend.mu.Lock()
 	lifetime := backend.ctx
 	backend.mu.Unlock()
 	if lifetime == nil || lifetime.Err() != nil {
-		sh.chatTurnMu.Unlock()
 		return protocol.WorkspaceChatTurnAdmission{}, workspacechat.ErrAdmission
 	}
 	request := maestro.TurnRequest{
@@ -164,7 +189,9 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 		Provider: "opencode", CWD: sess.Workspace, Prompt: p.Prompt,
 	}
 	if err := request.Validate(); err != nil {
-		sh.chatTurnMu.Unlock()
+		return protocol.WorkspaceChatTurnAdmission{}, err
+	}
+	if err := sh.claimWorkspaceChatTurn(p.TurnID); err != nil {
 		return protocol.WorkspaceChatTurnAdmission{}, err
 	}
 	runtime := &chatNativeRuntime{host: sh, projectID: p.ProjectID, request: request,
@@ -174,7 +201,7 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 	// another prompt or erase the reservation. The ACK is emitted only after
 	// the SQLite transaction commits. A lost ACK requires history inspection.
 	go func() {
-		defer sh.chatTurnMu.Unlock()
+		defer sh.releaseWorkspaceChatTurn(p.TurnID)
 		ctx, cancel := context.WithTimeout(lifetime, 10*time.Minute)
 		defer cancel()
 		dir, err := config.DataDir()
