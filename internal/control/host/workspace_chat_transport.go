@@ -3,22 +3,40 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
+	"github.com/IAPro-Community/IAPro-SDK/maestro"
 	"github.com/IAPro-Community/nexus/internal/control/agentwire"
 )
 
-// promptWorkspaceChat is the typed transport of a dedicated process that
-// proved Maestro hook registration. It is intentionally package-private:
-// the host admission handler must verify the prepared turn, project, account
-// identity/generation and durable reservation before calling it. Neither
-// ordinary terminal input nor an ordinary ACP process can enter this path.
-func (b *structuredBackend) promptWorkspaceChat(ctx context.Context, nativeSessionID, turnID, prompt string, observe func(agentwire.ACPConversationEvent)) error {
+// Attach the bounded, validated route to the actual native request, rather
+// than merely displaying selected skills. This is advisory model guidance,
+// not a claim that skills were loaded or that approvals were granted.
+func governedWorkspacePrompt(request maestro.TurnRequest, prepared maestro.PreparedTurn) (string, error) {
+	if request.Provider != "opencode" || prepared.ValidateFor(request) != nil || prepared.EstimatedContextOverBudget {
+		return "", errors.New("invalid Maestro preparation")
+	}
+	skills := strings.Join(prepared.Skills, ",")
+	if skills == "" {
+		skills = "none"
+	}
+	return fmt.Sprintf("Maestro route (advisory): complexity=%s; context budget=%d tokens; selected skills=%s. Load only needed selected skills using the existing catalog, verify proportionally, and retain the native session. No new permissions or subagent authorization.\n\nUser request:\n%s", prepared.Complexity, prepared.ContextBudget, skills, request.Prompt), nil
+}
+
+// Only the dedicated, typed path may dispatch, after exact durable preparation
+// verification by SessionHost. ACP readiness is transport readiness only.
+func (b *structuredBackend) promptWorkspaceChat(ctx context.Context, nativeSessionID string, request maestro.TurnRequest, prepared maestro.PreparedTurn, observe func(agentwire.ACPConversationEvent)) error {
 	b.mu.Lock()
 	bridge := b.bridge
-	live := b.chatOnly && b.maestroReady && b.started && b.ctx != nil && b.ctx.Err() == nil
+	live := b.chatOnly && b.chatReady && b.started && b.ctx != nil && b.ctx.Err() == nil
 	b.mu.Unlock()
 	if !live || bridge == nil || nativeSessionID == "" || bridge.SessionID() != nativeSessionID {
-		return errors.New("dedicated Maestro workspace runtime unavailable")
+		return errors.New("dedicated workspace chat transport unavailable")
 	}
-	return bridge.PromptACPConversation(ctx, turnID, prompt, observe)
+	prompt, err := governedWorkspacePrompt(request, prepared)
+	if err != nil {
+		return err
+	}
+	return bridge.PromptACPConversation(ctx, request.TurnID, prompt, observe)
 }

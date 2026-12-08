@@ -1,19 +1,29 @@
 package handoff
 
-import "testing"
+import (
+	"strings"
+	"testing"
 
-func TestMaestroWorkspaceTurnRequiresCapability(t *testing.T) {
-	var init maestroBridgeInit
-	init.ProtocolVersion = maestroBridgeProtocolVersion
-	if _, err := maestroWorkspaceTurnMethod(init); err == nil {
-		t.Fatal("missing capability accepted")
+	"github.com/IAPro-Community/IAPro-SDK/maestro"
+)
+
+func TestMaestroCompactRouteProjection(t *testing.T) {
+	request := maestro.TurnRequest{SchemaVersion: 1, TurnID: "turn", SessionID: "chat", Provider: "opencode", CWD: t.TempDir(), Prompt: "review"}
+	const route = `{"routingVersion":3,"complexity":"STANDARD","contextBudget":1200,"estimatedSkillTokens":200,"estimatedContextOverBudget":false,"allowSubagents":false,"skills":[{"id":"review","path":"/private/skill"}]}`
+	p, err := decodeMaestroCompactRoute([]byte(route), request)
+	if err != nil || p.ValidateFor(request) != nil || len(p.Skills) != 1 || p.Skills[0] != "review" || p.ContextBudget != 1200 || p.DispatchAllowed {
+		t.Fatalf("unexpected projection: %+v %v", p, err)
 	}
-	init.Capabilities.WorkspaceTurnPrepare = true
-	if method, err := maestroWorkspaceTurnMethod(init); err != nil || method != "workspace.turn.prepare" {
-		t.Fatalf("method = %q, error = %v", method, err)
-	}
-	init.ProtocolVersion++
-	if _, err := maestroWorkspaceTurnMethod(init); err == nil {
-		t.Fatal("unsupported protocol accepted")
+	for _, bad := range []string{
+		`{}`,
+		strings.Replace(route, `"allowSubagents":false,`, "", 1),
+		strings.Replace(route, `"routingVersion":3`, `"routingVersion":2`, 1),
+		strings.Replace(route, `"id":"review"`, `"id":"../secret"`, 1),
+		strings.Replace(route, `"contextBudget":1200`, `"contextBudget":-1`, 1),
+		route + "{}",
+	} {
+		if _, err := decodeMaestroCompactRoute([]byte(bad), request); err == nil {
+			t.Fatal("invalid compact route accepted")
+		}
 	}
 }

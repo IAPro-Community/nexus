@@ -81,7 +81,7 @@ func (h *NexusHandler) handleWorkspaceChatPrepare(w http.ResponseWriter, r *http
 	}
 	prepared, err := handoff.FetchMaestroWorkspaceTurn(r.Context(), request)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "Maestro workspace turn preparation unavailable or rejected; verify the installed Bridge capability")
+		writeError(w, http.StatusServiceUnavailable, "Maestro workspace turn preparation unavailable or rejected; verify the installed Maestro CLI supports route explain --compact")
 		return
 	}
 	writeJSON(w, http.StatusOK, prepared)

@@ -2,67 +2,43 @@ package host
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/maestro"
 	"github.com/IAPro-Community/nexus/internal/control/agentwire"
 )
 
-func TestWorkspaceReadinessBindsExactProcessAndChallenge(t *testing.T) {
-	c, err := newWorkspaceReadinessChallenge()
-	if err != nil {
-		t.Fatal(err)
+func chatRouteFixture(t *testing.T) (maestro.TurnRequest, maestro.PreparedTurn) {
+	t.Helper()
+	r := maestro.TurnRequest{SchemaVersion: 1, TurnID: "turn-1", SessionID: "chat", Provider: "opencode", CWD: t.TempDir(), Prompt: "review"}
+	digest := sha256.Sum256([]byte(r.Prompt))
+	p := maestro.PreparedTurn{SchemaVersion: 1, TurnID: r.TurnID, SessionID: r.SessionID, Provider: r.Provider, PromptDigest: hex.EncodeToString(digest[:]), RoutingVersion: 3, Complexity: "STANDARD", ContextBudget: 1200, Skills: []string{"review"}, ContinuationOwner: "native-provider"}
+	return r, p
+}
+
+func TestWorkspaceChatEnvironmentDoesNotRequireModifiedPlugin(t *testing.T) {
+	env := []string{"PATH=bin", "NEXUS_MAESTRO_READY_DIR=stale", "nexus_maestro_ready_nonce=stale", "MAESTRO_HARNESS_ROUTING=on"}
+	if got := strings.Join(workspaceChatEnv(env, true), "\n"); got != "PATH=bin\nMAESTRO_HARNESS_ROUTING=off" {
+		t.Fatalf("dedicated environment: %q", got)
 	}
-	defer c.close()
-	receipt := workspaceReadinessReceipt{
-		SchemaVersion: 1, Plugin: "maestro.harness-coexistence", Provider: "opencode",
-		Nonce: c.nonce, PID: 123, RoutingEnabled: true,
-		Hooks: []string{"prompt", "context", "experimental.idle"},
-	}
-	raw, err := json.Marshal(receipt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(c.dir, "ready.json"), raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.verify(123); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.verify(456); err == nil {
-		t.Fatal("foreign process accepted")
-	}
-	receipt.Nonce = strings.Repeat("a", 64)
-	raw, _ = json.Marshal(receipt)
-	if err := os.WriteFile(filepath.Join(c.dir, "ready.json"), raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.verify(123); err == nil {
-		t.Fatal("foreign challenge accepted")
+	if got := strings.Join(workspaceChatEnv(env, false), "\n"); got != "PATH=bin\nMAESTRO_HARNESS_ROUTING=on" {
+		t.Fatalf("ordinary environment changed: %q", got)
 	}
 }
 
-func TestWorkspaceReadinessMissingAndStaleEnvironment(t *testing.T) {
-	c, err := newWorkspaceReadinessChallenge()
-	if err != nil {
-		t.Fatal(err)
+func TestWorkspaceChatGovernedPromptRejectsMissingOrForeignRoute(t *testing.T) {
+	r, p := chatRouteFixture(t)
+	prompt, err := governedWorkspacePrompt(r, p)
+	if err != nil || !strings.Contains(prompt, "selected skills=review") || !strings.HasSuffix(prompt, r.Prompt) {
+		t.Fatalf("route not applied: %q %v", prompt, err)
 	}
-	defer c.close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-	if err := c.wait(ctx, 123); err == nil {
-		t.Fatal("missing receipt accepted")
-	}
-	env := workspaceReadinessEnv([]string{"PATH=bin", "NEXUS_MAESTRO_READY_DIR=stale", "nexus_maestro_ready_nonce=stale"}, c)
-	if len(env) != 3 || strings.Contains(strings.Join(env, "\n"), "stale") {
-		t.Fatal("stale challenge leaked")
-	}
-	if ordinary := workspaceReadinessEnv(env, nil); len(ordinary) != 1 || ordinary[0] != "PATH=bin" {
-		t.Fatal("ordinary runtime inherited challenge")
+	for _, bad := range []maestro.PreparedTurn{{}, func() maestro.PreparedTurn { x := p; x.TurnID = "other"; return x }(), func() maestro.PreparedTurn { x := p; x.EstimatedContextOverBudget = true; return x }()} {
+		if _, err := governedWorkspacePrompt(r, bad); err == nil {
+			t.Fatal("invalid preparation admitted")
+		}
 	}
 }
 
@@ -74,7 +50,8 @@ func TestWorkspaceChatTransportRejectsRawInputAndUnverifiedProcess(t *testing.T)
 	if _, err := b.Write([]byte("bypass\r")); err == nil {
 		t.Fatal("raw input accepted")
 	}
-	if err := b.promptWorkspaceChat(context.Background(), "native", "turn", "review", func(agentwire.ACPConversationEvent) {
+	r, p := chatRouteFixture(t)
+	if err := b.promptWorkspaceChat(context.Background(), "native", r, p, func(agentwire.ACPConversationEvent) {
 		t.Fatal("unverified provider emitted event")
 	}); err == nil {
 		t.Fatal("unverified typed dispatch accepted")

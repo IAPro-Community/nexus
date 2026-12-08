@@ -41,7 +41,7 @@ type structuredBackend struct {
 	escapeState   uint8
 	discardInput  bool
 	chatOnly      bool
-	maestroReady  bool
+	chatReady     bool
 }
 
 func newStructuredBackend(mode, cwd string, onStatus func(agentwire.WireSignal), onSession func(string)) *structuredBackend {
@@ -84,20 +84,10 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 		return errors.New("missing provider command")
 	}
 	b.cmd = cmd
-	cmd.Env = workspaceReadinessEnv(cmd.Env, nil)
-	var challenge *workspaceReadinessChallenge
-	if b.chatOnly {
-		if b.mode != "acp" {
-			return errors.New("Workspace Chat requires ACP")
-		}
-		var err error
-		challenge, err = newWorkspaceReadinessChallenge()
-		if err != nil {
-			return err
-		}
-		defer challenge.close()
-		cmd.Env = workspaceReadinessEnv(cmd.Env, challenge)
+	if b.chatOnly && b.mode != "acp" {
+		return errors.New("Workspace Chat requires ACP")
 	}
+	cmd.Env = workspaceChatEnv(cmd.Env, b.chatOnly)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -169,15 +159,6 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 			_ = cmd.Process.Kill()
 			return
 		}
-		if challenge != nil {
-			ctx, cancel := context.WithTimeout(b.ctx, workspaceReadinessTimeout)
-			err := challenge.wait(ctx, cmd.Process.Pid)
-			cancel()
-			if err != nil {
-				b.ready <- err
-				return
-			}
-		}
 		b.ready <- nil
 		if b.onSession != nil && bridge.SessionID() != "" {
 			b.onSession(bridge.SessionID())
@@ -205,7 +186,7 @@ func (b *structuredBackend) Start(cmd *exec.Cmd, rows, cols int) error {
 		_ = b.outputWriter.Close()
 		return fmt.Errorf("agent protocol unavailable: %w", err)
 	}
-	b.maestroReady = challenge != nil
+	b.chatReady = b.chatOnly
 	return nil
 }
 func (b *structuredBackend) Read(p []byte) (int, error) { return b.outputReader.Read(p) }

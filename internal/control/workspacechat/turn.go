@@ -25,11 +25,11 @@ var (
 
 // NativeRuntime must be supplied by the trusted runtime controller, not the
 // browser. Verify must prove exact project/workspace, eligible account,
-// runtime generation, native session, and active Maestro harness in the
+// runtime generation, native session, and a dedicated ready transport in the
 // isolated provider environment. Prompt must revalidate the binding at the
 // native dispatch boundary and serialize with any other runtime input.
-// Merely having an executable, a prepared route or a configured hook is not
-// evidence of an active governed harness.
+// The native dispatch must also validate and apply the exact durable Maestro
+// preparation; transport readiness alone is not dispatch authority.
 type NativeRuntime interface {
 	Verify(context.Context, string, maestro.TurnRequest) (store.WorkspaceChatBinding, error)
 	Prompt(context.Context, store.WorkspaceChatBinding, string, string, func(agentwire.ACPConversationEvent)) error
@@ -39,7 +39,7 @@ type PrepareFunc func(context.Context, maestro.TurnRequest) (maestro.PreparedTur
 
 type prepareFunc = PrepareFunc
 
-// Execute performs one turn, with the external Maestro Bridge as the only
+// Execute performs one turn, with the external Maestro CLI as the only
 // preparation authority. No retries, provider fallback or other dispatch
 // path. This internal function is not a browser route. NativeRuntime still
 // is wired through SessionHost; authenticated provider certification remains pending.

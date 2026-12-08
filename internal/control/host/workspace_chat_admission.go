@@ -22,7 +22,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
-// Installed by handoff.init using the existing external Bridge. No fallback
+// Installed by handoff.init using the official external Maestro CLI. No fallback
 // to direct provider execution when the dependency is missing.
 var PrepareWorkspaceChatTurn workspacechat.PrepareFunc
 
@@ -32,6 +32,7 @@ type chatNativeRuntime struct {
 	request     maestro.TurnRequest
 	generation  int64
 	account     model.AccountScope
+	ledger      *store.Store
 }
 
 func (r *chatNativeRuntime) Verify(ctx context.Context, projectID string, request maestro.TurnRequest) (store.WorkspaceChatBinding, error) {
@@ -51,7 +52,7 @@ func (r *chatNativeRuntime) Verify(ctx context.Context, projectID string, reques
 	}
 	backend.mu.Lock()
 	bridge := backend.bridge
-	ready := backend.chatOnly && backend.maestroReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
+	ready := backend.chatOnly && backend.chatReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
 	backend.mu.Unlock()
 	if !ready || bridge == nil || bridge.SessionID() == "" {
 		return store.WorkspaceChatBinding{}, workspacechat.ErrAdmission
@@ -97,7 +98,21 @@ func (r *chatNativeRuntime) Prompt(ctx context.Context, expected store.Workspace
 	if !ok {
 		return workspacechat.ErrAdmission
 	}
-	return backend.promptWorkspaceChat(ctx, expected.NativeSessionID, turnID, prompt, observe)
+	// The native boundary reads the exact durable, pending preparation rather
+	// than accepting a route from the browser or reconstructing one locally.
+	if r.ledger == nil {
+		return workspacechat.ErrAdmission
+	}
+	turn, err := r.ledger.GetWorkspaceChatTurn(ctx, r.projectID, r.request.SessionID, turnID)
+	if err != nil || turn.Outcome != "pending" || turn.AccountID != expected.AccountID ||
+		turn.RuntimeID != expected.RuntimeID || turn.NativeSessionID != expected.NativeSessionID {
+		return workspacechat.ErrAdmission
+	}
+	prepared, err := maestro.DecodePrepared([]byte(turn.PreparedJSON), r.request)
+	if err != nil || prepared.EstimatedContextOverBudget {
+		return workspacechat.ErrAdmission
+	}
+	return backend.promptWorkspaceChat(ctx, expected.NativeSessionID, r.request, prepared, observe)
 }
 
 func parseChatTurn(payload json.RawMessage) (protocol.WorkspaceChatTurnPayload, error) {
@@ -215,6 +230,7 @@ func (sh *SessionHost) admitWorkspaceChatTurn(p protocol.WorkspaceChatTurnPayloa
 			return
 		}
 		defer ledger.Close()
+		runtime.ledger = ledger
 		// An existing transcript can only continue on its original native
 		// session. Rehydration / account handoff is a separate Maestro contract.
 		latest, err := ledger.LatestWorkspaceChatTurn(ctx, p.ProjectID, p.SessionID)
@@ -305,7 +321,7 @@ func (sh *SessionHost) cancelWorkspaceChatTurn(p protocol.WorkspaceChatCancelPay
 	}
 	backend.mu.Lock()
 	bridge := backend.bridge
-	ready := backend.chatOnly && backend.maestroReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
+	ready := backend.chatOnly && backend.chatReady && backend.started && backend.ctx != nil && backend.ctx.Err() == nil
 	backend.mu.Unlock()
 	if !ready || bridge == nil {
 		return workspacechat.ErrAdmission
