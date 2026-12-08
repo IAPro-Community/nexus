@@ -76,16 +76,23 @@ ou o release distribuído sem a homologação física exigida pela issue #115.
 
 > **22/11/2026 — documentação, não certificação:** a branch `release/v1.0.0` declara `1.0.1` nos arquivos VERSION e web/package.json. A branch continua recebendo alterações, logo evidências de SHAs anteriores não certificam o HEAD atual. O repositório de código está público, mas **não há aqui prova de release v1 estável**. Ver [matriz](reference/feature-matrix.md), [gates](operations/platform-support.md) e [checklist](PUBLICATION_CHECKLIST.md).
 
-## Certificação atual (22/11/2026)
+## Certificação atual (08/12/2026)
 
-A versão-fonte declarada `1.0.1` está sob mudança contínua.
-A relicença para Apache-2.0 **entrou em vigor em 2026-12-08 por decisão do
-owner**: o [LICENSE](../LICENSE) agora é Apache License 2.0 (histórico PolyForm
-Strict preservado no git e na [transição](legal/OPEN_SOURCE_TRANSITION.md)).
-Não existe certificação de release estável nem de binários por plataforma
-para o HEAD atual neste registro. Consulte o
-[plano de transição](legal/OPEN_SOURCE_TRANSITION.md) e
-[PUBLICATION_CHECKLIST](PUBLICATION_CHECKLIST.md).
+**Candidato congelado:** `90297f45` (tip de código `52646490` + registros de
+decisão do owner). Licença vigente: Apache-2.0 desde 2026-12-08 (ver
+[LICENSING](legal/LICENSING.md)).
+
+| Gate | Estado |
+| --- | --- |
+| Stable Certification 8h (51a15afb) | SUCCESS (run 47965084473, segmentos 1/2 e 2/2 PASS) |
+| Stable Certification 8h (90297f45) | em execução (run 48103562318, disparo 16:15Z) |
+| Native certification Windows/macOS | WAIVED pelo owner (`NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08`; instaladores sem assinatura de plataforma) |
+| NEX visual | 4/11 — owner liberou o visual; 7 gates técnicos BLOCKED com waiver registrado |
+| SBOM Go | CycloneDX 1.5, 183 componentes (`legal/sbom-go-cyclonedx.json`) |
+| GO de release | **NO-GO** — aguarda soak do candidato, QA nativa e 11/11 do NEX |
+
+Certificações anteriores a este SHA não se transferem automaticamente: o run
+de 8h em `90297f45` é o requisito de GO para o candidato.
 
 ## Reconciliação histórica beta.10 em 22/10/2026 — código e evidência separadas
 
