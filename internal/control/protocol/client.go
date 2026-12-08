@@ -149,6 +149,16 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 		return Response{}, err
 	}
 
+	// Workspace Chat uses correlated replies even on rejection. A stale
+	// or foreign response cannot prove that the requested turn was rejected.
+	if cmd == CmdWorkspaceChatTurn || cmd == CmdWorkspaceChatCancel {
+		if resp.Version != ProtocolVersion || resp.CorrelationID != req.ID {
+			_ = conn.Close()
+			c.conn = nil
+			return Response{}, errors.New("workspace chat RPC response correlation mismatch")
+		}
+	}
+
 	if !resp.OK {
 		return resp, errors.New(resp.Error)
 	}

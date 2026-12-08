@@ -108,6 +108,21 @@ func workspaceChatNotDispatched(w http.ResponseWriter, status int, message strin
 	writeJSON(w, status, map[string]any{"error": message, "code": "WORKSPACE_CHAT_NOT_DISPATCHED"})
 }
 
+// Stable, actionable errors for known pre-reservation failures. Unknown
+// responses remain uncertain: never tell the UI that a replay is safe.
+func workspaceChatAdmissionRemediation(code string) (int, string, bool) {
+	switch code {
+	case "WORKSPACE_CHAT_MAESTRO_PREPARATION":
+		return http.StatusServiceUnavailable, "Maestro preparation failed; verify the installed official CLI with route explain --compact and check project access", true
+	case "WORKSPACE_CHAT_MAESTRO_BUDGET":
+		return http.StatusUnprocessableEntity, "Maestro context budget exceeded; reduce the message or split the task", true
+	case "WORKSPACE_CHAT_ADMISSION_REJECTED":
+		return http.StatusConflict, "turn admission rejected; verify the selected OpenCode account, quotas and conversation runtime", true
+	default:
+		return 0, "", false
+	}
+}
+
 func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Request, projectID, sessionID string) {
 	if r.Method != http.MethodPost {
 		workspaceChatNotDispatched(w, http.StatusMethodNotAllowed, "POST required")
@@ -195,8 +210,8 @@ func (h *NexusHandler) handleWorkspaceChatSend(w http.ResponseWriter, r *http.Re
 				return
 			}
 		}
-		if resp.Code == "WORKSPACE_CHAT_ADMISSION_REJECTED" {
-			workspaceChatNotDispatched(w, http.StatusConflict, "turn admission rejected; inspect conversation and Maestro readiness")
+		if status, message, ok := workspaceChatAdmissionRemediation(resp.Code); ok {
+			workspaceChatNotDispatched(w, status, message)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]any{

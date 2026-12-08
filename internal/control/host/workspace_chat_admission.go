@@ -133,6 +133,22 @@ func parseChatTurn(payload json.RawMessage) (protocol.WorkspaceChatTurnPayload, 
 	return p, nil
 }
 
+// Only constant codes cross IPC; underlying CLI errors may contain secrets.
+func workspaceChatAdmissionFailure(err error) protocol.Response {
+	switch {
+	case errors.Is(err, workspacechat.ErrUnverified):
+		return protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_UNCERTAIN")
+	case errors.Is(err, store.ErrWorkspaceChatConflict):
+		return protocol.NewErrorResponse("WORKSPACE_CHAT_TURN_CONFLICT")
+	case errors.Is(err, workspacechat.ErrMaestroPreparation):
+		return protocol.NewErrorResponse("WORKSPACE_CHAT_MAESTRO_PREPARATION")
+	case errors.Is(err, workspacechat.ErrMaestroBudget):
+		return protocol.NewErrorResponse("WORKSPACE_CHAT_MAESTRO_BUDGET")
+	default:
+		return protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_REJECTED")
+	}
+}
+
 func (sh *SessionHost) handleWorkspaceChatRPC(conn net.Conn, req protocol.Request) {
 	resp := protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_REJECTED")
 	if req.Version == protocol.ProtocolVersion {
@@ -140,10 +156,8 @@ func (sh *SessionHost) handleWorkspaceChatRPC(conn net.Conn, req protocol.Reques
 			admission, err := sh.admitWorkspaceChatTurn(payload)
 			if err == nil {
 				resp, _ = protocol.NewResponse(admission)
-			} else if errors.Is(err, workspacechat.ErrUnverified) {
-				resp = protocol.NewErrorResponse("WORKSPACE_CHAT_ADMISSION_UNCERTAIN")
-			} else if errors.Is(err, store.ErrWorkspaceChatConflict) {
-				resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TURN_CONFLICT")
+			} else {
+				resp = workspaceChatAdmissionFailure(err)
 			}
 		}
 	}

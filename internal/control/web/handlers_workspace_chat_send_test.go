@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -21,6 +22,24 @@ func TestWorkspaceChatSendRejectsInjectedRuntimeAuthority(t *testing.T) {
 	} {
 		if _, err := parseWorkspaceChatSend(strings.NewReader(raw)); err == nil {
 			t.Fatal("invalid send accepted")
+		}
+	}
+}
+
+func TestWorkspaceChatAdmissionRemediationOnlyForKnownRejections(t *testing.T) {
+	for code, expected := range map[string]int{
+		"WORKSPACE_CHAT_MAESTRO_PREPARATION": http.StatusServiceUnavailable,
+		"WORKSPACE_CHAT_MAESTRO_BUDGET": http.StatusUnprocessableEntity,
+		"WORKSPACE_CHAT_ADMISSION_REJECTED": http.StatusConflict,
+	} {
+		status, message, ok := workspaceChatAdmissionRemediation(code)
+		if !ok || status != expected || message == "" {
+			t.Fatalf("missing remediation for %s", code)
+		}
+	}
+	for _, code := range []string{"", "WORKSPACE_CHAT_ADMISSION_UNCERTAIN", "unknown"} {
+		if _, _, ok := workspaceChatAdmissionRemediation(code); ok {
+			t.Fatal("unknown or uncertain admission reported as safe rejection")
 		}
 	}
 }

@@ -21,6 +21,8 @@ const maxResponseBytes = 256 * 1024
 var (
 	ErrAdmission  = errors.New("workspace chat runtime admission unavailable")
 	ErrUnverified = errors.New("workspace chat native turn outcome unverified")
+	ErrMaestroPreparation = errors.New("workspace chat Maestro preparation unavailable or invalid")
+	ErrMaestroBudget = errors.New("workspace chat Maestro context budget exceeded")
 )
 
 // NativeRuntime must be supplied by the trusted runtime controller, not the
@@ -77,16 +79,16 @@ func executeReserved(ctx context.Context, ledger *store.Store, projectID string,
 	}
 	prepared, err := prepare(ctx, request)
 	if err != nil {
-		return ErrAdmission
+		return errors.Join(ErrAdmission, ErrMaestroPreparation)
 	}
 	if err := prepared.ValidateFor(request); err != nil {
-		return ErrAdmission
+		return errors.Join(ErrAdmission, ErrMaestroPreparation)
 	}
 	// Reject a route that exceeded Maestro's context estimate rather than
 	// silently dispatching an over-budget turn. The UI can ask for a smaller
 	// prompt/context later; do not invent a second budget policy.
 	if prepared.EstimatedContextOverBudget {
-		return ErrAdmission
+		return errors.Join(ErrAdmission, ErrMaestroBudget)
 	}
 	current, err := runtime.Verify(ctx, projectID, request)
 	if err != nil || current != binding {

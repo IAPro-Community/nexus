@@ -128,6 +128,12 @@ func TestExecuteFailsBeforeDispatchWithoutMaestroOrAdmission(t *testing.T) {
 			if !errors.Is(err, ErrAdmission) || runtime.calls != 0 || readErr != nil || len(turns) != 0 {
 				t.Fatalf("unsafe dispatch: %v %+v %v calls=%d", err, turns, readErr, runtime.calls)
 			}
+			if tc == "missing" && !errors.Is(err, ErrMaestroPreparation) {
+				t.Fatal("missing Maestro preparation classification")
+			}
+			if tc == "budget" && !errors.Is(err, ErrMaestroBudget) {
+				t.Fatal("missing Maestro budget classification")
+			}
 		})
 	}
 }

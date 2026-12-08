@@ -68,3 +68,21 @@ func TestWorkspaceChatCancelRejectsInjectedAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkspaceChatAdmissionFailureDoesNotExposeRawErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err error
+		code string
+	}{
+		{errors.Join(workspacechat.ErrAdmission, workspacechat.ErrMaestroPreparation, errors.New("private diagnostic")), "WORKSPACE_CHAT_MAESTRO_PREPARATION"},
+		{errors.Join(workspacechat.ErrAdmission, workspacechat.ErrMaestroBudget), "WORKSPACE_CHAT_MAESTRO_BUDGET"},
+		{workspacechat.ErrUnverified, "WORKSPACE_CHAT_ADMISSION_UNCERTAIN"},
+		{store.ErrWorkspaceChatConflict, "WORKSPACE_CHAT_TURN_CONFLICT"},
+		{errors.New("private diagnostic"), "WORKSPACE_CHAT_ADMISSION_REJECTED"},
+	} {
+		resp := workspaceChatAdmissionFailure(tc.err)
+		if resp.OK || resp.Code != tc.code || strings.Contains(resp.Error, "private diagnostic") {
+			t.Fatalf("unexpected admission response: %+v", resp)
+		}
+	}
+}
