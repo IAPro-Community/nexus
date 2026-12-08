@@ -333,8 +333,7 @@ export const SettingsSurface: React.FC<{
           {buildInfo && (
             <p className={`nx-muted-copy ${styles.mutedTextSmall}`} data-tour="settings-build-info">
               v{buildInfo.serverVersion} · {buildInfo.build?.commit || ''} ·{' '}
-              {t('settings.buildInfo', 'Servidor atualizado nesta máquina em')}{' '}
-              {buildDateLabel}
+              {t('settings.buildInfo', 'Servidor atualizado nesta máquina em')} {buildDateLabel}
             </p>
           )}
         </div>
