@@ -1,3 +1,9 @@
+## Estado mais recente — Remote Connect 2026-12-08
+
+- Nexus em `release/v1.0.0`; SDK HostRuntime composto no startup atrás de `NEXUS_REMOTE_CONNECT_SDK=1` (default OFF), com instalação tardia fail-closed e `remote_connect_sdk` no system info. Painel React vendorizado em `web/vendor/sdk-react/`.
+- Cofre Linux reescrito em Secret Service puro-Go (godbus; o provider anterior segfaultava via purego/libsecret); E2E real provado: provision EXIT 0, host instalado, owner API 200, stream 503.
+- SDK candidate `e386120` segue sem revisão independente e `private: true` (painel via vendor MIT). Remote Connect: composição **funcional no Linux**, produção **NO-GO** (revisão/macOS/registry pendentes). Matriz em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`.
+
 ## Estado operacional mais recente — 2026-11-30 — Nexus/Calango smoke
 
 - Nexus `release/v1.0.0@d775cd73`, SDK pin `7ff06ee`; Calango PR #235 merged em `develop@a84befb2`.
@@ -300,3 +306,7 @@ Project Hub corrigido e validado em 775×483; gates web, oito suítes browser, b
 - E2E integrado A3 agora comprova subprocesso ACP → Bridge/SessionHost → Registry → API autenticada sem overlay → Playwright Radar e WebSockets reais em dois projetos. Execução `npm --prefix web run test:e2e:attention-radar-process-api-focus`: PASS.
 - Provider ACP é fixture determinística; nenhuma chamada a provider externo ocorreu. A3 permanece parcial, mapa permanece `unverified`, 48 capacidades sem certificação e release **NO_GO**.
 - Pendências principais: fechar A1/A2/A3/A4, AGY com duas contas 5h elegíveis, completar Maestro no binário distribuído, revisar/homologar 96 critérios e gates exact-SHA/UX/plataformas/assinatura. Próxima ação: A2/A4 e lacunas semânticas de maior prioridade.
+
+## Remote Connect — revalidação em 2026-12-07
+
+Nexus `release/v1.0.0` HEAD `ebc0b1a8` ainda não tem SDK candidate #34 no pin; o runtime SDK não é instanciado pelo startup e peer ops demonstradas se limitam a `workspace.list`. A matriz inicial das capacidades/canonical owners e dos contratos futuros está em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`; está incompleta para fechamento do SDK issue #36. Correções locais fecharam duas falhas Go lint e a regressão CSS; CI/docs screenshots continuam não ancorados ao working tree. Workflow Pages foi separado em build/deploy para resolver a corrida de visibilidade do artifact; aguarda hosted SHA. GO permanece NO-GO.

@@ -916,3 +916,47 @@ Toggle do popup independente no topo do painel (inline e popup), validado por ha
 - **Provas** — `test:e2e:smart-layouts` PASS (preset automático, zero spawn, IDs preservados após reload, 1 `POST /shell`); `arrangePresets.test.ts` 12/12; `node --check` do script limpo.
 - **Estado** — `origin/release/v1.0.0` = `b0bab66f`; CI em execução; capability `verification: pending`; tag `v1.0.1` não criada. Release **NO_GO**.
 - **Proximo** — coletar `workspace-acceptance-linux-amd64.json` do SHA exato; continuar Lane A por `remote-terminal`/`contextual-hud`; Lane C bloqueada por aceite visual do owner.
+
+
+## Remote Connect — contrato ativo 2026-12-07
+
+Objetivo: consolidar IAPro-SDK na `main` com artefatos Go/React imutáveis e integrar/homologar Nexus somente em `release/v1.0.0`; Calango deve permanecer inalterado. GO exige runtime no startup distribuível, cofres suportados, painel SDK no build real, paridade tipada de operações Nexus, registry/domínio/PWA operacionais, persistência/reconexão/revogação real, revisão independente e evidências de segurança/plataforma no SHA exato. Estado de evidência atual e bloqueios em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`; status NO-GO.
+
+Validação local adicional (2026-12-07): `/usr/bin/env -u NEXUS_REAL_HOME make quality` PASS (Go integral, lint, Web 179/1.115 e version contract). O ambiente hermético impede o uso acidental do profile real em testes com fixtures; esse PASS não fecha os gates de release/GO ou CI no SHA commitado.
+
+### Revalidação do gate — 2026-12-07 19:17 UTC
+
+SDK #34 permanece aberto sem aprovação independente, embora seus workflows
+exatos estejam verdes. O Chromium hospedado usa Registry/host/vault sintéticos.
+O scanner ainda aponta finding alto #1 na main; o candidato local contém correção
+ParseInt validada localmente, mas sem novo scan hosted. Nenhum artefato foi
+publicado e a integração comum do Nexus permanece pendente. Manter NO-GO e não
+tratar o gate como concluído antes da revisão independente, artefatos
+imutáveis, startup real e homologação por SHA.
+
+### Cofres multiplataforma — avaliação 2026-12-07 19:27 UTC
+
+Adoção direta de `zalando/go-keyring` e `keybase/go-keychain` não foi aprovada:
+respectivamente, upsert sem cancelamento e cliente Secret Service com conexão
+não fechável/timeout com goroutine retida. Secret Service `replace=false` não
+fornece unicidade; Nexus precisa lock interprocessos por usuário, busca de
+itens bloqueados e erro em duplicatas. Não adicionar dependências até escolher
+uma integração com criação não sobrescritiva e chamadas limitadas; todo suporte
+macOS/Linux exige round-trip no cofre real e reinício persistente.
+
+### Cofre nativo Nexus — implementação local 2026-12-07 20:05 UTC
+
+A implementação preliminar `nfx/go-keyring v0.1.1` e a lock de instalação já
+estão no working tree. O Secret Service real do Linux passou round-trip opt-in;
+testes focados do pacote e regressões de matrícula após cancelamento passaram.
+A chave do cofre agora usa caminho físico canonicalizado. O helper subprocesso
+foi removido após revisão independente identificar exportação de segredo por
+invocação local. O backend ainda usa `Set` upsert e chamadas nativas podem
+ultrapassar deadline; não integrar nem declarar suporte até trocar para escrita
+nativa create-only, resolver cancelamento e obter revisão e teste em macOS.
+HostRuntime do SDK não está no pin atual, então o startup padrão não ativa
+presença Linux/macOS. Remote Connect permanece NO-GO.
+
+### Remote Connect — revalidação 2026-12-08
+
+Composição do HostRuntime ativa no startup (opt-in `NEXUS_REMOTE_CONNECT_SDK=1`), instalação tardia fail-closed no servidor já escutando, cofre Linux em Secret Service puro-Go (godbus, create-only) após o provider anterior segfaultar via purego/libsecret. E2E real no Linux: `tunnel provision` EXIT 0, host instalado, `remote_connect_sdk=true`, owner API 200, stream 503. SDK `e386120` segue sem revisão independente; produção NO-GO.
