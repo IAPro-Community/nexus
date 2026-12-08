@@ -3635,3 +3635,11 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Steps: 1–8 PASS (build exato do SHA, trust/lifecycle, signed install + upgrade + self-update + uninstall); step 9 soak segmento 1/2 PASS; step 10 soak segmento 2/2 PASS; step 11 Upload certification evidence PASS.
 - Correção de registro: este run já havia completado com success às 10:03Z; o cancelamento solicitado no momento foi recusado pelo GitHub ("Cannot cancel a workflow run that is completed"). A certificação de 8h está válida.
 - Run 47994644948 (52646490, workflow_dispatch) cancelado por decisão do owner: certificar apenas no freeze final do release (segmento 1 cancelled, segmento 2 skipped).
+
+## Decisões do owner — 2026-12-08 (relicença, NEX, native cert)
+
+- Owner (nesta sessão): *"o nex está liberado"*; licença padrão *"como o orca e o herdr faz, copie deles"*; *"2 dispenso"* (native certification); *"1 ok"* (freeze).
+- Licença: `LICENSE` substituído pelo texto canônico Apache-2.0 (fonte herdrdev/herdr, Apache-2.0 confirmada), copyright 2026 IAPro. 17 arquivos de docs/guias atualizados no mesmo commit (pt/en/es, PR template, checklist, guias legais). `TestPublicLicenseMetadataMatchesLicenseFile` atualizado para exigir Apache-2.0 + copyright e rejeitar PolyForm como vigente — PASS. docs-verify PASS (266 arquivos).
+- NEX: `RELEASE_READINESS.json` — `owner_visual_approval` e `hud_compact` PASSED com evidência da decisão do owner (approval record `NEX-RELEASE-20261208.md`); waiver registrado para runtime_qa/site_qa/hud_integration/site_integration/behavior_8/operational_5/interaction_safety **sem substituir evidência técnica** (gates permanecem BLOCKED). Script oficial: BLOCKED (4/11), public_site_allowed=false — honesto e validado.
+- Native certification: dispensa do owner registrada em `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 — instaladores Windows/macOS sem assinatura de plataforma nesta rodada; `release.yml` `native_required` segue fail-closed até implementação da política de dispensa ou adição dos secrets.
+- Freeze: tip pós-commits de hoje passa a ser o candidato de certificação.

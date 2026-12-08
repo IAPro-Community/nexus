@@ -3713,3 +3713,9 @@ Revisão estática independente dos diffs Go, UI, teste de CSS e workflow Pages 
 - O bloqueio de ambiente anterior era crash do provider (purego→libsecret SIGSEGV), não código Nexus. Reescrito o backend Linux com godbus (sem cgo). Teste vivo opt-in PASS contra o GNOME Keyring real.
 - E2E real no Linux: `tunnel provision` EXIT 0; servidor com `NEXUS_REMOTE_CONNECT_SDK=1` instalou o host após escutar; system info expõe `remote_connect_sdk=true`; owner API 200; stream 503 sem tunnel. O fluxo opt-in está funcional.
 - Pendências para GO: revisão independente do pin candidato, prova macOS (nfx mantido lá) e Windows (DPAPI), prova de restart/persistência, registry/launcher reais. Painel web já vendorizado e condicionado ao flag.
+
+## Handoff 2026-12-08 — relicença Apache-2.0 efetiva; NEX 4/11 com waiver do owner
+
+- LICENSE agora é Apache-2.0 (texto canônico, copyright IAPro); PolyForm permanece apenas como histórico. Teste de metadados atualizado. Freeze do release: SHA pós-commits de hoje.
+- NEX: owner liberou ("o nex está liberado") → owner_visual_approval + hud_compact PASSED; 7 gates técnicos BLOCKED com waiver registrado (sem evidência → sem publicação de site/HUD; ATOMIC_HUD_AND_SITE segue exigindo 11/11).
+- Pendências do owner: 9 secrets de assinatura OU decisão formal de unsigned release no release.yml; QA física (Windows/macOS/mobile); Nexus-Site integração; re-disparo da Stable Certification no SHA congelado (janela codex de 5h precisa estar fresca).

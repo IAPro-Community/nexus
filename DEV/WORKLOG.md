@@ -8749,3 +8749,9 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Removido `nfx/go-keyring` do caminho Linux (crash via purego/libsecret); restrito ao macOS. Novo `remoteconnect_keyring_linux.go` com godbus dbus/v5: OpenSession/SearchItems/CreateItem(replace=false)/prompt com deadline; `errRemoteIdentityMissing` como sentinela por plataforma.
 - Cleanup do teste vivo isolado em helpers por plataforma (`remoteconnect_keyring_{linux,darwin}_test.go`).
 - E2E real: provision + servidor com flag instalou o host (system info true, owner 200, stream 503). Registro completo em DEV/VERIFY e REMOTE_CONNECT_INTEGRATION.md.
+
+## 2026-12-08 — decisões do owner: Apache-2.0, NEX liberado, native cert dispensada
+
+- Relicenciamento executado: LICENSE → Apache-2.0 canônico (copiado de herdrdev/herdr, Apache-2.0), 17 docs pt/en/es + PR template + installer_test atualizados. Owner decretou a mudança nesta sessão ("copie deles").
+- NEX: approval record NEX-RELEASE-20261208.md; owner_visual_approval + hud_compact PASSED (4/11); waiver registrado para os 7 gates de evidência técnica pendente; status global BLOCKED mantido.
+- Native certification dispensada pelo owner (registro em RELEASE_OWNER_CREDENTIALS §2); release.yml nativo permanece fail-closed — follow-up: política de dispensa no release.yml ou secrets.

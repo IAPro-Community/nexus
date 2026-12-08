@@ -52,6 +52,18 @@ bloqueado por credencial ausente.
 
 ## 2. Certificados de assinatura de plataforma (bloqueiam a native certification)
 
+> **DECISÃO DO OWNER (2026-12-08): DISPENSA registrada.** O owner decidiu
+> *"2 dispenso"* nesta sessão: a native certification de plataforma
+> (Authenticode Windows + Developer ID/notarização Apple) é **dispensada
+> nesta rodada**, com homologação física manual a ficar para depois. A
+> distribuição de Windows/macOS permanece **sem assinatura de plataforma**
+> (instaladores podem disparar avisos de SmartScreen/Gatekeeper — registrar
+> isso nos canais de download). O gate `native_required` do `release.yml`
+> continuará falhando closed até que: (a) os secrets sejam adicionados, ou
+> (b) o `release.yml` seja alterado explicitamente para aceitar a dispensa
+> (ex.: variável de política + nota de release). Nenhuma dessas alterações
+> foi feita ainda; esta nota registra a decisão, não a implementação.
+
 Os jobs `Windows native certification` e `macOS arm64 native certification`
 falham closed quando os certificados não existem no repositório. Hoje existem
 apenas três secrets: `NEXUS_DIST_TOKEN`, `NEXUS_UPDATE_KEY_ID`,
