@@ -3628,3 +3628,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Veredicto NO-GO mantido para produção (pin candidato sem revisão, macOS não exercitado, sem prova de restart distribuída), mas a composição opt-in está funcionalmente provada end-to-end no Linux real.
 - CI (fd9b7f02): ci.yml success; Windows beta.10 homologation success; Remote Connect candidate integration success; Linux smoke success; Publish docs success. Branch íntegra no remoto.
 - Stable Certification 47965084473 (51a15afb): segmento 1/2 PASS (01:49:35Z→05:56:24Z, ~4h07), segmento 2/2 in_progress desde 05:56:24Z (ETA ~09:56Z; workflow timeout 660min). Steps 1–8 (build exato, trust/lifecycle, signed install/upgrade/self-update/uninstall) PASS. Runner único `nexus-ci-local` ocupado; run 47994644948 (52646490, workflow_dispatch) queued desde 05:29:24Z na mesma fila (concurrency por SHA, cancel-in-progress=false).
+
+## Stable Certification 47965084473 (51a15afb) — SUCCESS (certificação de 8h concluída)
+
+- `gh run view 47965084473 --json status,conclusion` → status=completed, conclusion=success (01:44:27Z→10:03:12Z).
+- Steps: 1–8 PASS (build exato do SHA, trust/lifecycle, signed install + upgrade + self-update + uninstall); step 9 soak segmento 1/2 PASS; step 10 soak segmento 2/2 PASS; step 11 Upload certification evidence PASS.
+- Correção de registro: este run já havia completado com success às 10:03Z; o cancelamento solicitado no momento foi recusado pelo GitHub ("Cannot cancel a workflow run that is completed"). A certificação de 8h está válida.
+- Run 47994644948 (52646490, workflow_dispatch) cancelado por decisão do owner: certificar apenas no freeze final do release (segmento 1 cancelled, segmento 2 skipped).
