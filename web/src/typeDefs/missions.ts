@@ -577,6 +577,8 @@ export interface NexusSystemInfo {
   build: Record<string, string>;
   providers: string[];
   capabilities: Record<string, Record<string, unknown>>;
+  /** True when ordinary startup composed the SDK Remote Connect host. */
+  remote_connect_sdk?: boolean;
 }
 
 export interface EventRecord {

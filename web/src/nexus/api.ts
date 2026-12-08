@@ -660,6 +660,8 @@ export const nexus = {
 
   // System Updates
   getSystemInfo: () => request<NexusSystemInfo>('/api/v1/system/info'),
+  // Shared SDK owner client transport: authenticated, CSRF-aware, no retry.
+  remoteOwnerRequest: (path: string, init: RequestInit) => request<unknown>(path, init),
   getSystemDoctor: () => request<SystemDoctorReport>('/api/v1/system/doctor'),
   getSystemUpdates: (options?: { refresh?: boolean }) =>
     request<{

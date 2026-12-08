@@ -1,0 +1,56 @@
+{
+  "name": "@iapro/sdk-react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared controlled IAPro UI: AI Control, HUD and Remote Connect",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "provider-actions.js",
+    "provider-actions.d.ts",
+    "remote-connect.js",
+    "remote-connect.d.ts",
+    "remote-controller.mjs",
+    "remote-controller.d.mts",
+    "remote-connect-context.js",
+    "remote-connect-context.d.ts",
+    "remote-qr.js",
+    "remote-qr.d.ts",
+    "remote-launcher.js",
+    "remote-launcher.d.ts",
+    "remote-mobile.js",
+    "remote-mobile.d.ts",
+    "remote-owner-client.mjs",
+    "remote-owner-client.d.mts",
+    "remote-owner-panel.js",
+    "remote-owner-panel.d.ts",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --lib ES2022,DOM index.d.ts remote-connect.d.ts remote-controller.d.mts remote-connect-context.d.ts remote-qr.d.ts remote-launcher.d.ts remote-mobile.d.ts remote-owner-client.d.mts remote-owner-panel.d.ts",
+    "build:launcher": "node build-launcher.mjs"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "typescript": "5.9.3",
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
+  }
+}

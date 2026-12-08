@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Globe, RefreshCw, Smartphone, Wifi, WifiOff, Bell } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { Button, Card, InlineAlert } from '../../design-system';
@@ -8,6 +8,8 @@ import type { TunnelStatus } from '../../types';
 import { useTranslation } from 'react-i18next';
 import { asArray } from '../../lib/safeArray';
 import { formatAccessCode, remoteAccessMode, tunnelOriginKind } from './remoteAccessModel';
+import { RemoteOwnerPanel } from '../../../vendor/sdk-react/remote-owner-panel.js';
+import { createRemoteOwnerClient } from '../../../vendor/sdk-react/remote-owner-client.mjs';
 import styles from './SettingsSurface.module.scss';
 
 const formatDeviceSeen = (value: string): string => {
@@ -33,7 +35,6 @@ interface RemoteAccessTabProps {
 }
 
 export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwnerPanel }) => {
-  const persistent = persistentOwnerPanel != null;
   const { t } = useTranslation();
   const [status, setStatus] = useState<TunnelStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,70 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
   const [devices, setDevices] = useState<RemoteDevice[]>([]);
   const [devicesManagedHere, setDevicesManagedHere] = useState(true);
   const [revokingDeviceId, setRevokingDeviceId] = useState('');
+
+  const [sdkActive, setSdkActive] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    nexus
+      .getSystemInfo()
+      .then((info) => {
+        if (!cancelled) setSdkActive(info?.remote_connect_sdk === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const tunnelOrigin = useMemo(() => {
+    if (!status?.active) return '';
+    const candidate =
+      status.url ||
+      (status.named_hostname ? `https://${status.named_hostname}` : '') ||
+      status.remote_origin ||
+      '';
+    try {
+      const parsed = new URL(candidate);
+      return parsed.protocol === 'https:' ? parsed.origin : '';
+    } catch {
+      return '';
+    }
+  }, [status]);
+
+  const sdkOwnerPanel = useMemo(() => {
+    if (!sdkActive || !tunnelOrigin) return null;
+    const client = createRemoteOwnerClient(
+      (path, init) => nexus.remoteOwnerRequest(path, init),
+      tunnelOrigin,
+    );
+    return (
+      <RemoteOwnerPanel
+        client={client}
+        scopes={[
+          { value: 'viewer', label: t('settings.remote.role.viewer') },
+          { value: 'controller', label: t('settings.remote.role.controller') },
+        ]}
+        labels={{
+          title: t('settings.remote.persistent.title'),
+          unavailable: t('settings.remote.persistent.unavailable'),
+          refresh: t('settings.remote.refresh'),
+          pair: t('settings.remote.connect'),
+          scope: t('settings.remote.persistent.scope'),
+          codeInput: t('settings.remote.persistent.codeInput'),
+          deviceLabel: t('settings.remote.persistent.deviceLabel'),
+          waiting: t('settings.remote.persistent.waiting'),
+          offerExpired: t('settings.remote.persistent.expired'),
+          localOnly: t('settings.remote.persistent.localOnly'),
+          qrLabel: t('settings.remote.persistent.qrLabel'),
+          error: t('settings.remote.persistent.error'),
+          pendingDecision: t('settings.remote.persistent.pendingDecision'),
+        }}
+      />
+    );
+  }, [sdkActive, tunnelOrigin, t]);
+
+  const effectiveOwnerPanel = persistentOwnerPanel ?? sdkOwnerPanel ?? undefined;
+  const persistent = effectiveOwnerPanel != null;
 
   const loadDevices = useCallback(async () => {
     try {
@@ -695,7 +760,7 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
           className={`nx-settings-card ${styles.gridFullWidth}`}
           data-tour="remote-devices-card"
         >
-          {persistentOwnerPanel}
+          {effectiveOwnerPanel}
         </Card>
       )}
 
