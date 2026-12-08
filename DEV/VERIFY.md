@@ -3677,3 +3677,9 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Feature discovery: entrada `remote-access-sdk` (revision 1) no catálogo de anúncios + passo de tour `remote-sdk` em settings; i18n discovery/tour pt/en/es; gates `featureAnnouncements.test.ts` PASS (target existente, step casado, 3 idiomas).
 - PASS: typecheck, lint, format, vitest work/settings/i18n (35 arquivos/190 testes), `go test -race` app RemoteConnect/Enrollment, build-all.
 - Doc `REMOTE_CONNECT_INTEGRATION.md` atualizada para o default ON com kill-switch.
+
+## Instância local com SDK como padrão — 2026-12-08 21:58 UTC
+
+- `make install` → commit `4a2d77e5` (21:56Z); `nexus tunnel provision` EXIT 0 (identidade local criada com o cofre puro-Go); web reiniciada.
+- Composição automática provada: log `remote connect SDK host installed`; `/api/v1/system/info` autenticado → `remote_connect_sdk=true`, commit `4a2d77e5`; owner API 200 (`{"devices":[],"pending":[],"pairable":false}`).
+- Aviso honesto: o registry público `connect.nexus.iapro.club` segue 503 — a UI mostra o endereço fixo e o painel owner responde, mas um pareamento real depende da publicação do registry (gate já registrado no NO-GO).
