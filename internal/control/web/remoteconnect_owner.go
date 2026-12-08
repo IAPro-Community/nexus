@@ -25,6 +25,15 @@ func (s *Server) InstallRemoteConnect(host RemoteConnectHost, owner http.Handler
 	if host == nil || owner == nil {
 		return errRemoteConnectHostRequired
 	}
+	// All publisher reads occur under tm.mu, including tunnel attach/start.
+	// Use that same lock before changing ownership; never install after
+	// shutdown, or leave a ready tunnel bound to the superseded publisher.
+	tm := s.tunnelManager()
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	if tm.closed {
+		return errRemoteConnectServerClosed
+	}
 	s.remoteConnectMu.Lock()
 	defer s.remoteConnectMu.Unlock()
 	if s.remoteConnect != nil || s.remoteConnectOwner != nil {
@@ -33,12 +42,18 @@ func (s *Server) InstallRemoteConnect(host RemoteConnectHost, owner http.Handler
 	s.remoteConnect = host
 	s.remoteConnectOwner = owner
 	s.remotePresence = host
+	if !tm.starting && tunnelIsActive(tm.tunnel) {
+		// The presence lifecycle cancels the prior generation and waits
+		// for its signed withdrawal before starting the replacement.
+		tm.startPresenceLocked(host, tm.tunnel.URL)
+	}
 	return nil
 }
 
 var (
 	errRemoteConnectHostRequired     = httpErrServiceUnavailable("remote connect host and owner handler are required")
 	errRemoteConnectAlreadyInstalled = httpErrServiceUnavailable("remote connect host already installed")
+	errRemoteConnectServerClosed     = httpErrServiceUnavailable("remote connect server closed")
 )
 
 func httpErrServiceUnavailable(message string) error { return &remoteConnectError{message: message} }

@@ -485,3 +485,7 @@ Verdict remains **NO-GO** for production: candidate pin without independent
 review, macOS unexercised, no registry/launcher evidence and no distributed
 restart proof. The opt-in composition itself is now functionally proven
 end-to-end on Linux.
+
+## Asynchronous SDK host ownership hardening
+
+InstallRemoteConnect now serializes publisher replacement with the tunnel lifecycle mutex and refuses installation after shutdown. If a ready tunnel already exists, the old publisher is canceled and the new SDK host starts only after the previous withdrawal completes. Expired asynchronous composition is discarded instead of being installed. Regression tests cover late installation, generation transfer and shutdown. No feature activation, package promotion or public deployment is implied by these internal changes.

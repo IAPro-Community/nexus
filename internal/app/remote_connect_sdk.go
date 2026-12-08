@@ -111,7 +111,7 @@ func composeRemoteConnectHostWithVault(ctx context.Context, vault remoteconnect.
 // enabled and installs it into the already-listening server. Logging never
 // includes identity material or credentials.
 func composeRemoteConnectForStartup(ctx context.Context, srv *web.Server, st *store.Store) {
-	if srv == nil || !remoteConnectSDKEnabled() {
+	if srv == nil || !remoteConnectSDKEnabled() || ctx.Err() != nil {
 		return
 	}
 	// Bounded deadline for every step that honors context. The native
@@ -125,7 +125,12 @@ func composeRemoteConnectForStartup(ctx context.Context, srv *web.Server, st *st
 			slog.Warn("remote connect SDK composition unavailable; keeping legacy remote access", "error", err)
 			return
 		}
+		if composeCtx.Err() != nil {
+			host.Deactivate()
+			return
+		}
 		if err := srv.InstallRemoteConnect(host, owner); err != nil {
+			host.Deactivate()
 			slog.Warn("remote connect SDK host installation refused", "error", err)
 			return
 		}

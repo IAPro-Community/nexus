@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
 	"github.com/IAPro-Community/nexus/internal/control/workspace"
@@ -145,5 +146,61 @@ func TestRemoteConnectOperationsAreExplicit(t *testing.T) {
 	}
 	if !scopes[RoleViewer] || !scopes[RoleController] || len(scopes) != 2 {
 		t.Fatalf("unexpected scopes: %v", operations[0].Scopes)
+	}
+}
+
+func TestInstallRemoteConnectTransfersReadyTunnel(t *testing.T) {
+	const address = "https://fixture.trycloudflare.com"
+	old := &remoteHostFixture{started: make(chan struct{})}
+	next := &remoteHostFixture{started: make(chan struct{})}
+	srv := &Server{remotePresence: old}
+	tm := srv.tunnelManager()
+	tm.mu.Lock()
+	tm.tunnel = &Tunnel{URL: address}
+	tm.startPresenceLocked(old, address)
+	oldDone := tm.presenceDone
+	tm.mu.Unlock()
+	defer func() {
+		tm.mu.Lock()
+		tm.cancelPresenceLocked()
+		tm.mu.Unlock()
+	}()
+	select {
+	case <-old.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("old publisher did not start")
+	}
+	if err := srv.InstallRemoteConnect(next, &remoteConnectStubOwner{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-next.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("ready tunnel did not transfer to installed SDK host")
+	}
+	select {
+	case <-oldDone:
+	default:
+		t.Fatal("replacement started before old withdrawal completed")
+	}
+	tm.mu.Lock()
+	owned := tm.presenceHost == next
+	tm.mu.Unlock()
+	if !owned || old.deactivated.Load() != 1 {
+		t.Fatal("old host retained ownership")
+	}
+}
+
+func TestInstallRemoteConnectRefusesClosedServer(t *testing.T) {
+	srv := &Server{}
+	tm := srv.tunnelManager()
+	tm.mu.Lock()
+	tm.closed = true
+	tm.mu.Unlock()
+	if err := srv.InstallRemoteConnect(&remoteConnectStubHost{}, &remoteConnectStubOwner{}); err == nil {
+		t.Fatal("closed server accepted asynchronous installation")
+	}
+	if host, owner := srv.remoteConnectSnapshot(); host != nil || owner != nil {
+		t.Fatal("closed server installed a partial host")
 	}
 }
