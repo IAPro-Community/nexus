@@ -399,6 +399,16 @@ export const ptBR = {
     remote: {
       title: 'Acesso Remoto',
       description: 'Acesse o Nexus de outro dispositivo por um tunnel temporário do Cloudflare.',
+      sdk: {
+        title: 'Acesso Remoto IAPro',
+        description:
+          'Pareamento centralizado pelo IAPro, com endereço fixo e aprovação no dispositivo.',
+        managed:
+          'O endereço remoto é fixo e gerenciado pelo IAPro. Nenhum túnel temporário é gerado.',
+        originLabel: 'Endereço remoto',
+        originHint:
+          'Os dispositivos se pareiam contra este endereço fixo; cada pareamento exige aprovação aqui nesta máquina.',
+      },
       activate: 'Ativar Acesso Remoto',
       starting: 'Iniciando tunnel…',
       stop: 'Parar Tunnel',

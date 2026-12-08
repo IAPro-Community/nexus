@@ -70,26 +70,28 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
     };
   }, []);
 
-  const tunnelOrigin = useMemo(() => {
-    if (!status?.active) return '';
-    const candidate =
-      status.url ||
-      (status.named_hostname ? `https://${status.named_hostname}` : '') ||
-      status.remote_origin ||
-      '';
-    try {
-      const parsed = new URL(candidate);
-      return parsed.protocol === 'https:' ? parsed.origin : '';
-    } catch {
-      return '';
+  // Centralized SDK flow: the remote address is the SDK launcher origin, not a
+  // generated Cloudflare URL. The owner panel carries the full pairing flow.
+  const sdkRemoteOrigin = useMemo(() => {
+    if (!sdkActive) return '';
+    const candidate = status?.remote_origin?.trim() || '';
+    if (candidate) {
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === 'https:') return parsed.origin;
+      } catch {
+        // fall through to the canonical origin
+      }
     }
-  }, [status]);
+    const info = new URL('https://connect.nexus.iapro.club');
+    return info.origin;
+  }, [sdkActive, status]);
 
   const sdkOwnerPanel = useMemo(() => {
-    if (!sdkActive || !tunnelOrigin) return null;
+    if (!sdkActive || !sdkRemoteOrigin) return null;
     const client = createRemoteOwnerClient(
       (path, init) => nexus.remoteOwnerRequest(path, init),
-      tunnelOrigin,
+      sdkRemoteOrigin,
     );
     return (
       <RemoteOwnerPanel
@@ -115,7 +117,7 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
         }}
       />
     );
-  }, [sdkActive, tunnelOrigin, t]);
+  }, [sdkActive, sdkRemoteOrigin, t]);
 
   const effectiveOwnerPanel = persistentOwnerPanel ?? sdkOwnerPanel ?? undefined;
   const persistent = effectiveOwnerPanel != null;
@@ -434,174 +436,207 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
 
   return (
     <>
-      {/* Remote Access Card */}
-      <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-tunnel-card">
-        <div className="nx-settings-card__title">
-          <Globe size={17} />
-          <div>
-            <strong>{t('settings.remote.title')}</strong>
-            <small>{t('settings.remote.description')}</small>
+      {/* SDK Remote Access Card: centralized flow, no generated tunnel URL. */}
+      {sdkActive ? (
+        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-tunnel-card">
+          <div className="nx-settings-card__title">
+            <Globe size={17} />
+            <div>
+              <strong>{t('settings.remote.sdk.title')}</strong>
+              <small>{t('settings.remote.sdk.description')}</small>
+            </div>
           </div>
-        </div>
 
-        {!persistent && (
-          <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>{t('settings.remote.intro')}</p>
-        )}
-        <InlineAlert tone="info">
-          {t('settings.remote.lanHttpsRequired', {
-            defaultValue:
-              'Na mesma rede, o acesso autenticado exige HTTPS confiável. Utilize um proxy TLS ou o túnel HTTPS; não é seguro transportar cookies de sessão por HTTP na rede.',
-          })}
-        </InlineAlert>
+          <InlineAlert tone="info">
+            {t('settings.remote.sdk.managed', {
+              defaultValue:
+                'O endereço remoto é fixo e gerenciado pelo IAPro. Nenhum túnel temporário é gerado.',
+            })}
+          </InlineAlert>
 
-        {!installed && <InlineAlert tone="info">{t('settings.remote.downloadNotice')}</InlineAlert>}
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          <div className={styles.tunnelControls}>
+            <div className={styles.tunnelUrl}>
+              <code>{sdkRemoteOrigin}</code>
+            </div>
+            <p className={styles.tunnelOriginHint}>
+              <strong>{t('settings.remote.sdk.originLabel')}</strong> —{' '}
+              {t('settings.remote.sdk.originHint')}
+            </p>
+          </div>
+        </Card>
+      ) : (
+        <Card className={`nx-settings-card ${styles.gridFullWidth}`} data-tour="remote-tunnel-card">
+          <div className="nx-settings-card__title">
+            <Globe size={17} />
+            <div>
+              <strong>{t('settings.remote.title')}</strong>
+              <small>{t('settings.remote.description')}</small>
+            </div>
+          </div>
 
-        <div className={styles.tunnelControls}>
-          {active ? (
-            <>
-              <div className={styles.tunnelStatus}>
-                <Wifi size={15} className={styles.tunnelStatusIcon} />
-                <span className={styles.tunnelStatusActive}>{t('settings.remote.active')}</span>
-              </div>
+          {!persistent && (
+            <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>{t('settings.remote.intro')}</p>
+          )}
+          <InlineAlert tone="info">
+            {t('settings.remote.lanHttpsRequired', {
+              defaultValue:
+                'Na mesma rede, o acesso autenticado exige HTTPS confiável. Utilize um proxy TLS ou o túnel HTTPS; não é seguro transportar cookies de sessão por HTTP na rede.',
+            })}
+          </InlineAlert>
 
-              <div className={styles.tunnelUrl}>
-                <code>{status?.url}</code>
-              </div>
+          {!installed && (
+            <InlineAlert tone="info">{t('settings.remote.downloadNotice')}</InlineAlert>
+          )}
 
-              {!persistent && (
-                <p className={styles.tunnelOriginHint}>
-                  {tunnelOriginKind(status?.stable_url) === 'stable' ? (
-                    <>
-                      <strong>{t('settings.remote.stableUrl')}</strong> —{' '}
-                      {t('settings.remote.stableUrlHint')}
-                    </>
-                  ) : (
-                    <>
-                      <strong>{t('settings.remote.ephemeralUrl')}</strong> —{' '}
-                      {t('settings.remote.ephemeralUrlHint')}
-                    </>
-                  )}
-                </p>
-              )}
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-              <div className={styles.tunnelActions}>
+          <div className={styles.tunnelControls}>
+            {active ? (
+              <>
+                <div className={styles.tunnelStatus}>
+                  <Wifi size={15} className={styles.tunnelStatusIcon} />
+                  <span className={styles.tunnelStatusActive}>{t('settings.remote.active')}</span>
+                </div>
+
+                <div className={styles.tunnelUrl}>
+                  <code>{status?.url}</code>
+                </div>
+
                 {!persistent && (
+                  <p className={styles.tunnelOriginHint}>
+                    {tunnelOriginKind(status?.stable_url) === 'stable' ? (
+                      <>
+                        <strong>{t('settings.remote.stableUrl')}</strong> —{' '}
+                        {t('settings.remote.stableUrlHint')}
+                      </>
+                    ) : (
+                      <>
+                        <strong>{t('settings.remote.ephemeralUrl')}</strong> —{' '}
+                        {t('settings.remote.ephemeralUrlHint')}
+                      </>
+                    )}
+                  </p>
+                )}
+
+                <div className={styles.tunnelActions}>
+                  {!persistent && (
+                    <Button tone="brand" onClick={handleShowQR} disabled={loading}>
+                      <Smartphone size={14} />
+                      {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
+                    </Button>
+                  )}
+
+                  <Button tone="danger" onClick={handleStop} disabled={loading}>
+                    <WifiOff size={14} />
+                    {loading ? t('settings.remote.stopping') : t('settings.remote.stop')}
+                  </Button>
+
+                  <Button tone="ghost" onClick={refresh} disabled={loading}>
+                    <RefreshCw size={14} />
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className={styles.tunnelActions}>
+                {privateMode && (
+                  <>
+                    <div className={styles.tunnelUrl}>
+                      <code>{privateOrigin}</code>
+                    </div>
+
+                    <p className={styles.tunnelOriginHint}>
+                      <strong>{t('settings.remote.privateUrl')}</strong> —{' '}
+                      {t('settings.remote.privateUrlHint')}
+                    </p>
+                  </>
+                )}
+
+                {starting ? (
+                  <Button tone="danger" onClick={handleStop} disabled={cancelling}>
+                    <WifiOff size={14} />
+                    {cancelling
+                      ? t('settings.remote.stopping')
+                      : t('settings.remote.cancelStart', { defaultValue: 'Cancelar conexão' })}
+                  </Button>
+                ) : (
+                  <Button tone="brand" onClick={handleStart} disabled={loading}>
+                    <Wifi size={14} />
+                    {t('settings.remote.activate')}
+                  </Button>
+                )}
+
+                {privateMode && !persistent && (
                   <Button tone="brand" onClick={handleShowQR} disabled={loading}>
                     <Smartphone size={14} />
                     {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
                   </Button>
                 )}
 
-                <Button tone="danger" onClick={handleStop} disabled={loading}>
-                  <WifiOff size={14} />
-                  {loading ? t('settings.remote.stopping') : t('settings.remote.stop')}
-                </Button>
-
                 <Button tone="ghost" onClick={refresh} disabled={loading}>
                   <RefreshCw size={14} />
                 </Button>
               </div>
-            </>
-          ) : (
-            <div className={styles.tunnelActions}>
-              {privateMode && (
-                <>
-                  <div className={styles.tunnelUrl}>
-                    <code>{privateOrigin}</code>
-                  </div>
-
-                  <p className={styles.tunnelOriginHint}>
-                    <strong>{t('settings.remote.privateUrl')}</strong> —{' '}
-                    {t('settings.remote.privateUrlHint')}
-                  </p>
-                </>
-              )}
-
-              {starting ? (
-                <Button tone="danger" onClick={handleStop} disabled={cancelling}>
-                  <WifiOff size={14} />
-                  {cancelling
-                    ? t('settings.remote.stopping')
-                    : t('settings.remote.cancelStart', { defaultValue: 'Cancelar conexão' })}
-                </Button>
-              ) : (
-                <Button tone="brand" onClick={handleStart} disabled={loading}>
-                  <Wifi size={14} />
-                  {t('settings.remote.activate')}
-                </Button>
-              )}
-
-              {privateMode && !persistent && (
-                <Button tone="brand" onClick={handleShowQR} disabled={loading}>
-                  <Smartphone size={14} />
-                  {showQR ? t('settings.remote.hideQR') : t('settings.remote.mobileQR')}
-                </Button>
-              )}
-
-              <Button tone="ghost" onClick={refresh} disabled={loading}>
-                <RefreshCw size={14} />
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {!persistent && pairable && (
-          <fieldset className={styles.tunnelControls}>
-            <legend className={styles.mutedTextSmall}>
-              {t('settings.remote.role.legend', {
-                defaultValue: 'Permissão do próximo convite',
-              })}
-            </legend>
-            <div className={styles.tunnelActions}>
-              <label className={styles.mutedTextSmall}>
-                <input
-                  type="radio"
-                  name="nexus-remote-role"
-                  value="viewer"
-                  checked={inviteRole === 'viewer'}
-                  onChange={() => setInviteRole('viewer')}
-                />{' '}
-                {t('settings.remote.role.viewer', {
-                  defaultValue: 'Somente leitura (recomendado)',
-                })}
-              </label>
-              <label className={styles.mutedTextSmall}>
-                <input
-                  type="radio"
-                  name="nexus-remote-role"
-                  value="controller"
-                  checked={inviteRole === 'controller'}
-                  onChange={() => setInviteRole('controller')}
-                />{' '}
-                {t('settings.remote.role.controller', {
-                  defaultValue: 'Controle completo (executa comandos)',
-                })}
-              </label>
-            </div>
-            {inviteRole === 'controller' && (
-              <label className={styles.mutedTextSmall}>
-                <input
-                  type="checkbox"
-                  checked={consentGiven}
-                  onChange={(event) => setConsentGiven(event.target.checked)}
-                />{' '}
-                {t('settings.remote.role.consent', {
-                  defaultValue:
-                    'Confirmo que este dispositivo pode executar comandos e alterar o workspace.',
-                })}
-              </label>
             )}
-          </fieldset>
-        )}
+          </div>
 
-        {status?.cloudflared_version && (
-          <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
-            {t('settings.remote.statusVersion', { version: status.cloudflared_version })}
-          </p>
-        )}
-      </Card>
+          {!persistent && pairable && (
+            <fieldset className={styles.tunnelControls}>
+              <legend className={styles.mutedTextSmall}>
+                {t('settings.remote.role.legend', {
+                  defaultValue: 'Permissão do próximo convite',
+                })}
+              </legend>
+              <div className={styles.tunnelActions}>
+                <label className={styles.mutedTextSmall}>
+                  <input
+                    type="radio"
+                    name="nexus-remote-role"
+                    value="viewer"
+                    checked={inviteRole === 'viewer'}
+                    onChange={() => setInviteRole('viewer')}
+                  />{' '}
+                  {t('settings.remote.role.viewer', {
+                    defaultValue: 'Somente leitura (recomendado)',
+                  })}
+                </label>
+                <label className={styles.mutedTextSmall}>
+                  <input
+                    type="radio"
+                    name="nexus-remote-role"
+                    value="controller"
+                    checked={inviteRole === 'controller'}
+                    onChange={() => setInviteRole('controller')}
+                  />{' '}
+                  {t('settings.remote.role.controller', {
+                    defaultValue: 'Controle completo (executa comandos)',
+                  })}
+                </label>
+              </div>
+              {inviteRole === 'controller' && (
+                <label className={styles.mutedTextSmall}>
+                  <input
+                    type="checkbox"
+                    checked={consentGiven}
+                    onChange={(event) => setConsentGiven(event.target.checked)}
+                  />{' '}
+                  {t('settings.remote.role.consent', {
+                    defaultValue:
+                      'Confirmo que este dispositivo pode executar comandos e alterar o workspace.',
+                  })}
+                </label>
+              )}
+            </fieldset>
+          )}
+
+          {status?.cloudflared_version && (
+            <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
+              {t('settings.remote.statusVersion', { version: status.cloudflared_version })}
+            </p>
+          )}
+        </Card>
+      )}
 
       {/* QR Code Card */}
       {!persistent && showQR && qrData && (

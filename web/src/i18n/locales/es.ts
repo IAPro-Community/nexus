@@ -406,6 +406,16 @@ export const es = {
       title: 'Acceso remoto',
       description:
         'Accede a Nexus desde otro dispositivo mediante un túnel temporal de Cloudflare.',
+      sdk: {
+        title: 'Acceso Remoto IAPro',
+        description:
+          'Emparejamiento centralizado por IAPro, con dirección fija y aprobación en el dispositivo.',
+        managed:
+          'La dirección remota es fija y está gestionada por IAPro. No se genera ningún túnel temporal.',
+        originLabel: 'Dirección remota',
+        originHint:
+          'Los dispositivos se emparejan contra esta dirección fija; cada emparejamiento requiere aprobación en esta máquina.',
+      },
       activate: 'Activar acceso remoto',
       starting: 'Iniciando túnel…',
       stop: 'Detener túnel',

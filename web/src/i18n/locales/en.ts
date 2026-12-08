@@ -396,6 +396,15 @@ export const en = {
     remote: {
       title: 'Remote Access',
       description: 'Access Nexus from another device via a temporary Cloudflare tunnel.',
+      sdk: {
+        title: 'IAPro Remote Access',
+        description: 'Centralized IAPro pairing with a fixed address and on-device approval.',
+        managed:
+          'The remote address is fixed and managed by IAPro. No temporary tunnel is generated.',
+        originLabel: 'Remote address',
+        originHint:
+          'Devices pair against this fixed address; every pairing requires approval on this machine.',
+      },
       activate: 'Enable Remote Access',
       starting: 'Starting tunnel…',
       stop: 'Stop Tunnel',
