@@ -8743,3 +8743,9 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Painel: vendorizados os fontes MIT de `ui/react` em `web/vendor/sdk-react/` (pacote `private: true`); `RemoteAccessTab` renderiza `RemoteOwnerPanel` apenas com flag ativa e origem HTTPS de tunnel ativa. `SettingsSurface` segue sem injetar `persistentOwnerPanel`.
 - `featureAnnouncements.ts` não recebeu entrada: superfície opt-in e não lançada (exclusão interna justificada em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`).
 - Defeito de ambiente confirmado: `nfx/go-keyring` trava em processo GTK-linked (conflito GLib/libsecret), tornando `tunnel provision` e a composição real impossíveis neste desktop; código da composição provado com vault injetado. Veredicto NO-GO para produção mantido.
+
+## 2026-12-08 — cofre Linux reescrito em Secret Service puro-Go; E2E positivo real
+
+- Removido `nfx/go-keyring` do caminho Linux (crash via purego/libsecret); restrito ao macOS. Novo `remoteconnect_keyring_linux.go` com godbus dbus/v5: OpenSession/SearchItems/CreateItem(replace=false)/prompt com deadline; `errRemoteIdentityMissing` como sentinela por plataforma.
+- Cleanup do teste vivo isolado em helpers por plataforma (`remoteconnect_keyring_{linux,darwin}_test.go`).
+- E2E real: provision + servidor com flag instalou o host (system info true, owner 200, stream 503). Registro completo em DEV/VERIFY e REMOTE_CONNECT_INTEGRATION.md.

@@ -3707,3 +3707,9 @@ Revisão estática independente dos diffs Go, UI, teste de CSS e workflow Pages 
 - Prova: suítes Go completas (web/app/security), typecheck/lint/build web, Vitest 179/1115, e binário isolado com health 200 + owner/stream 503 + log de enrollment explícito. `verify-release-docs` verde.
 - Bloqueio de ambiente: keyring nativo trava em binário GTK-linked (GLib/libsecret) neste desktop; `nexus tunnel provision` fica preso e a composição real não instala o host. Não é regressão do código novo — a composição isola o efeito em goroutine de fundo e o servidor permanece saudável.
 - Próxima etapa: resolver o conflito de inicialização GLib vs libsecret (ou isolar o cofre em processo sem GTK), validar em máquina sem o conflito, e manter NO-GO até revisão independente do pin candidato + prova macOS/Windows.
+
+## Handoff 2026-12-08 00:05 UTC — cofre Linux funcional (Secret Service puro-Go), E2E positivo provado
+
+- O bloqueio de ambiente anterior era crash do provider (purego→libsecret SIGSEGV), não código Nexus. Reescrito o backend Linux com godbus (sem cgo). Teste vivo opt-in PASS contra o GNOME Keyring real.
+- E2E real no Linux: `tunnel provision` EXIT 0; servidor com `NEXUS_REMOTE_CONNECT_SDK=1` instalou o host após escutar; system info expõe `remote_connect_sdk=true`; owner API 200; stream 503 sem tunnel. O fluxo opt-in está funcional.
+- Pendências para GO: revisão independente do pin candidato, prova macOS (nfx mantido lá) e Windows (DPAPI), prova de restart/persistência, registry/launcher reais. Painel web já vendorizado e condicionado ao flag.

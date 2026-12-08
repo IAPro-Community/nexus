@@ -453,3 +453,35 @@ no macOS/Windows HostRuntime proof, no registry/launcher evidence, and the
 React panel consumed from a private package. The live proof in this round
 covered fail-closed routes and composition with an injected vault; the GTK
 keyring block remains an environment defect to resolve before any release.
+
+## Pure-Go Secret Service backend replaces the crashing provider — 2026-12-08
+
+The live round-trip against the real GNOME Keyring reproduced the Linux
+failure as a hard crash, not a hang: `nfx/go-keyring` dlopens libsecret
+through `purego` and segfaults during `newLinuxBackend`
+(`SIGSEGV ... during cgo execution`, backend_linux.go:261) in this
+environment. The provider's native calls were also never cancellable.
+
+The Linux adapter now uses a pure-Go freedesktop Secret Service client
+(`internal/core/security/remoteconnect_keyring_linux.go`) built on
+`github.com/godbus/dbus/v5` (BSD-2-Clause, now direct): private session bus,
+plain OpenSession, `SearchItems` on the default collection,
+`CreateItem(replace=false)` for create-only semantics, bounded prompt
+resolution that fails closed, and exhaustive-search "missing" detection that
+never mistakes a D-Bus failure for an absent identity. `nfx/go-keyring`
+remains macOS-only until the create-only Keychain adapter lands.
+
+Evidence: `NEXUS_TEST_REMOTE_NATIVE_VAULT=1 go test -run
+'^TestRemoteIdentityVaultLiveSecretService$'` PASS against the real Secret
+Service (previously SIGSEGV); `nexus tunnel provision` now completes and emits
+the public enrollment DTO; a live isolated server with
+`NEXUS_REMOTE_CONNECT_SDK=1` composed the host after readiness
+(`remote_connect_sdk = true` in `/api/v1/system/info`), answered the owner API
+with the pairing projection (200, `pairable:false` with no tunnel active) and
+kept the peer stream fail-closed (503). The environment defect that previously
+blocked the positive path is resolved on this host.
+
+Verdict remains **NO-GO** for production: candidate pin without independent
+review, macOS unexercised, no registry/launcher evidence and no distributed
+restart proof. The opt-in composition itself is now functionally proven
+end-to-end on Linux.
