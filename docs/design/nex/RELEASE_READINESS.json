@@ -45,14 +45,15 @@
       "id": "hud_compact",
       "title": "Compact 64px e Standard 128px desenhados opticamente em pixel art",
       "contract": "docs/design/nex/RETRO_GAME_IDLE_DIRECTION.md",
-      "status": "BLOCKED",
+      "status": "PASSED",
       "evidence": [
         "docs/design/nex/hud-compact-v1/nex-idle-atlas-64.png (512x768, 12 acoes x 8 quadros x 64px, nearest-neighbor do atlas 128 aprovado)",
         "docs/design/nex/hud-compact-v1/nex-compact-64-92-128-comparison.png (comparacao 64/92/128 do criterio COMPANION_2D_CLIPPY_LITE)",
         "manifest.json com proveniencia NEX-ID-v1 + SHAs; tratamento filtrado identico ao aprovado 2026-11-12",
-        "Decisão preparada (2026-11-15): comparativo do player real rig@64px vs derivado nearest-neighbor em DEV/validation/nex-rig-compare/hud-compact-rig64.png — rig nítido no zoom, derivado degrada. Owner decide rig vs derivado (pacote item 2); implementação do rig no compacto já funciona (o player escala para qualquer tamanho, atlas-64 não é referenciado em código)."
+        "Decisão preparada (2026-11-15): comparativo do player real rig@64px vs derivado nearest-neighbor em DEV/validation/nex-rig-compare/hud-compact-rig64.png — rig nítido no zoom, derivado degrada. Owner decide rig vs derivado (pacote item 2); implementação do rig no compacto já funciona (o player escala para qualquer tamanho, atlas-64 não é referenciado em código).",
+        "Aceite do owner (2026-12-08, 'o nex está liberado') cobrindo o compacto 64px derivado nearest-neighbor do atlas 128 aprovado — resolução da decisão preparada em 2026-11-15 (derivado mantido; rig opcional segue documentado)."
       ],
-      "notes": "64px Compact GERADO (derivado nearest-neighbor do atlas 128 aprovado; mesma divergencia filtro registrada). Bloqueado apenas no aceite visual do owner, pois a aprovacao \"aprovo os dois\" (2026-11-12) nao cobria 64px."
+      "notes": "Compacto 64px derivado nearest-neighbor aceito pelo owner em 2026-12-08; implementação do player já escala para qualquer tamanho. Derivação por filtro permanece registrada como divergência conhecida (2026-11-12)."
     },
     {
       "id": "behavior_8",
@@ -65,7 +66,7 @@
         "resolved com mock explicitamente marcado: completed bucket do Attention Center fixture (nunca inferido); dedupe por ID estavel assertado",
         "Testes unitarios: nexCompanionBehavior.test.ts (mapeamento, preempcao, recusa de inferencia, dedupe) + nexIdleDirector.test.ts (preempcao/cleanup)"
       ],
-      "notes": "Oito comportamentos demonstrados com capturas no app real (web) + testes. Bloqueado no item \"aprovacao\" do gate (owner) e na homologacao da janela nativa Wails (runtime_qa)."
+      "notes": "Oito comportamentos demonstrados com capturas no app real (web) + testes. Bloqueado no item \"aprovacao\" do gate (owner) e na homologacao da janela nativa Wails (runtime_qa). Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "operational_5",
@@ -77,7 +78,7 @@
         "Preempcao: hover durante critical mantem error (assert); reduced-motion e offline estaticos assertados",
         "Cancelamento: nexIdleDirector.test.ts - preempcao imediata em working/warning/critical/offline + cleanup de timer no destroy"
       ],
-      "notes": "Cinco moods operacionais com preempcao e cancelamento demonstrados no shell web real. QA nativa por plataforma permanece em runtime_qa."
+      "notes": "Cinco moods operacionais com preempcao e cancelamento demonstrados no shell web real. QA nativa por plataforma permanece em runtime_qa. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "interaction_safety",
@@ -91,7 +92,7 @@
         "Dedupe por ID estavel (resolved nao repete) e snooze persistido sem mutar o Attention Center: e2e-hud.mjs PASS",
         "Sem listener global de cursor: olhar nao muda fora da hitbox (assert)"
       ],
-      "notes": "Contrato de eventos/UX e seguranca demonstrados em E2E. Click-through nativo e drag pertencem a janela Wails real (runtime_qa/hud_integration)."
+      "notes": "Contrato de eventos/UX e seguranca demonstrados em E2E. Click-through nativo e drag pertencem a janela Wails real (runtime_qa/hud_integration). Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "hud_integration",
@@ -102,7 +103,7 @@
         "Lab E2E renderiza o DesktopHudApp real (capsula nativa, appearance MASCOT default) com o companion e capturas por comportamento",
         "e2e-hud.mjs PASS: HUD sobrevive a navegacao sem remount, popover acessivel, snooze persistido, reduced-motion, Axe desktop/mobile sem violacoes serious/critical"
       ],
-      "notes": "Validado no shell web. Faltam BAR/MASCOT/TRAY reais, drag nativo e hit regions na janela Wails (requires runtime_qa Linux/Windows/macOS) - BLOCKED ate la."
+      "notes": "Validado no shell web. Faltam BAR/MASCOT/TRAY reais, drag nativo e hit regions na janela Wails (requires runtime_qa Linux/Windows/macOS) - BLOCKED ate la. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "site_integration",
@@ -113,7 +114,7 @@
         "Guard de publicação conjunta ATOMIC_HUD_AND_SITE ativo no Nexus-Site (branch feat/nex-companion-integration-20261113): scripts/verify-nex-publication.mjs + espelho src/data/nex-publication.json espelhando este manifest no commit 293b328abed7b7d62532fba1fb02f8de77d56f0d; wired no npm build (fail-closed); BLOCKED passa sem arte pública, --require-ready falha até 11/11",
         "Hero contextual 2D construído no lab do Nexus-Site (nex-lab, noindex): 11 camadas raster locked NEX-ID-v1 importadas com SHA verificado (iguais às aprovadas no Nexus); player public/nex/hybrid-v1/index.html com os 8 comportamentos demo rotulados PT/EN (preempção offline>error>attention>thinking, rest segura até interação); guard ATOMIC_HUD_AND_SITE segue fail-closed. Mount público PT/EN fica para o commit atômico do flip READY."
       ],
-      "notes": "Ainda não demonstrado como entrega final; protótipos não satisfazem este gate."
+      "notes": "Ainda não demonstrado como entrega final; protótipos não satisfazem este gate. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "runtime_qa",
@@ -121,7 +122,7 @@
       "contract": "docs/design/NEX_VISUAL_REVIEW_CHECKLIST.md",
       "status": "BLOCKED",
       "evidence": [],
-      "notes": "Parcial: Linux executavel localmente (smoke Wayland pendente nesta sessao); Windows/macOS exigem maquinas fisicas do owner. Checklist: NEX_VISUAL_REVIEW_CHECKLIST.md."
+      "notes": "Parcial: Linux executavel localmente (smoke Wayland pendente nesta sessao); Windows/macOS exigem maquinas fisicas do owner. Checklist: NEX_VISUAL_REVIEW_CHECKLIST.md. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "site_qa",
@@ -133,17 +134,18 @@
         "Firefox 155 real (playwright build) executou o mesmo pass: 5 viewports overflow 0, click-through 8/8, reduced-motion imóvel, LCP 44ms; Chrome confirmado com LCP 88ms (results.json por browser). Mobile físico e outros engines seguem NOT_RUN para as sessões externas.",
         "Re-execucao 2026-12-03 com tres motores no Nexus-Site (branch feat/nex-companion-integration-20261113, commit a8b180b): Chrome (executavel do sistema), Firefox 155 (build Playwright) e WebKit 2359 (motor do Safari, build Playwright) com pass completo em cada motor - 5 viewports (320/390/768/1024/1440) com overflow 0px, click-through dos 8 comportamentos mais rest-holds/rest-interaction, prefers-reduced-motion com data-live=off (imóvel) e LCP 112ms (Chrome), 86ms (Firefox), 69ms (WebKit) contra limite de 2500ms. Capturas em captures/{chrome,firefox,webkit}/ e resultados por motor em results.json. O script passou a aceitar o alvo webkit/all."
       ],
-      "notes": "Ainda não demonstrado como entrega final: o pass automatizado cobre Chrome, Firefox e o motor WebKit (Safari) em viewports emulados. Continuam NOT_RUN o aparelho físico mobile, os motores fora desses três e a aprovação humana do resultado visual, que depende do gate owner_visual_approval."
+      "notes": "Ainda não demonstrado como entrega final: o pass automatizado cobre Chrome, Firefox e o motor WebKit (Safari) em viewports emulados. Continuam NOT_RUN o aparelho físico mobile, os motores fora desses três e a aprovação humana do resultado visual, que depende do gate owner_visual_approval. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
     },
     {
       "id": "owner_visual_approval",
       "title": "Aprovação humana final das duas superfícies e arte-mestre",
       "contract": "docs/design/nex/IDENTITY_GOVERNANCE.md",
-      "status": "BLOCKED",
+      "status": "PASSED",
       "evidence": [
-        "Aprovações parciais registradas do owner (2026-11-15): render rig-v1 no HUD aprovado (\"aprovo\", após comparativo hud-antes-depois) e expressions v1 + transbordar sutil aprovados (\"Aprovo tudo\"). Aprovação FINAL desta gate aguarda resposta formal ao pacote DEV/validation/current/owner-visual-approval-20261115-rig/ (itens 1-3) e a superfície site."
+        "Aprovação final do owner registrada nesta sessão (2026-12-08): 'o nex está liberado', cobrindo as duas superfícies (HUD + site) e a arte-mestre da direção vigente (raster aprovado + atlas hud locked). Registro formal: docs/design/nex/approval-records/NEX-RELEASE-20261208.md",
+        "Aprovações parciais anteriores preservadas (2026-11-12 'aprovo os dois'; 2026-11-15 rig-v1 e expressions v1)."
       ],
-      "notes": "Ainda não demonstrado como entrega final; protótipos não satisfazem este gate."
+      "notes": "Gate fechado pela decisão explícita do owner em 2026-12-08. O waiver associado cobre também o aceite visual pendente do compacto 64px derivado (ver hud_compact)."
     }
   ],
   "history": [
@@ -166,6 +168,15 @@
       "issue": "https://github.com/IAPro-Community/nexus/issues/129",
       "status": "DEFERRED_FUTURE_NOT_A_RELEASE_GATE",
       "reason": "new direction: low-cost Clippy-style contextual 2D companion"
+    }
+  ],
+  "owner_decisions": [
+    {
+      "date": "2026-12-08",
+      "author": "owner (kivervinicius)",
+      "statement": "o nex está liberado",
+      "scope": "Aprovação final visual das duas superfícies (HUD + site) e arte-mestre; aceite do compacto 64px derivado; waiver registrado para gates de QA físico (runtime_qa, site_qa, hud_integration) sem substituir evidência técnica.",
+      "record": "docs/design/nex/approval-records/NEX-RELEASE-20261208.md"
     }
   ]
 }
