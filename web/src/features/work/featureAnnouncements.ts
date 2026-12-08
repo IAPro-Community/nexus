@@ -244,6 +244,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'queue',
   },
   {
+    id: 'remote-access-sdk',
+    revision: 1,
+    surfaces: ['settings'],
+    openSurface: 'settings',
+    target: '[data-tour="remote-tunnel-card"]',
+    title: 'discovery.remoteSdkTitle',
+    summary: 'discovery.remoteSdkSummary',
+    tourStep: 'remote-sdk',
+  },
+  {
     id: 'remote-access-stable-url',
     revision: 2,
     surfaces: ['settings'],

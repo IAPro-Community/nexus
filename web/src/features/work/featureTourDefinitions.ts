@@ -274,6 +274,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.remoteStableUrlBody',
     },
     {
+      id: 'remote-sdk',
+      target: '[data-tour="remote-tunnel-card"]',
+      title: 'tour.remoteSdkTitle',
+      body: 'tour.remoteSdkBody',
+    },
+    {
       id: 'remote-role',
       target: '[data-tour="remote-devices-card"]',
       title: 'tour.remoteRoleTitle',

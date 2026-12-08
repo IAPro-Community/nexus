@@ -3670,3 +3670,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Owner apontou que a tela continuava mostrando a URL gerada (Cloudflare) mesmo com o fluxo centralizado no SDK. Corrigido: com `remote_connect_sdk=true`, a aba remota exibe card "Acesso Remoto IAPro" com o endereço fixo (`status.remote_origin` se publicada, senão a origem canônica do launcher `connect.nexus.iapro.club`) e **esconde** o card de tunnel/QR/role picker legado; pareamento só no painel owner do SDK. Fluxo legado preservado para instalações sem o host.
 - PASS: typecheck, lint, format, build, vitest settings+work (34 arquivos/182 testes).
 - Instância local atualizada para `bf9a2a3b` (make install); system info autenticado provado: commit bf9a2a3b, remote_connect_sdk=false (flag off localmente — badge UI visível em Configurações).
+
+## SDK como fluxo padrão de acesso remoto — 2026-12-08 (noite)
+
+- Decisão do owner: "deixe sempre ativado, não precisa de flag". `remoteConnectSDKEnabled` agora retorna true por padrão; `NEXUS_REMOTE_CONNECT_SDK=0` é o kill-switch explícito de recuperação. Sem identidade enrolada, composição segue fail-closed e o fluxo legado atende (instalações novas não mudam de comportamento).
+- Feature discovery: entrada `remote-access-sdk` (revision 1) no catálogo de anúncios + passo de tour `remote-sdk` em settings; i18n discovery/tour pt/en/es; gates `featureAnnouncements.test.ts` PASS (target existente, step casado, 3 idiomas).
+- PASS: typecheck, lint, format, vitest work/settings/i18n (35 arquivos/190 testes), `go test -race` app RemoteConnect/Enrollment, build-all.
+- Doc `REMOTE_CONNECT_INTEGRATION.md` atualizada para o default ON com kill-switch.

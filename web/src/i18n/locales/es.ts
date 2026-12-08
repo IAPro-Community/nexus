@@ -1455,6 +1455,9 @@ export const es = {
     updates: 'Novedades de esta área',
     unread: 'No leída',
     helpHint: 'Recorrido interactivo de esta área',
+    remoteSdkTitle: 'Acceso remoto centralizado en IAPro',
+    remoteSdkSummary:
+      'La dirección remota ahora es fija y gestionada por IAPro. El emparejamiento del dispositivo ocurre en el propio panel, con aprobación en esta máquina.',
     showLocation: 'Mostrar en el componente',
     markAllRead: 'Marcar todas como leídas',
     dismiss: 'Descartar',
@@ -1580,6 +1583,9 @@ export const es = {
     focusQueueTitle: 'Trabaje con la cola de pendientes',
     focusQueueBody:
       'Las filas se ordenan por severidad y luego por tiempo de espera. Al hacer clic se abre el runtime exacto; las filas respondidas salen de la cola.',
+    remoteSdkTitle: 'Acceso remoto IAPro',
+    remoteSdkBody:
+      'El acceso remoto usa una dirección fija gestionada por IAPro: sin túnel temporal. Cada emparejamiento requiere aprobación en esta máquina, en el panel de acceso remoto.',
     remoteStableUrlTitle: 'Dirección pública estable o temporal',
     remoteStableUrlBody:
       'Esta tarjeta muestra la dirección pública y si sobrevive a un reinicio. Una dirección temporal rompe la app instalada en el móvil, así que configura un túnel con nombre para tener una dirección estable. Una dirección privada, servida en tu propia red, es estable y no necesita túnel.',

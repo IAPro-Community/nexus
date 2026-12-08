@@ -22,7 +22,7 @@ func (h *remoteOwnershipHost) Run(ctx context.Context, _ string, _ func(error)) 
 }
 
 func (*remoteOwnershipHost) ServeHTTP(http.ResponseWriter, *http.Request) {}
-func (*remoteOwnershipHost) Deactivate()                                {}
+func (*remoteOwnershipHost) Deactivate()                                  {}
 
 func TestRemoteConnectInstallationOwnership(t *testing.T) {
 	var processLock sync.Mutex

@@ -396,10 +396,13 @@ production registry evidence was produced. Verdict remains **NO-GO**.
 
 ## SDK host composition behind an explicit opt-in — 2026-12-07
 
-Nexus now has a real composition path for the candidate SDK host runtime, but
-it is **opt-in and default OFF**: `NEXUS_REMOTE_CONNECT_SDK=1` is the only way
-ordinary startup composes it. Without the flag the legacy tunnel/QR flow is
-byte-for-byte the default, so no existing installation changes behavior.
+Nexus has a real composition path for the candidate SDK host runtime.
+**Owner decision (2026-12-08, evening): the SDK flow is now the default remote
+access path** — ordinary startup composes it without any flag, and
+`NEXUS_REMOTE_CONNECT_SDK=0` is the explicit kill-switch for recovery or
+diagnosis. Without an enrolled identity the composition still fails closed
+(run `nexus tunnel provision`) and the legacy tunnel/QR flow keeps serving, so
+installations without enrollment are unchanged in behavior.
 
 Composition order (`internal/app/remote_connect_sdk.go`):
 

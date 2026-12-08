@@ -1438,6 +1438,9 @@ export const en = {
     updates: "What's new here",
     unread: 'Unread',
     helpHint: 'Interactive walkthrough for this area',
+    remoteSdkTitle: 'Remote access centralized on IAPro',
+    remoteSdkSummary:
+      'The remote address is now fixed and managed by IAPro. Device pairing happens in the panel itself, approved on this machine.',
     showLocation: 'Show in context',
     markAllRead: 'Mark all as read',
     dismiss: 'Dismiss',
@@ -1565,6 +1568,9 @@ export const en = {
     focusQueueTitle: 'Work through the focus queue',
     focusQueueBody:
       'Rows are ordered by severity, then by wait time. Clicking a row opens that exact runtime; answered rows leave the queue.',
+    remoteSdkTitle: 'IAPro remote access',
+    remoteSdkBody:
+      'Remote access uses a fixed address managed by IAPro: no temporary tunnel. Every pairing requires approval on this machine, in the remote access panel.',
     remoteStableUrlTitle: 'Stable or temporary public address',
     remoteStableUrlBody:
       'This card shows the public address and whether it survives a restart. A temporary address breaks the app installed on the phone, so configure a named tunnel for a stable one. A private address, served on your own network, is stable and needs no tunnel.',

@@ -23,12 +23,13 @@ import (
 // never accepts an origin supplied by a remote caller.
 const remoteConnectSDKOrigin = "https://connect.nexus.iapro.club"
 
-// remoteConnectSDKEnabled gates the SDK Remote Connect composition. It is
-// intentionally default OFF: ordinary installs keep the legacy tunnel/QR
-// flow until the SDK package is published and independently reviewed. The
-// explicit opt-in is NEXUS_REMOTE_CONNECT_SDK=1.
+// remoteConnectSDKEnabled gates the SDK Remote Connect composition. Owner
+// decision (2026-12-08): the SDK flow is the default remote access path, so
+// composition is always enabled; NEXUS_REMOTE_CONNECT_SDK=0 is the explicit
+// kill-switch for recovery or diagnosis. Without an enrolled identity the
+// composition still fails closed and the legacy flow keeps serving.
 func remoteConnectSDKEnabled() bool {
-	return os.Getenv("NEXUS_REMOTE_CONNECT_SDK") == "1"
+	return os.Getenv("NEXUS_REMOTE_CONNECT_SDK") != "0"
 }
 
 // composeRemoteConnectHost builds the SDK host runtime and owner API for the

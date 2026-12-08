@@ -1448,6 +1448,9 @@ export const ptBR = {
     updates: 'Novidades desta área',
     unread: 'Não lida',
     helpHint: 'Tour interativo para conhecer os controles desta área',
+    remoteSdkTitle: 'Acesso remoto centralizado no IAPro',
+    remoteSdkSummary:
+      'O endereço remoto agora é fixo e gerenciado pelo IAPro. O pareamento do dispositivo acontece no próprio painel, com aprovação nesta máquina.',
     showLocation: 'Mostrar no componente',
     markAllRead: 'Marcar todas como lidas',
     dismiss: 'Dispensar',
@@ -1575,6 +1578,9 @@ export const ptBR = {
     focusQueueTitle: 'Trabalhe pela fila de pendências',
     focusQueueBody:
       'As linhas são ordenadas por severidade e depois por tempo de espera. Clicar em uma linha abre o runtime exato; linhas respondidas saem da fila.',
+    remoteSdkTitle: 'Acesso remoto IAPro',
+    remoteSdkBody:
+      'O acesso remoto usa um endereço fixo gerenciado pelo IAPro: sem túnel temporário. Cada pareamento exige aprovação nesta máquina, no painel de acesso remoto.',
     remoteStableUrlTitle: 'Endereço público estável ou temporário',
     remoteStableUrlBody:
       'Este cartão mostra o endereço público e se ele sobrevive a um reinício. Um endereço temporário quebra o app instalado no celular, então configure um túnel nomeado para ter um endereço estável. Um endereço privado, servido na sua própria rede, é estável e não precisa de túnel.',
