@@ -48,7 +48,19 @@ func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteC
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote connect vault: %w", err)
 	}
-	return composeRemoteConnectHostWithVault(ctx, vault, st)
+	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st)
+	if err != nil {
+		return nil, nil, err
+	}
+	// One OS-owned installation lock protects both live sessions and
+	// offline owner mutations, including when another Nexus process exists.
+	locked := &lockedRemoteConnectHost{
+		RemoteConnectHost: host,
+		lock: func() (func(), error) {
+			return lockRemoteConnectInstallation(dir)
+		},
+	}
+	return locked, locked.ownerHandler(owner), nil
 }
 
 // composeRemoteConnectHostWithVault is the testable composition boundary: the

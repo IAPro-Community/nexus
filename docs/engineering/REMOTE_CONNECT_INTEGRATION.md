@@ -489,3 +489,5 @@ end-to-end on Linux.
 ## Asynchronous SDK host ownership hardening
 
 InstallRemoteConnect now serializes publisher replacement with the tunnel lifecycle mutex and refuses installation after shutdown. If a ready tunnel already exists, the old publisher is canceled and the new SDK host starts only after the previous withdrawal completes. Expired asynchronous composition is discarded instead of being installed. Regression tests cover late installation, generation transfer and shutdown. No feature activation, package promotion or public deployment is implied by these internal changes.
+
+The composed SDK host now uses the existing OS installation lock through a small product adapter. A running SDK generation owns it until the SDK returns from withdrawal/reconciliation; local owner requests share that ownership, or acquire the same lock temporarily while offline. A competing process cannot revoke a grant behind another live gate. Regression coverage checks simultaneous runtime ownership, cross-process-equivalent offline denial, and release on shutdown. No change to the legacy default or SDK release gates.
