@@ -169,6 +169,15 @@ export async function startFixtureServer({ composerFlow = false, features = [] }
   writeFileSync(path.join(fakeBridgeDir, 'orquestrador-maestro'), FAKE_MAESTRO_BRIDGE, {
     mode: 0o755,
   });
+  // Windows cannot execute shebang scripts through CreateProcessW: the SDK
+  // resolves PATHEXT candidates first, so publish an npm-style .cmd shim that
+  // delegates to the same POSIX script through node. Without it the Maestro
+  // submissions poll answers 503 only on Windows runners.
+  writeFileSync(
+    path.join(fakeBridgeDir, 'orquestrador-maestro.cmd'),
+    `@echo off\r\nnode "%~dp0orquestrador-maestro" %*\r\n`,
+    { mode: 0o755 },
+  );
   const serverEnv = {
     ...fixtureFeatureEnvironment(process.env, { composerFlow, features }),
     NEXUS_DATA_DIR: isolatedDataDir,
@@ -298,7 +307,11 @@ export async function launchFixtureBrowser(
   const collectors = { consoleErrors: [], requestFailures: [], pageErrors: [], responses: [] };
   page.on('pageerror', (error) => collectors.pageErrors.push(String(error?.message || error)));
   page.on('console', (message) => {
-    if (message.type() === 'error') collectors.consoleErrors.push(message.text());
+    if (message.type() === 'error') {
+      const location = message.location();
+      const origin = location ? ` (${location.url || 'no-url'})` : '';
+      collectors.consoleErrors.push(`${message.text()}${origin}`);
+    }
   });
   page.on('requestfailed', (request) => {
     collectors.requestFailures.push(
@@ -306,8 +319,11 @@ export async function launchFixtureBrowser(
     );
   });
   page.on('response', (response) => {
-    if (response.url().includes('/api/'))
-      collectors.responses.push(`${response.status()} ${response.url()}`);
+    if (response.url().includes('/api/')) {
+      const entry = `${response.status()} ${response.url()}`;
+      collectors.responses.push(entry);
+      if (response.status() >= 400) collectors.consoleErrors.push(`[http] ${entry}`);
+    }
   });
   return { browser, context, page, collectors };
 }
