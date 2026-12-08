@@ -1,3 +1,17 @@
+## 2026-12-07 — Plano do Codex concluído até o limite sem credencial; CI integralmente verde
+
+- **Mudança:** executado o plano autônomo completo (Fases 0/1/3/4 e 5) além da depuração do CI: 9 commits de correção levaram `release/v1.0.0` de CI vermelho em 4 workflows (`ebc0b1a8`) para **todos os gates de código verdes** no `51a15afb` — `ci.yml` success, Windows homologation success (2 runs), Linux smoke success, docs publish success. Destaque: causa raiz do 503 Windows-only no `test:e2e:surface` era o fixture publicar o fake `orquestrador-maestro` como script shebang sem extensão (CreateProcessW não executa shebang); corrigido com shim `.cmd` estilo npm que o SDK resolve via PATHEXT, e o collector do fixture agora reporta URLs de respostas `/api/` ≥400.
+- **Verificação:** suíte Go completa 72 pacotes ok (focada/race/full), Vitest 179/1.115, `test:e2e:surface` PASS 2× local, lint Go 0 issues, build 3 GOOS OK. Evidência detalhada em [VERIFY](VERIFY.md).
+- **Motivo:** destravar o ciclo de release travado e alinhar o plano de finalização ao SHA corrente.
+- **Próximo (owner):** quota Codex `LIVE` (destrava Fase 2 e `Stable Certification`), certificados de plataforma, NEX 11/11 + aceite visual, Apache-2.0, `admin:org`. Sem bloqueio de código conhecido.
+
+## 2026-12-07 — Plano do Codex: Fases 0/1/3/4 executadas; Fase 2 bloqueada por quota
+
+- **Mudança:** desbloqueado o ciclo de release travado — merge Remote Connect já reconciliado antes desta sessão (0 à frente/atrás); `go build -tags=gtk3 ./...` EXIT 0; suíte Go completa 72 pacotes ok (focada, race e full); gates Web verdes (Vitest 179/1.115, lint/styles/typecheck). Três falhas de CI no SHA `ebc0b1a8` corrigidas e commitadas (`d02e7c21`): misspell em `cursor_binary.go`, const não usada em `remote_presence_runtime.go`, `calc(var())` → token `--nx-z-drawer-overlay` + asserção no contrato de estilos. Docs: plano de finalização ancorado em `ebc0b1a8` com gate de quota Codex na Fase 2 (`4928af99`).
+- **Motivo:** CI vermelho no SHA de origem bloqueava a Fase 4; fixes já existiam na árvore local de outro workstream sem commit.
+- **Verificação:** lint Go 0 issues; smoke providers: `agy`/`claude` `LIVE`+OK; `codex` sem quota `LIVE` (janela 5h esgotada em `802cf130…`). Evidência completa em [VERIFY](VERIFY.md).
+- **Próximo:** CI `47914243309` em `4928af99` (watch em andamento); Fase 2 (10 passos de validação da quota Codex) aguarda re-login do owner em `codex/kivergmail` ou reset da janela 5h; demais bloqueios em `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 (certificados de plataforma), §5 (NEX 11/11, legal, org admin).
+
 ## 2026-12-07 — Reconciliação da release com Remote Connect
 
 - **Mudança:** mesclar os seis commits remotos de Remote Connect aos 40 commits locais de `release/v1.0.0`; conflito em `Core.Start` resolvido para evitar dois publishers de presença quando o host SDK é fornecido.
@@ -8658,3 +8672,74 @@ Autorização do owner: tudo que estiver aberto para `main` ou outros PRs entra 
 - **#254:** superado. Instalador e PowerShell cobertos por #256/#257; "reusar instância e hosts opt-in" já existe na release (`ReadLoopbackListenStateForBind`, `NEXUS_ENABLE_HOSTS_FILE`). Resta só o workflow `community-pr.yml` (CI de PRs de fork, linhagem `main`), não trazido.
 - **#260 (Devin):** não é port. Catálogo de providers, aliases (`BuiltinAliases = sdkprovider.BuiltinAliases`), tipos e i18n migraram para o SDK. Requer adicionar o Devin ao catálogo do IAPro-SDK e depois consumi-lo no Nexus.
 - **#261:** pendência do envelope (args construídos aplicados duas vezes) segue aberta; ver nota acima.
+
+
+## 2026-12-07 — Revalidação Remote Connect
+
+Revalidado Nexus `ebc0b1a8` em `release/v1.0.0`, SDK candidate #34 `e3861207`, pin SDK Nexus `v0.0.0-20261207105726-3c28c062b97e` e workflows #34 (47872150409/47872150534: SUCCESS). SDK candidate `go test ./... -count=1` passou. Identificados gates: sem review independente; UI SDK ainda privada; runtime candidate ausente do pin e não instanciado pelo startup; UI compartilhada não chega ao caminho regular; apenas `workspace.list`; cofres macOS/Linux não homologados. Probe HTTPS `/` e `/health` do domínio oficial retornou 503 `Remote Connect - Setup pending`. Sem alterações no Calango/Cloudflare e sem publicação. Detalhes/evidência em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`.
+
+## 2026-12-07 — Correções de lint e CSS Remote Connect
+
+Corrigidos os dois achados reproduzidos de `make lint-go` (constante de Registry somente-Windows e grafia misspelled); lint passou com 0 issues. Substituídos dois `calc(var(...) - 1)` por token de overlay, eliminando falha de `workspaceSurfaceStyles`; Vitest passou 5/5. Go focado, vet, cross-compile Windows e gates Web (format/lint/style/type/test/build) passaram. `docs-verify` fica pendente por exigir screenshot ancorado a SHA commitado. Ver detalhes em `DEV/VERIFY.md` e integração Remote Connect.
+
+## 2026-12-07 — Pages artifact race
+
+Run 47872849664 confirmou upload `github-pages` concluído e deploy falhando com 0 artifacts; mais dois runs repetiram. Separado workflow docs em jobs build/upload e deploy dependente, evitando a janela imediata e rerun duplicado (alinhado ao upstream actions/deploy-pages#451). YAML parse, docs catalog e Docusaurus production build passaram. Hosted workflow pós-commit ainda pendente.
+
+## 2026-12-07 — Gate geral de qualidade Remote Connect
+
+- `make quality` executado com o ambiente do profile falhou porque `NEXUS_REAL_HOME` apontava para o home real e sobrescrevia os homes de fixture nos testes de provider/security e no teste E2E source resolver.
+- Causa confirmada em `security.FindHostHome`, que prioriza `NEXUS_REAL_HOME`. O teste de `scripts` agora zera essa variável e usa host fixture em `/tmp`, fora do marcador de sandbox; teste focado PASS.
+- `/usr/bin/env -u NEXUS_REAL_HOME make quality`: PASS — format-check, lint frontend/style/Go (0 issues), TypeScript, suíte Go integral `gtk3`, Vitest 179/1.115 e version-contract.
+- Evidência é local ao working tree, sem commit/push. `docs-verify` ainda requer screenshots ancorados a SHA commitado; Remote Connect permanece NO-GO pelos bloqueios descritos na matriz de integração.
+
+## Remote Connect — gates race/security/build 2026-12-07
+
+- `/usr/bin/env -u NEXUS_REAL_HOME make build` passou: frontend abaixo dos limites configurados e binário `nexus` compilado no HEAD local `ebc0b1a8`, com o pin antigo do SDK.
+- `make race` concluiu sem race report, mas falhou dois limites temporais na execução paralela completa: bootstrap Composer 5,55 s contra guard interno; reconciliação do ledger 78,78 s contra orçamento de 60 s. Repetidos isoladamente com `-race -tags=gtk3`, ambos passaram (6,966 s; 48,597 s). Limites e testes foram preservados.
+- `govulncheck -show verbose -tags=gtk3 ./...`: 0 vulnerabilidades alcançáveis. Oito advisories de `golang.org/x/net@v0.56.0` aparecem apenas no nível de módulo; a análise reporta 0 chamadas vulneráveis. `go mod why` indica caminho transitivo via `internal/browsercontrol` / `gorilla/websocket` / `x/net/proxy`; correções listadas de `v0.57.0` a `v0.62.0` ficam registradas para avaliação de upgrade separada.
+- O primeiro scan detalhado correu enquanto a suíte race compilava e falhou por arquivos temporários do Go build cache ausentes; repetição serial passou. A tentativa sem tags não pôde carregar Wails por ausência de GTK4/WebKitGTK no host; a verificação aplicável `gtk3` passou.
+- Resultado continua **NO-GO** por blockers arquiteturais, artefatos, review independente e homologação real já registrados; nada foi commitado ou publicado.
+
+## Remote Connect — transporte e custos Cloudflare 2026-12-07
+
+Consultada documentação oficial atual do Cloudflare: Quick Tunnels são apenas para desenvolvimento/teste, sem SLA, limite de 200 requests em voo, sem SSE e com host rotativo. O Registry candidato ainda aceita só `trycloudflare.com`; decisão técnica documentada: isso é NO-GO para produção. Named Tunnel depende de domínio/conta e hostname configurados pelo owner; não serve automaticamente todos os consumidores.
+
+Incluída estimativa reproduzível de volume/custos para 10/100/1.000/10.000 hosts em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`, com premissas explícitas (publicação a cada 15 min, uma consulta leitora a cada 5 min), tarifas publicadas, e separação entre conta Free/Paid. Sem telemetria real, Workers CPU, tamanho D1 ou plano do account; cenário é indicativo e não uma fatura. Nenhum serviço contratado/provisionado e Calango não alterado.
+
+## Remote Connect — revisão independente dos diffs locais 2026-12-07
+
+A revisão estática não encontrou regressões de comportamento nos diffs de runtime/Cursor, Settings ou Pages. Corrigidos: status incorreto do gate de captura visual; descrição da operação `workspace.list` como ativa no startup; afirmação de paridade não demonstrada pelo teste (agora explicitamente pendente comparação HTTP autenticada vs peer); regex do teste CSS limitada ao bloco da regra; fixture volta a `t.TempDir()` preservando o reset de `NEXUS_REAL_HOME`. Testes focados após as correções: Vitest 5/5 e `go test ./scripts -run '^TestResolveE2EProfileSourceUsesHostHomeNotProviderHome$'` PASS. Isto não substitui aprovação independente do PR #34 do SDK.
+
+## 2026-12-07 — Revalidação SDK Remote Connect e alerta CodeQL
+
+- Rechecados refs e PRs: SDK main `5a3fa468`; #34 `e3861207` sem aprovação independente; #35 está contido na ancestralidade do #34; #36/#37/#41/#235 ainda não fechados. Workflows exatos #34 `47872150409` e `47872150534` continuam verdes, incluindo Chromium com fixtures sintéticas.
+- Investiguei o alerta alto CodeQL #1 ainda aberto em main, no parser de retry do SDK. O range já era limitado, mas a conversão `uint64`→`time.Duration` gerava finding. Patch local usa `ParseInt` e mantém os limites; teste específico, race do classifier, vet e suíte Go completa passaram. O CodeQL hospedado ainda não analisou esse diff; não fechar o alerta por inferência.
+- Atualizados os registros de integração e completion com o escopo preciso da evidência Chromium, pendências correntes e reconciliação do modelo de custo. Calango, infraestrutura ativa e refs remotas não foram alterados.
+- Nenhum commit, push, merge ou publish. Remote Connect segue **NO-GO**.
+- Revisão independente somente leitura do patch SDK: sem defeito reportado no classifier; `go test ./classifier -count=1` passou. Foi corrigida a proveniência documental do ledger/custos Nexus (evidência local, não presente no commit base). A revisão não é aprovação do PR #34.
+
+## 2026-12-07 — Avaliação de dependência para cofres nativos
+
+- Revalidei SDK/Nexus refs, PR #34/reviews/checks, CodeQL e o endpoint Registry: PR sem aprovação independente, finding alto aberto na main e Registry 503 seguem atuais.
+- Avaliei `github.com/zalando/go-keyring` v0.2.8 antes de instalar. Licença MIT, backend macOS Keychain via `/usr/bin/security` e Linux Secret Service via D-Bus; dependências principais parcialmente já presentes no Nexus. Rejeitei adoção sem adaptação: o backend macOS usa update (`-U`) e chamadas não têm cancelamento contextual. Requisitos de criação não sobrescritiva, lock de processo, fail-closed e homologação real registrados.
+- Nenhuma dependência ou arquivo de runtime foi alterado; Calango e infraestrutura ativa não foram tocados.
+- Pesquisa adicional: `keybase/go-keychain` v0.0.1 tem Add sem overwrite, porém DBus Linux mantém conexão sem Close público e `OpenSession` pode deixar goroutine presa após timeout; não adotar diretamente. Especificação Secret Service exige lock interprocessos e rejeição de duplicatas antes do `replace=false`. Registradas também as opções macOS e restrições de CGO/Go version. Sem alteração de dependência/código.
+
+## Remote Connect — adapter de cofre Linux/macOS e revisão independente — 2026-12-07 20:05 UTC
+
+- Adicionado `github.com/nfx/go-keyring v0.1.1` como dependência direta e adapter candidato Linux/macOS. A lock usa inode persistente e valida owner/mode; aliases symlink do mesmo `dataDir` são canonicalizados.
+- Revisão estática encontrou e motivou a remoção do helper subprocesso: um processo local podia chamar o executável e receber o segredo bruto do Keychain. Códigos de helper, protocolo, argumentos e dispatch do CLI/Desktop foram removidos; as operações de cofre ocorrem no processo.
+- Corrigido fluxo de matrícula: se o cofre confirma o commit e o contexto original expira imediatamente, registro SQLite da sequência e verificação final usam deadline curto independente. Teste de regressão confirmou sequence 1.
+- Provas executadas: `go test ./internal/core/security -run 'Remote|NativeIdentity|SystemRemote' -count=1` PASS; teste opt-in real GNOME Keyring PASS; `go test ./internal/app -run '^TestLocalRemoteEnrollment' -count=1` PASS. Antes da correção do contexto da consulta final, o teste novo falhou e conduziu ao ajuste.
+- A revisão bloqueia integração: o provider selecionado ainda usa `Set` com semântica upsert, incompatível com criação atômica sem sobrescrita; chamadas nativas não garantem deadlines. Não homologado no macOS. Presença Linux/macOS ainda não está ligada ao HostRuntime oficial. GO permanece NO-GO; sem commit/push.
+
+## 2026-12-07 — composição do SDK Remote Connect no startup (opt-in) e painel owner
+
+- Repin do SDK para `v0.0.0-20261207165404-e38612070f4c` (branch candidata `feat/24-peer-proof` @ `e386120`), sem `replace` local; notices e verificação de release docs atualizadas.
+- Novo `internal/app/remote_connect_sdk.go`: composição vault → `localEnrollment(create=false)` (sem provisionamento silencioso) → identidade → sequences/grants (0043/0044) → `RegistryClient` → `RemoteConnectOperations` (`workspace.list`, viewer/controller) → `NewOperationRouter` → `wsadapter.Upgrade` → `NewOwnerApprovalQueue` → `NewHostRuntime` → `NewOwnerHandler`.
+- Composição assíncrona após o servidor escutar, atrás de `NEXUS_REMOTE_CONNECT_SDK=1` (default OFF). Instalação única via `Server.InstallRemoteConnect`; rotas de stream/owner registradas incondicionalmente e fail-closed 503 até a instalação (mutex por servidor).
+- `/api/v1/system/info` passa a expor `remote_connect_sdk` derivado do mesmo snapshot.
+- Painel: vendorizados os fontes MIT de `ui/react` em `web/vendor/sdk-react/` (pacote `private: true`); `RemoteAccessTab` renderiza `RemoteOwnerPanel` apenas com flag ativa e origem HTTPS de tunnel ativa. `SettingsSurface` segue sem injetar `persistentOwnerPanel`.
+- `featureAnnouncements.ts` não recebeu entrada: superfície opt-in e não lançada (exclusão interna justificada em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`).
+- Defeito de ambiente confirmado: `nfx/go-keyring` trava em processo GTK-linked (conflito GLib/libsecret), tornando `tunnel provision` e a composição real impossíveis neste desktop; código da composição provado com vault injetado. Veredicto NO-GO para produção mantido.

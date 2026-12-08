@@ -1,4 +1,11 @@
-## Handoff 2026-12-07 — Reconciliação da release com Remote Connect
+## Handoff 2026-12-08 — Instalação local do SHA 51a15afb + soak em execução
+
+- **Instalação local completa:** CLI, Desktop e HUD reconstruídos e instalados atomicamente em `~/.local/bin` a partir do SHA `51a15afb` (cache Go corrompido limpo após falha inicial do `build-desktop`). SHA-256 (prefixo): nexus `827846cec9130d0a`, desktop `d6958ade103db630`, hud `d31c344cd06757e9`. Ícone sincronizado em `~/.local/share/icons/hicolor/256x256/apps/iapro-nexus.png`. `scripts/restart-web.sh` executado: Web reiniciada (PID 1771636), `/api/v1/health` HTTP 200, `1.0.1`.
+- **Credencial #1 (owner) confirmada:** `smoke-providers PASS: codex agy claude`; ambos os perfis codex com janelas 5h/semanal LIVE (kivergmail re-logado: 5h 100%).
+- **Stable Certification em execução:** runs obsoletos cancelados (47860803511 in_progress de SHA antigo ocupava o runner único + 3 queued de SHAs passados); run limpo `47965084473` no SHA `51a15afb`, runner `nexus-ci-local`. Passos pré-soak PASS incluindo `Certify signed install upgrade self-update and uninstall` (trust root OK). Segmento 1/2 (4h) em andamento; automações `aut_2535b3726001` (06:08 UTC) e `aut_2535b372f001` (10:23 UTC) retomam a sessão nos marcos.
+- **NEX readiness medido:** `master_source` e `site_hero` PASSED; BLOCKED: hud_compact, behavior_8, operational_5, interaction_safety, hud_integration, site_integration, runtime_qa, site_qa, owner_visual_approval (detalhe em `docs/design/nex/RELEASE_READINESS.json`).
+- **Nativos:** decisão do owner — certificação nativa CI (Windows/macOS) dispensada nesta rodada; homologação manual futura.
+- **Próximo:** conclusão do soak (automático); depois restam decisões do owner: NEX aceite visual + publicação conjunta HUD+Site, Apache-2.0, `admin:org`.
 
 - `release/v1.0.0` local começou 40 commits à frente e 6 atrás de `origin/release/v1.0.0`; os seis commits remotos de Remote Connect foram incorporados em merge, preservando a sequência local.
 - O conflito em `internal/app/core.go` foi resolvido: o publisher padrão só é criado quando não há `RemoteConnectHost` injetado, mantendo um dono de presença.
@@ -3625,3 +3632,78 @@ O controle `Popup independente` agora fica imediatamente abaixo do cabeçalho do
 - **Cuidado operacional novo:** `scripts/smoke-providers.sh` agora prefere o binário da árvore de trabalho (`./nexus`) e registra `certifying binary: …` no log. Sem `NEXUS_BIN`, o default anterior (`nexus` do PATH) podia certificar um build antigo — nesta máquina o `~/.local/bin/nexus` é de `bd271e7b` (2026-12-02) e reporta `CACHED` em vez de `LIVE`. No CI o `NEXUS_BIN` já é exportado, então o gate não era afetado.
 - **Bloqueios que exigem o maestro:** (1) certificados `WINDOWS_SIGNING_PFX_*` e `APPLE_*`; (2) aceite visual do NEX + decisões `hud_compact`/relicenciamento Apache-2.0; (3) regras de org (`admin:org`) para rulesets/required checks/CODEOWNERS.
 - **Estado:** release **NO_GO**; tag `v1.0.0`/`v1.0.0-rc.1` intocadas; NEX `NEX-ID-v1` `FROZEN` e `public_site_allowed: false`.
+
+
+## Handoff 2026-12-07 — Remote Connect revalidado (NO-GO)
+
+- Nexus `release/v1.0.0` está em `ebc0b1a8b83c50a642313dd8c229c38f3281a53b`, igual a `origin`; `.grok/` permanece não rastreado e intocado. SDK PR #34 candidato `e38612070f4c70c8d86e7b440e24bcc38ba1fd38`; PR aberto sem aprovação independente. Nexus continua pinado em `v0.0.0-20261207105726-3c28c062b97e`.
+- `go test ./... -count=1` passou no checkout candidato do SDK; workflows 47872150409 e 47872150534 passaram no SHA do candidato. Não certificam integração real. `ui/react/package.json` ainda está `private: true`, então não há artefato React imutável.
+- Runtime gap confirmado: Nexus tem injection ports, porém CLI/Web/Desktop startup não instancia o SDK HostRuntime; o pin atual não exporta essa API. Produção ainda renderiza `RemoteAccessTab` legado; o painel compartilhado está apenas em `web/testdata`. Só `workspace.list` é operação tipada registrada.
+- `connect.nexus.iapro.club/` e `/health` retornaram HTTP 503 `Remote Connect - Setup pending`; domínio/TLS existem, serviço funcional não. Nenhuma alteração Cloudflare foi feita. Cofre não-Windows segue indisponível; Calango intocado.
+- Próximos: obter review independente e fechar #36; consolidar SDK e liberar artefatos imutáveis; implementar composição de runtime e cofres homologados; integrar pacote React; mapear/adaptar operações tipadas com paridade; corrigir domínio/assets; realizar E2E real por SHA. Ver `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`.
+- **Estado:** NO-GO; sem commit/push/publicação nesta revalidação.
+
+## Handoff 2026-12-07 — lint regressions corrigidas, Remote Connect NO-GO
+
+- Corrigido `make lint-go`: origem do Registry movida para o arquivo Windows que a utiliza (removida falha Linux `unused`); comentário `unrecognised` corrigido para `unrecognized` (misspell). `make lint-go` passou, 0 issues.
+- Verificações no working tree: `go test ./internal/app ./internal/control/web ./internal/nexus/store -count=1` PASS; `go vet` dos três pacotes PASS; cross-compile `GOOS=windows GOARCH=amd64 go test -c ./internal/app` PASS. Web: Prettier, ESLint, Stylelint, `check:styles`, TypeScript, build e suíte 179 arquivos/1.115 testes PASS. Regressão de CSS `workspaceSurfaceStyles` corrigida com token explícito `--nx-z-drawer-overlay`; Vitest 5/5.
+- `docs-verify` continua FAIL somente porque fontes visuais locais ainda não têm captura de screenshot vinculada a SHA commitado. Não foi gerada captura sintética não verificável. Nexus HEAD `ebc0b1a8` sem workflow CI listado; não houve commit/push.
+- Bloqueios de release permanecem: SDK #34 sem aprovação independente, pacote React SDK `private`, startup Nexus sem `HostRuntime`, apenas `workspace.list`, domínio Cloudflare 503 com body que não corresponde ao Worker candidato, vaults Mac/Linux ausentes. Calango intocado.
+- Próxima ação: reconciliar/provar proveniência do Worker e provisionar assets apenas após gate de publicação do SDK; depois fechar runtime, paridade, artefatos imutáveis e E2E real em SHA commitado.
+
+## Handoff 2026-12-07 — Pages race corrigida localmente; homologação ainda NO-GO
+
+- Causa Page publish confirmada em run `47872849664`: artifact `github-pages` foi enviado e finalizado (ID `16083396871`, SHA256 `5cacc74b7cf4c3ce4ce06821084f1b3a0dcdb3c011a638e3a7530966d8abb9d4`), mas `deploy-pages` imediatamente encontrou 0. Outros runs repetiram o padrão; o upstream actions/deploy-pages issue #451 registra a corrida de visibilidade e alerta sobre artifacts duplicados em rerun.
+- `.github/workflows/docs-site.yml` agora separa `build`/upload de `deploy` em jobs dependentes; perms Pages/OIDC ficam somente no job de deploy e artifact read é read-only. YAML parse PASS; `npm --prefix docs-site run check:docs` PASS (100 páginas); build Docusaurus PASS. A confirmação hosted requer o próximo workflow exato no SHA após commit/push humano.
+- Regressões de CI CSS/Go previamente falhas foram corrigidas e localmente validadas. `docs-verify` segue sem captura ancorada a SHA commitado; branch ainda não commitada por regra atual. GitHub Actions não tem run para HEAD `ebc0b1a8`.
+- Remote Connect permanece NO-GO por runtime não composto no startup, artifacts SDK não publicados, paridade incompleta, sem review independente e endpoint registry público 503 com origem de deploy não reconciliada. Calango inalterado.
+
+## Handoff 2026-12-07 — `make quality` verde em ambiente hermético; Remote Connect NO-GO
+
+- A execução inicial de `make quality` herdou `NEXUS_REAL_HOME=/home/desenvolvedor`; provider/security tests com homes temporários consultaram o profile real porque `FindHostHome` prioriza essa variável.
+- O teste de `scripts` agora limpa `NEXUS_REAL_HOME` e usa seu host fixture em `/tmp`; execução focada PASS.
+- `/usr/bin/env -u NEXUS_REAL_HOME make quality`: PASS, incluindo suíte Go completa com `gtk3`, lint Go (0 issues), frontend format/lint/style/typecheck, Vitest 179/1.115 e version contract.
+- Alterações continuam locais em `release/v1.0.0`, sem commit/push. `docs-verify`, screenshots no SHA e CI hospedado seguem pendentes; Calango intocado.
+- Remote Connect segue NO-GO: SDK #34/#35 sem review independente/merge; pacote React `private`; startup Nexus sem `HostRuntime`; painel oficial e operação tipada completa ausentes; domínio responde 503; vault macOS/Linux e E2E distribuível pendentes.
+
+## Handoff 2026-12-07 — build, race isolado e advisories
+
+- `make build` passou em ambiente limpo; compilou frontend e Nexus no HEAD local `ebc0b1a8`, ainda com SDK Go antigo.
+- A suíte completa `make race` não teve relatório de data race, mas reprovou limites de tempo em dois testes sob carga paralela. Os casos passaram isoladamente com `-race -tags=gtk3` (Composer 6,966 s; ledger 48,597 s). Não afrouxar gates; reavaliar em runner com capacidade compatível ou manter falha documentada.
+- `govulncheck -show verbose -tags=gtk3 ./...` concluiu: nenhum achado alcançável; 8 advisories apenas no módulo requerido `golang.org/x/net@v0.56.0` e sem chamadas vulneráveis segundo a análise. A versão corrigida mais alta indicada é `v0.62.0`; abrir avaliação de upgrade compatível, sem misturar com esta homologação.
+- Nenhum commit, push, publicação ou mudança no Calango. Screenshots vinculados a SHA e workflows hosted permanecem pendentes. Remote Connect **NO-GO**: SDK candidato sem aprovação/merge, sem pacote React imutável, sem composição runtime/UI no Nexus, sem paridade, domínio oficial 503, sem cofres não-Windows e sem E2E real distribuído.
+
+## Revisão independente dos diffs locais — conclusão
+
+Revisão estática independente dos diffs Go, UI, teste de CSS e workflow Pages não encontrou regressão funcional. Foram corrigidos o status indevido do gate visual, a alegação excessiva de comparação entre lista local autenticada e resposta remota, a descrição da operação como presente no startup normal e duas fragilidades do teste de CSS/fixture temporária. Testes focados após ajustes passaram (CSS 5/5; fixture de profile PASS). Esse review local não substitui aprovação independente do PR SDK #34 nem homologação real; estado Remote Connect permanece NO-GO.
+
+## Handoff 2026-12-07 — Remote Connect revalidado 19:17 UTC (NO-GO)
+
+- SDK main `5a3fa468`; PR #34 `e3861207` aberto, sem review independente; PR #35 está contido no candidato. #36 P0/#37 draft/#41 draft/#235 seguem abertos. Workflows exatos #34 `47872150409` e `47872150534` SUCCESS, inclusive Chromium, mas somente com Registry/host/vault de teste.
+- Main do SDK ainda tem alerta CodeQL alto #1. Patch local limitado com `ParseInt` passou classifier test/race, vet e `go test ./...`; scan hosted do diff não ocorreu. Não declarar finding resolvido.
+- Nexus release segue HEAD `ebc0b1a8`, sem CI hospedada para working tree e com pin SDK antigo. Registry `connect.nexus.iapro.club` ainda 503; runtime/startup, painel compartilhado de produção, cofres macOS/Linux, paridade, E2E de restart/revogação e artefatos imutáveis faltam.
+- Custos permanecem estimativas de cenário, com modelo de publicação 15-min e lookup ilustrativo 5-min; sem métricas ou conta verificada. Calango inalterado. Nenhum commit/push/publish.
+- Próximo: completar revisão independente e gates #36; após aprovação, publicar SDK Go/React imutáveis, integrar/adaptar Nexus na branch obrigatória e executar homologação distribuível com evidências por SHA. Não marcar GO antes disso.
+- Revisão local independente do patch ParseInt não encontrou defeito funcional e passou `go test ./classifier -count=1`; corrigida uma imprecisão que creditava o ledger/custo local ao SHA commitado. Isso não fecha review/CodeQL hosted.
+
+## Handoff 2026-12-07 — avaliação de vault e refs revalidadas (NO-GO)
+
+- HEAD Nexus `ebc0b1a8`, SDK main `5a3fa468`, PR #34 `e3861207`; refs iguais às origens. #34 aberto sem review independente. Checks hosted do candidato verdes; CodeQL no PR mostra alerts anteriores corrigidos, mas main continua com alert alto #1 e o patch ParseInt local ainda precisa de scan hosted. Endpoint Registry `/health` segue HTTP 503.
+- Dependência candidata `go-keyring v0.2.8` foi avaliada sem instalar. Não adotar diretamente: `Set` pode substituir o item existente no Keychain macOS e a API não suporta cancelamento; linux requer Secret Service disponível. A decisão e critérios seguros estão em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`.
+- Nenhum código, dependência, commit, push ou recurso Cloudflare alterado nesta avaliação. Calango permanece intacto. Próximo trabalho precisa desenvolver/adaptar vault com criação não sobrescritiva e chamadas delimitadas, ou encontrar alternativa comprovadamente compatível, sem declarar suporte antes da homologação nativa.
+- Pesquisa adicional rejeitou `keybase/go-keychain` sem adaptação: DBus Linux sem Close exportado + goroutine de `OpenSession` possivelmente retida; `replace=false` permite duplicatas fora do lock coordenador. Próxima implementação de vault deve ter chamada encerrável, segurança de criação concorrente por usuário e teste real do Secret Service; Mac necessita backend SecItemAdd e homologação no OS real.
+
+## Handoff 2026-12-07 20:05 UTC — primeiro adapter de cofre Linux/macOS (NO-GO)
+
+- Worktree Nexus segue em `release/v1.0.0` @ `ebc0b1a8`; sem commits, push, deploy ou alterações no Calango.
+- Implementado adapter preliminar `nfx/go-keyring v0.1.1` em processo (sem helper/IPC que exponha payload privado), lock interprocessos persistente, conta baseada no caminho físico canonicalizado e factory para enrollment. `go mod tidy` e testes focados passaram.
+- Evidência real: `NEXUS_TEST_REMOTE_NATIVE_VAULT=1 go test ./internal/core/security -run '^TestRemoteIdentityVaultLiveSecretService$' -count=1` passou contra GNOME Keyring/Secret Service disponível na sessão local por meio de `IdentityVault.Load/Create` (missing, create, read, duplicate rejection e cleanup). Teste de matrícula provou registro e verificação da sequência sob contexto novo após cancelamento pós-commit.
+- Revisão independente bloqueia integração: `Set` do provider é upsert tanto no Linux quanto no macOS, contrariando `IdentityVault.Create` atomic/create-only; `Open`/Keychain podem ignorar deadlines. helper anterior que exportava bytes do segredo foi removido. Startup normal Linux/macOS ainda não injeta o SDK HostRuntime.
+- Próxima etapa: adotar implementação nativa create-only com chamadas delimitadas (ou manter provisionamento indisponível até isso), reproduzir testes públicos do vault e realizar revisão independente novamente. macOS real, runtime, persistência após reinício, SDK oficial e demais gates de Remote Connect continuam pendentes; estado NO-GO.
+
+## Handoff 2026-12-07 23:35 UTC — SDK HostRuntime composto no Nexus (opt-in, NO-GO)
+
+- `release/v1.0.0`: composição real do SDK no startup atrás de `NEXUS_REMOTE_CONNECT_SDK=1` (default OFF), instalação tardia no servidor já escutando, rotas fail-closed antes da instalação, `remote_connect_sdk` no system info e painel owner vendorizado em `web/vendor/sdk-react/`.
+- Prova: suítes Go completas (web/app/security), typecheck/lint/build web, Vitest 179/1115, e binário isolado com health 200 + owner/stream 503 + log de enrollment explícito. `verify-release-docs` verde.
+- Bloqueio de ambiente: keyring nativo trava em binário GTK-linked (GLib/libsecret) neste desktop; `nexus tunnel provision` fica preso e a composição real não instala o host. Não é regressão do código novo — a composição isola o efeito em goroutine de fundo e o servidor permanece saudável.
+- Próxima etapa: resolver o conflito de inicialização GLib vs libsecret (ou isolar o cofre em processo sem GTK), validar em máquina sem o conflito, e manter NO-GO até revisão independente do pin candidato + prova macOS/Windows.
