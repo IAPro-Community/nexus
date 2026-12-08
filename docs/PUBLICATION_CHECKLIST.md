@@ -15,7 +15,12 @@ canônico da Apache Foundation, mesmo padrão adotado por Herdr).
       código, documentação e assets; obter autorizações quando necessárias.
 - [ ] Classificar/remediar alertas de exposição do histórico; não presumir que
       flags históricos sejam credenciais ativas.
-- [ ] Auditar dependências completas, licenças, notices e SBOM de distribuição.
+- [x] Auditar dependências completas, licenças, notices e SBOM de distribuição.
+      **2026-12-08:** SBOM CycloneDX 1.5 do grafo Go (183 componentes) gerado por
+      `scripts/gen-sbom-go.sh` em [legal/sbom-go-cyclonedx.json](legal/sbom-go-cyclonedx.json);
+      licenças das diretas em [THIRD_PARTY_NOTICES](legal/THIRD_PARTY_NOTICES.md).
+      Pendente no pipeline de release: SBOM do binário distribuído (executar o
+      gerador no job de build com o checkout exato do artefato).
 - [x] 2026-12-08: owner aprovou e `LICENSE` foi substituído pelo texto oficial
       Apache-2.0; notices de terceiros preservados em
       [THIRD_PARTY_NOTICES](legal/THIRD_PARTY_NOTICES.md). Revisão jurídica
