@@ -2,10 +2,13 @@ package host
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
+	"github.com/IAPro-Community/nexus/internal/control/workspacechat"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 func TestChatRPCRejectsUnexpectedFieldsAndOversizedPrompt(t *testing.T) {
@@ -27,4 +30,26 @@ func TestChatRPCRejectsUnexpectedFieldsAndOversizedPrompt(t *testing.T) {
 			t.Fatal("invalid turn accepted")
 		}
 	}
+}
+
+func TestWorkspaceChatAdmissionDistinguishesDuplicateFromCompetingTurn(t *testing.T) {
+	var sh SessionHost
+	if err := sh.claimWorkspaceChatTurn("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sh.claimWorkspaceChatTurn("first"); !errors.Is(err, workspacechat.ErrUnverified) {
+		t.Fatalf("duplicate must reconcile its original turn: %v", err)
+	}
+	if err := sh.claimWorkspaceChatTurn("second"); !errors.Is(err, store.ErrWorkspaceChatConflict) {
+		t.Fatalf("competing turn must be rejected: %v", err)
+	}
+	sh.releaseWorkspaceChatTurn("second")
+	if err := sh.claimWorkspaceChatTurn("first"); !errors.Is(err, workspacechat.ErrUnverified) {
+		t.Fatalf("foreign release cleared the active turn: %v", err)
+	}
+	sh.releaseWorkspaceChatTurn("first")
+	if err := sh.claimWorkspaceChatTurn("second"); err != nil {
+		t.Fatal(err)
+	}
+	sh.releaseWorkspaceChatTurn("second")
 }
