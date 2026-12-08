@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
-	"github.com/nfx/go-keyring"
 )
 
 type testIdentityKeyring struct {
@@ -35,7 +34,7 @@ func (s *testIdentityKeyring) Get(_ context.Context, account string) ([]byte, er
 	}
 	value, ok := s.values[account]
 	if !ok {
-		return nil, keyring.ErrNotFound
+		return nil, errRemoteIdentityMissing
 	}
 	return append([]byte(nil), value...), nil
 }
@@ -187,19 +186,7 @@ func TestRemoteIdentityVaultLiveSecretService(t *testing.T) {
 	nativeVault := vault.(*nativeRemoteIdentityVault)
 	accountHash := sha256.Sum256([]byte(nativeVault.dataDir))
 	account := hex.EncodeToString(accountHash[:])
-	t.Cleanup(func() {
-		store, err := keyring.Open(remoteIdentityKeyringService)
-		if err != nil {
-			t.Errorf("open native credential store for cleanup: %v", err)
-			return
-		}
-		if err := store.Delete(context.Background(), account); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			t.Errorf("delete native credential-store test item: %v", err)
-		}
-		if err := store.Close(); err != nil {
-			t.Errorf("close native credential store after cleanup: %v", err)
-		}
-	})
+	t.Cleanup(func() { cleanupRemoteIdentityTestItem(t, account) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

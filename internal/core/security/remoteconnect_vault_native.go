@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
-	"github.com/nfx/go-keyring"
 )
 
 const (
@@ -175,8 +174,4 @@ func runRemoteVaultOperation(ctx context.Context, request remoteVaultRequest, op
 	default:
 		return remoteVaultResponse{Status: "error"}
 	}
-}
-
-func openNativeIdentityKeyring(service string) (identityKeyring, error) {
-	return keyring.Open(service)
 }

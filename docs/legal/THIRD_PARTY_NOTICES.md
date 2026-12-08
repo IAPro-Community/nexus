@@ -20,6 +20,7 @@
 | `github.com/charmbracelet/bubbletea` | `v1.3.10` |
 | `github.com/charmbracelet/lipgloss` | `v1.1.1-0.20250404203927-76690c660834` |
 | `github.com/creack/pty` | `v1.1.24` |
+| `github.com/godbus/dbus/v5` | `v5.2.2` |
 | `github.com/gorilla/websocket` | `v1.5.4-0.20240701034025-d67f41855da4` |
 | `github.com/nfx/go-keyring` | `v0.1.1` |
 | `github.com/nicksnyder/go-i18n/v2` | `v2.6.1` |
@@ -83,12 +84,12 @@ jurídico do source atual permanece conforme [LICENSE](../../LICENSE).
 
 ## Candidate dependency notice — `github.com/nfx/go-keyring v0.1.1`
 
-This module is present in the current uncommitted Remote Connect vault adapter.
-Its license is MIT. Its use has not been approved for a release artifact: the
-current `Set` API performs an upsert and does not meet the Nexus identity
-vault's create-only contract. This notice records the source-tree dependency;
-the final artifact SBOM and notice must be regenerated after the backend is
-replaced or approved.
+This module is now scoped to the macOS Keychain path of the Remote Connect
+vault adapter. Its license is MIT. Its use has not been approved for a release
+artifact: the current `Set` API performs an upsert and does not meet the Nexus
+identity vault's create-only contract. This notice records the source-tree
+dependency; the final artifact SBOM and notice must be regenerated after the
+backend is replaced or approved.
 
 ```text
 MIT License
@@ -112,4 +113,38 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Candidate dependency notice — `github.com/godbus/dbus/v5 v5.2.2`
+
+Now a direct dependency of the Linux Remote Connect vault adapter: a pure-Go
+freedesktop Secret Service client (no cgo/dlopen), whose item creation never
+replaces an existing item. License is BSD-2-Clause (upstream LICENSE in the
+module source). This notice records the source-tree dependency; the final
+artifact SBOM and notice must be regenerated for the exact distributed build.
+
+```text
+Copyright (c) 2013, Georg Reinke (<guelfey at gmail dot com>), Google
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 ```
