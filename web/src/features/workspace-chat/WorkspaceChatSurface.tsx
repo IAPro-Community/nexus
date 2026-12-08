@@ -154,7 +154,6 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
         if (turn.outcome !== 'pending') {
           savePending(projectId, sessionId, '');
           setPendingId('');
-          setInspectorOpen(true);
           if (turn.outcome !== 'unverified') setError('');
           return;
         }
@@ -241,6 +240,7 @@ export function WorkspaceChatSurface({ projectId }: { projectId: string }) {
       if (err instanceof NexusRequestError && err.code === 'WORKSPACE_CHAT_NOT_DISPATCHED') {
         savePending(projectId, sessionId, '');
         setPendingId('');
+        setRefresh((n) => n + 1);
       }
       setError(errorMessage(err));
     } finally {
