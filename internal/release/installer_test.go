@@ -504,7 +504,9 @@ func TestPublicLicenseMetadataMatchesLicenseFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	licenseStr := strings.TrimSpace(string(license))
+	// Git may check out text files with CRLF on Windows. Verify the
+	// effective license text independently of the checkout line endings.
+	licenseStr := strings.TrimSpace(strings.ReplaceAll(string(license), "\r\n", "\n"))
 	if !strings.Contains(licenseStr, "Apache License\n                           Version 2.0, January 2004") {
 		t.Fatalf("expected the effective LICENSE file to be Apache License 2.0, got %q", strings.SplitN(licenseStr, "\n", 2)[0])
 	}
