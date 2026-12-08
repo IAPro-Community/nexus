@@ -3664,3 +3664,9 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Badge de versão na UI: `SettingsSurface` header exibe `v1.0.1 · commit · data` de `/api/v1/system/info` (pt/en/es); typecheck/lint/format/build/vitest settings PASS.
 - Instalação local: `make install` → CLI `nexus` 1.0.1 commit `273b1b9e` (19:15Z); web reiniciada (health 200); `/api/v1/system/info` provado autenticado: serverVersion 1.0.1, commit 273b1b9e, built 19:15:46Z.
 - Desktop/HUD reconstruídos com commit `273b1b9e` e reiniciados (Text file busy resolvido parando antes de substituir).
+
+## Fluxo de acesso remoto centralizado no SDK — 2026-12-08 (tarde)
+
+- Owner apontou que a tela continuava mostrando a URL gerada (Cloudflare) mesmo com o fluxo centralizado no SDK. Corrigido: com `remote_connect_sdk=true`, a aba remota exibe card "Acesso Remoto IAPro" com o endereço fixo (`status.remote_origin` se publicada, senão a origem canônica do launcher `connect.nexus.iapro.club`) e **esconde** o card de tunnel/QR/role picker legado; pareamento só no painel owner do SDK. Fluxo legado preservado para instalações sem o host.
+- PASS: typecheck, lint, format, build, vitest settings+work (34 arquivos/182 testes).
+- Instância local atualizada para `bf9a2a3b` (make install); system info autenticado provado: commit bf9a2a3b, remote_connect_sdk=false (flag off localmente — badge UI visível em Configurações).
