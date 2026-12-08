@@ -3657,3 +3657,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - PASS: `go test -race ./internal/core/security`; `-race` focado `./internal/control/web -run 'RemoteConnect|RemotePresence|Tunnel'`; `-race` focado `./internal/app -run 'RemoteConnect|Enrollment|RemotePresence'`.
 - docs-site/generated: artefato de build não versionado — regenerado localmente (licença Apache-2.0 agora refletida); sem mudança de repositório.
 - Certificação 48103562318 (90297f45): in_progress, segmento 1/2 rodando; run prévio 48100289695 falhou por missão live com janela codex esgotada (pré-reset 16:12Z) — sem alteração de código necessária.
+
+## Instância local atualizada — 2026-12-08 19:30 UTC
+
+- Push integral: worktree limpo (docs-site build/deploy split + e2e env pin; DEV state; badge de build info no settings).
+- Badge de versão na UI: `SettingsSurface` header exibe `v1.0.1 · commit · data` de `/api/v1/system/info` (pt/en/es); typecheck/lint/format/build/vitest settings PASS.
+- Instalação local: `make install` → CLI `nexus` 1.0.1 commit `273b1b9e` (19:15Z); web reiniciada (health 200); `/api/v1/system/info` provado autenticado: serverVersion 1.0.1, commit 273b1b9e, built 19:15:46Z.
+- Desktop/HUD reconstruídos com commit `273b1b9e` e reiniciados (Text file busy resolvido parando antes de substituir).
