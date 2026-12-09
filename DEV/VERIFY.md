@@ -3759,3 +3759,14 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   QA X11 NOT_RUN: o preflight nativo retornou BLOCKED com 0/20 ciclos.
   Xorg está instalado, mas a sessão ativa é Wayland e só havia Xwayland.
   Evidência em `/tmp/opencode/nexus-release.iGDfCW/hud-native/HUD_NATIVE_RESULTS.json`.
+
+## Registry deploy e pareamento real — 2026-12-09 (16:45 UTC)
+
+- Owner autenticou o Cloudflare via `wrangler login` (OAuth, 4 contas). Zone `iapro.club` localizada na conta `7f26f1ff…` (Fbolzan1987).
+- Worker `nexus-connect` **já continha o código do registry** e bindings corretos (D1 `nexus-connect-registry` a0c5ae9e, rate-limit 1907212501, APP_ORIGIN) — o 503 "Setup pending" era **rota ausente**, não código.
+- Custom domain via OAuth falhou ("No access"); **Worker Route criada via API de zone** (`connect.nexus.iapro.club/*` → `nexus-connect`): `4481763dd5cb451aa655e0971310d123`. `wrangler.toml` do SDK atualizado com a rota.
+- Health: 503 → **404 `{"error":"not_found"}`** (resposta correta do registry; placeholder eliminado).
+- D1 já tinha o schema (`hosts` existia). Falta real: **enrollment administrativo** — host local inserido em `hosts` via `wrangler d1 execute` (host `q_9AhEHI…`, enabled=1).
+- **Prova de ponta a ponta (instância isolada :13305, provision EXIT 0, SDK host instalado, Quick Tunnel `grocery-months-…trycloudflare.com` ativo): POST owner/offer → HTTP 200 com `launcher_url` no domínio fixo `connect.nexus.iapro.club/#rc1=…` e endpoint assinado.** Primeira oferta real de pareamento do Nexus contra o registry IAPro.
+- Limite honesto: o passo seguinte (peer real consumindo o launcher + peer proof + client.Call) requer o app cliente/PWA (issue #36 do SDK) — não existe neste repo; o handshake peer está coberto pelos testes do SDK.
+- Instância isolada e tunnel encerrados; arquivos em /tmp/opencode.
