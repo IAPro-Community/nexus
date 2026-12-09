@@ -3776,3 +3776,24 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Após deploy do registry e presença local ativa: `tunnel/start` → 200, tunnel ativo (`advantage-pichunter-…trycloudflare.com`), `POST owner/offer` → **200** com `launcher_url` em `connect.nexus.iapro.club/#rc1=…`.
 - UI: card SDK agora expõe ativar/parar conexão com estado online/offline honesto (commit `da06f7d0`); instância local reinstalada e provada (`sdk=true`, commit `da06f7d0`).
 - Fluxo restante para pareamento real de dispositivo: app cliente/PWA (issue #36 do SDK) consumindo o launcher_url — fora deste repo.
+
+## Branch protection — decisão de não ativar agora (2026-12-09)
+
+- `release/v1.0.0` não protegida; ruleset existente cobre apenas `master`.
+- Fluxo atual: push direto do owner + bot de recaptura visual (github-actions) que pusha DEPOIS do CI do SHA anterior ficar verde.
+- Ativar required checks agora: (1) mudaria o processo do owner sem PR; (2) jobs nativos `skipped` (waiver de assinatura) precisam de validação de como o GitHub os trata em required checks — arriscado; (3) uma falha intermitente de CI (ex.: cache Go corrompido já visto) travaria a cadeia de recapturas.
+- Decisão: documentado e adiado; ativar apenas quando o fluxo migrar para PRs com revisão, com bypass explícito do owner e validação do tratamento de skipped.
+
+## 2026-12-09 — Revisão independente do SDK Remote Connect (candidato e386120)
+
+- **Veredito: APPROVED_WITH_CONDITIONS** — relatório completo em `DEV/MUSE_SDK_REVIEW.md` (revisor: modelo LLM Muse Spark 1.3, revisão NÃO humana).
+- **Escopo:** SDK `e386120` (`remoteconnect/` + `wsadapter/` + `ui/react/`) e integração Nexus (`internal/app/remote_connect_sdk.go`, `internal/control/web/remoteconnect_*.go`, `internal/core/security/remoteconnect_*.go`); diffs `sdk-diff.patch` + `nexus-diff.patch`.
+- **Testes do revisor:** `go test ./remoteconnect/` ok; Nexus `internal/core/security` + `internal/app` (foco RemoteConnect/Enrollment/SecretService) ok; `internal/control/web` (foco RemoteConnect/RemotePresence/SystemInfo) ok.
+- **Findings:** 0 critical/high; 2 medium (F1 `PeerChallenges` sem chamadas fora de testes — handshake peer-proof fora do caminho de produção; F2 sessão resume vive até 30min sem revalidar expiração do endpoint de 20min a cada frame); 3 low (F3 contrato BinaryUpgrade, F4 rate-limit implícito, F5 cobertura darwin/windows só por leitura); 3 note (N1/N2 consts duplicadas de compatibilidade, N3 `workspace.list` expõe `path` absoluto — mesmo DTO do legado, pede decisão do owner).
+- **Itens (a)–(g):** todos avaliados com veredito explícito no relatório; (a)(b)(c)(e)(f)(g) OK, (d) OK com N3.
+- **Limites:** sem teste em hardware/keyring real, sem auditoria criptográfica formal, sem análise do TLS em produção; recomendado `go test -race ./remoteconnect/` + build/teste darwin/windows em CI antes do bump.
+- **Nenhum código de produção alterado** — apenas `DEV/MUSE_SDK_REVIEW.md` (novo) e esta entrada.
+
+## Condição do revisor Muse atendida — `-race` (2026-12-09, 17:55 UTC)
+
+- `cd /projetos/worktrees/iapro-sdk-remote-connect && go test -race ./remoteconnect/ -count=1` → **ok 8.120s**. A recomendação do relatório para o pacote foi executada e passou; build/teste darwin/windows segue dependente de CI/runner nativo.

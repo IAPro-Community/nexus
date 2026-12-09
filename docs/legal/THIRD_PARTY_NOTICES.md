@@ -32,7 +32,7 @@
 | `modernc.org/sqlite` | `v1.57.0` |
 
 **IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `e38612070f4c70c8d86e7b440e24bcc38ba1fd38` (pin `v0.0.0-20261207165404-e38612070f4c`, branch candidata `feat/24-peer-proof`, sem revisão independente nem publicação). O `NOTICE`
+source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `e38612070f4c70c8d86e7b440e24bcc38ba1fd38` (pin `v0.0.0-20261207165404-e38612070f4c`, branch candidata `feat/24-peer-proof`; revisão independente por revisor de modelo LLM em `DEV/MUSE_SDK_REVIEW.md`, veredicto `APPROVED_WITH_CONDITIONS`, sem aceite humano independente nem publicação). O `NOTICE`
 atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
 procedência (#74). Este inventário registra a dependência; não substitui a
 inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.

@@ -501,10 +501,15 @@ O SHA-base local continua 52f35c04181b85379219ab55fc3192c63a5440a8, e VERSION é
 
 ## 2026-12-09 — Checkpoint de finalização
 
-**NO-GO.** No candidato `6c7511a8`, a instalação Linux isolada confirmou
+**NO-GO.** No candidato `08262412`, a instalação Linux isolada confirmou
 persistência da identidade do Remote Connect entre processos. A API local do
-owner respondeu 200 e a oferta sem túnel retornou 409. O registry público
-continua em 503 e a revisão independente do pin do SDK permanece pendente.
+owner respondeu 200 e a oferta sem túnel retornou 409. O registry público foi
+implantado em `connect.nexus.iapro.club` (Worker `nexus-connect`, D1 e
+rate-limit existentes) e a primeira oferta real de pareamento respondeu 200
+com `launcher_url` no domínio fixo, em instância isolada e na instância do
+owner. A revisão do pin `e386120` foi executada por revisor independente de
+modelo (Muse Spark 1.3), veredicto `APPROVED_WITH_CONDITIONS`, sem findings
+critical/high; o aceite humano independente continua pendente.
 
 O NEX permanece em 4/11, com QA nativo X11 pendente e site público bloqueado
 pelo gate conjunto HUD + Site. A política de assinatura de plataforma
