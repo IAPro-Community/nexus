@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -393,7 +394,7 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
-		fingerprint = attentionFingerprint(d.runtimeID, promptKind, attentionCtx)
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, attentionCtx, time.Now()))
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
@@ -579,7 +580,7 @@ func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, in
 	}
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
-		fingerprint = attentionFingerprint(d.runtimeID, promptKind, context)
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, context, time.Now()))
 		if source != "osc7501" && interactionID != "" {
 			fingerprint = attentionFingerprint(d.runtimeID, promptKind, interactionID)
 		}
@@ -939,6 +940,28 @@ func attentionFingerprint(runtimeID, promptKind, context string) string {
 	norm := strings.ToLower(strings.Join(strings.Fields(context), " "))
 	sum := sha256.Sum256([]byte(runtimeID + "|" + promptKind + "|" + norm))
 	return hex.EncodeToString(sum[:8])
+}
+
+// rateLimitBannerPattern detects provider rate-limit banners. Their text
+// carries a volatile retry countdown or reset clock ("Try again in 37
+// minutes"), so hashing the exact line would mint a new fingerprint on every
+// retry and re-notify the user for the same episode.
+var rateLimitBannerPattern = regexp.MustCompile(`(?i)\b429\b|too many requests|rate limit`)
+
+// rateLimitFingerprintBucket coalesces one provider rate-limit episode into a
+// bounded window: repeats inside the bucket stay silent, and a real recurrence
+// after it notifies again.
+const rateLimitFingerprintBucket = 30 * time.Minute
+
+// errorFingerprintContext replaces a rate-limit banner with a stable bucket
+// key. The notification body still shows the honest line; only the dedupe
+// identity is canonicalized.
+func errorFingerprintContext(kind, context string, now time.Time) string {
+	if kind != AttentionError || !rateLimitBannerPattern.MatchString(context) {
+		return context
+	}
+	bucket := now.Unix() / int64(rateLimitFingerprintBucket/time.Second)
+	return "rate-limit-bucket-" + strconv.FormatInt(bucket, 10)
 }
 
 func formatDesktopAttentionBody(promptKind, context string) string {

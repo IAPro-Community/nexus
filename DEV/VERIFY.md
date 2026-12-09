@@ -3805,3 +3805,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - `scripts/verify-nex-release-readiness.mjs`: reconhece `WAIVED_BY_OWNER` como gate resolvido apenas quando vinculado a registro de approval do owner; saída agora distingue "4 PASSED + 7 WAIVED_BY_OWNER / 11 gates".
 - `verify-nex-release-readiness.mjs --require-ready` → READY; `verify-nex-identity-lock.mjs` → FROZEN OK.
 - `docs/release-status.md` atualizado: NO-GO de distribuição permanece até certificação 8h do SHA final + freeze; waiver não converte ausência de evidência em evidência.
+
+## Notificação 429 repetida e suíte `internal/nexus` — 2026-12-09
+
+- **Causa:** o banner de rate limit do provedor imprime um contador de retry que muda a cada tentativa ("Try again in 37 minutes" → 36 → …). A fingerprint de atenção usava o texto exato, então cada retry criava uma "nova" notificação de erro.
+- **Correção:** `errorFingerprintContext` canonicaliza linhas de rate limit (`429`, `too many requests`, `rate limit`) em um bucket de 30 minutos; o corpo da notificação continua mostrando a linha honesta, só a identidade de dedupe é estável. Aplicado no caminho heurístico PTY e no caminho estruturado de lifecycle.
+- **Testes:** `TestAttentionDetectorRateLimitBannerDoesNotSpam` (2 retries com contadores diferentes → 1 notificação) e `TestAttentionRateLimitFingerprintUsesBucket` (mesmo bucket colapsa, bucket posterior notifica de novo, erro comum mantém identidade). `go test -race ./internal/control/host` ok.
+- **`internal/nexus` flakiness observada:** `TestCreateComposerSessionReturnsWhenIntelligenceHangs` falhou com 9,7s sob load average 25–37 (host compartilhado); isoladamente passou 5/5 (2,8–4,3s) e o conjunto `TestCreateComposer|TestAttachComposer` passou. Não é regressão das mudanças de hoje: o guard de 5s é sensível a carga extrema, e os pacotes tocados não incluem `internal/nexus`. Registrado como fragilidade ambiental, não mascarado.

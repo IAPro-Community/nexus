@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
@@ -480,4 +481,40 @@ func indexOf(s, substr string) int {
 		}
 	}
 	return -1
+}
+
+func TestAttentionDetectorRateLimitBannerDoesNotSpam(t *testing.T) {
+	rec := &notify.Recorder{}
+	notify.SetDefault(rec)
+	t.Cleanup(func() { notify.SetDefault(nil) })
+
+	detector := NewAttentionDetector("rt-ratelimit", "claude", "default", "/workspace/demo", nil)
+	detector.ProcessChunk([]byte("\r\nError: 429 Too Many Requests. Try again in 37 minutes.\r\n"))
+	if len(rec.Payloads) != 1 {
+		t.Fatalf("expected one notification for the first rate-limit banner, got %d", len(rec.Payloads))
+	}
+	// The provider prints a fresh countdown on every retry of the same
+	// episode; none of these may re-notify the user.
+	detector.ProcessChunk([]byte("\r\nError: 429 Too Many Requests. Try again in 34 minutes.\r\n"))
+	detector.ProcessChunk([]byte("\r\nError: Rate limit exceeded. Retrying automatically.\r\n"))
+	if len(rec.Payloads) != 1 {
+		t.Fatalf("retry countdown must stay in the same episode, got %d notifications", len(rec.Payloads))
+	}
+}
+
+func TestAttentionRateLimitFingerprintUsesBucket(t *testing.T) {
+	now := time.Date(2026, 12, 9, 18, 5, 0, 0, time.UTC)
+	first := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 37 minutes.", now)
+	second := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 12 minutes.", now.Add(20*time.Minute))
+	if first != second {
+		t.Fatalf("same bucket must share the fingerprint: %q != %q", first, second)
+	}
+	later := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 1 minute.", now.Add(31*time.Minute))
+	if later == first {
+		t.Fatal("a later bucket must notify again")
+	}
+	plain := errorFingerprintContext(AttentionError, "error: build failed hard", now)
+	if plain != "error: build failed hard" {
+		t.Fatalf("non-rate-limit errors keep their exact identity, got %q", plain)
+	}
 }
