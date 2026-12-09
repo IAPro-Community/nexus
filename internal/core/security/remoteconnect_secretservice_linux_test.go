@@ -35,7 +35,7 @@ func cleanupRemoteIdentityTestItem(t *testing.T, account string) {
 		return
 	}
 	for _, item := range items {
-		if call := store.conn.Object(secretServiceName, item).Call(secretItemIface+".Delete", 0); call.Err != nil {
+		if call := store.conn.Object(secretServiceName, item).CallWithContext(cleanupCtx, secretItemIface+".Delete", 0); call.Err != nil {
 			t.Errorf("delete secret service test item: %v", call.Err)
 		}
 	}

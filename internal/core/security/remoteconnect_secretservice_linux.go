@@ -53,9 +53,32 @@ type secretServiceSecret struct {
 // or blocked inside native library calls on this host. Item creation never
 // replaces an existing item (replace=false), preserving the vault's create-only
 // contract.
+// secretServiceObject is the D-Bus object subset this client uses. The seam
+// exists so prompt/secret parsing can be tested without a live bus.
+type secretServiceObject interface {
+	CallWithContext(ctx context.Context, method string, flags dbus.Flags, args ...any) *dbus.Call
+}
+
+// secretServiceConn is the connection subset this client uses.
+type secretServiceConn interface {
+	Object(dest string, path dbus.ObjectPath) secretServiceObject
+	Signal(ch chan<- *dbus.Signal)
+	RemoveSignal(ch chan<- *dbus.Signal)
+	AddMatchSignal(options ...dbus.MatchOption) error
+	RemoveMatchSignal(options ...dbus.MatchOption) error
+	Close() error
+}
+
+// sessionBusConn adapts the concrete connection to the testable seam.
+type sessionBusConn struct{ *dbus.Conn }
+
+func (c sessionBusConn) Object(dest string, path dbus.ObjectPath) secretServiceObject {
+	return c.Conn.Object(dest, path)
+}
+
 type secretServiceKeyring struct {
-	conn    *dbus.Conn
-	service dbus.BusObject
+	conn    secretServiceConn
+	service secretServiceObject
 	session dbus.ObjectPath
 }
 
@@ -78,7 +101,7 @@ func openNativeIdentityKeyring(service string) (identityKeyring, error) {
 		return nil, err
 	}
 	keyring := &secretServiceKeyring{
-		conn:    conn,
+		conn:    sessionBusConn{conn},
 		service: conn.Object(secretServiceName, secretServicePath),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), secretPromptTimeout)
