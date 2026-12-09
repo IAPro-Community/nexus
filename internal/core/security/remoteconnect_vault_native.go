@@ -130,6 +130,11 @@ func runRemoteVaultOperation(ctx context.Context, request remoteVaultRequest, op
 	case "load":
 		store, err := open(remoteIdentityKeyringService)
 		if err != nil || store == nil {
+			if store != nil {
+				// A partially opened store must not leak when open reports an
+				// error alongside a usable handle.
+				_ = store.Close()
+			}
 			return remoteVaultResponse{Status: "error"}
 		}
 		defer store.Close()
@@ -156,6 +161,9 @@ func runRemoteVaultOperation(ctx context.Context, request remoteVaultRequest, op
 		defer unlock()
 		store, err := open(remoteIdentityKeyringService)
 		if err != nil || store == nil {
+			if store != nil {
+				_ = store.Close()
+			}
 			return remoteVaultResponse{Status: "error"}
 		}
 		defer store.Close()

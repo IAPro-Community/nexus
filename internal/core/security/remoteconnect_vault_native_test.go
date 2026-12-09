@@ -18,11 +18,12 @@ import (
 )
 
 type testIdentityKeyring struct {
-	mu       sync.Mutex
-	values   map[string][]byte
-	getCalls int
-	getErr   error
-	setErr   error
+	mu         sync.Mutex
+	values     map[string][]byte
+	getCalls   int
+	getErr     error
+	setErr     error
+	closeCalls int
 }
 
 func (s *testIdentityKeyring) Get(_ context.Context, account string) ([]byte, error) {
@@ -49,7 +50,18 @@ func (s *testIdentityKeyring) Set(_ context.Context, account string, value []byt
 	return nil
 }
 
-func (*testIdentityKeyring) Close() error { return nil }
+func (s *testIdentityKeyring) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closeCalls++
+	return nil
+}
+
+func (s *testIdentityKeyring) closes() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closeCalls
+}
 
 func TestRunRemoteVaultOperationRequiresConfirmedAbsenceAndIsCreateOnly(t *testing.T) {
 	dir := t.TempDir()
@@ -204,5 +216,23 @@ func TestRemoteIdentityVaultLiveSecretService(t *testing.T) {
 	clear(loaded)
 	if err := vault.Create(ctx, []byte("different-identity-payload")); !errors.Is(err, remoteconnect.ErrIdentityExists) {
 		t.Fatal("real credential-store allowed identity overwrite")
+	}
+}
+
+// A store returned together with an open error must not leak its connection.
+func TestRunRemoteVaultOperationClosesPartiallyOpenedStore(t *testing.T) {
+	dir := t.TempDir()
+	store := &testIdentityKeyring{}
+	open := func(string) (identityKeyring, error) {
+		return store, errors.New("partial open failure")
+	}
+	lock := func(context.Context, string) (func(), error) { return func() {}, nil }
+
+	response := runRemoteVaultOperation(context.Background(), remoteVaultRequest{Operation: "load", DataDir: dir}, open, lock)
+	if response.Status != "error" {
+		t.Fatalf("partial open must report error, got %q", response.Status)
+	}
+	if got := store.closes(); got != 1 {
+		t.Fatalf("partially opened store must be closed once, got %d", got)
 	}
 }
