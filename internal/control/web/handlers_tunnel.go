@@ -160,12 +160,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	installed := IsCloudflaredInstalled()
-	version := ""
-	if installed {
-		p, _ := cloudflaredPath()
-		version = CloudflaredVersion(p)
-	}
+	installed, version := cloudflaredStatus()
 
 	tm := s.tunnelManager()
 	tm.mu.Lock()
@@ -226,12 +221,6 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 	tm.startCancel = cancel
 	tm.mu.Unlock()
 
-	installed := IsCloudflaredInstalled()
-	version := ""
-	if installed {
-		p, _ := cloudflaredPath()
-		version = CloudflaredVersion(p)
-	}
 	defer func() {
 		tm.mu.Lock()
 		// An older handler must never erase a newer generation's cancel
@@ -250,6 +239,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		tm.mu.Lock()
 		tm.starting = false
 		tm.mu.Unlock()
+		installed, version := cloudflaredStatus()
 		writeJSON(w, http.StatusBadGateway, TunnelStatusResponse{
 			CloudflaredInstalled: installed,
 			CloudflaredVersion:   version,
@@ -295,6 +285,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		tm.starting = false
 		tm.mu.Unlock()
 		_ = tunnel.Stop()
+		installed, version := cloudflaredStatus()
 		writeJSON(w, http.StatusBadGateway, TunnelStatusResponse{
 			CloudflaredInstalled: installed,
 			CloudflaredVersion:   version,
@@ -324,6 +315,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	installed, version := cloudflaredStatus()
 	stableURL, namedHostname := tunnelOriginStability(tunnel.URL)
 	writeJSON(w, http.StatusOK, TunnelStatusResponse{
 		Active:               true,

@@ -692,19 +692,30 @@ func StartTunnel(ctx context.Context, localPort int) (*Tunnel, error) {
 	return tunnel, nil
 }
 
+// installedCloudflaredPath follows the same lookup policy as EnsureCloudflared
+// without modifying files or starting a download.
+func installedCloudflaredPath() string {
+	if path, err := cloudflaredPath(); err == nil && verifyCloudflaredChecksum(path) == nil {
+		return path
+	}
+	if os.Getenv("NEXUS_CLOUDFLARED_ALLOW_PATH") == "1" {
+		path, _ := exec.LookPath(cloudflaredBinaryName())
+		return path
+	}
+	return ""
+}
+
 // IsCloudflaredInstalled returns true if cloudflared is available.
 func IsCloudflaredInstalled() bool {
-	if path, err := exec.LookPath(cloudflaredBinaryName()); err == nil {
-		return verifyCloudflaredChecksum(path) == nil
+	return installedCloudflaredPath() != ""
+}
+
+func cloudflaredStatus() (bool, string) {
+	path := installedCloudflaredPath()
+	if path == "" {
+		return false, ""
 	}
-	binPath, err := cloudflaredPath()
-	if err != nil {
-		return false
-	}
-	if _, err := os.Stat(binPath); err != nil {
-		return false
-	}
-	return verifyCloudflaredChecksum(binPath) == nil
+	return true, CloudflaredVersion(path)
 }
 
 // CloudflaredVersion returns the version string if available.
