@@ -49,6 +49,16 @@ func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteC
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote connect vault: %w", err)
 	}
+	return composeRemoteConnectHostWithLock(ctx, st, vault, func() (func(), error) {
+		return lockRemoteConnectInstallation(dir)
+	})
+}
+
+// composeRemoteConnectHostWithLock is the testable installation boundary: the
+// platform vault and the installation lock are injected, so tests prove the
+// ownership wrapper and the offline-owner fence are actually installed instead
+// of only exercising the unwrapped composition.
+func composeRemoteConnectHostWithLock(ctx context.Context, st *store.Store, vault remoteconnect.IdentityVault, lock func() (func(), error)) (web.RemoteConnectHost, http.Handler, error) {
 	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st)
 	if err != nil {
 		return nil, nil, err
@@ -57,9 +67,7 @@ func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteC
 	// offline owner mutations, including when another Nexus process exists.
 	locked := &lockedRemoteConnectHost{
 		RemoteConnectHost: host,
-		lock: func() (func(), error) {
-			return lockRemoteConnectInstallation(dir)
-		},
+		lock:              lock,
 	}
 	return locked, locked.ownerHandler(owner), nil
 }
