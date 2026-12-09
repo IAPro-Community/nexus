@@ -3812,3 +3812,11 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **Correção:** `errorFingerprintContext` canonicaliza linhas de rate limit (`429`, `too many requests`, `rate limit`) em um bucket de 30 minutos; o corpo da notificação continua mostrando a linha honesta, só a identidade de dedupe é estável. Aplicado no caminho heurístico PTY e no caminho estruturado de lifecycle.
 - **Testes:** `TestAttentionDetectorRateLimitBannerDoesNotSpam` (2 retries com contadores diferentes → 1 notificação) e `TestAttentionRateLimitFingerprintUsesBucket` (mesmo bucket colapsa, bucket posterior notifica de novo, erro comum mantém identidade). `go test -race ./internal/control/host` ok.
 - **`internal/nexus` flakiness observada:** `TestCreateComposerSessionReturnsWhenIntelligenceHangs` falhou com 9,7s sob load average 25–37 (host compartilhado); isoladamente passou 5/5 (2,8–4,3s) e o conjunto `TestCreateComposer|TestAttachComposer` passou. Não é regressão das mudanças de hoje: o guard de 5s é sensível a carga extrema, e os pacotes tocados não incluem `internal/nexus`. Registrado como fragilidade ambiental, não mascarado.
+
+## Cobertura dos achados do code review — 2026-12-09 (21:05 UTC)
+
+- **A-03 (ownership fence):** `composeRemoteConnectHostWithLock` injeta vault e lock; `TestComposeRemoteConnectHostInstallsOwnershipFence` prova wrapper `*lockedRemoteConnectHost`, que o lock não é tomado antes de sessão, 503 do owner offline com lock ocupado, 200 após liberar e fail-closed sem enrollment sem tocar o lock.
+- **A-04 (Secret Service):** seam `secretServiceConn`/`secretServiceObject` + fake de barramento. `go tool cover` no cliente: `Get` 90%, `Set` 76%, `Close` 100%, `resolvePrompt` 78.6%, `search` 75%, `defaultCollection` 71.4%, `itemSecret` 77.8%, `unlock` 83.3% (antes 0% em CI). Só `openNativeIdentityKeyring`/`Object` seguem 0% por exigirem barramento real.
+- **M-05 (hermeticidade):** `TestCoreLifecycle` fixa `NEXUS_REMOTE_CONNECT_SDK=0` e `NEXUS_DATA_DIR` temporário.
+- **B-03 (store vazado):** operação de cofre fecha handle devolvido junto com erro; teste conta um único close.
+- `go test -race ./internal/core/security`, `go test ./internal/app` e `go test ./internal/control/host -race` verdes.

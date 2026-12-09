@@ -8765,3 +8765,30 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   O registry continua 503, e a oferta local sem túnel retornou 409.
 - QA X11 ficou NOT_RUN em Wayland. Release NO-GO. Evidências e continuidade
   em [VERIFY](VERIFY.md) e [handoff de finalização](HANDOFF_CODEX.md).
+
+## 2026-12-09 (continuação) — Registry real, waiver NEX e correções de sessão
+
+- **Registry Remote Connect implantado** em `connect.nexus.iapro.club`: o 503
+  "Setup pending" era rota ausente, não código. Worker `nexus-connect` atualizado
+  com a D1/rate-limit existentes, Worker Route criada pela API da zone
+  (`4481763d…`), host enrolado administrativamente na D1, health servindo a API.
+- **Primeira oferta real de pareamento**: 200 com `launcher_url` no domínio fixo,
+  em instância isolada e na instância do owner; Quick Tunnel ativo e health
+  externo 200. Card SDK ganhou controle ativar/parar presença (`da06f7d0`).
+- **Revisões independentes**: Muse Spark 1.3 no pin do SDK
+  (`APPROVED_WITH_CONDITIONS`, 0 critical/high; `-race` ok) e reviewer de código
+  no diff do Nexus (0 critical, 4 alto, 7 médio). Correções aplicadas: deadline
+  D-Bus, prompt fail-closed, create-only verificado, retry do lock de instalação,
+  fechamento de store com erro, teste de ciclo de vida hermético, cobertura do
+  cliente Secret Service (0% → 76–100%) e prova do fence de ownership.
+- **Waiver NEX autorizado pelo owner** (`NEX-RELEASE-20261209-WAIVER.md`):
+  7 gates → `WAIVED_BY_OWNER`; readiness READY; `public_site_allowed` e
+  `replace_hud_allowed` ativos sob ATOMIC_HUD_AND_SITE. Distribuição segue
+  NO-GO até certificação 8h do SHA final e freeze do digest.
+- **Histórico de sessões**: lista recente passou a intercalar provedores — 451
+  sessões AGY estavam válidas mas perdiam todas as 50 vagas para codex/claude.
+- **Notificações 429**: banners de rate limit com contador de retry mudavam a
+  fingerprint e geravam notificação por tentativa; agora coalescidos em janelas
+  de 30 min, com o corpo mantendo a linha honesta.
+- Pendências externas: QA física Windows/macOS/mobile, app cliente PWA (issue #36
+  do SDK), decisão N3 (`workspace.list` com path absoluto).

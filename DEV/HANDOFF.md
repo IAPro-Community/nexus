@@ -3729,3 +3729,13 @@ autenticação Cloudflare local ou concluir o deploy pela própria sessão.
 Depois do health 200 e da matrícula no registry, validar oferta, launcher
 e pareamento com Quick Tunnel. O ensaio X11 requer uma sessão X11 real.
 Detalhes no [handoff de finalização](HANDOFF_CODEX.md) e em [VERIFY](VERIFY.md).
+
+## Sessão 2026-12-09 — release pronta para certificação final
+
+Registry implantado e provado ponta a ponta; waiver NEX autorizado pelo owner
+(4 PASSED + 7 WAIVED, readiness READY); revisões independentes registradas e
+findings corrigidos; histórico de sessões e notificações de rate limit
+corrigidos. Distribuição continua NO-GO até a certificação de 8h no SHA final e
+o carimbo do digest do artefato no freeze. Próximas ações externas: QA física
+Windows/macOS/mobile, app cliente PWA e decisão N3. Detalhes em
+[VERIFY](VERIFY.md) e [WORKLOG](WORKLOG.md).
