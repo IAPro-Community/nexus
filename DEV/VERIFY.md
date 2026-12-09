@@ -3688,7 +3688,7 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 
 - Instância isolada (porta 13301, dados temporários, sem flag): log `remote connect SDK host installed`; `/api/v1/system/info` → `remote_connect_sdk=true`. **Default ON provado.**
 - Com Quick Tunnel ativo de verdade (`https://charlie-…trycloudflare.com`, health 200 no endpoint público), a oferta de pareamento continua 409: o SDK só instala sessão após publicar no registry, e `connect.nexus.iapro.club/health` responde **503**. Bloqueio é externo (registry não publicado), não regressão do Nexus.
-- Kill-switch: pendente de teste dedicado (não executado nesta rodada para não derrubar a instância do owner; código é `!= "0"`, coberto por unit test do compositor).
+- Kill-switch TESTADO em instância isolada: com `NEXUS_REMOTE_CONNECT_SDK=0`, `/api/v1/system/info` → `remote_connect_sdk=false` e nenhuma tentativa de composição no log. Default (sem env) → `true`.
 - Limite de arquitetura documentado: o SDK candidate exige `ValidateQuickTunnelURL(address)` para ativar presence; o "endereço fixo" do IAPro é a audiência do launcher, mas o transporte peer só abre sobre Quick Tunnel. Melhorar após revisão do SDK.
 - PASS: `go test -race` app (RemoteConnect/Enrollment) e web (RemoteConnect/RemotePresence/Tunnel/SystemInfo); Vitest settings+work 34 arquivos/182 testes; typecheck.
 - Instância do owner (13000) permaneceu health 200 durante todo o teste; instância isolada e tunnel efêmero encerrados e dados temporários removidos.
