@@ -3692,3 +3692,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Limite de arquitetura documentado: o SDK candidate exige `ValidateQuickTunnelURL(address)` para ativar presence; o "endereço fixo" do IAPro é a audiência do launcher, mas o transporte peer só abre sobre Quick Tunnel. Melhorar após revisão do SDK.
 - PASS: `go test -race` app (RemoteConnect/Enrollment) e web (RemoteConnect/RemotePresence/Tunnel/SystemInfo); Vitest settings+work 34 arquivos/182 testes; typecheck.
 - Instância do owner (13000) permaneceu health 200 durante todo o teste; instância isolada e tunnel efêmero encerrados e dados temporários removidos.
+
+## Registry e pendências — 2026-12-09 14:55 UTC
+
+- Certificação 8h no candidato `90297f45` (run 48103562318): **SUCCESS** (segmentos 1/2 e 2/2 + evidência).
+- Registry `connect.nexus.iapro.club`: 503 "Setup pending" — placeholder já deployado por outra via (texto ausente do source do SDK); o serviço do SDK (`IAPro-SDK/services/remote-registry`) está pronto e testado, mas o deploy exige credenciais Cloudflare do owner (`wrangler login` ou API token). Guia de 1 comando criado: `DEV/REGISTRY_DEPLOY.md`.
+- Monitor automático criado (30 min): avisa quando o health mudar para 200 e dispara a validação de ponta a ponta.
+- Cloudflared: falso alarme — o binário pinado 2026.8.2 baixa OK (200); o travamento anterior era download de 40MB em curso. Pin não alterado no freeze; atualizar para 2026.12.0 é follow-up pós-release.
