@@ -3699,3 +3699,24 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - Registry `connect.nexus.iapro.club`: 503 "Setup pending" — placeholder já deployado por outra via (texto ausente do source do SDK); o serviço do SDK (`IAPro-SDK/services/remote-registry`) está pronto e testado, mas o deploy exige credenciais Cloudflare do owner (`wrangler login` ou API token). Guia de 1 comando criado: `DEV/REGISTRY_DEPLOY.md`.
 - Monitor automático criado (30 min): avisa quando o health mudar para 200 e dispara a validação de ponta a ponta.
 - Cloudflared: falso alarme — o binário pinado 2026.8.2 baixa OK (200); o travamento anterior era download de 40MB em curso. Pin não alterado no freeze; atualizar para 2026.12.0 é follow-up pós-release.
+
+## 2026-12-09 — Codex A — Remote Registry
+
+- `GET https://connect.nexus.iapro.club/health` → 503, corpo
+  `Remote Connect - Setup pending`.
+- IAPro-SDK `09f043a`: `node --test services/remote-registry/test/*.test.mjs`
+  → 2/2. Python `tomllib` aceitou uma cópia isolada de
+  `wrangler.example.toml`; não havia `wrangler.toml` preenchido. O UUID D1
+  do exemplo é placeholder e o domínio exige associação na conta.
+- Sem arquivo `/tmp/opencode/cf-token`. Deploy, oferta 200 e pareamento
+  ficaram bloqueados. Monitor `aut_25b32b43c001Dalusu1g7DBGTy` preservado
+  conforme handoff; a consulta da automação retornou inacessível nesta sessão.
+- Gate de documentação do tip `da8fe795`: o frontend do CI
+  [falhou no manifesto anterior](https://github.com/IAPro-Community/nexus/actions/runs/48323896671/job/148373650816).
+  A primeira tentativa local precisou do FFmpeg do Playwright. Com a
+  dependência instalada em diretório isolado, `npm --prefix web run docs:capture`
+  gerou 10 capturas sintéticas e preservou a captura nativa histórica.
+  `docs-verify` e `verify-release-docs` passaram. O manifesto vincula a
+  árvore visual de `da8fe795`; o backend do fixture inclui o patch de
+  status do cloudflared em validação. A captura não homologa o HUD nativo
+  nem o pareamento real.
