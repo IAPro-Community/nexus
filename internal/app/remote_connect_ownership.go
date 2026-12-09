@@ -5,9 +5,16 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 )
+
+// remoteConnectLockWait bounds how long a starting presence waits for short
+// offline owner requests (the panel polls every 1.5s). Without it a poll that
+// happens to hold the lock makes the only publication attempt fail silently.
+const remoteConnectLockWait = 5 * time.Second
 
 // lockedRemoteConnectHost is a product adapter for installation-level OS
 // ownership. The SDK continues to own session admission and grant effects.
@@ -30,7 +37,7 @@ func (h *lockedRemoteConnectHost) Run(ctx context.Context, address string, obser
 		h.mu.Unlock()
 		return errors.New("remote connect installation already running")
 	}
-	release, err := h.lock()
+	release, err := h.acquire(ctx)
 	if err != nil {
 		h.mu.Unlock()
 		return err
@@ -49,6 +56,29 @@ func (h *lockedRemoteConnectHost) Run(ctx context.Context, address string, obser
 		return ctx.Err()
 	}
 	return h.RemoteConnectHost.Run(ctx, address, observe)
+}
+
+// acquire waits for the installation lock while short-lived owner requests
+// hold it, bounded by remoteConnectLockWait and the caller context. Any other
+// failure (unsafe directory, unsupported platform) is returned immediately.
+func (h *lockedRemoteConnectHost) acquire(ctx context.Context) (func(), error) {
+	deadline := time.Now().Add(remoteConnectLockWait)
+	for {
+		release, err := h.lock()
+		if err == nil {
+			return release, nil
+		}
+		if !security.RemotePresenceLockBusy(err) || !time.Now().Before(deadline) {
+			return nil, err
+		}
+		timer := time.NewTimer(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func (h *lockedRemoteConnectHost) ownerHandler(owner http.Handler) http.Handler {

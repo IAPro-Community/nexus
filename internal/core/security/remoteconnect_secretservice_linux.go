@@ -3,6 +3,7 @@
 package security
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,10 @@ import (
 
 	"github.com/godbus/dbus/v5"
 )
+
+// secretServiceCloseTimeout bounds the synchronous teardown call. Close must
+// never hang a vault operation on an unresponsive service.
+const secretServiceCloseTimeout = 2 * time.Second
 
 // errRemoteIdentityMissing is the Linux sentinel for an exhaustive successful
 // Secret Service search that found no item. The vault maps only this error to
@@ -123,7 +128,7 @@ func (k *secretServiceKeyring) Set(ctx context.Context, account string, payload 
 	if len(payload) == 0 {
 		return errors.New("secret service payload required")
 	}
-	collection, err := k.defaultCollection()
+	collection, err := k.defaultCollection(ctx)
 	if err != nil {
 		return err
 	}
@@ -149,7 +154,25 @@ func (k *secretServiceKeyring) Set(ctx context.Context, account string, payload 
 	if err := collectionObject.CallWithContext(ctx, secretCollectionIface+".CreateItem", 0, properties, secret, false).Store(&item, &prompt); err != nil {
 		return err
 	}
-	return k.resolvePrompt(ctx, prompt)
+	// A create-only write must be observable. Some implementations answer
+	// with an empty item or with an older item path; treating that as success
+	// would report a persisted identity that does not exist.
+	if item == "" || item == "/" {
+		return errors.New("secret service did not create the identity item")
+	}
+	if err := k.resolvePrompt(ctx, prompt); err != nil {
+		return err
+	}
+	stored, err := k.itemSecret(ctx, item)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(stored, payload) {
+		clear(stored)
+		return errors.New("secret service stored a different identity payload")
+	}
+	clear(stored)
+	return nil
 }
 
 func (k *secretServiceKeyring) Close() error {
@@ -157,7 +180,9 @@ func (k *secretServiceKeyring) Close() error {
 		return nil
 	}
 	if k.session != "" && k.session != "/" {
-		_ = k.conn.Object(secretServiceName, k.session).Call(secretSessionIface+".Close", 0)
+		closeCtx, cancel := context.WithTimeout(context.Background(), secretServiceCloseTimeout)
+		_ = k.conn.Object(secretServiceName, k.session).CallWithContext(closeCtx, secretSessionIface+".Close", 0)
+		cancel()
 	}
 	conn := k.conn
 	k.conn = nil
@@ -165,7 +190,7 @@ func (k *secretServiceKeyring) Close() error {
 }
 
 func (k *secretServiceKeyring) search(ctx context.Context, attributes map[string]string) ([]dbus.ObjectPath, error) {
-	collection, err := k.defaultCollection()
+	collection, err := k.defaultCollection(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -177,11 +202,13 @@ func (k *secretServiceKeyring) search(ctx context.Context, attributes map[string
 	return items, nil
 }
 
-func (k *secretServiceKeyring) defaultCollection() (dbus.ObjectPath, error) {
+func (k *secretServiceKeyring) defaultCollection(ctx context.Context) (dbus.ObjectPath, error) {
 	var path dbus.ObjectPath
 	// The alias path is the canonical default collection on GNOME/KWallet.
 	// A missing alias is a service failure, never a missing identity.
-	err := k.service.Call(secretServiceIface+".ReadAlias", 0, "default").Store(&path)
+	// The call carries the caller deadline: an unresponsive service must not
+	// pin the composing goroutine past the startup budget.
+	err := k.service.CallWithContext(ctx, secretServiceIface+".ReadAlias", 0, "default").Store(&path)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +266,7 @@ func (k *secretServiceKeyring) resolvePrompt(ctx context.Context, prompt dbus.Ob
 	}()
 
 	promptObject := k.conn.Object(secretServiceName, prompt)
-	if call := promptObject.Call(secretPromptIface+".Prompt", 0, "org.freedesktop.secret.prompt"); call.Err != nil {
+	if call := promptObject.CallWithContext(ctx, secretPromptIface+".Prompt", 0, "org.freedesktop.secret.prompt"); call.Err != nil {
 		return call.Err
 	}
 	timer := time.NewTimer(secretPromptTimeout)
@@ -250,7 +277,12 @@ func (k *secretServiceKeyring) resolvePrompt(ctx context.Context, prompt dbus.Ob
 			if signal == nil || signal.Name != secretPromptIface+".Completed" || len(signal.Body) < 2 {
 				continue
 			}
-			dismissed, _ := signal.Body[0].(bool)
+			dismissed, ok := signal.Body[0].(bool)
+			if !ok {
+				// An unknown completion result fails closed: the caller must
+				// not treat an unreadable prompt outcome as success.
+				return errors.New("secret service prompt completed with an unknown result")
+			}
 			if dismissed {
 				return errors.New("secret service prompt dismissed")
 			}

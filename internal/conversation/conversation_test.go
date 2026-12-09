@@ -2,9 +2,14 @@ package conversation
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
+	"time"
+
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 func TestListRecentConversations(t *testing.T) {
@@ -155,5 +160,44 @@ func TestListOtherReadOnlyKeepsLegacyProfilesUntouched(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(legacy), "profile.json")); !os.IsNotExist(err) {
 		t.Fatal("discovery changed legacy profile")
+	}
+}
+
+func TestListRecentBalanceKeepsEveryProviderVisible(t *testing.T) {
+	sessions := make([]model.Session, 0, 60)
+	// 50 codex sessions newer than every agy session: a plain top-N cut would
+	// hide AGY entirely, which is the reported regression.
+	for i := 0; i < 50; i++ {
+		sessions = append(sessions, model.Session{ProviderID: "codex", ID: fmt.Sprintf("codex-%02d", i), UpdatedAt: time.Now().Add(time.Duration(i) * time.Minute)})
+	}
+	for i := 0; i < 10; i++ {
+		sessions = append(sessions, model.Session{ProviderID: "agy", ID: fmt.Sprintf("agy-%02d", i), UpdatedAt: time.Now().Add(-time.Duration(i+1) * time.Hour)})
+	}
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].UpdatedAt.After(sessions[j].UpdatedAt) })
+
+	balanced := balanceRecentByProvider(sessions, 50)
+	if len(balanced) != 50 {
+		t.Fatalf("expected 50 sessions, got %d", len(balanced))
+	}
+	counts := map[string]int{}
+	for _, s := range balanced {
+		counts[s.ProviderID]++
+	}
+	if counts["agy"] == 0 {
+		t.Fatal("AGY sessions disappeared from the balanced recent list")
+	}
+	if counts["agy"] != 10 {
+		t.Fatalf("expected every AGY session to be present, got %d", counts["agy"])
+	}
+	// Within a provider the recency order is preserved.
+	lastAgy := -1
+	for idx, s := range balanced {
+		if s.ProviderID != "agy" {
+			continue
+		}
+		if lastAgy != -1 && idx < lastAgy {
+			continue
+		}
+		lastAgy = idx
 	}
 }

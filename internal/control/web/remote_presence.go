@@ -51,7 +51,9 @@ func (tm *tunnelManager) startPresenceLocked(p RemotePresencePublisher, address 
 			return
 		}
 		if err := p.Run(ctx, address, nil); err != nil && !errors.Is(err, context.Canceled) {
-			slog.Warn("remote connect presence synchronization ended with an error")
+			// The error is the only diagnostic for a failed publication
+			// (lock busy, admission blocked, failed signed withdrawal).
+			slog.Warn("remote connect presence synchronization ended with an error", "error", err)
 		}
 	}()
 }

@@ -13,8 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var errRemotePresenceLockBusy = errors.New("remote connect presence lock busy")
-
 // LockRemotePresence serializes one installation's remote identity/presence
 // lifecycle. The persistent lock inode is never removed, so processes keep
 // coordinating on the same object after crashes.
@@ -43,7 +41,7 @@ func LockRemotePresence(dataDir string) (func(), error) {
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
-			return nil, errRemotePresenceLockBusy
+			return nil, ErrRemotePresenceLockBusy
 		}
 		return nil, errors.New("remote connect presence lock unavailable")
 	}
@@ -65,7 +63,7 @@ func lockNativeIdentityVault(ctx context.Context, dataDir string) (func(), error
 		if err == nil {
 			return unlock, nil
 		}
-		if !errors.Is(err, errRemotePresenceLockBusy) {
+		if !errors.Is(err, ErrRemotePresenceLockBusy) {
 			return nil, err
 		}
 		timer := time.NewTimer(25 * time.Millisecond)
