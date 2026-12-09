@@ -402,6 +402,10 @@ export const en = {
         managed:
           'The remote address is fixed and managed by IAPro. No temporary tunnel is generated.',
         originLabel: 'Remote address',
+        presenceOffline:
+          'The connection is offline. Enable it to announce this Nexus to IAPro and allow pairings.',
+        presenceStart: 'Enable connection',
+        presenceActive: 'Connected to IAPro — pairings allowed',
         originHint:
           'Devices pair against this fixed address; every pairing requires approval on this machine.',
       },

@@ -457,6 +457,38 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
           {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
           <div className={styles.tunnelControls}>
+            {active ? (
+              <>
+                <div className={styles.tunnelStatus}>
+                  <Wifi size={15} className={styles.tunnelStatusIcon} />
+                  <span className={styles.tunnelStatusActive}>
+                    {t('settings.remote.sdk.presenceActive')}
+                  </span>
+                </div>
+                <Button tone="danger" onClick={handleStop} disabled={loading}>
+                  <WifiOff size={14} />
+                  {loading ? t('settings.remote.stopping') : t('settings.remote.stop')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
+                  {t('settings.remote.sdk.presenceOffline')}
+                </p>
+                <Button tone="brand" onClick={handleStart} disabled={loading || starting}>
+                  <Wifi size={14} />
+                  {starting
+                    ? t('settings.remote.starting')
+                    : t('settings.remote.sdk.presenceStart')}
+                </Button>
+              </>
+            )}
+            <Button tone="ghost" onClick={refresh} disabled={loading}>
+              <RefreshCw size={14} />
+            </Button>
+          </div>
+
+          <div className={styles.tunnelControls}>
             <div className={styles.tunnelUrl}>
               <code>{sdkRemoteOrigin}</code>
             </div>

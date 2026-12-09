@@ -406,6 +406,10 @@ export const ptBR = {
         managed:
           'O endereço remoto é fixo e gerenciado pelo IAPro. Nenhum túnel temporário é gerado.',
         originLabel: 'Endereço remoto',
+        presenceOffline:
+          'A conexão está offline. Ative para anunciar este Nexus no IAPro e permitir pareamentos.',
+        presenceStart: 'Ativar conexão',
+        presenceActive: 'Conectado ao IAPro — pareamentos permitidos',
         originHint:
           'Os dispositivos se pareiam contra este endereço fixo; cada pareamento exige aprovação aqui nesta máquina.',
       },

@@ -413,6 +413,10 @@ export const es = {
         managed:
           'La dirección remota es fija y está gestionada por IAPro. No se genera ningún túnel temporal.',
         originLabel: 'Dirección remota',
+        presenceOffline:
+          'La conexión está desconectada. Actívala para anunciar este Nexus a IAPro y permitir emparejamientos.',
+        presenceStart: 'Activar conexión',
+        presenceActive: 'Conectado a IAPro — emparejamientos permitidos',
         originHint:
           'Los dispositivos se emparejan contra esta dirección fija; cada emparejamiento requiere aprobación en esta máquina.',
       },
