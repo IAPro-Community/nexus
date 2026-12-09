@@ -3719,3 +3719,13 @@ Revisão estática independente dos diffs Go, UI, teste de CSS e workflow Pages 
 - LICENSE agora é Apache-2.0 (texto canônico, copyright IAPro); PolyForm permanece apenas como histórico. Teste de metadados atualizado. Freeze do release: SHA pós-commits de hoje.
 - NEX: owner liberou ("o nex está liberado") → owner_visual_approval + hud_compact PASSED; 7 gates técnicos BLOCKED com waiver registrado (sem evidência → sem publicação de site/HUD; ATOMIC_HUD_AND_SITE segue exigindo 11/11).
 - Pendências do owner: 9 secrets de assinatura OU decisão formal de unsigned release no release.yml; QA física (Windows/macOS/mobile); Nexus-Site integração; re-disparo da Stable Certification no SHA congelado (janela codex de 5h precisa estar fresca).
+
+## 2026-12-09 — Handoff da finalização v1.0.0
+
+O candidato de código `6c7511a8` foi instalado em fixture isolada. Persistência
+Secret Service e owner API passaram. Registry 503, aprovação independente do
+pin e NEX 4/11 mantêm NO-GO. Próxima ação externa do owner é disponibilizar
+autenticação Cloudflare local ou concluir o deploy pela própria sessão.
+Depois do health 200 e da matrícula no registry, validar oferta, launcher
+e pareamento com Quick Tunnel. O ensaio X11 requer uma sessão X11 real.
+Detalhes no [handoff de finalização](HANDOFF_CODEX.md) e em [VERIFY](VERIFY.md).

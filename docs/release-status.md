@@ -498,3 +498,15 @@ O workflow native-windows agora inclui scripts/smoke-desktop-windows.ps1, com AP
 A falha 0x800700AA ocorreu somente no perfil APPDATA padrão deste host; o binário oficial passou com perfil isolado. Isso valida a criação e estabilidade da janela/controller, não captura visual em desktop interativo. O host não expôs input desktop.
 
 O SHA-base local continua 52f35c04181b85379219ab55fc3192c63a5440a8, e VERSION é 1.0.0-beta.7. O estado vivo do remoto, da fila 37666126714, da tag e do GitHub Release está não revalidado devido à ausência do gh e à falha de DNS. O trabalho segue sem commit; assinatura e trust root continuam ausentes. Escopo Windows-only; nenhum gate Linux foi executado.
+
+## 2026-12-09 — Checkpoint de finalização
+
+**NO-GO.** No candidato `6c7511a8`, a instalação Linux isolada confirmou
+persistência da identidade do Remote Connect entre processos. A API local do
+owner respondeu 200 e a oferta sem túnel retornou 409. O registry público
+continua em 503 e a revisão independente do pin do SDK permanece pendente.
+
+O NEX permanece em 4/11, com QA nativo X11 pendente e site público bloqueado
+pelo gate conjunto HUD + Site. A política de assinatura de plataforma
+`NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08` está configurada no repositório.
+Veja [a integração Remote Connect](engineering/REMOTE_CONNECT_INTEGRATION.md).

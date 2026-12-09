@@ -135,3 +135,44 @@ testes; o TOML de exemplo passou a validação sintática em cópia isolada.
 Faltam credencial local e parâmetros reais da conta. O monitor registrado
 no handoff foi preservado. A oferta e o pareamento aguardam registry saudável
 e Quick Tunnel ativo, requisito do transporte na revisão SDK #36.
+
+## Codex 2026-12-09 — B — Provas locais concluídas
+
+A persistência Linux passou em dois processos com Secret Service real isolado.
+No candidato `6c7511a8`, health, bootstrap e API do owner responderam 200 e
+a oferta respondeu 409 sem túnel. A revisão local da composição e os testes
+com `-race` passaram. O cloudflared foi baixado e validado em diretório limpo.
+O POST mantém cancelamento e estado `starting` consultável e retorna
+disponibilidade atualizada ao concluir. Branch protection foi avaliada por
+leitura e ficou pendente de checks estáveis e compatibilidade com push direto.
+A aprovação independente do pin continua aberta.
+
+## Codex 2026-12-09 — C — QA nativo NOT_RUN
+
+Gate estrutural do NEX confirmado e readiness em 4/11. O preflight X11
+encerrou com 0/20 ciclos na sessão Wayland. A entrega pública segue bloqueada
+pelo gate conjunto HUD + Site.
+
+## Codex 2026-12-09 — D — Registros consolidados; NO-GO
+
+Os lotes `546fb34c` e `6c7511a8` foram enviados a `release/v1.0.0`. Foram
+validados build e instalação isolada, persistência nativa do cofre, API
+local, download verificado do cloudflared, regressão com `-race` e gates
+documentais. O CI de `6c7511a8` confirmou frontend, evidência visual,
+configuração, segurança e Desktop Linux. Os checks restantes em execução
+não autorizam branch protection nem homologação. Veja [VERIFY](VERIFY.md).
+
+A próxima ação do owner é autenticar localmente no Cloudflare com
+`wrangler login` ou disponibilizar o token somente no arquivo local
+`/tmp/opencode/cf-token` com permissão 0600, para remoção após uso.
+Siga o [guia do registry](REGISTRY_DEPLOY.md) e confirme domínio, D1,
+matrícula do host e assets do launcher. Após health 200, execute a prova
+isolada de bootstrap, CSRF, oferta 200, QR/launcher e pareamento via
+Quick Tunnel. A automação existente ficou preservada, mas não esteve
+acessível a esta sessão para confirmação ou aviso.
+
+Solicite também aprovação independente do SHA exato do SDK e execute a
+homologação nativa em X11 real e nas demais superfícies pendentes do NEX.
+O gate da release requer 11/11 evidências ou um novo waiver explícito do
+owner. O gate público HUD + Site continua exigindo 11/11 e aprovação no
+SHA exato. A política de assinatura de plataforma já está configurada.

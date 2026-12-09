@@ -3720,3 +3720,42 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
   árvore visual de `da8fe795`; o backend do fixture inclui o patch de
   status do cloudflared em validação. A captura não homologa o HUD nativo
   nem o pareamento real.
+
+## 2026-12-09 — Codex B/C — candidato 6c7511a8
+
+- `make install DESTDIR=/tmp/opencode/nexus-release.iGDfCW/install` passou.
+  O build Web e o binário Nexus 1.0.1 foram produzidos para
+  `6c7511a835f019ba02567c1e2d9b7903133abfe4`. A instalação compartilhada
+  permaneceu fora do ensaio.
+- Persistência Linux real PASS. Um barramento D-Bus e um GNOME Keyring
+  isolados serviram dois processos CLI em executáveis distintos. A executou
+  `tunnel provision`, encerrou e B executou `tunnel identity` com o mesmo
+  dataDir. Os JSONs públicos são idênticos byte a byte. Na mesma fixture,
+  health e bootstrap HTTP 200, `remote_connect_sdk=true`, owner state 200 e
+  offer com CSRF 409 sem Quick Tunnel. Logs locais em
+  `/tmp/opencode/nexus-release.iGDfCW/live-candidate.log`.
+- `go test -race ./internal/app ./internal/control/web ./internal/core/security -run 'Tunnel|RemoteConnect|RemoteIdentity|SecretService'`
+  passou nos três pacotes. O teste focado do Secret Service nativo também
+  passou com `NEXUS_TEST_REMOTE_NATIVE_VAULT=1`. SDK React vendorizado:
+  21/21. O pin do SDK `e38612070f4c` passou 34/34 testes do registry/browser
+  e validação do TOML após incluir os vetores versionados no archive isolado.
+- Cloudflared 2026.8.2 baixado e validado pelo CLI em dataDir novo
+  (39.799.316 bytes). O ensaio encerrou no hostname deliberadamente
+  inválido antes de iniciar um túnel. A regressão Go confirma `starting`
+  durante a espera e a versão instalada na resposta mesmo se o launch falhar.
+- Revisão local da composição SDK inspecionou o diff desde `52646490` e
+  os commits `34d2e5b6`, `2dd2d626`, `5410f687`, `2348c56c` e
+  `4a2d77e5`, além da centralização `bf9a2a3b`. Verificados o startup
+  diferido, matrícula explícita, propriedade do host por instalação, lock
+  de geração e limites das rotas. A revisão local não encerra o gate
+  independente. PR SDK #34 sem APPROVED e com head distinto do pin.
+- Proteção da branch avaliada por leitura. O token atual tem administração
+  no repositório, o endpoint de proteção retornou 404 (branch desprotegida)
+  e a lista de regras ativas estava vazia. O tip anterior tinha falha de
+  documentação e, no candidato, havia checks em execução e nativos
+  dispensados. Nenhuma mudança administrativa aplicada.
+- NEX-ID-v1 FROZEN. Gate estrutural PASS, readiness consistente em 4/11 e
+  `--require-ready` falhou como esperado. `public_site_allowed=false`.
+  QA X11 NOT_RUN: o preflight nativo retornou BLOCKED com 0/20 ciclos.
+  Xorg está instalado, mas a sessão ativa é Wayland e só havia Xwayland.
+  Evidência em `/tmp/opencode/nexus-release.iGDfCW/hud-native/HUD_NATIVE_RESULTS.json`.

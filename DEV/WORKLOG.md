@@ -8755,3 +8755,13 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Relicenciamento executado: LICENSE → Apache-2.0 canônico (copiado de herdrdev/herdr, Apache-2.0), 17 docs pt/en/es + PR template + installer_test atualizados. Owner decretou a mudança nesta sessão ("copie deles").
 - NEX: approval record NEX-RELEASE-20261208.md; owner_visual_approval + hud_compact PASSED (4/11); waiver registrado para os 7 gates de evidência técnica pendente; status global BLOCKED mantido.
 - Native certification dispensada pelo owner (registro em RELEASE_OWNER_CREDENTIALS §2); release.yml nativo permanece fail-closed — follow-up: política de dispensa no release.yml ou secrets.
+
+## 2026-12-09 — Finalização assistida da release v1.0.0
+
+- `546fb34c` restaurou a evidência visual sintética da documentação e
+  registrou os checks do registry. `6c7511a8` corrigiu o estado retornado
+  pelo start do cloudflared. Esses lotes foram enviados à branch de release.
+- Prova em Linux isolado confirmou persistência entre processos e owner API.
+  O registry continua 503, e a oferta local sem túnel retornou 409.
+- QA X11 ficou NOT_RUN em Wayland. Release NO-GO. Evidências e continuidade
+  em [VERIFY](VERIFY.md) e [handoff de finalização](HANDOFF_CODEX.md).

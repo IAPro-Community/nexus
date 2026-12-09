@@ -494,3 +494,21 @@ end-to-end on Linux.
 InstallRemoteConnect now serializes publisher replacement with the tunnel lifecycle mutex and refuses installation after shutdown. If a ready tunnel already exists, the old publisher is canceled and the new SDK host starts only after the previous withdrawal completes. Expired asynchronous composition is discarded instead of being installed. Regression tests cover late installation, generation transfer and shutdown. No feature activation, package promotion or public deployment is implied by these internal changes.
 
 The composed SDK host now uses the existing OS installation lock through a small product adapter. A running SDK generation owns it until the SDK returns from withdrawal/reconciliation; local owner requests share that ownership, or acquire the same lock temporarily while offline. A competing process cannot revoke a grant behind another live gate. Regression coverage checks simultaneous runtime ownership, cross-process-equivalent offline denial, and release on shutdown. No change to the legacy default or SDK release gates.
+
+## 2026-12-09 — Isolated Linux restart and production prerequisite
+
+At Nexus `6c7511a8`, the isolated native Secret Service persisted the public
+identity across separate CLI processes sharing a data directory. The local
+web bootstrap and owner state each returned 200. The CSRF-authenticated
+pairing offer returned 409 without a live transport. The pinned registry and
+browser fixtures passed 34 tests at SDK `e38612070f4c`; production
+`/health` still returned 503.
+
+The pin's `HostRuntime.Run` requires `ValidateQuickTunnelURL`. Use a Quick
+Tunnel as the transport for the live test once the registry is healthy,
+the host is enrolled in D1, and the launcher assets are served. The stable
+origin is the launcher audience. Keep transport parity in the scope of
+[SDK #36](https://github.com/IAPro-Community/IAPro-SDK/issues/36).
+The local composition review and tests leave the independent review pending
+on the exact pin. [SDK PR #34](https://github.com/IAPro-Community/IAPro-SDK/pull/34)
+had no APPROVED review, and its current head differs from the pin.
