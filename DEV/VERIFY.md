@@ -3770,3 +3770,9 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **Prova de ponta a ponta (instância isolada :13305, provision EXIT 0, SDK host instalado, Quick Tunnel `grocery-months-…trycloudflare.com` ativo): POST owner/offer → HTTP 200 com `launcher_url` no domínio fixo `connect.nexus.iapro.club/#rc1=…` e endpoint assinado.** Primeira oferta real de pareamento do Nexus contra o registry IAPro.
 - Limite honesto: o passo seguinte (peer real consumindo o launcher + peer proof + client.Call) requer o app cliente/PWA (issue #36 do SDK) — não existe neste repo; o handshake peer está coberto pelos testes do SDK.
 - Instância isolada e tunnel encerrados; arquivos em /tmp/opencode.
+
+## Instância do owner com ciclo completo — 2026-12-09 (17:15 UTC)
+
+- Após deploy do registry e presença local ativa: `tunnel/start` → 200, tunnel ativo (`advantage-pichunter-…trycloudflare.com`), `POST owner/offer` → **200** com `launcher_url` em `connect.nexus.iapro.club/#rc1=…`.
+- UI: card SDK agora expõe ativar/parar conexão com estado online/offline honesto (commit `da06f7d0`); instância local reinstalada e provada (`sdk=true`, commit `da06f7d0`).
+- Fluxo restante para pareamento real de dispositivo: app cliente/PWA (issue #36 do SDK) consumindo o launcher_url — fora deste repo.
