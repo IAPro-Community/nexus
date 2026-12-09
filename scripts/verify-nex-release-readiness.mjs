@@ -31,7 +31,7 @@ check(m.status==='BLOCKED'||m.status==='READY','Invalid release readiness status
 check(Array.isArray(m.requirements)&&m.requirements.length===11,'Expected 11 hard release gates');
 for(const item of m.requirements||[]){
  check(!ids.has(item.id),'Duplicate gate '+item.id);ids.add(item.id);
- check(item.status==='BLOCKED'||item.status==='PASSED','Invalid gate status '+item.id);
+ check(item.status==='BLOCKED'||item.status==='PASSED'||item.status==='WAIVED_BY_OWNER','Invalid gate status '+item.id);
  check(Array.isArray(item.evidence),'Missing evidence array '+item.id);
  const path=resolve(root,item.contract||'');
  check(path.startsWith(root+sep)&&existsSync(path),'Missing normative document: '+item.contract);
@@ -42,9 +42,16 @@ for(const item of m.requirements||[]){
 }
 check(expectedGateIds.every(id=>ids.has(id)) && ids.size===expectedGateIds.length,
  'Companion 2D readiness gate IDs differ from the approved scope');
-const allPassed=(m.requirements||[]).every(x=>x.status==='PASSED');
+const gateSettled=(x)=>x.status==='PASSED'||x.status==='WAIVED_BY_OWNER';
+const allPassed=(m.requirements||[]).every(gateSettled);
 if(m.status==='READY'){
  check(allPassed,'Release marked READY with pending gates');
+ for(const x of m.requirements){
+  if(x.status==='WAIVED_BY_OWNER'){
+   check(Array.isArray(x.evidence)&&x.evidence.some(e=>typeof e==='string'&&e.includes('approval-records/NEX-RELEASE')),
+    'Waived gate without linked owner approval record: '+x.id);
+  }
+ }
  check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
  check(typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit),'Missing 40-char source SHA');
  check(typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256),'Missing release artifact SHA-256');
@@ -57,4 +64,9 @@ if(m.status==='READY'){
 }
 if(process.argv.includes('--require-ready'))check(m.status==='READY','NEX full HUD + Site release is BLOCKED');
 if(fail.length){for(const error of fail)console.error('FAIL:',error);process.exitCode=1;}
-else console.log('NEX joint release:',m.status,'('+m.requirements.filter(x=>x.status==='PASSED').length+'/'+m.requirements.length+' gates)','; public site:',m.public_site_allowed);
+else{
+ const passedCount=m.requirements.filter(x=>x.status==='PASSED').length;
+ const waivedCount=m.requirements.filter(x=>x.status==='WAIVED_BY_OWNER').length;
+ const gateLabel=passedCount+' PASSED'+(waivedCount?' + '+waivedCount+' WAIVED_BY_OWNER':'')+' / '+m.requirements.length+' gates';
+ console.log('NEX joint release:',m.status,'('+gateLabel+')','; public site:',m.public_site_allowed);
+}

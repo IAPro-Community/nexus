@@ -3797,3 +3797,11 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 ## Condição do revisor Muse atendida — `-race` (2026-12-09, 17:55 UTC)
 
 - `cd /projetos/worktrees/iapro-sdk-remote-connect && go test -race ./remoteconnect/ -count=1` → **ok 8.120s**. A recomendação do relatório para o pacote foi executada e passou; build/teste darwin/windows segue dependente de CI/runner nativo.
+
+## Owner waiver dos 7 gates NEX — 2026-12-09
+
+- Owner: "autorizo e ajuste" (autorização explícita do waiver). Registro formal: `docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md`.
+- `RELEASE_READINESS.json`: 7 gates BLOCKED → `WAIVED_BY_OWNER` (evidência parcial preservada + apontamento do waiver); status READY; `public_site_allowed=true`, `replace_hud_allowed=true` (ATOMIC_HUD_AND_SITE); approval bindado ao commit de código `aabf7a9b2cd3082b2c81a9d770137344f919adb5`.
+- `scripts/verify-nex-release-readiness.mjs`: reconhece `WAIVED_BY_OWNER` como gate resolvido apenas quando vinculado a registro de approval do owner; saída agora distingue "4 PASSED + 7 WAIVED_BY_OWNER / 11 gates".
+- `verify-nex-release-readiness.mjs --require-ready` → READY; `verify-nex-identity-lock.mjs` → FROZEN OK.
+- `docs/release-status.md` atualizado: NO-GO de distribuição permanece até certificação 8h do SHA final + freeze; waiver não converte ausência de evidência em evidência.

@@ -501,7 +501,8 @@ O SHA-base local continua 52f35c04181b85379219ab55fc3192c63a5440a8, e VERSION é
 
 ## 2026-12-09 — Checkpoint de finalização
 
-**NO-GO.** No candidato `08262412`, a instalação Linux isolada confirmou
+**NO-GO para distribuição** (aguardando certificação 8h do SHA final e
+freeze). No candidato `aabf7a9b`, a instalação Linux isolada confirmou
 persistência da identidade do Remote Connect entre processos. A API local do
 owner respondeu 200 e a oferta sem túnel retornou 409. O registry público foi
 implantado em `connect.nexus.iapro.club` (Worker `nexus-connect`, D1 e
@@ -509,9 +510,16 @@ rate-limit existentes) e a primeira oferta real de pareamento respondeu 200
 com `launcher_url` no domínio fixo, em instância isolada e na instância do
 owner. A revisão do pin `e386120` foi executada por revisor independente de
 modelo (Muse Spark 1.3), veredicto `APPROVED_WITH_CONDITIONS`, sem findings
-critical/high; o aceite humano independente continua pendente.
+critical/high; o aceite humano independente foi dado pelo owner via waiver
+registrado ([NEX-RELEASE-20261209-WAIVER](design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md)).
 
-O NEX permanece em 4/11, com QA nativo X11 pendente e site público bloqueado
-pelo gate conjunto HUD + Site. A política de assinatura de plataforma
+O NEX passou a **READY com waiver**: o owner autorizou formalmente o waiver
+dos 7 gates técnicos em 2026-12-09
+([registro](design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md)), que
+passam a `WAIVED_BY_OWNER` com as evidências parciais preservadas. Estado:
+4 PASSED + 7 WAIVED, `public_site_allowed=true` e `replace_hud_allowed=true`
+pelo contrato ATOMIC_HUD_AND_SITE. A homologação nativa em hardware real
+segue documentada como trabalho futuro; o waiver não converte ausência de
+evidência em evidência. A política de assinatura de plataforma
 `NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08` está configurada no repositório.
 Veja [a integração Remote Connect](engineering/REMOTE_CONNECT_INTEGRATION.md).
