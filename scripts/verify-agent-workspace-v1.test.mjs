@@ -201,3 +201,55 @@ test('two-client capability stays blocked when evidence proves a single client',
     assert.throws(fixture.check, /Two authenticated client evidence missing/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('native waiver is accepted only when evidence declares it', () => {
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const doc = JSON.parse(readFileSync(manifest, 'utf8'));
+  const jobUrl = 'https://github.com/IAPro-Community/nexus/actions/runs/123';
+  const features = doc.features.map((feature) => ({
+    id: feature.id,
+    status: 'passed',
+    sourceSha: sha,
+    jobUrl,
+    tests: ['proof'],
+    clients: 2,
+  }));
+  const proof = {
+    schemaVersion: 1,
+    sourceSha: sha,
+    ciRunId: 123,
+    producer: 'nexus-v1-agent-workspace-e2e',
+    nativeWaiver: 'waived-2026-12-08',
+    platforms: {
+      'linux-amd64': { status: 'passed', sourceSha: sha, jobUrl },
+      'windows-amd64': { status: 'waived', sourceSha: sha, waiver: 'waived-2026-12-08' },
+      'macos-arm64': { status: 'waived', sourceSha: sha, waiver: 'waived-2026-12-08' },
+    },
+    features,
+  };
+  const temp = mkdtempSync(join(tmpdir(), 'nexus-v1-waiver-'));
+  try {
+    const evidence = join(temp, 'evidence.json');
+    writeFileSync(evidence, JSON.stringify(proof));
+
+    const withoutWaiver = run(['--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence]);
+    assert.notEqual(withoutWaiver.status, 0);
+    assert.match(withoutWaiver.stderr, /Platform certification missing\/invalid: windows-amd64/);
+
+    const waived = run([
+      '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+      '--native-waiver', 'waived-2026-12-08',
+    ]);
+    assert.doesNotMatch(waived.stderr, /Platform certification missing\/invalid: (windows|macos)/);
+    // The waiver clears the platform gate; feature-level proof still has to be
+    // real, so the run continues into the feature checks instead of passing.
+    assert.match(waived.stderr, /source\/integration not completed|exact-SHA proof missing/);
+
+    const wrongPolicy = run([
+      '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+      '--native-waiver', 'other-policy',
+    ]);
+    assert.notEqual(wrongPolicy.status, 0);
+    assert.match(wrongPolicy.stderr, /Native waiver policy mismatch/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

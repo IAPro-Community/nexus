@@ -200,6 +200,7 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
           CI_RUN_ID: ${{ steps.verify.outputs.ci-run-id }}
           NATIVE_CI_RUN_ID: ${{ steps.verify.outputs.native-ci-run-id }}
+          NATIVE_POLICY: ${{ steps.verify.outputs.native-policy }}
         run: |
           set -euo pipefail
           # Artifacts must come from the same verified exact-SHA CI runs. Never
@@ -207,6 +208,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nexus-v1-workspace-acceptance"
           gh run download "$CI_RUN_ID" --name "nexus-v1-workspace-acceptance-$EXPECTED_SHA" \
             --dir "$RUNNER_TEMP/nexus-v1-workspace-acceptance"
+          if [ "$NATIVE_POLICY" = "waived" ]; then
+            # The native certification jobs were skipped by the owner waiver,
+            # so Windows/macOS acceptance evidence cannot exist. The evidence
+            # names the waiver instead of pretending those platforms passed.
+            node scripts/workspace-acceptance-e2e.mjs assemble \
+              --sha "$EXPECTED_SHA" \
+              --ci-run-id "$CI_RUN_ID" \
+              --linux-amd64 "$RUNNER_TEMP/nexus-v1-workspace-acceptance/workspace-acceptance-linux-amd64.json" \
+              --native-waiver waived-2026-12-08 \
+              --out "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" > /dev/null
+            node scripts/verify-agent-workspace-v1.mjs --release \
+              --sha "$EXPECTED_SHA" --ci-run-id "$CI_RUN_ID" \
+              --evidence "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" \
+              --native-waiver waived-2026-12-08
+            exit 0
+          fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-certification-$EXPECTED_SHA" \
             --dir "$RUNNER_TEMP/native-certification"
           test -f "$RUNNER_TEMP/native-certification/native-acceptance-records.jsonl"
@@ -324,6 +341,13 @@ jobs:
           set -euo pipefail
           rm -rf native-staging
           mkdir -p native-staging/windows native-staging/macos native-artifacts
+          if [ "$NATIVE_POLICY" != "all" ]; then
+            # policy=waived: the native certification jobs were skipped, so no
+            # Windows/macOS binaries exist for this release. The signed
+            # manifest below publishes the Linux slice only.
+            echo "Native stage skipped by policy=$NATIVE_POLICY" >&2
+            exit 0
+          fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-windows-${GITHUB_SHA}" --dir native-staging/windows
           grep -Fxq 'wails-v3.0.0-beta.25' native-staging/windows/native-framework.txt
           cp native-staging/windows/nexus_Windows_x86_64.zip native-artifacts/
@@ -393,13 +417,13 @@ jobs:
               'linux_amd64',
               'desktop_linux_amd64',
               'hud_linux_amd64',
-              'windows_amd64',
-              'desktop_windows_amd64',
-              'hud_windows_amd64',
-              'windows_amd64_nsis',
           ]
           if os.environ.get('NATIVE_POLICY') == 'all':
               required.extend([
+                  'windows_amd64',
+                  'desktop_windows_amd64',
+                  'hud_windows_amd64',
+                  'windows_amd64_nsis',
                   'darwin_arm64',
                   'desktop_darwin_arm64',
                   'hud_darwin_arm64',
@@ -413,6 +437,13 @@ jobs:
         run: |
           set -euo pipefail
           cp docs/legal/BETA_TERMS.md docs/legal/PRIVACY.md dist/
+      - name: Resolve native waiver note
+        run: |
+          if [ "${{ needs.same-sha-gate.outputs.native-policy }}" = "waived" ]; then
+            echo "NATIVE_WAIVER_NOTE=Native certification waived for this release (NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08). Published artifacts cover Linux amd64 only; Windows and macOS builds are not part of this release." >> "$GITHUB_ENV"
+          else
+            echo "NATIVE_WAIVER_NOTE=" >> "$GITHUB_ENV"
+          fi
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -450,7 +481,8 @@ jobs:
           body: |
             Current signed internal version: ${{ inputs.version || github.ref_name }}
             Source SHA: ${{ github.sha }}
-            This is the single rolling Release V1.0.0 distribution entry. The exact prerelease/stable version and source provenance remain in the signed manifest.
+            Distribution entry: ${{ env.PUBLIC_RELEASE_TITLE }}. The exact version and source provenance remain in the signed manifest.
+            ${{ env.NATIVE_WAIVER_NOTE }}
       - name: Publish stable channel pointer
         env:
           GH_TOKEN: ${{ github.token }}

@@ -163,11 +163,11 @@ test("assemble requires three native platforms with matching SHA", () => {
   assert.equal(proof.platforms["macos-arm64"].status, "passed");
   assert.throws(
     () => assembleProof({ records: records.slice(0, 2), sourceSha: SHA, ciRunId: "123" }),
-    /three platform records/,
+    /record per certified platform/,
   );
   assert.throws(
     () => assembleProof({ records: records.slice(1), sourceSha: SHA, ciRunId: "123" }),
-    /three platform records/,
+    /record per certified platform/,
   );
   const mismatched = records.map((record) => ({ ...record, sourceSha: "b".repeat(40) }));
   assert.throws(
@@ -371,4 +371,55 @@ test("release-shaped evidence uses native run id for certifications only", () =>
   assert.equal(proof.features.find((f) => f.id === "terminal-studio").jobUrl, JOB_URL);
   assert.equal(proof.features.find((f) => f.id === "cross-platform-exact-sha").status, "passed");
   assert.equal(proof.platforms["windows-amd64"].sourceSha, SHA);
+});
+
+test("assemble accepts an explicit native waiver for skipped platforms", () => {
+  const linux = {
+    schemaVersion: 1,
+    producer: PRODUCER,
+    platform: "linux-amd64",
+    sourceSha: SHA,
+    jobUrl: JOB_URL,
+    status: "passed",
+    features: [
+      { id: "terminal-studio", category: "experience", status: "passed", tests: ["internal/control/host/host_test.go"], clients: 2 },
+    ],
+  };
+  const proof = assembleProof({
+    records: [linux],
+    sourceSha: SHA,
+    ciRunId: "123",
+    waivedPlatforms: ["windows-amd64", "macos-arm64"],
+    waiverPolicy: "waived-2026-12-08",
+  });
+  assert.equal(proof.nativeWaiver, "waived-2026-12-08");
+  assert.equal(proof.platforms["linux-amd64"].status, "passed");
+  assert.equal(proof.platforms["windows-amd64"].status, "waived");
+  assert.equal(proof.platforms["windows-amd64"].waiver, "waived-2026-12-08");
+  assert.equal(proof.features[0].status, "passed");
+
+  assert.throws(
+    () => assembleProof({ records: [linux], sourceSha: SHA, ciRunId: "123", waivedPlatforms: ["windows-amd64"] }),
+    /waiver policy is required/,
+  );
+  assert.throws(
+    () => assembleProof({
+      records: [linux],
+      sourceSha: SHA,
+      ciRunId: "123",
+      waivedPlatforms: ["windows-amd64", "macos-arm64", "linux-amd64"],
+      waiverPolicy: "waived-2026-12-08",
+    }),
+    /at least one platform must remain certified/,
+  );
+  assert.throws(
+    () => assembleProof({
+      records: [linux, { ...linux, platform: "windows-amd64" }],
+      sourceSha: SHA,
+      ciRunId: "123",
+      waivedPlatforms: ["windows-amd64", "macos-arm64"],
+      waiverPolicy: "waived-2026-12-08",
+    }),
+    /waived platform windows-amd64|record per certified platform/,
+  );
 });

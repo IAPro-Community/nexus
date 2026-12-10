@@ -221,6 +221,8 @@ export function assembleProof({
   sourceSha,
   ciRunId,
   nativeCertifications = [],
+  waivedPlatforms = [],
+  waiverPolicy = "",
 }) {
   if (!SHA.test(sourceSha || "")) {
     throw new Error("sourceSha must be 40 lowercase hex characters");
@@ -228,13 +230,29 @@ export function assembleProof({
   if (!/^[1-9][0-9]*$/.test(ciRunId || "")) {
     throw new Error("ciRunId must be a positive integer");
   }
-  if (!Array.isArray(records) || records.length !== PLATFORM_IDS.length) {
-    throw new Error("exactly three platform records are required");
+  const waived = new Set(waivedPlatforms);
+  for (const platform of waived) {
+    if (!PLATFORM_IDS.includes(platform)) {
+      throw new Error(`unexpected waived platform ${platform}`);
+    }
+  }
+  if (waived.size === PLATFORM_IDS.length) {
+    throw new Error("at least one platform must remain certified");
+  }
+  if (waived.size > 0 && !/^[a-z0-9-]+$/.test(waiverPolicy || "")) {
+    throw new Error("a waiver policy is required when platforms are waived");
+  }
+  const activePlatforms = PLATFORM_IDS.filter((platform) => !waived.has(platform));
+  if (!Array.isArray(records) || records.length !== activePlatforms.length) {
+    throw new Error("exactly one record per certified platform is required");
   }
   const byPlatform = new Map();
   for (const record of records) {
     if (!PLATFORM_IDS.includes(record.platform)) {
       throw new Error(`unexpected platform ${record.platform}`);
+    }
+    if (waived.has(record.platform)) {
+      throw new Error(`waived platform ${record.platform} must not supply a record`);
     }
     if (byPlatform.has(record.platform)) {
       throw new Error(`duplicated platform ${record.platform}`);
@@ -247,7 +265,7 @@ export function assembleProof({
     }
     byPlatform.set(record.platform, record);
   }
-  for (const platform of PLATFORM_IDS) {
+  for (const platform of activePlatforms) {
     if (!byPlatform.has(platform)) throw new Error(`missing platform ${platform}`);
   }
 
@@ -264,7 +282,7 @@ export function assembleProof({
       : null;
   };
   const features = ids.map((id) => {
-    const perPlatform = PLATFORM_IDS.map((platform) => {
+    const perPlatform = activePlatforms.map((platform) => {
       const record = byPlatform.get(platform);
       return record.features.find((feature) => feature.id === id);
     });
@@ -292,7 +310,7 @@ export function assembleProof({
     const jobUrl =
       perPlatform.find((feature) => feature?.status === "passed")?.jobUrl ||
       (coveredByCertification ? certification.jobUrl : undefined) ||
-      byPlatform.get(PLATFORM_IDS[0]).jobUrl;
+      byPlatform.get(activePlatforms[0]).jobUrl;
     return { id, status, sourceSha, jobUrl, tests, clients };
   });
 
@@ -301,8 +319,9 @@ export function assembleProof({
     sourceSha,
     ciRunId,
     producer: PRODUCER,
-    platforms: Object.fromEntries(
-      PLATFORM_IDS.map((platform) => {
+    ...(waiverPolicy ? { nativeWaiver: waiverPolicy } : {}),
+    platforms: Object.fromEntries([
+      ...activePlatforms.map((platform) => {
         const record = byPlatform.get(platform);
         const covered = record.features.every(
           (feature) =>
@@ -323,7 +342,11 @@ export function assembleProof({
           },
         ];
       }),
-    ),
+      ...[...waived].map((platform) => [
+        platform,
+        { status: "waived", sourceSha, waiver: waiverPolicy },
+      ]),
+    ]),
     features,
   };
 }
@@ -417,7 +440,13 @@ function main() {
   if (mode === "assemble") {
     const sourceSha = option("--sha");
     const ciRunId = option("--ci-run-id");
-    const records = PLATFORM_IDS.map((platform) => {
+    const waiverPolicy = option("--native-waiver");
+    // A waiver names exactly the platforms whose native certification jobs
+    // were skipped; every platform without a record must be declared waived.
+    const waivedPlatforms = waiverPolicy
+      ? PLATFORM_IDS.filter((platform) => !option(`--${platform}`))
+      : [];
+    const records = PLATFORM_IDS.filter((platform) => !waivedPlatforms.includes(platform)).map((platform) => {
       const file = option(`--${platform}`);
       if (!file) throw new Error(`missing --${platform}`);
       return readJson(resolve(file));
@@ -440,6 +469,8 @@ function main() {
       sourceSha,
       ciRunId,
       nativeCertifications,
+      waivedPlatforms,
+      waiverPolicy: waiverPolicy || "",
     });
     const out = option("--out");
     if (out) {

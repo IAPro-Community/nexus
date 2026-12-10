@@ -68,7 +68,7 @@ function verifyManifest(doc) {
   return items;
 }
 
-function checkExternalProof(doc, features, expectedSha, expectedRunId, filename) {
+function checkExternalProof(doc, features, expectedSha, expectedRunId, filename, waiverPolicy = '') {
   check(/^[0-9a-f]{40}$/.test(expectedSha || ''), 'Specify exact 40-character SHA');
   check(/^[1-9][0-9]*$/.test(expectedRunId || ''), 'Specify exact CI run id');
   let actualSha = '';
@@ -88,10 +88,22 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename)
   check(String(proof.ciRunId) === expectedRunId, 'Evidence is not from selected exact-SHA CI run');
   check(proof.producer === 'nexus-v1-agent-workspace-e2e', 'Evidence producer missing');
   const platformMap = proof.platforms || {};
+  const waived = new Set();
   for (const platform of requiredPlatforms) {
     const item = platformMap[platform] || {};
+    // A platform is accepted without local certification only when the
+    // evidence names it waived by the exact repository policy and the caller
+    // asked for that policy explicitly. Everything else stays a hard failure.
+    if (waiverPolicy && item.status === 'waived' && item.waiver === waiverPolicy) {
+      waived.add(platform);
+      continue;
+    }
     check(item.status === 'passed' && item.sourceSha === expectedSha && actionUrl(item.jobUrl),
       'Platform certification missing/invalid: ' + platform);
+  }
+  if (waiverPolicy) {
+    check(proof.nativeWaiver === waiverPolicy, 'Native waiver policy mismatch in evidence');
+    check(waived.size < requiredPlatforms.length, 'At least one platform must remain certified');
   }
   const records = Array.isArray(proof.features) ? proof.features : [];
   check(records.length === features.length, 'Incomplete feature evidence inventory');
@@ -160,7 +172,7 @@ try {
     if (process.argv.includes('--offline')) {
       checkOfflineProof(features, option('--sha'), option('--maestro-sha'), option('--evidence'));
     } else {
-      checkExternalProof(contract, features, option('--sha'), option('--ci-run-id'), option('--evidence'));
+      checkExternalProof(contract, features, option('--sha'), option('--ci-run-id'), option('--evidence'), option('--native-waiver') || '');
     }
   }
 } catch (error) { failures.push(String(error.message || error)); }
@@ -168,7 +180,13 @@ if (failures.length) {
   for (const issue of failures) console.error('v1 workspace: ' + issue);
   process.exitCode = 1;
 } else {
-  console.log('Nexus V1 Agent Workspace contract verified (scope ' +
-    Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
-    (process.argv.includes('--release') ? ', exact-SHA evidence accepted)' : ', certification still pending)'));
+  if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--native-waiver')) {
+    console.log('Nexus V1 Agent Workspace contract verified (scope ' +
+      Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
+      ', exact-SHA evidence accepted, native waiver ' + option('--native-waiver') + ')');
+  } else {
+    console.log('Nexus V1 Agent Workspace contract verified (scope ' +
+      Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
+      (process.argv.includes('--release') ? ', exact-SHA evidence accepted)' : ', certification still pending)'));
+  }
 }
