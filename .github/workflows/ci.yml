@@ -121,7 +121,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -214,7 +214,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: ./.github/actions/linux-native-deps
       - run: GOFLAGS='-mod=readonly -tags=gtk3' GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
@@ -227,7 +227,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -347,7 +347,7 @@ jobs:
 
   test-linux:
     needs: workspace-sanitize
-    name: Linux E2E (Go 1.26.11)
+    name: Linux E2E (Go 1.26.12)
     runs-on: ubuntu-24.04
     env:
       GOFLAGS: -mod=readonly -tags=gtk3
@@ -355,7 +355,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - name: Verify source version consistency
         run: go run ./scripts/verify-version-contract.go .
@@ -466,7 +466,7 @@ jobs:
           pkg-config --exists gio-unix-2.0
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -672,7 +672,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - name: Compile Windows amd64 test graph
         shell: bash
@@ -721,7 +721,7 @@ jobs:
           }
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -1024,7 +1024,7 @@ jobs:
           test "$(uname -m)" = "arm64"
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -1339,7 +1339,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - name: Resolve snapshot version from VERSION
         run: echo "NEXUS_VERSION=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_ENV"

@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -61,7 +61,7 @@ jobs:
           mkdir -p preview-out/payload
           cp nexus cmd/nexus-desktop/build/bin/nexus-desktop cmd/nexus-hud/build/bin/nexus-hud LICENSE preview-out/payload/
           printf '%s\n' "$GITHUB_SHA" > preview-out/payload/SOURCE_SHA.txt
-          test "$(go version -m preview-out/payload/nexus | grep -c 'go1.26.11')" -gt 0
+          test "$(go version -m preview-out/payload/nexus | grep -c 'go1.26.12')" -gt 0
           test -x preview-out/payload/nexus-desktop
           test -x preview-out/payload/nexus-hud
           tar -czf preview-out/nexus-preview-linux-amd64.tar.gz -C preview-out/payload .
@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -183,7 +183,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -213,7 +213,7 @@ jobs:
           mkdir -p preview-out/cli
           cp nexus LICENSE preview-out/cli/
           printf '%s\n' "$GITHUB_SHA" > preview-out/cli/SOURCE_SHA.txt
-          test "$(go version -m preview-out/cli/nexus | grep -c 'go1.26.11')" -gt 0
+          test "$(go version -m preview-out/cli/nexus | grep -c 'go1.26.12')" -gt 0
           plutil -lint "staging/IAPro Nexus.app/Contents/Info.plist"
           plutil -lint "staging/IAPro Nexus HUD.app/Contents/Info.plist"
           test -x "staging/IAPro Nexus.app/Contents/MacOS/nexus-desktop"

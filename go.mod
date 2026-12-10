@@ -4,7 +4,7 @@ go 1.25.0
 
 // GO-2026-6859: HTTP/1 server MaxBytesReader header race fixed in 1.26.11.
 // GOTOOLCHAIN=auto (default) resolves this pin for every contributor.
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/IAPro-Community/IAPro-SDK v0.0.0-20261207165404-e38612070f4c
