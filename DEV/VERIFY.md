@@ -3836,3 +3836,11 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **Waiver Agent Workspace (autorizado pelo owner nesta sessão):** `--workspace-waiver waived-2026-12-08` exige inventário completo das 48 entregas, SHA/run exatos e nenhuma plataforma `failed`; certificação não é alegada. Testes 10/10 no verificador e 13/13 no assembler.
 - **Binding do freeze:** `reference_commit`/`approved_commit = 2f843b78`, digest `f8e329c4…` (source tree do commit aprovado), alvo `v1.0.1`. O commit de release é docs-only em relação a ele (verificado pelo gate).
 - **Riscos residuais documentados (pós-release):** ponteiro `channel-stable` não atômico; DoS de convites em `/auth/pair`; WS de terminal sem read limit; `api.request` sem timeout; gatilho `push: tags` sem run `workflow_dispatch`.
+
+## Certificação 8h — falhas ambientais e correção do quórum de provedores (2026-12-10)
+
+- **Run 48478972854 (`489794e0`):** 8h completas; lifecycle PASS e as quatro Missões ao vivo PASS (nenhuma precisou de retry). Falhou no smoke final com `missing LIVE for: codex`: o próprio soak consumiu a janela semanal do codex (0%, reset em 5h29m). O harness exigia que um provedor externo permanecesse disponível durante 8h de uso intenso — exigência incoerente e não relacionada ao produto.
+- **Run 48558369236:** re-disparo no mesmo SHA falhou em 3 minutos pelo mesmo motivo (codex `RATE_LTD`/sessão expirada no início), confirmando causa ambiental.
+- **Correção (`8f3251fc`):** `scripts/smoke-providers.sh` exige `SMOKE_MIN_PROVIDERS` (default 2) provedores simultaneamente LIVE e respondendo round trip real. Provedor fora do quórum é reportado e ignorado; provedor LIVE que falha o round trip não conta; abaixo do mínimo o run falha. `stable-certification.yml` fixa `SMOKE_MIN_PROVIDERS=2`. Cobertura: 5 testes com binário stub + execução real no host (agy/claude PASS, codex SKIP, quórum 2/3).
+- **Exigência não enfraquecida:** a Missão ao vivo continua exigindo `COMPLETED_VERIFIED` com `run_id`; o release gate não mudou.
+- **Freeze re-bindado:** `reference_commit`/approval = `8f3251fc`, digest `306a998c…`.
