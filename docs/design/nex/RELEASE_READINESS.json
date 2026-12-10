@@ -7,12 +7,12 @@
   "status": "READY",
   "public_site_allowed": true,
   "replace_hud_allowed": true,
-  "reference_commit": "b66cc0ecc65db5c1286e7bfe347b8a265358050e",
-  "release_artifact_sha256": "46e4eb7008fd214ec2a0efeed2c26fc1a898a4197c5983986cbb598246a8d5dd",
+  "reference_commit": "2f843b78f6fa2243c56bdd29d4c8a3e0ec85aa4a",
+  "release_artifact_sha256": "f8e329c43dbf38d36d925d55f43ba1ce15615de43a515527e05b94868be1ca6e",
   "approval": {
     "approved_by": "kivervinicius (owner)",
     "approved_at": "2026-12-09",
-    "approved_commit": "b66cc0ecc65db5c1286e7bfe347b8a265358050e"
+    "approved_commit": "2f843b78f6fa2243c56bdd29d4c8a3e0ec85aa4a"
   },
   "requirements": [
     {
@@ -187,6 +187,6 @@
       "record": "docs/design/nex/approval-records/NEX-RELEASE-20261208.md"
     }
   ],
-  "release_artifact_note": "SHA-256 do source tree (git archive) do commit aprovado b66cc0ecc65d. Os bytes distribuídos são construídos desse SHA no Signed Release; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release.",
+  "release_artifact_note": "SHA-256 do source tree (git archive) do commit de código aprovado e certificado 2f843b78f6fa. O commit de release difere dele apenas em documentação (o gate do Signed Release recusa qualquer delta fora de docs/DEV). Os bytes distribuídos são construídos desse SHA certificado; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release; as 48 obrigações do Agent Workspace v1 estão sob waiver nominal do owner e não são certificadas nesta versão.",
   "waiver_record": "docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md"
 }
