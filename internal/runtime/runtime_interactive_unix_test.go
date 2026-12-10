@@ -61,6 +61,8 @@ func TestRunInteractiveProvidesTTYAndForwardsInput(t *testing.T) {
 	}()
 
 	var output strings.Builder
+	var exited bool
+	var exitResult runResult
 	waitFor := func(needle string) {
 		t.Helper()
 		timer := time.NewTimer(5 * time.Second)
@@ -70,7 +72,25 @@ func TestRunInteractiveProvidesTTYAndForwardsInput(t *testing.T) {
 			case chunk := <-chunks:
 				output.WriteString(chunk)
 			case result := <-done:
-				t.Fatalf("interactive command exited before %q: failure=%+v err=%v output=%q", needle, result.failure, result.err, output.String())
+				// The child can print its last response and exit before the
+				// reader delivers that chunk. Drain the queued tail before
+				// judging the output, otherwise this test fails on timing.
+				exited = true
+				exitResult = result
+				grace := time.NewTimer(300 * time.Millisecond)
+			drain:
+				for {
+					select {
+					case chunk := <-chunks:
+						output.WriteString(chunk)
+					case <-grace.C:
+						break drain
+					}
+				}
+				grace.Stop()
+				if !strings.Contains(output.String(), needle) {
+					t.Fatalf("interactive command exited before %q: failure=%+v err=%v output=%q", needle, exitResult.failure, exitResult.err, output.String())
+				}
 			case <-timer.C:
 				t.Fatalf("timed out waiting for %q; output=%q", needle, output.String())
 			}
@@ -82,12 +102,15 @@ func TestRunInteractiveProvidesTTYAndForwardsInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor("INPUT:hello")
-	select {
-	case result := <-done:
-		if result.err != nil || result.failure.Kind != model.FailureNone {
-			t.Fatalf("interactive command failed: failure=%+v err=%v", result.failure, result.err)
+	if !exited {
+		select {
+		case result := <-done:
+			exitResult = result
+		case <-time.After(5 * time.Second):
+			t.Fatal("interactive command did not exit after input")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("interactive command did not exit after input")
+	}
+	if exitResult.err != nil || exitResult.failure.Kind != model.FailureNone {
+		t.Fatalf("interactive command failed: failure=%+v err=%v", exitResult.failure, exitResult.err)
 	}
 }
