@@ -104,18 +104,28 @@ export NEXUS_FEATURE_MISSIONS=true
 
 goal="In this project create mission-output.txt containing exactly ${MARKER}. Do not change package.json or verify.mjs. Run npm test. The task is complete only when npm test exits successfully and the final Mission verification passes."
 
-(
-    cd "$project"
-    "$TIMEOUT_BIN" "$MISSION_TIMEOUT" "$NEXUS_BIN" run "$goal"
-) >"$root/mission.json" 2>"$root/mission.stderr" || {
-    code=$?
-    echo "live Mission command failed (exit=$code)" >&2
-    cat "$root/mission.stderr" >&2 || true
-    cat "$root/mission.json" >&2 || true
-    exit "$code"
-}
+# A live provider can fail one attempt transiently (rate limit, network,
+# provider hiccup) while the product path is healthy. Certification asks for a
+# real COMPLETED_VERIFIED outcome, not a luck streak: retry is bounded, every
+# attempt is preserved as evidence, and only a persistent failure fails.
+attempts="${NEXUS_LIVE_MISSION_ATTEMPTS:-2}"
+attempt=1
+while :; do
+    echo "[live Mission] attempt ${attempt}/${attempts}" >&2
+    code=0
+    (
+        cd "$project"
+        "$TIMEOUT_BIN" "$MISSION_TIMEOUT" "$NEXUS_BIN" run "$goal"
+    ) >"$root/mission.json" 2>"$root/mission.stderr" || code=$?
 
-python3 - "$root/mission.json" <<'PY'
+    if [ -n "${NEXUS_LIVE_SOAK_WORKDIR:-}" ] && [ -d "${NEXUS_LIVE_SOAK_WORKDIR}" ]; then
+        cp "$root/mission.json" "$NEXUS_LIVE_SOAK_WORKDIR/mission-attempt-${attempt}.json" 2>/dev/null || true
+        cp "$root/mission.stderr" "$NEXUS_LIVE_SOAK_WORKDIR/mission-attempt-${attempt}.stderr" 2>/dev/null || true
+    fi
+
+    verified=0
+    if [ "$code" -eq 0 ]; then
+        python3 - "$root/mission.json" <<'PY' && verified=1
 import json
 import sys
 from pathlib import Path
@@ -134,5 +144,21 @@ if not result.get("run_id"):
     raise SystemExit("live Mission result has no run_id")
 print("live Mission PASS:", result["run_id"])
 PY
+    else
+        echo "live Mission command failed (exit=$code) on attempt ${attempt}/${attempts}" >&2
+        cat "$root/mission.stderr" >&2 || true
+        cat "$root/mission.json" >&2 || true
+    fi
 
-echo "certify-live-mission PASS"
+    if [ "$verified" -eq 1 ]; then
+        echo "certify-live-mission PASS (${attempt}/${attempts} attempts)"
+        exit 0
+    fi
+    if [ "$attempt" -ge "$attempts" ]; then
+        echo "live Mission failed after ${attempt} attempts" >&2
+        exit 1
+    fi
+    attempt=$((attempt + 1))
+    echo "retrying live Mission after a transient failure" >&2
+    sleep 15
+done
