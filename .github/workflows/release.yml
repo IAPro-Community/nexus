@@ -343,8 +343,15 @@ jobs:
           bun install --frozen-lockfile
           bun run build
       - run: test -f internal/control/web/embedded/index.html && test -f internal/control/web/embedded/bundle.js && test -f internal/control/web/embedded/bundle.css
-      - run: |
-          go test -race ./...
+      - name: Run the race suite the same way CI does
+        env:
+          # CI runs this suite with the gtk3 tag and a 30m cap; the release job
+          # used neither, so wails tried gtk4/webkitgtk-6.0 (absent on the
+          # runner) and the internal/nexus package hit the default 10m cap
+          # under race+load. Keep both jobs identical.
+          GOFLAGS: "-mod=readonly -tags=gtk3"
+        run: |
+          go test -race -timeout=30m ./...
           go vet ./...
       - uses: goreleaser/goreleaser-action@v6
         env:
