@@ -33,3 +33,21 @@
   qualquer afirmação de que as plataformas não testadas foram homologadas.
 - **Contexto da sessão:** Nexus `release/v1.0.0`; revisões de código e do SDK
   registradas nesta data; history sync entre providers corrigido no mesmo dia.
+
+## Escopo de distribuição decidido na mesma sessão
+
+Em 2026-12-09 o owner também autorizou publicar a **v1.0.1 como fatia Linux
+amd64** sob o waiver nativo ("Linux-only sob waiver"). Consequências
+registradas:
+
+- Os jobs nativos Windows/macOS continuam skipped; o Signed Release publica
+  somente os artefatos Linux (`dist/*`) e o manifesto assinado exige apenas as
+  chaves Linux.
+- A evidência Agent Workspace registra `nativeWaiver: waived-2026-12-08` para
+  Windows/macOS e exige certificação real da plataforma Linux; os verificadores
+  recusam waiver sem política explícita ou com todas as plataformas dispensadas.
+- O contrato completo de três plataformas permanece exigível para releases
+  futuras; esta decisão não homologa Windows/macOS nem autoriza alegar isso.
+- O digest do readiness cobre o source tree do commit de código aprovado
+  (`b66cc0e`); os bytes distribuídos carregam checksums próprios e o manifesto
+  assinado aponta o SHA de origem.

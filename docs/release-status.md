@@ -85,14 +85,25 @@ decisão do owner). Licença vigente: Apache-2.0 desde 2026-12-08 (ver
 | Gate | Estado |
 | --- | --- |
 | Stable Certification 8h (51a15afb) | SUCCESS (run 47965084473, segmentos 1/2 e 2/2 PASS) |
-| Stable Certification 8h (90297f45) | em execução (run 48103562318, disparo 16:15Z) |
+| Stable Certification 8h (90297f45) | SUCCESS histórico (run 48103562318); não se transfere para o SHA final |
 | Native certification Windows/macOS | WAIVED pelo owner (`NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08`; instaladores sem assinatura de plataforma) |
-| NEX visual | 4/11 — owner liberou o visual; 7 gates técnicos BLOCKED com waiver registrado |
+| NEX visual | READY com waiver — 4 PASSED + 7 WAIVED_BY_OWNER (`approval-records/NEX-RELEASE-20261209-WAIVER.md`) |
 | SBOM Go | CycloneDX 1.5, 183 componentes (`legal/sbom-go-cyclonedx.json`) |
-| GO de release | **NO-GO** — aguarda soak do candidato, QA nativa e 11/11 do NEX |
+| GO de release | aguarda certificação 8h do SHA final e freeze do digest; distribuição **v1.0.1 Linux-only** sob waiver |
 
-Certificações anteriores a este SHA não se transferem automaticamente: o run
-de 8h em `90297f45` é o requisito de GO para o candidato.
+### Decisão de escopo de distribuição (2026-12-09)
+
+O owner autorizou a publicação da **v1.0.1 como fatia Linux amd64** sob o
+waiver nativo. Windows e macOS **não fazem parte deste release**: os jobs
+nativos seguem skipped, o manifesto assinado publica apenas as chaves Linux e
+a evidência Agent Workspace registra o waiver nominalmente em vez de alegar
+homologação das plataformas ausentes. O contrato completo de três plataformas
+permanece válido para releases futuras quando houver runners, assinatura de
+plataforma e aceites físicos. Nenhuma afirmação de homologação Windows/macOS
+pode ser feita para a v1.0.1.
+
+Certificações anteriores a este SHA não se transferem automaticamente: a
+certificação de 8h precisa ser executada no SHA exato que será liberado.
 
 ## Reconciliação histórica beta.10 em 22/10/2026 — código e evidência separadas
 

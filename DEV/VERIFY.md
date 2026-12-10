@@ -3820,3 +3820,11 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **M-05 (hermeticidade):** `TestCoreLifecycle` fixa `NEXUS_REMOTE_CONNECT_SDK=0` e `NEXUS_DATA_DIR` temporário.
 - **B-03 (store vazado):** operação de cofre fecha handle devolvido junto com erro; teste conta um único close.
 - `go test -race ./internal/core/security`, `go test ./internal/app` e `go test ./internal/control/host -race` verdes.
+
+## Auditoria final e escopo Linux-only da v1.0.1 — 2026-12-09 (23:00 UTC)
+
+- **Auditoria independente (Codex, somente leitura)** em `/tmp/opencode/release-audit.md`: veredicto ISSUES_FOUND com 4 bloqueadores de publicação — release exigia artefatos nativos mesmo sob waiver, CI nativo precisava `workflow_dispatch` no SHA exato, versão `1.0.1` vs alvo `v1.0.0`, e aprovação/digest do NEX desalinhados do SHA a certificar.
+- **Decisão do owner:** publicar **v1.0.1 Linux amd64 sob waiver** (Windows/macOS fora do release; contrato completo permanece para releases futuras). Registrada em `docs/release-status.md` e no waiver NEX.
+- **Pipeline coerente (`b66cc0e`):** evidência Agent Workspace monta com `--native-waiver waived-2026-12-08` e só Linux; manifesto assinado exige apenas chaves Linux; promoção de artefatos nativos é skipped; corpo do release declara o waiver e o escopo. Assembler/verifier aceitam plataforma waived só com política exata e ao menos uma plataforma certificada; testes: `node --test scripts/workspace-acceptance-e2e.test.mjs` 13/13, `scripts/verify-agent-workspace-v1.test.mjs` 8/8. YAML validado com PyYAML.
+- **Readiness:** `release_target=v1.0.1`, `reference_commit`/`approved_commit=b66cc0e`, digest = SHA-256 do source tree do commit aprovado (`46e4eb70…`), com nota explicitando o que cobre. `--require-ready` PASS.
+- **Passos restantes:** push-CI do SHA final verde → CI nativo via `workflow_dispatch` no SHA exato → Stable Certification 8h → Signed Release `v1.0.1` → carimbo dos checksums no release.

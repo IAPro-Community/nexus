@@ -2,17 +2,17 @@
   "schema_version": "1.1",
   "product": "IAPro Nexus",
   "character": "NEX",
-  "release_target": "v1.0.0",
+  "release_target": "v1.0.1",
   "publication_policy": "ATOMIC_HUD_AND_SITE",
   "status": "READY",
   "public_site_allowed": true,
   "replace_hud_allowed": true,
-  "reference_commit": "aabf7a9b2cd3082b2c81a9d770137344f919adb5",
-  "release_artifact_sha256": "fadbaaf3e7bdb45b32bb15f53dee1226ae028db81668b50929cb258ff3ef981c",
+  "reference_commit": "b66cc0ecc65db5c1286e7bfe347b8a265358050e",
+  "release_artifact_sha256": "46e4eb7008fd214ec2a0efeed2c26fc1a898a4197c5983986cbb598246a8d5dd",
   "approval": {
     "approved_by": "kivervinicius (owner)",
     "approved_at": "2026-12-09",
-    "approved_commit": "aabf7a9b2cd3082b2c81a9d770137344f919adb5"
+    "approved_commit": "b66cc0ecc65db5c1286e7bfe347b8a265358050e"
   },
   "requirements": [
     {
@@ -187,6 +187,6 @@
       "record": "docs/design/nex/approval-records/NEX-RELEASE-20261208.md"
     }
   ],
-  "release_artifact_note": "Provisorio: sha256 do documento de readiness antes do carimbo (proveniencia). Substituir pelo SHA-256 do bundle certificado no freeze final.",
+  "release_artifact_note": "SHA-256 do source tree (git archive) do commit aprovado b66cc0ecc65d. Os bytes distribuídos são construídos desse SHA no Signed Release; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release.",
   "waiver_record": "docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md"
 }
