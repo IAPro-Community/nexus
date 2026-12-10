@@ -46,6 +46,11 @@ if [[ ! "$MIN_PROVIDERS" =~ ^[0-9]+$ ]] || (("$MIN_PROVIDERS" < 1)); then
   echo "SMOKE_MIN_PROVIDERS must be a positive integer" >&2
   exit 2
 fi
+# A single-provider list can never satisfy a quorum of 2, so the default
+# clamps to the list size; an explicit minimum above the list stays an error.
+if [[ -z "${SMOKE_MIN_PROVIDERS:-}" ]] && (("$MIN_PROVIDERS" > "${#providers[@]}")); then
+  MIN_PROVIDERS="${#providers[@]}"
+fi
 if (("$MIN_PROVIDERS" > "${#providers[@]}")); then
   echo "SMOKE_MIN_PROVIDERS ($MIN_PROVIDERS) exceeds SMOKE_REQUIRED_PROVIDERS (${#providers[@]})" >&2
   exit 2

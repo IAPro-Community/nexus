@@ -38,17 +38,21 @@ function run(env) {
     const bin = join(dir, "nexus");
     writeFileSync(bin, STUB);
     chmodSync(bin, 0o755);
+    const fullEnv = {
+      ...process.env,
+      NEXUS_BIN: bin,
+      NEXUS_SMOKE_TMPDIR: dir,
+      SMOKE_REQUIRED_PROVIDERS: "codex agy claude",
+      SMOKE_MIN_PROVIDERS: "2",
+      ...env,
+    };
+    for (const [key, value] of Object.entries(env)) {
+      if (value === null) delete fullEnv[key];
+    }
     return spawnSync("bash", [script], {
       cwd: repo,
       encoding: "utf8",
-      env: {
-        ...process.env,
-        NEXUS_BIN: bin,
-        NEXUS_SMOKE_TMPDIR: dir,
-        SMOKE_REQUIRED_PROVIDERS: "codex agy claude",
-        SMOKE_MIN_PROVIDERS: "2",
-        ...env,
-      },
+      env: fullEnv,
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -85,8 +89,19 @@ test("quorum below the minimum still passes and warns when extra providers fail"
   assert.match(result.stderr, /WARN provider round trip failed but quorum held: codex/);
 });
 
-test("an impossible minimum is rejected before any provider call", () => {
+test("an explicit impossible minimum is rejected before any provider call", () => {
   const result = run({ LIVE_LIST: "agy claude", GOOD_LIST: "agy claude", SMOKE_MIN_PROVIDERS: "4" });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /exceeds SMOKE_REQUIRED_PROVIDERS/);
+});
+
+test("the default quorum clamps to a single-provider list", () => {
+  const result = run({
+    SMOKE_MIN_PROVIDERS: null,
+    SMOKE_REQUIRED_PROVIDERS: "codex",
+    LIVE_LIST: "codex",
+    GOOD_LIST: "codex",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /quorum 1\/1, minimum 1/);
 });
