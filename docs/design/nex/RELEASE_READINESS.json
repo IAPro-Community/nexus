@@ -7,12 +7,12 @@
   "status": "READY",
   "public_site_allowed": true,
   "replace_hud_allowed": true,
-  "reference_commit": "58905101e18c21547a01f0ebcadd79a68ddadf00",
-  "release_artifact_sha256": "d3c18ebd883c4c69bb1a1aedada6c32a587ba27edc8d6fe419da2566c7122a44",
+  "reference_commit": "577da593e4581fdcc9c0befdf4fdacd47923f7ac",
+  "release_artifact_sha256": "d8b8918c6c1880bff9ec6c4f9caab1294f9ea0a7a5e81646de9fffa2b8d9d54f",
   "approval": {
     "approved_by": "kivervinicius (owner)",
     "approved_at": "2026-12-10",
-    "approved_commit": "58905101e18c21547a01f0ebcadd79a68ddadf00"
+    "approved_commit": "577da593e4581fdcc9c0befdf4fdacd47923f7ac"
   },
   "requirements": [
     {
@@ -187,6 +187,6 @@
       "record": "docs/design/nex/approval-records/NEX-RELEASE-20261208.md"
     }
   ],
-  "release_artifact_note": "SHA-256 do source tree (git archive) do commit de código aprovado e certificado 58905101e18c. O commit de release difere dele apenas em documentação (o gate do Signed Release recusa qualquer delta fora de docs/DEV). Os bytes distribuídos são construídos desse SHA certificado; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release; as 48 obrigações do Agent Workspace v1 estão sob waiver nominal do owner e não são certificadas nesta versão.",
+  "release_artifact_note": "SHA-256 do source tree (git archive) do commit de código aprovado e certificado 577da593e458. O commit de release difere dele apenas em documentação (o gate do Signed Release recusa qualquer delta fora de docs/DEV). Os bytes distribuídos são construídos desse SHA certificado; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release; as 48 obrigações do Agent Workspace v1 estão sob waiver nominal do owner e não são certificadas nesta versão.",
   "waiver_record": "docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md"
 }

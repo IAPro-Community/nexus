@@ -3844,3 +3844,10 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **Correção (`8f3251fc`):** `scripts/smoke-providers.sh` exige `SMOKE_MIN_PROVIDERS` (default 2) provedores simultaneamente LIVE e respondendo round trip real. Provedor fora do quórum é reportado e ignorado; provedor LIVE que falha o round trip não conta; abaixo do mínimo o run falha. `stable-certification.yml` fixa `SMOKE_MIN_PROVIDERS=2`. Cobertura: 5 testes com binário stub + execução real no host (agy/claude PASS, codex SKIP, quórum 2/3).
 - **Exigência não enfraquecida:** a Missão ao vivo continua exigindo `COMPLETED_VERIFIED` com `run_id`; o release gate não mudou.
 - **Freeze re-bindado:** `reference_commit`/approval = `8f3251fc`, digest `306a998c…`.
+
+## Signed Release v1.0.1 bloqueado por divergência de setup no job de release (2026-12-10)
+
+- **Certificação 8h: PASS** — run 48569920528 no SHA `889fd926` (14:36Z–23:01Z), com quórum de provedores (codex fora por quota; agy/claude PASS) e Missões `COMPLETED_VERIFIED` em todos os checkpoints.
+- **Same-SHA CI gate: PASS**. **Job `release`: FAIL** em `go test -race ./...`, por duas divergências com a CI: sem `-tags=gtk3` (wails resolvia gtk4/webkitgtk-6.0, ausentes no runner; há gtk3 e webkit2gtk-4.1) e sem `-timeout=30m` (o pacote `internal/nexus` estourou o limite padrão de 10 min sob `-race` + carga; na CI ele passa com 30 min).
+- **Correção (`577da593`):** o job de release passa a usar `GOFLAGS="-mod=readonly -tags=gtk3"` e `go test -race -timeout=30m ./...`, idêntico à CI.
+- **Consequência:** o SHA muda, então a certificação de 8h precisa rodar novamente antes de publicar. O release não foi publicado; nenhum artefato foi gerado.
