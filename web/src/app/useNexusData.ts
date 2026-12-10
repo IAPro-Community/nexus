@@ -49,6 +49,10 @@ function sameRuntimeSnapshot(a: RuntimeSession[], b: RuntimeSession[]): boolean 
       left.state !== right.state ||
       left.attention_kind !== right.attention_kind ||
       left.attention_reason !== right.attention_reason ||
+      left.attention_context !== right.attention_context ||
+      left.attention_fingerprint !== right.attention_fingerprint ||
+      left.attention_generation !== right.attention_generation ||
+      left.attention_revision !== right.attention_revision ||
       left.dynamic_title !== right.dynamic_title ||
       left.provider_id !== right.provider_id ||
       left.profile_id !== right.profile_id

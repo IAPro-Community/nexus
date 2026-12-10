@@ -16,6 +16,11 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
+		// A viewer session is read-only on every project/agent route: shell,
+		// git, agent lifecycle and ask actions mutate the host.
+		if !enforceControl(sess, w, r) {
+			return
+		}
 		// CSRF enforcement for all mutating methods (P0-2).
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			csrf := r.Header.Get(csrfHeaderName)
@@ -127,6 +132,13 @@ func (s *Server) routeAgent(h *NexusHandler) http.HandlerFunc {
 				logTerminalWSRejection(r, http.StatusUnauthorized, "authentication required")
 			}
 			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		// A viewer session must never drive an agent (start/stop/recover/ask).
+		if !enforceControl(sess, w, r) {
+			if isTerminalWS {
+				logTerminalWSRejection(r, http.StatusForbidden, "read-only session")
+			}
 			return
 		}
 		// CSRF enforcement for all mutating methods (P0-2).

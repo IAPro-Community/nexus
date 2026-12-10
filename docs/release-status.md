@@ -71,7 +71,7 @@ Nenhuma captura sintética certifica o HEAD atual, novas mudanças no frontend
 ou o release distribuído sem a homologação física exigida pela issue #115.
 
 
-> **Nexus 1.0 — escopo integral obrigatório:** o [contrato Agent Workspace v1](product/agent-workspace-v1-acceptance.md) rastreia 48 entregas e possui gate fail-closed no Signed Release. O código ainda está incompleto e não há evidence artifact aprovado: **NO-GO**. A execução do verificador estrutural no CI não equivale à certificação.
+> **Nexus 1.0 — escopo integral obrigatório:** o [contrato Agent Workspace v1](product/agent-workspace-v1-acceptance.md) rastreia 48 entregas e possui gate fail-closed no Signed Release. **Decisão do owner em 2026-12-09:** waiver nominal das 48 obrigações para a v1.0.1 (registro em [NEX-RELEASE-20261209-WAIVER](design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md)). O inventário permanece íntegro e a evidência do SHA exato é obrigatória, mas **não há certificação das 48 entregas nesta versão**: a v1.0.1 não pode ser descrita como homologada nesse contrato. A execução do verificador estrutural no CI não equivale à certificação.
 
 
 > **22/11/2026 — documentação, não certificação:** a branch `release/v1.0.0` declara `1.0.1` nos arquivos VERSION e web/package.json. A branch continua recebendo alterações, logo evidências de SHAs anteriores não certificam o HEAD atual. O repositório de código está público, mas **não há aqui prova de release v1 estável**. Ver [matriz](reference/feature-matrix.md), [gates](operations/platform-support.md) e [checklist](PUBLICATION_CHECKLIST.md).

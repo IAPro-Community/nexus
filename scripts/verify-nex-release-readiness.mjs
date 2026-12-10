@@ -4,6 +4,7 @@
  * --require-ready fails until ALL 11 deliverables and explicit owner approval
  * have verifiable evidence. Does not deploy or change Nexus/HUD itself.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,10 @@ const manifestPath=resolve(root,'docs/design/nex/RELEASE_READINESS.json');
 const m=JSON.parse(readFileSync(manifestPath,'utf8'));
 const fail=[];
 const check=(ok,msg)=>{if(!ok)fail.push(msg)};
+// A commit claim must exist in this checkout: a fabricated SHA is not approval.
+const commitExists=(sha)=>{try{execFileSync('git',['cat-file','-e',sha+'^{commit}'],{cwd:root,stdio:'ignore'});return true;}catch{return false;}};
+// Every waiver must point at a real approval record committed in the repo.
+const approvalRecordFor=(evidence)=>{for(const e of evidence||[]){if(typeof e!=='string')continue;const match=e.match(/(docs\/[A-Za-z0-9_./-]+\.md)/);if(match)return match[1];}return null;};
 const ids=new Set();
 const expectedGateIds = [
  'master_source','site_hero','hud_compact','behavior_8','operational_5',
@@ -48,14 +53,17 @@ if(m.status==='READY'){
  check(allPassed,'Release marked READY with pending gates');
  for(const x of m.requirements){
   if(x.status==='WAIVED_BY_OWNER'){
-   check(Array.isArray(x.evidence)&&x.evidence.some(e=>typeof e==='string'&&e.includes('approval-records/NEX-RELEASE')),
-    'Waived gate without linked owner approval record: '+x.id);
+   const record=approvalRecordFor(x.evidence);
+   check(record!==null && record.includes('approval-records/') && existsSync(resolve(root,record)),
+    'Waived gate without an existing owner approval record: '+x.id);
   }
  }
  check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
  check(typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit),'Missing 40-char source SHA');
  check(typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256),'Missing release artifact SHA-256');
  check(Boolean(m.approval?.approved_by&&m.approval.approved_at&&m.approval.approved_commit),'Missing explicit human approval');
+ check(!/^(nobody|none|placeholder|x+)$/i.test(String(m.approval?.approved_by||'')),'Owner approval identity is a placeholder');
+ check(commitExists(m.reference_commit),'reference_commit does not exist in this checkout');
  check(m.approval?.approved_commit===m.reference_commit,'Approval must bind to exact source SHA');
 } else {
  check(m.public_site_allowed===false,'Site publication must be false while BLOCKED');

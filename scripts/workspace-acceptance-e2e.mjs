@@ -223,6 +223,7 @@ export function assembleProof({
   nativeCertifications = [],
   waivedPlatforms = [],
   waiverPolicy = "",
+  workspaceWaiver = "",
 }) {
   if (!SHA.test(sourceSha || "")) {
     throw new Error("sourceSha must be 40 lowercase hex characters");
@@ -236,11 +237,22 @@ export function assembleProof({
       throw new Error(`unexpected waived platform ${platform}`);
     }
   }
+  if (workspaceWaiver && workspaceWaiver !== "waived-2026-12-08") {
+    throw new Error("unsupported Agent Workspace waiver policy");
+  }
   if (waived.size === PLATFORM_IDS.length) {
     throw new Error("at least one platform must remain certified");
   }
-  if (waived.size > 0 && !/^[a-z0-9-]+$/.test(waiverPolicy || "")) {
-    throw new Error("a waiver policy is required when platforms are waived");
+  if (waived.size > 0) {
+    if (waiverPolicy !== "waived-2026-12-08") {
+      throw new Error("unsupported native waiver policy");
+    }
+    if (waived.has("linux-amd64")) {
+      throw new Error("the Linux platform can never be waived");
+    }
+    if (waived.size !== 2 || !waived.has("windows-amd64") || !waived.has("macos-arm64")) {
+      throw new Error("the native waiver covers exactly Windows and macOS");
+    }
   }
   const activePlatforms = PLATFORM_IDS.filter((platform) => !waived.has(platform));
   if (!Array.isArray(records) || records.length !== activePlatforms.length) {
@@ -257,8 +269,14 @@ export function assembleProof({
     if (byPlatform.has(record.platform)) {
       throw new Error(`duplicated platform ${record.platform}`);
     }
+    if (record.schemaVersion !== 1 || record.producer !== PRODUCER) {
+      throw new Error(`platform ${record.platform} record schema/producer mismatch`);
+    }
     if (record.sourceSha !== sourceSha) {
       throw new Error(`platform ${record.platform} sourceSha mismatch`);
+    }
+    if (!Array.isArray(record.features) || record.features.length === 0) {
+      throw new Error(`platform ${record.platform} record has no feature inventory`);
     }
     if (!ACTION_URL.test(record.jobUrl || "")) {
       throw new Error(`platform ${record.platform} jobUrl is not a GitHub Actions run URL`);
@@ -291,12 +309,14 @@ export function assembleProof({
       (feature) => feature?.status === "passed",
     );
     const coveredByCertification = certification !== null;
-    const status =
-      coveredByPlatform || coveredByCertification
+    // An explicit failure on a certified platform is never overridden by a
+    // native certification entry.
+    const anyFailed = perPlatform.some((feature) => feature?.status === "failed");
+    const status = anyFailed
+      ? "failed"
+      : coveredByPlatform || coveredByCertification
         ? "passed"
-        : perPlatform.some((feature) => feature?.status === "failed")
-          ? "failed"
-          : "blocked";
+        : "blocked";
     const tests = [
       ...new Set([
         ...perPlatform.flatMap((feature) => feature?.tests || []),
@@ -320,6 +340,7 @@ export function assembleProof({
     ciRunId,
     producer: PRODUCER,
     ...(waiverPolicy ? { nativeWaiver: waiverPolicy } : {}),
+    ...(workspaceWaiver ? { workspaceWaiver } : {}),
     platforms: Object.fromEntries([
       ...activePlatforms.map((platform) => {
         const record = byPlatform.get(platform);
@@ -441,6 +462,7 @@ function main() {
     const sourceSha = option("--sha");
     const ciRunId = option("--ci-run-id");
     const waiverPolicy = option("--native-waiver");
+    const workspaceWaiver = option("--workspace-waiver");
     // A waiver names exactly the platforms whose native certification jobs
     // were skipped; every platform without a record must be declared waived.
     const waivedPlatforms = waiverPolicy
@@ -449,7 +471,11 @@ function main() {
     const records = PLATFORM_IDS.filter((platform) => !waivedPlatforms.includes(platform)).map((platform) => {
       const file = option(`--${platform}`);
       if (!file) throw new Error(`missing --${platform}`);
-      return readJson(resolve(file));
+      const record = readJson(resolve(file));
+      if (record.platform !== platform) {
+        throw new Error(`--${platform} evidence declares platform ${record.platform}`);
+      }
+      return record;
     });
     const nativeIds = optionAll("--native-certified");
     const certificationJobUrl = option("--native-certification-job-url");
@@ -471,6 +497,7 @@ function main() {
       nativeCertifications,
       waivedPlatforms,
       waiverPolicy: waiverPolicy || "",
+      workspaceWaiver: workspaceWaiver || "",
     });
     const out = option("--out");
     if (out) {

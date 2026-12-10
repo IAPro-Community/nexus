@@ -3,6 +3,8 @@ package web
 import (
 	"fmt"
 	"net"
+
+	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
 )
 
 // cgnatRange is the CGNAT shared-address range 100.64.0.0/10 (RFC 6598).
@@ -49,6 +51,14 @@ func ValidateBind(host string, remote bool) error {
 // hostFilesystemEnabled keeps host-wide filesystem actions local to the
 // machine running Nexus. Remote mode remains available for agent operations,
 // but must not become a remote file browser or arbitrary directory creator.
+// remoteExposureActive reports whether this process is reachable beyond the
+// machine: an active Quick Tunnel or a configured remote origin. Local bind is
+// not enough to treat the API as local.
+func remoteOriginConfigured() bool {
+	origin, _ := originpolicy.RemoteOrigin()
+	return origin != ""
+}
+
 func hostFilesystemEnabled(host string) bool {
 	if host == "" || host == "localhost" || host == nexusHostname {
 		return true

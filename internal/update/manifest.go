@@ -83,6 +83,7 @@ var (
 	ErrManifestArtifact      = errors.New("update manifest artifact is invalid")
 	ErrManifestUnsigned      = errors.New("update manifest signature is missing")
 	ErrManifestNotPublished  = errors.New("no update manifest published for channel")
+	ErrManifestTooLarge      = errors.New("update manifest or signature exceeds the accepted size")
 )
 
 // Validate applies local policy before an artifact can be downloaded or installed.

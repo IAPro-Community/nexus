@@ -51,3 +51,18 @@ registradas:
 - O digest do readiness cobre o source tree do commit de código aprovado
   (`b66cc0e`); os bytes distribuídos carregam checksums próprios e o manifesto
   assinado aponta o SHA de origem.
+
+## Waiver do contrato Agent Workspace v1 (48 entregas)
+
+Na mesma sessão o owner autorizou, após o laudo de auditoria, o **waiver
+nominal do contrato Agent Workspace v1** para a v1.0.1. Consequências:
+
+- O Signed Release aceita a evidência do SHA exato e exige o **inventário
+  completo das 48 entregas**, mas não exige `verification: verified` sob o
+  waiver `waived-2026-12-08`.
+- A evidência **não pode** declarar `failed` em plataforma nem divergir do
+  SHA/run: falha continua bloqueando; a dispensa cobre apenas certificação
+  ausente, não evidência de falha.
+- Nenhuma superfície (site, docs, release notes) pode descrever a v1.0.1 como
+  homologada nas 48 obrigações. O contrato completo segue exigível em releases
+  futuras.

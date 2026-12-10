@@ -68,7 +68,7 @@ function verifyManifest(doc) {
   return items;
 }
 
-function checkExternalProof(doc, features, expectedSha, expectedRunId, filename, waiverPolicy = '') {
+function checkExternalProof(doc, features, expectedSha, expectedRunId, filename, waiverPolicy = '', workspaceWaiver = '') {
   check(/^[0-9a-f]{40}$/.test(expectedSha || ''), 'Specify exact 40-character SHA');
   check(/^[1-9][0-9]*$/.test(expectedRunId || ''), 'Specify exact CI run id');
   let actualSha = '';
@@ -76,7 +76,13 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
   catch { failures.push('Cannot verify local checkout SHA'); }
   check(actualSha === expectedSha, 'Checkout SHA differs from candidate SHA');
   check(typeof filename === 'string' && filename.length > 0, 'Missing external exact-SHA evidence artifact');
-  if (!filename || !existsSync(filename)) return;
+  if (!filename) return;
+  if (!existsSync(filename)) {
+    // A missing artifact must fail the release: silently returning here turned
+    // the verifier into an approval for a path that was never produced.
+    failures.push('External exact-SHA evidence artifact does not exist');
+    return;
+  }
   let realFile = '';
   try { realFile = realpathSync(filename); }
   catch { failures.push('Cannot access evidence artifact'); return; }
@@ -98,12 +104,44 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
       waived.add(platform);
       continue;
     }
+    if (workspaceWaiver) {
+      // Structural only: an explicit owner waiver covers the certification,
+      // but a reported failure or a foreign SHA still blocks.
+      check(item.status !== 'failed', 'Platform evidence reports failure: ' + platform);
+      check(item.sourceSha === expectedSha, 'Platform evidence SHA mismatch: ' + platform);
+      continue;
+    }
     check(item.status === 'passed' && item.sourceSha === expectedSha && actionUrl(item.jobUrl),
       'Platform certification missing/invalid: ' + platform);
+    if (item.status === 'passed' && item.jobUrl) {
+      check(item.jobUrl.endsWith('/actions/runs/' + expectedRunId),
+        'Platform ' + platform + ' evidence does not come from the selected CI run');
+    }
   }
   if (waiverPolicy) {
+    check(waiverPolicy === 'waived-2026-12-08', 'Unknown native waiver policy');
     check(proof.nativeWaiver === waiverPolicy, 'Native waiver policy mismatch in evidence');
     check(waived.size < requiredPlatforms.length, 'At least one platform must remain certified');
+    check(!waived.has('linux-amd64'), 'The Linux platform can never be waived');
+    check(waived.size === 2 && waived.has('windows-amd64') && waived.has('macos-arm64'),
+      'The native waiver covers exactly Windows and macOS');
+    for (const platform of waived) {
+      const item = platformMap[platform] || {};
+      check(item.sourceSha === expectedSha, 'Waived platform SHA mismatch: ' + platform);
+    }
+  }
+  if (workspaceWaiver) {
+    check(workspaceWaiver === 'waived-2026-12-08', 'Unknown Agent Workspace waiver policy');
+    check(proof.workspaceWaiver === workspaceWaiver, 'Workspace waiver policy mismatch in evidence');
+    const inventory = Array.isArray(proof.features) ? proof.features : [];
+    const ids = new Set(inventory.map((item) => item && item.id).filter(Boolean));
+    check(ids.size === features.length, 'Waived workspace evidence must inventory every contract feature');
+    for (const feature of features) {
+      check(ids.has(feature.id), 'Waived workspace evidence missing feature: ' + feature.id);
+    }
+    // The owner waiver replaces certification; the inventory above proves the
+    // evidence is real and complete, not that every obligation was verified.
+    return;
   }
   const records = Array.isArray(proof.features) ? proof.features : [];
   check(records.length === features.length, 'Incomplete feature evidence inventory');
@@ -172,7 +210,7 @@ try {
     if (process.argv.includes('--offline')) {
       checkOfflineProof(features, option('--sha'), option('--maestro-sha'), option('--evidence'));
     } else {
-      checkExternalProof(contract, features, option('--sha'), option('--ci-run-id'), option('--evidence'), option('--native-waiver') || '');
+      checkExternalProof(contract, features, option('--sha'), option('--ci-run-id'), option('--evidence'), option('--native-waiver') || '', option('--workspace-waiver') || '');
     }
   }
 } catch (error) { failures.push(String(error.message || error)); }
@@ -180,7 +218,12 @@ if (failures.length) {
   for (const issue of failures) console.error('v1 workspace: ' + issue);
   process.exitCode = 1;
 } else {
-  if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--native-waiver')) {
+  if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--workspace-waiver')) {
+    console.log('Nexus V1 Agent Workspace contract verified (scope ' +
+      Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
+      ', exact-SHA evidence accepted, 48 obligations WAIVED by owner under ' + option('--workspace-waiver') +
+      '; inventory preserved, certification not claimed)');
+  } else if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--native-waiver')) {
     console.log('Nexus V1 Agent Workspace contract verified (scope ' +
       Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
       ', exact-SHA evidence accepted, native waiver ' + option('--native-waiver') + ')');

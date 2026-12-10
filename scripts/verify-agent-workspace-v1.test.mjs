@@ -253,3 +253,63 @@ test('native waiver is accepted only when evidence declares it', () => {
     assert.match(wrongPolicy.stderr, /Native waiver policy mismatch/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('release refuses a missing evidence artifact instead of approving the path', () => {
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const missing = join(root, 'does-not-exist-evidence.json');
+  const p = run(['--release', '--sha', sha, '--ci-run-id', '123', '--evidence', missing]);
+  assert.notEqual(p.status, 0, 'missing evidence must fail the release');
+  assert.match(p.stderr, /does not exist/);
+});
+
+test('owner workspace waiver accepts a complete inventory without claiming certification', () => {
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const doc = JSON.parse(readFileSync(manifest, 'utf8'));
+  const jobUrl = 'https://github.com/IAPro-Community/nexus/actions/runs/123';
+  const proof = {
+    schemaVersion: 1,
+    sourceSha: sha,
+    ciRunId: 123,
+    producer: 'nexus-v1-agent-workspace-e2e',
+    nativeWaiver: 'waived-2026-12-08',
+    workspaceWaiver: 'waived-2026-12-08',
+    platforms: {
+      'linux-amd64': { status: 'blocked', sourceSha: sha, jobUrl },
+      'windows-amd64': { status: 'waived', sourceSha: sha, waiver: 'waived-2026-12-08' },
+      'macos-arm64': { status: 'waived', sourceSha: sha, waiver: 'waived-2026-12-08' },
+    },
+    features: doc.features.map((feature) => ({
+      id: feature.id,
+      status: 'blocked',
+      sourceSha: sha,
+      jobUrl,
+    })),
+  };
+  const temp = mkdtempSync(join(tmpdir(), 'nexus-v1-workspace-waiver-'));
+  try {
+    const evidence = join(temp, 'evidence.json');
+    writeFileSync(evidence, JSON.stringify(proof));
+
+    const withoutWaiver = run([
+      '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+      '--native-waiver', 'waived-2026-12-08',
+    ]);
+    assert.notEqual(withoutWaiver.status, 0, 'pending obligations must fail without a workspace waiver');
+
+    const waived = run([
+      '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+      '--native-waiver', 'waived-2026-12-08', '--workspace-waiver', 'waived-2026-12-08',
+    ]);
+    assert.equal(waived.status, 0, waived.stderr);
+    assert.match(waived.stdout, /48 obligations WAIVED by owner/);
+
+    const incomplete = { ...proof, features: proof.features.slice(0, 10) };
+    writeFileSync(evidence, JSON.stringify(incomplete));
+    const missing = run([
+      '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+      '--native-waiver', 'waived-2026-12-08', '--workspace-waiver', 'waived-2026-12-08',
+    ]);
+    assert.notEqual(missing.status, 0, 'incomplete inventory must fail even under waiver');
+    assert.match(missing.stderr, /inventory every contract feature|missing feature/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

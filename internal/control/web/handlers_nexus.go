@@ -39,6 +39,10 @@ type NexusHandler struct {
 	nexActions            *nexus.NexActionService
 	voice                 *voice.Service
 	hostFilesystemEnabled bool
+	// remoteExposure reports whether this server is reachable beyond the
+	// machine (active tunnel or configured remote origin). A loopback bind
+	// behind a tunnel is still remote for host-wide filesystem actions.
+	remoteExposure        func() bool
 	systemUpdatesMu       sync.Mutex
 	systemUpdatesCachedAt time.Time
 	systemUpdatesCache    map[string]any
@@ -133,4 +137,21 @@ func NewNexusHandler(auth *AuthManager) *NexusHandler {
 
 func (h *NexusHandler) setHostFilesystemEnabled(enabled bool) {
 	h.hostFilesystemEnabled = enabled
+}
+
+// setRemoteExposureProbe lets the server veto host-wide filesystem actions
+// while a tunnel or remote origin makes the loopback API reachable remotely.
+func (h *NexusHandler) setRemoteExposureProbe(probe func() bool) {
+	h.remoteExposure = probe
+}
+
+// hostFilesystemAllowed reports whether host-wide filesystem operations are
+// available to this request. Local bind is necessary but not sufficient: with
+// an active tunnel or a configured remote origin the same loopback API is a
+// remote file browser.
+func (h *NexusHandler) hostFilesystemAllowed() bool {
+	if !h.hostFilesystemEnabled {
+		return false
+	}
+	return h.remoteExposure == nil || !h.remoteExposure()
 }

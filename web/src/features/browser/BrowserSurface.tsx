@@ -646,13 +646,9 @@ export const BrowserSurface: React.FC<{
 
     const connect = () => {
       try {
-        const streamBase = getWebSocketEndpoint(browserRoute(sessionId) + '/stream');
-        const token = getDesktopAuthToken();
-        const fullStreamUrl = token
-          ? `${streamBase}${streamBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
-          : streamBase;
-
-        ws = new WebSocket(fullStreamUrl);
+        // getWebSocketEndpoint owns the query-token policy: the session ID is
+        // only attached on loopback, never through a tunnel or private origin.
+        ws = new WebSocket(getWebSocketEndpoint(browserRoute(sessionId) + '/stream'));
         ws.binaryType = 'blob';
         ws.onopen = () => {
           if (!stopped) setLive(true);

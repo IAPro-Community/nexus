@@ -145,6 +145,8 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	api := NewAPIHandler(auth)
 	nexusHandler := NewNexusHandler(auth)
 	nexusHandler.setHostFilesystemEnabled(hostFilesystemEnabled(opts.Host))
+	// The probe is evaluated per request: a tunnel can start after boot.
+	nexusHandler.setRemoteExposureProbe(func() bool { return remoteOriginConfigured() || auth.IsTunnelActive() })
 	terminalHub := NewTerminalHub(auth, nexus.Default().RuntimeRegistry())
 	terminalHub.SetNexus(nexus.Default())
 

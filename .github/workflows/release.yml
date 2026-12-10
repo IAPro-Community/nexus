@@ -123,12 +123,11 @@ jobs:
           # Owner waiver (2026-12-08, recorded in DEV/RELEASE_OWNER_CREDENTIALS.md §2):
           # platform signing is waived this round. The waiver is explicit and
           # fail-closed: it only applies when the repository variable
-          # NEXUS_NATIVE_CERT_POLICY is exactly "waived-2026-12-08"; any other
-          # value, or an unset variable, keeps the strict policy above. With the
-          # waiver, the native jobs must still exist on the CI run for the SHA —
-          # skipped (secrets absent) is accepted, success keeps working too; a
-          # failure is never accepted.
-          repo_policy="$(gh variable get NEXUS_NATIVE_CERT_POLICY --repo "$GITHUB_REPOSITORY" 2>/dev/null || true)"
+          # NEXUS_NATIVE_CERT_POLICY is exactly "waived-2026-12-08". The value is
+          # injected from the workflow context: reading it through the API needs
+          # a permission the release token does not carry, and a failed read
+          # would silently fall back to the strict policy.
+          repo_policy="${{ vars.NEXUS_NATIVE_CERT_POLICY }}"
           if [ "$repo_policy" = "waived-2026-12-08" ]; then
             native_policy=waived
             native_required=()
@@ -137,20 +136,30 @@ jobs:
           echo "native-policy=$native_policy" >> "$GITHUB_OUTPUT"
 
           native_run_id=''
-          while IFS= read -r candidate_id; do
+          if [ "$native_policy" = "waived" ]; then
+            # The exact-SHA CI run already selected by the gate is the native
+            # evidence: under the waiver the three native jobs must be present
+            # and either skipped (no signing secrets) or successful. A missing
+            # job, a failure or a cancellation blocks the release.
+            native_run_id="$run_id"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${native_run_id}/jobs?per_page=50" \
+              > "$RUNNER_TEMP/native-job-states.json"
+            for expected in 'Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence'; do
+              conclusion="$(jq -r --arg expected "$expected" '[.jobs[] | select(.name == $expected) | .conclusion // ""] | first // ""' "$RUNNER_TEMP/native-job-states.json")"
+              case "$conclusion" in
+                skipped|success) ;;
+                *)
+                  echo "Native job $expected must be skipped or success under the waiver (got '${conclusion:-missing}')" >&2
+                  exit 1
+                  ;;
+              esac
+            done
+            echo "native-ci-run-id=$native_run_id" >> "$GITHUB_OUTPUT"
+            echo "Native certification run: $native_run_id (policy=waived, native jobs skipped or successful)" >&2
+          else
+            while IFS= read -r candidate_id; do
             [ -n "$candidate_id" ] || continue
             native_jobs="$(gh run view "$candidate_id" --json jobs)"
-            if [ "${#native_required[@]}" -eq 0 ]; then
-              # Waiver still requires that the native jobs exist and never failed:
-              # skipped or success is honest evidence of an absent-signing release;
-              # failure or cancellation is not.
-              if jq -e '[.jobs[] | select(.name | test("native certification|Seal native certification evidence")) | select(.conclusion == "failure" or .conclusion == "cancelled")] | length == 0' \
-                <<<"$native_jobs" >/dev/null; then
-                native_run_id="$candidate_id"
-                break
-              fi
-              continue
-            fi
             ok=true
             for expected in "${native_required[@]}"; do
               if ! jq -e --arg expected "$expected" \
@@ -175,6 +184,7 @@ jobs:
           }
           echo "native-ci-run-id=$native_run_id" >> "$GITHUB_OUTPUT"
           echo "Native certification run: $native_run_id (policy=$native_policy)"
+          fi
 
           case "$RELEASE_VERSION" in
             *-alpha.*|*-beta.*|*-rc.*)
@@ -194,6 +204,25 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Require documentation-only delta from the approved code commit
+        run: |
+          set -euo pipefail
+          approved="$(jq -r '.reference_commit // empty' docs/design/nex/RELEASE_READINESS.json)"
+          test -n "$approved" || { echo "readiness lacks reference_commit" >&2; exit 1; }
+          test "${#approved}" -eq 40 || { echo "reference_commit is not a 40-char SHA" >&2; exit 1; }
+          if [ "$approved" != "$GITHUB_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$approved" >/dev/null 2>&1 || true
+            git cat-file -e "${approved}^{commit}" 2>/dev/null || {
+              echo "approved commit $approved is unavailable in this checkout" >&2
+              exit 1
+            }
+            changed="$(git diff --name-only "$approved" "$GITHUB_SHA" | grep -vE '^(docs/|DEV/)' || true)"
+            test -z "$changed" || {
+              echo "Release HEAD differs from the approved code commit outside docs/DEV:" >&2
+              printf '%s\n' "$changed" >&2
+              exit 1
+            }
+          fi
       - name: Verify V1 Agent Workspace mandatory scope and exact-SHA evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -217,11 +246,13 @@ jobs:
               --ci-run-id "$CI_RUN_ID" \
               --linux-amd64 "$RUNNER_TEMP/nexus-v1-workspace-acceptance/workspace-acceptance-linux-amd64.json" \
               --native-waiver waived-2026-12-08 \
+              --workspace-waiver waived-2026-12-08 \
               --out "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" > /dev/null
             node scripts/verify-agent-workspace-v1.mjs --release \
               --sha "$EXPECTED_SHA" --ci-run-id "$CI_RUN_ID" \
               --evidence "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" \
-              --native-waiver waived-2026-12-08
+              --native-waiver waived-2026-12-08 \
+              --workspace-waiver waived-2026-12-08
             exit 0
           fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-certification-$EXPECTED_SHA" \
@@ -363,9 +394,14 @@ jobs:
             cp native-staging/macos/nexus-installer_Darwin_arm64.pkg native-artifacts/
           fi
       - name: Stage cross-platform installers before manifest signing
+        env:
+          NATIVE_POLICY: ${{ needs.same-sha-gate.outputs.native-policy }}
         run: |
           set -euo pipefail
-          cp install.sh uninstall.sh install.ps1 uninstall.ps1 dist/
+          cp install.sh uninstall.sh dist/
+          if [ "$NATIVE_POLICY" = "all" ]; then
+            cp install.ps1 uninstall.ps1 dist/
+          fi
       - name: Resolve public distribution identity
         env:
           RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
@@ -432,6 +468,13 @@ jobs:
           missing = [key for key in required if key not in manifest.get('artifacts', {})]
           if missing:
               raise SystemExit(f'signed manifest missing keys: {missing}')
+          if os.environ.get('NATIVE_POLICY') != 'all':
+              foreign = [
+                  key for key in manifest.get('artifacts', {})
+                  if 'windows' in key or 'darwin' in key or 'macos' in key
+              ]
+              if foreign:
+                  raise SystemExit(f'Linux-only release carries foreign platform artifacts: {foreign}')
           PY
       - name: Stage legal documents before provenance attestation
         run: |

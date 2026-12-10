@@ -985,6 +985,12 @@ func (a *AuthManager) IssueLoopbackDeviceToken() (string, error) {
 	if !a.isLoopbackListen() || a.tunnelActive {
 		return "", fmt.Errorf("loopback device token unavailable")
 	}
+	// A configured remote origin keeps the API reachable through a proxy even
+	// on a loopback bind: a durable device cookie would then survive
+	// revocation for a remote client that looks like 127.0.0.1.
+	if remoteOriginConfigured() {
+		return "", fmt.Errorf("loopback device token unavailable")
+	}
 	return a.ensureDeviceTokenLocked()
 }
 

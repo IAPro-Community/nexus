@@ -21,6 +21,16 @@ import (
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 )
 
+const (
+	// maxManifestBytes bounds a signed update manifest; anything larger is a
+	// hostile or corrupt registry response, not a release document.
+	maxManifestBytes int64 = 1 << 20
+	// maxSignatureBytes bounds the detached Ed25519 signature sidecar.
+	maxSignatureBytes int64 = 8 << 10
+	// downloadBudget bounds an artifact download when the caller has no deadline.
+	downloadBudget = 15 * time.Minute
+)
+
 // Service provides a unified update engine across CLI, Web, and Desktop.
 type Service struct {
 	mu          sync.RWMutex
@@ -342,12 +352,22 @@ func (s *Service) Apply(ctx context.Context) (*Receipt, error) {
 
 // downloadArtifact streams the artifact to disk without loading entire body into memory.
 func (s *Service) downloadArtifact(ctx context.Context, art Artifact) ([]byte, error) {
+	// The shared client carries a short timeout for metadata calls; a release
+	// artifact needs minutes, so the body download uses the caller deadline
+	// (bounded here when the caller supplied none) instead of 15 seconds.
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, downloadBudget)
+		defer cancel()
+	}
+	downloadClient := *s.httpClient
+	downloadClient.Timeout = 0
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, art.URL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("invalid artifact URL: %w", err)
 	}
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("downloading artifact failed: %w", err)
 	}
@@ -390,9 +410,12 @@ func (s *Service) fetchManifest(ctx context.Context) (*Manifest, error) {
 		return nil, fmt.Errorf("registry returned HTTP %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(body)) > maxManifestBytes {
+		return nil, ErrManifestTooLarge
 	}
 
 	sig := resp.Header.Get("X-Signature-Ed25519")
@@ -450,9 +473,12 @@ func (s *Service) fetchDetachedSignature(ctx context.Context, signatureURL strin
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("signature registry returned HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSignatureBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if int64(len(body)) > maxSignatureBytes {
+		return "", ErrManifestTooLarge
 	}
 	return strings.TrimSpace(string(body)), nil
 }

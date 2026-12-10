@@ -411,12 +411,13 @@ export const es = {
         description:
           'Emparejamiento centralizado por IAPro, con dirección fija y aprobación en el dispositivo.',
         managed:
-          'La dirección remota es fija y está gestionada por IAPro. No se genera ningún túnel temporal.',
+          'La dirección remota es fija y está gestionada por IAPro. La presencia usa un transporte temporal detrás de esa dirección.',
         originLabel: 'Dirección remota',
         presenceOffline:
           'La conexión está desconectada. Actívala para anunciar este Nexus a IAPro y permitir emparejamientos.',
         presenceStart: 'Activar conexión',
-        presenceActive: 'Conectado a IAPro — emparejamientos permitidos',
+        presenceActive:
+          'Conexión activa — el emparejamiento queda disponible cuando IAPro confirme la presencia',
         originHint:
           'Los dispositivos se emparejan contra esta dirección fija; cada emparejamiento requiere aprobación en esta máquina.',
       },

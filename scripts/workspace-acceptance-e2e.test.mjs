@@ -400,7 +400,7 @@ test("assemble accepts an explicit native waiver for skipped platforms", () => {
 
   assert.throws(
     () => assembleProof({ records: [linux], sourceSha: SHA, ciRunId: "123", waivedPlatforms: ["windows-amd64"] }),
-    /waiver policy is required/,
+    /unsupported native waiver policy/,
   );
   assert.throws(
     () => assembleProof({
@@ -410,7 +410,7 @@ test("assemble accepts an explicit native waiver for skipped platforms", () => {
       waivedPlatforms: ["windows-amd64", "macos-arm64", "linux-amd64"],
       waiverPolicy: "waived-2026-12-08",
     }),
-    /at least one platform must remain certified/,
+    /at least one platform must remain certified|Linux platform can never be waived/,
   );
   assert.throws(
     () => assembleProof({

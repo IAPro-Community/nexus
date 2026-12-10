@@ -400,12 +400,13 @@ export const en = {
         title: 'IAPro Remote Access',
         description: 'Centralized IAPro pairing with a fixed address and on-device approval.',
         managed:
-          'The remote address is fixed and managed by IAPro. No temporary tunnel is generated.',
+          'The remote address is fixed and managed by IAPro. Presence runs over a temporary transport behind that address.',
         originLabel: 'Remote address',
         presenceOffline:
           'The connection is offline. Enable it to announce this Nexus to IAPro and allow pairings.',
         presenceStart: 'Enable connection',
-        presenceActive: 'Connected to IAPro — pairings allowed',
+        presenceActive:
+          'Connection active — pairing becomes available once IAPro confirms presence',
         originHint:
           'Devices pair against this fixed address; every pairing requires approval on this machine.',
       },
