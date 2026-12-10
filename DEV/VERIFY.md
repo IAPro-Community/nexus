@@ -3851,3 +3851,9 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - **Same-SHA CI gate: PASS**. **Job `release`: FAIL** em `go test -race ./...`, por duas divergências com a CI: sem `-tags=gtk3` (wails resolvia gtk4/webkitgtk-6.0, ausentes no runner; há gtk3 e webkit2gtk-4.1) e sem `-timeout=30m` (o pacote `internal/nexus` estourou o limite padrão de 10 min sob `-race` + carga; na CI ele passa com 30 min).
 - **Correção (`577da593`):** o job de release passa a usar `GOFLAGS="-mod=readonly -tags=gtk3"` e `go test -race -timeout=30m ./...`, idêntico à CI.
 - **Consequência:** o SHA muda, então a certificação de 8h precisa rodar novamente antes de publicar. O release não foi publicado; nenhum artefato foi gerado.
+
+## Release toolchain movido a go1.26.12 — GO-2026-7037 (2026-12-10 23h)
+
+- CI do `7ccf9a10` falhou no job **Security**: govulncheck (banco consultado ao vivo) passou a apontar GO-2026-7037 em net/http go1.26.11 (alocações excessivas em parsing de media type; fix em go1.26.12). Nosso código chama as funções afetadas (`handlers_voice.go` FormFile/FormValue/ParseMultipartForm; `desktop_attach.go` ReverseProxy).
+- Correção `1b588fdf`: go-version 1.26.12 em todos os workflows, `toolchain go1.26.12` no go.mod, e toolchain local do runner self-hosted atualizado a 1.26.12 (o release compila com GOTOOLCHAIN=local). govulncheck local: **0 vulnerabilidades** alcançáveis pelo código.
+- Readiness re-bindado: reference/approved = `1b588fdf`, digest `…` registrado. Terceira certificação 8h necessária.

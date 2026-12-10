@@ -7,12 +7,12 @@
   "status": "READY",
   "public_site_allowed": true,
   "replace_hud_allowed": true,
-  "reference_commit": "577da593e4581fdcc9c0befdf4fdacd47923f7ac",
-  "release_artifact_sha256": "d8b8918c6c1880bff9ec6c4f9caab1294f9ea0a7a5e81646de9fffa2b8d9d54f",
+  "reference_commit": "1b588fdf8ec2111babca7367800c2ce40b1ddcad",
+  "release_artifact_sha256": "f878c8986b5011a5ec7b461473b551611ece3f6006a2c02124ad0de5a7ca92f0",
   "approval": {
     "approved_by": "kivervinicius (owner)",
     "approved_at": "2026-12-10",
-    "approved_commit": "577da593e4581fdcc9c0befdf4fdacd47923f7ac"
+    "approved_commit": "1b588fdf8ec2111babca7367800c2ce40b1ddcad"
   },
   "requirements": [
     {
@@ -187,6 +187,6 @@
       "record": "docs/design/nex/approval-records/NEX-RELEASE-20261208.md"
     }
   ],
-  "release_artifact_note": "SHA-256 do source tree (git archive) do commit de código aprovado e certificado 577da593e458. O commit de release difere dele apenas em documentação (o gate do Signed Release recusa qualquer delta fora de docs/DEV). Os bytes distribuídos são construídos desse SHA certificado; cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release; as 48 obrigações do Agent Workspace v1 estão sob waiver nominal do owner e não são certificadas nesta versão.",
+  "release_artifact_note": "SHA-256 do source tree (git archive) do commit de código aprovado e certificado 1b588fdf8ec2. O commit de release difere dele apenas em documentação (o gate do Signed Release recusa qualquer delta fora de docs/DEV). Os bytes distribuídos são construídos desse SHA certificado (toolchain go1.26.12, govulncheck 0 vulnerabilidades); cada artefato tem checksum próprio no release (checksums.txt e update-manifest.json assinado). Distribuição v1.0.1 Linux amd64 sob waiver nativo; Windows/macOS fora deste release; as 48 obrigações do Agent Workspace v1 estão sob waiver nominal do owner e não são certificadas nesta versão.",
   "waiver_record": "docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md"
 }
