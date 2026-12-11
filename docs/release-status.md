@@ -1,5 +1,39 @@
 # Aviso atual de homologação da linha v1
 
+## v1.0.1 publicado sob waiver — Linux amd64 (11/12/2026)
+
+O release [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+foi publicado a partir do commit `7e110c64456309a8a8eb59259165fb8c45a1996c`
+(tag `v1.0.1` imutável), com certificação de soak ao vivo de 8h
+([run 48682485840](https://github.com/IAPro-Community/nexus/actions/runs/48682485840))
+no mesmo SHA e CI canônica verde.
+
+Escopo declarado, sem ampliação de promessa:
+
+- **Somente Linux amd64** (CLI, desktop Wails e HUD, pacote DEB). Windows e
+  macOS **não** fazem parte deste release, sob `NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08`.
+- **Agent Workspace v1 (48 obrigações) não está certificado**; há waiver
+  nominal do owner nesta sessão. O inventário completo permanece preservado e
+  a evidência é do SHA exato. Nenhuma superfície pode descrever a v1.0.1 como
+  homologada nesse contrato.
+- Toolchain `go1.26.12`, com `govulncheck` sem vulnerabilidades alcançáveis
+  pelo código.
+- QA física de desktop nas três plataformas, mobile e o app cliente PWA
+  continuam pendentes: **este release não é um GO de três plataformas**.
+
+Digests dos artefatos assinados (SHA-256), também carimbados no corpo do release:
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `nexus_Linux_x86_64.tar.gz` | `e5c5de0476bbb67affd133deb5a8b7d849bfa6bfc2b99007bbfc8ca98ffafeeb` |
+| `nexus_1.0.1_linux_amd64.deb` | `79278dbf9be4f8f892a48b6528df5ef8c107d054f93395507843cf90934ac65b` |
+
+O `update-manifest.json` (`19f01d3d…`) foi verificado após a publicação contra
+`UPDATE_PUBLIC_KEY`. O ponteiro `channel-stable` continua sendo um canal de
+descoberta do manifesto; a tag dele aponta para o HEAD de `main`, não para o
+SHA do release — risco residual conhecido, sem efeito na resolução dos
+artefatos versionados.
+
 ## Contrato de release 1.0 — escopo indivisível (06/11/2026)
 
 **Branch única do Nexus:** `release/v1.0.0`. Não criar linhas alternativas de

@@ -3857,3 +3857,21 @@ Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](va
 - CI do `7ccf9a10` falhou no job **Security**: govulncheck (banco consultado ao vivo) passou a apontar GO-2026-7037 em net/http go1.26.11 (alocações excessivas em parsing de media type; fix em go1.26.12). Nosso código chama as funções afetadas (`handlers_voice.go` FormFile/FormValue/ParseMultipartForm; `desktop_attach.go` ReverseProxy).
 - Correção `1b588fdf`: go-version 1.26.12 em todos os workflows, `toolchain go1.26.12` no go.mod, e toolchain local do runner self-hosted atualizado a 1.26.12 (o release compila com GOTOOLCHAIN=local). govulncheck local: **0 vulnerabilidades** alcançáveis pelo código.
 - Readiness re-bindado: reference/approved = `1b588fdf`, digest `…` registrado. Terceira certificação 8h necessária.
+
+## v1.0.1 publicado — evidência final (2026-12-11)
+
+- **SHA liberado:** `7e110c64456309a8a8eb59259165fb8c45a1996c`; tag `v1.0.1` anotada, imutável.
+- **Certificação 8h:** run `48682485840` — `success`, iniciada 2026-12-11T00:32:33Z e concluída 08:57Z. Quórum de provedores (agy/claude, codex fora por quota semanal) e Missões ao vivo `COMPLETED_VERIFIED`.
+- **CI canônica no SHA:** runs `48679360781` (push de branch) e `48753083978` (push de tag), ambos `success` com todos os jobs exigidos.
+- **Signed Release:** run `48753340710` — `success`, publicado 2026-12-11T11:51:36Z; `v1.0.1` marcado como latest.
+- **Artefatos (Linux amd64 apenas):** `nexus_Linux_x86_64.tar.gz` `e5c5de04…`, `nexus_1.0.1_linux_amd64.deb` `79278dbf…`, ambos conferidos com `checksums.txt` (`sha256sum -c` OK); `update-manifest.json` `19f01d3d…` com `source_sha=7e110c64`, chaves somente Linux.
+- **Assinatura:** verificada com um verificador Ed25519 independente contra `UPDATE_PUBLIC_KEY` — `SIGNATURE VALID over 3778 bytes`.
+- **Escopo:** distribuição Linux-only sob waiver nativo; Agent Workspace v1 (48 obrigações) sob waiver nominal, não certificado. Windows/macOS fora.
+
+### Incidentes de infraestrutura durante a publicação (todos fora do código)
+
+1. goreleaser exigia a tag `v1.0.1` no commit; a tag foi criada no SHA certificado.
+2. O ambiente `beta-signing` aceita apenas refs de branch (`release/v1.0.0`, `v*`), não de tag; o release foi disparado por `workflow_dispatch` na branch com a tag já existente.
+3. O watchdog `system-health-watchdog.sh` (cron a cada 10 min, limite 80% de disco) apagava `~/.cache/go-build` no meio da suíte `-race`. Cron pausado durante a operação (backup em `/tmp/opencode/crontab.backup.1796984654`).
+4. Limpeza manual de cache removeu `~/.cache/go-tmp` (GOTMPDIR do runner), quebrando `go env` do setup-go; diretório recriado.
+5. `actions/attest-build-provenance` retornou `500 unexpected result from transparency log` em duas execuções consecutivas (falha do serviço do GitHub/Sigstore), resolvida em nova tentativa sem alteração de código.

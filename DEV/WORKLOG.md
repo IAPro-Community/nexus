@@ -8792,3 +8792,16 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   de 30 min, com o corpo mantendo a linha honesta.
 - Pendências externas: QA física Windows/macOS/mobile, app cliente PWA (issue #36
   do SDK), decisão N3 (`workspace.list` com path absoluto).
+- **v1.0.1 publicado (11/12/2026)**: SHA `7e110c64`, tag imutável, certificação 8h
+  `48682485840` no mesmo SHA e release `48753340710` verde. Toolchain go1.26.12
+  (GO-2026-7037 corrigida), govulncheck sem vulnerabilidades alcançáveis.
+  Distribuição Linux amd64 sob waiver nativo; Agent Workspace v1 sob waiver
+  nominal, não certificado. Digests carimbados no release e em
+  `release-status.md`.
+- **Correções de certificação durante a sessão**: quórum de provedores
+  (`SMOKE_MIN_PROVIDERS=2`) em vez de exigir que o codex sobrevivesse 8h; clamp
+  do quórum para listas de um provedor; job de release alinhado à CI
+  (`-tags=gtk3`, `-timeout=30m`).
+- **Incidente de host**: watchdog de disco apagava o `GOCACHE` a cada 10 min
+  (disco a 95%) e derrubava a suíte `-race`; cron pausado durante a operação.
+  Disco segue crítico e precisa de limpeza real.

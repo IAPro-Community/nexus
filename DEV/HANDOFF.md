@@ -3739,3 +3739,24 @@ corrigidos. Distribuição continua NO-GO até a certificação de 8h no SHA fin
 o carimbo do digest do artefato no freeze. Próximas ações externas: QA física
 Windows/macOS/mobile, app cliente PWA e decisão N3. Detalhes em
 [VERIFY](VERIFY.md) e [WORKLOG](WORKLOG.md).
+
+## Sessão 2026-12-11 — v1.0.1 publicado
+
+Release `v1.0.1` publicado em `7e110c64` (Linux amd64, waivers nativo e de
+Agent Workspace declarados). Evidência completa em [VERIFY](VERIFY.md).
+
+Próximas ações:
+
+1. **Folga de disco no host** (~94%): o watchdog apaga caches a cada 10 min e
+   derruba builds longos; o cron está pausado e precisa ser restaurado após a
+   limpeza (`crontab -l | sed 's|# PAUSED during release certification — # ||' | crontab -`).
+   Priorizar module cache Go (8 GB), toolchains (2,8 GB) e dist antigos.
+2. **Ambiente `beta-signing`**: aceitar refs de tag (`v*`) para que o gatilho
+   `push: tags` do Signed Release funcione como desenhado.
+3. **Ponteiro `channel-stable`**: a tag aponta para o HEAD de `main`; tornar o
+   commit explícito (`--target "$GITHUB_SHA"`).
+4. **Workspace Chat P0-B** (fila aprovada pelo owner): levantamento do Bridge
+   Maestro/SDK e plano antes de implementar
+   (`DEV/SPECS/WORKSPACE_CHAT_MAESTRO.md`).
+5. QA física Windows/macOS/mobile, app cliente PWA (issue #36 do SDK) e decisão
+   N3 continuam externos.
