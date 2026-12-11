@@ -6,6 +6,7 @@ export type ProjectSurfaceKind =
   | 'work'
   | 'missions'
   | 'terminals'
+  | 'workspace-chat'
   | 'agents'
   | 'outputs'
   | 'maestro'
@@ -22,6 +23,7 @@ const labels: Record<ProjectSurfaceKind, string> = {
   work: 'Composer',
   missions: 'Flow',
   terminals: 'Terminals',
+  'workspace-chat': 'Chat',
   agents: 'Agents',
   outputs: 'Outputs',
   maestro: 'Maestro',

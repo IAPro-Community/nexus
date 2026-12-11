@@ -10,7 +10,7 @@ var (
 	authHeaderRegex  = regexp.MustCompile(`(?i)(authorization:\s*)([^\r\n]+)`)
 	jwtRegex         = regexp.MustCompile(`eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]+`)
 	apiKeyRegex      = regexp.MustCompile(`(?i)(api[_-]?key|secret|token|password|auth_token|auth|cookies?|passwd|credentials?)\s*["']?\s*[:=]\s*["']?([^\s"';,\r\n]{5,})["']?`)
-	privateKeyRegex  = regexp.MustCompile(`(?s)-----BEGIN[ A-Z0-9_-]*PRIVATE KEY-----.*?-----END[ A-Z0-9_-]*PRIVATE KEY-----`)
+	privateKeyRegex  = regexp.MustCompile(`(?s)-----BEGIN[ A-Z0-9_-]*PRIVATE KEY-----.*?(?:-----END[ A-Z0-9_-]*PRIVATE KEY-----|$)`)
 	cookieRegex      = regexp.MustCompile(`(?i)(cookie:\s*)([^\r\n]+)`)
 	openaiKeyRegex   = regexp.MustCompile(`sk-(proj-|admin-)?[a-zA-Z0-9_\-]{20,}`)
 	anthropicRegex   = regexp.MustCompile(`sk-ant-[a-zA-Z0-9_\-]{20,}`)

@@ -171,3 +171,47 @@ func TestStructuredBackendEmitSanitization(t *testing.T) {
 		t.Fatal("expected emitted line")
 	}
 }
+
+func TestDedicatedWorkspaceChatUsesVerifiedPipeAndRejectsOtherInputs(t *testing.T) {
+	backend := newStructuredBackend("acp", t.TempDir(), nil, nil)
+	backend.chatOnly = true
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMockWireAgentProcess$")
+	cmd.Env = append(os.Environ(), "NEXUS_WIRE_TEST_CHILD=1")
+	cmd.Dir = t.TempDir()
+	if err := backend.Start(cmd, 24, 80); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = backend.Kill(); _ = backend.Close(); _ = backend.Wait() }()
+	if !backend.chatReady {
+		t.Fatal("dedicated transport did not complete ACP handshake")
+	}
+	if _, err := backend.Write([]byte("direct prompt\r")); err == nil {
+		t.Fatal("direct prompt bypassed the chat path")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	r, p := chatRouteFixture(t)
+	if err := backend.promptWorkspaceChat(ctx, "other-session", r, p, func(agentwire.ACPConversationEvent) {
+		t.Error("foreign session emitted event")
+	}); err == nil {
+		t.Fatal("foreign native session accepted")
+	}
+	var events []agentwire.ACPConversationEvent
+	if err := backend.promptWorkspaceChat(ctx, "owned-sess-1", r, p, func(e agentwire.ACPConversationEvent) {
+		events = append(events, e)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].Kind != "start" || events[1].Outcome != "completed" {
+		t.Fatalf("unexpected native events: %+v", events)
+	}
+}
+
+func TestDedicatedWorkspaceChatRejectsOtherProtocol(t *testing.T) {
+	backend := newStructuredBackend("pi_rpc", t.TempDir(), nil, nil)
+	backend.chatOnly = true
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMockPiRPCAgentProcess$")
+	if err := backend.Start(cmd, 24, 80); err == nil || backend.chatReady {
+		t.Fatal("unsupported dedicated chat protocol accepted")
+	}
+}

@@ -16,7 +16,7 @@ export const RAIL_TOOL_GROUPS: readonly RailToolGroupDefinition[] = [
   {
     id: 'run',
     titleKey: 'rail.group.run',
-    toolIds: ['terminals', 'resources', 'sessions', 'maestro'],
+    toolIds: ['terminals', 'workspace-chat', 'resources', 'sessions', 'maestro'],
   },
   { id: 'system', titleKey: 'rail.group.system', toolIds: ['projects', 'settings'] },
 ];

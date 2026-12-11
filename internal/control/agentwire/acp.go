@@ -55,6 +55,11 @@ func (a *ACP) OnNotification(f func(string, json.RawMessage)) {
 func (a *ACP) Done() <-chan struct{} { return a.done }
 
 func (a *ACP) Call(ctx context.Context, method string, params any, result any) error {
+	return a.call(ctx, method, params, result, nil)
+}
+
+// written runs only after the full request frame has reached the transport.
+func (a *ACP) call(ctx context.Context, method string, params any, result any, written func()) error {
 	if method == "" {
 		return errors.New("ACP: empty method")
 	}
@@ -70,6 +75,9 @@ func (a *ACP) Call(ctx context.Context, method string, params any, result any) e
 	defer func() { a.mu.Lock(); delete(a.pending, id); a.mu.Unlock() }()
 	if err := a.wire.Write(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
 		return err
+	}
+	if written != nil {
+		written()
 	}
 	select {
 	case reply := <-replyCh:
@@ -219,11 +227,15 @@ func (a *ACP) NewSession(ctx context.Context, cwd string) (string, error) {
 	return result.SessionID, nil
 }
 func (a *ACP) Prompt(ctx context.Context, sessionID, text string) (json.RawMessage, error) {
+	return a.prompt(ctx, sessionID, text, nil)
+}
+
+func (a *ACP) prompt(ctx context.Context, sessionID, text string, written func()) (json.RawMessage, error) {
 	if sessionID == "" {
 		return nil, errors.New("ACP: missing sessionId")
 	}
 	var result json.RawMessage
-	err := a.Call(ctx, "session/prompt", map[string]any{"sessionId": sessionID, "prompt": []map[string]string{{"type": "text", "text": text}}}, &result)
+	err := a.call(ctx, "session/prompt", map[string]any{"sessionId": sessionID, "prompt": []map[string]string{{"type": "text", "text": text}}}, &result, written)
 	return result, err
 }
 func (a *ACP) Cancel(sessionID string) error {

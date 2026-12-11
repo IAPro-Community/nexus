@@ -89,6 +89,8 @@ type SessionHost struct {
 	wireReducer       *agentwire.Reducer
 	wireEpoch         uint64
 	wireSequence      atomic.Uint64
+	chatTurnMu        sync.Mutex
+	chatTurnID        string // guarded by chatTurnMu; one admitted turn per host
 }
 
 // NewSessionHost creates a new SessionHost for a given runtime.
@@ -110,6 +112,13 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 	termBackend := cfg.terminalBackend
 	protocolMode := cfg.Session.Labels["nexus.agent_protocol"]
 	structuredMode := protocolMode == "acp" || protocolMode == "pi_rpc"
+	chatOnly := cfg.Session.Labels["nexus.workspace_chat"] == "true"
+	if chatOnly && (protocolMode != "acp" || cfg.Session.ProviderID != "opencode" ||
+		!cfg.Session.AccountScope.Verifiable() || cfg.Session.ProjectID == "" ||
+		cfg.Session.Labels["nexus.workspace_chat_id"] == "" ||
+		cfg.Session.Workspace == "" || cfg.Session.Workspace != cfg.Cwd || termBackend != nil) {
+		return nil, errors.New("invalid dedicated Workspace Chat runtime")
+	}
 	if termBackend == nil && !structuredMode {
 		termBackend = terminal.NewBackendForProvider(cfg.Session.ProviderID)
 	}
@@ -178,7 +187,7 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 		sh.wireEpoch = uint64(time.Now().UnixNano())
 		// The wire backend is the sole owner of this provider child process.
 		// It publishes state via the existing detector / runtime registry.
-		sh.termBackend = newStructuredBackend(protocolMode, cfg.Cwd,
+		backend := newStructuredBackend(protocolMode, cfg.Cwd,
 			func(signal agentwire.WireSignal) {
 				sh.observeStructuredSignal(signal, protocolMode)
 			},
@@ -189,6 +198,8 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 				sh.mu.Unlock()
 			},
 		)
+		backend.chatOnly = chatOnly
+		sh.termBackend = backend
 	}
 	return sh, nil
 }

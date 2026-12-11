@@ -119,7 +119,11 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 		return Response{}, err
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
+	timeout := 5 * time.Second
+	if cmd == CmdWorkspaceChatTurn {
+		timeout = 45 * time.Second // bounded preparation + durable reservation, not model completion
+	}
+	deadline := time.Now().Add(timeout)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
@@ -143,6 +147,16 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 	var resp Response
 	if err := json.Unmarshal(line, &resp); err != nil {
 		return Response{}, err
+	}
+
+	// Workspace Chat uses correlated replies even on rejection. A stale
+	// or foreign response cannot prove that the requested turn was rejected.
+	if cmd == CmdWorkspaceChatTurn || cmd == CmdWorkspaceChatCancel {
+		if resp.Version != ProtocolVersion || resp.CorrelationID != req.ID {
+			_ = conn.Close()
+			c.conn = nil
+			return Response{}, errors.New("workspace chat RPC response correlation mismatch")
+		}
 	}
 
 	if !resp.OK {

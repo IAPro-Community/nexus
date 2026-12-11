@@ -6,6 +6,7 @@ import {
   History,
   Home,
   Layers,
+  MessageSquare,
   LayoutGrid,
   Images,
   Plus,
@@ -57,7 +58,8 @@ export const ProjectRail: React.FC<{
       | 'settings'
       | 'work'
       | 'missions'
-      | 'terminals',
+      | 'terminals'
+      | 'workspace-chat',
   ) => void;
   onOpenAgent?: (agent: Agent) => void;
   onOpenAttention?: (project: Project, item: AttentionItem) => void;
@@ -171,6 +173,7 @@ export const ProjectRail: React.FC<{
     [
       { id: 'overview', label: t('nav.overview'), icon: Home },
       { id: 'terminals', label: t('nav.terminals'), icon: TerminalSquare },
+      { id: 'workspace-chat', label: t('nav.workspace-chat', 'Chat'), icon: MessageSquare },
       { id: 'maestro', label: t('nav.maestro'), icon: Sparkles },
       { id: 'work', label: t('nav.work'), icon: Layers },
       { id: 'missions', label: t('nav.missions'), icon: Workflow },

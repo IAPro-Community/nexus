@@ -39,6 +39,28 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectSummaries(w, r)
 			return
 		}
+		// Workspace chat routes must not fall through to unrelated project suffixes.
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/"), "/")
+		if len(parts) >= 2 && parts[1] == "workspace-chat" {
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			if len(parts) == 3 && parts[2] == "prepare" {
+				h.handleWorkspaceChatPrepare(w, r)
+			} else if len(parts) == 4 && parts[3] == "state" {
+				h.handleWorkspaceChatState(w, r, parts[0], parts[2])
+			} else if len(parts) == 4 && parts[3] == "send" {
+				h.handleWorkspaceChatSend(w, r, parts[0], parts[2])
+			} else if len(parts) == 6 && parts[3] == "turns" && parts[5] == "cancel" {
+				h.handleWorkspaceChatCancel(w, r, parts[0], parts[2], parts[4])
+			} else if len(parts) == 5 && parts[3] == "turns" {
+				h.handleWorkspaceChatTurnStatus(w, r, parts[0], parts[2], parts[4])
+			} else {
+				h.handleWorkspaceChatHistory(w, r)
+			}
+			return
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/outputs"):
 			h.handleProjectOutputs(w, r)
@@ -67,12 +89,6 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectMaestroSubmissions(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/runs"):
 			h.handleProjectMaestroRunSubmit(w, r)
-		case strings.HasSuffix(r.URL.Path, "/workspace-chat/prepare"):
-			if !sess.CanControl() {
-				writeError(w, http.StatusForbidden, "read-only session")
-				return
-			}
-			h.handleWorkspaceChatPrepare(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/route-preview"):
 			h.handleProjectMaestroRoutePreview(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/compose-preview"):

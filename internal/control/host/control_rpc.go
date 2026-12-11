@@ -214,6 +214,14 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 }
 
 func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
+	if req.Command == protocol.CmdWorkspaceChatTurn {
+		sh.handleWorkspaceChatRPC(conn, req)
+		return
+	}
+	if req.Command == protocol.CmdWorkspaceChatCancel {
+		sh.handleWorkspaceChatCancelRPC(conn, req)
+		return
+	}
 	sh.mu.Lock()
 
 	if req.Version != 0 && req.Version != protocol.ProtocolVersion {
@@ -357,6 +365,10 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp.Message = "raw input forwarded"
 
 	case protocol.CmdSubmitPrompt:
+		if sh.session.Labels["nexus.workspace_chat"] == "true" {
+			resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TYPED_TURN_REQUIRED")
+			break
+		}
 		var p protocol.SubmitPromptPayload
 		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || strings.TrimSpace(p.Prompt) == "" {
 			resp = protocol.NewErrorResponse("prompt is required")
@@ -435,6 +447,10 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp.Message = "quota snapshot"
 
 	case protocol.CmdHandoff:
+		if sh.session.Labels["nexus.workspace_chat"] == "true" {
+			resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TYPED_TURN_REQUIRED")
+			break
+		}
 		var p protocol.HandoffPayload
 		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || strings.TrimSpace(p.TargetProfile) == "" {
 			resp = protocol.NewErrorResponse("TARGET_PROFILE_REQUIRED")
@@ -455,6 +471,10 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp = protocol.NewControlResponse(protocol.ControlResult{OK: true, Code: "HANDOFF_REQUESTED", RuntimeID: sh.session.RuntimeID, Action: string(protocol.CmdHandoff), State: string(registry.StateHandoff), Message: "handoff requested", CorrelationID: sh.session.LineageID})
 
 	case protocol.CmdContinue:
+		if sh.session.Labels["nexus.workspace_chat"] == "true" {
+			resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TYPED_TURN_REQUIRED")
+			break
+		}
 		var p protocol.ContinuePayload
 		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || strings.TrimSpace(p.TargetProvider) == "" {
 			resp = protocol.NewErrorResponse("TARGET_PROVIDER_REQUIRED")
@@ -475,6 +495,10 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp = protocol.NewControlResponse(protocol.ControlResult{OK: true, Code: "CONTINUE_REQUESTED", RuntimeID: sh.session.RuntimeID, Action: string(protocol.CmdContinue), State: string(registry.StateHandoff), Message: "context handoff requested", CorrelationID: sh.session.LineageID})
 
 	case protocol.CmdSlash:
+		if sh.session.Labels["nexus.workspace_chat"] == "true" {
+			resp = protocol.NewErrorResponse("WORKSPACE_CHAT_TYPED_TURN_REQUIRED")
+			break
+		}
 		var p protocol.SlashPayload
 		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || strings.TrimSpace(p.RawCommand) == "" {
 			resp = protocol.NewErrorResponse("RAW_COMMAND_REQUIRED")
