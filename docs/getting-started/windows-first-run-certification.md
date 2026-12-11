@@ -4,7 +4,7 @@ O preflight automatizado verifica o codigo do **SHA exato** sem modificar perfis
 
 ## Comando no Windows AMD64
 
-Use um checkout descartável e limpo da branch `release/v1.0.0` no Windows AMD64, com Go `1.26.11`, Bun `1.3.9` e Node.js `22.22.3`. O Node `22.14.0` do workflow anterior não carrega as dependências Web atuais. O teste Web do [PR #259](https://github.com/IAPro-Community/nexus/pull/259) validou o Node atualizado; não equivale à homologação completa da release.
+Use um checkout descartável e limpo da branch `release/v1.0.0` no Windows AMD64, com Go `1.26.12`, Bun `1.3.9` e Node.js `22.22.3`. O Node `22.14.0` do workflow anterior não carrega as dependências Web atuais. O teste Web do [PR #259](https://github.com/IAPro-Community/nexus/pull/259) validou o Node atualizado; não equivale à homologação completa da release.
 
 ```powershell
 git fetch origin release/v1.0.0

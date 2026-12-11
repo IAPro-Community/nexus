@@ -356,7 +356,7 @@ than creating a new D-Bus connection that cannot be closed. Source:
 
 A macOS alternative `lds.li/keychain v0.3.0` has a BSD license, pure-Go Keychain
 access and a `PasswordStore.Create` duplicate error, but declares Go 1.26 while
-Nexus declares `go 1.25.0` (with toolchain 1.26.11); adopting it would require
+Nexus declares `go 1.25.0` (with toolchain 1.26.12); adopting it would require
 checking whether raising the module minimum is acceptable. `keybase/go-keychain`
 uses CGO and Apple frameworks. No package or module requirement was added.
 
