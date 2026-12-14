@@ -177,6 +177,7 @@ export const es = {
     agents: 'Agentes',
     maestro: 'Maestro',
     sessions: 'Sesiones',
+    chat: 'Chat',
     resources: 'Cuentas',
     outputs: 'Salidas',
     events: 'Eventos',
@@ -3366,5 +3367,21 @@ export const es = {
     compare: 'Comparar',
     split: 'Dividir',
     remove: 'Eliminar',
+  },
+  workspaceChat: {
+    newThread: 'Nueva conversación',
+    threads: 'Conversaciones del proyecto',
+    untitled: 'Sin título',
+    deleteThread: 'Eliminar conversación',
+    loading: 'Cargando conversaciones…',
+    emptyTitle: 'Aún no hay conversaciones',
+    emptyDescription:
+      'Crea una conversación para trabajar junto a los agentes. Los mensajes quedan guardados en el proyecto.',
+    composerEmpty: 'Conversación vacía — escribe el primer mensaje.',
+    executionPending:
+      'Mensaje registrado. La ejecución con IA de esta conversa llegará en el siguiente paso, vía Maestro; nada se envía a un proveedor ahora.',
+    inspectorTitle: 'Workspace Chat',
+    inspectorBody:
+      'Conversaciones persistentes del proyecto. El registro es local; la ejecución de turnos requiere Maestro y se libera con el gate de despacho.',
   },
 } as const;

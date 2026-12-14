@@ -263,3 +263,21 @@ export interface MaestroRoutePreviewResult {
     message?: string;
   }>;
 }
+
+/** Mirror of the SDK maestro.PreparedTurn (advisory, read-only). */
+export interface PreparedTurnView {
+  schemaVersion: number;
+  turnId: string;
+  sessionId: string;
+  provider: string;
+  promptDigest: string;
+  routingVersion: number;
+  complexity: string;
+  contextBudget: number;
+  estimatedSkillTokens: number;
+  estimatedContextOverBudget: boolean;
+  skills: string[];
+  subagentsEligible: boolean;
+  continuationOwner: string;
+  dispatchAllowed: boolean;
+}

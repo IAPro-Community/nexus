@@ -142,7 +142,79 @@ export interface PushSubscriptionPayload {
   keys: { p256dh: string; auth: string };
 }
 
+export type WorkspaceChatSession = {
+  id: string;
+  project_id: string;
+  title: string;
+  provider: string;
+  status: 'READY' | 'BLOCKED' | string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WorkspaceChatTurn = {
+  id: string;
+  session_id: string;
+  sequence: number;
+  role: 'USER' | 'ASSISTANT' | 'SYSTEM' | string;
+  content: string;
+  kind?: string;
+  payload_json?: string;
+  created_at: string;
+};
+
 export const nexus = {
+  listWorkspaceChatSessions: (projectId: string) =>
+    request<WorkspaceChatSession[]>(`/api/v1/projects/${projectId}/workspace-chat/sessions`),
+  createWorkspaceChatSession: (projectId: string, title?: string, provider?: string) =>
+    request<WorkspaceChatSession>(`/api/v1/projects/${projectId}/workspace-chat/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({ title, provider }),
+    }),
+  getWorkspaceChatSession: (projectId: string, sessionId: string) =>
+    request<WorkspaceChatSession>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
+    ),
+  renameWorkspaceChatSession: (projectId: string, sessionId: string, title: string) =>
+    request<WorkspaceChatSession>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
+      { method: 'PATCH', body: JSON.stringify({ title }) },
+    ),
+  deleteWorkspaceChatSession: (projectId: string, sessionId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
+      { method: 'DELETE' },
+    ),
+  listWorkspaceChatTurns: (projectId: string, sessionId: string) =>
+    request<WorkspaceChatTurn[]>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`,
+    ),
+  appendWorkspaceChatTurn: (projectId: string, sessionId: string, content: string) =>
+    request<WorkspaceChatTurn>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`,
+      { method: 'POST', body: JSON.stringify({ content }) },
+    ),
+  prepareWorkspaceChatTurn: (
+    projectId: string,
+    turnId: string,
+    sessionId: string,
+    provider: string,
+    prompt: string,
+    signal?: AbortSignal,
+  ) =>
+    request<import('../typeDefs/maestro').PreparedTurnView>(
+      `/api/v1/projects/${projectId}/workspace-chat/prepare`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          turn_id: turnId,
+          session_id: sessionId,
+          provider,
+          prompt,
+        }),
+        signal,
+      },
+    ),
   getNexConversationHistory: (projectId?: string) =>
     request<NexConversationHistory>(
       `/api/v1/nex/conversation${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,

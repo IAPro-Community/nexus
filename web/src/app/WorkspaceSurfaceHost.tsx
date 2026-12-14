@@ -73,6 +73,9 @@ const SettingsSurface = React.lazy(() =>
 const MaestroSurface = React.lazy(() =>
   import('../features/maestro/MaestroSurface').then((m) => ({ default: m.MaestroSurface })),
 );
+const ChatSurface = React.lazy(() =>
+  import('../features/chat/ChatSurface').then((m) => ({ default: m.ChatSurface })),
+);
 const OutputsSurface = React.lazy(() =>
   import('../features/outputs/OutputsSurface').then((m) => ({ default: m.OutputsSurface })),
 );
@@ -520,6 +523,10 @@ export const WorkspaceSurfaceHost: React.FC<{
 
     if (surface.type === 'maestro') {
       return <MaestroSurface />;
+    }
+
+    if (surface.type === 'chat') {
+      return <ChatSurface projectId={project.id} />;
     }
 
     if (surface.type === 'missions') {

@@ -175,6 +175,7 @@ export const ptBR = {
     agents: 'Agentes',
     maestro: 'Maestro',
     sessions: 'Sessões',
+    chat: 'Chat',
     resources: 'Contas',
     outputs: 'Saídas',
     events: 'Eventos',
@@ -3356,5 +3357,21 @@ export const ptBR = {
     compare: 'Comparar',
     split: 'Dividir',
     remove: 'Remover',
+  },
+  workspaceChat: {
+    newThread: 'Nova conversa',
+    threads: 'Conversas do projeto',
+    untitled: 'Sem título',
+    deleteThread: 'Excluir conversa',
+    loading: 'Carregando conversas…',
+    emptyTitle: 'Nenhuma conversa ainda',
+    emptyDescription:
+      'Crie uma conversa para trabalhar ao lado dos agentes. As mensagens ficam salvas no projeto.',
+    composerEmpty: 'Conversa vazia — escreva a primeira mensagem.',
+    executionPending:
+      'Mensagem registrada. A execução assistida por IA desta conversa será habilitada na próxima etapa, via Maestro; nada é enviado a um provedor agora.',
+    inspectorTitle: 'Workspace Chat',
+    inspectorBody:
+      'Conversas persistentes do projeto. O registro é local; a execução de turnos exige o Maestro e será liberada com o gate de despacho.',
   },
 } as const;

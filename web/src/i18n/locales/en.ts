@@ -174,6 +174,7 @@ export const en = {
     agents: 'Agents',
     maestro: 'Maestro',
     sessions: 'Sessions',
+    chat: 'Chat',
     resources: 'Accounts',
     outputs: 'Outputs',
     events: 'Events',
@@ -3336,5 +3337,21 @@ export const en = {
     compare: 'Compare',
     split: 'Split',
     remove: 'Remove',
+  },
+  workspaceChat: {
+    newThread: 'New conversation',
+    threads: 'Project conversations',
+    untitled: 'Untitled',
+    deleteThread: 'Delete conversation',
+    loading: 'Loading conversations…',
+    emptyTitle: 'No conversations yet',
+    emptyDescription:
+      'Create a conversation to work alongside the agents. Messages are stored with the project.',
+    composerEmpty: 'Empty thread — write the first message.',
+    executionPending:
+      'Message recorded. AI execution for this conversation ships in the next step, via Maestro; nothing is sent to a provider now.',
+    inspectorTitle: 'Workspace Chat',
+    inspectorBody:
+      'Durable project conversations. Records are local; turn execution requires Maestro and is gated by the dispatch check.',
   },
 } as const;

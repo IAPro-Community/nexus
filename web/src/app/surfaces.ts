@@ -10,6 +10,7 @@ export type ProjectSurfaceKind =
   | 'outputs'
   | 'maestro'
   | 'sessions'
+  | 'chat'
   | 'settings'
   | 'resources'
   | 'legacy-runtimes'
@@ -26,6 +27,7 @@ const labels: Record<ProjectSurfaceKind, string> = {
   outputs: 'Outputs',
   maestro: 'Maestro',
   sessions: 'Sessions',
+  chat: 'Chat',
   settings: 'Settings',
   resources: 'Resources',
   'legacy-runtimes': 'Runtime Control',
