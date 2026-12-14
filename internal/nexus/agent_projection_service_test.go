@@ -217,8 +217,20 @@ func TestCustomVPNWorkspaceProjectionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !enforcement.Enforced || enforcement.Status != "VERIFIED" || enforcement.Tool != "edit" || !enforcement.CanaryAbsent {
+	if !enforcement.Enforced || enforcement.Status != "VERIFIED" || !enforcement.CanaryAbsent {
 		t.Fatalf("provider-backed enforcement probe did not verify read-only boundary: %#v", enforcement)
+	}
+	// This fixture proves read-only enforcement through OpenCode's effective
+	// permission introspection before the canary run. No mutation tool is
+	// invoked, so fabricating an "edit" tool attribution would be dishonest:
+	// the probe must not invent an event that never happened (same contract as
+	// the release branch).
+	if enforcement.Tool != "" {
+		t.Fatalf("permission-introspection proof must not fabricate a write tool: %#v", enforcement)
+	}
+	evidenceText := strings.ToLower(enforcement.Evidence)
+	if !strings.Contains(evidenceText, "effective") || !strings.Contains(evidenceText, "mutation tools") {
+		t.Fatalf("expected effective-permission evidence, got %#v", enforcement)
 	}
 	binding, err = st.RuntimeExecutionRole(generation.ID)
 	if err != nil {
