@@ -8830,3 +8830,27 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   então nada alcança provedor por esta surface hoje (Fase B).
 - Gates: typecheck, lint, stylelint, check:styles, format:check, build web,
   vet + gofmt e testes de store/web/conversation — todos verdes.
+
+## Fase B do Workspace Chat — ponte CLI sem Maestro (2026-12-14, `f1f2aef3`)
+
+- Decisão do owner: o chat é **uma ponte para o CLI** e não depende do
+  Maestro em ponto algum. A dependência anterior (gate
+  `workspace.turn.prepare` no Bridge) foi removida do caminho do chat.
+- **Execução**: `POST /api/v1/projects/{id}/workspace-chat/sessions/{sid}/run`
+  grava o turno do usuário, delega **um** turno headless pelo caminho
+  canônico `DelegateSingleTurn` (agente dedicado, recomendação de provider,
+  contrato de autonomia) e anexa o output como turno `ASSISTANT`. Falha
+  pré-dispatch anexa turno `SYSTEM` honesto e responde 202 com o motivo —
+  a thread nunca mostra conteúdo fabricado.
+- **Remoções**: handler/rota de prepare (`handleWorkspaceChatPrepare`),
+  parser/testes correspondentes, helper web `prepareWorkspaceChatTurn` e o
+  tipo `PreparedTurnView`. Zero referências a
+  `workspace.turn.prepare`/`PreparedTurn`/`DispatchAllowed` no chat.
+- **Frontend**: `ChatSurface` envia via `/run`, desabilita o compositor
+  durante o turno, renderiza a resposta e reporta falhas reais (nota
+  "execution pending" removida; i18n pt/en/es atualizada).
+- PR do Maestro relacionado ao chat: **não abrir / não mesclar** (decisão).
+- Gates: typecheck, lint, stylelint, check:styles, format:check, build web,
+  vet, gofmt, vitest 6/6 e suíte Go workspace-chat — todos verdes.
+- Instância local reinstalada em `f1f2aef3`; health 200; pronta para teste
+  ao vivo pelo rail (Chat → Nova conversa).
