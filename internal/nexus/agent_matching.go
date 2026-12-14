@@ -179,6 +179,10 @@ func normalizeAgentTaxonomy(value string) string {
 		return "fullstack-engineer"
 	case "qa-engineer", "test-engineer", "tester", "verifier":
 		return "qa"
+	case "implementer", "executor", "coding-agent":
+		// The task classifier uses "implementer" as its generic coding role;
+		// the canonical mode taxonomy calls it "developer".
+		return "developer"
 	case "code-reviewer", "review":
 		return "reviewer"
 	case "docs-writer", "technical-writer", "technical-writer-specialist":
