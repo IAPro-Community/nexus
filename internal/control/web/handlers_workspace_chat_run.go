@@ -50,7 +50,8 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if session == nil {
+	if session == nil || session.ProjectID != parts[0] {
+		// Cross-project IDOR: treat a foreign-project session as missing.
 		writeError(w, http.StatusNotFound, "workspace chat session not found")
 		return
 	}
@@ -286,6 +287,11 @@ func (h *NexusHandler) handleWorkspaceChatRunStatus(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusNotFound, "workspace chat run not found")
 		return
 	}
+	if session, serr := st.GetWorkspaceChatSession(run.SessionID); serr != nil || session == nil || session.ProjectID != parts[0] {
+		// Cross-project IDOR: the run exists but not under this project.
+		writeError(w, http.StatusNotFound, "workspace chat run not found")
+		return
+	}
 	writeJSON(w, http.StatusOK, workspaceRunView(run))
 }
 
@@ -316,6 +322,11 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		return
 	}
 	if run == nil || run.SessionID != parts[3] {
+		writeError(w, http.StatusNotFound, "workspace chat run not found")
+		return
+	}
+	if session, serr := st.GetWorkspaceChatSession(run.SessionID); serr != nil || session == nil || session.ProjectID != parts[0] {
+		// Cross-project IDOR: the run exists but not under this project.
 		writeError(w, http.StatusNotFound, "workspace chat run not found")
 		return
 	}
@@ -354,4 +365,35 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		final = run
 	}
 	writeJSON(w, http.StatusOK, workspaceRunView(final))
+}
+
+// ReconcileWorkspaceChatRuns closes runs left in-flight by a previous server
+// process. At startup no CancelFunc exists in memory, so a QUEUED/RUNNING row
+// is by definition orphaned: without this, the thread is permanently bricked
+// (POST /run 409s, POST /cancel 409s, no way out except deleting it). Each
+// orphaned run gets an honest SYSTEM cancellation turn.
+func (h *NexusHandler) ReconcileWorkspaceChatRuns() {
+	st, err := h.nexus.OpenProject()
+	if err != nil || st == nil {
+		return
+	}
+	active, err := st.ListActiveWorkspaceChatRuns()
+	if err != nil {
+		return
+	}
+	for _, run := range active {
+		won, ferr := st.FinishWorkspaceChatRun(
+			run.ID, store.WorkspaceChatRunCancelled,
+			run.AgentID, run.Provider, run.Profile, run.RuntimeID,
+			"turn interrupted: Nexus restarted while the delegated turn was running",
+		)
+		if ferr == nil && won {
+			_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
+				SessionID: run.SessionID,
+				Role:      store.WorkspaceChatSystem,
+				Content:   "turn interrupted: Nexus restarted while the delegated turn was running",
+				Kind:      "cancelled",
+			})
+		}
+	}
 }

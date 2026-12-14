@@ -319,6 +319,7 @@ export const en = {
     upToDateDescription: 'Nexus and Maestro are running their latest verified versions.',
     updated: 'Updated successfully',
     upToDate: 'Nexus status and Maestro are up to date.',
+    updateUnknown: 'Update status unavailable',
     updating: 'Updating...',
     update: 'Update Maestro explicitly',
     diagnostics: 'System diagnostics',
@@ -1989,6 +1990,7 @@ export const en = {
     },
   },
   usage: {
+    resetsSoon: 'Resets in under 1 h',
     areasLabel: 'Usage areas',
     areaAccounts: 'Accounts & limits',
     areaConsumption: 'Consumption',

@@ -79,6 +79,10 @@ type Server struct {
 	pushWatchOnce   sync.Once
 	pushWatchMu     sync.Mutex
 	pushWatchCancel context.CancelFunc
+
+	// chatRuns reconciles workspace chat runs orphaned by a previous process;
+	// wired in NewServer and invoked once in Start.
+	chatRuns interface{ ReconcileWorkspaceChatRuns() }
 }
 
 func (s *Server) tunnelManager() *tunnelManager {
@@ -155,6 +159,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		auth:      auth,
 		api:       api,
 		terminal:  terminalHub,
+		chatRuns:  nexusHandler,
 		browsers:  browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
 		bootstrap: bootstrapToken,
 		url:       fmt.Sprintf("http://%s:%d", opts.Host, tcpAddr.Port),
@@ -328,7 +333,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 				"object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		// Voice capture (getUserMedia) is a first-class feature: microphone
+		// must stay available to the app's own origin, otherwise every voice
+		// action fails silently in the browser pane. Camera and the rest stay
+		// denied.
+		h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=()")
 		h.Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
@@ -555,6 +564,12 @@ func (s *Server) BootstrapToken() string {
 }
 
 func (s *Server) Start() error {
+	// Close chat runs orphaned by a previous process before serving traffic:
+	// a restart during a delegated turn would otherwise brick the thread
+	// (409 on send, 409 on cancel, no way out).
+	if s.chatRuns != nil {
+		s.chatRuns.ReconcileWorkspaceChatRuns()
+	}
 	// Notify paired phones only after the attention projection is wired.
 	s.startAttentionPush()
 	// A Nexus CLI process discovers only the loopback broker URL. Browser

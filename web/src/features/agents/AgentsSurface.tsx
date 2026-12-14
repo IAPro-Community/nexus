@@ -117,10 +117,13 @@ export const AgentsSurface: React.FC<{
   const create = async () => {
     if (!name.trim()) return;
     setBusy('create');
+    setError('');
     try {
       await nexus.createAgent(project.id, name.trim(), selectedRole);
       setName('');
       await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy('');
     }

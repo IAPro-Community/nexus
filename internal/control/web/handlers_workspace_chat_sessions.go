@@ -53,9 +53,13 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 		return
 	}
 	projectID := parts[0]
+	st := h.projectStore(w)
+	if st == nil {
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
-		sessions, err := h.projectStore(w).ListWorkspaceChatSessions(projectID, 50)
+		sessions, err := st.ListWorkspaceChatSessions(projectID, 50)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -70,7 +74,7 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		session, err := h.projectStore(w).CreateWorkspaceChatSession(store.WorkspaceChatSession{
+		session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{
 			ProjectID: projectID,
 			Title:     strings.TrimSpace(body.Title),
 			Provider:  strings.TrimSpace(body.Provider),
@@ -95,9 +99,19 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 		return
 	}
 	id := parts[3]
-	session, err := h.projectStore(w).GetWorkspaceChatSession(id)
+	st := h.projectStore(w)
+	if st == nil {
+		return
+	}
+	session, err := st.GetWorkspaceChatSession(id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if session != nil && session.ProjectID != parts[0] {
+		// Cross-project IDOR: the session exists but belongs to another
+		// project; answering would leak its existence and content.
+		writeError(w, http.StatusNotFound, "workspace chat session not found")
 		return
 	}
 	if session == nil {
@@ -108,7 +122,7 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, session)
 	case http.MethodDelete:
-		if err := h.projectStore(w).DeleteWorkspaceChatSession(id); err != nil {
+		if err := st.DeleteWorkspaceChatSession(id); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -126,11 +140,11 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 			writeError(w, http.StatusBadRequest, "title must be 1..200 characters")
 			return
 		}
-		if err := h.projectStore(w).UpdateWorkspaceChatSessionTitle(id, title); err != nil {
+		if err := st.UpdateWorkspaceChatSessionTitle(id, title); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		updated, err := h.projectStore(w).GetWorkspaceChatSession(id)
+		updated, err := st.GetWorkspaceChatSession(id)
 		if err != nil || updated == nil {
 			writeError(w, http.StatusInternalServerError, "workspace chat session reload failed")
 			return
@@ -152,9 +166,18 @@ func (h *NexusHandler) handleWorkspaceChatTurns(w http.ResponseWriter, r *http.R
 		return
 	}
 	sessionID := parts[3]
-	session, err := h.projectStore(w).GetWorkspaceChatSession(sessionID)
+	st := h.projectStore(w)
+	if st == nil {
+		return
+	}
+	session, err := st.GetWorkspaceChatSession(sessionID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if session != nil && session.ProjectID != parts[0] {
+		// Cross-project IDOR: never answer across project boundaries.
+		writeError(w, http.StatusNotFound, "workspace chat session not found")
 		return
 	}
 	if session == nil {
@@ -163,7 +186,7 @@ func (h *NexusHandler) handleWorkspaceChatTurns(w http.ResponseWriter, r *http.R
 	}
 	switch r.Method {
 	case http.MethodGet:
-		turns, err := h.projectStore(w).ListWorkspaceChatTurns(sessionID, workspaceChatMaxTurns)
+		turns, err := st.ListWorkspaceChatTurns(sessionID, workspaceChatMaxTurns)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -193,7 +216,7 @@ func (h *NexusHandler) handleWorkspaceChatTurns(w http.ResponseWriter, r *http.R
 			}
 			payload = compact.String()
 		}
-		turn, err := h.projectStore(w).AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
+		turn, err := st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
 			SessionID:   sessionID,
 			Role:        store.WorkspaceChatUser,
 			Content:     content,

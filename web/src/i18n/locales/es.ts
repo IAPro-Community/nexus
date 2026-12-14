@@ -325,6 +325,7 @@ export const es = {
     upToDateDescription: 'Nexus y Maestro usan sus versiones verificadas más recientes.',
     updated: 'Actualizado correctamente',
     upToDate: 'El estado de Nexus y Maestro están actualizados.',
+    updateUnknown: 'Estado de actualización no disponible',
     updating: 'Actualizando...',
     update: 'Actualizar Maestro explícitamente',
     diagnostics: 'Diagnóstico del sistema',
@@ -2005,6 +2006,7 @@ export const es = {
     },
   },
   usage: {
+    resetsSoon: 'Se restablece en menos de 1 h',
     areasLabel: 'Áreas de uso',
     areaAccounts: 'Cuentas y límites',
     areaConsumption: 'Consumo',

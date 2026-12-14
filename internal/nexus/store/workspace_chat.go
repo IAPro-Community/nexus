@@ -465,3 +465,34 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 	}
 	return out, rows.Err()
 }
+
+// ListActiveWorkspaceChatRuns returns every run currently QUEUED/RUNNING
+// across all threads. Startup reconciliation uses it to close runs orphaned by
+// a previous process.
+func (s *Store) ListActiveWorkspaceChatRuns() ([]WorkspaceChatRun, error) {
+	rows, err := s.db.Query(
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE status IN (?,?) ORDER BY created_at`,
+		WorkspaceChatRunQueued, WorkspaceChatRunRunning,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list active workspace chat runs: %w", err)
+	}
+	defer rows.Close()
+	out := []WorkspaceChatRun{}
+	for rows.Next() {
+		var item WorkspaceChatRun
+		var createdAt, updatedAt string
+		if err := rows.Scan(&item.ID, &item.SessionID, &item.UserTurnID, &item.Seq, &item.IdempotencyKey, &item.Status,
+			&item.AgentID, &item.Provider, &item.Profile, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan active workspace chat run: %w", err)
+		}
+		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
+			return nil, err
+		}
+		if item.UpdatedAt, err = parseWorkspaceChatTime(updatedAt, "run updated_at"); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

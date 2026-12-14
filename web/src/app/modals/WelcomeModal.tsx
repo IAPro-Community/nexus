@@ -211,7 +211,13 @@ export const WelcomeModal: React.FC<{
                 <div className="nx-version-row">
                   <span>Updates</span>
                   <span className={styles.updateStatus}>
-                    {sysInfo?.update_available ? (
+                    {sysInfo === null ? (
+                      // The update check failed or has not returned: claiming
+                      // "up to date" would be a false success.
+                      <span className={styles.updateWarning}>
+                        {t('welcome.updateUnknown', 'Update status unavailable')}
+                      </span>
+                    ) : sysInfo.update_available ? (
                       <strong className={styles.updateWarning}>
                         {t('welcome.updateAvailable')}
                       </strong>

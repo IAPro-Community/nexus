@@ -321,6 +321,7 @@ export const ptBR = {
     upToDateDescription: 'Nexus e Maestro estão nas versões verificadas mais recentes.',
     updated: 'Atualizado com sucesso',
     upToDate: 'O status do Nexus e o Maestro estão atualizados.',
+    updateUnknown: 'Status de atualização indisponível',
     updating: 'Atualizando...',
     update: 'Atualizar Maestro explicitamente',
     diagnostics: 'Diagnóstico do sistema',
@@ -1998,6 +1999,7 @@ export const ptBR = {
     },
   },
   usage: {
+    resetsSoon: 'Reseta em menos de 1 h',
     areasLabel: 'Áreas de uso',
     areaAccounts: 'Contas e limites',
     areaConsumption: 'Consumo',

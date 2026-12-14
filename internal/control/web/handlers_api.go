@@ -782,9 +782,24 @@ func (h *APIHandler) handleProfileLogout(w http.ResponseWriter, r *http.Request)
 	name := strings.TrimSpace(req.Profile)
 
 	p := model.Profile{Provider: prov, Name: name}
-	if drv, ok := h.findProvider(prov); ok {
-		if authProv, ok := any(drv).(coreprovider.AuthProvider); ok {
-			_ = authProv.Logout(r.Context(), p)
+	// The provider adapter registry (not the control driver registry) owns
+	// AuthProvider implementations: ControlDriver never implements Logout, so
+	// the previous type-assertion silently skipped provider-side logout and
+	// left active credentials for every provider except Codex.
+	if adapter, ok := profile.Registry().Get(prov); ok {
+		if authProv, ok := adapter.(coreprovider.AuthProvider); ok {
+			if err := authProv.Logout(r.Context(), p); err != nil {
+				// A provider-side logout failure must be visible: the caller
+				// believes credentials were revoked.
+				writeJSON(w, http.StatusOK, map[string]any{
+					"status":     "partial",
+					"logged_out": false,
+					"provider":   prov,
+					"profile":    name,
+					"error":      "provider logout failed: " + err.Error(),
+				})
+				return
+			}
 		}
 	}
 	if home, err := config.ProfileHome(prov, name); err == nil {
