@@ -3368,10 +3368,10 @@ export const ptBR = {
     emptyDescription:
       'Crie uma conversa para trabalhar ao lado dos agentes. As mensagens ficam salvas no projeto.',
     composerEmpty: 'Conversa vazia — escreva a primeira mensagem.',
-    executionPending:
-      'Mensagem registrada. A execução assistida por IA desta conversa será habilitada na próxima etapa, via Maestro; nada é enviado a um provedor agora.',
+    runFailed:
+      'A execução do turno falhou antes de responder. Veja os detalhes acima e tente reenviar.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
-      'Conversas persistentes do projeto. O registro é local; a execução de turnos exige o Maestro e será liberada com o gate de despacho.',
+      'Conversas persistentes do projeto. Cada mensagem executa um turno no CLI pelo agente delegado do projeto.',
   },
 } as const;

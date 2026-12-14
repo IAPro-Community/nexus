@@ -14,8 +14,6 @@ export type ChatSurfaceProps = {
   projectId: string;
 };
 
-const BLOCKED_NOTE = 'workspace-chat-execution-pending';
-
 function turnsToEvents(turns: readonly WorkspaceChatTurn[]): NexusConversationEvent[] {
   return turns.map((turn) => ({
     id: turn.id,
@@ -34,11 +32,10 @@ function turnsToEvents(turns: readonly WorkspaceChatTurn[]): NexusConversationEv
 }
 
 /**
- * Durable project chat (Workspace Chat, Fase A). Threads and turns persist in
- * the Nexus store; assistant execution stays out of this component until the
- * Maestro-governed dispatch path exists (Fase B). The composer records the
- * user turn and immediately shows an honest "execution pending" note — it
- * never fabricates assistant output.
+ * Durable project chat (Workspace Chat, Fase B). Threads and turns persist in
+ * the Nexus store; sending a message delegates one headless CLI turn through
+ * the canonical DelegateSingleTurn path and renders the provider output as
+ * the assistant turn. No Maestro involvement, no fabricated output.
  */
 export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const { t } = useTranslation();
@@ -91,41 +88,37 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     };
   }, [activeId, projectId]);
 
-  const appendEvent = useCallback((turn: WorkspaceChatTurn, note?: string) => {
-    setTurns((current) => {
-      const next = [...current, turn];
-      if (note) {
-        next.push({
-          id: `${turn.id}_note`,
-          session_id: turn.session_id,
-          sequence: turn.sequence + 0.5,
-          role: 'SYSTEM',
-          content: note,
-          kind: BLOCKED_NOTE,
-          created_at: turn.created_at,
-        });
-      }
-      return next;
-    });
+  const [running, setRunning] = useState(false);
+
+  const appendTurn = useCallback((turn: WorkspaceChatTurn) => {
+    setTurns((current) => [...current, turn]);
   }, []);
 
   const onSend = useCallback(
     async ({ text }: { text: string }) => {
-      if (!activeId) return;
+      if (!activeId || running) return;
       setError('');
+      setRunning(true);
       try {
-        const turn = await nexus.appendWorkspaceChatTurn(projectId, activeId, text);
-        appendEvent(turn, t('workspaceChat.executionPending'));
+        const result = await nexus.runWorkspaceChatTurn(projectId, activeId, text);
+        if (result.user_turn) appendTurn(result.user_turn);
+        if (result.assistant_turn) appendTurn(result.assistant_turn);
+        if (result.status === 'failed') {
+          setError(result.error || t('workspaceChat.runFailed'));
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRunning(false);
       }
     },
-    [activeId, projectId, appendEvent, t],
+    [activeId, projectId, running, appendTurn, t],
   );
 
   const runtime = useNexusConversationRuntime({
     events: useMemo(() => turnsToEvents(turns), [turns]),
-    isDisabled: !activeId,
+    isDisabled: !activeId || running,
+    isRunning: running,
     onSend,
   });
 
@@ -220,7 +213,6 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         <ConversationSurface
           runtime={runtime}
           emptyLabel={t('workspaceChat.composerEmpty')}
-          error={t('workspaceChat.executionPending')}
           hideInspectorChrome
           inspectorVariant="split"
           inspector={

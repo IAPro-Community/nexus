@@ -67,19 +67,20 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectMaestroSubmissions(w, r)
 		case strings.HasSuffix(r.URL.Path, "/maestro/runs"):
 			h.handleProjectMaestroRunSubmit(w, r)
-		// Must stay ahead of "/workspace-chat/sessions/" (turn URLs contain it).
+		// Must stay ahead of "/workspace-chat/sessions/" (turn and run URLs
+		// contain it).
+		case strings.HasSuffix(r.URL.Path, "/run") && strings.Contains(r.URL.Path, "/workspace-chat/sessions/"):
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			h.handleWorkspaceChatRun(w, r)
 		case strings.HasSuffix(r.URL.Path, "/turns") && strings.Contains(r.URL.Path, "/workspace-chat/sessions/"):
 			if !sess.CanControl() && r.Method != http.MethodGet {
 				writeError(w, http.StatusForbidden, "read-only session")
 				return
 			}
 			h.handleWorkspaceChatTurns(w, r)
-		case strings.HasSuffix(r.URL.Path, "/workspace-chat/prepare"):
-			if !sess.CanControl() {
-				writeError(w, http.StatusForbidden, "read-only session")
-				return
-			}
-			h.handleWorkspaceChatPrepare(w, r)
 		case strings.Contains(r.URL.Path, "/workspace-chat/sessions/"):
 			if !sess.CanControl() && r.Method != http.MethodGet {
 				writeError(w, http.StatusForbidden, "read-only session")

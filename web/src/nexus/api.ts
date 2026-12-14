@@ -194,27 +194,27 @@ export const nexus = {
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`,
       { method: 'POST', body: JSON.stringify({ content }) },
     ),
-  prepareWorkspaceChatTurn: (
+  runWorkspaceChatTurn: (
     projectId: string,
-    turnId: string,
     sessionId: string,
-    provider: string,
-    prompt: string,
+    content: string,
+    preferProvider?: string,
     signal?: AbortSignal,
   ) =>
-    request<import('../typeDefs/maestro').PreparedTurnView>(
-      `/api/v1/projects/${projectId}/workspace-chat/prepare`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          turn_id: turnId,
-          session_id: sessionId,
-          provider,
-          prompt,
-        }),
-        signal,
-      },
-    ),
+    request<{
+      status: 'completed' | 'failed' | string;
+      user_turn?: WorkspaceChatTurn;
+      assistant_turn?: WorkspaceChatTurn;
+      provider?: string;
+      profile?: string;
+      error?: string;
+    }>(`/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ content, prefer_provider: preferProvider }),
+      signal,
+    }),
+  // Chat no longer depends on the Maestro Bridge: the prepare endpoint stays
+  // server-side only for tooling; the web client sends turns through /run.
   getNexConversationHistory: (projectId?: string) =>
     request<NexConversationHistory>(
       `/api/v1/nex/conversation${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,

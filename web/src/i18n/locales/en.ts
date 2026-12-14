@@ -3348,10 +3348,9 @@ export const en = {
     emptyDescription:
       'Create a conversation to work alongside the agents. Messages are stored with the project.',
     composerEmpty: 'Empty thread — write the first message.',
-    executionPending:
-      'Message recorded. AI execution for this conversation ships in the next step, via Maestro; nothing is sent to a provider now.',
+    runFailed: 'The turn failed before answering. Check the details above and try again.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
-      'Durable project conversations. Records are local; turn execution requires Maestro and is gated by the dispatch check.',
+      'Durable project conversations. Every message runs one CLI turn through the project delegated agent.',
   },
 } as const;
