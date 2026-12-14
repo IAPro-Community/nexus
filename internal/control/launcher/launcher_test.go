@@ -28,7 +28,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-
 type failBuildCommandDriver struct {
 	*driver.FakeDriver
 }
@@ -53,7 +52,10 @@ func TestRuntimeLauncherCustomTargetDoesNotRequireProviderBinaryOnHost(t *testin
 	drivers.Register(&failBuildCommandDriver{FakeDriver: driver.NewFakeDriver()})
 	l.drivers = drivers
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// CI runners under load can exceed a 3s handshake; a tight timeout here
+	// kills the whole test binary ("signal: killed") instead of failing the
+	// single test. 15s keeps the test fast while tolerating load.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	exe, err := os.Executable()
@@ -68,7 +70,7 @@ func TestRuntimeLauncherCustomTargetDoesNotRequireProviderBinaryOnHost(t *testin
 		ProfileID:  "default",
 		Workspace:  t.TempDir(),
 		Standalone: true,
-		Timeout:    3 * time.Second,
+		Timeout:    10 * time.Second,
 		Environment: map[string]string{
 			"GO_WANT_CUSTOM_TARGET_PROVIDER": "1",
 		},

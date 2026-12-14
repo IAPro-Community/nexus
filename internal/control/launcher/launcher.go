@@ -122,12 +122,12 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 			targetWorkspace = strings.TrimSpace(value)
 		}
 		bin, extraArgs, err = ResolveCommandTemplateContext(template, CommandTemplateContext{
-			Cwd:             opts.Workspace,
-			TargetCwd:       targetWorkspace,
-			Args:            configuredArgs,
-			Provider:        opts.ProviderID,
-			Profile:         opts.ProfileID,
-			ProfileHome:     profileHome,
+			Cwd:         opts.Workspace,
+			TargetCwd:   targetWorkspace,
+			Args:        configuredArgs,
+			Provider:    opts.ProviderID,
+			Profile:     opts.ProfileID,
+			ProfileHome: profileHome,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("invalid command template: %w", err)
@@ -357,9 +357,17 @@ func (l *Launcher) Stop(runtimeID string) error {
 }
 
 func forceKillSession(runtimeID string, sess registry.RuntimeSession, ok bool) {
+	self := os.Getpid()
 	if ok {
-		KillProcess(sess.PID)
-		KillProcess(sess.HostPID)
+		// Standalone sessions run the SessionHost inside the calling process;
+		// HostPID then points at ourselves. SIGKILLing the current process
+		// ("signal: killed" on the whole test binary) is never a valid stop.
+		if sess.PID > 0 && sess.PID != self {
+			KillProcess(sess.PID)
+		}
+		if sess.HostPID > 0 && sess.HostPID != self {
+			KillProcess(sess.HostPID)
+		}
 	}
 	_ = os.Remove(protocol.EndpointPath(runtimeID))
 }
@@ -368,10 +376,11 @@ func sessionProcessAlive(sess registry.RuntimeSession, ok bool) bool {
 	if !ok {
 		return false
 	}
-	if sess.PID > 0 && registry.IsProcessAlive(sess.PID) {
+	self := os.Getpid()
+	if sess.PID > 0 && sess.PID != self && registry.IsProcessAlive(sess.PID) {
 		return true
 	}
-	if sess.HostPID > 0 && registry.IsProcessAlive(sess.HostPID) {
+	if sess.HostPID > 0 && sess.HostPID != self && registry.IsProcessAlive(sess.HostPID) {
 		return true
 	}
 	return false
