@@ -8854,3 +8854,33 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   vet, gofmt, vitest 6/6 e suíte Go workspace-chat — todos verdes.
 - Instância local reinstalada em `f1f2aef3`; health 200; pronta para teste
   ao vivo pelo rail (Chat → Nova conversa).
+
+## Fase B.2 — contrato assíncrono do chat conforme segunda opinião (2026-12-14, `8f404a1d`)
+
+- **Segunda opinião** solicitada pelo owner e obtida via OpenDesign (run
+  `cb51f19a`, 7138 chars; tentativas com [CC] e Codex falharam por auth
+  AGENT_AUTH_REQUIRED/refresh token — a análise veio do OpenCode autenticado).
+  Veredicto: a ponte CLI sem Maestro está certa; o risco é o **contrato de
+  execução** — HTTP síncrono sob WriteTimeout de 120s não entrega turno de
+  até 10min.
+- **Migração 0046** `workspace_chat_runs`: máquina de estados
+  QUEUED/RUNNING/COMPLETED/FAILED, seq por thread, atribuição
+  agent/provider/profile, idempotency key com índice único parcial.
+- **POST /run** virou 202 imediato + execução em background com contexto
+  próprio (desconexão HTTP não cancela turno despachado). Toda execução
+  termina em estado terminal persistido (ASSISTANT em sucesso; SYSTEM+FAILED
+  em falha) — sem turnos USER órfãos.
+- **Invariantes novos**: uma execução in-flight por thread (409 com a run
+  ativa); idempotency key do cliente devolve a run original (200) em vez de
+  duplicar delegação.
+- **Polling**: `GET .../runs/{id}`; ChatSurface auto-cria thread na primeira
+  mensagem, mostra bolha otimista, header de status (provider + estado),
+  recarrega turnos do store no estado terminal. "Nova conversa" manual segue
+  opcional no rail.
+- Cobertura: replay idempotente, 409 concorrente, polling até estado
+  terminal, falha honesta. Gates web e Go todos verdes; instância local em
+  `8f404a1d` (schema v46).
+- **Pendências da fila do revisor** (não implementadas nesta passada):
+  cancelamento de turno, retry/regenerate, anexos (hoje o /run recusa
+  implicitamente — recusa visível ainda a fazer), slash commands, resumo
+  pós-turno do que foi tocado.
