@@ -8913,3 +8913,37 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   `e4b5e151`, schema v47, health 200.
 - Fila restante do revisor: recusa visível de anexos (hoje o botão nem é
   renderizado — ausência por design), slash commands, resumo pós-turno.
+
+## Review sênior agy + OpenDesign — plano de melhorias (2026-12-14)
+
+- Review completo da aplicação solicitado pelo owner e executado com o agy
+  (Google AI Pro, headless) sobre o repositório real. Arquivo completo:
+  `/tmp/opencode/agy-full-review.md` (151 linhas). Síntese:
+  **veredicto** — base de engenharia diferenciada (multi-provider, worktrees,
+  browser MCP), mas experiência truncada nos fluxos diários (Chat, Terminal,
+  Diff/Worktree, Login). Prioridade: fechar o núcleo antes de novas frentes.
+- **Riscos críticos** identificados: (1) segurança — IntelligenceConfig aceita
+  api_key_file/base_url sem validação (SSRF/exfiltração, mitigado só no Voice
+  STT), command_template sem restrição de executável, bypass do fs via
+  criação de projeto, IDOR cross-project no chat; (2) confiabilidade — thread
+  do chat trava após restart (sem reconciliação de runs órfãs), 9 nil-panics
+  de projectStore, race de idempotência, OOM por stdout ilimitado no
+  captureRuntimeOutput; (3) produto — v1.0.1 sob waivers só Linux, 48/48
+  capacidades pending.
+- **TOP 10 do review** (esforço S/M/L): 1) chat utilizável ponta a ponta
+  (ExecutionMode, memória multi-turno, crash recovery, controles de provider,
+  confirmação de exclusão, fechar inspetor) — L; 2) diff interativo +
+  stage/commit/apply + merge/prune de worktrees — L; 3) streaming, Markdown
+  real e atribuição provider/agente por turno — L; 4) onboarding/login
+  (logout quebrado para 4 providers! WelcomeModal nunca abre) — M; 5)
+  estabilizar terminal (#196, busca, paste, unificar wrappers) — L; 6) eliminar
+  superfícies zumbis (11 flags OFF, 3 chats, Director UNSUPPORTED) — M; 7) HUD
+  acionável (aprovar/rejeitar do HUD) — M; 8) gate estático de i18n (302 chaves
+  ausentes! `usage.resetsSoon` exibida crua, 200+ strings hardcoded) — M; 9)
+  honestidade de erros e bugs S de baixo custo (Permissions-Policy bloqueia
+  microfone no browser, QR dark mode, spinners infinitos) — S; 10) custo/modelo
+  por turno + biblioteca de prompts/slash commands — M.
+- **Próxima onda acordada com o review** (Fase C, por ordem): (a) quick wins S
+  do item 9 + fix do logout (item 4.1) + reconciliação de runs órfãs e
+  nil-panics do chat (riscos 1/2); (b) chat multi-turno + provider exposto no
+  turno (itens 1.2 e 3.3); (c) diff interativo (item 2).
