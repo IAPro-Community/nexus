@@ -225,3 +225,101 @@ func TestWorkspaceChatRunForbiddenForViewer(t *testing.T) {
 		t.Fatalf("unauthenticated run status=%d, want 401/403", response.StatusCode)
 	}
 }
+
+func workspaceChatRunCancelURL(base, projectID, sessionID, runID string) string {
+	return base + "/api/v1/projects/" + projectID + "/workspace-chat/sessions/" + sessionID + "/runs/" + runID + "/cancel"
+}
+
+func postCancel(t *testing.T, client *http.Client, csrf, url string) (int, map[string]any) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader([]byte(`{}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var payload map[string]any
+	_ = json.NewDecoder(response.Body).Decode(&payload)
+	return response.StatusCode, payload
+}
+
+// Cancelling a run that already reached a terminal state is idempotent: the
+// endpoint returns the final state instead of failing or re-running anything.
+func TestWorkspaceChatRunCancelIsIdempotentOnTerminalRun(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	status, accepted := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "cancele depois", "")
+	if status != http.StatusAccepted {
+		t.Fatalf("run status=%d, want 202", status)
+	}
+	runID, _ := accepted["id"].(string)
+	if runID == "" {
+		t.Fatalf("202 without run id: %v", accepted)
+	}
+
+	// Wait for the terminal state (this environment has no eligible resource,
+	// so the delegated turn fails honestly).
+	deadline := time.Now().Add(30 * time.Second)
+	var terminal map[string]any
+	for time.Now().Before(deadline) {
+		response, err := client.Get(base + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions/" + session.ID + "/runs/" + runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var run map[string]any
+		_ = json.NewDecoder(response.Body).Decode(&run)
+		response.Body.Close()
+		state, _ := run["status"].(string)
+		if state == store.WorkspaceChatRunCompleted || state == store.WorkspaceChatRunFailed || state == store.WorkspaceChatRunCancelled {
+			terminal = run
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if terminal == nil {
+		t.Fatal("run never reached a terminal state")
+	}
+
+	cancelStatus, payload := postCancel(t, client, csrf, workspaceChatRunCancelURL(base, project.ID, session.ID, runID))
+	if cancelStatus != http.StatusOK {
+		t.Fatalf("cancel status=%d payload=%v, want 200", cancelStatus, payload)
+	}
+	if payload["status"] != terminal["status"] {
+		t.Fatalf("idempotent cancel changed the terminal state: %v -> %v", terminal["status"], payload["status"])
+	}
+}
+
+// Cancelling an unknown run (or a run from another thread) is a 404, never a
+// silent success.
+func TestWorkspaceChatRunCancelUnknownRun(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	status, _ := postCancel(t, client, csrf, workspaceChatRunCancelURL(base, project.ID, session.ID, "wrun_missing"))
+	if status != http.StatusNotFound {
+		t.Fatalf("cancel of unknown run status=%d, want 404", status)
+	}
+}
+
+// A GET on the cancel route is refused: cancellation is a state change.
+func TestWorkspaceChatRunCancelRequiresPost(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	response, err := client.Get(workspaceChatRunCancelURL(base, project.ID, session.ID, "wrun_missing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusMethodNotAllowed && response.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET cancel status=%d, want 405/404", response.StatusCode)
+	}
+}

@@ -123,10 +123,19 @@
   height: 0.5rem;
   border-radius: 50%;
   background: var(--nx-accent);
-  animation: chatRunPulse 1.2s ease-in-out infinite;
+  animation: chat-run-pulse 1.2s ease-in-out infinite;
 }
 
-@keyframes chatRunPulse {
+.runStatusText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.runStatus[data-status='FAILED'] {
+  color: var(--nx-danger, var(--nx-text));
+}
+
+@keyframes chat-run-pulse {
   0%,
   100% {
     opacity: 1;

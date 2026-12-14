@@ -3351,8 +3351,17 @@ export const en = {
     runFailed: 'The turn failed before answering. Check the details above and try again.',
     runTimeout:
       'The turn exceeded its time budget without finishing. Reload the conversation to see the real state.',
-    runStatus:
-      'Running via {{provider}} — turn {{status}}. You can keep typing after the answer arrives.',
+    runStatus: 'Running via {{provider}} — turn {{status}}.',
+    statusQueued: 'queued',
+    statusRunning: 'running',
+    statusCompleted: 'completed',
+    statusFailed: 'failed',
+    statusCancelled: 'cancelled',
+    cancelRun: 'Cancel turn',
+    cancelling: 'Cancelling…',
+    retry: 'Try again',
+    retryHint: 'The last turn produced no answer. You can resend the same message.',
+    unknownProvider: 'provider not chosen yet',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Durable project conversations. Every message runs one CLI turn through the project delegated agent.',

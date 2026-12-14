@@ -3382,8 +3382,17 @@ export const es = {
       'La ejecución del turno falló antes de responder. Revisa los detalles arriba y reenvía.',
     runTimeout:
       'El turno superó su límite de tiempo sin terminar. Recarga la conversa para ver el estado real.',
-    runStatus:
-      'Ejecutando vía {{provider}} — turno {{status}}. Puedes seguir escribiendo tras la respuesta.',
+    runStatus: 'Ejecutando vía {{provider}} — turno {{status}}.',
+    statusQueued: 'en cola',
+    statusRunning: 'en ejecución',
+    statusCompleted: 'completado',
+    statusFailed: 'falló',
+    statusCancelled: 'cancelado',
+    cancelRun: 'Cancelar turno',
+    cancelling: 'Cancelando…',
+    retry: 'Intentar de nuevo',
+    retryHint: 'El último turno no produjo respuesta. Puedes reenviar el mismo mensaje.',
+    unknownProvider: 'proveedor aún no elegido',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Conversaciones persistentes del proyecto. Cada mensaje ejecuta un turno en el CLI a través del agente delegado del proyecto.',

@@ -238,6 +238,10 @@ const (
 	WorkspaceChatRunRunning   = "RUNNING"
 	WorkspaceChatRunCompleted = "COMPLETED"
 	WorkspaceChatRunFailed    = "FAILED"
+	// WorkspaceChatRunCancelled is terminal: the user aborted the turn, or the
+	// owner cancelled it through the API. A cancelled run never becomes FAILED
+	// afterwards (the terminal transition is conditional).
+	WorkspaceChatRunCancelled = "CANCELLED"
 )
 
 // WorkspaceChatRun tracks one delegated CLI execution: the async bridge's
@@ -254,6 +258,7 @@ type WorkspaceChatRun struct {
 	AgentID        string    `json:"agent_id,omitempty"`
 	Provider       string    `json:"provider,omitempty"`
 	Profile        string    `json:"profile,omitempty"`
+	RuntimeID      string    `json:"runtime_id,omitempty"`
 	Error          string    `json:"error,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
@@ -272,6 +277,17 @@ func (s *Store) CreateWorkspaceChatRun(in WorkspaceChatRun) (*WorkspaceChatRun, 
 	if in.Status == "" {
 		in.Status = WorkspaceChatRunQueued
 	}
+	// Fast idempotent replay before opening the write transaction: a retried
+	// request must not wait on (or deadlock with) its own previous row.
+	if in.IdempotencyKey != "" {
+		existing, err := s.GetWorkspaceChatRunByIdempotencyKey(in.SessionID, in.IdempotencyKey)
+		if err != nil {
+			return nil, false, err
+		}
+		if existing != nil {
+			return existing, true, nil
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, false, fmt.Errorf("create workspace chat run: %w", err)
@@ -286,14 +302,16 @@ func (s *Store) CreateWorkspaceChatRun(in WorkspaceChatRun) (*WorkspaceChatRun, 
 	now := time.Now().UTC()
 	in.CreatedAt, in.UpdatedAt = now, now
 	_, err = tx.Exec(
-		`INSERT INTO workspace_chat_runs(id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO workspace_chat_runs(id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.SessionID, in.UserTurnID, in.Seq, in.IdempotencyKey, in.Status,
-		in.AgentID, in.Provider, in.Profile, in.Error,
+		in.AgentID, in.Provider, in.Profile, in.RuntimeID, in.Error,
 		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	)
 	if err != nil {
 		// The partial unique index on (session_id, idempotency_key) rejects a
-		// repeated client key; return the existing run so retries are safe.
+		// concurrent duplicate. Release the write transaction before reading
+		// the winner back; querying inside it would deadlock the single writer.
+		_ = tx.Rollback()
 		if strings.Contains(strings.ToLower(err.Error()), "unique") && in.IdempotencyKey != "" {
 			existing, getErr := s.GetWorkspaceChatRunByIdempotencyKey(in.SessionID, in.IdempotencyKey)
 			if getErr == nil && existing != nil {
@@ -313,9 +331,9 @@ func (s *Store) GetWorkspaceChatRun(id string) (*WorkspaceChatRun, error) {
 	var out WorkspaceChatRun
 	var createdAt, updatedAt string
 	err := s.db.QueryRow(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE id=?`, id,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE id=?`, id,
 	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
-		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+		&out.AgentID, &out.Provider, &out.Profile, &out.RuntimeID, &out.Error, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -339,10 +357,10 @@ func (s *Store) GetWorkspaceChatRunByIdempotencyKey(sessionID, key string) (*Wor
 	var out WorkspaceChatRun
 	var createdAt, updatedAt string
 	err := s.db.QueryRow(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND idempotency_key=?`,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND idempotency_key=?`,
 		sessionID, key,
 	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
-		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+		&out.AgentID, &out.Provider, &out.Profile, &out.RuntimeID, &out.Error, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -364,10 +382,10 @@ func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, err
 	var out WorkspaceChatRun
 	var createdAt, updatedAt string
 	err := s.db.QueryRow(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND status IN (?,?) ORDER BY seq DESC LIMIT 1`,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND status IN (?,?) ORDER BY seq DESC LIMIT 1`,
 		sessionID, WorkspaceChatRunQueued, WorkspaceChatRunRunning,
 	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
-		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+		&out.AgentID, &out.Provider, &out.Profile, &out.RuntimeID, &out.Error, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -381,6 +399,24 @@ func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, err
 		return nil, err
 	}
 	return &out, nil
+}
+
+// FinishWorkspaceChatRun moves an in-flight run to a terminal state. The
+// conditional WHERE clause makes the transition first-writer-wins: a cancel
+// that lands before the delegated turn unwinds is not overwritten by the
+// executor, and a completed run is not degraded by a late error. It reports
+// whether this call performed the transition.
+func (s *Store) FinishWorkspaceChatRun(id, status, agentID, provider, profile, runtimeID, runError string) (bool, error) {
+	res, err := s.db.Exec(
+		`UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,runtime_id=?,error=?,updated_at=? WHERE id=? AND status IN (?,?)`,
+		status, agentID, provider, profile, runtimeID, runError, time.Now().UTC().Format(time.RFC3339Nano), id,
+		WorkspaceChatRunQueued, WorkspaceChatRunRunning,
+	)
+	if err != nil {
+		return false, fmt.Errorf("finish workspace chat run: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // MarkWorkspaceChatRun transitions one run row between states.
@@ -404,7 +440,7 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 		limit = 100
 	}
 	rows, err := s.db.Query(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? ORDER BY seq DESC LIMIT ?`,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? ORDER BY seq DESC LIMIT ?`,
 		sessionID, limit,
 	)
 	if err != nil {
@@ -416,7 +452,7 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 		var item WorkspaceChatRun
 		var createdAt, updatedAt string
 		if err := rows.Scan(&item.ID, &item.SessionID, &item.UserTurnID, &item.Seq, &item.IdempotencyKey, &item.Status,
-			&item.AgentID, &item.Provider, &item.Profile, &item.Error, &createdAt, &updatedAt); err != nil {
+			&item.AgentID, &item.Provider, &item.Profile, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan workspace chat run: %w", err)
 		}
 		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {

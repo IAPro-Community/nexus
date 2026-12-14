@@ -30,6 +30,9 @@ type SingleTurnDelegateResult struct {
 	Profile  string   `json:"profile"`
 	SkillIDs []string `json:"skill_ids,omitempty"`
 	Output   string   `json:"output"`
+	// RuntimeID exposes the delegated runtime so callers can cancel it; it is
+	// empty once the headless turn already finished.
+	RuntimeID string `json:"runtime_id,omitempty"`
 }
 
 // DelegateSingleTurn selects a registered resource through the canonical
@@ -88,6 +91,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	if !ok {
 		return nil, fmt.Errorf("delegated specialist role %q is not registered", taskReq.Role)
 	}
+	// Use the canonical taxonomy role everywhere below: the classifier's raw
+	// role (e.g. "implementer") is an alias, not a registered mode.
+	taskReq.Role = modeDef.Role
 	readOnly := modeDef.ReadOnlyByDefault
 	if _, err := validateSingleTurnExecutionMode(readOnly, req.ExecutionMode); err != nil {
 		return nil, err
@@ -156,7 +162,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	cfg.Provider = selected.Provider
 	cfg.Profile = selected.Profile
 	cfg.Isolation = "project"
-	cfg.AgentSpec = missionAgentSpec(defaultRole(taskReq.Role, "implementer"), taskReq)
+	cfg.AgentSpec = missionAgentSpec(modeDef.Role, taskReq)
 	if _, err := n.SafeApply(ctx, agent.ID, cfg); err != nil {
 		return nil, fmt.Errorf("configure delegated specialist: %w", err)
 	}
@@ -174,6 +180,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	return &SingleTurnDelegateResult{
 		AgentID: agent.ID, Provider: selected.Provider, Profile: selected.Profile,
 		SkillIDs: append([]string(nil), skills...), Output: strings.TrimSpace(execution.Output),
+		RuntimeID: execution.RuntimeID,
 	}, nil
 }
 
@@ -189,7 +196,7 @@ func validateSingleTurnExecutionMode(readOnly bool, value string) (string, error
 }
 
 func (n *Nexus) ensureSingleTurnDelegateAgent(st *store.Store, project store.Project, req TaskRequirements) (store.Agent, error) {
-	role := defaultRole(req.Role, "implementer")
+	role := req.Role
 	name := "Delegate · " + role
 	agents, err := st.ListAgents(project.ID)
 	if err != nil {

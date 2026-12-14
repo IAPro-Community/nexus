@@ -133,3 +133,107 @@ var rolesContent = []string{
 	"A suíte -race estourou o timeout padrão; com -timeout=30m passa.",
 	"Reexecutar com o timeout da CI.",
 }
+
+// The run row is a first-writer-wins state machine: a cancellation that wins
+// the terminal transition must not be overwritten by a late failure or a late
+// success from the executor, and only in-flight runs are cancellable.
+func TestWorkspaceChatRunTerminalTransitionIsFirstWriterWins(t *testing.T) {
+	st := openTestStore(t)
+	project, err := st.CreateProject(Project{Name: "WChat Runs", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateWorkspaceChatSession(WorkspaceChatSession{ProjectID: project.ID, Title: "Runs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	userTurn, err := st.AppendWorkspaceChatTurn(WorkspaceChatTurn{SessionID: session.ID, Role: WorkspaceChatUser, Content: "rode os testes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, replayed, err := st.CreateWorkspaceChatRun(WorkspaceChatRun{
+		SessionID:      session.ID,
+		UserTurnID:     userTurn.ID,
+		IdempotencyKey: "msg-1",
+		Status:         WorkspaceChatRunQueued,
+	})
+	if err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	if replayed {
+		t.Fatal("first creation must not be a replay")
+	}
+	if run.Seq != 1 {
+		t.Fatalf("first run seq=%d, want 1", run.Seq)
+	}
+
+	if active, err := st.ActiveWorkspaceChatRun(session.ID); err != nil || active == nil || active.ID != run.ID {
+		t.Fatalf("queued run must be active: %+v err=%v", active, err)
+	}
+
+	won, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunCancelled, "", "", "", "", "turn cancelled by the user")
+	if err != nil || !won {
+		t.Fatalf("first terminal transition must win: won=%v err=%v", won, err)
+	}
+	lost, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunFailed, "", "", "", "", "late failure")
+	if err != nil {
+		t.Fatalf("late transition error: %v", err)
+	}
+	if lost {
+		t.Fatal("a terminal run must not accept a second terminal transition")
+	}
+	loaded, err := st.GetWorkspaceChatRun(run.ID)
+	if err != nil || loaded == nil {
+		t.Fatalf("reload run: %v", err)
+	}
+	if loaded.Status != WorkspaceChatRunCancelled {
+		t.Fatalf("status=%s, want %s", loaded.Status, WorkspaceChatRunCancelled)
+	}
+	if loaded.Error != "turn cancelled by the user" {
+		t.Fatalf("error=%q, want the cancellation reason", loaded.Error)
+	}
+	if active, err := st.ActiveWorkspaceChatRun(session.ID); err != nil || active != nil {
+		t.Fatalf("terminal run must not stay active: %+v err=%v", active, err)
+	}
+
+	// A repeated client key replays the original run instead of duplicating it.
+	replay, replayed, err := st.CreateWorkspaceChatRun(WorkspaceChatRun{
+		SessionID:      session.ID,
+		UserTurnID:     userTurn.ID,
+		IdempotencyKey: "msg-1",
+	})
+	if err != nil {
+		t.Fatalf("idempotent create: %v", err)
+	}
+	if !replayed || replay.ID != run.ID {
+		t.Fatalf("idempotent replay mismatch: replayed=%v id=%s", replayed, replay.ID)
+	}
+}
+
+// Runtime id is recorded for traceability once the delegated process exists.
+func TestWorkspaceChatRunRecordsRuntimeID(t *testing.T) {
+	st := openTestStore(t)
+	project, err := st.CreateProject(Project{Name: "WChat Runtime", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateWorkspaceChatSession(WorkspaceChatSession{ProjectID: project.ID, Title: "Runtime"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	userTurn, err := st.AppendWorkspaceChatTurn(WorkspaceChatTurn{SessionID: session.ID, Role: WorkspaceChatUser, Content: "oi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := st.CreateWorkspaceChatRun(WorkspaceChatRun{SessionID: session.ID, UserTurnID: userTurn.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunCompleted, "agent-1", "claude", "default", "rt_123", ""); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := st.GetWorkspaceChatRun(run.ID)
+	if loaded == nil || loaded.RuntimeID != "rt_123" || loaded.AgentID != "agent-1" || loaded.Provider != "claude" {
+		t.Fatalf("attribution not persisted: %+v", loaded)
+	}
+}

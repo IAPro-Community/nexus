@@ -46,6 +46,11 @@ type NexusHandler struct {
 	systemUpdatesMu       sync.Mutex
 	systemUpdatesCachedAt time.Time
 	systemUpdatesCache    map[string]any
+	// workspaceChatCancels holds the cancellation handle of every in-flight
+	// workspace chat run in this process, keyed by run id. The delegated turn
+	// runs in the background, so the HTTP cancel endpoint needs a way to reach
+	// the context that owns it.
+	workspaceChatCancels sync.Map
 }
 
 // checkNexusUpdate is injectable so Web API tests never depend on the remote

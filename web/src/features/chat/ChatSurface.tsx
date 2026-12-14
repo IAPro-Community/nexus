@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquarePlus, Trash2 } from 'lucide-react';
-import { Button, EmptyState, IconButton, Spinner } from '../../design-system';
+import { MessageSquarePlus, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { Button, IconButton, Spinner } from '../../design-system';
 import {
   ConversationSurface,
   useNexusConversationRuntime,
@@ -18,6 +18,22 @@ import styles from './ChatSurface.module.scss';
 export type ChatSurfaceProps = {
   projectId: string;
 };
+
+// statusKey maps the run state to the i18n suffix used in the header.
+function statusKey(status: string): 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled' {
+  switch (status) {
+    case 'QUEUED':
+      return 'Queued';
+    case 'COMPLETED':
+      return 'Completed';
+    case 'FAILED':
+      return 'Failed';
+    case 'CANCELLED':
+      return 'Cancelled';
+    default:
+      return 'Running';
+  }
+}
 
 function turnsToEvents(turns: readonly WorkspaceChatTurn[]): NexusConversationEvent[] {
   return turns.map((turn) => ({
@@ -95,6 +111,10 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
 
   const [running, setRunning] = useState(false);
   const [activeRun, setActiveRun] = useState<WorkspaceChatRunView | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  // Text of the last request whose turn ended in failure, so the user can
+  // retry the exact same prompt without retyping it.
+  const [retryText, setRetryText] = useState('');
   const pendingIdempotencyKey = useRef<string>('');
 
   const appendTurn = useCallback((turn: WorkspaceChatTurn) => {
@@ -104,25 +124,32 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   // Poll the run row until it reaches a terminal state, then reload the
   // thread turns so the ASSISTANT/SYSTEM outcome comes from the store.
   const pollRun = useCallback(
-    async (sessionId: string, runId: string) => {
+    async (
+      sessionId: string,
+      runId: string,
+    ): Promise<'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMEOUT'> => {
       const deadline = Date.now() + 11 * 60 * 1000;
       try {
         while (Date.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 1500));
           const run = await nexus.getWorkspaceChatRun(projectId, sessionId, runId);
           setActiveRun(run);
-          if (run.status === 'COMPLETED' || run.status === 'FAILED') {
+          if (run.status === 'COMPLETED' || run.status === 'FAILED' || run.status === 'CANCELLED') {
             if (run.status === 'FAILED') {
               setError(run.error || t('workspaceChat.runFailed'));
             }
+            // Always reload from the store: the outcome (answer, error note or
+            // cancellation) is persisted server-side, never fabricated here.
             const list = await nexus.listWorkspaceChatTurns(projectId, sessionId);
             setTurns(list || []);
-            return;
+            return run.status;
           }
         }
         setError(t('workspaceChat.runTimeout'));
+        return 'TIMEOUT';
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
+        return 'FAILED';
       }
     },
     [projectId, t],
@@ -164,16 +191,34 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           content: text,
           created_at: new Date().toISOString(),
         });
-        await pollRun(sessionId, run.id);
+        const outcome = await pollRun(sessionId, run.id);
+        setRetryText(outcome === 'COMPLETED' ? '' : text);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
+        setRetryText(text);
       } finally {
         setRunning(false);
         setActiveRun(null);
       }
     },
-    [activeId, projectId, running, appendTurn, pollRun, t],
+    [activeId, projectId, running, appendTurn, pollRun],
   );
+
+  // Cancel is explicit and server-authoritative: the endpoint stops the
+  // delegated runtime and the poll then reloads the persisted outcome.
+  const cancelRun = useCallback(async () => {
+    const run = activeRun;
+    if (!run || cancelling) return;
+    setCancelling(true);
+    try {
+      const next = await nexus.cancelWorkspaceChatRun(projectId, run.session_id, run.id);
+      setActiveRun(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCancelling(false);
+    }
+  }, [activeRun, cancelling, projectId]);
 
   const runtime = useNexusConversationRuntime({
     events: useMemo(() => turnsToEvents(turns), [turns]),
@@ -258,11 +303,43 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           emptyLabel={t('workspaceChat.composerEmpty')}
           header={
             activeRun ? (
-              <div className={styles.runStatus} data-status={activeRun.status}>
-                {t('workspaceChat.runStatus', {
-                  provider: activeRun.provider || '…',
-                  status: activeRun.status,
-                })}
+              <div className={styles.runStatus} data-status={activeRun.status} role="status">
+                <span className={styles.runStatusText}>
+                  {t('workspaceChat.runStatus', {
+                    provider: activeRun.provider || t('workspaceChat.unknownProvider'),
+                    status: t(`workspaceChat.status${statusKey(activeRun.status)}`),
+                  })}
+                </span>
+                {activeRun.status === 'QUEUED' || activeRun.status === 'RUNNING' ? (
+                  <Button
+                    type="button"
+                    tone="ghost"
+                    size="sm"
+                    onClick={() => void cancelRun()}
+                    disabled={cancelling}
+                  >
+                    <Square aria-hidden />
+                    {cancelling ? t('workspaceChat.cancelling') : t('workspaceChat.cancelRun')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : retryText ? (
+              <div className={styles.runStatus} data-status="FAILED" role="status">
+                <span className={styles.runStatusText}>{t('workspaceChat.retryHint')}</span>
+                <Button
+                  type="button"
+                  tone="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const text = retryText;
+                    setRetryText('');
+                    void onSend({ text });
+                  }}
+                  disabled={running}
+                >
+                  <RotateCcw aria-hidden />
+                  {t('workspaceChat.retry')}
+                </Button>
               </div>
             ) : null
           }

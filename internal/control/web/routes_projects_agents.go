@@ -75,6 +75,12 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 				return
 			}
 			h.handleWorkspaceChatRun(w, r)
+		case strings.HasSuffix(r.URL.Path, "/cancel") && strings.Contains(r.URL.Path, "/workspace-chat/sessions/") && strings.Contains(r.URL.Path, "/runs/"):
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			h.handleWorkspaceChatRunCancel(w, r)
 		case strings.Contains(r.URL.Path, "/workspace-chat/sessions/") && strings.Contains(r.URL.Path, "/runs/"):
 			h.handleWorkspaceChatRunStatus(w, r)
 		case strings.HasSuffix(r.URL.Path, "/turns") && strings.Contains(r.URL.Path, "/workspace-chat/sessions/"):

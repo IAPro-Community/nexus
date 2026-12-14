@@ -168,10 +168,11 @@ export type WorkspaceChatRunView = {
   session_id: string;
   user_turn_id: string;
   seq: number;
-  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | string;
   agent_id?: string;
   provider?: string;
   profile?: string;
+  runtime_id?: string;
   error?: string;
   created_at: string;
   updated_at: string;
@@ -226,6 +227,11 @@ export const nexus = {
   getWorkspaceChatRun: (projectId: string, sessionId: string, runId: string) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/runs/${runId}`,
+    ),
+  cancelWorkspaceChatRun: (projectId: string, sessionId: string, runId: string) =>
+    request<WorkspaceChatRunView>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/runs/${runId}/cancel`,
+      { method: 'POST', body: JSON.stringify({}) },
     ),
   // Chat no longer depends on the Maestro Bridge: the prepare endpoint stays
   // server-side only for tooling; the web client sends turns through /run.
