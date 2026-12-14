@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
@@ -229,4 +230,202 @@ func (s *Store) ListWorkspaceChatTurns(sessionID string, limit int) ([]Workspace
 		out[i], out[j] = out[j], out[i]
 	}
 	return out, nil
+}
+
+// Workspace chat run states (the async bridge state machine).
+const (
+	WorkspaceChatRunQueued    = "QUEUED"
+	WorkspaceChatRunRunning   = "RUNNING"
+	WorkspaceChatRunCompleted = "COMPLETED"
+	WorkspaceChatRunFailed    = "FAILED"
+)
+
+// WorkspaceChatRun tracks one delegated CLI execution: the async bridge's
+// state machine row. The user turn is persisted immediately; the run row
+// carries the execution state so clients can poll and no turn is ever
+// orphaned by an HTTP connection dropping mid-turn.
+type WorkspaceChatRun struct {
+	ID             string    `json:"id"`
+	SessionID      string    `json:"session_id"`
+	UserTurnID     string    `json:"user_turn_id"`
+	Seq            int       `json:"seq"`
+	IdempotencyKey string    `json:"idempotency_key"`
+	Status         string    `json:"status"`
+	AgentID        string    `json:"agent_id,omitempty"`
+	Provider       string    `json:"provider,omitempty"`
+	Profile        string    `json:"profile,omitempty"`
+	Error          string    `json:"error,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// CreateWorkspaceChatRun inserts a QUEUED run. An empty idempotency key gets
+// a unique partial-index pass; a repeated key on the same session returns the
+// existing run (idempotent retry) instead of creating a duplicate.
+func (s *Store) CreateWorkspaceChatRun(in WorkspaceChatRun) (*WorkspaceChatRun, bool, error) {
+	if in.UserTurnID == "" {
+		return nil, false, fmt.Errorf("user_turn_id is required")
+	}
+	if in.ID == "" {
+		in.ID = "wrun_" + ids.NewRuntimeID()
+	}
+	if in.Status == "" {
+		in.Status = WorkspaceChatRunQueued
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, false, fmt.Errorf("create workspace chat run: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := tx.QueryRow(
+		`SELECT COALESCE(MAX(seq),0)+1 FROM workspace_chat_runs WHERE session_id=?`, in.SessionID,
+	).Scan(&in.Seq); err != nil {
+		return nil, false, fmt.Errorf("next workspace chat run seq: %w", err)
+	}
+	now := time.Now().UTC()
+	in.CreatedAt, in.UpdatedAt = now, now
+	_, err = tx.Exec(
+		`INSERT INTO workspace_chat_runs(id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		in.ID, in.SessionID, in.UserTurnID, in.Seq, in.IdempotencyKey, in.Status,
+		in.AgentID, in.Provider, in.Profile, in.Error,
+		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		// The partial unique index on (session_id, idempotency_key) rejects a
+		// repeated client key; return the existing run so retries are safe.
+		if strings.Contains(strings.ToLower(err.Error()), "unique") && in.IdempotencyKey != "" {
+			existing, getErr := s.GetWorkspaceChatRunByIdempotencyKey(in.SessionID, in.IdempotencyKey)
+			if getErr == nil && existing != nil {
+				return existing, true, nil
+			}
+		}
+		return nil, false, fmt.Errorf("insert workspace chat run: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("commit workspace chat run: %w", err)
+	}
+	return &in, false, nil
+}
+
+// GetWorkspaceChatRun loads one run row.
+func (s *Store) GetWorkspaceChatRun(id string) (*WorkspaceChatRun, error) {
+	var out WorkspaceChatRun
+	var createdAt, updatedAt string
+	err := s.db.QueryRow(
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE id=?`, id,
+	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
+		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get workspace chat run: %w", err)
+	}
+	if out.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
+		return nil, err
+	}
+	if out.UpdatedAt, err = parseWorkspaceChatTime(updatedAt, "run updated_at"); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetWorkspaceChatRunByIdempotencyKey finds an existing run for a retried request.
+func (s *Store) GetWorkspaceChatRunByIdempotencyKey(sessionID, key string) (*WorkspaceChatRun, error) {
+	if key == "" {
+		return nil, nil
+	}
+	var out WorkspaceChatRun
+	var createdAt, updatedAt string
+	err := s.db.QueryRow(
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND idempotency_key=?`,
+		sessionID, key,
+	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
+		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get workspace chat run by idempotency key: %w", err)
+	}
+	if out.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
+		return nil, err
+	}
+	if out.UpdatedAt, err = parseWorkspaceChatTime(updatedAt, "run updated_at"); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ActiveWorkspaceChatRun returns the in-flight (QUEUED/RUNNING) run of a
+// thread, if any. The bridge allows at most one per thread.
+func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, error) {
+	var out WorkspaceChatRun
+	var createdAt, updatedAt string
+	err := s.db.QueryRow(
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? AND status IN (?,?) ORDER BY seq DESC LIMIT 1`,
+		sessionID, WorkspaceChatRunQueued, WorkspaceChatRunRunning,
+	).Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
+		&out.AgentID, &out.Provider, &out.Profile, &out.Error, &createdAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("active workspace chat run: %w", err)
+	}
+	if out.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
+		return nil, err
+	}
+	if out.UpdatedAt, err = parseWorkspaceChatTime(updatedAt, "run updated_at"); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MarkWorkspaceChatRun transitions one run row between states.
+func (s *Store) MarkWorkspaceChatRun(id, status, agentID, provider, profile, runError string) error {
+	res, err := s.db.Exec(
+		`UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,error=?,updated_at=? WHERE id=?`,
+		status, agentID, provider, profile, runError, time.Now().UTC().Format(time.RFC3339Nano), id,
+	)
+	if err != nil {
+		return fmt.Errorf("mark workspace chat run: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// ListWorkspaceChatRuns returns recent runs of a thread for status polling.
+func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceChatRun, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := s.db.Query(
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? ORDER BY seq DESC LIMIT ?`,
+		sessionID, limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace chat runs: %w", err)
+	}
+	defer rows.Close()
+	out := []WorkspaceChatRun{}
+	for rows.Next() {
+		var item WorkspaceChatRun
+		var createdAt, updatedAt string
+		if err := rows.Scan(&item.ID, &item.SessionID, &item.UserTurnID, &item.Seq, &item.IdempotencyKey, &item.Status,
+			&item.AgentID, &item.Provider, &item.Profile, &item.Error, &createdAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan workspace chat run: %w", err)
+		}
+		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
+			return nil, err
+		}
+		if item.UpdatedAt, err = parseWorkspaceChatTime(updatedAt, "run updated_at"); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }

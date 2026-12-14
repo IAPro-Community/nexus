@@ -3349,6 +3349,10 @@ export const en = {
       'Create a conversation to work alongside the agents. Messages are stored with the project.',
     composerEmpty: 'Empty thread — write the first message.',
     runFailed: 'The turn failed before answering. Check the details above and try again.',
+    runTimeout:
+      'The turn exceeded its time budget without finishing. Reload the conversation to see the real state.',
+    runStatus:
+      'Running via {{provider}} — turn {{status}}. You can keep typing after the answer arrives.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Durable project conversations. Every message runs one CLI turn through the project delegated agent.',

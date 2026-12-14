@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -14,9 +15,9 @@ func workspaceChatRunURL(base, projectID, sessionID string) string {
 }
 
 // runTurn posts to /run and decodes the accepted/completed envelope.
-func runTurn(t *testing.T, client *http.Client, url, csrf, content string) (int, map[string]any) {
+func runTurn(t *testing.T, client *http.Client, url, csrf, content, idempotencyKey string) (int, map[string]any) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"content": content})
+	body, _ := json.Marshal(map[string]string{"content": content, "idempotency_key": idempotencyKey})
 	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -48,10 +49,11 @@ func fetchTurns(t *testing.T, client *http.Client, url string) []store.Workspace
 	return turns
 }
 
-// The run endpoint must record the user turn and an honest SYSTEM error turn
-// when no delegated resource is eligible in the test environment. Assistant
-// fabrication is forbidden: the thread never shows content the provider did
-// not produce.
+// The run endpoint is asynchronous: POST returns 202 + the run row and the
+// delegated turn executes in the background to a terminal state. In this test
+// environment no registered resource is eligible, so the background turn
+// fails honestly (SYSTEM error turn + FAILED run). The thread never shows
+// fabricated assistant content.
 func TestWorkspaceChatRunPersistsUserTurnAndHonestFailure(t *testing.T) {
 	client, srv, csrf, project := workspaceChatTestEnv(t)
 	base := srv.URL()
@@ -73,27 +75,52 @@ func TestWorkspaceChatRunPersistsUserTurnAndHonestFailure(t *testing.T) {
 	// The test environment has no eligible registered resource, so the
 	// delegated turn fails before any provider dispatch and the endpoint
 	// reports 202 with an honest error (and a SYSTEM turn in the thread).
-	status, payload := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "Explique por que o build falhou")
-	if status != http.StatusAccepted && status != http.StatusOK {
-		t.Fatalf("run status=%d payload=%v", status, payload)
+	status, payload := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "Explique por que o build falhou", "")
+	if status != http.StatusAccepted {
+		t.Fatalf("run status=%d payload=%v, want 202", status, payload)
 	}
-	if status == http.StatusAccepted {
-		if payload["status"] != "failed" {
-			t.Fatalf("expected failed status, got %v", payload["status"])
+	runID, _ := payload["id"].(string)
+	if runID == "" {
+		t.Fatalf("202 must carry the run id: %v", payload)
+	}
+	if payload["status"] != store.WorkspaceChatRunQueued && payload["status"] != store.WorkspaceChatRunRunning {
+		t.Fatalf("fresh run status=%v, want QUEUED or RUNNING", payload["status"])
+	}
+
+	// Poll the status endpoint until the run reaches a terminal state.
+	deadline := time.Now().Add(30 * time.Second)
+	finalStatus := ""
+	for time.Now().Before(deadline) {
+		response, err := client.Get(base + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions/" + session.ID + "/runs/" + runID)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if _, ok := payload["error"].(string); !ok || payload["error"].(string) == "" {
-			t.Fatalf("expected non-empty error, got %v", payload["error"])
+		var run map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&run); err != nil {
+			t.Fatal(err)
 		}
-	} else {
-		if payload["status"] != "completed" {
-			t.Fatalf("expected completed status, got %v", payload["status"])
+		response.Body.Close()
+		finalStatus, _ = run["status"].(string)
+		if finalStatus == store.WorkspaceChatRunCompleted || finalStatus == store.WorkspaceChatRunFailed {
+			break
 		}
-		if payload["assistant_turn"] == nil {
-			t.Fatalf("completed run must carry the assistant turn")
+		time.Sleep(200 * time.Millisecond)
+	}
+	if finalStatus != store.WorkspaceChatRunCompleted && finalStatus != store.WorkspaceChatRunFailed {
+		t.Fatalf("run did not reach a terminal state in time: %q", finalStatus)
+	}
+	if finalStatus == store.WorkspaceChatRunFailed {
+		if response, err := client.Get(base + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions/" + session.ID + "/runs/" + runID); err == nil {
+			var run map[string]any
+			_ = json.NewDecoder(response.Body).Decode(&run)
+			response.Body.Close()
+			if msg, _ := run["error"].(string); msg == "" {
+				t.Fatalf("FAILED run must carry the error reason")
+			}
 		}
 	}
 
-	// The user turn always exists.
+	// The user turn always exists, whatever happened to the execution.
 	turns := fetchTurns(t, client, base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions/"+session.ID+"/turns")
 	if len(turns) == 0 {
 		t.Fatal("user turn missing from thread")
@@ -111,6 +138,74 @@ func TestWorkspaceChatRunPersistsUserTurnAndHonestFailure(t *testing.T) {
 			t.Fatalf("unexpected turn role %s: %+v", turn.Role, turn)
 		}
 	}
+}
+
+// A repeated idempotency key on the same thread returns the original run
+// instead of dispatching a duplicate delegation.
+func TestWorkspaceChatRunIdempotencyKeyReplay(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	key := "client-msg-abc-1"
+	firstStatus, first := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "primeira mensagem", key)
+	if firstStatus != http.StatusAccepted {
+		t.Fatalf("first run status=%d, want 202", firstStatus)
+	}
+	firstID, _ := first["id"].(string)
+
+	secondStatus, second := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "primeira mensagem", key)
+	if secondStatus != http.StatusOK {
+		t.Fatalf("replayed run status=%d, want 200", secondStatus)
+	}
+	if second["id"] != firstID {
+		t.Fatalf("idempotent replay returned different run: %v vs %v", second["id"], firstID)
+	}
+}
+
+// A second concurrent POST while a run is in flight gets 409, not a second
+// delegation.
+func TestWorkspaceChatRunRejectsConcurrentRun(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	status, _ := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "primeira", "")
+	if status != http.StatusAccepted {
+		t.Fatalf("first run status=%d, want 202", status)
+	}
+
+	// The environment has no eligible resource, so the background turn fails
+	// quickly; either we catch the run in-flight (409) or it already reached a
+	// terminal state and a new run is accepted. Both are honest outcomes; the
+	// forbidden outcome is two QUEUED/RUNNING rows at once.
+	secondStatus, secondPayload := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "segunda", "")
+	if secondStatus == http.StatusConflict {
+		if _, ok := secondPayload["active_run"]; !ok {
+			t.Fatalf("409 must carry the active run")
+		}
+		return
+	}
+	if secondStatus == http.StatusAccepted {
+		return // first run already terminal; second accepted is fine
+	}
+	t.Fatalf("second run status=%d payload=%v, want 202 or 409", secondStatus, secondPayload)
+}
+
+func createChatSession(t *testing.T, client *http.Client, base, csrf string, projectID string) store.WorkspaceChatSession {
+	t.Helper()
+	request, _ := http.NewRequest(http.MethodPost, base+"/api/v1/projects/"+projectID+"/workspace-chat/sessions", bytes.NewReader([]byte(`{}`)))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var session store.WorkspaceChatSession
+	if err := json.NewDecoder(response.Body).Decode(&session); err != nil {
+		t.Fatal(err)
+	}
+	return session
 }
 
 // Viewer sessions must never trigger a delegated CLI turn.

@@ -104,3 +104,34 @@
     flex-direction: row;
   }
 }
+
+.runStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  font-size: 0.8125rem;
+  color: var(--nx-text-muted, var(--nx-text));
+  background: var(--nx-surface-raised, var(--nx-surface-hover));
+  border-block-end: 1px solid var(--nx-border);
+}
+
+.runStatus[data-status='RUNNING']::before,
+.runStatus[data-status='QUEUED']::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--nx-accent);
+  animation: chatRunPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes chatRunPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}

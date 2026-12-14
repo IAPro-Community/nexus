@@ -3370,6 +3370,10 @@ export const ptBR = {
     composerEmpty: 'Conversa vazia — escreva a primeira mensagem.',
     runFailed:
       'A execução do turno falhou antes de responder. Veja os detalhes acima e tente reenviar.',
+    runTimeout:
+      'O turno passou do tempo limite sem terminal. Recarregue a conversa para ver o estado real.',
+    runStatus:
+      'Executando via {{provider}} — turno {{status}}. Você pode continuar digitando após a resposta.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Conversas persistentes do projeto. Cada mensagem executa um turno no CLI pelo agente delegado do projeto.',

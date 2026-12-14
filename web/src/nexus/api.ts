@@ -163,6 +163,20 @@ export type WorkspaceChatTurn = {
   created_at: string;
 };
 
+export type WorkspaceChatRunView = {
+  id: string;
+  session_id: string;
+  user_turn_id: string;
+  seq: number;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | string;
+  agent_id?: string;
+  provider?: string;
+  profile?: string;
+  error?: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export const nexus = {
   listWorkspaceChatSessions: (projectId: string) =>
     request<WorkspaceChatSession[]>(`/api/v1/projects/${projectId}/workspace-chat/sessions`),
@@ -194,25 +208,25 @@ export const nexus = {
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`,
       { method: 'POST', body: JSON.stringify({ content }) },
     ),
-  runWorkspaceChatTurn: (
+  startWorkspaceChatRun: (
     projectId: string,
     sessionId: string,
     content: string,
-    preferProvider?: string,
+    idempotencyKey: string,
     signal?: AbortSignal,
   ) =>
-    request<{
-      status: 'completed' | 'failed' | string;
-      user_turn?: WorkspaceChatTurn;
-      assistant_turn?: WorkspaceChatTurn;
-      provider?: string;
-      profile?: string;
-      error?: string;
-    }>(`/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`, {
-      method: 'POST',
-      body: JSON.stringify({ content, prefer_provider: preferProvider }),
-      signal,
-    }),
+    request<WorkspaceChatRunView>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
+        signal,
+      },
+    ),
+  getWorkspaceChatRun: (projectId: string, sessionId: string, runId: string) =>
+    request<WorkspaceChatRunView>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/runs/${runId}`,
+    ),
   // Chat no longer depends on the Maestro Bridge: the prepare endpoint stays
   // server-side only for tooling; the web client sends turns through /run.
   getNexConversationHistory: (projectId?: string) =>

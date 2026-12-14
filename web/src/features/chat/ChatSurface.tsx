@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquarePlus, Trash2 } from 'lucide-react';
 import { Button, EmptyState, IconButton, Spinner } from '../../design-system';
@@ -7,7 +7,12 @@ import {
   useNexusConversationRuntime,
   type NexusConversationEvent,
 } from '../conversation';
-import { nexus, type WorkspaceChatSession, type WorkspaceChatTurn } from '../../nexus/api';
+import {
+  nexus,
+  type WorkspaceChatRunView,
+  type WorkspaceChatSession,
+  type WorkspaceChatTurn,
+} from '../../nexus/api';
 import styles from './ChatSurface.module.scss';
 
 export type ChatSurfaceProps = {
@@ -89,35 +94,90 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   }, [activeId, projectId]);
 
   const [running, setRunning] = useState(false);
+  const [activeRun, setActiveRun] = useState<WorkspaceChatRunView | null>(null);
+  const pendingIdempotencyKey = useRef<string>('');
 
   const appendTurn = useCallback((turn: WorkspaceChatTurn) => {
     setTurns((current) => [...current, turn]);
   }, []);
 
+  // Poll the run row until it reaches a terminal state, then reload the
+  // thread turns so the ASSISTANT/SYSTEM outcome comes from the store.
+  const pollRun = useCallback(
+    async (sessionId: string, runId: string) => {
+      const deadline = Date.now() + 11 * 60 * 1000;
+      try {
+        while (Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          const run = await nexus.getWorkspaceChatRun(projectId, sessionId, runId);
+          setActiveRun(run);
+          if (run.status === 'COMPLETED' || run.status === 'FAILED') {
+            if (run.status === 'FAILED') {
+              setError(run.error || t('workspaceChat.runFailed'));
+            }
+            const list = await nexus.listWorkspaceChatTurns(projectId, sessionId);
+            setTurns(list || []);
+            return;
+          }
+        }
+        setError(t('workspaceChat.runTimeout'));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [projectId, t],
+  );
+
   const onSend = useCallback(
     async ({ text }: { text: string }) => {
-      if (!activeId || running) return;
+      if (running) return;
       setError('');
       setRunning(true);
       try {
-        const result = await nexus.runWorkspaceChatTurn(projectId, activeId, text);
-        if (result.user_turn) appendTurn(result.user_turn);
-        if (result.assistant_turn) appendTurn(result.assistant_turn);
-        if (result.status === 'failed') {
-          setError(result.error || t('workspaceChat.runFailed'));
+        // Auto-create the thread on the first message: no pre-name decision,
+        // the composer is always the entry point.
+        let sessionId = activeId;
+        if (!sessionId) {
+          const session = await nexus.createWorkspaceChatSession(projectId);
+          sessionId = session.id;
+          setActiveId(sessionId);
+          setSessions((current) => [session, ...current]);
+          setTurns([]);
         }
+        pendingIdempotencyKey.current =
+          pendingIdempotencyKey.current || `msg_${crypto.randomUUID()}`;
+        const run = await nexus.startWorkspaceChatRun(
+          projectId,
+          sessionId,
+          text,
+          pendingIdempotencyKey.current,
+        );
+        pendingIdempotencyKey.current = '';
+        setActiveRun(run);
+        // Optimistic user bubble from the request text; the poll reload
+        // replaces it with the persisted store truth.
+        appendTurn({
+          id: `pending_${run.id}`,
+          session_id: sessionId,
+          sequence: Number.MAX_SAFE_INTEGER,
+          role: 'USER',
+          content: text,
+          created_at: new Date().toISOString(),
+        });
+        await pollRun(sessionId, run.id);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setRunning(false);
+        setActiveRun(null);
       }
     },
-    [activeId, projectId, running, appendTurn, t],
+    [activeId, projectId, running, appendTurn, pollRun, t],
   );
 
   const runtime = useNexusConversationRuntime({
     events: useMemo(() => turnsToEvents(turns), [turns]),
-    isDisabled: !activeId || running,
+    isDisabled: running,
     isRunning: running,
     onSend,
   });
@@ -153,23 +213,6 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     return (
       <div className={styles.shell}>
         <Spinner label={t('workspaceChat.loading')} />
-      </div>
-    );
-  }
-
-  if (sessions.length === 0) {
-    return (
-      <div className={styles.shell}>
-        <EmptyState
-          title={t('workspaceChat.emptyTitle')}
-          hint={t('workspaceChat.emptyDescription')}
-          action={
-            <Button type="button" onClick={() => void createThread()}>
-              <MessageSquarePlus aria-hidden />
-              {t('workspaceChat.newThread')}
-            </Button>
-          }
-        />
       </div>
     );
   }
@@ -213,6 +256,16 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         <ConversationSurface
           runtime={runtime}
           emptyLabel={t('workspaceChat.composerEmpty')}
+          header={
+            activeRun ? (
+              <div className={styles.runStatus} data-status={activeRun.status}>
+                {t('workspaceChat.runStatus', {
+                  provider: activeRun.provider || '…',
+                  status: activeRun.status,
+                })}
+              </div>
+            ) : null
+          }
           hideInspectorChrome
           inspectorVariant="split"
           inspector={
