@@ -8805,3 +8805,28 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - **Incidente de host**: watchdog de disco apagava o `GOCACHE` a cada 10 min
   (disco a 95%) e derrubava a suíte `-race`; cron pausado durante a operação.
   Disco segue crítico e precisa de limpeza real.
+
+## Fase A do Workspace Chat — 2026-12-14 (`9cad9a1d`)
+
+- Pendências de outras frentes commitadas primeiro (`d53dda57`, helper de
+  login de provedor); `.grok/` segue intocado.
+- **Migration 0045**: `workspace_chat_sessions`/`workspace_chat_turns` com o
+  shape de turnos do Composer (`role/content/kind/payload_json`), para o
+  runtime da ConversationSurface mapear 1:1. Isolada do Composer (teste prova).
+- **Store CRUD** com escopo por projeto, sequência atômica e reversão de ordem
+  na listagem; 4 testes no pacote store.
+- **HTTP API** `/api/v1/projects/{id}/workspace-chat/…`: listar/criar/renomear/
+  excluir threads e listar/anexar turnos. Somente turnos USER via HTTP —
+  conteúdo de assistente é papel do caminho de execução (testado). Viewer fica
+  read-only em todas as mutações.
+- **Rota**: o case `/turns` precisa preceder o contains `/sessions/` (URL de
+  turnos contém o caminho de sessões); o teste de rota pegou isso.
+- **ChatSurface**: reusa ConversationSurface + useNexusConversationRuntime,
+  com rail de threads, Nova conversa, excluir/renomear, i18n pt/en/es e
+  tokens semânticos em SCSS Modules. Registrada como surface `chat`.
+- **Fronteira de execução honesta**: o compositor registra o turno e mostra
+  nota explícita de "execução pendente via Maestro". Probe ao vivo no Bridge
+  do Maestro 1.1.0 confirmou `workspace.turn.prepare` → `Method not found`,
+  então nada alcança provedor por esta surface hoje (Fase B).
+- Gates: typecheck, lint, stylelint, check:styles, format:check, build web,
+  vet + gofmt e testes de store/web/conversation — todos verdes.
