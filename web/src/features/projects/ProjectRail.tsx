@@ -16,6 +16,7 @@ import {
   X,
   Pencil,
   Trash2,
+  MessageSquare,
 } from 'lucide-react';
 import {
   Button,
@@ -54,6 +55,7 @@ export const ProjectRail: React.FC<{
       | 'resources'
       | 'maestro'
       | 'sessions'
+      | 'chat'
       | 'settings'
       | 'work'
       | 'missions'
@@ -178,6 +180,7 @@ export const ProjectRail: React.FC<{
       { id: 'outputs', label: t('nav.outputs'), icon: Images },
       { id: 'resources', label: t('nav.resources'), icon: Gauge },
       { id: 'sessions', label: t('nav.sessions'), icon: History },
+      { id: 'chat', label: t('nav.chat'), icon: MessageSquare },
       { id: 'projects', label: t('projectManager.desktopsTitle'), icon: LayoutGrid },
       { id: 'settings', label: t('nav.settings'), icon: Settings },
     ] as const
