@@ -8884,3 +8884,32 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   cancelamento de turno, retry/regenerate, anexos (hoje o /run recusa
   implicitamente — recusa visível ainda a fazer), slash commands, resumo
   pós-turno do que foi tocado.
+
+## Fase B.3 — cancelamento de turno + normalização de role + fix de deadlock (2026-12-14, `e4b5e151`)
+
+- **Cancelamento** (`POST .../runs/{id}/cancel`): o dispatch registra o
+  CancelFunc antes do 202 (`workspaceChatCancels sync.Map`); o endpoint
+  cancela o runtime delegado e disputa o estado terminal. A run virou
+  first-writer-wins (`FinishWorkspaceChatRun` condicional a QUEUED/RUNNING):
+  cancelamento que vence nunca é sobrescrito por falha tardia ou sucesso
+  tardio; o executor re-verifica antes de anexar a resposta ASSISTANT.
+  Cancelar run terminal é 200 idempotente; run desconhecida é 404; viewer é
+  403. Migração 0047 adiciona `runtime_id` para rastreabilidade (0046 já
+  releaseada, então foi aditiva).
+- **UI**: botão "Cancelar turno" no header de execução, estados localizados
+  (fila/execução/concluído/falhou/cancelado) e "Tentar novamente" que
+  reenvia o prompt exato do último turno falho com nova idempotency key.
+- **Role normalization**: `DelegateSingleTurn` normaliza o role do
+  classificador para o role canônico da taxonomia antes de qualquer uso
+  (follow-up de `9c539117`) — aliases não vazam mais para nome/spec do agente.
+- **Fix de deadlock no store**: `CreateWorkspaceChatRun` liberava a
+  transação de escrita só no return (deferred rollback), e a query do
+  vencedor de idempotência rodava dentro dela — travava o único writer do
+  SQLite sob retry concorrente (suíte store dava timeout de 600s). Agora
+  faz replay antes de abrir a transação e solta a transação antes de ler o
+  vencedor. Suíte store voltou a 45s.
+- Evidência: `internal/nexus` 238s ok, `internal/control/web` 95s ok,
+  `internal/nexus/store` 45s ok; gates web todos verdes; instância local em
+  `e4b5e151`, schema v47, health 200.
+- Fila restante do revisor: recusa visível de anexos (hoje o botão nem é
+  renderizado — ausência por design), slash commands, resumo pós-turno.
