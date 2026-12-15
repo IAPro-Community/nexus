@@ -3708,6 +3708,7 @@ export const ptBR = {
     remove: 'Remover',
   },
   workspaceChat: {
+    livePreview: 'Saída ao vivo do agente',
     newThread: 'Nova conversa',
     threads: 'Conversas do projeto',
     untitled: 'Sem título',

@@ -13,6 +13,8 @@ import {
   type WorkspaceChatSession,
   type WorkspaceChatTurn,
 } from '../../nexus/api';
+import { getWebSocketEndpoint } from '../../api';
+import { decodeTerminalSocketEnvelope } from '../../nexus/terminalProtocol';
 import styles from './ChatSurface.module.scss';
 
 export type ChatSurfaceProps = {
@@ -154,6 +156,12 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const [running, setRunning] = useState(false);
   const [activeRun, setActiveRun] = useState<WorkspaceChatRunView | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Live output preview while the run is executing: the backend persists the
+  // provider runtime id as soon as the process launches; we attach to the
+  // runtime's terminal stream read-only and show its bytes under the status
+  // pill. This is observation only — input stays with the Terminal surface.
+  const [streamingRuntimeId, setStreamingRuntimeId] = useState('');
+  const [liveOutput, setLiveOutput] = useState('');
   // Text of the last request whose turn ended in failure, so the user can
   // retry the exact same prompt without retyping it.
   const [retryText, setRetryText] = useState('');
@@ -171,6 +179,64 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     setTurns((current) => [...current, turn]);
   }, []);
 
+  // Live output preview (review item 3): while a run executes, its provider
+  // runtime id appears in the run row; attaching to that runtime's terminal
+  // stream shows the provider working instead of a static status line. The
+  // socket is opened only while `running` and the accumulated bytes are
+  // observation only — the persisted turn remains the single source of truth
+  // for the final answer.
+  const wsRef = useRef<WebSocket | null>(null);
+  useEffect(() => {
+    if (!running || !streamingRuntimeId) {
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
+      return;
+    }
+    const ws = new WebSocket(
+      getWebSocketEndpoint(`/api/v1/runtimes/${streamingRuntimeId}/terminal`),
+    );
+    wsRef.current = ws;
+    let cancelled = false;
+    ws.onmessage = (event) => {
+      if (cancelled) return;
+      const envelope = decodeTerminalSocketEnvelope(event.data);
+      if (envelope.kind === 'invalid' || envelope.kind === 'frame') {
+        // Control frames (lease, state) are not PTY bytes; the preview shows
+        // output only.
+        return;
+      }
+      const data = envelope.data;
+      if (typeof data !== 'string' || !data) return;
+      setLiveOutput((prev) => {
+        // Bounded live buffer: the preview is a convenience window, not a
+        // scrollback replacement — keep the last ~16 KiB.
+        const next = prev + data;
+        return next.length > 16384 ? next.slice(next.length - 16384) : next;
+      });
+    };
+    ws.onclose = () => {
+      if (!cancelled) wsRef.current = null;
+    };
+    ws.onerror = () => {
+      // Preview failure never fails the turn: the run keeps its own transport.
+    };
+    return () => {
+      cancelled = true;
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    };
+  }, [running, streamingRuntimeId]);
+
   // Poll the run row until it reaches a terminal state, then reload the
   // thread turns so the ASSISTANT/SYSTEM outcome comes from the store.
   const pollRun = useCallback(
@@ -184,6 +250,11 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           await new Promise((resolve) => setTimeout(resolve, 1500));
           const run = await nexus.getWorkspaceChatRun(projectId, sessionId, runId);
           setActiveRun(run);
+          // First time the runtime id shows up, start the live preview.
+          if (run.runtime_id && run.runtime_id !== streamingRuntimeId) {
+            setStreamingRuntimeId(run.runtime_id);
+            setLiveOutput('');
+          }
           if (run.status === 'COMPLETED' || run.status === 'FAILED' || run.status === 'CANCELLED') {
             if (run.status === 'FAILED') {
               setError(run.error || t('workspaceChat.runFailed'));
@@ -250,6 +321,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
       } finally {
         setRunning(false);
         setActiveRun(null);
+        setStreamingRuntimeId('');
+        setLiveOutput('');
       }
     },
     [activeId, projectId, running, appendTurn, pollRun, preferProvider],
@@ -442,6 +515,11 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
                     <Square aria-hidden />
                     {cancelling ? t('workspaceChat.cancelling') : t('workspaceChat.cancelRun')}
                   </Button>
+                ) : null}
+                {running && liveOutput ? (
+                  <pre className={styles.livePreview} aria-label={t('workspaceChat.livePreview')}>
+                    {liveOutput}
+                  </pre>
                 ) : null}
               </div>
             ) : retryText ? (

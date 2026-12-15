@@ -189,6 +189,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 
 	runCtx, stopTimeout := context.WithTimeout(ctx, workspaceChatRunTimeout)
 	defer stopTimeout()
+	currentProvider, currentProfile := "", ""
 	result, runErr := h.nexus.DelegateSingleTurn(runCtx, nexus.SingleTurnDelegateRequest{
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
@@ -204,7 +205,15 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// the CLI launches, so the poll shows "running via codex" instead of
 		// "provider not chosen yet" for minutes.
 		OnResourceSelected: func(provider, profile string) {
+			currentProvider, currentProfile = provider, profile
 			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", provider, profile, "")
+		},
+		// Streaming + cancel while running: persist the runtime id as soon as
+		// the process exists so the poll (and the run view) can expose it
+		// before the turn completes.
+		OnRuntimeLaunched: func(runtimeID string) {
+			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", currentProvider, currentProfile, "")
+			_ = st.SetWorkspaceChatRunRuntime(run.ID, runtimeID)
 		},
 	})
 	if runErr != nil {

@@ -434,6 +434,24 @@ func (s *Store) MarkWorkspaceChatRun(id, status, agentID, provider, profile, run
 	return nil
 }
 
+// SetWorkspaceChatRunRuntime persists the provider runtime id of a run while
+// it is still RUNNING. Streaming surfaces and the cancel path read it before
+// the turn completes; it never changes after a terminal state is written by
+// the executor (this method is only called from OnRuntimeLaunched).
+func (s *Store) SetWorkspaceChatRunRuntime(id, runtimeID string) error {
+	res, err := s.db.Exec(
+		`UPDATE workspace_chat_runs SET runtime_id=?,updated_at=? WHERE id=?`,
+		strings.TrimSpace(runtimeID), time.Now().UTC().Format(time.RFC3339Nano), id,
+	)
+	if err != nil {
+		return fmt.Errorf("set workspace chat run runtime: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // ListWorkspaceChatRuns returns recent runs of a thread for status polling.
 func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceChatRun, error) {
 	if limit <= 0 {

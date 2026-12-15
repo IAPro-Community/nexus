@@ -3688,6 +3688,7 @@ export const en = {
     remove: 'Remove',
   },
   workspaceChat: {
+    livePreview: 'Live agent output',
     newThread: 'New conversation',
     threads: 'Project conversations',
     untitled: 'Untitled',

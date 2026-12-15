@@ -148,6 +148,28 @@
   color: var(--nx-text-muted, var(--nx-text));
   background: var(--nx-surface-raised, var(--nx-surface-hover));
   border-block-end: 1px solid var(--nx-border);
+
+  &.hasPreview,
+  &:has(.livePreview) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+}
+
+.livePreview {
+  flex-basis: 100%;
+  max-height: 10em;
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--nx-space-2);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-terminal-bg, var(--nx-surface));
+  color: var(--nx-terminal-text, var(--nx-text));
+  font-family: var(--nx-font-mono, monospace);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .runStatus[data-status='RUNNING']::before,

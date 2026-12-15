@@ -35,6 +35,10 @@ type SingleTurnDelegateRequest struct {
 	// it to show honest attribution ("running via codex") during the turn
 	// instead of "provider not chosen yet" for up to 10 minutes.
 	OnResourceSelected func(provider, profile string)
+	// OnRuntimeLaunched fires when the provider process exists, before any
+	// output is captured. Surfaces use it to expose the runtime id for
+	// streaming and cancellation while the turn is still running.
+	OnRuntimeLaunched func(runtimeID string)
 }
 
 // SingleTurnHistoryEntry is one prior exchange of a multi-turn conversation.
@@ -205,6 +209,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		Contract:             contract,
 		Review:               readOnly,
 		ObservationSessionID: req.ObservationSessionID,
+		OnRuntimeLaunched:    req.OnRuntimeLaunched,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("execute delegated turn with %s:%s: %w", selected.Provider, selected.Profile, err)

@@ -3719,6 +3719,7 @@ export const es = {
     remove: 'Eliminar',
   },
   workspaceChat: {
+    livePreview: 'Salida en vivo del agente',
     newThread: 'Nueva conversación',
     threads: 'Conversaciones del proyecto',
     untitled: 'Sin título',

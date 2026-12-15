@@ -50,6 +50,10 @@ type agentPromptPolicy struct {
 	// surface's session id (workspace chat, composer) so per-turn cost can be
 	// attributed back to the conversation that caused it.
 	ObservationSessionID string
+	// OnRuntimeLaunched fires as soon as the provider process exists, before
+	// any output is captured. Surfaces use it to expose the runtime for
+	// streaming/cancellation while the turn is still running.
+	OnRuntimeLaunched func(runtimeID string)
 }
 
 // providerDispatchNotAttemptedError marks failures that occurred before the
@@ -200,6 +204,9 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 	})
 	if err != nil {
 		return nil, fmt.Errorf("launch autonomous agent runtime: %w", err)
+	}
+	if policy.OnRuntimeLaunched != nil {
+		policy.OnRuntimeLaunched(sess.RuntimeID)
 	}
 
 	revisionID := agent.CurrentRevisionID
