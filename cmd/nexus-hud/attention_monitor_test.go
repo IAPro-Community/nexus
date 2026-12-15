@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 )
 
@@ -19,8 +20,8 @@ func TestHUDAttentionMonitorTracksNewAndResolvedRequests(t *testing.T) {
 	var emitted []string
 	monitor := &hudAttentionMonitor{
 		source: func() []registry.RuntimeSession { return sessions },
-		deliver: func(runtimeID, fp string) error {
-			emitted = append(emitted, runtimeID+":"+fp)
+		deliver: func(payload notify.Payload) error {
+			emitted = append(emitted, payload.Tag)
 			return nil
 		},
 		seen: map[string]struct{}{},
@@ -57,7 +58,7 @@ func TestHUDAttentionMonitorIgnoresNoiseAndStaleSessions(t *testing.T) {
 					HostPID: 0},
 			}
 		},
-		deliver: func(_, _ string) error { emitted++; return nil },
+		deliver: func(_ notify.Payload) error { emitted++; return nil },
 		seen:    map[string]struct{}{},
 	}
 	monitor.poll()

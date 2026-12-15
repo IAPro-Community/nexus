@@ -11,27 +11,23 @@ import (
 
 // hudAttentionMonitor reads only the canonical SessionHost registry. It keeps
 // operating when both Wails windows are hidden or the browser is minimized.
-// The OS notifier receives generic text without terminal output or secrets.
+// The OS notifier receives the project/agent identity (a name, never terminal
+// output or secrets) so the toast is actionable: "which task blocked?".
 type hudAttentionMonitor struct {
 	source  func() []registry.RuntimeSession
-	deliver func(string, string) error
+	deliver func(notify.Payload) error
 	seen    map[string]struct{}
 }
 
 func newHUDAttentionMonitor() *hudAttentionMonitor {
 	return &hudAttentionMonitor{
 		source: func() []registry.RuntimeSession { return registry.DefaultRegistry().List() },
-		deliver: func(runtimeID, fingerprint string) error {
-			return notify.Default().Notify(notify.Payload{
-				Title: "Nexus · Intervenção necessária",
-				Body:  "Um terminal ou agente aguarda uma resposta. Abra o Nexus Guardian para verificar.",
-				Tag:   "hud-attention:" + runtimeID + ":" + fingerprint,
-			})
+		deliver: func(payload notify.Payload) error {
+			return notify.Default().Notify(payload)
 		},
 		seen: make(map[string]struct{}),
 	}
 }
-
 func (m *hudAttentionMonitor) poll() {
 	items := nexus.BuildHUDRuntimeAttention(m.source(), "")
 	active := make(map[string]struct{}, len(items))
@@ -44,7 +40,7 @@ func (m *hudAttentionMonitor) poll() {
 		if _, wasPresent := m.seen[key]; !wasPresent {
 			// Failure to post an OS toast must not flood an inaccessible
 			// notification center. The HUD badge persists independently.
-			_ = m.deliver(item.RuntimeID, item.Fingerprint)
+			_ = m.deliver(nexus.HUDAttentionPayload(item))
 		}
 	}
 	m.seen = active

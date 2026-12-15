@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -157,6 +158,30 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		})
 	}
 
+	// The turn completed (or failed) in a background goroutine: the user may
+	// be in another window. An OS notification closes the async loop — but
+	// only the honest outcome, with the thread name. Never the content.
+	notifyWorkspaceChatCompletion := func(status, detail string) {
+		session, err := st.GetWorkspaceChatSession(run.SessionID)
+		if err != nil {
+			return
+		}
+		title := strings.TrimSpace(session.Title)
+		if title == "" {
+			title = "Conversa do workspace"
+		}
+		heading := "Nexus · Resposta pronta"
+		if status != store.WorkspaceChatRunCompleted {
+			heading = "Nexus · Turno falhou"
+		}
+		_ = notify.Default().Notify(notify.Payload{
+			Title:    heading,
+			Body:     title + " · " + detail,
+			Tag:      "workspace-chat-run:" + run.ID,
+			Category: notify.CategoryCompletionRecovery,
+		})
+	}
+
 	if err := st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", "", "", ""); err != nil {
 		fail("dispatch", "run row vanished: "+err.Error())
 		return
@@ -202,6 +227,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 			return
 		}
 		fail("delegated turn", runErr.Error())
+		notifyWorkspaceChatCompletion(store.WorkspaceChatRunFailed, runErr.Error())
 		return
 	}
 
@@ -239,6 +265,8 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 			Kind:      "error",
 		})
 	}
+	// Answer persisted: the async loop can be closed from the OS itself.
+	notifyWorkspaceChatCompletion(store.WorkspaceChatRunCompleted, "resposta pronta")
 }
 
 // workspaceChatHistory renders the prior conversation (before the current

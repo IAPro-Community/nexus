@@ -77,3 +77,32 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 	}
 	return items
 }
+
+// HUDAttentionPayload names the blocked task — project and agent/provider —
+// so the user decides from the toast itself. AttentionContext (which can carry
+// the terminal question) must never reach the notification: names only, no
+// terminal output, no secrets.
+func HUDAttentionPayload(item HUDRuntimeAttention) string {
+	subject := item.AgentID
+	if subject == "" {
+		subject = item.Provider
+	}
+	project := item.ProjectName
+	if project == "" {
+		project = item.ProjectID
+	}
+	what := "aguarda sua resposta"
+	if item.Reason == "APPROVAL" {
+		what = "aguarda sua aprovação"
+	}
+	if subject != "" && project != "" {
+		return project + " · " + subject + " " + what + ". Abra o Nexus Guardian."
+	}
+	if subject != "" {
+		return subject + " " + what + ". Abra o Nexus Guardian."
+	}
+	if project != "" {
+		return project + ": um terminal " + what + ". Abra o Nexus Guardian."
+	}
+	return "Um terminal ou agente aguarda sua resposta. Abra o Nexus Guardian."
+}

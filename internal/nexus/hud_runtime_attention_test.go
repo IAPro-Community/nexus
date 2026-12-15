@@ -83,3 +83,46 @@ func TestHUDRuntimeAttentionIgnoresProviderScopedSessions(t *testing.T) {
 		t.Fatalf("provider-scoped session must not reach the HUD: %+v", got)
 	}
 }
+
+// Toasts must name the blocked task so the user decides without opening the
+// app — and must never carry AttentionContext (terminal question text).
+func TestHUDAttentionPayloadNamesProjectAndAgentWithoutLeaks(t *testing.T) {
+	cases := []struct {
+		name string
+		item HUDRuntimeAttention
+		want string
+	}{
+		{
+			name: "project and agent named",
+			item: HUDRuntimeAttention{ProjectName: "nexus", AgentID: "review-agent", Reason: "QUESTION"},
+			want: "nexus · review-agent aguarda sua resposta. Abra o Nexus Guardian.",
+		},
+		{
+			name: "approval wording",
+			item: HUDRuntimeAttention{ProjectName: "nexus", AgentID: "review-agent", Reason: "APPROVAL"},
+			want: "nexus · review-agent aguarda sua aprovação. Abra o Nexus Guardian.",
+		},
+		{
+			name: "provider fallback when agent empty",
+			item: HUDRuntimeAttention{ProjectName: "nexus", Provider: "codex", Reason: "QUESTION"},
+			want: "nexus · codex aguarda sua resposta. Abra o Nexus Guardian.",
+		},
+		{
+			name: "project id fallback",
+			item: HUDRuntimeAttention{ProjectID: "proj_1", Provider: "codex", Reason: "QUESTION"},
+			want: "proj_1 · codex aguarda sua resposta. Abra o Nexus Guardian.",
+		},
+		{
+			name: "generic fallback keeps working",
+			item: HUDRuntimeAttention{},
+			want: "Um terminal ou agente aguarda sua resposta. Abra o Nexus Guardian.",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HUDAttentionPayload(tc.item); got != tc.want {
+				t.Fatalf("payload = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

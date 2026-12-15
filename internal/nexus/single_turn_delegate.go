@@ -30,6 +30,11 @@ type SingleTurnDelegateRequest struct {
 	// calling surface's session (workspace chat session id, composer session
 	// id). It is metadata only — never forwarded to the provider.
 	ObservationSessionID string
+	// OnResourceSelected, when set, fires as soon as the scheduler picks the
+	// provider/profile for this turn — before the CLI launches. Surfaces use
+	// it to show honest attribution ("running via codex") during the turn
+	// instead of "provider not chosen yet" for up to 10 minutes.
+	OnResourceSelected func(provider, profile string)
 }
 
 // SingleTurnHistoryEntry is one prior exchange of a multi-turn conversation.
@@ -163,6 +168,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		return nil, fmt.Errorf("no eligible registered resource for delegated turn: %s", recommendation.Explanation)
 	}
 	selected := recommendation.Recommended.Account
+	if req.OnResourceSelected != nil {
+		req.OnResourceSelected(selected.Provider, selected.Profile)
+	}
 
 	contract := runner.DefaultAutonomyContract()
 	if !readOnly {
