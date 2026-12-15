@@ -172,6 +172,9 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// Providers get fresh sessions per turn (durable continuity is the
 		// persisted thread + this transcript), so "e depois disso?" works.
 		History: workspaceChatHistory(st, run.SessionID, userTurn.ID),
+		// Cost correlation: the observation carries this chat session id so
+		// per-turn cost can be attributed back to this conversation.
+		ObservationSessionID: run.SessionID,
 	})
 	if runErr != nil {
 		// A cancelled context means the user aborted the turn: report it as a
@@ -212,11 +215,13 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		Role:      store.WorkspaceChatAssistant,
 		Content:   result.Output,
 		PayloadJSON: mustJSON(map[string]any{
-			"agent_id":   result.AgentID,
-			"provider":   result.Provider,
-			"profile":    result.Profile,
-			"runtime_id": result.RuntimeID,
-			"run_id":     run.ID,
+			"agent_id":    result.AgentID,
+			"provider":    result.Provider,
+			"profile":     result.Profile,
+			"model":       result.Model,
+			"duration_ms": result.DurationMS,
+			"runtime_id":  result.RuntimeID,
+			"run_id":      run.ID,
 		}),
 	}); err != nil {
 		// The run is already COMPLETED; record the storage problem in the

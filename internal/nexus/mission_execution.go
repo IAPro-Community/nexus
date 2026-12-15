@@ -35,6 +35,10 @@ type agentPromptExecution struct {
 	RuntimeID string
 	Output    string
 	Failure   model.Failure
+	// Model and DurationMS surface which model answered and how long the
+	// provider took — recorded facts from the launch, not estimates.
+	Model      string
+	DurationMS int64
 }
 
 type agentPromptPolicy struct {
@@ -42,6 +46,10 @@ type agentPromptPolicy struct {
 	Review       bool
 	MissionRunID string
 	PackageID    string
+	// ObservationSessionID tags the cost observation with the calling
+	// surface's session id (workspace chat, composer) so per-turn cost can be
+	// attributed back to the conversation that caused it.
+	ObservationSessionID string
 }
 
 // providerDispatchNotAttemptedError marks failures that occurred before the
@@ -264,6 +272,7 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 		ProjectID:           agent.ProjectID,
 		MissionRunID:        policy.MissionRunID,
 		PackageID:           policy.PackageID,
+		SessionID:           policy.ObservationSessionID,
 		InvocationID:        goalID,
 		AgentID:             agent.ID,
 		RuntimeGenerationID: generation.ID,
@@ -283,10 +292,10 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 
 	if runErr != nil {
 		failure := classifier.Classify(runErr, output)
-		return &agentPromptExecution{RuntimeID: sess.RuntimeID, Output: output, Failure: failure},
+		return &agentPromptExecution{RuntimeID: sess.RuntimeID, Output: output, Failure: failure, Model: cfg.Model, DurationMS: max(finishedAt.Sub(startedAt).Milliseconds(), 0)},
 			fmt.Errorf("autonomous runtime %s failed: %w", sess.RuntimeID, runErr)
 	}
-	return &agentPromptExecution{RuntimeID: sess.RuntimeID, Output: output}, nil
+	return &agentPromptExecution{RuntimeID: sess.RuntimeID, Output: output, Model: cfg.Model, DurationMS: max(finishedAt.Sub(startedAt).Milliseconds(), 0)}, nil
 }
 
 func applyAgentModeExecutionPolicy(cfg AgentConfig, policy agentPromptPolicy) agentPromptPolicy {

@@ -39,7 +39,6 @@ describe('i18n key coverage', () => {
     // Calls built by string concatenation (t('ns.prefix.' + value)) extract
     // as a key ending in a dot: they cannot be statically verified here and
     // are tracked separately instead of failing the gate.
-    const dynamicPrefixes = [...referenced].filter((k) => k.endsWith('.'));
     const missing = [...referenced].filter((k) => !k.endsWith('.') && !enKeys.has(k)).sort();
     writeFileSync('/tmp/opencode/i18n-missing.json', JSON.stringify(missing, null, 2));
     // Strict gate: every t() key must resolve in the en catalog. Inline

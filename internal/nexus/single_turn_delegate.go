@@ -26,6 +26,10 @@ type SingleTurnDelegateRequest struct {
 	// instead of amnesia. Providers with durable sessions still get fresh
 	// sessions per turn; history is the only durable continuity.
 	History []SingleTurnHistoryEntry
+	// ObservationSessionID links the cost observation of this turn to the
+	// calling surface's session (workspace chat session id, composer session
+	// id). It is metadata only — never forwarded to the provider.
+	ObservationSessionID string
 }
 
 // SingleTurnHistoryEntry is one prior exchange of a multi-turn conversation.
@@ -42,6 +46,11 @@ type SingleTurnDelegateResult struct {
 	Profile  string   `json:"profile"`
 	SkillIDs []string `json:"skill_ids,omitempty"`
 	Output   string   `json:"output"`
+	// Model and DurationMS give surfaces honest per-turn visibility: which
+	// model actually answered and how long the provider took. Both are
+	// recorded facts from the launch, never estimates.
+	Model      string `json:"model,omitempty"`
+	DurationMS int64  `json:"duration_ms,omitempty"`
 	// RuntimeID exposes the delegated runtime so callers can cancel it; it is
 	// empty once the headless turn already finished.
 	RuntimeID string `json:"runtime_id,omitempty"`
@@ -185,8 +194,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		prompt = history + "\n\n---\n\n" + prompt
 	}
 	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, agentPromptPolicy{
-		Contract: contract,
-		Review:   readOnly,
+		Contract:             contract,
+		Review:               readOnly,
+		ObservationSessionID: req.ObservationSessionID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("execute delegated turn with %s:%s: %w", selected.Provider, selected.Profile, err)
@@ -197,7 +207,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	return &SingleTurnDelegateResult{
 		AgentID: agent.ID, Provider: selected.Provider, Profile: selected.Profile,
 		SkillIDs: append([]string(nil), skills...), Output: strings.TrimSpace(execution.Output),
-		RuntimeID: execution.RuntimeID,
+		Model:      execution.Model,
+		DurationMS: execution.DurationMS,
+		RuntimeID:  execution.RuntimeID,
 	}, nil
 }
 
