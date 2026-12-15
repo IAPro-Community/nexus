@@ -165,10 +165,10 @@
 }
 
 .spin {
-  animation: diffSpin 0.8s linear infinite;
+  animation: diff-spin 0.8s linear infinite;
 }
 
-@keyframes diffSpin {
+@keyframes diff-spin {
   to {
     transform: rotate(360deg);
   }

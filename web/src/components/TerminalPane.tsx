@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createTerminalKeyEventHandler, createWrappedUrlLinkProvider } from './terminalLinks';
+import {
+  createTerminalKeyEventHandler,
+  createWrappedUrlLinkProvider,
+  defaultWriteClipboard,
+} from './terminalLinks';
 import { useTranslation } from 'react-i18next';
 import { Terminal } from 'xterm';
 import { resolveTerminalFontFamily, watchTerminalFontMetrics } from '../nexus/terminalFont';
 import { FitAddon } from 'xterm-addon-fit';
+import { SearchAddon } from 'xterm-addon-search';
 import {
   Shield,
   ShieldAlert,
@@ -16,6 +21,7 @@ import {
   Minus,
   Plus,
   ArrowDown,
+  Search,
 } from 'lucide-react';
 import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/terminalProtocol';
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
@@ -73,6 +79,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const liveChrome = usePtyLiveChromeOptional();
   const liveTitleKeyRef = useRef(liveTitleKey);
@@ -96,6 +103,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
   const initialFontSizeRef = useRef(fontSize);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
 
   useEffect(() => {
     return subscribeTerminalFontSize((newSize) => {
@@ -163,11 +173,19 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       scrollback: DEFAULT_TERMINAL_SCROLLBACK,
     });
 
-    term.attachCustomKeyEventHandler(createTerminalKeyEventHandler(term));
+    term.attachCustomKeyEventHandler(
+      createTerminalKeyEventHandler(term, defaultWriteClipboard, () => setSearchOpen(true)),
+    );
     const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
+    // Search across the scrollback: agents run for minutes and the review
+    // question ("what did the test loop print earlier?") needs Ctrl+F, not
+    // manual scrolling. Decoration highlights keep matches visible.
+    const searchAddon = new SearchAddon();
+    term.loadAddon(searchAddon);
+    searchAddonRef.current = searchAddon;
     term.open(terminalContainer);
 
     let disposed = false;
@@ -532,6 +550,12 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         // ignore
       }
       try {
+        searchAddonRef.current?.dispose();
+      } catch {
+        // ignore
+      }
+      searchAddonRef.current = null;
+      try {
         term.dispose();
       } catch {
         // ignore
@@ -585,6 +609,62 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     termRef.current?.focus();
     setIsScrolledUp(false);
   };
+
+  // --- Terminal search (review items 5/8): find anything in the scrollback.
+  const runSearch = (direction: 'next' | 'previous', query: string, caseSensitive: boolean) => {
+    const addon = searchAddonRef.current;
+    if (!addon || !query) return;
+    try {
+      if (direction === 'next') {
+        addon.findNext(query, {
+          caseSensitive,
+          decorations: {
+            matchBackground: '#5f4b1f',
+            activeMatchBackground: '#8a6d1f',
+            matchOverviewRuler: '#b58900',
+            activeMatchColorOverviewRuler: '#d4a017',
+          },
+        });
+      } else {
+        addon.findPrevious(query, {
+          caseSensitive,
+          decorations: {
+            matchBackground: '#5f4b1f',
+            activeMatchBackground: '#8a6d1f',
+            matchOverviewRuler: '#b58900',
+            activeMatchColorOverviewRuler: '#d4a017',
+          },
+        });
+      }
+    } catch {
+      // Search on a torn-down buffer is harmless; ignore.
+    }
+  };
+
+  const closeSearch = () => {
+    try {
+      searchAddonRef.current?.clearDecorations();
+    } catch {
+      // ignore
+    }
+    setSearchOpen(false);
+    termRef.current?.focus();
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      runSearch(event.shiftKey ? 'previous' : 'next', searchQuery, searchCaseSensitive);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeSearch();
+    }
+  };
+
+  useEffect(() => {
+    if (searchOpen) runSearch('next', searchQuery, searchCaseSensitive);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, searchCaseSensitive, searchOpen]);
 
   const requestControl = () => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -708,6 +788,17 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               onTranscript={handleVoiceTranscript}
             />
 
+            {/* Scrollback search (Ctrl+F / toolbar) */}
+            <button
+              type="button"
+              className={styles.zoomBtn}
+              onClick={() => setSearchOpen(true)}
+              title={t('terminal.search')}
+              aria-label={t('terminal.search')}
+            >
+              <Search size={11} />
+            </button>
+
             {/* Terminal Font Size Zoom Controls */}
             <div className={styles.zoomGroup} role="group" aria-label="Terminal font size">
               <button
@@ -826,6 +917,59 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           <ArrowDown size={12} />
           <span>{t('terminal.scrollToBottom')}</span>
         </button>
+      )}
+
+      {/* Scrollback search bar (review items 5/8) */}
+      {searchOpen && (
+        <div className={styles.searchBar} role="search">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={t('terminal.searchPlaceholder')}
+            aria-label={t('terminal.search')}
+            className={styles.searchInput}
+            autoFocus
+          />
+          <button
+            type="button"
+            className={styles.zoomBtn}
+            onClick={() => runSearch('previous', searchQuery, searchCaseSensitive)}
+            title={t('terminal.searchPrevious')}
+            aria-label={t('terminal.searchPrevious')}
+          >
+            <ArrowDown size={11} style={{ transform: 'rotate(180deg)' }} />
+          </button>
+          <button
+            type="button"
+            className={styles.zoomBtn}
+            onClick={() => runSearch('next', searchQuery, searchCaseSensitive)}
+            title={t('terminal.searchNext')}
+            aria-label={t('terminal.searchNext')}
+          >
+            <ArrowDown size={11} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.zoomBtn} ${searchCaseSensitive ? styles.searchCaseActive : ''}`}
+            onClick={() => setSearchCaseSensitive((v) => !v)}
+            title={t('terminal.searchCaseSensitive')}
+            aria-label={t('terminal.searchCaseSensitive')}
+            aria-pressed={searchCaseSensitive}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            className={styles.zoomBtn}
+            onClick={closeSearch}
+            title={t('common.close', 'Fechar')}
+            aria-label={t('common.close', 'Fechar')}
+          >
+            <XSquare size={11} />
+          </button>
+        </div>
       )}
 
       {connecting && !disconnected && (

@@ -15,7 +15,7 @@ function defaultOpenUrl(url: string): void {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-function defaultWriteClipboard(text: string): void {
+export function defaultWriteClipboard(text: string): void {
   if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
   void navigator.clipboard.writeText(text).catch(() => {
     // Clipboard writes can be rejected in restricted browser sandboxes.
@@ -162,6 +162,7 @@ export type TerminalCopyTarget = Pick<Terminal, 'hasSelection' | 'getSelection'>
 export function createTerminalKeyEventHandler(
   term: TerminalCopyTarget,
   writeClipboard: (text: string) => void = defaultWriteClipboard,
+  onOpenSearch?: () => void,
 ): (event: KeyboardEvent) => boolean {
   return (event: KeyboardEvent): boolean => {
     if (!handleTerminalZoomKey(event)) return false;
@@ -177,6 +178,16 @@ export function createTerminalKeyEventHandler(
         const selected = term.getSelection();
         if (selected) writeClipboard(selected);
       }
+      return false;
+    }
+
+    // Ctrl+F / Cmd+F opens scrollback search instead of the browser find,
+    // which cannot see xterm's virtualized buffer.
+    const isFind =
+      (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && keyLower === 'f';
+    if (isFind && onOpenSearch && event.type === 'keydown') {
+      event.preventDefault();
+      onOpenSearch();
       return false;
     }
 
