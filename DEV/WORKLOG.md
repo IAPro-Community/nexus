@@ -9119,3 +9119,19 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Restante (projetos maiores): unificação dos 3 chats (item 6), unificação
   completa dos terminais (item 5), enxugamento do HUD (item 7), risco 3
   (decisão de owner).
+
+## Onda 17 do review agy — unificação dos chats: handoff Nex → Workspace Chat (2026-12-15)
+
+- **`2d9d4235` — item 6, terceira fatia**: o assistente Nex v2 deixa de ser
+  um terceiro chat independente para multi-turno: novo desktop command
+  'open-chat' (mesma bridge que o HUD já usa para 'new-agent') abre a
+  superfície do Workspace Chat persistido; NexChatTab ganhou ação de toolbar
+  "Abrir no Chat do Workspace" via `openWorkspaceChatFromNex` (cliente
+  autenticado do nex-v2 → POST /desktop/commands); cadeia
+  NexPresenceApp→NexInteractionPanel→NexChatTab completa; wiring no
+  NexusWorkspaceSession via ref (openKind declarado depois). Cards de
+  setup/recovery mantidos para o caminho offline. i18n pt/en/es.
+- Evidência: internal/control/web full 98s ok, handoff ok, gates web
+  completos verdes (vitest 183/1130, parity 483/0, lint 0 warnings).
+- Restante: unificação completa dos terminais (item 5), enxugamento do HUD
+  (item 7), risco 3 (decisão de owner).
