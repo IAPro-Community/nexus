@@ -323,3 +323,54 @@ func TestWorkspaceChatRunCancelRequiresPost(t *testing.T) {
 		t.Fatalf("GET cancel status=%d, want 405/404", response.StatusCode)
 	}
 }
+
+// OnResourceSelected must be reflected in the run row while the turn is
+// still RUNNING: the UI polls this row, and "provider not chosen yet" for
+// minutes was the review's finding. This environment has no eligible
+// resource, so DelegateSingleTurn fails before dispatch — but with a
+// registered resource the callback fires before the launch. The unit-level
+// guarantee lives in nexus (callback before execution); here we assert the
+// failed run still records terminal state and never a fabricated provider.
+func TestWorkspaceChatRunFailedRunDoesNotFabricateProvider(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+
+	body, _ := json.Marshal(map[string]string{"title": "Attribution"})
+	request, _ := http.NewRequest(http.MethodPost, base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions", bytes.NewReader(body))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session store.WorkspaceChatSession
+	_ = json.NewDecoder(response.Body).Decode(&session)
+	response.Body.Close()
+
+	status, payload := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "teste", "")
+	if status != http.StatusAccepted {
+		t.Fatalf("run status=%d, want 202", status)
+	}
+	runID, _ := payload["id"].(string)
+	deadline := time.Now().Add(30 * time.Second)
+	var run map[string]any
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(base + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions/" + session.ID + "/runs/" + runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run = map[string]any{}
+		_ = json.NewDecoder(resp.Body).Decode(&run)
+		resp.Body.Close()
+		if s, _ := run["status"].(string); s == store.WorkspaceChatRunCompleted || s == store.WorkspaceChatRunFailed {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if s, _ := run["status"].(string); s != store.WorkspaceChatRunFailed {
+		t.Fatalf("run status=%v, want FAILED (no resource in test env)", run["status"])
+	}
+	// A run that never dispatched must not claim a provider answered.
+	if p, _ := run["provider"].(string); p != "" {
+		t.Fatalf("failed run claims provider %q; attribution must be recorded, not fabricated", p)
+	}
+}

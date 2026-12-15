@@ -175,6 +175,12 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// Cost correlation: the observation carries this chat session id so
 		// per-turn cost can be attributed back to this conversation.
 		ObservationSessionID: run.SessionID,
+		// Honest attribution during the turn: the scheduler fires this before
+		// the CLI launches, so the poll shows "running via codex" instead of
+		// "provider not chosen yet" for minutes.
+		OnResourceSelected: func(provider, profile string) {
+			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", provider, profile, "")
+		},
 	})
 	if runErr != nil {
 		// A cancelled context means the user aborted the turn: report it as a
