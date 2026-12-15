@@ -1430,6 +1430,9 @@ export const ptBR = {
       'Aguardando a conclusão da configuração. Se uma runtime iniciou, o Nexus vai pará-la antes de remover o agente.',
   },
   sessions: {
+    statsUnavailable:
+      'Telemetria agregada indisponível agora — os números exibidos podem estar incompletos.',
+    historyUnavailable: 'Histórico de eventos indisponível agora.',
     loading: 'Carregando histórico e telemetria…',
     eyebrow: 'Workspace OS · Auditoria e Telemetria',
     title: 'Sessões e Histórico',

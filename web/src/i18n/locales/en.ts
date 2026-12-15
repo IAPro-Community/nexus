@@ -1421,6 +1421,9 @@ export const en = {
       'Waiting for setup to settle. If a runtime started, Nexus will stop it before removing the Agent.',
   },
   sessions: {
+    statsUnavailable:
+      'Aggregate telemetry is unavailable right now — the numbers shown may be incomplete.',
+    historyUnavailable: 'Event history is unavailable right now.',
     loading: 'Loading session lineage…',
     eyebrow: 'Workspace OS · Audit & Telemetry',
     title: 'Sessions & Telemetry',

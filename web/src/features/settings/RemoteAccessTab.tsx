@@ -683,12 +683,15 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
 
           <div className={styles.qrContainer}>
             <div className={styles.qrCode}>
+              {/* QR scanners need dark-on-light contrast regardless of the
+                  app theme: light modules on a dark background fail on most
+                  phone cameras. Force dark modules on opaque white. */}
               <QRCode
                 value={qrData.bootstrap_url}
                 size={200}
                 level="M"
-                fgColor="var(--nx-text)"
-                bgColor="var(--nx-surface)"
+                fgColor="#1a1a1a"
+                bgColor="#ffffff"
               />
             </div>
 

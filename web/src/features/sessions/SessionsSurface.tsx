@@ -64,6 +64,7 @@ export const SessionsSurface: React.FC<{ agents: Agent[] }> = ({ agents }) => {
   const [loading, setLoading] = useState(true);
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [loadWarning, setLoadWarning] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -73,6 +74,22 @@ export const SessionsSurface: React.FC<{ agents: Agent[] }> = ({ agents }) => {
         nexus.getTelemetryHistory(100).catch(() => []),
         Promise.all(agents.map((agent) => nexus.getAgent(agent.id).catch(() => null))),
       ]);
+      // Partial load failures are surfaced, not rendered as zeros: a stats
+      // outage that looks like "no sessions ever" is dishonest telemetry.
+      const failures: string[] = [];
+      if (statsData === null) failures.push(t('sessions.statsUnavailable'));
+      if (Array.isArray(historyData) && historyData.length === 0) {
+        // Distinguish "clean" from "failed": retry once to avoid nagging on
+        // a genuinely empty installation.
+        const retry = await nexus.getTelemetryHistory(100).catch(() => null);
+        if (retry === null) failures.push(t('sessions.historyUnavailable'));
+        else if (Array.isArray(retry)) setHistory(retry);
+      }
+      if (failures.length > 0) {
+        setLoadWarning(failures.join(' '));
+      } else {
+        setLoadWarning('');
+      }
       setStats(statsData);
       setHistory(Array.isArray(historyData) ? historyData : []);
       setDetails(agentDetails.filter(Boolean) as AgentDetail[]);
@@ -144,6 +161,11 @@ export const SessionsSurface: React.FC<{ agents: Agent[] }> = ({ agents }) => {
 
   return (
     <div className="nx-surface-scroll">
+      {loadWarning ? (
+        <p className="nx-text-muted" role="status">
+          {loadWarning}
+        </p>
+      ) : null}
       <div className={styles.sessionsContainer}>
         {/* Page Header */}
         <div className="nx-page-header">

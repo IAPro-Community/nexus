@@ -13,6 +13,8 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { getDesktopAuthToken, request } from '../../api';
 import { useVisibilityInterval } from '../../lib/useVisibilityInterval';
 import styles from './OutputsSurface.module.scss';
@@ -142,7 +144,7 @@ function download(projectId: string, rel: string, filename: string, version?: nu
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
     })
-    .catch((err: unknown) => window.alert(err instanceof Error ? err.message : String(err)));
+    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)));
 }
 
 const OutputPreview: React.FC<{ projectId: string; item: OutputItem; onClose: () => void }> = ({

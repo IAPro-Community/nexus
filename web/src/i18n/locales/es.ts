@@ -1438,6 +1438,9 @@ export const es = {
       'Esperando a configuración. Si se inició un runtime, Nexus lo detendrá antes de eliminar el agente.',
   },
   sessions: {
+    statsUnavailable:
+      'Telemetría agregada no disponible ahora — los números mostrados pueden estar incompletos.',
+    historyUnavailable: 'Historial de eventos no disponible ahora.',
     loading: 'Cargando historial y telemetría…',
     eyebrow: 'Workspace OS · Auditoría y Telemetría',
     title: 'Sesiones e Historial',
