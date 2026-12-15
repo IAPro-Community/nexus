@@ -172,3 +172,75 @@ describe('createTerminalKeyEventHandler', () => {
     expect(writeClipboard).not.toHaveBeenCalled();
   });
 });
+
+describe('terminal paste and search shortcuts', () => {
+  it('pastes the clipboard through xterm on Ctrl+Shift+V', async () => {
+    const paste = vi.fn();
+    const readClipboard = vi.fn(async () => 'pasted text');
+    const handler = createTerminalKeyEventHandler(
+      { hasSelection: () => false, getSelection: () => '', paste },
+      vi.fn(),
+      undefined,
+      readClipboard,
+    );
+    const event = {
+      type: 'keydown',
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      metaKey: false,
+      key: 'v',
+      code: 'KeyV',
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent;
+
+    expect(handler(event)).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readClipboard).toHaveBeenCalled();
+    expect(paste).toHaveBeenCalledWith('pasted text');
+  });
+
+  it('opens scrollback search on Ctrl+F and blocks the browser find', () => {
+    const onOpenSearch = vi.fn();
+    const handler = createTerminalKeyEventHandler(
+      { hasSelection: () => false, getSelection: () => '' },
+      vi.fn(),
+      onOpenSearch,
+    );
+    const event = {
+      type: 'keydown',
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      key: 'f',
+      code: 'KeyF',
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent;
+
+    expect(handler(event)).toBe(false);
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves plain Ctrl+V to the browser/xterm default', () => {
+    const paste = vi.fn();
+    const handler = createTerminalKeyEventHandler(
+      { hasSelection: () => false, getSelection: () => '', paste },
+      vi.fn(),
+      undefined,
+      async () => 'x',
+    );
+    const event = {
+      type: 'keydown',
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      key: 'v',
+      code: 'KeyV',
+    } as unknown as KeyboardEvent;
+    expect(handler(event)).toBe(true);
+    expect(paste).not.toHaveBeenCalled();
+  });
+});

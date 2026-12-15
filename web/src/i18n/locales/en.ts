@@ -3371,6 +3371,8 @@ export const en = {
     submittedAwaitingProvider: 'Response submitted. Awaiting confirmation from the agent.',
   },
   terminal: {
+    skillsCatalog: 'Skills catalog',
+    skillsCatalogShort: 'Skills',
     maestroSkillsLabel: 'Maestro Skills (up to 3 in next prompt):',
     recoverTitleReconnecting: 'Recovering agent terminal',
     recoverTitleStopped: 'Agent runtime disconnected',

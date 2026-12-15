@@ -308,7 +308,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 				auditEvents = append(auditEvents, sh.terminalLeaseEventLocked(events.EventTerminalLeaseGranted, clientID, "initial_attach"))
 			}
 		}
-		history := sh.ringBuffer.Bytes()
+		history := sh.ringBuffer.ReplaySnapshot()
 		resp, _ = protocol.NewResponse(string(history))
 
 	case protocol.CmdDetach:

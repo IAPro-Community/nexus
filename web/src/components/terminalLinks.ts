@@ -153,16 +153,29 @@ export function createWrappedUrlLinkProvider(
   };
 }
 
-export type TerminalCopyTarget = Pick<Terminal, 'hasSelection' | 'getSelection'>;
+export type TerminalCopyTarget = Pick<Terminal, 'hasSelection' | 'getSelection'> & {
+  /** Optional: xterm's paste writes text through the PTY as user input. */
+  paste?: (text: string) => void;
+};
+
+async function defaultReadClipboard(): Promise<string> {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return '';
+  }
+}
 
 /**
- * Combines terminal font zoom shortcuts with Ctrl+Shift+C / Cmd+C clipboard copy.
+ * Combines terminal font zoom shortcuts with Ctrl+Shift+C / Cmd+C clipboard copy
+ * and Ctrl+Shift+V / Cmd+V paste.
  * Leaves plain Ctrl+C untouched so SIGINT (\x03) continues reaching the PTY.
  */
 export function createTerminalKeyEventHandler(
   term: TerminalCopyTarget,
   writeClipboard: (text: string) => void = defaultWriteClipboard,
   onOpenSearch?: () => void,
+  readClipboard: () => Promise<string> = defaultReadClipboard,
 ): (event: KeyboardEvent) => boolean {
   return (event: KeyboardEvent): boolean => {
     if (!handleTerminalZoomKey(event)) return false;
@@ -178,6 +191,23 @@ export function createTerminalKeyEventHandler(
         const selected = term.getSelection();
         if (selected) writeClipboard(selected);
       }
+      return false;
+    }
+
+    // Ctrl+Shift+V (and Cmd+V on macOS) pastes the clipboard through xterm so
+    // it becomes PTY input exactly like typing. The browser's own paste path
+    // is inconsistent inside a custom key handler, so it is intercepted here
+    // and the async clipboard read feeds term.paste().
+    const isPaste =
+      ((event.ctrlKey && event.shiftKey && !event.metaKey) ||
+        (event.metaKey && !event.ctrlKey && !event.shiftKey)) &&
+      !event.altKey &&
+      keyLower === 'v';
+    if (isPaste && term.paste && event.type === 'keydown') {
+      event.preventDefault();
+      void readClipboard().then((text) => {
+        if (text) term.paste?.(text);
+      });
       return false;
     }
 

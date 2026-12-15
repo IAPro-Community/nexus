@@ -3402,6 +3402,8 @@ export const es = {
     submittedAwaitingProvider: 'Response submitted. Awaiting confirmation from the agent.',
   },
   terminal: {
+    skillsCatalog: 'Catálogo de skills',
+    skillsCatalogShort: 'Skills',
     applyModeTitle: 'Aplicar modo {{mode}}',
     runtimeWillRestart: 'El runtime será reiniciado',
     runtimeRestartDesc:

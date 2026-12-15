@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
+  BookOpen,
   Minus,
   Pause,
   Play,
@@ -1288,15 +1289,14 @@ export const AgentTerminal: React.FC<{
         disabled={role !== 'CONTROL' || connection !== 'CONNECTED'}
         onTranscript={handleVoiceTranscript}
       />
-      <Tooltip content={t('terminal.skillsTooltip')}>
+      <Tooltip content={t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}>
         <button
           type="button"
           className="nx-agent-terminal__ask-btn"
           aria-label={t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}
           onClick={() => {
-            const next = !askOpen;
-            setPreparationOpen(next);
-            if (next && availableSkills.length === 0) {
+            setPreparationOpen(true);
+            if (availableSkills.length === 0) {
               void loadSkills();
             }
           }}
@@ -1310,6 +1310,25 @@ export const AgentTerminal: React.FC<{
           {availableSkills.length > 0 && (
             <span className={styles.skillsCountBadge}>{availableSkills.length}</span>
           )}
+        </button>
+      </Tooltip>
+      {/* The skills catalog drawer (AgentTerminalSkillsDrawer) used to be
+          unreachable: its open state was never set. This button opens it, and
+          the prepare-instruction flow above stays on its own control. */}
+      <Tooltip content={t('terminal.skillsTooltip')}>
+        <button
+          type="button"
+          className="nx-agent-terminal__ask-btn"
+          aria-label={t('terminal.skillsCatalog', 'Catálogo de skills')}
+          onClick={() => {
+            setAskOpen(true);
+            if (availableSkills.length === 0) {
+              void loadSkills();
+            }
+          }}
+        >
+          <BookOpen size={13} />
+          <span>{t('terminal.skillsCatalogShort', 'Skills')}</span>
         </button>
       </Tooltip>
       {onClose && !windowChrome && (
