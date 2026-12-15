@@ -9077,3 +9077,29 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   de run + resposta completa), unificação dos 3 chats, feature flags
   default-on para recursos prontos, Director QUEUE_NEXT/STEER/CANCEL reais,
   maestro compose-preview sem provider hardcoded, risco 3 (decisão de owner).
+
+## Onda 15 do review agy — item 6: Director real, compose agnóstico, flags default-on (2026-12-15)
+
+- **`7d186d56` — item 6, segunda fatia**:
+  - **Director CANCEL real**: POST /agents/{id}/director {action:'CANCEL'}
+    mapeia para o StopAgent verificado (teardown validado por geração, o
+    mesmo caminho do Agents). Guard de projeto (IDOR), 422 honesto para
+    ações desconhecidas, 409 para agente não-running; QUEUE_NEXT/STEER
+    permanecem UNSUPPORTED até existir implementação verificada. UI: botão
+    danger com spinner no painel LIVE + i18n pt/en/es.
+  - **Compose-preview agnóstico de provider**: o bridge não envia mais
+    'providerId': 'codex' hardcoded e a proveniência aceita o composer
+    configurado do Maestro externo via allowlist (codex/claude/opencode/agy);
+    providers desconhecidos continuam falhando fechado. Testes positivos +
+    forjado.
+  - **Feature flags default-on**: restart-web.sh exporta
+    NEXUS_FEATURES_ENABLED=true e COMPOSER/FLOW/MISSIONS=true por padrão,
+    preservando qualquer valor que o operador tenha definido (inclusive
+    =false). Instâncias novas não encontram mais 404 nas superfícies prontas.
+    Verificado no processo reiniciado (environ mostra as 4 variáveis).
+- Evidência: internal/control/web full 102s ok; handoff/director/delegate
+  suites verdes; gates web completos verdes (vitest 183/1130, parity
+  483/0); instância local em `7d186d56`, health 200.
+- Restante (projetos maiores): streaming token-a-token, unificação dos 3
+  chats, unificação completa de terminais, enxugamento do HUD (>10k LOC),
+  risco 3 (decisão de owner).
