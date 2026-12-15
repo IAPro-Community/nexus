@@ -3690,6 +3690,9 @@ export const en = {
     remove: 'Remove',
   },
   workspaceChat: {
+    executionMode: 'Execution mode',
+    executionSafe: 'Safe — writes stay with the Lead',
+    executionYolo: 'Autonomous — agent may modify files',
     livePreview: 'Live agent output',
     newThread: 'New conversation',
     threads: 'Project conversations',

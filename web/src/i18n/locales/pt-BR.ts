@@ -3710,6 +3710,9 @@ export const ptBR = {
     remove: 'Remover',
   },
   workspaceChat: {
+    executionMode: 'Modo de execução',
+    executionSafe: 'Seguro — escrita fica com o Lead',
+    executionYolo: 'Autônomo — agente pode modificar arquivos',
     livePreview: 'Saída ao vivo do agente',
     newThread: 'Nova conversa',
     threads: 'Conversas do projeto',

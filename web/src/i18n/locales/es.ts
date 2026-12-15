@@ -3721,6 +3721,9 @@ export const es = {
     remove: 'Eliminar',
   },
   workspaceChat: {
+    executionMode: 'Modo de ejecución',
+    executionSafe: 'Seguro — la escrita queda con el Lead',
+    executionYolo: 'Autónomo — el agente puede modificar archivos',
     livePreview: 'Salida en vivo del agente',
     newThread: 'Nueva conversación',
     threads: 'Conversaciones del proyecto',

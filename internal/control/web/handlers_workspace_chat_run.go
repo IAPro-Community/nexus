@@ -61,6 +61,10 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		Content        string `json:"content"`
 		PreferProvider string `json:"prefer_provider"`
 		IdempotencyKey string `json:"idempotency_key"`
+		// ExecutionMode: "" (SAFE default) keeps write tasks with the Lead;
+		// "YOLO" is the explicit consent to let the delegated specialist
+		// modify files without interactive approvals.
+		ExecutionMode string `json:"execution_mode"`
 	}
 	if err := decodeWorkspaceChatBody(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -69,6 +73,11 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	content := strings.TrimSpace(body.Content)
 	if content == "" || utf8.RuneCountInString(content) > workspaceChatMaxPromptRunes {
 		writeError(w, http.StatusBadRequest, "content must be 1..65536 characters")
+		return
+	}
+	executionMode := strings.ToUpper(strings.TrimSpace(body.ExecutionMode))
+	if executionMode != "" && executionMode != "SAFE" && executionMode != "YOLO" {
+		writeError(w, http.StatusBadRequest, "execution_mode must be SAFE or YOLO")
 		return
 	}
 
@@ -128,7 +137,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// request always finds the live execution.
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	h.workspaceChatCancels.Store(run.ID, cancelRun)
-	go h.executeWorkspaceChatRun(runCtx, cancelRun, st, run, userTurn, content, strings.TrimSpace(body.PreferProvider))
+	go h.executeWorkspaceChatRun(runCtx, cancelRun, st, run, userTurn, content, strings.TrimSpace(body.PreferProvider), executionMode)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -137,7 +146,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun context.CancelFunc, st *store.Store, run *store.WorkspaceChatRun, userTurn *store.WorkspaceChatTurn, content, preferProvider string) {
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun context.CancelFunc, st *store.Store, run *store.WorkspaceChatRun, userTurn *store.WorkspaceChatTurn, content, preferProvider, executionMode string) {
 	defer func() {
 		h.workspaceChatCancels.Delete(run.ID)
 		cancelRun()
@@ -201,6 +210,11 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// Cost correlation: the observation carries this chat session id so
 		// per-turn cost can be attributed back to this conversation.
 		ObservationSessionID: run.SessionID,
+		// Execution mode chosen in the chat: YOLO is the explicit consent
+		// that the delegated specialist may modify files without interactive
+		// approvals (the backend still verifies the provider's YOLO
+		// contract and fails closed when it cannot).
+		ExecutionMode: executionMode,
 		// Honest attribution during the turn: the scheduler fires this before
 		// the CLI launches, so the poll shows "running via codex" instead of
 		// "provider not chosen yet" for minutes.

@@ -168,6 +168,12 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   // Optional provider preference for the next run ('' = let the scheduler
   // choose). The backend still validates eligibility and fails closed.
   const [preferProvider, setPreferProvider] = useState('');
+  // Execution mode for the next run (review item 1): SAFE keeps write tasks
+  // with the Lead (the honest refusal the user just saw); YOLO is the
+  // explicit consent for the delegated specialist to modify files without
+  // interactive approvals. The provider's YOLO contract is still verified
+  // server-side and fails closed.
+  const [executionMode, setExecutionMode] = useState<'SAFE' | 'YOLO'>('SAFE');
   // Delete confirmation: deletion cascades every turn of the thread, so it
   // must never happen from a single stray click.
   const [pendingDeleteId, setPendingDeleteId] = useState('');
@@ -300,6 +306,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           text,
           pendingIdempotencyKey.current,
           preferProvider || undefined,
+          undefined,
+          executionMode,
         );
         pendingIdempotencyKey.current = '';
         setActiveRun(run);
@@ -325,7 +333,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         setLiveOutput('');
       }
     },
-    [activeId, projectId, running, appendTurn, pollRun, preferProvider],
+    [activeId, projectId, running, appendTurn, pollRun, preferProvider, executionMode],
   );
 
   // Cancel is explicit and server-authoritative: the endpoint stops the
@@ -490,6 +498,15 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
             onChange={setPreferProvider}
             aria-label={t('workspaceChat.providerPreference')}
             options={[{ value: '', label: t('workspaceChat.providerAuto') }, ...providerOptions]}
+          />
+          <Select
+            value={executionMode}
+            onChange={(value) => setExecutionMode(value === 'YOLO' ? 'YOLO' : 'SAFE')}
+            aria-label={t('workspaceChat.executionMode')}
+            options={[
+              { value: 'SAFE', label: t('workspaceChat.executionSafe') },
+              { value: 'YOLO', label: t('workspaceChat.executionYolo') },
+            ]}
           />
         </div>
         <ConversationSurface

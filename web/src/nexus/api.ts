@@ -216,6 +216,7 @@ export const nexus = {
     idempotencyKey: string,
     preferProvider?: string,
     signal?: AbortSignal,
+    executionMode?: string,
   ) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
@@ -225,6 +226,7 @@ export const nexus = {
           content,
           idempotency_key: idempotencyKey,
           ...(preferProvider ? { prefer_provider: preferProvider } : {}),
+          ...(executionMode ? { execution_mode: executionMode } : {}),
         }),
         signal,
       },

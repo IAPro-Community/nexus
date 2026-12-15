@@ -374,3 +374,76 @@ func TestWorkspaceChatRunFailedRunDoesNotFabricateProvider(t *testing.T) {
 		t.Fatalf("failed run claims provider %q; attribution must be recorded, not fabricated", p)
 	}
 }
+
+// Review item 1: the execution mode is the user's explicit consent gate.
+// Unknown values are refused at the API boundary (fail closed), and SAFE
+// (the default) stays legal — the refusal of a write task happens deeper,
+// in the delegated turn, where it renders as an honest SYSTEM note.
+func TestWorkspaceChatRunValidatesExecutionMode(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+
+	body, _ := json.Marshal(map[string]string{"title": "Modes"})
+	request, _ := http.NewRequest(http.MethodPost, base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions", bytes.NewReader(body))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session store.WorkspaceChatSession
+	_ = json.NewDecoder(response.Body).Decode(&session)
+	response.Body.Close()
+
+	post := func(content, executionMode string) int {
+		payload := map[string]string{"content": content}
+		if executionMode != "" {
+			payload["execution_mode"] = executionMode
+		}
+		raw, _ := json.Marshal(payload)
+		req, _ := http.NewRequest(http.MethodPost,
+			base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions/"+session.ID+"/run",
+			bytes.NewReader(raw))
+		req.Header.Set("X-CSRF-Token", csrf)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	if status := post("run tests", "AUTOPILOT"); status != http.StatusBadRequest {
+		t.Fatalf("unknown execution mode status=%d, want 400", status)
+	}
+	if status := post("run tests", "yolo"); status != http.StatusAccepted {
+		t.Fatalf("explicit lowercase yolo must be accepted, status=%d", status)
+	}
+	// Fresh thread: the previous run may still be draining in the background
+	// (one in-flight execution per thread is the admission rule).
+	secondBody, _ := json.Marshal(map[string]string{"title": "Modes SAFE"})
+	request, _ = http.NewRequest(http.MethodPost, base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions", bytes.NewReader(secondBody))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err = client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session2 store.WorkspaceChatSession
+	_ = json.NewDecoder(response.Body).Decode(&session2)
+	response.Body.Close()
+	safePost := func(content string) int {
+		raw, _ := json.Marshal(map[string]string{"content": content})
+		req, _ := http.NewRequest(http.MethodPost,
+			base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions/"+session2.ID+"/run",
+			bytes.NewReader(raw))
+		req.Header.Set("X-CSRF-Token", csrf)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if status := safePost("summarize the diff"); status != http.StatusAccepted {
+		t.Fatalf("empty mode (SAFE default) must be accepted, status=%d", status)
+	}
+}
