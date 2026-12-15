@@ -51,6 +51,7 @@ import {
   snoozeMascotAttention,
   type MascotAttention,
 } from './mascotModel';
+import { HudAttentionSection } from './HudAttentionSection';
 import { GuardianMascot } from './GuardianMascot';
 import { NexAssistantPanel } from './NexAssistantPanel';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
@@ -857,62 +858,14 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               </div>
             )}
 
-            {mascotAttentionGroups.length > 0 && (
-              <section
-                className={styles.runtimeAttention}
-                aria-label={t('hud.mascot.pendingCount', { count: mascotAttention.length })}
-                data-mascot-attention-list
-              >
-                <div className={styles.mascotAttentionHeader}>
-                  <strong>
-                    <AlertTriangle size={14} aria-hidden="true" />
-                    {t('hud.mascot.pendingCount', { count: mascotAttention.length })}
-                  </strong>
-                  <button
-                    type="button"
-                    onClick={snoozeAllMascotItems}
-                    disabled={
-                      Boolean(alertActionPending) &&
-                      mascotAttention.some((item) => item.target === 'usage')
-                    }
-                  >
-                    {t('hud.mascot.snoozeAll')}
-                  </button>
-                </div>
-                <ul>
-                  {mascotAttentionGroups.slice(0, 8).map((group) => {
-                    const first = group.items[0];
-                    return (
-                      <li key={group.key}>
-                        <span>
-                          <b>
-                            {t(group.titleKey)}
-                            {group.count > 1 && <small> ×{group.count}</small>}
-                          </b>
-                          <br />
-                          <small>{t(group.detailKey)}</small>
-                        </span>
-                        <div className={styles.mascotAttentionActions}>
-                          <button type="button" onClick={() => openMascotAttention(first)}>
-                            {t('hud.mascot.open')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => group.items.forEach(snoozeMascotItem)}
-                            disabled={alertActionPending && group.target === 'usage'}
-                          >
-                            {t('hud.mascot.snooze')}
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {mascotAttentionGroups.length > 8 && (
-                  <small>{mascotAttentionGroups.length - 8}</small>
-                )}
-              </section>
-            )}
+            <HudAttentionSection
+              groups={mascotAttentionGroups}
+              items={mascotAttention}
+              alertActionPending={alertActionPending}
+              onOpen={openMascotAttention}
+              onSnooze={snoozeMascotItem}
+              onSnoozeAll={snoozeAllMascotItems}
+            />
 
             <div className={styles.sectionCaption}>
               {focus?.active ? 'Conta em execução' : 'Recurso em destaque'}
