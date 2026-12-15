@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Square } from 'lucide-react';
+import { toast } from 'sonner';
 import { timelinePhase } from '../../app/activityModel';
 import { Button } from '../../design-system';
 import { nexus, type AgentObservation } from '../../nexus/api';
@@ -45,7 +47,22 @@ export function DirectorAgentPanel({
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [lastObservedAt, setLastObservedAt] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const { revision, refresh } = useDirectorPolling(loading || refreshing);
+
+  const handleCancel = async () => {
+    if (cancelling) return;
+    setCancelling(true);
+    try {
+      await nexus.cancelDirectorAgent(agent.project_id, agent.id);
+      toast.success(t('director.cancelDone'));
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -212,6 +229,20 @@ export function DirectorAgentPanel({
           )}
           <h3 className={styles.heading}>{t('director.controls')}</h3>
           <p className={styles.notice}>{t('director.preparationNotice')}</p>
+          {/* CANCEL is the one verified mutation: same stop path as Agents. */}
+          {view.process_state === 'LIVE' && (
+            <div className={styles.cancelRow}>
+              <Button
+                tone="danger"
+                onClick={handleCancel}
+                disabled={cancelling}
+                aria-label={t('director.actions.CANCEL')}
+              >
+                {cancelling ? <span className="nx-spin-slow">◌</span> : <Square size={14} />}
+                {t('director.cancelCta')}
+              </Button>
+            </div>
+          )}
           <ul className={styles.actions}>
             {kinds.map((kind) => {
               const action = view.actions.find((item) => item.kind === kind);

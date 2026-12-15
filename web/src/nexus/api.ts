@@ -630,6 +630,12 @@ export const nexus = {
     request<import('../types').DirectorAgentProjection>(
       `/api/v1/agents/${encodeURIComponent(agentId)}/director?project_id=${encodeURIComponent(projectId)}`,
     ),
+  // Director CANCEL: the panel's one verified mutation (verified agent stop).
+  cancelDirectorAgent: (projectId: string, agentId: string) =>
+    request<{ status: string; agent_id: string }>(
+      `/api/v1/agents/${encodeURIComponent(agentId)}/director?project_id=${encodeURIComponent(projectId)}`,
+      { method: 'POST', body: JSON.stringify({ action: 'CANCEL' }) },
+    ),
   getDirectorFleet: (projectId: string) =>
     request<import('../types').DirectorFleetProjection>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/director`,

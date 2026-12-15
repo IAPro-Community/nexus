@@ -71,8 +71,11 @@ func TestDirectorHandlerRejectsMutationAndUnscopedLookup(t *testing.T) {
 		h.handleAgentDirector(rr, httptest.NewRequest(method, path, strings.NewReader("{}")))
 		return rr
 	}
-	if r := write(http.MethodPost, "/api/v1/agents/agent-one/director?project_id=project-one"); r.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("mutating endpoint returned %d", r.Code)
+	// POST on a handler without the nexus stack cannot resolve the store:
+	// service-unavailable (not method-not-allowed — CANCEL is now a real,
+	// verified mutation; see handleAgentDirectorAction).
+	if r := write(http.MethodPost, "/api/v1/agents/agent-one/director?project_id=project-one"); r.Code == http.StatusMethodNotAllowed {
+		t.Fatalf("CANCEL must be routed to the action handler, got %d", r.Code)
 	}
 	if r := write(http.MethodGet, "/api/v1/agents/agent-one/director"); r.Code != http.StatusBadRequest {
 		t.Fatalf("unscoped read returned %d", r.Code)
@@ -242,8 +245,10 @@ func TestDirectorEndpointKeepsProjectScopeAndReadOnlyAuthentication(t *testing.T
 		t.Fatal(err)
 	}
 	response.Body.Close()
-	if response.StatusCode != http.StatusMethodNotAllowed {
-		t.Fatalf("validly authenticated Director mutations must be unsupported, status=%d", response.StatusCode)
+	// CANCEL now has a verified implementation (item 6): a valid POST with an
+	// unknown/unroutable action must answer 422 honestly, not 405.
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("authenticated Director POST with empty action must be 422, got status=%d", response.StatusCode)
 	}
 }
 
@@ -292,5 +297,57 @@ func TestDirectorActivityExcludesSensitiveEventSummariesAndAccountScope(t *testi
 	}
 	if projected[0].Timestamp != "2026-11-03T12:00:00Z" {
 		t.Fatalf("event timestamp must be stable UTC: %+v", projected[0])
+	}
+}
+
+// Review item 6: the Director's controls were hardcoded UNSUPPORTED. CANCEL
+// now has a verified implementation (the same generation-validated StopAgent
+// the Agents surface uses). The endpoint must: route POST, refuse unknown
+// actions honestly (422), refuse unscoped agents (404) and refuse cancel of
+// a non-running agent (409) — never pretend a mutation happened.
+func TestDirectorCancelActionHonestRefusals(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+
+	st, err := nexus.Default().OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "director-cancel", CanonicalPath: t.TempDir(), DefaultBranch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: "cancel-me", Role: "developer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := &NexusHandler{nexus: nexus.Default()}
+
+	post := func(agentID, action string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		path := "/api/v1/agents/" + agentID + "/director?project_id=" + project.ID
+		body := "{}"
+		if action != "" {
+			body = `{"action":"` + action + `"}`
+		}
+		handler.handleAgentDirector(rr, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
+		return rr
+	}
+
+	// Unknown action: honest 422, not a silent no-op.
+	if r := post(agent.ID, "TELEPORT"); r.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unknown action status=%d, want 422", r.Code)
+	}
+	// Missing action: 422 too.
+	if r := post(agent.ID, ""); r.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("missing action status=%d, want 422", r.Code)
+	}
+	// Foreign agent id: project scoping still enforced (IDOR guard).
+	if r := post("agent-other", "CANCEL"); r.Code != http.StatusNotFound {
+		t.Fatalf("foreign agent status=%d, want 404", r.Code)
+	}
+	// Cancel of a STOPPED agent: 409 conflict, honest nothing-to-cancel.
+	if r := post(agent.ID, "CANCEL"); r.Code != http.StatusConflict {
+		t.Fatalf("stopped agent cancel status=%d body=%s, want 409", r.Code, r.Body.String())
 	}
 }

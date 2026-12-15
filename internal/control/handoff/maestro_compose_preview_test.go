@@ -47,10 +47,24 @@ func TestMaestroComposePreviewAcceptsVerifiedReadOnlyDAG(t *testing.T) {
 	}
 }
 
+// The bridge's configured composer provider is Maestro's decision: a valid
+// response from a non-codex allowlisted provider passes provenance review.
+func TestMaestroComposePreviewAcceptsConfiguredProviderVariants(t *testing.T) {
+	req, raw := composeFixture()
+	for _, provider := range []string{"opencode", "claude", "agy", "CODEX"} {
+		variant := strings.Replace(string(raw), `"providerId":"codex"`, `"providerId":"`+provider+`"`, 1)
+		if _, err := decodeMaestroComposePreview(json.RawMessage(variant), req); err != nil {
+			t.Fatalf("provider %q rejected: %v", provider, err)
+		}
+	}
+}
+
 func TestMaestroComposePreviewRejectsForgedModelApprovalAndDAG(t *testing.T) {
 	req, raw := composeFixture()
 	for _, change := range []struct{ old, replacement string }{
-		{`"providerId":"codex"`, `"providerId":"opencode"`},
+		// Unknown providers still fail provenance review; opencode/claude/agy
+		// are now accepted composer providers (Maestro's own config decides).
+		{`"providerId":"codex"`, `"providerId":"evil-unknown-provider"`},
 		{`"executable":false`, `"executable":true`},
 		{`"reviewOnly":true`, `"reviewOnly":false`},
 		{`"requiresApproval":true`, `"requiresApproval":false`},

@@ -16,6 +16,16 @@ import (
 
 var maestroComposeModelID = regexp.MustCompile("^[A-Za-z0-9._:/+-]{1,128}$")
 
+// maestroComposeProviderAllowed accepts the providers Maestro may legitimately
+// report for a compose response. Unknown values fail provenance review.
+func maestroComposeProviderAllowed(providerID string) bool {
+	switch strings.ToLower(strings.TrimSpace(providerID)) {
+	case "codex", "claude", "opencode", "agy":
+		return true
+	}
+	return false
+}
+
 // MaestroComposePreviewRequest uses a persisted, finalized PromptArtifact.
 // ApprovedModelUse is explicit because semantic composition invokes an external
 // Codex model and can incur real provider usage.
@@ -71,13 +81,18 @@ func maestroComposeMethod(init maestroBridgeInit) (string, error) {
 
 // decodeMaestroComposePreview enforces provider, source and artifact identity.
 // A response marked invalid is returned only for operator review, never apply.
+// The provider is accepted from a fixed allowlist: the external Maestro is the
+// only judge of which provider it ran, but a response claiming an unknown
+// provider must not pass provenance review. "codex" remains the canonical
+// default of the bridge contract; "claude" and "opencode" are accepted for
+// Maestro installs configured with a different composer model.
 func decodeMaestroComposePreview(raw json.RawMessage, req MaestroComposePreviewRequest) (MaestroComposePreview, error) {
 	var out MaestroComposePreview
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return MaestroComposePreview{}, errors.New("invalid Maestro compose response")
 	}
 	if out.SchemaVersion != 1 || out.Authority != "MAESTRO" ||
-		out.Source != "maestro-semantic-planner" || out.ProviderID != "codex" ||
+		out.Source != "maestro-semantic-planner" || !maestroComposeProviderAllowed(out.ProviderID) ||
 		!out.ReviewOnly || out.Executable || !out.RequiresApproval ||
 		out.Artifact.ID != req.ArtifactID || out.Artifact.Version != req.Version ||
 		!strings.EqualFold(out.Artifact.SHA256, req.SHA256) ||
@@ -197,7 +212,10 @@ func FetchMaestroComposePreview(parent context.Context, workspace string, req Ma
 			"id": req.ArtifactID, "version": req.Version,
 			"content": req.Content, "sha256": req.SHA256, "approved": true,
 		},
-		"providerId": "codex", "model": model, "approvedModelUse": true,
+		// The provider is Maestro's own configuration, not hardcoded here:
+		// omitting providerId lets the external Maestro use its configured
+		// composer while Nexus keeps enforcing review-only/approval provenance.
+		"model": model, "approvedModelUse": true,
 	}
 	raw, method, err := maestroBridgeCall(parent, workspace, 135*time.Second, maestroComposeMethod, params)
 	if err != nil {

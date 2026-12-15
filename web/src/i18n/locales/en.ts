@@ -757,6 +757,9 @@ export const en = {
     focusMode: 'Layout: Focus Mode (Active window)',
   },
   director: {
+    cancelCta: 'Cancel execution',
+    cancelDone: 'Execution cancelled',
+
     filterStatus: 'Filter by state',
     filterAll: 'All agents',
     filterBlocked: 'Needs input',

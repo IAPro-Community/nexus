@@ -770,6 +770,9 @@ export const es = {
     focusMode: 'Layout: Modo Enfoque (Ventana activa)',
   },
   director: {
+    cancelCta: 'Cancelar ejecución',
+    cancelDone: 'Ejecución cancelada',
+
     filterStatus: 'Filtrar por estado',
     filterAll: 'Todos los agentes',
     filterBlocked: 'Requiere interacción',

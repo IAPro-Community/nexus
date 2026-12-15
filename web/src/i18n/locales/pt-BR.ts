@@ -761,6 +761,9 @@ export const ptBR = {
     focusMode: 'Layout: Modo Foco (Janela ativa)',
   },
   director: {
+    cancelCta: 'Cancelar execução',
+    cancelDone: 'Execução cancelada',
+
     filterStatus: 'Filtrar por estado',
     filterAll: 'Todos os agentes',
     filterBlocked: 'Aguardando interação',

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -176,9 +177,15 @@ func projectDirectorAgent(agent store.Agent, gen *store.RuntimeGeneration, proce
 	return view
 }
 
-// handleAgentDirector provides a truthful read model, never a mutation API.
+// handleAgentDirector provides a truthful read model plus the one mutation
+// the underlying stack verifies today: CANCEL (a verified agent stop). Any
+// other action still reports its honest availability instead of pretending.
 // routeAgent enforces existing session authentication and CSRF policy.
 func (h *NexusHandler) handleAgentDirector(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		h.handleAgentDirectorAction(w, r)
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "director mutations are unsupported")
 		return
@@ -217,6 +224,65 @@ func (h *NexusHandler) handleAgentDirector(w http.ResponseWriter, r *http.Reques
 	view.RecentEvents = projectDirectorEvents(recent)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, view)
+}
+
+// handleAgentDirectorAction POST /api/v1/agents/{id}/director — the Director's
+// first verified mutation. Only CANCEL is offered: it maps to the same
+// verified StopAgent path the Agents surface uses (generation-validated
+// process teardown, state persisted). QUEUE_NEXT/STEER stay UNSUPPORTED until
+// a verified implementation exists — the honest answer, not a stub.
+func (h *NexusHandler) handleAgentDirectorAction(w http.ResponseWriter, r *http.Request) {
+	endpoint := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/")
+	if len(endpoint) != 2 || endpoint[0] == "" || endpoint[1] != "director" {
+		writeError(w, http.StatusNotFound, "invalid Director agent path")
+		return
+	}
+	projectID := strings.TrimSpace(r.URL.Query().Get("project_id"))
+	agentID := agentIDFromPath(r.URL.Path)
+	if projectID == "" || agentID == "" {
+		writeError(w, http.StatusBadRequest, "project_id and agent id are required")
+		return
+	}
+	st, err := func() (*store.Store, error) {
+		if h.nexus == nil {
+			return nil, errors.New("nexus unavailable")
+		}
+		return h.nexus.OpenProject()
+	}()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	// IDOR guard: the agent must belong to the project in the path.
+	agent, err := st.GetAgent(agentID, projectID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "agent not found in project")
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	switch strings.ToUpper(strings.TrimSpace(body.Action)) {
+	case "CANCEL":
+		// Only a live agent can be cancelled; the stop path verifies the
+		// runtime generation before touching the process.
+		state, _ := h.nexus.EffectiveAgentState(agent.ID)
+		if state != store.AgentWorking && state != store.AgentStarting && state != store.AgentRecovering {
+			writeError(w, http.StatusConflict, "agent is not running; nothing to cancel")
+			return
+		}
+		if err := h.nexus.StopAgent(r.Context(), agent.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled", "agent_id": agent.ID})
+	default:
+		writeError(w, http.StatusUnprocessableEntity, "unsupported director action: only CANCEL has a verified implementation")
+	}
 }
 
 // Runtime IDs and stored generations are not proof that a live process still

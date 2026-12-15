@@ -159,3 +159,13 @@
     border-radius: 0;
   }
 }
+
+.cancelRow {
+  margin: 8px 0;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+  }
+}
