@@ -2308,6 +2308,8 @@ export const en = {
     makeDefaultCta: 'Set as default',
     makeDefaultSuccess: 'Profile {{name}} set as default for {{provider}}',
     logoutCta: 'Disconnect account',
+    logoutPartial: 'Partial logout: {{error}}. Verify the credential was actually revoked.',
+    logoutPartialGeneric: 'the provider did not confirm revocation',
     logoutSuccess: 'Account disconnected successfully',
     removeAccountCta: 'Remove account',
     removeAccountConfirmTitle: 'Remove account {{name}}?',

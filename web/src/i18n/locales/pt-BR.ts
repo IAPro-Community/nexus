@@ -2317,6 +2317,8 @@ export const ptBR = {
     makeDefaultCta: 'Tornar padrão',
     makeDefaultSuccess: 'Perfil {{name}} definido como padrão para {{provider}}',
     logoutCta: 'Desconectar conta',
+    logoutPartial: 'Logout parcial: {{error}}. Verifique se a credencial foi realmente revogada.',
+    logoutPartialGeneric: 'o provedor não confirmou a revogação',
     logoutSuccess: 'Conta desconectada com sucesso',
     removeAccountCta: 'Remover conta',
     removeAccountConfirmTitle: 'Remover conta {{name}}?',

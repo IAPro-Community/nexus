@@ -158,9 +158,20 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
 
   const handleLogout = async () => {
     try {
-      await nexus.logoutProfile(account.provider, account.profile);
+      const result = await nexus.logoutProfile(account.provider, account.profile);
       await onRefreshNeeded();
-      toast.success(t('usage.logoutSuccess'));
+      // The backend reports partial failure (provider-side logout failed) —
+      // claiming success would leave the user believing credentials were
+      // revoked when they are still active.
+      if (result && result.status === 'partial') {
+        toast.warning(
+          t('usage.logoutPartial', {
+            error: result.error || t('usage.logoutPartialGeneric'),
+          }),
+        );
+      } else {
+        toast.success(t('usage.logoutSuccess'));
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }

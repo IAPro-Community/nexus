@@ -726,7 +726,7 @@ export const nexus = {
   // Includes provider-scoped terminal runtimes that dashboards normally hide.
   getAllRuntimes: () => request<RuntimeSession[]>('/api/v1/runtimes?scope=all'),
   logoutProfile: (provider: string, profile: string) =>
-    request<{ status: string; logged_out: boolean }>('/api/v1/profiles/logout', {
+    request<{ status: string; logged_out: boolean; error?: string }>('/api/v1/profiles/logout', {
       method: 'POST',
       body: JSON.stringify({ provider, profile }),
     }),

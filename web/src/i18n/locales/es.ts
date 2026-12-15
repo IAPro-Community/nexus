@@ -2324,6 +2324,9 @@ export const es = {
     makeDefaultCta: 'Establecer por defecto',
     makeDefaultSuccess: 'Perfil {{name}} establecido por defecto para {{provider}}',
     logoutCta: 'Desconectar cuenta',
+    logoutPartial:
+      'Cierre de sesión parcial: {{error}}. Verifica si la credencial fue realmente revocada.',
+    logoutPartialGeneric: 'el proveedor no confirmó la revocación',
     logoutSuccess: 'Cuenta desconectada con éxito',
     removeAccountCta: 'Eliminar cuenta',
     removeAccountConfirmTitle: '¿Eliminar cuenta {{name}}?',

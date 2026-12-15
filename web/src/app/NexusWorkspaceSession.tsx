@@ -506,7 +506,17 @@ const WorkspaceCoordinator: React.FC<{
   const [settingsInitialTab, setSettingsInitialTab] = useState<
     'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud' | 'notifications'
   >('appearance');
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(() => {
+    // First-run discovery: the welcome guide used to require finding a rail
+    // entry or a route, so brand-new users never saw it. Auto-open once per
+    // installation; dismissal is remembered and every entry point still
+    // opens it on demand.
+    try {
+      return window.localStorage?.getItem('iapro:welcome:v1:seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Surfaces deep in the tree (readiness banner) ask for the first-steps guide
   // with a window event instead of threading a callback through every layer.
@@ -515,6 +525,16 @@ const WorkspaceCoordinator: React.FC<{
     window.addEventListener('nexus:open-welcome', open);
     return () => window.removeEventListener('nexus:open-welcome', open);
   }, []);
+
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    try {
+      window.localStorage?.setItem('iapro:welcome:v1:seen', '1');
+    } catch {
+      // Storage unavailable (private mode): the guide simply opens every
+      // session until it can persist; not worth blocking on.
+    }
+  }, [welcomeOpen]);
   const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
 
