@@ -9135,3 +9135,24 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   completos verdes (vitest 183/1130, parity 483/0, lint 0 warnings).
 - Restante: unificação completa dos terminais (item 5), enxugamento do HUD
   (item 7), risco 3 (decisão de owner).
+
+## Ondas 18–19 do review agy — terminal (item 5) e HUD (item 7) (2026-12-15)
+
+- **`f059f804` — item 5, fatia**: replay ring agora reanexa em fronteira de
+  linha (`ReplaySnapshot`, alinhado após o primeiro \n retido) em vez de
+  começar no meio de uma sequência ANSI (2 testes: wrapped/unwrapped);
+  `AgentTerminalSkillsDrawer` deixou de ser inalcançável (estado askOpen
+  nunca virava true) — botão de catálogo de skills separado, tooltip
+  coerente, preparação de instrução no próprio controle; `Ctrl+Shift+V`
+  (Cmd+V no macOS) cola via `term.paste` como input do PTY, Ctrl+V puro
+  mantém o default do navegador (3 testes novos, clipboard injetável).
+- **`a71a824c` — item 7, fatia**: lista agrupada de atenção do HUD extraída
+  para `HudAttentionSection` (contrato explícito de props), reduzindo o
+  shell `NexusHud.tsx`; comportamento idêntico — apresenta atenção já
+  classificada, não deriva nenhuma.
+- Evidência: internal/control/host 2.1s ok; HUD tests 98/98; gates web
+  completos verdes (vitest 183/1133, parity 483/0, lint 0 warnings);
+  instância reinstalada em `a71a824c`, health 200, worktree limpo.
+- Restante: unificação total dos wrappers de terminal (AgentTerminal 1.5k
+  LOC × TerminalPane 900 LOC — refatoração L), demais extrações do HUD
+  (1.385 → meta incremental), risco 3 (decisão de owner).
