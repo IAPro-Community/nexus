@@ -36,6 +36,8 @@ export interface NexInteractionPanelProps {
   onSendingChange?: (sending: boolean) => void;
   onReplyResolved?: () => void;
   onCoreReconnected?: () => void;
+  /** Opens the persisted Workspace Chat surface in the Desktop window. */
+  onOpenWorkspaceChat?: () => void;
 }
 
 const TAB_ORDER: readonly NexV2TabId[] = ['resources', 'attention', 'chat'];
@@ -56,6 +58,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   onSendingChange,
   onReplyResolved,
   onCoreReconnected,
+  onOpenWorkspaceChat,
 }) => {
   const handleConfirmProposal = (proposal: NexV2ActionProposal) => {
     switch (proposal.target) {
@@ -228,6 +231,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
             onOpenResources={() => onSelectTab('resources')}
             onOpenSettings={onOpenSettings}
             onCoreReconnected={onCoreReconnected}
+            onOpenWorkspaceChat={onOpenWorkspaceChat}
           />
         )}
 

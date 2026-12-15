@@ -916,6 +916,22 @@ export async function loadNexV2Receipts(): Promise<NexV2ActionReceipt[]> {
   }
 }
 
+// Asks the Core to open the persisted Workspace Chat surface in the Desktop
+// window (review item 6: one conversation surface, not three). Returns
+// whether the desktop window accepted the command.
+export async function openWorkspaceChatFromNex(): Promise<boolean> {
+  try {
+    const res = await authedFetch('/api/v1/desktop/commands', {
+      method: 'POST',
+      includeJson: true,
+      body: JSON.stringify({ action: 'open-chat' }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Runs one allowlisted action through propose -> explicit confirm. The server
 // executes through the canonical owner and returns the audited receipt.
 export async function runNexV2Action(

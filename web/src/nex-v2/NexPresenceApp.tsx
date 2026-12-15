@@ -17,6 +17,7 @@ import {
   fetchNexV2ModelWatch,
   isDesktopShell,
   loadNexV2Presence,
+  openWorkspaceChatFromNex,
   presetSizePixels,
   reportNexHubStatus,
   snoozeCapacityAlert,
@@ -126,6 +127,12 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
   const cursorRef = useRef(0);
   const failuresRef = useRef(0);
   const cooldownUntilRef = useRef(0);
+
+  // Handoff to the single persisted Workspace Chat (review item 6): the Nex
+  // assistant delegates multi-turn work there instead of being a third chat.
+  const handleOpenWorkspaceChat = useCallback(() => {
+    void openWorkspaceChatFromNex();
+  }, []);
 
   const pollHud = useCallback(async () => {
     if (pollInFlightRef.current) return;
@@ -421,6 +428,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
             onSendingChange={setChatThinking}
             onReplyResolved={() => setChatResolvedTick((count) => count + 1)}
             onCoreReconnected={() => void pollHud()}
+            onOpenWorkspaceChat={handleOpenWorkspaceChat}
           />
         </Suspense>
       )}

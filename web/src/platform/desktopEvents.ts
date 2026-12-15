@@ -10,7 +10,7 @@ import { isDesktopApp } from './index';
  */
 export const DESKTOP_COMMAND_EVENT = 'nexus:desktop-command';
 
-export type DesktopCommandAction = 'new-agent';
+export type DesktopCommandAction = 'new-agent' | 'open-chat';
 
 interface WailsEventLike {
   data?: { action?: string } | null;
@@ -34,6 +34,7 @@ export function subscribeDesktopCommand(
       unsubscribe = Events.On(DESKTOP_COMMAND_EVENT, (event: WailsEventLike) => {
         const action = event?.data?.action;
         if (action === 'new-agent') handler('new-agent');
+        else if (action === 'open-chat') handler('open-chat');
       });
     })
     .catch(() => undefined);

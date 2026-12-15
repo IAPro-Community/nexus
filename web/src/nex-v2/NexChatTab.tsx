@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, History, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Bookmark, ExternalLink, History, Send, Sparkles, Trash2, X } from 'lucide-react';
 import type {
   NexV2ActionProposal,
   NexV2ActionReceipt,
@@ -35,6 +35,8 @@ export interface NexChatTabProps {
   onOpenResources?: () => void;
   onOpenSettings?: () => void;
   onCoreReconnected?: () => void;
+  /** Opens the persisted Workspace Chat surface (single conversation home). */
+  onOpenWorkspaceChat?: () => void;
 }
 
 export const NexChatTab: React.FC<NexChatTabProps> = ({
@@ -50,6 +52,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   onOpenResources,
   onOpenSettings,
   onCoreReconnected,
+  onOpenWorkspaceChat,
 }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
@@ -287,6 +290,20 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           >
             <Trash2 size={12} aria-hidden="true" />
             <span>{t('nexV2.chatClear')}</span>
+          </button>
+        )}
+
+        {projectId && onOpenWorkspaceChat && (
+          <button
+            type="button"
+            className={styles.toolbarBtn}
+            aria-label={t('nexV2.openWorkspaceChat')}
+            data-nex-chat-open-workspace
+            onClick={onOpenWorkspaceChat}
+            title={t('nexV2.openWorkspaceChatTitle')}
+          >
+            <ExternalLink size={12} aria-hidden="true" />
+            <span>{t('nexV2.openWorkspaceChat')}</span>
           </button>
         )}
       </div>

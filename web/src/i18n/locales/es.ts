@@ -3783,6 +3783,8 @@ export const es = {
     title: 'Preparar tarefa',
   },
   nexV2: {
+    openWorkspaceChat: 'Abrir en el Chat del Workspace',
+    openWorkspaceChatTitle: 'Conversación persistida con historial y agente dedicado',
     avatarLabel: 'Nex, asistente de Nexus',
     avatarMood: 'Estado {{mood}}',
     dragLabel: 'Mover ventana de Nex',

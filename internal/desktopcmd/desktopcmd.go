@@ -15,6 +15,11 @@ import (
 // ActionNewAgent opens the new agent dialog in the Desktop window.
 const ActionNewAgent = "new-agent"
 
+// ActionOpenChat opens the project's Workspace Chat surface in the Desktop
+// window. The Nex v2 assistant uses it to hand multi-turn work to the single
+// persisted chat (review item 6: one conversation surface, not three).
+const ActionOpenChat = "open-chat"
+
 // EventName is the Wails event emitted to the Desktop webview after a command
 // is accepted.
 const EventName = "nexus:desktop-command"

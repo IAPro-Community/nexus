@@ -539,11 +539,15 @@ const WorkspaceCoordinator: React.FC<{
   const [newAgentOpen, setNewAgentOpen] = useState(false);
 
   // The HUD (another window, possibly another process) asks the Core to open
-  // the new agent flow; the native shell relays it here as a desktop command.
+  // the new agent flow or the persisted chat; the native shell relays it here
+  // as a desktop command. openKind is declared later in the component, so the
+  // subscription reads it through a ref (no re-subscribe on every render).
+  const openKindRef = useRef<((kind: string) => void) | null>(null);
   useEffect(
     () =>
       subscribeDesktopCommand((action) => {
         if (action === 'new-agent') setNewAgentOpen(true);
+        else if (action === 'open-chat') openKindRef.current?.('chat');
       }),
     [],
   );
@@ -657,6 +661,8 @@ const WorkspaceCoordinator: React.FC<{
     },
     [open, project.id, COMPOSER_FLOW_ENABLED],
   );
+  // Late binding for the desktop-command subscription created earlier.
+  openKindRef.current = openKind;
   const openTerminals = useCallback(
     () => open(projectSurface(project.id, 'terminals')),
     [open, project.id],

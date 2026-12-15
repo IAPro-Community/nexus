@@ -3772,6 +3772,8 @@ export const ptBR = {
     title: 'Preparar tarefa',
   },
   nexV2: {
+    openWorkspaceChat: 'Abrir no Chat do Workspace',
+    openWorkspaceChatTitle: 'Conversa persistida com histórico e agente dedicado',
     avatarLabel: 'Nex, assistente do Nexus',
     avatarMood: 'Estado {{mood}}',
     dragLabel: 'Mover janela do Nex',

@@ -195,7 +195,7 @@ func (h *NexusHandler) handleDesktopCommand(w http.ResponseWriter, r *http.Reque
 	}
 	action := strings.TrimSpace(req.Action)
 	switch action {
-	case desktopcmd.ActionNewAgent:
+	case desktopcmd.ActionNewAgent, desktopcmd.ActionOpenChat:
 	default:
 		writeError(w, http.StatusBadRequest, "unknown desktop action")
 		return
