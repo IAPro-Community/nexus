@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Terminal } from 'xterm';
 import { createTerminalBundle } from './terminalFactory';
+import { createTerminalFitController } from './terminalFitController';
 import { resolveTerminalFontFamily, watchTerminalFontMetrics } from './terminalFont';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
@@ -67,11 +68,7 @@ import type { RuntimeSession } from '../types';
 import { consumePtyOutputForChrome, extractOscTitle } from '../workspace/ptyLiveChrome';
 import { usePtyLiveChromeOptional } from '../workspace/PtyLiveChromeContext';
 import { useWorkspaceViewHidden } from '../workspace/WorkspacePresentationProvider';
-import {
-  canFitTerminal,
-  canRunTerminalFrame,
-  shouldSendAuthorizedTerminalResize,
-} from './terminalFitModel';
+import { canRunTerminalFrame } from './terminalFitModel';
 import { observeTerminalPaneResize } from '../components/terminalPaneResize';
 import { AgentTerminalSkillsDrawer } from './AgentTerminalSkillsDrawer';
 import type { AgentTerminalSkill } from './agentTerminalTypes';
@@ -303,7 +300,6 @@ export const AgentTerminal: React.FC<{
     let lastError = '';
     let lastFailureCode = '';
     let termInstance: Terminal | null = null;
-    const redrawTimers: number[] = [];
     let openFrame: number | undefined;
 
     (container as AgentTerminalHostElement).__triggerReconnect = () => {
@@ -349,8 +345,6 @@ export const AgentTerminal: React.FC<{
     const fit = bundle.fit;
     fitAddonRef.current = fit;
 
-    let lastSentSize = { rows: 0, cols: 0 };
-
     const publishChrome = (nextTitle?: string, questionnaire?: boolean) => {
       if (nextTitle) {
         ptyChromeRef.current.title = nextTitle;
@@ -384,66 +378,27 @@ export const AgentTerminal: React.FC<{
     });
 
     const panel = container.closest<HTMLElement>('.nx-workspace-panel');
-    const sendTerminalResize = (rows: number, cols: number, force = false) => {
-      if (disposed || !openedOnce || (panel && panel.dataset.active !== 'true')) return;
-      const ws = wsRef.current;
-      if (ws?.readyState !== WebSocket.OPEN) return;
-      const nextSize = { rows, cols };
-      if (
-        !shouldSendAuthorizedTerminalResize(
-          roleRef.current === 'CONTROL',
-          nextSize,
-          lastSentSize,
-          force,
-        )
-      )
-        return;
-      lastSentSize = nextSize;
-      ws.send(JSON.stringify({ type: 'resize', rows, cols }));
-    };
 
-    const fitAndResize = (force = false) => {
-      // A minimized window keeps its last valid grid: measuring a hidden node
-      // costs a forced layout and never produces a usable size.
-      if (surfaceHiddenRef.current) return;
-      if (panel && panel.dataset.active !== 'true') return;
-      if (
-        !canFitTerminal({
-          disposed,
-          sessionReady: openedOnce,
-          terminalConnected: term.element?.isConnected === true,
-          containerConnected: container.isConnected,
-          width: container.clientWidth,
-          height: container.clientHeight,
-        })
-      ) {
-        return;
-      }
-      const previous = { rows: term.rows, cols: term.cols };
-      try {
-        fit.fit();
-      } catch {
-        return;
-      }
-      // fit() emits onResize when the grid changes. Only force a second
-      // SIGWINCH when the grid did not change (attach / explicit redraw).
-      const gridChanged = previous.rows !== term.rows || previous.cols !== term.cols;
-      sendTerminalResize(term.rows, term.cols, force && !gridChanged);
-    };
-
-    // Font zoom calls FitAddon.fit() outside fitAndResize. Listen for xterm
-    // grid changes so the child PTY stays synchronized with the canvas.
-    const resizeListener = term.onResize(({ rows, cols }) => {
-      sendTerminalResize(rows, cols);
+    // Shared fit/resize policy (review item 5): the same controller the
+    // read-only pane uses — gates, lease authorization via roleRef, font
+    // watching and the TUI redraw pulses. The socket lives in wsRef and is
+    // re-created on reconnect; the callbacks read the current one.
+    const fitController = createTerminalFitController({
+      term,
+      fit,
+      container,
+      isDisposed: () => disposed,
+      isSessionReady: () => openedOnce,
+      isSurfaceActive: () => !panel || panel.dataset.active === 'true',
+      mayResize: () => roleRef.current === 'CONTROL',
+      isTransportOpen: () => wsRef.current?.readyState === WebSocket.OPEN,
+      sendResize: (next) => wsRef.current?.send(JSON.stringify({ type: 'resize', ...next })),
+      // A minimized window keeps its last valid grid: measuring a hidden
+      // node costs a forced layout and never produces a usable size.
+      extraGate: () => !surfaceHiddenRef.current,
     });
 
-    const stopWatchingFonts = watchTerminalFontMetrics(() => {
-      if (disposed || surfaceHiddenRef.current) return;
-      const family = resolveTerminalFontFamily(container);
-      if (term.options.fontFamily !== family) term.options.fontFamily = family;
-      // Preserve the visible grid until the panel is activated.
-      fitAndResize(true);
-    });
+    const fitAndResize = (force = false) => fitController.fitAndResize(force);
 
     // Keep parsing PTY bytes even when a workspace panel is hidden. Its
     // last valid xterm geometry remains stable until activation; holding the
@@ -461,13 +416,9 @@ export const AgentTerminal: React.FC<{
     const refreshVisibleTerminal = () =>
       refreshTerminalAfterActivation(term, isPanelActive, () => disposed);
 
-    const scheduleRedrawPulse = () => {
-      if (surfaceHiddenRef.current) return;
-      // After history replay, TUI agents need a second SIGWINCH-sized pulse
-      // or the screen stays on a stale "thinking" frame from the ring buffer.
-      redrawTimers.push(window.setTimeout(() => fitAndResize(true), 120));
-      redrawTimers.push(window.setTimeout(() => fitAndResize(true), 480));
-    };
+    const scheduleRedrawPulse = () => fitController.scheduleRedrawPulse();
+
+    fitController.start();
 
     const maybeSendKickoff = () => {
       const ws = wsRef.current;
@@ -682,7 +633,7 @@ export const AgentTerminal: React.FC<{
           if (gainedControl) {
             // A newly acquired writer must publish its own current PTY grid.
             // Read-only peers never resize another client's terminal.
-            lastSentSize = { rows: 0, cols: 0 };
+            fitController.resetLastSentSize();
             fitAndResize(true);
           }
           term.options.disableStdin = !terminalInputEnabled(next);
@@ -848,9 +799,8 @@ export const AgentTerminal: React.FC<{
       if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
       if (openFrame !== undefined) window.cancelAnimationFrame(openFrame);
       if (flushFrame !== undefined) window.cancelAnimationFrame(flushFrame);
-      redrawTimers.forEach((timer) => window.clearTimeout(timer));
+      fitController.dispose();
       stopObservingContainer();
-      stopWatchingFonts();
       panelObserver?.disconnect();
       document.removeEventListener('visibilitychange', visibility);
       try {
@@ -865,11 +815,6 @@ export const AgentTerminal: React.FC<{
       }
       try {
         dataDisposable.dispose();
-      } catch {
-        // ignore
-      }
-      try {
-        resizeListener.dispose();
       } catch {
         // ignore
       }

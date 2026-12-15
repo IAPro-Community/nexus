@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/terminalProtocol';
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
-import { canFitTerminal, shouldSendAuthorizedTerminalResize } from '../nexus/terminalFitModel';
+import { createTerminalFitController } from '../nexus/terminalFitController';
 import { observeTerminalPaneResize } from './terminalPaneResize';
 import { TERMINAL_CONNECT_TIMEOUT_MS } from '../nexus/agentTerminalModel';
 import {
@@ -176,49 +176,25 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     // Buffers split control-RPC lines across output messages (see ProtocolScrubber).
     const protocolScrubber = new ProtocolScrubber();
     const panel = terminalContainer.closest<HTMLElement>('.nx-workspace-panel');
-    const redrawTimers: number[] = [];
-    let lastSentSize = { rows: 0, cols: 0 };
 
-    const safeFit = (force = false) => {
-      if (panel && panel.dataset.active !== 'true') return;
-      if (
-        !canFitTerminal({
-          disposed,
-          sessionReady,
-          terminalConnected: term.element?.isConnected === true,
-          containerConnected: terminalContainer.isConnected,
-          width: terminalContainer.clientWidth,
-          height: terminalContainer.clientHeight,
-        })
-      ) {
-        return;
-      }
-      const previous = { rows: term.rows, cols: term.cols };
-      try {
-        fitAddon.fit();
-      } catch {
-        // Ignore fit measurement errors when dimensions are transiently undefined
-        return;
-      }
-      if (!force) return;
-      // fit() already emitted onResize for a new grid. The forced event
-      // is only needed when the dimensions did not change.
-      if (previous.rows !== term.rows || previous.cols !== term.cols) return;
-      const nextSize = { rows: term.rows, cols: term.cols };
-      const ws = wsRef.current;
-      if (ws?.readyState !== WebSocket.OPEN) return;
-      if (!shouldSendAuthorizedTerminalResize(ownsWriterLease, nextSize, lastSentSize, true))
-        return;
-      lastSentSize = nextSize;
-      ws.send(JSON.stringify({ type: 'resize', ...nextSize }));
-    };
-
-    const stopWatchingFonts = watchTerminalFontMetrics(() => {
-      if (disposed) return;
-      const family = resolveTerminalFontFamily(terminalContainer);
-      if (term.options.fontFamily !== family) term.options.fontFamily = family;
-      safeFit(true);
+    // Shared fit/resize policy (review item 5): gates, lease authorization,
+    // font watching and redraw pulses come from the controller. The socket
+    // is created later in this effect; the callbacks read it through the
+    // mutable binding, which is safe because they only run after attach.
+    let activeSocket: WebSocket | null = null;
+    const fitController = createTerminalFitController({
+      term,
+      fit: fitAddon,
+      container: terminalContainer,
+      isDisposed: () => disposed,
+      isSessionReady: () => sessionReady,
+      isSurfaceActive: () => !panel || panel.dataset.active === 'true',
+      mayResize: () => ownsWriterLease,
+      isTransportOpen: () => activeSocket?.readyState === WebSocket.OPEN,
+      sendResize: (next) => activeSocket?.send(JSON.stringify({ type: 'resize', ...next })),
     });
+
+    const safeFit = (force = false) => fitController.fitAndResize(force);
 
     const scrollListener = term.onScroll(() => {
       if (disposed) return;
@@ -236,11 +212,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     const refreshVisibleTerminal = () =>
       refreshTerminalAfterActivation(term, isPanelActive, () => disposed);
 
-    const scheduleRedrawPulse = () => {
-      redrawTimers.push(window.setTimeout(() => safeFit(true), 120));
-      redrawTimers.push(window.setTimeout(() => safeFit(true), 480));
-    };
+    const scheduleRedrawPulse = () => fitController.scheduleRedrawPulse();
 
+    fitController.start();
     const initialFit = window.requestAnimationFrame(() => safeFit(true));
 
     termRef.current = term;
@@ -284,6 +258,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     // Connect WebSocket
     const wsUrl = getWebSocketEndpoint(`/api/v1/runtimes/${runtimeId}/terminal`);
     const ws = new WebSocket(wsUrl);
+    activeSocket = ws;
     wsRef.current = ws;
     const connectTimeout = window.setTimeout(() => {
       if (disposed || ws.readyState !== WebSocket.CONNECTING) return;
@@ -362,7 +337,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         setRole(nextRole);
         if (ownsWriterLease) {
           // The new controller must publish its current dimensions even if xterm did not change size.
-          lastSentSize = { rows: 0, cols: 0 };
+          fitController.resetLastSentSize();
           safeFit(true);
         }
         if (nextRole === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
@@ -449,16 +424,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       }
     });
 
-    // Resize handling — FitAddon.fit triggers onResize for real size changes.
-    const resizeListener = term.onResize(({ rows, cols }) => {
-      if (disposed) return;
-      const nextSize = { rows, cols };
-      if (!shouldSendAuthorizedTerminalResize(ownsWriterLease, nextSize, lastSentSize)) return;
-      if (ws.readyState === WebSocket.OPEN) {
-        lastSentSize = nextSize;
-        ws.send(JSON.stringify({ type: 'resize', rows, cols }));
-      }
-    });
+    // Resize handling now lives in the shared fit controller (started below).
 
     const handleWindowResize = () => {
       safeFit();
@@ -483,7 +449,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     return () => {
       disposed = true;
       window.clearTimeout(connectTimeout);
-      redrawTimers.forEach((timer) => window.clearTimeout(timer));
+      fitController.dispose();
       try {
         scrollListener.dispose();
       } catch {
@@ -499,14 +465,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       } catch {
         // ignore
       }
-      try {
-        resizeListener.dispose();
-      } catch {
-        // ignore
-      }
       window.removeEventListener('resize', handleWindowResize);
       stopObservingContainer();
-      stopWatchingFonts();
       window.cancelAnimationFrame(initialFit);
       if (flushFrame !== undefined) window.cancelAnimationFrame(flushFrame);
       panelObserver?.disconnect();
