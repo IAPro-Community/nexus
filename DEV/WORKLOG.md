@@ -9156,3 +9156,24 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Restante: unificação total dos wrappers de terminal (AgentTerminal 1.5k
   LOC × TerminalPane 900 LOC — refatoração L), demais extrações do HUD
   (1.385 → meta incremental), risco 3 (decisão de owner).
+
+## Onda 21 do review agy — controlador compartilhado de fit/resize dos terminais (2026-12-15)
+
+- **`0fa24978` — item 5**: as regras de fit/resize eram duplicadas com
+  divergência entre AgentTerminal e TerminalPane (ordem de gates, wiring de
+  lease, listeners onResize, watch de fontes e pulsos 120/480ms cada um por
+  conta própria). `createTerminalFitController` agora possui a política única:
+  gates (canFitTerminal + extra gate), medição do fit(), caminho onResize
+  (grid mudou), reenvio forçado (grid NÃO mudou — anexo/ativação),
+  autorização de lease via callback mayResize(), resetLastSentSize na
+  reaquisição, watch de fontes e pulsos de redraw TUI — com um dispose().
+  Ambos os hosts consomem; arquivos encolheram (1561→1509, 1006→966) e a
+  divergência não pode mais retornar: qualquer mudança futura de regra cai em
+  um só lugar. Fábrica de construção (onda 20) + controlador de fit (esta
+  onda) = os dois wrappers agora compartilham construção E política de
+  resize; o tamanho restante é chrome específico do host (lease/roles ×
+  toolbar de janela), não comportamento de terminal.
+- Evidência: gates web completos verdes (typecheck, lint 0 problemas,
+  parity 483/0, format, build, vitest 183/1133).
+- Próximo: extração HudCapacityCard/HudAlert do NexusHud (item 7) e
+  apresentação do risco 3 ao owner.
