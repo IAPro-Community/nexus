@@ -1,8 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  createTerminalKeyEventHandler,
-  createWrappedUrlLinkProvider,
-} from '../components/terminalLinks';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
@@ -18,6 +14,7 @@ import {
   Unplug,
 } from 'lucide-react';
 import { Terminal } from 'xterm';
+import { createTerminalBundle } from './terminalFactory';
 import { resolveTerminalFontFamily, watchTerminalFontMetrics } from './terminalFont';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
@@ -42,10 +39,8 @@ import {
 } from './agentTerminalModel';
 import { executionModeFromOptions, type AgentExecutionMode } from './agentExecutionMode';
 import {
-  DEFAULT_TERMINAL_SCROLLBACK,
   adjustTerminalFontSize,
   getStoredTerminalFontSize,
-  getTerminalTheme,
   resetTerminalFontSize,
   shouldAutoScrollToBottom,
   storeTerminalFontSize,
@@ -330,19 +325,19 @@ export const AgentTerminal: React.FC<{
       termInstance?.focus();
     };
 
-    const term = new Terminal({
-      cursorBlink: true,
+    // Shared construction path (review item 5): the two terminal hosts now
+    // build identical terminals — theme, fonts, scrollback, link provider,
+    // search addon (this host previously lacked it) and keyboard semantics
+    // all come from terminalFactory. Input stays enabled here; the lease
+    // frames gate it per role.
+    const bundle = createTerminalBundle({
+      container,
       fontSize: initialFontSizeRef.current,
-      lineHeight: 1.25,
-      fontFamily: resolveTerminalFontFamily(container),
-      theme: getTerminalTheme(),
-      scrollback: DEFAULT_TERMINAL_SCROLLBACK,
+      disableStdin: false,
     });
+    const term = bundle.term;
     termInstance = term;
     termRef.current = term;
-
-    term.attachCustomKeyEventHandler(createTerminalKeyEventHandler(term));
-    const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
 
     const scrollListener = term.onScroll(() => {
       if (disposed) return;
@@ -351,10 +346,8 @@ export const AgentTerminal: React.FC<{
       setIsScrolledUp(!atBottom);
     });
 
-    const fit = new FitAddon();
+    const fit = bundle.fit;
     fitAddonRef.current = fit;
-    term.loadAddon(fit);
-    term.open(container);
 
     let lastSentSize = { rows: 0, cols: 0 };
 
@@ -881,11 +874,6 @@ export const AgentTerminal: React.FC<{
         // ignore
       }
       try {
-        linkProviderDisposable.dispose();
-      } catch {
-        // ignore
-      }
-      try {
         if (wsRef.current) {
           wsRef.current.onopen = null;
           wsRef.current.onmessage = null;
@@ -898,16 +886,9 @@ export const AgentTerminal: React.FC<{
         // ignore
       }
       termRef.current = null;
-      try {
-        fit.dispose?.();
-      } catch {
-        // ignore
-      }
-      try {
-        term.dispose();
-      } catch {
-        // ignore
-      }
+      // link provider, fit addon and the terminal: one teardown owned by the
+      // shared factory.
+      bundle.dispose();
     };
   }, [agentId, boundRuntimeId, initialPrompt, connectNonce]);
 

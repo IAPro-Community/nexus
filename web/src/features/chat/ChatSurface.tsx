@@ -273,7 +273,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         return 'FAILED';
       }
     },
-    [projectId, t],
+    [projectId, t, streamingRuntimeId],
   );
 
   const onSend = useCallback(

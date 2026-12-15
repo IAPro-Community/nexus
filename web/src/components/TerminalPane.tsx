@@ -1,14 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  createTerminalKeyEventHandler,
-  createWrappedUrlLinkProvider,
-  defaultWriteClipboard,
-} from './terminalLinks';
 import { useTranslation } from 'react-i18next';
 import { Terminal } from 'xterm';
+import type { FitAddon } from 'xterm-addon-fit';
+import type { SearchAddon } from 'xterm-addon-search';
 import { resolveTerminalFontFamily, watchTerminalFontMetrics } from '../nexus/terminalFont';
-import { FitAddon } from 'xterm-addon-fit';
-import { SearchAddon } from 'xterm-addon-search';
+import { createTerminalBundle } from '../nexus/terminalFactory';
 import {
   Shield,
   ShieldAlert,
@@ -29,10 +25,8 @@ import { canFitTerminal, shouldSendAuthorizedTerminalResize } from '../nexus/ter
 import { observeTerminalPaneResize } from './terminalPaneResize';
 import { TERMINAL_CONNECT_TIMEOUT_MS } from '../nexus/agentTerminalModel';
 import {
-  DEFAULT_TERMINAL_SCROLLBACK,
   adjustTerminalFontSize,
   getStoredTerminalFontSize,
-  getTerminalTheme,
   resetTerminalFontSize,
   shouldAutoScrollToBottom,
   storeTerminalFontSize,
@@ -161,32 +155,18 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     setDiagnosticCode('');
     setErrorMsg('');
 
-    // Initialize xterm
-    const term = new Terminal({
-      disableStdin: true,
-      theme: getTerminalTheme(),
-      fontFamily: resolveTerminalFontFamily(terminalContainer),
+    // Shared construction path (review item 5): theme, fonts, scrollback,
+    // link provider, search addon and keyboard semantics come from
+    // terminalFactory so the two hosts cannot drift again.
+    const bundle = createTerminalBundle({
+      container: terminalContainer,
       fontSize: initialFontSizeRef.current,
-      lineHeight: 1.2,
-      cursorBlink: true,
-      cursorStyle: 'block',
-      scrollback: DEFAULT_TERMINAL_SCROLLBACK,
+      disableStdin: true,
+      onOpenSearch: () => setSearchOpen(true),
     });
-
-    term.attachCustomKeyEventHandler(
-      createTerminalKeyEventHandler(term, defaultWriteClipboard, () => setSearchOpen(true)),
-    );
-    const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
-
-    const fitAddon = new FitAddon();
-    term.loadAddon(fitAddon);
-    // Search across the scrollback: agents run for minutes and the review
-    // question ("what did the test loop print earlier?") needs Ctrl+F, not
-    // manual scrolling. Decoration highlights keep matches visible.
-    const searchAddon = new SearchAddon();
-    term.loadAddon(searchAddon);
-    searchAddonRef.current = searchAddon;
-    term.open(terminalContainer);
+    const term = bundle.term;
+    const fitAddon = bundle.fit;
+    searchAddonRef.current = bundle.search;
 
     let disposed = false;
     let terminalTraceEnabled = false;
@@ -524,11 +504,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       } catch {
         // ignore
       }
-      try {
-        linkProviderDisposable.dispose();
-      } catch {
-        // ignore
-      }
       window.removeEventListener('resize', handleWindowResize);
       stopObservingContainer();
       stopWatchingFonts();
@@ -544,22 +519,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       } catch {
         // ignore
       }
-      try {
-        fitAddon.dispose?.();
-      } catch {
-        // ignore
-      }
-      try {
-        searchAddonRef.current?.dispose();
-      } catch {
-        // ignore
-      }
+      // link provider, search and fit addons + the terminal itself: one
+      // teardown owned by the shared factory.
       searchAddonRef.current = null;
-      try {
-        term.dispose();
-      } catch {
-        // ignore
-      }
+      bundle.dispose();
     };
   }, [runtimeId, connectNonce]);
 

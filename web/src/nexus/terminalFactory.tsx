@@ -1,0 +1,95 @@
+import { Terminal } from 'xterm';
+import { FitAddon } from 'xterm-addon-fit';
+import { SearchAddon } from 'xterm-addon-search';
+import { DEFAULT_TERMINAL_SCROLLBACK, getTerminalTheme } from './terminalSettings';
+import { resolveTerminalFontFamily } from './terminalFont';
+import {
+  createTerminalKeyEventHandler,
+  createWrappedUrlLinkProvider,
+  defaultWriteClipboard,
+} from '../components/terminalLinks';
+
+export interface TerminalFactoryOptions {
+  container: HTMLElement;
+  /** Initial font size from the shared settings store. */
+  fontSize: number;
+  /**
+   * View-only panes disable input entirely; interactive agent terminals keep
+   * input enabled and gate it per lease frame instead.
+   */
+  disableStdin: boolean;
+  /** Opens the scrollback search bar (Ctrl+F / toolbar). */
+  onOpenSearch?: () => void;
+}
+
+export interface TerminalBundle {
+  term: Terminal;
+  fit: FitAddon;
+  search: SearchAddon;
+  /** Disposables that must run before term.dispose() on unmount. */
+  dispose: () => void;
+}
+
+/**
+ * Single construction path for every xterm instance (review item 5: the two
+ * terminal wrappers duplicated setup and drifted — one gained search, the
+ * other kept a different lineHeight and cursor style). Options that differ
+ * between the hosts stay explicit; everything else comes from this module so
+ * theme, fonts, scrollback, link provider and keyboard semantics can never
+ * diverge again.
+ */
+export function createTerminalBundle(options: TerminalFactoryOptions): TerminalBundle {
+  const { container, fontSize, disableStdin, onOpenSearch } = options;
+
+  const term = new Terminal({
+    disableStdin,
+    // Block cursor + blink are the shared house style; TUIs read better with
+    // a solid block than with a thin bar at small font sizes.
+    cursorBlink: true,
+    cursorStyle: 'block',
+    lineHeight: 1.2,
+    fontSize,
+    fontFamily: resolveTerminalFontFamily(container),
+    theme: getTerminalTheme(),
+    scrollback: DEFAULT_TERMINAL_SCROLLBACK,
+  });
+
+  term.attachCustomKeyEventHandler(
+    createTerminalKeyEventHandler(term, defaultWriteClipboard, onOpenSearch),
+  );
+  const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
+
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  const search = new SearchAddon();
+  term.loadAddon(search);
+  term.open(container);
+
+  return {
+    term,
+    fit,
+    search,
+    dispose: () => {
+      try {
+        linkProviderDisposable.dispose();
+      } catch {
+        // already disposed with the terminal
+      }
+      try {
+        search.dispose();
+      } catch {
+        // ignore
+      }
+      try {
+        fit.dispose();
+      } catch {
+        // ignore
+      }
+      try {
+        term.dispose();
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
