@@ -10,6 +10,7 @@ import {
 import { Paperclip, Send, Square, X } from 'lucide-react';
 import { Button, ContextDrawer, IconButton, Spinner } from '../../design-system';
 import { AgentActivity } from './AgentActivity';
+import { AssistantMarkdown } from './assistantMarkdown';
 import { ToolCard } from './ToolCard';
 import { asActivityPayload, asToolPayload } from './nexusConversationMapper';
 import type { NexusAttachment } from './types';
@@ -303,7 +304,7 @@ const AssistantMessage: React.FC = () => (
     <div className={styles.assistantBody}>
       <MessagePrimitive.Content
         components={{
-          Text: ({ text }) => <p className={styles.textPart}>{text}</p>,
+          Text: ({ text }) => <AssistantMarkdown text={text} className={styles.textPart} />,
           Image: ({ image }) => <img src={image} alt="" className={styles.imagePart} />,
           tools: {
             Fallback: ({ toolName, result, status }) => (
