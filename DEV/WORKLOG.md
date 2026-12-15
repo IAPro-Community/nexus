@@ -8999,3 +8999,40 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Fila restante do review (grandes, multi-dia): streaming real no chat,
   editor/diff lado a lado, unificação de terminais, HUD acionável, i18n gate
   estático (302 chaves), logout UI feedback, item 6 (superfícies zumbis).
+
+## Ondas 6–11 do review agy — "planeje e execute tudo que encontrou" (2026-12-15, continuação)
+
+- **Onda 6 (`29bee6c6`)** — leftovers dos itens 4/8/9: MaestroSurface não
+  inventa 'v0.2.4' quando o binário está ausente; NewAgentModal sem o nome do
+  container VPN interno como default (vazamento de infraestrutura); probe de
+  providers 5s→12s (`cursor status` leva ~8s frio); `AutomaticFallback` novo
+  config = opt-in (alinhado à migração v1→v2, teste invertido).
+- **Onda 7 (`449a23b8`) — item 8 fechado**: gate estático de i18n rigoroso
+  (`i18nKeysAudit.test.ts`): todo `t('chave')` precisa resolver no catálogo en.
+  Backlog 440 → 0 chaves ausentes, incluindo o universo i18n paralelo do
+  nex-v2 (154 chaves em instância i18next separada que nunca era vista pelo
+  `useTranslation` principal — raiz das chaves cruas no Nex 2.0).
+- **Onda 8 (`551229e1`) — item 4**: logout parcial (`status:'partial'`) mostra
+  warning com o motivo em vez de toast de sucesso; WelcomeModal abre
+  automaticamente uma vez por instalação (localStorage
+  `iapro:welcome:v1:seen`), todos os entry points mantidos.
+- **Onda 9 (`977dbb57`) — risco 1.2 fechado**: `command_template`/
+  `target_probe_template` restringem o executável (shells, interpretadores
+  versionados tipo python3.12/node20, command runners, package executors —
+  20 casos de rejeição, 10 aceitos); guard do git index worktree-aware
+  (workspace canônico e worktree são domínios de posse separados).
+- **Onda 10 (`21215970`) — item 10**: correlação de custo por conversa
+  (`ObservationSessionID` → `CostObservation.session_id`, coluna que existia e
+  nunca era populada); `Model`/`DurationMS` no resultado do turno e no
+  `payload_json`; mapper renderiza "— agente · provider · modelo · 3.2s".
+- **Onda 11 (`32e22d49`) — itens 5/8**: busca no scrollback do terminal com
+  `xterm-addon-search` (decorações, next/previous, case toggle, Ctrl+F/Cmd+F
+  interceptado, botão na toolbar), estilizada com tokens semânticos; i18n
+  pt/en/es; `diffSpin` → `diff-spin` (stylelint kebab-case).
+- Evidência: gates web verdes em cada commit (typecheck/lint/lint:styles/
+  check:styles parity 483/0/format/build, vitest 181/1120); Go verdes
+  (internal/nexus 244–271s, internal/control/web 97–98s, launcher novos
+  testes). Instância local reinstalada em 32e22d49, health 200.
+- Restante do review (projetos multi-dia): streaming real no chat (item 3),
+  diff side-by-side editável, unificação de terminais, HUD acionável (7),
+  superfícies zumbis (6), risco 3 (release/distribuição — decisão de owner).
