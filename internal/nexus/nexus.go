@@ -909,8 +909,10 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 	// Phase 1: transition to STOPPING immediately.
 	agent.Status = store.AgentStopping
 	if err := st.UpdateAgent(agent); err != nil {
-		// TODO: emit alert metric
-		_ = err
+		// Persisted state must not silently diverge from the real process:
+		// log the divergence and keep going (the process is being torn down
+		// regardless, and the registry state remains the authority).
+		slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 	}
 	n.notifyAgentState(agentID, "STOPPING")
 
@@ -919,8 +921,8 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 		// No runtime generation — agent is already stopped.
 		agent.Status = store.AgentStopped
 		if err := st.UpdateAgent(agent); err != nil {
-			// TODO: emit alert metric
-			_ = err
+			// Persisted state must not silently diverge from the real process.
+			slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 		}
 		n.notifyAgentState(agentID, "STOPPED")
 		return nil
@@ -931,8 +933,8 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 		// Runtime already dead — proceed to finalize.
 		agent.Status = store.AgentStopped
 		if err := st.UpdateAgent(agent); err != nil {
-			// TODO: emit alert metric
-			_ = err
+			// Persisted state must not silently diverge from the real process.
+			slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 		}
 		stopped := time.Now().UTC()
 		_ = st.StopGeneration(gen.ID, stopped)
@@ -958,8 +960,8 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 			agent.Status = store.AgentFailed
 			agent.ContinuityStatus = "STOP_TIMEOUT"
 			if err := st.UpdateAgent(agent); err != nil {
-				// TODO: emit alert metric
-				_ = err
+				// Persisted state must not silently diverge from the real process.
+				slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 			}
 			n.notifyAgentState(agentID, "FAILED")
 			return fmt.Errorf("stop timeout for runtime %s (agent marked FAILED)", gen.RuntimeID)
@@ -970,8 +972,8 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 				_ = st.StopGeneration(gen.ID, stopped)
 				agent.Status = store.AgentStopped
 				if err := st.UpdateAgent(agent); err != nil {
-					// TODO: emit alert metric
-					_ = err
+					// Persisted state must not silently diverge from the real process.
+					slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 				}
 				n.notifyAgentState(agentID, "STOPPED")
 				return nil

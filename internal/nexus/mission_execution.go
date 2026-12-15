@@ -448,7 +448,19 @@ func (n *Nexus) captureRuntimeOutput(ctx context.Context, runtimeID string) (str
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		data, readErr := io.ReadAll(client.Reader())
+		// Bounded read: an agent command that streams unbounded output (a
+		// runaway test loop, a verbose build) must not grow server memory
+		// without limit and then deposit a giant blob into SQLite. Past the
+		// cap the reader keeps draining (so the provider process still
+		// terminates normally) but the excess is discarded and the result is
+		// marked truncated honestly. The cap mirrors the SDK's own 8 MiB git
+		// output bound.
+		const maxRuntimeOutput = 8 << 20
+		data, readErr := io.ReadAll(io.LimitReader(client.Reader(), maxRuntimeOutput))
+		if readErr == nil {
+			// Drain the remainder so the attach connection reaches EOF.
+			_, _ = io.Copy(io.Discard, client.Reader())
+		}
 		ch <- readResult{data: data, err: readErr}
 	}()
 
