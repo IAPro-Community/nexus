@@ -30,7 +30,9 @@ func TestAccountPreferencesRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.AutomaticFallback || got.BindingMinRemaining != config.DefaultBindingMinRemaining {
+	if got.AutomaticFallback || got.BindingMinRemaining != config.DefaultBindingMinRemaining {
+		// Account fallback is opt-in by default (see NewDefaultConfig): a fresh
+		// install must not switch accounts without explicit authorization.
 		t.Fatalf("new config defaults = %+v", got)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -94,7 +95,10 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 
 	// Checkout parity: an actively running agent owns its workspace; a
 	// concurrent index mutation would race the provider's own git operations.
-	if err := h.rejectRunningAgentInWorkspace(st, projectID, targetDir); err != nil {
+	// The canonical workspace and each registered worktree are separate
+	// ownership domains: a canonical agent must not block a worktree index
+	// operation, and vice versa.
+	if err := h.rejectRunningAgentInWorkspace(st, projectID, targetDir, proj.CanonicalPath); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -178,7 +182,7 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 // rejectRunningAgentInWorkspace blocks index mutations while an agent is
 // actively working in this project's canonical workspace. Worktree-isolated
 // agents are unaffected: the mutation targets a different directory.
-func (h *NexusHandler) rejectRunningAgentInWorkspace(st *store.Store, projectID, dir string) error {
+func (h *NexusHandler) rejectRunningAgentInWorkspace(st *store.Store, projectID, dir, canonicalPath string) error {
 	agents, err := st.ListAgents(projectID)
 	if err != nil {
 		return nil // agent enumeration failing must not block user work
@@ -188,12 +192,45 @@ func (h *NexusHandler) rejectRunningAgentInWorkspace(st *store.Store, projectID,
 		if eff != store.AgentWorking && eff != store.AgentStarting && eff != store.AgentRecovering {
 			continue
 		}
+		if filepath.Clean(dir) != filepath.Clean(canonicalPath) {
+			// Worktree mutation: only an agent working in THIS worktree races it.
+			if agentWorktreePath(st, a) != filepath.Clean(dir) {
+				continue
+			}
+			return fmt.Errorf("agent %q (%s) is actively running in this worktree; stop it or wait for the turn to finish", a.Name, a.ID)
+		}
 		if !agentIsWorktreeIsolated(st, a) {
 			return fmt.Errorf("agent %q (%s) is actively running in this workspace; stop it or wait for the turn to finish", a.Name, a.ID)
 		}
 	}
-	_ = dir
 	return nil
+}
+
+// agentWorktreePath resolves the worktree directory of a worktree-isolated
+// agent, or "" when the agent is not worktree-isolated.
+func agentWorktreePath(st *store.Store, a store.Agent) string {
+	if a.CurrentRevisionID == "" {
+		return ""
+	}
+	rev, err := st.GetRevision(a.CurrentRevisionID)
+	if err != nil {
+		return ""
+	}
+	cfg, err := nexus.ParseAgentConfig(rev.Config)
+	if err != nil {
+		return ""
+	}
+	if !strings.EqualFold(strings.TrimSpace(cfg.Isolation), "worktree") {
+		return ""
+	}
+	if cfg.Workspace == "" {
+		return ""
+	}
+	clean, err := filepath.Abs(cfg.Workspace)
+	if err != nil {
+		return ""
+	}
+	return filepath.Clean(clean)
 }
 
 // agentIsWorktreeIsolated reports whether the agent runs in its own worktree

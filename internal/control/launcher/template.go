@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -96,7 +97,84 @@ func ResolveCommandTemplateContext(template string, ctx CommandTemplateContext) 
 	if strings.TrimSpace(out[0]) == "" {
 		return "", nil, fmt.Errorf("command template has an empty executable")
 	}
+	if err := validateTemplateExecutable(out[0]); err != nil {
+		return "", nil, err
+	}
 	return out[0], out[1:], nil
+}
+
+// blockedTemplateExecutables are interpreter, shell and command-runner binaries
+// whose argv can carry inline code. Rejecting shell metacharacters is not enough
+// on its own: a template of `bash -c …` or `python3 -c …` executes arbitrary
+// code with no metacharacter in sight, and projection probes run these templates
+// automatically. The template exists to wrap a provider CLI into a target
+// (docker/ssh/wsl/wrapper script), never to run a general-purpose evaluator, so
+// failing closed here costs legitimate users nothing.
+//
+// Matching is by base name, case-insensitively, with a trailing .exe stripped so
+// the Windows shells are covered too.
+var blockedTemplateExecutables = map[string]string{
+	// POSIX / Windows shells.
+	"sh": "a POSIX shell", "bash": "a POSIX shell", "zsh": "a POSIX shell",
+	"dash": "a POSIX shell", "ksh": "a POSIX shell", "mksh": "a POSIX shell",
+	"csh": "a POSIX shell", "tcsh": "a POSIX shell", "fish": "a POSIX shell",
+	"ash": "a POSIX shell", "busybox": "a multi-call shell", "rbash": "a POSIX shell",
+	"cmd": "the Windows command interpreter", "powershell": "a PowerShell interpreter",
+	"pwsh": "a PowerShell interpreter", "osascript": "an AppleScript interpreter",
+	// Language interpreters that accept inline code (-c / -e / -r).
+	"python": "a Python interpreter", "python2": "a Python interpreter",
+	"python3": "a Python interpreter", "py": "a Python interpreter",
+	"perl": "a Perl interpreter", "ruby": "a Ruby interpreter", "node": "a Node interpreter",
+	"nodejs": "a Node interpreter", "deno": "a Deno interpreter", "bun": "a Bun interpreter",
+	"php": "a PHP interpreter", "lua": "a Lua interpreter", "luajit": "a Lua interpreter",
+	"tclsh": "a Tcl interpreter", "expect": "an Expect interpreter",
+	"awk": "an awk interpreter (system())", "gawk": "an awk interpreter (system())",
+	"mawk": "an awk interpreter (system())", "nawk": "an awk interpreter (system())",
+	// Command runners: their arguments are the command.
+	"env": "a command runner", "sudo": "a privilege escalation wrapper", "su": "a login wrapper",
+	"doas": "a privilege escalation wrapper", "runuser": "a login wrapper",
+	"xargs": "a command runner", "find": "a command runner (exec)", "make": "a build runner",
+	"gmake": "a build runner", "ninja": "a build runner", "chroot": "a command runner",
+	"unshare": "a namespace runner", "nsenter": "a namespace runner", "script": "a command runner",
+	"tmux": "a multiplexer runner", "screen": "a multiplexer runner", "watch": "a command runner",
+	"parallel": "a command runner", "timeout": "a command wrapper", "nohup": "a command wrapper",
+	"nice": "a command wrapper", "stdbuf": "a command wrapper", "setsid": "a command wrapper",
+	// Network fetch / arbitrary-code installer entry points.
+	"curl": "a network fetcher", "wget": "a network fetcher",
+	"nc": "a network tool", "ncat": "a network tool", "netcat": "a network tool",
+	"socat": "a network tool", "npm": "a package executor", "npx": "a package executor",
+	"pnpm": "a package executor", "yarn": "a package executor", "bunx": "a package executor",
+	"corepack": "a package executor",
+}
+
+// validateTemplateExecutable refuses templates whose executable is a shell,
+// interpreter or command runner. Legitimate wrappers (docker, podman, ssh, wsl,
+// kubectl, distrobox, nix, a provider binary, or a user's own wrapper script)
+// pass unchanged; the executable path is opaque to Nexus, only its base name is
+// checked.
+func validateTemplateExecutable(exe string) error {
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(exe)))
+	base = strings.TrimSuffix(base, ".exe")
+	if label, blocked := blockedTemplateExecutables[base]; blocked {
+		return fmt.Errorf("command template executable %q is %s and cannot be used as a wrapper; use a target wrapper (docker/ssh/wsl) or the provider binary", filepath.Base(exe), label)
+	}
+	// Versioned interpreter binaries (python3.12, ruby3.2, php8.2, node20, …)
+	// are the same evaluators under a different name. A prefix only counts when
+	// followed by a version separator, so a wrapper named "node-wrapper" passes.
+	for _, prefix := range versionedInterpreterPrefixes {
+		if !strings.HasPrefix(base, prefix) {
+			continue
+		}
+		rest := base[len(prefix):]
+		if rest == "" || (rest[0] >= '0' && rest[0] <= '9') || rest[0] == '.' {
+			return fmt.Errorf("command template executable %q is an interpreter and cannot be used as a wrapper; use a target wrapper (docker/ssh/wsl) or the provider binary", filepath.Base(exe))
+		}
+	}
+	return nil
+}
+
+var versionedInterpreterPrefixes = []string{
+	"python2", "python3", "ruby", "php", "perl", "node", "lua", "pwsh",
 }
 
 // splitCommandTemplate is intentionally a small, non-shell grammar: spaces,
