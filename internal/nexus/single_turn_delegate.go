@@ -235,7 +235,10 @@ func validateSingleTurnExecutionMode(readOnly bool, value string) (string, error
 func (n *Nexus) ensureSingleTurnDelegateAgent(st *store.Store, project store.Project, req TaskRequirements) (store.Agent, error) {
 	role := req.Role
 	name := "Delegate · " + role
-	agents, err := st.ListAgents(project.ID)
+	// ListAgents excludes EPHEMERAL_WORKER agents; the delegate agent IS
+	// ephemeral, so reuse requires the filtered lookup or every turn would
+	// create a new specialist instead of reusing the stopped one.
+	agents, err := st.ListAgentsFiltered(project.ID, string(runner.ExecutionIdentityEphemeralWorker))
 	if err != nil {
 		return store.Agent{}, err
 	}
@@ -248,7 +251,16 @@ func (n *Nexus) ensureSingleTurnDelegateAgent(st *store.Store, project store.Pro
 		}
 		return agent, nil
 	}
-	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: name, Role: role})
+	agent, err := st.CreateAgent(store.Agent{
+		ProjectID: project.ID,
+		Name:      name,
+		Role:      role,
+		// A delegated chat turn is an ephemeral specialist, not a
+		// user-created agent: EPHEMERAL_WORKER keeps Agents/Sessions surfaces
+		// clean (the store already excludes this identity by default) while
+		// the delegate agent stays reusable across turns.
+		IdentityKind: string(runner.ExecutionIdentityEphemeralWorker),
+	})
 	if err != nil {
 		return store.Agent{}, err
 	}

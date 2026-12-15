@@ -164,11 +164,18 @@ export interface GitDiffFile {
   worktree_status?: string;
 }
 
+/** Per-file unified patch (side-by-side rendering source). */
+export interface GitDiffFilePatch {
+  path: string;
+  patch: string;
+}
+
 export interface GitDiffResult {
   project_id: string;
   dir: string;
   branch: string;
   files: GitDiffFile[];
+  file_patches?: GitDiffFilePatch[];
   diff_text: string;
   truncated: boolean;
   is_clean: boolean;

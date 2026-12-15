@@ -936,6 +936,9 @@ export const ptBR = {
       cleanHint: 'Nenhuma alteração local pendente neste repositório ou worktree.',
       filesLabel: 'Arquivos modificados',
       untrackedOnly: 'Apenas arquivos ainda não rastreados pelo Git.',
+      sideBySide: 'Lado a lado',
+      unified: 'Unificado',
+      viewMode: 'Modo de visualização do diff',
       agentLabel: 'Agente de destino',
       commentLabel: 'Comentário de revisão',
       commentPlaceholder:

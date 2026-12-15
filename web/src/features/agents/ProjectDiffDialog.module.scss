@@ -105,6 +105,83 @@
   color: var(--nx-text);
 }
 
+.diffViewToggle {
+  display: inline-flex;
+  column-gap: 0.5em;
+  margin-bottom: 0.5em;
+
+  button {
+    padding: 2px 10px;
+    border-radius: 9999px;
+    border: 1px solid var(--nx-border);
+    background: transparent;
+    color: var(--nx-text-muted);
+    font-size: var(--nx-font-size-2xs);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--nx-accent);
+      color: var(--nx-accent);
+    }
+  }
+}
+
+.viewToggleActive {
+  background: var(--nx-accent-soft);
+  border-color: var(--nx-accent) !important;
+  color: var(--nx-accent) !important;
+}
+
+.sideBySide {
+  font-family: var(--nx-font-mono, monospace);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+.hunkHeader {
+  padding: 2px 8px;
+  background: var(--nx-surface-3);
+  color: var(--nx-text-muted);
+  white-space: pre;
+}
+
+.metaLine {
+  padding: 0 8px;
+  color: var(--nx-text-muted);
+  white-space: pre;
+}
+
+.sideRow {
+  display: grid;
+  grid-template-columns: 3.2em 3.2em 1fr 1fr;
+  align-items: stretch;
+}
+
+.lineNo {
+  padding: 0 4px;
+  text-align: right;
+  color: var(--nx-text-muted);
+  user-select: none;
+  background: var(--nx-surface-2);
+}
+
+.cell {
+  padding: 0 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cellDel {
+  background: var(--nx-danger-soft);
+  color: var(--nx-danger);
+}
+
+.cellAdd {
+  background: var(--nx-success-soft);
+  color: var(--nx-success);
+}
+
 .feedbackForm {
   display: flex;
   flex-direction: column;

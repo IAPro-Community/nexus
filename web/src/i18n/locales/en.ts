@@ -931,6 +931,9 @@ export const en = {
       cleanHint: 'No pending local changes in this repository or worktree.',
       filesLabel: 'Changed files',
       untrackedOnly: 'Only untracked files exist in this working tree.',
+      sideBySide: 'Side by side',
+      unified: 'Unified',
+      viewMode: 'Diff view mode',
       agentLabel: 'Target agent',
       commentLabel: 'Review comment',
       commentPlaceholder:

@@ -330,3 +330,118 @@ func TestHandleProjectGitDiffAndWorktreeValidation(t *testing.T) {
 		t.Fatalf("expected 400 for external worktree path, got %d", rec.Code)
 	}
 }
+
+// Review item 3/6 follow-up: per-file patches power the side-by-side diff
+// view without re-parsing the combined text. The split must preserve every
+// hunk and key each patch by its b/ path.
+func TestProjectGitDiffSplitsPerFilePatches(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+
+	repo := t.TempDir()
+	cmd := exec.Command("git", "-C", repo, "init", "-b", "main")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "app.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitEnv := append(os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	commit := func(args ...string) {
+		c := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		c.Env = gitEnv
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	commit("add", "app.go")
+	commit("commit", "-m", "add app.go")
+
+	st, err := nexus.Default().OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, err := st.CreateProject(store.Project{Name: "git-patches", CanonicalPath: repo, DefaultBranch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewNexusHandler(nil)
+
+	// Dirty the repo: a modification plus a rename.
+	if err := os.WriteFile(filepath.Join(repo, "app.go"), []byte("package main\nfunc main() {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "old.txt"), []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	commit("add", "old.txt")
+	commit("commit", "-m", "add old.txt")
+	if err := os.Rename(filepath.Join(repo, "old.txt"), filepath.Join(repo, "new.txt")); err != nil {
+		t.Fatal(err)
+	}
+	commit("add", "-A")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/diff", nil)
+	rec := httptest.NewRecorder()
+	handler.handleProjectGitDiff(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("diff status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var payload ProjectGitDiffResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.FilePatches) < 2 {
+		t.Fatalf("file patches=%d, want >=2: %+v", len(payload.FilePatches), payload.FilePatches)
+	}
+	paths := map[string]bool{}
+	for _, patch := range payload.FilePatches {
+		paths[patch.Path] = true
+		if patch.Patch == "" {
+			t.Fatalf("empty patch for %s", patch.Path)
+		}
+	}
+	if !paths["app.go"] || !paths["new.txt"] {
+		t.Fatalf("patches keyed wrong: %v", paths)
+	}
+}
+
+func TestSplitGitDiffPerFile(t *testing.T) {
+	combined := "" +
+		"diff --git a/main.go b/main.go\n" +
+		"index 111..222 100644\n" +
+		"--- a/main.go\n" +
+		"+++ b/main.go\n" +
+		"@@ -1,2 +1,3 @@\n" +
+		" package main\n" +
+		"+func main() {}\n" +
+		"diff --git a/old.txt b/new.txt\n" +
+		"similarity index 90%\n" +
+		"rename from old.txt\n" +
+		"rename to new.txt\n" +
+		"--- a/old.txt\n" +
+		"+++ b/new.txt\n" +
+		"@@ -1 +1 @@\n" +
+		"-old\n" +
+		"+new\n"
+
+	patches := splitGitDiffPerFile(combined)
+	if len(patches) != 2 {
+		t.Fatalf("patches=%d, want 2", len(patches))
+	}
+	if patches[0].Path != "main.go" || !strings.Contains(patches[0].Patch, "+func main() {}") {
+		t.Fatalf("first patch wrong: %+v", patches[0])
+	}
+	// Renames key by the b/ side.
+	if patches[1].Path != "new.txt" || !strings.Contains(patches[1].Patch, "rename to new.txt") {
+		t.Fatalf("second patch wrong: %+v", patches[1])
+	}
+	if got := splitGitDiffPerFile(""); got != nil {
+		t.Fatalf("empty diff must return nil, got %v", got)
+	}
+}

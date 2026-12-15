@@ -663,7 +663,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
   useEffect(() => {
     if (searchOpen) runSearch('next', searchQuery, searchCaseSensitive);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, searchCaseSensitive, searchOpen]);
 
   const requestControl = () => {

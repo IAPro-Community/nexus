@@ -31,16 +31,24 @@ type ProjectGitDiffFile struct {
 	WorktreeStatus string `json:"worktree_status"`
 }
 
+// ProjectGitDiffFilePatch carries the per-file unified patch so the UI can
+// render side-by-side or per-file views without re-parsing the combined text.
+type ProjectGitDiffFilePatch struct {
+	Path  string `json:"path"`
+	Patch string `json:"patch"`
+}
+
 // ProjectGitDiffResponse is returned by GET /api/v1/projects/:id/git/diff.
 type ProjectGitDiffResponse struct {
-	ProjectID   string               `json:"project_id"`
-	Dir         string               `json:"dir"`
-	Branch      string               `json:"branch"`
-	Files       []ProjectGitDiffFile `json:"files"`
-	DiffText    string               `json:"diff_text"`
-	Truncated   bool                 `json:"truncated"`
-	IsClean     bool                 `json:"is_clean"`
-	CommitDraft *gitops.CommitDraft  `json:"commit_draft,omitempty"`
+	ProjectID   string                    `json:"project_id"`
+	Dir         string                    `json:"dir"`
+	Branch      string                    `json:"branch"`
+	Files       []ProjectGitDiffFile      `json:"files"`
+	FilePatches []ProjectGitDiffFilePatch `json:"file_patches,omitempty"`
+	DiffText    string                    `json:"diff_text"`
+	Truncated   bool                      `json:"truncated"`
+	IsClean     bool                      `json:"is_clean"`
+	CommitDraft *gitops.CommitDraft       `json:"commit_draft,omitempty"`
 }
 
 // ProjectGitBranchesResponse is returned by GET /api/v1/projects/:id/git/branches
@@ -423,6 +431,10 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		truncated = true
 	}
 
+	// Per-file patches for the side-by-side/per-file view: split the full
+	// diff on its "diff --git" headers. Bounded by the same overall cap.
+	filePatches := splitGitDiffPerFile(string(diffOut))
+
 	var draft *gitops.CommitDraft
 	if proposal, ok := gitops.SuggestStagedCommit(changes); ok && scope != "unstaged" {
 		draft = &proposal
@@ -432,11 +444,50 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 		Dir:         targetDir,
 		Branch:      branch,
 		Files:       files,
+		FilePatches: filePatches,
 		DiffText:    string(diffOut),
 		Truncated:   truncated,
 		IsClean:     len(changes) == 0 && len(diffOut) == 0,
 		CommitDraft: draft,
 	})
+}
+
+// splitGitDiffPerFile splits a combined `git diff` output into per-file
+// unified patches, keyed by the path in each "diff --git a/X b/X" header.
+func splitGitDiffPerFile(diffText string) []ProjectGitDiffFilePatch {
+	if strings.TrimSpace(diffText) == "" {
+		return nil
+	}
+	patches := make([]ProjectGitDiffFilePatch, 0, 8)
+	var current []string
+	currentPath := ""
+	flush := func() {
+		if currentPath != "" && len(current) > 0 {
+			patches = append(patches, ProjectGitDiffFilePatch{
+				Path:  currentPath,
+				Patch: strings.Join(current, "\n"),
+			})
+		}
+		current = nil
+	}
+	for _, line := range strings.Split(diffText, "\n") {
+		if strings.HasPrefix(line, "diff --git ") {
+			flush()
+			// "diff --git a/path b/path" — prefer the b/ side (rename target).
+			rest := strings.TrimPrefix(line, "diff --git ")
+			parts := strings.Split(rest, " ")
+			if len(parts) == 2 && strings.HasPrefix(parts[1], "b/") {
+				currentPath = strings.TrimPrefix(parts[1], "b/")
+			} else if len(parts) > 0 {
+				currentPath = strings.TrimPrefix(parts[len(parts)-1], "b/")
+			}
+		}
+		if currentPath != "" {
+			current = append(current, line)
+		}
+	}
+	flush()
+	return patches
 }
 
 // gitDirFor returns the .git directory of a workspace (real dir or the

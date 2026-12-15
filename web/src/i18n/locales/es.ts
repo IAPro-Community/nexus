@@ -944,6 +944,9 @@ export const es = {
       cleanHint: 'No hay cambios locales pendientes en este repositorio o worktree.',
       filesLabel: 'Archivos modificados',
       untrackedOnly: 'Solo hay archivos aún no rastreados por Git.',
+      sideBySide: 'Lado a lado',
+      unified: 'Unificado',
+      viewMode: 'Modo de visualización del diff',
       agentLabel: 'Agente de destino',
       commentLabel: 'Comentario de revisión',
       commentPlaceholder:

@@ -8,11 +8,13 @@ import { nexus } from '../../nexus/api';
 import type {
   Agent,
   GitDiffFile,
+  GitDiffFilePatch,
   GitDiffResult,
   GitDiffScope,
   GitWorktree,
   Project,
 } from '../../types';
+import { SideBySideDiff } from './SideBySideDiff';
 import styles from './ProjectDiffDialog.module.scss';
 
 export function buildDiffCommentPrompt(
@@ -49,6 +51,7 @@ export const ProjectDiffDialog: React.FC<{
   const [comment, setComment] = useState('');
   const [indexBusy, setIndexBusy] = useState('');
   const [commitMessage, setCommitMessage] = useState('');
+  const [diffView, setDiffView] = useState<'side-by-side' | 'unified'>('side-by-side');
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -91,6 +94,10 @@ export const ProjectDiffDialog: React.FC<{
   }, [loadDiff, open, selectedWorktree]);
 
   const files = asArray<GitDiffFile>(diff?.files);
+  const filePatches = asArray<GitDiffFilePatch>(diff?.file_patches);
+  const patchByPath = new Map(filePatches.map((entry) => [entry.path, entry.patch]));
+  const selectedPatch = selectedFile ? patchByPath.get(selectedFile) : undefined;
+  const sideBySidePatch = selectedPatch || (filePatches.length === 1 ? filePatches[0].patch : '');
 
   // Index mutation (stage/unstage/commit) through the admitted SDK endpoint.
   // Every outcome reloads the diff from the store: the UI never assumes the
@@ -284,9 +291,37 @@ export const ProjectDiffDialog: React.FC<{
               })}
             </div>
             <div className={styles.diffPane}>
-              <pre className={styles.diffCode}>
-                {diff?.diff_text || t('agents.diffDialog.untrackedOnly')}
-              </pre>
+              <div
+                className={styles.diffViewToggle}
+                role="group"
+                aria-label={t('agents.diffDialog.viewMode')}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDiffView('side-by-side')}
+                  aria-pressed={diffView === 'side-by-side'}
+                  className={diffView === 'side-by-side' ? styles.viewToggleActive : undefined}
+                >
+                  {t('agents.diffDialog.sideBySide')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiffView('unified')}
+                  aria-pressed={diffView === 'unified'}
+                  className={diffView === 'unified' ? styles.viewToggleActive : undefined}
+                >
+                  {t('agents.diffDialog.unified')}
+                </button>
+              </div>
+              {diffView === 'side-by-side' && sideBySidePatch ? (
+                <div className={styles.diffCode}>
+                  <SideBySideDiff patch={sideBySidePatch} />
+                </div>
+              ) : (
+                <pre className={styles.diffCode}>
+                  {diff?.diff_text || t('agents.diffDialog.untrackedOnly')}
+                </pre>
+              )}
             </div>
           </div>
         )}

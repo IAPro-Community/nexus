@@ -1777,6 +1777,16 @@ const WorkspaceCoordinator: React.FC<{
       <React.Suspense fallback={null}>
         <NexusHud
           projectId={project.id}
+          onOpenRuntime={(attention) => {
+            // HUD actionability (review item 7): a pending terminal wait
+            // opens the exact runtime terminal in one click instead of just
+            // focusing the app — the same routing the attention radar uses.
+            handleFocusAttention({
+              runtimeId: attention.runtime_id,
+              projectId: attention.project_id,
+              agentId: attention.agent_id,
+            });
+          }}
           onOpenUsage={() => openKind('resources')}
           onOpenAgents={() => openKind('agents')}
           onOpenNewAgent={() => setNewAgentOpen(true)}
