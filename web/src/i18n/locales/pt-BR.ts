@@ -2576,6 +2576,7 @@ export const ptBR = {
   },
 
   maestro: {
+    versionUnknown: 'versão indisponível',
     unavailable: 'Status do Maestro indisponível',
     checking: 'Verificando Maestro…',
     degraded: 'Maestro degradado',

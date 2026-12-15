@@ -187,12 +187,12 @@ export const NewAgentModal: React.FC<{
   const [targetKind, setTargetKind] = useState('docker');
   const [targetWorkspace, setTargetWorkspace] = useState('');
   const [targetProfileHome, setTargetProfileHome] = useState('');
-  const [targetProbeTemplate, setTargetProbeTemplate] = useState(
-    'docker exec vpn-dev-workspace-terminal-1 {provider} {args}',
-  );
-  const [commandTemplate, setCommandTemplate] = useState(
-    'docker exec -it -w "{target_cwd}" vpn-dev-workspace-terminal-1 {provider} {args}',
-  );
+  // No default container name: this host's VPN workspace container is
+  // private infrastructure and leaked into every user's modal as a default
+  // that looked required. Empty means the user fills their own template;
+  // the placeholders document the shape without leaking environment names.
+  const [targetProbeTemplate, setTargetProbeTemplate] = useState('');
+  const [commandTemplate, setCommandTemplate] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingModes, setLoadingModes] = useState(false);
   const [error, setError] = useState('');
@@ -672,7 +672,7 @@ export const NewAgentModal: React.FC<{
                   value={commandTemplate}
                   onChange={setCommandTemplate}
                   data-mono="true"
-                  placeholder='docker exec -it -w "{target_cwd}" vpn-dev-workspace-terminal-1 {provider} {args}'
+                  placeholder='docker exec -it -w "{target_cwd}" <seu-container> {provider} {args}'
                 />
                 <small className={styles.hintText}>
                   {t('agents.commandTemplateHint', {
@@ -708,7 +708,7 @@ export const NewAgentModal: React.FC<{
                   value={targetProbeTemplate}
                   onChange={setTargetProbeTemplate}
                   data-mono="true"
-                  placeholder="docker exec vpn-dev-workspace-terminal-1 {provider} {args}"
+                  placeholder="docker exec <seu-container> {provider} {args}"
                 />
                 <small className={styles.hintText}>
                   {t('agents.targetProbeTemplateHint', {

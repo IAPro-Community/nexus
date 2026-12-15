@@ -2558,6 +2558,7 @@ export const en = {
     errorDetails: 'Technical details',
   },
   maestro: {
+    versionUnknown: 'version unavailable',
     unavailable: 'Maestro status unavailable',
     checking: 'Checking Maestro…',
     degraded: 'Maestro degraded',

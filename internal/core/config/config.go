@@ -79,17 +79,20 @@ var configMu sync.RWMutex
 // NewDefaultConfig returns a well-configured default Configuration.
 func NewDefaultConfig() Config {
 	return Config{
-		ConfigVersion:       CurrentConfigVersion,
-		Defaults:            make(map[string]string),
-		Priorities:          make(map[string]map[string]int),
-		ProviderPriorities:  map[string]int{"codex": 1, "agy": 2, "opencode": 3},
-		Disabled:            make(map[string]map[string]bool),
-		Labels:              make(map[string]map[string][]string),
-		Strategy:            "best-capacity",
-		StickyTTL:           "30m",
-		IsolationPreset:     model.IsolationDeveloper,
-		Bindings:            make(map[string]map[string]string),
-		AutomaticFallback:   true,
+		ConfigVersion:      CurrentConfigVersion,
+		Defaults:           make(map[string]string),
+		Priorities:         make(map[string]map[string]int),
+		ProviderPriorities: map[string]int{"codex": 1, "agy": 2, "opencode": 3},
+		Disabled:           make(map[string]map[string]bool),
+		Labels:             make(map[string]map[string][]string),
+		Strategy:           "best-capacity",
+		StickyTTL:          "30m",
+		IsolationPreset:    model.IsolationDeveloper,
+		Bindings:           make(map[string]map[string]string),
+		// Explicit authorization owns account fallback: the v1→v2 migration
+		// already defaults historical configs to false for exactly this
+		// reason, so a fresh install must not start more permissive.
+		AutomaticFallback:   false,
 		BindingMinRemaining: DefaultBindingMinRemaining,
 		MaxConcurrency:      4,
 		Language:            "auto",

@@ -96,7 +96,7 @@ export const SessionsSurface: React.FC<{ agents: Agent[] }> = ({ agents }) => {
     } finally {
       setLoading(false);
     }
-  }, [agents]);
+  }, [agents, t]);
 
   useEffect(() => {
     void loadData();

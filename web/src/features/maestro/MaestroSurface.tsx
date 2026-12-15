@@ -139,7 +139,10 @@ export const MaestroSurface: React.FC = () => {
 
   const isLoading = loading && !status;
   const isDegraded = Boolean(status && !status.available);
-  const version = status?.capabilities?.version || '0.2.4';
+  // Never fabricate a version: when the Maestro binary is unavailable the
+  // capability report carries no version and the badge must say so, not
+  // invent the number of a release the host may never have run.
+  const version = status?.capabilities?.version;
 
   return (
     <main
@@ -180,7 +183,7 @@ export const MaestroSurface: React.FC = () => {
 
               <span className={styles.versionPill} title="Versão do motor Maestro">
                 <Cpu size={12} />
-                <span>v{version}</span>
+                <span>{version ? `v${version}` : t('maestro.versionUnknown')}</span>
               </span>
 
               <span className={styles.versionPill} title="Total de capacidades ativas">

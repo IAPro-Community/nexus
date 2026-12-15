@@ -51,7 +51,7 @@ func TestConfigLoadSaveBindings(t *testing.T) {
 	}
 }
 
-func TestAutomaticFallbackDefaultsEnabledForNewConfigsAndCanBeDisabled(t *testing.T) {
+func TestAutomaticFallbackDefaultsOptInForNewConfigsAndCanBeEnabled(t *testing.T) {
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
 
@@ -59,11 +59,15 @@ func TestAutomaticFallbackDefaultsEnabledForNewConfigsAndCanBeDisabled(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.AutomaticFallback {
-		t.Fatal("new configs must enable automatic account fallback by default")
+	// Account fallback switches accounts without asking. The v1->v2 migration
+	// defaults historical configs to off because "the historical default is
+	// not evidence of explicit authorization" — a fresh install must not be
+	// more permissive than a migrated one.
+	if cfg.AutomaticFallback {
+		t.Fatal("new configs must default automatic account fallback to opt-in (off)")
 	}
 
-	cfg.AutomaticFallback = false
+	cfg.AutomaticFallback = true
 	if err := SaveConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +75,8 @@ func TestAutomaticFallbackDefaultsEnabledForNewConfigsAndCanBeDisabled(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.AutomaticFallback {
-		t.Fatal("explicit fallback opt-out was not persisted")
+	if !loaded.AutomaticFallback {
+		t.Fatal("explicit fallback opt-in was not persisted")
 	}
 }
 

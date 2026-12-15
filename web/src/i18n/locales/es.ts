@@ -2584,6 +2584,7 @@ export const es = {
   },
 
   maestro: {
+    versionUnknown: 'versión no disponible',
     unavailable: 'Estado de Maestro no disponible',
     checking: 'Comprobando Maestro…',
     degraded: 'Maestro degradado',

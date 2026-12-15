@@ -610,9 +610,12 @@ func (h *APIHandler) handleProviders(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(idx int, drv driver.ControlDriver) {
 			defer wg.Done()
-			// JavaScript-based provider CLIs can take more than two seconds to probe
-			// while the first-run screen and system doctor are loading concurrently.
-			pctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			// JavaScript-based provider CLIs (Cursor's status probe alone can
+			// take ~8s cold) can exceed two seconds while the first-run screen
+			// and system doctor load concurrently. Probes already run
+			// concurrently per driver, so the budget bounds the slowest probe
+			// without serializing the page.
+			pctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 			defer cancel()
 			det, _ := drv.Detect(pctx)
 			caps := drv.EffectiveCaps(pctx, model.Profile{Name: "default", Provider: drv.ProviderID()})
