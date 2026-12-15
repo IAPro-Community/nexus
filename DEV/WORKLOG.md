@@ -8947,3 +8947,16 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   do item 9 + fix do logout (item 4.1) + reconciliação de runs órfãs e
   nil-panics do chat (riscos 1/2); (b) chat multi-turno + provider exposto no
   turno (itens 1.2 e 3.3); (c) diff interativo (item 2).
+
+## Onda 2 do review agy — memória multi-turno + atribuição por turno (2026-12-14, `123a7da3`)
+
+- `DelegateSingleTurn` recebe `History` (user/assistant, notas system
+  ignoradas); o executor do `/run` injeta transcrição delimitada (12
+  entradas recentes, 4000 runes cada) antes do prompt compilado. Turno 2+
+  enxerga a conversa real — fim da amnésia apontada no review.
+- UI: `payload_json` do turno ASSISTANT (agent_id/provider/profile) agora
+  chega ao mapper e renderiza linha de atribuição "— agente · provider".
+- Evidência: internal/nexus 251s ok (inclui TestRenderSingleTurnHistory),
+  internal/control/web 95s ok, vitest 180/1119 ok, format ok.
+- Pendente da fila do review: seletor de provider/modo no composer,
+  confirmação de exclusão de thread, diff interativo, streaming.
