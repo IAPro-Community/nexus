@@ -9103,3 +9103,19 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Restante (projetos maiores): streaming token-a-token, unificação dos 3
   chats, unificação completa de terminais, enxugamento do HUD (>10k LOC),
   risco 3 (decisão de owner).
+
+## Onda 16 do review agy — streaming ao vivo no chat (item 3) (2026-12-15)
+
+- **`26d08da8` — live output preview**: durante um run de até 10 minutos o
+  usuário via só um spinner; agora o ChatSurface anexa ao WebSocket do
+  terminal do runtime assim que o run row expõe runtime_id (persistido por
+  OnRuntimeLaunched → SetWorkspaceChatRunRuntime enquanto RUNNING) e renderiza
+  os bytes do provider em preview limitado (16 KiB) sob a linha de status.
+  Frames de controle filtrados; preview é observação — o turno persistido
+  continua sendo a fonte da verdade; falha de preview nunca falha o run.
+- Evidência: internal/control/web full 109s ok, internal/nexus full 241s ok,
+  gates web completos verdes (vitest 183/1130, parity 483/0, lint 0
+  warnings); instância reinstalada em `26d08da8`, health 200.
+- Restante (projetos maiores): unificação dos 3 chats (item 6), unificação
+  completa dos terminais (item 5), enxugamento do HUD (item 7), risco 3
+  (decisão de owner).
