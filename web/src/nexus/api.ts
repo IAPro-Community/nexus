@@ -831,6 +831,25 @@ export const nexus = {
     request<import('../types').GitBranchesResult>(
       `/api/v1/projects/${projectId}/git/branches${options?.summary ? '?summary=1' : ''}`,
     ),
+  gitIndex: (
+    projectId: string,
+    action: 'stage' | 'unstage' | 'commit',
+    paths?: string[],
+    message?: string,
+    worktree?: string,
+  ) =>
+    request<{ status: string; action: string; branch: string }>(
+      `/api/v1/projects/${projectId}/git/index`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          ...(paths && paths.length ? { paths } : {}),
+          ...(message ? { message } : {}),
+          ...(worktree ? { worktree } : {}),
+        }),
+      },
+    ),
   getProjectGitDiff: (
     projectId: string,
     worktree?: string,

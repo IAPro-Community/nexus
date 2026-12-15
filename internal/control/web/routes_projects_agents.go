@@ -123,6 +123,12 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectGitBranches(w, r)
 		case strings.HasSuffix(r.URL.Path, "/git/diff"):
 			h.handleProjectGitDiff(w, r)
+		case strings.HasSuffix(r.URL.Path, "/git/index"):
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			h.handleProjectGitIndex(w, r)
 		case strings.Contains(r.URL.Path, "/shares/"):
 			h.handleProjectShares(w, r)
 		case strings.HasSuffix(r.URL.Path, "/shares"):

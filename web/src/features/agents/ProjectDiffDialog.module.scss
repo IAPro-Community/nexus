@@ -145,3 +145,31 @@
     max-height: none;
   }
 }
+
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  min-inline-size: 0;
+}
+
+.fileRow .fileButton {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.fileActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+}
+
+.spin {
+  animation: diffSpin 0.8s linear infinite;
+}
+
+@keyframes diffSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

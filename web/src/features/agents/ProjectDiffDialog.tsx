@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, FileDiff, RefreshCw, Send } from 'lucide-react';
+import { Check, Copy, FileDiff, RefreshCw, Send, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Badge, Button, Dialog, EmptyState, Spinner } from '../../design-system';
+import { Badge, Button, Dialog, EmptyState, IconButton, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
 import type {
@@ -47,6 +47,8 @@ export const ProjectDiffDialog: React.FC<{
   const [selectedFile, setSelectedFile] = useState('');
   const [targetAgentId, setTargetAgentId] = useState('');
   const [comment, setComment] = useState('');
+  const [indexBusy, setIndexBusy] = useState('');
+  const [commitMessage, setCommitMessage] = useState('');
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -90,15 +92,42 @@ export const ProjectDiffDialog: React.FC<{
 
   const files = asArray<GitDiffFile>(diff?.files);
 
-  const copyCommitDraft = async () => {
-    if (!diff?.commit_draft?.message) return;
+  // Index mutation (stage/unstage/commit) through the admitted SDK endpoint.
+  // Every outcome reloads the diff from the store: the UI never assumes the
+  // git operation succeeded beyond what the server confirms.
+  const runIndex = async (
+    action: 'stage' | 'unstage' | 'commit',
+    paths?: string[],
+    message?: string,
+  ) => {
+    setIndexBusy(action);
+    setError('');
     try {
-      await navigator.clipboard.writeText(diff.commit_draft.message);
-      toast.success(t('agents.diffDialog.commitCopied'));
-    } catch {
-      toast.error(t('agents.diffDialog.commitCopyFailed'));
+      await nexus.gitIndex(project.id, action, paths, message, selectedWorktree || undefined);
+      if (action === 'commit') {
+        setCommitMessage('');
+        toast.success(t('agents.diffDialog.commitDone'));
+      } else {
+        toast.success(
+          action === 'stage'
+            ? t('agents.diffDialog.stagedDone')
+            : t('agents.diffDialog.unstagedDone'),
+        );
+      }
+      await loadDiff(selectedWorktree || undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIndexBusy('');
     }
   };
+
+  const stagedPaths = files
+    .filter((f) => f.index_status?.trim() && f.index_status !== '?')
+    .map((f) => f.path);
+  const unstagedPaths = files
+    .filter((f) => f.worktree_status?.trim() || f.index_status === '?')
+    .map((f) => f.path);
 
   const handleSelectFile = (path: string) => {
     setSelectedFile(path);
@@ -203,32 +232,56 @@ export const ProjectDiffDialog: React.FC<{
         ) : (
           <div className={styles.layout}>
             <div className={styles.fileList} aria-label={t('agents.diffDialog.filesLabel')}>
-              {files.map((file) => (
-                <button
-                  key={file.path}
-                  type="button"
-                  className={styles.fileButton}
-                  onClick={() => handleSelectFile(file.path)}
-                  title={file.path}
-                >
-                  <span className={styles.filePath}>{file.path}</span>
-                  <span className={styles.fileStats}>
-                    {file.index_status === '?' ? (
-                      <Badge tone="default">{t('agents.diffDialog.untrackedLabel')}</Badge>
-                    ) : (
-                      <>
-                        {file.index_status?.trim() && (
-                          <Badge tone="success">{t('agents.diffDialog.stagedLabel')}</Badge>
+              {files.map((file) => {
+                const isStaged = Boolean(file.index_status?.trim() && file.index_status !== '?');
+                const isUntracked = file.index_status === '?';
+                return (
+                  <div key={file.path} className={styles.fileRow}>
+                    <button
+                      type="button"
+                      className={styles.fileButton}
+                      onClick={() => handleSelectFile(file.path)}
+                      title={file.path}
+                    >
+                      <span className={styles.filePath}>{file.path}</span>
+                      <span className={styles.fileStats}>
+                        {isUntracked ? (
+                          <Badge tone="default">{t('agents.diffDialog.untrackedLabel')}</Badge>
+                        ) : (
+                          <>
+                            {isStaged && (
+                              <Badge tone="success">{t('agents.diffDialog.stagedLabel')}</Badge>
+                            )}
+                            {file.worktree_status?.trim() && (
+                              <Badge tone="warning">{t('agents.diffDialog.unstagedLabel')}</Badge>
+                            )}
+                          </>
                         )}
-                        {file.worktree_status?.trim() && (
-                          <Badge tone="warning">{t('agents.diffDialog.unstagedLabel')}</Badge>
-                        )}
-                      </>
-                    )}
-                    +{file.additions} -{file.deletions}
-                  </span>
-                </button>
-              ))}
+                        +{file.additions} -{file.deletions}
+                      </span>
+                    </button>
+                    <span className={styles.fileActions}>
+                      {isStaged ? (
+                        <IconButton
+                          label={t('agents.diffDialog.unstageFile', { path: file.path })}
+                          onClick={() => void runIndex('unstage', [file.path])}
+                          disabled={indexBusy !== ''}
+                        >
+                          <Undo2 size={13} />
+                        </IconButton>
+                      ) : (
+                        <IconButton
+                          label={t('agents.diffDialog.stageFile', { path: file.path })}
+                          onClick={() => void runIndex('stage', [file.path])}
+                          disabled={indexBusy !== ''}
+                        >
+                          <Check size={13} />
+                        </IconButton>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
             <div className={styles.diffPane}>
               <pre className={styles.diffCode}>
@@ -238,13 +291,70 @@ export const ProjectDiffDialog: React.FC<{
           </div>
         )}
 
-        {!loading && !error && diff?.commit_draft?.message ? (
+        {!loading && !error && diff ? (
           <div className={styles.feedbackForm}>
-            <strong>{t('agents.diffDialog.commitSuggestion')}</strong>
             <div className={styles.feedbackRow}>
-              <code>{diff.commit_draft.message}</code>
-              <Button size="sm" tone="ghost" onClick={() => void copyCommitDraft()}>
-                <Copy size={13} /> {t('agents.diffDialog.copyCommit')}
+              {stagedPaths.length > 0 ? (
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  disabled={indexBusy !== ''}
+                  onClick={() => void runIndex('unstage', stagedPaths)}
+                >
+                  <Undo2 size={13} />{' '}
+                  {t('agents.diffDialog.unstageAll', { count: stagedPaths.length })}
+                </Button>
+              ) : null}
+              {unstagedPaths.length > 0 ? (
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  disabled={indexBusy !== ''}
+                  onClick={() => void runIndex('stage', unstagedPaths)}
+                >
+                  <Check size={13} />{' '}
+                  {t('agents.diffDialog.stageAll', { count: unstagedPaths.length })}
+                </Button>
+              ) : null}
+              {diff.commit_draft?.message ? (
+                <>
+                  <strong>{t('agents.diffDialog.commitSuggestion')}</strong>
+                  <code>{diff.commit_draft.message}</code>
+                  <Button
+                    size="sm"
+                    tone="ghost"
+                    onClick={() => setCommitMessage(diff.commit_draft?.message || commitMessage)}
+                  >
+                    <Copy size={13} /> {t('agents.diffDialog.useSuggestion')}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+            <div className={styles.feedbackRow}>
+              <label htmlFor="diff-commit-message" className="nx-sr-only">
+                {t('agents.diffDialog.commitMessageLabel')}
+              </label>
+              <input
+                id="diff-commit-message"
+                type="text"
+                className={styles.selectInput}
+                placeholder={t('agents.diffDialog.commitMessageLabel')}
+                value={commitMessage}
+                onChange={(e) => setCommitMessage(e.currentTarget.value)}
+                disabled={indexBusy !== '' || stagedPaths.length === 0}
+              />
+              <Button
+                size="sm"
+                tone="brand"
+                disabled={indexBusy !== '' || stagedPaths.length === 0 || !commitMessage.trim()}
+                onClick={() => void runIndex('commit', undefined, commitMessage.trim())}
+              >
+                {indexBusy === 'commit' ? (
+                  <RefreshCw size={13} className={styles.spin} />
+                ) : (
+                  <Check size={13} />
+                )}
+                {t('agents.diffDialog.commitButton', { count: stagedPaths.length })}
               </Button>
             </div>
           </div>
