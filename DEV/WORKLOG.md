@@ -9191,3 +9191,42 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   183/1133, parity 483/0, lint 0 problemas); instância reinstalada em
   `e242cffa`, health 200.
 - Próximo: apresentação do risco 3 ao owner.
+
+## Onda 23 — Risco 3 apresentado ao owner (2026-12-15)
+
+O único item do review agy que exige decisão do owner foi consolidado
+abaixo com evidência verificável; não é implementável por agente.
+
+**Risco 3 [Produto & Distribuição]: abismo entre posicionamento e entrega**
+
+Estado documentado em `docs/release-status.md` e `DEV/HANDOFF.md`:
+- `v1.0.1` publicada exclusivamente para Linux amd64 sob waivers nominais
+  (decisão de 2026-12-09, registro em
+  `design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md`).
+- Certificação nativa Windows/macOS ausente: `credentials_windows.go` e
+  `credentials_darwin.go` retornam `UNSUPPORTED`; bug `#261` (argumentos
+  duplicados no launcher Windows) aberto. Runners Windows/macOS e
+  assinatura estão entre os gates externos que um agente não pode
+  provisionar (hardware + contas da organização).
+- Contrato Agent Workspace v1: 48/48 obrigações `verification: pending`;
+  0 certificadas. Gate estrutural do NEX: `BLOCKED 2/11` (`NEX-ID-v1`
+  FROZEN); `verify-nex-release-readiness.mjs --require-ready` falha
+  por design enquanto restarem pendências.
+- Blockers reconhecidos: `#196` (corrupção TUI — mitigado nesta rodada
+  com ReplaySnapshot alinhado, mas o item do review segue aberto até
+  reteste em PTY real), Maestro #47/#48, Remote Connect NO-GO.
+
+**Decisões que o owner precisa tomar (nenhuma é executável por agente):**
+1. Publicar `v1.0.2` com o mesmo escopo Linux-only + waivers renovados,
+   ou bloquear novas releases até as 48 capacidades serem certificadas.
+2. Provisionar runners Windows/macOS + identidade de assinatura (contas
+   da organização) para eliminar o waiver de certificação nativa.
+3. Definir quem coleta a prova externa por capacidade (aceite visual
+   NEX incluído) e em qual SHA.
+4. Aprovar o posicionamento público: "Agent Workspace OS
+   multiplataforma" só pode ser divulgado quando o escopo ativo
+   (Linux + terminais/worktrees/quotas/browser/chat corrigido) estiver
+   alinhado com o marketing — ou o texto precisa ser ajustado.
+
+Enquanto isso, o desenvolvimento técnico continua na
+`release/v1.0.0` sem tocar `main` nem tags.
