@@ -35,7 +35,6 @@ import {
   hudOtherAccounts,
   hudPercentageFor,
   hudQuotaEvidence,
-  hudRemaining,
   hudVisibleMission,
   selectHudFocus,
 } from './hudMiniModel';
@@ -52,6 +51,7 @@ import {
   type MascotAttention,
 } from './mascotModel';
 import { HudAttentionSection } from './HudAttentionSection';
+import { HudCapacityCard } from './HudCapacityCard';
 import { GuardianMascot } from './GuardianMascot';
 import { NexAssistantPanel } from './NexAssistantPanel';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
@@ -90,20 +90,6 @@ const clampFloatingPosition = (x: number, y: number) => ({
   x: Math.max(8, Math.min(x, Math.max(8, window.innerWidth - 240))),
   y: Math.max(8, Math.min(y, Math.max(8, window.innerHeight - 64))),
 });
-
-const formatSource = (source?: string): string => {
-  if (!source || source.toUpperCase() === 'NONE') return '';
-  switch (source.toUpperCase()) {
-    case 'CLI_OUTPUT':
-      return 'CLI';
-    case 'OFFICIAL_API':
-      return 'API';
-    case 'OBSERVATION':
-      return 'Sessão';
-    default:
-      return source;
-  }
-};
 
 export const NexusHud: React.FC<NexusHudProps> = ({
   projectId,
@@ -488,10 +474,6 @@ export const NexusHud: React.FC<NexusHudProps> = ({
     'rate-limited': 'Limite temporário',
     unknown: 'Não confirmado',
   }[quotaEvidence];
-  const quotaAccessibleText =
-    focus?.remaining === null || focus?.remaining === undefined
-      ? 'Capacidade não confirmada'
-      : `${displayPercent} · ${evidenceCopy}`;
   const focusedName = focus?.provider?.provider || 'Nexus';
   const displayName =
     focusedName === 'Nexus'
@@ -867,95 +849,17 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               onSnoozeAll={snoozeAllMascotItems}
             />
 
-            <div className={styles.sectionCaption}>
-              {focus?.active ? 'Conta em execução' : 'Recurso em destaque'}
-            </div>
-            <div className={styles.accountCard} data-tone={tone} data-evidence={quotaEvidence}>
-              <div className={styles.accountTop}>
-                <span className={styles.accountTitle}>
-                  <span className={styles.statusDot} />
-                  {displayName}
-                  {!prefs.privacyMode && focus?.provider?.profile
-                    ? ` · ${focus.provider.profile}`
-                    : ''}
-                </span>
-                <strong>{displayPercent}</strong>
-              </div>
-              <div
-                className={styles.track}
-                role="progressbar"
-                aria-label="Capacidade restante da janela limitante"
-                aria-valuenow={focus?.remaining ?? undefined}
-                aria-valuetext={quotaAccessibleText}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                {focus?.remaining !== null && focus?.remaining !== undefined && (
-                  <div className={styles.fill} style={{ width: `${focus.remaining}%` }} />
-                )}
-              </div>
-              {focus?.provider?.limiting_window &&
-              focus.provider.limiting_window.kind &&
-              focus.provider.limiting_window.kind.toLowerCase() !== 'unknown' ? (
-                <div className={styles.accountMeta}>
-                  <span>
-                    Janela{' '}
-                    {focus.provider.limiting_window.label || focus.provider.limiting_window.kind}
-                  </span>
-                  {focus.provider.limiting_window.reset_description && (
-                    <span>{focus.provider.limiting_window.reset_description}</span>
-                  )}
-                </div>
-              ) : focus?.remaining === null || focus?.remaining === undefined ? (
-                <div className={styles.accountMeta}>
-                  <span>Aguardando leitura de quota</span>
-                </div>
-              ) : null}
-              <div className={styles.evidence}>
-                {(() => {
-                  const src = formatSource(focus?.provider?.source);
-                  return src ? `${src} · ${evidenceCopy}` : evidenceCopy;
-                })()}
-                {focus?.provider?.last_updated && focus?.remaining !== null
-                  ? ` · ${new Intl.DateTimeFormat(undefined, {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    }).format(new Date(focus.provider.last_updated))}`
-                  : ''}
-              </div>
-            </div>
-
-            {prefs.showCapacity && showDetails('CAPACITY') && otherAccounts.length > 0 && (
-              <div className={styles.accounts}>
-                <div className={styles.sectionCaption}>Outras contas</div>
-                {otherAccounts.slice(0, 5).map((provider) => {
-                  const remaining = hudRemaining(provider, offline);
-                  return (
-                    <div
-                      className={styles.accountLine}
-                      key={`${provider.provider}:${provider.profile}`}
-                    >
-                      <span className={styles.accountIdentity}>
-                        <Activity size={14} aria-hidden="true" />
-                        <span>
-                          {provider.provider}
-                          {prefs.privacyMode ? '' : ` · ${provider.profile}`}
-                        </span>
-                      </span>
-                      <span className={styles.smallTrack}>
-                        {remaining !== null && <span style={{ width: `${remaining}%` }} />}
-                      </span>
-                      <strong>{hudPercentageFor(provider, offline)}</strong>
-                    </div>
-                  );
-                })}
-                {otherAccounts.length > 5 && (
-                  <span className={styles.evidence}>
-                    +{otherAccounts.length - 5} contas em Usage
-                  </span>
-                )}
-              </div>
-            )}
+            <HudCapacityCard
+              focus={focus}
+              offline={offline}
+              evidenceCopy={evidenceCopy}
+              tone={tone}
+              quotaEvidence={quotaEvidence}
+              displayName={displayName}
+              privacyMode={prefs.privacyMode}
+              otherAccounts={otherAccounts}
+              showDetails={showDetails}
+            />
 
             {activeMission?.needs_user ? (
               <div className={styles.notice} data-tone="warning">

@@ -16,7 +16,6 @@ import {
 import { Terminal } from 'xterm';
 import { createTerminalBundle } from './terminalFactory';
 import { createTerminalFitController } from './terminalFitController';
-import { resolveTerminalFontFamily, watchTerminalFontMetrics } from './terminalFont';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
 import { getDesktopAuthToken, getDesktopWebSocketBaseUrl } from '../api';

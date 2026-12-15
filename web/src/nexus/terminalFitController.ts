@@ -22,7 +22,7 @@ export interface TerminalFitControllerOptions {
   /** Transport gate: resize frames only make sense on an open socket. */
   isTransportOpen: () => boolean;
   /** Delivers the resize to the shared PTY. */
-  sendResize: (next: TerminalDimensions, force: boolean) => void;
+  sendResize: (next: TerminalDimensions) => void;
   /** Optional extra gate (e.g. a minimized window must keep its last grid). */
   extraGate?: () => boolean;
 }
@@ -67,7 +67,7 @@ export function createTerminalFitController(
       return false;
     }
     lastSentSize = next;
-    options.sendResize(next, force);
+    options.sendResize(next);
     return true;
   };
 

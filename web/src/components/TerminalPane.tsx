@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Terminal } from 'xterm';
 import type { FitAddon } from 'xterm-addon-fit';
 import type { SearchAddon } from 'xterm-addon-search';
-import { resolveTerminalFontFamily, watchTerminalFontMetrics } from '../nexus/terminalFont';
 import { createTerminalBundle } from '../nexus/terminalFactory';
 import {
   Shield,
