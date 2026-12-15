@@ -9230,3 +9230,19 @@ Estado documentado em `docs/release-status.md` e `DEV/HANDOFF.md`:
 
 Enquanto isso, o desenvolvimento técnico continua na
 `release/v1.0.0` sem tocar `main` nem tags.
+
+## Onda 24 do review agy — seletor de modo de execução no chat (item 1) (2026-12-15)
+
+- **`2e5ade86`**: a recusa honesta "delegated task may modify files, but
+  the source session is SAFE… turn stayed with the Lead" era exatamente a
+  lacuna do item 1 — o chat não podia executar tarefas de escrita porque o
+  modo nunca era selecionável. POST /run aceita `execution_mode`
+  ('SAFE'|'YOLO', validado na fronteira; YOLO = consentimento explícito que
+  ainda passa pela verificação do contrato YOLO do provider, fail-closed).
+  ChatSurface ganha o seletor Seguro/Autônomo ao lado do provider, com
+  rótulos que declaram a consequência; consentimento é por run.
+- Teste: modo desconhecido 400; "yolo" minúsculo aceito; SAFE default
+  aceito (thread nova — uma execução em voo por thread).
+- Evidência: internal/control/web full 104s ok; gates web verdes
+  (vitest 183/1133, lint 0 problemas); instância reinstalada em
+  `2e5ade86`, health 200.
