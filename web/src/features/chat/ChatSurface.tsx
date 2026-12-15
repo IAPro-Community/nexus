@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquarePlus, RotateCcw, Square, Trash2 } from 'lucide-react';
-import { Button, IconButton, Spinner } from '../../design-system';
+import { MessageSquarePlus, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { Button, ConfirmDialog, IconButton, Select, Spinner } from '../../design-system';
 import {
   ConversationSurface,
   useNexusConversationRuntime,
@@ -107,6 +107,28 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   }, [refreshSessions]);
 
   useEffect(() => {
+    let cancelled = false;
+    void nexus
+      .listProviderInstallations()
+      .then((providers) => {
+        if (cancelled) return;
+        const installed = (providers || []).filter((prov) => prov.installed);
+        setProviderOptions(
+          installed.map((prov) => ({
+            value: prov.id,
+            label: prov.display_name || prov.id,
+          })),
+        );
+      })
+      .catch(() => {
+        // Provider enumeration is optional chrome; the scheduler still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!activeId) {
       setTurns([]);
       return;
@@ -125,12 +147,24 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     };
   }, [activeId, projectId]);
 
+  // Registered providers offered in the optional preference selector. The
+  // backend still owns eligibility: an unavailable pick fails closed honestly.
+  const [providerOptions, setProviderOptions] = useState<{ value: string; label: string }[]>([]);
+
   const [running, setRunning] = useState(false);
   const [activeRun, setActiveRun] = useState<WorkspaceChatRunView | null>(null);
   const [cancelling, setCancelling] = useState(false);
   // Text of the last request whose turn ended in failure, so the user can
   // retry the exact same prompt without retyping it.
   const [retryText, setRetryText] = useState('');
+  // Optional provider preference for the next run ('' = let the scheduler
+  // choose). The backend still validates eligibility and fails closed.
+  const [preferProvider, setPreferProvider] = useState('');
+  // Delete confirmation: deletion cascades every turn of the thread, so it
+  // must never happen from a single stray click.
+  const [pendingDeleteId, setPendingDeleteId] = useState('');
+  const [renamingId, setRenamingId] = useState('');
+  const [renameValue, setRenameValue] = useState('');
   const pendingIdempotencyKey = useRef<string>('');
 
   const appendTurn = useCallback((turn: WorkspaceChatTurn) => {
@@ -194,6 +228,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           sessionId,
           text,
           pendingIdempotencyKey.current,
+          preferProvider || undefined,
         );
         pendingIdempotencyKey.current = '';
         setActiveRun(run);
@@ -217,7 +252,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         setActiveRun(null);
       }
     },
-    [activeId, projectId, running, appendTurn, pollRun],
+    [activeId, projectId, running, appendTurn, pollRun, preferProvider],
   );
 
   // Cancel is explicit and server-authoritative: the endpoint stops the
@@ -260,8 +295,24 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
       setError('');
       try {
         await nexus.deleteWorkspaceChatSession(projectId, id);
-        setTurns([]);
-        setActiveId('');
+        if (id === activeId) {
+          setTurns([]);
+          setActiveId('');
+        }
+        await refreshSessions();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [activeId, projectId, refreshSessions],
+  );
+
+  const renameThread = useCallback(
+    async (id: string, title: string) => {
+      const next = title.trim();
+      if (!next) return;
+      try {
+        await nexus.renameWorkspaceChatSession(projectId, id, next);
         await refreshSessions();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -291,29 +342,83 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
               key={session.id}
               className={session.id === activeId ? styles.activeItem : undefined}
             >
-              <button
-                type="button"
-                className={styles.item}
-                onClick={() => setActiveId(session.id)}
-                aria-current={session.id === activeId || undefined}
-              >
-                <span className={styles.title}>{session.title || t('workspaceChat.untitled')}</span>
-                <IconButton
-                  label={t('workspaceChat.deleteThread')}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void removeThread(session.id);
+              {renamingId === session.id ? (
+                <form
+                  className={styles.renameForm}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const value = renameValue;
+                    setRenamingId('');
+                    void renameThread(session.id, value);
                   }}
                 >
-                  <Trash2 aria-hidden />
-                </IconButton>
-              </button>
+                  <input
+                    autoFocus
+                    className={styles.renameInput}
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onBlur={() => setRenamingId('')}
+                    aria-label={t('workspaceChat.renameThread')}
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.item}
+                  onClick={() => setActiveId(session.id)}
+                  aria-current={session.id === activeId || undefined}
+                >
+                  <span className={styles.title}>
+                    {session.title || t('workspaceChat.untitled')}
+                  </span>
+                  <IconButton
+                    label={t('workspaceChat.renameThread')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setRenameValue(session.title || '');
+                      setRenamingId(session.id);
+                    }}
+                  >
+                    <Pencil aria-hidden />
+                  </IconButton>
+                  <IconButton
+                    label={t('workspaceChat.deleteThread')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPendingDeleteId(session.id);
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                  </IconButton>
+                </button>
+              )}
             </li>
           ))}
         </ul>
       </aside>
+      <ConfirmDialog
+        open={pendingDeleteId !== ''}
+        title={t('workspaceChat.deleteThread')}
+        description={t('workspaceChat.deleteConfirm')}
+        confirmLabel={t('workspaceChat.deleteThread')}
+        tone="danger"
+        onConfirm={() => {
+          const id = pendingDeleteId;
+          setPendingDeleteId('');
+          void removeThread(id);
+        }}
+        onCancel={() => setPendingDeleteId('')}
+      />
       <div className={styles.conversation}>
         {error ? <p className={styles.error}>{error}</p> : null}
+        <div className={styles.chatControls}>
+          <Select
+            value={preferProvider}
+            onChange={setPreferProvider}
+            aria-label={t('workspaceChat.providerPreference')}
+            options={[{ value: '', label: t('workspaceChat.providerAuto') }, ...providerOptions]}
+          />
+        </div>
         <ConversationSurface
           runtime={runtime}
           emptyLabel={t('workspaceChat.composerEmpty')}

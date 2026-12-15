@@ -3385,6 +3385,10 @@ export const ptBR = {
     retry: 'Tentar novamente',
     retryHint: 'O último turno não produziu resposta. Você pode reenviar a mesma mensagem.',
     unknownProvider: 'provedor ainda não escolhido',
+    providerPreference: 'Preferência de provedor para o próximo turno',
+    providerAuto: 'Automático (o Nexus escolhe)',
+    renameThread: 'Renomear conversa',
+    deleteConfirm: 'A conversa e todas as mensagens serão apagadas permanentemente.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Conversas persistentes do projeto. Cada mensagem executa um turno no CLI pelo agente delegado do projeto.',

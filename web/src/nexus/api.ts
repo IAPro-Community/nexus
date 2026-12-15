@@ -214,13 +214,18 @@ export const nexus = {
     sessionId: string,
     content: string,
     idempotencyKey: string,
+    preferProvider?: string,
     signal?: AbortSignal,
   ) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
       {
         method: 'POST',
-        body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
+        body: JSON.stringify({
+          content,
+          idempotency_key: idempotencyKey,
+          ...(preferProvider ? { prefer_provider: preferProvider } : {}),
+        }),
         signal,
       },
     ),

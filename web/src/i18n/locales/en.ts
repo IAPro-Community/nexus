@@ -3364,6 +3364,10 @@ export const en = {
     retry: 'Try again',
     retryHint: 'The last turn produced no answer. You can resend the same message.',
     unknownProvider: 'provider not chosen yet',
+    providerPreference: 'Provider preference for the next turn',
+    providerAuto: 'Automatic (Nexus chooses)',
+    renameThread: 'Rename conversation',
+    deleteConfirm: 'The conversation and all its messages will be permanently deleted.',
     inspectorTitle: 'Workspace Chat',
     inspectorBody:
       'Durable project conversations. Every message runs one CLI turn through the project delegated agent.',

@@ -1,3 +1,37 @@
+.chatControls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border-block-end: 1px solid var(--nx-border);
+}
+
+.chatControls select {
+  max-inline-size: 14rem;
+}
+
+.renameForm {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.renameInput {
+  inline-size: 100%;
+  padding: var(--nx-space-1) var(--nx-space-2);
+  font-size: inherit;
+  color: var(--nx-text);
+  background: var(--nx-surface-raised, var(--nx-surface));
+  border: 1px solid var(--nx-accent);
+  border-radius: var(--nx-radius-sm, 4px);
+}
+
+.renameInput:focus-visible {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: 1px;
+}
+
 .shell {
   display: grid;
   grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
