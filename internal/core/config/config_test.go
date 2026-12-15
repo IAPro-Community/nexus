@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -198,5 +199,73 @@ func TestProfileSandboxXDGDetectionPreservesCustomProfilesPath(t *testing.T) {
 	}
 	if got == filepath.Join(sandboxXDG, "nexus") {
 		t.Fatalf("sandbox XDG directory must be ignored, got %q", got)
+	}
+}
+
+// Intelligence endpoints are remotely writable and the probe forwards the
+// resolved api key as Bearer to the configured base_url. The endpoint
+// validation must refuse local key files, plaintext remote endpoints and
+// malformed env names — the same fail-closed posture as the Voice STT store.
+func TestIntelligenceEndpointValidation(t *testing.T) {
+	cases := []struct {
+		name    string
+		cfg     IntelligenceConfig
+		wantErr bool
+	}{
+		{
+			name: "off mode ignores endpoint fields",
+			cfg:  IntelligenceConfig{Mode: IntelligenceOff, BaseURL: "not-a-url", APIKeyFile: "/etc/passwd"},
+		},
+		{
+			name:    "remote http refused",
+			cfg:     IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "http://api.example.com/v1", APIKeyEnv: "KEY"},
+			wantErr: true,
+		},
+		{
+			name: "remote https accepted",
+			cfg:  IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "https://api.example.com/v1", APIKeyEnv: "KEY"},
+		},
+		{
+			name: "loopback http accepted",
+			cfg:  IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "http://127.0.0.1:8080/v1", APIKeyEnv: "KEY"},
+		},
+		{
+			name:    "api key file refused (local file exfiltration)",
+			cfg:     IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "https://api.example.com", APIKeyFile: "/home/user/secret.txt"},
+			wantErr: true,
+		},
+		{
+			name:    "bad env name refused",
+			cfg:     IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "https://api.example.com", APIKeyEnv: "not a name!"},
+			wantErr: true,
+		},
+		{
+			name:    "missing host refused",
+			cfg:     IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "https://", APIKeyEnv: "KEY"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.cfg.validateEndpoint()
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error, got nil")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+	// Validate() surfaces the endpoint issues for the whole config.
+	cfg := Config{Intelligence: IntelligenceConfig{Mode: IntelligenceOpenAICompatible, BaseURL: "http://api.example.com", APIKeyFile: "/etc/passwd"}}
+	issues := cfg.Validate()
+	found := 0
+	for _, issue := range issues {
+		if strings.Contains(issue, "api_key_file") || strings.Contains(issue, "https") {
+			found++
+		}
+	}
+	if found == 0 {
+		t.Fatalf("Validate() must surface endpoint issues, got %v", issues)
 	}
 }

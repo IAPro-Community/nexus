@@ -273,9 +273,9 @@ export const SettingsSurface: React.FC<{
 
   const intelligenceConfigChanged =
     !intelligence ||
-    (
-      ['mode', 'provider', 'profile', 'base_url', 'model', 'api_key_env', 'api_key_file'] as const
-    ).some((field) => (intelligenceDraft[field] || '') !== (intelligence[field] || ''));
+    (['mode', 'provider', 'profile', 'base_url', 'model', 'api_key_env'] as const).some(
+      (field) => (intelligenceDraft[field] || '') !== (intelligence[field] || ''),
+    );
 
   const testIntelligenceConnection = async () => {
     if (intelligenceProbeBusy || intelligenceSaving || intelligenceConfigChanged) return;
@@ -309,7 +309,6 @@ export const SettingsSurface: React.FC<{
         base_url: intelligenceDraft.base_url,
         model: intelligenceDraft.model,
         api_key_env: intelligenceDraft.api_key_env,
-        api_key_file: intelligenceDraft.api_key_file,
       };
       const next = await nexus.updateIntelligence(payload);
       setIntelligence(next);
@@ -912,16 +911,10 @@ export const SettingsSurface: React.FC<{
                   }
                   placeholder="Environment variable containing API key"
                 />
-                <Input
-                  value={intelligenceDraft.api_key_file || ''}
-                  onChange={(value) =>
-                    setIntelligenceDraft((prev) => ({
-                      ...prev,
-                      api_key_file: value,
-                    }))
-                  }
-                  placeholder="Or secret file path"
-                />
+                {/* api_key_file is refused by the backend: a remote caller
+                    could point base_url at themselves and exfiltrate the local
+                    file's contents through the probe's Bearer header. Keys
+                    come from environment variables only. */}
               </>
             )}
             {intelligenceDraft.mode !== 'OFF' && (

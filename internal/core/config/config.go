@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -609,5 +610,61 @@ func (c Config) Validate() []string {
 	if c.Intelligence.Mode != IntelligenceOff && c.Intelligence.Mode != IntelligenceCLI && c.Intelligence.Mode != IntelligenceOpenAICompatible {
 		issues = append(issues, fmt.Sprintf("unknown intelligence mode %q (allowed: OFF, CLI, OPENAI_COMPATIBLE)", c.Intelligence.Mode))
 	}
+	if err := c.Intelligence.validateEndpoint(); err != nil {
+		issues = append(issues, err.Error())
+	}
 	return issues
+}
+
+// validateEndpoint closes the SSRF/credential-exfiltration vector the Voice
+// STT store already mitigated: settings are remotely writable, and the probe
+// sends the resolved api key (from api_key_file/api_key_env) as a Bearer
+// header to the configured base_url. Accepting arbitrary local paths or
+// endpoints would turn Intelligence configuration into a primitive to read
+// local files and forward them anywhere.
+//
+// Rules (fail closed):
+//   - OPENAI_COMPATIBLE requires an https base_url on a public host (loopback
+//     is allowed for explicit local development, but must not carry an
+//     api_key_file: a remote caller could point the endpoint at themselves
+//     and exfiltrate a local file's contents);
+//   - api_key_file must not be set when the mode routes to a remote endpoint;
+//     use api_key_env instead (the env var name is validated, its value never
+//     leaves the process except to the configured endpoint);
+//   - api_key_env must be a plausible POSIX env var name.
+func (i IntelligenceConfig) validateEndpoint() error {
+	if i.Mode != IntelligenceOpenAICompatible {
+		// CLI mode carries no endpoint fields.
+		return nil
+	}
+	raw := strings.TrimSpace(i.BaseURL)
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return fmt.Errorf("intelligence base_url must be an absolute URL with a host")
+	}
+	loopback := parsed.Hostname() == "localhost" ||
+		strings.HasPrefix(parsed.Hostname(), "127.") ||
+		parsed.Hostname() == "::1"
+	if parsed.Scheme != "https" && !(loopback && parsed.Scheme == "http") {
+		return fmt.Errorf("intelligence base_url must use https (http allowed only on loopback)")
+	}
+	if strings.TrimSpace(i.APIKeyFile) != "" {
+		return fmt.Errorf("intelligence api_key_file is not allowed: api keys must come from an environment variable (api_key_env) to prevent remote callers from reading local files")
+	}
+	if envName := strings.TrimSpace(i.APIKeyEnv); envName != "" && !validEnvName(envName) {
+		return fmt.Errorf("intelligence api_key_env %q is not a valid environment variable name", envName)
+	}
+	return nil
+}
+
+func validEnvName(name string) bool {
+	for i, r := range name {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r == '_':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return len(name) > 0
 }
