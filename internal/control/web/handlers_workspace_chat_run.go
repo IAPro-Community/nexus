@@ -168,6 +168,10 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
 		PreferProvider: preferProvider,
+		// Multi-turn memory: the delegated turn sees the prior conversation.
+		// Providers get fresh sessions per turn (durable continuity is the
+		// persisted thread + this transcript), so "e depois disso?" works.
+		History: workspaceChatHistory(st, run.SessionID, userTurn.ID),
 	})
 	if runErr != nil {
 		// A cancelled context means the user aborted the turn: report it as a
@@ -226,7 +230,34 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 	}
 }
 
-// content_projectID resolves the owning project of a chat thread.
+// workspaceChatHistory renders the prior conversation (before the current
+// user turn) as bounded history for the delegated turn. System notes are
+// skipped: they are Nexus plumbing, not conversation content.
+func workspaceChatHistory(st *store.Store, sessionID, currentUserTurnID string) []nexus.SingleTurnHistoryEntry {
+	turns, err := st.ListWorkspaceChatTurns(sessionID, workspaceChatMaxTurns)
+	if err != nil {
+		return nil
+	}
+	out := make([]nexus.SingleTurnHistoryEntry, 0, len(turns))
+	for _, turn := range turns {
+		if turn.ID == currentUserTurnID {
+			continue
+		}
+		var role string
+		switch turn.Role {
+		case store.WorkspaceChatUser:
+			role = "user"
+		case store.WorkspaceChatAssistant:
+			role = "assistant"
+		default:
+			continue
+		}
+		out = append(out, nexus.SingleTurnHistoryEntry{Role: role, Text: turn.Content})
+	}
+	return out
+}
+
+// workspaceChatProjectID resolves the owning project of a chat thread.
 func workspaceChatProjectID(st *store.Store, sessionID string) string {
 	session, err := st.GetWorkspaceChatSession(sessionID)
 	if err != nil || session == nil {

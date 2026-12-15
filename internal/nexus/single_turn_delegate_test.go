@@ -1,6 +1,9 @@
 package nexus
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidateSingleTurnExecutionMode(t *testing.T) {
 	cases := []struct {
@@ -26,5 +29,44 @@ func TestValidateSingleTurnExecutionMode(t *testing.T) {
 				t.Fatalf("error=%v, wantErr=%t", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestRenderSingleTurnHistory(t *testing.T) {
+	empty := renderSingleTurnHistory(nil)
+	if empty != "" {
+		t.Fatalf("nil history must render empty, got %q", empty)
+	}
+	systemOnly := renderSingleTurnHistory([]SingleTurnHistoryEntry{{Role: "system", Text: "plumbing"}})
+	if systemOnly != "" {
+		t.Fatalf("system notes must be skipped, got %q", systemOnly)
+	}
+	h := renderSingleTurnHistory([]SingleTurnHistoryEntry{
+		{Role: "user", Text: "por que o build falhou?"},
+		{Role: "assistant", Text: "O teste X não compila."},
+		{Role: "user", Text: "corrija então"},
+	})
+	if !strings.Contains(h, "user: por que o build falhou?") ||
+		!strings.Contains(h, "assistant: O teste X não compila.") {
+		t.Fatalf("history missing entries: %q", h)
+	}
+	// Long entries are truncated, never unbounded.
+	long := renderSingleTurnHistory([]SingleTurnHistoryEntry{
+		{Role: "assistant", Text: strings.Repeat("a", 20000)},
+	})
+	if len([]rune(long)) > 6000 {
+		t.Fatalf("history entry not truncated: %d runes", len([]rune(long)))
+	}
+	// More than maxEntries keeps only the most recent.
+	many := make([]SingleTurnHistoryEntry, 0, 30)
+	for i := 0; i < 30; i++ {
+		many = append(many, SingleTurnHistoryEntry{Role: "user", Text: string(rune('a' + i))})
+	}
+	out := renderSingleTurnHistory(many)
+	if !strings.Contains(out, "user: "+string(rune('a'+29))) {
+		t.Fatalf("expected the most recent entry to survive, got: %.120s", out)
+	}
+	if strings.Contains(out, "user: a\n") {
+		t.Fatalf("expected oldest entries to be dropped, got: %.200s", out)
 	}
 }

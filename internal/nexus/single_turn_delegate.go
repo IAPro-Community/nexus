@@ -20,6 +20,18 @@ type SingleTurnDelegateRequest struct {
 	CurrentProvider string
 	SkillIDs        []string
 	ExecutionMode   string
+	// History carries the prior conversation of a multi-turn surface (oldest
+	// first). It is prepended to the compiled prompt inside bounded fences so
+	// a follow-up turn ("e o build depois disso?") has the real context
+	// instead of amnesia. Providers with durable sessions still get fresh
+	// sessions per turn; history is the only durable continuity.
+	History []SingleTurnHistoryEntry
+}
+
+// SingleTurnHistoryEntry is one prior exchange of a multi-turn conversation.
+type SingleTurnHistoryEntry struct {
+	Role string // "user" or "assistant" (system notes are skipped by callers)
+	Text string
 }
 
 // SingleTurnDelegateResult records the actual resource used and the bounded
@@ -167,7 +179,12 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		return nil, fmt.Errorf("configure delegated specialist: %w", err)
 	}
 
-	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, compiled.CompiledPrompt, agentPromptPolicy{
+	prompt := compiled.CompiledPrompt
+	if history := renderSingleTurnHistory(req.History); history != "" {
+		// Bounded transcript fence: the current ask stays last and unambiguous.
+		prompt = history + "\n\n---\n\n" + prompt
+	}
+	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, agentPromptPolicy{
 		Contract: contract,
 		Review:   readOnly,
 	})
@@ -231,4 +248,37 @@ func (n *Nexus) ensureSingleTurnDelegateAgent(st *store.Store, project store.Pro
 		return store.Agent{}, err
 	}
 	return agent, nil
+}
+
+// renderSingleTurnHistory renders the prior conversation as a bounded
+// transcript. Each entry is truncated to keep the fence from swallowing the
+// compiled prompt budget; system notes are skipped.
+func renderSingleTurnHistory(history []SingleTurnHistoryEntry) string {
+	const (
+		maxEntries  = 12
+		maxEntryRun = 4000
+	)
+	entries := make([]string, 0, len(history))
+	for _, e := range history {
+		role := strings.ToLower(strings.TrimSpace(e.Role))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		text := strings.TrimSpace(e.Text)
+		if text == "" {
+			continue
+		}
+		if runes := len([]rune(text)); runes > maxEntryRun {
+			text = string([]rune(text)[:maxEntryRun]) + "…"
+		}
+		entries = append(entries, role+": "+text)
+	}
+	if len(entries) == 0 {
+		return ""
+	}
+	if len(entries) > maxEntries {
+		entries = entries[len(entries)-maxEntries:]
+	}
+	return "Transcrição da conversa até agora (contexto; a mensagem atual vem depois):\n\n" +
+		strings.Join(entries, "\n\n")
 }

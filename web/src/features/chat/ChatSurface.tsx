@@ -36,20 +36,36 @@ function statusKey(status: string): 'Queued' | 'Running' | 'Completed' | 'Failed
 }
 
 function turnsToEvents(turns: readonly WorkspaceChatTurn[]): NexusConversationEvent[] {
-  return turns.map((turn) => ({
-    id: turn.id,
-    sessionId: turn.session_id,
-    sequence: turn.sequence,
-    kind:
-      turn.role === 'USER'
-        ? ('user' as const)
-        : turn.role === 'ASSISTANT'
-          ? ('assistant' as const)
-          : ('system' as const),
-    content: turn.content,
-    createdAt: turn.created_at,
-    status: 'complete' as const,
-  }));
+  return turns.map((turn) => {
+    let payload: Record<string, unknown> | undefined;
+    if (turn.payload_json) {
+      try {
+        const parsed: unknown = JSON.parse(turn.payload_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          payload = parsed as Record<string, unknown>;
+        }
+      } catch {
+        payload = undefined;
+      }
+    }
+    return {
+      id: turn.id,
+      sessionId: turn.session_id,
+      sequence: turn.sequence,
+      kind:
+        turn.role === 'USER'
+          ? ('user' as const)
+          : turn.role === 'ASSISTANT'
+            ? ('assistant' as const)
+            : ('system' as const),
+      content: turn.content,
+      // Attribution recorded by the backend (agent/provider/profile) — the UI
+      // must show who answered, never fabricate it.
+      payload,
+      createdAt: turn.created_at,
+      status: 'complete' as const,
+    };
+  });
 }
 
 /**

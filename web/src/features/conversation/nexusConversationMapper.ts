@@ -39,11 +39,16 @@ export function nexusEventToThreadMessage(event: NexusConversationEvent): Thread
       };
     }
     case 'assistant':
-    case 'completion':
+    case 'completion': {
+      const p = (event.payload || {}) as Record<string, unknown>;
+      const provider = typeof p.provider === 'string' ? p.provider : '';
+      const agent = typeof p.agent_id === 'string' ? p.agent_id : '';
+      const meta =
+        provider || agent ? `\n\n— ${[agent, provider].filter(Boolean).join(' · ')}` : '';
       return {
         id: event.id,
         role: 'assistant',
-        content: [{ type: 'text', text: event.content || '' }],
+        content: [{ type: 'text', text: (event.content || '') + meta }],
         createdAt,
         status:
           event.status === 'running'
@@ -52,6 +57,7 @@ export function nexusEventToThreadMessage(event: NexusConversationEvent): Thread
               ? { type: 'incomplete', reason: 'error', error: event.content || 'error' }
               : { type: 'complete', reason: 'stop' },
       };
+    }
     case 'system':
     case 'status':
     case 'warning':
