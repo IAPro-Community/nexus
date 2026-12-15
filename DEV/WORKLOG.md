@@ -9036,3 +9036,44 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
 - Restante do review (projetos multi-dia): streaming real no chat (item 3),
   diff side-by-side editável, unificação de terminais, HUD acionável (7),
   superfícies zumbis (6), risco 3 (release/distribuição — decisão de owner).
+
+## Ondas 12–14 do review agy — item 3 fechado, HUD acionável, diff side-by-side (2026-12-15)
+
+- **Onda 12 (`7854b7b5`, item 3)** — Markdown real no chat: utilitário
+  `assistantMarkdown` (strip-ANSI → marked GFM → DOMPurify), único
+  `dangerouslySetInnerHTML` da superfície com sanitizer entre o texto do CLI
+  e o DOM (scripts/onerror/javascript: removidos — testado); code blocks,
+  listas, tabelas e headings renderizados com tokens semânticos; botão de
+  copiar copia o texto sem ANSI. 7 testes novos.
+- **Onda 12b (`9052425a`, item 3)** — atribuição honesta durante o turno:
+  `DelegateSingleTurn` ganhou `OnResourceSelected`, que o run handler usa
+  para gravar provider/profile no row RUNNING antes do lançamento do CLI —
+  o cabeçalho mostra "running via codex" em vez de "provider not chosen
+  yet" por até 10 minutos. Run que falha antes do dispatch não fabrica
+  provider (testado).
+- **Onda 13 (`c3ec851f`, item 7)** — notificações acionáveis:
+  `HUDAttentionPayload` em `internal/nexus` (testável sem o build wails/gtk4
+  — limitação honesta deste ambiente; pacotes desktop/nexus-hud não compilam
+  aqui por falta de gtk4/webkit, pré-existente) nomeia projeto · agente no
+  toast ("nexus · review-agent aguarda sua aprovação"), nunca o conteúdo do
+  terminal; monitor nativo, caminho web→Wails e testes atualizados; **runs
+  assíncronos do chat agora notificam conclusão** ("Resposta pronta" ou o
+  motivo da falha, CategoryCompletionRecovery, sem o conteúdo da resposta).
+- **Onda 14 (`50dc8e1c`, itens 3/6)** — diff side-by-side: `GET /git/diff`
+  retorna `file_patches` (split por arquivo, rename-aware, testado com repo
+  real); componente `SideBySideDiff` com pareamento del/add 1:1, toggle
+  side-by-side/unified no ProjectDiffDialog; **item 6 primeira fatia**:
+  agentes "Delegate · <role>" do chat agora nascem EPHEMERAL_WORKER (não
+  poluem Agents/Sessions — a store já exclui essa identidade por padrão) e
+  são reutilizados via `ListAgentsFiltered` (sem isso cada turno criaria um
+  agente novo); `NexusHud.onOpenRuntime` conectado ao terminal exato em 1
+  clique na sessão principal.
+- Evidência: gates web verdes por onda (typecheck/lint 0 warnings/
+  lint:styles/check:styles 483/0/format/build, vitest 183/1130); Go verdes
+  (internal/nexus 258s full, internal/control/web 99s full, git/attention/
+  delegate testes novos). Instância local reinstalada em `50dc8e1c`,
+  health 200, worktree limpo.
+- Restante (projetos maiores): streaming token-a-token real (hoje é polling
+  de run + resposta completa), unificação dos 3 chats, feature flags
+  default-on para recursos prontos, Director QUEUE_NEXT/STEER/CANCEL reais,
+  maestro compose-preview sem provider hardcoded, risco 3 (decisão de owner).
