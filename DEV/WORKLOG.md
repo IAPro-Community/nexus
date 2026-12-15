@@ -8960,3 +8960,42 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   internal/control/web 95s ok, vitest 180/1119 ok, format ok.
 - Pendente da fila do review: seletor de provider/modo no composer,
   confirmação de exclusão de thread, diff interativo, streaming.
+
+## Ondas 3–5 do review agy — "planeje e execute tudo que encontrou" (2026-12-15)
+
+- **Onda 3 (`2f7d510d`)** — chat: seletor opcional de provider acima da
+  conversa (backend já suportava prefer_provider; o frontend nunca enviava),
+  renomear conversa inline no rail (PATCH existia, UI não expunha) e
+  confirmação obrigatória de exclusão (cascade); excluir outra thread não
+  limpa mais a ativa.
+- **Onda 4 (`ee64b5e7`)** — item 2 do review, ciclo de revisão fechado:
+  `POST /api/v1/projects/{id}/git/index` (stage/unstage/commit) delegando ao
+  SDK gitops.ApplyIndex com cadeia fail-closed (CanControl → diretório
+  canônico ou worktree registrado → agente rodando bloqueia → IndexPlan
+  construído do PreviewStaged do próprio SDK → admission re-verifica → SDK
+  re-verifica staleness). UI: stage/unstage por arquivo e em lote + form de
+  commit aceitando a sugestão Conventional Commits com um clique. Testes de
+  round trip (git log verifica a mensagem) + validações.
+- **Onda 5 — segurança e confiabilidade**:
+  - `8f347b56` risco 1.1: validação de endpoint do Intelligence (base_url
+    https-only exceto loopback, api_key_file recusado — era exfiltração de
+    arquivo local via Bearer do probe, mesmo vetor já mitigado no Voice STT).
+    UI removeu o campo.
+  - `4df70b00` risco 2: captureRuntimeOutput limitado a 8 MiB (paridade com o
+    bound do SDK; drena e descarta, processo do provider termina normal);
+    stopAgentLocked registra divergências de estado em vez de `_ = err` (5
+    sites).
+  - `f03ce613` risco 1.3: criação de projeto exige hostFilesystemAllowed()
+    (paridade com os handlers de fs) e recusa árvores de sistema (/etc,
+    /boot, /proc, /sys, /dev, /root, /run, /usr, /bin, /sbin, /lib*, /opt)
+    mesmo em loopback.
+  - `7b150c67` item 9: SessionsSurface não finge zeros em falha de API (com
+    retry único), QR do Remote Access com contraste dark-on-light forçado,
+    download de outputs com toast em vez de window.alert.
+- Evidência por onda: gates web (typecheck/lint/stylelint/check:styles/
+  format/build) e vitest 180/1119 verdes em cada commit; suítes Go
+  relevantes verdes (internal/nexus 242–251s, internal/control/web 95–97s,
+  internal/core/config 1.3s). Instância local reiniciada em health 200.
+- Fila restante do review (grandes, multi-dia): streaming real no chat,
+  editor/diff lado a lado, unificação de terminais, HUD acionável, i18n gate
+  estático (302 chaves), logout UI feedback, item 6 (superfícies zumbis).
