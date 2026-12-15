@@ -9177,3 +9177,17 @@ A revisão estática não encontrou regressões de comportamento nos diffs de ru
   parity 483/0, format, build, vitest 183/1133).
 - Próximo: extração HudCapacityCard/HudAlert do NexusHud (item 7) e
   apresentação do risco 3 ao owner.
+
+## Onda 22 do review agy — HudCapacityCard extraída + limpeza de lint (2026-12-15)
+
+- **`e242cffa` — item 7**: card de capacidade focada + "outras contas"
+  (~130 linhas de JSX + helper formatSource) extraídos para
+  `HudCapacityCard` com contrato explícito de props; host mantém seleção de
+  focus/contas e o próprio toggle de detalhes — card é só apresentação.
+  NexusHud: 1385 → 1242 LOC. Limpeza de warnings da onda 21 incluída
+  (imports terminalFont movidos para o controlador; sendResize sem
+  parâmetro force não usado).
+- Evidência: HUD suite 98/98; gates web completos verdes (vitest
+  183/1133, parity 483/0, lint 0 problemas); instância reinstalada em
+  `e242cffa`, health 200.
+- Próximo: apresentação do risco 3 ao owner.
