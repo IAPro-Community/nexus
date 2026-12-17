@@ -71,7 +71,7 @@ export function createTerminalFitController(
     return true;
   };
 
-  const fitAndResize = (force = false): void => {
+  const fitAndResize = (_force = false): void => {
     if (options.extraGate && !options.extraGate()) return;
     if (!options.isSurfaceActive()) return;
     if (
