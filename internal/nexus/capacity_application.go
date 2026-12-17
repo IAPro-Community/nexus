@@ -132,6 +132,14 @@ func (s *CapacityApplicationService) Status(ctx context.Context) (CapacityStatus
 				rs.ExpiresAt = &expires
 			}
 			rs.LastObservedAt = o.FetchedAt
+			if !o.FreshAt(now) {
+				rs.State = "UNKNOWN"
+				rs.Reason = "quota observation expired; awaiting refresh"
+				rs.RemainingPercent = nil
+				rs.ResetDescription = ""
+				out.Resources = append(out.Resources, rs)
+				continue
+			}
 			if rec.AccountScope != "" && rec.AccountScope == o.AccountScope {
 				if samples, paceErr := st.ListCapacityPaceSamplesForResource(o, now.Add(-24*time.Hour)); paceErr == nil {
 					rs.Pace = capacitymonitor.ForecastForObservation(samples, o, now)
