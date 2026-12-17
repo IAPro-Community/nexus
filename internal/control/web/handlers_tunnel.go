@@ -431,7 +431,7 @@ func (s *Server) handleTunnelQR(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err == nil {
 		if trimmed := strings.ToLower(strings.TrimSpace(body.Role)); trimmed != "" {
-			if trimmed != RoleController && trimmed != RoleViewer {
+			if trimmed != RoleController && trimmed != RoleViewer && trimmed != RoleManager {
 				writeError(w, http.StatusBadRequest, "unsupported role")
 				return
 			}

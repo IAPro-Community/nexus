@@ -693,6 +693,9 @@ export const es = {
         viewer: 'Solo lectura (recomendado)',
         controller: 'Control total (ejecuta comandos)',
         consent: 'Confirmo que este dispositivo puede ejecutar comandos y modificar el workspace.',
+        manager: 'Manager (solo cuentas y asignaciones)',
+        managerConsent:
+          'Confirmo que este dispositivo accede solo a cuentas y asignaciones, sin terminales, archivos ni agentes.',
       },
       viewerWarning:
         'Esta invitación es de solo lectura: el dispositivo emparejado no puede ejecutar comandos ni modificar el workspace.',
@@ -2353,6 +2356,20 @@ export const es = {
       session: 'Sesión',
     },
   },
+  manager: {
+    panelTitle: 'Manager Nexus',
+    panelSubtitle: 'Restringido a cuentas y asignaciones',
+    scopeBadge: 'Acceso restringido',
+    scopeHint:
+      'Esta sesión accede solo al inventario de cuentas y a las asignaciones declaradas. Terminales, archivos y agentes no están disponibles.',
+    noWorkspace: 'Sin acceso al workspace',
+    forbiddenTitle: 'Esta sesión no puede abrir el Manager',
+    forbiddenHint:
+      'Este dispositivo no recibió el papel de Manager. Pide una nueva invitación al responsable.',
+    footerNote:
+      'Una asignación declarada no comprueba el consumo individual. Las cuotas vienen del monitor local de proveedores.',
+  },
+
   usage: {
     resetsSoon: 'Se restablece en menos de 1 h',
     areasLabel: 'Áreas de uso',

@@ -22,7 +22,7 @@ func (h *NexusHandler) handleManagerAssignments(w http.ResponseWriter, r *http.R
 		return
 	}
 	session := h.auth.AuthenticateRequest(r)
-	if session == nil || !session.CanControl() {
+	if session == nil || !session.CanManage() {
 		writeError(w, http.StatusForbidden, "manager permission required")
 		return
 	}

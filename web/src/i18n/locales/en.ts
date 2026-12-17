@@ -681,6 +681,9 @@ export const en = {
         viewer: 'Read only (recommended)',
         controller: 'Full control (runs commands)',
         consent: 'I confirm this device may run commands and change the workspace.',
+        manager: 'Manager (accounts and allocations only)',
+        managerConsent:
+          'I confirm this device reaches only accounts and allocations, with no terminals, files or agents.',
       },
       viewerWarning:
         'This invitation is read-only: the paired device cannot run commands or change the workspace.',
@@ -2338,6 +2341,20 @@ export const en = {
       session: 'Session',
     },
   },
+  manager: {
+    panelTitle: 'Nexus Manager',
+    panelSubtitle: 'Restricted to accounts and allocations',
+    scopeBadge: 'Restricted access',
+    scopeHint:
+      'This session reaches only the account inventory and declared allocations. Terminals, files and agents are not available.',
+    noWorkspace: 'No workspace access',
+    forbiddenTitle: 'This session cannot open the Manager',
+    forbiddenHint:
+      'This device was not granted the Manager role. Ask the owner for a new invitation.',
+    footerNote:
+      'A declared allocation does not prove individual usage. Quotas come from the local provider monitor.',
+  },
+
   usage: {
     resetsSoon: 'Resets in under 1 h',
     areasLabel: 'Usage areas',

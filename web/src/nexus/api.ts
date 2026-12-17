@@ -1529,12 +1529,12 @@ export const nexus = {
     request<import('../types').TunnelStatus>('/api/v1/tunnel/start', { method: 'POST' }),
   stopTunnel: () =>
     request<import('../types').TunnelStatus>('/api/v1/tunnel/stop', { method: 'POST' }),
-  createTunnelInvite: (role: 'controller' | 'viewer' = 'controller') =>
+  createTunnelInvite: (role: 'controller' | 'viewer' | 'manager' = 'controller') =>
     request<{
       url: string;
       bootstrap_url: string;
       access_code: string;
-      role: 'controller' | 'viewer';
+      role: 'controller' | 'viewer' | 'manager';
       expires_in_seconds: number;
     }>('/api/v1/tunnel/invite', { method: 'POST', body: JSON.stringify({ role }) }),
   listRemoteDevices: () => request<{ devices: RemoteDevice[] }>('/api/v1/remote/devices'),

@@ -20,6 +20,9 @@ const ConversationSpikePage = React.lazy(() =>
 const DesktopHudApp = React.lazy(() =>
   import('./app/DesktopHudApp').then((m) => ({ default: m.DesktopHudApp })),
 );
+// The standalone manager panel is a separate chunk: a remote manager session
+// never needs the workspace bundle, and this surface must stay minimal.
+const ManagerPanelApp = React.lazy(() => import('./app/ManagerPanelApp'));
 
 function isWorkspaceSurface(obj: unknown): obj is WorkspaceSurface {
   if (typeof obj !== 'object' || obj === null) return false;
@@ -60,6 +63,8 @@ export const AppRoutes: React.FC = () => {
 
   return (
     <Routes>
+      <Route path="/manager" element={<ManagerPanelApp />} />
+      <Route path="/manager/*" element={<ManagerPanelApp />} />
       <Route path="/demo" element={<NexusDemoApp />} />
       <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
       <Route path="/p/:projectId/popout/:surface" element={<NexusWorkspaceApp />} />

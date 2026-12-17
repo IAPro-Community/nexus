@@ -1,0 +1,96 @@
+/* Standalone manager panel.
+   Deliberately minimal: a remote manager session has no workspace access, so
+   this surface shows only the account inventory and its declared allocations.
+   Colors and spacing come from design-system tokens. */
+
+.panel {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--nx-bg);
+  color: var(--nx-text);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-4);
+  padding: var(--nx-space-4) var(--nx-space-6);
+  border-bottom: 1px solid var(--nx-border);
+  background: var(--nx-bg-elevated);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-3);
+
+  strong {
+    display: block;
+    font-size: var(--nx-font-size-lg);
+  }
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  padding: 4px 10px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.body {
+  flex: 1 1 auto;
+  padding: var(--nx-space-6);
+  overflow: auto;
+}
+
+.status {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-6);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text-soft);
+}
+
+.footer {
+  padding: var(--nx-space-3) var(--nx-space-6);
+  border-top: 1px solid var(--nx-border);
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+@media (width <= 720px) {
+  .header {
+    padding: var(--nx-space-3) var(--nx-space-4);
+  }
+
+  .body {
+    padding: var(--nx-space-4);
+  }
+
+  .footer {
+    padding: var(--nx-space-2) var(--nx-space-4);
+  }
+}

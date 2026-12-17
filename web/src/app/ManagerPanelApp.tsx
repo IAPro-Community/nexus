@@ -1,0 +1,109 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { LoaderCircle, Lock, ShieldCheck } from 'lucide-react';
+import { Button } from '../design-system';
+import { ManagerAccountsPanel } from '../features/usage/ManagerAccountsPanel';
+import { nexus } from '../nexus/api';
+import type { ProviderAccount } from '../types';
+import styles from './ManagerPanelApp.module.scss';
+
+/**
+ * Standalone manager panel.
+ *
+ * A remote "manager" session is confined by the backend to the manager
+ * allowlist. Rendering the full workspace shell for that device would expose
+ * navigation it can never use (and invite confused 403s), so this route builds
+ * a deliberate, minimal surface: the account inventory and declared
+ * allocations, nothing else.
+ *
+ * The panel is presentation only. Every read and write still passes through
+ * enforceControl() on the server, so hiding a control is never the security
+ * boundary.
+ */
+const ManagerPanelApp: React.FC = () => {
+  const { t } = useTranslation();
+  const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [forbidden, setForbidden] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const load = useCallback(async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const result = await nexus.listResources();
+      setAccounts(result.accounts || []);
+      setForbidden(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/403|forbidden|manager session/i.test(message)) setForbidden(true);
+      else setError(message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Relative ages stay honest while the panel is open. This is a display tick
+  // only: it never re-queries a provider and never marks a quota as restored
+  // because time passed.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className={styles.panel}>
+      <header className={styles.header}>
+        <div className={styles.brand}>
+          <img src="/nexus-icon.svg" alt="" width={28} height={28} />
+          <div>
+            <strong>{t('manager.panelTitle')}</strong>
+            <small>{t('manager.panelSubtitle')}</small>
+          </div>
+        </div>
+        <div className={styles.badges}>
+          <span className={styles.badge} title={t('manager.scopeHint')}>
+            <ShieldCheck size={14} aria-hidden="true" />
+            {t('manager.scopeBadge')}
+          </span>
+          <span className={styles.badge}>
+            <Lock size={14} aria-hidden="true" />
+            {t('manager.noWorkspace')}
+          </span>
+        </div>
+      </header>
+
+      <main className={styles.body}>
+        {loading ? (
+          <p className={styles.status} role="status">
+            <LoaderCircle size={16} aria-hidden="true" /> {t('common.loading')}
+          </p>
+        ) : forbidden ? (
+          <div className={styles.status} role="alert">
+            <strong>{t('manager.forbiddenTitle')}</strong>
+            <span>{t('manager.forbiddenHint')}</span>
+            <Button onClick={() => void load()}>{t('common.retry')}</Button>
+          </div>
+        ) : error ? (
+          <div className={styles.status} role="alert">
+            <span>{error}</span>
+            <Button onClick={() => void load()}>{t('common.retry')}</Button>
+          </div>
+        ) : (
+          <ManagerAccountsPanel accounts={accounts} now={now} onRegister={() => undefined} />
+        )}
+      </main>
+
+      <footer className={styles.footer}>
+        <small>{t('manager.footerNote')}</small>
+      </footer>
+    </div>
+  );
+};
+
+export default ManagerPanelApp;

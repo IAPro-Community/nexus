@@ -47,10 +47,10 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
     url: string;
     bootstrap_url: string;
     access_code: string;
-    role: 'controller' | 'viewer';
+    role: 'controller' | 'viewer' | 'manager';
     expires_in_seconds: number;
   } | null>(null);
-  const [inviteRole, setInviteRole] = useState<'controller' | 'viewer'>('viewer');
+  const [inviteRole, setInviteRole] = useState<'controller' | 'viewer' | 'manager'>('viewer');
   const [consentGiven, setConsentGiven] = useState(false);
   const [devices, setDevices] = useState<RemoteDevice[]>([]);
   const [devicesManagedHere, setDevicesManagedHere] = useState(true);
@@ -631,6 +631,18 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
                   />{' '}
                   {t('settings.remote.role.viewer', {
                     defaultValue: 'Somente leitura (recomendado)',
+                  })}
+                </label>
+                <label className={styles.mutedTextSmall}>
+                  <input
+                    type="radio"
+                    name="nexus-remote-role"
+                    value="manager"
+                    checked={inviteRole === 'manager'}
+                    onChange={() => setInviteRole('manager')}
+                  />{' '}
+                  {t('settings.remote.role.manager', {
+                    defaultValue: 'Manager (somente contas e alocações)',
                   })}
                 </label>
                 <label className={styles.mutedTextSmall}>

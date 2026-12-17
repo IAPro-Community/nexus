@@ -36,8 +36,12 @@ const (
 	// RoleViewer is a read-only session: it may read the workspace but every
 	// mutating request is refused. The owner picks the role when issuing the
 	// invitation, so a device can never escalate itself.
+	// RoleManager is a *narrow* remote role: it may read manager inventory and
+	// manage declared allocations only. Every other API route is refused, so a
+	// manager device never receives terminals, files, agents or dispatch.
 	RoleController = "controller"
 	RoleViewer     = "viewer"
+	RoleManager    = "manager"
 )
 
 type Session struct {
@@ -64,7 +68,7 @@ type Session struct {
 
 // CanControl reports whether the session may perform mutating operations.
 // Only sessions explicitly granted RoleController (or the local host session)
-// may write; a viewer session is read-only.
+// may write; a viewer or manager session is never a controller.
 func (s *Session) CanControl() bool {
 	if s == nil {
 		return false
@@ -73,6 +77,26 @@ func (s *Session) CanControl() bool {
 		return true
 	}
 	return s.Role == RoleController
+}
+
+// IsManagerOnly reports whether this is a narrow manager session. Such a
+// session may reach the manager inventory and allocation routes only; it is
+// never treated as a controller and never gains workspace access.
+func (s *Session) IsManagerOnly() bool {
+	return s != nil && s.Remote && s.Role == RoleManager
+}
+
+// CanManage reports whether the session may read manager inventory and write
+// declared allocations. Controllers and narrow manager sessions may; viewers
+// and anonymous sessions may not.
+func (s *Session) CanManage() bool {
+	if s == nil {
+		return false
+	}
+	if !s.Remote {
+		return true
+	}
+	return s.Role == RoleController || s.Role == RoleManager
 }
 
 // RemoteDevice is the owner-visible, redacted view of one paired device.
@@ -570,6 +594,9 @@ func sessionRole(sess *Session) string {
 	if sess.Role == RoleViewer {
 		return RoleViewer
 	}
+	if sess.Role == RoleManager {
+		return RoleManager
+	}
 	return RoleController
 }
 
@@ -729,7 +756,7 @@ func (a *AuthManager) IssueTunnelInvitationWithRole(host, role string) (string, 
 	if role == "" {
 		role = RoleController
 	}
-	if role != RoleController && role != RoleViewer {
+	if role != RoleController && role != RoleViewer && role != RoleManager {
 		return "", "", fmt.Errorf("unsupported remote role")
 	}
 	a.mu.Lock()
@@ -831,8 +858,11 @@ func (a *AuthManager) ExchangeBootstrapTokenForHost(token, host string) (*Sessio
 		}
 		consumeInvitation = true
 		reusable = false
-		if grant.Role == RoleViewer {
+		switch grant.Role {
+		case RoleViewer:
 			grantRole = RoleViewer
+		case RoleManager:
+			grantRole = RoleManager
 		}
 	} else {
 		if token != a.bootstrapToken {
@@ -948,9 +978,12 @@ func (a *AuthManager) ExchangeAccessCode(code, host string) (*Session, bool) {
 	// The code inherits the invitation's role: a pairing code minted for a
 	// viewer invitation can never unlock controller rights.
 	sess.Remote = true
-	if matched.Role == RoleViewer {
+	switch matched.Role {
+	case RoleViewer:
 		sess.Role = RoleViewer
-	} else {
+	case RoleManager:
+		sess.Role = RoleManager
+	default:
 		sess.Role = RoleController
 	}
 	return sess, true

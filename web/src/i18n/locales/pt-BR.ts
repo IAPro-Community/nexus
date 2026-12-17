@@ -685,6 +685,9 @@ export const ptBR = {
         viewer: 'Somente leitura (recomendado)',
         controller: 'Controle completo (executa comandos)',
         consent: 'Confirmo que este dispositivo pode executar comandos e alterar o workspace.',
+        manager: 'Manager (somente contas e alocações)',
+        managerConsent:
+          'Confirmo que este dispositivo acessa apenas contas e alocações, sem terminais, arquivos ou agentes.',
       },
       viewerWarning:
         'Este convite é somente leitura: o dispositivo pareado não pode executar comandos nem alterar o workspace.',
@@ -2349,6 +2352,20 @@ export const ptBR = {
       session: 'Sessão',
     },
   },
+  manager: {
+    panelTitle: 'Manager Nexus',
+    panelSubtitle: 'Painel restrito a contas e alocações',
+    scopeBadge: 'Acesso restrito',
+    scopeHint:
+      'Esta sessão acessa apenas o inventário de contas e as alocações declaradas. Terminais, arquivos e agentes não estão disponíveis.',
+    noWorkspace: 'Sem acesso ao workspace',
+    forbiddenTitle: 'Sessão sem permissão para o Manager',
+    forbiddenHint:
+      'Este dispositivo não recebeu o papel de Manager. Peça um novo convite ao responsável.',
+    footerNote:
+      'Alocação declarada não comprova consumo individual. Cotas vêm do monitor local de provedores.',
+  },
+
   usage: {
     resetsSoon: 'Reseta em menos de 1 h',
     areasLabel: 'Áreas de uso',

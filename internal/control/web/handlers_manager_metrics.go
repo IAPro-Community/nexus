@@ -37,7 +37,7 @@ func (h *NexusHandler) handleManagerMetrics(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusServiceUnavailable, "manager unavailable")
 		return
 	}
-	if session := h.auth.AuthenticateRequest(r); session == nil || !session.CanControl() {
+	if session := h.auth.AuthenticateRequest(r); session == nil || !session.CanManage() {
 		writeError(w, http.StatusForbidden, "manager permission required")
 		return
 	}

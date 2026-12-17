@@ -507,10 +507,63 @@ func isReadOnlyMethod(method string) bool {
 
 // enforceControl refuses a mutating request from a read-only (viewer) remote
 // session. It must run before any handler side effect.
+// managerAllowedPaths is the complete allowlist for a narrow manager session.
+// A manager device receives the account inventory and declared allocations,
+// never terminals, files, agents, dispatch or administrative settings. Remote
+// authorization is enforced here rather than by hiding UI: an unlisted route
+// is refused before any handler runs.
+var managerAllowedPaths = []string{
+	"/api/v1/manager/assignments",
+	"/api/v1/manager/metrics",
+	// The session endpoint lets the SPA render the restricted panel header
+	// (role, expiry) without granting workspace access.
+	"/api/v1/session",
+	// Read-only capacity evidence backing the manager projections.
+	"/api/v1/capacity/status",
+	"/api/v1/capacity/history",
+	// Cost summary is read-only and already aggregates the same evidence.
+	"/api/v1/cost/summary",
+	"/api/v1/resources",
+}
+
+func managerPathAllowed(path string) bool {
+	for _, allowed := range managerAllowedPaths {
+		if path == allowed || strings.HasPrefix(path, allowed+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// managerWriteAllowed is the subset of the allowlist a manager session may
+// mutate. Declaring an allocation is the only administrative write in scope;
+// everything else stays read-only for this role.
+func managerWriteAllowed(path string) bool {
+	return path == "/api/v1/manager/assignments" ||
+		strings.HasPrefix(path, "/api/v1/manager/assignments/")
+}
+
 func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool {
 	if sess == nil {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return false
+	}
+	// A narrow manager session is confined to the manager allowlist, whatever
+	// the HTTP method. Read-only routes outside it are refused too: inventory
+	// access must not imply workspace visibility.
+	if sess.IsManagerOnly() {
+		if !managerPathAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager session: this device cannot access the workspace")
+			return false
+		}
+		// Writes are allowed only for the routes that constitute manager
+		// administration (declared allocations). Reading inventory or evidence
+		// stays GET-only, so the role can never mutate workspace state.
+		if !isReadOnlyMethod(r.Method) && !managerWriteAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager session: this device cannot change the workspace")
+			return false
+		}
+		return true
 	}
 	if sess.CanControl() || isReadOnlyMethod(r.Method) {
 		return true
