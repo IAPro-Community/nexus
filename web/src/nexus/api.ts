@@ -1329,6 +1329,8 @@ export const nexus = {
     );
   },
 
+  listManagerMetrics: () =>
+    request<import('../types').ManagerWindowMetric[]>('/api/v1/manager/metrics'),
   listManagerAssignments: () =>
     request<import('../types').ManagerAssignment[]>('/api/v1/manager/assignments'),
   saveManagerAssignment: (

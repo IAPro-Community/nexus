@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Input, Progress, Select } from '../../design-system';
-import type { ManagerAssignment, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
 import { nexus } from '../../nexus/api';
-import { managerRows, managerWindows } from './managerAccountsModel';
+import { managerMetric, managerRows, managerWindows } from './managerAccountsModel';
 import styles from './ManagerAccountsPanel.module.scss';
 
 interface Props {
@@ -22,11 +22,14 @@ const emptyAssignment = (scope: string): ManagerAssignment => ({
   plan_label: '',
   revision: 0,
   updated_at: '',
+  target_percent: null,
 });
 
 export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
   const { t, i18n } = useTranslation();
   const [assignments, setAssignments] = useState<ManagerAssignment[]>([]);
+  const [metrics, setMetrics] = useState<ManagerWindowMetric[]>([]);
+  const [target, setTarget] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState<Edit>();
@@ -54,6 +57,25 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    let active = true;
+    const loadMetrics = async () => {
+      if (document.hidden) return;
+      try {
+        const result = await nexus.listManagerMetrics();
+        if (active) setMetrics(result);
+      } catch {
+        if (active) setMetrics([]);
+      }
+    };
+    void loadMetrics();
+    const timer = window.setInterval(() => void loadMetrics(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const rows = useMemo(() => managerRows(accounts, assignments), [accounts, assignments]);
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
   const visible = rows.filter(({ account, assignment }) =>
@@ -70,8 +92,12 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
     return Number.isFinite(parsed) ? formatter.format(parsed) : '—';
   };
 
+  const validTarget = target === '' || (/^\d+$/.test(target) && Number(target) >= 1 && Number(target) <= 100);
+  const percent = (value?: number | null) => value != null && Number.isFinite(value)
+    ? new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }).format(value / 100)
+    : '—';
   const save = async () => {
-    if (!edit || busy || !loaded) return;
+    if (!edit || busy || !loaded || !validTarget) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -79,7 +105,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
       const result = await nexus.saveManagerAssignment(
         edit.account.provider,
         edit.account.profile,
-        edit.assignment,
+        { ...edit.assignment, target_percent: target === '' ? null : Number(target) },
       );
       setAssignments((old) => [...old.filter((item) => item.scope_key !== result.scope_key), result]);
       setEdit(undefined);
@@ -123,6 +149,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
             <label>{t('usage.managerPerson')}<Input value={edit.assignment.assigned_to} maxLength={120} onChange={(value) => setEdit({...edit, assignment:{...edit.assignment, assigned_to:value}})} /></label>
             <label>{t('usage.managerTeam')}<Input value={edit.assignment.team} maxLength={120} onChange={(value) => setEdit({...edit, assignment:{...edit.assignment, team:value}})} /></label>
             <label>{t('usage.managerPlan')}<Input value={edit.assignment.plan_label} maxLength={120} onChange={(value) => setEdit({...edit, assignment:{...edit.assignment, plan_label:value}})} /></label>
+            <label>{t('usage.managerTarget')}<Input type="number" min={1} max={100} value={target} onChange={setTarget} /></label>
             <label>{t('usage.managerOwnership')}<Select value={edit.assignment.ownership} onChange={(value) => {
               if (value === 'company' || value === 'personal' || value === 'unknown') setEdit({...edit, assignment:{...edit.assignment, ownership:value}});
             }} options={[
@@ -131,8 +158,9 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
               {value:'personal',label:t('usage.managerPersonal')},
             ]} /></label>
           </div>
+          <small>{t('usage.managerTargetHint')}</small>
           <div className={styles.toolbar}>
-            <Button type="submit" tone="brand" disabled={busy || !loaded}>{t('usage.managerSave')}</Button>
+            <Button type="submit" tone="brand" disabled={busy || !loaded || !validTarget}>{t('usage.managerSave')}</Button>
             <Button disabled={busy} onClick={() => setEdit(undefined)}>{t('usage.managerCancel')}</Button>
           </div>
         </form>
@@ -157,13 +185,22 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
                   {assignment?.ownership === 'company' ? <Badge tone="info">{t('usage.managerCompany')}</Badge> : assignment?.ownership === 'personal' ? <Badge>{t('usage.managerPersonal')}</Badge> : null}
                   {!account.authenticated && assignment ? <small>{t('usage.managerUnknown')}</small> : null}
                 </td>
-                <td>{windows.length ? windows.map((window) => <div className={styles.window} key={window.key}>
-                  <small>{window.label}</small><Progress value={window.remaining} label={`${Math.round(window.remaining)}%`} />
-                  {window.reset !== undefined ? <small>{formatter.format(window.reset)}</small> : null}
-                </div>) : <small>{t('usage.managerMissingQuota')}</small>}</td>
+                <td>{windows.length ? windows.map((window) => {
+                  const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now);
+                  const used = 100 - window.remaining;
+                  return <div className={styles.window} key={window.key}>
+                    <small>{window.label}</small>
+                    <Progress value={used} label={t('usage.managerUsed', { percent: percent(used) })} />
+                    {window.reset !== undefined ? <small>{t('usage.managerResetAt', { time: formatter.format(window.reset) })}</small> : null}
+                    {assignment?.target_percent != null ? <Badge tone={used >= assignment.target_percent ? 'warning' : 'default'}>{t('usage.managerTargetValue', { percent: percent(assignment.target_percent) })}</Badge> : null}
+                    {metric?.forecast?.projected_used_at_reset != null ? <small>{t('usage.managerProjected', { percent: percent(metric.forecast.projected_used_at_reset) })}</small> : null}
+                    {metric?.forecast?.exhausts_at && Date.parse(metric.forecast.exhausts_at) > now ? <Badge tone="warning">{t('usage.managerExhaustion', { time: formatDate(metric.forecast.exhausts_at) })}</Badge> : null}
+                    {metric?.mean_peak != null ? <small>{t('usage.managerMeanPeak', { percent: percent(metric.mean_peak), count: metric.cycles })}</small> : null}
+                  </div>;
+                }) : <small>{t('usage.managerMissingQuota')}</small>}</td>
                 <td>{formatDate(account.quota_view?.fetched_at)}</td>
                 <td><Button size="sm" disabled={!canEdit || busy} title={!canEdit ? t('usage.managerIdentity') : undefined} onClick={() => {
-                  if (scope) {setEdit({account,assignment:assignment || emptyAssignment(scope)});setMessage('');}
+                  if (scope) {setTarget(String(assignment?.target_percent ?? ''));setEdit({account,assignment:assignment || emptyAssignment(scope)});setMessage('');}
                 }}>{t('usage.managerEdit')}</Button></td>
               </tr>;
             })}

@@ -77,6 +77,21 @@ export interface ManagerAssignment {
   plan_label: string;
   revision: number;
   updated_at: string;
+  assigned_at?: string;
+  target_percent?: number | null;
+}
+
+export interface ManagerWindowMetric {
+  scope_key: string;
+  provider: string;
+  profile: string;
+  group: string;
+  kind: string;
+  expires_at: string;
+  reset_at?: string;
+  forecast?: CapacityPaceForecast;
+  mean_peak?: number;
+  cycles: number;
 }
 
 export interface ProviderAccount {

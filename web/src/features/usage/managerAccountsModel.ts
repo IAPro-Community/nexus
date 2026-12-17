@@ -1,4 +1,4 @@
-import type { ManagerAssignment, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
 
 export function managerScope(account: ProviderAccount): string | undefined {
   const scope = account.account_scope;
@@ -44,9 +44,32 @@ export function managerWindows(account: ProviderAccount, now: number) {
       return [{
         key: [group.key, group.name, window.kind, window.label].join('/'),
         label: [group.name, window.label || window.kind].filter(Boolean).join(' · '),
+        group: group.key || '',
+        kind: window.kind,
         remaining: Math.max(0, window.remaining),
         reset,
       }];
     }),
   );
+}
+
+// Only attach metrics to the same account identity and quota dimension.
+export function managerMetric(
+  metrics: ManagerWindowMetric[],
+  account: ProviderAccount,
+  group: string,
+  kind: string,
+  reset: number | undefined,
+  now: number,
+) {
+  const scope = managerScope(account);
+  if (!scope || !account.authenticated) return undefined;
+  const value = metrics.find(
+    (m) => m.scope_key === scope && m.provider === account.provider &&
+      m.profile === account.profile && m.group === group && m.kind === kind,
+  );
+  if (!value || Date.parse(value.expires_at) <= now || !Number.isFinite(Date.parse(value.expires_at))) return undefined;
+  const sameReset = reset !== undefined && Date.parse(value.reset_at || '') === reset &&
+    Date.parse(value.forecast?.reset_at || '') === reset;
+  return { ...value, forecast: sameReset ? value.forecast : undefined };
 }

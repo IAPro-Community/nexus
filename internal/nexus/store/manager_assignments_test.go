@@ -38,3 +38,31 @@ func TestManagerAssignmentCASAndIdentityIsolation(t *testing.T) {
 		t.Fatalf("invalid ownership: %v", err)
 	}
 }
+
+func TestManagerTargetPreservesAssignmentBoundary(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	target := 80
+	a, err := s.PutManagerAssignment(ctx, ManagerAssignment{
+		ScopeKey: "codex/opaque/1", Ownership: "company", AssignedTo: "Dev", TargetPercent: &target,
+	}, now)
+	if err != nil || a.AssignedAt != formatStoreTime(now) {
+		t.Fatalf("initial assignment: %+v %v", a, err)
+	}
+	target = 90
+	a.TargetPercent = &target
+	a, err = s.PutManagerAssignment(ctx, a, now.Add(time.Hour))
+	if err != nil || a.AssignedAt != formatStoreTime(now) {
+		t.Fatalf("target edit reset allocation: %+v %v", a, err)
+	}
+	a.AssignedTo = "Other"
+	a, err = s.PutManagerAssignment(ctx, a, now.Add(2*time.Hour))
+	if err != nil || a.AssignedAt != formatStoreTime(now.Add(2*time.Hour)) {
+		t.Fatalf("reallocation did not reset boundary: %+v %v", a, err)
+	}
+	target = 101
+	if _, err := s.PutManagerAssignment(ctx, a, now); !errors.Is(err, ErrInvalidManagerAssignment) {
+		t.Fatalf("invalid target accepted: %v", err)
+	}
+}
