@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { en } from './resources';
@@ -40,7 +40,6 @@ describe('i18n key coverage', () => {
     // as a key ending in a dot: they cannot be statically verified here and
     // are tracked separately instead of failing the gate.
     const missing = [...referenced].filter((k) => !k.endsWith('.') && !enKeys.has(k)).sort();
-    writeFileSync('/tmp/opencode/i18n-missing.json', JSON.stringify(missing, null, 2));
     // Strict gate: every t() key must resolve in the en catalog. Inline
     // fallbacks remain allowed at call sites, but the key itself must exist
     // — a raw key shown to the user is a bug, and parity between locales is

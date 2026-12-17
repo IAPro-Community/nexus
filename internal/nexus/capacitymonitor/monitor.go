@@ -288,7 +288,7 @@ func (m *Monitor) Status() Status {
 			if rs.WindowKind == "" {
 				rs.WindowKind = o.WindowKind
 			}
-			if s.AccountScope == o.AccountScope {
+			if s.AccountScope == o.AccountScope && o.FreshAt(m.deps.Clock.Now()) {
 				rs.RemainingPercent = o.RemainingPercent
 				rs.ResetDescription = o.ResetDescription
 				rs.LastObservedAt = o.FetchedAt
@@ -417,12 +417,13 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 	worst := StateUnknown
 	failed := false
 	for _, w := range snap.Windows {
+		expiry := store.CapacityObservationExpiry(snap.FetchedAt, snap.ExpiresAt, w.ResetTime)
 		if err := m.deps.Store.UpsertCapacityObservation(store.ObservationRecord{
 			Provider: prof.Provider, Profile: prof.Name,
 			QuotaGroup: w.Group, WindowKind: w.Kind,
 			Status: string(snap.Status), Source: string(snap.Source),
 			UsedPercent: w.UsedPercent, RemainingPercent: w.RemainingPercent,
-			FetchedAt: snap.FetchedAt, ExpiresAt: expiresOrZero(snap.ExpiresAt),
+			FetchedAt: snap.FetchedAt, ExpiresAt: expiry,
 			ResetDescription: w.ResetDescription, AccountScope: scope,
 		}); err != nil {
 			failed = true
@@ -457,8 +458,8 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 			prev = State(rec.State)
 			prevScope = rec.AccountScope
 		}
-		if trusted {
-			state, reason = EvaluateTransition(prev, w.RemainingPercent, rateLimited, snap.FetchedAt, expiresOrZero(snap.ExpiresAt), now, thresholds)
+		if trusted && !snap.FetchedAt.IsZero() {
+			state, reason = EvaluateTransition(prev, w.RemainingPercent, rateLimited, snap.FetchedAt, expiry, now, thresholds)
 		}
 		// Scope drift persists too: re-auth under a new identity refreshes
 		// attribution even when the state itself did not move — in place, with
