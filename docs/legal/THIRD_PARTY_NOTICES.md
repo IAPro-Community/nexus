@@ -50,9 +50,11 @@ inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação juríd
 | `@radix-ui/react-tooltip` | `^1.2.16` |
 | `@wailsio/runtime` | `3.0.0-beta.25` |
 | `@xyflow/react` | `^12.11.6` |
+| `dompurify` | `3.5.1` |
 | `i18next` | `^26.4.0` |
 | `i18next-browser-languagedetector` | `^8.2.1` |
 | `lucide-react` | `^0.475.0` |
+| `marked` | `18.4.2` |
 | `react` | `^19.0.0` |
 | `react-dom` | `^19.0.0` |
 | `react-i18next` | `^17.0.12` |
@@ -61,6 +63,7 @@ inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação juríd
 | `sonner` | `^2.0.8` |
 | `xterm` | `^5.3.0` |
 | `xterm-addon-fit` | `^0.8.0` |
+| `xterm-addon-search` | `0.13.0` |
 
 Bibliotecas utilizadas apenas em build/desenvolvimento também podem impor avisos nas distribuições, conforme composição dos artefatos. Não assumir que todas as dependências de desenvolvimento ficam excluídas do binário sem inspeção real.
 

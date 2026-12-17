@@ -98,23 +98,37 @@
   outline-offset: 2px;
 }
 .nx-progress {
+  /* The track and its caption share one box. A fixed 7px height made the
+     <small> caption overflow into the next grid row (the Manager quota column
+     painted the bars over each other). The track keeps 7px via ::before, so
+     the element still measures the full label height. */
   position: relative;
+  display: grid;
+  gap: 5px;
+  border-radius: var(--nx-radius-full);
+}
+.nx-progress::before {
+  content: "";
+  display: block;
   height: 7px;
   border-radius: var(--nx-radius-full);
   background: var(--nx-surface-3);
-  overflow: visible;
 }
 .nx-progress > span {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
   display: block;
-  height: 100%;
-  border-radius: inherit;
+  height: 7px;
+  border-radius: var(--nx-radius-full);
   background: var(--nx-accent);
 }
 .nx-progress small {
   display: block;
-  margin-top: 5px;
+  margin-top: 0;
   color: var(--nx-subtle);
   font-size: var(--nx-font-size-2xs);
+  line-height: 1.3;
 }
 .nx-spinner {
   display: flex;

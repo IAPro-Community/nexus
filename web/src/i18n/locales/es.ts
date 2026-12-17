@@ -2368,7 +2368,8 @@ export const es = {
     managerAtRisk: 'En riesgo / meta alcanzada',
     managerWithoutQuota: 'Sin cuota actual',
     managerTitle: 'Inventario de cuentas',
-    managerIntro: 'Registre y conecte las cuentas normalmente. Asigne cada cuenta a una persona o equipo; las cuotas provienen del monitor existente.',
+    managerIntro:
+      'Registre y conecte las cuentas normalmente. Asigne cada cuenta a una persona o equipo; las cuotas provienen del monitor existente.',
     managerSearch: 'Buscar cuenta, persona o equipo',
     managerTotal: 'Cuentas registradas',
     managerAssigned: 'Asignadas',
@@ -2382,6 +2383,7 @@ export const es = {
     managerUnspecified: 'Sin especificar',
     managerPlan: 'Plan',
     managerQuota: 'Cuota restante',
+    managerTableCaption: 'Cuentas registradas, cuota restante por ventana y asignación declarada',
     managerUpdated: 'Última observación',
     managerEdit: 'Editar asignación',
     managerSave: 'Guardar asignación',

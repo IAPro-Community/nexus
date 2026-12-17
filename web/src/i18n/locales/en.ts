@@ -2353,7 +2353,8 @@ export const en = {
     managerAtRisk: 'At risk / target reached',
     managerWithoutQuota: 'No current quota',
     managerTitle: 'Account inventory',
-    managerIntro: 'Register and connect accounts as usual. Assign an account to a person or team; quota data comes from the existing provider monitor.',
+    managerIntro:
+      'Register and connect accounts as usual. Assign an account to a person or team; quota data comes from the existing provider monitor.',
     managerSearch: 'Search account, person or team',
     managerTotal: 'Registered accounts',
     managerAssigned: 'Assigned',
@@ -2367,6 +2368,7 @@ export const en = {
     managerUnspecified: 'Not specified',
     managerPlan: 'Plan',
     managerQuota: 'Quota remaining',
+    managerTableCaption: 'Registered accounts, remaining quota per window and declared allocation',
     managerUpdated: 'Last observation',
     managerEdit: 'Edit allocation',
     managerSave: 'Save allocation',

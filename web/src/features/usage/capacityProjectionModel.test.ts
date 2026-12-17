@@ -43,8 +43,8 @@ describe('capacityProjection', () => {
   });
 
   it('does not borrow forecasts from other reset cycles', () => {
-    expect(
-      capacityProjection({ ...resource, reset_at: '2026-12-17T14:00:00Z' }, now),
-    ).toEqual({ resetAt: Date.parse('2026-12-17T14:00:00Z') });
+    expect(capacityProjection({ ...resource, reset_at: '2026-12-17T14:00:00Z' }, now)).toEqual({
+      resetAt: Date.parse('2026-12-17T14:00:00Z'),
+    });
   });
 });

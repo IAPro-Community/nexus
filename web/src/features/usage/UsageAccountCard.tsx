@@ -411,7 +411,9 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
           {projection?.resetAt !== undefined ? (
             <p className={styles.stateLine}>
               <Clock size={12} aria-hidden="true" />
-              <span>{t('usage.capacityResetAt', { time: dateTime.format(projection.resetAt) })}</span>
+              <span>
+                {t('usage.capacityResetAt', { time: dateTime.format(projection.resetAt) })}
+              </span>
             </p>
           ) : null}
           {projection?.percent !== undefined && monitorState ? (

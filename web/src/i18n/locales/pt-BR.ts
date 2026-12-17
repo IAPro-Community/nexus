@@ -2364,7 +2364,8 @@ export const ptBR = {
     managerAtRisk: 'Em risco / meta atingida',
     managerWithoutQuota: 'Sem cota atual',
     managerTitle: 'Inventário de contas',
-    managerIntro: 'Cadastre e conecte as contas normalmente. Aloque cada conta a uma pessoa ou equipe; as cotas vêm do monitor de provedores existente.',
+    managerIntro:
+      'Cadastre e conecte as contas normalmente. Aloque cada conta a uma pessoa ou equipe; as cotas vêm do monitor de provedores existente.',
     managerSearch: 'Buscar conta, pessoa ou equipe',
     managerTotal: 'Contas cadastradas',
     managerAssigned: 'Alocadas',
@@ -2378,6 +2379,7 @@ export const ptBR = {
     managerUnspecified: 'Não informada',
     managerPlan: 'Plano',
     managerQuota: 'Cota restante',
+    managerTableCaption: 'Contas cadastradas, cota restante por janela e alocação declarada',
     managerUpdated: 'Última observação',
     managerEdit: 'Editar alocação',
     managerSave: 'Salvar alocação',
