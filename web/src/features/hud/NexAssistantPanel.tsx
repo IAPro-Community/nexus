@@ -124,12 +124,12 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
         if (active) setOverview(next);
       })
       .catch(() => {
-        if (active) setError('Não foi possível consultar o estado atual do Nexus.');
+        if (active) setError(t('hud.assistant.stateFailed'));
       });
     return () => {
       active = false;
     };
-  }, [expanded, projectId, privacyMode]);
+  }, [expanded, projectId, privacyMode, t]);
 
   const changePersistence = (next: boolean) => {
     setPersistHistory(next);
@@ -152,12 +152,12 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
         setTurns(normalizeNexConversationTurns(history.turns));
       })
       .catch(() => {
-        if (active) setError('Não foi possível recuperar a conversa armazenada no Nexus.');
+        if (active) setError(t('hud.assistant.historyFailed'));
       });
     return () => {
       active = false;
     };
-  }, [expanded, privacyMode, persistHistory, projectId]);
+  }, [expanded, privacyMode, persistHistory, projectId, t]);
 
   const clearHistory = async () => {
     if (!confirmClear || busy || privacyMode) return;
@@ -166,7 +166,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
       setTurns([]);
       setConfirmClear(false);
     } catch {
-      setError('Não foi possível apagar o histórico armazenado.');
+      setError(t('hud.assistant.deleteFailed'));
     }
   };
 
@@ -244,9 +244,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
       );
     } catch {
       if (controller.signal.aborted || !allowResultsRef.current) return;
-      setError(
-        'O Nex não conseguiu responder. Confira a conexão e a configuração da inteligência. Os dados operacionais continuam disponíveis no HUD.',
-      );
+      setError(t('hud.assistant.replyFailed'));
     } finally {
       if (chatAbortController.current === controller) chatAbortController.current = null;
       inFlight.current = false;
@@ -255,7 +253,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
   };
 
   return (
-    <section className={styles.shell} aria-label="Assistente Nex" data-nex-assistant="v1">
+    <section className={styles.shell} aria-label={t('hud.assistant.title')} data-nex-assistant="v1">
       <button
         type="button"
         className={styles.openButton}
@@ -264,7 +262,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
         disabled={privacyMode}
       >
         <span>
-          <MessageCircle size={14} aria-hidden="true" /> Assistente Nex
+          <MessageCircle size={14} aria-hidden="true" /> {t('hud.assistant.title')}
         </span>
         {expanded ? (
           <ChevronUp size={14} aria-hidden="true" />
@@ -287,7 +285,9 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
             aria-expanded={showOverviewSuggestions}
             onClick={() => setShowOverviewSuggestions((current) => !current)}
           >
-            {showOverviewSuggestions ? 'Ocultar opções disponíveis' : 'Ver opções disponíveis'}
+            {showOverviewSuggestions
+              ? t('hud.assistant.hideOptions')
+              : t('hud.assistant.showOptions')}
           </button>
           <label className={styles.setting}>
             <input
@@ -329,7 +329,10 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
             </div>
           )}
           {showOverviewSuggestions && overview?.suggestions.length ? (
-            <div className={styles.suggestions} aria-label="Opções com evidência operacional">
+            <div
+              className={styles.suggestions}
+              aria-label={t('hud.assistant.evidenceOptionsLabel')}
+            >
               {overview.suggestions.map((suggestion) => (
                 <button
                   key={suggestion.id}
@@ -364,7 +367,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
             className={styles.chatLog}
             role="log"
             aria-live="polite"
-            aria-label="Conversa com Nex"
+            aria-label={t('hud.assistant.conversationLabel')}
           >
             {turns.map((turn, index) => (
               <p className={styles.turn} data-role={turn.role} key={index}>
@@ -373,7 +376,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
             ))}
           </div>
           {proposal && (
-            <div className={styles.suggestions} aria-label="Ação sugerida pelo Nex">
+            <div className={styles.suggestions} aria-label={t('hud.assistant.suggestionLabel')}>
               <p className={styles.caption}>
                 Proposta de navegação · nenhuma alteração foi executada
               </p>
@@ -398,12 +401,12 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
               value={draft}
               maxLength={2000}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Pergunte ao Nex..."
-              aria-label="Perguntar ao Nex"
+              placeholder={t('hud.assistant.inputPlaceholder')}
+              aria-label={t('hud.assistant.send')}
               disabled={busy}
             />
             <button className={styles.send} type="submit" disabled={busy || !draft.trim()}>
-              {busy ? '...' : 'Enviar'}
+              {busy ? '...' : t('hud.assistant.submit')}
             </button>
           </form>
           {busy && (

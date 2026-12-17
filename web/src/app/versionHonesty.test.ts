@@ -13,8 +13,10 @@ describe('Nexus UI version honesty', () => {
   it('does not claim a release version before the backend reports it', () => {
     for (const source of [shell, welcome]) {
       expect(source).not.toContain("|| '0.4.1'");
-      expect(source).toContain("sysInfo?.nexus_version || 'unknown'");
+      // "unknown" must never be rendered as a version ("Nexus vunknown").
+      expect(source).not.toContain("nexus_version || 'unknown'");
     }
+    expect(welcome).toContain("version && version !== 'unknown'");
   });
 
   it('surfaces signed Nexus update availability separately from Maestro updates', () => {

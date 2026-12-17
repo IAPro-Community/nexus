@@ -70,6 +70,10 @@ async function main() {
         'iapro:nexus:hud:presentation:v1',
         JSON.stringify({ version: 1, enabled: true }),
       );
+      // The first-run guide is a modal over the workspace: without this seed it
+      // covers the HUD and no click reaches the shell. Onboarding itself is
+      // covered by e2e-onboarding-accounts.mjs, so this suite starts clean.
+      window.localStorage.setItem('iapro:welcome:v1:seen', '1');
     });
 
     const shellUrl = new URL(`/p/${encodeURIComponent(project.id)}/overview`, apiOrigin);
@@ -78,7 +82,11 @@ async function main() {
 
     const hud = page.locator('aside[aria-label="Nexus HUD"]').first();
     await hud.waitFor({ state: 'visible', timeout: 10000 });
-    assert.equal(await hud.isVisible(), true, 'HUD must be visible when experimental flag is enabled');
+    assert.equal(
+      await hud.isVisible(),
+      true,
+      'HUD must be visible when experimental flag is enabled',
+    );
 
     const apiResponse = await context.request.get(
       `${apiOrigin}/api/v1/hud?project_id=${encodeURIComponent(project.id)}`,
@@ -88,7 +96,10 @@ async function main() {
     assert.equal(envelope.enabled, true);
     assert.equal(envelope.rollout, 'experimental');
     assert.ok(envelope.state, 'HUD response must contain projection state');
-    assert.ok(Array.isArray(envelope.state.providers), 'providers must be an array, including zero-state');
+    assert.ok(
+      Array.isArray(envelope.state.providers),
+      'providers must be an array, including zero-state',
+    );
 
     const nodeBefore = await page.evaluate(() => {
       const hudNode = document.querySelector('aside[aria-label="Nexus HUD"]');
@@ -129,7 +140,10 @@ async function main() {
     // The same capsule opens the contextual, accessible provider popover.
     await expand.click();
     await page.locator('#nexus-hud-popover').waitFor({ state: 'visible' });
-    assert.equal(await page.getByRole('button', { name: /recolher nexus hud/i }).count() > 0, true);
+    assert.equal(
+      (await page.getByRole('button', { name: /recolher nexus hud/i }).count()) > 0,
+      true,
+    );
     const expanded = page.locator('section[data-hud-panel][data-expanded="true"]').first();
     await expanded.waitFor({ state: 'visible', timeout: 5000 });
     const attentionList = page.locator('[data-mascot-attention-list]');
@@ -149,12 +163,12 @@ async function main() {
     await attentionList.screenshot({ path: path.join(screenshotDir, 'web-hud-attention.png') });
     await attentionList.getByRole('button', { name: 'Adiar', exact: true }).click();
     // The snooze filter must hide the entry immediately (same-tick state update).
-    await page.locator('[data-mascot-attention-list]').waitFor({ state: 'detached', timeout: 5000 });
+    await page
+      .locator('[data-mascot-attention-list]')
+      .waitFor({ state: 'detached', timeout: 5000 });
     assert.equal(
       await page.evaluate(() =>
-        window.localStorage
-          .getItem('iapro:nexus:companion:snooze:v1')
-          ?.includes('fixture-mission'),
+        window.localStorage.getItem('iapro:nexus:companion:snooze:v1')?.includes('fixture-mission'),
       ),
       true,
       'Mascot snooze must be persisted without mutating canonical Attention Center state',
@@ -180,11 +194,14 @@ async function main() {
       element.dataset.native = 'true';
       element.querySelector('[data-hud-panel]').dataset.appearance = 'MASCOT';
     });
-    const maxHeight = await page.locator('#nexus-hud-popover').evaluate((element) =>
-      parseFloat(getComputedStyle(element).maxHeight),
+    const maxHeight = await page
+      .locator('#nexus-hud-popover')
+      .evaluate((element) => parseFloat(getComputedStyle(element).maxHeight));
+    assert.equal(
+      maxHeight,
+      (await page.evaluate(() => window.innerHeight)) - 16,
+      'detached mascot panel must use the full popup height',
     );
-    assert.equal(maxHeight, (await page.evaluate(() => window.innerHeight)) - 16,
-      'detached mascot panel must use the full popup height');
     const entrance = await page.locator('#nexus-hud-popover').evaluate((element) => {
       const animation = getComputedStyle(element);
       return { name: animation.animationName, duration: animation.animationDuration };
@@ -224,7 +241,10 @@ async function main() {
     const hudBox = await hud.boundingBox();
     assert.ok(hudBox, 'mobile HUD must have geometry');
     assert.ok(hudBox.width <= 390, `mobile HUD width must fit viewport: ${hudBox.width}`);
-    assert.ok(hudBox.height < 844, `mobile HUD must not consume the whole viewport: ${hudBox.height}`);
+    assert.ok(
+      hudBox.height < 844,
+      `mobile HUD must not consume the whole viewport: ${hudBox.height}`,
+    );
 
     const axeMobile = await new AxeBuilder({ page }).exclude('.xterm').analyze();
     const seriousMobile = axeMobile.violations.filter((v) =>
@@ -254,41 +274,65 @@ async function main() {
       await assistant.waitFor({ state: 'visible', timeout: 15000 });
       await assistant.click();
       const input = popup.getByRole('textbox', { name: 'Perguntar ao Nex' });
-      assert.equal(await input.evaluate((element) => element === document.activeElement), true,
-        'opening the assistant must focus the conversation input');
+      assert.equal(
+        await input.evaluate((element) => element === document.activeElement),
+        true,
+        'opening the assistant must focus the conversation input',
+      );
       const inputVisible = await input.evaluate((element) => {
         const inputBounds = element.getBoundingClientRect();
         const panelBounds = document.querySelector('#nexus-hud-popover').getBoundingClientRect();
         return inputBounds.top >= panelBounds.top && inputBounds.bottom <= panelBounds.bottom;
       });
-      assert.equal(inputVisible, true, 'focused conversation input must be inside the visible panel');
+      assert.equal(
+        inputVisible,
+        true,
+        'focused conversation input must be inside the visible panel',
+      );
       const conversationBeforeSettings = await input.evaluate((element) => {
         const settings = document.querySelector('[aria-label="Proatividade do Nex"]');
-        return Boolean(settings &&
-          (element.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING));
+        return Boolean(
+          settings && element.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
       });
-      assert.equal(conversationBeforeSettings, true,
-        'conversation must precede the proactive settings');
+      assert.equal(
+        conversationBeforeSettings,
+        true,
+        'conversation must precede the proactive settings',
+      );
       await input.fill('Rascunho de teste');
       await popup.evaluate(() => window.dispatchEvent(new Event('focus')));
       await input.waitFor({ state: 'visible' });
-      assert.equal(await input.inputValue(), 'Rascunho de teste',
-        'focus must preserve the open assistant and its draft');
+      assert.equal(
+        await input.inputValue(),
+        'Rascunho de teste',
+        'focus must preserve the open assistant and its draft',
+      );
       const overflow = await popup.locator('#nexus-hud-popover').evaluate((element) => ({
         scroll: element.scrollWidth,
         width: element.clientWidth,
       }));
-      assert.ok(overflow.scroll <= overflow.width,
-        `assistant controls must fit the popup: ${overflow.scroll} > ${overflow.width}`);
+      assert.ok(
+        overflow.scroll <= overflow.width,
+        `assistant controls must fit the popup: ${overflow.scroll} > ${overflow.width}`,
+      );
       const popupAxe = await new AxeBuilder({ page: popup }).analyze();
       const seriousPopup = popupAxe.violations.filter((violation) =>
         ['serious', 'critical'].includes(violation.impact),
       );
-      assert.equal(seriousPopup.length, 0,
-        `HUD popup Axe serious/critical: ${JSON.stringify(seriousPopup.map((violation) => ({
-          id: violation.id,
-          nodes: violation.nodes.map((node) => ({ html: node.html, summary: node.failureSummary })),
-        })))}`);
+      assert.equal(
+        seriousPopup.length,
+        0,
+        `HUD popup Axe serious/critical: ${JSON.stringify(
+          seriousPopup.map((violation) => ({
+            id: violation.id,
+            nodes: violation.nodes.map((node) => ({
+              html: node.html,
+              summary: node.failureSummary,
+            })),
+          })),
+        )}`,
+      );
       await popup.screenshot({ path: path.join(screenshotDir, 'detached-assistant.png') });
       await popupContext.route('**/api/v1/nex/assistant', async (route) => {
         if (route.request().method() !== 'POST') return route.continue();
@@ -296,11 +340,18 @@ async function main() {
         await route.fulfill({ json: { answer: 'Resposta de teste', source: 'nexus_snapshot' } });
       });
       await popup.getByRole('button', { name: 'Enviar' }).click();
-      await popup.getByRole('status').filter({ hasText: 'Nex está preparando uma resposta' })
+      await popup
+        .getByRole('status')
+        .filter({ hasText: 'Nex está preparando uma resposta' })
         .waitFor({ state: 'visible' });
       await popup.getByText('Resposta de teste').waitFor({ state: 'visible' });
-      assert.equal(await popup.getByRole('status')
-        .filter({ hasText: 'Nex está preparando uma resposta' }).count(), 0);
+      assert.equal(
+        await popup
+          .getByRole('status')
+          .filter({ hasText: 'Nex está preparando uma resposta' })
+          .count(),
+        0,
+      );
     } finally {
       await popupContext.close();
     }

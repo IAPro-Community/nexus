@@ -27,6 +27,7 @@ import { getPlatformBridge } from '../../platform';
 import type { IntelligenceMode, IntelligenceStatus, ProviderAccount } from '../../types';
 import type { NexusSystemInfo } from '../../typeDefs/missions';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleDateTime } from '../../lib/localeDate';
 import { asArray } from '../../lib/safeArray';
 import { intelligenceCLIProfiles } from './intelligenceProfiles';
 import { IntelligenceProviderCombo } from './IntelligenceProviderCombo';
@@ -79,7 +80,7 @@ export const SettingsSurface: React.FC<{
 }> = ({ onTour, initialTab, projectId = 'global' }) => {
   const { VOICE_ACTIONS_ENABLED } = useOptionalFeatures();
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const workspace = useWorkspace();
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     initialTab && SETTINGS_TABS.includes(initialTab) ? initialTab : 'appearance',
@@ -163,12 +164,29 @@ export const SettingsSurface: React.FC<{
 
   const buildDateLabel = useMemo(() => {
     const raw = buildInfo?.build?.build_date;
-    if (!raw) return '';
-    const date = new Date(raw);
-    return Number.isNaN(date.getTime())
-      ? raw
-      : new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(date);
-  }, [buildInfo]);
+    // The server reports "unknown" when the build was not stamped; it must not
+    // reach the header as if it were a date.
+    if (!raw || raw === 'unknown') return '';
+    return formatLocaleDateTime(raw, i18n.language);
+  }, [buildInfo, i18n.language]);
+
+  // Header credentials: only show the parts the server actually knows. A dev
+  // build without a commit used to render "vdev ·  · Servidor atualizado em unknown".
+  const buildInfoParts = useMemo(() => {
+    if (!buildInfo) return [] as string[];
+    const parts: string[] = [];
+    if (buildInfo.serverVersion && buildInfo.serverVersion !== 'unknown') {
+      parts.push(`v${buildInfo.serverVersion}`);
+    }
+    const commit = buildInfo.build?.commit;
+    if (commit && commit !== 'unknown') parts.push(commit);
+    if (buildDateLabel) {
+      parts.push(
+        `${t('settings.buildInfo', 'Servidor atualizado nesta máquina em')} ${buildDateLabel}`,
+      );
+    }
+    return parts;
+  }, [buildInfo, buildDateLabel, t]);
 
   const updateNotifyPrefs = (patch: Partial<NotificationPrefs>) => {
     setNotifyPrefs((current) => {
@@ -329,10 +347,9 @@ export const SettingsSurface: React.FC<{
           <span className="nx-eyebrow">{t('settings.eyebrow')}</span>
           <h1>{t('settings.title')}</h1>
           <p>{t('settings.intro')}</p>
-          {buildInfo && (
+          {buildInfoParts.length > 0 && (
             <p className={`nx-muted-copy ${styles.mutedTextSmall}`} data-tour="settings-build-info">
-              v{buildInfo.serverVersion} · {buildInfo.build?.commit || ''} ·{' '}
-              {t('settings.buildInfo', 'Servidor atualizado nesta máquina em')} {buildDateLabel}
+              {buildInfoParts.join(' · ')}
             </p>
           )}
         </div>
@@ -773,7 +790,7 @@ export const SettingsSurface: React.FC<{
                 </div>
               )}
               {updateError && (
-                <InlineAlert tone="danger" title="Status de atualização indisponível">
+                <InlineAlert tone="danger" title={t('settings.updateUnknown')}>
                   {updateError}
                 </InlineAlert>
               )}
@@ -800,7 +817,7 @@ export const SettingsSurface: React.FC<{
                   disabled={checkingUpdates || updating}
                 >
                   <RefreshCw size={14} className={checkingUpdates ? 'nx-spin' : ''} />
-                  {checkingUpdates ? 'Verificando…' : 'Verificar Atualizações Agora'}
+                  {checkingUpdates ? t('settings.checkingUpdates') : t('settings.checkUpdatesNow')}
                 </Button>
                 {updateInfo?.nexus_update_status === 'channel_not_published' &&
                   updateInfo.nexus_release_url && (

@@ -316,3 +316,8 @@
   background: var(--nx-border);
   margin: 4px 0;
 }
+
+/* Cooldown notice: previously an inline style, now a semantic token class. */
+.cooldown {
+  color: var(--nx-warning);
+}

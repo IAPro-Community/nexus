@@ -7,7 +7,10 @@ describe('Workspace taskbar version honesty', () => {
   it('does not fabricate Nexus versions before system info is loaded', () => {
     expect(source).not.toContain("|| '0.4.1'");
     expect(source).not.toContain("|| '0.1.25'");
-    expect(source).toContain("sysInfo?.nexus_version || 'unknown'");
+    // "unknown" used to be rendered literally ("Nexus vunknown"); the version
+    // is now omitted until the server reports a real one.
+    expect(source).not.toContain("sysInfo?.nexus_version || 'unknown'");
+    expect(source).toContain("sysInfo.nexus_version !== 'unknown'");
     expect(source).not.toContain('Maestro</strong>');
   });
 

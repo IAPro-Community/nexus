@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ClipboardCopy, RefreshCw, Trash2 } from 'lucide-react';
 import { Button, ConfirmDialog } from '../../design-system';
 import { nexus } from '../../nexus/api';
@@ -15,6 +16,7 @@ export const ComposerReadOnlyHistory: React.FC<{
   onOpenSettings?: () => void;
   onRetry: () => void;
 }> = ({ projectId, onOpenSettings, onRetry }) => {
+  const { t } = useTranslation();
   const [sessions, setSessions] = useState<ComposerSession[]>([]);
   const [view, setView] = useState<ComposerSessionView | null>(null);
   const [selectedId, setSelectedId] = useState('');
@@ -156,7 +158,7 @@ export const ComposerReadOnlyHistory: React.FC<{
               disabled={deleteBusy}
               onClick={() => setDeleteOpen(true)}
             >
-              <Trash2 size={13} /> Excluir elaboração
+              <Trash2 size={13} /> {t('work.composer.deleteElaboration')}
             </Button>
             {(view.brief.decisions || []).length > 0 && (
               <>
@@ -193,9 +195,9 @@ export const ComposerReadOnlyHistory: React.FC<{
       </section>
       <ConfirmDialog
         open={deleteOpen}
-        title="Excluir elaboração"
+        title={t('work.composer.deleteElaboration')}
         description={`Excluir "${view?.session.title || ''}" e o histórico de suas decisões? Ação irreversível. Se houver um Flow ou uma entrega dependente, a exclusão será bloqueada.`}
-        confirmLabel="Excluir elaboração"
+        confirmLabel={t('work.composer.deleteElaboration')}
         onCancel={() => setDeleteOpen(false)}
         onConfirm={() => void deleteSavedSession()}
       />

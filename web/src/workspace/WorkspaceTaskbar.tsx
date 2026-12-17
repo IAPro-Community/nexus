@@ -167,7 +167,12 @@ export const WorkspaceTaskbar: React.FC<{
       <div className="nx-statusbar-right">
         <Tooltip content={t('statusBar.coreRuntimeTooltip')} side="top">
           <span className="nx-statusbar-item nx-statusbar-version">
-            <strong>Nexus</strong> v{sysInfo?.nexus_version || 'unknown'}
+            <strong>Nexus</strong>
+            {/* Never render "vunknown": the server reports that before a build
+                stamps its version. */}
+            {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+              ? ` v${sysInfo.nexus_version}`
+              : ''}
           </span>
         </Tooltip>
         {intelligence?.available && (

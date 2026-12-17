@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleTime } from '../../lib/localeDate';
 import {
   Activity,
   CheckCircle2,
@@ -279,8 +280,8 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                   {freshness}
                 </small>
                 {account.cooldown_until ? (
-                  <small style={{ color: 'var(--nx-warning)' }}>
-                    {t('usage.cooldown')}: {new Date(account.cooldown_until).toLocaleTimeString()}
+                  <small className={styles.cooldown}>
+                    {t('usage.cooldown')}: {formatLocaleTime(account.cooldown_until, i18n.language)}
                   </small>
                 ) : null}
               </div>

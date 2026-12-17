@@ -50,7 +50,8 @@ describe('OnboardingGuide', () => {
 
   it('guides installation when no provider CLI is present', () => {
     const html = render('providers', []);
-    expect(html).toContain('Nenhuma CLI de provider encontrada');
+    // Portuguese term: "provider" in English was a leak in a pt-BR wizard.
+    expect(html).toContain('Nenhuma CLI de provedor encontrada');
     expect(html).toContain('https://github.com/openai/codex');
   });
 

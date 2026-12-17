@@ -242,6 +242,9 @@
   overflow-x: hidden;
   overflow-y: auto;
   padding: 14px;
+  /* Reserve the scrollbar lane so right-aligned labels are not clipped by an
+     overlay scrollbar (observed on the native GTK/WebKit HUD at 360px). */
+  scrollbar-gutter: stable;
   scrollbar-color: #4e617d transparent;
   scrollbar-width: thin;
 }

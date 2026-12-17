@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleTime } from '../../lib/localeDate';
 import { toast } from 'sonner';
 import { Button, EmptyState, SearchInput, Spinner } from '../../design-system';
 import { nexus } from '../../nexus/api';
@@ -111,7 +112,7 @@ export const UsageSurface: React.FC<{
   onStartTerminalLogin?: (provider: string, profile: string) => void;
   onOpenProviderTerminal?: (provider: string, profile: string) => void;
 }> = ({ projectId, onStartTerminalLogin, onOpenProviderTerminal }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
   const [policy, setPolicy] = useState('BALANCED');
   const [loading, setLoading] = useState(true);
@@ -365,7 +366,7 @@ export const UsageSurface: React.FC<{
 
   const discoverableProviders = useMemo(() => {
     return installedProviders.filter((p) => {
-      if (!p.installed || !p.host_session?.available) return false;
+      if (!p.installed || !p.host_session?.available || p.id.toLowerCase() === 'agy') return false;
       const hasAuthAccount = accounts.some(
         (acc) => acc.provider.toLowerCase() === p.id.toLowerCase() && acc.authenticated,
       );
@@ -413,7 +414,7 @@ export const UsageSurface: React.FC<{
         <div className={styles.headerActions}>
           {loadedAt ? (
             <small className={styles.loadedAt}>
-              {t('usage.loadedAt', 'Atualizado')}: {new Date(loadedAt).toLocaleTimeString()}
+              {t('usage.loadedAt', 'Atualizado')}: {formatLocaleTime(loadedAt, i18n.language)}
             </small>
           ) : null}
           {activeArea === 'accounts' || activeArea === 'manager' ? (

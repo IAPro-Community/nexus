@@ -120,6 +120,23 @@ async function main() {
     });
 
     await page.goto(bootstrapUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    // First-run discovery: on a clean installation the welcome guide opens by
+    // itself (localStorage is cleared by launchFixtureBrowser). Dismiss it
+    // before driving the rail; the guided-onboarding section below reopens it
+    // through the same `nexus:open-welcome` event a user entry point uses.
+    const autoWelcome = page.getByRole('dialog');
+    await autoWelcome.waitFor({ state: 'visible', timeout: 5000 });
+    await autoWelcome.getByRole('button', { name: 'Fechar Guia' }).click();
+    await autoWelcome.waitFor({ state: 'hidden', timeout: 5000 });
+    // launchFixtureBrowser clears localStorage on every navigation; re-seed
+    // the "already seen" marker so the workspace shell does not reopen the
+    // guide on the next page load (the guided-onboarding section below opens
+    // it explicitly via the nexus:open-welcome event).
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+      } catch (_) {}
+    });
     const { project, apiOrigin } = await seedFixtureProject(
       context,
       bootstrapUrl,
@@ -168,7 +185,17 @@ async function main() {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('nexus:open-welcome')));
     const dialog = page.getByRole('dialog');
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByText('Providers nesta máquina').waitFor({ state: 'visible', timeout: 5000 });
+    // The step list and the section title use the Portuguese term: "Providers"
+    // in English inside a pt-BR wizard was a real leak caught by the desktop
+    // screenshot review.
+    await dialog.getByText('Provedores nesta máquina').waitFor({ state: 'visible', timeout: 5000 });
+    // The step chip renders the number and the label in separate spans, so match
+    // the list item instead of a concatenated string.
+    await dialog
+      .getByRole('listitem')
+      .filter({ hasText: 'Provedores' })
+      .first()
+      .waitFor({ state: 'visible', timeout: 5000 });
     await dialog.getByText('Etapa 1 de 5').waitFor({ state: 'visible', timeout: 5000 });
     await dialog.getByText('precisa de login').waitFor({ state: 'visible', timeout: 5000 });
     await page.screenshot({ path: path.join(screenshotDir, 'onboarding-step-1.png') });

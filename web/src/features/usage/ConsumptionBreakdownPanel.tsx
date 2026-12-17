@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleDateTime } from '../../lib/localeDate';
 import { ArrowLeft, Layers, RefreshCw } from 'lucide-react';
 import { Button } from '../../design-system';
 import { nexus } from '../../nexus/api';
@@ -33,7 +34,7 @@ function measured(value: number | undefined): string {
 }
 
 function ObservationRow({ observation }: { observation: CostObservation }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const costEvidence = costEvidenceLabel(observation.cost_microusd === undefined ? 0 : 1, 1);
   return (
     <li className={styles.row}>
@@ -50,10 +51,7 @@ function ObservationRow({ observation }: { observation: CostObservation }) {
           </span>
         )}
         <time dateTime={observation.observed_at} className={styles.observedAt}>
-          {new Date(observation.observed_at).toLocaleString(undefined, {
-            dateStyle: 'short',
-            timeStyle: 'short',
-          })}
+          {formatLocaleDateTime(observation.observed_at, i18n.language)}
         </time>
       </div>
       <dl className={styles.facts}>

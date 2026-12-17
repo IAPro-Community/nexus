@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { durableActivityTimestamp } from '../../app/activityModel';
 import { nexus } from '../../nexus/api';
 import type { MissionSchedule, WorkPlan } from '../../types';
@@ -27,6 +28,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
   const [confirmPlan, setConfirmPlan] = React.useState(false);
   const [confirmCancel, setConfirmCancel] = React.useState<string | null>(null);
   const busyRef = React.useRef(false);
+  const { t } = useTranslation();
 
   React.useEffect(() => {
     setPlans([]);
@@ -46,9 +48,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
     try {
       await run();
     } catch {
-      onResult(
-        'Não consegui concluir essa consulta ou operação. Verifique a conexão e a área correspondente no Nexus.',
-      );
+      onResult(t('hud.actions.failed'));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -66,22 +66,25 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
         .map((event) => ({ ...event, at: durableActivityTimestamp(event) }))
         .sort((a, b) => b.at.localeCompare(a.at))[0];
       const composer = [...sessions].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-      const lines = ['Retomada baseada nos registros disponíveis do Nexus:'];
+      const lines = [t('hud.actions.resumeIntro')];
       if (recent) {
         lines.push(
-          `Última atividade (${new Date(recent.at).toLocaleString()}): ${(recent.summary ?? '').slice(0, 250)}.`,
+          t('hud.actions.lastActivity', {
+            at: new Date(recent.at).toLocaleString(),
+            summary: (recent.summary ?? '').slice(0, 250),
+          }),
         );
       } else {
-        lines.push('Não há eventos recentes registrados para esse projeto.');
+        lines.push(t('hud.actions.resumeNoEvents'));
       }
       if (composer) {
-        lines.push(`Composer mais recente: ${composer.title} — estado ${composer.state}.`);
+        lines.push(
+          t('hud.actions.latestComposer', { title: composer.title, state: composer.state }),
+        );
       } else {
-        lines.push('Não há sessões do Composer disponíveis no histórico consultado.');
+        lines.push(t('hud.actions.resumeNoSessions'));
       }
-      lines.push(
-        'Para continuar, abra a atividade ou a sessão correspondente no Nexus. Não iniciei nenhuma execução.',
-      );
+      lines.push(t('hud.actions.resumeNext'));
       onResult(lines.join('\n'));
     });
 
@@ -92,9 +95,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
         (check) => check.status === 'FAIL' || check.status === 'WARN',
       );
       if (!problems.length) {
-        onResult(
-          'O diagnóstico atual não retornou verificações FAIL ou WARN. Isso não substitui a homologação das plataformas.',
-        );
+        onResult(t('hud.actions.diagnoseClean'));
         return;
       }
       const details = problems
@@ -103,16 +104,16 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
           (check) =>
             `[${check.status}] ${check.summary}${check.remediation ? ` — ${check.remediation}` : ''}`,
         );
-      onResult(`Diagnóstico do Nexus (${problems.length} avisos/falhas):\n${details.join('\n')}`);
+      onResult(
+        `${t('hud.actions.diagnoseResult', { count: problems.length })}\n${details.join('\n')}`,
+      );
     });
 
   const scan = () =>
     perform(async () => {
       if (!projectId) return;
       const result = await nexus.requestProjectIntelligenceScan(projectId);
-      onResult(
-        `Análise estática solicitada para o projeto atual. Estado inicial: ${result.state}. ID: ${result.id}. Consulte Inteligência do Projeto para acompanhar; o resultado ainda não foi avaliado pelo Nex.`,
-      );
+      onResult(t('hud.actions.scanRequested', { state: result.state, id: result.id }));
     });
 
   const suggestImprovements = () =>
@@ -120,17 +121,14 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
       if (!projectId || !allowProjectContext) return;
       const view = await nexus.getProjectIntelligence(projectId);
       if (!view.current_snapshot) {
-        onResult(
-          'Ainda não existe um snapshot estático atual deste projeto. Execute Analisar projeto primeiro e aguarde o resultado.',
-        );
+        onResult(t('hud.actions.noSnapshot'));
         return;
       }
       const reply = await nexus.askNexAssistant({
         project_id: projectId,
         history: [],
         include_project_context: true,
-        message:
-          'Com base apenas nas evidências estáticas disponíveis, sugira até três oportunidades de melhoria. Para cada uma, diferencie observação de hipótese e indique como verificar antes de mudar código. Não alegue ter inspecionado arquivos completos nem realizado alterações.',
+        message: t('hud.actions.improvePrompt'),
       });
       onResult(reply.answer);
     });
@@ -138,9 +136,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
   const refreshResources = () =>
     perform(async () => {
       const result = await nexus.refreshResources();
-      onResult(
-        `Atualização de recursos solicitada ao Nexus. ${result.accounts.length} conta(s) retornadas. Cotas não verificadas permanecem desconhecidas.`,
-      );
+      onResult(t('hud.actions.refreshRequested', { count: result.accounts.length }));
     });
 
   const openSchedules = () =>
@@ -161,12 +157,12 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
       if (!planId || !when || !projectId) return;
       const selectedPlan = plans.find((plan) => plan.id === planId);
       if (!selectedPlan || selectedPlan.current_revision < 1) {
-        onResult('A revisão selecionada não está mais disponível. Atualize os agendamentos.');
+        onResult(t('hud.actions.reviewGone'));
         return;
       }
       const whenDate = new Date(when);
       if (!Number.isFinite(whenDate.getTime()) || whenDate.getTime() <= Date.now()) {
-        onResult('Selecione uma data e hora futura válida antes de agendar.');
+        onResult(t('hud.actions.chooseFutureTime'));
         return;
       }
       const result = await nexus.schedulePlan(planId, 'AT', {
@@ -175,9 +171,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
       });
       setSchedules((current) => [...current, result]);
       setConfirmPlan(false);
-      onResult(
-        `Agendamento registrado no scheduler do Nexus: ${result.id}, estado ${result.status}. A execução futura continua sujeita aos controles e verificações do plano.`,
-      );
+      onResult(t('hud.actions.scheduleRegistered', { id: result.id, status: result.status }));
     });
 
   const cancelSchedule = (scheduleId: string) =>
@@ -189,11 +183,11 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
         ),
       );
       setConfirmCancel(null);
-      onResult(`Solicitação de cancelamento registrada para o agendamento ${scheduleId}.`);
+      onResult(t('hud.actions.cancelRequested', { id: scheduleId }));
     });
 
   return (
-    <div className={styles.actions} aria-label="Ações explícitas do Nex">
+    <div className={styles.actions} aria-label={t('hud.actions.label')}>
       <div className={styles.actionGrid}>
         <button
           type="button"
@@ -201,29 +195,25 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
           disabled={busy || !projectId}
           onClick={resumeProject}
         >
-          Retomar projeto
+          {t('hud.actions.resume')}
         </button>
         <button type="button" className={styles.send} disabled={busy} onClick={diagnose}>
-          Diagnosticar Nexus
+          {t('hud.actions.diagnose')}
         </button>
         <button type="button" className={styles.send} disabled={busy || !projectId} onClick={scan}>
-          Analisar projeto
+          {t('hud.actions.scan')}
         </button>
         <button
           type="button"
           className={styles.send}
           disabled={busy || !projectId || !allowProjectContext}
           onClick={suggestImprovements}
-          title={
-            !allowProjectContext
-              ? 'Autorize o envio de fatos estáticos do projeto acima'
-              : undefined
-          }
+          title={!allowProjectContext ? t('hud.actions.authorizeStatic') : undefined}
         >
-          Sugerir melhorias
+          {t('hud.actions.suggest')}
         </button>
         <button type="button" className={styles.send} disabled={busy} onClick={refreshResources}>
-          Atualizar recursos
+          {t('hud.actions.refresh')}
         </button>
         <button
           type="button"
@@ -231,13 +221,13 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
           disabled={busy || !projectId}
           onClick={openSchedules}
         >
-          Agendamentos
+          {t('hud.actions.schedules')}
         </button>
       </div>
       {scheduleOpen && (
         <div className={styles.scheduleBox}>
-          <strong>Agendamentos existentes</strong>
-          {schedules.length === 0 && <span>Nenhum agendamento registrado neste projeto.</span>}
+          <strong>{t('hud.actions.existingSchedules')}</strong>
+          {schedules.length === 0 && <span>{t('hud.actions.noSchedules')}</span>}
           {schedules.map((row) => (
             <div className={styles.scheduleItem} key={row.id}>
               <span>
@@ -252,7 +242,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
                     disabled={busy}
                     onClick={() => cancelSchedule(row.id)}
                   >
-                    Confirmar cancelamento
+                    {t('hud.actions.confirmCancel')}
                   </button>
                 ) : (
                   <button
@@ -261,20 +251,18 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
                     disabled={busy}
                     onClick={() => setConfirmCancel(row.id)}
                   >
-                    Cancelar
+                    {t('hud.actions.cancel')}
                   </button>
                 ))}
             </div>
           ))}
-          <strong>Agendar plano pronto</strong>
+          <strong>{t('hud.actions.scheduleReady')}</strong>
           {plans.length === 0 ? (
-            <span>
-              Nenhum plano READY com revisão disponível. Prepare e aprove um plano no Composer/Flow.
-            </span>
+            <span>{t('hud.actions.noReadyPlans')}</span>
           ) : (
             <>
               <label className={styles.setting}>
-                Plano
+                {t('hud.actions.plan')}
                 <select
                   className={styles.input}
                   value={planId}
@@ -283,7 +271,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
                     setConfirmPlan(false);
                   }}
                 >
-                  <option value="">Selecione...</option>
+                  <option value="">{t('hud.actions.select')}</option>
                   {plans.map((plan) => (
                     <option value={plan.id} key={plan.id}>
                       {plan.title}
@@ -292,7 +280,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
                 </select>
               </label>
               <label className={styles.setting}>
-                Quando
+                {t('hud.actions.when')}
                 <input
                   className={styles.input}
                   type="datetime-local"
@@ -305,19 +293,16 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
               </label>
               {confirmPlan ? (
                 <div className={styles.scheduleBox}>
-                  <span>
-                    Confirma agendar a execução deste plano na data selecionada? O Nexus aplicará os
-                    gates de execução.
-                  </span>
+                  <span>{t('hud.actions.confirmScheduleHint')}</span>
                   <button type="button" className={styles.send} disabled={busy} onClick={schedule}>
-                    Confirmar agendamento
+                    {t('hud.actions.confirmSchedule')}
                   </button>
                   <button
                     type="button"
                     className={styles.send}
                     onClick={() => setConfirmPlan(false)}
                   >
-                    Voltar
+                    {t('hud.actions.back')}
                   </button>
                 </div>
               ) : (
@@ -327,7 +312,7 @@ export const NexAssistantActions: React.FC<NexAssistantActionsProps> = ({
                   disabled={busy || !planId || !when}
                   onClick={() => setConfirmPlan(true)}
                 >
-                  Revisar agendamento
+                  {t('hud.actions.reviewSchedule')}
                 </button>
               )}
             </>

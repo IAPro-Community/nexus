@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 
 import { getDesktopAuthToken, request } from '../../api';
 import { useVisibilityInterval } from '../../lib/useVisibilityInterval';
+import i18n from '../../i18n';
+import { formatLocaleDateTime } from '../../lib/localeDate';
 import styles from './OutputsSurface.module.scss';
 
 export type OutputItem = {
@@ -194,7 +196,7 @@ const OutputPreview: React.FC<{ projectId: string; item: OutputItem; onClose: ()
             <strong>{item.name}</strong>
             <small>
               {humanSize(item.size)} · {item.origin} ·{' '}
-              {item.modified ? new Date(item.modified).toLocaleString() : ''}
+              {formatLocaleDateTime(item.modified, i18n.language)}
             </small>
           </div>
           <div className={styles.actions}>

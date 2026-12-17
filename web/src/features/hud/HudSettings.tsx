@@ -32,21 +32,18 @@ export const HudSettings: React.FC = () => {
           <PanelsTopLeft size={17} />
           <div>
             <strong>Nexus HUD</strong>
-            <small>
-              Cápsula mínima e painel contextual. Não altera Capacity Monitor, ResourceScheduler,
-              Agents, Missions ou Cost Intelligence.
-            </small>
+            <small>{t('hud.settings.intro')}</small>
           </div>
-          <Badge tone="warning">Experimental</Badge>
+          <Badge tone="warning">{t('hud.settings.experimental')}</Badge>
         </div>
         <Switch
           checked={prefs.enabled}
           onChange={(enabled) => patch({ enabled })}
-          label="Exibir HUD"
-          description="Mostra o HUD persistente no Nexus Web quando o rollout experimental estiver habilitado."
+          label={t('hud.settings.enable')}
+          description={t('hud.settings.enableDescription')}
         />
         <Segmented
-          ariaLabel="Informação prioritária ao expandir o Nexus HUD"
+          ariaLabel={t('hud.settings.modeLabel')}
           value={prefs.mode}
           onChange={(value) => patch({ mode: value as HudMode })}
           options={[
@@ -65,12 +62,12 @@ export const HudSettings: React.FC = () => {
         <div className="nx-settings-card__title">
           <PanelsTopLeft size={17} />
           <div>
-            <strong>Posição no Web OS</strong>
-            <small>Dock persistente ou widget flutuante dentro da viewport.</small>
+            <strong>{t('hud.settings.positionTitle')}</strong>
+            <small>{t('hud.settings.positionDescription')}</small>
           </div>
         </div>
         <Segmented
-          ariaLabel="Superfície do Nexus HUD"
+          ariaLabel={t('hud.settings.surfaceLabel')}
           value={prefs.surfaceMode}
           onChange={(value) => patch({ surfaceMode: value === 'floating' ? 'floating' : 'docked' })}
           options={[
@@ -80,12 +77,12 @@ export const HudSettings: React.FC = () => {
         />
         {prefs.surfaceMode === 'docked' ? (
           <Segmented
-            ariaLabel="Posição do dock"
+            ariaLabel={t('hud.settings.dockLabel')}
             value={prefs.dock}
             onChange={(value) => patch({ dock: value === 'top' ? 'top' : 'bottom' })}
             options={[
-              { value: 'top', label: 'Topo' },
-              { value: 'bottom', label: 'Rodapé' },
+              { value: 'top', label: t('hud.settings.dockTop') },
+              { value: 'bottom', label: t('hud.settings.dockBottom') },
             ]}
           />
         ) : null}
@@ -95,8 +92,8 @@ export const HudSettings: React.FC = () => {
         <div className="nx-settings-card__title">
           <ShieldCheck size={17} />
           <div>
-            <strong>Conteúdo</strong>
-            <small>Escolha quais fontes canônicas podem aparecer na projeção.</small>
+            <strong>{t('hud.settings.contentTitle')}</strong>
+            <small>{t('hud.settings.contentDescription')}</small>
           </div>
         </div>
         <Switch
@@ -136,17 +133,15 @@ export const HudSettings: React.FC = () => {
         <div className="nx-settings-card__title">
           <EyeOff size={17} />
           <div>
-            <strong>Privacy Mode</strong>
-            <small>
-              Oculta nomes de Agents e custos na projeção para compartilhamento de tela e gravação.
-            </small>
+            <strong>{t('hud.settings.privacyTitle')}</strong>
+            <small>{t('hud.settings.privacyDescription')}</small>
           </div>
         </div>
         <Switch
           checked={prefs.privacyMode}
           onChange={(privacyMode) => patch({ privacyMode })}
-          label="Ativar Privacy Mode"
-          description="Provider, capacidade e estado geral continuam visíveis."
+          label={t('hud.settings.privacyEnable')}
+          description={t('hud.settings.privacyHint')}
         />
       </Card>
     </>

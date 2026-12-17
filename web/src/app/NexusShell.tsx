@@ -181,7 +181,13 @@ export const NexusShell: React.FC<{
                   className="nx-topbar-version-pill"
                   title={t('settings.nexusVersion', 'Nexus version')}
                 >
-                  <span className="nx-ver-nexus">Nexus v{sysInfo?.nexus_version || 'unknown'}</span>
+                  {/* The server reports "unknown" before the build stamps a
+                      version: never render "Nexus vunknown". */}
+                  <span className="nx-ver-nexus">
+                    {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+                      ? `Nexus v${sysInfo.nexus_version}`
+                      : 'Nexus'}
+                  </span>
                 </div>
 
                 {hasAvailableUpdates && (

@@ -1,22 +1,21 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Activity } from 'lucide-react';
 import type { HudFocus } from './hudMiniModel';
 import type { HudProvider, HudMode } from './hudModel';
 import { hudPercentageFor, hudRemaining } from './hudMiniModel';
 import styles from './NexusHud.module.scss';
 
-const formatSource = (source?: string): string => {
+const SOURCE_LABEL_KEYS: Record<string, string> = {
+  CLI_OUTPUT: 'CLI',
+  OFFICIAL_API: 'API',
+  OBSERVATION: 'hud.capacity.sourceSession',
+};
+
+const formatSource = (source: string | undefined, t: (key: string) => string): string => {
   if (!source || source.toUpperCase() === 'NONE') return '';
-  switch (source.toUpperCase()) {
-    case 'CLI_OUTPUT':
-      return 'CLI';
-    case 'OFFICIAL_API':
-      return 'API';
-    case 'OBSERVATION':
-      return 'Sessão';
-    default:
-      return source;
-  }
+  const label = SOURCE_LABEL_KEYS[source.toUpperCase()];
+  return label ? (label.startsWith('hud.') ? t(label) : label) : source;
 };
 
 export interface HudCapacityCardProps {
@@ -51,16 +50,17 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
   otherAccounts,
   showDetails,
 }) => {
+  const { t } = useTranslation();
   const displayPercent = hudPercentageFor(focus?.provider, offline);
   const quotaAccessibleText =
     focus?.remaining === null || focus?.remaining === undefined
-      ? 'Capacidade não confirmada'
+      ? t('hud.capacity.unconfirmed')
       : `${displayPercent} · ${evidenceCopy}`;
 
   return (
     <>
       <div className={styles.sectionCaption}>
-        {focus?.active ? 'Conta em execução' : 'Recurso em destaque'}
+        {focus?.active ? t('hud.capacity.runningAccount') : t('hud.capacity.featuredResource')}
       </div>
       <div className={styles.accountCard} data-tone={tone} data-evidence={quotaEvidence}>
         <div className={styles.accountTop}>
@@ -74,7 +74,7 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
         <div
           className={styles.track}
           role="progressbar"
-          aria-label="Capacidade restante da janela limitante"
+          aria-label={t('hud.capacity.remainingWindowLabel')}
           aria-valuenow={focus?.remaining ?? undefined}
           aria-valuetext={quotaAccessibleText}
           aria-valuemin={0}
@@ -89,7 +89,9 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
         focus.provider.limiting_window.kind.toLowerCase() !== 'unknown' ? (
           <div className={styles.accountMeta}>
             <span>
-              Janela {focus.provider.limiting_window.label || focus.provider.limiting_window.kind}
+              {t('hud.capacity.windowLabel', {
+                label: focus.provider.limiting_window.label || focus.provider.limiting_window.kind,
+              })}
             </span>
             {focus.provider.limiting_window.reset_description && (
               <span>{focus.provider.limiting_window.reset_description}</span>
@@ -97,12 +99,12 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
           </div>
         ) : focus?.remaining === null || focus?.remaining === undefined ? (
           <div className={styles.accountMeta}>
-            <span>Aguardando leitura de quota</span>
+            <span>{t('hud.capacity.awaitingQuota')}</span>
           </div>
         ) : null}
         <div className={styles.evidence}>
           {(() => {
-            const src = formatSource(focus?.provider?.source);
+            const src = formatSource(focus?.provider?.source, t);
             return src ? `${src} · ${evidenceCopy}` : evidenceCopy;
           })()}
           {focus?.provider?.last_updated && focus?.remaining !== null
@@ -116,7 +118,7 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
 
       {showDetails('CAPACITY') && otherAccounts.length > 0 && (
         <div className={styles.accounts}>
-          <div className={styles.sectionCaption}>Outras contas</div>
+          <div className={styles.sectionCaption}>{t('hud.capacity.otherAccounts')}</div>
           {otherAccounts.slice(0, 5).map((provider) => {
             const remaining = hudRemaining(provider, offline);
             return (
@@ -136,7 +138,9 @@ export const HudCapacityCard: React.FC<HudCapacityCardProps> = ({
             );
           })}
           {otherAccounts.length > 5 && (
-            <span className={styles.evidence}>+{otherAccounts.length - 5} contas em Usage</span>
+            <span className={styles.evidence}>
+              {t('hud.capacity.moreAccounts', { count: otherAccounts.length - 5 })}
+            </span>
           )}
         </div>
       )}

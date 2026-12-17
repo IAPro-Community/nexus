@@ -1,6 +1,9 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+// The HUD copy is localized now, so the test must boot the catalog like the
+// app does (pt-BR default) before rendering.
+import '../../i18n';
 import { NexProactivityControls } from './NexProactivityControls';
 
 describe('Nex proactive privacy and opt-in', () => {

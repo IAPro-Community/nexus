@@ -438,10 +438,10 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   );
   const cost = useMemo(() => formatHudCost(state?.cost), [state?.cost]);
   const costEvidenceLabel = {
-    reported: 'Informado pelo provedor',
-    estimated: 'Estimativa',
-    'known-partial': 'Parcial',
-    unknown: 'Desconhecido',
+    reported: t('hud.shell.sourceProvider'),
+    estimated: t('hud.shell.sourceEstimate'),
+    'known-partial': t('hud.shell.sourcePartial'),
+    unknown: t('hud.shell.sourceUnknown'),
   } as const;
   const showDetails = (kind: HudPresentationPreferences['mode']) =>
     prefs.mode === 'AUTO' || prefs.mode === kind;
@@ -468,11 +468,11 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   const displayPercent = hudPercentageFor(focus?.provider, offline);
   const quotaEvidence = hudQuotaEvidence(focus?.provider, offline);
   const evidenceCopy = {
-    live: 'Ao vivo',
-    cached: 'Em cache',
-    estimated: 'Estimativa',
-    'rate-limited': 'Limite temporário',
-    unknown: 'Não confirmado',
+    live: t('hud.shell.evidenceLive'),
+    cached: t('hud.shell.evidenceCached'),
+    estimated: t('hud.shell.evidenceEstimated'),
+    'rate-limited': t('hud.shell.evidenceRateLimited'),
+    unknown: t('hud.shell.evidenceUnknown'),
   }[quotaEvidence];
   const focusedName = focus?.provider?.provider || 'Nexus';
   const displayName =
@@ -503,9 +503,9 @@ export const NexusHud: React.FC<NexusHudProps> = ({
           .catch(() => undefined);
       })
       .catch((error: unknown) => {
-        setNativeExpansionError('Falha ao expandir a janela nativa');
+        setNativeExpansionError(t('hud.shell.nativeResizeFailed'));
         console.error('Nexus HUD native window resize failed:', error);
-        toast.error('Não foi possível abrir o painel do Nexus HUD.');
+        toast.error(t('hud.shell.openPanelFailed'));
       })
       .finally(() => {
         nativeExpansionPending.current = false;
@@ -523,7 +523,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       })
       .catch((error: unknown) => {
         console.error('Nexus HUD Guardian appearance failed:', error);
-        toast.error('Não foi possível alterar a apresentação do NEX.');
+        toast.error(t('hud.shell.appearanceFailed'));
       })
       .finally(() => setAppearancePending(false));
   };
@@ -537,15 +537,11 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       .then(() => {
         setNativeDetached(next);
         setExpanded(false);
-        toast.success(
-          next
-            ? 'Popup independente ativado.'
-            : 'Popup independente desativado. Mascote permanece disponível.',
-        );
+        toast.success(next ? t('hud.shell.popupEnabled') : t('hud.shell.popupDisabled'));
       })
       .catch((error: unknown) => {
         console.error('Nexus HUD detached popover toggle failed:', error);
-        toast.error('Não foi possível alterar o popup independente do HUD.');
+        toast.error(t('hud.shell.popupFailed'));
       })
       .finally(() => setDetachedPending(false));
   };
@@ -592,7 +588,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
     try {
       if (action === 'ack') await nexus.ackCapacityAlert(targetAlert.fingerprint);
       else await nexus.snoozeCapacityAlert(targetAlert.fingerprint);
-      toast.success(action === 'ack' ? 'Alerta reconhecido' : 'Alerta adiado');
+      toast.success(action === 'ack' ? t('hud.shell.alertAcked') : t('hud.shell.alertSnoozed'));
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -724,10 +720,14 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   const currentPercent = waiting ? '—' : displayPercent;
   const capsuleCapacityCopy =
     currentPercent === '—'
-      ? 'capacidade não confirmada'
-      : `${currentPercent} restante, ${evidenceCopy}`;
-  const capsuleAccessibleLabel = `${expanded ? 'Recolher' : 'Expandir'} Nexus HUD. ${mainLabel}, ${capsuleCapacityCopy}`;
-  const nativeTitle = `${mainLabel}: ${currentPercent} · ${focus?.provider?.limiting_window?.reset_description || 'Renovação desconhecida'}`;
+      ? t('hud.shell.capacityUnconfirmedShort')
+      : t('hud.shell.remainingSuffix', { percent: currentPercent, evidence: evidenceCopy });
+  const capsuleAccessibleLabel = t('hud.shell.capsuleLabel', {
+    action: expanded ? t('hud.shell.collapse') : t('hud.shell.expand'),
+    name: mainLabel,
+    capacity: capsuleCapacityCopy,
+  });
+  const nativeTitle = `${mainLabel}: ${currentPercent} · ${focus?.provider?.limiting_window?.reset_description || t('hud.shell.resetUnknown')}`;
   const tone = waiting ? 'unknown' : displayTone;
   const guardianState = mascotMood(state, mascotAttention, offline || waiting);
   const showGuardianMascot = shouldRenderHudMascot(
@@ -771,7 +771,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
             className={styles.popover}
             data-hud-hit-area={isDetachedPopup ? undefined : 'true'}
             role={isDetachedPopup ? 'dialog' : undefined}
-            aria-label="Resumo do Nexus HUD"
+            aria-label={t('hud.shell.summaryLabel')}
           >
             <div className={styles.popoverHeader}>
               <div
@@ -797,7 +797,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                   <button
                     type="button"
                     className={styles.iconButton}
-                    aria-label="Configurações do Nexus HUD"
+                    aria-label={t('hud.shell.settingsLabel')}
                     onClick={onOpenSettings}
                   >
                     <Settings2 size={16} />
@@ -806,7 +806,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                 <button
                   type="button"
                   className={styles.iconButton}
-                  aria-label="Recolher Nexus HUD"
+                  aria-label={t('hud.shell.collapseLabel')}
                   onClick={() => setExpandedState(false)}
                 >
                   <X size={16} />
@@ -823,19 +823,21 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                   aria-pressed={nativeDetached}
                   title={
                     nativePopupSupported
-                      ? 'Exibe detalhes em uma segunda janela; não altera sua preferência por Mascote ou Barra.'
-                      : 'Popup independente indisponível nesta sessão Wayland.'
+                      ? t('hud.shell.popupTitle')
+                      : t('hud.shell.popupWaylandUnavailable')
                   }
                   onClick={toggleDetachedPopover}
                 >
-                  Popup independente: {nativeDetached ? 'Sim' : 'Não'}
+                  {t('hud.shell.popupLabel', {
+                    state: nativeDetached ? t('hud.shell.yes') : t('hud.shell.no'),
+                  })}
                 </button>
                 <span className={styles.popupHint}>
                   {!nativePopupSupported
-                    ? 'Indisponível no Wayland'
+                    ? t('hud.shell.popupUnavailableShort')
                     : nativeDetached
-                      ? 'Detalhes em janela separada'
-                      : 'Detalhes na mesma janela'}
+                      ? t('hud.shell.popupDetachedHint')
+                      : t('hud.shell.popupInlineHint')}
                 </span>
               </div>
             )}
@@ -865,8 +867,10 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               <div className={styles.notice} data-tone="warning">
                 <ShieldAlert size={18} aria-hidden="true" />
                 <div>
-                  <strong>Mission precisa de você</strong>
-                  <span>{activeMission.intervention_reason || 'Intervenção necessária'}</span>
+                  <strong>{t('hud.shell.missionNeedsYou')}</strong>
+                  <span>
+                    {activeMission.intervention_reason || t('hud.shell.interventionRequired')}
+                  </span>
                 </div>
                 {onOpenMissions && (
                   <button type="button" className={styles.textLink} onClick={onOpenMissions}>
@@ -897,11 +901,11 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               <div className={styles.notice} data-tone="warning">
                 <AlertTriangle size={18} aria-hidden="true" />
                 <div>
-                  <strong>Capacidade com restrição</strong>
+                  <strong>{t('hud.shell.capacityRestricted')}</strong>
                   <span>
                     {focus?.provider?.rate_limited || quotaEvidence === 'rate-limited'
-                      ? 'Provider com limite temporário; consulte Usage antes de continuar.'
-                      : 'Verifique a janela e o estado de capacidade em Usage.'}
+                      ? t('hud.shell.rateLimitedWarning')
+                      : t('hud.shell.capacityWarningHint')}
                   </span>
                 </div>
               </div>
@@ -909,20 +913,22 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               <div className={styles.notice}>
                 <Activity size={18} aria-hidden="true" />
                 <div>
-                  <strong>Operação normal</strong>
-                  <span>Nenhuma intervenção de capacidade pendente.</span>
+                  <strong>{t('hud.shell.operationNormal')}</strong>
+                  <span>{t('hud.shell.noPendingCapacity')}</span>
                 </div>
               </div>
             )}
 
             {prefs.showRecommendation && showDetails('RESOURCE') && state.recommendation && (
               <div className={styles.recommendation}>
-                <strong>Recomendação do ResourceScheduler</strong>
+                <strong>{t('hud.shell.recommendationTitle')}</strong>
                 <span>{state.recommendation.display_name || state.recommendation.provider}</span>
-                <small>{state.recommendation.explanation || 'Recurso alternativo validado.'}</small>
+                <small>
+                  {state.recommendation.explanation || t('hud.shell.recommendationFallback')}
+                </small>
                 {(onOpenUsage || onOpenNexus) && (
                   <button type="button" className={styles.cta} onClick={onOpenUsage || onOpenNexus}>
-                    Ver recurso <ExternalLink size={14} />
+                    {t('hud.shell.viewResource')} <ExternalLink size={14} />
                   </button>
                 )}
               </div>
@@ -937,15 +943,17 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                     <strong>Mission · {currentMission.state}</strong>
                     <span>
                       {prefs.privacyMode
-                        ? currentMission.current_stage || 'Execução em andamento'
+                        ? currentMission.current_stage || t('hud.shell.executionInProgress')
                         : currentMission.current_task_title ||
                           currentMission.current_stage ||
-                          'Execução em andamento'}
+                          t('hud.shell.executionInProgress')}
                     </span>
                     {currentMission.total_packages > 0 && (
                       <small>
-                        {currentMission.completed_packages}/{currentMission.total_packages} packages
-                        verificados
+                        {t('hud.shell.pendingPackages', {
+                          done: currentMission.completed_packages,
+                          total: currentMission.total_packages,
+                        })}
                       </small>
                     )}
                   </div>
@@ -1041,7 +1049,9 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                   aria-pressed={nativeAutoStart.enabled}
                   onClick={nativeAutoStart.onToggle}
                 >
-                  Iniciar com sistema: {nativeAutoStart.enabled ? 'Sim' : 'Não'}
+                  {t('hud.shell.startWithSystem', {
+                    state: nativeAutoStart.enabled ? t('hud.shell.yes') : t('hud.shell.no'),
+                  })}
                 </button>
               )}
             </div>
@@ -1053,7 +1063,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
             className={styles.popover}
             data-hud-hit-area={isDetachedPopup ? undefined : 'true'}
             role={isDetachedPopup ? 'dialog' : undefined}
-            aria-label="Diagnóstico do Nexus HUD"
+            aria-label={t('hud.shell.diagnosticsLabel')}
           >
             <div className={styles.popoverHeader}>
               <div
@@ -1088,13 +1098,13 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               <div>
                 <strong>
                   {nativeStatus === 'disabled'
-                    ? 'Projeção do HUD desativada'
-                    : 'Dados do HUD indisponíveis'}
+                    ? t('hud.shell.projectionDisabled')
+                    : t('hud.shell.dataUnavailable')}
                 </strong>
                 <span>
                   {nativeStatus === 'disabled'
-                    ? 'O Core desativou a projeção. Verifique a configuração NEXUS_DISABLE_HUD.'
-                    : 'A conexão ou a projeção ainda não está pronta. O HUD continua acessível.'}
+                    ? t('hud.shell.projectionDisabledDetail')
+                    : t('hud.shell.projectionPendingDetail')}
                 </span>
               </div>
             </div>
@@ -1189,7 +1199,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                 <button
                   type="button"
                   className={styles.dragHandle}
-                  aria-label="Mover Nexus HUD com as setas ou arrastando"
+                  aria-label={t('hud.shell.moveHint')}
                   onPointerDown={onDragDown}
                   onPointerMove={onDragMove}
                   onPointerUp={onDragUp}
@@ -1205,7 +1215,9 @@ export const NexusHud: React.FC<NexusHudProps> = ({
           <div className={styles.hoverCard} role="tooltip">
             <div>
               <Clock3 size={14} />
-              <span>{focus?.active ? 'Conta ativa' : 'Recurso em destaque'}</span>
+              <span>
+                {focus?.active ? t('hud.shell.activeAccount') : t('hud.shell.featuredResource')}
+              </span>
               <strong>{displayName}</strong>
             </div>
             <div>
@@ -1225,14 +1237,18 @@ export const NexusHud: React.FC<NexusHudProps> = ({
             <div className={styles.hoverStatus}>
               {!offline && <span className={styles.evidenceIndicator}>{evidenceCopy} · </span>}
               {offline
-                ? `Sem conexão · última leitura ${lastSuccessAt ? `${Math.max(1, Math.round((Date.now() - lastSuccessAt) / 60_000))} min atrás` : 'indisponível'}`
+                ? lastSuccessAt
+                  ? t('hud.shell.offlineSince', {
+                      minutes: Math.max(1, Math.round((Date.now() - lastSuccessAt) / 60_000)),
+                    })
+                  : t('hud.shell.offlineUnavailable')
                 : isAttention
-                  ? 'Atenção necessária'
+                  ? t('hud.shell.attentionNeeded')
                   : tone === 'unknown'
-                    ? 'Quota não confirmada'
+                    ? t('hud.shell.quotaUnconfirmed')
                     : tone === 'critical' || tone === 'warning'
-                      ? 'Capacidade com restrição'
-                      : 'Operação normal'}
+                      ? t('hud.shell.capacityRestricted')
+                      : t('hud.shell.operationNormal')}
             </div>
           </div>
         )}

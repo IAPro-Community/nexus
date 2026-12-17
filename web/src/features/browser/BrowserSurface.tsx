@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { getDesktopAuthToken, getWebSocketEndpoint, request } from '../../api';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleTime } from '../../lib/localeDate';
 import type { Agent } from '../../types';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
@@ -272,7 +273,7 @@ export const BrowserSurface: React.FC<{
 }> = ({ projectId, initialSessionId, initialUrl = 'http://localhost:3000', onSessionReady }) => {
   const { DESIGN_INSPECT_ENABLED, DEVICE_PREVIEW_ENABLED, VISUAL_DIFF_ENABLED } =
     useOptionalFeatures();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [session, setSession] = useState<NexusBrowserInfo | null>(null);
   const [availableBrowsers, setAvailableBrowsers] = useState<NexusBrowserInfo[]>([]);
   const [address, setAddress] = useState(initialUrl);
@@ -1332,8 +1333,8 @@ export const BrowserSurface: React.FC<{
             type="button"
             disabled={!session || busy}
             onClick={() => void perform({ type: 'forward' })}
-            aria-label="Avançar"
-            title="Avançar"
+            aria-label={t('onboarding.next')}
+            title={t('onboarding.next')}
           >
             <ArrowRight size={15} />
           </button>
@@ -1498,7 +1499,7 @@ export const BrowserSurface: React.FC<{
             data-active={devToolsOpen}
             onClick={() => setDevToolsOpen((open) => !open)}
             aria-label="Alternar console de inspeção e conexões de agentes"
-            title="Console de inspeção e agentes"
+            title={t('browserDesignInspect.drawerLabel')}
           >
             <PanelBottom size={14} />
             <span className={styles.modeText}>Inspetor</span>
@@ -1903,7 +1904,7 @@ export const BrowserSurface: React.FC<{
                     <span>
                       {grant.label} ·{' '}
                       {t('browserDesignInspect.agentsExpires', {
-                        time: new Date(grant.expires_at).toLocaleTimeString(),
+                        time: formatLocaleTime(grant.expires_at, i18n.language),
                       })}
                     </span>
                     <button

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { nexus } from '../../nexus/api';
 import type { NexProactivityCandidate, NexProactivitySettings } from './nexProactivityTypes';
 import styles from './NexAssistantPanel.module.scss';
@@ -33,6 +34,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
   onOpenMissions,
   onOpenUsage,
 }) => {
+  const { t } = useTranslation();
   const scope = projectId || '';
   const [settings, setSettings] = React.useState<NexProactivitySettings | null>(null);
   const [draft, setDraft] = React.useState<NexProactivitySettings | null>(null);
@@ -83,7 +85,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
           }
         }
       } catch {
-        if (!canceled()) setError('Não foi possível carregar as sugestões do Nexus.');
+        if (!canceled()) setError(t('hud.proactivity.loadFailed'));
       }
     };
     void refresh();
@@ -109,7 +111,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
       setProposed(null);
       setCandidates([]);
     } catch {
-      setError('As preferências não foram salvas. Verifique fuso horário e intervalo.');
+      setError(t('hud.proactivity.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -128,7 +130,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
       );
       setProposed(null);
     } catch {
-      setError('Não foi possível registrar a decisão sobre a sugestão.');
+      setError(t('hud.proactivity.decideFailed'));
     } finally {
       setBusy(false);
     }
@@ -142,15 +144,13 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
   if (!active || privacyMode) return null;
 
   return (
-    <section className={styles.scheduleBox} aria-label="Proatividade do Nex">
-      <strong>Iniciativa do Nex</strong>
-      <span className={styles.caption}>
-        Sugestões baseadas nos eventos reais do Nexus. Nenhuma execução é iniciada automaticamente.
-      </span>
+    <section className={styles.scheduleBox} aria-label={t('hud.proactivity.title')}>
+      <strong>{t('hud.proactivity.initiative')}</strong>
+      <span className={styles.caption}>{t('hud.proactivity.caption')}</span>
       {draft && (
         <>
           <label className={styles.setting}>
-            Comportamento
+            {t('hud.proactivity.behavior')}
             <select
               className={styles.input}
               value={draft.mode}
@@ -173,15 +173,13 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
                 );
               }}
             >
-              <option value="manual">Somente quando eu pedir</option>
-              <option value="contextual">Mostrar sugestões no painel</option>
-              <option value="proactive">
-                Apresentar sugestões enquanto este painel estiver aberto
-              </option>
+              <option value="manual">{t('hud.proactivity.modeManual')}</option>
+              <option value="contextual">{t('hud.proactivity.modeContextual')}</option>
+              <option value="proactive">{t('hud.proactivity.modeProactive')}</option>
             </select>
           </label>
           <label className={styles.setting}>
-            Silêncio a partir de
+            {t('hud.proactivity.quietFrom')}
             <input
               className={styles.input}
               type="time"
@@ -191,7 +189,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
             />
           </label>
           <label className={styles.setting}>
-            Até
+            {t('hud.proactivity.quietUntil')}
             <input
               className={styles.input}
               type="time"
@@ -201,7 +199,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
             />
           </label>
           <label className={styles.setting}>
-            Fuso IANA
+            {t('hud.proactivity.timezone')}
             <input
               className={styles.input}
               value={draft.timezone}
@@ -215,11 +213,11 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
               disabled={busy}
               onClick={() => changeSettings('timezone', LOCAL_ZONE)}
             >
-              Usar local
+              {t('hud.proactivity.useLocal')}
             </button>
           </label>
           <label className={styles.setting}>
-            Intervalo mínimo (minutos)
+            {t('hud.proactivity.minInterval')}
             <input
               className={styles.input}
               type="number"
@@ -238,7 +236,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
             disabled={busy || !settings || JSON.stringify(settings) === JSON.stringify(draft)}
             onClick={() => void save()}
           >
-            Salvar preferências
+            {t('hud.proactivity.save')}
           </button>
         </>
       )}
@@ -266,7 +264,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
               disabled={busy || (proposed.target === 'missions' ? !onOpenMissions : !onOpenUsage)}
               onClick={() => navigate(proposed)}
             >
-              Revisar
+              {t('hud.proactivity.review')}
             </button>
             <button
               type="button"
@@ -274,7 +272,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
               disabled={busy}
               onClick={() => void decide('snooze')}
             >
-              Adiar 1h
+              {t('hud.proactivity.snoozeHour')}
             </button>
             <button
               type="button"
@@ -282,7 +280,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
               disabled={busy}
               onClick={() => void decide('dismiss')}
             >
-              Dispensar
+              {t('hud.proactivity.dismiss')}
             </button>
           </div>
         </div>

@@ -30,6 +30,11 @@ export const WelcomeModal: React.FC<{
   const [detectionState, setDetectionState] = useState<'checking' | 'loaded' | 'unavailable'>(
     'checking',
   );
+  // A build without a stamped version reports "unknown": show a neutral dash
+  // instead of a broken-looking "vunknown" badge.
+  const versionBadge = (version?: string) =>
+    version && version !== 'unknown' ? `v${version}` : '—';
+
   const [sysInfo, setSysInfo] = useState<{
     nexus_version: string;
     maestro_version: string;
@@ -189,12 +194,12 @@ export const WelcomeModal: React.FC<{
               <div className="nx-system-versions-card">
                 <div className="nx-version-row">
                   <span>{t('welcome.nexusVer')}</span>
-                  <Badge tone="brand">v{sysInfo?.nexus_version || 'unknown'}</Badge>
+                  <Badge tone="brand">{versionBadge(sysInfo?.nexus_version)}</Badge>
                 </div>
                 <div className="nx-version-row">
                   <span>{t('welcome.maestroVer')}</span>
                   <Badge tone={sysInfo?.maestro_available ? 'success' : 'warning'}>
-                    v{sysInfo?.maestro_version || 'unknown'}
+                    {versionBadge(sysInfo?.maestro_version)}
                   </Badge>
                 </div>
                 <div className="nx-version-row">

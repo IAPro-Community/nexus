@@ -155,11 +155,14 @@
 /* Settings Surface Segmented Tabs & Controls */
 .nx-settings-tabs {
   display: flex;
+  /* Seven tabs do not fit one row at common widths and the clipped tail hid
+     "Notificações"/"Acesso Remoto" behind an invisible horizontal scroll.
+     Wrapping keeps every section discoverable at any width. */
+  flex-wrap: wrap;
   gap: var(--nx-space-2);
   border-bottom: 1px solid var(--nx-border);
   margin-bottom: var(--nx-space-4);
   padding-bottom: var(--nx-space-2);
-  overflow-x: auto;
 }
 .nx-settings-tab {
   display: inline-flex;

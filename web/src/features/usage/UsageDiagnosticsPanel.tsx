@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { formatLocaleDateTime } from '../../lib/localeDate';
 import { Badge, Button, EmptyState, IconButton } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import { asArray } from '../../lib/safeArray';
@@ -60,7 +61,7 @@ export function UsageDiagnosticsPanel({
   onOpenProviderTerminal,
   onRegisterProvider,
 }: UsageDiagnosticsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [maestroStatus, setMaestroStatus] = useState<MaestroStatus | null>(null);
   const [maestroError, setMaestroError] = useState('');
   const [maestroLoading, setMaestroLoading] = useState(true);
@@ -323,10 +324,7 @@ export function UsageDiagnosticsPanel({
                   <dt>{t('usage.diagnostics.maestroLastCheck')}</dt>
                   <dd>
                     <time dateTime={maestroStatus.last_check}>
-                      {new Date(lastCheck).toLocaleString(undefined, {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
+                      {formatLocaleDateTime(lastCheck, i18n.language)}
                     </time>
                   </dd>
                 </div>

@@ -134,11 +134,18 @@ export const Select: React.FC<{
   'aria-label': ariaLabel,
   children,
 }) => {
+  // A constrained width clips long option labels ("Automático (o Nexus
+  // escolhe)"). Expose the full current label as a tooltip so the choice stays
+  // readable wherever the select is narrow.
+  const selectedLabel =
+    options?.find((option) => option.value === value)?.label || placeholder || value;
+
   const selectElement = (
     <select
       id={id}
       name={name}
       disabled={disabled}
+      title={selectedLabel}
       aria-label={ariaLabel || (typeof label === 'string' ? label : undefined)}
       className={`nx-select ${selectClassName}`.trim()}
       style={selectStyle}
