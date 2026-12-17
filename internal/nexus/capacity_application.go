@@ -48,6 +48,7 @@ type CapacityResourceStatus struct {
 	LastObservedAt    time.Time                     `json:"last_observed_at"`
 	RemainingPercent  *float64                      `json:"remaining_percent,omitempty"`
 	ResetDescription  string                        `json:"reset_description,omitempty"`
+	ResetAt           *time.Time                    `json:"reset_at,omitempty"`
 	Source            string                        `json:"source,omitempty"`
 	ObservationStatus string                        `json:"observation_status,omitempty"`
 	ExpiresAt         *time.Time                    `json:"expires_at,omitempty"`
@@ -139,6 +140,9 @@ func (s *CapacityApplicationService) Status(ctx context.Context) (CapacityStatus
 				rs.ResetDescription = ""
 				out.Resources = append(out.Resources, rs)
 				continue
+			}
+			if o.ResetAt != nil && o.ResetAt.After(now) {
+				rs.ResetAt = o.ResetAt
 			}
 			if rec.AccountScope != "" && rec.AccountScope == o.AccountScope {
 				if samples, paceErr := st.ListCapacityPaceSamplesForResource(o, now.Add(-24*time.Hour)); paceErr == nil {

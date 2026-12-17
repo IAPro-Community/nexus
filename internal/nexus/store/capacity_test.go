@@ -135,10 +135,11 @@ func TestCapacityObservationUpsertAndList(t *testing.T) {
 	s := openTestStore(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	rem := 42.5
+	reset := now.Add(time.Hour)
 	rec := ObservationRecord{
 		Provider: "codex", Profile: "kiver", QuotaGroup: "claude_gpt", WindowKind: "5h",
 		Status: "LIVE", Source: "OFFICIAL_API",
-		RemainingPercent: &rem, FetchedAt: now, ResetDescription: "resets 01:00",
+		RemainingPercent: &rem, FetchedAt: now, ResetDescription: "resets 01:00", ResetAt: &reset,
 	}
 	if err := s.UpsertCapacityObservation(rec); err != nil {
 		t.Fatalf("UpsertCapacityObservation() = %v", err)
@@ -160,6 +161,9 @@ func TestCapacityObservationUpsertAndList(t *testing.T) {
 	got := all[0]
 	if got.Status != "RATE_LIMITED" || got.RemainingPercent == nil || *got.RemainingPercent != 10.0 {
 		t.Fatalf("observation not overwritten: %+v", got)
+	}
+	if got.ResetAt == nil || !got.ResetAt.Equal(reset) {
+		t.Fatalf("reset timestamp was not persisted: %+v", got)
 	}
 	if got.FetchedAt.Unix() != now.Unix() {
 		t.Fatalf("fetched_at = %v, want %v", got.FetchedAt, now)

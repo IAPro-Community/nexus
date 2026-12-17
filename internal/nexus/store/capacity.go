@@ -37,6 +37,7 @@ type ObservationRecord struct {
 	FetchedAt        time.Time `json:"fetched_at"`
 	ExpiresAt        time.Time `json:"expires_at,omitempty"`
 	ResetDescription string    `json:"reset_description,omitempty"`
+	ResetAt          *time.Time `json:"reset_at,omitempty"`
 	// AccountScope is the opaque scope key ("", when the source is unattributed).
 	AccountScope string `json:"account_scope,omitempty"`
 }
@@ -137,13 +138,18 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 		str := formatStoreTime(record.ExpiresAt)
 		expiresAtStr = &str
 	}
+	var resetAtStr *string
+	if record.ResetAt != nil && !record.ResetAt.IsZero() {
+		value := formatStoreTime(*record.ResetAt)
+		resetAtStr = &value
+	}
 	fetchedAtStr := formatStoreTime(record.FetchedAt)
 
 	_, err := s.db.Exec(`
 		INSERT INTO capacity_observations(
 			provider, profile, quota_group, window_kind, status, source,
-			used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope, reset_at
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(provider, profile, quota_group, window_kind) DO UPDATE SET
 			status = excluded.status,
 			source = excluded.source,
@@ -152,9 +158,10 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 			fetched_at = excluded.fetched_at,
 			expires_at = excluded.expires_at,
 			reset_description = excluded.reset_description,
-			account_scope = excluded.account_scope
+			account_scope = excluded.account_scope,
+			reset_at = excluded.reset_at
 	`, record.Provider, record.Profile, record.QuotaGroup, record.WindowKind, record.Status, record.Source,
-		record.UsedPercent, record.RemainingPercent, fetchedAtStr, expiresAtStr, record.ResetDescription, record.AccountScope)
+		record.UsedPercent, record.RemainingPercent, fetchedAtStr, expiresAtStr, record.ResetDescription, record.AccountScope, resetAtStr)
 	return err
 }
 
@@ -162,7 +169,7 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 	rows, err := s.db.Query(`
 		SELECT provider, profile, quota_group, window_kind, status, source,
-		       used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope
+		       used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope, reset_at
 		FROM capacity_observations
 		ORDER BY provider, profile, quota_group, window_kind
 	`)
@@ -175,12 +182,12 @@ func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 	for rows.Next() {
 		var r ObservationRecord
 		var fetchedAtStr string
-		var expiresAtStr sql.NullString
+		var expiresAtStr, resetAtStr sql.NullString
 		var usedPct, remPct sql.NullFloat64
 
 		if err := rows.Scan(
 			&r.Provider, &r.Profile, &r.QuotaGroup, &r.WindowKind, &r.Status, &r.Source,
-			&usedPct, &remPct, &fetchedAtStr, &expiresAtStr, &r.ResetDescription, &r.AccountScope,
+			&usedPct, &remPct, &fetchedAtStr, &expiresAtStr, &r.ResetDescription, &r.AccountScope, &resetAtStr,
 		); err != nil {
 			return nil, err
 		}
@@ -197,6 +204,11 @@ func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 		if expiresAtStr.Valid {
 			if t, err := parseStoreTime(expiresAtStr.String); err == nil {
 				r.ExpiresAt = t
+			}
+		}
+		if resetAtStr.Valid {
+			if t, err := parseStoreTime(resetAtStr.String); err == nil {
+				r.ResetAt = &t
 			}
 		}
 		records = append(records, r)

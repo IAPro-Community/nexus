@@ -18,6 +18,7 @@ type PaceForecast struct {
 	UsedPerHour float64    `json:"used_per_hour"`
 	ExhaustsAt  *time.Time `json:"exhausts_at,omitempty"`
 	ResetAt     time.Time  `json:"reset_at"`
+	ProjectedUsedAtReset float64 `json:"projected_used_at_reset"`
 }
 
 // PredictPace requires >= 3 fresh samples spanning >= 10 minutes from a
@@ -64,7 +65,8 @@ func PredictPace(samples []store.CapacityPaceSample, now time.Time) *PaceForecas
 		confidence = "HIGH"
 	}
 	forecast := &PaceForecast{Status: "STABLE", Confidence: confidence, Samples: len(list),
-		UsedPerHour: math.Round(perHour*100) / 100, ResetAt: first.ResetAt}
+		UsedPerHour: math.Round(perHour*100) / 100, ResetAt: first.ResetAt,
+		ProjectedUsedAtReset: math.Round((last.UsedPercent+perHour*first.ResetAt.Sub(last.ObservedAt).Hours())*100) / 100}
 	if perHour < 0.1 || last.UsedPercent >= 100 {
 		return forecast
 	}
@@ -99,7 +101,8 @@ func ForecastForObservation(all []store.CapacityPaceSample, current store.Observ
 	for _, v := range all {
 		if v.Provider != current.Provider || v.Profile != current.Profile ||
 			v.AccountScope != current.AccountScope || v.QuotaGroup != current.QuotaGroup ||
-			v.WindowKind != current.WindowKind || !v.ResetAt.After(now) {
+			v.WindowKind != current.WindowKind || !v.ResetAt.After(now) ||
+			(current.ResetAt != nil && !v.ResetAt.Equal(*current.ResetAt)) {
 			continue
 		}
 		if v.ObservedAt.After(latest) &&

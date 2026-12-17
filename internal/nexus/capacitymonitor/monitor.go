@@ -418,13 +418,17 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 	failed := false
 	for _, w := range snap.Windows {
 		expiry := store.CapacityObservationExpiry(snap.FetchedAt, snap.ExpiresAt, w.ResetTime)
+		var resetAt *time.Time
+		if trusted && w.ResetTime != nil && w.ResetTime.After(snap.FetchedAt) && !snap.FetchedAt.IsZero() {
+			resetAt = w.ResetTime
+		}
 		if err := m.deps.Store.UpsertCapacityObservation(store.ObservationRecord{
 			Provider: prof.Provider, Profile: prof.Name,
 			QuotaGroup: w.Group, WindowKind: w.Kind,
 			Status: string(snap.Status), Source: string(snap.Source),
 			UsedPercent: w.UsedPercent, RemainingPercent: w.RemainingPercent,
 			FetchedAt: snap.FetchedAt, ExpiresAt: expiry,
-			ResetDescription: w.ResetDescription, AccountScope: scope,
+			ResetDescription: w.ResetDescription, AccountScope: scope, ResetAt: resetAt,
 		}); err != nil {
 			failed = true
 			continue

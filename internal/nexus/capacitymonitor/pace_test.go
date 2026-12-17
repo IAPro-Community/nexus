@@ -28,6 +28,9 @@ func TestPredictPaceTrustAndIsolation(t *testing.T) {
 		got.Confidence != "MEDIUM" || !got.ExhaustsAt.Before(reset) {
 		t.Fatalf("expected qualified rising forecast, got %+v", got)
 	}
+	if got.ProjectedUsedAtReset <= 100 {
+		t.Fatalf("expected over-quota projection, got %+v", got)
+	}
 	latestPct := 68.0
 	latest := store.ObservationRecord{
 		UsedPercent: &latestPct,
@@ -43,6 +46,12 @@ func TestPredictPaceTrustAndIsolation(t *testing.T) {
 		t.Fatalf("divergent live quota must invalidate forecast: %+v", f)
 	}
 	latest.UsedPercent = &latestPct
+	otherReset := reset.Add(time.Hour)
+	latest.ResetAt = &otherReset
+	if f := ForecastForObservation(samples, latest, now); f != nil {
+		t.Fatalf("different reset cycle inherited forecast: %+v", f)
+	}
+	latest.ResetAt = &reset
 	latest.AccountScope = "codex/verified-2"
 	if f := ForecastForObservation(samples, latest, now); f != nil {
 		t.Fatalf("different account inherited quota history: %+v", f)

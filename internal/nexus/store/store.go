@@ -383,6 +383,15 @@ func (s *Store) repairCapacityMonitorSchema() error {
 			return fmt.Errorf("repair capacity monitor schema: %w", err)
 		}
 	}
+	cols, _, err := tableColumns(tx, "capacity_observations")
+	if err != nil {
+		return err
+	}
+	if !cols["reset_at"] {
+		if _, err := tx.Exec(`ALTER TABLE capacity_observations ADD COLUMN reset_at TEXT`); err != nil {
+			return fmt.Errorf("repair capacity reset timestamp: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit capacity monitor repair: %w", err)
 	}
