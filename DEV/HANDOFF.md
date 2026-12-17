@@ -3760,3 +3760,117 @@ Próximas ações:
    (`DEV/SPECS/WORKSPACE_CHAT_MAESTRO.md`).
 5. QA física Windows/macOS/mobile, app cliente PWA (issue #36 do SDK) e decisão
    N3 continuam externos.
+
+## 2026-12-15 — Primeiro uso e chat
+
+[Plano para execução por outro modelo](SPECS/PRIMEIRO_USO_E_CHAT.md) em 39a4e635. Inspeção estática de prontidão e contratos de coordenação. Próxima etapa é medir a jornada e confirmar a referência Pi Desktop. Sem mudança de runtime ou homologação.
+
+
+## 2026-12-15 — Primeiro uso e chat (continuação)
+
+Plano executado: `DEV/SPECS/PRIMEIRO_USO_E_CHAT.md`. Diagnóstico e correções em
+`DEV/validation/current/primeiro-uso-chat/`. Fechado o caminho direto (rota do chat, guia no hub, erro
+acionável, foco, reattach de run) e a colaboração pelo chat (proposta de equipe → consentimento →
+Mission via Conductor → tracker real), sem novo scheduler/ledger. Próximas ações: execução real A→B→síntese
+com conta autorizada; comparação executada com Pi Desktop (falta binário Linux); validação com iniciantes e
+E2E visual no SHA publicado (NO_GO até então). Risco 3 (distribuição/waivers) segue decisão do owner.
+
+## 2026-12-15 — Criação de perfil AGY
+
+Perfis AGY novos e recuperados deixam de adotar automaticamente a credencial do terminal, permitindo autenticação independente. Testes `go test ./internal/profile ./internal/app ./internal/control/driver -count=1` e build do CLI passaram. CLI local atualizado. A credencial já vinculada a omegaedu requer nova autenticação; balanced real permanece pendente.
+
+## 2026-12-15 — Cadastro AGY no frontend
+
+O modal orienta escolher a conta no login e deixa de prometer importação automática para AGY. Conexão rápida deixa de oferecer AGY, enquanto a importação explícita permanece disponível. `make web-verify` passou 10/10. A verificação visual com uma conta nova permanece pendente.
+
+## 2026-12-16 — Sandbox OS + jornada real concluídas
+
+Trabalho na working tree da `release/v1.0.0` (sem commit/push). Sandbox de OS (bwrap) destrava OpenCode/DeepSeek para consulta read-only e equipe pelo chat; jornada real A→B→síntese COMPLETED com perfil descartável. Próximas ações seguem NO_GO: binário Linux do Pi Desktop para comparação executada, validação com 5 iniciantes e E2E visual no SHA publicado. Falha pré-existente no HEAD: `TestCreateComposerSessionReturnsWhenIntelligenceHangs` (bootstrap do composer > 5s neste host; reproduz no HEAD limpo).
+
+## 2026-12-16 — Revisão geral de uso
+
+Correções de usabilidade na working tree da `release/v1.0.0` (sem commit/push): ajuda por subcomando na CLI (antes `--help` executava o comando em vários casos), autocomplete derivado de uma fonte única, alias `nexus serve`, resíduos `runtimes.json.tmp.*`/`usage.tmp.*` que não voltam a acumular e passam a ser recicláveis, `doctor` sem falso WARN de zumbi externo e com caminho de recuperação explícito, banner de launch só depois da validação. Detalhes e pendências em `DEV/validation/current/revisao-geral/RELATORIO.md`.
+
+Próximas ações sugeridas (decisão do owner):
+1. Migrar os 87 literais em português hardcoded de `internal/app`/`internal/tui` para o catálogo i18n — hoje a CLI mistura idiomas conforme o locale.
+2. Rebaixar `provider.zcode not installed` de WARN para informativo no `doctor`.
+3. Autorizar `nexus doctor --prune-caches --apply` se quiser liberar os 11,98 GiB recicláveis (caches de build nos homes dos perfis) — nada foi apagado nesta rodada.
+4. Seguem abertas as pendências de homologação: binário Linux do Pi Desktop, validação com 5 iniciantes e E2E visual no SHA publicado (NO_GO).
+
+## 2026-12-16 — Revisão das superfícies Web (segunda rodada)
+
+Correções na working tree da `release/v1.0.0` (sem commit/push), documentadas em `DEV/validation/current/revisao-geral/RELATORIO.md`: catálogo i18n com idioma trocado (60 chaves em `en`/`es`, 41 em `pt-BR`), datas no locale do navegador (novo `web/src/lib/localeDate.ts`), "unknown" cru no cabeçalho de Configurações e na barra de status, erro de provedores com remediação errada, abas de Configurações cortadas, selects do Chat truncados, topbar quebrando a 1280 px e um estilo inline migrado para SCSS Module. Gates: `make web-verify` 10/10 e E2E de onboarding PASS.
+
+Pendências medidas (não bloqueiam): 40 chaves `flow.*` em português dentro de `en`/`es` e 3 em inglês dentro de `pt-BR`; revisão visual com contas reais e em mais larguras. Seguem abertas as pendências de homologação já registradas (Pi Desktop Linux, 5 iniciantes, E2E visual no SHA publicado — NO_GO).
+
+## 2026-12-16 — HUD E2E e mensagens de CLI (quinta rodada)
+
+`npm run test:e2e:hud` estava vermelho no HEAD (guia de primeiro uso como modal cobria o shell; fixture sem a dispensa) — corrigido e PASS. `nexus usage`, `nexus sessions` e `projects prune`/`accounts dedupe` deixaram de imprimir português fixo: catálogo Go agora com 175 chaves nos três idiomas e literais em `internal/app`+`internal/tui` de 87 → 71. Restam `cost summary/analytics`, avisos de Mission/continuidade, a TUI interativa e o bloco de failover (este bloqueado por casamento de texto em `busy_failover.go`).
+
+## 2026-12-16 — `nexus cost` localizado (sexta rodada)
+
+`nexus cost summary|analytics`, a ajuda de `cost` e o erro de subcomando desconhecido passaram a
+seguir o locale (33 chaves novas, 208 por catálogo). Literais em `internal/app`+`internal/tui`:
+71 → 60. Restam a TUI interativa (`usage_table_view.go`, `usage_table.go`), avisos de
+continuidade/Mission em `control_cmd.go`, `tunnel_cmd.go`, `interactive_delegation.go` e o bloco
+de failover (bloqueado por casamento de texto em `busy_failover.go`).
+
+## 2026-12-16 — TUI + launch (sétima rodada)
+
+TUI interativa e avisos de launch seguros traduzidos (312 chaves por idioma). O trabalho revelou
+um bug de render: as células eram escolhidas pelo título traduzido; agora usam `colSpec.id`. Ficam
+6 literais: comentário em `cost_cmd.go`, o literal de classificação de failover (bloqueado por
+casamento de texto) e 4 prompts de LLM em `interactive_delegation.go`. Dívida visível: rótulos do
+modal de detalhe de cota e mensagens de dedupe em `app.go`.
+
+## 2026-12-16 — Modais da TUI + dedupe (oitava rodada)
+
+Modais de quota e de novo perfil, dedupe de contas, avisos de launch e mensagens de
+`projects`/`plan` passaram a seguir o locale (359 chaves por catálogo). Ficam 6 literais em
+`internal/app`: um comentário, a classificação de failover (bloqueada por casamento de texto) e 4
+prompts de LLM em `interactive_delegation.go`. Próxima superfície não revisada com evidência: HUD
+nativo (Wails), que exige GTK/`-tags "production,gtk3"` e sessão gráfica.
+
+## 2026-12-16 — Failover tipado + HUD (nona rodada)
+
+Decisão de fallback agora usa `RejectReasonCode` tipado (`SelectionResult.QuotaUnverifiable()`);
+avisos de failover localizados; 360 chaves por catálogo; testes de scheduler/app/tui/quota verdes.
+HUD nativo compila com `-tags "production,gtk3"` e boota sob Xvfb (Core + janela), mas a revisão
+visual permanece bloqueada pela ausência de compositor/display real no host.
+
+## 2026-12-16 — Desktop + JSON (décima rodada)
+
+Primeira revisão com evidência do `nexus-desktop` (build gtk3, janela 1280×800, capturas em
+`/tmp/opencode/desk/`). Corrigidos: "1 Providers"→"1 Provedores" (pt/es) e o vazamento de copy
+localizada no `nexus usage --json` (`PROFILE_NOT_CONFIGURED`). E2E de onboarding atualizado.
+Aberto: 4 prompts de LLM em `interactive_delegation.go` (decisão de produto) e navegação manual
+das 5 etapas do guia numa sessão gráfica real.
+
+## 2026-12-16 — HUD nativo (décima primeira rodada)
+
+HUD compila e boota sob Xvfb, mas a verificação visual está bloqueada: a janela é transparente por design e o host não tem compositor (xfwm4 recusa em llvmpipe; xcompmgr/picom ausentes). Detalhes e a alternativa testada (`?nativeHud=1` → 401) em `validation/current/revisao-geral/RELATORIO.md`. Pendente de decisão do owner: instalar compositor (sudo) e localizar ou não os 4 prompts de LLM em `interactive_delegation.go`.
+
+## 2026-12-16 — Prompts localizados; HUD aguarda compositor
+
+Prompts de delegação agora seguem o idioma (366 chaves por catálogo; 1 literal restante, um
+comentário). Para fechar a captura do HUD nativo, o owner precisa rodar
+`sudo apt-get install -y xcompmgr`; depois é só reexecutar `/tmp/opencode/hud/run6.sh` com
+`xcompmgr -a` no lugar do `xfwm4`.
+
+## 2026-12-17 — HUD capturado + i18n (décima segunda rodada)
+
+Captura nativa funciona com Xvfb+Composite+xfwm4+xcompmgr e `NEXUS_FEATURE_NEX_V2=false`.
+Corrigidos: corte do "Personalizado" no painel, português em 150 chaves dos catálogos en/es,
+e o HUD inteiro sem i18n (105 chaves novas, teste `hudLocale.test.tsx`). Aberto: 201 literais
+crus em 45 arquivos (Settings/RemoteAccess, BrowserSurface, SettingsSurface, NewAgentModal…)
+que exigem criar namespaces novos no catálogo.
+
+## 2026-12-17 — Plano de finalização
+
+Escrito `DEV/plans/2026-12-17-finalizacao-revisao.md`: 6 fases com critério de aceite
+verificável por comando. Ordem: Fase 0 commits temáticos (exige autorização) → Fases 1–3
+i18n em 3 lotes (settings/remote/browser/agents/usage; namespaces novos voice+outputs; work/
+maestro com separação UI vs prompt) → Fase 4 gates ausentes no host (golangci-lint,
+govulncheck, gtk4) → Fase 5 homologação externa (5 iniciantes, E2E visual no SHA publicado,
+Pi Desktop, Windows/macOS, HUD NexV2 em sessão gráfica real). Dívida atual: 229 linhas cruas
+em 45 arquivos; 141 mudanças sem commit.

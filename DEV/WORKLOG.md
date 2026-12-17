@@ -9246,3 +9246,225 @@ Enquanto isso, o desenvolvimento técnico continua na
 - Evidência: internal/control/web full 104s ok; gates web verdes
   (vitest 183/1133, lint 0 problemas); instância reinstalada em
   `2e5ade86`, health 200.
+
+## 2026-12-15 — Primeiro uso e chat
+
+[Plano para execução por outro modelo](SPECS/PRIMEIRO_USO_E_CHAT.md) em 39a4e635. Inspeção estática de prontidão e contratos de coordenação. Próxima etapa é medir a jornada e confirmar a referência Pi Desktop. Sem mudança de runtime ou homologação.
+
+
+## 2026-12-15 — Plano PRIMEIRO_USO_E_CHAT: diagnóstico, correções do primeiro uso e colaboração pelo chat
+
+Plano: `DEV/SPECS/PRIMEIRO_USO_E_CHAT.md`. Base `39a4e635`; relatório/matriz/backlog/evidências em
+`DEV/validation/current/primeiro-uso-chat/`.
+
+**Diagnóstico** (perfil descartável, `nexus web` isolado, Playwright): deep link `/p/{id}/chat` caía em
+overview (rota `chat` ausente); Welcome/onboarding nunca abria sem projeto; primeira pergunta falhava
+com erro SAFE cru sem saída acionável; reabrir durante run não informava o run ativo; pedido de equipe
+virava turno único, sem proposta. Pi Desktop identificado (github.com/vastsa/PI-Desktop v0.25.x,
+HEAD 7e463dcb), sem binário Linux → comparação executada pendente.
+
+**Implementado**
+- `routes.ts`: `chat` válido (F-01) + teste.
+- `NexusWorkspaceSession`/`ProjectHub`: guia de primeiros passos no hub, auto-abre 1x/instalação (F-02).
+- `ChatSurface`: dica acionável no bloqueio SAFE/sem recurso (F-03, i18n 3 locales); foco no compositor
+  (F-06); retry hint limpo ao reenviar (F-07); 409 reconecta ao run real (F-08); erro acessível.
+- Listagem de sessões expõe `active_run` e a UI retoma o poll por id (F-04, teste Go).
+- Colaboração pelo chat (F-05): `POST/GET .../workspace-chat/sessions/{sid}/promote[/{pid}[/approve|cancel]]`
+  reaproveitando Conductor → WorkPlan → MissionRunner; proposta editável com papéis, dependências,
+  permissões, limites e custo conhecido/desconhecido; aprovação explícita idempotente; goal alterado
+  após proposta → 409 (novo consentimento); admissão bloqueada → REJECTED honesto sem run id;
+  re-aprovação reusa o WorkPlan preparado; turn SYSTEM `kind=promotion`; cartão `ChatTeamProposalCard`
+  + tracker real (`getRun` até terminal) + "Abrir no Flow" (`nexus:open-flow-run`). Detecção de pedido
+  de equipe determinística (`isTeamRequest`) mantém perguntas simples no chat direto.
+- Descoberta: `featureAnnouncements` (`chat-team-collaboration`), steps de tour `chat`, paridade e i18n
+  (F-10/F-11). CTA "Abrir Chat" no Overview (F-09).
+
+**Evidência**: web typecheck/lint 0/lint:styles/check:styles 483/0/format/build ok; vitest 185/1137;
+`go test ./internal/control/web` full 101s ok; `go vet`/gofmt ok; sondas antes/depois (chat abre,
+welcome abre, proposta de equipe renderiza). Contratos inalterados: sem novo scheduler/ledger/memória.
+
+**Pendente homologação**: execução real A→B→síntese com provider/custo (conta autorizada), comparação
+executada com Pi Desktop, validação com iniciantes e E2E visual no SHA publicado (NO_GO para homólogo).
+
+
+### Rodada final — cancelamento pelo chat, "continuar sozinho", correções de gate
+- `POST .../promote/{pid}/cancel` em promoção DISPATCHED chama `CancelMissionRun` e grava o
+  estado confirmado do Runner; botão "Cancelar equipe" no tracker do chat.
+- Cartão de proposta ganha "Continuar sozinho" (recusa a equipe e envia o mesmo pedido no chat
+  direto, sem executar Mission). i18n pt-BR/en/es.
+- Gate `null-arrays` corrigido em `ChatTeamProposalCard.tsx`; status CANCELED alinhado com
+  `misspell` do golangci-lint nos arquivos novos (os demais apontamentos são pré-existentes).
+- E2E `e2e-onboarding-accounts.mjs` ajustado ao guia auto-aberto em instalação limpa: PASS.
+- `make web-verify` PASS 10/10; Go web full PASS 129.937s; `ROTAS_DECISOES.md` criado.
+
+## 2026-12-15 — Criação de perfil AGY
+
+Perfis AGY novos e recuperados deixam de adotar automaticamente a credencial do terminal, permitindo autenticação independente. Testes `go test ./internal/profile ./internal/app ./internal/control/driver -count=1` e build do CLI passaram. CLI local atualizado. A credencial já vinculada a omegaedu requer nova autenticação; balanced real permanece pendente.
+
+## 2026-12-15 — Cadastro AGY no frontend
+
+O modal orienta escolher a conta no login e deixa de prometer importação automática para AGY. Conexão rápida deixa de oferecer AGY, enquanto a importação explícita permanece disponível. `make web-verify` passou 10/10. A verificação visual com uma conta nova permanece pendente.
+
+
+### Rollback da promoção (flag MISSIONS) — 19:30Z
+- Proposta de equipe no chat passa a depender de `useOptionalFeatures().COMPOSER_FLOW_ENABLED`
+  (COMPOSER+FLOW+MISSIONS); com a flag off, o chat direto segue e a oferta de equipe não aparece.
+- Backend já bloqueava aprovação com `StartDispatch` (`ErrAdvancedFeatureDisabled`); novo teste
+  `TestWorkspaceChatPromotionDisabledByFeatureFlag` cobre 409 sem run id + chat direto preservado.
+- `make web-verify` PASS; testes de UI ajustados (snapshot de features, stub `scrollTo`).
+
+## 2026-12-16 — Correção do build do nexus-hud (pré-existente)
+
+`cmd/nexus-hud/attention_monitor.go` empacotava a mensagem como `string` em `notify.Payload` (quebra no HEAD `39a4e635`, descoberta ao rodar `make install-local`). Correção: payload completo com `Title "Nexus · Aguardando você"`, `Body` via `HUDAttentionPayload` (nomes apenas), `Tag`/`EpisodeKey` = chave de dedupe `runtime:fingerprint` e `CategoryActionRequired` — contrato do teste `TestHUDAttentionMonitorTracksNewAndResolvedRequests` preservado. `go test -tags "production,gtk3" ./cmd/nexus-hud` PASS; `make install-local` completo (CLI + HUD em `~/.local/bin`).
+
+## 2026-12-16 — Sandbox de OS, consulta read-only e jornada real A→B→síntese
+
+- Sandbox OS para providers sem sandbox nativo (OpenCode): wrapper bwrap (Linux; macOS/seatbelt não verificado, fail-closed fora do Linux) no launcher e no host detached (`nexus.os_sandbox`), rede privada com proxy de filtro loopback + bridge SOCKS5 somente para portas explicitamente encaminhadas (gateway local). Promoção de isolamento fail-closed: exige sonda de enforcement por perfil (canário shell) + agente nativo read-only projetado no perfil OpenCode.
+- Chat: pergunta vira consulta read-only (`Consult`) — agente `nexus-review` (permissões do provedor) dentro do sandbox read-only; sem YOLO e sem Agent/Generation persistido. Equipe do chat segue sequencial via `DelegateSingleTurn` (sem Mission).
+- Correções da rodada viva: opção `sandbox` aceita (consumida) em `ApplyLaunchConfiguration`; embrulho movido para o host detached (antes o provedor recebia argv do bwrap); sonda executava o binário do provedor em vez de `/bin/sh`; `reviewIsolationLevel` comparava com `""` em vez do booleano nativo; bridge de loopback compartilhada por processo no launcher; retry na descoberta do agente projetado.
+- Elegibilidade: seleção explícita só relaxa quota opaca (UNKNOWN/UNSUPPORTED) — nunca promove conta `Available=false` sem view de quota (`TestAllocateResourceRejectsUnavailableAccount` verde).
+- Jornada real (perfil descartável `deepseek-live`, gateway flatt/automode): A COMPLETED (consulta respondeu lendo README/testes no sandbox); B COMPLETED 4/4 (Planning → Implementation → Review → Verification) + síntese anexada à conversa. Custo: poucos turnos no gateway local.
+- Gates: `make web-verify` PASS 10/10; `go test ./internal/control/web` PASS; `go test ./internal/nexus` só falha `TestCreateComposerSessionReturnsWhenIntelligenceHangs` (pré-existente no HEAD 39a4e635, verificado em worktree limpo); gofmt/vet limpos; golangci-lint indisponível no host.
+
+## 2026-12-16 — Revisão geral de uso (CLI, doctor e resíduos locais)
+
+Rodada pedida pelo owner: revisar todos os locais e a aplicação, localizar problemas e facilitar
+o uso. Relatório com evidências: [`validation/current/revisao-geral/RELATORIO.md`](validation/current/revisao-geral/RELATORIO.md).
+
+- **CLI `--help`**: não existia por subcomando — parte respondia erro, parte **executava** a ação
+  (`accounts` abria TUI de quota, `doctor` rodava diagnóstico, `export` despejava o payload,
+  `resume` repassava `--help` ao Codex como session id, `release` iniciava a TUI). Nova camada
+  `internal/app/cmd_help.go` responde antes do handler, com `nexus help <cmd>`, delegação para as
+  telas ricas (`web`/`control`/`tunnel`) e conteúdo pt-BR/en/es (`help.cmd.*`).
+- **Autocomplete** era hardcoded por shell e já divergira (sem `setup`, `projects`, `agents`,
+  `plan`, `cost`, `accounts`, `runtime`, `run`; `projects` duplicado). Passou a derivar de
+  `completionCommands()`.
+- **`nexus serve`** era documentado (`DEV/SPECS/ACTIVE.md`) e inexistente; virou alias de `web`.
+- **Resíduos locais**: 9 368 `runtimes.json.tmp.*` e 17 `usage.tmp.*` vazios acumulados por falha
+  de `rename`. Registro e quota agora removem o temporário no erro; o registro poda sobras >1 h
+  sob o flock; `doctor` reconhece ambos e define ghost como nome inválido ou sem registro e sem
+  dados (sempre bloqueado se algo referencia o perfil).
+- **`doctor`**: `process.memory` culpava o Nexus por zumbi do daemon do Codex — agora só conta
+  zumbis filhos de superfícies Nexus; `--storage` passou a dizer como recuperar espaço; a linha do
+  `doctor` no `help all` documentava `--recover` inexistente e omitia `--storage`/`--prune-caches`.
+- **Launcher**: banner "iniciando" só depois de validar provedor/perfil; nome explícito inexistente
+  é nomeado no erro; provedor não instalado pede a instalação do CLI, não a criação de conta.
+- **`explain <provider>`** sem perfis agora informa o comando de configuração.
+
+## 2026-12-16 — Revisão das superfícies do workspace Web
+
+Segunda rodada da revisão geral: superfícies Web com evidência (fixture server + Playwright,
+7 superfícies, injeção de erro 500, screenshots) em
+[`validation/current/revisao-geral/RELATORIO.md`](validation/current/revisao-geral/RELATORIO.md).
+
+- **i18n com idioma trocado**: 60 chaves em português dentro de `en` e `es` (ex.: `common.actions`
+  "Ações", `settings.fontDefault` "Padrão", todo o `settings.cost*`), e 41 chaves em inglês dentro
+  de `pt-BR` (ex.: `attention.*`, `terminal.retry`, `settings.remote.*`). Corrigidas; resta dívida
+  medida de 40 chaves `flow.*` em `en`/`es` e 3 em `pt-BR`.
+- **Hora/data no idioma do navegador**: "Atualizado: 2:36:59 PM" numa UI pt-BR. Novo
+  `web/src/lib/localeDate.ts` com testes, aplicado em 6 componentes de uso/outputs/browser.
+- **"unknown" cru na UI**: cabeçalho de Configurações (`vdev · unknown · Servidor local
+  atualizado em unknown`), barra de status/topbar/guia (`Nexus vunknown`). Agora fragmentos
+  ausentes são omitidos; testes de "version honesty" atualizados.
+- **Erro de provedores com remediação errada** ("Você ainda pode adicionar um Projeto") —
+  reescrito nos três idiomas.
+- **Abas de Configurações cortadas** em 1440/1280 px (Notificações/Acesso Remoto fora da tela):
+  passaram a quebrar linha.
+- **Selects do Chat com rótulo truncado** e **topbar quebrando em três linhas a 1280 px**.
+- **Estilo inline** em `UsageAccountCard` migrado para classe no SCSS Module.
+- Revisado e confirmado correto: estados vazios de Composer, Chat, Agentes, Sessões, Recursos e
+  Overview; `work` caindo no terminal é comportamento de flag (Composer desligado), não rota.
+
+## 2026-12-16 — HUD E2E, `usage`, `sessions` e `projects prune`
+
+- **`npm run test:e2e:hud` estava vermelho no HEAD**: o guia de primeiro uso abre como modal e
+  cobre o shell; o script nunca semeava a dispensa. Sonda Playwright identificou o diálogo
+  ("Bem-vindo ao IAPro Nexus…"). Fixture corrigido (semeia `iapro:welcome:v1:seen=1`);
+  `Nexus HUD Web E2E: PASS`.
+- **`nexus usage`** (tabela não-interativa): título, 8 cabeçalhos, `(sem perfil)`, estados
+  (`SEM DADOS`, `SEM LOGIN`, `LOGIN EXP.`, `ESGOTADA`), vazios e dica de login estavam em
+  português sob qualquer locale. 17 chaves novas; tradução só na exibição, valores internos
+  intactos.
+- **Rótulo de CLI instalada** cortava a versão no meio (`Claude Co…aude Code)`). Agora
+  `installedCLILabel` extrai o token de versão e a coluna CONTA tem 21 caracteres:
+  `Claude Code 2.1.301`, `Codex 0.177.4`.
+- **`nexus sessions` sem TTY** devolvia `could not open a new TTY`; agora aponta
+  `sessions --json` e `resume <id>`. Título, filtro, colunas e o vazio ("No sessions found."
+  em inglês na UI pt-BR) localizados.
+- **`projects prune` / `accounts dedupe`** localizados (10 chaves): aviso de operação
+  destrutiva não pode aparecer em idioma diferente da interface.
+- Testes novos: `internal/tui/usage_table_locale_test.go` (tabela em pt/en/es, rótulo com
+  versão) e `TestProjectPruneOutputFollowsTheLocale`.
+
+## 2026-12-16 — `nexus cost` localizado
+
+`cost summary`, `cost analytics`, a ajuda de `cost` e o erro de subcomando desconhecido estavam
+fixos em português sob qualquer locale. 33 chaves novas (208 por catálogo); alinhamento das
+colunas passou a ser calculado a partir do rótulo traduzido (`costField`), e as classes de
+custo por modelo viraram chaves. Testes de cost fixam o locale e verificam conteúdo em vez de
+padding; `TestCostHumanOutputFollowsTheLocale` cobre os três idiomas. Literais em
+`internal/app`+`internal/tui`: 71 → 60.
+
+## 2026-12-16 — TUI interativa localizada e bug de colunas
+
+Traduzir os cabeçalhos da TUI expôs um bug real: o render escolhia as células por `c.Title`
+comparado a strings portuguesas, então em `en`/`es` a conta e a semana saíam vazias. Introduzida
+identidade estável `colSpec.id` (`usageColumnSpecs`/`sessionColumnSpecs` + `columnIDs`). Também
+localizados cabeçalho, ajuda de teclas, placeholders, status e modais (39 chaves), mais avisos de
+launch seguros (STICKY_LEAD, probe de quota Codex, fail-closed) e mensagens de `run`/`goal`.
+`internal/tui` passou a fixar pt-BR no `TestMain` com `useLocale` restaurando (antes um `Set("en")`
+vazava entre testes). Literais em `internal/app`+`internal/tui`: 60 → 6.
+
+## 2026-12-16 — Modais da TUI, dedupe e avisos de launch
+
+Modal de detalhe de quota (`Conta/Status/Quota/Leitura/MODELOS & CAPACIDADE`) e modal de novo
+perfil localizados; alinhamento calculado sobre o rótulo traduzido e a cor da disponibilidade
+passou a usar `AvailReasons` em vez do texto. Novo `QuotaView.AvailabilityLabelKey()` mapeia o
+rótulo fixo do SDK para o catálogo. Também localizados dedupe de contas (listagem e `usage`),
+`Usando perfil`, revalidação de contas, quota Codex validada, vínculo de conta ao perfil, erros de
+feature flag (`flow`/`mission`) e mensagens de `projects`/`plan`. 359 chaves por catálogo; teste
+novo cobre os dois modais em pt-BR/en/es.
+
+## 2026-12-16 — Failover por motivo tipado + HUD nativo
+
+`CandidateEvaluation.RejectReasonCode` (typado) propaga o motivo de rejeição em `SelectBestProfile`
+e no caminho balanced; `SelectionResult.QuotaUnverifiable()` substitui o casamento por texto em
+`busy_failover.go` — com isso os avisos de failover puderam ser traduzidos sem risco de quebrar a
+decisão. Testes de failover stubam o código tipado em vez do texto. O HUD nativo compila com
+`-tags "production,gtk3"` neste host; sob Xvfb o processo e o Core iniciam, mas a janela não
+renderiza de forma conclusiva (10×10 numa execução, capturas pretas) — bloqueio visual registrado.
+
+## 2026-12-16 — Binário desktop revisado visualmente
+
+`cmd/nexus-desktop` compila com `-tags "production,gtk3"` e roda sob Xvfb+llvmpipe com janela
+real 1280×800; a captura do guia revelou o vazamento "1 Providers" em pt-BR, corrigido nos três
+idiomas junto com o bloco `onboarding.providers` (e o E2E de onboarding atualizado para o novo
+texto). `nexus usage --json` deixou de carregar `"sem perfil configurado"`: agora emite o token
+estável `PROFILE_NOT_CONFIGURED` em `error`/`diagnostic_code`, com teste que barra copy
+localizada no payload. Prompts de LLM em `interactive_delegation.go` permanecem em português por
+decisão explícita.
+
+## 2026-12-16 — Prompts de LLM localizados
+
+Com autorização do owner, os 4 prompts de `interactive_delegation.go` passaram ao catálogo
+(366 chaves por idioma). `delegationActionLabel` traduz o token interno de ação
+("complete Mission") para o verbo no idioma da UI, mantendo o token cru no log estruturado.
+Literais acentuados em `internal/app`+`internal/tui`: 6 → 1 (apenas um comentário de código).
+
+## 2026-12-17 — HUD nativo capturado; i18n do HUD e dos catálogos en/es
+
+O compositor instalado pelo owner destravou a captura do HUD nativo, que revelou três
+problemas: valor "Personalizado" cortado pelo scrollbar (corrigido com gutter/wrap/padding),
+catálogos en/es com 74 e 76 chaves em português (botões globais como `close: 'Fechar'`), e o
+HUD inteiro sem i18n (59 literais). Novo bloco de catálogo `hud.{shell,capacity,settings,
+assistant,proactivity,actions}` com 105 chaves por idioma, `useTranslation` adicionado a
+`HudCapacityCard` e `NexProactivityControls`, e `hudLocale.test.tsx` garantindo en/es sem
+copy portuguesa. Ficam 201 literais crus em 45 arquivos fora do HUD como dívida registrada.
+
+## 2026-12-17 — Plano de finalização da revisão
+
+`DEV/plans/2026-12-17-finalizacao-revisao.md`: baseline medido (web-verify 10/10, 1147 testes,
+229 linhas cruas de i18n em 45 arquivos, 141 mudanças sem commit), 6 fases com aceite
+verificável, tabela de decisões do owner (D1–D6) e definição de pronto. Verificado para o
+plano: `go build -tags "production,gtk3" ./...` rc=0; `make security` roda via `go run
+govulncheck@v1.7.0` (toolchain go1.26.11 baixando).
