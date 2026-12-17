@@ -3370,21 +3370,7 @@ Worktree `C:\Dev\nexus-hud-validation`, base `f6098b8c684a97bf7e8e56804109ca491c
 - **BLOCKED** — `node scripts/docs-verify.mjs` falha por alterações visuais não commitadas em `web/src`/`internal/desktop`; o gate exige SHA imutável. Nenhum GO, tag ou release.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-17T20:09:52Z
+## Frontend gate — 2026-12-17T21:32:58Z
 
-Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
+Verdict: **FAIL**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 
-
-## Homologação do Nexus Manager — 2026-12-17
-
-- **PASS** — `make web-verify` **10/10** (`DEV/validation/FRONTEND_2026-12-17T20-09-52Z.md`): Vitest **190 arquivos / 1157 testes**, paridade i18n 8/8, Prettier, TypeScript, ESLint, Stylelint, null-arrays, build+embed, embed-sync, ui-markers.
-- **PASS** — `go test -tags "gtk3" ./internal/control/web` (191 s) incluindo `TestManagerAssignmentsRequireControllerSession`: sessão viewer → 403 em GET e PUT, requisição anônima → 403, resposta proibida sem token/cookie/secret/password.
-- **PASS** — `go build -tags "production,gtk3" ./...` → rc=0.
-- **PASS** — `make security` → "No vulnerabilities found"; `node scripts/docs-verify.mjs` → "docs verification passed: 270 Markdown files, 33 required assets/files"; `node scripts/verify-release-docs.mjs` → passed.
-- **PASS (UI real)** — Manager aberto por Playwright em `http://127.0.0.1:7788` com 8 contas reais do host: alocação salva (responsável, equipe, plano, titularidade, meta 80%) e **persistida após restart**; filtros/busca; resets; previsões; consumo 7/30/90 dias; 0 erros de console.
-- **CORRIGIDO (visual)** — barras de quota sobrepostas: container 29 px → 49 px, `Progress` 7 px → 26 px, sem sobreposição (medição no DOM).
-- **CORRIGIDO (UI)** — estado vazio movido para o `<tbody>` (antes lia-se como tabela em branco); 4 testes novos.
-- **CORRIGIDO (a11y)** — `caption` na tabela via `.nx-sr-only`; auditoria: 0 controles sem nome, `th scope` completo, contraste 14.24:1, setas movem foco entre abas.
-- **CORRIGIDO (segurança)** — handlers do Manager autenticam **antes** de checar disponibilidade (antes devolviam 503 a cliente sem sessão).
-- **CORRIGIDO (docs)** — notices com `dompurify`/`marked`/`xterm-addon-search`; manifesto visual recapturado no SHA; bug de *unhandled rejection* no `docs-capture.mjs`.
-- **PENDENTE (declarado)** — papel somente-Manager, contas exclusivamente monitoradas, assinaturas com valor/moeda, atualização do pin do SDK (bloqueada pela remoção do host runtime na `main`), desktop nativo não reexecutado.

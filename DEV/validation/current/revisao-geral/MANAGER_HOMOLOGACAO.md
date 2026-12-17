@@ -152,3 +152,58 @@ b99286ab docs(visual): recaptura do manifesto + fix do docs-capture
 7f4e5fe4 docs(visual): congela capturas no SHA
 fc73675c fix(web): autoriza o Manager antes de revelar estado interno
 ```
+---
+
+## Adendo — papel restrito e painel separado (implementado)
+
+O bloqueio "permissões remotas restritas" foi resolvido. Antes, um gestor remoto precisava de
+sessão **controller** (acesso a terminais, arquivos, agentes e dispatch) só para ler o
+inventário.
+
+### O que existe agora
+
+**Papel `manager`** (`RoleManager`) — sessão remota com allowlist fechada no backend:
+
+| Permitido | Recusado (403, inclusive GET) |
+| --- | --- |
+| `GET/PUT /api/v1/manager/assignments` | `/api/v1/runtimes`, `/projects`, `/projects/*/shell` |
+| `GET /api/v1/manager/metrics` | `/api/v1/agents/*`, `/api/v1/events` |
+| `GET /api/v1/session` | `/api/v1/system/*`, `/api/v1/workspaces` |
+| `GET /api/v1/capacity/status`, `/history` | `/api/v1/plans/*`, `/api/v1/maestro` |
+| `GET /api/v1/cost/summary`, `/resources` | `/api/v1/resources/refresh`, `/remote/devices` |
+
+`enforceControl` recusa qualquer rota fora da allowlist **antes** do handler. Escrita é
+permitida apenas em alocações declaradas — o papel nunca altera estado do workspace.
+
+**Painel `/manager`** — superfície standalone, chunk próprio, sem rail, topbar ou abas.
+Medido por Playwright: `hasRail=false`, `hasTopbar=false`, `hasTabs=0`, `hasTable=true`,
+0 erros de console. Badges explícitos: "Acesso restrito" e "Sem acesso ao workspace".
+
+**Convite** — nova opção "Manager (somente contas e alocações)" ao lado de viewer e
+controller, com aviso de consentimento próprio.
+
+### Teste que prova o contrato
+
+`internal/control/web/manager_role_test.go`:
+
+- 14 rotas de workspace recusadas para sessão manager (todas 403);
+- 8 rotas do Manager permitidas;
+- viewer segue sem permissão de gestão (não regride);
+- controller mantém acesso total (não regride);
+- papel desconhecido continua rejeitado.
+
+```
+go test -tags "gtk3" ./internal/control/web -run "Manager|Role|Tunnel"  → ok
+```
+
+### Como usar
+
+1. Configurações → Acesso remoto → escolher "Manager (somente contas e alocações)".
+2. Compartilhar o link com o gestor.
+3. Ele abre `/manager` e vê **apenas** inventário, cotas e alocações.
+
+### Limitação remanescente
+
+O acesso remoto ainda depende de um túnel ativo (`nexus tunnel provision` / Cloudflare) para
+o convite existir; sem túnel ou origem privada publicada, não há endereço alcançável para
+parear. O painel em si não exige workspace, mas a entrega do convite exige o túnel.
