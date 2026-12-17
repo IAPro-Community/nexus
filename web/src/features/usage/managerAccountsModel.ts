@@ -61,6 +61,7 @@ export function managerMetric(
   kind: string,
   reset: number | undefined,
   now: number,
+  assignmentSince?: string,
 ) {
   const scope = managerScope(account);
   if (!scope || !account.authenticated) return undefined;
@@ -71,5 +72,11 @@ export function managerMetric(
   if (!value || Date.parse(value.expires_at) <= now || !Number.isFinite(Date.parse(value.expires_at))) return undefined;
   const sameReset = reset !== undefined && Date.parse(value.reset_at || '') === reset &&
     Date.parse(value.forecast?.reset_at || '') === reset;
-  return { ...value, forecast: sameReset ? value.forecast : undefined };
+  const sameAssignment = !!assignmentSince && assignmentSince === value.assignment_since;
+  return {
+    ...value,
+    forecast: sameReset ? value.forecast : undefined,
+    mean_peak: sameAssignment ? value.mean_peak : undefined,
+    cycles: sameAssignment ? value.cycles : 0,
+  };
 }

@@ -2162,6 +2162,8 @@ export const ptBR = {
     managerProjected: 'Projeção no reset: {{percent}}',
     managerExhaustion: 'Esgotamento previsto: {{time}}',
     managerMeanPeak: 'Pico médio observado: {{percent}} ({{count}} ciclos encerrados)',
+    managerAtRisk: 'Em risco / meta atingida',
+    managerWithoutQuota: 'Sem cota atual',
     managerTitle: 'Inventário de contas',
     managerIntro: 'Cadastre e conecte as contas normalmente. Aloque cada conta a uma pessoa ou equipe; as cotas vêm do monitor de provedores existente.',
     managerSearch: 'Buscar conta, pessoa ou equipe',

@@ -9,16 +9,17 @@ import (
 )
 
 type managerWindowMetric struct {
-	ScopeKey  string                        `json:"scope_key"`
-	Provider  string                        `json:"provider"`
-	Profile   string                        `json:"profile"`
-	Group     string                        `json:"group"`
-	Kind      string                        `json:"kind"`
-	ExpiresAt time.Time                     `json:"expires_at"`
-	ResetAt   *time.Time                    `json:"reset_at,omitempty"`
-	Forecast  *capacitymonitor.PaceForecast `json:"forecast,omitempty"`
-	MeanPeak  *float64                      `json:"mean_peak,omitempty"`
-	Cycles    int                           `json:"cycles"`
+	ScopeKey        string                        `json:"scope_key"`
+	Provider        string                        `json:"provider"`
+	Profile         string                        `json:"profile"`
+	Group           string                        `json:"group"`
+	Kind            string                        `json:"kind"`
+	ExpiresAt       time.Time                     `json:"expires_at"`
+	ResetAt         *time.Time                    `json:"reset_at,omitempty"`
+	Forecast        *capacitymonitor.PaceForecast `json:"forecast,omitempty"`
+	MeanPeak        *float64                      `json:"mean_peak,omitempty"`
+	Cycles          int                           `json:"cycles"`
+	AssignmentSince string                        `json:"assignment_since,omitempty"`
 }
 
 // handleManagerMetrics only reads existing local capacity evidence. The
@@ -78,6 +79,7 @@ func (h *NexusHandler) handleManagerMetrics(w http.ResponseWriter, r *http.Reque
 				if floor := now.Add(-30 * 24 * time.Hour); since.Before(floor) {
 					since = floor
 				}
+				m.AssignmentSince = a.AssignedAt
 				m.MeanPeak, m.Cycles, _ = st.ManagerObservedPeak(ctx, o, since, now)
 			}
 		}

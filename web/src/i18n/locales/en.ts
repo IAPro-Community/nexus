@@ -2153,6 +2153,8 @@ export const en = {
     managerProjected: 'Projected at reset: {{percent}}',
     managerExhaustion: 'Estimated exhaustion: {{time}}',
     managerMeanPeak: 'Mean observed peak: {{percent}} ({{count}} completed cycles)',
+    managerAtRisk: 'At risk / target reached',
+    managerWithoutQuota: 'No current quota',
     managerTitle: 'Account inventory',
     managerIntro: 'Register and connect accounts as usual. Assign an account to a person or team; quota data comes from the existing provider monitor.',
     managerSearch: 'Search account, person or team',

@@ -2169,6 +2169,8 @@ export const es = {
     managerProjected: 'Proyección al reinicio: {{percent}}',
     managerExhaustion: 'Agotamiento previsto: {{time}}',
     managerMeanPeak: 'Pico medio observado: {{percent}} ({{count}} ciclos terminados)',
+    managerAtRisk: 'En riesgo / meta alcanzada',
+    managerWithoutQuota: 'Sin cuota actual',
     managerTitle: 'Inventario de cuentas',
     managerIntro: 'Registre y conecte las cuentas normalmente. Asigne cada cuenta a una persona o equipo; las cuotas provienen del monitor existente.',
     managerSearch: 'Buscar cuenta, persona o equipo',

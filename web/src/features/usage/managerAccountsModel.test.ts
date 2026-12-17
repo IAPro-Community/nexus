@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ManagerAssignment, ProviderAccount } from '../../types';
-import { managerRows, managerWindows } from './managerAccountsModel';
+import { managerMetric, managerRows, managerWindows } from './managerAccountsModel';
 
 const now = Date.parse('2026-12-17T12:00:00Z');
 const account: ProviderAccount = {
@@ -29,4 +29,18 @@ describe('managerAccountsModel', () => {
     expect(managerWindows(account, now + 600_000)).toEqual([]);
     expect(managerWindows({...account,quota_view:{...account.quota_view,status:'UNKNOWN'}},now)).toEqual([]);
   });
+});
+
+it('does not attach historical metrics to a different allocation or account', () => {
+  const reset = new Date(now + 3_600_000).toISOString();
+  const since = new Date(now - 86_400_000).toISOString();
+  const metrics = [{
+    scope_key: 'codex/opaque/1', provider: 'codex', profile: 'team', group: '', kind: '5h',
+    expires_at: new Date(now + 60_000).toISOString(), reset_at: reset,
+    mean_peak: 70, cycles: 4, assignment_since: since,
+  }];
+  expect(managerMetric(metrics, account, '', '5h', Date.parse(reset), now, since)?.mean_peak).toBe(70);
+  expect(managerMetric(metrics, account, '', '5h', Date.parse(reset), now, reset)?.mean_peak).toBeUndefined();
+  expect(managerMetric(metrics, account, '', 'weekly', Date.parse(reset), now, since)).toBeUndefined();
+  expect(managerMetric(metrics, account, '', '5h', Date.parse(reset), now + 60_000, since)).toBeUndefined();
 });

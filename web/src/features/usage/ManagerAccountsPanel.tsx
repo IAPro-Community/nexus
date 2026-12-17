@@ -78,8 +78,18 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
 
   const rows = useMemo(() => managerRows(accounts, assignments), [accounts, assignments]);
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
+  const atRisk = (account: ProviderAccount, assignment?: ManagerAssignment) =>
+    managerWindows(account, now).some((window) => {
+      const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now);
+      return 100 - window.remaining >= (assignment?.target_percent ?? 90) ||
+        (metric?.forecast?.projected_used_at_reset ?? 0) >= 100;
+    });
+  const riskCount = rows.filter(({ account, assignment }) => atRisk(account, assignment)).length;
+  const unknownCount = rows.filter(({ account }) => managerWindows(account, now).length === 0).length;
   const visible = rows.filter(({ account, assignment }) =>
     (filter !== 'unassigned' || !assignment?.assigned_to) &&
+    (filter !== 'risk' || atRisk(account, assignment)) &&
+    (filter !== 'unknown' || managerWindows(account, now).length === 0) &&
     [account.display_name, account.provider, account.profile, assignment?.assigned_to, assignment?.team]
       .filter(Boolean)
       .join(' ')
@@ -130,6 +140,8 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
         <div><small>{t('usage.managerTotal')}</small><strong>{accounts.length}</strong></div>
         <div><small>{t('usage.managerAssigned')}</small><strong>{loaded ? assigned : '—'}</strong></div>
         <div><small>{t('usage.managerUnassigned')}</small><strong>{loaded ? accounts.length - assigned : '—'}</strong></div>
+        <div><small>{t('usage.managerAtRisk')}</small><strong>{riskCount}</strong></div>
+        <div><small>{t('usage.managerWithoutQuota')}</small><strong>{unknownCount}</strong></div>
       </div>
       <p className={styles.note}>{t('usage.managerNotActivity')}</p>
       <div className={styles.toolbar}>
@@ -137,6 +149,8 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
         <Select aria-label={t('usage.managerAll')} value={filter} onChange={setFilter} options={[
           {value:'all',label:t('usage.managerAll')},
           {value:'unassigned',label:t('usage.managerUnallocatedFilter')},
+          {value:'risk',label:t('usage.managerAtRisk')},
+          {value:'unknown',label:t('usage.managerWithoutQuota')},
         ]} />
         <Button disabled={busy} onClick={() => void reload()}>{t('usage.managerReload')}</Button>
       </div>
@@ -186,7 +200,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
                   {!account.authenticated && assignment ? <small>{t('usage.managerUnknown')}</small> : null}
                 </td>
                 <td>{windows.length ? windows.map((window) => {
-                  const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now);
+                  const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now, assignment?.assigned_at);
                   const used = 100 - window.remaining;
                   return <div className={styles.window} key={window.key}>
                     <small>{window.label}</small>

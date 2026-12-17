@@ -92,6 +92,7 @@ export interface ManagerWindowMetric {
   forecast?: CapacityPaceForecast;
   mean_peak?: number;
   cycles: number;
+  assignment_since?: string;
 }
 
 export interface ProviderAccount {
