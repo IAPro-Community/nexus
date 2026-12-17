@@ -36,6 +36,7 @@ export const ProjectOverviewSurface: React.FC<{
   onOpenComposer?: () => void;
   onOpenFlow?: () => void;
   onOpenResources?: () => void;
+  onOpenChat?: () => void;
   onNewAgent?: () => void;
   onConfigureAgent?: (agent: Agent) => void;
   refreshAgents?: () => Promise<void>;
@@ -54,6 +55,7 @@ export const ProjectOverviewSurface: React.FC<{
   onOpenComposer,
   onOpenFlow,
   onOpenResources,
+  onOpenChat,
   onNewAgent,
   onConfigureAgent,
   refreshAgents,
@@ -213,6 +215,11 @@ export const ProjectOverviewSurface: React.FC<{
             onProjectShell={onProjectShell}
             size="sm"
           />
+          {onOpenChat ? (
+            <Button tone="brand" onClick={onOpenChat}>
+              {t('overview.openChat')}
+            </Button>
+          ) : null}
           {onOpenResources ? (
             <Button tone="ghost" onClick={onOpenResources}>
               Contas de IA

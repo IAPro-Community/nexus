@@ -250,6 +250,48 @@ export const NexusWorkspaceSession: React.FC<{
   );
 };
 
+/**
+ * Opens the first-run guide on the hub (no project yet). It listens to the
+ * same `nexus:open-welcome` event the workspace uses and stores the global
+ * dismissal, so the guide can be opened once per installation or on demand.
+ */
+const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccounts }) => {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage?.getItem('iapro:welcome:v1:seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const openGuide = () => setOpen(true);
+    window.addEventListener('nexus:open-welcome', openGuide);
+    return () => window.removeEventListener('nexus:open-welcome', openGuide);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    try {
+      window.localStorage?.setItem('iapro:welcome:v1:seen', '1');
+    } catch {
+      // storage unavailable: opens again next session (same as the workspace)
+    }
+  }, [open]);
+  if (!open) return null;
+  return (
+    <React.Suspense fallback={null}>
+      <WelcomeModal
+        open={open}
+        onClose={() => setOpen(false)}
+        onStartTour={() => setOpen(false)}
+        onOpenAccounts={() => {
+          setOpen(false);
+          onOpenAccounts();
+        }}
+      />
+    </React.Suspense>
+  );
+};
+
 const NexusWorkspaceSessionBody: React.FC<{
   popoutSurface?: WorkspaceSurface;
   initialGlobalSurface?: GlobalSurfaceKind;
@@ -395,27 +437,38 @@ const NexusWorkspaceSessionBody: React.FC<{
     return <NexusSplashScreen stage="loading" />;
   }
 
+  // The first-run guide must be reachable before any project exists: the hub
+  // returns early, and the workspace shell that used to mount WelcomeModal was
+  // never reached, so a brand new installation never saw it. The modal is
+  // mounted by this wrapper (which owns the global window event) for the hub
+  // path too.
   if (initialGlobalSurface === 'projects' || (!selected && data.projects.length === 0)) {
     return (
-      <ProjectHub
-        onCreated={(project) => {
-          data.setProjects((current) => [project, ...current]);
-          setSelectedId(project.id);
-          navigate(buildProjectRoute(project.id, 'overview'));
-        }}
-      />
+      <>
+        <ProjectHub
+          onCreated={(project) => {
+            data.setProjects((current) => [project, ...current]);
+            setSelectedId(project.id);
+            navigate(buildProjectRoute(project.id, 'overview'));
+          }}
+        />
+        <HubWelcomeMount onOpenAccounts={() => navigate('/settings')} />
+      </>
     );
   }
 
   if (!selected) {
     return (
-      <ProjectHub
-        onCreated={(project) => {
-          data.setProjects((current) => [project, ...current]);
-          setSelectedId(project.id);
-          navigate(buildProjectRoute(project.id, 'overview'));
-        }}
-      />
+      <>
+        <ProjectHub
+          onCreated={(project) => {
+            data.setProjects((current) => [project, ...current]);
+            setSelectedId(project.id);
+            navigate(buildProjectRoute(project.id, 'overview'));
+          }}
+        />
+        <HubWelcomeMount onOpenAccounts={() => navigate('/settings')} />
+      </>
     );
   }
 
@@ -667,6 +720,18 @@ const WorkspaceCoordinator: React.FC<{
     () => open(projectSurface(project.id, 'terminals')),
     [open, project.id],
   );
+  // The chat's team tracker asks to open the Mission that the approved
+  // proposal dispatched. The Flow Run surface is the same projection of the
+  // persisted Mission (no second source of truth).
+  useEffect(() => {
+    const openRun = (event: Event) => {
+      const runId = (event as CustomEvent<{ runId?: string }>).detail?.runId;
+      if (!runId) return;
+      open(flowRunSurface(runId, `Flow Run · ${runId.slice(-6)}`));
+    };
+    window.addEventListener('nexus:open-flow-run', openRun);
+    return () => window.removeEventListener('nexus:open-flow-run', openRun);
+  }, [open]);
   const openNewAISession = useCallback(() => setDirectSession({ mode: 'direct', prompt: '' }), []);
   const terminal = useCallback(
     (agent: Agent, initialPrompt = '', runtimeId = '') => {

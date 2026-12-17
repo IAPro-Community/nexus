@@ -14,12 +14,21 @@ import (
 // not create a WorkPlan or MissionRun. It is intended for one synchronous turn
 // whose result is returned to the interactive Lead.
 type SingleTurnDelegateRequest struct {
-	ProjectID       string
-	Prompt          string
-	PreferProvider  string
-	CurrentProvider string
-	SkillIDs        []string
-	ExecutionMode   string
+	ProjectID      string
+	Prompt         string
+	PreferProvider string
+	// ExplicitSelection: true when the provider came from a user-facing
+	// selector (not a soft hint). Relaxes only quota evidence (UNKNOWN/
+	// UNSUPPORTED); auth, health, capabilities and rate limits stay hard gates.
+	ExplicitSelection bool
+	CurrentProvider   string
+	SkillIDs          []string
+	ExecutionMode     string
+	// Consult: true when the turn is a question/message rather than an
+	// implementation order. A consult never modifies the project: it runs as
+	// a read-only turn (native read-only agent when the provider enforces it,
+	// OS read-only sandbox otherwise) and requires no write consent.
+	Consult bool
 	// History carries the prior conversation of a multi-turn surface (oldest
 	// first). It is prepended to the compiled prompt inside bounded fences so
 	// a follow-up turn ("e o build depois disso?") has the real context
@@ -95,12 +104,17 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 
 	preferProvider := strings.ToLower(strings.TrimSpace(req.PreferProvider))
 	explicitProvider := ""
+	// A provider chosen in the surface selector is an explicit user choice too
+	// (chat selectbox, workspace binding). It is honored as a provider
+	// preference and may relax only the quota-evidence gate, never auth/health.
+	selectorExplicit := req.ExplicitSelection && preferProvider != ""
 	if provider, ok, resolveErr := n.ResolveRegisteredProviderPreference(req.Prompt, req.CurrentProvider); resolveErr != nil {
 		return nil, resolveErr
 	} else if ok {
 		explicitProvider = strings.ToLower(strings.TrimSpace(provider))
 		// The explicit user request is authoritative over any softer caller hint.
 		preferProvider = explicitProvider
+		selectorExplicit = false
 	}
 
 	skills := append([]string(nil), req.SkillIDs...)
@@ -117,6 +131,15 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 
 	taskReq := ClassifyTaskRequirements(req.Prompt)
 	taskReq.PreferProvider = preferProvider
+	taskReq.ExplicitSelection = selectorExplicit
+	if req.Consult {
+		// A question is not an implementation assignment: it uses the
+		// read-only review role so the turn can never modify the project.
+		taskReq.TaskKind = "consultation"
+		taskReq.Role = "reviewer"
+		taskReq.AcceptableRoles = []string{"reviewer", "investigator"}
+		taskReq.Confidence = "HIGH"
+	}
 	modeDef, ok := AgentModeForRole(taskReq.Role)
 	if !ok {
 		return nil, fmt.Errorf("delegated specialist role %q is not registered", taskReq.Role)
@@ -124,7 +147,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	// Use the canonical taxonomy role everywhere below: the classifier's raw
 	// role (e.g. "implementer") is an alias, not a registered mode.
 	taskReq.Role = modeDef.Role
-	readOnly := modeDef.ReadOnlyByDefault
+	readOnly := modeDef.ReadOnlyByDefault || req.Consult
 	if _, err := validateSingleTurnExecutionMode(readOnly, req.ExecutionMode); err != nil {
 		return nil, err
 	}
@@ -177,14 +200,37 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	}
 
 	contract := runner.DefaultAutonomyContract()
+	verifyIsolation := n.sandboxIsolationVerifier(selected.Provider, selected.Profile)
+	if readOnly && providerSandboxCapable(selected.Provider) {
+		// The admission record is the side-effect-free enforcement probe; a
+		// cached verdict from an earlier turn is reused.
+		if !n.sandboxEnforcementVerified(selected.Provider, selected.Profile) {
+			if _, probeErr := n.ProbeSandboxEnforcement(ctx, selected.Provider, selected.Profile); probeErr != nil && !req.Consult {
+				return nil, fmt.Errorf("provider %s cannot start a verified read-only turn: %w", selected.Provider, probeErr)
+			}
+		}
+	}
 	if !readOnly {
 		providerSpec, ok := spec.Get(selected.Provider)
 		if !ok || len(providerSpec.AutoApproval) == 0 {
 			return nil, fmt.Errorf("provider %s has no verified YOLO contract for in-session delegated writes", selected.Provider)
 		}
-		if _, err := missionProviderArgs(selected.Provider, providerSpec.Kickoff("delegated write preflight"), agentPromptPolicy{Contract: contract}); err != nil {
+		if _, err := missionProviderArgs(selected.Provider, providerSpec.Kickoff("delegated write preflight"), agentPromptPolicy{Contract: contract, VerifyIsolation: verifyIsolation}); err != nil {
 			return nil, fmt.Errorf("provider %s cannot satisfy the delegated write contract: %w", selected.Provider, err)
 		}
+	}
+
+	if req.Consult {
+		// A question never becomes an Agent/Generation: the read-only turn runs
+		// in the sandbox and its answer returns to the Lead.
+		output, consultErr := n.runSandboxedConsult(ctx, req, selected.Provider, selected.Profile, selected)
+		if consultErr != nil {
+			return nil, fmt.Errorf("execute consultation with %s:%s: %w", selected.Provider, selected.Profile, consultErr)
+		}
+		return &SingleTurnDelegateResult{
+			Provider: selected.Provider, Profile: selected.Profile,
+			SkillIDs: append([]string(nil), skills...), Output: output,
+		}, nil
 	}
 
 	agent, err := n.ensureSingleTurnDelegateAgent(st, project, taskReq)
@@ -205,12 +251,22 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		// Bounded transcript fence: the current ask stays last and unambiguous.
 		prompt = history + "\n\n---\n\n" + prompt
 	}
-	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, agentPromptPolicy{
+	promptPolicy := agentPromptPolicy{
 		Contract:             contract,
 		Review:               readOnly,
 		ObservationSessionID: req.ObservationSessionID,
 		OnRuntimeLaunched:    req.OnRuntimeLaunched,
-	})
+		VerifyIsolation:      verifyIsolation,
+	}
+	if readOnly {
+		// Read-only turns need a verified boundary: the provider's native
+		// read-only mode or the host OS sandbox. Without either the turn
+		// fails closed instead of running write-capable.
+		if _, native := nativeProviderIsolation(selected.Provider, true); !native && !providerSandboxCapable(selected.Provider) {
+			return nil, fmt.Errorf("%s", readOnlySessionMessage(selected.Provider))
+		}
+	}
+	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, promptPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("execute delegated turn with %s:%s: %w", selected.Provider, selected.Profile, err)
 	}

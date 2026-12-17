@@ -337,11 +337,10 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 						expired = time.Now().After(expTime)
 					}
 				}
-				if info.Email == "" {
-					info.Email = resolveEmailFromAccountsFile(home)
-				}
-				if info.Email == "" {
-					info.Email = emailFromIDToken(data)
+				if email := emailFromIDToken(data); email != "" {
+					info.Email = email
+				} else if email := resolveEmailFromAccountsFile(home); email != "" {
+					info.Email = email
 				}
 				if info.Email == "" {
 					info.Email = p.Name
@@ -424,9 +423,16 @@ func accessTokenExpired(home string) bool {
 // expired profiles still show which account needs re-login in the UI.
 func emailFromIDToken(raw []byte) string {
 	var blob struct {
-		IDToken string `json:"id_token"`
+		IDToken      string `json:"id_token"`
+		IDTokenEmail string `json:"id_token_email"`
 	}
-	if json.Unmarshal(raw, &blob) != nil || strings.Count(blob.IDToken, ".") != 2 {
+	if json.Unmarshal(raw, &blob) != nil {
+		return ""
+	}
+	if email := strings.TrimSpace(blob.IDTokenEmail); email != "" {
+		return email
+	}
+	if strings.Count(blob.IDToken, ".") != 2 {
 		return ""
 	}
 	payload := strings.Split(blob.IDToken, ".")[1]

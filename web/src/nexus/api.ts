@@ -150,6 +150,8 @@ export type WorkspaceChatSession = {
   status: 'READY' | 'BLOCKED' | string;
   created_at: string;
   updated_at: string;
+  /** In-flight run of this thread, when one is QUEUED/RUNNING. */
+  active_run?: WorkspaceChatRunView;
 };
 
 export type WorkspaceChatTurn = {
@@ -161,6 +163,50 @@ export type WorkspaceChatTurn = {
   kind?: string;
   payload_json?: string;
   created_at: string;
+};
+
+export type WorkspaceChatPromotionStep = {
+  id: string;
+  title: string;
+  goal: string;
+  role?: string;
+  dependencies?: string[];
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'SKIPPED' | string;
+  provider?: string;
+  profile?: string;
+  output?: string;
+  error?: string;
+};
+
+export type WorkspaceChatPromotion = {
+  id: string;
+  session_id: string;
+  project_id: string;
+  goal: string;
+  prefer_provider?: string;
+  steps?: WorkspaceChatPromotionStep[];
+  status: 'PREPARED' | 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELED' | string;
+  error?: string;
+  synthesis?: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WorkspaceChatPromotionProposal = {
+  title: string;
+  description: string;
+  archetype?: string;
+  reasoning?: string;
+  steps: Array<{
+    id: string;
+    title: string;
+    goal: string;
+    role?: string;
+    dependencies?: string[];
+    permissions?: string;
+  }>;
+  limits?: Record<string, string>;
+  cost?: { known: boolean; note?: string };
 };
 
 export type WorkspaceChatRunView = {
@@ -239,6 +285,43 @@ export const nexus = {
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/runs/${runId}/cancel`,
       { method: 'POST', body: JSON.stringify({}) },
+    ),
+  proposeWorkspaceChatTeam: (
+    projectId: string,
+    sessionId: string,
+    goal: string,
+    idempotencyKey: string,
+    preferProvider?: string,
+  ) =>
+    request<{ promotion: WorkspaceChatPromotion; proposal: WorkspaceChatPromotionProposal }>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/promote`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          goal,
+          idempotency_key: idempotencyKey,
+          ...(preferProvider ? { prefer_provider: preferProvider } : {}),
+        }),
+      },
+    ),
+  approveWorkspaceChatTeam: (
+    projectId: string,
+    sessionId: string,
+    promotionId: string,
+    goal: string,
+  ) =>
+    request<WorkspaceChatPromotion>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/promote/${promotionId}/approve`,
+      { method: 'POST', body: JSON.stringify({ goal }) },
+    ),
+  cancelWorkspaceChatTeam: (projectId: string, sessionId: string, promotionId: string) =>
+    request<WorkspaceChatPromotion>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/promote/${promotionId}/cancel`,
+      { method: 'POST', body: JSON.stringify({}) },
+    ),
+  getWorkspaceChatTeamPromotion: (projectId: string, sessionId: string, promotionId: string) =>
+    request<WorkspaceChatPromotion>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/promote/${promotionId}`,
     ),
   // Chat no longer depends on the Maestro Bridge: the prepare endpoint stays
   // server-side only for tooling; the web client sends turns through /run.

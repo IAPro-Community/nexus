@@ -960,3 +960,33 @@ presença Linux/macOS. Remote Connect permanece NO-GO.
 ### Remote Connect — revalidação 2026-12-08
 
 Composição do HostRuntime ativa no startup (opt-in `NEXUS_REMOTE_CONNECT_SDK=1`), instalação tardia fail-closed no servidor já escutando, cofre Linux em Secret Service puro-Go (godbus, create-only) após o provider anterior segfaultar via purego/libsecret. E2E real no Linux: `tunnel provision` EXIT 0, host instalado, `remote_connect_sdk=true`, owner API 200, stream 503. SDK `e386120` segue sem revisão independente; produção NO-GO.
+
+## 2026-12-15 — Primeiro uso e chat
+
+[Plano para execução por outro modelo](PRIMEIRO_USO_E_CHAT.md) em 39a4e635. Inspeção estática de prontidão e contratos de coordenação. Próxima etapa é medir a jornada e confirmar a referência Pi Desktop. Sem mudança de runtime ou homologação.
+
+
+## 2026-12-15 — Primeiro uso e chat — implementado
+
+- **Novo contrato:** promoção de equipe pelo chat (`POST /projects/{id}/workspace-chat/sessions/{sid}/promote`,
+  `approve`, `cancel`, `GET`) reusa Conductor → WorkPlan → MissionRunner; aprovação é o consentimento;
+  proposta mostra papéis/dependências/permissões/limites/custo; admissão bloqueada = REJECTED sem run id;
+  goal alterado = novo consentimento (409). Listagem de sessões expõe `active_run` para reattach.
+- **UX:** `/p/{id}/chat` válido; guia no ProjectHub; CTA "Abrir Chat"; erro acionável; foco no compositor;
+  cartão `ChatTeamProposalCard` + tracker + "Abrir no Flow"; anúncio/tour `chat`.
+- Evidência: `DEV/validation/current/primeiro-uso-chat/RELATORIO.md`; vitest 185/1137; Go web full PASS.
+- Pendências: execução real com provider/custo, Pi Desktop executado, iniciantes, E2E visual (NO_GO).
+
+## 2026-12-15 — Criação de perfil AGY
+
+Perfis AGY novos e recuperados deixam de adotar automaticamente a credencial do terminal, permitindo autenticação independente. Testes `go test ./internal/profile ./internal/app ./internal/control/driver -count=1` e build do CLI passaram. CLI local atualizado. A credencial já vinculada a omegaedu requer nova autenticação; balanced real permanece pendente.
+
+## 2026-12-15 — Cadastro AGY no frontend
+
+O modal orienta escolher a conta no login e deixa de prometer importação automática para AGY. Conexão rápida deixa de oferecer AGY, enquanto a importação explícita permanece disponível. `make web-verify` passou 10/10. A verificação visual com uma conta nova permanece pendente.
+
+## 2026-12-16 — Primeiro uso/chat: execução real validada
+
+- Sandbox OS + agente nativo read-only permitem OpenCode/DeepSeek no chat (consulta e equipe sequencial sem Mission).
+- Jornada real A→B→síntese COMPLETED (detalhes em `DEV/validation/current/primeiro-uso-chat/RELATORIO.md` §9); gates web PASS, Go web PASS, nexus só com falha pré-existente do composer.
+- Pendências inalteradas: Pi Desktop executado, iniciantes, E2E visual no SHA publicado (NO_GO).

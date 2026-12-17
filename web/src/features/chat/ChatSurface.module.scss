@@ -8,7 +8,8 @@
 }
 
 .chatControls select {
-  max-inline-size: 14rem;
+  /* Wide enough for "Automático (o Nexus escolhe)" without clipping. */
+  max-inline-size: 18rem;
 }
 
 .renameForm {
@@ -199,4 +200,137 @@
   50% {
     opacity: 0.3;
   }
+}
+
+.errorBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border-block-end: 1px solid var(--nx-border);
+}
+
+.errorHint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-3);
+  border-block-end: 1px solid var(--nx-border);
+  background: var(--nx-surface-raised, var(--nx-surface));
+}
+
+.teamProposalHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+}
+
+.teamProposalGoal {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposalSteps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teamProposalStep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  padding: var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface);
+}
+
+.teamProposalStepTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  font-size: 0.875rem;
+}
+
+.teamProposalIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  background: var(--nx-accent);
+  color: var(--nx-on-accent, var(--nx-surface));
+  font-size: 0.75rem;
+}
+
+.teamProposalRole {
+  padding: 0 var(--nx-space-1);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-surface-hover, var(--nx-surface));
+  font-size: 0.75rem;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposalStepGoal {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposalDeps,
+.teamProposalPermissions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  font-size: 0.75rem;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposalFacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.teamProposalFacts dt {
+  font-weight: 600;
+}
+
+.teamProposalFacts dd {
+  margin: 0;
+  color: var(--nx-text-muted, var(--nx-text));
+}
+
+.teamProposalActions {
+  display: flex;
+  gap: var(--nx-space-2);
+}
+
+.teamTracker {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border-block-end: 1px solid var(--nx-border);
+  background: var(--nx-surface-raised, var(--nx-surface));
+  font-size: 0.8125rem;
+}
+
+.teamTrackerText {
+  flex: 1 1 auto;
+  min-width: 0;
 }

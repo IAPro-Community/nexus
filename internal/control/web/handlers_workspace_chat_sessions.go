@@ -64,7 +64,23 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, sessions)
+		// First-use visibility: a reload/mount that happens during an accepted
+		// run must be able to reattach to the live execution instead of
+		// pretending the thread is idle. Each session carries its active run
+		// (if any) so the client can poll the real state by id.
+		type sessionWithRun struct {
+			store.WorkspaceChatSession
+			ActiveRun *store.WorkspaceChatRun `json:"active_run,omitempty"`
+		}
+		out := make([]sessionWithRun, 0, len(sessions))
+		for _, session := range sessions {
+			item := sessionWithRun{WorkspaceChatSession: session}
+			if active, aerr := st.ActiveWorkspaceChatRun(session.ID); aerr == nil && active != nil {
+				item.ActiveRun = active
+			}
+			out = append(out, item)
+		}
+		writeJSON(w, http.StatusOK, out)
 	case http.MethodPost:
 		var body struct {
 			Title    string `json:"title"`

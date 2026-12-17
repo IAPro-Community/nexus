@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquarePlus, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { MessageSquarePlus, Pencil, RotateCcw, Square, Trash2, Users } from 'lucide-react';
 import { Button, ConfirmDialog, IconButton, Select, Spinner } from '../../design-system';
 import {
   ConversationSurface,
@@ -9,17 +9,36 @@ import {
 } from '../conversation';
 import {
   nexus,
+  type WorkspaceChatPromotion,
   type WorkspaceChatRunView,
   type WorkspaceChatSession,
   type WorkspaceChatTurn,
 } from '../../nexus/api';
 import { getWebSocketEndpoint } from '../../api';
+import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { decodeTerminalSocketEnvelope } from '../../nexus/terminalProtocol';
+import { ChatTeamProposalCard, type ChatTeamProposalCardProps } from './ChatTeamProposalCard';
 import styles from './ChatSurface.module.scss';
 
 export type ChatSurfaceProps = {
   projectId: string;
 };
+
+// A request for a team is a conversational imperative that names multiple
+// agents/roles explicitly. Simple questions stay in the direct chat (no
+// proposal): the team path is opt-in by language, never a hidden heuristic.
+export function isTeamRequest(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const namesTeam =
+    /(equipe|team|colabor|colabora|outro agente|outros agentes|revisar a analise|revisar a analise|analise e a outro|analisar os testes e a outro|agentes trabalhando|orquestr|orquestra)/.test(
+      normalized,
+    );
+  const mentionsTwoRoles = /(analis|revis|test|implement|pesquis|explor)/.test(normalized);
+  return namesTeam && mentionsTwoRoles;
+}
 
 // statusKey maps the run state to the i18n suffix used in the header.
 function statusKey(status: string): 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled' {
@@ -78,6 +97,14 @@ function turnsToEvents(turns: readonly WorkspaceChatTurn[]): NexusConversationEv
  */
 export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const { t } = useTranslation();
+  // Backup/rollback: team promotion is only offered when the Mission spine
+  // (COMPOSER + FLOW + MISSIONS) is enabled on the server. Questions stay in
+  // the direct chat; existing Missions remain accessible through their own
+  // read APIs even when the flag is off.
+  const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
+  // "Digite a pergunta" must be one Tab away, not a hunt: focus the composer
+  // as soon as the surface is ready and no other field owns the focus.
+  const shellRef = useRef<HTMLDivElement>(null);
   const [sessions, setSessions] = useState<WorkspaceChatSession[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [turns, setTurns] = useState<WorkspaceChatTurn[]>([]);
@@ -90,8 +117,10 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         const list = await nexus.listWorkspaceChatSessions(projectId);
         setSessions(list || []);
         if (selectFirst && list.length > 0) setActiveId(list[0].id);
+        return list || [];
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
+        return [];
       }
     },
     [projectId],
@@ -107,6 +136,30 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
       cancelled = true;
     };
   }, [refreshSessions]);
+
+  // A thread with an accepted run still in flight must reattach after a
+  // reload/restart of the UI instead of looking idle: poll the real run by
+  // id (the server reconciles orphans on startup and returns them as
+  // CANCELLED, so this always terminates).
+  const reattachedRef = useRef<string>('');
+  useEffect(() => {
+    if (loading) return;
+    const running = sessions.find((session) => session.active_run);
+    if (!running?.active_run) return;
+    const key = `${running.id}:${running.active_run.id}`;
+    if (reattachedRef.current === key) return;
+    reattachedRef.current = key;
+    setActiveId(running.id);
+    setRunning(true);
+    setActiveRun(running.active_run);
+    setError('');
+    void pollRunRef.current(running.id, running.active_run.id).finally(() => {
+      setRunning(false);
+      setActiveRun(null);
+      setStreamingRuntimeId('');
+      setLiveOutput('');
+    });
+  }, [loading, sessions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,6 +208,9 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
 
   const [running, setRunning] = useState(false);
   const [activeRun, setActiveRun] = useState<WorkspaceChatRunView | null>(null);
+  const pollRunRef = useRef<
+    (sessionId: string, runId: string) => Promise<'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMEOUT'>
+  >(async () => 'FAILED');
   const [cancelling, setCancelling] = useState(false);
   // Live output preview while the run is executing: the backend persists the
   // provider runtime id as soon as the process launches; we attach to the
@@ -180,6 +236,21 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const [renamingId, setRenamingId] = useState('');
   const [renameValue, setRenameValue] = useState('');
   const pendingIdempotencyKey = useRef<string>('');
+  // Team proposal (review step 4): the conversation is the control point. A
+  // team request is proposed (roles/deps/limits/cost), approved or declined by
+  // the user, then tracked by the real Mission state; nothing dispatches
+  // before approval.
+  const [teamProposal, setTeamProposal] = useState<{
+    promotionId: string;
+    goal: string;
+    steps: ChatTeamProposalCardProps['steps'];
+    limits?: Record<string, string>;
+    cost?: { known: boolean; note?: string };
+  } | null>(null);
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamError, setTeamError] = useState('');
+  const [promotion, setPromotion] = useState<WorkspaceChatPromotion | null>(null);
+  const promotionKey = useRef<string>('');
 
   const appendTurn = useCallback((turn: WorkspaceChatTurn) => {
     setTurns((current) => [...current, turn]);
@@ -281,11 +352,139 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     },
     [projectId, t, streamingRuntimeId],
   );
+  pollRunRef.current = pollRun;
+
+  const proposeTeam = useCallback(
+    async (text: string) => {
+      if (teamBusy) return;
+      setTeamError('');
+      setTeamBusy(true);
+      try {
+        let sessionId = activeId;
+        if (!sessionId) {
+          const session = await nexus.createWorkspaceChatSession(projectId);
+          sessionId = session.id;
+          setActiveId(sessionId);
+          setSessions((current) => [session, ...current]);
+          setTurns([]);
+        }
+        // The user message is persisted first so the thread shows the
+        // request that the proposal answers; the proposal is not a reply yet.
+        await nexus.appendWorkspaceChatTurn(projectId, sessionId, text);
+        const list = await nexus.listWorkspaceChatTurns(projectId, sessionId);
+        setTurns(list || []);
+        promotionKey.current = promotionKey.current || `team_${crypto.randomUUID()}`;
+        const result = await nexus.proposeWorkspaceChatTeam(
+          projectId,
+          sessionId,
+          text,
+          promotionKey.current,
+          preferProvider || undefined,
+        );
+        setTeamProposal({
+          promotionId: result.promotion.id,
+          goal: text,
+          steps: result.proposal.steps || [],
+          limits: result.proposal.limits,
+          cost: result.proposal.cost,
+        });
+      } catch (err) {
+        setTeamError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setTeamBusy(false);
+      }
+    },
+    [activeId, projectId, teamBusy, preferProvider],
+  );
+
+  const approveTeam = useCallback(async () => {
+    if (!teamProposal || !activeId || teamBusy) return;
+    setTeamError('');
+    setTeamBusy(true);
+    try {
+      const result = await nexus.approveWorkspaceChatTeam(
+        projectId,
+        activeId,
+        teamProposal.promotionId,
+        teamProposal.goal,
+      );
+      setPromotion(result);
+      setTeamProposal(null);
+      promotionKey.current = '';
+      const list = await nexus.listWorkspaceChatTurns(projectId, activeId);
+      setTurns(list || []);
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTeamBusy(false);
+    }
+  }, [teamProposal, activeId, projectId, teamBusy]);
+
+  const declineTeam = useCallback(async () => {
+    if (!teamProposal || !activeId || teamBusy) return;
+    setTeamError('');
+    setTeamBusy(true);
+    try {
+      await nexus.cancelWorkspaceChatTeam(projectId, activeId, teamProposal.promotionId);
+      setTeamProposal(null);
+      promotionKey.current = '';
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTeamBusy(false);
+    }
+  }, [teamProposal, activeId, projectId, teamBusy]);
+
+  const cancelTeamRun = useCallback(async () => {
+    if (!promotion || !activeId || teamBusy) return;
+    setTeamError('');
+    setTeamBusy(true);
+    try {
+      const result = await nexus.cancelWorkspaceChatTeam(projectId, activeId, promotion.id);
+      setPromotion(result);
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTeamBusy(false);
+    }
+  }, [promotion, activeId, projectId, teamBusy]);
+
+  // Poll the sequential team record while it runs: the chat shows the real
+  // status of each step from the server, never an inferred success.
+  useEffect(() => {
+    if (!promotion || !activeId) return;
+    const terminal = ['COMPLETED', 'PARTIAL', 'FAILED', 'CANCELED'];
+    if (terminal.includes(promotion.status.toUpperCase())) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void nexus
+        .getWorkspaceChatTeamPromotion(projectId, activeId, promotion.id)
+        .then((fresh) => {
+          if (cancelled) return;
+          setPromotion(fresh);
+          if (terminal.includes((fresh.status || '').toUpperCase())) {
+            void nexus.listWorkspaceChatTurns(projectId, activeId).then((list) => {
+              if (!cancelled) setTurns(list || []);
+            });
+          }
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [promotion, activeId, projectId]);
 
   const onSend = useCallback(
-    async ({ text }: { text: string }) => {
-      if (running) return;
+    async ({ text, direct }: { text: string; direct?: boolean }) => {
+      if (running || teamBusy) return;
+      if (!direct && COMPOSER_FLOW_ENABLED && isTeamRequest(text)) {
+        await proposeTeam(text);
+        return;
+      }
       setError('');
+      setRetryText('');
       setRunning(true);
       try {
         // Auto-create the thread on the first message: no pre-name decision,
@@ -324,6 +523,27 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         const outcome = await pollRun(sessionId, run.id);
         setRetryText(outcome === 'COMPLETED' ? '' : text);
       } catch (err) {
+        // A 409 carries the run already active in this thread: reattach to it
+        // instead of reporting a cryptic failure the user cannot act on.
+        const payload =
+          err && typeof err === 'object' && 'payload' in err
+            ? ((err as { payload?: { active_run?: WorkspaceChatRunView } }).payload ?? {})
+            : {};
+        if (payload.active_run) {
+          const activeSessionId =
+            activeId ||
+            (await nexus.listWorkspaceChatSessions(projectId)).find(
+              (candidate) => candidate.active_run?.id === payload.active_run?.id,
+            )?.id ||
+            '';
+          setActiveRun(payload.active_run);
+          setRunning(true);
+          const outcome = activeSessionId
+            ? await pollRun(activeSessionId, payload.active_run.id)
+            : 'FAILED';
+          setRetryText(outcome === 'COMPLETED' ? '' : text);
+          return;
+        }
         setError(err instanceof Error ? err.message : String(err));
         setRetryText(text);
       } finally {
@@ -333,8 +553,38 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         setLiveOutput('');
       }
     },
-    [activeId, projectId, running, appendTurn, pollRun, preferProvider, executionMode],
+    [
+      activeId,
+      projectId,
+      running,
+      teamBusy,
+      COMPOSER_FLOW_ENABLED,
+      proposeTeam,
+      appendTurn,
+      pollRun,
+      preferProvider,
+      executionMode,
+    ],
   );
+
+  const continueTeamAlone = useCallback(async () => {
+    if (!teamProposal || !activeId || teamBusy) return;
+    const goal = teamProposal.goal;
+    setTeamError('');
+    setTeamBusy(true);
+    try {
+      // Refusing the team proposal never starts a Mission. Continuing alone
+      // runs the same request in the direct chat path (Lead only).
+      await nexus.cancelWorkspaceChatTeam(projectId, activeId, teamProposal.promotionId);
+      setTeamProposal(null);
+      promotionKey.current = '';
+      setTeamBusy(false);
+      await onSend({ text: goal, direct: true });
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : String(err));
+      setTeamBusy(false);
+    }
+  }, [teamProposal, activeId, projectId, teamBusy, onSend]);
 
   // Cancel is explicit and server-authoritative: the endpoint stops the
   // delegated runtime and the poll then reloads the persisted outcome.
@@ -354,8 +604,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
 
   const runtime = useNexusConversationRuntime({
     events: useMemo(() => turnsToEvents(turns), [turns]),
-    isDisabled: running,
-    isRunning: running,
+    isDisabled: running || teamBusy,
+    isRunning: running || teamBusy,
     onSend,
   });
 
@@ -402,16 +652,28 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
     [projectId, refreshSessions],
   );
 
+  useEffect(() => {
+    if (loading) return;
+    const root = shellRef.current;
+    if (!root) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && root.contains(active)) return;
+    const input = root.querySelector<HTMLElement>(
+      'textarea:not([disabled]), [contenteditable="true"]',
+    );
+    input?.focus({ preventScroll: true });
+  }, [loading, activeId]);
+
   if (loading) {
     return (
-      <div className={styles.shell}>
+      <div className={styles.shell} ref={shellRef}>
         <Spinner label={t('workspaceChat.loading')} />
       </div>
     );
   }
 
   return (
-    <div className={styles.shell} data-workspace-chat="v1">
+    <div className={styles.shell} data-workspace-chat="v1" ref={shellRef}>
       <aside className={styles.rail} aria-label={t('workspaceChat.threads')}>
         <Button type="button" onClick={() => void createThread()}>
           <MessageSquarePlus aria-hidden />
@@ -490,8 +752,15 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         }}
         onCancel={() => setPendingDeleteId('')}
       />
-      <div className={styles.conversation}>
-        {error ? <p className={styles.error}>{error}</p> : null}
+      <div className={styles.conversation} data-tour="chat-composer">
+        {error ? (
+          <div className={styles.errorBlock} role="alert">
+            <p className={styles.error}>{error}</p>
+            {/SAFE|no eligible registered resource|not registered/i.test(error) ? (
+              <p className={styles.errorHint}>{t('workspaceChat.preflightHint')}</p>
+            ) : null}
+          </div>
+        ) : null}
         <div className={styles.chatControls}>
           <Select
             value={preferProvider}
@@ -513,51 +782,118 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
           runtime={runtime}
           emptyLabel={t('workspaceChat.composerEmpty')}
           header={
-            activeRun ? (
-              <div className={styles.runStatus} data-status={activeRun.status} role="status">
-                <span className={styles.runStatusText}>
-                  {t('workspaceChat.runStatus', {
-                    provider: activeRun.provider || t('workspaceChat.unknownProvider'),
-                    status: t(`workspaceChat.status${statusKey(activeRun.status)}`),
-                  })}
-                </span>
-                {activeRun.status === 'QUEUED' || activeRun.status === 'RUNNING' ? (
+            <>
+              {teamProposal ? (
+                <ChatTeamProposalCard
+                  goal={teamProposal.goal}
+                  busy={teamBusy}
+                  error={teamError}
+                  steps={teamProposal.steps}
+                  limits={teamProposal.limits}
+                  cost={teamProposal.cost}
+                  onApprove={() => void approveTeam()}
+                  onDecline={() => void declineTeam()}
+                  onContinueAlone={() => void continueTeamAlone()}
+                />
+              ) : null}
+              {promotion ? (
+                <div
+                  className={styles.teamTracker}
+                  role="status"
+                  data-status={promotion.status}
+                  data-tour="chat-team-tracker"
+                >
+                  <Users size={14} aria-hidden="true" />
+                  <span className={styles.teamTrackerText}>
+                    {promotion.status === 'RUNNING' || promotion.status === 'PREPARED'
+                      ? t('workspaceChat.teamRunningSimple', {
+                          done: (promotion.steps || []).filter((s) => s.status === 'DONE').length,
+                          total: (promotion.steps || []).length,
+                        })
+                      : promotion.status === 'FAILED'
+                        ? t('workspaceChat.teamRejected', { error: promotion.error || '' })
+                        : promotion.status === 'PARTIAL'
+                          ? t('workspaceChat.teamPartial', {
+                              done: (promotion.steps || []).filter((s) => s.status === 'DONE')
+                                .length,
+                              total: (promotion.steps || []).length,
+                            })
+                          : t('workspaceChat.teamDone', { state: promotion.status })}
+                  </span>
+                  {promotion.status === 'RUNNING' ? (
+                    <Button
+                      type="button"
+                      tone="ghost"
+                      size="sm"
+                      disabled={teamBusy}
+                      onClick={() => void cancelTeamRun()}
+                    >
+                      {t('workspaceChat.teamCancel')}
+                    </Button>
+                  ) : null}
+                  {(promotion.steps || []).length > 0 ? (
+                    <span className={styles.teamTrackerSteps}>
+                      {(promotion.steps || [])
+                        .map((step) => `${step.title}: ${step.status}`)
+                        .join(' · ')}
+                    </span>
+                  ) : null}
+                  {teamError ? (
+                    <span className={styles.errorHint} role="alert">
+                      {teamError}
+                    </span>
+                  ) : null}
+                  <Button type="button" tone="ghost" size="sm" onClick={() => setPromotion(null)}>
+                    {t('workspaceChat.teamDismiss')}
+                  </Button>
+                </div>
+              ) : null}
+              {activeRun ? (
+                <div className={styles.runStatus} data-status={activeRun.status} role="status">
+                  <span className={styles.runStatusText}>
+                    {t('workspaceChat.runStatus', {
+                      provider: activeRun.provider || t('workspaceChat.unknownProvider'),
+                      status: t(`workspaceChat.status${statusKey(activeRun.status)}`),
+                    })}
+                  </span>
+                  {activeRun.status === 'QUEUED' || activeRun.status === 'RUNNING' ? (
+                    <Button
+                      type="button"
+                      tone="ghost"
+                      size="sm"
+                      onClick={() => void cancelRun()}
+                      disabled={cancelling}
+                    >
+                      <Square aria-hidden />
+                      {cancelling ? t('workspaceChat.cancelling') : t('workspaceChat.cancelRun')}
+                    </Button>
+                  ) : null}
+                  {running && liveOutput ? (
+                    <pre className={styles.livePreview} aria-label={t('workspaceChat.livePreview')}>
+                      {liveOutput}
+                    </pre>
+                  ) : null}
+                </div>
+              ) : retryText ? (
+                <div className={styles.runStatus} data-status="FAILED" role="status">
+                  <span className={styles.runStatusText}>{t('workspaceChat.retryHint')}</span>
                   <Button
                     type="button"
                     tone="ghost"
                     size="sm"
-                    onClick={() => void cancelRun()}
-                    disabled={cancelling}
+                    onClick={() => {
+                      const text = retryText;
+                      setRetryText('');
+                      void onSend({ text });
+                    }}
+                    disabled={running}
                   >
-                    <Square aria-hidden />
-                    {cancelling ? t('workspaceChat.cancelling') : t('workspaceChat.cancelRun')}
+                    <RotateCcw aria-hidden />
+                    {t('workspaceChat.retry')}
                   </Button>
-                ) : null}
-                {running && liveOutput ? (
-                  <pre className={styles.livePreview} aria-label={t('workspaceChat.livePreview')}>
-                    {liveOutput}
-                  </pre>
-                ) : null}
-              </div>
-            ) : retryText ? (
-              <div className={styles.runStatus} data-status="FAILED" role="status">
-                <span className={styles.runStatusText}>{t('workspaceChat.retryHint')}</span>
-                <Button
-                  type="button"
-                  tone="ghost"
-                  size="sm"
-                  onClick={() => {
-                    const text = retryText;
-                    setRetryText('');
-                    void onSend({ text });
-                  }}
-                  disabled={running}
-                >
-                  <RotateCcw aria-hidden />
-                  {t('workspaceChat.retry')}
-                </Button>
-              </div>
-            ) : null
+                </div>
+              ) : null}
+            </>
           }
           hideInspectorChrome
           inspectorVariant="split"

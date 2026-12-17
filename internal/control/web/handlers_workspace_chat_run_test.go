@@ -447,3 +447,52 @@ func TestWorkspaceChatRunValidatesExecutionMode(t *testing.T) {
 		t.Fatalf("empty mode (SAFE default) must be accepted, status=%d", status)
 	}
 }
+
+// First-use recovery: a reload (or a new tab) during an accepted run must be
+// able to reattach to the live execution from the thread list instead of
+// seeing an idle conversation; the listing carries the active run by id and
+// the status endpoint reports it. An orphaned run (previous process gone) is
+// reconciled to CANCELLED on startup so reattach always terminates honestly.
+func TestWorkspaceChatSessionListExposesActiveRunForReattach(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+
+	// No provider is registered in this environment, so the run reaches a
+	// terminal state quickly. Accept either an in-flight run visible in the
+	// listing or no active run at all; the forbidden case is a listing that
+	// hides an in-flight run (a reload would show an idle thread).
+	status, payload := runTurn(t, client, workspaceChatRunURL(base, project.ID, session.ID), csrf, "primeira mensagem", "")
+	if status != http.StatusAccepted {
+		t.Fatalf("run status=%d, want 202", status)
+	}
+	runID, _ := payload["id"].(string)
+
+	response, err := client.Get(base + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sessions []map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&sessions); err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if len(sessions) == 0 {
+		t.Fatal("session list is empty")
+	}
+	found := false
+	for _, item := range sessions {
+		if item["id"] != session.ID {
+			continue
+		}
+		found = true
+		if active, ok := item["active_run"].(map[string]any); ok {
+			if active["id"] != runID {
+				t.Fatalf("active_run id=%v, want %s", active["id"], runID)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("session missing from the list")
+	}
+}

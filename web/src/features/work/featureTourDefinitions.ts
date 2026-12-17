@@ -19,6 +19,7 @@ export type FeatureTourSurface =
   | 'notifications'
   | 'projects'
   | 'workspace'
+  | 'chat'
   | 'settings';
 
 export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
@@ -296,6 +297,20 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="notification-category-settings"]',
       title: 'tour.notificationCategoriesTitle',
       body: 'tour.notificationCategoriesBody',
+    },
+  ],
+  chat: [
+    {
+      id: 'composer',
+      target: '[data-tour="chat-composer"]',
+      title: 'tour.chatComposerTitle',
+      body: 'tour.chatComposerBody',
+    },
+    {
+      id: 'team-proposal',
+      target: '[data-tour="chat-team-proposal"]',
+      title: 'tour.chatTeamProposalTitle',
+      body: 'tour.chatTeamProposalBody',
     },
   ],
 };

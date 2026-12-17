@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/flags"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
@@ -113,6 +114,16 @@ func ApplyLaunchConfiguration(provider, model string, options map[string]any, ba
 				return nil, fmt.Errorf("provider option nexus_browser_enabled must be a boolean")
 			}
 			// Consumed by the launcher's browser MCP provisioning; never a CLI flag.
+			continue
+		case "sandbox":
+			mode, ok := value.(string)
+			if !ok {
+				return nil, fmt.Errorf("provider option sandbox must be a string")
+			}
+			if _, err := sandbox.ParseSandboxMode(mode); err != nil {
+				return nil, fmt.Errorf("provider option sandbox: %w", err)
+			}
+			// Consumed by the launcher's OS sandbox wrapper; never a CLI flag.
 			continue
 		case "execution_adapter", "origin", "role_type":
 			// Agent metadata retained in its immutable config revision.

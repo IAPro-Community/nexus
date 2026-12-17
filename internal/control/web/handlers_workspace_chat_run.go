@@ -203,6 +203,10 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
 		PreferProvider: preferProvider,
+		// The provider selector in the chat is an explicit user choice: a
+		// provider without quota evidence (UNSUPPORTED/UNKNOWN) is allowed
+		// for this turn; auth/health/capabilities remain hard gates.
+		ExplicitSelection: strings.TrimSpace(preferProvider) != "",
 		// Multi-turn memory: the delegated turn sees the prior conversation.
 		// Providers get fresh sessions per turn (durable continuity is the
 		// persisted thread + this transcript), so "e depois disso?" works.
@@ -215,6 +219,10 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// approvals (the backend still verifies the provider's YOLO
 		// contract and fails closed when it cannot).
 		ExecutionMode: executionMode,
+		// A question is a consultation: it runs in a read-only sandboxed turn
+		// (provider-enforced read-only agent + OS boundary) and never needs
+		// write consent. Implementation orders keep the Agent path.
+		Consult: strings.EqualFold(executionMode, "SAFE") && nexus.IsConsultationPrompt(content),
 		// Honest attribution during the turn: the scheduler fires this before
 		// the CLI launches, so the poll shows "running via codex" instead of
 		// "provider not chosen yet" for minutes.

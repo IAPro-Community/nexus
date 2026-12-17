@@ -237,12 +237,44 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 		}
 	}
 
+	sandboxMode := ProviderSandboxMode(opts.Options)
+	sandboxOptions := SandboxOptions{}
+	if sandboxMode != SandboxNone {
+		if customCommand || protocolMode != "" {
+			return nil, fmt.Errorf("OS sandbox is only supported for local provider launches")
+		}
+		if err := EnsureSandboxAvailable(sandboxMode); err != nil {
+			return nil, fmt.Errorf("sandbox %s unavailable: %w", sandboxMode, err)
+		}
+		if opts.Standalone {
+			sandboxOptions = buildSandboxOptions(sandboxMode, env)
+		}
+	}
+
 	resolved, err := runtime.ResolveCommand(bin)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve executable for %s:%s: %w", opts.ProviderID, opts.ProfileID, err)
 	}
 	bin = resolved.LauncherPath
 	extraArgs = append(append([]string(nil), resolved.PrefixArgs...), extraArgs...)
+	if sandboxMode != SandboxNone && opts.Standalone {
+		// Wrap the provider command with the OS sandbox (bwrap / sandbox-exec).
+		// The provider binary + args become the sandboxed payload; the wrapper
+		// binary becomes the launched command. A marker in the environment
+		// records that the turn ran under an OS boundary. Detached launches
+		// keep the RAW provider argv in the private envelope (the detached
+		// host rebuilds the command via the driver and wraps it there, guided
+		// by the nexus.os_sandbox label below); wrapping here as well would
+		// feed bwrap flags to the provider binary.
+		sandboxSpec, wrappedArgs, wrappedEnv, sandboxErr := BuildSandboxWithOptions(sandboxMode, opts.Workspace, bin, extraArgs, env, sandboxOptions)
+		if sandboxErr != nil {
+			return nil, fmt.Errorf("wrap provider with OS sandbox: %w", sandboxErr)
+		}
+		bin = sandboxSpec.Binary
+		extraArgs = wrappedArgs
+		env = wrappedEnv
+		env = append(env, SandboxEnvMarker+"="+string(sandboxMode), NetworkEnvMarker+"="+string(NetworkLoopbackOnly))
+	}
 	if captureShell {
 		traceCaptureShellLaunchStage("command-resolved")
 	}
@@ -262,6 +294,12 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 	}
 
 	sessionLabels := cloneLabels(opts.Labels)
+	if sandboxMode != SandboxNone {
+		if sessionLabels == nil {
+			sessionLabels = map[string]string{}
+		}
+		sessionLabels["nexus.os_sandbox"] = string(sandboxMode)
+	}
 	if protocolMode != "" {
 		if sessionLabels == nil {
 			sessionLabels = map[string]string{}

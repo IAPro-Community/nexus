@@ -24,6 +24,7 @@ describe('Contextual feature tours', () => {
       'projects',
       'workspace',
       'settings',
+      'chat',
     ]);
     for (const [surface, steps] of Object.entries(featureTourSteps)) {
       expect(steps.length, surface).toBeGreaterThan(0);

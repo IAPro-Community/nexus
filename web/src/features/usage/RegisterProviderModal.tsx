@@ -213,7 +213,8 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
           </p>
         ) : null}
 
-        {selectedRegistration?.host_session?.available ? (
+        {selectedRegistration?.host_session?.available &&
+        selectedProvider.toLowerCase() !== 'agy' ? (
           <div className={styles.hostSessionBanner} role="status">
             <CheckCircle2 size={16} color="var(--nx-success)" />
             <div className={styles.hostSessionInfo}>
@@ -230,6 +231,10 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
               </span>
             </div>
           </div>
+        ) : null}
+
+        {selectedProvider.toLowerCase() === 'agy' ? (
+          <p className={styles.intro}>{t('usage.agyNewAccountHint')}</p>
         ) : null}
 
         {selectedProvider.toLowerCase() === 'claude' &&

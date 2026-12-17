@@ -60,6 +60,31 @@ func agyIdentityFixture(t *testing.T, name, activeEmail string) (model.Profile, 
 	return model.Profile{Provider: "agy", Name: name, AccountScope: scope}, scope, root, home
 }
 
+func TestInspectAuthPrefersActiveAccountOverStaleQuota(t *testing.T) {
+	p, _, root, _ := agyIdentityFixture(t, "omega", "omega@example.test")
+	if err := os.WriteFile(filepath.Join(root, "quota.json"), []byte(`{"email":"other@example.test"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info := (&Adapter{}).InspectAuth(context.Background(), p)
+	if info.Email != "omega@example.test" {
+		t.Fatalf("account = %q, want active account", info.Email)
+	}
+}
+
+func TestInspectAuthUsesOAuthEmailOverStaleQuota(t *testing.T) {
+	p, _, root, home := agyIdentityFixture(t, "omega", "")
+	if err := os.WriteFile(filepath.Join(root, "quota.json"), []byte(`{"email":"other@example.test"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	token := `{"id_token_email":"omega@example.test","token":{"refresh_token":"fixture"}}`
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "antigravity-oauth-token"), []byte(token), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&Adapter{}).InspectAuth(context.Background(), p).Email; got != "omega@example.test" {
+		t.Fatalf("account = %q, want OAuth identity", got)
+	}
+}
+
 // installFakeAgyCLI puts the portable `agy` stand-in at the front of PATH. Its
 // runs see HOME pointed at the profile home, exactly like the real probe. The
 // spec must only print quota lines and/or rewrite identity artifacts — never a

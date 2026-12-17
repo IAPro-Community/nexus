@@ -1144,7 +1144,7 @@ func (e *nexusPackageExecutor) ensureReviewerAgent(ctx context.Context, st *stor
 		if !accountSupportsHeadlessReview(account) {
 			continue
 		}
-		if ok, _ := providerSatisfiesAutonomyIsolation(account.Provider, run.Contract, true); ok {
+		if ok, _ := providerSatisfiesAutonomyIsolation(account.Provider, run.Contract, true, nil); ok {
 			reviewAccounts = append(reviewAccounts, account)
 		}
 	}

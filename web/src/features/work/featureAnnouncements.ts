@@ -24,6 +24,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'chat-team-collaboration',
+    revision: 1,
+    surfaces: ['chat'],
+    openSurface: 'chat',
+    target: '[data-tour="chat-team-proposal"]',
+    title: 'discovery.chatTeamTitle',
+    summary: 'discovery.chatTeamBody',
+    tourStep: 'team-proposal',
+  },
+  {
     id: 'composer-idea-workspace',
     revision: 1,
     surfaces: ['composer-start'],

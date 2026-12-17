@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
@@ -54,6 +56,9 @@ type agentPromptPolicy struct {
 	// any output is captured. Surfaces use it to expose the runtime for
 	// streaming/cancellation while the turn is still running.
 	OnRuntimeLaunched func(runtimeID string)
+	// VerifyIsolation answers whether the provider has a current verified OS
+	// sandbox enforcement record. Nil means "no OS-sandbox promotion".
+	VerifyIsolation isolationVerifier
 }
 
 // providerDispatchNotAttemptedError marks failures that occurred before the
@@ -156,9 +161,29 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 	if err != nil {
 		return nil, fmt.Errorf("build provider kickoff args: %w", err)
 	}
+	if policy.VerifyIsolation == nil {
+		policy.VerifyIsolation = n.sandboxIsolationVerifier(cfg.Provider, cfg.Profile)
+	}
 	kickoffArgs, err = missionProviderArgs(cfg.Provider, kickoffArgs, policy)
 	if err != nil {
 		return nil, err
+	}
+
+	// OS sandbox: when the provider has no native verified sandbox and the
+	// host wrapper is available, wrap the launch so the effective boundary is
+	// real (bwrap/sandbox-exec). Review turns get a read-only workspace; write
+	// turns get workspace-write; both keep only loopback network. This is the
+	// same boundary providerEffectiveIsolation() requires before admission.
+	launchOptions := missionBrowserOptions(cfg.Options, policy.Contract.AllowExternalNetwork)
+	launchOptions = sandboxLaunchOptions(cfg.Provider, policy.Review, launchOptions)
+	if _, sandboxed := launchOptions["sandbox"]; sandboxed && policy.Review {
+		// A sandboxed read-only turn selects the provider-enforced read-only
+		// agent (OpenCode permissions) inside the OS boundary.
+		if agentName, reason := n.providerReadOnlyAgent(ctx, cfg.Provider, cfg.Profile); agentName != "" {
+			kickoffArgs = providerReadOnlyAgentArgs(cfg.Provider, cfg.Profile, agentName, kickoffArgs)
+		} else if cfg.Provider == "opencode" && reason != "" {
+			return nil, fmt.Errorf("provider %s cannot start a verified read-only agent: %s", cfg.Provider, reason)
+		}
 	}
 
 	// Do not silently steal an unrelated live terminal session. Mission agents
@@ -199,7 +224,7 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 		Model:       cfg.Model,
 		Environment: cfg.Environment,
 		Isolation:   cfg.Isolation,
-		Options:     missionBrowserOptions(cfg.Options, policy.Contract.AllowExternalNetwork),
+		Options:     launchOptions,
 		PathPrepend: pathPrepend,
 	})
 	if err != nil {
@@ -339,13 +364,116 @@ func autonomyRequiresVerifiedIsolation(contract runner.AutonomyContract) bool {
 		len(contract.AllowedFilePatterns) > 0
 }
 
-func providerSatisfiesAutonomyIsolation(provider string, contract runner.AutonomyContract, review bool) (bool, string) {
+// providerSupportsOSSandbox reports whether Nexus may wrap this provider in
+// the host OS sandbox (bubblewrap/sandbox-exec) to obtain a verified
+// filesystem/network boundary when the provider itself declares none. Only
+// local CLI providers without their own verified native sandbox qualify.
+func providerSupportsOSSandbox(provider string) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	switch provider {
+	case "opencode", "claude", "agy", "cursor", "gemini":
+		return true
+	default:
+		return false
+	}
+}
+
+// nativeProviderIsolation returns the provider's own declared isolation level
+// (without the OS-sandbox promotion).
+func nativeProviderIsolation(provider string, review bool) (spec.IsolationGuarantee, bool) {
 	providerSpec, ok := spec.Get(strings.ToLower(strings.TrimSpace(provider)))
 	if !ok {
-		return false, "provider contract is unknown"
+		return spec.IsolationUnverified, false
 	}
 	if review {
-		if providerSpec.ReviewIsolationLevel() != spec.IsolationReadOnlyNoNetwork {
+		level := providerSpec.ReviewIsolationLevel()
+		return level, level == spec.IsolationReadOnlyNoNetwork
+	}
+	level := providerSpec.AutonomousIsolationLevel()
+	return level, level == spec.IsolationWorkspaceWriteNoNetwork
+}
+
+// providerSandboxCapable reports whether the host can actually wrap this
+// provider launch in the OS sandbox (bwrap/sandbox-exec present and usable).
+func providerSandboxCapable(provider string) bool {
+	// The OS boundary is currently only enforced by the Linux bubblewrap
+	// wrapper (the macOS seatbelt profile is not verified yet); other hosts
+	// fail closed instead of claiming an unproven boundary.
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	if !providerSupportsOSSandbox(provider) {
+		return false
+	}
+	return sandbox.SandboxAvailable(sandbox.SandboxReadOnly) && sandbox.SandboxAvailable(sandbox.SandboxWorkspaceWrite)
+}
+
+// sandboxLaunchOptions wraps the launch when Nexus itself supplies the
+// filesystem/network boundary for a provider without a native sandbox.
+func sandboxLaunchOptions(provider string, review bool, options map[string]any) map[string]any {
+	if options == nil {
+		options = map[string]any{}
+	}
+	if _, native := nativeProviderIsolation(provider, review); native {
+		return options
+	}
+	if !providerSandboxCapable(provider) {
+		return options
+	}
+	mode := sandbox.SandboxWorkspaceWrite
+	if review {
+		mode = sandbox.SandboxReadOnly
+	}
+	options["sandbox"] = string(mode)
+	return options
+}
+
+// providerEffectiveIsolation returns the isolation guarantee Nexus can
+// enforce for this provider. A provider that declares its own native sandbox
+// keeps it; providers without one need BOTH the host wrapper and a verified
+// enforcement record (the side-effect-free probe that observed the workspace
+// write denied in read-only mode and allowed in workspace-write mode). A
+// missing wrapper or a missing probe fails closed (UNVERIFIED).
+//
+// The verification record is supplied by the caller through effectiveIsolation;
+// keeping it explicit keeps this predicate pure.
+type isolationVerifier func(provider string) (verified bool, mechanism string)
+
+func providerEffectiveIsolation(provider string, review bool, verify isolationVerifier) (spec.IsolationGuarantee, string) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	providerSpec, ok := spec.Get(provider)
+	if !ok {
+		return spec.IsolationUnverified, "provider contract is unknown"
+	}
+	level := providerSpec.AutonomousIsolationLevel()
+	if review {
+		level = providerSpec.ReviewIsolationLevel()
+	}
+	if level != spec.IsolationUnverified {
+		return level, ""
+	}
+	if !providerSandboxCapable(provider) {
+		return spec.IsolationUnverified, ""
+	}
+	if verify == nil {
+		return spec.IsolationUnverified, ""
+	}
+	if verified, mechanism := verify(provider); verified {
+		if mechanism == "" {
+			mechanism = "OS sandbox"
+		}
+		return spec.IsolationWorkspaceWriteNoNetwork, mechanism
+	}
+	return spec.IsolationUnverified, ""
+}
+
+func providerSatisfiesAutonomyIsolation(provider string, contract runner.AutonomyContract, review bool, verify isolationVerifier) (bool, string) {
+	if review {
+		guarantee, _, err := reviewIsolationLevel(provider, verify)
+		if err != nil {
+			return false, err.Error()
+		}
+		if !reviewIsolationSatisfies[guarantee] {
 			return false, "read-only/no-network isolation is not verified for this provider"
 		}
 		return true, ""
@@ -353,17 +481,22 @@ func providerSatisfiesAutonomyIsolation(provider string, contract runner.Autonom
 	if !autonomyRequiresVerifiedIsolation(contract) {
 		return true, ""
 	}
-	if providerSpec.AutonomousIsolationLevel() != spec.IsolationWorkspaceWriteNoNetwork {
+	level, _ := providerEffectiveIsolation(provider, false, verify)
+	if level != spec.IsolationWorkspaceWriteNoNetwork {
 		return false, "workspace-write/no-network isolation is not verified for this provider"
 	}
 	return true, ""
 }
 
 func filterAccountsByAutonomyIsolation(accounts []ProviderAccount, contract runner.AutonomyContract, review bool) ([]ProviderAccount, []string) {
+	return filterAccountsByIsolation(accounts, contract, review, nil)
+}
+
+func filterAccountsByIsolation(accounts []ProviderAccount, contract runner.AutonomyContract, review bool, verify isolationVerifier) ([]ProviderAccount, []string) {
 	eligible := make([]ProviderAccount, 0, len(accounts))
 	rejected := make([]string, 0)
 	for _, account := range accounts {
-		if ok, reason := providerSatisfiesAutonomyIsolation(account.Provider, contract, review); ok {
+		if ok, reason := providerSatisfiesAutonomyIsolation(account.Provider, contract, review, verify); ok {
 			eligible = append(eligible, account)
 		} else {
 			rejected = append(rejected, fmt.Sprintf("%s:%s (%s)", account.Provider, account.Profile, reason))
@@ -397,11 +530,14 @@ func missionProviderArgs(provider string, args []string, policy agentPromptPolic
 	if !ok {
 		return nil, fmt.Errorf("provider %s is not approved for autonomous coding", provider)
 	}
-	if supported, reason := providerSatisfiesAutonomyIsolation(provider, policy.Contract, policy.Review); !supported {
+	if supported, reason := providerSatisfiesAutonomyIsolation(provider, policy.Contract, policy.Review, policy.VerifyIsolation); !supported {
 		return nil, fmt.Errorf("provider %s cannot satisfy the Mission isolation contract: %s", provider, reason)
 	}
 	if policy.Review {
-		if len(providerSpec.ReviewMode) == 0 {
+		// Providers with a provider-native read-only mode use it; providers
+		// sandboxed by the host OS boundary rely on that enforced boundary
+		// instead of a CLI-level read-only flag.
+		if len(providerSpec.ReviewMode) == 0 && !providerSandboxCapable(provider) {
 			return nil, fmt.Errorf("provider %s has no verified read-only headless review mode", provider)
 		}
 		if provider == "codex" && len(out) > 1 && out[0] == "exec" {

@@ -248,6 +248,7 @@ export const WorkspaceSurfaceHost: React.FC<{
           onOpenComposer={COMPOSER_FLOW_ENABLED ? () => open('work') : undefined}
           onOpenFlow={COMPOSER_FLOW_ENABLED ? () => open('missions') : undefined}
           onOpenResources={() => open('resources')}
+          onOpenChat={() => open('chat')}
           onOpenSettings={() => open('settings')}
         />
       );

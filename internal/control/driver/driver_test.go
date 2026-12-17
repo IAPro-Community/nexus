@@ -3,8 +3,10 @@ package driver
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
@@ -85,16 +87,33 @@ func TestRegisteredDriversBooleanCapabilitiesMatchTestedEvidence(t *testing.T) {
 	}
 }
 
-func TestOpenCodeReadOnlyReviewUnsupportedUntilAgentProjection(t *testing.T) {
-	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
-	if caps.ReadOnlyReview.Status != CapabilityUnsupported {
-		t.Fatalf("OpenCode read-only review status = %s, want %s until permission-scoped Agent Projection exists", caps.ReadOnlyReview.Status, CapabilityUnsupported)
+func TestOpenCodeReadOnlyReviewFollowsOSSandboxAvailability(t *testing.T) {
+	// Without an OS sandbox the OpenCode permissions stay advisory: fail closed.
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		t.Skip("host has an OS sandbox; the fail-closed branch is covered by the sandbox package tests")
 	}
-	if caps.ReadOnlyReview.Tested {
-		t.Fatal("OpenCode read-only review must not be marked tested without a provider-backed enforcement probe")
+	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
+	if caps.ReadOnlyReview.Status != CapabilityUnsupported || caps.ReadOnlyReview.Tested {
+		t.Fatalf("OpenCode read-only review without OS sandbox = %s tested=%v, want UNSUPPORTED/untested", caps.ReadOnlyReview.Status, caps.ReadOnlyReview.Tested)
 	}
 	if NewOpenCodeDriver().Capabilities(context.Background(), model.Profile{Name: "default"}).ReadOnlyReview {
 		t.Fatal("boolean compatibility view must not promote unsupported read-only review")
+	}
+}
+
+func TestOpenCodeReadOnlyReviewPromotedOnlyWithOSSandbox(t *testing.T) {
+	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		if caps.ReadOnlyReview.Status != CapabilitySupported || !caps.ReadOnlyReview.Tested {
+			t.Fatalf("OpenCode read-only review with OS sandbox = %s tested=%v, want SUPPORTED/tested", caps.ReadOnlyReview.Status, caps.ReadOnlyReview.Tested)
+		}
+		if !strings.Contains(caps.ReadOnlyReview.Mechanism, "OS sandbox") {
+			t.Fatalf("mechanism must name the OS sandbox boundary, got %q", caps.ReadOnlyReview.Mechanism)
+		}
+		return
+	}
+	if caps.ReadOnlyReview.Status == CapabilitySupported {
+		t.Fatal("OpenCode read-only review must stay unsupported without an OS sandbox")
 	}
 }
 

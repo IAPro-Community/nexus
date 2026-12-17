@@ -46,6 +46,11 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   );
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [doctor, setDoctor] = useState<SystemDoctorReport | null>(null);
+  // The Welcome guide also mounts on the hub (see HubWelcomeMount); this entry
+  // reopens it on demand through the same window event the workspace uses.
+  const openGuide = () => {
+    window.dispatchEvent(new CustomEvent('nexus:open-welcome'));
+  };
   const [detectionState, setDetectionState] = useState<'checking' | 'loaded' | 'unavailable'>(
     'checking',
   );
@@ -239,6 +244,9 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
               )}
               {t('projects.readinessEnvironment')}
             </span>
+            <Button size="sm" tone="ghost" onClick={openGuide}>
+              {t('onboarding.guideCta')}
+            </Button>
             <Button
               size="sm"
               tone="ghost"

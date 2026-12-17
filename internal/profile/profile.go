@@ -80,7 +80,9 @@ func Create(provider, name string) (model.Profile, error) {
 	}
 	// Compatibility: Nexus still owns its existing host-login adoption policy.
 	// The SDK registration operation never imports or copies credentials.
-	_, _ = AdoptHostAuth(context.Background(), p)
+	if !strings.EqualFold(provider, "agy") {
+		_, _ = AdoptHostAuth(context.Background(), p)
+	}
 	return p, nil
 }
 
@@ -237,7 +239,9 @@ func recoverLegacyProfile(provider, name string) error {
 	// no credential of its own. Adopt the host CLI login exactly like Create
 	// does, recording provenance, instead of surfacing an account that can never
 	// report quota.
-	_, _ = AdoptHostAuth(context.Background(), p)
+	if !strings.EqualFold(provider, "agy") {
+		_, _ = AdoptHostAuth(context.Background(), p)
+	}
 	return nil
 }
 

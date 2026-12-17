@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
@@ -30,10 +31,19 @@ func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) Eff
 	// OpenCode enforces read-only through per-agent permission config. Nexus V1
 	// can materialize and discover permission-scoped agents, but the current
 	// terminal session is not automatically rebound to that native agent yet.
-	// Therefore direct runtime read-only remains unsupported until activation
-	// and permission enforcement are proven E2E.
+	// When the host OS sandbox (bwrap/sandbox-exec) is available, Nexus wraps
+	// the provider launch in an enforced read-only/no-network boundary; the
+	// capability is then supported with that explicit mechanism. Without the
+	// wrapper the permission rules stay advisory and read-only stays
+	// UNSUPPORTED (fail closed).
 	readOnlyReviewStatus := CapabilityUnsupported
 	readOnlyReviewReason := "permission-scoped Agent Projection exists, but native activation/enforcement for the current runtime is not yet E2E-verified"
+	readOnlyMechanism := "OpenCode per-agent permissions via Nexus Agent Projection (activation not yet verified)"
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		readOnlyReviewStatus = CapabilitySupported
+		readOnlyReviewReason = ""
+		readOnlyMechanism = "OS sandbox read-only/no-network wrapper (bwrap/sandbox-exec) around the provider launch"
+	}
 
 	return EffectiveCapabilities{
 		Process: CapabilityEvidence{
@@ -116,9 +126,9 @@ func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) Eff
 		ReadOnlyReview: CapabilityEvidence{
 			Status:          readOnlyReviewStatus,
 			ProviderVersion: version,
-			Mechanism:       "OpenCode per-agent permissions via Nexus Agent Projection (activation not yet verified)",
+			Mechanism:       readOnlyMechanism,
 			Reason:          readOnlyReviewReason,
-			Tested:          false,
+			Tested:          sandbox.SandboxAvailable(sandbox.SandboxReadOnly),
 		},
 		ControlLevel: registry.ControlLevelTerminal,
 	}
@@ -140,6 +150,23 @@ func (d *OpenCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extr
 		return "", nil, nil, err
 	}
 	env := s.OverlayEnv(os.Environ(), home, filepath.Dir(bin), p.Name)
+
+	// Headless `opencode run` shares the managed background server by default
+	// (a server that outlives the launch environment and escapes any OS
+	// sandbox). `--standalone` keeps the turn private, but OpenCode resolves it
+	// before subcommands, so it must come first.
+	if len(extraArgs) > 0 && (extraArgs[0] == "run" || extraArgs[0] == "debug") {
+		hasStandalone := false
+		for _, arg := range extraArgs {
+			if arg == "--standalone" {
+				hasStandalone = true
+				break
+			}
+		}
+		if !hasStandalone {
+			extraArgs = append([]string{"--standalone"}, extraArgs...)
+		}
+	}
 
 	return bin, extraArgs, env, nil
 }

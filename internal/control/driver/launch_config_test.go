@@ -98,3 +98,23 @@ func TestApplyLaunchConfigurationNormalizesConfiguredYoloForCodex(t *testing.T) 
 		t.Fatalf("configured args=%v want %v", got, want)
 	}
 }
+
+func TestApplyLaunchConfigurationSandboxOptionConsumedByLauncher(t *testing.T) {
+	for _, mode := range []string{"readonly", "read-only", "write", "workspace-write"} {
+		got, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": mode}, []string{"run", "hello"})
+		if err != nil {
+			t.Fatalf("sandbox %q: %v", mode, err)
+		}
+		for _, arg := range got {
+			if arg == "sandbox" || arg == "--sandbox" {
+				t.Fatalf("sandbox mode %q leaked into provider argv: %v", mode, got)
+			}
+		}
+	}
+	if _, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": "bogus"}, []string{"run", "hello"}); err == nil {
+		t.Fatal("invalid sandbox mode must fail closed")
+	}
+	if _, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": true}, []string{"run", "hello"}); err == nil {
+		t.Fatal("non-string sandbox option must fail closed")
+	}
+}

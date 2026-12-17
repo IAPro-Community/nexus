@@ -28,6 +28,8 @@ const sourceFiles = [
   '../../notifications/FocusQueueSection.tsx',
   '../projects/ProjectManagerSurface.tsx',
   '../settings/RemoteAccessTab.tsx',
+  '../chat/ChatSurface.tsx',
+  '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
 ];

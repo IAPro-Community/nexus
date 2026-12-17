@@ -37,6 +37,7 @@ export const validProjectSurfaces = new Set<ProjectSurfaceKind>([
   'outputs',
   'maestro',
   'sessions',
+  'chat',
   'settings',
   'resources',
   'legacy-runtimes',

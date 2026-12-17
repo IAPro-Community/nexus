@@ -78,6 +78,32 @@ func TestAdoptHostAuthSkipsWhenAccountAlreadyOwnedByAnotherProfile(t *testing.T)
 	}
 }
 
+func TestCreateAGYDoesNotImportHostAccount(t *testing.T) {
+	dataDir, cfgDir, hostHome := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, key := range []string{"NEXUS_DATA_DIR", "AI_CLI_DATA_DIR", "AI_MANAGER_DATA_DIR"} {
+		t.Setenv(key, dataDir)
+	}
+	for _, key := range []string{"NEXUS_CONFIG_DIR", "AI_CLI_CONFIG_DIR", "AI_MANAGER_CONFIG_DIR"} {
+		t.Setenv(key, cfgDir)
+	}
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("HOME", hostHome)
+	tokenPath := filepath.Join(hostHome, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	if err := os.MkdirAll(filepath.Dir(tokenPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tokenPath, []byte(`{"id_token_email":"existing@example.com","token":{"refresh_token":"fixture"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create("agy", "new-account"); err != nil {
+		t.Fatal(err)
+	}
+	if info := GetAccountInfo("agy", "new-account"); info.Authenticated {
+		t.Fatalf("new profile inherited host account: %+v", info)
+	}
+}
+
 func TestValidateNoDuplicateAccountDetectsSameCodexAccountAndEmail(t *testing.T) {
 	dataDir := t.TempDir()
 	cfgDir := t.TempDir()
