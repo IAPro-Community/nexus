@@ -186,6 +186,7 @@ export interface CapacityPaceForecast {
   confidence: 'LOW' | 'MEDIUM' | 'HIGH';
   samples: number;
   used_per_hour: number;
+  projected_used_at_reset?: number;
   exhausts_at?: string | null;
   reset_at: string;
 }
@@ -203,6 +204,8 @@ export interface CapacityResourceStatus {
   last_observed_at: string;
   remaining_percent?: number | null;
   reset_description?: string;
+  reset_at?: string | null;
+  expires_at?: string | null;
   pace?: CapacityPaceForecast;
   acked: boolean;
   snoozed_until?: string | null;

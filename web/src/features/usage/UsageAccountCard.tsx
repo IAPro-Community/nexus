@@ -41,6 +41,7 @@ import {
   windowKindLabelKey,
   windowResetsSoon,
 } from './usageModel';
+import { capacityProjection } from './capacityProjectionModel';
 import styles from './UsageAccountCard.module.scss';
 
 const healthTone = (health: string) =>
@@ -94,6 +95,11 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [acking, setAcking] = useState(false);
 
+  const projection = capacityProjection(monitorState, now ?? Date.now());
+  const dateTime = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
   const qv = account.quota_view;
   const groups = asArray<
     NonNullable<NonNullable<ProviderAccount['quota_view']>['model_groups']>[number]
@@ -401,16 +407,35 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
               ) : null}
             </p>
           ) : null}
-          {monitorState?.pace?.status === 'RISING' && monitorState.pace.exhausts_at ? (
+          {projection?.resetAt !== undefined ? (
+            <p className={styles.stateLine}>
+              <Clock size={12} aria-hidden="true" />
+              <span>{t('usage.capacityResetAt', { time: dateTime.format(projection.resetAt) })}</span>
+            </p>
+          ) : null}
+          {projection?.percent !== undefined && monitorState ? (
+            <p
+              className={styles.stateLine}
+              data-state={projection.percent >= 100 ? 'warning' : undefined}
+            >
+              <Activity size={12} aria-hidden="true" />
+              <span>
+                {t('usage.capacityProjectedAtReset', {
+                  percent: new Intl.NumberFormat(i18n.language, {
+                    style: 'percent',
+                    maximumFractionDigits: 1,
+                  }).format(projection.percent / 100),
+                  window: monitorState.window_kind,
+                })}
+              </span>
+            </p>
+          ) : null}
+          {projection?.exhaustsAt !== undefined && monitorState?.pace ? (
             <p className={styles.stateLine} data-state="warning">
               <Clock size={12} aria-hidden="true" />
               <span>
                 {t('usage.paceForecast', {
-                  defaultValue: 'Projeção de esgotamento: {{time}} · confiança {{confidence}}',
-                  time: new Intl.DateTimeFormat(i18n.language, {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  }).format(new Date(monitorState.pace.exhausts_at)),
+                  time: dateTime.format(projection.exhaustsAt),
                   confidence: monitorState.pace.confidence,
                 })}
               </span>

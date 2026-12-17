@@ -2425,7 +2425,9 @@ export const ptBR = {
     selectProviderRequired: 'Selecione um provedor instalado',
 
     linkedFromHostDescription: 'Credentials inherited from the host CLI login.',
-    paceForecast: 'Forecast: {{forecast}}',
+    paceForecast: 'Previsão de esgotamento: {{time}} · confiança {{confidence}}',
+    capacityResetAt: 'Próximo reset: {{time}}',
+    capacityProjectedAtReset: 'Consumo projetado no reset: {{percent}} · {{window}}',
     quickConnectSuccess: 'Connected. You can close this dialog.',
   },
   flow: {

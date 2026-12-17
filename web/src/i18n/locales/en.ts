@@ -2413,7 +2413,9 @@ export const en = {
     selectProviderRequired: 'Selecione um provedor instalado',
 
     linkedFromHostDescription: 'Credentials inherited from the host CLI login.',
-    paceForecast: 'Forecast: {{forecast}}',
+    paceForecast: 'Projected exhaustion: {{time}} · confidence {{confidence}}',
+    capacityResetAt: 'Next reset: {{time}}',
+    capacityProjectedAtReset: 'Projected usage at reset: {{percent}} · {{window}}',
     quickConnectSuccess: 'Connected. You can close this dialog.',
   },
   flow: {
