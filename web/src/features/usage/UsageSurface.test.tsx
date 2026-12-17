@@ -14,8 +14,8 @@ describe('usage responsiveness contract', () => {
 });
 
 describe('usage area contract', () => {
-  it('orders the three areas as accounts, consumption and diagnostics', () => {
-    expect([...USAGE_AREAS]).toEqual(['accounts', 'consumption', 'diagnostics']);
+  it('keeps manager within the existing usage areas', () => {
+    expect([...USAGE_AREAS]).toEqual(['accounts', 'manager', 'consumption', 'diagnostics']);
   });
 
   it('restores the persisted area only when it is a known value', () => {

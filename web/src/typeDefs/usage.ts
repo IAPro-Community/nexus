@@ -69,6 +69,16 @@ export interface HostSessionImportResult {
   status: HostSessionImportStatus;
 }
 
+export interface ManagerAssignment {
+  scope_key: string;
+  ownership: 'company' | 'personal' | 'unknown';
+  assigned_to: string;
+  team: string;
+  plan_label: string;
+  revision: number;
+  updated_at: string;
+}
+
 export interface ProviderAccount {
   id: string;
   provider: string;

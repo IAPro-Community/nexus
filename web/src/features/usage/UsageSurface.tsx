@@ -36,6 +36,7 @@ import { ConsumptionBreakdownPanel } from './ConsumptionBreakdownPanel';
 import { RegisterProviderModal } from './RegisterProviderModal';
 import { SchedulerExplainModal } from './SchedulerExplainModal';
 import { UsageAccountCard } from './UsageAccountCard';
+import { ManagerAccountsPanel } from './ManagerAccountsPanel';
 import { UsageDiagnosticsPanel } from './UsageDiagnosticsPanel';
 import { UsagePolicyPanel } from './UsagePolicyPanel';
 import { UsageRecommendRail } from './UsageRecommendRail';
@@ -78,6 +79,7 @@ const monitorSeverityRank = (state: string): number => {
 // Usage surface areas: "Contas e limites | Consumo | Diagnósticos".
 const areaTabs: Array<{ id: UsageArea; labelKey: string; Icon: LucideIcon }> = [
   { id: 'accounts', labelKey: 'usage.areaAccounts', Icon: Users },
+  { id: 'manager', labelKey: 'usage.areaManager', Icon: Users },
   { id: 'consumption', labelKey: 'usage.areaConsumption', Icon: Gauge },
   { id: 'diagnostics', labelKey: 'usage.areaDiagnostics', Icon: Stethoscope },
 ];
@@ -414,7 +416,7 @@ export const UsageSurface: React.FC<{
               {t('usage.loadedAt', 'Atualizado')}: {new Date(loadedAt).toLocaleTimeString()}
             </small>
           ) : null}
-          {activeArea === 'accounts' ? (
+          {activeArea === 'accounts' || activeArea === 'manager' ? (
             <>
               <Button
                 size="sm"
@@ -702,6 +704,14 @@ export const UsageSurface: React.FC<{
               </>
             ) : null}
           </>
+        ) : null}
+
+        {activeArea === 'manager' && !loading ? (
+          <ManagerAccountsPanel
+            accounts={accounts}
+            now={now}
+            onRegister={() => setShowAddAccount(true)}
+          />
         ) : null}
 
         {activeArea === 'consumption' && !loading ? (

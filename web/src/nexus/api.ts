@@ -1329,6 +1329,18 @@ export const nexus = {
     );
   },
 
+  listManagerAssignments: () =>
+    request<import('../types').ManagerAssignment[]>('/api/v1/manager/assignments'),
+  saveManagerAssignment: (
+    provider: string,
+    profile: string,
+    assignment: import('../types').ManagerAssignment,
+  ) =>
+    request<import('../types').ManagerAssignment>('/api/v1/manager/assignments', {
+      method: 'PUT',
+      body: JSON.stringify({ provider, profile, ...assignment }),
+    }),
+
   // Capacity Monitor (revival T6)
   getCapacityStatus: () => request<import('../types').CapacityStatus>('/api/v1/capacity/status'),
   getPublicServiceStatus: () =>
