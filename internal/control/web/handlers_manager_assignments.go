@@ -14,13 +14,20 @@ import (
 // A narrower manager-only remote role is a separate authorization feature.
 func (h *NexusHandler) handleManagerAssignments(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	if h == nil || h.auth == nil || h.nexus == nil || h.nexus.Store() == nil {
+	// Authorization runs before any availability check. Reporting an internal
+	// resource state to an unauthenticated caller would leak server state and
+	// mask the real 403 from remote clients.
+	if h == nil || h.auth == nil {
 		writeError(w, http.StatusServiceUnavailable, "manager unavailable")
 		return
 	}
 	session := h.auth.AuthenticateRequest(r)
 	if session == nil || !session.CanControl() {
 		writeError(w, http.StatusForbidden, "manager permission required")
+		return
+	}
+	if h.nexus == nil || h.nexus.Store() == nil {
+		writeError(w, http.StatusServiceUnavailable, "manager unavailable")
 		return
 	}
 	st := h.nexus.Store()

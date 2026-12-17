@@ -30,12 +30,19 @@ func (h *NexusHandler) handleManagerMetrics(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if h == nil || h.auth == nil || h.nexus == nil || h.nexus.Store() == nil {
+	// Authorization precedes availability for the same reason as the
+	// assignments handler: do not report internal resource state to a caller
+	// that has not proven a controller session.
+	if h == nil || h.auth == nil {
 		writeError(w, http.StatusServiceUnavailable, "manager unavailable")
 		return
 	}
 	if session := h.auth.AuthenticateRequest(r); session == nil || !session.CanControl() {
 		writeError(w, http.StatusForbidden, "manager permission required")
+		return
+	}
+	if h.nexus == nil || h.nexus.Store() == nil {
+		writeError(w, http.StatusServiceUnavailable, "manager unavailable")
 		return
 	}
 	st := h.nexus.Store()
