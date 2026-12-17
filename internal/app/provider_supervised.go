@@ -17,6 +17,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	"github.com/IAPro-Community/nexus/internal/profile"
@@ -200,7 +201,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 			_ = launcher.Default().Stop(session.RuntimeID)
 			return fmt.Errorf("prepare interactive Lead: %w", err)
 		}
-		fmt.Fprintf(os.Stderr, "⚠ [nexus] STICKY_LEAD indisponível (%v); continuando com TTY provider-native.\n", err)
+		fmt.Fprintf(os.Stderr, "%s\n", localization.T("launch.stickyLeadUnavailable", map[string]any{"Error": err}))
 		return attachRuntime(session.RuntimeID)
 	}
 	if err := n.RuntimeRegistry().UpdateInteractiveLeadBinding(session.RuntimeID, lead.AgentID, lead.ProjectID, lead.ProjectName); err != nil {
@@ -209,7 +210,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 			_ = launcher.Default().Stop(session.RuntimeID)
 			return fmt.Errorf("persist interactive Lead runtime metadata: %w", err)
 		}
-		fmt.Fprintf(os.Stderr, "⚠ [nexus] não foi possível persistir STICKY_LEAD (%v); continuando com TTY provider-native.\n", err)
+		fmt.Fprintf(os.Stderr, "%s\n", localization.T("launch.stickyLeadPersistFailed", map[string]any{"Error": err}))
 		return attachRuntime(session.RuntimeID)
 	}
 	session.AgentID = lead.AgentID

@@ -12,6 +12,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	"github.com/IAPro-Community/nexus/internal/profile"
@@ -53,6 +54,7 @@ func TestRunTreatsColonInTaskGoalAsGoalNotProvider(t *testing.T) {
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	useLocale(t, "pt-BR")
 
 	err := runCmd([]string{"Create NEXUS_RUNTIME_HOMOLOGATION.txt with exactly one line: NEXUS_CODEX_RUNTIME_OK"})
 	if err == nil || !strings.Contains(err.Error(), "nenhum projeto ativo") {
@@ -65,6 +67,7 @@ func TestRunGoalCommandReleasesStoreHandle(t *testing.T) {
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	useLocale(t, "pt-BR")
 
 	st := nexus.Default().Store()
 	if st == nil {
@@ -611,8 +614,30 @@ func TestQuotaUnknownLabelReturnsStatusAwarePlaceholder(t *testing.T) {
 func TestGoalModeIsDisabledWithoutOptIn(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
-	err := runGoalCmd([]string{"test goal"})
-	if err == nil || !strings.Contains(err.Error(), "desativada") {
-		t.Fatalf("expected disabled goal mode, got %v", err)
+
+	// The refusal is localized: assert the actionable content in both
+	// languages instead of one hardcoded word.
+	previous := localization.Current()
+	t.Cleanup(func() { localization.Set(previous) })
+	for _, tc := range []struct{ locale, want string }{
+		{"pt-BR", "desativada"},
+		{"en", "disabled"},
+	} {
+		localization.Set(tc.locale)
+		err := runGoalCmd([]string{"test goal"})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: expected disabled goal mode, got %v", tc.locale, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "NEXUS_FEATURE_MISSIONS=true") {
+			t.Fatalf("%s: refusal must name the enabling flag, got %v", tc.locale, err)
+		}
 	}
+}
+
+// useLocale pins the catalog for one test and restores it afterwards.
+func useLocale(t *testing.T, locale string) {
+	t.Helper()
+	previous := localization.Current()
+	localization.Set(locale)
+	t.Cleanup(func() { localization.Set(previous) })
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
@@ -111,7 +112,9 @@ func refreshCodexLaunchQuota(
 		case item, ok := <-results:
 			if !ok {
 				if completed > 0 {
-					fmt.Fprintf(os.Stderr, "⚡ [nexus] Codex: %d/%d perfil(is) com quota atual validada\n", verified, len(toProbe))
+					fmt.Fprintf(os.Stderr, "%s\n", localization.T("launch.codexQuotaVerified", map[string]any{
+						"Verified": verified, "Total": len(toProbe),
+					}))
 				}
 				return
 			}
@@ -126,7 +129,7 @@ func refreshCodexLaunchQuota(
 				verified++
 			}
 		case <-probeCtx.Done():
-			fmt.Fprintf(os.Stderr, "⚠ [nexus] consulta de quota Codex encerrada após limite global; contas sem verificação permanecem UNKNOWN\n")
+			fmt.Fprintf(os.Stderr, "%s\n", localization.T("launch.codexQuotaProbeStopped"))
 			return
 		}
 	}

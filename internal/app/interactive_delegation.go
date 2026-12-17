@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"os"
 	"strings"
 
@@ -39,11 +40,13 @@ func runInteractiveSingleTurnDelegate(n *nexus.Nexus, session registry.RuntimeSe
 	})
 	if err != nil {
 		_ = submitPromptToLead(context.Background(), n, leadAgentID, session.RuntimeID,
-			fmt.Sprintf("A delegação de turno único falhou antes de iniciar execução: %v. O provider delegado não executou a tarefa. Informe a falha e pergunte ao usuário se deseja prosseguir com o Lead atual ou tentar outro provider. Não execute a solicitação sem essa escolha. Solicitação original: %s", err, prompt))
+			localization.T("delegation.singleTurnFailed", map[string]any{"Error": err, "Prompt": prompt}))
 		return
 	}
-	message := fmt.Sprintf("Resultado delegado de %s:%s para a solicitação: %s\n\n%s\n\nSintetize este resultado para o usuário e preserve a autoria do provider delegado.",
-		result.Provider, result.Profile, prompt, result.Output)
+	message := localization.T("delegation.result", map[string]any{
+		"Provider": result.Provider, "Profile": result.Profile,
+		"Prompt": prompt, "Output": result.Output,
+	})
 	_ = submitPromptToLead(context.Background(), n, leadAgentID, session.RuntimeID, message)
 }
 
@@ -84,7 +87,7 @@ func startInteractiveDelegatedMission(n *nexus.Nexus, session registry.RuntimeSe
 		return nil, fmt.Errorf("nexus is unavailable")
 	}
 	if !nexus.AdvancedFeatureEnabled("MISSIONS") {
-		return nil, fmt.Errorf("mission desativada: habilite NEXUS_FEATURES_ENABLED=true e NEXUS_FEATURE_MISSIONS=true")
+		return nil, fmt.Errorf("%s", localization.T("feature.missionsDisabled"))
 	}
 	result, err := n.StartDispatch(context.Background(), nexus.DispatchRequest{
 		ProjectID:            session.ProjectID,
@@ -138,7 +141,9 @@ func waitInteractiveDelegatedMission(n *nexus.Nexus, session registry.RuntimeSes
 	if result.Run != nil {
 		state = string(result.Run.State)
 	}
-	message := fmt.Sprintf("Solicitação original: %s\nA Mission %s está em %s (dispatch %s). Revise arquivos, testes, receipts e routing report; depois sintetize o resultado integrado para o usuário.", prompt, result.RunID, state, result.Status)
+	message := localization.T("delegation.missionSettled", map[string]any{
+		"Prompt": prompt, "Run": result.RunID, "State": state, "Status": result.Status,
+	})
 	if err := submitPromptToLead(ctx, n, leadAgentID, session.RuntimeID, message); err != nil {
 		fmt.Fprintf(os.Stderr, "[nexus] delegated Mission %s settled, but Lead synthesis failed: %v\n", result.RunID, err)
 	}
@@ -152,7 +157,23 @@ func interactiveDelegationFailure(n *nexus.Nexus, session registry.RuntimeSessio
 	if runLabel == "" {
 		runLabel = "unknown"
 	}
-	fallback := fmt.Sprintf("A Mission %s já foi admitida, mas o Nexus não conseguiu %s. Não repita automaticamente a solicitação no Lead porque podem existir side effects parciais. Informe o estado e a limitação ao usuário: %v", runLabel, action, err)
+	fallback := localization.T("delegation.missionFailure", map[string]any{
+		"Run": runLabel, "Action": delegationActionLabel(action), "Error": err,
+	})
 	fmt.Fprintf(os.Stderr, "[nexus] Mission %s could not %s: %v; automatic Direct fallback is disabled after admission\n", runLabel, action, err)
 	_ = submitPromptToLead(context.Background(), n, leadAgentID, session.RuntimeID, fallback)
+}
+
+// delegationActionLabel maps the internal action token to a localized verb
+// phrase. The raw token stays in the structured stderr line; the prompt sent to
+// the model must read naturally in the UI language.
+func delegationActionLabel(action string) string {
+	switch action {
+	case "wait for Mission":
+		return localization.T("delegation.actionWait")
+	case "complete Mission":
+		return localization.T("delegation.actionComplete")
+	default:
+		return action
+	}
 }

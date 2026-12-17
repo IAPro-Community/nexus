@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,6 +42,13 @@ func sortUsageRows(rows []UsageTableRow) {
 		}
 		if rows[i].Profile != rows[j].Profile {
 			return rows[i].Profile < rows[j].Profile
+		}
+		if strings.EqualFold(rows[i].Provider, "agy") {
+			iGemini := strings.Contains(strings.ToLower(rows[i].Group), "gemini")
+			jGemini := strings.Contains(strings.ToLower(rows[j].Group), "gemini")
+			if iGemini != jGemini {
+				return iGemini
+			}
 		}
 		return rows[i].Group < rows[j].Group
 	})
@@ -147,15 +153,15 @@ func usageHealthSummary(rows []UsageTableRow) string {
 	if configured == 0 {
 		return ""
 	}
-	parts := []string{fmt.Sprintf("%d/%d lançáveis", launchable, configured)}
+	parts := []string{localization.T("tui.usage.launchable", map[string]any{"Ready": launchable, "Total": configured})}
 	if exhausted > 0 {
-		parts = append(parts, fmt.Sprintf("%d esgotada(s)", exhausted))
+		parts = append(parts, localization.T("tui.usage.exhaustedCount", map[string]any{"Count": exhausted}))
 	}
 	if limited > 0 {
-		parts = append(parts, fmt.Sprintf("%d limitada(s)", limited))
+		parts = append(parts, localization.T("tui.usage.limitedCount", map[string]any{"Count": limited}))
 	}
 	if nodata > 0 {
-		parts = append(parts, fmt.Sprintf("%d sem dados", nodata))
+		parts = append(parts, localization.T("tui.usage.noDataCount", map[string]any{"Count": nodata}))
 	}
 	return strings.Join(parts, " · ")
 }

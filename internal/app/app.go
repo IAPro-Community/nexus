@@ -15,6 +15,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 	"github.com/IAPro-Community/nexus/internal/control/flags"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/conversation"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
@@ -88,6 +89,13 @@ func runCommand(args []string) error {
 		}
 	}
 
+	// `nexus <command> --help` answers before the handler runs: help must never
+	// execute the command (some handlers open a TUI, spawn a provider or dump
+	// data). Provider commands keep their merged help below.
+	if topic, ok := commandHelpTopic(args); ok {
+		return printCommandHelp(topic)
+	}
+
 	switch args[0] {
 	case "help", "-h", "--help":
 		if len(args) > 1 && args[1] == "all" {
@@ -101,13 +109,19 @@ func runCommand(args []string) error {
 			}
 			return flags.ShowProviderHelp(args[1])
 		}
+		if len(args) > 1 {
+			if topic, ok := canonicalHelpTopic(args[1]); ok {
+				return printCommandHelp(topic)
+			}
+		}
 		usage()
 		return nil
 	case "version", "--version", "-v":
 		return versionCmd(args[1:])
 	case "release":
 		return release.Run(".")
-	case "web", "open":
+	case "web", "open", "serve":
+		// `serve` is the alias the getting-started docs use for headless hosts.
 		return controlWebCmd(args[1:])
 	case "plan", "plans":
 		return planCmd(args[1:])
@@ -212,6 +226,16 @@ func runCommand(args []string) error {
 		return tunnelCmd(args[1:])
 	case "__control-host":
 		return controlHostCmd(args[1:])
+	case "sandbox-helper":
+		// OS sandbox network helpers (filter proxy / loopback bridge) run as
+		// this same binary inside the private network namespace.
+		if code, handled := sandbox.RunHelper(args[1:]); handled {
+			if code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		}
+		return fmt.Errorf("unknown sandbox helper %q", strings.Join(args[1:], " "))
 	case "codex", "agy", "claude", "opencode", "cursor", "zcode", "omp":
 		prov := args[0]
 		if flags.IsHelpFlag(args[1:]) {
@@ -319,7 +343,6 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 	case LaunchModeDirect:
 		args = resolver.StripControlFlags()
 	}
-	fmt.Fprintf(os.Stderr, "⚡ [nexus] iniciando %s…\n", provName)
 
 	// Keep quota monitoring alive for the lifetime of direct provider commands,
 	// including nexus agy/codex/cursor invocations.
@@ -359,13 +382,32 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 	}
 
 	if len(candidates) == 0 {
-		return fmt.Errorf("no profiles configured for provider %s. Run: %s add %s <name>", provName, progName(), provName)
+		// A missing CLI and a missing account need different fixes. Saying
+		// "no profiles configured" for an uninstalled provider sends the user
+		// through a login flow that cannot help.
+		if det := pAdapter.Detect(context.Background()); !det.Installed {
+			reason := strings.TrimSpace(det.Error)
+			if reason == "" {
+				reason = "binary not found in PATH"
+			}
+			return fmt.Errorf("%s is not installed: %s. Install the %s CLI, then run '%s doctor'", provName, reason, provName, progName())
+		}
+		// An explicit profile that does not exist must name what was asked for;
+		// otherwise a typo reads as "this provider has no accounts at all".
+		if explicitProfile != "" {
+			return fmt.Errorf("profile %q not found for provider %s. Run: %s accounts add %s <name> (or %s providers list to see configured profiles)", explicitProfile, provName, progName(), provName, progName())
+		}
+		return fmt.Errorf("no profiles configured for provider %s. Run: %s accounts add %s <name>", provName, progName(), provName)
 	}
 
 	candidates, err = launchableProfiles(provName, explicitProfile, candidates)
 	if err != nil {
 		return err
 	}
+	// Announce the launch only once the provider and the requested profile are
+	// known to exist: printing "iniciando" before validation made a typo look
+	// like a refused launch instead of a wrong name.
+	fmt.Fprintf(os.Stderr, "⚡ [nexus] iniciando %s…\n", provName)
 
 	// Direct/scripted launches share the same bounded Codex quota freshness
 	// rules as the default supervised TTY route. Explicit profiles skip probe.
@@ -394,16 +436,18 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 				snap, _ = qEng.GetCachedUsageForScope(accounts[p.Name].AccountScope)
 			}
 			qv := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
-			reason := qv.AvailabilityLabel()
+			reason := localization.T(qv.AvailabilityLabelKey())
 			detail := ""
 			if len(qv.AvailReasons.ExhaustedWindows) > 0 {
-				detail = fmt.Sprintf(" (janelas esgotadas: %s)", strings.Join(qv.AvailReasons.ExhaustedWindows, ", "))
+				detail = " " + localization.T("launch.exhaustedWindows", map[string]any{
+					"Windows": strings.Join(qv.AvailReasons.ExhaustedWindows, ", "),
+				})
 			}
 			fmt.Fprintf(os.Stderr, "   ✗ %s: %s%s\n", p.Name, reason, detail)
 		}
-		fmt.Fprintf(os.Stderr, "\n   Verifique a quota em 'nexus usage' (atualização em segundo plano).\n")
-		fmt.Fprintf(os.Stderr, "   Com quota desconhecida, o Nexus pode usar somente um perfil já fixado ou padrão,\n")
-		fmt.Fprintf(os.Stderr, "   sem afirmar que ele possui mais capacidade. Para escolha explícita: nexus %s:<perfil>\n\n", provName)
+		fmt.Fprintf(os.Stderr, "%s\n\n", localization.T("launch.quotaHint", map[string]any{
+			"P": progName(), "Provider": provName,
+		}))
 	}
 
 	cwd, _ := os.Getwd()
@@ -424,11 +468,14 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 		if summary := qvCap.CompactGroupSummary(); summary != "" {
 			capInfo = fmt.Sprintf(" [Cap: %s]", summary)
 		}
-		selectionLabel := "quota inteligente"
+		selectionLabel := localization.T("launch.selectionSmartQuota")
 		if balanced {
-			selectionLabel = "balanceamento round-robin"
+			selectionLabel = localization.T("launch.selectionRoundRobin")
 		}
-		fmt.Fprintf(os.Stderr, "⚡ [%s] Usando perfil: %s:%s (%s; %s)%s\n", progName(), provName, p.Name, accEmail, selectionLabel, capInfo)
+		fmt.Fprintf(os.Stderr, "%s\n", localization.T("launch.usingProfile", map[string]any{
+			"P": progName(), "Provider": provName, "Profile": p.Name,
+			"Account": accEmail, "Selection": selectionLabel, "Capacity": capInfo,
+		}))
 
 		start := time.Now()
 		_ = telemetry.LogEvent(telemetry.Event{
@@ -784,16 +831,20 @@ func profilesCmd(args []string) error {
 			}
 			if len(item.RemovedProfiles) > 0 {
 				removedAny = true
-				fmt.Printf("✓ %s (%s): removidos [%s], mantido %s\n",
-					item.Provider, label, strings.Join(item.RemovedProfiles, ", "), item.KeptProfile)
+				fmt.Println(localization.T("accounts.dedupe.removed", map[string]any{
+					"Provider": item.Provider, "Label": label,
+					"Removed": strings.Join(item.RemovedProfiles, ", "), "Kept": item.KeptProfile,
+				}))
 			}
 			if len(item.SkippedLocked) > 0 {
-				fmt.Printf("⚠ %s (%s): perfis em uso não removidos [%s]\n",
-					item.Provider, label, strings.Join(item.SkippedLocked, ", "))
+				fmt.Println(localization.T("accounts.dedupe.keptInUse", map[string]any{
+					"Provider": item.Provider, "Label": label,
+					"Skipped": strings.Join(item.SkippedLocked, ", "),
+				}))
 			}
 		}
 		if !removedAny && len(cleaned) == 0 {
-			fmt.Println("Nenhuma conta duplicada encontrada.")
+			fmt.Println(localization.T("accounts.dedupe.none"))
 		}
 		return nil
 	}
@@ -806,9 +857,10 @@ func profilesCmd(args []string) error {
 			if label == "" {
 				label = item.Identity
 			}
-			fmt.Fprintf(os.Stderr,
-				"Contas duplicadas removidas em %s (%s): %s (mantido %s).\n",
-				item.Provider, label, strings.Join(item.RemovedProfiles, ", "), item.KeptProfile)
+			fmt.Fprintln(os.Stderr, localization.T("accounts.dedupe.removedNotice", map[string]any{
+				"Provider": item.Provider, "Label": label,
+				"Removed": strings.Join(item.RemovedProfiles, ", "), "Kept": item.KeptProfile,
+			}))
 		}
 	}
 	ps, err := profile.List()
@@ -863,15 +915,18 @@ func profilesCmd(args []string) error {
 		fmt.Printf("%-10s %-18s %-28s %-16s %-12s %s\n", p.Provider, p.Name, email, acc.Plan, acc.Status, star)
 	}
 	if dups := profile.FindDuplicateAccountGroups(context.Background(), ps); len(dups) > 0 {
-		fmt.Println("\n⚠ Contas duplicadas detectadas no mesmo provedor:")
+		fmt.Println()
+		fmt.Println(localization.T("accounts.dedupe.detected"))
 		for _, grp := range dups {
 			label := grp.AccountLabel
 			if label == "" {
 				label = grp.Identity
 			}
-			fmt.Printf("  • %s (%s): %s\n", grp.Provider, label, strings.Join(grp.Profiles, ", "))
+			fmt.Println(localization.T("accounts.dedupe.bullet", map[string]any{
+				"Provider": grp.Provider, "Label": label, "Profiles": strings.Join(grp.Profiles, ", "),
+			}))
 		}
-		fmt.Printf("  Use `%s remove <provider> <perfil>` para limpar duplicatas antigas.\n", progName())
+		fmt.Println(localization.T("accounts.dedupe.cleanupHint", map[string]any{"P": progName()}))
 	}
 	return nil
 }
@@ -1253,15 +1308,35 @@ func sessionsCmd(args []string) error {
 	}
 
 	if len(convs) == 0 {
-		fmt.Println("No sessions found.")
+		fmt.Println(localization.T("sessions.noneFound"))
 		return nil
+	}
+
+	// The session list is a full-screen TUI: check for a terminal before
+	// building it, so the raw "could not open a new TTY" never reaches the
+	// user (same guard as the resume picker).
+	if !IsTerminal() {
+		return errors.New(localization.T("sessions.pickerNeedsTTY", map[string]any{
+			"JSON":   progName() + " sessions --json",
+			"Resume": progName() + " resume <id>",
+		}))
 	}
 	rows := make([]tui.DataTableRow, 0, len(convs))
 	for _, c := range convs {
 		values := []string{c.Provider, c.ID, c.Title, c.Workspace}
 		rows = append(rows, tui.DataTableRow{Values: values, SearchText: strings.Join(values, " ")})
 	}
-	return tui.RunDataTable(tui.DataTableOptions{Title: "Nexus · Sessões recentes", FilterPlaceholder: "filtrar por provedor, sessão, título ou workspace", Columns: []tui.DataTableColumn{{Title: "PROVEDOR", Width: 12}, {Title: "SESSÃO", Width: 28}, {Title: "TÍTULO", Width: 30}, {Title: "WORKSPACE", Width: 38}}, Rows: rows})
+	return tui.RunDataTable(tui.DataTableOptions{
+		Title:             localization.T("sessions.title"),
+		FilterPlaceholder: localization.T("sessions.filterPlaceholder"),
+		Columns: []tui.DataTableColumn{
+			{Title: localization.T("tui.usage.col_provider"), Width: 12},
+			{Title: localization.T("sessions.col_session"), Width: 28},
+			{Title: localization.T("sessions.col_title"), Width: 30},
+			{Title: localization.T("sessions.col_workspace"), Width: 38},
+		},
+		Rows: rows,
+	})
 }
 
 func workspacesCmd(args []string) error {
@@ -1568,10 +1643,10 @@ func isRunProviderInvocation(args []string) bool {
 func runGoalCmd(args []string) error {
 	goal := strings.TrimSpace(strings.Join(args, " "))
 	if goal == "" {
-		return fmt.Errorf("informe o objetivo da tarefa")
+		return fmt.Errorf("%s", localization.T("goal.missingObjective"))
 	}
 	if !nexus.AdvancedFeatureEnabled("MISSIONS") {
-		return fmt.Errorf("execução autônoma Nexus desativada; habilite explicitamente NEXUS_FEATURES_ENABLED=true e NEXUS_FEATURE_MISSIONS=true")
+		return fmt.Errorf("%s", localization.T("goal.autonomyDisabled"))
 	}
 
 	ctx := context.Background()
@@ -1589,12 +1664,12 @@ func runGoalCmd(args []string) error {
 		return err
 	}
 	if len(projects) == 0 {
-		return fmt.Errorf("nenhum projeto ativo; registre um projeto primeiro")
+		return fmt.Errorf("%s", localization.T("goal.noProject"))
 	}
 	project := projects[0]
 	intentDecision, decisionErr := n.DecideIntentForProject(ctx, project.ID, goal)
 	if decisionErr != nil {
-		return fmt.Errorf("decidir intenção: %w", decisionErr)
+		return fmt.Errorf("%s: %w", localization.T("goal.decideIntent"), decisionErr)
 	}
 	if intentDecision.Strategy == nexus.IntentClarify {
 		return fmt.Errorf("BLOCKED_NEEDS_USER: %s", strings.Join(intentDecision.BlockingQuestions, "; "))
@@ -1607,16 +1682,16 @@ func runGoalCmd(args []string) error {
 		DelegationMode: nexus.DelegationAuto,
 	})
 	if err != nil {
-		return fmt.Errorf("classificar e decompor tarefa: %w", err)
+		return fmt.Errorf("%s: %w", localization.T("goal.decompose"), err)
 	}
 	flowPlan := nexus.WorkPlanFromFlow(proposal.Flow)
 	structuredFacts, err := nexus.PersistIntentDecisionFacts(flowPlan.StructuredFacts, intentDecision)
 	if err != nil {
-		return fmt.Errorf("persistir decisão de intenção: %w", err)
+		return fmt.Errorf("%s: %w", localization.T("goal.persistIntent"), err)
 	}
 	plan, err := n.CreateWorkPlan(ctx, project.ID, proposal.Title, proposal.Description, flowPlan.Phases, structuredFacts)
 	if err != nil {
-		return fmt.Errorf("persistir plano da tarefa: %w", err)
+		return fmt.Errorf("%s: %w", localization.T("goal.persistPlan"), err)
 	}
 	run, err := n.StartMissionRun(ctx, plan.ID, "", runner.DefaultAutonomyContract(), true)
 	if err != nil {
@@ -1635,7 +1710,15 @@ func runGoalCmd(args []string) error {
 
 func resumeCmd(args []string) error {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "Buscando histórico local de sessões…")
+		// The picker is a full-screen TUI: check for a terminal before loading
+		// history, so the raw "could not open a new TTY" never reaches the user.
+		if !IsTerminal() {
+			return errors.New(localization.T("resume.pickerNeedsTTY", map[string]any{
+				"Sessions": progName() + " sessions",
+				"Resume":   progName() + " resume",
+			}))
+		}
+		fmt.Fprintln(os.Stderr, localization.T("resume.searching"))
 		convs, err := codex.ListUnifiedResumeSessions(context.Background())
 		if err != nil {
 			return err
@@ -1645,7 +1728,7 @@ func resumeCmd(args []string) error {
 			return err
 		}
 		if len(convs) == 0 && len(others) == 0 {
-			fmt.Println("Nenhuma sessão local encontrada.")
+			fmt.Println(localization.T("resume.none"))
 			return nil
 		}
 		rows := make([]tui.DataTableRow, 0, len(convs)+len(others))
@@ -1665,7 +1748,9 @@ func resumeCmd(args []string) error {
 			rows = append(rows, tui.DataTableRow{
 				Key: key, Values: values, Disabled: c.UnavailableReason != "",
 				SearchText: strings.Join(append(values, c.ID), " "),
-				Detail:     fmt.Sprintf("Conta: %s · Projeto: %s · Sessão: %s · %s", c.Account, c.Workspace, c.ID, status),
+				Detail: localization.T("resume.detailAccount", map[string]any{
+					"Account": c.Account, "Project": c.Workspace, "Session": c.ID, "Status": status,
+				}),
 			})
 		}
 		for _, c := range others {
@@ -1677,18 +1762,26 @@ func resumeCmd(args []string) error {
 			times[key] = c.LastModified
 			account := c.Profile
 			if account == "" {
-				account = "perfil padrão"
+				account = localization.T("resume.defaultProfile")
 			}
 			values := []string{when, strings.ToUpper(c.Provider), c.Title, c.Workspace, account}
 			rows = append(rows, tui.DataTableRow{Key: key, Values: values,
 				SearchText: strings.Join(append(values, c.ID, c.Profile), " "),
-				Detail:     fmt.Sprintf("Provedor: %s · Perfil: %s · Projeto: %s · Sessão: %s", c.Provider, account, c.Workspace, c.ID),
+				Detail: localization.T("resume.detailProvider", map[string]any{
+					"Provider": c.Provider, "Profile": account, "Project": c.Workspace, "Session": c.ID,
+				}),
 			})
 		}
 		sort.SliceStable(rows, func(i, j int) bool { return times[rows[i].Key].After(times[rows[j].Key]) })
 		selected, err := tui.SelectDataTable(tui.DataTableOptions{
-			Title: "Nexus · Histórico de sessões", FilterPlaceholder: "buscar título, projeto, conta ou UUID",
-			Columns: []tui.DataTableColumn{{Title: "DATA", Width: 16}, {Title: "CONTA", Width: 24}, {Title: "TÍTULO", Width: 32}, {Title: "PROJETO", Width: 28}, {Title: "PERFIL / ESTADO", Width: 35}}, Rows: rows,
+			Title: localization.T("resume.pickerTitle"), FilterPlaceholder: localization.T("resume.pickerFilter"),
+			Columns: []tui.DataTableColumn{
+				{Title: localization.T("resume.colWhen"), Width: 16},
+				{Title: localization.T("resume.colAccount"), Width: 24},
+				{Title: localization.T("resume.colTitle"), Width: 32},
+				{Title: localization.T("resume.colProject"), Width: 28},
+				{Title: localization.T("resume.colProfileStatus"), Width: 35},
+			}, Rows: rows,
 		})
 		if err != nil || selected == "" {
 			return err
@@ -1711,7 +1804,7 @@ func resumeCmd(args []string) error {
 				return executeResume(c.Provider, c.Profile, c.ID, nil)
 			}
 		}
-		return errors.New("sessão selecionada não encontrada")
+		return errors.New(localization.T("resume.selectionMissing"))
 	}
 
 	sessionID := args[0]
@@ -1753,74 +1846,62 @@ func completionCmd(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: %s completion <bash|zsh|fish|powershell>", progName())
 	}
+	words := strings.Join(append(completionCommands(), completionProviders()...), " ")
+	flags := "--supervised --direct --lead --yolo --continue --resume"
 	switch args[0] {
 	case "bash":
-		fmt.Print(`_nexus_completion() {
+		fmt.Printf(`_nexus_completion() {
     local cur prev opts
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts="web start stop ps running attach handoff continue resume tunnel control ui providers profiles add remove login logout use status usage inspect sessions workspaces bind unbind bindings explain doctor security history stats config update maestro completion version release codex agy claude opencode cursor omp --supervised --direct --lead --yolo --continue --resume"
+    opts="%s %s"
     COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
     return 0
 }
 complete -F _nexus_completion nexus
 complete -F _nexus_completion ai
-`)
+`, words, flags)
 	case "zsh":
-		fmt.Print(`#compdef nexus ai
+		entries := make([]string, 0, len(completionCommands()))
+		for _, command := range completionCommands() {
+			description := command
+			if topic, ok := canonicalHelpTopic(command); ok {
+				description = localization.T("help.cmd." + topic)
+			}
+			entries = append(entries, fmt.Sprintf("        '%s:%s'", command, strings.ReplaceAll(description, "'", "")))
+		}
+		fmt.Printf(`#compdef nexus ai
 _nexus() {
     local -a commands
     commands=(
-        'web:Launch IAPro Nexus Workspace OS (Web UI)'
-        'tunnel:Remote access via Cloudflare Quick Tunnel'
-        'start:Start supervised agent runtime'
-        'stop:Stop running supervised runtime'
-        'ps:List active supervised runtimes'
-        'running:List active supervised runtimes'
-        'attach:Attach terminal to running runtime'
-        'handoff:Same-provider account handoff'
-        'continue:Cross-provider context handoff'
-        'control:Nexus Supervised Agent Runtimes'
-        'ui:Interactive Control Center'
-        'providers:List AI providers and capabilities'
-        'profiles:List configured profiles'
-        'add:Add a provider authentication profile'
-        'remove:Remove a profile'
-        'login:Run provider official login flow'
-        'logout:Run provider official logout flow'
-        'use:Set default active profile for provider'
-        'status:Display profile health, plan and account status'
-        'usage:Display quota and rate limits'
-        'sessions:Universal session index'
-        'doctor:Diagnostics and health checks'
-        'security:Security and isolation audit'
-        'update:Update Nexus only'
-        'maestro:Manage optional Maestro integration explicitly'
+%s
     )
     _describe 'command' commands
 }
 _nexus "$@"
-`)
+`, strings.Join(entries, "\n"))
 	case "fish":
-		fmt.Print(`complete -c nexus -f -a "web start stop ps running attach handoff continue resume tunnel control ui providers profiles add remove login logout use status usage inspect sessions workspaces bind unbind bindings explain doctor security history stats config update maestro completion version release codex agy claude opencode cursor omp --supervised --direct --lead --yolo --continue --resume"
-complete -c ai -f -a "web start stop ps running attach handoff continue resume tunnel control ui providers profiles add remove login logout use status usage inspect sessions workspaces bind unbind bindings explain doctor security history stats config update maestro completion version release codex agy claude opencode cursor omp --supervised --direct --lead --yolo --continue --resume"
-`)
+		line := strings.Join(append(completionCommands(), completionProviders()...), " ") + " " + flags
+		fmt.Printf("complete -c nexus -f -a \"%s\"\ncomplete -c ai -f -a \"%s\"\n", line, line)
 	case "powershell", "pwsh":
-		fmt.Print(`Register-ArgumentCompleter -Native -CommandName @('nexus', 'ai') -ScriptBlock {
+		quoted := make([]string, 0)
+		for _, word := range append(completionCommands(), completionProviders()...) {
+			quoted = append(quoted, "'"+word+"'")
+		}
+		for _, flagName := range strings.Fields(flags) {
+			quoted = append(quoted, "'"+flagName+"'")
+		}
+		fmt.Printf(`Register-ArgumentCompleter -Native -CommandName @('nexus', 'ai') -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $commands = @(
-        'web', 'start', 'stop', 'ps', 'running', 'attach', 'handoff', 'continue', 'resume',
-        'tunnel', 'control', 'ui', 'providers', 'profiles', 'add', 'remove', 'login', 'logout', 'use',
-        'status', 'usage', 'inspect', 'sessions', 'workspaces', 'bind', 'unbind', 'bindings',
-        'explain', 'doctor', 'security', 'history', 'stats', 'config', 'update', 'completion', 'version', 'release',
-        'codex', 'agy', 'claude', 'opencode', 'cursor', '--supervised', '--direct', '--lead', '--yolo', '--continue', '--resume'
+        %s
     )
     $commands | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
         [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
     }
 }
-`)
+`, strings.Join(quoted, ", "))
+
 	default:
 		return fmt.Errorf("unsupported shell %q. Supported: bash, zsh, fish, powershell", args[0])
 	}

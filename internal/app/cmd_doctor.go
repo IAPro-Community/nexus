@@ -82,8 +82,11 @@ func doctorCmd(args []string) error {
 		)
 		for _, p := range rep.Profiles {
 			flag := ""
-			if !p.ValidName {
-				flag = " [INVALID/GHOST]"
+			switch {
+			case p.Ghost && !p.ValidName:
+				flag = " [GHOST: invalid name]"
+			case p.Ghost:
+				flag = " [GHOST: no profile data]"
 			}
 			fmt.Printf("  - %-10s %-26s %8.2f MiB (reclaimable: %7.2f MiB, symlinks: %d)%s\n",
 				p.Provider, p.Profile,
@@ -103,6 +106,11 @@ func doctorCmd(args []string) error {
 		}
 		if pruneCaches && !applyPrune && len(rep.Candidates) > 0 {
 			fmt.Println("\nDry-run only. Re-run with --prune-caches --apply to reclaim disk space safely.")
+		}
+		// A plain audit is read-only and used to answer "where did my disk go".
+		// Point at the cleanup step instead of leaving the number unexplained.
+		if storageOnly && !pruneCaches && rep.ReclaimableBytes > 0 {
+			fmt.Println("\nAudit only: nothing was changed. Re-run with --prune-caches to preview the cleanup, then --prune-caches --apply to reclaim it.")
 		}
 		return nil
 	}

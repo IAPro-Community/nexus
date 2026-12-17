@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -63,9 +64,9 @@ func (m usageTableModel) renderRemoveAccountModal(width int) string {
 	account := m.removeAccountRow.Provider + ":" + m.removeAccountRow.Profile
 
 	var sb strings.Builder
-	sb.WriteString(titleStyle.Render("Remover conta · "+accentStyle.Render(account)) + "\n\n")
-	sb.WriteString("As configurações e o diretório de dados desta conta serão removidos.\n\n")
-	sb.WriteString(subStyle.Render("y confirmar  ·  n/Esc cancelar"))
+	sb.WriteString(titleStyle.Render(localization.T("tui.usage.removeTitle")+" "+accentStyle.Render(account)) + "\n\n")
+	sb.WriteString(localization.T("tui.usage.removeWarning") + "\n\n")
+	sb.WriteString(subStyle.Render(localization.T("tui.usage.confirmYesNo")))
 
 	rendered := modalStyle.Render(sb.String())
 	return fitViewToTerminal(rendered, width, m.height)

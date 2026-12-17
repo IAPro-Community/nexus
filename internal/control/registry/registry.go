@@ -208,8 +208,15 @@ func (r *Registry) saveLocked(mutators ...func(map[string]RuntimeSession)) error
 	}
 
 	if err := os.Rename(tmp, r.filePath); err != nil {
+		// A failed rename must not leave a snapshot fragment behind; leftovers
+		// otherwise accumulate as runtimes.json.tmp.* on repeated failures.
+		_ = os.Remove(tmp)
 		return err
 	}
+	// Opportunistic cleanup of temp files orphaned by an interrupted writer
+	// (crash between WriteFile and Rename). Still under the cross-process
+	// flock, so no live writer can own an old temp file.
+	pruneLeakedRegistryTemps(r.filePath)
 
 	// 4. Update in-memory cache and timestamp
 	r.sessions = freshMap
@@ -587,4 +594,34 @@ func (r *Registry) Reload() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.load()
+}
+
+// registryTempMaxAge bounds how long a `.tmp.*` snapshot may live after its
+// writer vanished (crash between WriteFile and Rename). Callers must hold the
+// registry flock: an older temp file cannot belong to a live writer.
+const registryTempMaxAge = time.Hour
+
+// pruneLeakedRegistryTemps removes stale `runtimes.json.tmp.*` siblings. It is
+// best-effort housekeeping: failures never break the write path.
+func pruneLeakedRegistryTemps(filePath string) {
+	entries, err := os.ReadDir(filepath.Dir(filePath))
+	if err != nil {
+		return
+	}
+	prefix := strings.TrimSpace(filepath.Base(filePath)) + ".tmp."
+	cutoff := time.Now().Add(-registryTempMaxAge)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		full := filepath.Join(filepath.Dir(filePath), entry.Name())
+		info, statErr := os.Lstat(full)
+		if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.Remove(full)
+	}
 }

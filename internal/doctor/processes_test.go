@@ -1,7 +1,10 @@
 package doctor
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -108,5 +111,60 @@ func TestInspectProcessesIsReadOnlyAndPlatformAware(t *testing.T) {
 		if strings.TrimSpace(name) == "" {
 			t.Fatal("defunct names must identify the process")
 		}
+	}
+}
+
+// fakeStat renders the slice of /proc/<pid>/stat fields the inspector reads:
+// state (0), ppid (1), num_threads (17) and rss pages (21).
+func fakeStat(pid int, comm, state string, ppid, rssPages int) string {
+	fields := []string{state, strconv.Itoa(ppid)}
+	for len(fields) < 17 {
+		fields = append(fields, "0")
+	}
+	fields = append(fields, "1")                    // 17: num_threads
+	fields = append(fields, "0", "0", "1000")       // 18..20
+	fields = append(fields, strconv.Itoa(rssPages)) // 21: rss pages
+	return fmt.Sprintf("%d (%s) %s", pid, comm, strings.Join(fields, " "))
+}
+
+func writeFakeProc(t *testing.T, root string, pid int, stat, cmdline string) {
+	t.Helper()
+	dir := filepath.Join(root, strconv.Itoa(pid))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cmdline"), []byte(cmdline), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A zombie belongs to whoever failed to reap it. Only zombies parented by a
+// Nexus surface are Nexus's problem; the rest must not turn the diagnostic warn.
+func TestInspectProcessesCountsOnlyNexusOwnedZombies(t *testing.T) {
+	root := t.TempDir()
+	writeFakeProc(t, root, 1000, fakeStat(1000, "nexus", "S", 1, 2048), "/usr/local/bin/nexus web\x00")
+	writeFakeProc(t, root, 2000, fakeStat(2000, "codex", "S", 1000, 1024), "/usr/local/bin/codex app-server\x00")
+	writeFakeProc(t, root, 3000, fakeStat(3000, "codex", "Z", 1000, 0), "")
+	writeFakeProc(t, root, 3001, fakeStat(3001, "helper", "Z", 2000, 0), "")
+
+	original := procRoot
+	procRoot = root
+	defer func() { procRoot = original }()
+
+	report := InspectProcesses()
+	if !report.Supported {
+		t.Fatalf("synthetic proc tree must be readable: %s", report.SurfaceSummary)
+	}
+	if len(report.Processes) != 1 || report.Processes[0].PID != 1000 {
+		t.Fatalf("only the nexus surface must be sampled, got %+v", report.Processes)
+	}
+	if report.DefunctCount != 1 {
+		t.Fatalf("defunct count = %d, want 1 (only the child of the nexus surface)", report.DefunctCount)
+	}
+	if len(report.DefunctNames) != 1 || report.DefunctNames[0] != "codex" {
+		t.Fatalf("defunct names = %v, want the unreaped child name", report.DefunctNames)
 	}
 }

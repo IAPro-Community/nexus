@@ -33,9 +33,9 @@ func usageCmd(args []string) error {
 	// keeps the link from being silent, and an explicit logout opts out.
 	for _, p := range ps {
 		if src, linked := profile.EnsureHostCredential(p.Provider, p.Name); linked {
-			fmt.Fprintf(os.Stderr,
-				"Conta %s vinculada ao perfil %s:%s a partir do login do terminal (%s).\n",
-				src.Plan, p.Provider, p.Name, p.Provider)
+			fmt.Fprintln(os.Stderr, localization.T("accounts.boundToProfile", map[string]any{
+				"Account": src.Plan, "Provider": p.Provider, "Profile": p.Name,
+			}))
 		}
 	}
 	if cleaned, _ := profile.DeduplicateAccounts(context.Background()); len(cleaned) > 0 {
@@ -47,9 +47,10 @@ func usageCmd(args []string) error {
 			if label == "" {
 				label = item.Identity
 			}
-			fmt.Fprintf(os.Stderr,
-				"Contas duplicadas removidas em %s (%s): %s (mantido %s).\n",
-				item.Provider, label, strings.Join(item.RemovedProfiles, ", "), item.KeptProfile)
+			fmt.Fprintln(os.Stderr, localization.T("accounts.dedupe.removedNotice", map[string]any{
+				"Provider": item.Provider, "Label": label,
+				"Removed": strings.Join(item.RemovedProfiles, ", "), "Kept": item.KeptProfile,
+			}))
 		}
 		if refreshed, listErr := profile.List(); listErr == nil {
 			ps = refreshed
@@ -266,7 +267,11 @@ func unconfiguredUsageRows(clis []tui.InstalledProviderInfo) []usageJSONRow {
 			Source:     model.SourceNone,
 			Windows:    []model.UsageWindow{},
 			Account:    cli.Name,
-			Error:      "sem perfil configurado",
+			// Stable machine token, not UI copy: this value is serialized in
+			// `nexus usage --json`, so a localized phrase would make the JSON
+			// contract depend on the interface language.
+			DiagnosticCode: "PROFILE_NOT_CONFIGURED",
+			Error:          "PROFILE_NOT_CONFIGURED",
 		}
 		qv := quota.BuildQuotaView(snap, "", "")
 		elig := quota.EvaluateEligibility(quota.EligibilityInput{
@@ -380,77 +385,81 @@ func usageAll() {
 	p := progName()
 	fmt.Println(localization.T("help.header", map[string]any{"Version": buildinfo.Version}))
 	fmt.Println(localization.T("help.usage"))
-	body := fmt.Sprintf(`
-  %s                              Open Web Workspace OS (default)
-  %s web [flags]                  Launch IAPro Nexus Workspace OS (Web UI)
-  %s web open                     Reopen the running Web UI from any terminal
-  %s tunnel                       Remote access via Cloudflare Quick Tunnel
-  %s control [subcmd]             Nexus Supervised Agent Runtimes (alias: %s ui)
-  %s start <provider> [flags]     Start supervised agent runtime & attach
-  %s stop <runtime-id>            Stop running supervised runtime
-  %s ps / %s running              List active running supervised runtimes
-  %s attach <runtime-id>          Attach terminal to running runtime
-  %s handoff <id> <target>        Same-provider account handoff
-  %s continue <id> --with <prov>  Cross-provider context handoff
+	body := strings.ReplaceAll(`
+  {{.P}}                              Open Web Workspace OS (default)
+  {{.P}} web [flags]                  Launch IAPro Nexus Workspace OS (Web UI)
+  {{.P}} web open                     Reopen the running Web UI from any terminal
+  {{.P}} tunnel                       Remote access via Cloudflare Quick Tunnel
+  {{.P}} control [subcmd]             Nexus Supervised Agent Runtimes (alias: {{.P}} ui)
+  {{.P}} start <provider> [flags]     Start supervised agent runtime & attach
+  {{.P}} stop <runtime-id>            Stop running supervised runtime
+  {{.P}} ps / {{.P}} running              List active running supervised runtimes
+  {{.P}} attach <runtime-id>          Attach terminal to running runtime
+  {{.P}} handoff <id> <target>        Same-provider account handoff
+  {{.P}} continue <id> --with <prov>  Cross-provider context handoff
   nexus run "<goal>"              Classify, route and execute a Nexus task
 
-  %s <provider> [flags]           Launch provider with intelligent account selection
-  %s <provider> --supervised      Launch through SessionHost; enables /nexus control
-  %s <provider> --lead            Bind this session to the registered project as persistent Lead (delegation stays OFF)
-  %s <provider>:<profile> [flags] Launch specific profile (e.g. %s codex:work)
-  %s <provider>:auto [flags]      Rotate to the next eligible account (alias: :balance)
-  %s <provider>:balance [flags]   Persisted round-robin across eligible accounts
-  %s resume [id] [provider:name]  Resume previous session using provider-native syntax
+  {{.P}} <provider> [flags]           Launch provider with intelligent account selection
+  {{.P}} <provider> --supervised      Launch through SessionHost; enables /nexus control
+  {{.P}} <provider> --lead            Bind this session to the registered project as persistent Lead (delegation stays OFF)
+  {{.P}} <provider>:<profile> [flags] Launch specific profile (e.g. {{.P}} codex:work)
+  {{.P}} <provider>:auto [flags]      Rotate to the next eligible account (alias: :balance)
+  {{.P}} <provider>:balance [flags]   Persisted round-robin across eligible accounts
+  {{.P}} resume [id] [provider:name]  Resume previous session using provider-native syntax
 
-  %s providers [--json]           List installed providers, versions & capabilities
-  %s providers status [--json]    Show installation and registration lifecycle
-  %s providers register <provider> [--profile <name>] [--no-login]
-  %s profiles [--json]            List configured profiles, auth status & priorities
-  %s paths                        Show Nexus data and configuration paths
-  %s add <provider> [name]        Add a new provider authentication profile
-  %s import                       Discover & import active CLI sessions from this computer
-  %s remove <provider> <name>     Remove an existing profile
-  %s rename <provider> <old> <new> Rename a configured provider profile
-  %s login <provider> [name]      Run provider official login flow; defaults to the provider profile
-  %s logout <provider> <name>     Run provider official logout flow
-  %s use <provider> <name>        Set default active profile for provider
-  %s status [provider[:profile]]  Display profile health, plan and account status
-  %s usage [--json] [--refresh]   Searchable quota table; --json for integrations; --refresh for live CLI fetch
-  %s inspect <provider> <name>    Inspect profile configuration details
+  {{.P}} providers [--json]           List installed providers, versions & capabilities
+  {{.P}} providers status [--json]    Show installation and registration lifecycle
+  {{.P}} providers register <provider> [--profile <name>] [--no-login]
+  {{.P}} profiles [--json]            List configured profiles, auth status & priorities
+  {{.P}} paths                        Show Nexus data and configuration paths
+  {{.P}} add <provider> [name]        Add a new provider authentication profile
+  {{.P}} import                       Discover & import active CLI sessions from this computer
+  {{.P}} remove <provider> <name>     Remove an existing profile
+  {{.P}} rename <provider> <old> <new> Rename a configured provider profile
+  {{.P}} login <provider> [name]      Run provider official login flow; defaults to the provider profile
+  {{.P}} logout <provider> <name>     Run provider official logout flow
+  {{.P}} use <provider> <name>        Set default active profile for provider
+  {{.P}} status [provider[:profile]]  Display profile health, plan and account status
+  {{.P}} usage [--json] [--refresh]   Searchable quota table; --json for integrations; --refresh for live CLI fetch
+  {{.P}} inspect <provider> <name>    Inspect profile configuration details
 
-  %s projects [list|add|prune]    Register, list and prune project workspaces (prune is dry-run unless --apply)
-  %s agents [project-id]          List persistent agents for a project
-  %s plan [list|create|show|compile|run]
+  {{.P}} projects [list|add|prune]    Register, list and prune project workspaces (prune is dry-run unless --apply)
+  {{.P}} agents [project-id]          List persistent agents for a project
+  {{.P}} plan [list|create|show|compile|run]
                                   Manage, compile and run WorkPlans
 
-  %s sessions [search] [--json]   Universal session index across all providers
-  %s workspaces [--json]          View workspaces, session history & bindings
-  %s current                      Show the current active provider/profile
-  %s bind <provider>:<profile>    Bind current workspace to a preferred profile
-  %s unbind <provider>            Unbind current workspace
-  %s bindings [--json]            List all active workspace bindings
-  %s explain <provider>           Explain account selection decision and scores
-  %s doctor [terminal] [--json|--bundle|--recover]
-                                Deep diagnostics; terminal audits TTY modes, generations & recovery
-  %s security [profile] [--json]  Audit file sharing and isolation boundary
-  %s history [--json]             View local session execution log
-  %s stats [--json]               Aggregated statistics (sessions, fallbacks, rate limits)
-  %s export [--json]              Export local session data
+  {{.P}} sessions [search] [--json]   Universal session index across all providers
+  {{.P}} workspaces [--json]          View workspaces, session history & bindings
+  {{.P}} current                      Show the current active provider/profile
+  {{.P}} bind <provider>:<profile>    Bind current workspace to a preferred profile
+  {{.P}} unbind <provider>            Unbind current workspace
+  {{.P}} bindings [--json]            List all active workspace bindings
+  {{.P}} explain <provider>           Explain account selection decision and scores
+  {{.P}} doctor [--json|--bundle]     Deep diagnostics of runtime, keyrings & CLIs
+  {{.P}} doctor terminal [--json|--recover]
+                                  Audit TTY modes, generations & recovery
+  {{.P}} doctor --storage            Audit profile disk usage (dry-run)
+  {{.P}} doctor --prune-caches [--apply]
+                                  Reclaim leaked temp files & build caches (dry-run unless --apply)
+  {{.P}} security [profile] [--json]  Audit file sharing and isolation boundary
+  {{.P}} history [--json]             View local session execution log
+  {{.P}} stats [--json]               Aggregated statistics (sessions, fallbacks, rate limits)
+  {{.P}} export [--json]              Export local session data
   nexus cost summary [--days N] [--project-id <id>] [--json]
                                 Local cost analytics summary (read-only; same schema as /api/v1/cost/analytics)
   nexus cost analytics [--days N] [--project-id <id>] [--json]
                                 Full cost analytics report (read-only; identical schema to /api/v1/cost/analytics)
-  %s issue-report                 Create a diagnostic issue report
-  %s config <show|validate>       Manage control plane settings
-  %s update                       Update Nexus only (use 'maestro update' explicitly for Maestro)
-  %s maestro <status|doctor|update> Manage optional Maestro integration explicitly
+  {{.P}} issue-report                 Create a diagnostic issue report
+  {{.P}} config <show|validate>       Manage control plane settings
+  {{.P}} update                       Update Nexus only (use 'maestro update' explicitly for Maestro)
+  {{.P}} maestro <status|doctor|update> Manage optional Maestro integration explicitly
   nexus maestro memory-recovery-status [--json]
                                   Read-only check for incomplete restoration journals
   nexus maestro memory-migrate <plan|apply|recover> --workspace <path> [--reason <text>] [--confirm] [--json]
                                   Migrate legacy intelligence memory to Maestro canonical memory
-  %s completion <bash|zsh|fish>   Generate shell completion scripts
-  %s version [--json]             Display build and platform information
-  %s release                      Interactively bump, build, install and validate Nexus
+  {{.P}} completion <bash|zsh|fish>   Generate shell completion scripts
+  {{.P}} version [--json]             Display build and platform information
+  {{.P}} release                      Interactively bump, build, install and validate Nexus
 
 Canonical Aliases (translated to native options; Codex keeps short -c/-p native):
   --yolo / -y                     Bypass approval prompts and permissions
@@ -463,15 +472,8 @@ Canonical Aliases (translated to native options; Codex keeps short -c/-p native)
   Codex note: -c is --config, -p is --profile; use --continue / --print for Nexus aliases
 
 Merged Help:
-  %s <provider> --help            Show Nexus canonical aliases merged with official CLI help
-`,
-		p, p, p, p, p, p, p, p, p, p,
-		p, p, p, p, p, p, p, p, p, p,
-		p, p, p, p, p, p, p, p, p, p,
-		p, p, p, p, p, p, p, p, p, p,
-		p, p, p, p, p, p, p, p, p, p,
-		p, p, p, p, p, p, p, p, p,
-	)
+  {{.P}} <provider> --help            Show Nexus canonical aliases merged with official CLI help
+`, "{{.P}}", p)
 	fmt.Print(localization.HumanizeHelp(body))
 	fmt.Println(localization.T("help.language"))
 }

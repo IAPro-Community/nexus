@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -59,9 +60,9 @@ func (m usageTableModel) View() string {
 	case ModePlan:
 		planPill = planStyle.Render("●3 Plan")
 	}
-	contPill := subStyle.Render("c Continuar:off")
+	contPill := subStyle.Render(localization.T("tui.usage.continueOffShort"))
 	if m.continueSession {
-		contPill = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("42")).Render("c Continuar:on")
+		contPill = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("42")).Render(localization.T("tui.usage.continueOnShort"))
 	}
 
 	headerLeft := fmt.Sprintf("%s %s  %s %s %s  %s",
@@ -73,8 +74,8 @@ func (m usageTableModel) View() string {
 	header := headerLeft + strings.Repeat(" ", max(1, gap)) + headerRight
 	header = clipToWidth(header, availWidth)
 
-	tab1Label := fmt.Sprintf("Contas %d", len(m.filteredAccounts))
-	tab2Label := fmt.Sprintf("Sessões %d", len(m.filteredSessions))
+	tab1Label := localization.T("tui.usage.tabAccounts", map[string]any{"Count": len(m.filteredAccounts)})
+	tab2Label := localization.T("tui.usage.tabSessions", map[string]any{"Count": len(m.filteredSessions)})
 	tab1 := subStyle.Render(tab1Label)
 	tab2 := subStyle.Render(tab2Label)
 	if m.activeTab == TabAccounts {
@@ -82,7 +83,7 @@ func (m usageTableModel) View() string {
 	} else {
 		tab2 = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Background(lipgloss.Color("57")).Render(" " + tab2Label + " ")
 	}
-	filterHint := subStyle.Render("/ filtro")
+	filterHint := subStyle.Render(localization.T("tui.usage.filterHint"))
 	if m.filter.Focused() {
 		filterHint = m.filter.View()
 	}
@@ -134,7 +135,7 @@ func (m usageTableModel) View() string {
 					}
 				}
 				if row.ResetsSoon {
-					candidate := previewLine + accentStyle.Render(" · ↻ renova em menos de 1 h")
+					candidate := previewLine + accentStyle.Render(" · ↻ "+localization.T("tui.usage.resetsSoon"))
 					if lipgloss.Width(candidate) <= availWidth {
 						previewLine = candidate
 					}
@@ -159,13 +160,13 @@ func (m usageTableModel) View() string {
 		spin := frames[m.spinFrame%len(frames)]
 		parts := []string{}
 		if m.loadingQuotas {
-			parts = append(parts, "quotas")
+			parts = append(parts, localization.T("tui.usage.loadingQuotas"))
 		}
 		if m.loadingSessions {
-			parts = append(parts, "sessões")
+			parts = append(parts, localization.T("tui.usage.loadingSessions"))
 		}
 		if n := len(m.refreshing); n > 0 {
-			parts = append(parts, fmt.Sprintf("atualizando %d", n))
+			parts = append(parts, localization.T("tui.usage.loadingRefresh", map[string]any{"Count": n}))
 		}
 		status = lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Bold(true).Render(
 			fmt.Sprintf("%s %s…", spin, strings.Join(parts, "+")),
@@ -177,13 +178,13 @@ func (m usageTableModel) View() string {
 		previewLine = previewLine + "  " + status
 	}
 
-	helpText := "↑↓  ⏎ lançar  a add  r conta  R tudo  s detalhe  d padrão  x remover  l login  / filtro  q sair"
+	helpText := localization.T("tui.usage.keysMain")
 	if m.filter.Focused() {
-		helpText = "digite para filtrar · Enter/Esc conclui"
+		helpText = localization.T("tui.usage.keysFilter")
 	} else if m.activeTab == TabAccounts && m.accountTable.Cursor() >= 0 && m.accountTable.Cursor() < len(m.filteredAccounts) && m.filteredAccounts[m.accountTable.Cursor()].IsUnconfigured {
-		helpText = "↑↓  ⏎/a adicionar perfil  r conta  R tudo  s detalhe  / filtro  q sair"
+		helpText = localization.T("tui.usage.keysUnconfigured")
 	} else if availWidth < 90 {
-		helpText = "↑↓  ⏎ lançar  a add  s detalhe  / filtro  q sair"
+		helpText = localization.T("tui.usage.keysCompact")
 	}
 	help := subStyle.Render(truncateRunes(helpText, availWidth))
 	previewLine = clipToWidth(previewLine, availWidth)
@@ -243,6 +244,7 @@ func fitViewToTerminal(content string, width, height int) string {
 
 func (m usageTableModel) renderAccountTable(width, bodyRows int) string {
 	cols := usageColumns(width)
+	colIDs := columnIDs(usageColumnSpecs(width))
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39")).
 		BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true)
 	selectedStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("57")).Bold(true)
@@ -273,7 +275,7 @@ func (m usageTableModel) renderAccountTable(width, bodyRows int) string {
 		key := row.Provider + ":" + row.Profile
 		compact := seenAccounts[key]
 		seenAccounts[key] = true
-		cells := renderAccountCells(row, cols, i+1, compact)
+		cells := renderAccountCells(row, cols, colIDs, i+1, compact)
 		line := lipgloss.JoinHorizontal(lipgloss.Top, cells...)
 		if i == cursor {
 			line = selectedStyle.Width(width).MaxWidth(width).Render(line)
@@ -309,16 +311,34 @@ func accountViewport(total, cursor, bodyRows int) (start, end int) {
 	return start, end
 }
 
-func renderAccountCells(row UsageTableRow, cols []table.Column, index int, compactIdentity bool) []string {
+// columnIDs exposes the stable column identity next to the fitted columns.
+func columnIDs(specs []colSpec) []string {
+	ids := make([]string, 0, len(specs))
+	for _, s := range specs {
+		ids = append(ids, s.id)
+	}
+	return ids
+}
+
+// renderAccountCells draws one account row. Cells are matched by stable column
+// id, never by the localized title: comparing titles made the whole row render
+// empty under any language other than Portuguese.
+func renderAccountCells(row UsageTableRow, cols []table.Column, ids []string, index int, compactIdentity bool) []string {
 	accountWidth := 24
 	fiveWidth, weeklyWidth := 0, 0
-	for _, c := range cols {
-		switch c.Title {
-		case "CONTA":
+	idAt := func(i int) string {
+		if i < len(ids) {
+			return ids[i]
+		}
+		return ""
+	}
+	for i, c := range cols {
+		switch idAt(i) {
+		case "account":
 			accountWidth = c.Width
-		case "5H":
+		case "5h":
 			fiveWidth = c.Width
-		case "SEMANA":
+		case "week":
 			weeklyWidth = c.Width
 		}
 	}
@@ -327,27 +347,27 @@ func renderAccountCells(row UsageTableRow, cols []table.Column, index int, compa
 		star = "★"
 	}
 	cells := make([]string, 0, len(cols))
-	for _, c := range cols {
-		switch c.Title {
-		case "#":
+	for i, c := range cols {
+		switch idAt(i) {
+		case "num":
 			cells = append(cells, renderTableCell(strconv.Itoa(index), c.Width, lipgloss.NewStyle().Foreground(lipgloss.Color("242"))))
-		case "PROV":
+		case "prov":
 			cells = append(cells, renderTableCell(formatProviderBadge(row.Provider), c.Width, lipgloss.NewStyle()))
-		case "CONTA":
+		case "account":
 			if compactIdentity {
 				label := shortGroupLabel(row.Group)
 				if label == "" {
-					label = "mesma conta"
+					label = localization.T("tui.usage.sameAccount")
 				}
 				cells = append(cells, renderTableCell("↳ "+label, c.Width, lipgloss.NewStyle().Foreground(lipgloss.Color("242"))))
 			} else {
 				cells = append(cells, renderTableCell(formatAccountIdentity(row, accountWidth, star), c.Width, lipgloss.NewStyle()))
 			}
-		case "5H":
+		case "5h":
 			cells = append(cells, renderTableCell(formatQuotaCell(row.FiveHour, fiveWidth, row.Status), c.Width, usageQuotaStyle(row.Status, row.FiveHour)))
-		case "SEMANA":
+		case "week":
 			cells = append(cells, renderTableCell(formatQuotaCell(row.Weekly, weeklyWidth, row.Status), c.Width, usageQuotaStyle(row.Status, row.Weekly)))
-		case "STATUS":
+		case "status":
 			statusDisplay := row.Status
 			if !row.FetchedAt.IsZero() && time.Since(row.FetchedAt) > staleQuotaAge {
 				statusDisplay = statusDisplay + " · " + compactAge(row.FetchedAt)
@@ -478,11 +498,13 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 
 	idx := m.accountTable.Cursor()
 	if idx < 0 || idx >= len(m.filteredAccounts) {
-		return modalStyle.Render("Nenhuma conta selecionada.\n\n[Pressione Esc ou q para voltar]")
+		return modalStyle.Render(localization.T("tui.usage.noAccountSelected") + "\n\n" + localization.T("tui.usage.pressEscBack"))
 	}
 	row := m.filteredAccounts[idx]
 	if row.IsUnconfigured {
-		return modalStyle.Render(fmt.Sprintf("Provedor %s ainda não possui perfis.\nExecute: nexus add %s <nome>\n\n[Pressione Esc ou q para voltar]", row.Provider, row.Provider))
+		return modalStyle.Render(localization.T("tui.usage.providerNoProfiles", map[string]any{
+			"Provider": row.Provider, "Add": "nexus add " + row.Provider,
+		}) + "\n\n" + localization.T("tui.usage.pressEscBack"))
 	}
 
 	key := row.Provider + ":" + row.Profile
@@ -498,23 +520,43 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 	qv := cached.view
 
 	var sb strings.Builder
-	sb.WriteString(titleStyle.Render(fmt.Sprintf("Limites & Quota — %s:%s", row.Provider, row.Profile)) + "\n\n")
-	fmt.Fprintf(&sb, " Conta:   %s (%s)\n", accentStyle.Render(acc.Email), magentaStyle.Render(acc.Plan))
-	fmt.Fprintf(&sb, " Status:  %s\n", acc.Status)
+	sb.WriteString(titleStyle.Render(localization.T("tui.usage.modalTitle", map[string]any{
+		"Provider": row.Provider, "Profile": row.Profile,
+	})) + "\n\n")
+	// Label widths differ per language ("Conta"/"Account"/"Cuenta"), so the
+	// value column is computed from the rendered labels instead of a fixed
+	// width that only lines up in Portuguese.
+	fieldLabels := []string{
+		"tui.usage.modalAccount", "tui.usage.modalStatus",
+		"tui.usage.modalQuota", "tui.usage.modalReading",
+	}
+	labelWidth := 0
+	for _, key := range fieldLabels {
+		if w := lipgloss.Width(localization.T(key) + ":"); w > labelWidth {
+			labelWidth = w
+		}
+	}
+	modalField := func(labelKey, value string) {
+		label := localization.T(labelKey) + ":"
+		fmt.Fprintf(&sb, " %s%s %s\n", label, strings.Repeat(" ", labelWidth-lipgloss.Width(label)), value)
+	}
+	modalField("tui.usage.modalAccount", accentStyle.Render(acc.Email)+" ("+magentaStyle.Render(acc.Plan)+")")
+	modalField("tui.usage.modalStatus", acc.Status)
 
-	availLabel := qv.AvailabilityLabel()
+	// Colour follows the structured reasons, not the label text: the label is
+	// localized and must never drive behaviour.
 	availColor := "42"
-	if availLabel == "SEM DADOS" {
+	if qv.AvailReasons.UnknownQuota {
 		availColor = "214"
-	} else if !qv.IsAvailable() || availLabel == "QUOTA ESGOTADA" {
+	} else if !qv.IsAvailable() {
 		availColor = "196"
 	}
 	availStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(availColor))
-	fmt.Fprintf(&sb, " Quota:   %s\n", availStyle.Render(availLabel))
-	fmt.Fprintf(&sb, " Leitura: %s\n", subStyle.Render(freshnessLine(qv.Status, qv.Source, qv.FetchedAt)))
+	modalField("tui.usage.modalQuota", availStyle.Render(localization.T(qv.AvailabilityLabelKey())))
+	modalField("tui.usage.modalReading", subStyle.Render(freshnessLine(qv.Status, qv.Source, qv.FetchedAt)))
 	sb.WriteString("\n")
 
-	sb.WriteString(accentStyle.Render("MODELOS & CAPACIDADE:") + "\n")
+	sb.WriteString(accentStyle.Render(localization.T("tui.usage.modalModels")) + "\n")
 	hasWindows := false
 	for _, group := range qv.ModelGroups {
 		if qv.HasMultipleGroups() && group.Name != "" {
@@ -529,10 +571,10 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 		}
 	}
 	if !hasWindows {
-		sb.WriteString(subStyle.Render("  SEM DADOS — aguardando evidência de cota desta conta\n"))
+		sb.WriteString(subStyle.Render(localization.T("tui.usage.noDataWaiting") + "\n"))
 	}
 	sb.WriteString("\n")
-	sb.WriteString(subStyle.Render("Pressione qualquer tecla ou Esc/q para voltar"))
+	sb.WriteString(subStyle.Render(localization.T("tui.usage.pressAnyKey")))
 
 	return fitViewToTerminal(modalStyle.Render(sb.String()), width, m.height)
 }
@@ -556,11 +598,11 @@ func (m usageTableModel) renderAddProfileModal(width int) string {
 	accentStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39"))
 
 	var sb strings.Builder
-	sb.WriteString(titleStyle.Render("Configurar Provedor · "+accentStyle.Render(m.addProfileProvider)) + "\n\n")
-	fmt.Fprintf(&sb, "Informe o nome do novo perfil para %s:\n", accentStyle.Render(m.addProfileProvider))
-	sb.WriteString(subStyle.Render("(Enter vazio usa 'default')") + "\n\n")
+	sb.WriteString(titleStyle.Render(localization.T("tui.usage.addTitle")+" "+accentStyle.Render(m.addProfileProvider)) + "\n\n")
+	sb.WriteString(localization.T("tui.usage.addPrompt", map[string]any{"Provider": accentStyle.Render(m.addProfileProvider)}) + "\n")
+	sb.WriteString(subStyle.Render(localization.T("tui.usage.addDefaultHint")) + "\n\n")
 	sb.WriteString(m.addProfileInput.View() + "\n\n")
-	sb.WriteString(subStyle.Render("⏎ confirmar e autenticar  ·  Esc cancelar"))
+	sb.WriteString(subStyle.Render(localization.T("tui.usage.addConfirm")))
 
 	rendered := modalStyle.Render(sb.String())
 	return fitViewToTerminal(rendered, width, m.height)

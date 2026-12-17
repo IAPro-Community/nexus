@@ -37,7 +37,12 @@ func explainFactors(factors []scheduler.ScoreFactor) []string {
 // Raw scores stay available through `nexus explain <provider> --json`.
 func renderSelectionExplanation(provider string, res *scheduler.SelectionResult) string {
 	if res == nil || len(res.Evaluations) == 0 {
-		return localization.T("explain.no_profiles", map[string]any{"Provider": provider}) + "\n"
+		// The empty answer is the first thing a new user reads here: say how to
+		// create the missing account instead of only reporting the absence.
+		hint := localization.T("explain.no_profiles_hint", map[string]any{
+			"Command": fmt.Sprintf("%s accounts add %s <name>", progName(), provider),
+		})
+		return localization.T("explain.no_profiles", map[string]any{"Provider": provider}) + "\n" + hint + "\n"
 	}
 
 	var sb strings.Builder

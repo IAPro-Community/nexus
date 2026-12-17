@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/browser"
@@ -128,6 +129,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	addr := net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port))
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
+		// "address already in use" is the most common start failure: point at
+		// the two ways out instead of only restating the kernel error.
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return nil, fmt.Errorf("failed to bind to %s: %w. Another process is using this port; start with --port <other> or --port 0 to pick a free one", addr, err)
+		}
 		return nil, fmt.Errorf("failed to bind to %s: %w", addr, err)
 	}
 

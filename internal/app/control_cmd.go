@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"io"
 	"net/url"
 	"os"
@@ -327,7 +328,9 @@ func isLoopbackHost(host string) bool {
 func controlWebReopenCmd(printOnly bool) error {
 	state, err := web.ReadListenState()
 	if err != nil {
-		return fmt.Errorf("nexus web não está em execução neste usuário. Inicie com `%s web` e, se o browser não abrir, rode `%s web open`", progName(), progName())
+		return fmt.Errorf("%s", localization.T("web.reopenNotRunning", map[string]any{
+			"Start": progName() + " web", "Open": progName() + " web open",
+		}))
 	}
 	target := state.BootstrapURL
 	if target == "" {
@@ -342,7 +345,7 @@ func controlWebReopenCmd(printOnly bool) error {
 	}
 	if err := web.OpenBrowser(target); err != nil {
 		fmt.Println(target)
-		return fmt.Errorf("não foi possível abrir o browser: %w", err)
+		return fmt.Errorf("%s: %w", localization.T("web.openBrowserFailed"), err)
 	}
 	fmt.Printf("Opened %s\n", target)
 	return nil
@@ -395,6 +398,26 @@ func controlHostCmd(args []string) error {
 	// capability through the private, consumed-once launch envelope.
 	if len(browserEnv) > 0 {
 		env = launchenv.Merge(env, browserEnv, nil)
+	}
+
+	// Detached launches rebuild the provider command above from the private
+	// envelope, so the OS sandbox wrap happens here (the launching process
+	// only records the nexus.os_sandbox label). Standalone launches are
+	// already wrapped by the launcher with the in-process host.
+	if modeText := strings.TrimSpace(sess.Labels["nexus.os_sandbox"]); modeText != "" && !customCommand {
+		mode, modeErr := launcher.ParseSandboxMode(modeText)
+		if modeErr != nil || mode == launcher.SandboxNone {
+			return fmt.Errorf("invalid sandbox mode %q recorded on runtime %s", modeText, runtimeID)
+		}
+		sandboxSpec, wrappedArgs, wrappedEnv, wrapErr := launcher.BuildSandboxWithOptions(mode, sess.Workspace, bin, cmdArgs, env, launcher.BuildSandboxOptions(mode, env))
+		if wrapErr != nil {
+			return fmt.Errorf("wrap provider with OS sandbox: %w", wrapErr)
+		}
+		if sandboxSpec.Cleanup != nil {
+			defer sandboxSpec.Cleanup()
+		}
+		bin, cmdArgs, env = sandboxSpec.Binary, wrappedArgs, wrappedEnv
+		env = append(env, launcher.SandboxEnvMarker+"="+string(mode), launcher.NetworkEnvMarker+"="+string(launcher.NetworkLoopbackOnly))
 	}
 	sh, err := host.NewSessionHost(host.Config{
 		Session:             sess,
@@ -630,7 +653,9 @@ func attachRuntimeWithInput(runtimeID string, input func(io.Writer) error) error
 		if !ok {
 			return nil
 		}
-		fmt.Fprintf(os.Stderr, "\r\n[nexus] Continuidade: sessão migrada para %s (%s:%s). Reanexando…\r\n", next.RuntimeID, next.ProviderID, next.ProfileID)
+		fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.continuity.sessionMigrated", map[string]any{
+			"Runtime": next.RuntimeID, "Provider": next.ProviderID, "Profile": next.ProfileID,
+		}))
 		runtimeID = next.RuntimeID
 		input = nil
 	}
@@ -803,7 +828,9 @@ func attachInteractiveLeadRuntime(runtimeID string, n *nexus.Nexus, session regi
 		if !ok {
 			return nil
 		}
-		fmt.Fprintf(os.Stderr, "\r\n[nexus] Continuidade: runtime %s substituído por %s (%s:%s). Reanexando…\r\n", currentID, next.RuntimeID, next.ProviderID, next.ProfileID)
+		fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.continuity.runtimeReplaced", map[string]any{
+			"Old": currentID, "New": next.RuntimeID, "Provider": next.ProviderID, "Profile": next.ProfileID,
+		}))
 		currentID = next.RuntimeID
 		current = next
 	}
@@ -881,7 +908,7 @@ func attachInteractiveLeadRuntimeOnce(runtimeID string, n *nexus.Nexus, session 
 					// The prompt is still present in the provider TUI because
 					// Enter was held. Submit it unchanged to the Lead exactly once.
 					_, _ = conn.Write([]byte("\r"))
-					_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission não admitida (%v); continuando com o Lead.\r\n", startErr)
+					_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.notAdmitted", map[string]any{"Error": startErr}))
 					return
 				}
 
@@ -892,23 +919,31 @@ func attachInteractiveLeadRuntimeOnce(runtimeID string, n *nexus.Nexus, session 
 				_, _ = conn.Write([]byte(clearLineSequence(session.ProviderID)))
 				if accepted != nil && accepted.AdmissionBlocked {
 					if strings.TrimSpace(accepted.PlanID) != "" {
-						_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission solicitada, mas a admissão foi bloqueada (plan %s, etapa %s): %v\r\n", accepted.PlanID, accepted.AdmissionStage, startErr)
+						_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.admissionBlockedPlan", map[string]any{
+							"Plan": accepted.PlanID, "Stage": accepted.AdmissionStage, "Error": startErr,
+						}))
 					} else {
-						_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission solicitada, mas a admissão foi bloqueada (etapa %s): %v\r\n", accepted.AdmissionStage, startErr)
+						_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.admissionBlocked", map[string]any{
+							"Stage": accepted.AdmissionStage, "Error": startErr,
+						}))
 					}
 				} else if accepted != nil && strings.TrimSpace(accepted.AdmissionStage) != "" {
 					if strings.TrimSpace(accepted.PlanID) != "" {
-						_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission solicitada, mas a preparação falhou (plan %s, etapa %s): %v. Fallback Direct desativado por segurança.\r\n", accepted.PlanID, accepted.AdmissionStage, startErr)
+						_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.preparationFailedPlan", map[string]any{
+							"Plan": accepted.PlanID, "Stage": accepted.AdmissionStage, "Error": startErr,
+						}))
 					} else {
-						_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission solicitada, mas a preparação falhou (etapa %s): %v. Fallback Direct desativado por segurança.\r\n", accepted.AdmissionStage, startErr)
+						_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.preparationFailed", map[string]any{
+							"Stage": accepted.AdmissionStage, "Error": startErr,
+						}))
 					}
 				} else {
-					_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Promoção para Mission falhou antes da confirmação de admissão: %v. Fallback Direct desativado por segurança.\r\n", startErr)
+					_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.promotionFailed", map[string]any{"Error": startErr}))
 				}
 				return
 			}
 			_, _ = conn.Write([]byte(clearLineSequence(session.ProviderID)))
-			_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Mission %s iniciada; o Lead receberá a síntese quando ela estabilizar.\r\n", accepted.RunID)
+			_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.started", map[string]any{"Run": accepted.RunID}))
 			go waitInteractiveDelegatedMission(n, session, agentID, prompt, accepted)
 		}
 		for {
@@ -953,7 +988,7 @@ func attachInteractiveLeadRuntimeOnce(runtimeID string, n *nexus.Nexus, session 
 								continue
 							}
 							_, _ = conn.Write([]byte(clearLineSequence(session.ProviderID)))
-							_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Delegando turno explícito para %s sem Mission.\r\n", provider)
+							_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.delegating", map[string]any{"Target": provider}))
 							go runInteractiveSingleTurnDelegate(n, session, agentID, line, provider)
 							continue
 						}
@@ -967,12 +1002,12 @@ func attachInteractiveLeadRuntimeOnce(runtimeID string, n *nexus.Nexus, session 
 						}
 						if decision.Action == promotion.Delegate {
 							_, _ = conn.Write([]byte(clearLineSequence(session.ProviderID)))
-							_, _ = fmt.Fprintf(os.Stderr, "\r\n[nexus] Delegando um turno para %s sem criar Mission…\r\n", decision.Intent.TaskRequirements.PreferProvider)
+							_, _ = fmt.Fprintf(os.Stderr, "\r\n%s\r\n", localization.T("control.mission.delegatingImplicit", map[string]any{"Target": decision.Intent.TaskRequirements.PreferProvider}))
 							go runInteractiveSingleTurnDelegate(n, session, agentID, line, decision.Intent.TaskRequirements.PreferProvider)
 							continue
 						}
 						if decision.Action == promotion.Ask {
-							_, _ = fmt.Fprint(os.Stderr, "\r\n[nexus] Promover esta solicitação para uma Mission? [y/s/n] ")
+							_, _ = fmt.Fprint(os.Stderr, "\r\n"+localization.T("control.mission.promotePrompt"))
 							pendingASK = line
 							continue
 						}

@@ -73,6 +73,7 @@ type ProfileStorageUsage struct {
 	TotalBytes    int64  `json:"total_bytes"`
 	Reclaimable   int64  `json:"reclaimable_bytes"`
 	ValidName     bool   `json:"valid_name"`
+	Ghost         bool   `json:"ghost,omitempty"`
 	Referenced    bool   `json:"referenced"`
 	SymlinksFound int    `json:"symlinks_found"`
 	LeakedTempCnt int    `json:"leaked_temp_count"`
@@ -151,8 +152,16 @@ func PruneProfileStorage(dataDir string, opts PruneOptions) (StorageReport, erro
 
 			totalBytes, symlinks := lstatDirSize(profRoot)
 			validName := config.ValidateProfileName(profName) == nil
+			// A directory is a ghost when its name is invalid OR it holds no
+			// profile data at all (an interrupted creation left only metadata
+			// or nothing). An invalid name can never be selected again — no
+			// selector or CLI accepts it — and a directory with a populated
+			// home/ or runtime/ is preserved even without profile.json: it may
+			// be real content the user still needs. Removal is still gated on
+			// nothing referencing the profile (config defaults/bindings, DB).
+			ghost := !validName || (!hasProfileRecord(profRoot) && !hasProfileData(profRoot))
 			referenced := false
-			if !validName {
+			if ghost {
 				referenced = isGhostProfileReferenced(dataDir, provName, profName)
 			}
 
@@ -162,11 +171,12 @@ func PruneProfileStorage(dataDir string, opts PruneOptions) (StorageReport, erro
 				Path:          profRoot,
 				TotalBytes:    totalBytes,
 				ValidName:     validName,
+				Ghost:         ghost,
 				Referenced:    referenced,
 				SymlinksFound: symlinks,
 			}
 
-			if !validName {
+			if ghost {
 				cand := StorageCandidate{
 					Kind:       "ghost_profile",
 					Provider:   provName,
@@ -177,7 +187,7 @@ func PruneProfileStorage(dataDir string, opts PruneOptions) (StorageReport, erro
 				}
 				switch {
 				case referenced:
-					cand.Skipped = "referenced in config, runtimes, or database"
+					cand.Skipped = "referenced in config or database"
 				case !opts.IncludeGhostProfiles:
 					cand.Skipped = "ghost profile removal disabled"
 				default:
@@ -207,7 +217,11 @@ func PruneProfileStorage(dataDir string, opts PruneOptions) (StorageReport, erro
 					if lerr != nil || st.Mode()&os.ModeSymlink != 0 {
 						continue
 					}
-					isTempScope := !st.IsDir() && strings.HasPrefix(name, "account-scope.tmp.") && st.Size() == 0
+					// Atomic-write snapshots: account-scope.* and usage.* are
+					// written to a temp name and renamed. A leaked one means the
+					// writer died between write and rename, so it is never a cache
+					// the user needs. The age gate below keeps in-flight writes.
+					isTempScope := !st.IsDir() && (strings.HasPrefix(name, "account-scope.tmp.") || strings.HasPrefix(name, "usage.tmp."))
 					isProbeDir := st.IsDir() && strings.HasPrefix(name, ".quota-probe-")
 					if !isTempScope && !isProbeDir {
 						continue
@@ -308,6 +322,39 @@ func PruneProfileStorage(dataDir string, opts PruneOptions) (StorageReport, erro
 	sort.Slice(report.Candidates, func(i, j int) bool {
 		return report.Candidates[i].Bytes > report.Candidates[j].Bytes
 	})
+	// Root-level snapshots (runtimes.json.tmp.*) belong to the runtime registry,
+	// not to a profile: an interrupted atomic write leaves one behind and it is
+	// never read back. Same age gate, same allowlisted prefix.
+	if rootEntries, err := os.ReadDir(dataDir); err == nil {
+		for _, entry := range rootEntries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasPrefix(name, "runtimes.json.tmp.") {
+				continue
+			}
+			full := filepath.Join(dataDir, name)
+			info, statErr := os.Lstat(full)
+			if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			if now.Sub(info.ModTime()) < opts.MinTempAge {
+				continue
+			}
+			size := info.Size()
+			report.TotalBytes += size
+			report.ReclaimableBytes += size
+			cand := StorageCandidate{Kind: "temp_leak", Path: full, Bytes: size}
+			if !opts.DryRun {
+				if rmErr := os.Remove(full); rmErr == nil {
+					cand.Removed = true
+					report.FreedBytes += size
+				} else {
+					cand.Skipped = rmErr.Error()
+				}
+			}
+			report.Candidates = append(report.Candidates, cand)
+		}
+	}
+
 	return report, nil
 }
 
@@ -402,9 +449,6 @@ func isGhostProfileReferenced(dataDir, provider, name string) bool {
 			}
 		}
 	}
-	if raw, err := os.ReadFile(filepath.Join(dataDir, "runtimes.json")); err == nil && strings.Contains(string(raw), name) {
-		return true
-	}
 	dbPath := filepath.Join(dataDir, "nexus.db")
 	if _, err := os.Stat(dbPath); err == nil {
 		db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(2000)", filepath.ToSlash(dbPath)))
@@ -467,6 +511,34 @@ func storageProcessAlive(pid int) bool {
 		return true
 	} else if !os.IsNotExist(statErr) {
 		return proc.Signal(nil) == nil
+	}
+	return false
+}
+
+// hasProfileRecord reports whether a profile directory still holds the durable
+// profile record. A directory without it was never (or no longer) a real
+// profile, so treating it as a ghost lets storage cleanup reclaim it while
+// keeping anything the user can actually select.
+func hasProfileRecord(profRoot string) bool {
+	info, err := os.Lstat(filepath.Join(profRoot, "profile.json"))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// hasProfileData reports whether a profile directory contains anything a user
+// could still need: the isolated home, runtime state or per-profile records.
+// Only metadata leftovers (account-scope/usage snapshots, keyring) count as
+// "no data", so an interrupted creation can be reclaimed safely.
+func hasProfileData(profRoot string) bool {
+	for _, name := range []string{"home", "runtime"} {
+		if info, err := os.Lstat(filepath.Join(profRoot, name)); err == nil {
+			if info.IsDir() {
+				total, _ := lstatDirSize(filepath.Join(profRoot, name))
+				if total > 0 {
+					return true
+				}
+			}
+			return true
+		}
 	}
 	return false
 }

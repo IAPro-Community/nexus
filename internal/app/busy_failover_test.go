@@ -10,6 +10,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 )
 
@@ -19,6 +20,8 @@ type stubSelector struct {
 	contexts      []context.Context
 	balancedCalls int
 	err           error
+	// rejectCode feeds the typed rejection that automatic fallback branches on.
+	rejectCode quota.EligibilityReason
 }
 
 func (s *stubSelector) SelectBestProfile(ctx context.Context, _ string, _ string, _ []model.Profile, _ map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
@@ -37,9 +40,24 @@ func (s *stubSelector) SelectBestProfile(ctx context.Context, _ string, _ string
 		}, nil
 	}
 	if s.err != nil {
-		return &scheduler.SelectionResult{NeedsRefresh: s.needsRefresh}, s.err
+		return s.rejected(), s.err
 	}
 	return &scheduler.SelectionResult{NeedsRefresh: s.needsRefresh}, errors.New("no usable codex profiles available")
+}
+
+// rejected builds the typed shape a real selector returns when no profile is
+// usable: the reason code is what callers branch on, never the message.
+func (s *stubSelector) rejected() *scheduler.SelectionResult {
+	if s.rejectCode == "" {
+		return &scheduler.SelectionResult{NeedsRefresh: s.needsRefresh}
+	}
+	return &scheduler.SelectionResult{
+		NeedsRefresh: s.needsRefresh,
+		Evaluations: []scheduler.CandidateEvaluation{{
+			Eligible:         false,
+			RejectReasonCode: s.rejectCode,
+		}},
+	}
 }
 
 func (s *stubSelector) SelectNextBalancedProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
@@ -250,15 +268,22 @@ func TestLaunchWithBusyFailoverExhaustsCandidates(t *testing.T) {
 }
 
 type retrySelector struct {
-	calls int
-	err   error
-	order []string
+	calls      int
+	err        error
+	order      []string
+	rejectCode quota.EligibilityReason
 }
 
 func (s *retrySelector) SelectBestProfile(_ context.Context, _ string, _ string, _ []model.Profile, accounts map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
 	s.calls++
 	if s.calls == 1 {
-		return &scheduler.SelectionResult{}, s.err
+		if s.rejectCode == "" {
+			return &scheduler.SelectionResult{}, s.err
+		}
+		return &scheduler.SelectionResult{Evaluations: []scheduler.CandidateEvaluation{{
+			Eligible:         false,
+			RejectReasonCode: s.rejectCode,
+		}}}, s.err
 	}
 	skip := map[string]bool{}
 	for _, name := range excluded {
@@ -285,8 +310,9 @@ func TestLaunchWithBusyFailoverRescuesStaleQuotaWithRefreshRetry(t *testing.T) {
 	l := &stubLauncher{}
 	var stderr bytes.Buffer
 	sel := &retrySelector{
-		err:   errors.New("no usable codex profiles available: kiver (Quota desatualizada; atualize antes de selecionar automaticamente)"),
-		order: []string{"kiver"},
+		err:        errors.New("no usable codex profiles available"),
+		order:      []string{"kiver"},
+		rejectCode: quota.ReasonStaleQuota,
 	}
 
 	session, selected, err := launchWithBusyFailover(
@@ -327,7 +353,8 @@ func TestLaunchWithBusyFailoverFallsBackToHealthyProfileWhenStaleAndCannotRefres
 	var stderr bytes.Buffer
 	// Selector always fails with stale quota message
 	sel := &stubSelector{
-		err: errors.New("no usable codex profiles available: kiver (Quota desatualizada; atualize antes de selecionar automaticamente)"),
+		err:        errors.New("no usable codex profiles available"),
+		rejectCode: quota.ReasonStaleQuota,
 	}
 
 	// Policy update (fail-closed): unverified quota no longer launches

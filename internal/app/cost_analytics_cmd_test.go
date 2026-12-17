@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -153,16 +154,22 @@ func TestCostAnalyticsHumanOutputKeepsUnknownEvidenceHonest(t *testing.T) {
 	}
 	costSummaryFixture(t, st)
 
+	// The human path follows the UI language; pin it and assert content rather
+	// than label padding so the test is independent of the host locale.
+	previous := localization.Current()
+	localization.Set("pt-BR")
+	t.Cleanup(func() { localization.Set(previous) })
+
 	out, err := captureStdout(func() error {
 		return costAnalyticsCmd([]string{"--days", "7"})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Observações:   3 (invocações: 3, falhas: 1)") {
+	if !strings.Contains(out, "3 (invocações: 3, falhas: 1)") {
 		t.Fatalf("human output lost invocation evidence: %s", out)
 	}
-	if !strings.Contains(out, "Taxa de erro:  33.3%") {
+	if !strings.Contains(out, "33.3%") {
 		t.Fatalf("human output lost error rate: %s", out)
 	}
 	if !strings.Contains(out, "Custo desconhecido: 2 de 3 observações sem custo classificável") {

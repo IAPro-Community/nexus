@@ -17,6 +17,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
@@ -87,25 +88,33 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 		}
 	}
 	if strings.TrimSpace(explicit) == "" && selectionErr != nil {
-		if isStaleOrUnknownQuotaError(selectionErr) {
+		// Typed decision: the reject reasons are localized, so matching their
+		// text would silently stop refreshing the moment a message changes.
+		if lastResult.QuotaUnverifiable() {
 			remaining := remainingProfiles(candidates, excluded)
 			if refreshLaunchCandidatesTracked(ctx, provider, explicit, remaining, accounts, stderr, attemptedRefresh) && selector != nil {
 				result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, nil, isBalanced)
 				if err == nil && result != nil && result.SelectedProfile != nil {
 					if result.UsedAuxiliaryFallback {
-						fmt.Fprintf(stderr, "⚠ [nexus] %s: todas as quotas principais chegaram a 0%%; usando fallback auxiliar (%s)\n", provider, result.SelectedProfile.Name)
+						fmt.Fprintf(stderr, "%s\n", localization.T("launch.auxiliaryFallback", map[string]any{
+							"Provider": provider, "Profile": result.SelectedProfile.Name,
+						}))
 					}
 					return result.SelectedProfile.Name, nil
 				}
 			}
 			if fallback := findHealthyFallbackProfile(names, configuredDefault, accounts); fallback != "" {
 				if launchProfileOverrideRequested() {
-					fmt.Fprintf(stderr, "⚠ [nexus] quotas em tempo real indisponíveis; iniciando com %s:%s por decisão explícita (fallback resiliente)\n", provider, fallback)
+					fmt.Fprintf(stderr, "%s\n", localization.T("launch.realtimeQuotaUnavailableExplicit", map[string]any{
+						"Provider": provider, "Profile": fallback,
+					}))
 					return fallback, nil
 				}
-				fmt.Fprintf(stderr, "⚠ [nexus] quotas em tempo real indisponíveis; seleção automática recusada (fail-closed).\n")
-				fmt.Fprintf(stderr, "  → use %s %s:<perfil> para escolher uma conta explicitamente, ou %s %s --accept-unverified-quota para aceitar o fallback %s.\n", progName(), provider, progName(), provider, fallback)
-				return "", fmt.Errorf("quota não verificável para %s; seleção automática recusada (fail-closed)", provider)
+				fmt.Fprintf(stderr, "%s\n", localization.T("launch.realtimeQuotaUnavailable"))
+				fmt.Fprintf(stderr, "%s\n", localization.T("launch.realtimeQuotaHint", map[string]any{
+					"P": progName(), "Provider": provider, "Fallback": fallback,
+				}))
+				return "", fmt.Errorf("%s", localization.T("launch.quotaUnverifiable", map[string]any{"Provider": provider}))
 			}
 		}
 		return "", selectionErr
@@ -114,7 +123,9 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 		return "", fmt.Errorf("profile %q is not configured for provider %s", selected, provider)
 	}
 	if lastResult != nil && lastResult.UsedAuxiliaryFallback {
-		fmt.Fprintf(stderr, "⚠ [nexus] %s: todas as quotas principais chegaram a 0%%; usando fallback auxiliar (%s)\n", provider, selected)
+		fmt.Fprintf(stderr, "%s\n", localization.T("launch.auxiliaryFallback", map[string]any{
+			"Provider": provider, "Profile": selected,
+		}))
 	}
 	return selected, nil
 }
@@ -128,20 +139,6 @@ func selectLaunchProfile(ctx context.Context, selector profileSelector, provider
 		return balancedSelector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded)
 	}
 	return selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded)
-}
-
-func isStaleOrUnknownQuotaError(err error) bool {
-	if err == nil {
-		return false
-	}
-	lower := strings.ToLower(err.Error())
-	return strings.Contains(lower, "desatualizada") ||
-		strings.Contains(lower, "stale") ||
-		strings.Contains(lower, "unknown") ||
-		strings.Contains(lower, "needs refresh") ||
-		strings.Contains(lower, "5h quota") ||
-		strings.Contains(lower, "atualize antes de selecionar automaticamente") ||
-		strings.Contains(lower, "inelegível para alocação automática")
 }
 
 func refreshLaunchCandidatesTracked(ctx context.Context, providerName, explicitProfile string, candidates []model.Profile, accounts map[string]model.AccountInfo, stderr io.Writer, attempted map[string]bool) bool {
@@ -177,7 +174,9 @@ func refreshLaunchCandidatesTracked(ctx context.Context, providerName, explicitP
 		return false
 	}
 	if stderr != nil {
-		fmt.Fprintf(stderr, "⚡ [nexus] atualizando %d conta(s) de %s em paralelo…\n", len(toProbe), providerName)
+		fmt.Fprintf(stderr, "%s\n", localization.T("launch.refreshingAccounts", map[string]any{
+			"Count": len(toProbe), "Provider": providerName,
+		}))
 	}
 	outcomes := profile.RefreshUsageBatch(ctx, toProbe, sdkproviders.BatchOptions{
 		MaxConcurrency:  4,
@@ -223,7 +222,9 @@ func refreshScopesInParallelTracked(ctx context.Context, providerName string, sc
 		return false
 	}
 	if stderr != nil {
-		fmt.Fprintf(stderr, "⚡ [nexus] revalidando %d conta(s) %s desatualizada(s) em paralelo…\n", len(toProbe), providerName)
+		fmt.Fprintf(stderr, "%s\n", localization.T("launch.revalidatingAccounts", map[string]any{
+			"Count": len(toProbe), "Provider": providerName,
+		}))
 	}
 	outcomes := profile.RefreshUsageBatch(ctx, toProbe, sdkproviders.BatchOptions{
 		MaxConcurrency:  4,

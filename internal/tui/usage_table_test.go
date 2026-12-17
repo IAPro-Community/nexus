@@ -1090,7 +1090,7 @@ func TestRenderAccountCellsStalenessSuffix(t *testing.T) {
 		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-2 * time.Hour),
 	}
 	cols := usageColumns(120)
-	cells := renderAccountCells(row, cols, 1, false)
+	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecs(120)), 1, false)
 	statusCell := cells[len(cells)-1]
 	if !strings.Contains(statusCell, "h\u00e1") {
 		t.Fatalf("stale STATUS should contain age suffix, got %q", statusCell)
@@ -1103,7 +1103,7 @@ func TestRenderAccountCellsFreshNoSuffix(t *testing.T) {
 		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-5 * time.Minute),
 	}
 	cols := usageColumns(120)
-	cells := renderAccountCells(row, cols, 1, false)
+	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecs(120)), 1, false)
 	statusCell := cells[len(cells)-1]
 	if strings.Contains(statusCell, "h\u00e1") {
 		t.Fatalf("fresh STATUS should not have age suffix, got %q", statusCell)
@@ -1202,8 +1202,9 @@ func TestRenderAccountCellsCompactRepeatsUseGroupOnly(t *testing.T) {
 		Group: "Claude & GPT Models", Status: "OK", FiveHour: "90%", Weekly: "90%",
 	}
 	cols := usageColumns(120)
-	full := renderAccountCells(row, cols, 1, false)
-	repeat := renderAccountCells(row, cols, 2, true)
+	ids := columnIDs(usageColumnSpecs(120))
+	full := renderAccountCells(row, cols, ids, 1, false)
+	repeat := renderAccountCells(row, cols, ids, 2, true)
 
 	fullIdentity := full[2]
 	repeatIdentity := repeat[2]

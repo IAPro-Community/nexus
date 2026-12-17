@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
 // staleQuotaSelector documents intent: stubSelector with a stale-quota error.
@@ -19,7 +20,10 @@ func TestResolveLaunchProfileFailsClosedOnUnverifiedQuota(t *testing.T) {
 	os.Args = []string{"nexus", "codex"}
 	t.Cleanup(func() { os.Args = previousArgs })
 
-	sel := &stubSelector{err: errors.New("no usable codex profiles available: profile desatualizada (UNKNOWN); inelegível para alocação automática")}
+	sel := &stubSelector{
+		err:        errors.New("no usable codex profiles available"),
+		rejectCode: quota.ReasonStaleQuota,
+	}
 	accounts := map[string]model.AccountInfo{
 		"default": {Authenticated: true, Health: model.HealthHealthy},
 	}
@@ -45,7 +49,10 @@ func TestResolveLaunchProfileOverrideAcceptsFallback(t *testing.T) {
 	os.Args = []string{"nexus", "codex", "--accept-unverified-quota"}
 	t.Cleanup(func() { os.Args = previousArgs })
 
-	sel := &stubSelector{err: errors.New("no usable codex profiles available: profile desatualizada (UNKNOWN); inelegível para alocação automática")}
+	sel := &stubSelector{
+		err:        errors.New("no usable codex profiles available"),
+		rejectCode: quota.ReasonStaleQuota,
+	}
 	accounts := map[string]model.AccountInfo{
 		"default": {Authenticated: true, Health: model.HealthHealthy},
 	}

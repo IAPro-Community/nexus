@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/profile"
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -472,17 +474,17 @@ func formatQuotaWindow(windows []quota.Window, kind, snapshotStatus string) stri
 func sourceLabel(source string) string {
 	switch model.UsageSource(source) {
 	case model.SourceOfficialAPI:
-		return "API oficial"
+		return localization.T("tui.usage.sourceOfficial")
 	case model.SourceObservation:
-		return "rollout local"
+		return localization.T("tui.usage.sourceRollout")
 	case model.SourceCLIOutput:
-		return "saída do CLI"
+		return localization.T("tui.usage.sourceCLI")
 	case model.SourceLocalFiles:
-		return "arquivos locais"
+		return localization.T("tui.usage.sourceLocalFiles")
 	case model.SourceResponseHeader:
-		return "cabeçalhos HTTP"
+		return localization.T("tui.usage.sourceHeaders")
 	default:
-		return "sem fonte"
+		return localization.T("tui.usage.sourceNone")
 	}
 }
 
@@ -490,26 +492,26 @@ func sourceLabel(source string) string {
 func statusLabelLong(status string) string {
 	switch model.UsageStatus(status) {
 	case model.UsageLive:
-		return "AO VIVO"
+		return localization.T("tui.usage.statusLive")
 	case model.UsageCached:
-		return "EM CACHE"
+		return localization.T("tui.usage.statusCached")
 	case model.UsageEstimated:
-		return "ESTIMADA"
+		return localization.T("tui.usage.statusEstimated")
 	case model.UsageRateLimited:
-		return "BLOQUEADA"
+		return localization.T("tui.usage.statusBlocked")
 	case model.UsageError:
-		return "ERRO"
+		return localization.T("tui.usage.statusError")
 	case model.UsageUnsupported:
-		return "NÃO SUPORTADA"
+		return localization.T("tui.usage.statusUnsupported")
 	default:
-		return "SEM DADOS"
+		return localization.T("tui.usage.statusNoDataLong")
 	}
 }
 
-// compactAge renders the age of an observation in Portuguese short form.
+// compactAge renders the age of an observation in the UI language.
 func compactAge(at time.Time) string {
 	if at.IsZero() {
-		return "nunca"
+		return localization.T("tui.usage.never")
 	}
 	d := time.Since(at)
 	if d < 0 {
@@ -517,15 +519,15 @@ func compactAge(at time.Time) string {
 	}
 	switch {
 	case d < 15*time.Second:
-		return "agora"
+		return localization.T("tui.usage.now")
 	case d < time.Minute:
-		return fmt.Sprintf("há %ds", int(d.Seconds()))
+		return localization.T("tui.usage.agoSeconds", map[string]any{"Count": int(d.Seconds())})
 	case d < time.Hour:
-		return fmt.Sprintf("há %dm", int(d.Minutes()))
+		return localization.T("tui.usage.agoMinutes", map[string]any{"Count": int(d.Minutes())})
 	case d < 24*time.Hour:
-		return fmt.Sprintf("há %dh", int(d.Hours()))
+		return localization.T("tui.usage.agoHours", map[string]any{"Count": int(d.Hours())})
 	default:
-		return fmt.Sprintf("há %dd", int(d.Hours()/24))
+		return localization.T("tui.usage.agoDays", map[string]any{"Count": int(d.Hours() / 24)})
 	}
 }
 
@@ -551,7 +553,7 @@ func compactResetDescAt(reset string, now time.Time) string {
 		return compactUntil(at, now)
 	}
 	if strings.EqualFold(reset, "Quota available") {
-		return "disponível"
+		return localization.T("tui.usage.available")
 	}
 	// AGY emits a complete English sentence; keep only the duration so the
 	// Portuguese "Reset em" prefix in the detail modal does not double-speak.
@@ -570,7 +572,7 @@ func compactResetDescAt(reset string, now time.Time) string {
 func compactUntil(at, now time.Time) string {
 	left := at.Sub(now)
 	if left <= 0 {
-		return "agora"
+		return localization.T("tui.usage.now")
 	}
 	minutes := int(left.Round(time.Minute) / time.Minute)
 	if minutes < 1 {
@@ -593,10 +595,10 @@ func formatResetLine(reset string) string {
 	if compact == "?" {
 		return ""
 	}
-	if compact == "disponível" {
-		return "Quota disponível"
+	if compact == localization.T("tui.usage.available") {
+		return localization.T("tui.usage.quotaAvailable")
 	}
-	return "Reset em " + compact
+	return localization.T("tui.usage.resetIn") + " " + compact
 }
 
 func miniQuotaBar(remaining float64, width int) string {
@@ -731,23 +733,31 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 			break
 		}
 	}
-	layout := "%-10s %-20s %-20s %-14s %-30s %-30s %-10s\n"
-	headers := []any{"PROVEDOR", "PERFIL", "CONTA", "PLANO", "5H", "SEMANA", "STATUS"}
-	if showGroup {
-		layout = "%-10s %-20s %-20s %-14s %-16s %-30s %-30s %-10s\n"
-		headers = []any{"PROVEDOR", "PERFIL", "CONTA", "PLANO", "MODELOS", "5H", "SEMANA", "STATUS"}
+	// ACCOUNT uses 21 columns: "Cursor CLI 2026.08.11" is the longest
+	// installed-CLI label on record and used to lose its version to the
+	// ellipsis at 20.
+	layout := "%-10s %-20s %-21s %-14s %-30s %-30s %-10s\n"
+	headers := []any{
+		localization.T("tui.usage.col_provider"), localization.T("tui.usage.col_profile"),
+		localization.T("tui.usage.col_account"), localization.T("tui.usage.col_plan"),
+		localization.T("tui.usage.col_5h"), localization.T("tui.usage.col_week"),
+		localization.T("tui.usage.col_status"),
 	}
-	fmt.Println("Nexus · Uso por grupo de modelo")
+	if showGroup {
+		layout = "%-10s %-20s %-21s %-14s %-16s %-30s %-30s %-10s\n"
+		headers = append(headers[:4], append([]any{localization.T("tui.usage.col_models")}, headers[4:]...)...)
+	}
+	fmt.Println(localization.T("tui.usage.title"))
 	fmt.Printf(layout, headers...)
 	for _, row := range rows {
 		cells := []any{
 			row.Provider,
 			truncateMiddle(row.Profile, 20),
-			truncateMiddle(row.Account, 20),
+			truncateMiddle(row.Account, 21),
 			truncateMiddle(row.Plan, 14),
 			truncateMiddle(row.FiveHour, 30),
 			truncateMiddle(row.Weekly, 30),
-			row.Status,
+			localizedStatus(row.Status),
 		}
 		if showGroup {
 			group := ""
@@ -763,11 +773,7 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 		if !cli.Installed {
 			continue
 		}
-		version := cli.Version
-		if version == "" {
-			version = "instalado"
-		}
-		cells := []any{cli.ID, "(sem perfil)", truncateMiddle(cli.Name+" · "+version, 20), "—", "—", "—", "OFF"}
+		cells := []any{cli.ID, localization.T("tui.usage.no_profile"), truncateMiddle(installedCLILabel(cli.Name, cli.Version), 21), "—", "—", "—", localizedStatus("OFF")}
 		if showGroup {
 			cells = append(cells[:4], append([]any{""}, cells[4:]...)...)
 		}
@@ -776,9 +782,9 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 	if configured == 0 {
 		fmt.Println()
 		if len(rows) == 0 && len(unconfigured) == 0 {
-			fmt.Println("Nenhum provedor instalado ou perfil configurado ainda.")
+			fmt.Println(localization.T("tui.usage.empty_no_providers"))
 		} else {
-			fmt.Println("Nenhum perfil configurado. Rode `nexus providers register <provedor>` para registrar uma conta e liberar as cotas.")
+			fmt.Println(localization.T("tui.usage.empty_no_profiles"))
 		}
 	}
 	needsLogin := false
@@ -790,8 +796,40 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 	}
 	if needsLogin {
 		fmt.Println()
-		fmt.Println("Perfis sem login não mostram cotas. Rode `nexus login <provedor> [perfil]` para autenticar.")
+		fmt.Println(localization.T("tui.usage.login_hint"))
 	}
+}
+
+// statusLabel translates the internal status markers for display only: the
+// data values keep their current spelling because sorting and tests rely on it.
+func localizedStatus(status string) string {
+	switch status {
+	case "SEM DADOS":
+		return localization.T("tui.usage.status_no_data")
+	case "SEM LOGIN":
+		return localization.T("tui.usage.status_no_login")
+	case "LOGIN EXP.":
+		return localization.T("tui.usage.status_login_expired")
+	case "ESGOTADA":
+		return localization.T("tui.usage.status_exhausted")
+	default:
+		return status
+	}
+}
+
+// versionToken keeps just the version number: detection reports strings such as
+// "codex-cli 0.177.4" or "2.1.10 (Claude Code)", and the tool name is already
+// the first column. Concatenating name + raw detection overflowed the 20-column
+// ACCOUNT cell and the middle ellipsis cut the version in half
+// ("Claude Co…aude Code)"), hiding exactly the useful part.
+var versionToken = regexp.MustCompile(`\d+\.\d+(?:\.\d+)?`)
+
+func installedCLILabel(name, version string) string {
+	label := strings.TrimSpace(name)
+	if v := versionToken.FindString(version); v != "" {
+		return label + " " + v
+	}
+	return label
 }
 
 func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
@@ -809,14 +847,10 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 	// Add unconfigured installed CLIs as informative rows
 	for _, cli := range opts.UnconfiguredCLIs {
 		if cli.Installed && cli.Profiles == 0 {
-			vStr := cli.Version
-			if vStr == "" {
-				vStr = "instalado"
-			}
 			allRows = append(allRows, UsageTableRow{
 				Provider:       cli.ID,
-				Profile:        "(sem perfil)",
-				Account:        cli.Name + " · " + vStr,
+				Profile:        localization.T("tui.usage.no_profile"),
+				Account:        installedCLILabel(cli.Name, cli.Version),
 				Plan:           "—",
 				Group:          "—",
 				FiveHour:       "—",
@@ -829,12 +863,12 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 	}
 
 	filter := textinput.New()
-	filter.Placeholder = "filtrar por perfil, conta, provedor ou modelo (/)"
+	filter.Placeholder = localization.T("tui.usage.filterPlaceholder")
 	filter.Prompt = "/ "
 	filter.CharLimit = 100
 
 	addInput := textinput.New()
-	addInput.Placeholder = "ex: default, work, pessoal (Enter usa 'default')"
+	addInput.Placeholder = localization.T("tui.usage.addPlaceholder")
 	addInput.Prompt = "> "
 	addInput.CharLimit = 50
 
@@ -1000,7 +1034,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusMsg = fmt.Sprintf("%s:%s → %s", msg.provider, msg.profile,
 				freshnessLine(msg.rows[0].SnapshotStatus, msg.rows[0].Source, msg.rows[0].FetchedAt))
 		} else {
-			m.statusMsg = fmt.Sprintf("%s:%s sem dados de cota", msg.provider, msg.profile)
+			m.statusMsg = localization.T("tui.usage.quotaNoData", map[string]any{"Key": msg.provider + ":" + msg.profile})
 		}
 		return m, nil
 
@@ -1053,7 +1087,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		total := len(msg.results)
 		if stale > 0 {
-			m.statusMsg = fmt.Sprintf("%d atualizada(s) · %d sem dados", ok, stale)
+			m.statusMsg = localization.T("tui.usage.refreshResult", map[string]any{"Updated": ok, "Stale": stale})
 		} else {
 			m.statusMsg = fmt.Sprintf("%d conta(s) atualizada(s)", total)
 		}
@@ -1180,26 +1214,26 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch k {
 		case "1":
 			m.execMode = ModeSafe
-			m.statusMsg = "Modo alterado para Safe (padrão interativo supervisionado)"
+			m.statusMsg = localization.T("tui.usage.modeSafe")
 			return m, nil
 		case "2", "y", "Y":
 			m.execMode = ModeYOLO
-			m.statusMsg = "Modo alterado para ⚡ YOLO (auto-aprovação e bypass de sandbox)"
+			m.statusMsg = localization.T("tui.usage.modeYolo")
 			return m, nil
 		case "3", "p", "P":
 			m.execMode = ModePlan
-			m.statusMsg = "Modo alterado para 📋 Plan (modo planejamento)"
+			m.statusMsg = localization.T("tui.usage.modePlan")
 			return m, nil
 		case "m", "M":
 			m.execMode = (m.execMode + 1) % 3
-			m.statusMsg = fmt.Sprintf("Modo alterado para %s", m.execMode.String())
+			m.statusMsg = localization.T("tui.usage.modeChanged", map[string]any{"Mode": m.execMode.String()})
 			return m, nil
 		case "c", "C":
 			m.continueSession = !m.continueSession
 			if m.continueSession {
-				m.statusMsg = "Opção Continuar Sessão: LIGADA (--continue)"
+				m.statusMsg = localization.T("tui.usage.continueOn")
 			} else {
-				m.statusMsg = "Opção Continuar Sessão: DESLIGADA"
+				m.statusMsg = localization.T("tui.usage.continueOff")
 			}
 			return m, nil
 		case "/":
@@ -1231,7 +1265,9 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							}
 						}
 						m.setAccountRows()
-						m.statusMsg = fmt.Sprintf("✓ Definido %s:%s como perfil padrão.", row.Provider, row.Profile)
+						m.statusMsg = localization.T("tui.usage.defaultProfileSet", map[string]any{
+							"Provider": row.Provider, "Profile": row.Profile,
+						})
 					}
 				}
 			}
@@ -1253,7 +1289,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if idx >= 0 && idx < len(m.filteredAccounts) {
 					row := m.filteredAccounts[idx]
 					if row.IsUnconfigured {
-						m.statusMsg = fmt.Sprintf("⚠ %s não está configurado.", row.Provider)
+						m.statusMsg = localization.T("tui.usage.providerNotConfigured", map[string]any{"Provider": row.Provider})
 						return m, nil
 					}
 					key := row.Provider + ":" + row.Profile
@@ -1464,6 +1500,9 @@ func tableBodyHeight(termHeight int) int {
 }
 
 type colSpec struct {
+	// id is the stable identity used by fitTableColumns; title is the
+	// localized header shown to the user.
+	id        string
 	title     string
 	min       int
 	pref      int
@@ -1473,64 +1512,87 @@ type colSpec struct {
 }
 
 func usageColumns(width int) []table.Column {
+	return fitTableColumns(width, usageColumnSpecs(width))
+}
+
+// usageColumnSpecs is the single source of column order and identity: the
+// renderer must not compare localized titles to decide which cells to emit.
+func usageColumnSpecs(width int) []colSpec {
 	if width < 40 {
 		width = 40
 	}
+	col := func(id, titleKey string, minW, pref int, extra string) colSpec {
+		spec := colSpec{id: id, title: localization.T(titleKey), min: minW, pref: pref}
+		switch extra {
+		case "flex":
+			spec.flexible = true
+		case "quota":
+			spec.growQuota = true
+		}
+		return spec
+	}
 	switch {
 	case width < 84:
-		return fitTableColumns(width, []colSpec{
-			{title: "#", min: 3, pref: 3},
-			{title: "PROV", min: 6, pref: 7},
-			{title: "CONTA", min: 12, pref: 24, flexible: true},
-			{title: "STATUS", min: 10, pref: 10},
-		})
+		return []colSpec{
+			col("num", "tui.usage.colNumber", 3, 3, ""),
+			col("prov", "tui.usage.colProv", 6, 7, ""),
+			col("account", "tui.usage.colAccount", 12, 24, "flex"),
+			col("status", "tui.usage.colStatus", 10, 10, ""),
+		}
 	case width < 108:
-		return fitTableColumns(width, []colSpec{
-			{title: "#", min: 3, pref: 3},
-			{title: "PROV", min: 6, pref: 7},
-			{title: "CONTA", min: 14, pref: 28, flexible: true},
-			{title: "5H", min: 16, pref: 24, growQuota: true},
-			{title: "STATUS", min: 10, pref: 10},
-		})
+		return []colSpec{
+			col("num", "tui.usage.colNumber", 3, 3, ""),
+			col("prov", "tui.usage.colProv", 6, 7, ""),
+			col("account", "tui.usage.colAccount", 14, 28, "flex"),
+			col("5h", "tui.usage.col5h", 16, 24, "quota"),
+			col("status", "tui.usage.colStatus", 10, 10, ""),
+		}
 	default:
-		return fitTableColumns(width, []colSpec{
-			{title: "#", min: 3, pref: 3},
-			{title: "PROV", min: 6, pref: 7},
-			{title: "CONTA", min: 18, pref: 32, flexible: true},
-			{title: "5H", min: 18, pref: 24, growQuota: true},
-			{title: "SEMANA", min: 18, pref: 26, growQuota: true},
-			{title: "STATUS", min: 10, pref: 10},
-		})
+		return []colSpec{
+			col("num", "tui.usage.colNumber", 3, 3, ""),
+			col("prov", "tui.usage.colProv", 6, 7, ""),
+			col("account", "tui.usage.colAccount", 18, 32, "flex"),
+			col("5h", "tui.usage.col5h", 18, 24, "quota"),
+			col("week", "tui.usage.colWeek", 18, 26, "quota"),
+			col("status", "tui.usage.colStatus", 10, 10, ""),
+		}
 	}
 }
 
 func sessionColumns(width int) []table.Column {
+	return fitTableColumns(width, sessionColumnSpecs(width))
+}
+
+func sessionColumnSpecs(width int) []colSpec {
 	if width < 40 {
 		width = 40
 	}
+	col := func(id, titleKey string, minW, pref, maxFlex int, flex bool) colSpec {
+		return colSpec{id: id, title: localization.T(titleKey), min: minW, pref: pref, flexible: flex, maxFlex: maxFlex}
+	}
 	switch {
 	case width < 70:
-		return fitTableColumns(width, []colSpec{
-			{title: "PROV", min: 6, pref: 7},
-			{title: "SESSÃO", min: 6, pref: 8},
-			{title: "TÍTULO", min: 10, pref: 16, flexible: true, maxFlex: 48},
-		})
+		return []colSpec{
+			col("prov", "tui.usage.colProv", 6, 7, 0, false),
+			col("session", "tui.usage.colSession", 6, 8, 0, false),
+			col("title", "tui.usage.colTitle", 10, 16, 48, true),
+		}
 	case width < 110:
-		return fitTableColumns(width, []colSpec{
-			{title: "PROVEDOR", min: 8, pref: 10},
-			{title: "SESSÃO", min: 8, pref: 10},
-			{title: "MODIFICADO", min: 10, pref: 12},
-			{title: "TÍTULO", min: 12, pref: 18, flexible: true, maxFlex: 40},
-			{title: "WORKSPACE", min: 10, pref: 14},
-		})
+		return []colSpec{
+			col("prov", "tui.usage.colProvider", 8, 10, 0, false),
+			col("session", "tui.usage.colSession", 8, 10, 0, false),
+			col("modified", "tui.usage.colModified", 10, 12, 0, false),
+			col("title", "tui.usage.colTitle", 12, 18, 40, true),
+			col("workspace", "tui.usage.colWorkspace", 10, 14, 0, false),
+		}
 	default:
-		return fitTableColumns(width, []colSpec{
-			{title: "PROVEDOR", min: 8, pref: 11},
-			{title: "SESSÃO", min: 8, pref: 14},
-			{title: "MODIFICADO", min: 10, pref: 16},
-			{title: "TÍTULO", min: 14, pref: 24, flexible: true, maxFlex: 48},
-			{title: "WORKSPACE", min: 10, pref: 22},
-		})
+		return []colSpec{
+			col("prov", "tui.usage.colProvider", 8, 11, 0, false),
+			col("session", "tui.usage.colSession", 8, 14, 0, false),
+			col("modified", "tui.usage.colModified", 10, 16, 0, false),
+			col("title", "tui.usage.colTitle", 14, 24, 48, true),
+			col("workspace", "tui.usage.colWorkspace", 10, 22, 0, false),
+		}
 	}
 }
 
@@ -1557,7 +1619,7 @@ func fitTableColumns(termWidth int, specs []colSpec) []table.Column {
 	if used > budget {
 		overflow := used - budget
 		for i := 0; i < n && overflow > 0; i++ {
-			if specs[i].title == "STATUS" || specs[i].title == "PROV" || specs[i].title == "PROVEDOR" || specs[i].title == "#" {
+			if specs[i].id == "status" || specs[i].id == "prov" || specs[i].id == "num" {
 				continue
 			}
 			reducible := widths[i] - specs[i].min
@@ -1631,18 +1693,23 @@ func renderedTableWidth(cols []table.Column) int {
 }
 
 func toUsageTableRowsForWidth(rows []UsageTableRow, width int) []table.Row {
+	// Match columns by stable id and take widths from the fitted layout: the
+	// localized titles ("WEEK"/"SEMANA") must never decide which cells exist.
 	cols := usageColumns(width)
+	specs := usageColumnSpecs(width)
 	showFive := false
 	showWeekly := false
 	accountWidth := 24
-	for _, c := range cols {
-		switch c.Title {
-		case "5H":
+	for i, spec := range specs {
+		switch spec.id {
+		case "5h":
 			showFive = true
-		case "SEMANA":
+		case "week":
 			showWeekly = true
-		case "CONTA":
-			accountWidth = c.Width
+		case "account":
+			if i < len(cols) {
+				accountWidth = cols[i].Width
+			}
 		}
 	}
 
@@ -1753,20 +1820,27 @@ func truncateMiddle(s string, width int) string {
 }
 
 func toSessionTableRowsForWidth(sess []conversation.Conversation, width int) []table.Row {
+	// Same rule as the accounts table: match by stable id, not by the
+	// localized header text.
 	cols := sessionColumns(width)
+	specs := sessionColumnSpecs(width)
 	showModified := false
 	showWorkspace := false
 	titleW, sessW := 24, 10
-	for _, c := range cols {
-		switch c.Title {
-		case "MODIFICADO":
+	for i, spec := range specs {
+		switch spec.id {
+		case "modified":
 			showModified = true
-		case "WORKSPACE":
+		case "workspace":
 			showWorkspace = true
-		case "TÍTULO":
-			titleW = c.Width
-		case "SESSÃO":
-			sessW = c.Width
+		case "title":
+			if i < len(cols) {
+				titleW = cols[i].Width
+			}
+		case "session":
+			if i < len(cols) {
+				sessW = cols[i].Width
+			}
 		}
 	}
 	result := make([]table.Row, 0, len(sess))

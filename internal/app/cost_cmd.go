@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -24,9 +25,9 @@ const (
 func costCmd(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Println(costSummaryUsage)
-		fmt.Println("  Resumo local de custo sobre o ledger canônico de observações (somente leitura).")
+		fmt.Println(localization.T("cost.help.summary"))
 		fmt.Println(costAnalyticsUsage)
-		fmt.Println("  Relatório completo de analytics de custo (mesmo schema do endpoint /api/v1/cost/analytics).")
+		fmt.Println(localization.T("cost.help.analytics"))
 		return nil
 	}
 	switch args[0] {
@@ -35,7 +36,9 @@ func costCmd(args []string) error {
 	case "analytics":
 		return costAnalyticsCmd(args[1:])
 	default:
-		return fmt.Errorf("unknown cost subcommand %q; %s", args[0], costSummaryUsage)
+		return fmt.Errorf("%s", localization.T("cost.unknownSubcommand", map[string]any{
+			"Verb": args[0], "Usage": costSummaryUsage,
+		}))
 	}
 }
 
@@ -134,41 +137,52 @@ func costSummaryCmd(args []string) error {
 	}
 
 	total := report.Total
-	fmt.Printf("=== Resumo de custo (%d dias) ===\n", report.Days)
+	fmt.Println(localization.T("cost.summary.title", map[string]any{"Days": report.Days}))
 	if report.ProjectID != "" {
-		fmt.Printf("Projeto:       %s\n", report.ProjectID)
+		costField(localization.T("cost.field.project"), report.ProjectID)
 	}
-	fmt.Printf("Fonte:         %s\n", report.Source)
-	fmt.Printf("Desde:         %s\n", report.Since.Format("2006-01-02 15:04 UTC"))
-	fmt.Printf("Observações:   %d (falhas: %d)\n", total.ObservationCount, total.InvocationsFailed)
+	costField(localization.T("cost.field.source"), report.Source)
+	costField(localization.T("cost.field.since"), report.Since.Format("2006-01-02 15:04 UTC"))
+	costField(localization.T("cost.summary.observations"), localization.T("cost.value.observationsSummary", map[string]any{
+		"Count": total.ObservationCount, "Failed": total.InvocationsFailed,
+	}))
 	if total.ErrorRate != nil {
-		fmt.Printf("Taxa de erro:  %.1f%%\n", *total.ErrorRate*100)
+		costField(localization.T("cost.field.errorRate"), localization.T("cost.value.percent", map[string]any{
+			"Value": fmt.Sprintf("%.1f", *total.ErrorRate*100),
+		}))
 	}
 	if total.AvgDurationMS != nil {
-		fmt.Printf("Duração média: %.0f ms\n", *total.AvgDurationMS)
+		costField(localization.T("cost.field.avgDuration"), localization.T("cost.value.millis", map[string]any{
+			"Value": fmt.Sprintf("%.0f", *total.AvgDurationMS),
+		}))
 	}
 	if total.AvgTTFTMS != nil {
-		fmt.Printf("TTFT médio:    %.0f ms\n", *total.AvgTTFTMS)
+		costField(localization.T("cost.field.avgTTFT"), localization.T("cost.value.millis", map[string]any{
+			"Value": fmt.Sprintf("%.0f", *total.AvgTTFTMS),
+		}))
 	}
 	if total.AvgOutputTokensPerSecond != nil {
-		fmt.Printf("Throughput:    %.1f tok/s\n", *total.AvgOutputTokensPerSecond)
+		costField(localization.T("cost.field.throughput"), localization.T("cost.value.tokensPerSecond", map[string]any{
+			"Value": fmt.Sprintf("%.1f", *total.AvgOutputTokensPerSecond),
+		}))
 	}
-	fmt.Printf("Custo reportado (provedor): %d µUSD\n", total.ProviderReportedMicroUSD)
-	fmt.Printf("Equivalente API: %d µUSD; inferido: %d µUSD; não classificado: %d µUSD\n",
-		total.APIEquivalentMicroUSD, total.InferredMicroUSD, total.UnclassifiedMicroUSD)
+	fmt.Println(localization.T("cost.summary.providerCost", map[string]any{"Micro": total.ProviderReportedMicroUSD}))
+	fmt.Println(localization.T("cost.summary.costClasses", map[string]any{
+		"API": total.APIEquivalentMicroUSD, "Inferred": total.InferredMicroUSD,
+		"Unclassified": total.UnclassifiedMicroUSD,
+	}))
 	if len(report.ByModel) > 0 {
-		fmt.Println("Top modelos:")
+		fmt.Println(localization.T("cost.summary.topModels"))
 		limit := len(report.ByModel)
 		if limit > 5 {
 			limit = 5
 		}
 		for _, row := range report.ByModel[:limit] {
 			model := strings.TrimSpace(row.Provider + "/" + row.Model)
-			failure := ""
-			if row.ErrorRate != nil {
-				failure = fmt.Sprintf(", falhas: %d (%.1f%%)", row.InvocationsFailed, *row.ErrorRate*100)
-			}
-			fmt.Printf("  - %-40s obs: %d%s\n", model, row.ObservationCount, failure)
+			fmt.Println(localization.T("cost.summary.modelRow", map[string]any{
+				"Model": fmt.Sprintf("%-40s", model), "Count": row.ObservationCount,
+				"Failure": costModelFailureSuffix(row),
+			}))
 		}
 	}
 	return nil
@@ -202,38 +216,62 @@ func costAnalyticsCmd(args []string) error {
 // (UNKNOWN != 0): missing classification is never coerced into a fabricated 0.
 func renderCostAnalyticsHuman(report nexus.CostAnalyticsReport) error {
 	total := report.Total
-	fmt.Printf("=== Analytics de custo (%d dias) ===\n", report.Days)
+	fmt.Println(localization.T("cost.analytics.title", map[string]any{"Days": report.Days}))
 	if report.ProjectID != "" {
-		fmt.Printf("Projeto:       %s\n", report.ProjectID)
+		costField(localization.T("cost.field.project"), report.ProjectID)
 	}
-	fmt.Printf("Fonte:         %s\n", report.Source)
-	fmt.Printf("Desde:         %s\n", report.Since.Format("2006-01-02 15:04 UTC"))
-	fmt.Printf("Observações:   %d (invocações: %d, falhas: %d)\n",
-		total.ObservationCount, total.InvocationsTotal, total.InvocationsFailed)
+	costField(localization.T("cost.field.source"), report.Source)
+	costField(localization.T("cost.field.since"), report.Since.Format("2006-01-02 15:04 UTC"))
+	costField(localization.T("cost.summary.observations"), localization.T("cost.value.observationsAnalytics", map[string]any{
+		"Count": total.ObservationCount, "Total": total.InvocationsTotal, "Failed": total.InvocationsFailed,
+	}))
 	if total.ErrorRate != nil {
-		fmt.Printf("Taxa de erro:  %.1f%%\n", *total.ErrorRate*100)
+		costField(localization.T("cost.field.errorRate"), localization.T("cost.value.percent", map[string]any{
+			"Value": fmt.Sprintf("%.1f", *total.ErrorRate*100),
+		}))
 	}
-	fmt.Printf("Custo reportado (provedor): %d µUSD\n", total.ProviderReportedMicroUSD)
-	fmt.Printf("Equivalente API: %d µUSD; inferido: %d µUSD; não classificado: %d µUSD\n",
-		total.APIEquivalentMicroUSD, total.InferredMicroUSD, total.UnclassifiedMicroUSD)
-	fmt.Printf("Custo desconhecido: %d de %d observações sem custo classificável\n",
-		total.UnknownCostObservations, total.ObservationCount)
+	fmt.Println(localization.T("cost.summary.providerCost", map[string]any{"Micro": total.ProviderReportedMicroUSD}))
+	fmt.Println(localization.T("cost.summary.costClasses", map[string]any{
+		"API": total.APIEquivalentMicroUSD, "Inferred": total.InferredMicroUSD,
+		"Unclassified": total.UnclassifiedMicroUSD,
+	}))
+	fmt.Println(localization.T("cost.analytics.unknownCost", map[string]any{
+		"Unknown": total.UnknownCostObservations, "Count": total.ObservationCount,
+	}))
 	if len(report.ByModel) > 0 {
 		top := costAnalyticsTopModelsByCost(report.ByModel, 5)
-		fmt.Println("Top modelos por custo:")
+		fmt.Println(localization.T("cost.analytics.topModels"))
 		for _, row := range top {
-			model := strings.TrimSpace(row.Provider + "/" + row.Model)
-			failure := ""
-			if row.ErrorRate != nil {
-				failure = fmt.Sprintf(", falhas: %d (%.1f%%)", row.InvocationsFailed, *row.ErrorRate*100)
-			}
-			fmt.Printf("  - %-40s %s, obs: %d%s\n", model, costAnalyticsModelCostLabel(row), row.ObservationCount, failure)
+			fmt.Println(localization.T("cost.analytics.modelRow", map[string]any{
+				"Model": fmt.Sprintf("%-40s", strings.TrimSpace(row.Provider+"/"+row.Model)),
+				"Cost":  costAnalyticsModelCostLabel(row), "Count": row.ObservationCount,
+				"Failure": costModelFailureSuffix(row),
+			}))
 		}
 	}
 	if report.ModelsTruncated {
-		fmt.Println("Lista de modelos truncada (mesmo limite do endpoint /api/v1/cost/analytics).")
+		fmt.Println(localization.T("cost.analytics.truncated"))
 	}
 	return nil
+}
+
+// costField keeps the label column aligned across languages: translated labels
+// differ in length, so the padding is computed from the rendered label instead
+// of being baked into the format string.
+func costField(label, value string) {
+	fmt.Printf("%-18s %s\n", label+":", value)
+}
+
+// costModelFailureSuffix returns the optional ", failures: N (P%)" suffix of a
+// model row; the row layout itself lives in the catalog.
+func costModelFailureSuffix(row store.ModelCostAnalytics) string {
+	if row.ErrorRate == nil {
+		return ""
+	}
+	return localization.T("cost.value.failureSuffix", map[string]any{
+		"Count": row.InvocationsFailed,
+		"Value": fmt.Sprintf("%.1f", *row.ErrorRate*100),
+	})
 }
 
 // costAnalyticsTopModelsByCost returns up to limit model rows ordered by the
@@ -268,20 +306,21 @@ func costAnalyticsTopModelsByCost(rows []store.ModelCostAnalytics, limit int) []
 // cost evidence reads "custo não medido" instead of a fabricated zero.
 func costAnalyticsModelCostLabel(row store.ModelCostAnalytics) string {
 	parts := make([]string, 0, 4)
-	if row.ProviderReportedMicroUSD > 0 {
-		parts = append(parts, fmt.Sprintf("reportado %d µUSD", row.ProviderReportedMicroUSD))
-	}
-	if row.APIEquivalentMicroUSD > 0 {
-		parts = append(parts, fmt.Sprintf("equivalente %d µUSD", row.APIEquivalentMicroUSD))
-	}
-	if row.InferredMicroUSD > 0 {
-		parts = append(parts, fmt.Sprintf("inferido %d µUSD", row.InferredMicroUSD))
-	}
-	if row.UnclassifiedMicroUSD > 0 {
-		parts = append(parts, fmt.Sprintf("não classificado %d µUSD", row.UnclassifiedMicroUSD))
+	for _, class := range []struct {
+		key   string
+		micro int64
+	}{
+		{"cost.label.reported", row.ProviderReportedMicroUSD},
+		{"cost.label.apiEquivalent", row.APIEquivalentMicroUSD},
+		{"cost.label.inferred", row.InferredMicroUSD},
+		{"cost.label.unclassified", row.UnclassifiedMicroUSD},
+	} {
+		if class.micro > 0 {
+			parts = append(parts, localization.T(class.key, map[string]any{"Micro": class.micro}))
+		}
 	}
 	if len(parts) == 0 {
-		return "custo não medido"
+		return localization.T("cost.label.notMeasured")
 	}
-	return "custo: " + strings.Join(parts, ", ")
+	return localization.T("cost.label.prefix", map[string]any{"Parts": strings.Join(parts, ", ")})
 }

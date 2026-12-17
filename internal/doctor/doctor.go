@@ -70,9 +70,9 @@ func BuildReport(version string, detections map[string]model.DetectionResult, ca
 		summary := fmt.Sprintf("%d process(es), %s RSS", len(processes.Processes), formatMiB(processes.TotalRSSBytes))
 		if processes.DefunctCount > 0 {
 			status = Warn
-			summary += fmt.Sprintf(", %d defunct child process(es): %s", processes.DefunctCount, strings.Join(processes.DefunctNames, ", "))
+			summary += fmt.Sprintf(", %d unreaped child process(es) of Nexus surfaces: %s", processes.DefunctCount, strings.Join(processes.DefunctNames, ", "))
 		}
-		report.Checks = append(report.Checks, Check{ID: "process.memory", Status: status, Summary: summary, Remediation: "Restart the affected surface and run 'nexus doctor --json' again to confirm the child is reaped."})
+		report.Checks = append(report.Checks, Check{ID: "process.memory", Status: status, Summary: summary, Remediation: "Restart the affected Nexus surface and run 'nexus doctor --json' again to confirm the child is reaped."})
 	}
 
 	inContainer := runningInContainer()

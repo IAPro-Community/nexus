@@ -29,7 +29,7 @@ func runCmd(t *testing.T, cmd tea.Cmd, m tea.Model) tea.Model {
 }
 
 func TestSetupWizardWalksThroughEveryStep(t *testing.T) {
-	localization.Set("en")
+	useLocale(t, "en")
 	var saved *bool
 	deps := SetupDeps{
 		Prog: "nexus",
@@ -91,7 +91,7 @@ func TestSetupWizardWalksThroughEveryStep(t *testing.T) {
 }
 
 func TestSetupWizardFallbackErrorKeepsStepAndShowsMessage(t *testing.T) {
-	localization.Set("en")
+	useLocale(t, "en")
 	m := NewSetupModel(SetupDeps{
 		Providers:   func() []SetupProvider { return nil },
 		Fallback:    func() bool { return true },
@@ -121,7 +121,7 @@ func TestSetupWizardQuitKeys(t *testing.T) {
 }
 
 func TestSetupWizardWithoutInstalledProvidersExplainsNextStep(t *testing.T) {
-	localization.Set("en")
+	useLocale(t, "en")
 	m := NewSetupModel(SetupDeps{Providers: func() []SetupProvider { return []SetupProvider{{ID: "codex", Name: "Codex"}} }})
 	m = runCmd(t, m.Init(), m)
 	m, _ = send(m, key("enter"))
@@ -129,4 +129,14 @@ func TestSetupWizardWithoutInstalledProvidersExplainsNextStep(t *testing.T) {
 	if !strings.Contains(m.View(), "No provider CLI detected") {
 		t.Fatalf("missing guidance when nothing is installed:\n%s", m.View())
 	}
+}
+
+// useLocale pins the catalog for one test and restores it afterwards: the
+// package default is pt-BR (see TestMain), and a leaked "en" used to make
+// later assertions depend on test order.
+func useLocale(t *testing.T, locale string) {
+	t.Helper()
+	previous := localization.Current()
+	localization.Set(locale)
+	t.Cleanup(func() { localization.Set(previous) })
 }

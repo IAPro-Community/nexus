@@ -40,7 +40,15 @@ func (m *hudAttentionMonitor) poll() {
 		if _, wasPresent := m.seen[key]; !wasPresent {
 			// Failure to post an OS toast must not flood an inaccessible
 			// notification center. The HUD badge persists independently.
-			_ = m.deliver(nexus.HUDAttentionPayload(item))
+			// The payload keeps names only (no terminal output, no secrets)
+			// and a stable episode key so repeated attention does not spam.
+			_ = m.deliver(notify.Payload{
+				Title:      "Nexus · Aguardando você",
+				Body:       nexus.HUDAttentionPayload(item),
+				Tag:        key,
+				Category:   notify.CategoryActionRequired,
+				EpisodeKey: key,
+			})
 		}
 	}
 	m.seen = active

@@ -105,6 +105,17 @@ func TestUnconfiguredUsageRowsKeepInstalledProviderVisible(t *testing.T) {
 	if row["windows"] == nil {
 		t.Fatal("windows must serialize as an array, not null")
 	}
+	// The JSON payload is a machine contract: it must carry a stable token, not
+	// the localized UI phrase ("sem perfil configurado" leaked here before).
+	encoded := string(payload)
+	for _, localized := range []string{"sem perfil configurado", "sem perfil", "configurado"} {
+		if strings.Contains(encoded, localized) {
+			t.Fatalf("machine payload leaked localized copy %q: %s", localized, encoded)
+		}
+	}
+	if row["diagnostic_code"] != "PROFILE_NOT_CONFIGURED" {
+		t.Fatalf("diagnostic_code=%v", row["diagnostic_code"])
+	}
 }
 
 func TestUnconfiguredUsageRowsEmptyForNoCLIs(t *testing.T) {

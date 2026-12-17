@@ -90,6 +90,10 @@ func roleHint(name, cmdline string) string {
 	return ""
 }
 
+// procRoot is the process filesystem the inspector reads. Tests point it at a
+// synthetic tree; nothing else may change it.
+var procRoot = "/proc"
+
 // InspectProcesses reads /proc (Linux) and never modifies process state. On
 // other platforms it reports supported=false with the reason instead of failing
 // the whole diagnostic run.
@@ -99,7 +103,7 @@ func InspectProcesses() ProcessReport {
 		report.SurfaceSummary = "process inspection is implemented for Linux /proc; use ps on " + stdruntime.GOOS
 		return report
 	}
-	entries, err := os.ReadDir("/proc")
+	entries, err := os.ReadDir(procRoot)
 	if err != nil {
 		report.SurfaceSummary = "cannot read /proc: " + err.Error()
 		return report
@@ -111,7 +115,7 @@ func InspectProcesses() ProcessReport {
 		if err != nil {
 			continue
 		}
-		statData, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
+		statData, err := os.ReadFile(filepath.Join(procRoot, entry.Name(), "stat"))
 		if err != nil {
 			continue // process exited between ReadDir and ReadFile
 		}
@@ -120,7 +124,7 @@ func InspectProcesses() ProcessReport {
 			continue
 		}
 		cmdline := ""
-		if raw, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline")); err == nil {
+		if raw, err := os.ReadFile(filepath.Join(procRoot, entry.Name(), "cmdline")); err == nil {
 			cmdline = strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
 		}
 		if strings.Contains(cmdline, "<defunct>") || (cmdline == "" && strings.HasPrefix(rssName(statData), "[")) {
@@ -149,7 +153,11 @@ func InspectProcesses() ProcessReport {
 		report.TotalRSSBytes += process.RSSBytes
 		report.RoleRSSBytes[process.Role] += process.RSSBytes
 	}
-	report.DefunctNames, report.DefunctCount = countDefunct()
+	nexusPIDs := make(map[int]bool, len(report.Processes))
+	for _, process := range report.Processes {
+		nexusPIDs[process.PID] = true
+	}
+	report.DefunctNames, report.DefunctCount = countDefunct(nexusPIDs)
 	report.SurfaceSummary = summarizeSurfaces(report.RoleRSSBytes)
 	return report
 }
@@ -165,16 +173,17 @@ func rssName(data []byte) string {
 	return text[open+1 : close]
 }
 
-// countDefunct scans every process state and reports zombies by name. A
-// non-zero count is the symptom of an unreaped launcher child.
-func countDefunct() (names []string, count int) {
-	entries, err := os.ReadDir("/proc")
+// countDefunct reports zombies parented by a Nexus surface. A zombie left by an
+// unrelated daemon is that process's business: counting it here would blame
+// Nexus and suggest a restart that cannot reap it.
+func countDefunct(nexusPIDs map[int]bool) (names []string, count int) {
+	entries, err := os.ReadDir(procRoot)
 	if err != nil {
 		return nil, 0
 	}
 	seen := map[string]bool{}
 	for _, entry := range entries {
-		data, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
+		data, err := os.ReadFile(filepath.Join(procRoot, entry.Name(), "stat"))
 		if err != nil {
 			continue
 		}
@@ -183,7 +192,12 @@ func countDefunct() (names []string, count int) {
 		if close < 0 || close+3 >= len(text) {
 			continue
 		}
-		if strings.Fields(text[close+2:])[0] != "Z" {
+		fields := strings.Fields(text[close+2:])
+		if len(fields) < 2 || fields[0] != "Z" {
+			continue
+		}
+		ppid, err := strconv.Atoi(fields[1])
+		if err != nil || !nexusPIDs[ppid] {
 			continue
 		}
 		count++

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 // extractTunnelHost extracts the hostname from a tunnel URL like https://xxx.trycloudflare.com
@@ -122,7 +123,7 @@ func tunnelCmd(args []string) error {
 	}
 
 	// 4. Wait for tunnel DNS propagation and connectivity (AFTER server is ready)
-	fmt.Fprintf(os.Stderr, "⏳ Aguardando DNS propagar...\n")
+	fmt.Fprintf(os.Stderr, "%s\n", localization.T("tunnel.waitingDNS"))
 	readyCtx, readyCancel := context.WithTimeout(ctx, 60*time.Second)
 	defer readyCancel()
 	if err := tunnel.WaitForTunnel(readyCtx); err != nil {
@@ -130,7 +131,7 @@ func tunnelCmd(args []string) error {
 		_ = core.Stop(context.Background())
 		return fmt.Errorf("tunnel URL not reachable: %w", err)
 	}
-	fmt.Fprintf(os.Stderr, "✓ Túnel conectado e acessível!\n")
+	fmt.Fprintf(os.Stderr, "%s\n", localization.T("tunnel.connected"))
 	// CLI and Settings share the same registered tunnel generation.
 	if err := core.AttachRemoteTunnel(tunnel); err != nil {
 		_ = tunnel.Stop()
@@ -146,12 +147,14 @@ func tunnelCmd(args []string) error {
 		return fmt.Errorf("failed to issue remote invitation: %w", err)
 	}
 	fmt.Fprintf(os.Stderr, "\n")
-	fmt.Fprintf(os.Stderr, "╔═══════════════════════════════════════════════════════════════╗\n")
-	fmt.Fprintf(os.Stderr, "║  URL pública:      %-44s ║\n", tunnel.URL)
-	fmt.Fprintf(os.Stderr, "║  Convite único:     %-44s ║\n", remoteBootstrapURL)
-	fmt.Fprintf(os.Stderr, "║  Expira: 15 minutos, um único acesso.                         ║\n")
-	fmt.Fprintf(os.Stderr, "╚═══════════════════════════════════════════════════════════════╝\n")
-	fmt.Fprintf(os.Stderr, "\nPressione Ctrl+C para encerrar.\n")
+	// The box is fixed width, so each line is padded by rune count: translated
+	// labels and URLs differ in length and must not break the frame.
+	fmt.Fprintf(os.Stderr, "╔%s╗\n", strings.Repeat("═", 63))
+	fmt.Fprintln(os.Stderr, tunnelBoxLine(localization.T("tunnel.publicURL"), tunnel.URL))
+	fmt.Fprintln(os.Stderr, tunnelBoxLine(localization.T("tunnel.singleInvite"), remoteBootstrapURL))
+	fmt.Fprintf(os.Stderr, "║  %-60s ║\n", localization.T("tunnel.expires"))
+	fmt.Fprintf(os.Stderr, "╚%s╝\n", strings.Repeat("═", 63))
+	fmt.Fprintf(os.Stderr, "\n%s\n", localization.T("tunnel.pressCtrlC"))
 
 	// 5. Wait for Ctrl+C
 	sigChan := make(chan os.Signal, 1)
@@ -213,4 +216,14 @@ NOTAS:
   • O token de autenticação do Nexus continua obrigatório
   • Ctrl+C encerra o tunnel e o servidor
 `, p, web.DefaultPort, p, p, p)
+}
+
+// tunnelBoxLine renders one row of the fixed-width tunnel summary box.
+func tunnelBoxLine(label, value string) string {
+	content := []rune(label + " " + value)
+	if len(content) > 60 {
+		content = content[:57]
+		content = append(content, '.', '.', '.')
+	}
+	return "║  " + string(content) + strings.Repeat(" ", 60-len(content)) + " ║"
 }
