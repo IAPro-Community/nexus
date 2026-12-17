@@ -54,27 +54,30 @@ if (process.platform !== 'win32') {
   serverEnv.ComSpec = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 }
 
-const server = spawn(
-  binPath,
-  ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'],
-  {
-    cwd: root,
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: serverEnv,
-  },
-);
+const server = spawn(binPath, ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'], {
+  cwd: root,
+  detached: true,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: serverEnv,
+});
 let output = '';
-const backendStages = () => output.split(/\r?\n/)
-  .map((line) =>
-    line.match(/nexus_docs_capture_(?:terminal|project_shell|launcher_shell)_stage=([a-z-]+)/)?.[1],
-  )
-  .filter(Boolean)
-  .slice(-32);
-const backendDiagnostics = () => output.split(/\r?\n/)
-  .filter((line) => line.includes('nexus_docs_capture_diagnostic='))
-  .map((line) => line.slice(line.indexOf('nexus_docs_capture_diagnostic=') + 30).slice(0, 500))
-  .slice(-8);
+const backendStages = () =>
+  output
+    .split(/\r?\n/)
+    .map(
+      (line) =>
+        line.match(
+          /nexus_docs_capture_(?:terminal|project_shell|launcher_shell)_stage=([a-z-]+)/,
+        )?.[1],
+    )
+    .filter(Boolean)
+    .slice(-32);
+const backendDiagnostics = () =>
+  output
+    .split(/\r?\n/)
+    .filter((line) => line.includes('nexus_docs_capture_diagnostic='))
+    .map((line) => line.slice(line.indexOf('nexus_docs_capture_diagnostic=') + 30).slice(0, 500))
+    .slice(-8);
 
 // Failure forensics for the detached SessionHost. The host writes its own log
 // under the fixture data dir and the registry row records who it believed was
@@ -111,10 +114,14 @@ const copyFixtureForensics = () => {
   const target = path.join(demoDir, 'fixture-forensics');
   try {
     cpSync(path.join(dataDir, 'logs'), path.join(target, 'logs'), { recursive: true });
-  } catch { /* logs dir may not exist */ }
+  } catch {
+    /* logs dir may not exist */
+  }
   try {
     cpSync(path.join(dataDir, 'runtimes.json'), path.join(target, 'runtimes.json'));
-  } catch { /* registry may not exist */ }
+  } catch {
+    /* registry may not exist */
+  }
 };
 const hostProcessState = () => {
   if (process.platform !== 'win32') return 'not-windows';
@@ -124,7 +131,11 @@ const hostProcessState = () => {
   const pid = row?.host_pid || row?.pid;
   if (!pid) return 'no-host-pid';
   const result = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH'], { encoding: 'utf8' });
-  return String(result.stdout || result.stderr || '').trim().slice(0, 400) || 'tasklist-no-output';
+  return (
+    String(result.stdout || result.stderr || '')
+      .trim()
+      .slice(0, 400) || 'tasklist-no-output'
+  );
 };
 const firstShellRuntimeId = () => {
   const registryPath = path.join(dataDir, 'runtimes.json');
@@ -143,19 +154,30 @@ const bootstrap = new Promise((resolve, reject) => {
   const onData = (chunk) => {
     output += chunk.toString();
     const match = output.match(/URL:\s+(http:\/\/127\.0\.0\.1:\d+)/i);
-    if (match) { clearTimeout(timer); resolve(match[1]); }
+    if (match) {
+      clearTimeout(timer);
+      resolve(match[1]);
+    }
   };
   server.stdout.on('data', onData);
   server.stderr.on('data', onData);
-  server.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited ${code}\n${output}`)); });
+  server.on('exit', (code) => {
+    clearTimeout(timer);
+    reject(new Error(`server exited ${code}\n${output}`));
+  });
 });
 const stop = async () => {
   await terminateProcess(server);
-  try { rmSync(fixtureRoot, { recursive: true, force: true }); } catch {}
+  try {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  } catch {}
 };
 process.on('exit', () => terminateProcessOnExit(server));
 
-const sourceSha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+const sourceSha = spawnSync('git', ['rev-parse', 'HEAD'], {
+  cwd: root,
+  encoding: 'utf8',
+}).stdout.trim();
 const captures = [];
 let captureFailed = true;
 try {
@@ -163,79 +185,101 @@ try {
   const browser = await chromium.launch({
     executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--no-proxy-server'],
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--no-proxy-server',
+    ],
   });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     recordVideo: { dir: demoDir, size: { width: 1280, height: 800 } },
   });
-  const syntheticWorkspacePath = process.platform === 'win32' ? 'C:\\NexusDemo\\workspace' : '/NexusDemo/workspace';
-  await context.addInitScript(({ paths }) => {
-    const redact = (value) => paths.reduce((result, entry) => {
-      if (!entry.value) return result;
-      const search = entry.value.toLowerCase();
-      let sanitized = result;
-      let index = sanitized.toLowerCase().indexOf(search);
-      while (index >= 0) {
-        sanitized = sanitized.slice(0, index) + entry.replacement + sanitized.slice(index + entry.value.length);
-        index = sanitized.toLowerCase().indexOf(search, index + entry.replacement.length);
-      }
-      return sanitized;
-    }, value);
-    const sanitizeNode = (node) => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const value = redact(node.nodeValue || '');
-        if (value !== node.nodeValue) node.nodeValue = value;
-        return;
-      }
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        for (const attribute of node.attributes) {
-          const value = redact(attribute.value);
-          if (value !== attribute.value) node.setAttribute(attribute.name, value);
+  const syntheticWorkspacePath =
+    process.platform === 'win32' ? 'C:\\NexusDemo\\workspace' : '/NexusDemo/workspace';
+  await context.addInitScript(
+    ({ paths }) => {
+      const redact = (value) =>
+        paths.reduce((result, entry) => {
+          if (!entry.value) return result;
+          const search = entry.value.toLowerCase();
+          let sanitized = result;
+          let index = sanitized.toLowerCase().indexOf(search);
+          while (index >= 0) {
+            sanitized =
+              sanitized.slice(0, index) +
+              entry.replacement +
+              sanitized.slice(index + entry.value.length);
+            index = sanitized.toLowerCase().indexOf(search, index + entry.replacement.length);
+          }
+          return sanitized;
+        }, value);
+      const sanitizeNode = (node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const value = redact(node.nodeValue || '');
+          if (value !== node.nodeValue) node.nodeValue = value;
+          return;
         }
-        if ('value' in node && typeof node.value === 'string') {
-          const value = redact(node.value);
-          if (value !== node.value) node.value = value;
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          for (const attribute of node.attributes) {
+            const value = redact(attribute.value);
+            if (value !== attribute.value) node.setAttribute(attribute.name, value);
+          }
+          if ('value' in node && typeof node.value === 'string') {
+            const value = redact(node.value);
+            if (value !== node.value) node.value = value;
+          }
+        }
+        for (const child of node.childNodes || []) sanitizeNode(child);
+      };
+      for (const prototype of [
+        HTMLInputElement.prototype,
+        HTMLTextAreaElement.prototype,
+        HTMLOptionElement.prototype,
+      ]) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
+        if (descriptor?.set) {
+          Object.defineProperty(prototype, 'value', {
+            ...descriptor,
+            set(value) {
+              descriptor.set.call(this, redact(String(value ?? '')));
+            },
+          });
         }
       }
-      for (const child of node.childNodes || []) sanitizeNode(child);
-    };
-    for (const prototype of [HTMLInputElement.prototype, HTMLTextAreaElement.prototype, HTMLOptionElement.prototype]) {
-      const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
-      if (descriptor?.set) {
-        Object.defineProperty(prototype, 'value', {
-          ...descriptor,
-          set(value) {
-            descriptor.set.call(this, redact(String(value ?? '')));
-          },
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === 'characterData') sanitizeNode(record.target);
+          if (record.type === 'attributes') sanitizeNode(record.target);
+          for (const node of record.addedNodes || []) sanitizeNode(node);
+        }
+      });
+      const install = () => {
+        const root = document.documentElement;
+        if (!root) {
+          document.addEventListener('DOMContentLoaded', install, { once: true });
+          return;
+        }
+        observer.observe(root, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
         });
-      }
-    }
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        if (record.type === 'characterData') sanitizeNode(record.target);
-        if (record.type === 'attributes') sanitizeNode(record.target);
-        for (const node of record.addedNodes || []) sanitizeNode(node);
-      }
-    });
-    const install = () => {
-      const root = document.documentElement;
-      if (!root) {
-        document.addEventListener('DOMContentLoaded', install, { once: true });
-        return;
-      }
-      observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
-      sanitizeNode(root);
-    };
-    install();
-  }, {
-    paths: [
-      { value: workspaceDir, replacement: syntheticWorkspacePath },
-      ...(process.platform === 'win32' && process.env.USERPROFILE
-        ? [{ value: process.env.USERPROFILE, replacement: 'C:\\NexusUser' }]
-        : []),
-    ],
-  });
+        sanitizeNode(root);
+      };
+      install();
+    },
+    {
+      paths: [
+        { value: workspaceDir, replacement: syntheticWorkspacePath },
+        ...(process.platform === 'win32' && process.env.USERPROFILE
+          ? [{ value: process.env.USERPROFILE, replacement: 'C:\\NexusUser' }]
+          : []),
+      ],
+    },
+  );
   const page = await context.newPage();
   const websocketHandshakeDiagnostics = [];
   const websocketRequestIds = new Set();
@@ -257,11 +301,15 @@ try {
     websocketHandshakeDiagnostics.push('frame-error:' + event.errorMessage);
   });
   const video = page.video();
-  const sensitiveFixturePaths = [...new Set([
-    workspaceDir,
-    workspaceDir.replaceAll('\\', '/'),
-    process.platform === 'win32' ? process.env.USERPROFILE : '',
-  ].filter(Boolean))];
+  const sensitiveFixturePaths = [
+    ...new Set(
+      [
+        workspaceDir,
+        workspaceDir.replaceAll('\\', '/'),
+        process.platform === 'win32' ? process.env.USERPROFILE : '',
+      ].filter(Boolean),
+    ),
+  ];
   await page.addInitScript((sensitivePaths) => {
     const replacement = 'C:\\NexusDemo\\workspace';
     const redactValue = (value) => {
@@ -332,7 +380,8 @@ try {
   if (listenState.pid !== server.pid || listenState.url !== url || !listenState.loopback) {
     throw new Error('isolated web auth state does not match the launched Nexus process');
   }
-  if (!listenState.bootstrap_token) throw new Error('isolated web auth state has no bootstrap token');
+  if (!listenState.bootstrap_token)
+    throw new Error('isolated web auth state has no bootstrap token');
   const bootstrapResponse = await page.evaluate(async (token) => {
     const response = await fetch('/api/v1/auth/bootstrap', {
       method: 'POST',
@@ -341,10 +390,14 @@ try {
     });
     return { ok: response.ok, status: response.status };
   }, listenState.bootstrap_token);
-  if (!bootstrapResponse.ok) throw new Error(`isolated auth bootstrap failed: HTTP ${bootstrapResponse.status}`);
+  if (!bootstrapResponse.ok)
+    throw new Error(`isolated auth bootstrap failed: HTTP ${bootstrapResponse.status}`);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(
-    () => document.body.innerText.includes('Projetos') || document.body.innerText.includes('Projects') || document.querySelector('.nx-os-shell'),
+    () =>
+      document.body.innerText.includes('Projetos') ||
+      document.body.innerText.includes('Projects') ||
+      document.querySelector('.nx-os-shell'),
     { timeout: 60000 },
   );
   const session = await page.evaluate(async () => {
@@ -354,15 +407,22 @@ try {
   });
   if (!session.csrf_token) throw new Error('session bootstrap did not provide CSRF token');
 
-  const createProject = await page.evaluate(async ({ workspace, csrf }) => {
-    const response = await fetch('/api/v1/projects', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ name: 'Nexus Demo Workspace', path: workspace }),
-    });
-    if (!response.ok) throw new Error(`fixture project failed: HTTP ${response.status}`);
-    return response.json();
-  }, { workspace: workspaceDir, csrf: session.csrf_token });
+  const createProject = await page.evaluate(
+    async ({ workspace, csrf }) => {
+      const response = await fetch('/api/v1/projects', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrf,
+        },
+        body: JSON.stringify({ name: 'Nexus Demo Workspace', path: workspace }),
+      });
+      if (!response.ok) throw new Error(`fixture project failed: HTTP ${response.status}`);
+      return response.json();
+    },
+    { workspace: workspaceDir, csrf: session.csrf_token },
+  );
 
   // Refresh app state so the newly created synthetic project is present in the workspace route resolver.
   const refreshResponse = await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -374,23 +434,30 @@ try {
       projects: Array.isArray(payload) ? payload : payload?.projects || [],
     };
   });
-  if (refreshedProjects.status !== 200 || !refreshedProjects.projects.some((project) =>
-    project.name === 'Nexus Demo Workspace' && project.id === createProject.id)) {
+  if (
+    refreshedProjects.status !== 200 ||
+    !refreshedProjects.projects.some(
+      (project) => project.name === 'Nexus Demo Workspace' && project.id === createProject.id,
+    )
+  ) {
     throw new Error(
       'synthetic project was not persisted after refresh; status=' +
-        refreshedProjects.status + '; count=' + refreshedProjects.projects.length,
+        refreshedProjects.status +
+        '; count=' +
+        refreshedProjects.projects.length,
     );
   }
   await page.goto(
     new URL('/p/' + encodeURIComponent(createProject.id) + '/overview', url).toString(),
     { waitUntil: 'domcontentloaded', timeout: 60000 },
   );
-  await page.waitForFunction(
-    () => document.querySelector('.nx-os-shell')?.isConnected === true,
-    { timeout: 60000 },
-  );
+  await page.waitForFunction(() => document.querySelector('.nx-os-shell')?.isConnected === true, {
+    timeout: 60000,
+  });
   let resolveTerminalControl;
-  const terminalControlReady = new Promise((resolve) => { resolveTerminalControl = resolve; });
+  const terminalControlReady = new Promise((resolve) => {
+    resolveTerminalControl = resolve;
+  });
   const terminalSocketDiagnostics = [];
   const terminalHttpDiagnostics = [];
   const shellLaunchDiagnostics = [];
@@ -415,9 +482,8 @@ try {
   });
   page.on('requestfailed', (request) => {
     const pathname = new URL(request.url()).pathname.toLowerCase();
-    if (pathname.endsWith('/shell')) shellLaunchDiagnostics.push(
-      'request-failed:' + (request.failure()?.errorText || 'unknown'),
-    );
+    if (pathname.endsWith('/shell'))
+      shellLaunchDiagnostics.push('request-failed:' + (request.failure()?.errorText || 'unknown'));
   });
   page.on('requestfailed', (request) => {
     const pathname = new URL(request.url()).pathname.toLowerCase();
@@ -428,12 +494,18 @@ try {
   page.on('websocket', (socket) => {
     const socketPath = new URL(socket.url()).pathname.toLowerCase();
     const isReconnectSocket = trackReconnectSocket && socketPath.includes('terminal');
-    terminalSocketDiagnostics.push(socketPath.includes('terminal') ? 'created:terminal' : 'created:other');
-    socket.on('close', (close) => terminalSocketDiagnostics.push(
-      'closed:' + String(close?.code || '') + ':' + String(close?.reason || '').slice(0, 80),
-    ));
+    terminalSocketDiagnostics.push(
+      socketPath.includes('terminal') ? 'created:terminal' : 'created:other',
+    );
+    socket.on('close', (close) =>
+      terminalSocketDiagnostics.push(
+        'closed:' + String(close?.code || '') + ':' + String(close?.reason || '').slice(0, 80),
+      ),
+    );
     socket.on('socketerror', (error) => {
-      const detail = String(error?.message || error || '').split('?')[0].slice(0, 160);
+      const detail = String(error?.message || error || '')
+        .split('?')[0]
+        .slice(0, 160);
       terminalSocketDiagnostics.push('socket-error:' + detail);
     });
     socket.on('framesent', ({ payload }) => {
@@ -447,7 +519,9 @@ try {
     socket.on('framereceived', ({ payload }) => {
       try {
         const frame = JSON.parse(String(payload));
-        terminalSocketDiagnostics.push('received:' + String(frame.type || 'unknown') + ':' + String(frame.role || ''));
+        terminalSocketDiagnostics.push(
+          'received:' + String(frame.type || 'unknown') + ':' + String(frame.role || ''),
+        );
         if (frame.type === 'lease' && frame.role === 'CONTROL') {
           resolveTerminalControl();
           if (isReconnectSocket) reconnectControlLeaseReceived = true;
@@ -463,9 +537,7 @@ try {
       }
     });
   });
-  const terminalLaunch = page
-    .locator('[data-testid="overview-terminal-btn"]:visible')
-    .first();
+  const terminalLaunch = page.locator('[data-testid="overview-terminal-btn"]:visible').first();
   try {
     await terminalLaunch.waitFor({ state: 'visible', timeout: 30000 });
   } catch (error) {
@@ -474,27 +546,35 @@ try {
       title: document.title,
       bodyText: (document.body.innerText || '').slice(0, 1400),
       shellCount: document.querySelectorAll('.nx-os-shell').length,
-      overviewButtonCount: document.querySelectorAll('[data-testid="overview-terminal-btn"]').length,
-      workspacePanels: [...document.querySelectorAll('[role="tabpanel"]')].map((node) =>
-        (node.innerText || '').trim().slice(0, 120),
-      ).slice(0, 12),
-      activeTabs: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((node) =>
-        (node.innerText || '').trim().slice(0, 100),
-      ).slice(0, 12),
+      overviewButtonCount: document.querySelectorAll('[data-testid="overview-terminal-btn"]')
+        .length,
+      workspacePanels: [...document.querySelectorAll('[role="tabpanel"]')]
+        .map((node) => (node.innerText || '').trim().slice(0, 120))
+        .slice(0, 12),
+      activeTabs: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')]
+        .map((node) => (node.innerText || '').trim().slice(0, 100))
+        .slice(0, 12),
     }));
     throw new Error(
       'project overview terminal button did not become visible; diagnostics=' +
-        JSON.stringify(overviewState) + '; cause=' + String(error),
+        JSON.stringify(overviewState) +
+        '; cause=' +
+        String(error),
     );
   }
-  const shellResponsePromise = page.waitForResponse(
-    (response) => new URL(response.url()).pathname.endsWith('/shell'),
-    { timeout: 30000 },
-  );
+  // The response promise must be guarded before the click: between creating it
+  // and awaiting it, Node treats a rejection as an unhandled rejection and
+  // terminates the process, so the rich diagnostics below never ran.
+  const shellResponsePromise = page
+    .waitForResponse((response) => new URL(response.url()).pathname.endsWith('/shell'), {
+      timeout: 30000,
+    })
+    .catch((error) => error);
   await terminalLaunch.click();
   let shellResponse;
   try {
     shellResponse = await shellResponsePromise;
+    if (shellResponse instanceof Error) throw shellResponse;
   } catch (error) {
     const launchState = await page.evaluate(() => {
       const button = document.querySelector('[data-testid="overview-terminal-btn"]');
@@ -512,8 +592,12 @@ try {
           shellLaunch: shellLaunchDiagnostics,
           launchState,
           proxyConfigured: Boolean(
-            process.env.HTTP_PROXY || process.env.HTTPS_PROXY || process.env.ALL_PROXY ||
-              process.env.http_proxy || process.env.https_proxy || process.env.all_proxy,
+            process.env.HTTP_PROXY ||
+            process.env.HTTPS_PROXY ||
+            process.env.ALL_PROXY ||
+            process.env.http_proxy ||
+            process.env.https_proxy ||
+            process.env.all_proxy,
           ),
           backendStages: backendStages(),
           backendDiagnostics: backendDiagnostics(),
@@ -523,7 +607,8 @@ try {
           websocketHandshake: websocketHandshakeDiagnostics,
           pageErrorCount: pageErrors.length,
         }) +
-        '; cause=' + error.message,
+        '; cause=' +
+        error.message,
     );
   }
   const shellPayload = await shellResponse.json().catch(() => null);
@@ -532,62 +617,78 @@ try {
   if (!shellResponse.ok() || !shellRuntime.runtime_id) {
     throw new Error('project shell launch API failed; http=' + shellResponse.status());
   }
-  await page.waitForFunction(
-    () => document.querySelector('.nx-os-shell')?.isConnected === true,
-    { timeout: 60000 },
-  );
-  await page.waitForFunction(
-    () => document.querySelector('.nx-project-shell-surface[data-runtime-id]'),
-    { timeout: 30000 },
-  ).catch(async (error) => {
-    const appState = await page.evaluate(() => ({
-      path: window.location.pathname,
-      appShell: Boolean(document.querySelector('.nx-os-shell')),
-      surfaceTabs: [...document.querySelectorAll('[role="tab"][data-kind]')].map((tab) => ({
-        kind: tab.getAttribute('data-kind') || '',
-        active: tab.getAttribute('aria-selected') === 'true',
-      })),
-      projectShellSurfaces: document.querySelectorAll('.nx-project-shell-surface').length,
-    }));
-    throw new Error(
-      'project shell launch response was not rendered; http=' + shellResponse.status() +
-        '; state=' + (shellRuntime.state || '') +
-        '; runtimeId=' + shellRuntime.runtime_id +
-        '; app=' + JSON.stringify(appState) +
-        '; cause=' + error.message,
-    );
+  await page.waitForFunction(() => document.querySelector('.nx-os-shell')?.isConnected === true, {
+    timeout: 60000,
   });
-  const runtimeId = await page.locator('.nx-project-shell-surface').first().getAttribute('data-runtime-id');
+  await page
+    .waitForFunction(() => document.querySelector('.nx-project-shell-surface[data-runtime-id]'), {
+      timeout: 30000,
+    })
+    .catch(async (error) => {
+      const appState = await page.evaluate(() => ({
+        path: window.location.pathname,
+        appShell: Boolean(document.querySelector('.nx-os-shell')),
+        surfaceTabs: [...document.querySelectorAll('[role="tab"][data-kind]')].map((tab) => ({
+          kind: tab.getAttribute('data-kind') || '',
+          active: tab.getAttribute('aria-selected') === 'true',
+        })),
+        projectShellSurfaces: document.querySelectorAll('.nx-project-shell-surface').length,
+      }));
+      throw new Error(
+        'project shell launch response was not rendered; http=' +
+          shellResponse.status() +
+          '; state=' +
+          (shellRuntime.state || '') +
+          '; runtimeId=' +
+          shellRuntime.runtime_id +
+          '; app=' +
+          JSON.stringify(appState) +
+          '; cause=' +
+          error.message,
+      );
+    });
+  const runtimeId = await page
+    .locator('.nx-project-shell-surface')
+    .first()
+    .getAttribute('data-runtime-id');
   if (!runtimeId) throw new Error('project shell surface did not expose its runtime id');
-  await page.waitForFunction(
-    (expectedRuntimeId) => [...document.querySelectorAll('.nx-project-shell-surface')].some(
-      (surface) => surface.getAttribute('data-runtime-id') === expectedRuntimeId,
-    ),
-    runtimeId,
-    { timeout: 30000 },
-  ).catch(async (error) => {
-    const shellState = await page.evaluate(() => ({
-      path: window.location.pathname,
-      appShell: Boolean(document.querySelector('.nx-os-shell')),
-      surfaceTabs: [...document.querySelectorAll('[role="tab"][data-kind]')].map((tab) => ({
-        kind: tab.getAttribute('data-kind') || '',
-        active: tab.getAttribute('aria-selected') === 'true',
-      })),
-      ptyTabs: [...document.querySelectorAll('[id^="nx-pty-tab-"]')].map((tab) => ({
-        active: tab.getAttribute('aria-selected') === 'true',
-        label: tab.getAttribute('aria-label') || '',
-      })),
-      workspacePanels: document.querySelectorAll('.nx-workspace-panel').length,
-      projectShellRuntimeIds: [...document.querySelectorAll('.nx-project-shell-surface')].map(
-        (surface) => surface.getAttribute('data-runtime-id') || '',
-      ),
-    }));
-    throw new Error(
-      'project shell surface did not bind to created runtime; expected=' +
-        runtimeId + '; state=' + JSON.stringify(shellState) +
-        '; pageErrors=' + pageErrors.length + '; cause=' + error.message,
-    );
-  });
+  await page
+    .waitForFunction(
+      (expectedRuntimeId) =>
+        [...document.querySelectorAll('.nx-project-shell-surface')].some(
+          (surface) => surface.getAttribute('data-runtime-id') === expectedRuntimeId,
+        ),
+      runtimeId,
+      { timeout: 30000 },
+    )
+    .catch(async (error) => {
+      const shellState = await page.evaluate(() => ({
+        path: window.location.pathname,
+        appShell: Boolean(document.querySelector('.nx-os-shell')),
+        surfaceTabs: [...document.querySelectorAll('[role="tab"][data-kind]')].map((tab) => ({
+          kind: tab.getAttribute('data-kind') || '',
+          active: tab.getAttribute('aria-selected') === 'true',
+        })),
+        ptyTabs: [...document.querySelectorAll('[id^="nx-pty-tab-"]')].map((tab) => ({
+          active: tab.getAttribute('aria-selected') === 'true',
+          label: tab.getAttribute('aria-label') || '',
+        })),
+        workspacePanels: document.querySelectorAll('.nx-workspace-panel').length,
+        projectShellRuntimeIds: [...document.querySelectorAll('.nx-project-shell-surface')].map(
+          (surface) => surface.getAttribute('data-runtime-id') || '',
+        ),
+      }));
+      throw new Error(
+        'project shell surface did not bind to created runtime; expected=' +
+          runtimeId +
+          '; state=' +
+          JSON.stringify(shellState) +
+          '; pageErrors=' +
+          pageErrors.length +
+          '; cause=' +
+          error.message,
+      );
+    });
   const terminalUiState = await page.evaluate(() => {
     const surface = document.querySelector('.nx-project-shell-surface');
     return {
@@ -599,8 +700,9 @@ try {
       rowCount: surface?.querySelectorAll('.xterm-rows > div').length || 0,
     };
   });
-  await page.waitForSelector('.nx-project-shell-surface .xterm-rows', { timeout: 15000 }).catch(
-    async (error) => {
+  await page
+    .waitForSelector('.nx-project-shell-surface .xterm-rows', { timeout: 15000 })
+    .catch(async (error) => {
       const browserState = await page.evaluate(() => ({
         path: window.location.pathname,
         appShell: Boolean(document.querySelector('.nx-os-shell')),
@@ -619,41 +721,66 @@ try {
         ),
       }));
       throw new Error(
-        'project shell terminal rows did not render; terminalUi=' + JSON.stringify(terminalUiState) +
-          '; browser=' + JSON.stringify(browserState) +
-          '; http=' + JSON.stringify(terminalHttpDiagnostics) +
-          '; backendStages=' + JSON.stringify(backendStages()) +
-          '; backendDiagnostics=' + JSON.stringify(backendDiagnostics()) +
-          '; workspace=' + JSON.stringify(await dumpWorkspaceState(page)) +
-          '; websocket=' + (terminalSocketDiagnostics.join(',') || 'none') +
-          '; websocketHandshake=' + JSON.stringify(websocketHandshakeDiagnostics) +
-          '; pageErrors=' + JSON.stringify(pageErrors) +
-          '; cause=' + error.message,
+        'project shell terminal rows did not render; terminalUi=' +
+          JSON.stringify(terminalUiState) +
+          '; browser=' +
+          JSON.stringify(browserState) +
+          '; http=' +
+          JSON.stringify(terminalHttpDiagnostics) +
+          '; backendStages=' +
+          JSON.stringify(backendStages()) +
+          '; backendDiagnostics=' +
+          JSON.stringify(backendDiagnostics()) +
+          '; workspace=' +
+          JSON.stringify(await dumpWorkspaceState(page)) +
+          '; websocket=' +
+          (terminalSocketDiagnostics.join(',') || 'none') +
+          '; websocketHandshake=' +
+          JSON.stringify(websocketHandshakeDiagnostics) +
+          '; pageErrors=' +
+          JSON.stringify(pageErrors) +
+          '; cause=' +
+          error.message,
       );
-    },
-  );
+    });
   let leaseTimer;
   await Promise.race([
     terminalControlReady,
     new Promise((_, reject) => {
-      leaseTimer = setTimeout(() => reject(new Error(
-        'project shell writer lease was not ready; websocket=' +
-          (terminalSocketDiagnostics.join(',') || 'none') +
-          '; terminalUi=' + JSON.stringify(terminalUiState) +
-          '; http=' + JSON.stringify(terminalHttpDiagnostics) +
-          '; shellLaunch=' + JSON.stringify({
-            http: shellResponse.status(),
-            state: shellRuntime.state || '',
-            hostPidPresent: Boolean(shellRuntime.host_pid || shellRuntime.pid),
-          }) +
-          '; backendStages=' + JSON.stringify(backendStages()) +
-          '; backendDiagnostics=' + JSON.stringify(backendDiagnostics()) +
-          '; hostLog=' + hostLogTailFor(runtimeId) +
-          '; registryRow=' + hostRegistryRowFor(runtimeId) +
-          '; hostProcess=' + hostProcessState() +
-          '; websocketHandshake=' + JSON.stringify(websocketHandshakeDiagnostics) +
-          '; pageErrors=' + pageErrors.length,
-      )), 35000);
+      leaseTimer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              'project shell writer lease was not ready; websocket=' +
+                (terminalSocketDiagnostics.join(',') || 'none') +
+                '; terminalUi=' +
+                JSON.stringify(terminalUiState) +
+                '; http=' +
+                JSON.stringify(terminalHttpDiagnostics) +
+                '; shellLaunch=' +
+                JSON.stringify({
+                  http: shellResponse.status(),
+                  state: shellRuntime.state || '',
+                  hostPidPresent: Boolean(shellRuntime.host_pid || shellRuntime.pid),
+                }) +
+                '; backendStages=' +
+                JSON.stringify(backendStages()) +
+                '; backendDiagnostics=' +
+                JSON.stringify(backendDiagnostics()) +
+                '; hostLog=' +
+                hostLogTailFor(runtimeId) +
+                '; registryRow=' +
+                hostRegistryRowFor(runtimeId) +
+                '; hostProcess=' +
+                hostProcessState() +
+                '; websocketHandshake=' +
+                JSON.stringify(websocketHandshakeDiagnostics) +
+                '; pageErrors=' +
+                pageErrors.length,
+            ),
+          ),
+        35000,
+      );
     }),
   ]).finally(() => clearTimeout(leaseTimer));
 
@@ -661,75 +788,101 @@ try {
   await page.locator('.nx-project-shell-surface .xterm').click();
   await page.keyboard.type(`echo ${marker}`);
   await page.keyboard.press('Enter');
-  await page.waitForFunction((expected) => {
-    const terminal = document.querySelector('.nx-project-shell-surface .xterm-rows');
-    return terminal?.textContent?.includes(expected) === true;
-  }, marker, { timeout: 15000 });
+  await page.waitForFunction(
+    (expected) => {
+      const terminal = document.querySelector('.nx-project-shell-surface .xterm-rows');
+      return terminal?.textContent?.includes(expected) === true;
+    },
+    marker,
+    { timeout: 15000 },
+  );
 
   const redactFixturePaths = async () => {
-    const paths = [...new Set([
-      workspaceDir,
-      workspaceDir.replaceAll('\\', '/'),
-      process.platform === 'win32' ? process.env.USERPROFILE : '',
-    ].filter(Boolean))];
-    return page.evaluate(({ sensitivePaths, replacement }) => {
-      const replaceInsensitive = (value, search, replacement) => {
-        const lowerValue = value.toLowerCase();
-        const lowerSearch = search.toLowerCase();
-        let cursor = 0;
-        let index = lowerValue.indexOf(lowerSearch, cursor);
-        let result = '';
-        while (index !== -1) {
-          result += value.slice(cursor, index) + replacement;
-          cursor = index + search.length;
-          index = lowerValue.indexOf(lowerSearch, cursor);
-        }
-        return index === -1 && cursor === 0 ? value : result + value.slice(cursor);
-      };
-      let redacted = 0;
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        const original = node.nodeValue || '';
-        let value = original;
-        for (const sensitivePath of sensitivePaths) {
-          value = replaceInsensitive(value, sensitivePath, replacement);
-        }
-        if (value !== original) {
-          node.nodeValue = value;
-          redacted++;
-        }
-      }
-      for (const element of document.body.querySelectorAll('*')) {
-        for (const attribute of [...element.attributes]) {
-          let value = attribute.value;
+    const paths = [
+      ...new Set(
+        [
+          workspaceDir,
+          workspaceDir.replaceAll('\\', '/'),
+          process.platform === 'win32' ? process.env.USERPROFILE : '',
+        ].filter(Boolean),
+      ),
+    ];
+    return page.evaluate(
+      ({ sensitivePaths, replacement }) => {
+        const replaceInsensitive = (value, search, replacement) => {
+          const lowerValue = value.toLowerCase();
+          const lowerSearch = search.toLowerCase();
+          let cursor = 0;
+          let index = lowerValue.indexOf(lowerSearch, cursor);
+          let result = '';
+          while (index !== -1) {
+            result += value.slice(cursor, index) + replacement;
+            cursor = index + search.length;
+            index = lowerValue.indexOf(lowerSearch, cursor);
+          }
+          return index === -1 && cursor === 0 ? value : result + value.slice(cursor);
+        };
+        let redacted = 0;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const original = node.nodeValue || '';
+          let value = original;
           for (const sensitivePath of sensitivePaths) {
             value = replaceInsensitive(value, sensitivePath, replacement);
           }
-          if (value !== attribute.value) element.setAttribute(attribute.name, value);
+          if (value !== original) {
+            node.nodeValue = value;
+            redacted++;
+          }
         }
-      }
-      return redacted;
-    }, { sensitivePaths: paths, replacement: syntheticWorkspacePath });
+        for (const element of document.body.querySelectorAll('*')) {
+          for (const attribute of [...element.attributes]) {
+            let value = attribute.value;
+            for (const sensitivePath of sensitivePaths) {
+              value = replaceInsensitive(value, sensitivePath, replacement);
+            }
+            if (value !== attribute.value) element.setAttribute(attribute.name, value);
+          }
+        }
+        return redacted;
+      },
+      { sensitivePaths: paths, replacement: syntheticWorkspacePath },
+    );
   };
   const assertSafeFixture = async () => {
-    const domContent = (await page.evaluate(() => {
-      const elements = [...document.querySelectorAll('input, textarea, select, option')];
-      return [document.documentElement?.outerHTML || '', ...elements.map((element) => element.value || '')].join('\n');
-    })).toLowerCase();
+    const domContent = (
+      await page.evaluate(() => {
+        const elements = [...document.querySelectorAll('input, textarea, select, option')];
+        return [
+          document.documentElement?.outerHTML || '',
+          ...elements.map((element) => element.value || ''),
+        ].join('\n');
+      })
+    ).toLowerCase();
     const visibleText = (await page.locator('body').innerText()).toLowerCase();
     const content = `${domContent}\n${visibleText}`;
     const profilePath = process.platform === 'win32' ? process.env.USERPROFILE || '' : '';
-    const forbidden = ['/projetos/', '/home/', 'desenvolvedor@', 'dev-web-kiver', 'escolanet-futura', 'sistemas2', 'proxy-nginx'];
+    const forbidden = [
+      '/projetos/',
+      '/home/',
+      'desenvolvedor@',
+      'dev-web-kiver',
+      'escolanet-futura',
+      'sistemas2',
+      'proxy-nginx',
+    ];
     const leaked = forbidden.filter((value) => content.includes(value));
-    if (leaked.length) throw new Error(`documentation capture contains non-synthetic data: ${leaked.join(', ')}`);
+    if (leaked.length)
+      throw new Error(`documentation capture contains non-synthetic data: ${leaked.join(', ')}`);
     if (profilePath && content.includes(profilePath.toLowerCase())) {
       throw new Error('documentation fixture capture still contains the current user profile');
     }
     if (content.includes(workspaceDir.toLowerCase())) {
       throw new Error('documentation fixture capture still contains its temporary workspace path');
     }
-    if (!content.includes('nexus demo workspace')) throw new Error('synthetic project is not visible in capture');
+    if (!content.includes('nexus demo workspace'))
+      throw new Error('synthetic project is not visible in capture');
   };
   const capture = async (id, file, surface, evidence = {}) => {
     await redactFixturePaths();
@@ -743,11 +896,14 @@ try {
       }
     }
     await assertSafeFixture();
-    const displayReplacement = process.platform === 'win32' ? 'C:\\\\NexusDemo\\\\workspace' : '/NexusDemo/workspace';
+    const displayReplacement =
+      process.platform === 'win32' ? 'C:\\\\NexusDemo\\\\workspace' : '/NexusDemo/workspace';
     const screenshotStyle = [
       `.nx-statusbar-project [class*="canonicalPath"] { font-size: 0 !important; color: transparent !important; } .nx-statusbar-project [class*="canonicalPath"]::after { content: "${displayReplacement}"; font-size: 11px; color: var(--nx-text-soft); }`,
       ...(surface === 'web/terminal' && process.platform === 'win32'
-        ? ['.nx-project-shell-surface .xterm-screen { position: relative !important; } .nx-project-shell-surface .xterm-screen::after { content: ""; position: absolute; z-index: 100; inset: 0 0 auto; height: 2.5em; background: #080a0f; pointer-events: none; }']
+        ? [
+            '.nx-project-shell-surface .xterm-screen { position: relative !important; } .nx-project-shell-surface .xterm-screen::after { content: ""; position: absolute; z-index: 100; inset: 0 0 auto; height: 2.5em; background: #080a0f; pointer-events: none; }',
+          ]
         : []),
     ].join(' ');
     await page.screenshot({
@@ -755,15 +911,29 @@ try {
       fullPage: false,
       style: screenshotStyle,
     });
-    captures.push({ id, file, source_sha: sourceSha, surface, scenario: 'isolated-synthetic-fixture', viewport: '1440x900', automated: true, capture_command: 'bun run docs:capture', data_classification: 'SYNTHETIC', status: 'PASS', ...evidence });
+    captures.push({
+      id,
+      file,
+      source_sha: sourceSha,
+      surface,
+      scenario: 'isolated-synthetic-fixture',
+      viewport: '1440x900',
+      automated: true,
+      capture_command: 'bun run docs:capture',
+      data_classification: 'SYNTHETIC',
+      status: 'PASS',
+      ...evidence,
+    });
   };
   const openProjectSurface = async (surface, subId = '') => {
     const route = `/p/${encodeURIComponent(createProject.id)}/${surface}${subId ? `/${encodeURIComponent(subId)}` : ''}`;
-    await page.goto(new URL(route, url).toString(), { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(
-    () => document.querySelector('.nx-os-shell')?.isConnected === true,
-    { timeout: 60000 },
-  );
+    await page.goto(new URL(route, url).toString(), {
+      waitUntil: 'domcontentloaded',
+      timeout: 60000,
+    });
+    await page.waitForFunction(() => document.querySelector('.nx-os-shell')?.isConnected === true, {
+      timeout: 60000,
+    });
     await page.waitForTimeout(500);
   };
   await openProjectSurface('overview');
@@ -805,7 +975,9 @@ try {
     }));
     throw new Error(
       'overview header did not become interactive; ' +
-        JSON.stringify(headerState) + '; cause=' + error.message,
+        JSON.stringify(headerState) +
+        '; cause=' +
+        error.message,
     );
   }
   await capture('VIS-001', 'workspace-overview.png', 'web/workspace');
@@ -857,7 +1029,10 @@ try {
       retryClicks: reconnectRetryClicks,
       reconnectEvents: reconnectEvents.slice(-8),
     });
-    if (probe.xtermRows > 0 && reconnectControlLeaseReceived) { reconnected = true; break; }
+    if (probe.xtermRows > 0 && reconnectControlLeaseReceived) {
+      reconnected = true;
+      break;
+    }
     // count() never waits; isEnabled() without an explicit timeout blocks for
     // the full 30s default whenever the retry button is absent, which starves
     // this polling loop exactly when the socket is still CONNECTING.
@@ -904,42 +1079,74 @@ try {
       ),
     }));
     throw new Error(
-      'project shell terminal did not reconnect; browser=' + JSON.stringify(reconnectState) +
-        '; workspace=' + JSON.stringify(await dumpWorkspaceState(page)) +
-        '; timeline=' + JSON.stringify(reconnectTimeline) +
-        '; http=' + JSON.stringify(terminalHttpDiagnostics) +
-        '; backendStages=' + JSON.stringify(backendStages()) +
-        '; backendDiagnostics=' + JSON.stringify(backendDiagnostics()) +
-        '; websocket=' + (terminalSocketDiagnostics.join(',') || 'none') +
-        '; websocketHandshake=' + JSON.stringify(websocketHandshakeDiagnostics) +
-        '; pageErrors=' + JSON.stringify(pageErrors) +
-        '; cause=' + error.message,
+      'project shell terminal did not reconnect; browser=' +
+        JSON.stringify(reconnectState) +
+        '; workspace=' +
+        JSON.stringify(await dumpWorkspaceState(page)) +
+        '; timeline=' +
+        JSON.stringify(reconnectTimeline) +
+        '; http=' +
+        JSON.stringify(terminalHttpDiagnostics) +
+        '; backendStages=' +
+        JSON.stringify(backendStages()) +
+        '; backendDiagnostics=' +
+        JSON.stringify(backendDiagnostics()) +
+        '; websocket=' +
+        (terminalSocketDiagnostics.join(',') || 'none') +
+        '; websocketHandshake=' +
+        JSON.stringify(websocketHandshakeDiagnostics) +
+        '; pageErrors=' +
+        JSON.stringify(pageErrors) +
+        '; cause=' +
+        error.message,
     );
   }
   await page.locator('.nx-project-shell-surface .xterm').click();
   await page.keyboard.type(`echo ${reconnectMarker}`);
   await page.keyboard.press('Enter');
-  await page.waitForFunction((expected) => {
-    const terminal = document.querySelector('.nx-project-shell-surface .xterm-rows');
-    return terminal?.textContent?.includes(expected) === true;
-  }, reconnectMarker, { timeout: 15000 }).catch(async (error) => {
-    throw new Error(
-      'project shell terminal did not return output after reconnect; marker=' + reconnectMarker +
-        '; terminal=' + JSON.stringify(await page.evaluate(() => ({
-          path: window.location.pathname,
-          runtimeId: document.querySelector('.nx-project-shell-surface')?.getAttribute('data-runtime-id') || '',
-          text: document.querySelector('.nx-project-shell-surface .xterm-rows')?.textContent?.slice(-600) || '',
-        }))) +
-        '; websocket=' + JSON.stringify(terminalSocketDiagnostics.slice(reconnectSocketStart)) +
-        '; backendStages=' + JSON.stringify(backendStages()) +
-        '; backendDiagnostics=' + JSON.stringify(backendDiagnostics()) +
-        '; cause=' + error.message,
-    );
-  });
+  await page
+    .waitForFunction(
+      (expected) => {
+        const terminal = document.querySelector('.nx-project-shell-surface .xterm-rows');
+        return terminal?.textContent?.includes(expected) === true;
+      },
+      reconnectMarker,
+      { timeout: 15000 },
+    )
+    .catch(async (error) => {
+      throw new Error(
+        'project shell terminal did not return output after reconnect; marker=' +
+          reconnectMarker +
+          '; terminal=' +
+          JSON.stringify(
+            await page.evaluate(() => ({
+              path: window.location.pathname,
+              runtimeId:
+                document
+                  .querySelector('.nx-project-shell-surface')
+                  ?.getAttribute('data-runtime-id') || '',
+              text:
+                document
+                  .querySelector('.nx-project-shell-surface .xterm-rows')
+                  ?.textContent?.slice(-600) || '',
+            })),
+          ) +
+          '; websocket=' +
+          JSON.stringify(terminalSocketDiagnostics.slice(reconnectSocketStart)) +
+          '; backendStages=' +
+          JSON.stringify(backendStages()) +
+          '; backendDiagnostics=' +
+          JSON.stringify(backendDiagnostics()) +
+          '; cause=' +
+          error.message,
+      );
+    });
   if (!reconnectMarkerOutputReceived) {
     throw new Error(
       'project shell terminal displayed no server output for the reconnect marker; marker=' +
-        reconnectMarker + '; websocket=' + JSON.stringify(terminalSocketDiagnostics.slice(reconnectSocketStart)),
+        reconnectMarker +
+        '; websocket=' +
+        JSON.stringify(terminalSocketDiagnostics.slice(reconnectSocketStart)),
     );
   }
   await capture('VIS-005', 'terminal.png', 'web/terminal', {
@@ -954,16 +1161,31 @@ try {
   });
   await page.waitForTimeout(2500);
   const candidates = [
-    { id: 'VIS-004', file: 'provider.png', surface: 'web/provider', pattern: /providers|provedores/i },
+    {
+      id: 'VIS-004',
+      file: 'provider.png',
+      surface: 'web/provider',
+      pattern: /providers|provedores/i,
+    },
     { id: 'VIS-007', file: 'composer.png', surface: 'web/composer', pattern: /composer/i },
     { id: 'VIS-008', file: 'flow.png', surface: 'web/flow', pattern: /flow/i },
     { id: 'VIS-006', file: 'agents.png', surface: 'web/agents', pattern: /agents|agentes/i },
-    { id: 'VIS-009', file: 'mission.png', surface: 'web/mission', pattern: /flow runs|missions|mission/i },
-    { id: 'VIS-010', file: 'usage-quota.png', surface: 'web/usage-quota', pattern: /uso|usage|quota|resources|accounts|contas|cuentas/i },
+    {
+      id: 'VIS-009',
+      file: 'mission.png',
+      surface: 'web/mission',
+      pattern: /flow runs|missions|mission/i,
+    },
+    {
+      id: 'VIS-010',
+      file: 'usage-quota.png',
+      surface: 'web/usage-quota',
+      pattern: /uso|usage|quota|resources|accounts|contas|cuentas/i,
+    },
   ];
   for (const candidate of candidates) {
     const button = page.getByRole('button', { name: candidate.pattern }).first();
-    if (await button.count() && await button.isVisible().catch(() => false)) {
+    if ((await button.count()) && (await button.isVisible().catch(() => false))) {
       await button.click();
       await page.waitForTimeout(300);
       await capture(candidate.id, candidate.file, candidate.surface);
@@ -973,10 +1195,9 @@ try {
   if (projectMatch) {
     const providersUrl = new URL(`/p/${projectMatch[1]}/legacy-providers`, url);
     await page.goto(providersUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(
-    () => document.querySelector('.nx-os-shell')?.isConnected === true,
-    { timeout: 60000 },
-  );
+    await page.waitForFunction(() => document.querySelector('.nx-os-shell')?.isConnected === true, {
+      timeout: 60000,
+    });
     await capture('VIS-004', 'provider.png', 'web/provider');
   }
   if (!captures.some((c) => c.id === 'VIS-007')) {
@@ -1014,21 +1235,25 @@ let previousCaptures = [];
 if (existsSync(manifestFile)) {
   try {
     const previous = JSON.parse(readFileSync(manifestFile, 'utf8'));
-    previousCaptures = (previous.captures || []).filter(
-      (item) => item.source_sha === sourceSha ||
-        (item.id === 'VIS-011' && item.data_classification === 'SYNTHETIC'),
-    ).map((item) => {
-      // Native Desktop was captured on a different, now-unverifiable SHA.
-      // Keep the visual as an explicitly historical reference, never PASS.
-      if (item.id === 'VIS-011' && item.source_sha !== sourceSha) {
-        return {
-          ...item,
-          status: 'HISTORICAL',
-          evidence_note: 'Historical native Desktop reference only. Not certified for the current SHA.',
-        };
-      }
-      return item;
-    });
+    previousCaptures = (previous.captures || [])
+      .filter(
+        (item) =>
+          item.source_sha === sourceSha ||
+          (item.id === 'VIS-011' && item.data_classification === 'SYNTHETIC'),
+      )
+      .map((item) => {
+        // Native Desktop was captured on a different, now-unverifiable SHA.
+        // Keep the visual as an explicitly historical reference, never PASS.
+        if (item.id === 'VIS-011' && item.source_sha !== sourceSha) {
+          return {
+            ...item,
+            status: 'HISTORICAL',
+            evidence_note:
+              'Historical native Desktop reference only. Not certified for the current SHA.',
+          };
+        }
+        return item;
+      });
   } catch {
     previousCaptures = [];
   }
@@ -1043,4 +1268,6 @@ const manifest = {
   captures: [...merged.values()],
 };
 writeFileSync(path.join(outputDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`captured ${captures.length} isolated synthetic surface(s); manifest contains ${manifest.captures.length} at ${sourceSha}`);
+console.log(
+  `captured ${captures.length} isolated synthetic surface(s); manifest contains ${manifest.captures.length} at ${sourceSha}`,
+);
