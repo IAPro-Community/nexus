@@ -268,7 +268,7 @@ func repairConversationAttachmentsShape(tx *sql.Tx) error {
 // 0021 idempotently on every open. Databases that recorded version 21 while
 // two 0021 files existed may miss one half (the runner skips same-version
 // files after the first); CREATE IF NOT EXISTS closes that drift without
-// touching present tables. Column-for-column identical to 0021.
+// touching present tables. Later nullable columns are repaired explicitly.
 func (s *Store) repairCapacityMonitorSchema() error {
 	tx, err := s.db.Begin()
 	if err != nil {

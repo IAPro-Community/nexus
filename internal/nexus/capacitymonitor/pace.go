@@ -12,13 +12,13 @@ import (
 // PaceForecast is an advisory projection of recent used-percent movement.
 // Its estimates must never be fed back as authoritative quota evidence.
 type PaceForecast struct {
-	Status      string     `json:"status"` // RISING, RESET_FIRST or STABLE
-	Confidence  string     `json:"confidence"`
-	Samples     int        `json:"samples"`
-	UsedPerHour float64    `json:"used_per_hour"`
-	ExhaustsAt  *time.Time `json:"exhausts_at,omitempty"`
-	ResetAt     time.Time  `json:"reset_at"`
-	ProjectedUsedAtReset float64 `json:"projected_used_at_reset"`
+	Status               string     `json:"status"` // RISING, RESET_FIRST or STABLE
+	Confidence           string     `json:"confidence"`
+	Samples              int        `json:"samples"`
+	UsedPerHour          float64    `json:"used_per_hour"`
+	ExhaustsAt           *time.Time `json:"exhausts_at,omitempty"`
+	ResetAt              time.Time  `json:"reset_at"`
+	ProjectedUsedAtReset float64    `json:"projected_used_at_reset"`
 }
 
 // PredictPace requires >= 3 fresh samples spanning >= 10 minutes from a

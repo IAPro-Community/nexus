@@ -26,17 +26,17 @@ func parseStoreTime(s string) (time.Time, error) { return time.Parse(time.RFC333
 
 // ObservationRecord represents a stored quota telemetry observation.
 type ObservationRecord struct {
-	Provider         string    `json:"provider"`
-	Profile          string    `json:"profile"`
-	QuotaGroup       string    `json:"quota_group"`
-	WindowKind       string    `json:"window_kind"`
-	Status           string    `json:"status"`
-	Source           string    `json:"source"`
-	UsedPercent      *float64  `json:"used_percent,omitempty"`
-	RemainingPercent *float64  `json:"remaining_percent,omitempty"`
-	FetchedAt        time.Time `json:"fetched_at"`
-	ExpiresAt        time.Time `json:"expires_at,omitempty"`
-	ResetDescription string    `json:"reset_description,omitempty"`
+	Provider         string     `json:"provider"`
+	Profile          string     `json:"profile"`
+	QuotaGroup       string     `json:"quota_group"`
+	WindowKind       string     `json:"window_kind"`
+	Status           string     `json:"status"`
+	Source           string     `json:"source"`
+	UsedPercent      *float64   `json:"used_percent,omitempty"`
+	RemainingPercent *float64   `json:"remaining_percent,omitempty"`
+	FetchedAt        time.Time  `json:"fetched_at"`
+	ExpiresAt        time.Time  `json:"expires_at,omitempty"`
+	ResetDescription string     `json:"reset_description,omitempty"`
 	ResetAt          *time.Time `json:"reset_at,omitempty"`
 	// AccountScope is the opaque scope key ("", when the source is unattributed).
 	AccountScope string `json:"account_scope,omitempty"`
