@@ -413,8 +413,13 @@ func (e *Engine) SaveUsage(snap model.UsageSnapshot) error {
 	if err := os.WriteFile(tempFile, append(data, '\n'), 0600); err != nil {
 		return err
 	}
-
-	return os.Rename(tempFile, quotaFile)
+	if err := os.Rename(tempFile, quotaFile); err != nil {
+		// Never leave an orphaned temp snapshot behind on a failed rename: it
+		// is not a real cache and only accumulates in the profile directory.
+		_ = os.Remove(tempFile)
+		return err
+	}
+	return nil
 }
 
 // SaveUsageForScope refuses to persist data without a verifiable account

@@ -86,7 +86,9 @@ func (s *Selector) SelectNextBalancedProfile(
 		switch {
 		case primOk && primRem > 0:
 			groupTier[p.Name] = "primary"
-			anyPrimaryUsable = true
+			if acc.Authenticated && !p.Disabled && !excludedSet[p.Name] && (s.cfg.Disabled[provider] == nil || !s.cfg.Disabled[provider][p.Name]) {
+				anyPrimaryUsable = true
+			}
 		case auxOk && auxRem > 0:
 			groupTier[p.Name] = "aux"
 		case primOk || auxOk:
@@ -252,17 +254,30 @@ func buildBalancedSelectionResult(
 	for _, out := range decision.Evaluations {
 		p := profileByName[out.ProfileID]
 		acc := accounts[out.ProfileID]
+		// The rotation decision carries the reject text from the SDK; the typed
+		// code is recomputed here with the same gate SelectBestProfile uses so
+		// callers can branch on the reason instead of the message.
+		rejectCode := quota.EligibilityReason("")
+		if !out.Eligible {
+			qv := quota.BuildQuotaView(acc.Usage, acc.Email, acc.Plan)
+			rejectCode = quota.EvaluateEligibility(quota.EligibilityInput{
+				View:          qv,
+				Authenticated: acc.Authenticated,
+				Health:        string(acc.Health),
+			}).Reason
+		}
 		evals = append(evals, CandidateEvaluation{
-			Profile:        p,
-			Account:        acc,
-			Usage:          acc.Usage,
-			Score:          out.Score,
-			Eligible:       out.Eligible,
-			RejectReason:   out.RejectReason,
-			ScoreBreakdown: out.ScoreBreakdown,
-			ActiveTier:     out.ActiveTier,
-			NeedsRefresh:   out.NeedsRefresh,
-			Projection:     out.Projection,
+			Profile:          p,
+			Account:          acc,
+			Usage:            acc.Usage,
+			Score:            out.Score,
+			Eligible:         out.Eligible,
+			RejectReason:     out.RejectReason,
+			RejectReasonCode: rejectCode,
+			ScoreBreakdown:   out.ScoreBreakdown,
+			ActiveTier:       out.ActiveTier,
+			NeedsRefresh:     out.NeedsRefresh,
+			Projection:       out.Projection,
 		})
 	}
 	var selected *model.Profile

@@ -43,13 +43,17 @@ type ScoreFactor struct {
 
 // CandidateEvaluation holds the scoring breakdown for a single candidate profile.
 type CandidateEvaluation struct {
-	Profile        model.Profile       `json:"profile"`
-	Account        model.AccountInfo   `json:"account"`
-	Usage          model.UsageSnapshot `json:"usage"`
-	Score          float64             `json:"score"`
-	Eligible       bool                `json:"eligible"`
-	RejectReason   string              `json:"reject_reason,omitempty"`
-	ScoreBreakdown []string            `json:"score_breakdown"`
+	Profile      model.Profile       `json:"profile"`
+	Account      model.AccountInfo   `json:"account"`
+	Usage        model.UsageSnapshot `json:"usage"`
+	Score        float64             `json:"score"`
+	Eligible     bool                `json:"eligible"`
+	RejectReason string              `json:"reject_reason,omitempty"`
+	// RejectReasonCode is the typed form of RejectReason. Callers must branch on
+	// this code, never on the message text: the message is localized and the
+	// reason is what routes a launch.
+	RejectReasonCode quota.EligibilityReason `json:"reject_reason_code,omitempty"`
+	ScoreBreakdown   []string                `json:"score_breakdown"`
 	// Factors is the structured form of ScoreBreakdown for localized rendering.
 	Factors            []ScoreFactor         `json:"factors,omitempty"`
 	Bound              bool                  `json:"bound"`
@@ -68,6 +72,24 @@ type SelectionResult struct {
 	ActiveTier            quota.GroupTier       `json:"active_tier,omitempty"`
 	UsedAuxiliaryFallback bool                  `json:"used_auxiliary_fallback,omitempty"`
 	NeedsRefresh          []model.AccountScope  `json:"needs_refresh,omitempty"`
+}
+
+// QuotaUnverifiable reports whether automatic selection failed because no
+// candidate had verifiable quota (unknown or stale evidence). Automatic callers
+// use this instead of matching error text, which is localized.
+func (r *SelectionResult) QuotaUnverifiable() bool {
+	if r == nil {
+		return false
+	}
+	for _, ev := range r.Evaluations {
+		if ev.Eligible {
+			continue
+		}
+		if ev.RejectReasonCode == quota.ReasonUnknownQuota || ev.RejectReasonCode == quota.ReasonStaleQuota {
+			return true
+		}
+	}
+	return false
 }
 
 // Selector scores and picks the optimal account for an execution request.
@@ -429,6 +451,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		})
 		if !elig.Eligible {
 			ev.Eligible = false
+			ev.RejectReasonCode = elig.Reason
 			if acc.Authenticated && !isLimited && (elig.Reason == quota.ReasonUnknownQuota || elig.Reason == quota.ReasonStaleQuota || proj.NeedsResetReprobe) {
 				ev.NeedsRefresh = true
 			}
@@ -462,6 +485,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		if hasRemaining && bestRemaining <= 0 {
 			ev.Eligible = false
 			ev.lastResortEligible = true
+			ev.RejectReasonCode = quota.ReasonExhausted
 			ev.RejectReason = "quota esgotada: 0% restante em todos os pools de modelo"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
 			evals = append(evals, ev)
@@ -470,6 +494,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		if !qv.IsAvailable() {
 			ev.Eligible = false
 			ev.lastResortEligible = true
+			ev.RejectReasonCode = quota.ReasonUnavailable
 			ev.RejectReason = "quota esgotada: conta indisponível"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
 			evals = append(evals, ev)
@@ -481,6 +506,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		// auxiliar como fallback.
 		if usePrimaryOnly && !primaryUsable[p.Name] {
 			ev.Eligible = false
+			ev.RejectReasonCode = quota.ReasonExhausted
 			ev.RejectReason = "quota primária esgotada: aguardando fallback para grupo auxiliar"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
 			evals = append(evals, ev)

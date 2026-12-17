@@ -171,6 +171,27 @@ func (qv *QuotaView) AvailabilityLabel() string {
 	return shared.AvailabilityLabel()
 }
 
+// AvailabilityLabelKey maps the SDK availability label to its catalog key so
+// every surface (TUI, CLI, launch warnings) renders it in the UI language. The
+// SDK is an external module and its labels are fixed strings; matching them
+// here keeps the vocabulary single-sourced.
+func (qv *QuotaView) AvailabilityLabelKey() string {
+	switch qv.AvailabilityLabel() {
+	case "SEM DADOS":
+		return "quota.availability.noData"
+	case "DISPONIVEL":
+		return "quota.availability.available"
+	case "RATE LIMITED":
+		return "quota.availability.rateLimited"
+	case "QUOTA ESGOTADA":
+		return "quota.availability.exhausted"
+	case "SEM AUTENTICACAO":
+		return "quota.availability.noAuth"
+	default:
+		return "quota.availability.unavailable"
+	}
+}
+
 // ComputeAvailability analyzes all windows and sets Available + AvailReasons.
 func (qv *QuotaView) ComputeAvailability() {
 	qv.computeAvailabilityAt(time.Now())

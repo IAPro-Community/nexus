@@ -1218,3 +1218,43 @@ func TestHierarchyGeminiPrimaryOverClaudeAuxiliary(t *testing.T) {
 		t.Fatalf("expected gemini-lead due to primary tier hierarchy, got %#v", res.SelectedProfile)
 	}
 }
+
+// Automatic fallback must branch on the typed reject reason. Before this, the
+// launcher matched Portuguese phrases inside the error text, so translating a
+// message would silently disable the quota refresh.
+func TestSelectionResultQuotaUnverifiableUsesTheTypedCode(t *testing.T) {
+	stale := &SelectionResult{Evaluations: []CandidateEvaluation{{
+		Eligible:         false,
+		RejectReason:     "various localized text",
+		RejectReasonCode: quota.ReasonStaleQuota,
+	}}}
+	if !stale.QuotaUnverifiable() {
+		t.Fatal("STALE_QUOTA evaluation must be reported as unverifiable")
+	}
+
+	unknown := &SelectionResult{Evaluations: []CandidateEvaluation{{
+		RejectReasonCode: quota.ReasonUnknownQuota,
+	}}}
+	if !unknown.QuotaUnverifiable() {
+		t.Fatal("UNKNOWN_QUOTA evaluation must be reported as unverifiable")
+	}
+
+	textOnly := &SelectionResult{Evaluations: []CandidateEvaluation{{
+		RejectReason: "Quota desatualizada; atualize antes de selecionar automaticamente",
+	}}}
+	if textOnly.QuotaUnverifiable() {
+		t.Fatal("text alone must not drive the decision anymore")
+	}
+
+	authRequired := &SelectionResult{Evaluations: []CandidateEvaluation{{
+		RejectReasonCode: quota.ReasonAuthRequired,
+	}}}
+	if authRequired.QuotaUnverifiable() {
+		t.Fatal("AUTH_REQUIRED must not trigger a quota refresh")
+	}
+
+	var nilResult *SelectionResult
+	if nilResult.QuotaUnverifiable() {
+		t.Fatal("nil result must be safe")
+	}
+}
