@@ -1,0 +1,9 @@
+# Nexus Manager: connected-account inventory
+
+Use one Nexus installation as the administrative manager. Register and connect accounts through the existing provider/profile flow. No mandatory collector, separate server, second login system or organization service is introduced in this slice.
+
+The Manager tab uses existing resource listings and refresh actions; each provider remains responsible for whether its quota can actually be queried. Existing background Capacity Monitor may be enabled on the manager host; it observes registered accounts only. Provider-wide quotas cannot prove which person made individual requests, nor grant a right to share individual subscriptions. Use authorized provider credentials and supported interfaces. Personal account monitoring requires the account holder's authorization; no transfer of personal credentials or external telemetry is implemented.
+
+Manager metadata is a declared assignee, ownership, team and optional plan label, stored separately from credentials by verified account scope. A new identity version cannot inherit the old allocation. A stale concurrent edit returns a conflict. No allocation can authenticate, dispatch, change provider-side access, or affect routing. Managers use existing controller sessions for this initial single-installation mode. This is not a dedicated least-privilege manager role: remote controller grants broader Nexus access. Do not grant it solely for viewing this inventory. Dedicated read/manager permissions, revocation of retained assignment metadata, member directory and audit history are follow-up gates.
+
+No collector or new organization onboarding is necessary for accounts whose supported quota probe can run on the manager host. Manual/offline subscription inventory and optional remote metric enrollment are not implemented here. Unavailable or stale quota is unknown, never fabricated.
