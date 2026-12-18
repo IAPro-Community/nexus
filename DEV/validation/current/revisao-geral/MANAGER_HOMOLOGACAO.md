@@ -207,3 +207,34 @@ go test -tags "gtk3" ./internal/control/web -run "Manager|Role|Tunnel"  → ok
 O acesso remoto ainda depende de um túnel ativo (`nexus tunnel provision` / Cloudflare) para
 o convite existir; sem túnel ou origem privada publicada, não há endereço alcançável para
 parear. O painel em si não exige workspace, mas a entrega do convite exige o túnel.
+
+---
+
+## Adendo 2 — disposição e scroll do painel (corrigido)
+
+O painel crescia até ~2100px dentro de um shell que fixa `body{overflow:hidden}`,
+então o conteúdo não rolava de forma alguma.
+
+| Defeito | Causa medida | Correção |
+| --- | --- | --- |
+| Nada rolava | `min-height:100dvh` no container + `body{overflow:hidden}` | grid `100dvh`, filhos com `min-height:0`, rolagem só na tabela |
+| Barra em 4 linhas | `.nx-input`/`.nx-select` com `width:100%` em flex | seletores-filho devolvem largura intrínseca (36px, uma linha) |
+| Linha vazando sob o cabeçalho | `border-collapse:collapse` + `thead` sticky | `separate` + `box-shadow` interno |
+| Tablet ilegível | 6 colunas comprimidas a 768px | cartões abaixo de 860px, com rótulos inline |
+
+Medições (Playwright, Chrome headless):
+
+| Viewport | Linha | Barra | Rolagem | Overflow X |
+| --- | --- | --- | --- | --- |
+| 1440x900 | 51px (tabela) | 36px | 0 → 357 | 0 |
+| 1280x620 | 51px (tabela) | 36px | 0 → 336 | 0 |
+| 768x720 | 187px (cartão) | 96px | 0 → 2511 | 0 |
+| 390x844 | 187px (cartão) | 132px | 0 → 2427 | 0 |
+
+Edição em drawer lateral de 420px (420 → 100vw no mobile), com foco preso:
+40 Tab sem escapar do diálogo, foco inicial no primeiro controle e retorno ao
+gatilho no ESC. O `thead` é recortado e não `display:none`, para não sair da
+árvore de acessibilidade.
+
+`make web-verify` PASS 10/10 (190 arquivos, 1157 testes). Zero erros de console
+nas quatro larguras.
