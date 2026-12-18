@@ -271,6 +271,14 @@ func controlHostCmd(args []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to build runtime command: %w", err)
 		}
+		// Mirror the launcher: resolve Windows .cmd/.bat/.ps1 shims to their
+		// launcher once, from the original (unbuilt) envelope args.
+		resolved, resolveErr := nexusruntime.ResolveCommand(bin)
+		if resolveErr != nil {
+			return fmt.Errorf("failed to resolve runtime executable %s: %w", bin, resolveErr)
+		}
+		bin = resolved.LauncherPath
+		cmdArgs = append(append([]string(nil), resolved.PrefixArgs...), cmdArgs...)
 	}
 
 	sh, err := host.NewSessionHost(host.Config{

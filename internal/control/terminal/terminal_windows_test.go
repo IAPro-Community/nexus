@@ -138,7 +138,11 @@ func TestWindowsBackendEcho(t *testing.T) {
 // TestWindowsBackendInteractive verifies input is delivered to the child.
 func TestWindowsBackendInteractive(t *testing.T) {
 	backend := NewBackend()
-	cmd := exec.Command("cmd.exe", "/C", "set /p X=prompt: && echo GOT-%X%")
+	// cmd.exe expands %X% when it parses the line, before `set /p` runs, so
+	// the original form always printed GOT-%X%. Delayed expansion (/V:ON +
+	// !X!) reads the value after input arrives. The test never ran before
+	// because ConPTY was opt-in and it skipped on standard pipes.
+	cmd := exec.Command("cmd.exe", "/V:ON", "/C", "set /p X=prompt: && echo GOT-!X!")
 	if err := backend.Start(cmd, 24, 80); err != nil {
 		t.Fatalf("failed to start Windows backend: %v", err)
 	}

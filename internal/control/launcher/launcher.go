@@ -257,7 +257,17 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 			return nil, fmt.Errorf("failed to start SessionHost: %w", err)
 		}
 	} else {
-		if err := createLaunchEnvelope(opts.RuntimeID, extraArgs, customCommand); err != nil {
+		// The detached host rebuilds a driver command from these args with the
+		// same BuildCommand + ResolveCommand steps used above. Storing the
+		// already-built args made the host apply driver and Windows shim
+		// prefixes twice (cmd.exe /D /S /C codex.cmd /D /S /C codex.cmd ...).
+		// Custom commands are not rebuilt by the host, so they keep the
+		// resolved args.
+		envelopeArgs := configuredArgs
+		if customCommand {
+			envelopeArgs = extraArgs
+		}
+		if err := createLaunchEnvelope(opts.RuntimeID, envelopeArgs, customCommand); err != nil {
 			_ = l.reg.UpdateState(opts.RuntimeID, registry.StateFailed)
 			return nil, fmt.Errorf("failed to create private launch envelope: %w", err)
 		}
