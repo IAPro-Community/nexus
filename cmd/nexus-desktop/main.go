@@ -15,6 +15,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
+// unconstrainedWindowSize is larger than any realistic multi-monitor layout.
+const unconstrainedWindowSize = 32767
+
 func main() {
 	backend, err := desktop.OpenSharedBackend("Nexus Desktop")
 	if err != nil {
@@ -43,6 +46,13 @@ func main() {
 		Height:    windowState.Height,
 		MinWidth:  800,
 		MinHeight: 600,
+		// Wails on Linux turns a zero MaxWidth/MaxHeight into a GTK max-size hint
+		// equal to the monitor geometry measured before the window is realized.
+		// On Wayland (GTK CSD shadows, fractional scaling, other monitors) that
+		// hint is too small and the compositor cannot maximize to the full
+		// screen. A large explicit cap keeps the hint from ever constraining.
+		MaxWidth:  unconstrainedWindowSize,
+		MaxHeight: unconstrainedWindowSize,
 		AssetServer: &assetserver.Options{
 			Assets:  backend.Assets,
 			Handler: backend.Handler,
