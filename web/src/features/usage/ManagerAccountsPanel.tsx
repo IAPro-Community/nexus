@@ -3,13 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Input, Progress, Select } from '../../design-system';
 import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
 import { nexus } from '../../nexus/api';
-import { managerMetric, managerRows, managerWindows } from './managerAccountsModel';
+import { ManagerReportsPanel } from './ManagerReportsPanel';
+import { managerMetric, managerRows, managerScope, managerWindows } from './managerAccountsModel';
 import styles from './ManagerAccountsPanel.module.scss';
 
 interface Props {
   accounts: ProviderAccount[];
   now: number;
-  onRegister: () => void;
+  onRegister?: () => void;
+  onRefreshAccounts?: () => void;
 }
 
 type Edit = { account: ProviderAccount; assignment: ManagerAssignment };
@@ -51,8 +53,9 @@ const toneFor = (usedPercent: number, target?: number | null): Tone => {
  * Editing moved into a right-side drawer: an inline form used to push the table
  * down and lose the user's place.
  */
-export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
+export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccounts }: Props) {
   const { t, i18n } = useTranslation();
+  const [showReports, setShowReports] = useState(false);
   const [assignments, setAssignments] = useState<ManagerAssignment[]>([]);
   const [metrics, setMetrics] = useState<ManagerWindowMetric[]>([]);
   const [target, setTarget] = useState('');
@@ -168,7 +171,8 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
       : '—';
 
   const openEditor = (account: ProviderAccount, assignment: ManagerAssignment | undefined) => {
-    const scope = `${account.provider}:${account.profile}`;
+    const scope = managerScope(account);
+    if (!scope || !account.authenticated) return;
     setTarget(String(assignment?.target_percent ?? ''));
     setEdit({ account, assignment: assignment || emptyAssignment(scope) });
     setMessage('');
@@ -202,8 +206,9 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
   // keeps keyboard focus inside itself while open. Without the trap, Tab walked
   // straight into the table behind the scrim, which is aria-hidden only
   // visually — screen readers and the tab order both still reached it.
+  const drawerOpen = !!edit;
   useEffect(() => {
-    if (!edit) return;
+    if (!drawerOpen) return;
     const previous = document.activeElement as HTMLElement | null;
     const drawer = drawerRef.current;
     const focusables = () =>
@@ -237,7 +242,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
       window.removeEventListener('keydown', onKey);
       previous?.focus?.();
     };
-  }, [edit]);
+  }, [drawerOpen]);
 
   const renderWindows = (account: ProviderAccount, assignment?: ManagerAssignment) => {
     const windows = managerWindows(account, now);
@@ -270,7 +275,10 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
             type="button"
             className={styles.moreWindows}
             aria-expanded={isExpanded}
-            onClick={() => setExpanded(isExpanded ? '' : key)}
+            onClick={(event) => {
+              event.stopPropagation();
+              setExpanded(isExpanded ? '' : key);
+            }}
           >
             {isExpanded
               ? t('usage.managerFewerWindows')
@@ -280,6 +288,8 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
       </div>
     );
   };
+
+  if (showReports) return <ManagerReportsPanel onBack={() => setShowReports(false)} />;
 
   return (
     <section className={styles.root} aria-label={t('usage.managerTitle')}>
@@ -328,12 +338,18 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
             { value: 'unknown', label: t('usage.managerWithoutQuota') },
           ]}
         />
-        <Button disabled={busy} onClick={() => void reload()}>
+        <Button disabled={busy} onClick={() => {
+          onRefreshAccounts?.();
+          void reload();
+        }}>
           {t('usage.managerReload')}
         </Button>
-        <Button tone="brand" onClick={onRegister}>
-          {t('usage.managerRegister')}
-        </Button>
+        <Button onClick={() => setShowReports(true)}>{t('usage.managerReports')}</Button>
+        {onRegister ? (
+          <Button tone="brand" onClick={onRegister}>
+            {t('usage.managerRegister')}
+          </Button>
+        ) : null}
       </div>
 
       {error ? (
@@ -374,14 +390,18 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
             ) : null}
             {visible.map(({ account, assignment }) => {
               const windows = managerWindows(account, now);
-              const canEdit = loaded && account.authenticated;
+              const canEdit = loaded && account.authenticated && !!managerScope(account);
               const worst = windows.reduce(
                 (max, window) => Math.max(max, 100 - window.remaining),
                 0,
               );
-              const tone: Tone =
-                windows.length === 0 ? 'unknown' : toneFor(worst, assignment?.target_percent);
-              const firstReset = windows.find((window) => window.reset)?.reset;
+              const tone: Tone = windows.length === 0
+                ? 'unknown'
+                : atRisk(account, assignment)
+                  ? 'risk'
+                  : toneFor(worst, assignment?.target_percent);
+              const resets = windows.flatMap((window) => window.reset == null ? [] : [window.reset]);
+              const firstReset = resets.length ? Math.min(...resets) : undefined;
               return (
                 <tr
                   key={account.id}
@@ -501,7 +521,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister }: Props) {
                       window.kind,
                       window.reset,
                       now,
-                      edit.assignment?.updated_at,
+                      edit.assignment?.assigned_at,
                     );
                     return (
                       <div className={styles.drawerWindow} key={window.key}>

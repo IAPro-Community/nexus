@@ -1412,6 +1412,10 @@ export const nexus = {
     );
   },
 
+  getManagerReport: (days: 7 | 30 | 90) =>
+    request<import('../features/usage/managerReportModel').ManagerReport>(
+      `/api/v1/manager/report?days=${days}`,
+    ),
   listManagerMetrics: () =>
     request<import('../types').ManagerWindowMetric[]>('/api/v1/manager/metrics'),
   listManagerAssignments: () =>

@@ -515,6 +515,7 @@ func isReadOnlyMethod(method string) bool {
 var managerAllowedPaths = []string{
 	"/api/v1/manager/assignments",
 	"/api/v1/manager/metrics",
+	"/api/v1/manager/report",
 	// The session endpoint lets the SPA render the restricted panel header
 	// (role, expiry) without granting workspace access.
 	"/api/v1/session",

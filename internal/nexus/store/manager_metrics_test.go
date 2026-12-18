@@ -23,8 +23,8 @@ func TestManagerObservedPeakSeparatesCyclesAndAssignments(t *testing.T) {
 	}
 	for _, v := range []struct {
 		reset time.Time
-		peak float64
-	}{{now.Add(-3*time.Hour), 40}, {now.Add(-time.Hour), 80}, {now.Add(time.Hour), 100}} {
+		peak  float64
+	}{{now.Add(-3 * time.Hour), 40}, {now.Add(-time.Hour), 80}, {now.Add(time.Hour), 100}} {
 		add(o.AccountScope, v.reset, v.reset.Add(-40*time.Minute), v.peak/2)
 		add(o.AccountScope, v.reset, v.reset.Add(-20*time.Minute), v.peak)
 	}

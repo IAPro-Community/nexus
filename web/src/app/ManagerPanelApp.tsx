@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoaderCircle, Lock, ShieldCheck } from 'lucide-react';
 import { Button } from '../design-system';
@@ -28,24 +28,39 @@ const ManagerPanelApp: React.FC = () => {
   const [forbidden, setForbidden] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  const load = useCallback(async () => {
-    setError('');
-    setLoading(true);
+  const inFlight = useRef(false);
+  const load = useCallback(async (initial = true) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (initial) setLoading(true);
     try {
       const result = await nexus.listResources();
       setAccounts(result.accounts || []);
+      setNow(Date.now());
+      setError('');
       setForbidden(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (/403|forbidden|manager session/i.test(message)) setForbidden(true);
+      setAccounts([]);
+      if (/401|403|forbidden|manager session/i.test(message)) setForbidden(true);
       else setError(message);
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
+    const refresh = () => {
+      if (!document.hidden) void load(false);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [load]);
 
   // Relative ages stay honest while the panel is open. This is a display tick
@@ -95,7 +110,7 @@ const ManagerPanelApp: React.FC = () => {
             <Button onClick={() => void load()}>{t('common.retry')}</Button>
           </div>
         ) : (
-          <ManagerAccountsPanel accounts={accounts} now={now} onRegister={() => undefined} />
+          <ManagerAccountsPanel accounts={accounts} now={now} onRefreshAccounts={() => void load(false)} />
         )}
       </main>
 

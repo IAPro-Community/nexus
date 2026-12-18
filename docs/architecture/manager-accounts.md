@@ -11,3 +11,9 @@ No collector or new organization onboarding is necessary for accounts whose supp
 ## Goals and capacity intelligence
 
 Goals are advisory percentages per quota window, persisted through the same optimistic concurrency contract. They never impose a usage quota. Historical mean is the average observed maximum in completed reset cycles with two or more recorded samples after the current assignment began, within 30 days. It is a sampled lower bound, not measured final consumption or per-person activity. Reassigning an account resets the history boundary; changing only the goal does not. Existing assignments have no historical boundary until next saved. Forecasts use the existing Capacity Monitor and appear only for a fresh observation and the same account, profile, group, window and reset. No second collector, no usage-based productivity ranking.
+
+## Reports and reference traceability
+
+The Manager report is separate from live quota cards: historical sampled cycles remain available when a live observation expires. The read-only report uses current verified account identity and declared assignment boundary, collapses duplicate profile aliases at each sample bucket, keeps independent pools separate, and never exports raw prompts, credentials or account scope identifiers. CSV is user-triggered; spreadsheet formula prefixes are neutralized. A period selector requests up to 90 days, not a promise of retention. Missing history is explicitly unknown. Repeated observed exhaustion triggers advisory capacity review, not a plan change or individual performance score.
+
+See [reference matrix](manager-reference-matrix.md) for feature-level mapping and outstanding integration work. The manager-only role permits report GET, not provider refresh or credential administration. The standalone panel refreshes the inventory cache while visible; actual provider polling remains the Capacity Monitor's responsibility.

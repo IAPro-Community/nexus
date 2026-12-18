@@ -53,6 +53,7 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		{http.MethodPost, "/api/v1/plans/plan_1/run"},
 		{http.MethodGet, "/api/v1/maestro"},
 		{http.MethodPost, "/api/v1/resources/refresh"},
+		{http.MethodPut, "/api/v1/manager/report"},
 		{http.MethodGet, "/api/v1/remote/devices"},
 	}
 	for _, tc := range denied {
@@ -73,6 +74,7 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		{http.MethodGet, "/api/v1/manager/assignments"},
 		{http.MethodPut, "/api/v1/manager/assignments"},
 		{http.MethodGet, "/api/v1/manager/metrics"},
+		{http.MethodGet, "/api/v1/manager/report"},
 		{http.MethodGet, "/api/v1/session"},
 		{http.MethodGet, "/api/v1/capacity/status"},
 		{http.MethodGet, "/api/v1/capacity/history"},
