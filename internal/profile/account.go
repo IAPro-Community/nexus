@@ -9,6 +9,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/cursor"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/devin"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/gemini"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/opencode"
 )
@@ -33,6 +34,8 @@ func GetAccountInfo(providerName, name string) model.AccountInfo {
 		info = gemini.New().InspectAuth(ctx, p)
 	case "cursor":
 		info = cursor.New().InspectAuth(ctx, p)
+	case "devin":
+		info = devin.New().InspectAuth(ctx, p)
 	default:
 		info = model.AccountInfo{
 			Status:        "Unknown provider",

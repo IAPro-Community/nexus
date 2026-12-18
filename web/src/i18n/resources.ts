@@ -1088,6 +1088,7 @@ export const en = {
     loginInstGemini: 'Gemini CLI will prompt for Google Account or API key.',
     loginInstOpencode: 'OpenCode authenticates via configured provider in environment.',
     loginInstCursor: 'Cursor Agent connects your session to Cursor.',
+    loginInstDevin: 'Devin CLI opens the browser to sign in to your Devin account.',
     configProvidersCta: 'Manage providers',
     opencodeDialogTitle: 'Provider Configuration · opencode ({{profile}})',
     opencodeDialogSubtitle:
@@ -3051,6 +3052,7 @@ export const ptBR = {
     loginInstGemini: 'O Gemini CLI solicitará login da Conta Google ou chave de API.',
     loginInstOpencode: 'O OpenCode utiliza autenticação por provedor configurado no ambiente.',
     loginInstCursor: 'O Cursor Agent conectará sua sessão ao agente Cursor.',
+    loginInstDevin: 'O Devin CLI abre o navegador para entrar na sua conta Devin.',
     configProvidersCta: 'Gerenciar provedores',
     opencodeDialogTitle: 'Configuração de Provedor · opencode ({{profile}})',
     opencodeDialogSubtitle:
@@ -5024,6 +5026,7 @@ export const es = {
     loginInstGemini: 'Gemini CLI solicitará inicio de sesión de cuenta de Google o clave de API.',
     loginInstOpencode: 'OpenCode utiliza autenticación por proveedor configurado en el entorno.',
     loginInstCursor: 'Cursor Agent conectará su sesión al agente Cursor.',
+    loginInstDevin: 'Devin CLI abre el navegador para iniciar sesión en su cuenta de Devin.',
     configProvidersCta: 'Gestionar proveedores',
     opencodeDialogTitle: 'Configuración de Proveedor · opencode ({{profile}})',
     opencodeDialogSubtitle:
