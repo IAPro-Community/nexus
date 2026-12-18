@@ -1,4 +1,5 @@
-BINARY=nexus
+GOEXE := $(shell go env GOEXE)
+BINARY=nexus$(GOEXE)
 MODULE=github.com/IAPro-Community/nexus
 LOCAL_BIN ?= $(HOME)/.local/bin
 DESKTOP_TAGS = production
@@ -160,7 +161,7 @@ build-desktop: web
 	BUILDDATE=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
 	LDFLAGS="-s -w -X $(MODULE)/internal/buildinfo.Version=$$VERSION -X $(MODULE)/internal/buildinfo.Commit=$$COMMIT -X $(MODULE)/internal/buildinfo.BuildDate=$$BUILDDATE -X $(MODULE)/internal/update.ProductionTrustRootHex=$${NEXUS_UPDATE_PUBLIC_KEY:-}"; \
 	echo "Building nexus-desktop v$$VERSION (commit: $$COMMIT)..."; \
-	go build -trimpath -buildvcs=false -tags "$(DESKTOP_TAGS)" -ldflags="$$LDFLAGS" -o nexus-desktop ./cmd/nexus-desktop
+	go build -trimpath -buildvcs=false -tags "$(DESKTOP_TAGS)" -ldflags="$$LDFLAGS" -o nexus-desktop$(GOEXE) ./cmd/nexus-desktop
 
 build-desktop-wails: web
 	@set -e; VERSION=$$(cat VERSION 2>/dev/null || echo "dev"); \
@@ -176,7 +177,7 @@ build-hud: web
 	BUILDDATE=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
 	LDFLAGS="-s -w -X $(MODULE)/internal/buildinfo.Version=$$VERSION -X $(MODULE)/internal/buildinfo.Commit=$$COMMIT -X $(MODULE)/internal/buildinfo.BuildDate=$$BUILDDATE -X $(MODULE)/internal/update.ProductionTrustRootHex=$${NEXUS_UPDATE_PUBLIC_KEY:-}"; \
 	echo "Building nexus-hud v$$VERSION (commit: $$COMMIT)..."; \
-	go build -trimpath -buildvcs=false -tags "$(DESKTOP_TAGS)" -ldflags="$$LDFLAGS" -o nexus-hud ./cmd/nexus-hud
+	go build -trimpath -buildvcs=false -tags "$(DESKTOP_TAGS)" -ldflags="$$LDFLAGS" -o nexus-hud$(GOEXE) ./cmd/nexus-hud
 
 build-hud-wails: web
 	@set -e; VERSION=$$(cat VERSION 2>/dev/null || echo "dev"); \

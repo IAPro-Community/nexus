@@ -146,9 +146,29 @@ func writeHostsFile(content string) error {
 
 func hostsFilePath() string {
 	if runtime.GOOS == "windows" {
-		return `C:\Windows\System32\drivers\etc\hosts`
+		systemRoot := os.Getenv("SystemRoot")
+		if systemRoot == "" {
+			systemRoot = `C:\Windows`
+		}
+		return systemRoot + `\System32\drivers\etc\hosts`
 	}
 	return "/etc/hosts"
+}
+
+// HostsRegistrationEnabled reports whether `nexus web` should try to add the
+// nexus.dev entry to the system hosts file.
+//
+// On Windows the hosts file is a protected system file: writing it needs an
+// elevated process, so a normal start only prints an error every time, and an
+// elevated start rewrites a system-wide file that Microsoft Defender may flag
+// (SettingsModifier:Win32/HostsFileHijack). The Web UI is fully usable on
+// 127.0.0.1, so Windows opts in explicitly with NEXUS_REGISTER_HOSTS=1.
+// Linux and macOS keep the existing behaviour.
+func HostsRegistrationEnabled() bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	return os.Getenv("NEXUS_REGISTER_HOSTS") == "1"
 }
 
 // --- Windows ---

@@ -69,3 +69,74 @@ jobs:
             echo "Unresolved conflict marker in source" >&2
             exit 1
           fi
+
+  community-windows:
+    # GitHub-hosted, ephemeral Windows runner: same trust boundary as the
+    # Ubuntu jobs above (no self-hosted labels, no secrets, read-only token).
+    # Native Windows certification on self-hosted runners only runs on manual
+    # dispatch, so without this job contributor PRs never execute on Windows.
+    name: Windows compatibility (hosted)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      CI: "true"
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Repository is checkout-safe on Windows
+        run: node scripts/check-windows-compat.mjs
+      - name: PowerShell scripts parse under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $failed = $false
+          git ls-files '*.ps1' | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $_), [ref]$null, [ref]$errors)
+            if ($errors) {
+              $failed = $true
+              $errors | ForEach-Object { Write-Host "$($_.Extent.File):$($_.Extent.StartLineNumber): $($_.Message)" }
+            }
+          }
+          if ($failed) { exit 1 }
+      - name: Build nexus.exe
+        run: go build -trimpath -o nexus.exe ./cmd/nexus
+      - name: CLI smoke
+        shell: pwsh
+        run: |
+          ./nexus.exe version
+          ./nexus.exe web --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "nexus web --help failed" }
+      - name: Windows NSIS installer compiles
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+            $env:Path += ";${env:ProgramFiles(x86)}\NSIS"
+          }
+          Copy-Item nexus.exe packaging/windows/payload/nexus.exe
+          Push-Location packaging/windows
+          makensis.exe /V2 nexus.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Pop-Location
+      - name: Windows platform tests
+        run: >-
+          go test -count=1
+          ./internal/control/terminal/...
+          ./internal/control/protocol/...
+          ./internal/control/host/...
+          ./internal/control/registry/...
+          ./internal/runtime/...
+          ./internal/update/...
+      - name: Web server tests touched by Windows fixes
+        run: go test -count=1 -run "TestHostsRegistration|TestCost|TestLoopbackReauth" ./internal/control/web

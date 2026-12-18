@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime"
@@ -120,7 +122,9 @@ SUBCOMMANDS:
   web [--port <port>] [--no-open] [--listen <ip>] [--remote]
                                 Open browser-based Web Workspace OS
                                 Default port: 13000 (override with NEXUS_WEB_PORT env var)
-                                Registers nexus.dev in /etc/hosts for local name resolution
+                                Registers nexus.dev in the hosts file for local name resolution
+                                (Windows: opt-in with NEXUS_REGISTER_HOSTS=1)
+                                Running it again reuses the instance already open
   web open                      Reopen the running Web UI from any terminal
   web url                       Print the current Web UI URL (with auth token if needed)
 
@@ -154,6 +158,11 @@ func controlWebCmd(args []string) error {
 	}
 
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--help" || args[i] == "-h" || args[i] == "help" {
+			// Without this branch `web --help` silently started the server.
+			controlHelp()
+			return nil
+		}
 		if (args[i] == "--port" || args[i] == "-p") && i+1 < len(args) {
 			p, err := strconv.Atoi(args[i+1])
 			if err == nil && p >= 0 && p <= 65535 {
@@ -167,6 +176,17 @@ func controlWebCmd(args []string) error {
 			noOpen = true
 		} else if args[i] == "--remote" {
 			remote = true
+		}
+	}
+
+	// Launching Nexus again (second double-click, Start Menu, `nexus` in a new
+	// terminal) used to die with "bind: Only one usage of each socket address"
+	// because the first instance already owns the port. Reuse the healthy
+	// loopback instance instead, exactly like `nexus web open`.
+	if !remote && isLoopbackHost(host) {
+		if state, stateErr := web.ReadListenState(); stateErr == nil && state.Loopback && listenStatePort(state.URL) == port {
+			fmt.Printf("Nexus web is already running at %s; reopening it.\n", state.URL)
+			return controlWebReopenCmd(noOpen)
 		}
 	}
 
@@ -206,6 +226,27 @@ func controlWebCmd(args []string) error {
 	}()
 
 	return core.Start(context.Background())
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// listenStatePort returns the TCP port of a recorded Web UI URL, or -1.
+func listenStatePort(rawURL string) int {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return -1
+	}
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil {
+		return -1
+	}
+	return port
 }
 
 func controlWebReopenCmd(printOnly bool) error {

@@ -176,10 +176,12 @@ func NewServer(opts ServerOptions) (*Server, error) {
 
 	// Register nexus.dev in /etc/hosts for local name resolution.
 	// Failure is non-fatal: the server remains usable via IP.
-	if err := EnsureNexusHostsEntry(); err != nil {
-		fmt.Fprintf(os.Stderr, "nexus web: could not register nexus.dev in /etc/hosts: %v\n", err)
-	} else {
-		s.hostname = nexusHostname
+	if HostsRegistrationEnabled() {
+		if err := EnsureNexusHostsEntry(); err != nil {
+			fmt.Fprintf(os.Stderr, "nexus web: could not register nexus.dev in /etc/hosts: %v\n", err)
+		} else {
+			s.hostname = nexusHostname
+		}
 	}
 
 	// Register Cloudflare tunnel host for origin validation and arm tunnel

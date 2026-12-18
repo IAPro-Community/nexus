@@ -42,6 +42,7 @@ func main() {
 
 	if err := app.Run(cleanArgs); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", base, err)
+		pauseBeforeExitOnError()
 		os.Exit(1)
 	}
 }
