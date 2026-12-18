@@ -2397,7 +2397,8 @@ export const ptBR = {
     managerReportReview: 'Revisar capacidade',
     managerReportReviewHint: 'Esgotamento observado recorrente; revisar plano ou fluxo.',
     managerReportInsufficient: 'Evidência insuficiente para recomendar um plano.',
-    managerReportNote: 'Relatório das alocações atuais. Picos são limites inferiores observados, não atividade individual nem total de tokens. Histórico ausente não significa consumo zero.',
+    managerReportNote:
+      'Relatório das alocações atuais. Picos são limites inferiores observados, não atividade individual nem total de tokens. Histórico ausente não significa consumo zero.',
     managerReportNoCycles: 'Sem ciclos encerrados amostrados',
     managerReportError: 'Relatório indisponível',
     managerTitle: 'Inventário de contas',

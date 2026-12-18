@@ -46,7 +46,18 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
       output.push([...common, '', '', '', '', '', '', '', '', '']);
     }
     for (const w of a.windows) {
-      output.push([...common, w.group, w.kind, w.mean_peak, w.max_peak, w.cycles, w.exhausted, w.samples, w.first, w.last]);
+      output.push([
+        ...common,
+        w.group,
+        w.kind,
+        w.mean_peak,
+        w.max_peak,
+        w.cycles,
+        w.exhausted,
+        w.samples,
+        w.first,
+        w.last,
+      ]);
     }
   }
   return '\uFEFF' + output.map((row) => row.map(reportCSVCell).join(',')).join('\r\n');

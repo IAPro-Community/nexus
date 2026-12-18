@@ -2386,7 +2386,8 @@ export const en = {
     managerReportReview: 'Review capacity',
     managerReportReviewHint: 'Repeated observed exhaustion; review plan or workflow.',
     managerReportInsufficient: 'Insufficient evidence for a plan recommendation.',
-    managerReportNote: 'This report covers current allocations only. Peaks are observed lower bounds, not personal activity or total tokens. Missing history is not zero usage.',
+    managerReportNote:
+      'This report covers current allocations only. Peaks are observed lower bounds, not personal activity or total tokens. Missing history is not zero usage.',
     managerReportNoCycles: 'No completed sampled cycles',
     managerReportError: 'Report unavailable',
     managerTitle: 'Account inventory',

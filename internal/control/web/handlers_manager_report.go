@@ -9,15 +9,15 @@ import (
 )
 
 type managerReportAccount struct {
-	Provider    string                      `json:"provider"`
-	Name        string                      `json:"name"`
-	Person      string                      `json:"person"`
-	Team        string                      `json:"team"`
-	Plan        string                      `json:"plan"`
-	Ownership   string                      `json:"ownership"`
-	Target      *int                        `json:"target_percent"`
-	AssignedAt  string                      `json:"assigned_at"`
-	Windows     []store.ManagerReportWindow `json:"windows"`
+	Provider   string                      `json:"provider"`
+	Name       string                      `json:"name"`
+	Person     string                      `json:"person"`
+	Team       string                      `json:"team"`
+	Plan       string                      `json:"plan"`
+	Ownership  string                      `json:"ownership"`
+	Target     *int                        `json:"target_percent"`
+	AssignedAt string                      `json:"assigned_at"`
+	Windows    []store.ManagerReportWindow `json:"windows"`
 }
 
 func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Request) {

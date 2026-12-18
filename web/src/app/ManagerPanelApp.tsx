@@ -110,7 +110,11 @@ const ManagerPanelApp: React.FC = () => {
             <Button onClick={() => void load()}>{t('common.retry')}</Button>
           </div>
         ) : (
-          <ManagerAccountsPanel accounts={accounts} now={now} onRefreshAccounts={() => void load(false)} />
+          <ManagerAccountsPanel
+            accounts={accounts}
+            now={now}
+            onRefreshAccounts={() => void load(false)}
+          />
         )}
       </main>
 

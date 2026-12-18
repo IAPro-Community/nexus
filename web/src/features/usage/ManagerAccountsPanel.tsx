@@ -338,10 +338,13 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
             { value: 'unknown', label: t('usage.managerWithoutQuota') },
           ]}
         />
-        <Button disabled={busy} onClick={() => {
-          onRefreshAccounts?.();
-          void reload();
-        }}>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            onRefreshAccounts?.();
+            void reload();
+          }}
+        >
           {t('usage.managerReload')}
         </Button>
         <Button onClick={() => setShowReports(true)}>{t('usage.managerReports')}</Button>
@@ -395,12 +398,15 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                 (max, window) => Math.max(max, 100 - window.remaining),
                 0,
               );
-              const tone: Tone = windows.length === 0
-                ? 'unknown'
-                : atRisk(account, assignment)
-                  ? 'risk'
-                  : toneFor(worst, assignment?.target_percent);
-              const resets = windows.flatMap((window) => window.reset == null ? [] : [window.reset]);
+              const tone: Tone =
+                windows.length === 0
+                  ? 'unknown'
+                  : atRisk(account, assignment)
+                    ? 'risk'
+                    : toneFor(worst, assignment?.target_percent);
+              const resets = windows.flatMap((window) =>
+                window.reset == null ? [] : [window.reset],
+              );
               const firstReset = resets.length ? Math.min(...resets) : undefined;
               return (
                 <tr

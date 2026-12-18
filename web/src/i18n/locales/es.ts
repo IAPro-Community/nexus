@@ -2401,7 +2401,8 @@ export const es = {
     managerReportReview: 'Revisar capacidad',
     managerReportReviewHint: 'Agotamiento observado recurrente; revisar plan o flujo.',
     managerReportInsufficient: 'Evidencia insuficiente para recomendar un plan.',
-    managerReportNote: 'Informe de asignaciones actuales. Los picos son límites inferiores observados, no actividad individual ni tokens totales. La ausencia de historial no significa consumo cero.',
+    managerReportNote:
+      'Informe de asignaciones actuales. Los picos son límites inferiores observados, no actividad individual ni tokens totales. La ausencia de historial no significa consumo cero.',
     managerReportNoCycles: 'Sin ciclos terminados muestreados',
     managerReportError: 'Informe no disponible',
     managerTitle: 'Inventario de cuentas',

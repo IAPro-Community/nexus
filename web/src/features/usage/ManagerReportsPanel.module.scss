@@ -8,7 +8,8 @@
   overflow: auto;
 }
 
-.header, .toolbar {
+.header,
+.toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,11 +17,13 @@
   flex-wrap: wrap;
 }
 
-.header h2, .note {
+.header h2,
+.note {
   margin: 0;
 }
 
-.note, .header small {
+.note,
+.header small {
   color: var(--nx-muted);
 }
 
@@ -38,7 +41,9 @@
   width: auto;
 }
 
-.content, .account, .window {
+.content,
+.account,
+.window {
   display: grid;
   gap: var(--nx-spacing-3);
   min-width: 0;
