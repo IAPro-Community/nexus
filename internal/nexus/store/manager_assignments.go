@@ -15,20 +15,54 @@ var ErrInvalidManagerAssignment = errors.New("invalid manager assignment")
 
 // ManagerAssignment records a declared allocation, not observed user activity.
 // The scope key contains only the existing opaque local account identity.
+// ManagerSubscription contains declared monthly subscription metadata, not API
+// billing or observed token cost. A nil subscription on PUT preserves existing
+// data; an explicit empty object clears it.
+type ManagerSubscription struct {
+	MonthlyCostMinor *int64 `json:"monthly_cost_minor"`
+	Currency         string `json:"currency"`
+	RenewalDate      string `json:"renewal_date"`
+}
+
+func (s ManagerSubscription) valid() bool {
+	if s.MonthlyCostMinor == nil {
+		if s.Currency != "" {
+			return false
+		}
+	} else {
+		if *s.MonthlyCostMinor < 0 || *s.MonthlyCostMinor > 1000000000 {
+			return false
+		}
+		switch s.Currency {
+		case "BRL", "USD", "EUR", "GBP":
+		default:
+			return false
+		}
+	}
+	if s.RenewalDate != "" {
+		d, err := time.Parse("2006-01-02", s.RenewalDate)
+		if err != nil || d.Year() < 2000 || d.Year() > 2100 {
+			return false
+		}
+	}
+	return true
+}
+
 type ManagerAssignment struct {
-	ScopeKey      string `json:"scope_key"`
-	Ownership     string `json:"ownership"`
-	AssignedTo    string `json:"assigned_to"`
-	Team          string `json:"team"`
-	PlanLabel     string `json:"plan_label"`
-	Revision      int64  `json:"revision"`
-	UpdatedAt     string `json:"updated_at"`
-	AssignedAt    string `json:"assigned_at"`
-	TargetPercent *int   `json:"target_percent"`
+	ScopeKey      string               `json:"scope_key"`
+	Ownership     string               `json:"ownership"`
+	AssignedTo    string               `json:"assigned_to"`
+	Team          string               `json:"team"`
+	PlanLabel     string               `json:"plan_label"`
+	Revision      int64                `json:"revision"`
+	UpdatedAt     string               `json:"updated_at"`
+	AssignedAt    string               `json:"assigned_at"`
+	TargetPercent *int                 `json:"target_percent"`
+	Subscription  *ManagerSubscription `json:"subscription,omitempty"`
 }
 
 func (s *Store) ListManagerAssignments(ctx context.Context) ([]ManagerAssignment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent
+	rows, err := s.db.QueryContext(ctx, `SELECT scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent, monthly_cost_minor, currency, renewal_date
 		FROM manager_assignments ORDER BY scope_key`)
 	if err != nil {
 		return nil, err
@@ -37,9 +71,11 @@ func (s *Store) ListManagerAssignments(ctx context.Context) ([]ManagerAssignment
 	out := make([]ManagerAssignment, 0)
 	for rows.Next() {
 		var a ManagerAssignment
-		if err := rows.Scan(&a.ScopeKey, &a.Ownership, &a.AssignedTo, &a.Team, &a.PlanLabel, &a.Revision, &a.UpdatedAt, &a.AssignedAt, &a.TargetPercent); err != nil {
+		var subscription ManagerSubscription
+		if err := rows.Scan(&a.ScopeKey, &a.Ownership, &a.AssignedTo, &a.Team, &a.PlanLabel, &a.Revision, &a.UpdatedAt, &a.AssignedAt, &a.TargetPercent, &subscription.MonthlyCostMinor, &subscription.Currency, &subscription.RenewalDate); err != nil {
 			return nil, err
 		}
+		a.Subscription = &subscription
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -59,24 +95,36 @@ func (s *Store) PutManagerAssignment(ctx context.Context, a ManagerAssignment, n
 	if a.ScopeKey == "" || len(a.ScopeKey) > 512 || now.IsZero() || a.Revision < 0 ||
 		(a.Ownership != "company" && a.Ownership != "personal" && a.Ownership != "unknown") ||
 		!validManagerLabel(a.AssignedTo) || !validManagerLabel(a.Team) || !validManagerLabel(a.PlanLabel) ||
-		(a.TargetPercent != nil && (*a.TargetPercent < 1 || *a.TargetPercent > 100)) {
+		(a.TargetPercent != nil && (*a.TargetPercent < 1 || *a.TargetPercent > 100)) ||
+		(a.Subscription != nil && !a.Subscription.valid()) {
 		return ManagerAssignment{}, ErrInvalidManagerAssignment
 	}
 	a.UpdatedAt = formatStoreTime(now)
+	hasSubscription := a.Subscription != nil
+	subscription := ManagerSubscription{}
+	if hasSubscription {
+		subscription = *a.Subscription
+	}
+	var savedSubscription ManagerSubscription
 	var err error
 	if a.Revision == 0 {
 		err = s.db.QueryRowContext(ctx, `INSERT INTO manager_assignments
-			(scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent)
-			VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT(scope_key) DO NOTHING
-			RETURNING revision, assigned_at`,
-			a.ScopeKey, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.UpdatedAt, a.UpdatedAt, a.TargetPercent).Scan(&a.Revision, &a.AssignedAt)
+			(scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent, monthly_cost_minor, currency, renewal_date)
+			VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_key) DO NOTHING
+			RETURNING revision, assigned_at, monthly_cost_minor, currency, renewal_date`,
+			a.ScopeKey, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.UpdatedAt, a.UpdatedAt, a.TargetPercent, subscription.MonthlyCostMinor, subscription.Currency, subscription.RenewalDate).Scan(&a.Revision, &a.AssignedAt, &savedSubscription.MonthlyCostMinor, &savedSubscription.Currency, &savedSubscription.RenewalDate)
 	} else {
 		err = s.db.QueryRowContext(ctx, `UPDATE manager_assignments SET
 			assigned_at=CASE WHEN assigned_to<>? OR ownership<>? OR assigned_at='' THEN ? ELSE assigned_at END,
-			ownership=?, assigned_to=?, team=?, plan_label=?, target_percent=?, revision=revision+1, updated_at=?
-			WHERE scope_key=? AND revision=? RETURNING revision, assigned_at`,
+			ownership=?, assigned_to=?, team=?, plan_label=?, target_percent=?, revision=revision+1, updated_at=?,
+            monthly_cost_minor=CASE WHEN ? THEN ? ELSE monthly_cost_minor END,
+            currency=CASE WHEN ? THEN ? ELSE currency END,
+            renewal_date=CASE WHEN ? THEN ? ELSE renewal_date END
+            WHERE scope_key=? AND revision=? RETURNING revision, assigned_at, monthly_cost_minor, currency, renewal_date`,
 			a.AssignedTo, a.Ownership, a.UpdatedAt, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.TargetPercent,
-			a.UpdatedAt, a.ScopeKey, a.Revision).Scan(&a.Revision, &a.AssignedAt)
+			a.UpdatedAt, hasSubscription, subscription.MonthlyCostMinor, hasSubscription, subscription.Currency,
+			hasSubscription, subscription.RenewalDate, a.ScopeKey, a.Revision).Scan(&a.Revision, &a.AssignedAt,
+			&savedSubscription.MonthlyCostMinor, &savedSubscription.Currency, &savedSubscription.RenewalDate)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return ManagerAssignment{}, ErrManagerAssignmentConflict
@@ -84,5 +132,6 @@ func (s *Store) PutManagerAssignment(ctx context.Context, a ManagerAssignment, n
 	if err != nil {
 		return ManagerAssignment{}, err
 	}
+	a.Subscription = &savedSubscription
 	return a, nil
 }

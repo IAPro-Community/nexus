@@ -4,6 +4,7 @@ import { Badge, Button, Input, Progress, Select } from '../../design-system';
 import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
 import { nexus } from '../../nexus/api';
 import { ManagerReportsPanel } from './ManagerReportsPanel';
+import { formatMonthlyCost, parseMonthlyCost, subscriptionCurrencies } from './managerReportModel';
 import { managerMetric, managerRows, managerScope, managerWindows } from './managerAccountsModel';
 import styles from './ManagerAccountsPanel.module.scss';
 
@@ -59,6 +60,9 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
   const [assignments, setAssignments] = useState<ManagerAssignment[]>([]);
   const [metrics, setMetrics] = useState<ManagerWindowMetric[]>([]);
   const [target, setTarget] = useState('');
+  const [monthlyCost, setMonthlyCost] = useState('');
+  const [currency, setCurrency] = useState('BRL');
+  const [renewalDate, setRenewalDate] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState<Edit>();
@@ -170,16 +174,28 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
         )
       : '—';
 
+  const costMinor = parseMonthlyCost(monthlyCost);
+  const validCost =
+    costMinor !== undefined &&
+    (costMinor === null || subscriptionCurrencies.some((c) => c === currency));
   const openEditor = (account: ProviderAccount, assignment: ManagerAssignment | undefined) => {
     const scope = managerScope(account);
     if (!scope || !account.authenticated) return;
     setTarget(String(assignment?.target_percent ?? ''));
+    const subscription = assignment?.subscription;
+    setMonthlyCost(
+      subscription?.monthly_cost_minor == null
+        ? ''
+        : (subscription.monthly_cost_minor / 100).toFixed(2),
+    );
+    setCurrency(subscription?.currency || 'BRL');
+    setRenewalDate(subscription?.renewal_date ?? '');
     setEdit({ account, assignment: assignment || emptyAssignment(scope) });
     setMessage('');
   };
 
   const save = async () => {
-    if (!edit || busy || !loaded || !validTarget) return;
+    if (!edit || busy || !loaded || !validTarget || !validCost) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -187,7 +203,15 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
       const result = await nexus.saveManagerAssignment(
         edit.account.provider,
         edit.account.profile,
-        { ...edit.assignment, target_percent: target === '' ? null : Number(target) },
+        {
+          ...edit.assignment,
+          target_percent: target === '' ? null : Number(target),
+          subscription: {
+            monthly_cost_minor: costMinor ?? null,
+            currency: costMinor == null ? '' : currency,
+            renewal_date: renewalDate,
+          },
+        },
       );
       setAssignments((old) => [
         ...old.filter((item) => item.scope_key !== result.scope_key),
@@ -423,6 +447,12 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                       {account.provider} ·{' '}
                       {assignment?.plan_label || account.quota_view?.plan || '—'}
                     </small>
+                    {formatMonthlyCost(assignment?.subscription, i18n.language) ? (
+                      <small>
+                        {t('usage.managerMonthlyCost')}:{' '}
+                        {formatMonthlyCost(assignment?.subscription, i18n.language)}
+                      </small>
+                    ) : null}
                   </td>
                   <td className={styles.cellPerson} data-label={t('usage.managerPerson')}>
                     {loaded ? (
@@ -628,8 +658,35 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                   <Input type="number" min={1} max={100} value={target} onChange={setTarget} />
                 </label>
                 <small className={styles.hint}>{t('usage.managerTargetHint')}</small>
+                <span className={styles.drawerCaption}>{t('usage.managerSubscription')}</span>
+                <label>
+                  {t('usage.managerMonthlyCost')}
+                  <Input
+                    inputMode="decimal"
+                    value={monthlyCost}
+                    onChange={setMonthlyCost}
+                    placeholder="—"
+                  />
+                </label>
+                <label>
+                  {t('usage.managerCurrency')}
+                  <Select
+                    value={currency}
+                    onChange={setCurrency}
+                    options={subscriptionCurrencies.map((c) => ({ value: c, label: c }))}
+                  />
+                </label>
+                <label>
+                  {t('usage.managerRenewal')}
+                  <Input type="date" value={renewalDate} onChange={setRenewalDate} />
+                </label>
+                <small className={styles.hint}>{t('usage.managerSubscriptionHint')}</small>
                 <div className={styles.drawerActions}>
-                  <Button type="submit" tone="brand" disabled={busy || !loaded || !validTarget}>
+                  <Button
+                    type="submit"
+                    tone="brand"
+                    disabled={busy || !loaded || !validTarget || !validCost}
+                  >
                     {t('usage.managerSave')}
                   </Button>
                   <Button disabled={busy} onClick={() => setEdit(undefined)}>

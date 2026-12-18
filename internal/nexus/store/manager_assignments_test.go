@@ -66,3 +66,32 @@ func TestManagerTargetPreservesAssignmentBoundary(t *testing.T) {
 		t.Fatalf("invalid target accepted: %v", err)
 	}
 }
+
+func TestManagerSubscriptionPreserveClearAndCurrency(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	amount := int64(11000)
+	a, err := s.PutManagerAssignment(ctx, ManagerAssignment{
+		ScopeKey: "claude/opaque/1", Ownership: "company",
+		Subscription: &ManagerSubscription{MonthlyCostMinor: &amount, Currency: "BRL", RenewalDate: "2027-01-17"},
+	}, now)
+	if err != nil || a.Subscription == nil || a.Subscription.MonthlyCostMinor == nil || *a.Subscription.MonthlyCostMinor != amount {
+		t.Fatalf("save: %+v %v", a, err)
+	}
+	a.Subscription = nil
+	a.AssignedTo = "Dev"
+	a, err = s.PutManagerAssignment(ctx, a, now.Add(time.Hour))
+	if err != nil || a.Subscription == nil || a.Subscription.Currency != "BRL" {
+		t.Fatalf("preserve: %+v %v", a, err)
+	}
+	a.Subscription = &ManagerSubscription{MonthlyCostMinor: &amount, Currency: "JPY"}
+	if _, err := s.PutManagerAssignment(ctx, a, now); !errors.Is(err, ErrInvalidManagerAssignment) {
+		t.Fatalf("invalid currency: %v", err)
+	}
+	a.Subscription = &ManagerSubscription{}
+	a, err = s.PutManagerAssignment(ctx, a, now.Add(2*time.Hour))
+	if err != nil || a.Subscription.MonthlyCostMinor != nil || a.Subscription.Currency != "" || a.Subscription.RenewalDate != "" {
+		t.Fatalf("clear: %+v %v", a, err)
+	}
+}

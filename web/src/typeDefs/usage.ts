@@ -69,6 +69,12 @@ export interface HostSessionImportResult {
   status: HostSessionImportStatus;
 }
 
+export interface ManagerSubscription {
+  monthly_cost_minor: number | null;
+  currency: string;
+  renewal_date: string;
+}
+
 export interface ManagerAssignment {
   scope_key: string;
   ownership: 'company' | 'personal' | 'unknown';
@@ -79,6 +85,7 @@ export interface ManagerAssignment {
   updated_at: string;
   assigned_at?: string;
   target_percent?: number | null;
+  subscription?: ManagerSubscription;
 }
 
 export interface ManagerWindowMetric {

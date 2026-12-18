@@ -53,6 +53,11 @@ try {
             plan: 'Max',
             ownership: 'company',
             target_percent: 80,
+            subscription: {
+              monthly_cost_minor: 11000,
+              currency: 'BRL',
+              renewal_date: '2027-01-17',
+            },
             assigned_at: '2026-12-01T00:00:00Z',
             windows: [
               {
@@ -85,6 +90,15 @@ try {
   const csv = await readFile(await file.path(), 'utf8');
   assert.ok(csv.includes('Synthetic developer'));
   assert.ok(csv.includes('"88","100","10","3","90"'));
+  const financialDownload = page.waitForEvent('download');
+  await page
+    .getByRole('button', {
+      name: /Exportar assinaturas CSV|Export subscriptions CSV|Exportar suscripciones CSV/,
+    })
+    .click();
+  const financialCSV = await readFile(await (await financialDownload).path(), 'utf8');
+  assert.ok(financialCSV.includes('"110.00","BRL","2027-01-17"'));
+  assert.equal(financialCSV.split('\r\n').length, 2);
   await page.screenshot({
     path: path.join(output, 'report-desktop-synthetic.png'),
     fullPage: true,
@@ -94,7 +108,7 @@ try {
   await page.screenshot({ path: path.join(output, 'report-mobile-synthetic.png'), fullPage: true });
   assert.deepEqual(fixture.collectors.pageErrors, []);
   console.log(
-    'PASS Manager: real authenticated API, empty state, synthetic report, period, recommendation, CSV, mobile and no page errors.',
+    'PASS Manager: real authenticated API, empty state, synthetic report, period, recommendation, usage and subscription CSV, mobile and no page errors.',
   );
   console.log('Evidence directory: ' + output);
 } finally {

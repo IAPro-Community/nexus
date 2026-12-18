@@ -2390,6 +2390,17 @@ export const en = {
       'This report covers current allocations only. Peaks are observed lower bounds, not personal activity or total tokens. Missing history is not zero usage.',
     managerReportNoCycles: 'No completed sampled cycles',
     managerReportError: 'Report unavailable',
+    managerSubscription: 'Subscription',
+    managerMonthlyCost: 'Monthly subscription cost',
+    managerCurrency: 'Currency',
+    managerRenewal: 'Renewal date',
+    managerSubscriptionHint:
+      'Declared monthly amount only; not token or API cost. Blank means unknown.',
+    managerExportSubscriptions: 'Export subscriptions CSV',
+    managerKnownMonthly: 'Known monthly subscription costs',
+    managerUnknownCost: 'Accounts with unknown cost',
+    managerCostReportHint:
+      'Current subscription amounts for the filtered accounts, not historical expenditure. Currencies are kept separate.',
     managerTitle: 'Account inventory',
     managerIntro:
       'Register and connect accounts as usual. Assign an account to a person or team; quota data comes from the existing provider monitor.',

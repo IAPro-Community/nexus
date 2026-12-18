@@ -2401,6 +2401,17 @@ export const ptBR = {
       'Relatório das alocações atuais. Picos são limites inferiores observados, não atividade individual nem total de tokens. Histórico ausente não significa consumo zero.',
     managerReportNoCycles: 'Sem ciclos encerrados amostrados',
     managerReportError: 'Relatório indisponível',
+    managerSubscription: 'Assinatura',
+    managerMonthlyCost: 'Valor mensal da assinatura',
+    managerCurrency: 'Moeda',
+    managerRenewal: 'Data de renovação',
+    managerSubscriptionHint:
+      'Valor mensal declarado; não é custo de tokens ou API. Em branco significa desconhecido.',
+    managerExportSubscriptions: 'Exportar assinaturas CSV',
+    managerKnownMonthly: 'Custos mensais conhecidos de assinaturas',
+    managerUnknownCost: 'Contas sem valor informado',
+    managerCostReportHint:
+      'Valores atuais das contas filtradas, não despesas históricas. As moedas são mantidas separadas.',
     managerTitle: 'Inventário de contas',
     managerIntro:
       'Cadastre e conecte as contas normalmente. Aloque cada conta a uma pessoa ou equipe; as cotas vêm do monitor de provedores existente.',

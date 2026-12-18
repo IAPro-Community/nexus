@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Input, Progress, Select } from '../../design-system';
 import { nexus } from '../../nexus/api';
-import { managerReportCSV, requiresCapacityReview, type ManagerReport } from './managerReportModel';
+import {
+  formatMonthlyCost,
+  managerReportCSV,
+  managerSubscriptionCSV,
+  monthlyCostTotals,
+  requiresCapacityReview,
+  type ManagerReport,
+} from './managerReportModel';
 import styles from './ManagerReportsPanel.module.scss';
 
 export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
@@ -39,6 +46,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   );
+  const cost = monthlyCostTotals(rows);
   const percent = (n: number) =>
     new Intl.NumberFormat(i18n.language, {
       style: 'percent',
@@ -51,6 +59,30 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
           ms,
         )
       : '—';
+  };
+  const downloadCSV = (csv: string, filename: string) => {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const exportSubscriptions = () => {
+    const headers = [
+      t('usage.managerPerson'),
+      t('usage.managerTeam'),
+      'provider',
+      t('usage.managerAccount'),
+      t('usage.managerPlan'),
+      t('usage.managerOwnership'),
+      t('usage.managerMonthlyCost'),
+      t('usage.managerCurrency'),
+      t('usage.managerRenewal'),
+    ];
+    downloadCSV(managerSubscriptionCSV(rows, headers), 'nexus-manager-subscriptions.csv');
   };
   const exportReport = () => {
     const headers = [
@@ -73,16 +105,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     ].map((key) => t('usage.' + key));
     headers[2] = 'provider';
     headers[7] = 'quota_group';
-    const url = URL.createObjectURL(
-      new Blob([managerReportCSV(rows, headers)], { type: 'text/csv;charset=utf-8' }),
-    );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'nexus-manager-' + days + 'd.csv';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCSV(managerReportCSV(rows, headers), 'nexus-manager-' + days + 'd.csv');
   };
   return (
     <section className={styles.root} aria-label={t('usage.managerReportTitle')}>
@@ -123,6 +146,9 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
         <Button disabled={!current || rows.length === 0} tone="brand" onClick={exportReport}>
           {t('usage.managerReportExport')}
         </Button>
+        <Button disabled={!current || rows.length === 0} onClick={exportSubscriptions}>
+          {t('usage.managerExportSubscriptions')}
+        </Button>
       </div>
       {error ? (
         <p role="alert">{t('usage.managerReportError')}</p>
@@ -133,6 +159,28 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
           <small>
             {t('usage.managerLastObserved')}: {date(current.generated_at)}
           </small>
+          {rows.length > 0 ? (
+            <section className={styles.account} aria-label={t('usage.managerKnownMonthly')}>
+              <strong>{t('usage.managerKnownMonthly')}</strong>
+              <dl className={styles.metrics}>
+                {cost.totals.map(([currency, minor]) => (
+                  <div key={currency}>
+                    <dt>{currency}</dt>
+                    <dd>
+                      {new Intl.NumberFormat(i18n.language, { style: 'currency', currency }).format(
+                        minor / 100,
+                      )}
+                    </dd>
+                  </div>
+                ))}
+                <div>
+                  <dt>{t('usage.managerUnknownCost')}</dt>
+                  <dd>{cost.unknown}</dd>
+                </div>
+              </dl>
+              <small>{t('usage.managerCostReportHint')}</small>
+            </section>
+          ) : null}
           {!rows.length ? (
             <p>{t('usage.managerReportEmpty')}</p>
           ) : (
@@ -143,10 +191,19 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
               >
                 <header className={styles.header}>
                   <div>
-                    <strong>{a.person}</strong>
+                    <strong>{a.person || t('usage.managerUnassigned')}</strong>
                     <small>
                       {[a.team, a.provider, a.name, a.plan].filter(Boolean).join(' · ')}
                     </small>
+                    <small>
+                      {t('usage.managerMonthlyCost')}:{' '}
+                      {formatMonthlyCost(a.subscription, i18n.language) ?? '—'}
+                    </small>
+                    {a.subscription?.renewal_date ? (
+                      <small>
+                        {t('usage.managerRenewal')}: {a.subscription.renewal_date}
+                      </small>
+                    ) : null}
                   </div>
                   {a.windows.some(requiresCapacityReview) ? (
                     <Badge tone="warning">{t('usage.managerReportReview')}</Badge>

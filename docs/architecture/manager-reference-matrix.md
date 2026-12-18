@@ -11,9 +11,9 @@ This is a feature-level comparison, not a claim of imported upstream code. Revie
 | [Token Monitor](https://github.com/Javis603/token-monitor) | Prior reference for multi-device monitoring | No mandatory collector or external sync. Adapter coverage review pending. |
 | [Usage Monitor](https://github.com/edilsonvilarinho/usage-monitor) | Prior reference for aggregation and headless use | Manager-host polling; optional collector not implemented. |
 | [CodexBar](https://github.com/steipete/codexbar) | Prior reference for provider quota adapters | Compare provider implementations against SDK, not imported. |
-| [Tokenmeter](https://github.com/serkankorkut/tokenmeter) | Prior reference for usage/cost reporting | Subscription inventory and cost attribution pending. |
+| [Tokenmeter](https://github.com/serkankorkut/tokenmeter) | Prior reference for usage/cost reporting | Declared monthly price, renewal, separate currency totals and subscription CSV for connected accounts; manual inventory and historical cost attribution pending. |
 | [LiteLLM](https://github.com/BerriAI/litellm) | API gateway | Optional future integration only, not subscription quota management. |
 
 Report: 7/30/90 day selection, current verified allocations, separate quota dimensions, observed peaks and exhaustion counts, sample coverage, CSV export. A review suggestion requires at least five completed sampled cycles and two observed exhausted cycles (at least 20%). Threshold is an advisory heuristic, not a validated optimizer. No recommendation for low usage from incomplete coverage. Retention may be shorter than requested. No external code copied.
 
-Outstanding: manual subscription inventory and costs, monitoring-only profile exclusion across all execution paths, allocation history, provider parity, report-only remote role refinement, full browser and OS homologation, SDK pin resolution.
+Outstanding: manual subscription inventory and historical costs, monitoring-only profile exclusion across all execution paths, allocation history, provider parity, report-only remote role refinement, full browser and OS homologation, SDK pin resolution.

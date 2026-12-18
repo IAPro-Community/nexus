@@ -9,15 +9,16 @@ import (
 )
 
 type managerReportAccount struct {
-	Provider   string                      `json:"provider"`
-	Name       string                      `json:"name"`
-	Person     string                      `json:"person"`
-	Team       string                      `json:"team"`
-	Plan       string                      `json:"plan"`
-	Ownership  string                      `json:"ownership"`
-	Target     *int                        `json:"target_percent"`
-	AssignedAt string                      `json:"assigned_at"`
-	Windows    []store.ManagerReportWindow `json:"windows"`
+	Provider     string                      `json:"provider"`
+	Name         string                      `json:"name"`
+	Person       string                      `json:"person"`
+	Team         string                      `json:"team"`
+	Plan         string                      `json:"plan"`
+	Ownership    string                      `json:"ownership"`
+	Target       *int                        `json:"target_percent"`
+	AssignedAt   string                      `json:"assigned_at"`
+	Windows      []store.ManagerReportWindow `json:"windows"`
+	Subscription *store.ManagerSubscription  `json:"subscription,omitempty"`
 }
 
 func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Request) {
@@ -60,9 +61,7 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 	}
 	byScope := make(map[string]store.ManagerAssignment, len(assignments))
 	for _, a := range assignments {
-		if a.AssignedTo != "" {
-			byScope[a.ScopeKey] = a
-		}
+		byScope[a.ScopeKey] = a
 	}
 	accounts, err := h.resources.List(ctx)
 	if err != nil {
@@ -77,15 +76,15 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		key := account.Scope.Key()
-		a, ok := byScope[key]
-		if !ok || seen[key] {
+		a := byScope[key]
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
 		row := managerReportAccount{
 			Provider: account.Provider, Name: account.DisplayName, Person: a.AssignedTo,
 			Team: a.Team, Plan: a.PlanLabel, Ownership: a.Ownership, Target: a.TargetPercent,
-			AssignedAt: a.AssignedAt, Windows: []store.ManagerReportWindow{},
+			AssignedAt: a.AssignedAt, Subscription: a.Subscription, Windows: []store.ManagerReportWindow{},
 		}
 		if row.Name == "" {
 			row.Name = account.Profile
@@ -93,7 +92,7 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 		if row.Plan == "" && account.QuotaView != nil {
 			row.Plan = account.QuotaView.Plan
 		}
-		if since, e := time.Parse(time.RFC3339Nano, a.AssignedAt); e == nil {
+		if since, e := time.Parse(time.RFC3339Nano, a.AssignedAt); e == nil && a.AssignedTo != "" {
 			if since.Before(floor) {
 				since = floor
 			}

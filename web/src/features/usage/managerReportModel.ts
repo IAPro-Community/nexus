@@ -1,3 +1,5 @@
+import type { ManagerSubscription } from '../../types';
+
 export interface ManagerReportWindow {
   group: string;
   kind: string;
@@ -19,6 +21,7 @@ export interface ManagerReportAccount {
   ownership: string;
   target_percent: number | null;
   assigned_at: string;
+  subscription?: ManagerSubscription;
   windows: ManagerReportWindow[];
 }
 
@@ -61,4 +64,68 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
     }
   }
   return '\uFEFF' + output.map((row) => row.map(reportCSVCell).join(',')).join('\r\n');
+}
+
+// Monetary input is represented as integer minor units. These four currencies
+// use two decimal places. Blank is unknown, not zero.
+export const subscriptionCurrencies = ['BRL', 'USD', 'EUR', 'GBP'] as const;
+
+export function parseMonthlyCost(value: string): number | null | undefined {
+  const raw = value.trim();
+  if (!raw) return null;
+  if (!/^\d{1,8}(?:[.,]\d{1,2})?$/.test(raw)) return undefined;
+  const [whole, fraction = ''] = raw.replace(',', '.').split('.');
+  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return minor <= 1_000_000_000 ? minor : undefined;
+}
+
+export function formatMonthlyCost(
+  s: ManagerSubscription | undefined,
+  language: string,
+): string | undefined {
+  if (s?.monthly_cost_minor == null || !subscriptionCurrencies.some((c) => c === s.currency))
+    return undefined;
+  return new Intl.NumberFormat(language, { style: 'currency', currency: s.currency }).format(
+    s.monthly_cost_minor / 100,
+  );
+}
+
+export function monthlyCostTotals(accounts: ManagerReportAccount[]) {
+  const totals = new Map<string, number>();
+  let unknown = 0;
+  for (const a of accounts) {
+    const s = a.subscription;
+    if (s?.monthly_cost_minor == null || !subscriptionCurrencies.some((c) => c === s.currency)) {
+      unknown++;
+      continue;
+    }
+    totals.set(s.currency, (totals.get(s.currency) ?? 0) + s.monthly_cost_minor);
+  }
+  return { totals: Array.from(totals.entries()).sort(([a], [b]) => a.localeCompare(b)), unknown };
+}
+
+// Separate financial export: exactly one row per verified account, never one
+// per quota window. No summation across currencies.
+export function managerSubscriptionCSV(rows: ManagerReportAccount[], headers: string[]): string {
+  return (
+    '\uFEFF' +
+    [
+      headers,
+      ...rows.map((a) => [
+        a.person,
+        a.team,
+        a.provider,
+        a.name,
+        a.plan,
+        a.ownership,
+        a.subscription?.monthly_cost_minor == null
+          ? ''
+          : (a.subscription.monthly_cost_minor / 100).toFixed(2),
+        a.subscription?.currency ?? '',
+        a.subscription?.renewal_date ?? '',
+      ]),
+    ]
+      .map((row) => row.map(reportCSVCell).join(','))
+      .join('\r\n')
+  );
 }

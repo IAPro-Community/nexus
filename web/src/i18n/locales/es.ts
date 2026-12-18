@@ -2405,6 +2405,17 @@ export const es = {
       'Informe de asignaciones actuales. Los picos son límites inferiores observados, no actividad individual ni tokens totales. La ausencia de historial no significa consumo cero.',
     managerReportNoCycles: 'Sin ciclos terminados muestreados',
     managerReportError: 'Informe no disponible',
+    managerSubscription: 'Suscripción',
+    managerMonthlyCost: 'Costo mensual de la suscripción',
+    managerCurrency: 'Moneda',
+    managerRenewal: 'Fecha de renovación',
+    managerSubscriptionHint:
+      'Importe mensual declarado; no es costo de tokens ni API. En blanco significa desconocido.',
+    managerExportSubscriptions: 'Exportar suscripciones CSV',
+    managerKnownMonthly: 'Costos mensuales conocidos de suscripciones',
+    managerUnknownCost: 'Cuentas sin importe informado',
+    managerCostReportHint:
+      'Importes actuales de las cuentas filtradas, no gastos históricos. Las monedas se mantienen separadas.',
     managerTitle: 'Inventario de cuentas',
     managerIntro:
       'Registre y conecte las cuentas normalmente. Asigne cada cuenta a una persona o equipo; las cuotas provienen del monitor existente.',
