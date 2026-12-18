@@ -4,9 +4,17 @@
    Colors and spacing come from design-system tokens. */
 
 .panel {
-  display: flex;
-  min-height: 100dvh;
-  flex-direction: column;
+  /* The global workspace stylesheet pins html/body to height:100% with
+     overflow:hidden (correct for the full-height workspace shell). This panel
+     therefore owns its scroll region instead of letting the document grow:
+     with min-height:100dvh the content pushed past the viewport and nothing
+     could scroll. A fixed 100dvh grid with min-height:0 children keeps the
+     header and footer in place and scrolls only the body. */
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   background: var(--nx-bg);
   color: var(--nx-text);
 }
@@ -58,9 +66,12 @@
 }
 
 .body {
-  flex: 1 1 auto;
-  padding: var(--nx-space-6);
-  overflow: auto;
+  /* min-height:0 is what lets a grid child actually shrink and scroll instead
+     of expanding to its content height. */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--nx-space-4) var(--nx-space-6);
 }
 
 .status {
