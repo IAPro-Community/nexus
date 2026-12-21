@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -17,6 +18,7 @@ import (
 	coreprovider "github.com/IAPro-Community/nexus/internal/core/provider"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 )
 
 // usageRefreshTimeout caps live provider probes so TUI quit / HTTP cancel
@@ -28,6 +30,43 @@ const usageRefreshTimeout = 15 * time.Second
 // In particular a 25-day-old Codex weekly quota must never be rendered as a
 // current estimate or used to select a profile.
 const usageDisplayHistoryTTL = 24 * time.Hour
+
+// ErrUsageGenerationSuperseded reports that a usage observation was captured
+// for a profile generation that no longer owns the profile root: the profile
+// was deleted, recreated under the same name, renamed or re-authenticated
+// while the read was in flight. The observation is discarded instead of
+// persisted, so a late answer never becomes the cache of a new generation.
+var ErrUsageGenerationSuperseded = errors.New("usage generation superseded")
+
+// saveUsageForScopeCurrent persists a snapshot only while scope is still the
+// durable identity generation of an existing profile.
+//
+// The revalidation and the write run as one critical section across processes
+// (usagegen.Guard). Batch refreshes, the AGY adapter and SaveUsageForExecution
+// funnel through usagegen.Persist with the same protocol, so a delete,
+// recreation, rename or re-login in another Nexus process cannot slip between
+// the check and the rename of usage.json.
+//
+// A profile that stopped owning the root is reported as
+// ErrUsageGenerationSuperseded; nothing is written in that case.
+func saveUsageForScopeCurrent(eng *quota.Engine, scope model.AccountScope, snap model.UsageSnapshot) error {
+	err := usagegen.Guard(scope, func() error {
+		return eng.SaveUsageForScope(scope, snap)
+	})
+	if errors.Is(err, usagegen.ErrSuperseded) {
+		return ErrUsageGenerationSuperseded
+	}
+	return err
+}
+
+// persistUsageSnapshot never returns an observation rejected by the generation
+// guard as current evidence, even if the profile changed after the last probe.
+func persistUsageSnapshot(eng *quota.Engine, scope model.AccountScope, snap model.UsageSnapshot) model.UsageSnapshot {
+	if errors.Is(saveUsageForScopeCurrent(eng, scope, snap), ErrUsageGenerationSuperseded) {
+		return supersededSnapshot(scope.ProviderID, scope.ProfileID, "ao persistir a observação")
+	}
+	return snap
+}
 
 func usageHistoryRenderable(snap model.UsageSnapshot) bool {
 	if snap.FetchedAt.IsZero() {
@@ -87,7 +126,95 @@ func RefreshUsageSnapshotContext(ctx context.Context, providerName, name string)
 	return loadUsageSnapshot(ctx, providerName, name, true, false)
 }
 
+// RefreshUsageSnapshotForGeneration forces a live provider fetch only while
+// generation still owns the profile root, revalidating it before any
+// credential is inspected. Interactive reads dispatch it with the generation
+// they captured, so a profile removed or recreated in between is never probed
+// with the credentials that replaced it.
+func RefreshUsageSnapshotForGeneration(ctx context.Context, providerName, name string, generation UsageGeneration) model.UsageSnapshot {
+	return refreshUsageSnapshotForGeneration(ctx, providerName, name, generation)
+}
+
+// UsageGeneration is the durable identity generation of a profile root,
+// captured when a usage read is requested. Refreshes carry it from dispatch to
+// the probe, so a profile that is deleted, recreated under the same name,
+// renamed or re-authenticated while waiting for a wave slot is never probed
+// with the credentials of the generation that replaced it.
+//
+// A legacy root without a durable account ID must receive one before a read is
+// dispatched. Otherwise deletion and recreation cannot be distinguished from
+// the read itself initializing the record.
+type UsageGeneration struct {
+	Scope model.AccountScope
+	Known bool
+}
+
+// CaptureUsageGeneration anchors legacy roots under the lifecycle lock before
+// dispatch. It only initializes local scope metadata, never credentials. A
+// record with an account ID but no durable identity version is normalized to a
+// stable version, so the interactive read keeps its scoped cache instead of
+// degrading to a live-only read. Failure to anchor a root leaves the generation
+// unknown and fails closed.
+func CaptureUsageGeneration(provider, name string) UsageGeneration {
+	scope, ok := ReadProfileGeneration(provider, name)
+	if ok && scope.Verifiable() {
+		return UsageGeneration{Scope: scope, Known: true}
+	}
+	err := usagegen.WithLock(func() error {
+		if !Exists(provider, name) {
+			return os.ErrNotExist
+		}
+		scope, ok = usagegen.ReadGenerationWithin(provider, name)
+		if ok && scope.Verifiable() {
+			return nil
+		}
+		if _, err := usagegen.ScopeWithin(provider, name, ""); err != nil {
+			return err
+		}
+		scope, ok = usagegen.ReadGenerationWithin(provider, name)
+		return nil
+	})
+	return UsageGeneration{Scope: scope, Known: err == nil && ok && scope.Verifiable()}
+}
+
+// Superseded reports whether the captured generation no longer owns the
+// profile root. An unchanged generation is still current; a removed root, a
+// replaced account record (recreation) or a bumped identity version (re-login)
+// supersedes the observation captured before it.
+func (g UsageGeneration) Superseded(provider, name string) bool {
+	if !g.Known || g.Scope.AccountID == "" {
+		return true
+	}
+	scope, ok := ReadProfileGeneration(provider, name)
+	if !ok {
+		return true
+	}
+	return g.Scope.AccountID != scope.AccountID || g.Scope.IdentityVersion != scope.IdentityVersion
+}
+
+// refreshUsageSnapshotForGeneration forces a live provider fetch only while the
+// generation captured when the request was dispatched still owns the profile
+// root. The check runs before any credential is inspected, so a profile removed
+// and recreated while queued is never probed with the new generation's
+// credentials and no new one is ever queried on behalf of the old request.
+func refreshUsageSnapshotForGeneration(ctx context.Context, providerName, name string, expected UsageGeneration) model.UsageSnapshot {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return loadUsageSnapshotFor(ctx, providerName, name, true, false, expected, true)
+}
+
 func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, skipLive bool) model.UsageSnapshot {
+	return loadUsageSnapshotFor(ctx, providerName, name, refresh, skipLive, CaptureUsageGeneration(providerName, name), true)
+}
+
+func loadUsageSnapshotFor(ctx context.Context, providerName, name string, refresh, skipLive bool, expected UsageGeneration, hasExpected bool) model.UsageSnapshot {
+	// The dispatch-time generation is revalidated before anything reads the
+	// profile root, including the identity probes used for attribution. A
+	// profile replaced while it waited for a wave slot must not be probed.
+	if hasExpected && expected.Superseded(providerName, name) {
+		return supersededSnapshot(providerName, name, "antes da consulta")
+	}
 	debug := os.Getenv("NEXUS_AGY_DEBUG") == "1" || os.Getenv("NEXUS_DEBUG") == "1"
 	if debug {
 		slog.Debug("loadUsageSnapshot: starting", "provider", providerName, "profile", name, "refresh", refresh, "skipLive", skipLive)
@@ -95,7 +222,10 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 
 	qEng := quota.NewEngine(5 * time.Minute)
 	expectedAccount := expectedProfileAccount(providerName, name)
-	scope, scopeOK := usageScope(providerName, name, expectedAccount)
+	scope, scopeOK := usageScope(providerName, name, expectedAccount, expected, hasExpected)
+	if hasExpected && expected.Superseded(providerName, name) {
+		return supersededSnapshot(providerName, name, "durante a inspeção de identidade")
+	}
 	var lastKnown model.UsageSnapshot
 	var hasLastKnown bool
 	if scopeOK {
@@ -107,7 +237,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 			lastKnown, hasLastKnown = fallback, true
 		}
 	}
-	if hasLastKnown && (!snapshotBelongsToProfile(lastKnown, providerName, name, expectedAccount) || !usageHistoryRenderable(lastKnown)) {
+	if hasLastKnown && (!snapshotBelongsToProfile(lastKnown, providerName, name, expectedAccount) || !usageHistoryRenderable(lastKnown) || codexLegacyAmbiguousCache(providerName, lastKnown)) {
 		// Preserve the historical file; discard only its use as a current
 		// quota observation. A refresh can replace it with validated evidence.
 		lastKnown = model.UsageSnapshot{ProviderID: providerName, ProfileID: name, Status: model.UsageUnknown, Source: model.SourceNone}
@@ -122,7 +252,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 	if scopeOK {
 		snap, found = qEng.GetCachedUsageForScope(scope)
 	}
-	if found && !snapshotBelongsToProfile(snap, providerName, name, expectedAccount) {
+	if found && (!snapshotBelongsToProfile(snap, providerName, name, expectedAccount) || codexLegacyAmbiguousCache(providerName, snap)) {
 		snap = model.UsageSnapshot{ProviderID: providerName, ProfileID: name, Status: model.UsageUnknown, Source: model.SourceNone}
 		found = false
 	}
@@ -237,7 +367,23 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 	if !snapshotBelongsToProfile(snap, providerName, name, expectedAccount) {
 		snap = model.UsageSnapshot{ProviderID: providerName, ProfileID: name, Status: model.UsageUnknown, Source: model.SourceNone, FetchedAt: time.Now()}
 	}
-
+	// A profile can be deleted, recreated under the same name, renamed or
+	// re-authenticated while the probe is in flight. The generation captured
+	// when the read was dispatched must still own the profile root; otherwise
+	// this observation belongs to credentials that are gone and must be neither
+	// persisted nor returned as current evidence.
+	if hasExpected && expected.Superseded(providerName, name) {
+		if debug {
+			slog.Debug("loadUsageSnapshot: discarding superseded observation", "provider", providerName, "profile", name)
+		}
+		return supersededSnapshot(providerName, name, "durante a consulta")
+	}
+	if scopeOK && !usageGenerationCurrent(scope) {
+		if debug {
+			slog.Debug("loadUsageSnapshot: discarding superseded observation", "provider", providerName, "profile", name)
+		}
+		return supersededSnapshot(providerName, name, "durante a consulta")
+	}
 	if debug {
 		slog.Debug("loadUsageSnapshot: after adapter", "provider", providerName, "profile", name, "status", snap.Status, "source", snap.Source, "fetchedAt", snap.FetchedAt, "windows", len(snap.Windows), "account", snap.Account)
 	}
@@ -245,12 +391,24 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 	if snap.Status == model.UsageError && strings.EqualFold(strings.TrimSpace(snap.DiagnosticCode), "AUTH_REQUIRED") {
 		if scopeOK {
 			snap.AccountScope = scope
-			_ = qEng.SaveUsageForScope(scope, snap)
+			snap = persistUsageSnapshot(qEng, scope, snap)
 		}
 		if debug {
 			slog.Debug("loadUsageSnapshot: preserving AUTH_REQUIRED error", "provider", providerName, "profile", name)
 		}
 		return snap
+	}
+	// Quarantine applies to the live answer too: an adapter that returns a
+	// marker-less observation must not become LIVE or be persisted merely
+	// because it arrived outside the cache path.
+	if codexLegacyAmbiguousCache(providerName, snap) {
+		snap = model.UsageSnapshot{
+			ProviderID: providerName,
+			ProfileID:  name,
+			Status:     model.UsageUnknown,
+			Source:     model.SourceNone,
+			FetchedAt:  time.Now(),
+		}
 	}
 
 	// Reject stale snapshots from adapters: a quota file older than the
@@ -266,7 +424,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 			}
 			if scopeOK {
 				snap.AccountScope = scope
-				_ = qEng.SaveUsageForScope(scope, snap)
+				snap = persistUsageSnapshot(qEng, scope, snap)
 			}
 			if debug {
 				slog.Debug("loadUsageSnapshot: preserving adapter ESTIMATED", "provider", providerName, "profile", name, "fetchedAt", snap.FetchedAt)
@@ -286,7 +444,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 			if scopeOK {
 				snap.AccountScope = scope
 				eng := quota.NewEngine(5 * time.Minute)
-				_ = eng.SaveUsageForScope(scope, snap)
+				snap = persistUsageSnapshot(eng, scope, snap)
 			}
 			if debug {
 				slog.Debug("loadUsageSnapshot: returning trustworthy adapter snapshot", "provider", providerName, "profile", name, "status", snap.Status)
@@ -319,7 +477,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 				lastKnown.Error = fmt.Sprintf("official rate limit still in effect from %s", quota.FormatFreshness(lastKnown.FetchedAt))
 			}
 			if scopeOK && !quota.CodexEvidenceExpired(lastKnown, time.Now()) {
-				_ = qEng.SaveUsageForScope(scope, lastKnown)
+				lastKnown = persistUsageSnapshot(qEng, scope, lastKnown)
 			}
 			if debug {
 				slog.Debug("loadUsageSnapshot: preserving RATE_LIMITED lastKnown", "provider", providerName, "profile", name, "lastKnownFetchedAt", lastKnown.FetchedAt)
@@ -329,7 +487,7 @@ func loadUsageSnapshot(ctx context.Context, providerName, name string, refresh, 
 		lastKnown.Status = model.UsageEstimated
 		lastKnown.Error = fmt.Sprintf("live usage refresh failed; showing last known observation from %s", quota.FormatFreshness(lastKnown.FetchedAt))
 		if scopeOK && !quota.CodexEvidenceExpired(lastKnown, time.Now()) {
-			_ = qEng.SaveUsageForScope(scope, lastKnown)
+			lastKnown = persistUsageSnapshot(qEng, scope, lastKnown)
 		}
 		if debug {
 			slog.Debug("loadUsageSnapshot: returning lastKnown as ESTIMATED", "provider", providerName, "profile", name, "lastKnownFetchedAt", lastKnown.FetchedAt, "lastKnownAccount", lastKnown.Account)
@@ -357,23 +515,42 @@ func expectedProfileAccount(providerName, profileName string) string {
 		if email := resolveAGYAuthenticatedEmail(profileName); email != "" {
 			return email
 		}
-		// google_accounts.json / jetski may be missing after isolation changes;
-		// InspectAuth still recovers the Google email from the oauth id_token.
-		return strings.TrimSpace(GetAccountInfo("agy", profileName).Email)
 	}
-	info := GetAccountInfo(providerName, profileName)
+	adapter, ok := Registry().Get(providerName)
+	if !ok {
+		return ""
+	}
+	auth, ok := any(adapter).(coreprovider.AuthProvider)
+	if !ok {
+		return ""
+	}
+	// Inspect without GetAccountInfo: that method also persists identity and
+	// could rewrite a replacement profile before generation revalidation.
+	info := auth.InspectAuth(context.Background(), model.Profile{Provider: providerName, Name: profileName})
 	if providerName == "codex" && strings.TrimSpace(info.ExternalAccountID) != "" {
 		return strings.TrimSpace(info.ExternalAccountID)
 	}
 	return strings.TrimSpace(info.Email)
 }
 
-func usageScope(providerName, profileName, identity string) (model.AccountScope, bool) {
+func usageScope(provider, name, identity string, expected UsageGeneration, hasExpected bool) (model.AccountScope, bool) {
 	identity = strings.TrimSpace(identity)
 	if identity == "" {
 		return model.AccountScope{}, false
 	}
-	scope, err := AccountScope(providerName, profileName, identity)
+	var scope model.AccountScope
+	var err error
+	if hasExpected {
+		err = usagegen.WithLock(func() error {
+			if !usagegen.IsCurrentWithin(expected.Scope) {
+				return usagegen.ErrSuperseded
+			}
+			scope, err = usagegen.ScopeWithin(provider, name, identity)
+			return err
+		})
+	} else {
+		scope, err = AccountScope(provider, name, identity)
+	}
 	return scope, err == nil && scope.Verifiable()
 }
 
@@ -387,7 +564,7 @@ func snapshotBelongsToProfile(snap model.UsageSnapshot, providerName, profileNam
 	// A resolved account may only consume snapshots carrying the exact same
 	// identity scope. Legacy files without this metadata remain untrusted and
 	// must be refreshed before they can become account-owned usage.
-	if scope, ok := usageScope(providerName, profileName, expectedAccount); ok {
+	if scope, ok := currentAccountScope(providerName, profileName); ok {
 		// Fresh adapter observations often omit AccountScope. Reject only when
 		// a verifiable scope is present and belongs to a different identity.
 		if snap.AccountScope.Verifiable() && snap.AccountScope.Key() != scope.Key() {
@@ -416,7 +593,7 @@ func snapshotBelongsToProfile(snap model.UsageSnapshot, providerName, profileNam
 	// A current-version snapshot may still carry the previous Codex identity
 	// after it was re-associated with the current durable account scope.
 	if providerName == "codex" {
-		if scope, ok := usageScope(providerName, profileName, expectedAccount); ok &&
+		if scope, ok := currentAccountScope(providerName, profileName); ok &&
 			snap.AccountScope.Verifiable() &&
 			snap.AccountScope.ProviderID == scope.ProviderID &&
 			snap.AccountScope.ProfileID == scope.ProfileID &&
@@ -568,6 +745,22 @@ func GetSanitizedUsageSnapshot(providerName, name, email string) model.UsageSnap
 	return snap
 }
 
+// codexLegacyAmbiguousCache quarantines rollout snapshots created before
+// measured-evidence confidence was recorded. Older decoders inferred window
+// duration from slot position as well as treating missing percentages as zero,
+// so a nonzero measurement alone cannot make their duration trustworthy.
+//
+// Current decoders always mark observed windows: HIGH when every window is
+// measured, MEDIUM when only some are and LOW when none are. Only an absent or
+// explicit UNKNOWN marker is legacy; a partial current observation must keep
+// routing on the window it measured. The historical file remains intact and a
+// fresh probe can replace it.
+func codexLegacyAmbiguousCache(providerName string, snap model.UsageSnapshot) bool {
+	return providerName == "codex" && snap.Source == model.SourceObservation &&
+		len(snap.Windows) > 0 &&
+		(snap.Confidence == "" || snap.Confidence == model.UsageConfidenceUnknown)
+}
+
 // GetQuotaView returns the omnibus QuotaView for any consumer (TUI, Web, CLI, Scheduler).
 // This is the preferred entry point for quota display and scoring.
 func GetQuotaView(providerName, name, plan, email string) quota.QuotaView {
@@ -589,8 +782,18 @@ func defaultModelName(provider string) string {
 }
 
 // RefreshUsageBatch executes bounded parallel live quota refreshes using the
-// shared SDK UsageCoordinator and returns typed diagnostic outcomes.
+// shared SDK UsageCoordinator and returns typed diagnostic outcomes. The
+// identity generation is captured when the collection starts.
 func RefreshUsageBatch(ctx context.Context, targets []model.Profile, opts sdkproviders.BatchOptions) []sdkproviders.ProbeOutcome {
+	return RefreshUsageBatchFrom(ctx, targets, nil, opts)
+}
+
+// RefreshUsageBatchFrom is RefreshUsageBatch for callers that captured the
+// durable generation when they dispatched the request. Targets missing from
+// generations are captured when the collection starts, which is the latest
+// safe moment: a profile recreated after that point must not be probed with
+// the credentials of the new generation.
+func RefreshUsageBatchFrom(ctx context.Context, targets []model.Profile, generations map[string]UsageGeneration, opts sdkproviders.BatchOptions) []sdkproviders.ProbeOutcome {
 	if len(targets) == 0 {
 		return nil
 	}
@@ -611,8 +814,58 @@ func RefreshUsageBatch(ctx context.Context, targets []model.Profile, opts sdkpro
 		}
 		opts.GlobalTimeout = globalTimeout
 	}
+	// A profile removed before the collection starts is not eligible: it must
+	// neither be probed nor counted in the batch summary. The existence check
+	// is the last point before the coordinator fans out.
+	eligible := make([]model.Profile, 0, len(targets))
+	for _, p := range targets {
+		if !Exists(p.Provider, p.Name) {
+			continue
+		}
+		eligible = append(eligible, p)
+	}
+	if len(eligible) == 0 {
+		return nil
+	}
+	targets = eligible
+	// Fill in any target whose dispatch-time generation the caller did not
+	// provide, then revalidate immediately before each probe starts. A profile
+	// waiting for a wave slot can be removed, recreated, renamed or
+	// re-authenticated while queued; the probe must be refused before it
+	// queries the credentials of the new generation.
+	expected := make(map[string]UsageGeneration, len(targets))
+	for _, p := range targets {
+		key := p.Provider + ":" + p.Name
+		generation, provided := generations[key]
+		if !provided {
+			generation = CaptureUsageGeneration(p.Provider, p.Name)
+		}
+		expected[key] = generation
+	}
+	refuseSuperseded := func(acc sdkproviders.Account, moment string) (model.UsageSnapshot, error) {
+		snap := supersededSnapshot(acc.Scope.ProviderID, acc.Scope.ProfileID, moment)
+		snap.AccountScope = acc.Scope
+		return snap, &sdkproviders.ProbeError{Code: sdkproviders.ProbeUnknownError, Message: snap.Error}
+	}
 	coord, err := sdkproviders.NewDirectCoordinator(func(probeCtx context.Context, acc sdkproviders.Account) (model.UsageSnapshot, error) {
-		snap := RefreshUsageSnapshotContext(probeCtx, acc.Scope.ProviderID, acc.Scope.ProfileID)
+		// The coordinator may win its semaphore select after a cancellation
+		// released a wave slot. Never query credentials with a probe context
+		// that is already done: cancellation must stop new probes, not only
+		// unblock the in-flight ones.
+		if probeCtx != nil {
+			if ctxErr := probeCtx.Err(); ctxErr != nil {
+				return model.UsageSnapshot{}, ctxErr
+			}
+		}
+		key := acc.Scope.ProviderID + ":" + acc.Scope.ProfileID
+		generation, known := expected[key]
+		if !known {
+			generation = CaptureUsageGeneration(acc.Scope.ProviderID, acc.Scope.ProfileID)
+		}
+		if generation.Superseded(acc.Scope.ProviderID, acc.Scope.ProfileID) {
+			return refuseSuperseded(acc, "antes da consulta")
+		}
+		snap := refreshUsageSnapshotForGeneration(probeCtx, acc.Scope.ProviderID, acc.Scope.ProfileID, generation)
 		code := classifySnapshotProbeCode(snap, probeCtx.Err())
 		if code != sdkproviders.ProbeOK {
 			snap.DiagnosticCode = string(code)
@@ -625,6 +878,7 @@ func RefreshUsageBatch(ctx context.Context, targets []model.Profile, opts sdkpro
 	}
 	accounts := make([]sdkproviders.Account, 0, len(targets))
 	for _, p := range targets {
+		key := p.Provider + ":" + p.Name
 		scope := p.AccountScope
 		if scope.ProviderID == "" {
 			scope.ProviderID = p.Provider
@@ -632,8 +886,20 @@ func RefreshUsageBatch(ctx context.Context, targets []model.Profile, opts sdkpro
 		if scope.ProfileID == "" {
 			scope.ProfileID = p.Name
 		}
-		if !scope.Verifiable() {
-			if resolved, scopeErr := AccountScope(p.Provider, p.Name, expectedProfileAccount(p.Provider, p.Name)); scopeErr == nil && resolved.Verifiable() {
+		if !scope.Verifiable() && !expected[key].Superseded(p.Provider, p.Name) {
+			identity := expectedProfileAccount(p.Provider, p.Name)
+			var resolved model.AccountScope
+			scopeErr := usagegen.WithLock(func() error {
+				// Identity inspection can outlive the dispatched profile.
+				// Revalidate under the lifecycle lock before mutating metadata.
+				if !usagegen.IsCurrentWithin(expected[key].Scope) {
+					return usagegen.ErrSuperseded
+				}
+				var err error
+				resolved, err = usagegen.ScopeWithin(p.Provider, p.Name, identity)
+				return err
+			})
+			if scopeErr == nil && resolved.Verifiable() {
 				scope = resolved
 			}
 		}
@@ -647,6 +913,21 @@ func RefreshUsageBatch(ctx context.Context, targets []model.Profile, opts sdkpro
 		})
 	}
 	return coord.RefreshBatch(ctx, accounts, opts)
+}
+
+// supersededSnapshot is the honest UNKNOWN returned when the generation
+// captured for a read no longer owns the profile root. The observation belongs
+// to credentials that are gone: it must never be persisted or served.
+func supersededSnapshot(providerName, name, moment string) model.UsageSnapshot {
+	return model.UsageSnapshot{
+		ProviderID:     providerName,
+		ProfileID:      name,
+		Status:         model.UsageUnknown,
+		Source:         model.SourceNone,
+		FetchedAt:      time.Now(),
+		Error:          "observação descartada: a identidade do perfil mudou " + moment,
+		DiagnosticCode: string(sdkproviders.ProbeUnknownError),
+	}
 }
 
 func classifySnapshotProbeCode(snap model.UsageSnapshot, ctxErr error) sdkproviders.ProbeCode {

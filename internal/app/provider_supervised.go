@@ -93,7 +93,7 @@ func supervisedExecutionMode(args []string) string {
 // delegation remains OFF, so the provider TTY stays byte-transparent. When the
 // binding is implicit it is best-effort; explicit --lead makes binding failure
 // visible to the caller.
-func executeProviderSupervised(provName, explicitProfile string, args []string, withLead, requireLead, balanced bool) error {
+func executeProviderSupervised(provName, explicitProfile string, args []string, withLead, requireLead, balanced, fallbackSelectedProfile bool) error {
 	if strings.TrimSpace(provName) == "" {
 		return fmt.Errorf("provider is required for supervised launch")
 	}
@@ -125,7 +125,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 		return fmt.Errorf("no enabled profiles configured for provider %s", provName)
 	}
 
-	candidates, err = launchableProfiles(provName, explicitProfile, candidates)
+	candidates, err = launchableProfiles(provName, explicitProfile, candidates, fallbackSelectedProfile)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,11 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 			}
 		}
 	}
-	session, selected, err := launchWithBusyFailoverTracked(
+	launch := launchWithBusyFailoverTracked
+	if fallbackSelectedProfile {
+		launch = launchWithSelectedProfileFallbackTracked
+	}
+	session, selected, err := launch(
 		context.Background(),
 		launcher.Default(),
 		selector,
@@ -307,11 +311,14 @@ func mustWorkingDirectory() string {
 	return cwd
 }
 
-func launchableProfiles(provName, explicit string, candidates []model.Profile) ([]model.Profile, error) {
+func launchableProfiles(provName, explicit string, candidates []model.Profile, allowSelectedFallback ...bool) ([]model.Profile, error) {
 	explicit = strings.TrimSpace(explicit)
 	if explicit != "" {
 		for _, candidate := range candidates {
 			if candidate.Name == explicit {
+				if len(allowSelectedFallback) > 0 && allowSelectedFallback[0] {
+					return candidates, nil
+				}
 				return []model.Profile{candidate}, nil
 			}
 		}

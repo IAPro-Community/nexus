@@ -43,7 +43,7 @@ func capturePrinted(t *testing.T, locale string, print func()) string {
 func TestUsageTableFollowsTheLocale(t *testing.T) {
 	rows := []UsageTableRow{{
 		Provider: "claude", Profile: "work", Account: "dev@example.com", Plan: "Max",
-		FiveHour: "—", Weekly: "—", Status: "SEM LOGIN",
+		Windows: []UsageWindowCell{{Kind: "5h", Value: "—"}, {Kind: "weekly", Value: "—"}}, Status: "SEM LOGIN",
 	}}
 	unconfigured := []InstalledProviderInfo{{
 		ID: "cursor", Name: "Cursor CLI", Version: "2026.08.11", Installed: true,

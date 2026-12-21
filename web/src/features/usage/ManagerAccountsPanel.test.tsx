@@ -63,4 +63,113 @@ describe('ManagerAccountsPanel empty state', () => {
     expect(html).toContain('codex (pessoal)');
     expect(html).not.toContain('Nenhuma conta encontrada.');
   });
+
+  it('keeps reports, history and manual subscription tour targets on their real actions', () => {
+    const html = render([]);
+    expect(html).toContain('data-tour="usage-manager-reports"');
+    expect(html).toContain('data-tour="usage-manager-history"');
+    expect(html).toContain('data-tour="usage-manager-manual"');
+  });
+});
+
+describe('Manager quota inventory', () => {
+  it('shows remaining percentages and translated durations for the observed windows', () => {
+    const html = render([
+      account({
+        quota_view: {
+          status: 'LIVE',
+          fetched_at: '2026-12-17T14:09:59Z',
+          model_groups: [
+            {
+              name: 'Codex',
+              windows: [
+                { kind: 'window_90m', label: 'window_90m', remaining: 75 },
+                { kind: '5h', label: 'Limite 5 Horas', remaining: 0 },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(html).toContain('Limite de 90 minutos');
+    expect(html).not.toContain('window_90m');
+    expect(html).toContain('>75%</span>');
+    expect(html).toContain('>0%</span>');
+    expect(html).toContain('width:75%');
+    expect(html).toContain('width:0%');
+  });
+
+  it('shows explicit unlimited capacity without a fabricated percentage or unknown state', () => {
+    const html = render([
+      account({
+        quota_view: {
+          status: 'LIVE',
+          fetched_at: '2026-12-17T14:09:59Z',
+          model_groups: [{ name: 'Codex', windows: [{ kind: 'unlimited', remaining: 100 }] }],
+        },
+      }),
+    ]);
+    expect(html).toContain('Sem limite');
+    expect(html).not.toContain('100%</span>');
+    expect(html).not.toContain('width:100%');
+    expect(html).not.toContain('Indisponível ou desatualizada');
+    expect(html).toContain('<strong>0</strong><small>Sem cota atual</small>');
+    expect(html).toContain('<strong>0</strong><small>Em risco / meta atingida</small>');
+  });
+
+  it('retains an explicit rate limit on an unlimited plan without inventing a percentage', () => {
+    const html = render([
+      account({
+        rate_limited: true,
+        quota_view: {
+          status: 'RATE_LIMITED',
+          fetched_at: '2026-12-17T14:09:59Z',
+          model_groups: [
+            {
+              name: 'Codex',
+              windows: [{ kind: 'unlimited', remaining: 0, status: 'RATE_LIMITED' }],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(html).toContain('Sem limite');
+    expect(html).toContain('Limitado, sem percentual');
+    expect(html).toContain('<strong>1</strong><small>Em risco / meta atingida</small>');
+    expect(html).not.toContain('width:0%');
+  });
+
+  it('shows a rate limit without a measured window as limited and unknown', () => {
+    const html = render([
+      account({
+        quota_view: {
+          status: 'RATE_LIMITED',
+          fetched_at: '2026-12-17T14:09:59Z',
+          model_groups: [
+            { name: 'Codex', windows: [{ kind: 'unknown', remaining: 0, status: 'RATE_LIMITED' }] },
+          ],
+        },
+      }),
+    ]);
+    expect(html).toContain('Limitado, sem percentual');
+    expect(html).toContain('<strong>1</strong><small>Sem cota atual</small>');
+    expect(html).toContain('<strong>1</strong><small>Em risco / meta atingida</small>');
+    expect(html).not.toContain('width:0%');
+  });
+
+  it('shows an explicit limit even when the provider reports no windows', () => {
+    const html = render([
+      account({
+        quota_view: {
+          status: 'RATE_LIMITED',
+          fetched_at: '2026-12-17T14:09:59Z',
+          model_groups: [],
+        },
+      }),
+    ]);
+    expect(html).toContain('Limitado, sem percentual');
+    expect(html).toContain('<strong>1</strong><small>Sem cota atual</small>');
+    expect(html).toContain('<strong>1</strong><small>Em risco / meta atingida</small>');
+    expect(html).not.toContain('width:0%');
+  });
 });

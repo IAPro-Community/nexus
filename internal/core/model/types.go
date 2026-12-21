@@ -108,13 +108,15 @@ type Capabilities = sdkmodel.Capabilities
 
 // Profile represents a local profile entity.
 type Profile struct {
-	Provider     string       `json:"provider"`
-	Name         string       `json:"name"`
-	AccountScope AccountScope `json:"account_scope,omitempty"`
-	CreatedAt    time.Time    `json:"created_at"`
-	Disabled     bool         `json:"disabled,omitempty"`
-	Priority     int          `json:"priority,omitempty"`
-	Labels       []string     `json:"labels,omitempty"`
+	Provider           string       `json:"provider"`
+	Name               string       `json:"name"`
+	AccountScope       AccountScope `json:"account_scope,omitempty"`
+	CreatedAt          time.Time    `json:"created_at"`
+	Disabled           bool         `json:"disabled,omitempty"`
+	MonitoringOnly     bool         `json:"monitoring_only,omitempty"`
+	MonitoringRevision int64        `json:"monitoring_revision,omitempty"`
+	Priority           int          `json:"priority,omitempty"`
+	Labels             []string     `json:"labels,omitempty"`
 }
 
 // AuthSource records how a profile obtained its provider credential. It never

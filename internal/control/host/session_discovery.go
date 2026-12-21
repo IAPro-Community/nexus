@@ -73,14 +73,20 @@ func (sh *SessionHost) discoverProviderSessionID(startedAt time.Time) {
 			sh.mu.Lock()
 			adopt := strings.TrimSpace(sh.session.ProviderSessionID) == ""
 			if adopt {
-				sh.session.ProviderSessionID = id
+				// A filesystem scan guessed this id: inferred, never enough to
+				// authorize an unattended account switch.
+				err = sh.registry.UpdateProviderSessionBinding(sh.session.RuntimeID, id, "filesystem", "inferred")
+				if err == nil {
+					sh.session.ProviderSessionID = id
+				}
 			}
 			sh.mu.Unlock()
-			if adopt {
+			if adopt && err == nil {
 				nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.session_discovered", []byte(id))
-				_ = sh.registry.UpdateProviderSessionID(sh.session.RuntimeID, id)
 			}
-			return
+			if !adopt || err == nil {
+				return
+			}
 		}
 
 		select {

@@ -1,15 +1,45 @@
 import type { ManagerSubscription } from '../../types';
+import { asStringArray } from '../../lib/safeArray';
 
 export interface ManagerReportWindow {
   group: string;
   kind: string;
-  mean_peak: number;
+  mean_peak: number | null;
   max_peak: number;
   cycles: number;
   exhausted: number;
   samples: number;
   first: string;
   last: string;
+  coverage?: ManagerCycleCoverage;
+}
+
+export interface ManagerCycleHeatmap {
+  reset_at: string;
+  quarters: [number | null, number | null, number | null, number | null];
+  peak?: number | null;
+  covered: boolean;
+}
+
+export interface ManagerCycleCoverage {
+  cycles: ManagerCycleHeatmap[];
+  covered_cycles: number;
+  mean_peak: number | null;
+  idle_signal: boolean;
+}
+
+export interface ManagerCostEvidence {
+  currency: 'USD';
+  observation_count: number;
+  provider_reported_microusd: number;
+  api_equivalent_microusd: number;
+  inferred_microusd: number;
+  unclassified_microusd: number;
+  reported_observations: number;
+  equivalent_observations: number;
+  inferred_observations: number;
+  unknown_observations: number;
+  sources: string[];
 }
 
 export interface ManagerReportAccount {
@@ -23,16 +53,70 @@ export interface ManagerReportAccount {
   assigned_at: string;
   subscription?: ManagerSubscription;
   windows: ManagerReportWindow[];
+  cost_evidence?: ManagerCostEvidence;
+  measured_cost_status?: 'reported' | 'not_reported' | 'partial';
+}
+
+export type ManagerReportDimension = 'person' | 'team' | 'provider';
+
+export interface ManagerReportAggregate {
+  dimension: ManagerReportDimension;
+  value: string;
+  accounts: number;
+  windows: ManagerReportWindow[];
+  monthly_costs: Array<{ currency: string; monthly_cost_minor: number }>;
+  unknown_costs: number;
+  measured_cost_status: 'reported' | 'not_reported' | 'partial';
 }
 
 export interface ManagerReport {
   days: 7 | 30 | 90;
   generated_at: string;
   accounts: ManagerReportAccount[];
+  manual_accounts?: ManagerReportAccount[];
+  unattributed_cost?: ManagerCostEvidence;
 }
 
 export const requiresCapacityReview = (w: ManagerReportWindow) =>
   w.cycles >= 5 && w.exhausted >= 2 && w.exhausted / w.cycles >= 0.2;
+
+// The three evidence classes are summed separately on purpose. A provider
+// amount is measured spend; an API-equivalent estimate is a price-book
+// translation; an inferred amount is neither. Adding them into one number
+// would create a bill nobody sent, so the caller decides what to display.
+export function sumCostEvidence(rows: ManagerReportAccount[]): ManagerCostEvidence | undefined {
+  const sum: ManagerCostEvidence = {
+    currency: 'USD',
+    observation_count: 0,
+    provider_reported_microusd: 0,
+    api_equivalent_microusd: 0,
+    inferred_microusd: 0,
+    unclassified_microusd: 0,
+    reported_observations: 0,
+    equivalent_observations: 0,
+    inferred_observations: 0,
+    unknown_observations: 0,
+    sources: [],
+  };
+  const sources = new Set<string>();
+  for (const row of rows) {
+    const evidence = row.cost_evidence;
+    if (!evidence || evidence.observation_count <= 0) continue;
+    sum.observation_count += evidence.observation_count;
+    sum.provider_reported_microusd += evidence.provider_reported_microusd;
+    sum.api_equivalent_microusd += evidence.api_equivalent_microusd;
+    sum.inferred_microusd += evidence.inferred_microusd;
+    sum.unclassified_microusd += evidence.unclassified_microusd;
+    sum.reported_observations += evidence.reported_observations;
+    sum.equivalent_observations += evidence.equivalent_observations;
+    sum.inferred_observations += evidence.inferred_observations;
+    sum.unknown_observations += evidence.unknown_observations;
+    for (const source of asStringArray(evidence.sources)) sources.add(source);
+  }
+  if (sum.observation_count === 0) return undefined;
+  sum.sources = [...sources].sort();
+  return sum;
+}
 
 // Spreadsheet-safe encoding, including leading whitespace before formulas.
 export function reportCSVCell(value: string | number | null | undefined): string {
@@ -41,12 +125,48 @@ export function reportCSVCell(value: string | number | null | undefined): string
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
+export function formatRenewalDate(value: string, locale: string): string {
+  const source = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value;
+  const timestamp = Date.parse(source);
+  return Number.isFinite(timestamp)
+    ? new Intl.DateTimeFormat(locale, { dateStyle: 'short' }).format(timestamp)
+    : '—';
+}
+
 export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]): string {
   const output: (string | number | null)[][] = [headers];
+  // Ledger amounts are microUSD. They are exported separately from the
+  // declared subscription amount because they prove different things.
+  const costCells = (a: ManagerReportAccount) => {
+    const e = a.cost_evidence;
+    return [
+      e?.provider_reported_microusd ?? '',
+      e?.api_equivalent_microusd ?? '',
+      e?.inferred_microusd ?? '',
+      e?.unclassified_microusd ?? '',
+      (e?.sources ?? []).join(';'),
+    ];
+  };
   for (const a of rows) {
     const common = [a.person, a.team, a.provider, a.name, a.plan, a.ownership, a.target_percent];
     if (!a.windows.length) {
-      output.push([...common, '', '', '', '', '', '', '', '', '']);
+      output.push([
+        ...common,
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        0,
+        '',
+        'false',
+        a.measured_cost_status ?? 'not_reported',
+        ...costCells(a),
+      ]);
     }
     for (const w of a.windows) {
       output.push([
@@ -60,15 +180,154 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
         w.samples,
         w.first,
         w.last,
+        w.coverage?.covered_cycles ?? 0,
+        w.coverage?.mean_peak ?? '',
+        w.coverage?.idle_signal ? 'true' : 'false',
+        a.measured_cost_status ?? 'not_reported',
+        ...costCells(a),
       ]);
     }
   }
   return '\uFEFF' + output.map((row) => row.map(reportCSVCell).join(',')).join('\r\n');
 }
 
+export function aggregateManagerReportAccounts(
+  rows: ManagerReportAccount[],
+  dimension: ManagerReportDimension,
+): ManagerReportAggregate[] {
+  interface WindowAccumulator {
+    window: ManagerReportWindow;
+    coveredWeightedPeak: number;
+  }
+  interface GroupAccumulator {
+    value: string;
+    accounts: number;
+    monthlyCosts: Map<string, number>;
+    unknownCosts: number;
+    measuredStatuses: Set<'reported' | 'not_reported' | 'partial'>;
+    windows: Map<string, WindowAccumulator>;
+  }
+  const groups = new Map<string, GroupAccumulator>();
+  for (const row of rows) {
+    const value = row[dimension] || '';
+    const key = `${dimension}\u0000${value}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        value,
+        accounts: 0,
+        monthlyCosts: new Map(),
+        unknownCosts: 0,
+        measuredStatuses: new Set(),
+        windows: new Map(),
+      };
+      groups.set(key, group);
+    }
+    group.accounts++;
+    group.measuredStatuses.add(row.measured_cost_status ?? 'not_reported');
+    const subscription = row.subscription;
+    if (
+      subscription?.monthly_cost_minor == null ||
+      !subscriptionCurrencies.some((currency) => currency === subscription.currency)
+    ) {
+      group.unknownCosts++;
+    } else {
+      group.monthlyCosts.set(
+        subscription.currency,
+        (group.monthlyCosts.get(subscription.currency) ?? 0) + subscription.monthly_cost_minor,
+      );
+    }
+    for (const window of row.windows) {
+      const key = `${window.group}\u0000${window.kind}`;
+      let accumulator = group.windows.get(key);
+      if (!accumulator) {
+        const coverage = window.coverage;
+        accumulator = {
+          window: {
+            ...window,
+            mean_peak: (coverage?.covered_cycles ?? 0) > 0 ? (coverage?.mean_peak ?? null) : null,
+            coverage: coverage ? { ...coverage, cycles: [...coverage.cycles] } : undefined,
+          },
+          coveredWeightedPeak: (coverage?.mean_peak ?? 0) * (coverage?.covered_cycles ?? 0),
+        };
+        group.windows.set(key, accumulator);
+        continue;
+      }
+      const current = accumulator.window;
+      const cycles = current.cycles + window.cycles;
+      const coverageCycles = current.coverage?.covered_cycles ?? 0;
+      const nextCoverageCycles = window.coverage?.covered_cycles ?? 0;
+      accumulator.coveredWeightedPeak += (window.coverage?.mean_peak ?? 0) * nextCoverageCycles;
+      const totalCovered = coverageCycles + nextCoverageCycles;
+      const coverageMean = totalCovered ? accumulator.coveredWeightedPeak / totalCovered : null;
+      current.mean_peak = totalCovered ? coverageMean : null;
+      current.max_peak = Math.max(current.max_peak, window.max_peak);
+      current.cycles = cycles;
+      current.exhausted += window.exhausted;
+      current.samples += window.samples;
+      current.first = earlierDate(current.first, window.first);
+      current.last = laterDate(current.last, window.last);
+      current.coverage = {
+        cycles: [...(current.coverage?.cycles ?? []), ...(window.coverage?.cycles ?? [])],
+        covered_cycles: totalCovered,
+        mean_peak: coverageMean,
+        idle_signal: totalCovered >= 5 && coverageMean !== null && coverageMean < 30,
+      };
+    }
+  }
+  return [...groups.values()]
+    .map((group) => {
+      const statuses = group.measuredStatuses;
+      const measuredCostStatus: ManagerReportAggregate['measured_cost_status'] =
+        statuses.has('reported') && statuses.size > 1
+          ? 'partial'
+          : statuses.has('reported')
+            ? 'reported'
+            : 'not_reported';
+      return {
+        dimension,
+        value: group.value,
+        accounts: group.accounts,
+        windows: [...group.windows.values()].map((accumulator) => accumulator.window),
+        monthly_costs: [...group.monthlyCosts]
+          .map(([currency, monthly_cost_minor]) => ({ currency, monthly_cost_minor }))
+          .sort((a, b) => a.currency.localeCompare(b.currency)),
+        unknown_costs: group.unknownCosts,
+        measured_cost_status: measuredCostStatus,
+      };
+    })
+    .sort((a, b) => a.value.localeCompare(b.value));
+}
+
+function earlierDate(a: string, b: string): string {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(a) <= Date.parse(b) ? a : b;
+}
+
+function laterDate(a: string, b: string): string {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
 // Monetary input is represented as integer minor units. These four currencies
 // use two decimal places. Blank is unknown, not zero.
 export const subscriptionCurrencies = ['BRL', 'USD', 'EUR', 'GBP'] as const;
+
+export function renewalState(
+  value: string,
+  now: Date,
+): 'unknown' | 'past' | 'upcoming' | 'scheduled' {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'unknown';
+  const parsed = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value)
+    return 'unknown';
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = (parsed.getTime() - today) / 86_400_000;
+  if (days < 0) return 'past';
+  return days <= 30 ? 'upcoming' : 'scheduled';
+}
 
 export function parseMonthlyCost(value: string): number | null | undefined {
   const raw = value.trim();

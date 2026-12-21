@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 // Registry manages in-memory and persistent state of AI Control runtimes.
@@ -373,6 +374,75 @@ func (r *Registry) UpdateProviderSessionID(runtimeID, providerSessionID string) 
 	return nil
 }
 
+// UpdateProviderSessionBinding records the provider session id together with
+// how it was learned. A session id reported by the provider protocol is
+// confirmed; one reconstructed by scanning the provider's files is inferred
+// and must never authorize an unattended account switch.
+func (r *Registry) UpdateProviderSessionBinding(runtimeID, providerSessionID, discoveredVia, confidence string) error {
+	confidence = strings.ToLower(strings.TrimSpace(confidence))
+	if confidence != "confirmed" && confidence != "inferred" {
+		return fmt.Errorf("unsupported session binding confidence %q", confidence)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		s.ProviderSessionID = providerSessionID
+		labels := make(map[string]string, len(s.Labels)+2)
+		for key, value := range s.Labels {
+			labels[key] = value
+		}
+		labels["nexus.session_binding"] = confidence
+		if via := strings.TrimSpace(discoveredVia); via != "" {
+			labels["nexus.session_binding_source"] = via
+		}
+		s.Labels = labels
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
+// UpdateAccountScope stamps the account generation of a runtime row after the
+// admitting process resolved it under the admission lock. It is an atomic
+// mutation of the persisted row: re-registering a whole session snapshot could
+// replace concurrent updates written by the SessionHost.
+func (r *Registry) UpdateAccountScope(runtimeID string, scope model.AccountScope) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		s.AccountScope = scope
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
 // UpdateInteractiveLeadBinding persists the project and Lead Agent identity
 // after a supervised runtime has completed its provider handshake. Keeping
 // this as an atomic registry mutation avoids mutating a detached RuntimeSession
@@ -584,9 +654,18 @@ func (r *Registry) Delete(runtimeID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.saveLocked(func(fresh map[string]RuntimeSession) {
+	var deleteErr error
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		if session, ok := fresh[runtimeID]; ok && hasUnresolvedContinuity(session) {
+			deleteErr = fmt.Errorf("cannot delete runtime %s while continuity recovery is unresolved: %w", runtimeID, ErrContinuityRecoveryRequired)
+			return
+		}
 		delete(fresh, runtimeID)
 	})
+	if err != nil {
+		return err
+	}
+	return deleteErr
 }
 
 // Reload explicitly reloads the registry state from disk.

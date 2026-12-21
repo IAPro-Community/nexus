@@ -12,7 +12,7 @@
     "lint:styles:fix": "stylelint \"src/**/*.{css,scss}\" --fix",
     "check:styles": "node --test scripts/check-css-allowlist.node-test.mjs scripts/check-token-parity.node-test.mjs && node scripts/check-css-allowlist.js && node scripts/check-workspace-styles.mjs && node scripts/check-token-parity.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/process-termination.node-test.mjs scripts/workspace-state.node-test.mjs scripts/e2e-platform.node-test.mjs scripts/css-module-scope.node-test.mjs scripts/export-nex-art.test.mjs scripts/service-worker-build-id.node-test.mjs && vitest run",
+    "test": "node --test scripts/process-termination.node-test.mjs scripts/workspace-state.node-test.mjs scripts/e2e-platform.node-test.mjs scripts/css-module-scope.node-test.mjs scripts/export-nex-art.test.mjs scripts/service-worker-build-id.node-test.mjs scripts/verify-ledger.test.mjs && vitest run",
     "test:watch": "vitest",
     "build:css": "node node_modules/@tailwindcss/cli/dist/index.mjs -i src/index.css -o dist/bundle.css --minify",
     "build:js": "node scripts/build.mjs",
@@ -71,7 +71,7 @@
     "react-dom": "^19.0.0",
     "react-i18next": "^17.0.12",
     "react-qr-code": "^2.2.0",
-    "react-router-dom": "^7.18.3",
+    "react-router-dom": "^7.18.8",
     "sonner": "^2.0.8",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0",
@@ -104,5 +104,10 @@
     "typescript": "5.9.3",
     "typescript-eslint": "^8.18.2",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "vite": "^7.3.8",
+    "cross-spawn": "^7.1.0",
+    "semver": "^7.8.6"
   }
 }

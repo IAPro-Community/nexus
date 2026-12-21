@@ -128,6 +128,14 @@ security:
 	else \
 		if [ -n "$(GO_TAGS)" ]; then GOFLAGS="-tags=$(GO_TAGS)" GOTOOLCHAIN=auto go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...; else GOTOOLCHAIN=auto go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...; fi; \
 	fi
+licenses:
+	python3 scripts/gen-license-inventory.py
+
+licenses-check:
+	python3 scripts/gen-license-inventory.py --strict
+
+supply-chain:
+	bash scripts/supply-chain-check.sh
 
 # ─── Quality gates ──────────────────────────────────────────────────
 

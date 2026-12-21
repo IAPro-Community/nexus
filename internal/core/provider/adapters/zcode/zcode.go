@@ -101,7 +101,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	}
 
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envMap))
-	return runtime.RunInteractive(bin, args, env, cwd, string(a.ID()))
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {

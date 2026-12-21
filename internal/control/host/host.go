@@ -183,7 +183,8 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 				sh.observeStructuredSignal(signal, protocolMode)
 			},
 			func(sessionID string) {
-				_ = sh.registry.UpdateProviderSessionID(sh.session.RuntimeID, sessionID)
+				// The provider protocol reported this id itself: confirmed.
+				_ = sh.registry.UpdateProviderSessionBinding(sh.session.RuntimeID, sessionID, "protocol", "confirmed")
 				sh.mu.Lock()
 				sh.session.ProviderSessionID = sessionID
 				sh.mu.Unlock()

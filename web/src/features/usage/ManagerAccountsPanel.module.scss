@@ -90,6 +90,20 @@
   font-size: var(--nx-font-size-sm);
 }
 
+.conflict {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding: var(--nx-spacing-3);
+  border: 1px solid var(--nx-warning);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-warning-soft);
+  color: var(--nx-text);
+}
+
+.conflict p {
+  margin: 0;
+}
+
 .notice {
   margin: 0;
   padding: 8px 12px;
@@ -210,7 +224,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 72px 40px;
   align-items: center;
-  gap: 8px;
+  gap: var(--nx-space-2);
 }
 
 .windowLabel {
@@ -251,6 +265,10 @@
   text-align: end;
 }
 
+.windowState {
+  grid-column: 2 / -1;
+}
+
 .moreWindows {
   justify-self: start;
   padding: 0;
@@ -271,55 +289,13 @@
   font-size: var(--nx-font-size-2xs);
 }
 
-/* ---------- Drawer ---------- */
-
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: var(--nx-scrim);
-}
-
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 41;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  width: min(420px, 100vw);
-  border-left: 1px solid var(--nx-border);
-  background: var(--nx-bg-elevated);
-  box-shadow: var(--nx-elevation-drawer-right);
-}
-
-.drawerHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--nx-spacing-3);
-  padding: var(--nx-spacing-4);
-  border-bottom: 1px solid var(--nx-border);
-
-  strong {
-    display: block;
-    font-size: var(--nx-font-size-lg);
-  }
-
-  small {
-    color: var(--nx-muted);
-    font-size: var(--nx-font-size-2xs);
-  }
-}
+/* ---------- Drawer content ---------- */
 
 .drawerBody {
   display: grid;
   align-content: start;
   gap: var(--nx-spacing-4);
   min-height: 0;
-  padding: var(--nx-spacing-4);
-  overflow-y: auto;
 }
 
 .drawerSection {
@@ -334,7 +310,7 @@
 
   label {
     display: grid;
-    gap: 4px;
+    gap: var(--nx-space-1);
     color: var(--nx-muted);
     font-size: var(--nx-font-size-2xs);
   }
@@ -368,7 +344,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--nx-space-2);
   font-size: var(--nx-font-size-sm);
 
   strong {
@@ -379,7 +355,7 @@
 .drawerActions {
   display: flex;
   gap: var(--nx-spacing-2);
-  padding-top: 4px;
+  padding-top: var(--nx-space-1);
 }
 
 .hint {
@@ -525,9 +501,5 @@
   .table tbody td.emptyRow {
     grid-column: 1 / -1;
     padding: 28px 0;
-  }
-
-  .drawer {
-    width: 100vw;
   }
 }

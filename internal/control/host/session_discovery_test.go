@@ -126,3 +126,39 @@ func TestDiscoverProviderSessionID_StopsOnHostLifecycle(t *testing.T) {
 	}
 	close(blocked)
 }
+
+func TestDiscoverProviderSessionIDRetriesUntilRegistryAccepts(t *testing.T) {
+	withFastDiscoveryPolling(t)
+	probed := make(chan struct{}, 1)
+	sh, reg := newDiscoveryTestHost(t, func(context.Context, registry.RuntimeSession, time.Time) (string, error) {
+		select {
+		case probed <- struct{}{}:
+		default:
+		}
+		return "provider-session-retry", nil
+	})
+	done := make(chan struct{})
+	go func() { sh.discoverProviderSessionID(time.Now()); close(done) }()
+	<-probed
+	// The first write has no registry row. Register it later and allow retry.
+	time.Sleep(30 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("discovery stopped after failed persistence")
+	default:
+	}
+	if err := reg.Register(sh.session); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		close(sh.stopChan)
+		t.Fatal("discovery did not retry")
+	}
+	close(sh.stopChan)
+	persisted, ok := reg.Get("rt-discovery")
+	if !ok || persisted.ProviderSessionID != "provider-session-retry" {
+		t.Fatalf("session id not persisted: %+v", persisted)
+	}
+}

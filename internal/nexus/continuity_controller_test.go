@@ -2,21 +2,71 @@ package nexus
 
 import (
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
+func TestAutomaticContinuityHonorsOptIn(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	if automaticContinuityEnabled() {
+		t.Fatal("continuity must be disabled by default")
+	}
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AutomaticFallback = true
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !automaticContinuityEnabled() {
+		t.Fatal("explicit opt-in must enable continuity")
+	}
+	cfg.AutomaticFallback = false
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if automaticContinuityEnabled() {
+		t.Fatal("revoking opt-in must stop continuity")
+	}
+}
+
+func quotaTestView(provider, profile string, remaining float64) *quota.QuotaView {
+	group := ""
+	switch provider {
+	case "codex":
+		group = "claude_gpt"
+	case "agy":
+		group = "gemini"
+	}
+	percent := remaining * 100
+	view := quota.BuildQuotaView(model.UsageSnapshot{
+		ProviderID: provider, ProfileID: profile, Status: model.UsageLive,
+		Source: model.SourceOfficialAPI, FetchedAt: time.Now(),
+		Windows: []model.UsageWindow{{Kind: "5h", Group: group, RemainingPercent: &percent}},
+	}, "", "")
+	return &view
+}
+
+func quotaTestCached(provider, profile string, remaining float64) *quota.QuotaView {
+	view := quotaTestView(provider, profile, remaining)
+	view.Status = string(model.UsageCached)
+	return view
+}
+
 func continuityTestAccount(provider, profile string, remaining float64) ProviderAccount {
-	view := quota.QuotaView{Status: string(model.UsageLive), Available: true}
 	return ProviderAccount{
 		ID:             provider + ":" + profile,
 		Provider:       provider,
 		Profile:        profile,
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &view,
+		QuotaView:      quotaTestView(provider, profile, remaining),
 		QuotaRemaining: remaining,
 		QuotaTotal:     1,
 		Health:         "healthy",

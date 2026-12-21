@@ -93,6 +93,20 @@ export type AccountPreferences = {
   binding_min_remaining: number;
 };
 
+export type ProfileMonitoringPolicy = {
+  version: number;
+  enabled: boolean;
+  revision: number;
+  updated_at?: string;
+  updated_by?: string;
+  history: Array<{
+    revision: number;
+    enabled: boolean;
+    actor: string;
+    changed_at: string;
+  }>;
+};
+
 export type ProjectDeleteMode = 'detach' | 'stop_agents';
 
 export type ProjectLiveAgentInfo = {
@@ -787,19 +801,42 @@ export const nexus = {
 
   // Resource Scheduler (Gate 5)
   listResources: () =>
-    request<{ accounts: ProviderAccount[]; policy: string }>('/api/v1/resources'),
-  refreshResources: (provider?: string, profile?: string) =>
-    request<{ accounts: ProviderAccount[]; policy: string; refreshed?: boolean }>(
-      '/api/v1/resources/refresh',
-      {
-        method: 'POST',
-        body: JSON.stringify({ provider, profile }),
-      },
+    request<{ accounts: ProviderAccount[]; policy: string; can_control?: boolean }>(
+      '/api/v1/resources',
     ),
+  refreshResources: (provider?: string, profile?: string) =>
+    request<{
+      accounts: ProviderAccount[];
+      policy: string;
+      refreshed?: boolean;
+      can_control?: boolean;
+    }>('/api/v1/resources/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ provider, profile }),
+    }),
   setDefaultProfile: (provider: string, profile: string) =>
     request<{ status: string; provider: string; profile: string }>('/api/v1/profiles/default', {
       method: 'POST',
       body: JSON.stringify({ provider, profile }),
+    }),
+  getProfileMonitoringPolicy: (provider: string, profile: string) =>
+    request<ProfileMonitoringPolicy>(
+      `/api/v1/profiles/monitoring?provider=${encodeURIComponent(provider)}&profile=${encodeURIComponent(profile)}`,
+    ),
+  setProfileMonitoringPolicy: (
+    provider: string,
+    profile: string,
+    enabled: boolean,
+    expectedRevision: number,
+  ) =>
+    request<ProfileMonitoringPolicy>('/api/v1/profiles/monitoring', {
+      method: 'PUT',
+      body: JSON.stringify({
+        provider,
+        profile,
+        enabled,
+        expected_revision: expectedRevision,
+      }),
     }),
   deleteProfile: (provider: string, profile: string) =>
     request<{ status: string; deleted: boolean }>(
@@ -1420,6 +1457,31 @@ export const nexus = {
     request<import('../types').ManagerWindowMetric[]>('/api/v1/manager/metrics'),
   listManagerAssignments: () =>
     request<import('../types').ManagerAssignment[]>('/api/v1/manager/assignments'),
+  listManagerHistory: () =>
+    request<import('../types').ManagerAssignment[]>('/api/v1/manager/history'),
+  listManualSubscriptions: () =>
+    request<import('../types').ManagerManualSubscription[]>('/api/v1/manager/subscriptions'),
+  listManualSubscriptionHistory: () =>
+    request<import('../types').ManagerManualSubscription[]>(
+      '/api/v1/manager/subscriptions/history',
+    ),
+  saveManualSubscription: (subscription: import('../types').ManagerManualSubscription) =>
+    request<import('../types').ManagerManualSubscription>('/api/v1/manager/subscriptions', {
+      method: 'PUT',
+      body: JSON.stringify(subscription),
+    }),
+  linkManualSubscription: (body: {
+    id: string;
+    revision: number;
+    provider: string;
+    profile: string;
+    scope_key: string;
+    assignment_revision: number;
+  }) =>
+    request<{ linked: boolean }>('/api/v1/manager/subscriptions/link', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   saveManagerAssignment: (
     provider: string,
     profile: string,

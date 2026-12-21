@@ -1,0 +1,77 @@
+import { useTranslation } from 'react-i18next';
+import type { ManagerReportAggregate } from './managerReportModel';
+import styles from './ManagerReportGroups.module.scss';
+
+export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate[] }) {
+  const { t, i18n } = useTranslation();
+  const currency = (minor: number, code: string) =>
+    new Intl.NumberFormat(i18n.language, { style: 'currency', currency: code }).format(minor / 100);
+  const percent = (value: number) =>
+    new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }).format(
+      value / 100,
+    );
+
+  if (groups.length === 0) return null;
+  return (
+    <section className={styles.root} aria-label={t('usage.managerReportGroups')}>
+      <h3>{t('usage.managerReportGroups')}</h3>
+      {groups.map((group) => (
+        <article className={styles.group} key={`${group.dimension}:${group.value}`}>
+          <header className={styles.header}>
+            <strong>{group.value || t('usage.managerReportUnassignedGroup')}</strong>
+            <span>
+              {t('usage.managerReportAccounts')}: {group.accounts}
+            </span>
+          </header>
+          <dl className={styles.metrics}>
+            {group.monthly_costs.map((cost) => (
+              <div key={cost.currency}>
+                <dt>
+                  {t('usage.managerReportMonthlyTotal')} · {cost.currency}
+                </dt>
+                <dd>{currency(cost.monthly_cost_minor, cost.currency)}</dd>
+                <dt>{t('usage.managerAnnualEstimate')}</dt>
+                <dd>{currency(cost.monthly_cost_minor * 12, cost.currency)}</dd>
+              </div>
+            ))}
+            {group.unknown_costs > 0 ? (
+              <div>
+                <dt>{t('usage.managerUnknownCost')}</dt>
+                <dd>{group.unknown_costs}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <p className={styles.note}>
+            {t('usage.managerReportMeasuredCost')}:{' '}
+            {t('usage.managerReportProviderCostUnavailable')}
+          </p>
+          {group.windows.map((window) => (
+            <section className={styles.window} key={`${window.group}:${window.kind}`}>
+              <strong>{[window.group, window.kind].filter(Boolean).join(' · ')}</strong>
+              <p>
+                {t('usage.managerReportMean')}:{' '}
+                {window.mean_peak === null || window.mean_peak === undefined
+                  ? t('usage.managerReportCoverageInsufficient')
+                  : percent(window.mean_peak)}{' '}
+                · {t('usage.managerReportCycles')}: {window.cycles}
+              </p>
+              <p>
+                {t('usage.managerReportCoveredCycles')}: {window.coverage?.covered_cycles ?? 0}
+              </p>
+              {window.coverage?.idle_signal ? (
+                <p role="status">
+                  {t('usage.managerReportIdleSignal', {
+                    count: window.coverage.covered_cycles,
+                  })}
+                </p>
+              ) : (
+                <p>{t('usage.managerReportIdleInsufficient')}</p>
+              )}
+              <small>{t('usage.managerReportIdleHint')}</small>
+            </section>
+          ))}
+        </article>
+      ))}
+    </section>
+  );
+}

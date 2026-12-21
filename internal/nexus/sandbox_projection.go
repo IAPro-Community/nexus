@@ -49,6 +49,12 @@ func (n *Nexus) EnsureProviderReadOnlyProjection(ctx context.Context, providerID
 	if providerID != "opencode" {
 		return nil, fmt.Errorf("native read-only projection is not implemented for provider %q", providerID)
 	}
+	// The projection writes into the profile home and runs the provider CLI to
+	// discover its native agent, so the persisted policy is revalidated before
+	// any of that work starts.
+	if err := launcher.EnsureProfileExecutable(providerID, profileName); err != nil {
+		return nil, err
+	}
 	agentName, err := opencodeprojection.AgentName(readOnlyProjectionRoleID)
 	if err != nil {
 		return nil, err

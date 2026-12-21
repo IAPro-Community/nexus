@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // CostAnalyticsTotals is a read-only aggregation of the canonical observation
@@ -191,6 +192,35 @@ func (s *Store) SummarizeCostEvidence(filter CostObservationFilter) (CostAnalyti
 		return CostAnalyticsTotals{}, fmt.Errorf("summarize cost evidence: %w", err)
 	}
 	return totals, nil
+}
+
+// CostSourcesFor lists the distinct producer sources behind one filtered slice
+// of the ledger, so a reported amount can name where it came from instead of
+// appearing self-evident. The list is bounded: this is provenance, not a dump.
+func (s *Store) CostSourcesFor(filter CostObservationFilter) ([]string, error) {
+	where, args := costFilterClause(filter)
+	rows, err := s.db.Query(
+		"SELECT DISTINCT source FROM cost_observations"+where+" ORDER BY source LIMIT 20", args...,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list cost sources: %w", err)
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var source string
+		if err := rows.Scan(&source); err != nil {
+			return nil, fmt.Errorf("scan cost source: %w", err)
+		}
+		if strings.TrimSpace(source) == "" {
+			continue
+		}
+		out = append(out, source)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cost sources: %w", err)
+	}
+	return out, nil
 }
 
 // SummarizeCostAnalytics queries already-persisted observations. Daily buckets

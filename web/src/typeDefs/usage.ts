@@ -75,6 +75,21 @@ export interface ManagerSubscription {
   renewal_date: string;
 }
 
+export interface ManagerManualSubscription {
+  id: string;
+  name: string;
+  provider: string;
+  assigned_to: string;
+  team: string;
+  plan_label: string;
+  ownership: 'company' | 'personal' | 'unknown';
+  subscription: ManagerSubscription;
+  archived: boolean;
+  linked_scope: string;
+  revision: number;
+  updated_at: string;
+}
+
 export interface ManagerAssignment {
   scope_key: string;
   ownership: 'company' | 'personal' | 'unknown';
@@ -133,6 +148,9 @@ export interface ProviderAccount {
   };
   /** Set when the profile credential diverges from the host login account. */
   account_warning?: string;
+  /** Reserved for quota monitoring; this profile cannot launch tasks. */
+  monitoring_only?: boolean;
+  monitoring_revision?: number;
   avail_reasons?: {
     exhausted_windows?: string[];
     rate_limited?: boolean;

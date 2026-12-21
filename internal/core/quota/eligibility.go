@@ -70,6 +70,13 @@ func EvaluateEligibility(in EligibilityInput) Eligibility {
 		}
 	}
 
+	// A LIVE/CACHED label alone is not attributable quota evidence.
+	if !in.ExplicitSelection &&
+		(strings.EqualFold(in.View.Status, string(model.UsageLive)) || strings.EqualFold(in.View.Status, string(model.UsageCached))) &&
+		(strings.TrimSpace(in.View.Source) == "" || strings.EqualFold(in.View.Source, string(model.SourceNone)) || in.View.FetchedAt.IsZero()) {
+		return Eligibility{Reason: ReasonUnknownQuota, Confidence: "UNKNOWN", CapacityEvidence: "UNKNOWN", Message: "Quota sem fonte ou instante verificável"}
+	}
+
 	// Display history may outlive its routing validity by weeks. Only recent,
 	// attributable observations can drive automatic capacity decisions. A
 	// stale RATE_LIMITED signal must likewise not block an account forever.
@@ -83,6 +90,21 @@ func EvaluateEligibility(in EligibilityInput) Eligibility {
 				Confidence:       "UNKNOWN",
 				CapacityEvidence: "UNKNOWN",
 				Message:          "Quota desatualizada; atualize antes de selecionar automaticamente",
+			}
+		}
+	}
+
+	// Codex windows constrain the same pool. A duration-unknown window with a
+	// measured percentage cannot establish that the pool has capacity: the SDK
+	// skips unknown windows while calculating its best remaining percentage.
+	// A window with no measurement at all is already UNKNOWN and contributes no
+	// capacity, so it must not veto a measured window from the same observation.
+	if strings.EqualFold(in.View.Provider, "codex") {
+		for _, group := range in.View.ModelGroups {
+			for _, window := range group.Windows {
+				if window.Kind == "unknown" && !strings.EqualFold(window.Status, string(model.UsageUnknown)) {
+					return Eligibility{Reason: ReasonUnknownQuota, Confidence: "UNKNOWN", CapacityEvidence: "UNKNOWN", Message: "Quota incompleta; atualize antes de selecionar automaticamente"}
+				}
 			}
 		}
 	}
@@ -104,6 +126,7 @@ func EvaluateEligibility(in EligibilityInput) Eligibility {
 		NetworkError:      in.NetworkError,
 		InCooldown:        in.InCooldown,
 		ExplicitSelection: in.ExplicitSelection,
+		Require5hWindows:  strings.EqualFold(in.View.Provider, "agy"),
 	}))
 }
 

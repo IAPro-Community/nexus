@@ -109,6 +109,9 @@ func (d *ZCodeDriver) Capabilities(ctx context.Context, p model.Profile) Control
 }
 
 func (d *ZCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("zcode", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("zcode")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -137,6 +140,9 @@ func (d *ZCodeDriver) CanResume(ctx context.Context, p model.Profile, providerSe
 }
 
 func (d *ZCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("zcode", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume zcode session without valid session ID")
 	}
@@ -144,5 +150,8 @@ func (d *ZCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, prov
 }
 
 func (d *ZCodeDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("zcode", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("zcode").Kickoff(kickoffPrompt), nil
 }

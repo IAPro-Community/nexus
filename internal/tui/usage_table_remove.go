@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"github.com/IAPro-Community/nexus/internal/localization"
 	"strings"
 
@@ -13,13 +12,23 @@ import (
 // removeAccount deletes a configured profile and drops it from the open table.
 func (m *usageTableModel) removeAccount(row UsageTableRow) {
 	if err := profile.Delete(row.Provider, row.Profile); err != nil {
-		m.statusMsg = fmt.Sprintf("✗ Falha ao remover %s:%s: %v", row.Provider, row.Profile, err)
+		m.statusMsg = localization.T("tui.usage.removeFailed", map[string]any{
+			"Key": row.Provider + ":" + row.Profile, "Error": err.Error(),
+		})
 		return
 	}
 
 	key := row.Provider + ":" + row.Profile
+	if m.removedProfiles == nil {
+		m.removedProfiles = make(map[string]bool)
+	}
+	m.removedProfiles[key] = true
 	delete(m.cachedQuotaView, key)
 	delete(m.refreshing, key)
+	delete(m.options.Accounts, key)
+	delete(m.latestReadAt, key)
+	delete(m.manualReads, key)
+	delete(m.rowsAcceptedAt, key)
 
 	accounts := make([]UsageTableRow, 0, len(m.allAccounts))
 	for _, acc := range m.allAccounts {
@@ -40,7 +49,7 @@ func (m *usageTableModel) removeAccount(row UsageTableRow) {
 	m.options.ProfilesToLoad = profiles
 
 	m.refreshFilteredAccounts()
-	m.statusMsg = fmt.Sprintf("✓ Conta %s:%s removida.", row.Provider, row.Profile)
+	m.statusMsg = localization.T("tui.usage.removeSuccess", map[string]any{"Key": row.Provider + ":" + row.Profile})
 }
 
 func (m usageTableModel) renderRemoveAccountModal(width int) string {

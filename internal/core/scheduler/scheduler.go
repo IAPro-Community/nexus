@@ -55,13 +55,12 @@ type CandidateEvaluation struct {
 	RejectReasonCode quota.EligibilityReason `json:"reject_reason_code,omitempty"`
 	ScoreBreakdown   []string                `json:"score_breakdown"`
 	// Factors is the structured form of ScoreBreakdown for localized rendering.
-	Factors            []ScoreFactor         `json:"factors,omitempty"`
-	Bound              bool                  `json:"bound"`
-	IsDefault          bool                  `json:"is_default"`
-	ActiveTier         quota.GroupTier       `json:"active_tier,omitempty"`
-	NeedsRefresh       bool                  `json:"needs_refresh,omitempty"`
-	Projection         quota.QuotaProjection `json:"projection,omitempty"`
-	lastResortEligible bool
+	Factors      []ScoreFactor         `json:"factors,omitempty"`
+	Bound        bool                  `json:"bound"`
+	IsDefault    bool                  `json:"is_default"`
+	ActiveTier   quota.GroupTier       `json:"active_tier,omitempty"`
+	NeedsRefresh bool                  `json:"needs_refresh,omitempty"`
+	Projection   quota.QuotaProjection `json:"projection,omitempty"`
 }
 
 // SelectionResult represents the outcome of the smart account selection algorithm.
@@ -72,6 +71,18 @@ type SelectionResult struct {
 	ActiveTier            quota.GroupTier       `json:"active_tier,omitempty"`
 	UsedAuxiliaryFallback bool                  `json:"used_auxiliary_fallback,omitempty"`
 	NeedsRefresh          []model.AccountScope  `json:"needs_refresh,omitempty"`
+}
+
+// SelectionRequirements describes constraints known before a provider starts.
+type SelectionRequirements struct {
+	Model string
+}
+
+func requestedModel(requirements []SelectionRequirements) string {
+	if len(requirements) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(requirements[0].Model)
 }
 
 // QuotaUnverifiable reports whether automatic selection failed because no
@@ -112,174 +123,64 @@ func NewSelector(cfg config.Config, q *quota.Engine, cd *cooldown.Tracker) *Sele
 }
 
 // SelectBestProfile evaluates candidate profiles and selects the optimal account.
-func (s *Selector) SelectBestProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string) (*SelectionResult, error) {
-	evals := s.EvaluateAll(provider, workspace, candidates, accounts, excludeProfiles)
-
-	var eligible []CandidateEvaluation
+func (s *Selector) SelectBestProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, requirements ...SelectionRequirements) (*SelectionResult, error) {
+	excludeProfiles = ExpandIdentityExclusions(candidates, accounts, excludeProfiles)
+	boundProfile, boundIdentity := bindingIdentity(workspace, provider, candidates, accounts)
+	evals := s.evaluateAll(provider, candidates, accounts, excludeProfiles, boundProfile, boundIdentity, requirements...)
+	allEvals := evals
+	representatives := representativeEvaluations(evals)
+	if len(representatives) != len(evals) {
+		profiles := make([]model.Profile, 0, len(representatives))
+		for _, ev := range representatives {
+			profiles = append(profiles, ev.Profile)
+		}
+		// Hierarchy must be computed after obsolete aliases are removed: an old
+		// positive primary pool must not suppress a current auxiliary pool. The
+		// re-evaluation is restricted to the surviving representatives, with the
+		// exclusion set re-expanded over exactly those profiles so an excluded
+		// identity cannot re-enter through a sibling alias, and a workspace
+		// binding is re-anchored on the representative that owns the bound
+		// identity, so removing an alias never drops a valid preference.
+		boundProfile = boundRepresentativeFor(boundProfile, candidates, profiles, accounts)
+		representativeExclusions := ExpandIdentityExclusions(profiles, accounts, excludeProfiles)
+		evals = s.evaluateAll(provider, profiles, accounts, representativeExclusions, boundProfile, boundIdentity, requirements...)
+	}
+	eligible := make([]CandidateEvaluation, 0, len(evals))
 	for _, ev := range evals {
 		if ev.Eligible {
 			eligible = append(eligible, ev)
 		}
 	}
 
-	if len(eligible) == 0 {
-		// When every Codex rate-limit read is unavailable, old 30-day quotas
-		// must not choose the "best" account. Preserve only an explicit
-		// workspace binding or configured default. Never silently choose an
-		// arbitrary account when neither preference exists.
-		if provider == "codex" {
-			var preferred *CandidateEvaluation
-			for i := range evals {
-				ev := &evals[i]
-				if !ev.Bound && !ev.IsDefault {
-					continue
-				}
-				if ev.Profile.Disabled || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][ev.Profile.Name]) {
-					continue
-				}
-				excluded := false
-				for _, name := range excludeProfiles {
-					if name == ev.Profile.Name {
-						excluded = true
-						break
-					}
-				}
-				if excluded || !ev.Account.Authenticated || ev.Account.Health != model.HealthHealthy {
-					continue
-				}
-				scope := ev.Profile.AccountScope
-				if !scope.Verifiable() {
-					scope = ev.Account.AccountScope
-				}
-				limited := false
-				if scope.Verifiable() {
-					limited, _ = s.cooldown.IsRateLimitedForScope(scope)
-				} else {
-					limited, _ = s.cooldown.IsRateLimited(provider, ev.Profile.Name)
-				}
-				if limited {
-					continue
-				}
-				view := quota.BuildQuotaView(ev.Usage, ev.Account.Email, ev.Account.Plan)
-				// An explicit workspace binding or default remains a safe
-				// continuity fallback when the only evidence is outdated.
-				// Never rank or choose an arbitrary account using its old quota.
-				staleEstimate := view.Status == string(model.UsageEstimated) &&
-					!view.FetchedAt.IsZero() && time.Since(view.FetchedAt) > quota.DefaultTTL
-				if view.Status != string(model.UsageUnknown) && !staleEstimate {
-					continue
-				}
-				if preferred == nil || (ev.Bound && !preferred.Bound) {
-					preferred = ev
-				}
-			}
-			if preferred != nil {
-				return &SelectionResult{
-					SelectedProfile: &preferred.Profile,
-					Reason:          "Codex quota unverified; using explicit workspace binding/default without capacity ranking",
-					Evaluations:     evals,
-				}, nil
-			}
-		}
-
-		// When NO account has verifiable quota (all UNKNOWN/STALE), fall back to
-		// any authenticated profile as a last resort rather than failing hard.
-		// This avoids blocking the user entirely when quota probes cannot run.
-		// Codex keeps its own stricter fail-closed path above; this path applies
-		// only to non-Codex providers.
-		if provider != "codex" {
-			var lastResort *CandidateEvaluation
-			for i := range evals {
-				ev := &evals[i]
-				if !ev.Account.Authenticated {
-					continue
-				}
-				if ev.Profile.Disabled || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][ev.Profile.Name]) {
-					continue
-				}
-				excluded := false
-				for _, name := range excludeProfiles {
-					if name == ev.Profile.Name {
-						excluded = true
-						break
-					}
-				}
-				if excluded {
-					continue
-				}
-				if ev.Eligible || !ev.lastResortEligible {
-					continue
-				}
-				if lastResort == nil || (ev.Bound && !lastResort.Bound) || (ev.IsDefault && !lastResort.Bound && !lastResort.IsDefault) {
-					lastResort = ev
-				}
-			}
-			if lastResort != nil {
-				return &SelectionResult{
-					SelectedProfile: &lastResort.Profile,
-					Reason:          "quota unverified for all profiles; using authenticated profile as last resort",
-					Evaluations:     evals,
-				}, nil
-			}
-		}
-
-		// Check if non-disabled profiles exist where auth can be attempted on launch.
-		// Excluded profiles from the current fallback cycle must never be
-		// re-offered here, otherwise A↔B ping-pong becomes possible.
-		excluded := make(map[string]bool, len(excludeProfiles))
-		for _, name := range excludeProfiles {
-			excluded[name] = true
-		}
-		var fallbackCandidates []CandidateEvaluation
-		for _, ev := range evals {
-			if excluded[ev.Profile.Name] {
+	// Refresh evidence stays an identity-level signal: aliases outside the
+	// representative set cannot schedule a second reprobe for the same pool,
+	// and an identity without a representative cannot request refresh at all.
+	// Both passes contribute, so the reduced pass never hides a reprobe the
+	// full pass requested and vice versa.
+	surviving := make(map[string]bool, len(evals))
+	for _, ev := range evals {
+		surviving[identityKeyOf(ev)] = true
+	}
+	var needsRefresh []model.AccountScope
+	for _, pool := range [][]CandidateEvaluation{allEvals, evals} {
+		for _, ev := range pool {
+			if !ev.NeedsRefresh || !surviving[identityKeyOf(ev)] {
 				continue
 			}
-			if !ev.Profile.Disabled && ev.RejectReason == "authentication required" {
-				fallbackCandidates = append(fallbackCandidates, ev)
-			}
+			needsRefresh = appendRefreshScope(needsRefresh, refreshScopeOf(provider, ev))
 		}
-
-		if len(fallbackCandidates) > 0 {
-			var best CandidateEvaluation
-			foundBest := false
-			for _, c := range fallbackCandidates {
-				if c.Bound {
-					best = c
-					foundBest = true
-					break
-				}
-			}
-			if !foundBest {
-				for _, c := range fallbackCandidates {
-					if c.IsDefault {
-						best = c
-						foundBest = true
-						break
-					}
-				}
-			}
-			if !foundBest {
-				best = fallbackCandidates[0]
-			}
-
-			return &SelectionResult{
-				SelectedProfile: &best.Profile,
-				Reason:          "default profile fallback",
-				Evaluations:     evals,
-			}, nil
-		}
-
+	}
+	if len(eligible) == 0 {
 		var rejectSummaries []string
 		for _, ev := range evals {
 			rejectSummaries = append(rejectSummaries, fmt.Sprintf("%s (%s)", ev.Profile.Name, ev.RejectReason))
 		}
 		if len(rejectSummaries) == 0 {
 			// Never return a nil result: callers rely on a non-nil SelectionResult.
-			return &SelectionResult{Evaluations: evals}, fmt.Errorf("no %s profiles configured", provider)
+			return &SelectionResult{Evaluations: evals, NeedsRefresh: needsRefresh}, fmt.Errorf("no %s profiles configured", provider)
 		}
 		return &SelectionResult{
-			Evaluations: evals,
+			Evaluations: evals, NeedsRefresh: needsRefresh,
 		}, fmt.Errorf("no usable %s profiles available: %s", provider, strings.Join(rejectSummaries, ", "))
 	}
 
@@ -297,22 +198,6 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 	if reason == "" {
 		reason = "highest available score"
 	}
-	var needsRefresh []model.AccountScope
-	for _, ev := range evals {
-		if ev.NeedsRefresh {
-			scope := ev.Profile.AccountScope
-			if !scope.Verifiable() {
-				scope = ev.Account.AccountScope
-			}
-			if scope.ProviderID == "" {
-				scope.ProviderID = provider
-			}
-			if scope.ProfileID == "" {
-				scope.ProfileID = ev.Profile.Name
-			}
-			needsRefresh = append(needsRefresh, scope)
-		}
-	}
 	return &SelectionResult{
 		SelectedProfile:       &best.Profile,
 		Reason:                reason,
@@ -326,42 +211,68 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 var _ = sdkrouting.RankAndSelect
 
 // EvaluateAll scores all candidate profiles for a provider.
-func (s *Selector) EvaluateAll(provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string) []CandidateEvaluation {
-	boundProfile := config.GetBinding(workspace, provider)
+func (s *Selector) EvaluateAll(provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, requirements ...SelectionRequirements) []CandidateEvaluation {
+	boundProfile, boundIdentity := bindingIdentity(workspace, provider, candidates, accounts)
+	return s.evaluateAll(provider, candidates, accounts, excludeProfiles, boundProfile, boundIdentity, requirements...)
+}
+
+// bindingIdentity resolves the workspace binding to its profile name and the
+// verified identity that profile owns, so a preference keeps steering the
+// selection after obsolete aliases are removed.
+func bindingIdentity(workspace, provider string, candidates []model.Profile, accounts map[string]model.AccountInfo) (string, string) {
+	bound := strings.TrimSpace(config.GetBinding(workspace, provider))
+	if bound == "" {
+		return "", ""
+	}
+	key := ""
+	for _, profile := range candidates {
+		if profile.Name != bound {
+			continue
+		}
+		key = identityKeyForProfile(profile, accounts[profile.Name])
+		break
+	}
+	if key == "" {
+		if scope := accounts[bound].AccountScope; scope.Verifiable() {
+			key = scope.Key()
+		}
+	}
+	if strings.HasPrefix(key, "profile:") {
+		key = ""
+	}
+	return bound, key
+}
+
+// evaluateAll is EvaluateAll with the workspace binding already resolved, so the
+// reduced representative pass keeps a preference that pointed at a dropped alias.
+func (s *Selector) evaluateAll(provider string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, boundProfile string, boundIdentity string, requirements ...SelectionRequirements) []CandidateEvaluation {
+	excludeProfiles = ExpandIdentityExclusions(candidates, accounts, excludeProfiles)
+	modelName := requestedModel(requirements)
 	defaultProfile := s.cfg.Defaults[provider]
 
 	var evals []CandidateEvaluation
 
-	// Hierarquia de grupos de modelo: Gemini (primário) sempre primeiro.
-	// Só considera Claude/GPT quando NENHUMA conta tem quota disponível no
-	// grupo primário. Dentro do grupo primário, conta é usável se QUALQUER
-	// janela tiver quota restante (5h ou weekly), mesmo que a outra esteja zerada.
-	primaryUsable := make(map[string]bool)
+	// Hierarquia de grupos de modelo: Gemini (primário) sempre primeiro. Só
+	// considera Claude/GPT quando NENHUMA conta tem quota disponível no grupo
+	// primário. Dentro do grupo primário, conta é usável se QUALQUER janela
+	// tiver quota restante (5h ou weekly), mesmo que a outra esteja zerada.
+	//
+	// A hierarquia é decidida por identidade verificada (AccountScope.Key) e
+	// pela leitura mais recente dela: um alias com leitura antiga não pode
+	// manter o pool primário "usável" quando a leitura nova da mesma conta
+	// mostra o primário esgotado, nem rebaixar essa leitura. Perfis sem escopo
+	// verificável permanecem distintos: nome de exibição e e-mail nunca são
+	// chave de identidade.
+	excludedSet := make(map[string]bool, len(excludeProfiles))
+	for _, name := range excludeProfiles {
+		excludedSet[name] = true
+	}
+	observations := s.identityObservations(provider, candidates, accounts, excludedSet)
+	identityPrimaryUsable := make(map[string]bool, len(observations))
 	anyPrimaryUsable := false
-	for _, p := range candidates {
-		if p.Provider != provider {
-			continue
-		}
-		acc, hasAcc := accounts[p.Name]
-		if !hasAcc {
-			continue
-		}
-		snap := acc.Usage
-		scope := p.AccountScope
-		if !scope.Verifiable() {
-			scope = acc.AccountScope
-		}
-		if snap.ProviderID == "" || snap.ProfileID == "" {
-			if scope.Verifiable() {
-				snap, _ = s.quotaEng.GetCachedUsageForScope(scope)
-			} else {
-				snap, _ = s.quotaEng.GetCachedUsage(provider, p.Name)
-			}
-		}
-		qvHier := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
-		primRem, primOk := qvHier.PrimaryGroupRemaining()
-		if primOk && primRem > 0 {
-			primaryUsable[p.Name] = true
+	for key, observed := range observations {
+		if observed.tier == "primary" && observed.usable {
+			identityPrimaryUsable[key] = true
 			anyPrimaryUsable = true
 		}
 	}
@@ -402,11 +313,12 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			}
 		}
 
+		identityKey := identityKeyForProfile(p, acc)
 		ev := CandidateEvaluation{
 			Profile:   p,
 			Account:   acc,
 			Usage:     snap,
-			Bound:     boundProfile == p.Name,
+			Bound:     boundProfile == p.Name || (boundIdentity != "" && identityKey == boundIdentity),
 			IsDefault: defaultProfile == p.Name,
 		}
 
@@ -418,7 +330,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			continue
 		}
 
-		if p.Disabled || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][p.Name]) {
+		if p.Disabled || p.MonitoringOnly || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][p.Name]) {
 			ev.Eligible = false
 			ev.RejectReason = "profile is disabled"
 			evals = append(evals, ev)
@@ -458,15 +370,23 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			if elig.Reason == quota.ReasonCooldown && rec != nil {
 				ev.RejectReason = fmt.Sprintf("rate limited until %s (%s)", rec.ResetAt.Format("15:04"), rec.Reason)
 			} else {
-				if elig.Reason == quota.ReasonUnknownQuota || elig.Reason == quota.ReasonStaleQuota || elig.Reason == quota.ReasonExhausted || elig.Reason == quota.ReasonUnavailable {
-					ev.lastResortEligible = true
-				}
 				if elig.Message != "" {
 					ev.RejectReason = elig.Message
 				} else {
 					ev.RejectReason = fmt.Sprintf("unavailable: %s", qv.AvailabilityLabel())
 				}
 			}
+			evals = append(evals, ev)
+			continue
+		}
+		if available, known := quota.ModelGroupCapacity(provider, modelName, qv); !available {
+			ev.Eligible = false
+			ev.RejectReasonCode = quota.ReasonExhausted
+			if !known || proj.NeedsResetReprobe {
+				ev.RejectReasonCode = quota.ReasonUnknownQuota
+				ev.NeedsRefresh = true
+			}
+			ev.RejectReason = "quota indisponível para o grupo do modelo solicitado"
 			evals = append(evals, ev)
 			continue
 		}
@@ -484,7 +404,6 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		bestRemaining, hasRemaining := qv.BestGroupRemaining()
 		if hasRemaining && bestRemaining <= 0 {
 			ev.Eligible = false
-			ev.lastResortEligible = true
 			ev.RejectReasonCode = quota.ReasonExhausted
 			ev.RejectReason = "quota esgotada: 0% restante em todos os pools de modelo"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
@@ -493,7 +412,6 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		}
 		if !qv.IsAvailable() {
 			ev.Eligible = false
-			ev.lastResortEligible = true
 			ev.RejectReasonCode = quota.ReasonUnavailable
 			ev.RejectReason = "quota esgotada: conta indisponível"
 			ev.NeedsRefresh = proj.NeedsResetReprobe
@@ -504,7 +422,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		// Hierarquia de grupos: se há contas com primário usável, ignorar
 		// contas que só têm auxiliar. Se não há primário em nenhuma, permitir
 		// auxiliar como fallback.
-		if usePrimaryOnly && !primaryUsable[p.Name] {
+		if modelName == "" && usePrimaryOnly && !identityPrimaryUsable[identityKey] {
 			ev.Eligible = false
 			ev.RejectReasonCode = quota.ReasonExhausted
 			ev.RejectReason = "quota primária esgotada: aguardando fallback para grupo auxiliar"
@@ -512,7 +430,7 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 			evals = append(evals, ev)
 			continue
 		}
-		if !usePrimaryOnly && !anyPrimaryUsable && !primaryUsable[p.Name] {
+		if modelName == "" && !usePrimaryOnly && !anyPrimaryUsable && !identityPrimaryUsable[identityKey] {
 			// Nenhum perfil tem primário usável; permitir apenas quem tem auxiliar
 			auxRem, auxOk := qv.AuxiliaryGroupRemaining()
 			if !auxOk || auxRem <= 0 {
@@ -548,9 +466,10 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		// public percentage. Quota whose limiting window resets soon is worth
 		// more, so it is spent before quota that would otherwise be lost.
 		now := time.Now()
-		points, tier, pointsOK := qv.SchedulingPointsAt(now)
+		scoreView := quota.ModelGroupView(provider, modelName, qv)
+		points, tier, pointsOK := scoreView.SchedulingPointsAt(now)
 		hasWindows := false
-		for _, window := range qv.AllWindows() {
+		for _, window := range scoreView.AllWindows() {
 			if window.Kind != "unknown" {
 				hasWindows = true
 				break
@@ -561,17 +480,17 @@ func (s *Selector) EvaluateAll(provider string, workspace string, candidates []m
 		if measured {
 			var remOK bool
 			if tier == quota.GroupTierAuxiliary {
-				tierRemaining, remOK = qv.AuxiliaryGroupRemaining()
+				tierRemaining, remOK = scoreView.AuxiliaryGroupRemaining()
 			} else {
-				tierRemaining, remOK = qv.PrimaryGroupRemaining()
+				tierRemaining, remOK = scoreView.PrimaryGroupRemaining()
 			}
 			if !remOK {
-				tierRemaining, _ = qv.BestGroupRemaining()
+				tierRemaining, _ = scoreView.BestGroupRemaining()
 			}
 			score += points
 			breakdown = append(breakdown, fmt.Sprintf("capacity %.0f%% remaining", tierRemaining))
 			factors = append(factors, ScoreFactor{Code: "capacity", Value: tierRemaining})
-			if urgency := qv.ReplenishUrgencyForTierAt(tier, now); urgency >= 0.05 {
+			if urgency := scoreView.ReplenishUrgencyForTierAt(tier, now); urgency >= 0.05 {
 				breakdown = append(breakdown, "quota resets soon, spend first")
 				factors = append(factors, ScoreFactor{Code: "resets_soon"})
 			}

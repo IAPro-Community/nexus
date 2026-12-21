@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/claude"
@@ -101,7 +102,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	}
 
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envMap))
-	return runtime.RunInteractive(bin, args, env, cwd, string(a.ID()))
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
@@ -417,19 +418,46 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 		return sessions, nil
 	}
 
+	workspaceProject := ""
+	if strings.TrimSpace(workspace) != "" {
+		workspacePath, absErr := filepath.Abs(filepath.Clean(workspace))
+		if absErr != nil {
+			return nil, absErr
+		}
+		workspaceProject = strings.ReplaceAll(filepath.ToSlash(workspacePath), "/", "-")
+	}
+
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || (workspaceProject != "" && e.Name() != workspaceProject) {
 			continue
 		}
-		sessions = append(sessions, model.Session{
-			ProviderID:      string(a.ID()),
-			ProfileID:       p.Name,
-			ID:              e.Name(),
-			Title:           "Claude Session " + e.Name(),
-			Workspace:       workspace,
-			UpdatedAt:       time.Now(),
-			ResumeSupported: true,
-		})
+		projectDir := filepath.Join(projectsDir, e.Name())
+		transcripts, readErr := os.ReadDir(projectDir)
+		if readErr != nil {
+			continue
+		}
+		for _, transcript := range transcripts {
+			if transcript.IsDir() || !strings.HasSuffix(transcript.Name(), ".jsonl") {
+				continue
+			}
+			info, infoErr := transcript.Info()
+			if infoErr != nil {
+				continue
+			}
+			sessionID := strings.TrimSuffix(transcript.Name(), ".jsonl")
+			if sessionID == "" {
+				continue
+			}
+			sessions = append(sessions, model.Session{
+				ProviderID:      string(a.ID()),
+				ProfileID:       p.Name,
+				ID:              sessionID,
+				Title:           "Claude Session " + sessionID,
+				Workspace:       workspace,
+				UpdatedAt:       info.ModTime(),
+				ResumeSupported: true,
+			})
+		}
 	}
 
 	return sessions, nil

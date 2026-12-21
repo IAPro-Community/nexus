@@ -7,6 +7,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 )
 
 // BuildSandboxedCommand resolves a provider command exactly like the runtime
@@ -23,6 +24,11 @@ func BuildSandboxedCommand(ctx context.Context, d ProviderBuilder, profile model
 func BuildSandboxedCommandWithOptions(ctx context.Context, d ProviderBuilder, profile model.Profile, args []string, workspace string, mode SandboxMode, opts sandbox.SandboxOptions) (*sandbox.SandboxSpec, []string, []string, func(), error) {
 	if d == nil {
 		return nil, nil, nil, nil, fmt.Errorf("provider builder is required")
+	}
+	if profile.Provider != "" && profile.Name != "" {
+		if err := profilepolicy.CheckExecution(profile.Provider, profile.Name); err != nil {
+			return nil, nil, nil, nil, err
+		}
 	}
 	bin, builtArgs, env, err := d.BuildCommand(ctx, profile, args)
 	if err != nil {
@@ -42,9 +48,9 @@ func BuildSandboxedCommandWithOptions(ctx context.Context, d ProviderBuilder, pr
 		return nil, nil, nil, nil, err
 	}
 	wrappedEnv = append(wrappedEnv, SandboxEnvMarker+"="+string(mode), NetworkEnvMarker+"="+string(NetworkLoopbackOnly))
-	cleanup := spec.Cleanup
-	if cleanup == nil {
-		cleanup = func() {}
+	cleanup := func() {}
+	if spec != nil && spec.Cleanup != nil {
+		cleanup = spec.Cleanup
 	}
 	return spec, wrappedArgs, wrappedEnv, cleanup, nil
 }

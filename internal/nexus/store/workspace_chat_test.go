@@ -171,7 +171,7 @@ func TestWorkspaceChatRunTerminalTransitionIsFirstWriterWins(t *testing.T) {
 		t.Fatalf("queued run must be active: %+v err=%v", active, err)
 	}
 
-	won, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunCancelled, "", "", "", "", "turn cancelled by the user")
+	won, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunCancelled, "", "", "", "", "turn canceled by the user")
 	if err != nil || !won {
 		t.Fatalf("first terminal transition must win: won=%v err=%v", won, err)
 	}
@@ -189,7 +189,7 @@ func TestWorkspaceChatRunTerminalTransitionIsFirstWriterWins(t *testing.T) {
 	if loaded.Status != WorkspaceChatRunCancelled {
 		t.Fatalf("status=%s, want %s", loaded.Status, WorkspaceChatRunCancelled)
 	}
-	if loaded.Error != "turn cancelled by the user" {
+	if loaded.Error != "turn canceled by the user" {
 		t.Fatalf("error=%q, want the cancellation reason", loaded.Error)
 	}
 	if active, err := st.ActiveWorkspaceChatRun(session.ID); err != nil || active != nil {

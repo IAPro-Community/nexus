@@ -180,7 +180,7 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 		// A sandboxed read-only turn selects the provider-enforced read-only
 		// agent (OpenCode permissions) inside the OS boundary.
 		if agentName, reason := n.providerReadOnlyAgent(ctx, cfg.Provider, cfg.Profile); agentName != "" {
-			kickoffArgs = providerReadOnlyAgentArgs(cfg.Provider, cfg.Profile, agentName, kickoffArgs)
+			kickoffArgs = providerReadOnlyAgentArgs(cfg.Provider, agentName, kickoffArgs)
 		} else if cfg.Provider == "opencode" && reason != "" {
 			return nil, fmt.Errorf("provider %s cannot start a verified read-only agent: %s", cfg.Provider, reason)
 		}

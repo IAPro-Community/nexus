@@ -139,6 +139,9 @@ func (d *OpenCodeDriver) Capabilities(ctx context.Context, p model.Profile) Cont
 }
 
 func (d *OpenCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("opencode")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -179,6 +182,9 @@ func (d *OpenCodeDriver) CanResume(ctx context.Context, p model.Profile, provide
 }
 
 func (d *OpenCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume opencode session without valid session ID")
 	}
@@ -186,5 +192,8 @@ func (d *OpenCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, p
 }
 
 func (d *OpenCodeDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("opencode").Kickoff(kickoffPrompt), nil
 }

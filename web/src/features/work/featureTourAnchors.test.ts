@@ -20,6 +20,9 @@ const sourceFiles = [
   'FlowRunSurface.tsx',
   'ComparisonLabPanel.tsx',
   '../usage/UsageSurface.tsx',
+  '../usage/UsageAccountCard.tsx',
+  '../usage/ManagerAccountsPanel.tsx',
+  '../usage/ManagerReportsPanel.tsx',
   '../usage/UsageBalancingPanel.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionNotificationCard.tsx',
@@ -41,8 +44,12 @@ describe('Feature tour implementation parity', () => {
       for (const step of steps) {
         const selector = step.target.match(/^\[data-tour="([^"]+)"\]$/)?.[1];
         expect(selector, `${surface}/${step.id}`).toBeTruthy();
+        const hasLiteralAnchor = source.includes(`data-tour="${selector}"`);
+        const hasConditionalAnchor = new RegExp(
+          String.raw`data-tour=\{[^}]*["']${selector}["'][^}]*\}`,
+        ).test(source);
         expect(
-          source.includes(`data-tour="${selector}"`),
+          hasLiteralAnchor || hasConditionalAnchor,
           `${surface}/${step.id} is not connected to a DOM element`,
         ).toBe(true);
       }

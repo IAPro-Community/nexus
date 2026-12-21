@@ -268,7 +268,7 @@ func (h *NexusHandler) handleAgentDirectorAction(w http.ResponseWriter, r *http.
 	}
 	switch strings.ToUpper(strings.TrimSpace(body.Action)) {
 	case "CANCEL":
-		// Only a live agent can be cancelled; the stop path verifies the
+		// Only a live agent can be canceled; the stop path verifies the
 		// runtime generation before touching the process.
 		state, _ := h.nexus.EffectiveAgentState(agent.ID)
 		if state != store.AgentWorking && state != store.AgentStarting && state != store.AgentRecovering {
@@ -279,7 +279,7 @@ func (h *NexusHandler) handleAgentDirectorAction(w http.ResponseWriter, r *http.
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled", "agent_id": agent.ID})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled", "agent_id": agent.ID}) //nolint:misspell // stable API status token
 	default:
 		writeError(w, http.StatusUnprocessableEntity, "unsupported director action: only CANCEL has a verified implementation")
 	}

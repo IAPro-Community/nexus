@@ -29,9 +29,16 @@ func (h *NexusHandler) handleResourcesList(w http.ResponseWriter, r *http.Reques
 	if accounts == nil {
 		accounts = []nexus.ProviderAccount{}
 	}
+	canControl := false
+	if h.auth != nil {
+		if session := h.auth.AuthenticateRequest(r); session != nil {
+			canControl = session.CanControl()
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"accounts": accounts,
-		"policy":   "BALANCED",
+		"accounts":    accounts,
+		"policy":      "BALANCED",
+		"can_control": canControl,
 	})
 }
 
@@ -104,9 +111,16 @@ func (h *NexusHandler) handleResourcesRefresh(w http.ResponseWriter, r *http.Req
 	if accounts == nil {
 		accounts = []nexus.ProviderAccount{}
 	}
+	canControl := false
+	if h.auth != nil {
+		if session := h.auth.AuthenticateRequest(r); session != nil {
+			canControl = session.CanControl()
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"accounts":          accounts,
 		"policy":            "BALANCED",
+		"can_control":       canControl,
 		"refreshed":         true,
 		"probe_diagnostics": probeDiagnostics,
 	})

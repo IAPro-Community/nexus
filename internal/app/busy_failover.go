@@ -13,6 +13,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
@@ -26,20 +27,21 @@ type runtimeLauncher interface {
 }
 
 type profileSelector interface {
-	SelectBestProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string) (*scheduler.SelectionResult, error)
+	SelectBestProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, requirements ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error)
 }
 
 type balancedProfileSelector interface {
-	SelectNextBalancedProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string) (*scheduler.SelectionResult, error)
+	SelectNextBalancedProfile(ctx context.Context, provider string, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, requirements ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error)
 }
 
-func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, workspace, configuredDefault string, candidates []model.Profile, accounts map[string]model.AccountInfo, selector profileSelector, excluded []string, stderr io.Writer, attemptedRefresh map[string]bool, balanced ...bool) (string, error) {
+func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, workspace, configuredDefault string, candidates []model.Profile, accounts map[string]model.AccountInfo, selector profileSelector, excluded []string, stderr io.Writer, attemptedRefresh map[string]bool, requirements scheduler.SelectionRequirements, balanced ...bool) (string, error) {
 	if stderr == nil {
 		stderr = os.Stderr
 	}
 	if attemptedRefresh == nil {
 		attemptedRefresh = map[string]bool{}
 	}
+	excluded = scheduler.ExpandIdentityExclusions(candidates, accounts, excluded)
 	names := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		if profileNameExcluded(candidate.Name, excluded) {
@@ -59,7 +61,7 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 			return "", selectionErr
 		}
 		remaining := remainingProfiles(candidates, excluded)
-		result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, nil, isBalanced)
+		result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, excluded, isBalanced, requirements)
 		lastResult = result
 		if err != nil {
 			selectionErr = err
@@ -77,7 +79,7 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 	if strings.TrimSpace(explicit) == "" && selector != nil && lastResult != nil && len(lastResult.NeedsRefresh) > 0 {
 		if refreshScopesInParallelTracked(ctx, provider, lastResult.NeedsRefresh, candidates, accounts, stderr, attemptedRefresh) {
 			remaining := remainingProfiles(candidates, excluded)
-			if result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, nil, isBalanced); err == nil && result != nil && result.SelectedProfile != nil {
+			if result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, excluded, isBalanced, requirements); err == nil && result != nil && result.SelectedProfile != nil {
 				lastResult = result
 				selectionErr = nil
 				selected = result.SelectedProfile.Name
@@ -93,7 +95,7 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 		if lastResult.QuotaUnverifiable() {
 			remaining := remainingProfiles(candidates, excluded)
 			if refreshLaunchCandidatesTracked(ctx, provider, explicit, remaining, accounts, stderr, attemptedRefresh) && selector != nil {
-				result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, nil, isBalanced)
+				result, err := selectLaunchProfile(ctx, selector, provider, workspace, remaining, accounts, excluded, isBalanced, requirements)
 				if err == nil && result != nil && result.SelectedProfile != nil {
 					if result.UsedAuxiliaryFallback {
 						fmt.Fprintf(stderr, "%s\n", localization.T("launch.auxiliaryFallback", map[string]any{
@@ -130,15 +132,15 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 	return selected, nil
 }
 
-func selectLaunchProfile(ctx context.Context, selector profileSelector, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool) (*scheduler.SelectionResult, error) {
+func selectLaunchProfile(ctx context.Context, selector profileSelector, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool, requirements scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	if balanced {
 		balancedSelector, ok := selector.(balancedProfileSelector)
 		if !ok {
 			return nil, fmt.Errorf("balanced profile selection is unavailable")
 		}
-		return balancedSelector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded)
+		return balancedSelector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements)
 	}
-	return selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded)
+	return selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements)
 }
 
 func refreshLaunchCandidatesTracked(ctx context.Context, providerName, explicitProfile string, candidates []model.Profile, accounts map[string]model.AccountInfo, stderr io.Writer, attempted map[string]bool) bool {
@@ -313,19 +315,60 @@ func launchWithBusyFailoverTracked(
 	attemptedRefresh map[string]bool,
 	balanced ...bool,
 ) (*registry.RuntimeSession, string, error) {
+	return launchWithBusyFailoverTrackedMode(ctx, l, selector, provider, explicit, workspace, configuredDefault, candidates, accounts, base, stderr, automaticFallback, attemptedRefresh, false, balanced...)
+}
+
+func launchWithSelectedProfileFallbackTracked(
+	ctx context.Context,
+	l runtimeLauncher,
+	selector profileSelector,
+	provider, explicit, workspace, configuredDefault string,
+	candidates []model.Profile,
+	accounts map[string]model.AccountInfo,
+	base launcher.LaunchOptions,
+	stderr io.Writer,
+	automaticFallback bool,
+	attemptedRefresh map[string]bool,
+	balanced ...bool,
+) (*registry.RuntimeSession, string, error) {
+	return launchWithBusyFailoverTrackedMode(ctx, l, selector, provider, explicit, workspace, configuredDefault, candidates, accounts, base, stderr, automaticFallback, attemptedRefresh, true, balanced...)
+}
+
+func launchWithBusyFailoverTrackedMode(
+	ctx context.Context,
+	l runtimeLauncher,
+	selector profileSelector,
+	provider, explicit, workspace, configuredDefault string,
+	candidates []model.Profile,
+	accounts map[string]model.AccountInfo,
+	base launcher.LaunchOptions,
+	stderr io.Writer,
+	automaticFallback bool,
+	attemptedRefresh map[string]bool,
+	fallbackSelectedProfile bool,
+	balanced ...bool,
+) (*registry.RuntimeSession, string, error) {
 	if stderr == nil {
 		stderr = os.Stderr
 	}
 	if attemptedRefresh == nil {
 		attemptedRefresh = map[string]bool{}
 	}
-	allowFailover := automaticFallback && strings.TrimSpace(explicit) == ""
+	balancedRequest := len(balanced) > 0 && balanced[0]
+	// :balance is an explicit request to rotate accounts, so it may skip a
+	// profile that cannot be admitted even when automatic fallback is disabled.
+	// Ordinary automatic selection still obeys the user's fallback setting.
+	currentExplicit := explicit
+	allowFailover := strings.TrimSpace(explicit) == "" && (automaticFallback || balancedRequest)
+	if fallbackSelectedProfile && strings.TrimSpace(explicit) != "" {
+		allowFailover = true
+	}
 	var excluded []string
 	var lastBusy string
 	attempted := map[string]bool{}
 
 	for {
-		selected, err := resolveLaunchProfileTracked(ctx, provider, explicit, workspace, configuredDefault, candidates, accounts, selector, excluded, stderr, attemptedRefresh, balanced...)
+		selected, err := resolveLaunchProfileTracked(ctx, provider, currentExplicit, workspace, configuredDefault, candidates, accounts, selector, excluded, stderr, attemptedRefresh, scheduler.SelectionRequirements{Model: launchRequestedModel(base.Model, base.Args)}, balanced...)
 		if err != nil {
 			if lastBusy != "" {
 				return nil, lastBusy, fmt.Errorf("%s profile %s is busy and no fallback profiles are available", provider, lastBusy)
@@ -347,7 +390,7 @@ func launchWithBusyFailoverTracked(
 		if err == nil {
 			return session, selected, nil
 		}
-		if !errors.Is(err, codex.ErrTUIBusy) {
+		if !isUnavailableProfileError(err) {
 			return nil, selected, err
 		}
 		if !allowFailover {
@@ -355,8 +398,28 @@ func launchWithBusyFailoverTracked(
 		}
 		lastBusy = selected
 		excluded = append(excluded, selected)
-		fmt.Fprintf(stderr, "⚠ Profile %s:%s is busy. Automatically falling back...\n", provider, selected)
+		currentExplicit = ""
+		fmt.Fprintf(stderr, "⚠ Profile %s:%s cannot accept a new run. Automatically falling back...\n", provider, selected)
 	}
+}
+
+func isUnavailableProfileError(err error) bool {
+	return errors.Is(err, codex.ErrTUIBusy) || errors.Is(err, profilepolicy.ErrProfileBusy)
+}
+
+func launchRequestedModel(explicit string, args []string) string {
+	if strings.TrimSpace(explicit) != "" {
+		return explicit
+	}
+	for i, arg := range args {
+		if strings.HasPrefix(arg, "--model=") {
+			return strings.TrimPrefix(arg, "--model=")
+		}
+		if (arg == "--model" || arg == "-m") && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
 }
 
 func busyProfileError(provider, profileName string) error {

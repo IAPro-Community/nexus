@@ -175,7 +175,6 @@ func TestWorkspaceChatPromotionRequiresConsentAndIsIdempotent(t *testing.T) {
 	if !foundSynthesis {
 		t.Fatal("finished team chain must record a team_synthesis turn in the thread")
 	}
-
 }
 
 // A promotion of another project's session must be refused (cross-project IDOR).

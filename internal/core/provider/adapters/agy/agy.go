@@ -155,7 +155,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 			"DBUS_SESSION_BUS_ADDRESS": "unix:path=/dev/null",
 		}, "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
 	}
-	return runtime.RunInteractive(wrappedBin, wrappedArgs, env, cwd, string(a.ID()))
+	return runtime.RunInteractiveWithProfileContext(ctx, wrappedBin, wrappedArgs, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
@@ -493,7 +493,10 @@ func (a *Adapter) RefreshUsage(ctx context.Context, p model.Profile) model.Usage
 	if live, ok := a.fetchLiveQuota(ctx, p); ok {
 		if p.AccountScope.Verifiable() && a.snapshotBoundToProfile(p, live, identityAnchor) {
 			live.AccountScope = p.AccountScope
-			_ = quota.NewEngine(quota.DefaultTTL).SaveUsageForScope(p.AccountScope, live)
+			// PersistUsageForScope revalidates the generation under the shared
+			// cross-process lock, so a profile deleted or re-authenticated while
+			// this probe ran never receives this observation.
+			_ = quota.NewEngine(quota.DefaultTTL).PersistUsageForScope(p.AccountScope, live)
 		}
 		if debug {
 			slog.Debug("AGY RefreshUsage: returning live snapshot", "profile", p.Name, "status", live.Status, "windows", len(live.Windows))

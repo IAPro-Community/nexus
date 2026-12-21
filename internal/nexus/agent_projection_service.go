@@ -820,6 +820,17 @@ func (n *Nexus) resolveAgentProjectionContext(ctx context.Context, runtimeID str
 	if !strings.EqualFold(cfg.Provider, generation.Provider) {
 		return nil, fmt.Errorf("runtime provider %s differs from revision provider %s", generation.Provider, cfg.Provider)
 	}
+	// Every projection entrypoint (plan, apply, discovery, activation and
+	// enforcement probes) resolves its target here and may start a provider
+	// process to inspect it, so the persisted policy is revalidated after
+	// resolution and before any of that work begins.
+	projectionProfile := cfg.Profile
+	if projectionProfile == "" {
+		projectionProfile = generation.Profile
+	}
+	if err := launcher.EnsureProfileExecutable(generation.Provider, projectionProfile); err != nil {
+		return nil, err
+	}
 
 	roleView, err := n.EffectiveRuntimeExecutionRole(runtimeID)
 	if err != nil {

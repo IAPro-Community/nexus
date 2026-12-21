@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,6 +40,16 @@ import (
 const (
 	workspaceChatPromotionKeyPrefix = "workspace_chat_promotion:"
 )
+
+// errPromotionCanceled reports that an approval raced a durable cancel: the
+// canceled state wins and the caller must answer 409 instead of starting the
+// chain.
+var errPromotionCanceled = errors.New("workspace chat promotion was canceled")
+
+// errTeamExecutionDisabled reports that a NEW approval was attempted while the
+// Composer+Flow capability is off. It never applies to a replay of an approval
+// that already happened: replaying a durable record is not a new execution.
+var errTeamExecutionDisabled = errors.New("team execution is disabled: enable NEXUS_FEATURES_ENABLED=true with NEXUS_FEATURE_COMPOSER=true and NEXUS_FEATURE_FLOW=true")
 
 // WorkspaceChatPromotionStep is one team step and its honest state.
 type WorkspaceChatPromotionStep struct {
@@ -133,24 +145,228 @@ func (h *NexusHandler) promotionProposal(ctx context.Context, projectID, goal st
 	}, nil
 }
 
-func readChatPromotion(st *store.Store, id string) (*WorkspaceChatPromotion, error) {
-	raw, err := st.GetSetting(workspaceChatPromotionKeyPrefix + id)
-	if err != nil {
-		return nil, nil
-	}
-	var out WorkspaceChatPromotion
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
+// writeChatPromotion inserts the proposal row. Only propose uses it: every
+// later state change goes through transitionChatPromotion so a stale read can
+// never resurrect an older status.
 func writeChatPromotion(st *store.Store, record *WorkspaceChatPromotion) error {
 	raw, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
 	return st.PutSetting(workspaceChatPromotionKeyPrefix+record.ID, string(raw))
+}
+
+// readChatPromotionRaw returns the stored value together with its decoded
+// record, so a caller can compare-and-swap against exactly the bytes it read.
+func readChatPromotionRaw(st *store.Store, id string) (string, *WorkspaceChatPromotion, error) {
+	raw, err := st.GetSetting(workspaceChatPromotionKeyPrefix + id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return "", nil, nil
+		}
+		return "", nil, err
+	}
+	var out WorkspaceChatPromotion
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return "", nil, fmt.Errorf("decode workspace chat promotion %s: %w", id, err)
+	}
+	return raw, &out, nil
+}
+
+func readChatPromotion(st *store.Store, id string) (*WorkspaceChatPromotion, error) {
+	_, record, err := readChatPromotionRaw(st, id)
+	return record, err
+}
+
+// chatPromotionTerminal reports whether a status is a final outcome that no
+// later transition may overwrite.
+func chatPromotionTerminal(status string) bool {
+	switch status {
+	case "CANCELED", "COMPLETED", "PARTIAL", "FAILED":
+		return true
+	}
+	return false
+}
+
+// transitionChatPromotion applies one state change to a durable promotion
+// record with a compare-and-swap on the stored value. The mutate callback
+// receives the newly read record and returns whether it wants to write it;
+// reporting false means "this transition does not apply to the current state".
+//
+// The primitive is the consent boundary's only writer, so concurrent
+// approvals/worker writes/journaled cancels can never both win: SQLite
+// serializes the conditional UPDATE, the loser re-reads, observes the
+// winner's state, and only writes again if its callback still applies. A
+// canceled record is therefore never revived by a late approval, and a
+// background chain never overwrites the human's cancel.
+func transitionChatPromotion(st *store.Store, id string, mutate func(*WorkspaceChatPromotion) (bool, error)) (*WorkspaceChatPromotion, bool, error) {
+	if st == nil {
+		return nil, false, errors.New("workspace chat promotion store unavailable")
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, false, errors.New("workspace chat promotion id is required")
+	}
+	key := workspaceChatPromotionKeyPrefix + id
+	// A bounded retry loop instead of an unbounded one: each iteration is a
+	// real write contention round, and a pathological store must surface an
+	// honest error rather than spin forever inside an HTTP request.
+	const maxAttempts = 8
+	for range maxAttempts {
+		expected, current, err := readChatPromotionRaw(st, id)
+		if err != nil {
+			return nil, false, err
+		}
+		if current == nil {
+			return nil, false, nil
+		}
+		applies, err := mutate(current)
+		if err != nil {
+			return current, false, err
+		}
+		if !applies {
+			return current, false, nil
+		}
+		current.UpdatedAt = time.Now().UTC()
+		encoded, err := json.Marshal(current)
+		if err != nil {
+			return current, false, fmt.Errorf("encode workspace chat promotion %s: %w", id, err)
+		}
+		won, err := st.CompareAndSwapSetting(key, expected, string(encoded))
+		if err != nil {
+			return current, false, err
+		}
+		if won {
+			return current, true, nil
+		}
+	}
+	return nil, false, fmt.Errorf("workspace chat promotion %s: state changed concurrently %d times; retry the request", id, maxAttempts)
+}
+
+// chatTeamPersist is the background chain's writer. The chain owns step-level
+// facts but never the durable outcome of a terminal record: once the promotion
+// is CANCELED/COMPLETED/PARTIAL/FAILED the status is preserved, and a step that
+// was interrupted is never promoted to DONE — its success is not claimed.
+// A step that was already RUNNING when the record became terminal is finalized
+// as FAILED with an honest reason instead of being left RUNNING forever; a
+// failure annotation on an interrupted step is recorded as well. It reports
+// whether the write changed anything.
+func chatTeamPersist(st *store.Store, id string, mutate func(*WorkspaceChatPromotion) bool) (*WorkspaceChatPromotion, bool, error) {
+	return transitionChatPromotion(st, id, func(current *WorkspaceChatPromotion) (bool, error) {
+		beforeStatus := current.Status
+		beforeSteps := append([]WorkspaceChatPromotionStep(nil), current.Steps...)
+		if !mutate(current) {
+			return false, nil
+		}
+		if chatPromotionTerminal(beforeStatus) {
+			current.Status = beforeStatus
+			for i := range current.Steps {
+				if i >= len(beforeSteps) {
+					continue
+				}
+				// The terminal record owns the outcome: a late DONE is refused
+				// and the step keeps the state it had before the write.
+				if current.Steps[i].Status == "DONE" && beforeSteps[i].Status != "DONE" {
+					current.Steps[i] = beforeSteps[i]
+				}
+				// A step that was in flight when the record ended is finalized
+				// with a failure instead of being left RUNNING forever. This
+				// holds even when this write did not touch the step, so a
+				// terminal row produced by another path is repaired honestly.
+				if current.Steps[i].Status == "RUNNING" {
+					current.Steps[i].Status = "FAILED"
+					if current.Steps[i].Error == "" {
+						current.Steps[i].Error = "passo interrompido: promoção encerrada antes da conclusão"
+					}
+				}
+			}
+		}
+		if current.Status == beforeStatus && chatPromotionStepsEqual(current.Steps, beforeSteps) {
+			return false, nil
+		}
+		return true, nil
+	})
+}
+
+// claimChatPromotionStep is the dispatch gate in front of DelegateSingleTurn.
+// It claims one PENDING step only while the promotion is still RUNNING, so a
+// cancel that landed after the chain read the record wins and no provider turn
+// starts for a withdrawn request. Exactly one caller can apply a claim for a
+// given step: the compare-and-swap serializes the write across goroutines and
+// processes, and a second claim sees the step already RUNNING (or the record
+// already terminal) and reports false. Every false claim returns before the
+// delegated turn, so an applied claim is a hard upper bound on the number of
+// execution attempts for that step.
+func claimChatPromotionStep(st *store.Store, promotionID string, next int) (bool, error) {
+	_, applied, err := transitionChatPromotion(st, promotionID, func(current *WorkspaceChatPromotion) (bool, error) {
+		if current.Status != "RUNNING" || next < 0 || next >= len(current.Steps) {
+			return false, nil
+		}
+		if current.Steps[next].Status != "PENDING" {
+			return false, nil
+		}
+		current.Steps[next].Status = "RUNNING"
+		return true, nil
+	})
+	return applied, err
+}
+
+// cancelChatPromotion moves a non-terminal promotion to CANCELED and finalizes
+// the step that was in flight in the same write. The human cancel owns the
+// outcome: the status stays CANCELED, no success is claimed, and a step cannot
+// be left RUNNING forever because the chain is interrupted, lost its runtime or
+// belongs to a dead process. A terminal record is returned unchanged (applied
+// false) instead of being downgraded.
+func cancelChatPromotion(st *store.Store, promotionID string) (*WorkspaceChatPromotion, bool, error) {
+	return transitionChatPromotion(st, promotionID, func(current *WorkspaceChatPromotion) (bool, error) {
+		if chatPromotionTerminal(current.Status) {
+			return false, nil
+		}
+		current.Status = "CANCELED"
+		for i := range current.Steps {
+			if current.Steps[i].Status != "RUNNING" {
+				continue
+			}
+			current.Steps[i].Status = "FAILED"
+			if current.Steps[i].Error == "" {
+				current.Steps[i].Error = "cancelada pelo usuário durante o passo"
+			}
+		}
+		return true, nil
+	})
+}
+
+// chatPromotionStepsEqual reports whether two step lists hold the same facts.
+func chatPromotionStepsEqual(a, b []WorkspaceChatPromotionStep) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Title != b[i].Title || a[i].Goal != b[i].Goal ||
+			a[i].Role != b[i].Role || a[i].Status != b[i].Status || a[i].Provider != b[i].Provider ||
+			a[i].Profile != b[i].Profile || a[i].Output != b[i].Output || a[i].Error != b[i].Error ||
+			!slices.Equal(a[i].Dependencies, b[i].Dependencies) {
+			return false
+		}
+	}
+	return true
+}
+
+// writeChatPromotionReplay answers a propose retry with the proposal that is
+// already durable. The caller never rewrites the row: the stored record may
+// already be RUNNING or CANCELED because another request approved or refused
+// it, and a replay must not reset that state.
+func (h *NexusHandler) writeChatPromotionReplay(w http.ResponseWriter, r *http.Request, projectID string, existing *WorkspaceChatPromotion) {
+	proposal, err := h.promotionProposal(r.Context(), projectID, existing.Goal)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"promotion": existing,
+		"proposal":  proposal,
+		"replayed":  true,
+	})
 }
 
 // handleWorkspaceChatPromote is the single endpoint of the collaboration flow:
@@ -228,16 +444,7 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 				return
 			}
 			if existing != nil {
-				proposal, perr := h.promotionProposal(r.Context(), projectID, existing.Goal)
-				if perr != nil {
-					writeError(w, http.StatusBadRequest, perr.Error())
-					return
-				}
-				writeJSON(w, http.StatusOK, map[string]any{
-					"promotion": existing,
-					"proposal":  proposal,
-					"replayed":  true,
-				})
+				h.writeChatPromotionReplay(w, r, projectID, existing)
 				return
 			}
 		}
@@ -277,7 +484,35 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 			UpdatedAt:      now,
 			Idempotency:    strings.TrimSpace(body.IdempotencyKey),
 		}
-		if err := writeChatPromotion(st, record); err != nil {
+		// A keyed proposal has a deterministic id, so two concurrent propose
+		// retries race for the same row. Insert-if-absent makes the first
+		// writer the only creator: a loser must not overwrite a record an
+		// approval may already own. An unkeyed proposal gets a fresh id.
+		if record.Idempotency != "" {
+			raw, err := json.Marshal(record)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			inserted, err := st.InsertSettingIfAbsent(workspaceChatPromotionKeyPrefix+record.ID, string(raw))
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if !inserted {
+				existing, err := readChatPromotion(st, record.ID)
+				if err != nil {
+					writeError(w, http.StatusInternalServerError, err.Error())
+					return
+				}
+				if existing == nil {
+					writeError(w, http.StatusConflict, "workspace chat promotion was created concurrently; retry the request")
+					return
+				}
+				h.writeChatPromotionReplay(w, r, projectID, existing)
+				return
+			}
+		} else if err := writeChatPromotion(st, record); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -299,79 +534,105 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "workspace chat promotion not found")
 		return
 	}
-	switch parts[6] {
-	case "cancel":
-		if record.Status == "RUNNING" {
-			// Stop the in-flight chain at the next step boundary. The chain
-			// goroutine observes the record status before each step, so
-			// canceling is race-safe and honest: the current step finishes or
-			// is interrupted on its own runtime, no new step starts.
-			record.Status = "CANCELED"
-			record.UpdatedAt = time.Now().UTC()
-			if err := writeChatPromotion(st, record); err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-			writeJSON(w, http.StatusOK, record)
-			return
-		}
-		record.Status = "CANCELED"
-		record.UpdatedAt = time.Now().UTC()
-		if err := writeChatPromotion(st, record); err != nil {
+	// Cancel stops the chain at the next step boundary, records the confirmed
+	// state and finalizes the step that is in flight. The write is a
+	// compare-and-swap, so a cancel that lands while an approval is being
+	// written is never lost: either the approval owns RUNNING and this cancel
+	// wins afterwards (the chain observes CANCELED before the next step), or
+	// this cancel owns CANCELED and the approval refuses. A terminal record is
+	// returned unchanged instead of being downgraded.
+	if parts[6] == "cancel" {
+		updated, applied, err := cancelChatPromotion(st, parts[5])
+		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, record)
-	case "approve":
-		if record.Status == "CANCELED" {
+		if updated == nil {
+			writeError(w, http.StatusNotFound, "workspace chat promotion not found")
+			return
+		}
+		if applied {
+			// Stop the in-flight chain runtime too: the goroutine observes the
+			// durable status before each step, and the context cancellation
+			// unwinds the turn that is already running.
+			if handle, ok := h.workspaceChatCancels.Load("promotion:" + updated.ID); ok {
+				if cancel, ok := handle.(context.CancelFunc); ok {
+					cancel()
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, updated)
+		return
+	}
+
+	// Approve is the human consent boundary. The goal can only be checked on
+	// the immutable proposal; every state decision happens inside the
+	// compare-and-swap transition below.
+	var body struct {
+		Goal string `json:"goal"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, workspaceChatMaxBodyBytes)).Decode(&body)
+	}
+	if goal := strings.TrimSpace(body.Goal); goal != "" && goal != record.Goal {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":     "goal changed after the proposal was shown; propose again so the team/limits reflect the new scope",
+			"promotion": record,
+		})
+		return
+	}
+	// Freeze the approved plan and start the sequential chain exactly once.
+	// Exactly one concurrent approver wins this transition; every loser
+	// re-reads and returns the durable record idempotently without touching
+	// the frozen steps or starting a second chain.
+	//
+	// The gradual-rollout gate lives INSIDE the transition so it only refuses a
+	// NEW execution: replaying an approval that already happened (RUNNING or
+	// terminal) is a read of durable state and must stay 200 even after the
+	// Composer+Flow capability is turned off. Proposing and canceling remain
+	// available with the capability off.
+	approved, started, err := transitionChatPromotion(st, parts[5], func(current *WorkspaceChatPromotion) (bool, error) {
+		if current.Status == "CANCELED" {
+			return false, errPromotionCanceled
+		}
+		if current.Status != "PREPARED" && current.Status != "REJECTED" {
+			// Replay: this approval already happened, nothing new starts.
+			return false, nil
+		}
+		if !optionalFeatureEnabled(featureComposer) || !optionalFeatureEnabled(featureFlow) {
+			return false, errTeamExecutionDisabled
+		}
+		current.Status = "RUNNING"
+		current.Error = ""
+		for i := range current.Steps {
+			current.Steps[i].Status = "PENDING"
+			current.Steps[i].Output = ""
+			current.Steps[i].Error = ""
+		}
+		return true, nil
+	})
+	if err != nil {
+		if errors.Is(err, errPromotionCanceled) {
 			writeError(w, http.StatusConflict, "promotion was canceled; create a new proposal")
 			return
 		}
-		var body struct {
-			Goal string `json:"goal"`
-		}
-		if r.Body != nil {
-			_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, workspaceChatMaxBodyBytes)).Decode(&body)
-		}
-		goal := strings.TrimSpace(body.Goal)
-		if goal != "" && goal != record.Goal {
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":     "goal changed after the proposal was shown; propose again so the team/limits reflect the new scope",
-				"promotion": record,
-			})
+		if errors.Is(err, errTeamExecutionDisabled) {
+			writeError(w, http.StatusConflict, errTeamExecutionDisabled.Error())
 			return
 		}
-		// Idempotent approval: a team that already started (or finished) is
-		// returned unchanged, never duplicated.
-		if record.Status != "PREPARED" && record.Status != "REJECTED" {
-			writeJSON(w, http.StatusOK, record)
-			return
-		}
-		// Gradual rollout: the team chain is only available when the
-		// Composer+Flow optional capability is enabled. Mission is
-		// discontinued and is not part of this path.
-		if !optionalFeatureEnabled(featureComposer) || !optionalFeatureEnabled(featureFlow) {
-			writeError(w, http.StatusConflict, "team execution is disabled: enable NEXUS_FEATURES_ENABLED=true with NEXUS_FEATURE_COMPOSER=true and NEXUS_FEATURE_FLOW=true")
-			return
-		}
-		// Freeze the approved plan and start the sequential chain once.
-		record.Status = "RUNNING"
-		record.Error = ""
-		record.UpdatedAt = time.Now().UTC()
-		for i := range record.Steps {
-			record.Steps[i].Status = "PENDING"
-			record.Steps[i].Output = ""
-			record.Steps[i].Error = ""
-		}
-		if err := writeChatPromotion(st, record); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		chainCtx, cancel := context.WithCancel(context.Background())
-		h.workspaceChatCancels.Store("promotion:"+record.ID, cancel)
-		go h.executeChatTeam(chainCtx, cancel, projectID, sessionID, record.ID)
-		writeJSON(w, http.StatusOK, record)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
+	if approved == nil {
+		writeError(w, http.StatusNotFound, "workspace chat promotion not found")
+		return
+	}
+	if started {
+		chainCtx, cancel := context.WithCancel(context.Background())
+		h.workspaceChatCancels.Store("promotion:"+approved.ID, cancel)
+		go h.executeChatTeam(chainCtx, cancel, projectID, sessionID, approved.ID)
+	}
+	writeJSON(w, http.StatusOK, approved)
 }
 
 // executeChatTeam runs the approved team steps in dependency order through the
@@ -388,10 +649,6 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 	if st == nil {
 		return
 	}
-	persist := func(record *WorkspaceChatPromotion) {
-		record.UpdatedAt = time.Now().UTC()
-		_ = writeChatPromotion(st, record)
-	}
 	load := func() *WorkspaceChatPromotion {
 		record, err := readChatPromotion(st, promotionID)
 		if err != nil || record == nil {
@@ -399,13 +656,28 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 		}
 		return record
 	}
-	startedAt := time.Now()
+	// updateStep applies a step-level fact to the freshly read record. The
+	// worker never writes a stale snapshot: chatTeamPersist re-reads and
+	// compare-and-swaps, and it refuses to rewrite the durable status of a
+	// terminal record (a cancel that landed mid-step stays CANCELED).
+	updateStep := func(index int, mutate func(step *WorkspaceChatPromotionStep)) bool {
+		_, applied, err := chatTeamPersist(st, promotionID, func(current *WorkspaceChatPromotion) bool {
+			if index < 0 || index >= len(current.Steps) {
+				return false
+			}
+			mutate(&current.Steps[index])
+			return true
+		})
+		if err != nil {
+			return false
+		}
+		return applied
+	}
 	for {
 		if ctx.Err() != nil {
-			if record := load(); record != nil && record.Status == "RUNNING" {
-				record.Status = "CANCELED"
-				persist(record)
-			}
+			// The runtime was stopped: record the cancel and finalize the step
+			// that was in flight, exactly like an explicit cancel request.
+			_, _, _ = cancelChatPromotion(st, promotionID)
 			return
 		}
 		record := load()
@@ -436,9 +708,15 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 			}
 		}
 		if blockedBy != "" {
-			record.Steps[next].Status = "SKIPPED"
-			record.Steps[next].Error = "depende de passo falho: " + blockedBy
-			persist(record)
+			if !updateStep(next, func(step *WorkspaceChatPromotionStep) {
+				if step.Status != "PENDING" {
+					return
+				}
+				step.Status = "SKIPPED"
+				step.Error = "depende de passo falho: " + blockedBy
+			}) {
+				return
+			}
 			continue
 		}
 		// Build the prompt: the team goal + the real outputs of prior done steps
@@ -464,9 +742,13 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 			b.WriteString(output)
 		}
 		b.WriteString("\n\nResponda de forma concisa, citando arquivos e evidências quando aplicável.")
-		step := &record.Steps[next]
-		step.Status = "RUNNING"
-		persist(record)
+		// Claim the step only while the chain is still RUNNING: a cancel that
+		// landed between the read above and this write wins and no provider
+		// turn starts for a canceled chain.
+		claimed, claimErr := claimChatPromotionStep(st, promotionID, next)
+		if claimErr != nil || !claimed {
+			return
+		}
 
 		result, err := h.nexus.DelegateSingleTurn(ctx, nexus.SingleTurnDelegateRequest{
 			ProjectID: projectID,
@@ -480,98 +762,116 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 			ExplicitSelection:    record.PreferProvider != "",
 			ObservationSessionID: sessionID,
 		})
-		record = load()
-		if record == nil {
+		current := load()
+		if current == nil {
 			return
 		}
-		if ctx.Err() != nil || record.Status == "CANCELED" {
-			if record.Status != "CANCELED" {
-				record.Status = "CANCELED"
+		if ctx.Err() != nil || current.Status == "CANCELED" {
+			if !updateStep(next, func(step *WorkspaceChatPromotionStep) {
+				if step.Status != "RUNNING" {
+					return
+				}
+				step.Status = "FAILED"
+				if err != nil {
+					step.Error = err.Error()
+				} else {
+					step.Error = "cancelada pelo usuário"
+				}
+			}) {
+				return
 			}
-			if err != nil {
-				record.Steps[next].Status = "FAILED"
-				record.Steps[next].Error = err.Error()
-			}
-			persist(record)
 			return
 		}
 		if err != nil {
-			record.Steps[next].Status = "FAILED"
-			record.Steps[next].Error = err.Error()
-			persist(record)
+			if !updateStep(next, func(step *WorkspaceChatPromotionStep) {
+				step.Status = "FAILED"
+				step.Error = err.Error()
+			}) {
+				return
+			}
 			continue
 		}
-		record.Steps[next].Status = "DONE"
-		record.Steps[next].Provider = result.Provider
-		record.Steps[next].Profile = result.Profile
-		record.Steps[next].Output = result.Output
-		record.Steps[next].Error = ""
-		persist(record)
+		if !updateStep(next, func(step *WorkspaceChatPromotionStep) {
+			step.Status = "DONE"
+			step.Provider = result.Provider
+			step.Profile = result.Profile
+			step.Output = result.Output
+			step.Error = ""
+		}) {
+			return
+		}
 	}
 
-	record := load()
-	if record == nil || record.Status != "RUNNING" {
+	// The final synthesis is written only if this chain still owns RUNNING.
+	// A cancel that landed while the last step ran wins: the record stays
+	// CANCELED and no synthesis turn claims success.
+	var finalized *WorkspaceChatPromotion
+	_, applied, err := chatTeamPersist(st, promotionID, func(record *WorkspaceChatPromotion) bool {
+		if record.Status != "RUNNING" {
+			return false
+		}
+		done, failed, skipped := 0, 0, 0
+		for i := range record.Steps {
+			switch record.Steps[i].Status {
+			case "DONE":
+				done++
+			case "FAILED":
+				failed++
+			case "SKIPPED":
+				skipped++
+			}
+		}
+		switch {
+		case failed == 0 && skipped == 0:
+			record.Status = "COMPLETED"
+		case done > 0:
+			record.Status = "PARTIAL"
+		default:
+			record.Status = "FAILED"
+		}
+		// Final synthesis from the real outputs (no invented success). A
+		// partial chain states which steps failed/skipped.
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "Resumo da equipe (%d de %d passos concluídos", done, len(record.Steps))
+		if failed+skipped > 0 {
+			fmt.Fprintf(&sb, ", %d falharam, %d pulados", failed, skipped)
+		}
+		sb.WriteString("):\n")
+		for i := range record.Steps {
+			step := record.Steps[i]
+			if step.Status != "DONE" {
+				continue
+			}
+			output := strings.TrimSpace(step.Output)
+			if len(output) > 4000 {
+				output = output[:4000] + "…"
+			}
+			sb.WriteString("\n### " + step.Title + " (" + step.Provider + ":" + step.Profile + ")\n" + output + "\n")
+		}
+		for i := range record.Steps {
+			if record.Steps[i].Status != "FAILED" && record.Steps[i].Status != "SKIPPED" {
+				continue
+			}
+			sb.WriteString("\n### Pendente: " + record.Steps[i].Title + "\n")
+			if record.Steps[i].Error != "" {
+				sb.WriteString(record.Steps[i].Error + "\n")
+			}
+		}
+		record.Synthesis = sb.String()
+		finalized = record
+		return true
+	})
+	if err != nil || !applied || finalized == nil {
 		return
 	}
-	done, failed, skipped := 0, 0, 0
-	for i := range record.Steps {
-		switch record.Steps[i].Status {
-		case "DONE":
-			done++
-		case "FAILED":
-			failed++
-		case "SKIPPED":
-			skipped++
-		}
-	}
-	switch {
-	case failed == 0 && skipped == 0:
-		record.Status = "COMPLETED"
-	case done > 0:
-		record.Status = "PARTIAL"
-	default:
-		record.Status = "FAILED"
-	}
-	// Final synthesis from the real outputs (no invented success). A partial
-	// chain states which steps failed/skipped.
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("Resumo da equipe (%d de %d passos concluídos", done, len(record.Steps)))
-	if failed+skipped > 0 {
-		sb.WriteString(fmt.Sprintf(", %d falharam, %d pulados", failed, skipped))
-	}
-	sb.WriteString("):\n")
-	for i := range record.Steps {
-		step := record.Steps[i]
-		if step.Status != "DONE" {
-			continue
-		}
-		output := strings.TrimSpace(step.Output)
-		if len(output) > 4000 {
-			output = output[:4000] + "…"
-		}
-		sb.WriteString("\n### " + step.Title + " (" + step.Provider + ":" + step.Profile + ")\n" + output + "\n")
-	}
-	for i := range record.Steps {
-		if record.Steps[i].Status != "FAILED" && record.Steps[i].Status != "SKIPPED" {
-			continue
-		}
-		sb.WriteString("\n### Pendente: " + record.Steps[i].Title + "\n")
-		if record.Steps[i].Error != "" {
-			sb.WriteString(record.Steps[i].Error + "\n")
-		}
-	}
-	record.Synthesis = sb.String()
-	_ = startedAt
-	record.UpdatedAt = time.Now().UTC()
-	_ = writeChatPromotion(st, record)
 	_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
 		SessionID: sessionID,
 		Role:      store.WorkspaceChatAssistant,
-		Content:   record.Synthesis,
+		Content:   finalized.Synthesis,
 		Kind:      "team_synthesis",
 		PayloadJSON: mustJSON(map[string]any{
-			"promotion_id": record.ID,
-			"status":       record.Status,
+			"promotion_id": finalized.ID,
+			"status":       finalized.Status,
 		}),
 	})
 }

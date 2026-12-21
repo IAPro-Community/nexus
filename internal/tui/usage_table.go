@@ -87,15 +87,20 @@ type InstalledProviderInfo struct {
 	Profiles  int
 }
 
-// UsageTableRow is the presentation representation of an account quota window or provider row.
+// UsageTableRow is the presentation representation of one model group of an
+// account: the identity, the status derived from the read, and the quota
+// windows the provider actually reported for that group.
 type UsageTableRow struct {
-	Provider    string
-	Profile     string
-	Account     string
-	Plan        string
-	Group       string
-	FiveHour    string
-	Weekly      string
+	Provider     string
+	Profile      string
+	Account      string
+	AccountScope model.AccountScope
+	Plan         string
+	Group        string
+	// Windows lists the observed quota windows of this group in provider
+	// order. The table derives one column per observed duration from it, so a
+	// 90-minute window is presented as a 90-minute window.
+	Windows     []UsageWindowCell
 	Status      string
 	ModelName   string
 	LastUpdated string
@@ -170,9 +175,29 @@ type usageTableModel struct {
 	cachedQuotaView map[string]quotaViewCache
 	// refreshing tracks provider:profile keys with an in-flight on-demand refresh.
 	refreshing map[string]bool
+	// latestReadAt records when the newest read per provider:profile started;
+	// results of older reads must not clear the newer spinner.
+	latestReadAt map[string]time.Time
+	// manualReads records the dispatch time of the interactive refresh still
+	// in flight per provider:profile. While one is pending, automatic polls
+	// and probes must neither advance the read clock nor deliver rows for the
+	// key: the operator's answer is the newest evidence for it and must be
+	// able to stop its own spinner.
+	manualReads map[string]time.Time
+	// rowsAcceptedAt records when the displayed observation per provider:profile
+	// was accepted; reads dispatched before that belong to an older generation.
+	rowsAcceptedAt  map[string]time.Time
+	removedProfiles map[string]bool
 	// Scheduled Codex probes continue after the initial cached-first load,
 	// including when an interactive TUI releases its profile lock later.
 	lastCodexProbe time.Time
+	// latestLoadAt records when the newest full quota load started, so an older
+	// load cannot clear the global loading indicator of a newer one.
+	latestLoadAt time.Time
+	// liveQueryAt is the dispatch time of the initial live query whose answer
+	// still owns the loading spinner. Only that answer ends it, so a late batch
+	// cannot hide a newer query and the spinner never looks idle mid-probe.
+	liveQueryAt time.Time
 
 	// Accounts table
 	allAccounts      []UsageTableRow
@@ -192,6 +217,7 @@ type usageTableModel struct {
 	addProfileInput    textinput.Model
 	// removeAccountRow is the configured account awaiting removal confirmation.
 	removeAccountRow UsageTableRow
+	quotaScroll      int
 
 	// Selection & lifecycle
 	chosenResult *SelectionResult
@@ -209,6 +235,12 @@ type quotasLoadedMsg struct {
 	rows     []UsageTableRow
 	accounts map[string]model.AccountInfo
 	silent   bool
+	// requestedAt is when the read that produced the rows started. Results from
+	// an older read must not clear a newer spinner.
+	requestedAt time.Time
+	// superseded marks provider:profile keys whose profile was deleted,
+	// recreated or renamed while the read was in flight.
+	superseded map[string]bool
 }
 
 type sessionsLoadedMsg struct {
@@ -225,11 +257,211 @@ type accountRefreshedMsg struct {
 	profile  string
 	rows     []UsageTableRow
 	acc      model.AccountInfo
+	// probeResult is the classified outcome of the live probe.
+	probeResult string
+	// requestedAt is when the read started; superseded reports that the profile
+	// generation changed while the read was in flight.
+	requestedAt time.Time
+	superseded  bool
+}
+
+// A late response for the same observed account must not replace newer quota.
+// If identity or timestamps are unavailable, keep the normal refresh path.
+func olderAccountObservation(current, incoming []UsageTableRow) bool {
+	if len(incoming) == 0 || !incoming[0].AccountScope.Verifiable() || incoming[0].FetchedAt.IsZero() {
+		return false
+	}
+	next := incoming[0]
+	for _, row := range current {
+		if row.Provider == next.Provider && row.Profile == next.Profile &&
+			row.AccountScope.Verifiable() && row.AccountScope.Key() == next.AccountScope.Key() && !row.FetchedAt.IsZero() &&
+			row.FetchedAt.After(next.FetchedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 // accountsRefreshedMsg carries the result of an on-demand refresh of all accounts.
 type accountsRefreshedMsg struct {
 	results []accountRefreshedMsg
+	// filtered lists the requested keys the batch skipped because the profile
+	// no longer exists. They still need a completion so their refresh markers
+	// do not hang, but they are not queries.
+	filtered []string
+	// requestedAt is when the batch was dispatched. It closes the loading
+	// spinner of the query it answers and dates the completions of the keys
+	// it filtered out; an older batch must not touch a newer request.
+	requestedAt time.Time
+}
+
+// profileReadGeneration is the durable identity generation captured when a
+// read starts. Recomputing it when the read finishes detects a profile that
+// was deleted, recreated under the same name or renamed in flight.
+type profileReadGeneration struct {
+	scope model.AccountScope
+	ok    bool
+}
+
+func captureProfileGeneration(provider, name string) profileReadGeneration {
+	generation := profile.CaptureUsageGeneration(provider, name)
+	return profileReadGeneration{scope: generation.Scope, ok: generation.Known}
+}
+
+// superseded reports whether the generation captured at the start of the read
+// no longer owns the profile root. Legacy roots are anchored by the profile layer
+// before dispatch.
+func (g profileReadGeneration) superseded(provider, name string) bool {
+	return g.usageGeneration().Superseded(provider, name)
+}
+
+// usageGeneration hands the captured generation to the profile layer, which
+// owns the comparison so every surface applies the same rule.
+func (g profileReadGeneration) usageGeneration() profile.UsageGeneration {
+	return profile.UsageGeneration{Scope: g.scope, Known: g.ok}
+}
+
+// profileKey identifies one configured provider profile inside the table.
+func profileKey(provider, profile string) string {
+	return provider + ":" + profile
+}
+
+func (m usageTableModel) rowsForKey(key string) []UsageTableRow {
+	rows := make([]UsageTableRow, 0, 2)
+	for _, row := range m.allAccounts {
+		if !row.IsUnconfigured && profileKey(row.Provider, row.Profile) == key {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// profileKnown reports whether the table still tracks provider:profile as a
+// configured account. Responses for unknown keys must never append rows, so a
+// renamed or removed profile cannot reappear as a ghost.
+func (m usageTableModel) profileKnown(key string) bool {
+	if len(m.rowsForKey(key)) > 0 {
+		return true
+	}
+	for _, p := range m.options.ProfilesToLoad {
+		if profileKey(p.Provider, p.Name) == key {
+			return true
+		}
+	}
+	return false
+}
+
+// observedGeneration returns the durable identity generation behind the rows
+// currently displayed for key, when one is known.
+func (m usageTableModel) observedGeneration(key string) string {
+	if rows := m.rowsForKey(key); len(rows) > 0 && rows[0].AccountScope.Verifiable() {
+		return rows[0].AccountScope.Key()
+	}
+	if acc, ok := m.options.Accounts[key]; ok && acc.AccountScope.Verifiable() {
+		return acc.AccountScope.Key()
+	}
+	return ""
+}
+
+// observedFetchedAt returns the observation time currently displayed for key.
+func (m usageTableModel) observedFetchedAt(key string) time.Time {
+	for _, row := range m.rowsForKey(key) {
+		return row.FetchedAt
+	}
+	return time.Time{}
+}
+
+// readIsCurrent reports whether requestedAt is at least as new as the newest
+// read dispatched for key. Messages without request metadata keep the legacy
+// behavior so existing producers remain valid.
+func (m usageTableModel) readIsCurrent(key string, requestedAt time.Time) bool {
+	if requestedAt.IsZero() {
+		return true
+	}
+	latest := m.latestReadAt[key]
+	return latest.IsZero() || !requestedAt.Before(latest)
+}
+
+// acceptObservation rejects observations that belong to a different identity
+// generation than the one displayed. A read dispatched after the displayed
+// rows were accepted is a newer generation the table has not caught up with
+// (a login or a recreation), so it is applied; otherwise only a strictly newer
+// observation time can supersede the displayed generation.
+func (m usageTableModel) acceptObservation(key string, incoming UsageTableRow, requestedAt time.Time) bool {
+	displayed := m.observedGeneration(key)
+	if displayed == "" || !incoming.AccountScope.Verifiable() {
+		return true
+	}
+	if incoming.AccountScope.Key() == displayed {
+		return !olderAccountObservation(m.rowsForKey(key), []UsageTableRow{incoming})
+	}
+	if !requestedAt.IsZero() {
+		accepted := m.rowsAcceptedAt[key]
+		return accepted.IsZero() || !requestedAt.Before(accepted)
+	}
+	return incoming.FetchedAt.After(m.observedFetchedAt(key))
+}
+
+// markAccepted records that key now displays the accepted observation.
+func (m *usageTableModel) markAccepted(key string) {
+	if m.rowsAcceptedAt == nil {
+		m.rowsAcceptedAt = map[string]time.Time{}
+	}
+	m.rowsAcceptedAt[key] = time.Now()
+}
+
+// manualRefreshInFlight reports whether an interactive refresh still owns key.
+// Automatic reads must not claim the key while that answer is pending.
+func (m usageTableModel) manualRefreshInFlight(key string) bool {
+	return !m.manualReads[key].IsZero()
+}
+
+// claimManualRead records the dispatch of an interactive refresh for key.
+func (m *usageTableModel) claimManualRead(key string, at time.Time) {
+	if m.manualReads == nil {
+		m.manualReads = map[string]time.Time{}
+	}
+	m.manualReads[key] = at
+}
+
+// releaseManualRead clears the in-flight marker when requestedAt answers the
+// interactive refresh currently recorded for key, and reports whether it did.
+func (m *usageTableModel) releaseManualRead(key string, requestedAt time.Time) bool {
+	pending := m.manualReads[key]
+	if pending.IsZero() || !requestedAt.Equal(pending) {
+		return false
+	}
+	delete(m.manualReads, key)
+	return true
+}
+
+// profilesWithoutManualRead drops the profiles whose interactive refresh is
+// still in flight, so automatic reads leave their keys to the pending answer.
+func (m usageTableModel) profilesWithoutManualRead(profiles []model.Profile) []model.Profile {
+	out := make([]model.Profile, 0, len(profiles))
+	for _, p := range profiles {
+		if m.manualRefreshInFlight(profileKey(p.Provider, p.Name)) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// finalizeFilteredReads finishes the requests of keys the batch filtered out
+// because their profile no longer exists. Those keys are not queries, so they
+// never reach the summary, but their markers must not hang. A key that a newer
+// read owns keeps its own markers.
+func (m *usageTableModel) finalizeFilteredReads(keys []string, requestedAt time.Time) {
+	for _, key := range keys {
+		if !m.readIsCurrent(key, requestedAt) {
+			continue
+		}
+		delete(m.refreshing, key)
+		if pending := m.manualReads[key]; !pending.IsZero() && !pending.After(requestedAt) {
+			delete(m.manualReads, key)
+		}
+	}
 }
 
 const quotaPollInterval = 60 * time.Second
@@ -283,13 +515,14 @@ func quotaPollTick() tea.Cmd {
 	})
 }
 
-func loadQuotasCmdOpts(profiles []model.Profile, defaults map[string]string, silent, forceLive bool) tea.Cmd {
+func loadQuotasCmdOpts(profiles []model.Profile, defaults map[string]string, silent bool, requestedAt time.Time) tea.Cmd {
 	return func() tea.Msg {
 		type result struct {
-			rows []UsageTableRow
-			accs map[string]model.AccountInfo
+			rows      []UsageTableRow
+			accs      map[string]model.AccountInfo
+			supersede map[string]bool
 		}
-		out := result{accs: make(map[string]model.AccountInfo)}
+		out := result{accs: make(map[string]model.AccountInfo), supersede: make(map[string]bool)}
 		var mu sync.Mutex
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 4)
@@ -299,71 +532,132 @@ func loadQuotasCmdOpts(profiles []model.Profile, defaults map[string]string, sil
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				// This worker is asynchronous. Quota probing never executes on
-				// the Bubble Tea input loop or in the rendering path.
-				if forceLive {
-					// --refresh surface: query providers live before reading
-					// the view. Failures surface honestly as a stale snapshot
-					// (status + freshness), there is no separate error API.
-					profile.RefreshUsageSnapshot(p.Provider, p.Name)
-				} else if p.Provider == "codex" {
-					snap := profile.GetUsageSnapshot(p.Provider, p.Name)
-					now := time.Now()
-					if codexNeedsAutoRefresh(snap, now) && claimCodexAutoRefresh(p.Provider, p.Name, now) {
-						_ = profile.RefreshUsageSnapshot(p.Provider, p.Name)
-					}
-				}
+				// Capture the durable identity generation at the start of the
+				// read so a profile removed, recreated, renamed or
+				// re-authenticated mid-flight cannot adopt the answer.
+				start := captureProfileGeneration(p.Provider, p.Name)
+				// This load is cache-only: it renders what is already known so
+				// the table appears immediately. The single live query for the
+				// eligible profiles is refreshAllCmd, which runs off the input
+				// loop and bounds concurrency in waves.
 				acc := profile.GetAccountInfo(p.Provider, p.Name)
 				qv := profile.GetQuotaView(p.Provider, p.Name, acc.Plan, acc.Email)
 				rows := buildUsageRows(p.Provider, p.Name, qv, acc, defaults)
 				mu.Lock()
-				out.accs[p.Provider+":"+p.Name] = acc
-				out.rows = append(out.rows, rows...)
+				if start.superseded(p.Provider, p.Name) {
+					out.supersede[p.Provider+":"+p.Name] = true
+				} else {
+					out.accs[p.Provider+":"+p.Name] = acc
+					out.rows = append(out.rows, rows...)
+				}
 				mu.Unlock()
 			}(p)
 		}
 		wg.Wait()
-		return quotasLoadedMsg{rows: out.rows, accounts: out.accs, silent: silent}
+		return quotasLoadedMsg{rows: out.rows, accounts: out.accs, silent: silent, requestedAt: requestedAt, superseded: out.supersede}
 	}
 }
 
 // refreshAccountCmd re-reads one account's quota off the Bubble Tea loop so the
 // UI stays responsive while the provider is queried.
-func refreshAccountCmd(provider, profileName string, defaults map[string]string) tea.Cmd {
+func refreshAccountCmd(provider, profileName string, defaults map[string]string, requestedAt time.Time) tea.Cmd {
 	return func() tea.Msg {
-		profile.RefreshUsageSnapshot(provider, profileName)
+		start := captureProfileGeneration(provider, profileName)
+		profile.RefreshUsageSnapshotForGeneration(context.Background(), provider, profileName, start.usageGeneration())
 		acc := profile.GetAccountInfo(provider, profileName)
 		qv := profile.GetQuotaView(provider, profileName, acc.Plan, acc.Email)
 		return accountRefreshedMsg{
-			provider: provider,
-			profile:  profileName,
-			rows:     buildUsageRows(provider, profileName, qv, acc, defaults),
-			acc:      acc,
+			provider:    provider,
+			profile:     profileName,
+			rows:        buildUsageRows(provider, profileName, qv, acc, defaults),
+			acc:         acc,
+			requestedAt: requestedAt,
+			superseded:  start.superseded(provider, profileName),
 		}
 	}
 }
 
 // refreshAllCmd forces a live refresh of every configured profile concurrently.
-func refreshAllCmd(profiles []model.Profile, defaults map[string]string) tea.Cmd {
+// A profile removed before the batch starts is filtered out here — it never
+// receives a probe and never contributes to the summary — but its key is
+// reported back so the caller can finish the request it marked in flight.
+//
+// The durable generation of every eligible profile is captured here, when the
+// request is dispatched, and handed to the batch: a profile recreated while it
+// waits for a wave slot is refused before any probe reads the new credentials.
+func refreshAllCmd(profiles []model.Profile, defaults map[string]string, requestedAt time.Time) tea.Cmd {
 	return func() tea.Msg {
-		_ = profile.RefreshUsageBatch(context.Background(), profiles, sdkproviders.BatchOptions{
+		startedAt := time.Now()
+		eligible := make([]model.Profile, 0, len(profiles))
+		generations := make(map[string]profile.UsageGeneration, len(profiles))
+		filtered := make([]string, 0)
+		for _, p := range profiles {
+			key := profileKey(p.Provider, p.Name)
+			if !profile.Exists(p.Provider, p.Name) {
+				filtered = append(filtered, key)
+				continue
+			}
+			eligible = append(eligible, p)
+			generations[key] = captureProfileGeneration(p.Provider, p.Name).usageGeneration()
+		}
+		outcomes := profile.RefreshUsageBatchFrom(context.Background(), eligible, generations, sdkproviders.BatchOptions{
 			MaxConcurrency:  4,
 			PerProbeTimeout: 8 * time.Second,
-			GlobalTimeout:   10 * time.Second,
 		})
-		results := make([]accountRefreshedMsg, 0, len(profiles))
-		for _, p := range profiles {
+		outcomeByProfile := make(map[string]sdkproviders.ProbeOutcome, len(outcomes))
+		for _, outcome := range outcomes {
+			outcomeByProfile[outcome.Account.Scope.ProviderID+":"+outcome.Account.Scope.ProfileID] = outcome
+		}
+		results := make([]accountRefreshedMsg, 0, len(eligible))
+		for _, p := range eligible {
+			key := profileKey(p.Provider, p.Name)
+			outcome, found := outcomeByProfile[key]
 			acc := profile.GetAccountInfo(p.Provider, p.Name)
 			qv := profile.GetQuotaView(p.Provider, p.Name, acc.Plan, acc.Email)
 			results = append(results, accountRefreshedMsg{
-				provider: p.Provider,
-				profile:  p.Name,
-				rows:     buildUsageRows(p.Provider, p.Name, qv, acc, defaults),
-				acc:      acc,
+				provider:    p.Provider,
+				profile:     p.Name,
+				rows:        buildUsageRows(p.Provider, p.Name, qv, acc, defaults),
+				acc:         acc,
+				probeResult: classifyRefreshOutcome(outcome, found, startedAt),
+				requestedAt: requestedAt,
+				superseded:  generations[key].Superseded(p.Provider, p.Name),
 			})
 		}
-		return accountsRefreshedMsg{results: results}
+		return accountsRefreshedMsg{results: results, filtered: filtered, requestedAt: requestedAt}
 	}
+}
+
+func classifyRefreshOutcome(outcome sdkproviders.ProbeOutcome, found bool, startedAt time.Time) string {
+	if !found {
+		return "failed"
+	}
+	switch outcome.Code {
+	case sdkproviders.ProbeRateLimited:
+		return "limited"
+	case sdkproviders.ProbeAuthExpired:
+		return "auth"
+	case sdkproviders.ProbeUnsupported:
+		return "unsupported"
+	case sdkproviders.ProbeOK:
+		if outcome.Err != nil {
+			return "failed"
+		}
+		switch outcome.Snapshot.Status {
+		case model.UsageLive:
+			if outcome.Snapshot.FetchedAt.IsZero() || outcome.Snapshot.FetchedAt.Before(startedAt) {
+				return "cached"
+			}
+			return "updated"
+		case model.UsageCached, model.UsageEstimated:
+			return "cached"
+		case model.UsageRateLimited:
+			return "limited"
+		case model.UsageUnsupported:
+			return "unsupported"
+		}
+	}
+	return "failed"
 }
 
 // buildUsageRows renders one presentation row per model group of a quota view.
@@ -373,8 +667,9 @@ func BuildUsageRowsForTest(provider, profileName string, qv quota.QuotaView, acc
 }
 
 func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.AccountInfo, defaults map[string]string) []UsageTableRow {
+	now := time.Now()
 	isDefault := defaults[provider] == profileName
-	proj := qv.ProjectionAt(time.Now(), quota.DefaultTTL, acc.Authenticated, string(acc.Health))
+	proj := qv.ProjectionAt(now, quota.DefaultTTL, acc.Authenticated, string(acc.Health))
 	authExpired := qv.AvailReasons.AuthRequired || strings.EqualFold(strings.TrimSpace(qv.DiagnosticCode), "AUTH_REQUIRED")
 	if len(qv.ModelGroups) == 0 {
 		status := "SEM DADOS"
@@ -386,20 +681,14 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 			status = "LOGIN EXP."
 		}
 		return []UsageTableRow{{
-			Provider: provider, Profile: profileName, Account: acc.Email, Plan: acc.Plan,
-			FiveHour: "—", Weekly: "—", Status: status, ModelName: "—",
+			Provider: provider, Profile: profileName, Account: acc.Email, AccountScope: acc.AccountScope, Plan: acc.Plan,
+			Status: status, ModelName: "—",
 			Source: qv.Source, SnapshotStatus: qv.Status, FetchedAt: qv.FetchedAt,
 			IsDefault: isDefault, Projection: proj, HasProjection: true,
 		}}
 	}
 	rows := make([]UsageTableRow, 0, len(qv.ModelGroups))
 	for _, group := range qv.ModelGroups {
-		fiveHour := formatQuotaWindow(group.Windows, "5h", qv.Status)
-		weekly := formatQuotaWindow(group.Windows, "weekly", qv.Status)
-		if fiveHour == "-" && weekly == "-" {
-			label := unknownQuotaLabel(qv.Status)
-			fiveHour, weekly = label, label
-		}
 		modelName := qv.ModelGroups[0].Name
 		if len(qv.ModelGroups) > 1 {
 			modelName = group.Name
@@ -408,13 +697,17 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 		if !qv.FetchedAt.IsZero() {
 			lastUpdated = quota.FormatFreshness(qv.FetchedAt)
 		}
+		windows := make([]UsageWindowCell, 0, len(group.Windows))
+		for _, window := range group.Windows {
+			windows = append(windows, newWindowCell(window, qv.Status, now))
+		}
 		rows = append(rows, UsageTableRow{
-			Provider: provider, Profile: profileName, Account: acc.Email, Plan: acc.Plan,
-			Group: group.Name, FiveHour: fiveHour, Weekly: weekly,
+			Provider: provider, Profile: profileName, Account: acc.Email, AccountScope: acc.AccountScope, Plan: acc.Plan,
+			Group: group.Name, Windows: windows,
 			Status: formatGroupStatus(group, qv.Status), ModelName: modelName,
 			LastUpdated: lastUpdated, Source: qv.Source, SnapshotStatus: qv.Status,
 			FetchedAt: qv.FetchedAt, IsDefault: isDefault, Projection: proj, HasProjection: true,
-			ResetsSoon: groupResetsSoon(group.Windows, time.Now()),
+			ResetsSoon: groupResetsSoon(group.Windows, now),
 		})
 	}
 	if !acc.Authenticated {
@@ -443,31 +736,6 @@ func loadSessionsCmd(workspace string) tea.Cmd {
 
 func spinnerTick() tea.Cmd {
 	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return spinnerTickMsg{} })
-}
-
-func formatQuotaWindow(windows []quota.Window, kind, snapshotStatus string) string {
-	for _, window := range windows {
-		matches := kind == "5h" && (window.Kind == "5h" || window.Kind == "daily" || window.Kind == "claude_5h" || window.Kind == "claude_five_hour")
-		if kind == "weekly" {
-			matches = window.Kind == "weekly" || window.Kind == "claude_weekly"
-		}
-		if !matches {
-			continue
-		}
-		reset := compactResetDesc(window.ResetDesc)
-		switch snapshotStatus {
-		case string(model.UsageEstimated):
-			return fmt.Sprintf("~%2.0f%% · %s", window.Remaining, reset)
-		// RATE_LIMITED from the official read carries exact numbers; showing them
-		// is more useful than hiding the window behind a label.
-		case string(model.UsageLive), string(model.UsageCached), string(model.UsageRateLimited):
-			bar := miniQuotaBar(window.Remaining, 10)
-			return fmt.Sprintf("%s %2.0f%% · %s", bar, window.Remaining, reset)
-		default:
-			return unknownQuotaLabel(snapshotStatus)
-		}
-	}
-	return "—"
 }
 
 // sourceLabel names the origin of a quota reading for the operator.
@@ -628,46 +896,46 @@ func formatGroupStatus(group quota.ModelGroup, snapshotStatus string) string {
 		return "RATE LTD"
 	}
 	knownWindows := 0
-	allExhausted := true
+	anyExhausted := false
+	anyUnlimited := false
 	for _, window := range group.Windows {
-		if window.Kind == "unknown" {
+		kind := strings.ToLower(strings.TrimSpace(window.Kind))
+		if kind == "unknown" {
+			// The unknown kind carries no measurement and stays out of the
+			// verdict.
+			continue
+		}
+		if kind == "unlimited" || strings.EqualFold(strings.TrimSpace(window.Status), "UNLIMITED") {
+			// An explicit unlimited window is capacity, not exhaustion and not
+			// an absent reading.
+			anyUnlimited = true
 			continue
 		}
 		if window.ResetTime != nil && window.ResetTime.Before(time.Now()) {
 			continue
 		}
 		knownWindows++
-		if window.Remaining > 0 {
-			allExhausted = false
+		if window.Remaining <= 0 {
+			anyExhausted = true
 		}
 	}
 	if knownWindows == 0 {
+		if anyUnlimited {
+			return "OK"
+		}
 		return "SEM DADOS"
 	}
-	if allExhausted {
+	if anyExhausted {
 		return "ESGOTADA"
 	}
 	return "OK"
-}
-
-func unknownQuotaLabel(status string) string {
-	switch status {
-	case string(model.UsageUnknown):
-		return "SEM DADOS"
-	case string(model.UsageError):
-		return "erro"
-	case string(model.UsageRateLimited):
-		return "rate ltd"
-	default:
-		return "—"
-	}
 }
 
 // RunUnifiedUsage launches the modern, unified Quotas & Runtimes TUI.
 func RunUnifiedUsage(opts UnifiedUsageOptions) (*SelectionResult, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		if len(opts.ProfilesToLoad) > 0 {
-			msg := loadQuotasCmdOpts(opts.ProfilesToLoad, opts.Defaults, false, opts.ForceLiveRefresh)()
+			msg := loadQuotasCmdOpts(opts.ProfilesToLoad, opts.Defaults, false, time.Now())()
 			if loaded, ok := msg.(quotasLoadedMsg); ok {
 				opts.Rows = loaded.rows
 				for k, v := range loaded.accounts {
@@ -676,6 +944,52 @@ func RunUnifiedUsage(opts UnifiedUsageOptions) (*SelectionResult, error) {
 					}
 					opts.Accounts[k] = v
 				}
+			}
+			// The cached load above never probes. Run the single live query for
+			// the eligible profiles and render its accepted answers, so the
+			// non-interactive surface obeys the same one-probe-per-profile rule.
+			refreshed := refreshAllCmd(opts.ProfilesToLoad, opts.Defaults, time.Now())()
+			if batch, ok := refreshed.(accountsRefreshedMsg); ok {
+				replaced := make(map[string][]UsageTableRow, len(batch.results))
+				order := make([]string, 0, len(batch.results))
+				for _, sub := range batch.results {
+					if sub.superseded {
+						continue
+					}
+					key := profileKey(sub.provider, sub.profile)
+					if _, seen := replaced[key]; !seen {
+						order = append(order, key)
+					}
+					replaced[key] = sub.rows
+					if opts.Accounts == nil {
+						opts.Accounts = map[string]model.AccountInfo{}
+					}
+					opts.Accounts[key] = sub.acc
+				}
+				// A replaced profile may render fewer model groups than the
+				// cached rows. Emit its fresh rows where its first old row was
+				// and drop the remaining old groups, so a group the probe no
+				// longer reports cannot survive the merge.
+				merged := make([]UsageTableRow, 0, len(opts.Rows))
+				emitted := make(map[string]bool, len(replaced))
+				for _, row := range opts.Rows {
+					key := profileKey(row.Provider, row.Profile)
+					rows, replacedProfile := replaced[key]
+					if !replacedProfile {
+						merged = append(merged, row)
+						continue
+					}
+					if !emitted[key] {
+						merged = append(merged, rows...)
+						emitted[key] = true
+					}
+				}
+				for _, key := range order {
+					if !emitted[key] {
+						merged = append(merged, replaced[key]...)
+					}
+				}
+				opts.Rows = merged
 			}
 		}
 		printUsageTable(opts.Rows, opts.UnconfiguredCLIs)
@@ -718,10 +1032,9 @@ func RunUsageTable(rows []UsageTableRow) (*UsageTableRow, error) {
 // answers "what is installed on this machine?" when no account is configured;
 // previously the table stopped after the header, which looked like a failure.
 func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo) {
-	// Quota cells carry a bar, a percentage and a reset time, so their columns are
-	// wider than the identity ones; narrower widths would misalign every row.
-	// Profiles with several model groups (e.g. AGY: Gemini vs Claude & GPT) print one
-	// row per group; without a MODELO column those rows look like duplicates.
+	// Profiles with several model groups (e.g. AGY: Gemini vs Claude & GPT)
+	// print one row per group; without a MODELO column those rows look like
+	// duplicates.
 	groupsPerProfile := map[string]int{}
 	for _, row := range rows {
 		groupsPerProfile[row.Provider+"/"+row.Profile]++
@@ -733,51 +1046,67 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 			break
 		}
 	}
+	// The quota columns are the durations the rows really reported: a provider
+	// with a 90-minute pool gets a 90-minute column instead of an empty 5h one.
+	kinds := observedWindowKinds(rows)
+	if len(kinds) == 0 {
+		// No evidence at all still names the canonical durations so the header
+		// answers "what would be shown here".
+		kinds = []string{"5h", "weekly"}
+	}
 	// ACCOUNT uses 21 columns: "Cursor CLI 2026.08.11" is the longest
 	// installed-CLI label on record and used to lose its version to the
 	// ellipsis at 20.
-	layout := "%-10s %-20s %-21s %-14s %-30s %-30s %-10s\n"
+	widths := []int{10, 20, 21, 14}
 	headers := []any{
 		localization.T("tui.usage.col_provider"), localization.T("tui.usage.col_profile"),
 		localization.T("tui.usage.col_account"), localization.T("tui.usage.col_plan"),
-		localization.T("tui.usage.col_5h"), localization.T("tui.usage.col_week"),
-		localization.T("tui.usage.col_status"),
 	}
 	if showGroup {
-		layout = "%-10s %-20s %-21s %-14s %-16s %-30s %-30s %-10s\n"
-		headers = append(headers[:4], append([]any{localization.T("tui.usage.col_models")}, headers[4:]...)...)
+		widths = append(widths, 16)
+		headers = append(headers, localization.T("tui.usage.col_models"))
+	}
+	for _, kind := range kinds {
+		widths = append(widths, 30)
+		headers = append(headers, windowHeaderToken(kind))
+	}
+	widths = append(widths, 10)
+	headers = append(headers, localization.T("tui.usage.col_status"))
+	layout := ""
+	for _, w := range widths {
+		layout += fmt.Sprintf("%%-%d.%ds ", w, w)
+	}
+	layout += "\n"
+	rowCells := func(provider, profile, account, plan, group string, windows []UsageWindowCell, status string) []any {
+		cells := []any{provider, truncateMiddle(profile, 20), truncateMiddle(account, 21), truncateMiddle(plan, 14)}
+		if showGroup {
+			cells = append(cells, truncateMiddle(group, 16))
+		}
+		for _, kind := range kinds {
+			value := "—"
+			if cell, ok := observedWindowCell(UsageTableRow{Windows: windows}, kind); ok {
+				value = cell.Value
+			}
+			cells = append(cells, truncateMiddle(value, 30))
+		}
+		cells = append(cells, localizedStatus(status))
+		return cells
 	}
 	fmt.Println(localization.T("tui.usage.title"))
 	fmt.Printf(layout, headers...)
 	for _, row := range rows {
-		cells := []any{
-			row.Provider,
-			truncateMiddle(row.Profile, 20),
-			truncateMiddle(row.Account, 21),
-			truncateMiddle(row.Plan, 14),
-			truncateMiddle(row.FiveHour, 30),
-			truncateMiddle(row.Weekly, 30),
-			localizedStatus(row.Status),
+		group := ""
+		if showGroup && groupsPerProfile[row.Provider+"/"+row.Profile] > 1 {
+			group = strings.TrimSuffix(row.Group, " Models")
 		}
-		if showGroup {
-			group := ""
-			if groupsPerProfile[row.Provider+"/"+row.Profile] > 1 {
-				group = truncateMiddle(strings.TrimSuffix(row.Group, " Models"), 16)
-			}
-			cells = append(cells[:4], append([]any{group}, cells[4:]...)...)
-		}
-		fmt.Printf(layout, cells...)
+		fmt.Printf(layout, rowCells(row.Provider, row.Profile, row.Account, row.Plan, group, row.Windows, row.Status)...)
 	}
 	configured := len(rows)
 	for _, cli := range unconfigured {
 		if !cli.Installed {
 			continue
 		}
-		cells := []any{cli.ID, localization.T("tui.usage.no_profile"), truncateMiddle(installedCLILabel(cli.Name, cli.Version), 21), "—", "—", "—", localizedStatus("OFF")}
-		if showGroup {
-			cells = append(cells[:4], append([]any{""}, cells[4:]...)...)
-		}
-		fmt.Printf(layout, cells...)
+		fmt.Printf(layout, rowCells(cli.ID, localization.T("tui.usage.no_profile"), installedCLILabel(cli.Name, cli.Version), "—", "", nil, "OFF")...)
 	}
 	if configured == 0 {
 		fmt.Println()
@@ -853,8 +1182,6 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 				Account:        installedCLILabel(cli.Name, cli.Version),
 				Plan:           "—",
 				Group:          "—",
-				FiveHour:       "—",
-				Weekly:         "—",
 				Status:         "OFF",
 				ModelName:      "—",
 				IsUnconfigured: true,
@@ -886,7 +1213,7 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 	filteredAccounts := make([]UsageTableRow, len(allRows))
 	copy(filteredAccounts, allRows)
 	accountRows := tableBodyHeight(initH)
-	accTable := table.New(table.WithColumns(usageColumns(initW)), table.WithRows(toUsageTableRowsForWidth(filteredAccounts, initW)), table.WithFocused(true), table.WithHeight(accountRows))
+	accTable := table.New(table.WithColumns(usageColumnsFor(initW, filteredAccounts)), table.WithRows(toUsageTableRowsForWidth(filteredAccounts, initW)), table.WithFocused(true), table.WithHeight(accountRows))
 	accTable.SetStyles(styles)
 
 	// Sessions table setup
@@ -895,6 +1222,10 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 	copy(filteredSess, allSess)
 	sessTable := table.New(table.WithColumns(sessionColumns(initW)), table.WithRows(toSessionTableRowsForWidth(filteredSess, initW)), table.WithFocused(false), table.WithHeight(accountRows+tableHeaderLines))
 	sessTable.SetStyles(styles)
+	loadRequestAt := time.Time{}
+	if len(opts.ProfilesToLoad) > 0 {
+		loadRequestAt = time.Now()
+	}
 
 	return usageTableModel{
 		options:          opts,
@@ -903,9 +1234,13 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 		continueSession:  opts.InitialContinue,
 		modalMode:        ModalNone,
 		loadingQuotas:    len(opts.ProfilesToLoad) > 0,
+		latestLoadAt:     loadRequestAt,
 		loadingSessions:  opts.LoadSessionsAsync,
 		cachedQuotaView:  map[string]quotaViewCache{},
 		refreshing:       map[string]bool{},
+		latestReadAt:     map[string]time.Time{},
+		manualReads:      map[string]time.Time{},
+		rowsAcceptedAt:   map[string]time.Time{},
 		allAccounts:      allRows,
 		filteredAccounts: filteredAccounts,
 		accountTable:     accTable,
@@ -922,7 +1257,17 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 func (m usageTableModel) Init() tea.Cmd {
 	var cmds []tea.Cmd
 	if m.loadingQuotas {
-		cmds = append(cmds, loadQuotasCmdOpts(m.options.ProfilesToLoad, m.options.Defaults, false, m.options.ForceLiveRefresh), spinnerTick())
+		now := m.latestLoadAt
+		if now.IsZero() {
+			now = time.Now()
+		}
+		if m.latestReadAt == nil {
+			m.latestReadAt = map[string]time.Time{}
+		}
+		for _, p := range m.options.ProfilesToLoad {
+			m.latestReadAt[profileKey(p.Provider, p.Name)] = now
+		}
+		cmds = append(cmds, loadQuotasCmdOpts(m.options.ProfilesToLoad, m.options.Defaults, false, now), spinnerTick())
 	}
 	if m.loadingSessions {
 		cmds = append(cmds, loadSessionsCmd(m.options.Workspace))
@@ -935,38 +1280,111 @@ func (m usageTableModel) Init() tea.Cmd {
 func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case quotasLoadedMsg:
-		m.loadingQuotas = false
-		configured := make([]UsageTableRow, 0, len(msg.rows))
-		configured = append(configured, msg.rows...)
-		for i := range configured {
-			if m.options.Defaults[configured[i].Provider] == configured[i].Profile {
-				configured[i].IsDefault = true
-			}
+		// A load dispatched before the newest one must not stop the newer
+		// spinner; messages without request metadata keep the legacy behavior.
+		if msg.requestedAt.IsZero() || !msg.requestedAt.Before(m.latestLoadAt) {
+			m.loadingQuotas = false
 		}
-		// Keep unconfigured CLI rows.
+		// Group the delivered rows per profile: one profile may render several
+		// model-group rows that must be replaced together.
+		groups := make(map[string][]UsageTableRow, len(msg.rows))
+		order := make([]string, 0, len(msg.rows))
+		for _, row := range msg.rows {
+			key := profileKey(row.Provider, row.Profile)
+			if _, seen := groups[key]; !seen {
+				order = append(order, key)
+			}
+			groups[key] = append(groups[key], row)
+		}
+		kept := make([]UsageTableRow, 0, len(m.allAccounts)+len(msg.rows))
+		replaced := make(map[string]bool, len(groups))
+		// acceptedKeys collects the profiles whose rows were really applied;
+		// account metadata follows the same decision, so a read whose rows
+		// were rejected cannot leak its AccountInfo into the options map.
+		acceptedKeys := make(map[string]bool, len(groups))
 		for _, row := range m.allAccounts {
 			if row.IsUnconfigured {
-				configured = append(configured, row)
+				kept = append(kept, row)
+				continue
+			}
+			key := profileKey(row.Provider, row.Profile)
+			if replaced[key] {
+				continue
+			}
+			rows, delivered := groups[key]
+			if !delivered {
+				// Partial batch: keep the displayed observation while the
+				// profile is still configured.
+				if m.profileKnown(key) {
+					kept = append(kept, row)
+				}
+				continue
+			}
+			// An interactive refresh owns its key until it answers: a cache
+			// poll must not replace the displayed observation with older
+			// evidence nor leave the operator's spinner hanging.
+			if m.manualRefreshInFlight(key) || m.removedProfiles[key] || msg.superseded[key] || !m.readIsCurrent(key, msg.requestedAt) || !m.acceptObservation(key, rows[0], msg.requestedAt) {
+				kept = append(kept, row)
+				continue
+			}
+			kept = append(kept, rows...)
+			replaced[key] = true
+			m.markAccepted(key)
+			acceptedKeys[key] = true
+		}
+		// Profiles configured by this load but not yet displayed.
+		for _, key := range order {
+			if replaced[key] || len(m.rowsForKey(key)) > 0 {
+				continue
+			}
+			rows := groups[key]
+			if m.manualRefreshInFlight(key) || m.removedProfiles[key] || msg.superseded[key] || !m.profileKnown(key) || !m.readIsCurrent(key, msg.requestedAt) {
+				continue
+			}
+			kept = append(kept, rows...)
+			m.markAccepted(key)
+			acceptedKeys[key] = true
+		}
+		for i := range kept {
+			if m.options.Defaults[kept[i].Provider] == kept[i].Profile {
+				kept[i].IsDefault = true
 			}
 		}
-		m.allAccounts = configured
+		m.allAccounts = kept
 		m.refreshFilteredAccounts()
 		if msg.accounts != nil {
 			if m.options.Accounts == nil {
 				m.options.Accounts = map[string]model.AccountInfo{}
 			}
 			for k, v := range msg.accounts {
-				m.options.Accounts[k] = v
+				// Metadata moves with the rows: a read whose rows were
+				// rejected must not update the account either.
+				if acceptedKeys[k] {
+					m.options.Accounts[k] = v
+				}
 			}
 		}
 		if !msg.silent {
-			// Render cached rows immediately, then probe live sources off the
-			// Bubble Tea event loop. Merely polling local quota.json for another
-			// minute can repeat a 25-day-old Codex observation indefinitely.
-			m.statusMsg = "Lendo quotas atuais em segundo plano…"
-			if len(m.options.ProfilesToLoad) > 0 {
-				m.lastCodexProbe = time.Now()
-				return m, refreshAllCmd(m.options.ProfilesToLoad, m.options.Defaults)
+			// Render cached rows immediately, then run the single live query
+			// for the eligible profiles off the Bubble Tea event loop. The
+			// initial load never probes on its own, so each eligible profile is
+			// queried exactly once whether or not --refresh was requested.
+			// The loading spinner belongs to that query and only ends when the
+			// batch answers.
+			m.statusMsg = localization.T("tui.usage.loadingBackground")
+			pending := m.profilesWithoutManualRead(m.options.ProfilesToLoad)
+			if len(pending) > 0 {
+				now := time.Now()
+				if m.latestReadAt == nil {
+					m.latestReadAt = map[string]time.Time{}
+				}
+				for _, p := range pending {
+					m.latestReadAt[profileKey(p.Provider, p.Name)] = now
+				}
+				m.lastCodexProbe = now
+				m.liveQueryAt = now
+				m.loadingQuotas = true
+				return m, refreshAllCmd(pending, m.options.Defaults, now)
 			}
 		}
 		return m, nil
@@ -976,17 +1394,31 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.loadingQuotas || m.modalMode != ModalNone || len(m.options.ProfilesToLoad) == 0 {
 			return m, next
 		}
-		cacheUpdate := loadQuotasCmdOpts(m.options.ProfilesToLoad, m.options.Defaults, true, false)
+		// An interactive refresh owns its key until it answers: polling it
+		// would make that answer look stale — stranding its spinner — and
+		// would read cache evidence older than the requested probe.
+		profiles := m.profilesWithoutManualRead(m.options.ProfilesToLoad)
+		if len(profiles) == 0 {
+			return m, next
+		}
+		now := time.Now()
+		if m.latestReadAt == nil {
+			m.latestReadAt = map[string]time.Time{}
+		}
+		for _, p := range profiles {
+			m.latestReadAt[profileKey(p.Provider, p.Name)] = now
+		}
+		cacheUpdate := loadQuotasCmdOpts(profiles, m.options.Defaults, true, now)
 		if time.Since(m.lastCodexProbe) >= 5*time.Minute {
 			var codexProfiles []model.Profile
-			for _, p := range m.options.ProfilesToLoad {
+			for _, p := range profiles {
 				if p.Provider == "codex" && !p.Disabled {
 					codexProfiles = append(codexProfiles, p)
 				}
 			}
 			if len(codexProfiles) > 0 {
-				m.lastCodexProbe = time.Now()
-				return m, tea.Batch(cacheUpdate, refreshAllCmd(codexProfiles, m.options.Defaults), next)
+				m.lastCodexProbe = now
+				return m, tea.Batch(cacheUpdate, refreshAllCmd(codexProfiles, m.options.Defaults, now), next)
 			}
 		}
 		return m, tea.Batch(cacheUpdate, next)
@@ -999,8 +1431,25 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case accountRefreshedMsg:
-		key := msg.provider + ":" + msg.profile
-		delete(m.refreshing, key)
+		key := profileKey(msg.provider, msg.profile)
+		if !m.releaseManualRead(key, msg.requestedAt) && m.manualRefreshInFlight(key) {
+			// An automatic read must not answer for a key an interactive
+			// refresh owns: its rows are older evidence and its answer would
+			// stop the operator's spinner before the requested read finished.
+			return m, nil
+		}
+		current := m.readIsCurrent(key, msg.requestedAt)
+		if current {
+			delete(m.refreshing, key)
+		}
+		// A read that observed a generation change, an older read or an
+		// unknown profile must not touch the table nor the newest spinner.
+		if m.removedProfiles[key] || msg.superseded || !current || !m.profileKnown(key) {
+			return m, nil
+		}
+		if len(msg.rows) > 0 && !m.acceptObservation(key, msg.rows[0], msg.requestedAt) {
+			return m, nil
+		}
 		// Swap this account's rows in place; other accounts keep their state.
 		kept := make([]UsageTableRow, 0, len(m.allAccounts)+len(msg.rows))
 		inserted := false
@@ -1030,6 +1479,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.options.Accounts[key] = msg.acc
 		// The modal must not serve the pre-refresh view.
 		delete(m.cachedQuotaView, key)
+		m.markAccepted(key)
 		if len(msg.rows) > 0 {
 			m.statusMsg = fmt.Sprintf("%s:%s → %s", msg.provider, msg.profile,
 				freshnessLine(msg.rows[0].SnapshotStatus, msg.rows[0].Source, msg.rows[0].FetchedAt))
@@ -1039,9 +1489,34 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case accountsRefreshedMsg:
-		// Merge all refreshed accounts into allAccounts.
+		// The answer of the initial live query ends the loading spinner; an
+		// older batch must not hide a newer query.
+		if !m.liveQueryAt.IsZero() && !msg.requestedAt.Before(m.liveQueryAt) {
+			m.loadingQuotas = false
+			m.liveQueryAt = time.Time{}
+		}
+		// Profiles the batch filtered out are not queries, but the requests
+		// dispatched for them must finish instead of leaving markers behind.
+		m.finalizeFilteredReads(msg.filtered, msg.requestedAt)
+		// Merge every still-current account into allAccounts; superseded or
+		// older results are skipped without clearing a newer spinner.
+		accepted := make(map[string]bool, len(msg.results))
+		var observedAt time.Time
 		for _, sub := range msg.results {
-			key := sub.provider + ":" + sub.profile
+			key := profileKey(sub.provider, sub.profile)
+			if !m.releaseManualRead(key, sub.requestedAt) && m.manualRefreshInFlight(key) {
+				continue
+			}
+			current := m.readIsCurrent(key, sub.requestedAt)
+			if current {
+				delete(m.refreshing, key)
+			}
+			if m.removedProfiles[key] || sub.superseded || !current || !m.profileKnown(key) {
+				continue
+			}
+			if len(sub.rows) > 0 && !m.acceptObservation(key, sub.rows[0], sub.requestedAt) {
+				continue
+			}
 			kept := make([]UsageTableRow, 0, len(m.allAccounts)+len(sub.rows))
 			inserted := false
 			for _, row := range m.allAccounts {
@@ -1068,28 +1543,50 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.options.Accounts[key] = sub.acc
 			delete(m.cachedQuotaView, key)
-			delete(m.refreshing, key)
+			m.markAccepted(key)
+			accepted[key] = true
+			// The summary reports when quota was observed, so it only counts
+			// the observations that were really applied.
+			if len(sub.rows) > 0 && sub.rows[0].FetchedAt.After(observedAt) {
+				observedAt = sub.rows[0].FetchedAt
+			}
 		}
 		m.refreshFilteredAccounts()
-		// Count results for status message.
-		ok, stale := 0, 0
+		// Count the accepted results for the status message.
+		counts := map[string]int{}
 		for _, sub := range msg.results {
-			if len(sub.rows) == 0 {
-				stale++
+			if !accepted[profileKey(sub.provider, sub.profile)] {
 				continue
 			}
-			switch sub.rows[0].SnapshotStatus {
-			case string(model.UsageUnknown), string(model.UsageUnsupported), string(model.UsageError), "":
-				stale++
-			default:
-				ok++
+			result := sub.probeResult
+			if result == "" {
+				result = "failed"
+				if len(sub.rows) > 0 {
+					switch sub.rows[0].SnapshotStatus {
+					case string(model.UsageLive):
+						result = "updated"
+					case string(model.UsageCached), string(model.UsageEstimated):
+						result = "cached"
+					case string(model.UsageRateLimited):
+						result = "limited"
+					case string(model.UsageUnsupported):
+						result = "unsupported"
+					}
+				}
 			}
+			counts[result]++
 		}
-		total := len(msg.results)
-		if stale > 0 {
-			m.statusMsg = localization.T("tui.usage.refreshResult", map[string]any{"Updated": ok, "Stale": stale})
+		summaryData := map[string]any{
+			"Updated": counts["updated"], "Cached": counts["cached"], "Limited": counts["limited"],
+			"Auth": counts["auth"], "Unsupported": counts["unsupported"], "Failed": counts["failed"],
+		}
+		if observedAt.IsZero() {
+			// A read that measured nothing has no observation hour; inventing
+			// one would claim evidence the summary never received.
+			m.statusMsg = localization.T("tui.usage.refreshSummaryNoObservation", summaryData)
 		} else {
-			m.statusMsg = fmt.Sprintf("%d conta(s) atualizada(s)", total)
+			summaryData["Observed"] = observedAt.Local().Format("15:04")
+			m.statusMsg = localization.T("tui.usage.refreshSummary", summaryData)
 		}
 		return m, nil
 
@@ -1151,6 +1648,21 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.resizeTables()
 			return m, nil
+		}
+		if m.modalMode == ModalQuotaDetails {
+			switch k {
+			case "up", "k":
+				if m.quotaScroll > 0 {
+					m.quotaScroll--
+				}
+				return m, nil
+			case "down", "j":
+				_, limit := m.renderQuotaModal(m.width)
+				if m.quotaScroll < limit {
+					m.quotaScroll++
+				}
+				return m, nil
+			}
 		}
 		if m.modalMode != ModalNone {
 			if k == "esc" || k == "q" || k == "Q" || k == "enter" || k == " " {
@@ -1243,6 +1755,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Open Quota Details modal for highlighted account
 			if m.activeTab == TabAccounts && len(m.filteredAccounts) > 0 {
 				m.modalMode = ModalQuotaDetails
+				m.quotaScroll = 0
 				m.ensureQuotaModalCached()
 			}
 			return m, nil
@@ -1292,17 +1805,23 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						m.statusMsg = localization.T("tui.usage.providerNotConfigured", map[string]any{"Provider": row.Provider})
 						return m, nil
 					}
-					key := row.Provider + ":" + row.Profile
+					key := profileKey(row.Provider, row.Profile)
 					if m.refreshing[key] {
 						return m, nil
 					}
 					if m.refreshing == nil {
 						m.refreshing = map[string]bool{}
 					}
+					if m.latestReadAt == nil {
+						m.latestReadAt = map[string]time.Time{}
+					}
+					now := time.Now()
+					m.claimManualRead(key, now)
 					m.refreshing[key] = true
-					m.statusMsg = fmt.Sprintf("atualizando %s…", key)
+					m.latestReadAt[key] = now
+					m.statusMsg = localization.T("tui.usage.refreshingAccount", map[string]any{"Key": key})
 					return m, tea.Batch(
-						refreshAccountCmd(row.Provider, row.Profile, m.options.Defaults),
+						refreshAccountCmd(row.Provider, row.Profile, m.options.Defaults, now),
 						spinnerTick(),
 					)
 				}
@@ -1314,12 +1833,18 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.refreshing == nil {
 					m.refreshing = map[string]bool{}
 				}
-				for _, p := range m.options.ProfilesToLoad {
-					m.refreshing[p.Provider+":"+p.Name] = true
+				if m.latestReadAt == nil {
+					m.latestReadAt = map[string]time.Time{}
 				}
-				m.statusMsg = "atualizando todas as contas…"
+				now := time.Now()
+				for _, p := range m.options.ProfilesToLoad {
+					m.refreshing[profileKey(p.Provider, p.Name)] = true
+					m.claimManualRead(profileKey(p.Provider, p.Name), now)
+					m.latestReadAt[profileKey(p.Provider, p.Name)] = now
+				}
+				m.statusMsg = localization.T("tui.usage.refreshingAll")
 				return m, tea.Batch(
-					refreshAllCmd(m.options.ProfilesToLoad, m.options.Defaults),
+					refreshAllCmd(m.options.ProfilesToLoad, m.options.Defaults, now),
 					spinnerTick(),
 				)
 			}
@@ -1423,7 +1948,7 @@ func (m *usageTableModel) resizeTables() {
 	// Custom account render uses data-row count; bubbles SetHeight includes its header.
 	accountRows := tableBodyHeight(m.height)
 	sessionTotal := accountRows + tableHeaderLines
-	replaceTableContents(&m.accountTable, usageColumns(m.width), toUsageTableRowsForWidth(m.filteredAccounts, m.width), w, accountRows)
+	replaceTableContents(&m.accountTable, usageColumnsFor(m.width, m.filteredAccounts), toUsageTableRowsForWidth(m.filteredAccounts, m.width), w, accountRows)
 	replaceTableContents(&m.sessionTable, sessionColumns(m.width), toSessionTableRowsForWidth(m.filteredSessions, m.width), w, sessionTotal)
 }
 
@@ -1477,8 +2002,19 @@ func (m *usageTableModel) restoreAccountCursor(key string) {
 	}
 }
 
+// setAccountRows re-renders the account rows. The window columns are derived
+// from the observed windows, so a refresh that reveals a new duration changes
+// the column set; rows and columns must be replaced together, otherwise
+// bubbles indexes a column that no longer exists and panics.
 func (m *usageTableModel) setAccountRows() {
-	m.accountTable.SetRows(toUsageTableRowsForWidth(m.filteredAccounts, m.width))
+	w := m.width
+	if w < 40 {
+		w = 40
+	}
+	replaceTableContents(&m.accountTable,
+		usageColumnsFor(m.width, m.filteredAccounts),
+		toUsageTableRowsForWidth(m.filteredAccounts, m.width),
+		w, tableBodyHeight(m.height))
 }
 
 // usageChromeLines is the chrome around the accounts/sessions table:
@@ -1511,18 +2047,20 @@ type colSpec struct {
 	maxFlex   int
 }
 
-func usageColumns(width int) []table.Column {
-	return fitTableColumns(width, usageColumnSpecs(width))
+// usageColumnsFor fits the identity/status columns plus one column per window
+// duration the rows actually reported. A provider that only exposes a
+// 90-minute window therefore gets a 90-minute column instead of an empty 5h
+// cell, and a provider without any window keeps just the identity columns.
+func usageColumnsFor(width int, rows []UsageTableRow) []table.Column {
+	return fitTableColumns(width, usageColumnSpecsFor(width, rows))
 }
 
-// usageColumnSpecs is the single source of column order and identity: the
-// renderer must not compare localized titles to decide which cells to emit.
-func usageColumnSpecs(width int) []colSpec {
+func usageColumnSpecsFor(width int, rows []UsageTableRow) []colSpec {
 	if width < 40 {
 		width = 40
 	}
-	col := func(id, titleKey string, minW, pref int, extra string) colSpec {
-		spec := colSpec{id: id, title: localization.T(titleKey), min: minW, pref: pref}
+	col := func(id, title string, minW, pref int, extra string) colSpec {
+		spec := colSpec{id: id, title: title, min: minW, pref: pref}
 		switch extra {
 		case "flex":
 			spec.flexible = true
@@ -1531,32 +2069,23 @@ func usageColumnSpecs(width int) []colSpec {
 		}
 		return spec
 	}
-	switch {
-	case width < 84:
-		return []colSpec{
-			col("num", "tui.usage.colNumber", 3, 3, ""),
-			col("prov", "tui.usage.colProv", 6, 7, ""),
-			col("account", "tui.usage.colAccount", 12, 24, "flex"),
-			col("status", "tui.usage.colStatus", 10, 10, ""),
-		}
-	case width < 108:
-		return []colSpec{
-			col("num", "tui.usage.colNumber", 3, 3, ""),
-			col("prov", "tui.usage.colProv", 6, 7, ""),
-			col("account", "tui.usage.colAccount", 14, 28, "flex"),
-			col("5h", "tui.usage.col5h", 16, 24, "quota"),
-			col("status", "tui.usage.colStatus", 10, 10, ""),
-		}
-	default:
-		return []colSpec{
-			col("num", "tui.usage.colNumber", 3, 3, ""),
-			col("prov", "tui.usage.colProv", 6, 7, ""),
-			col("account", "tui.usage.colAccount", 18, 32, "flex"),
-			col("5h", "tui.usage.col5h", 18, 24, "quota"),
-			col("week", "tui.usage.colWeek", 18, 26, "quota"),
-			col("status", "tui.usage.colStatus", 10, 10, ""),
-		}
+	specs := []colSpec{
+		col("num", localization.T("tui.usage.colNumber"), 3, 3, ""),
+		col("prov", localization.T("tui.usage.colProv"), 6, 7, ""),
 	}
+	accountPref := 24
+	if width >= 108 {
+		accountPref = 32
+	} else if width >= 84 {
+		accountPref = 28
+	}
+	specs = append(specs, col("account", localization.T("tui.usage.colAccount"), 12, accountPref, "flex"))
+	// One column per observed duration, capped so identity and status survive.
+	for _, kind := range visibleWindowKinds(width, observedWindowKinds(rows)) {
+		specs = append(specs, col("win:"+kind, windowHeaderToken(kind), 14, 22, "quota"))
+	}
+	specs = append(specs, col("status", localization.T("tui.usage.colStatus"), 10, 10, ""))
+	return specs
 }
 
 func sessionColumns(width int) []table.Column {
@@ -1695,21 +2224,12 @@ func renderedTableWidth(cols []table.Column) int {
 func toUsageTableRowsForWidth(rows []UsageTableRow, width int) []table.Row {
 	// Match columns by stable id and take widths from the fitted layout: the
 	// localized titles ("WEEK"/"SEMANA") must never decide which cells exist.
-	cols := usageColumns(width)
-	specs := usageColumnSpecs(width)
-	showFive := false
-	showWeekly := false
+	cols := usageColumnsFor(width, rows)
+	specs := usageColumnSpecsFor(width, rows)
 	accountWidth := 24
 	for i, spec := range specs {
-		switch spec.id {
-		case "5h":
-			showFive = true
-		case "week":
-			showWeekly = true
-		case "account":
-			if i < len(cols) {
-				accountWidth = cols[i].Width
-			}
+		if spec.id == "account" && i < len(cols) {
+			accountWidth = cols[i].Width
 		}
 	}
 
@@ -1723,19 +2243,28 @@ func toUsageTableRowsForWidth(rows []UsageTableRow, width int) []table.Row {
 
 		identity := formatAccountIdentity(row, accountWidth, star)
 
-		cells := []string{strconv.Itoa(i + 1), provBadge, identity}
-		if showFive {
-			five := row.FiveHour
-			if !showWeekly && five != "—" && five != "SEM DADOS" {
-				// Mid width: keep compact percent only when weekly hidden.
-				five = compactFiveHour(five)
+		cells := make([]string, 0, len(specs))
+		for _, spec := range specs {
+			switch spec.id {
+			case "num":
+				cells = append(cells, strconv.Itoa(i+1))
+			case "prov":
+				cells = append(cells, provBadge)
+			case "account":
+				cells = append(cells, identity)
+			case "status":
+				cells = append(cells, row.Status)
+			default:
+				// Only the observed kinds have columns; a row that did not
+				// report this duration states its absence instead of showing
+				// a bar for a window it never had.
+				if cell, ok := observedWindowCell(row, windowColumnKind(spec.id)); ok {
+					cells = append(cells, cell.Value)
+				} else {
+					cells = append(cells, "—")
+				}
 			}
-			cells = append(cells, five)
 		}
-		if showWeekly {
-			cells = append(cells, row.Weekly)
-		}
-		cells = append(cells, row.Status)
 		result = append(result, table.Row(cells))
 	}
 	return result
@@ -1786,14 +2315,6 @@ func shortGroupLabel(group string) string {
 		}
 		return g
 	}
-}
-
-func compactFiveHour(five string) string {
-	// "[████░░░░] 82% · 20:55" → "82% · 20:55" when space is tight for weekly column.
-	if idx := strings.Index(five, "] "); idx >= 0 && idx+2 < len(five) {
-		return strings.TrimSpace(five[idx+2:])
-	}
-	return five
 }
 
 func truncateMiddle(s string, width int) string {

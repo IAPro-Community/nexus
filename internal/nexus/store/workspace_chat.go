@@ -239,9 +239,9 @@ const (
 	WorkspaceChatRunCompleted = "COMPLETED"
 	WorkspaceChatRunFailed    = "FAILED"
 	// WorkspaceChatRunCancelled is terminal: the user aborted the turn, or the
-	// owner cancelled it through the API. A cancelled run never becomes FAILED
+	// owner canceled it through the API. A canceled run never becomes FAILED
 	// afterwards (the terminal transition is conditional).
-	WorkspaceChatRunCancelled = "CANCELLED"
+	WorkspaceChatRunCancelled = "CANCELLED" //nolint:misspell // persisted workspace chat state token
 )
 
 // WorkspaceChatRun tracks one delegated CLI execution: the async bridge's

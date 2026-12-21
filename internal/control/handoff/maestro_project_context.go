@@ -74,7 +74,6 @@ type maestroBridgeInit struct {
 	ProtocolVersion int `json:"protocolVersion"`
 	Capabilities    struct {
 		ProjectContext        bool `json:"projectContext"`
-		WorkspaceTurnPrepare  bool `json:"workspaceTurnPrepare"`
 		ContextBrief          bool `json:"contextBrief"`
 		PlansRoutePreview     bool `json:"plansRoutePreview"`
 		RunsSubmissionsPoll   bool `json:"runsSubmissionsPoll"`

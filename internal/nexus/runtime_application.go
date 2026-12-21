@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -38,6 +39,17 @@ type RuntimeApplicationService struct {
 func NewRuntimeApplicationService(reg *registry.Registry, launch RuntimeLaunchPort, drivers *driver.Registry) *RuntimeApplicationService {
 	if reg == nil {
 		reg = registry.DefaultRegistry()
+	}
+	// Startup reconciliation is read/registry-only: it never starts a
+	// successor. In-flight operations owned by a live process are left alone;
+	// abandoned and identifiable registered successors are reconciled, while
+	// ambiguous launches remain reserved and are surfaced in the log.
+	if _, err := handoff.NewService(handoff.Dependencies{
+		Registry: reg,
+		Drivers:  drivers,
+		Launcher: launch,
+	}).ReconcilePendingContinuities(); err != nil {
+		slog.Warn("continuity recovery requires explicit operator review", "error", err)
 	}
 	return &RuntimeApplicationService{registry: reg, launcher: launch, drivers: drivers}
 }
@@ -358,6 +370,12 @@ func (s *RuntimeApplicationService) Respond(ctx context.Context, runtimeID, inpu
 }
 
 func (s *RuntimeApplicationService) AccountHandoff(ctx context.Context, runtimeID, target string) (*registry.RuntimeSession, error) {
+	return s.AccountHandoffWithOptions(ctx, runtimeID, target, handoff.ContinuityOptions{Reason: "MANUAL"})
+}
+
+// AccountHandoffWithOptions runs the account handoff under an explicit
+// continuity reservation (owned token and pre-stop revalidation guard).
+func (s *RuntimeApplicationService) AccountHandoffWithOptions(ctx context.Context, runtimeID, target string, opts handoff.ContinuityOptions) (*registry.RuntimeSession, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -365,10 +383,16 @@ func (s *RuntimeApplicationService) AccountHandoff(ctx context.Context, runtimeI
 		Registry: s.registry,
 		Drivers:  s.drivers,
 		Launcher: s.launcher,
-	}).PerformAccountHandoff(ctx, runtimeID, target)
+	}).PerformAccountHandoffWithOptions(ctx, runtimeID, target, opts)
 }
 
 func (s *RuntimeApplicationService) ContextHandoff(ctx context.Context, runtimeID, provider, profile string) (*registry.RuntimeSession, error) {
+	return s.ContextHandoffWithOptions(ctx, runtimeID, provider, profile, handoff.ContinuityOptions{Reason: "MANUAL"})
+}
+
+// ContextHandoffWithOptions runs the context handoff under an explicit
+// continuity reservation (owned token and pre-stop revalidation guard).
+func (s *RuntimeApplicationService) ContextHandoffWithOptions(ctx context.Context, runtimeID, provider, profile string, opts handoff.ContinuityOptions) (*registry.RuntimeSession, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -376,7 +400,7 @@ func (s *RuntimeApplicationService) ContextHandoff(ctx context.Context, runtimeI
 		Registry: s.registry,
 		Drivers:  s.drivers,
 		Launcher: s.launcher,
-	}).PerformContextHandoff(ctx, runtimeID, provider, profile)
+	}).PerformContextHandoffWithOptions(ctx, runtimeID, provider, profile, opts)
 }
 
 func (s *RuntimeApplicationService) Delete(ctx context.Context, runtimeID string) error {

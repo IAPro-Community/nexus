@@ -6,10 +6,13 @@ import { canManuallySelectResourceAccount } from './resourceSelectionModel';
 import { translateStatus } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import styles from './ResourcePicker.module.scss';
-import { isMeasuredQuotaStatus, quotaTruthState } from '../features/work/directSessionModel';
 import {
+  accountQuotaState,
   displayLabelKey,
   formatResetDescription,
+  groupHasCapacity,
+  projectUsageWindow,
+  windowDurationMinutes,
   windowKindLabelKey,
 } from '../features/usage/usageModel';
 import { USAGE_POLL_MS } from '../features/usage/usageRefresh';
@@ -19,10 +22,10 @@ import type { ProviderAccount, SchedulerDecision } from '../types';
 interface DisplayQuotaWindow {
   kind: string;
   label: string;
-  remaining: number;
+  remaining?: number;
   reset_desc: string;
+  reset_time?: string;
   status: string;
-  bar: string;
 }
 
 interface DisplayQuotaModelGroup {
@@ -45,29 +48,39 @@ const healthTone = (health: string) =>
         ? 'danger'
         : 'default';
 
-const QuotaBar: React.FC<{ w: DisplayQuotaWindow }> = ({ w }) => {
+const QuotaBar: React.FC<{
+  w: DisplayQuotaWindow;
+  fetchedAt: string;
+  status?: string;
+  now: number;
+}> = ({ w, fetchedAt, status, now }) => {
   const { t, i18n } = useTranslation();
   const windowKey = windowKindLabelKey(w.kind) || displayLabelKey(w.label);
+  const minutes = windowDurationMinutes(w.kind);
+  const projection = projectUsageWindow(w, { fetchedAt, status, now });
   const reset = formatResetDescription(w.reset_desc, i18n.language, (key, options) =>
     t(key, options),
   );
   return (
     <span className="nx-resource-account__quota-row">
-      <span className="nx-resource-account__quota-label">{windowKey ? t(windowKey) : w.label}</span>
-      {w.kind !== 'unknown' && isMeasuredQuotaStatus(w.status) ? (
-        <Progress value={w.remaining} label={`${Math.round(w.remaining)}%`} />
+      <span className="nx-resource-account__quota-label">
+        {windowKey
+          ? t(windowKey)
+          : minutes != null
+            ? t('usage.window.minutes', { count: minutes })
+            : w.label}
+      </span>
+      {projection.state === 'measured' ? (
+        <Progress value={projection.remaining} label={`${Math.round(projection.remaining)}%`} />
       ) : (
-        <span className="nx-resource-account__quota-unknown">{t('resources.unknown')}</span>
+        <span className="nx-resource-account__quota-unknown">
+          {t(`usage.windowState.${projection.state}`)}
+        </span>
       )}
       {reset ? <span className="nx-resource-account__quota-reset">{reset}</span> : null}
     </span>
   );
 };
-
-const groupAvailable = (group: DisplayQuotaModelGroup) =>
-  group.windows.some(
-    (w) => w.kind !== 'unknown' && isMeasuredQuotaStatus(w.status) && w.remaining > 0,
-  );
 
 function displayQuotaGroups(account: ProviderAccount): DisplayQuotaModelGroup[] {
   return (account.quota_view?.model_groups || []).map((group) => ({
@@ -75,10 +88,10 @@ function displayQuotaGroups(account: ProviderAccount): DisplayQuotaModelGroup[] 
     windows: (group.windows || []).map((window) => ({
       kind: window.kind || 'unknown',
       label: window.label || window.kind || 'Quota',
-      remaining: typeof window.remaining === 'number' ? window.remaining : 0,
+      remaining: typeof window.remaining === 'number' ? window.remaining : undefined,
       reset_desc: window.reset_desc || '',
-      status: window.status || 'UNKNOWN',
-      bar: window.status || 'UNKNOWN',
+      reset_time: window.reset_time,
+      status: window.status || account.quota_view?.status || 'UNKNOWN',
     })),
   }));
 }
@@ -164,7 +177,9 @@ export const ResourcePicker: React.FC<Props> = ({ agentId, preferProvider, onSel
               const groups = displayQuotaGroups(account);
               const hasGroups = groups.length > 0;
               const multiGroups = groups.length > 1;
-              const quotaState = quotaTruthState(account);
+              const now = Date.now();
+              const quotaState = accountQuotaState(account, now);
+              const fetchedAt = account.quota_view?.fetched_at ?? '';
 
               return (
                 <button
@@ -221,27 +236,41 @@ export const ResourcePicker: React.FC<Props> = ({ agentId, preferProvider, onSel
                     </span>
                     <span className="nx-resource-account__quota">
                       {hasGroups ? (
-                        groups.map((group, gi) => (
-                          <span key={gi} className="nx-resource-account__group">
-                            {multiGroups && group.name && (
-                              <span className="nx-resource-account__group-heading">
-                                <span className="nx-resource-account__group-name">
-                                  {displayLabelKey(group.name)
-                                    ? t(displayLabelKey(group.name) as string)
-                                    : group.name}
+                        groups.map((group, gi) => {
+                          const groupUsable = groupHasCapacity(
+                            group,
+                            now,
+                            account.quota_view?.status,
+                            fetchedAt,
+                          );
+                          return (
+                            <span key={gi} className="nx-resource-account__group">
+                              {multiGroups && group.name && (
+                                <span className="nx-resource-account__group-heading">
+                                  <span className="nx-resource-account__group-name">
+                                    {displayLabelKey(group.name)
+                                      ? t(displayLabelKey(group.name) as string)
+                                      : group.name}
+                                  </span>
+                                  <Badge tone={groupUsable ? 'success' : 'danger'}>
+                                    {groupUsable
+                                      ? t('usage.groupAvailable', 'Disponível')
+                                      : t('usage.groupUnavailable', 'Indisponível')}
+                                  </Badge>
                                 </span>
-                                <Badge tone={groupAvailable(group) ? 'success' : 'danger'}>
-                                  {groupAvailable(group)
-                                    ? t('usage.groupAvailable', 'Disponível')
-                                    : t('usage.groupUnavailable', 'Indisponível')}
-                                </Badge>
-                              </span>
-                            )}
-                            {group.windows.map((w) => (
-                              <QuotaBar key={w.kind} w={w} />
-                            ))}
-                          </span>
-                        ))
+                              )}
+                              {group.windows.map((w) => (
+                                <QuotaBar
+                                  key={w.kind}
+                                  w={w}
+                                  now={now}
+                                  fetchedAt={fetchedAt}
+                                  status={account.quota_view?.status}
+                                />
+                              ))}
+                            </span>
+                          );
+                        })
                       ) : (
                         <span className="nx-resource-account__quota-unknown">
                           {t('resources.unknown')}

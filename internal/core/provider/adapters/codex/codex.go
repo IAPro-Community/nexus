@@ -171,10 +171,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err := a.Prepare(ctx, p); err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
-	return a.runPrepared(p, args, "")
+	return a.runPrepared(ctx, p, args, "")
 }
 
-func (a *Adapter) runPrepared(p model.Profile, args []string, expectedAccountID string) (model.Failure, error) {
+func (a *Adapter) runPrepared(ctx context.Context, p model.Profile, args []string, expectedAccountID string) (model.Failure, error) {
 	bin, err := spec.MustGet("codex").ResolveBinary()
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "codex binary not found"}, err
@@ -218,7 +218,7 @@ func (a *Adapter) runPrepared(p model.Profile, args []string, expectedAccountID 
 	}
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envOverrides))
 	args = spec.CodexInteractiveArgs(home, args)
-	return runtime.RunInteractive(bin, args, env, cwd, string(a.ID()))
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
@@ -438,9 +438,11 @@ func (a *Adapter) usage(ctx context.Context, p model.Profile, force bool) model.
 }
 
 type rateLimitWindow struct {
-	UsedPercent   float64 `json:"used_percent"`
-	WindowMinutes int     `json:"window_minutes"`
-	ResetsAt      int64   `json:"resets_at"`
+	// Pointer so a missing or null used_percent stays distinguishable from a
+	// measured zero: absent evidence must never fabricate 100% remaining.
+	UsedPercent   *float64 `json:"used_percent"`
+	WindowMinutes int      `json:"window_minutes"`
+	ResetsAt      int64    `json:"resets_at"`
 }
 
 type rolloutRateLimits struct {
@@ -545,6 +547,7 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	// long after its last rate_limits event, and adoption rewrites mtime entirely.
 	// Rank eligible candidates by the timestamp carried by the event itself.
 	var best rolloutUsageHit
+	var bestWindows []model.UsageWindow
 	var bestAt time.Time
 	found := false
 	for _, rf := range rolloutFiles[:maxCheck] {
@@ -553,10 +556,11 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 			continue
 		}
 		hit, ok := readLatestRateLimitsFromEnd(rf.path)
-		if !ok || hit.limits.Primary == nil {
+		if !ok {
 			continue
 		}
-		if len(buildWindowsFromRateLimits(hit.limits)) == 0 {
+		windows := buildWindowsFromRateLimits(hit.limits)
+		if len(windows) == 0 {
 			continue
 		}
 		at := hit.fetchedAt
@@ -567,7 +571,7 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 			continue
 		}
 		hit.fetchedAt = at
-		best, bestAt, found = hit, at, true
+		best, bestWindows, bestAt, found = hit, windows, at, true
 	}
 	if !found {
 		return model.UsageSnapshot{}, false
@@ -585,16 +589,43 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	if time.Since(bestAt) > usageLiveTTL {
 		status = model.UsageEstimated
 	}
-	return model.UsageSnapshot{
-		ProviderID: string(a.ID()),
-		ProfileID:  p.Name,
+	return measuredRolloutSnapshot(a.ID(), p.Name, account, modelName, status, bestAt, bestWindows)
+}
+
+// measuredRolloutSnapshot records how much of the observation is measured.
+// HIGH means every observed window carries both percentages, MEDIUM means only
+// some do and LOW means none do. The marker separates a current partial read
+// from legacy cache written before confidence existed: a measured window stays
+// routable, while an unscored slot never fabricates capacity.
+func measuredRolloutSnapshot(provider model.ProviderID, profileName, account, modelName string, status model.UsageStatus, fetchedAt time.Time, windows []model.UsageWindow) (model.UsageSnapshot, bool) {
+	if len(windows) == 0 {
+		return model.UsageSnapshot{}, false
+	}
+	snap := model.UsageSnapshot{
+		ProviderID: string(provider),
+		ProfileID:  profileName,
 		Account:    account,
 		Status:     status,
 		Source:     model.SourceObservation,
 		ModelName:  modelName,
-		FetchedAt:  bestAt,
-		Windows:    buildWindowsFromRateLimits(best.limits),
-	}, true
+		FetchedAt:  fetchedAt,
+		Windows:    windows,
+	}
+	measured := 0
+	for _, w := range windows {
+		if w.RemainingPercent != nil && w.UsedPercent != nil {
+			measured++
+		}
+	}
+	switch {
+	case measured == len(windows):
+		snap.Confidence = model.UsageConfidenceHigh
+	case measured > 0:
+		snap.Confidence = model.UsageConfidenceMedium
+	default:
+		snap.Confidence = model.UsageConfidenceLow
+	}
+	return snap, true
 }
 
 func realNonSharedDir(dir, hostSessions string) (string, bool) {
@@ -695,12 +726,11 @@ func hostCurrentOwnerAllows(accountID string, at time.Time, currentHostAccountID
 
 func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 	type slot struct {
-		w    *rateLimitWindow
-		fall string
+		w *rateLimitWindow
 	}
 	slots := []slot{
-		{limits.Primary, "5h"},
-		{limits.Secondary, "weekly"},
+		{limits.Primary},
+		{limits.Secondary},
 	}
 	var windows []model.UsageWindow
 	now := time.Now()
@@ -708,10 +738,16 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 		if s.w == nil {
 			continue
 		}
-		kind := windowKindFromMinutes(s.w.WindowMinutes, s.fall)
-		rem, used, ok := quota.NormalizePercentEvidence(s.w.UsedPercent, model.UsageSemanticsUsedPercent)
-		if !ok {
-			continue
+		kind := windowKindFromMinutes(s.w.WindowMinutes)
+		var rem, used float64
+		var remPtr, usedPtr *float64
+		if s.w.UsedPercent != nil {
+			r, u, ok := quota.NormalizePercentEvidence(*s.w.UsedPercent, model.UsageSemanticsUsedPercent)
+			if !ok {
+				continue
+			}
+			rem, used = r, u
+			remPtr, usedPtr = &rem, &used
 		}
 		var resetTime *time.Time
 		resetDesc := formatCodexResetTime(s.w.ResetsAt)
@@ -725,8 +761,8 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 		windows = append(windows, model.UsageWindow{
 			Kind:             kind,
 			Group:            "claude_gpt",
-			RemainingPercent: &rem,
-			UsedPercent:      &used,
+			RemainingPercent: remPtr,
+			UsedPercent:      usedPtr,
 			ResetTime:        resetTime,
 			ResetDescription: resetDesc,
 		})
@@ -734,28 +770,28 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 	return windows
 }
 
-func windowKindFromMinutes(minutes int, fallback string) string {
+func windowKindFromMinutes(minutes int) string {
 	switch minutes {
 	case 300:
 		return "5h"
 	case 10080:
 		return "weekly"
-	default:
-		if fallback != "" {
-			return fallback
-		}
-		if minutes > 0 && minutes <= 360 {
-			return "5h"
-		}
-		if minutes >= 7*24*60 {
-			return "weekly"
-		}
-		return fallback
+	case 1440:
+		return "daily"
+	case 43200:
+		return "monthly"
 	}
+	if minutes > 0 {
+		return fmt.Sprintf("window_%dm", minutes)
+	}
+	// The shared quota projection treats only this canonical kind as unknown.
+	// Using a distinct unknown kind could make incomplete evidence schedulable.
+	return "unknown"
 }
 
 // readLatestRateLimitsFromEnd scans a rollout JSONL from the end until it finds
-// the latest event carrying rate_limits.primary. Avoids reading multi-MB files fully.
+// the latest event carrying observed rate limits (primary, secondary or both).
+// Avoids reading multi-MB files fully.
 func readLatestRateLimitsFromEnd(path string) (rolloutUsageHit, bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -823,8 +859,10 @@ func readLatestRateLimitsFromEnd(path string) (rolloutUsageHit, bool) {
 			if ev.Type == "event_msg" && ev.Payload.Type == "thread_settings_applied" && hit.modelName == "" {
 				hit.modelName = ev.Payload.ThreadSettings.Model
 			}
-			// Accept any event carrying primary rate_limits (token_count or splash variants).
-			if ev.Payload.RateLimits.Primary != nil {
+			// Accept any event carrying observed rate limits: primary,
+			// secondary or both. A weekly-only Codex observation is valid
+			// evidence and must not be dropped for lacking the 5h slot.
+			if ev.Payload.RateLimits.Primary != nil || ev.Payload.RateLimits.Secondary != nil {
 				hit.limits = ev.Payload.RateLimits
 				if t, err := time.Parse(time.RFC3339Nano, ev.Timestamp); err == nil {
 					hit.fetchedAt = t
@@ -1123,7 +1161,7 @@ func (a *Adapter) tryAdoptLatestHostRollout(ctx context.Context, p model.Profile
 			return nil
 		}
 		hit, ok := readLatestRateLimitsFromEnd(path)
-		if !ok || hit.limits.Primary == nil {
+		if !ok || (hit.limits.Primary == nil && hit.limits.Secondary == nil) {
 			return nil
 		}
 		cands = append(cands, cand{path: path, modTime: fi.ModTime()})

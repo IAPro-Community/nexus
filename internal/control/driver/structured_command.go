@@ -34,6 +34,12 @@ func BuildWireCommand(ctx context.Context, d ControlDriver, p model.Profile, mod
 	if len(baseArgs) > 0 {
 		return "", nil, nil, fmt.Errorf("structured mode cannot accept interactive launch flags")
 	}
+	// The structured entrypoint may build the provider process itself (dsh),
+	// so it revalidates the monitoring policy instead of relying on
+	// BuildCommand's guard.
+	if err := ensureProfileExecution(d.ProviderID(), p); err != nil {
+		return "", nil, nil, err
+	}
 	var args []string
 	switch mode {
 	case "acp":

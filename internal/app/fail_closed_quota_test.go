@@ -10,6 +10,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 )
 
 // staleQuotaSelector documents intent: stubSelector with a stale-quota error.
@@ -31,7 +32,7 @@ func TestResolveLaunchProfileFailsClosedOnUnverifiedQuota(t *testing.T) {
 	var stderr bytes.Buffer
 
 	selected, err := resolveLaunchProfileTracked(
-		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil,
+		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil, scheduler.SelectionRequirements{},
 	)
 	if err == nil {
 		t.Fatalf("unverified quota must fail closed; selected=%q stderr=%q", selected, stderr.String())
@@ -60,7 +61,7 @@ func TestResolveLaunchProfileOverrideAcceptsFallback(t *testing.T) {
 	var stderr bytes.Buffer
 
 	selected, err := resolveLaunchProfileTracked(
-		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil,
+		context.Background(), "codex", "", "/tmp", "default", candidates, accounts, sel, nil, &stderr, nil, scheduler.SelectionRequirements{},
 	)
 	if err != nil {
 		t.Fatalf("explicit override should launch fallback: %v", err)
@@ -78,7 +79,7 @@ func TestResolveLaunchProfileExplicitTargetNeverFailsClosed(t *testing.T) {
 	candidates := []model.Profile{{Name: "mine", Provider: "codex"}}
 
 	selected, err := resolveLaunchProfileTracked(
-		context.Background(), "codex", "mine", "/tmp", "", candidates, accounts, sel, nil, nil, nil,
+		context.Background(), "codex", "mine", "/tmp", "", candidates, accounts, sel, nil, nil, nil, scheduler.SelectionRequirements{},
 	)
 	if err != nil {
 		t.Fatalf("explicit profile launch: %v", err)

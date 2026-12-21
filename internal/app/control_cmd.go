@@ -6,11 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/IAPro-Community/nexus/internal/localization"
 	"io"
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -33,11 +33,13 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	providerspec "github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 	"github.com/IAPro-Community/nexus/internal/hudlink"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/promotion"
 	"github.com/IAPro-Community/nexus/internal/profile"
@@ -91,6 +93,8 @@ func controlCmd(args []string) error {
 		return controlHandoffCmd(args[1:])
 	case "continue":
 		return controlContinueCmd(args[1:])
+	case "admission", "admissions":
+		return controlAdmissionCmd(args[1:])
 	case "cleanup":
 		return controlCleanupCmd(args[1:])
 	case "doctor":
@@ -121,6 +125,10 @@ SUBCOMMANDS:
                                 Same-provider account handoff (Codex native session transfer)
   continue <runtime-id> --with <provider[:profile]>
                                 Cross-provider context handoff (WorkCheckpoint, all providers)
+  admission [--list|--verify] [--json]
+                                List pending launch reservations and live containment verdicts
+  admission --clear <id> [--confirm]
+                                Dry-run or clear one reservation only after verified proof
   cleanup                       Clean up stale runtime records and dead sockets
   doctor [--json] [--repair]     Audit control runtime environment and drivers
   web [--port <port>] [--no-open] [--listen <ip>] [--remote]
@@ -369,6 +377,12 @@ func controlHostCmd(args []string) error {
 	if !ok {
 		return fmt.Errorf("runtime %q not found in registry", runtimeID)
 	}
+	// A detached host rebuilds the provider command from the registry, so it
+	// must revalidate the persisted policy instead of trusting the launch that
+	// created the record.
+	if err := launcher.EnsureProfileExecutable(sess.ProviderID, sess.ProfileID); err != nil {
+		return err
+	}
 
 	d, err := driver.DefaultRegistry().Get(sess.ProviderID)
 	if err != nil {
@@ -454,6 +468,33 @@ func controlHostCmd(args []string) error {
 	return nil
 }
 
+// ensureLaunchProfileExecutable revalidates the monitoring policy of an
+// explicitly selected launch profile after resolution. Automatic selection is
+// revalidated by the launcher once it resolves a profile.
+func ensureLaunchProfileExecutable(providerID, profileName string) error {
+	return launcher.EnsureProfileExecutable(providerID, profileName)
+}
+
+// ensureHandoffTargetExecutable validates an account-handoff target spec
+// ("provider:profile" or "profile") against the persisted monitoring policy.
+// A spec without a provider inherits the source provider, mirroring the
+// handoff service's own resolution.
+func ensureHandoffTargetExecutable(sourceRuntimeID, targetSpec string) error {
+	targetSpec = strings.TrimSpace(targetSpec)
+	providerID := ""
+	profileName := targetSpec
+	if idx := strings.Index(targetSpec, ":"); idx != -1 {
+		providerID = strings.TrimSpace(targetSpec[:idx])
+		profileName = strings.TrimSpace(targetSpec[idx+1:])
+	} else if source, ok := registry.DefaultRegistry().Get(strings.TrimSpace(sourceRuntimeID)); ok {
+		providerID = source.ProviderID
+	}
+	if profileName == "" {
+		return nil
+	}
+	return launcher.EnsureProfileExecutable(providerID, profileName)
+}
+
 func controlStartCmd(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: %s start <provider> [--profile <name>] [args...]", progName())
@@ -500,6 +541,12 @@ func controlStartCmd(args []string) error {
 	}
 	if len(candidates) == 0 {
 		return fmt.Errorf("no enabled profiles configured for provider %s", providerID)
+	}
+	// The explicitly selected profile is revalidated after resolution and
+	// before any launch work. Automatic selection stays a no-op here and is
+	// enforced by the launcher so a single dispatch path owns the policy.
+	if err := ensureLaunchProfileExecutable(providerID, profileName); err != nil {
+		return err
 	}
 	candidates, err = launchableProfiles(providerID, profileName, candidates)
 	if err != nil {
@@ -1047,7 +1094,12 @@ func controlHandoffCmd(args []string) error {
 	}
 	runtimeID := args[0]
 	target := args[1]
-
+	// Revalidate the handoff target after resolution and before the handoff
+	// service quiesces the origin runtime: a monitoring-only target must never
+	// stop a healthy source.
+	if err := ensureHandoffTargetExecutable(runtimeID, target); err != nil {
+		return err
+	}
 	newSess, err := handoff.PerformAccountHandoff(context.Background(), runtimeID, target)
 	if err != nil {
 		return fmt.Errorf("account handoff failed: %w", err)
@@ -1080,6 +1132,12 @@ func controlContinueCmd(args []string) error {
 	if targetProvider == "" {
 		return errors.New("missing --with <provider[:profile]> argument")
 	}
+	// Revalidate an explicitly named target before the origin runtime stops.
+	if strings.TrimSpace(targetProfile) != "" {
+		if err := launcher.EnsureProfileExecutable(targetProvider, targetProfile); err != nil {
+			return err
+		}
+	}
 
 	newSess, err := handoff.PerformContextHandoff(context.Background(), runtimeID, targetProvider, targetProfile)
 	if err != nil {
@@ -1090,11 +1148,135 @@ func controlContinueCmd(args []string) error {
 	return attachRuntime(newSess.RuntimeID)
 }
 
+// admissionIDPattern is the durable reservation identifier format: 16 random
+// bytes rendered as 32 lowercase hex characters. Validating it before touching
+// state keeps a mistyped argument a usage error instead of a "not found" hunt.
+var admissionIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// admissionClearID returns the reservation id named by a `--clear` invocation
+// and rejects everything the command surface does not define. The id is the
+// token that follows `--clear` (or the value of `--clear=<id>`), never the
+// first non-flag word, so a stray positional can neither be mistaken for the
+// identifier nor be silently accepted beside it.
+func admissionClearID(args []string) (string, error) {
+	usage := fmt.Errorf("usage: %s control admission --clear <id> [--confirm]", progName())
+	id := ""
+	seen := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--clear":
+			if seen {
+				return "", usage
+			}
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				return "", usage
+			}
+			seen = true
+			id = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--clear="):
+			if seen {
+				return "", usage
+			}
+			seen = true
+			id = strings.TrimPrefix(arg, "--clear=")
+			if id == "" {
+				return "", fmt.Errorf("usage: %s control admission --clear=<id>: the id is empty\n  list the reservation ids with: %s control admission --list", progName(), progName())
+			}
+		case arg == "--confirm", arg == "--list", arg == "--verify", arg == "--json":
+			// Flags defined by `control admission`.
+		case strings.HasPrefix(arg, "-"):
+			return "", fmt.Errorf("usage: %s control admission: unknown flag %q", progName(), arg)
+		default:
+			return "", fmt.Errorf("usage: %s control admission: unexpected argument %q", progName(), arg)
+		}
+	}
+	if !seen {
+		return "", usage
+	}
+	return id, nil
+}
+
+// controlAdmissionCmd inspects durable launch reservations and clears one only
+// with verified proof and explicit confirmation. Listing is read-only; clearing
+// re-checks the evidence against the live system under the admission lock.
+func controlAdmissionCmd(args []string) error {
+	jsonMode := hasFlag(args, "--json")
+	verify := hasFlag(args, "--verify")
+	clear := hasFlag(args, "--clear") || hasFlagPrefix(args, "--clear=")
+	confirm := hasFlag(args, "--confirm")
+	if clear {
+		id, err := admissionClearID(args)
+		if err != nil {
+			return err
+		}
+		// Validate the hex32 form before touching durable state in either
+		// `--clear <id>` or `--clear=<id>`: a malformed id is a usage error,
+		// never a "not found" lookup.
+		if !admissionIDPattern.MatchString(id) {
+			return fmt.Errorf("usage: %s control admission --clear <id>: %q is not a reservation id (32 lowercase hex characters)\n  list the reservation ids with: %s control admission --list", progName(), id, progName())
+		}
+		if !confirm {
+			// Dry run: re-check under the admission lock with the same rule the
+			// confirmed clear applies, including a refusal by an active runtime.
+			preview, err := profilepolicy.PreviewClearAdmission(id)
+			if err != nil {
+				return err
+			}
+			verdict := "releasable; pass --confirm to clear"
+			if !preview.Clearable {
+				verdict = "would be refused: " + preview.Reason
+			}
+			fmt.Printf("dry-run: admission %s proven_empty=%v active_runtime=%v clearable=%v reason=%q (%s)\n",
+				id, preview.ProvenEmpty, preview.ActiveRuntime, preview.Clearable, preview.Reason, verdict)
+			return nil
+		}
+		if err := profilepolicy.ClearAdmission(id, true); err != nil {
+			return err
+		}
+		fmt.Printf("✓ Cleared admission %s after verified proof.\n", id)
+		return nil
+	}
+	entries, err := profilepolicy.ListAdmissions()
+	if err != nil {
+		return err
+	}
+	if jsonMode {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(entries)
+	}
+	if len(entries) == 0 {
+		fmt.Println("No pending launch admissions.")
+		return nil
+	}
+	for _, entry := range entries {
+		state := "blocked"
+		if entry.ProvenEmpty {
+			state = "releasable"
+		}
+		fmt.Printf("%s\t%s:%s\topaque=%v\tproven_empty=%v\t%s\t%s\n", entry.ID, entry.Provider, entry.Profile, entry.OpaqueChildren, entry.ProvenEmpty, state, entry.Reason)
+		if verify {
+			// --verify prints the same live verdict explicitly; the reason is
+			// always computed from the live system by ListAdmissions.
+			fmt.Printf("  verify: %s\n", entry.Reason)
+		}
+	}
+	return nil
+}
+
 func controlCleanupCmd(_ []string) error {
 	reg := registry.DefaultRegistry()
 	cleaned, _ := reg.CleanupStale()
 	reaped := launcher.ReapOrphanHosts(reg.List())
 	purged, _ := reg.PurgeInactive()
+	// Monitoring reservations are recovered by proving process identity, never
+	// by age: a reservation is dropped only after its owner and every recorded
+	// process are dead and no runtime still owns the profile.
+	if err := profilepolicy.ReconcileAdmissions(); err != nil {
+		fmt.Printf("! Monitoring admission reconciliation failed: %v\n", err)
+	}
 	fmt.Printf("✓ Cleaned up %d stale records, reaped %d orphan hosts, and purged %d inactive runtimes.\n", cleaned, reaped, purged)
 	return nil
 }
@@ -1215,6 +1397,15 @@ func controlDoctorCmd(args []string) error {
 func hasFlag(args []string, flag string) bool {
 	for _, a := range args {
 		if a == flag {
+			return true
+		}
+	}
+	return false
+}
+
+func hasFlagPrefix(args []string, prefix string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, prefix) {
 			return true
 		}
 	}

@@ -3,13 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Input, Progress, Select } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import {
+  aggregateManagerReportAccounts,
+  formatRenewalDate,
   formatMonthlyCost,
   managerReportCSV,
   managerSubscriptionCSV,
   monthlyCostTotals,
+  renewalState,
   requiresCapacityReview,
+  sumCostEvidence,
   type ManagerReport,
 } from './managerReportModel';
+import { ManagerCycleHeatmap } from './ManagerCycleHeatmap';
+import { ManagerReportGroups } from './ManagerReportGroups';
+import { ManagerCostEvidence } from './ManagerCostEvidence';
 import styles from './ManagerReportsPanel.module.scss';
 
 export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
@@ -17,6 +24,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [report, setReport] = useState<ManagerReport>();
   const [query, setQuery] = useState('');
+  const [groupBy, setGroupBy] = useState<'person' | 'team' | 'provider'>('person');
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -46,7 +54,22 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   );
-  const cost = monthlyCostTotals(rows);
+  const manualAvailable = Array.isArray(current?.manual_accounts);
+  const manualRows = (current?.manual_accounts ?? []).filter((a) =>
+    [a.person, a.team, a.provider, a.name, a.plan]
+      .join(' ')
+      .toLocaleLowerCase()
+      .includes(query.trim().toLocaleLowerCase()),
+  );
+  const financeRows = [...rows, ...manualRows];
+  const aggregates = aggregateManagerReportAccounts(financeRows, groupBy);
+  const groupLabelKeys = {
+    person: 'usage.managerPerson',
+    team: 'usage.managerTeam',
+    provider: 'usage.managerProvider',
+  } as const;
+  const cost = monthlyCostTotals(financeRows);
+  const costEvidence = sumCostEvidence(financeRows);
   const percent = (n: number) =>
     new Intl.NumberFormat(i18n.language, {
       style: 'percent',
@@ -74,7 +97,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     const headers = [
       t('usage.managerPerson'),
       t('usage.managerTeam'),
-      'provider',
+      t('usage.managerProvider'),
       t('usage.managerAccount'),
       t('usage.managerPlan'),
       t('usage.managerOwnership'),
@@ -82,7 +105,23 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       t('usage.managerCurrency'),
       t('usage.managerRenewal'),
     ];
-    downloadCSV(managerSubscriptionCSV(rows, headers), 'nexus-manager-subscriptions.csv');
+    const localizedFinanceRows = financeRows.map((row) =>
+      row.subscription
+        ? {
+            ...row,
+            subscription: {
+              ...row.subscription,
+              renewal_date: row.subscription.renewal_date
+                ? formatRenewalDate(row.subscription.renewal_date, i18n.language)
+                : '',
+            },
+          }
+        : row,
+    );
+    downloadCSV(
+      managerSubscriptionCSV(localizedFinanceRows, headers),
+      'nexus-manager-subscriptions.csv',
+    );
   };
   const exportReport = () => {
     const headers = [
@@ -102,13 +141,26 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       'managerReportSamples',
       'managerReportFirst',
       'managerReportLast',
+      'managerReportCoveredCycles',
+      'managerReportCoverage',
+      'managerReportIdleStatus',
+      'managerReportMeasuredCost',
+      'managerCostProviderReported',
+      'managerCostApiEquivalent',
+      'managerCostInferred',
+      'managerCostUnclassified',
+      'managerCostSources',
     ].map((key) => t('usage.' + key));
-    headers[2] = 'provider';
-    headers[7] = 'quota_group';
+    headers[2] = t('usage.managerProvider');
+    headers[7] = t('usage.managerReportQuotaGroup');
     downloadCSV(managerReportCSV(rows, headers), 'nexus-manager-' + days + 'd.csv');
   };
   return (
-    <section className={styles.root} aria-label={t('usage.managerReportTitle')}>
+    <section
+      className={styles.root}
+      aria-label={t('usage.managerReportTitle')}
+      data-feature-tour-scope="usage-manager-report"
+    >
       <header className={styles.header}>
         <h2>{t('usage.managerReportTitle')}</h2>
         <Button onClick={onBack}>{t('usage.managerInventory')}</Button>
@@ -126,6 +178,15 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
           options={[7, 30, 90].map((n) => ({
             value: String(n),
             label: t('usage.managerReportDays', { days: n }),
+          }))}
+        />
+        <Select
+          aria-label={t('usage.managerReportGroupBy')}
+          value={groupBy}
+          onChange={(value) => setGroupBy(value as 'person' | 'team' | 'provider')}
+          options={(['person', 'team', 'provider'] as const).map((dimension) => ({
+            value: dimension,
+            label: t(groupLabelKeys[dimension]),
           }))}
         />
         <Input
@@ -146,7 +207,10 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
         <Button disabled={!current || rows.length === 0} tone="brand" onClick={exportReport}>
           {t('usage.managerReportExport')}
         </Button>
-        <Button disabled={!current || rows.length === 0} onClick={exportSubscriptions}>
+        <Button
+          disabled={!current || !manualAvailable || financeRows.length === 0}
+          onClick={exportSubscriptions}
+        >
           {t('usage.managerExportSubscriptions')}
         </Button>
       </div>
@@ -159,7 +223,8 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
           <small>
             {t('usage.managerLastObserved')}: {date(current.generated_at)}
           </small>
-          {rows.length > 0 ? (
+          {!manualAvailable ? <p role="alert">{t('usage.managerManualLoadError')}</p> : null}
+          {manualAvailable && financeRows.length > 0 ? (
             <section className={styles.account} aria-label={t('usage.managerKnownMonthly')}>
               <strong>{t('usage.managerKnownMonthly')}</strong>
               <dl className={styles.metrics}>
@@ -178,7 +243,39 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                   <dd>{cost.unknown}</dd>
                 </div>
               </dl>
+              <strong>{t('usage.managerAnnualEstimate')}</strong>
+              <dl className={styles.metrics}>
+                {cost.totals.map(([currency, minor]) => (
+                  <div key={currency}>
+                    <dt>{currency}</dt>
+                    <dd>
+                      {new Intl.NumberFormat(i18n.language, { style: 'currency', currency }).format(
+                        (minor * 12) / 100,
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <small>{t('usage.managerAnnualEstimateHint')}</small>
               <small>{t('usage.managerCostReportHint')}</small>
+            </section>
+          ) : null}
+          {costEvidence ? (
+            <div data-tour="usage-manager-cost">
+              <ManagerCostEvidence evidence={costEvidence} />
+            </div>
+          ) : rows.length > 0 ? (
+            <p>
+              {t('usage.managerReportMeasuredCost')}:{' '}
+              {t('usage.managerReportProviderCostUnavailable')}
+            </p>
+          ) : null}
+          <ManagerReportGroups groups={aggregates} />
+          {current?.unattributed_cost && current.unattributed_cost.observation_count > 0 ? (
+            <section aria-label={t('usage.managerCostUnattributedTitle')}>
+              <strong>{t('usage.managerCostUnattributedTitle')}</strong>
+              <p>{t('usage.managerCostUnattributedHint')}</p>
+              <ManagerCostEvidence evidence={current.unattributed_cost} />
             </section>
           ) : null}
           {!rows.length ? (
@@ -201,7 +298,12 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                     </small>
                     {a.subscription?.renewal_date ? (
                       <small>
-                        {t('usage.managerRenewal')}: {a.subscription.renewal_date}
+                        {t('usage.managerRenewal')}:{' '}
+                        {formatRenewalDate(a.subscription.renewal_date, i18n.language)} ·{' '}
+                        {t(
+                          'usage.renewalState.' +
+                            renewalState(a.subscription.renewal_date, new Date()),
+                        )}
                       </small>
                     ) : null}
                   </div>
@@ -209,16 +311,23 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                     <Badge tone="warning">{t('usage.managerReportReview')}</Badge>
                   ) : null}
                 </header>
+                {a.cost_evidence && a.cost_evidence.observation_count > 0 ? (
+                  <ManagerCostEvidence evidence={a.cost_evidence} />
+                ) : null}
                 {a.windows.length === 0 ? (
                   <p>{t('usage.managerReportNoCycles')}</p>
                 ) : (
                   a.windows.map((w) => (
                     <section className={styles.window} key={JSON.stringify([w.group, w.kind])}>
                       <strong>{[w.group, w.kind].filter(Boolean).join(' · ')}</strong>
-                      <Progress
-                        value={w.mean_peak}
-                        label={t('usage.managerReportMean') + ': ' + percent(w.mean_peak)}
-                      />
+                      {w.mean_peak === null || w.mean_peak === undefined ? (
+                        <p>{t('usage.managerReportCoverageInsufficient')}</p>
+                      ) : (
+                        <Progress
+                          value={w.mean_peak}
+                          label={t('usage.managerReportMean') + ': ' + percent(w.mean_peak)}
+                        />
+                      )}
                       <dl className={styles.metrics}>
                         <div>
                           <dt>{t('usage.managerReportMax')}</dt>
@@ -245,6 +354,24 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                           <dd>{date(w.last)}</dd>
                         </div>
                       </dl>
+                      {w.coverage ? (
+                        <section data-tour="usage-manager-heatmap">
+                          <p>
+                            {t('usage.managerReportCoveredCycles')}: {w.coverage.covered_cycles}
+                          </p>
+                          {w.coverage.idle_signal ? (
+                            <p role="status">
+                              {t('usage.managerReportIdleSignal', {
+                                count: w.coverage.covered_cycles,
+                              })}
+                            </p>
+                          ) : (
+                            <p>{t('usage.managerReportIdleInsufficient')}</p>
+                          )}
+                          <p>{t('usage.managerReportIdleHint')}</p>
+                          <ManagerCycleHeatmap cycles={w.coverage.cycles} />
+                        </section>
+                      ) : null}
                       {requiresCapacityReview(w) ? (
                         <small>{t('usage.managerReportReviewHint')}</small>
                       ) : w.cycles < 5 ? (

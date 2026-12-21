@@ -247,7 +247,7 @@ func postCancel(t *testing.T, client *http.Client, csrf, url string) (int, map[s
 	return response.StatusCode, payload
 }
 
-// Cancelling a run that already reached a terminal state is idempotent: the
+// Canceling a run that already reached a terminal state is idempotent: the
 // endpoint returns the final state instead of failing or re-running anything.
 func TestWorkspaceChatRunCancelIsIdempotentOnTerminalRun(t *testing.T) {
 	client, srv, csrf, project := workspaceChatTestEnv(t)
@@ -295,7 +295,7 @@ func TestWorkspaceChatRunCancelIsIdempotentOnTerminalRun(t *testing.T) {
 	}
 }
 
-// Cancelling an unknown run (or a run from another thread) is a 404, never a
+// Canceling an unknown run (or a run from another thread) is a 404, never a
 // silent success.
 func TestWorkspaceChatRunCancelUnknownRun(t *testing.T) {
 	client, srv, csrf, project := workspaceChatTestEnv(t)
@@ -452,7 +452,7 @@ func TestWorkspaceChatRunValidatesExecutionMode(t *testing.T) {
 // able to reattach to the live execution from the thread list instead of
 // seeing an idle conversation; the listing carries the active run by id and
 // the status endpoint reports it. An orphaned run (previous process gone) is
-// reconciled to CANCELLED on startup so reattach always terminates honestly.
+// reconciled to the canceled state on startup so reattach always terminates honestly.
 func TestWorkspaceChatSessionListExposesActiveRunForReattach(t *testing.T) {
 	client, srv, csrf, project := workspaceChatTestEnv(t)
 	base := srv.URL()

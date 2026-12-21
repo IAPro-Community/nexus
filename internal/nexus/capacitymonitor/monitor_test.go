@@ -163,6 +163,7 @@ func TestTickExhaustedEmitsExactlyOnce(t *testing.T) {
 	}
 	// Same check with an advanced clock: frozen time would mask a rewrite.
 	later := time.Now().UTC().Add(2 * time.Hour)
+	probe.snap.FetchedAt = later
 	lateBus := events.NewBus(8)
 	lateCounter := &busCounter{}
 	lateBus.SetRecorder(lateCounter.record)
@@ -594,6 +595,7 @@ func TestScopeDriftRefreshesWithoutRepublish(t *testing.T) {
 	// Re-auth under a new identity, same quota: attribution refreshes in
 	// place — no new transition, no second announcement.
 	now = now.Add(time.Hour)
+	snap.FetchedAt = now
 	snap.AccountScope = scopeB
 	probe.snap = snap
 	if err := mk().Tick(context.Background()); err != nil {
@@ -877,7 +879,7 @@ func TestTickLeaseRenewalFailureDoesNotDeadlock(t *testing.T) {
 
 func TestMonitorStatusPreservesLegacyDimensionsAndIdentity(t *testing.T) {
 	m, st, _ := testMonitor(t, nil, &stubRegistry{probes: map[string]quota.Probe{}}, nil)
-	now := time.Now().UTC()
+	now := m.deps.Clock.Now().Add(-time.Second)
 	for _, tc := range []struct {
 		profile    string
 		stateScope string

@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelFeatureReveal,
   consumeFeatureReveal,
+  FEATURE_REVEAL_REQUEST_EVENT,
   hasPendingFeatureReveal,
   requestFeatureReveal,
 } from './featureReveal';
@@ -147,5 +149,27 @@ describe('global feature announcement handoff', () => {
     expect(consumeFeatureReveal('project-A', 'flow-library', () => true, 1002)?.id).toBe(
       'flow-review-journey',
     );
+  });
+
+  it('includes the selected announcement and project in the reveal event', () => {
+    let frame: FrameRequestCallback | undefined;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frame = callback;
+      return 1;
+    });
+    const received = vi.fn();
+    window.addEventListener(FEATURE_REVEAL_REQUEST_EVENT, received, { once: true });
+
+    expect(requestFeatureReveal('usage-manager-report-coverage', 'project-A', 1000)).toBe(true);
+    expect(received).not.toHaveBeenCalled();
+    frame?.(0);
+
+    const event = received.mock.calls[0]?.[0] as CustomEvent<{ itemId: string; projectId: string }>;
+    expect(event.detail).toEqual({
+      itemId: 'usage-manager-report-coverage',
+      projectId: 'project-A',
+    });
+    window.removeEventListener(FEATURE_REVEAL_REQUEST_EVENT, received);
+    vi.restoreAllMocks();
   });
 });

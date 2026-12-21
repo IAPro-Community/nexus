@@ -548,6 +548,16 @@ jobs:
           DIST_REPO="${GITHUB_REPOSITORY}"
           TAG="channel-stable"
           NOTES="Nexus stable channel pointer → ${RELEASE_VERSION}. Discovery-only signed update manifest."
+          # The release below is anchored to this tag, so the rolling pointer must
+          # move to the certified SHA first. It previously kept pointing at an
+          # unrelated historical commit (1.0.0-beta.3 tree, MIT license).
+          current="$(gh api "repos/${DIST_REPO}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -z "$current" ]; then
+            gh api -X POST "repos/${DIST_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
+          elif [ "$current" != "$GITHUB_SHA" ]; then
+            # Only the rolling channel pointer may move. Version tags remain immutable.
+            gh api -X PATCH "repos/${DIST_REPO}/git/refs/tags/${TAG}" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          fi
           if gh release view "$TAG" --repo "$DIST_REPO" >/dev/null 2>&1; then
             gh release delete "$TAG" --repo "$DIST_REPO" --yes
           fi

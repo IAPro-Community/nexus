@@ -63,7 +63,7 @@ func TestGitIndexStageAndCommitRoundTrip(t *testing.T) {
 
 	// Stage first: unstage of an untracked path is (correctly) rejected by
 	// the SDK's observed-status validation.
-	status, reject := postGitIndex(t, client, csrf, gitIndexURL(base, project.ID),
+	_, reject := postGitIndex(t, client, csrf, gitIndexURL(base, project.ID),
 		`{"action":"unstage","paths":["review-me.txt"]}`)
 	if reject == nil || reject["error"] == nil {
 		t.Fatalf("unstage of untracked path must fail, got %v", reject)

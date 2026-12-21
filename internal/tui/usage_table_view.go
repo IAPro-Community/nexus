@@ -28,7 +28,8 @@ func (m usageTableModel) View() string {
 	}
 
 	if m.modalMode == ModalQuotaDetails {
-		return m.renderQuotaModal(availWidth)
+		view, _ := m.renderQuotaModal(availWidth)
+		return view
 	}
 	if m.modalMode == ModalAddProfile {
 		return m.renderAddProfileModal(availWidth)
@@ -124,8 +125,11 @@ func (m usageTableModel) View() string {
 					flagNote = "Safe+continue"
 				}
 				extra := ""
-				if row.FiveHour != "" && row.FiveHour != "—" && (availWidth < 80 || strings.Contains(row.FiveHour, "SEM")) {
-					extra = " · 5h " + row.FiveHour
+				// The preview names the tightest observed window, whatever its
+				// duration is: a provider with only a 90-minute pool must not
+				// be described as a 5-hour one.
+				if tightest, ok := tightestObservedWindow(row.Windows); ok {
+					extra = " · " + windowHeaderToken(tightest.Kind) + " " + tightest.Value
 				}
 				previewLine = fmt.Sprintf("▶ ⏎ %s:%s (%s)%s", row.Provider, row.Profile, flagNote, extra)
 				if fresh := freshnessLine(row.SnapshotStatus, row.Source, row.FetchedAt); fresh != "" {
@@ -243,8 +247,8 @@ func fitViewToTerminal(content string, width, height int) string {
 }
 
 func (m usageTableModel) renderAccountTable(width, bodyRows int) string {
-	cols := usageColumns(width)
-	colIDs := columnIDs(usageColumnSpecs(width))
+	cols := usageColumnsFor(width, m.filteredAccounts)
+	colIDs := columnIDs(usageColumnSpecsFor(width, m.filteredAccounts))
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39")).
 		BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true)
 	selectedStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("57")).Bold(true)
@@ -325,7 +329,6 @@ func columnIDs(specs []colSpec) []string {
 // empty under any language other than Portuguese.
 func renderAccountCells(row UsageTableRow, cols []table.Column, ids []string, index int, compactIdentity bool) []string {
 	accountWidth := 24
-	fiveWidth, weeklyWidth := 0, 0
 	idAt := func(i int) string {
 		if i < len(ids) {
 			return ids[i]
@@ -333,13 +336,8 @@ func renderAccountCells(row UsageTableRow, cols []table.Column, ids []string, in
 		return ""
 	}
 	for i, c := range cols {
-		switch idAt(i) {
-		case "account":
+		if idAt(i) == "account" {
 			accountWidth = c.Width
-		case "5h":
-			fiveWidth = c.Width
-		case "week":
-			weeklyWidth = c.Width
 		}
 	}
 	star := ""
@@ -348,12 +346,13 @@ func renderAccountCells(row UsageTableRow, cols []table.Column, ids []string, in
 	}
 	cells := make([]string, 0, len(cols))
 	for i, c := range cols {
-		switch idAt(i) {
-		case "num":
+		id := idAt(i)
+		switch {
+		case id == "num":
 			cells = append(cells, renderTableCell(strconv.Itoa(index), c.Width, lipgloss.NewStyle().Foreground(lipgloss.Color("242"))))
-		case "prov":
+		case id == "prov":
 			cells = append(cells, renderTableCell(formatProviderBadge(row.Provider), c.Width, lipgloss.NewStyle()))
-		case "account":
+		case id == "account":
 			if compactIdentity {
 				label := shortGroupLabel(row.Group)
 				if label == "" {
@@ -363,16 +362,18 @@ func renderAccountCells(row UsageTableRow, cols []table.Column, ids []string, in
 			} else {
 				cells = append(cells, renderTableCell(formatAccountIdentity(row, accountWidth, star), c.Width, lipgloss.NewStyle()))
 			}
-		case "5h":
-			cells = append(cells, renderTableCell(formatQuotaCell(row.FiveHour, fiveWidth, row.Status), c.Width, usageQuotaStyle(row.Status, row.FiveHour)))
-		case "week":
-			cells = append(cells, renderTableCell(formatQuotaCell(row.Weekly, weeklyWidth, row.Status), c.Width, usageQuotaStyle(row.Status, row.Weekly)))
-		case "status":
+		case id == "status":
 			statusDisplay := row.Status
 			if !row.FetchedAt.IsZero() && time.Since(row.FetchedAt) > staleQuotaAge {
 				statusDisplay = statusDisplay + " · " + compactAge(row.FetchedAt)
 			}
 			cells = append(cells, renderTableCell(statusDisplay, c.Width, usageStatusStyle(row.Status)))
+		case strings.HasPrefix(id, "win:"):
+			value := "—"
+			if cell, ok := observedWindowCell(row, windowColumnKind(id)); ok {
+				value = cell.Value
+			}
+			cells = append(cells, renderTableCell(formatQuotaCell(value, c.Width, row.Status), c.Width, usageQuotaStyle(row.Status, value)))
 		default:
 			cells = append(cells, renderTableCell("", c.Width, lipgloss.NewStyle()))
 		}
@@ -477,7 +478,7 @@ func (m *usageTableModel) ensureQuotaModalCached() {
 	m.cachedQuotaView[key] = quotaViewCache{view: qv, acc: acc}
 }
 
-func (m usageTableModel) renderQuotaModal(width int) string {
+func (m usageTableModel) renderQuotaModal(width int) (string, int) {
 	// Width is content before padding/border. Keep the painted box on-screen.
 	boxWidth := width - 6
 	if boxWidth < 24 {
@@ -498,13 +499,13 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 
 	idx := m.accountTable.Cursor()
 	if idx < 0 || idx >= len(m.filteredAccounts) {
-		return modalStyle.Render(localization.T("tui.usage.noAccountSelected") + "\n\n" + localization.T("tui.usage.pressEscBack"))
+		return modalStyle.Render(localization.T("tui.usage.noAccountSelected") + "\n\n" + localization.T("tui.usage.pressEscBack")), 0
 	}
 	row := m.filteredAccounts[idx]
 	if row.IsUnconfigured {
 		return modalStyle.Render(localization.T("tui.usage.providerNoProfiles", map[string]any{
 			"Provider": row.Provider, "Add": "nexus add " + row.Provider,
-		}) + "\n\n" + localization.T("tui.usage.pressEscBack"))
+		}) + "\n\n" + localization.T("tui.usage.pressEscBack")), 0
 	}
 
 	key := row.Provider + ":" + row.Profile
@@ -543,8 +544,8 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 	modalField("tui.usage.modalAccount", accentStyle.Render(acc.Email)+" ("+magentaStyle.Render(acc.Plan)+")")
 	modalField("tui.usage.modalStatus", acc.Status)
 
-	// Colour follows the structured reasons, not the label text: the label is
-	// localized and must never drive behaviour.
+	// Color follows the structured reasons, not the label text: the label is
+	// localized and must never drive behavior.
 	availColor := "42"
 	if qv.AvailReasons.UnknownQuota {
 		availColor = "214"
@@ -564,8 +565,12 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 		}
 		for _, w := range group.Windows {
 			hasWindows = true
-			fmt.Fprintf(&sb, "  %s: %s\n", w.Label, w.Bar)
-			if line := formatResetLine(w.ResetDesc); line != "" {
+			// The modal is the detailed surface: it names every observed
+			// window and its duration, and states the absence of a
+			// measurement instead of drawing a bar for it.
+			cell := newWindowCell(w, qv.Status, time.Now())
+			fmt.Fprintf(&sb, "  %s: %s\n", windowDetailLabel(cell.Kind), cell.Value)
+			if line := formatResetLine(cell.ResetDesc); line != "" {
 				sb.WriteString(subStyle.Render(fmt.Sprintf("                  %s\n", line)))
 			}
 		}
@@ -574,9 +579,14 @@ func (m usageTableModel) renderQuotaModal(width int) string {
 		sb.WriteString(subStyle.Render(localization.T("tui.usage.noDataWaiting") + "\n"))
 	}
 	sb.WriteString("\n")
-	sb.WriteString(subStyle.Render(localization.T("tui.usage.pressAnyKey")))
-
-	return fitViewToTerminal(modalStyle.Render(sb.String()), width, m.height)
+	lines := strings.Split(strings.TrimSuffix(sb.String(), "\n"), "\n")
+	available := max(1, m.height-5)
+	maxScroll := max(0, len(lines)-available)
+	start := min(m.quotaScroll, maxScroll)
+	end := min(len(lines), start+available)
+	body := strings.Join(lines[start:end], "\n")
+	body += "\n" + subStyle.Render(localization.T("tui.usage.quotaScrollHelp"))
+	return fitViewToTerminal(modalStyle.Render(body), width, m.height), maxScroll
 }
 
 func (m usageTableModel) renderAddProfileModal(width int) string {

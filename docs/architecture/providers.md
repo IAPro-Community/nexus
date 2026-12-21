@@ -35,6 +35,15 @@ Adding a provider requires adapter/driver registration, capability evidence,
 tests, and documentation of unsupported operations. It does not require a new
 HTTP route or frontend business rule.
 
+The OpenAI-compatible Intelligence HTTP client accepts response bodies up to
+2 MiB, including error responses. Larger responses fail explicitly before
+parsing; the oversized body is not included in the error.
+
+Account handoff checks the provider adapter's `CrossAccountResume` capability
+before authenticating the target or stopping the source. An unsupported
+cross-account resume is refused; this does not disable same-profile resume or
+constitute proof that a supported provider restored the intended history.
+
 ### Provider-specific policy boundaries
 
 The driver registry owns provider discovery, capabilities, command construction,

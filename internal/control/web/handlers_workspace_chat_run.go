@@ -239,10 +239,10 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		},
 	})
 	if runErr != nil {
-		// A cancelled context means the user aborted the turn: report it as a
+		// A canceled context means the user aborted the turn: report it as a
 		// cancellation, not as a provider failure.
 		if runCtx.Err() != nil {
-			message := "turn cancelled by the user"
+			message := "turn canceled by the user"
 			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 				message = "turn exceeded the 10 minute budget and was stopped"
 			}
@@ -252,7 +252,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 					SessionID: run.SessionID,
 					Role:      store.WorkspaceChatSystem,
 					Content:   message,
-					Kind:      "cancelled",
+					Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
 				})
 			}
 			return
@@ -263,8 +263,8 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 	}
 
 	// The terminal transition happens before the answer is attached: if the
-	// user cancelled while the provider was finishing, the cancel already won
-	// and the answer is not presented as a reply to a cancelled turn.
+	// user canceled while the provider was finishing, the cancel already won
+	// and the answer is not presented as a reply to a canceled turn.
 	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCompleted, result.AgentID, result.Provider, result.Profile, result.RuntimeID, "")
 	if err != nil {
 		fail("persist", "run terminal state storage failed: "+err.Error())
@@ -397,7 +397,7 @@ func (h *NexusHandler) handleWorkspaceChatRunStatus(w http.ResponseWriter, r *ht
 }
 
 // handleWorkspaceChatRunCancel aborts the delegated turn of one run. It is
-// idempotent: cancelling an already terminal run returns its final state
+// idempotent: canceling an already terminal run returns its final state
 // instead of failing. Cancellation stops the provider runtime through the
 // context that owns the background execution and records an honest SYSTEM
 // turn, so the thread never silently loses a request.
@@ -436,7 +436,7 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// Stop the provider runtime first: cancelling the context makes the
+	// Stop the provider runtime first: canceling the context makes the
 	// background turn unwind and kills the launched process. Then claim the
 	// terminal state so the executor cannot turn the cancellation into a
 	// failure or a late success.
@@ -448,7 +448,7 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusConflict, "run is not cancellable: its execution is not attached to this server process anymore")
 		return
 	}
-	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCancelled, run.AgentID, run.Provider, run.Profile, run.RuntimeID, "turn cancelled by the user")
+	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCancelled, run.AgentID, run.Provider, run.Profile, run.RuntimeID, "turn canceled by the user")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -457,8 +457,8 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
 			SessionID: run.SessionID,
 			Role:      store.WorkspaceChatSystem,
-			Content:   "turn cancelled by the user",
-			Kind:      "cancelled",
+			Content:   "turn canceled by the user",
+			Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
 		})
 	}
 	final, err := st.GetWorkspaceChatRun(run.ID)
@@ -493,7 +493,7 @@ func (h *NexusHandler) ReconcileWorkspaceChatRuns() {
 				SessionID: run.SessionID,
 				Role:      store.WorkspaceChatSystem,
 				Content:   "turn interrupted: Nexus restarted while the delegated turn was running",
-				Kind:      "cancelled",
+				Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
 			})
 		}
 	}

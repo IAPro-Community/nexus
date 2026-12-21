@@ -353,6 +353,29 @@ export async function rotateSession(): Promise<BrowserSession> {
   }
 }
 
+/**
+ * End this browser session on the server. A restricted Manager device must be
+ * able to revoke itself instead of waiting for the idle TTL. It goes through
+ * the shared request layer so a first call without a CSRF token refreshes the
+ * token and retries, exactly like every other mutation.
+ *
+ * The result says whether the server confirmed revocation. The local session
+ * always ends: a network error does not prove the cookie is still valid, but
+ * the caller must not present an unconfirmed request as a completed logout.
+ */
+export async function logoutSession(): Promise<boolean> {
+  let confirmed = false;
+  try {
+    await request<void>('/api/v1/session/logout', { method: 'POST' });
+    confirmed = true;
+  } catch {
+    confirmed = false;
+  }
+  csrfToken = '';
+  notifySessionExpired();
+  return confirmed;
+}
+
 async function refreshCSRFToken(): Promise<boolean> {
   if (!csrfRefreshInFlight) {
     const headers: Record<string, string> = { Accept: 'application/json' };

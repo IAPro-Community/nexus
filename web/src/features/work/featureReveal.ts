@@ -37,7 +37,11 @@ export function requestFeatureReveal(
         pending.projectId === projectId &&
         pending.createdAt === now
       ) {
-        window.dispatchEvent(new Event(FEATURE_REVEAL_REQUEST_EVENT));
+        window.dispatchEvent(
+          new CustomEvent(FEATURE_REVEAL_REQUEST_EVENT, {
+            detail: { itemId, projectId },
+          }),
+        );
       }
     });
   }

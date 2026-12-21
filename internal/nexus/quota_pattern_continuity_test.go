@@ -86,3 +86,28 @@ func TestEarlyQuotaCheckDelayIsBounded(t *testing.T) {
 		t.Fatalf("early check delay out of policy bounds: %v", earlyQuotaCheckDelay)
 	}
 }
+
+func TestQuotaMonitorContinuityRequiresFreshAccountExhaustion(t *testing.T) {
+	now := time.Now()
+	fresh := quota.QuotaView{Status: string(model.UsageLive), FetchedAt: now, ModelGroups: []quota.ModelGroup{{Windows: []quota.Window{{Kind: "5h", Remaining: 0}}}}}
+	if !quotaMonitorCanContinue(fresh, now) {
+		t.Fatal("fresh exhausted account must trigger continuity")
+	}
+	fresh.FetchedAt = now.Add(-quota.DefaultTTL - time.Second)
+	if quotaMonitorCanContinue(fresh, now) {
+		t.Fatal("stale observation must not trigger continuity")
+	}
+	fresh.FetchedAt = now
+	fresh.ModelGroups = append(fresh.ModelGroups, quota.ModelGroup{Windows: []quota.Window{{Kind: "5h", Remaining: 80}}})
+	if quotaMonitorCanContinue(fresh, now) {
+		t.Fatal("an independent usable pool must not trigger account-level continuity")
+	}
+	limited := quota.QuotaView{Status: string(model.UsageRateLimited), FetchedAt: now}
+	if !quotaMonitorCanContinue(limited, now) || !quotaMonitorCanContinue(limited, now.Add(time.Minute)) {
+		t.Fatal("fresh rate-limit evidence must remain eligible for a retry")
+	}
+	limited.FetchedAt = now.Add(-quota.DefaultTTL - time.Second)
+	if quotaMonitorCanContinue(limited, now) {
+		t.Fatal("stale rate-limit evidence must not trigger continuity")
+	}
+}

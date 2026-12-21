@@ -59,8 +59,14 @@ type CostObservationFilter struct {
 	Provider     string
 	Profile      string
 	SessionID    string
-	Since        time.Time
-	Limit        int
+	// AccountScope restricts the ledger to one verified account identity.
+	AccountScope string
+	// UnattributedOnly selects observations with no verified account scope.
+	// A shared account that Nexus did not launch is not attributable, and it
+	// must be reported as such instead of being prorated silently.
+	UnattributedOnly bool
+	Since            time.Time
+	Limit            int
 }
 
 type CostPreferences struct {
@@ -432,37 +438,8 @@ func getCostObservationByKey(tx *sql.Tx, source, invocationID string) (CostObser
 }
 
 func (s *Store) ListCostObservations(filter CostObservationFilter) ([]CostObservation, error) {
-	query := "SELECT " + costObservationSelectColumns + " FROM cost_observations"
-	var conditions []string
-	var args []any
-	add := func(condition string, value any) {
-		conditions = append(conditions, condition)
-		args = append(args, value)
-	}
-	if strings.TrimSpace(filter.ProjectID) != "" {
-		add("project_id = ?", strings.TrimSpace(filter.ProjectID))
-	}
-	if strings.TrimSpace(filter.MissionRunID) != "" {
-		add("mission_run_id = ?", strings.TrimSpace(filter.MissionRunID))
-	}
-	if strings.TrimSpace(filter.AgentID) != "" {
-		add("agent_id = ?", strings.TrimSpace(filter.AgentID))
-	}
-	if strings.TrimSpace(filter.Provider) != "" {
-		add("provider = ?", strings.TrimSpace(filter.Provider))
-	}
-	if strings.TrimSpace(filter.Profile) != "" {
-		add("profile = ?", strings.TrimSpace(filter.Profile))
-	}
-	if strings.TrimSpace(filter.SessionID) != "" {
-		add("session_id = ?", strings.TrimSpace(filter.SessionID))
-	}
-	if !filter.Since.IsZero() {
-		add("observed_at >= ?", formatStoreTime(filter.Since))
-	}
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
-	}
+	where, args := costFilterClause(filter)
+	query := "SELECT " + costObservationSelectColumns + " FROM cost_observations" + where
 	limit := filter.Limit
 	if limit <= 0 {
 		limit = 100
@@ -536,6 +513,12 @@ func costFilterClause(filter CostObservationFilter) (string, []any) {
 	}
 	if strings.TrimSpace(filter.SessionID) != "" {
 		add("session_id = ?", strings.TrimSpace(filter.SessionID))
+	}
+	if strings.TrimSpace(filter.AccountScope) != "" {
+		add("account_scope = ?", strings.TrimSpace(filter.AccountScope))
+	}
+	if filter.UnattributedOnly {
+		conditions = append(conditions, "account_scope = ''")
 	}
 	if !filter.Since.IsZero() {
 		add("observed_at >= ?", formatStoreTime(filter.Since))

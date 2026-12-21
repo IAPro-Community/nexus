@@ -8,8 +8,43 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
+func TestCodexKnownWindowDoesNotHideUnknownConstraint(t *testing.T) {
+	remaining := 80.0
+	view := BuildQuotaView(model.UsageSnapshot{
+		ProviderID: "codex", Status: model.UsageLive, FetchedAt: time.Now(),
+		Windows: []model.UsageWindow{
+			{Kind: "weekly", RemainingPercent: &remaining},
+			{Kind: "unknown", RemainingPercent: &remaining},
+		},
+	}, "", "")
+	got := EvaluateEligibility(EligibilityInput{View: view, Authenticated: true, Health: "healthy"})
+	if got.Eligible || got.Reason != ReasonUnknownQuota {
+		t.Fatalf("incomplete quota must be ineligible, got %+v", got)
+	}
+}
+
+// TestCodexUnscoredWindowDoesNotHideMeasuredCapacity keeps a current partial
+// observation routable: a slot with no percentage has no capacity claim and
+// must not veto the measured window, while a duration-unknown window with a
+// measurement still does (TestCodexKnownWindowDoesNotHideUnknownConstraint).
+func TestCodexUnscoredWindowDoesNotHideMeasuredCapacity(t *testing.T) {
+	remaining := 80.0
+	view := BuildQuotaView(model.UsageSnapshot{
+		ProviderID: "codex", Status: model.UsageLive, Source: model.SourceObservation,
+		FetchedAt: time.Now(),
+		Windows: []model.UsageWindow{
+			{Kind: "5h"},
+			{Kind: "weekly", RemainingPercent: &remaining},
+		},
+	}, "", "")
+	got := EvaluateEligibility(EligibilityInput{View: view, Authenticated: true, Health: "healthy"})
+	if !got.Eligible {
+		t.Fatalf("measured capacity must stay routable beside an unscored slot, got %+v", got)
+	}
+}
+
 func TestEvaluateEligibilityGates(t *testing.T) {
-	live := QuotaView{Status: "LIVE", Available: true}
+	live := QuotaView{Status: "LIVE", Source: string(model.SourceOfficialAPI), FetchedAt: time.Now(), Available: true}
 
 	cases := []struct {
 		name string
@@ -89,6 +124,8 @@ func TestEvaluateEligibilityGates(t *testing.T) {
 			in: EligibilityInput{
 				View: QuotaView{
 					Status:       "LIVE",
+					Source:       string(model.SourceOfficialAPI),
+					FetchedAt:    time.Now(),
 					Available:    false,
 					AvailReasons: AvailReasons{ExhaustedWindows: []string{"weekly", "claude_weekly"}},
 				},
@@ -103,6 +140,8 @@ func TestEvaluateEligibilityGates(t *testing.T) {
 			in: EligibilityInput{
 				View: QuotaView{
 					Status:       "CACHED",
+					Source:       string(model.SourceOfficialAPI),
+					FetchedAt:    time.Now(),
 					Available:    true,
 					AvailReasons: AvailReasons{ExhaustedWindows: []string{"5h"}},
 				},

@@ -24,7 +24,6 @@ func TestCommandHelpFlagAnswersBeforeHandlerRuns(t *testing.T) {
 		"export", "issue-report", "maestro", "version", "release", "conductor",
 	}
 	for _, command := range commands {
-		command := command
 		out, err := captureStdout(func() error { return Run([]string{command, "--help"}) })
 		if err != nil {
 			t.Fatalf("nexus %s --help returned an error: %v", command, err)
@@ -50,7 +49,6 @@ func TestCommandHelpDelegatesToRicherScreens(t *testing.T) {
 		"ui":      "Nexus Control Center",
 	}
 	for command, want := range cases {
-		command := command
 		out, err := captureStdout(func() error { return Run([]string{command, "--help"}) })
 		if err != nil {
 			t.Fatalf("nexus %s --help returned an error: %v", command, err)

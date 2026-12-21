@@ -2,6 +2,23 @@
 
 > **NÃO AUDITADO COMO NOTICE JURÍDICO FINAL.** Este inventário foi extraído de `go.mod` e `web/package.json` do source candidato. Ele não valida, por si só, licenças SPDX, textos completos, assets ou o SBOM dos binários. É obrigação da release executar a revisão jurídica/supply-chain.
 
+## Artefatos gerados
+
+- `NOTICE` (raiz) reúne a atribuição do projeto e aponta para os avisos.
+- `docs/legal/GO_LICENSES.md` e `docs/legal/WEB_LICENSES.md` são inventários
+  gerados por `scripts/gen-license-inventory.py` a partir do grafo de build Go
+  e de `web/node_modules`. `make licenses` regenera; `make licenses-check`
+  sai com erro se algum componente ficar sem classificação, em copyleft ou
+  ilegível.
+- `docs/legal/sbom-go-cyclonedx.json` é o SBOM CycloneDX 1.5 do grafo Go,
+  gerado por `scripts/gen-sbom-go.sh`. Com `SOURCE_DATE_EPOCH` fixo, duas
+  execuções no mesmo grafo produzem bytes idênticos.
+- `.github/workflows/ci.yml` (job `licenses`) executa o check estrito,
+  `go mod verify` e a prova de reprodutibilidade do SBOM.
+
+Nenhum desses artefatos é parecer jurídico nem substitui a auditoria de
+proveniência, assets e obrigações de licença exigida antes de distribuir.
+
 ## Origem de verdade
 
 - `go.mod` e `go.sum`: dependências Go.
@@ -13,7 +30,7 @@
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261207165404-e38612070f4c` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261221125803-a871489849f4` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -32,7 +49,7 @@
 | `modernc.org/sqlite` | `v1.57.0` |
 
 **IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `e38612070f4c70c8d86e7b440e24bcc38ba1fd38` (pin `v0.0.0-20261207165404-e38612070f4c`, branch candidata `feat/24-peer-proof`; revisão independente por revisor de modelo LLM em `DEV/MUSE_SDK_REVIEW.md`, veredicto `APPROVED_WITH_CONDITIONS`, sem aceite humano independente nem publicação). O `NOTICE`
+source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `a871489849f4e0e130c72642522db2c4b470e51c` (pin `v0.0.0-20261221125803-a871489849f4`, merge do PR #34 em `main`; a revisão do PR recebeu revisão independente por revisor de modelo LLM em `DEV/MUSE_SDK_REVIEW.md`, veredicto `APPROVED_WITH_CONDITIONS`, sem aceite humano independente). O `NOTICE`
 atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
 procedência (#74). Este inventário registra a dependência; não substitui a
 inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.
@@ -59,7 +76,7 @@ inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação juríd
 | `react-dom` | `^19.0.0` |
 | `react-i18next` | `^17.0.12` |
 | `react-qr-code` | `^2.2.0` |
-| `react-router-dom` | `^7.18.3` |
+| `react-router-dom` | `^7.18.8` |
 | `sonner` | `^2.0.8` |
 | `xterm` | `^5.3.0` |
 | `xterm-addon-fit` | `^0.8.0` |

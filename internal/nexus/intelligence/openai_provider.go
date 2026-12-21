@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const maxOpenAIResponseBytes = 2 << 20
+
 // OpenAIIntelligenceProvider connects to OpenAI, DeepSeek, Ollama or any compatible /v1/chat/completions endpoint.
 type OpenAIIntelligenceProvider struct {
 	BaseURL    string
@@ -300,9 +302,12 @@ func (p *OpenAIIntelligenceProvider) doRequest(ctx context.Context, body map[str
 	}
 	defer resp.Body.Close()
 
-	respBytes, err := io.ReadAll(resp.Body)
+	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxOpenAIResponseBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(respBytes) > maxOpenAIResponseBytes {
+		return nil, fmt.Errorf("openai response exceeds %d bytes", maxOpenAIResponseBytes)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

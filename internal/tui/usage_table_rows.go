@@ -20,10 +20,14 @@ func filterUsageRows(rows []UsageTableRow, query string) []UsageTableRow {
 	}
 	filtered := make([]UsageTableRow, 0, len(rows))
 	for _, row := range rows {
-		search := strings.ToLower(strings.Join([]string{
+		fields := []string{
 			row.Provider, row.Profile, row.Account, row.Plan,
-			row.Group, row.FiveHour, row.Weekly, row.Status, row.ModelName,
-		}, " "))
+			row.Group, row.Status, row.ModelName,
+		}
+		for _, cell := range row.Windows {
+			fields = append(fields, cell.Kind, cell.Value)
+		}
+		search := strings.ToLower(strings.Join(fields, " "))
 		if strings.Contains(search, query) {
 			filtered = append(filtered, row)
 		}
@@ -88,19 +92,12 @@ func rowAvailability(row UsageTableRow) float64 {
 		// Exhausted sorts below healthy %, above rate-limit / SEM DADOS.
 		return -3
 	}
-	five, fiveOK := parseQuotaPercent(row.FiveHour)
-	week, weekOK := parseQuotaPercent(row.Weekly)
-	switch {
-	case fiveOK && weekOK:
-		if five < week {
-			return five
-		}
-		return week
-	case fiveOK:
-		return five
-	case weekOK:
-		return week
-	case row.Status == "OK", row.Status == "COM QUOTA", row.Status == "ESTIMADA":
+	if remaining, ok := measuredWindowPercent(row.Windows); ok {
+		return remaining
+	}
+	switch row.Status {
+	case "OK", "COM QUOTA", "ESTIMADA":
+		// Capacity reported without a percentage: keep the historical band.
 		return 50
 	default:
 		return -2

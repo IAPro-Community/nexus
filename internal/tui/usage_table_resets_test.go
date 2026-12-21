@@ -38,7 +38,7 @@ func TestGroupResetsSoon(t *testing.T) {
 
 func TestUsageTablePreviewFlagsQuotaThatResetsSoon(t *testing.T) {
 	m := newUnifiedUsageModel(UnifiedUsageOptions{Rows: []UsageTableRow{
-		{Provider: "agy", Profile: "main", FiveHour: "40%", Weekly: "73%", ResetsSoon: true},
+		{Provider: "agy", Profile: "main", Windows: []UsageWindowCell{{Kind: "5h", Value: "40%", Percent: windowPct(40)}, {Kind: "weekly", Value: "73%", Percent: windowPct(73)}}, ResetsSoon: true},
 	}})
 	res, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	m = res.(usageTableModel)
@@ -47,7 +47,7 @@ func TestUsageTablePreviewFlagsQuotaThatResetsSoon(t *testing.T) {
 	}
 
 	m = newUnifiedUsageModel(UnifiedUsageOptions{Rows: []UsageTableRow{
-		{Provider: "agy", Profile: "main", FiveHour: "40%", Weekly: "73%"},
+		{Provider: "agy", Profile: "main", Windows: []UsageWindowCell{{Kind: "5h", Value: "40%", Percent: windowPct(40)}, {Kind: "weekly", Value: "73%", Percent: windowPct(73)}}},
 	}})
 	res, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	if view := res.(usageTableModel).View(); strings.Contains(view, "renova em menos de 1 h") {

@@ -308,7 +308,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		"HOME": home, "CURSOR_HOME": home, "CURSOR_CONFIG_DIR": filepath.Join(home, ".cursor"),
 		"AI_PROFILE": p.Name, "AI_PROVIDER": string(a.ID()), "PATH": runtime.EnhancedPATH(filepath.Dir(bin)),
 	}))
-	return runtime.RunInteractive(bin, args, env, cwd, string(a.ID()))
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {

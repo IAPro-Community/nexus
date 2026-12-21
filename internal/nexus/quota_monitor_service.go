@@ -12,6 +12,7 @@ import (
 
 	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/control/events"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
@@ -232,6 +233,9 @@ func (s *QuotaMonitorService) check() {
 		s.clearDegraded(p.Provider + ":" + p.Name)
 		view := quota.BuildQuotaView(snapshot, account.Email, account.Plan)
 		acc := ProviderAccount{Provider: p.Provider, Profile: p.Name, DisplayName: account.Email, Authenticated: true, QuotaView: &view, QuotaRemaining: 0, QuotaTotal: 1, LastChecked: time.Now()}
+		// A reserved profile is a monitoring source, never a work target: an
+		// alternative recommendation must not point work at it.
+		acc.MonitoringOnly = p.MonitoringOnly
 		if view.AvailReasons.RateLimited || snapshot.Status == model.UsageRateLimited {
 			acc.RateLimited = true
 			acc.Available = false
@@ -251,8 +255,13 @@ func (s *QuotaMonitorService) check() {
 			// Suppress aggregate fallback notifications and automatic handoff.
 			acc.QuotaTotal = 0
 		}
-		if action := s.monitor.CheckAccount(acc); action != nil &&
-			action.AffectedRuntimeID != "" && action.Kind == string(events.EventQuotaExhausted) {
+		s.monitor.CheckAccount(acc)
+		if quotaMonitorCanContinue(view, time.Now()) {
+			reg := registry.DefaultRegistry()
+			if reg == nil {
+				continue
+			}
+			runtimeIDs := activeRuntimeIDs(reg.List(), acc.Provider, acc.Profile, acc.Scope)
 			reason := ContinuityQuotaExhausted
 			if acc.RateLimited {
 				reason = ContinuityRateLimited
@@ -261,10 +270,25 @@ func (s *QuotaMonitorService) check() {
 			handler := s.continuity
 			s.mu.Unlock()
 			if handler != nil {
-				handler(ctx, action.AffectedRuntimeID, reason)
+				for _, runtimeID := range runtimeIDs {
+					handler(ctx, runtimeID, reason)
+				}
 			}
 		}
 	}
+}
+
+// Continuity must be evaluated independently of notification deduplication:
+// a handoff can fail temporarily before the provider session is discoverable.
+func quotaMonitorCanContinue(view quota.QuotaView, now time.Time) bool {
+	age := now.Sub(view.FetchedAt)
+	if view.FetchedAt.IsZero() || age < -time.Minute || age > quota.DefaultTTL {
+		return false
+	}
+	if view.Status != string(model.UsageLive) && view.Status != string(model.UsageRateLimited) {
+		return false
+	}
+	return quotaEvidenceConfirmsContinuity(view)
 }
 
 func isFreshIdleMonitorSnapshot(snap model.UsageSnapshot, now time.Time) bool {

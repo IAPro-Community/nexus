@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
 // TestMain keeps unit tests hermetic: the real Codex app-server must never be
@@ -22,10 +23,36 @@ func TestMain(m *testing.M) {
 		runFakeAppServer(mode)
 		return
 	}
+	// Tests that set AI_REAL_HOME must not inherit a higher-priority host home
+	// from the launching Nexus profile. Individual tests can set it explicitly.
+	if err := os.Unsetenv("NEXUS_REAL_HOME"); err != nil {
+		os.Exit(1)
+	}
 	appServerCommand = func(ctx context.Context, codexHome string) (*exec.Cmd, error) {
 		return nil, errors.New("app-server disabled in tests")
 	}
 	os.Exit(m.Run())
+}
+
+func TestWindowKindFromMinutesUsesObservedDuration(t *testing.T) {
+	tests := []struct {
+		minutes int
+		want    string
+	}{
+		{300, "5h"},
+		{10080, "weekly"},
+		{1440, "daily"},
+		{43200, "monthly"},
+		{90, "window_90m"},
+		{0, "unknown"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			if got := windowKindFromMinutes(tt.minutes); got != tt.want {
+				t.Fatalf("windowKindFromMinutes(%d) = %q, want %q", tt.minutes, got, tt.want)
+			}
+		})
+	}
 }
 
 // fakeAppServer routes the probe to this test binary running in helper mode.
@@ -104,6 +131,39 @@ func TestAppServerReturnsOfficialLiveQuota(t *testing.T) {
 	}
 	if time.Since(snap.FetchedAt) > time.Minute {
 		t.Fatalf("FetchedAt=%v should be now", snap.FetchedAt)
+	}
+}
+
+// TestAppServerMissingWindowDurationIsIneligible proves the official read does
+// not inherit the SDK's primary/secondary fallback labels. Without
+// windowDurationMins the window is duration-unknown and cannot authorize
+// automatic selection, exactly like a rollout without window_minutes.
+func TestAppServerMissingWindowDurationIsIneligible(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	p := gmailProfile(t, dataDir)
+	fakeAppServer(t, "missing-duration")
+
+	snap, ok := New().fetchUsageFromAppServer(context.Background(), p)
+	if !ok {
+		t.Fatal("expected official snapshot")
+	}
+	if len(snap.Windows) != 2 {
+		t.Fatalf("windows=%#v want primary and secondary", snap.Windows)
+	}
+	if snap.Windows[0].Kind != "unknown" {
+		t.Fatalf("official window without duration kept fallback kind %q", snap.Windows[0].Kind)
+	}
+	if snap.Windows[1].Kind != "weekly" {
+		t.Fatalf("explicit weekly duration was lost: %q", snap.Windows[1].Kind)
+	}
+	view := quota.BuildQuotaView(snap, fakeAccountID, "Plus")
+	eligibility := quota.EvaluateEligibility(quota.EligibilityInput{
+		View:          view,
+		Authenticated: true,
+		Health:        string(model.HealthHealthy),
+	})
+	if eligibility.Eligible {
+		t.Fatalf("duration-unknown official window must not be eligible: %+v", eligibility)
 	}
 }
 
@@ -525,6 +585,11 @@ func runFakeAppServer(mode string) {
 				} else {
 					emit(map[string]any{"id": req.ID, "result": rateLimitsPayload(fakeAccountID, 100, 44, true, nil)})
 				}
+			case "missing-duration":
+				payload := rateLimitsPayload(fakeAccountID, 10, 44, false, nil)
+				bucket := payload["rateLimits"].(map[string]any)
+				delete(bucket["primary"].(map[string]any), "windowDurationMins")
+				emit(map[string]any{"id": req.ID, "result": payload})
 			default:
 				emit(map[string]any{"id": req.ID, "result": rateLimitsPayload(fakeAccountID, 100, 44, true, nil)})
 			}

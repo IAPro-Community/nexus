@@ -84,6 +84,7 @@ func stableErrorCode(status int, message string) string {
 		{"dispatch outcome is unknown", "UNKNOWN_EXTERNAL_OUTCOME"},
 		{"invalid_intervention_option", "INVALID_INTERVENTION_OPTION"},
 		{"intervention_policy_denied", "INTERVENTION_POLICY_DENIED"},
+		{"continuity recovery", "CONTINUITY_RECOVERY_REQUIRED"},
 		{"quota", "QUOTA_UNKNOWN"},
 		{"rate limit", "RATE_LIMITED"},
 	}
@@ -379,7 +380,17 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 
 	// DELETE runtime record
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		_ = h.runtimes.Delete(r.Context(), runtimeID)
+		// The registry refuses to drop a row whose continuity recovery is still
+		// unresolved. Reporting success there would tell the caller the runtime
+		// is gone while the journal, the claim and the row remain.
+		if err := h.runtimes.Delete(r.Context(), runtimeID); err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, registry.ErrContinuityRecoveryRequired) {
+				status = http.StatusConflict
+			}
+			writeError(w, status, err.Error())
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 		return
 	}

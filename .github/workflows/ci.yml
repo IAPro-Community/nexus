@@ -109,6 +109,34 @@ jobs:
       - working-directory: web
         run: bun run verify
 
+  licenses:
+    needs: workspace-sanitize
+    name: License inventory, integrity and SBOM reproducibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - working-directory: web
+        run: bun install --frozen-lockfile
+      - name: Verify every dependency license is classified
+        run: python3 scripts/gen-license-inventory.py --strict
+      - name: Verify module integrity and SBOM reproducibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          go mod verify
+          SOURCE_DATE_EPOCH=1797811200 bash scripts/gen-sbom-go.sh /tmp/sbom-a.json
+          SOURCE_DATE_EPOCH=1797811200 bash scripts/gen-sbom-go.sh /tmp/sbom-b.json
+          cmp /tmp/sbom-a.json /tmp/sbom-b.json
+          echo "SBOM reproducible: $(jq '.components|length' /tmp/sbom-a.json) components"
+
   docs-capture-evidence:
     needs: workspace-sanitize
     name: Documentation visual capture evidence
@@ -449,6 +477,35 @@ jobs:
           test -d "$home/.local/share/nexus"
           ! grep -Fq '# IAPro Nexus' "$home/.bashrc"
           grep -Fq '# existing' "$home/.bashrc"
+
+  continuity-fuzz:
+    needs: workspace-sanitize
+    name: Continuity proof and bounded fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      # The handoff/continuity proof decays silently when it is only run by
+      # hand: a resume regression must fail the area's pull request.
+      - name: Continuity, handoff, recovery and proof suite (race)
+        run: go test -race -count=1 -timeout=25m ./internal/control/handoff ./internal/control/registry ./internal/control/host ./internal/nexus -run 'Continuity|Handoff|Recovery|Resume|Rollback|Reconcile|Proof|Pack'
+      # Every parser of untrusted input runs with a small bounded budget. The
+      # seed corpus also runs as ordinary tests in test-linux; this step keeps
+      # the mutation-based coverage from disappearing.
+      - name: Bounded fuzz on untrusted-input parsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -run '^$' -fuzz '^FuzzHandoffPackDecode$' -fuzztime=15s ./internal/control/handoff
+          go test -run '^$' -fuzz '^FuzzAuditEntryHashStability$' -fuzztime=15s ./internal/nexus/store
+          go test -run '^$' -fuzz '^FuzzProtocolRequestResponse$' -fuzztime=15s ./internal/control/protocol
+          go test -run '^$' -fuzz '^FuzzSlashPrefixRouter$' -fuzztime=15s ./internal/control/host
+          go test -run '^$' -fuzz '^FuzzReadBoundedLine$' -fuzztime=15s ./internal/control/host
+          go test -run '^$' -fuzz '^FuzzRedact$' -fuzztime=15s ./internal/core/security
 
   desktop-linux:
     name: Desktop Linux (Wails v3 native build)

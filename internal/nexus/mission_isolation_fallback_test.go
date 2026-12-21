@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -14,7 +13,7 @@ func isolationTestAccount(id, provider, profile string) ProviderAccount {
 	return ProviderAccount{
 		ID: id, Provider: provider, Profile: profile, DisplayName: provider + " " + profile,
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.8,
+		QuotaView: quotaTestView(provider, profile, 0.8), QuotaRemaining: 0.8,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}
 }

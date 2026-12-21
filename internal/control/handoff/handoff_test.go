@@ -10,6 +10,9 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/model"
+	coreprovider "github.com/IAPro-Community/nexus/internal/core/provider"
+	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
 func TestRollbackPreservesAgentAndProjectIdentity(t *testing.T) {
@@ -71,6 +74,27 @@ func TestHandoffServiceUsesInjectedRuntimeRegistry(t *testing.T) {
 	}
 }
 
+func TestContextHandoffRejectsIneligibleImplicitTarget(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_STATE_DIR", t.TempDir())
+	if err := os.MkdirAll(filepath.Join(dataDir, "profiles", "codex", "unauthenticated", "home"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "profiles", "codex", "unauthenticated", "profile.json"), []byte(`{"provider":"codex","name":"unauthenticated"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reg := registry.NewRegistry("")
+	if err := reg.Register(registry.RuntimeSession{RuntimeID: "source", ProviderID: "claude", ProfileID: "source", State: registry.StateRunning, Workspace: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewService(Dependencies{Registry: reg}).PerformContextHandoff(context.Background(), "source", "codex", "")
+	if err == nil || !strings.Contains(err.Error(), "no eligible handoff profile") {
+		t.Fatalf("expected selection failure rather than implicit fallback, got %v", err)
+	}
+}
+
 func TestContextHandoffCompletedEventCorrelatesByLineage(t *testing.T) {
 	e := newContextHandoffCompletedEvent(
 		"lineage-context-123",
@@ -123,6 +147,62 @@ func TestAccountHandoffValidation(t *testing.T) {
 	_, err = PerformAccountHandoff(ctx, "rt-with-sess-id", "claude:work")
 	if err == nil || !strings.Contains(err.Error(), "matching provider") {
 		t.Errorf("expected error for mismatched provider in account handoff, got %v", err)
+	}
+}
+
+type isolatedHandoffProvider struct{ coreprovider.Provider }
+
+func (isolatedHandoffProvider) Login(context.Context, model.Profile) error  { return nil }
+func (isolatedHandoffProvider) Logout(context.Context, model.Profile) error { return nil }
+func (isolatedHandoffProvider) InspectAuth(context.Context, model.Profile) model.AccountInfo {
+	return model.AccountInfo{Authenticated: true, Health: model.HealthHealthy}
+}
+
+func TestAccountHandoffRejectsProvidersWithoutCrossAccountResume(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "USERPROFILE", "NEXUS_REAL_HOME", "AI_REAL_HOME", "NEXUS_DATA_DIR", "NEXUS_CONFIG_DIR", "NEXUS_STATE_DIR", "AI_CLI_DATA_DIR", "AI_CLI_CONFIG_DIR", "AI_CLI_STATE_DIR", "PATH"} {
+		t.Setenv(key, root)
+	}
+	for _, provider := range []string{"cursor", "opencode", "zcode"} {
+		t.Run(provider, func(t *testing.T) {
+			adapters := profile.Registry()
+			original, found := adapters.Get(provider)
+			if !found {
+				t.Fatalf("missing built-in adapter %s", provider)
+			}
+			adapters.Unregister(provider)
+			if err := adapters.Register(isolatedHandoffProvider{original}); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				adapters.Unregister(provider)
+				if err := adapters.Register(original); err != nil {
+					t.Errorf("restore adapter %s: %v", provider, err)
+				}
+			})
+			reg := registry.NewRegistry("")
+			source := registry.RuntimeSession{
+				RuntimeID:         provider + "-source",
+				ProviderID:        provider,
+				ProfileID:         "source",
+				ProviderSessionID: "session-1",
+				Workspace:         t.TempDir(),
+				State:             registry.StateRunning,
+				PID:               os.Getpid(),
+			}
+			if err := reg.Register(source); err != nil {
+				t.Fatal(err)
+			}
+			service := NewService(Dependencies{Registry: reg, Drivers: driver.NewRegistry()})
+			_, err := service.PerformAccountHandoff(context.Background(), source.RuntimeID, "target")
+			if err == nil || !strings.Contains(err.Error(), "cross-account resume") {
+				t.Fatalf("handoff must reject unsupported cross-account resume, got %v", err)
+			}
+			after, found := reg.Get(source.RuntimeID)
+			if !found || after.State != registry.StateRunning {
+				t.Fatalf("unsupported handoff changed the source: %+v, found=%v", after, found)
+			}
+		})
 	}
 }
 

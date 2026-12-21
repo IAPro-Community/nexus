@@ -7,6 +7,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 )
 
@@ -70,7 +71,50 @@ func (e *Executor) RunWithFallbackStrategy(
 	allowFallback bool,
 	balanced bool,
 	runFn func(p model.Profile) (model.Failure, error),
+	requirements ...scheduler.SelectionRequirements,
 ) error {
+	if runFn == nil {
+		return errors.New("fallback execution callback is required")
+	}
+	return e.RunWithFallbackStrategyContext(
+		ctx,
+		provider,
+		workspace,
+		initialProfile,
+		candidates,
+		accounts,
+		allowFallback,
+		balanced,
+		func(_ context.Context, profile model.Profile) (model.Failure, error) {
+			return runFn(profile)
+		},
+		requirements...,
+	)
+}
+
+// RunWithFallbackStrategyContext is the context-aware direct execution path.
+// It binds the exact reservation to the callback so a runtime can install
+// verified containment for its provider child. This layer starts no process
+// itself and therefore never marks an arbitrary callback opaque without a
+// containment token.
+func (e *Executor) RunWithFallbackStrategyContext(
+	ctx context.Context,
+	provider string,
+	workspace string,
+	initialProfile string,
+	candidates []model.Profile,
+	accounts map[string]model.AccountInfo,
+	allowFallback bool,
+	balanced bool,
+	runFn func(context.Context, model.Profile) (model.Failure, error),
+	requirements ...scheduler.SelectionRequirements,
+) error {
+	if runFn == nil {
+		return errors.New("fallback execution callback is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	pool := make([]model.Profile, 0, len(candidates))
 	seen := make(map[string]bool)
 	for _, p := range candidates {
@@ -88,7 +132,7 @@ func (e *Executor) RunWithFallbackStrategy(
 	}
 	currentProfileName := initialProfile
 	if currentProfileName == "" {
-		res, err := e.selectProfile(ctx, provider, workspace, candidates, accounts, nil, balanced)
+		res, err := e.selectProfile(ctx, provider, workspace, candidates, accounts, nil, balanced, requirements...)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrFallbackExhausted, err)
 		}
@@ -110,8 +154,41 @@ func (e *Executor) RunWithFallbackStrategy(
 	if !found {
 		return fmt.Errorf("profile %s:%s does not exist", provider, currentProfileName)
 	}
-
-	failure, err := runFn(currentProfile)
+	if currentProfile.MonitoringOnly {
+		return profilepolicy.ErrMonitoringOnly
+	}
+	if err := profilepolicy.CheckExecution(provider, currentProfile.Name); err != nil {
+		return err
+	}
+	// The runtime decides whether it can install a containment primitive. Keep
+	// this admission traceable until then so a preparation or resolution error
+	// cannot leave an opaque reservation without a supervisor token. Without a
+	// containment primitive the reservation is attributable to this process:
+	// Release frees it when every recorded provider identity is proven dead and
+	// reconciliation frees it when the owner dies. An opaque reservation would
+	// never release, because no primitive owns the subtree and nothing could
+	// ever prove its descendants empty — every direct run would fence the
+	// profile permanently.
+	// Same-generation executions may run concurrently. The durable reservation
+	// fences account-generation changes and monitoring activation, while the
+	// provider remains responsible for its own quota and concurrency limits.
+	admission, err := profilepolicy.AdmitExecution(provider, currentProfile.Name)
+	if err != nil {
+		return err
+	}
+	failure, err := runFn(profilepolicy.WithAdmission(ctx, admission), currentProfile)
+	releaseErr := admission.Release()
+	pending, pendingErr := admission.Pending()
+	if releaseErr != nil {
+		err = errors.Join(err, fmt.Errorf("release execution reservation: %w", releaseErr))
+	}
+	if pendingErr != nil {
+		err = errors.Join(err, fmt.Errorf("verify execution reservation: %w", pendingErr))
+	} else if pending {
+		err = errors.Join(err, fmt.Errorf(
+			"execution reservation %s remains blocked: absence of the provider subtree is unproven; inspect with `nexus control admission --list --verify`, then, only when the verdict proves it empty, clear with `nexus control admission --clear %s --confirm`",
+			admission.ID(), admission.ID()))
+	}
 	if err == nil && (failure.Kind == model.FailureNone || failure.Kind == "") {
 		return nil
 	}
@@ -127,12 +204,11 @@ func (e *Executor) RunWithFallbackStrategy(
 	}
 	return typedTerminalError(failure, err)
 }
-
-func (e *Executor) selectProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool) (*scheduler.SelectionResult, error) {
+func (e *Executor) selectProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool, requirements ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	if balanced {
-		return e.selector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded)
+		return e.selector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements...)
 	}
-	return e.selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded)
+	return e.selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements...)
 }
 
 func causeForKind(kind model.FailureKind) error {

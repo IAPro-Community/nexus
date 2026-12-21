@@ -123,6 +123,9 @@ func (d *CodexDriver) Capabilities(ctx context.Context, p model.Profile) Control
 }
 
 func (d *CodexDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("codex")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -147,6 +150,9 @@ func (d *CodexDriver) CanResume(ctx context.Context, p model.Profile, providerSe
 }
 
 func (d *CodexDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume codex session without valid session ID")
 	}
@@ -154,6 +160,9 @@ func (d *CodexDriver) BuildResumeArgs(ctx context.Context, p model.Profile, prov
 }
 
 func (d *CodexDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("codex").Kickoff(kickoffPrompt), nil
 }
 

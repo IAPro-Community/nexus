@@ -2,7 +2,6 @@ package scheduler
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
-func TestCodexHistoricalQuotaDoesNotMisrouteAndHonorsExplicitDefault(t *testing.T) {
+func TestCodexHistoricalQuotaDoesNotAuthorizeAutomaticDefault(t *testing.T) {
 	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 	t.Setenv("AI_CLI_STATE_DIR", t.TempDir())
@@ -58,12 +57,8 @@ func TestCodexHistoricalQuotaDoesNotMisrouteAndHonorsExplicitDefault(t *testing.
 		Usage: model.UsageSnapshot{ProviderID: "codex", ProfileID: "recent", Status: model.UsageUnknown},
 	}
 	result, err = selector.SelectBestProfile(context.Background(), "codex", t.TempDir(), candidates, accounts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.SelectedProfile == nil || result.SelectedProfile.Name != "old-high" ||
-		!strings.Contains(result.Reason, "unverified") {
-		t.Fatalf("unknown capacity must honor explicit default without pretending it is best: %+v", result)
+	if err == nil || result.SelectedProfile != nil {
+		t.Fatalf("stale default must not authorize automatic selection: result=%+v err=%v", result, err)
 	}
 
 	result, err = selector.SelectBestProfile(context.Background(), "codex", t.TempDir(), candidates, accounts, []string{"old-high"})

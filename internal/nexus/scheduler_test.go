@@ -11,14 +11,14 @@ func schedulerTestAccount(id, provider, profile string) ProviderAccount {
 	return ProviderAccount{
 		ID: id, Provider: provider, Profile: profile,
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"},
+		QuotaView: quotaTestView(provider, profile, 0.8),
 	}
 }
 
 func TestSchedulerBalancedSelectsHealthy(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 80, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "degraded", QuotaRemaining: 90, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 80, QuotaTotal: 100, QuotaView: quotaTestView("claude", "default", 0.8)},
+		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "degraded", QuotaRemaining: 90, QuotaTotal: 100, QuotaView: quotaTestView("openai", "default", 0.9)},
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)
@@ -33,7 +33,7 @@ func TestSchedulerBalancedSelectsHealthy(t *testing.T) {
 func TestSchedulerFiltersUnauthenticated(t *testing.T) {
 	accounts := []ProviderAccount{
 		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: false, Health: "healthy"},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		schedulerTestAccount("a2", "openai", "default"),
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)
@@ -45,7 +45,7 @@ func TestSchedulerFiltersUnauthenticated(t *testing.T) {
 func TestSchedulerFiltersRateLimited(t *testing.T) {
 	accounts := []ProviderAccount{
 		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, RateLimited: true, Health: "healthy"},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		schedulerTestAccount("a2", "openai", "default"),
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)
@@ -58,7 +58,7 @@ func TestSchedulerFiltersCooldown(t *testing.T) {
 	future := time.Now().Add(1 * time.Hour)
 	accounts := []ProviderAccount{
 		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, CooldownUntil: &future, Health: "healthy"},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		schedulerTestAccount("a2", "openai", "default"),
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)
@@ -70,7 +70,7 @@ func TestSchedulerFiltersCooldown(t *testing.T) {
 func TestSchedulerFiltersUnhealthy(t *testing.T) {
 	accounts := []ProviderAccount{
 		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, Health: "unhealthy"},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		schedulerTestAccount("a2", "openai", "default"),
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)
@@ -96,8 +96,8 @@ func TestSchedulerNoEligible(t *testing.T) {
 
 func TestSchedulerPreserveQuotaPrefersHigherQuota(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 20, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 90, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 20, QuotaTotal: 100, QuotaView: quotaTestView("claude", "default", 0.2)},
+		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 90, QuotaTotal: 100, QuotaView: quotaTestView("openai", "default", 0.9)},
 	}
 	s := NewResourceScheduler(accounts, PolicyPreserveQuota)
 	decision := s.Select("", "", "", nil)
@@ -154,7 +154,7 @@ func TestSchedulerManualOnlyMatchesExplicit(t *testing.T) {
 func TestSchedulerContinuityPrefersSameProvider(t *testing.T) {
 	accounts := []ProviderAccount{
 		schedulerTestAccount("a1", "claude", "default"),
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("openai", "default", 0.8)},
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "claude", "NATIVE_RESUME_UNVERIFIED", nil)
@@ -177,7 +177,7 @@ func TestSchedulerExplainPath(t *testing.T) {
 func TestSchedulerFiltersUnavailable(t *testing.T) {
 	accounts := []ProviderAccount{
 		{ID: "a1", Provider: "claude", Profile: "default", Authenticated: true, Available: false, Health: "healthy"},
-		{ID: "a2", Provider: "openai", Profile: "default", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
+		schedulerTestAccount("a2", "openai", "default"),
 	}
 	s := NewResourceScheduler(accounts, PolicyBalanced)
 	decision := s.Select("", "", "", nil)

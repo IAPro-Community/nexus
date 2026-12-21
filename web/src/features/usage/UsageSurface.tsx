@@ -45,6 +45,7 @@ import { UsageSummaryStrip } from './UsageSummaryStrip';
 import { UsageBalancingPanel } from './UsageBalancingPanel';
 import { HostSessionsDiscovery } from './HostSessionsDiscovery';
 import { FeatureTour } from '../work';
+import { FEATURE_REVEAL_REQUEST_EVENT } from '../work/featureReveal';
 import {
   filterAccounts,
   groupAccountsByProvider,
@@ -85,6 +86,12 @@ const areaTabs: Array<{ id: UsageArea; labelKey: string; Icon: LucideIcon }> = [
   { id: 'diagnostics', labelKey: 'usage.areaDiagnostics', Icon: Stethoscope },
 ];
 
+const managerRevealItemIds = new Set([
+  'manager-manual-subscriptions',
+  'manager-allocation-history',
+  'usage-manager-report-coverage',
+]);
+
 const handleAreaTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
   // Manual activation: arrows move focus only, Enter/Space activates.
   if (
@@ -114,6 +121,7 @@ export const UsageSurface: React.FC<{
 }> = ({ projectId, onStartTerminalLogin, onOpenProviderTerminal }) => {
   const { t, i18n } = useTranslation();
   const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const [canControl, setCanControl] = useState(false);
   const [policy, setPolicy] = useState('BALANCED');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -139,10 +147,28 @@ export const UsageSurface: React.FC<{
   const [activeArea, setActiveArea] = useState<UsageArea>(() =>
     readStoredUsageArea(typeof window === 'undefined' ? null : window.sessionStorage),
   );
+  const [pendingManagerRevealId, setPendingManagerRevealId] = useState<string>();
   const selectArea = (area: UsageArea) => {
     setActiveArea(area);
     writeStoredUsageArea(typeof window === 'undefined' ? null : window.sessionStorage, area);
   };
+
+  useEffect(() => {
+    const onFeatureReveal = (event: Event) => {
+      const detail = (event as CustomEvent<{ itemId?: unknown; projectId?: unknown }>).detail;
+      if (
+        detail?.projectId !== projectId ||
+        typeof detail.itemId !== 'string' ||
+        !managerRevealItemIds.has(detail.itemId)
+      )
+        return;
+      setActiveArea('manager');
+      writeStoredUsageArea(window.sessionStorage, 'manager');
+      setPendingManagerRevealId(detail.itemId);
+    };
+    window.addEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
+    return () => window.removeEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
+  }, [projectId]);
 
   // Search & Filtering State
   const [search, setSearch] = useState('');
@@ -233,12 +259,13 @@ export const UsageSurface: React.FC<{
 
   const applyPayload = useCallback(
     (
-      data: { accounts?: ProviderAccount[]; policy?: string },
+      data: { accounts?: ProviderAccount[]; policy?: string; can_control?: boolean },
       options?: { recommend?: boolean },
     ) => {
       const nextAccounts = asArray<ProviderAccount>(data.accounts);
       const nextPolicy = data.policy || 'BALANCED';
       setAccounts(nextAccounts);
+      setCanControl(data.can_control === true);
       announceLinkedAccounts(nextAccounts);
       setPolicy(nextPolicy);
       setLoadedAt(Date.now());
@@ -504,7 +531,7 @@ export const UsageSurface: React.FC<{
             onClick={() => selectArea(id)}
           >
             <Icon size={13} aria-hidden="true" />
-            {t(labelKey)}
+            {id === 'manager' ? <span data-tour="usage-manager">{t(labelKey)}</span> : t(labelKey)}
           </button>
         ))}
       </div>
@@ -649,7 +676,7 @@ export const UsageSurface: React.FC<{
                       />
                     ) : null}
 
-                    <div className={styles.fleet}>
+                    <div className={styles.fleet} data-tour="usage-observed-windows">
                       {groups.map((group) => (
                         <section key={group.provider} className={styles.providerGroup}>
                           <h2 className={styles.providerHeading}>
@@ -663,6 +690,7 @@ export const UsageSurface: React.FC<{
                               <UsageAccountCard
                                 key={account.id}
                                 account={account}
+                                canControl={canControl}
                                 now={now}
                                 isRecommended={
                                   recommend?.recommended?.account?.id === account.id ||
@@ -712,6 +740,8 @@ export const UsageSurface: React.FC<{
             accounts={accounts}
             now={now}
             onRegister={() => setShowAddAccount(true)}
+            pendingFeatureRevealId={pendingManagerRevealId}
+            onFeatureRevealHandled={() => setPendingManagerRevealId(undefined)}
           />
         ) : null}
 

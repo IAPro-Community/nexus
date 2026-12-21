@@ -170,8 +170,7 @@ func usageCmd(args []string) error {
 			Profile:   p.Name,
 			Account:   acc.Email,
 			Plan:      acc.Plan,
-			FiveHour:  "…",
-			Weekly:    "…",
+			Windows:   tui.PlaceholderWindows(),
 			Status:    "carregando",
 			ModelName: "—",
 			IsDefault: cfg.Defaults[p.Provider] == p.Name,
@@ -204,7 +203,7 @@ func usageCmd(args []string) error {
 
 	switch sel.Action {
 	case tui.ActionRunProfile:
-		return executeProviderWithSmartSelection(sel.Provider, sel.ProfileName, sel.Args)
+		return executeProviderFromUsage(sel.Provider, sel.ProfileName, sel.Args)
 	case tui.ActionResumeConversation:
 		return executeResume(sel.Provider, sel.ProfileName, sel.ConversationID, sel.Args)
 	case tui.ActionLogin:

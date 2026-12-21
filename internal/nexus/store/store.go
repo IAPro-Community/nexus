@@ -132,6 +132,9 @@ func (s *Store) migrate() error {
 	if err := s.repairTokenBarUsageSchema(); err != nil {
 		return err
 	}
+	if err := s.repairAuditLogSchema(); err != nil {
+		return err
+	}
 	return nil
 }
 

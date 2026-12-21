@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aggregateManagerReportAccounts,
+  formatRenewalDate,
   managerReportCSV,
   reportCSVCell,
   requiresCapacityReview,
   parseMonthlyCost,
   monthlyCostTotals,
   managerSubscriptionCSV,
+  renewalState,
+  sumCostEvidence,
+  type ManagerReportAccount,
 } from './managerReportModel';
+
+it('classifies renewal dates without implying payment', () => {
+  const now = new Date(2026, 11, 18, 12);
+  expect(renewalState('2026-12-17', now)).toBe('past');
+  expect(renewalState('2027-01-17', now)).toBe('upcoming');
+  expect(renewalState('2027-01-18', now)).toBe('scheduled');
+  expect(renewalState('2026-02-30', now)).toBe('unknown');
+});
 
 describe('manager reports', () => {
   it('neutralizes spreadsheet formulas and escapes quotes', () => {
@@ -31,7 +44,12 @@ describe('manager reports', () => {
       ],
       ['person'],
     );
-    expect(csv).toContain('"Dev","","codex","A","Pro","company","","","","","","","","","",""');
+    const line = csv.split('\r\n')[1];
+    expect(line).toContain('"Dev","","codex","A","Pro","company"');
+    // No observations: no window row is invented (0 cycles), status stays
+    // not_reported, and the cost evidence cells stay empty, never zeroed.
+    expect(line).toContain('"0","","false","not_reported"');
+    expect(line).not.toMatch(/,0,0,0,0,""$/);
   });
   it('requires multiple observed exhausted cycles and sample history', () => {
     const w = {
@@ -48,6 +66,131 @@ describe('manager reports', () => {
     expect(requiresCapacityReview(w)).toBe(true);
     expect(requiresCapacityReview({ ...w, cycles: 2 })).toBe(false);
   });
+  it('aggregates by team without combining currencies or claiming unreported spend', () => {
+    const coverage = (cycles: number, peak: number) => ({
+      cycles: Array.from({ length: cycles }, (_, index) => ({
+        reset_at: new Date(Date.UTC(2026, 11, 1 + index)).toISOString(),
+        quarters: [peak, peak, peak, peak] as [number, number, number, number],
+        peak,
+        covered: true,
+      })),
+      covered_cycles: cycles,
+      mean_peak: peak,
+      idle_signal: false,
+    });
+    const base = {
+      team: 'Platform',
+      plan: 'Pro',
+      ownership: 'company',
+      assigned_at: '',
+      target_percent: null,
+      measured_cost_status: 'not_reported' as const,
+    };
+    const rows = [
+      {
+        ...base,
+        provider: 'codex',
+        name: 'A',
+        person: 'Ana',
+        subscription: { monthly_cost_minor: 1200, currency: 'USD', renewal_date: '' },
+        windows: [
+          {
+            group: 'primary',
+            kind: '5h',
+            mean_peak: 20,
+            max_peak: 25,
+            cycles: 2,
+            exhausted: 0,
+            samples: 8,
+            first: '',
+            last: '',
+            coverage: coverage(2, 29),
+          },
+        ],
+      },
+      {
+        ...base,
+        provider: 'claude',
+        name: 'B',
+        person: 'Bia',
+        subscription: { monthly_cost_minor: 5000, currency: 'BRL', renewal_date: '' },
+        windows: [
+          {
+            group: 'primary',
+            kind: '5h',
+            mean_peak: 40,
+            max_peak: 50,
+            cycles: 3,
+            exhausted: 1,
+            samples: 12,
+            first: '',
+            last: '',
+            coverage: coverage(3, 29),
+          },
+        ],
+      },
+    ];
+    const groups = aggregateManagerReportAccounts(rows, 'team');
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      dimension: 'team',
+      value: 'Platform',
+      accounts: 2,
+      monthly_costs: [
+        { currency: 'BRL', monthly_cost_minor: 5000 },
+        { currency: 'USD', monthly_cost_minor: 1200 },
+      ],
+      unknown_costs: 0,
+      measured_cost_status: 'not_reported',
+      windows: [
+        {
+          cycles: 5,
+          mean_peak: 29,
+          coverage: { covered_cycles: 5, mean_peak: 29, idle_signal: true },
+        },
+      ],
+    });
+    expect(aggregateManagerReportAccounts(rows, 'person')).toHaveLength(2);
+    expect(aggregateManagerReportAccounts(rows, 'provider').map((group) => group.value)).toEqual([
+      'claude',
+      'codex',
+    ]);
+  });
+
+  it('omits report means when no complete cycle is covered', () => {
+    const row = {
+      provider: 'codex',
+      name: 'A',
+      person: 'Dev',
+      team: 'Platform',
+      plan: 'Pro',
+      ownership: 'company',
+      assigned_at: '',
+      target_percent: null,
+      windows: [
+        {
+          group: 'primary',
+          kind: '5h',
+          mean_peak: null,
+          max_peak: 100,
+          cycles: 1,
+          exhausted: 1,
+          samples: 2,
+          first: '',
+          last: '',
+          coverage: { cycles: [], covered_cycles: 0, mean_peak: null, idle_signal: false },
+        },
+      ],
+    };
+    expect(aggregateManagerReportAccounts([row], 'team')[0].windows[0].mean_peak).toBeNull();
+    expect(managerReportCSV([row], ['person'])).toContain('"primary","5h","","100"');
+  });
+});
+
+it('formats renewal dates for the selected locale and keeps invalid data absent', () => {
+  expect(formatRenewalDate('2027-01-17', 'pt-BR')).toBe('17/01/2027');
+  expect(formatRenewalDate('2027-01-17', 'en-US')).toBe('1/17/27');
+  expect(formatRenewalDate('not-a-date', 'es')).toBe('—');
 });
 
 it('keeps declared subscription amounts separate by currency and unknown distinct from zero', () => {
@@ -85,4 +228,80 @@ it('keeps declared subscription amounts separate by currency and unknown distinc
   const csv = managerSubscriptionCSV(rows, ['person']);
   expect(csv.split('\r\n')).toHaveLength(5);
   expect(csv).toContain('"50.00","BRL","2027-01-17"');
+});
+
+describe('cost evidence aggregation', () => {
+  const account = (overrides: Partial<ManagerReportAccount>): ManagerReportAccount => ({
+    provider: 'codex',
+    name: 'A',
+    person: 'Dev',
+    team: '',
+    plan: 'Pro',
+    ownership: 'company',
+    target_percent: null,
+    assigned_at: '',
+    windows: [],
+    ...overrides,
+  });
+
+  const evidence = (
+    overrides: Partial<NonNullable<ManagerReportAccount['cost_evidence']>>,
+  ): NonNullable<ManagerReportAccount['cost_evidence']> => ({
+    currency: 'USD',
+    observation_count: 1,
+    provider_reported_microusd: 0,
+    api_equivalent_microusd: 0,
+    inferred_microusd: 0,
+    unclassified_microusd: 0,
+    reported_observations: 0,
+    equivalent_observations: 0,
+    inferred_observations: 0,
+    unknown_observations: 0,
+    sources: [],
+    ...overrides,
+  });
+
+  it('keeps the three classes separate and merges sources once', () => {
+    const total = sumCostEvidence([
+      account({
+        cost_evidence: evidence({
+          provider_reported_microusd: 1_250_000,
+          reported_observations: 1,
+          sources: ['price_book'],
+        }),
+      }),
+      account({
+        name: 'B',
+        cost_evidence: evidence({
+          api_equivalent_microusd: 500_000,
+          equivalent_observations: 1,
+          sources: ['provider_usage_api', 'price_book'],
+        }),
+      }),
+      account({ name: 'C' }),
+    ]);
+    expect(total?.provider_reported_microusd).toBe(1_250_000);
+    expect(total?.api_equivalent_microusd).toBe(500_000);
+    expect(total?.inferred_microusd).toBe(0);
+    expect(total?.observation_count).toBe(2);
+    expect(total?.sources).toEqual(['price_book', 'provider_usage_api']);
+  });
+
+  it('returns nothing when no account carries observations', () => {
+    expect(sumCostEvidence([account({}), account({ name: 'B' })])).toBeUndefined();
+  });
+
+  it('tolerates a null source list from the API', () => {
+    // A nil Go slice marshals as null; aggregating it must not throw.
+    const total = sumCostEvidence([
+      account({
+        cost_evidence: evidence({
+          provider_reported_microusd: 10,
+          sources: null as unknown as string[],
+        }),
+      }),
+    ]);
+    expect(total?.provider_reported_microusd).toBe(10);
+    expect(total?.sources).toEqual([]);
+  });
 });

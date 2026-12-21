@@ -18,7 +18,7 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 			DisplayName:    "OpenAI Codex (Default)",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.85),
 			QuotaRemaining: 0.85,
 			Health:         "healthy",
 		},
@@ -29,7 +29,7 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 			DisplayName:    "Anthropic Claude",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "default", 0.40),
 			QuotaRemaining: 0.40,
 			Health:         "healthy",
 		},
@@ -72,8 +72,8 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 
 func TestResourceRecommendation_ProviderPriorityControlsFallbackOrder(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "agy", Provider: "agy", Profile: "one", DisplayName: "AGY", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.95},
-		{ID: "codex", Provider: "codex", Profile: "one", DisplayName: "Codex", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.20},
+		{ID: "agy", Provider: "agy", Profile: "one", DisplayName: "AGY", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("agy", "one", 0.95), QuotaRemaining: 0.95},
+		{ID: "codex", Provider: "codex", Profile: "one", DisplayName: "Codex", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("codex", "one", 0.20), QuotaRemaining: 0.20},
 	}
 	res := RecommendResources(accounts, TaskRequirements{ProviderPriorities: map[string]int{"codex": 1, "agy": 2}}, PolicyBalanced)
 	if res.Recommended == nil || res.Recommended.Account.Provider != "codex" {
@@ -90,7 +90,7 @@ func TestResourceRecommendation_PreserveQuota(t *testing.T) {
 			DisplayName:    "Codex Low Quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.15),
 			QuotaRemaining: 0.15, // < 30%
 			Health:         "healthy",
 		},
@@ -101,7 +101,7 @@ func TestResourceRecommendation_PreserveQuota(t *testing.T) {
 			DisplayName:    "Claude High Quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "default", 0.90),
 			QuotaRemaining: 0.90, // > 70%
 			Health:         "healthy",
 		},
@@ -162,7 +162,7 @@ func TestResourceRecommendation_UnknownQuotaDoesNotOutrankKnownLiveQuota(t *test
 			DisplayName:    "Known quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "known", 0.50),
 			QuotaRemaining: 0.50,
 			Health:         "healthy",
 		},
@@ -205,8 +205,8 @@ func TestResourceRecommendation_UnknownQuotaHardGate(t *testing.T) {
 
 func TestResourceRecommendation_ConfidenceIsExplicitLiveCachedUnknown(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "live", Provider: "codex", Profile: "default", DisplayName: "Codex live", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.80, Health: "healthy"},
-		{ID: "cached", Provider: "agy", Profile: "default", DisplayName: "AGY cached", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "CACHED"}, QuotaRemaining: 0.40, Health: "healthy"},
+		{ID: "live", Provider: "codex", Profile: "default", DisplayName: "Codex live", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.80), QuotaRemaining: 0.80, Health: "healthy"},
+		{ID: "cached", Provider: "agy", Profile: "default", DisplayName: "AGY cached", Authenticated: true, Available: true, QuotaView: quotaTestCached("agy", "default", 0.40), QuotaRemaining: 0.40, Health: "healthy"},
 		{ID: "unknown", Provider: "gemini", Profile: "default", DisplayName: "Gemini unknown", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "UNKNOWN"}, QuotaRemaining: 0.99, Health: "healthy"},
 	}
 	res := RecommendResources(accounts, TaskRequirements{TaskKind: "coding"}, PolicyBalanced)
@@ -232,8 +232,8 @@ func TestResourceRecommendation_ConfidenceIsExplicitLiveCachedUnknown(t *testing
 
 func TestResourceRecommendation_PinnedProviderExcludesOtherAccounts(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.20, Health: "healthy"},
-		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.95, Health: "healthy"},
+		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.20), QuotaRemaining: 0.20, Health: "healthy"},
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.95), QuotaRemaining: 0.95, Health: "healthy"},
 	}
 	req := TaskRequirements{
 		TaskKind:        "coding",
@@ -260,7 +260,7 @@ func TestResourceRecommendation_PinnedProviderExcludesOtherAccounts(t *testing.T
 
 func TestResourceRecommendation_PinnedProviderUnavailableFailsClosed(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.95, Health: "healthy"},
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.95), QuotaRemaining: 0.95, Health: "healthy"},
 	}
 	req := TaskRequirements{
 		TaskKind:        "coding",
@@ -277,8 +277,8 @@ func TestResourceRecommendation_PinnedProviderUnavailableFailsClosed(t *testing.
 
 func TestResourceRecommendation_PinnedProfileExcludesOtherProfiles(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "codex-default", Provider: "codex", Profile: "default", DisplayName: "Codex default", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.90, Health: "healthy"},
-		{ID: "codex-work", Provider: "codex", Profile: "work", DisplayName: "Codex work", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.10, Health: "healthy"},
+		{ID: "codex-default", Provider: "codex", Profile: "default", DisplayName: "Codex default", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.90), QuotaRemaining: 0.90, Health: "healthy"},
+		{ID: "codex-work", Provider: "codex", Profile: "work", DisplayName: "Codex work", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "work", 0.10), QuotaRemaining: 0.10, Health: "healthy"},
 	}
 	req := TaskRequirements{
 		TaskKind:        "coding",
@@ -297,8 +297,8 @@ func TestResourceRecommendation_PinnedProfileExcludesOtherProfiles(t *testing.T)
 
 func TestResourceRecommendation_PreferModeKeepsPoolEligible(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.90, Health: "healthy"},
-		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.20, Health: "healthy"},
+		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.90), QuotaRemaining: 0.90, Health: "healthy"},
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.20), QuotaRemaining: 0.20, Health: "healthy"},
 	}
 	req := TaskRequirements{
 		TaskKind:        "coding",
@@ -324,7 +324,7 @@ func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 			DisplayName:    "AGY",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("agy", "default", 0.95),
 			QuotaRemaining: 0.95,
 			Health:         "healthy",
 			Capabilities: map[string]string{
@@ -338,7 +338,7 @@ func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 			DisplayName:    "Codex",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.40),
 			QuotaRemaining: 0.40,
 			Health:         "healthy",
 			Capabilities: map[string]string{
@@ -365,7 +365,7 @@ func TestResourceRecommendationExplainsCapabilityRejection(t *testing.T) {
 		Profile:        "review",
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &quota.QuotaView{Status: "LIVE"},
+		QuotaView:      quotaTestView("codex", "review", 0.5),
 		QuotaRemaining: 0.5,
 		Health:         "healthy",
 		Capabilities: map[string]string{
@@ -414,7 +414,7 @@ func TestCapabilityBasedRoleScoring(t *testing.T) {
 		Profile:        "default",
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &quota.QuotaView{Status: "LIVE"},
+		QuotaView:      quotaTestView("future-provider", "default", 0.85),
 		QuotaRemaining: 0.85,
 		Health:         "healthy",
 		Capabilities: map[string]string{
@@ -428,7 +428,7 @@ func TestCapabilityBasedRoleScoring(t *testing.T) {
 		Profile:        "default",
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &quota.QuotaView{Status: "LIVE"},
+		QuotaView:      quotaTestView("another-future-provider", "default", 0.40),
 		QuotaRemaining: 0.40,
 		Health:         "healthy",
 		Capabilities: map[string]string{

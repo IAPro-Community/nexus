@@ -648,7 +648,7 @@ func (i IntelligenceConfig) validateEndpoint() error {
 	loopback := parsed.Hostname() == "localhost" ||
 		strings.HasPrefix(parsed.Hostname(), "127.") ||
 		parsed.Hostname() == "::1"
-	if parsed.Scheme != "https" && !(loopback && parsed.Scheme == "http") {
+	if parsed.Scheme != "https" && (!loopback || parsed.Scheme != "http") {
 		return fmt.Errorf("intelligence base_url must use https (http allowed only on loopback)")
 	}
 	if strings.TrimSpace(i.APIKeyFile) != "" {

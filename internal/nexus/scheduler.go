@@ -33,7 +33,12 @@ type ProviderAccount struct {
 	Scope            model.AccountScope           `json:"account_scope,omitempty"`
 	AuthSource       *model.AuthSource            `json:"auth_source,omitempty"`
 	AccountWarning   string                       `json:"account_warning,omitempty"`
-	LastChecked      time.Time                    `json:"last_checked"`
+	// MonitoringOnly marks a profile reserved for quota monitoring by the
+	// persisted per-profile policy. It stays visible for quota reads but can
+	// never become an execution target.
+	MonitoringOnly     bool      `json:"monitoring_only,omitempty"`
+	MonitoringRevision int64     `json:"monitoring_revision,omitempty"`
+	LastChecked        time.Time `json:"last_checked"`
 }
 
 // UsageSnapshot captures the current resource usage state.

@@ -43,6 +43,14 @@ func TestRedaction(t *testing.T) {
 			excludes: []string{"MIIEowIBAAKCAQEA0"},
 		},
 		{
+			// A stream that ends mid-key must still be redacted; requiring the
+			// END marker would leak the key material that did arrive.
+			name:     "Truncated Private Key",
+			input:    "output:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtruncated",
+			contains: "[REDACTED_PRIVATE_KEY]",
+			excludes: []string{"MIIEowIBAAKCAQEAtruncated"},
+		},
+		{
 			name:     "JWT Token",
 			input:    "token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
 			contains: "[REDACTED",

@@ -10,6 +10,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
@@ -54,6 +55,9 @@ func (n *Nexus) wireQuotaPatternContinuity() {
 // runtime's own provider+profile in the registry, never from event payload
 // trust.
 func (n *Nexus) earlyQuotaContinuity(runtimeID, provider, failureKind string) {
+	if !automaticContinuityEnabled() {
+		return
+	}
 	// Give the provider a moment to settle its limit state.
 	timer := time.NewTimer(earlyQuotaCheckDelay)
 	defer timer.Stop()
@@ -81,7 +85,7 @@ func (n *Nexus) earlyQuotaContinuity(runtimeID, provider, failureKind string) {
 	}
 
 	view := profile.GetQuotaView(providerOr(source.ProviderID, provider), source.ProfileID, "", "")
-	if !quotaEvidenceConfirmsContinuity(view) {
+	if !quotaMonitorCanContinue(view, time.Now()) {
 		// Pattern without confirming evidence: the scheduled monitor remains
 		// the authority. Publish nothing and change nothing.
 		slog.Debug("quota pattern not confirmed by evidence; continuity skipped",
@@ -92,7 +96,9 @@ func (n *Nexus) earlyQuotaContinuity(runtimeID, provider, failureKind string) {
 	if strings.EqualFold(strings.TrimSpace(failureKind), string(model.FailureRateLimit)) {
 		reason = ContinuityRateLimited
 	}
-	_, _, _ = NewContinuityController(n).ContinueRuntime(context.Background(), runtimeID, reason)
+	if _, _, err := NewContinuityController(n).ContinueRuntime(context.Background(), runtimeID, reason); err != nil {
+		slog.Warn("quota pattern continuity failed", "runtime_id", runtimeID, "reason", reason, "error", security.Redact(err.Error()))
+	}
 }
 
 // quotaEvidenceZeroTolerance is how close verified remaining capacity must be
@@ -111,6 +117,47 @@ func quotaEvidenceConfirmsContinuity(view quota.QuotaView) bool {
 	if status != string(model.UsageLive) && status != string(model.UsageEstimated) {
 		return false
 	}
+	remaining, ok := view.BestGroupRemaining()
+	if !ok {
+		return false
+	}
+	return remaining <= quotaEvidenceZeroTolerance
+}
+
+// quotaContinuityEvidenceConfirmedForScope confirms measured exhaustion for
+// the exact account generation bound to the session. A reading measured after
+// a re-login (A->B) belongs to B and must never stop a session still bound to
+// A; an unverifiable or stale scope fails closed. Collection errors, UNKNOWN,
+// UNSUPPORTED and ESTIMATED readings are never zero balance.
+func quotaContinuityEvidenceConfirmedForScope(scope model.AccountScope, provider, profileName string, now time.Time) bool {
+	if !scope.Verifiable() {
+		return false
+	}
+	if !strings.EqualFold(scope.ProviderID, provider) || !strings.EqualFold(scope.ProfileID, profileName) {
+		return false
+	}
+	current, ok := profile.ReadProfileGeneration(provider, profileName)
+	if !ok || !current.Verifiable() || current.Key() != scope.Key() {
+		return false
+	}
+	snap, found := quota.NewEngine(quota.DefaultTTL).GetCachedUsageForScope(scope)
+	if !found || !snap.AccountScope.Verifiable() || snap.AccountScope.Key() != scope.Key() {
+		return false
+	}
+	status := strings.ToUpper(strings.TrimSpace(string(snap.Status)))
+	switch status {
+	case string(model.UsageLive), string(model.UsageCached), string(model.UsageRateLimited):
+	default:
+		return false
+	}
+	age := now.Sub(snap.FetchedAt)
+	if snap.FetchedAt.IsZero() || age < -time.Minute || age > quota.DefaultTTL {
+		return false
+	}
+	if status == string(model.UsageRateLimited) {
+		return true
+	}
+	view := quota.BuildQuotaView(snap, "", "")
 	remaining, ok := view.BestGroupRemaining()
 	if !ok {
 		return false

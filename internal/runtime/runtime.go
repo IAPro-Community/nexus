@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	stdruntime "runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,7 +23,9 @@ import (
 	controlterminal "github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/containment"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
@@ -146,12 +149,120 @@ func DisableSessionSecretService(env []string) []string {
 
 // RunInteractive executes an external CLI in full interactive TTY passthrough mode.
 func RunInteractive(bin string, args []string, env []string, cwd string, providerIDs ...string) (model.Failure, error) {
+	providerID := ""
+	if len(providerIDs) > 0 {
+		providerID = providerIDs[0]
+	}
+	return runInteractive(bin, args, env, cwd, providerID, "", nil)
+}
+
+// RunInteractiveWithProfile is RunInteractive for a direct provider run of a
+// concrete profile. Once the child process exists, its real PID is recorded on
+// the process-local admission reservation so a crashed caller can be
+// reconciled by process identity instead of staying blocked forever.
+func RunInteractiveWithProfile(bin string, args []string, env []string, cwd, providerID, profileName string) (model.Failure, error) {
+	return runInteractive(bin, args, env, cwd, providerID, profileName, nil)
+}
+
+// RunInteractiveWithProfileContext is the context-aware direct provider path.
+// When the caller bound a launch admission and this build can verify process
+// containment, Linux starts the provider beneath the verified subreaper
+// primitive and records the resulting containment proof on that exact
+// reservation. Platforms without a verifier keep the ordinary process identity
+// path and never claim opaque containment: the reservation stays attributable
+// to the admitting process, so Release frees it at the end of the run and
+// reconciliation frees it when the owner dies. Refusing to run there would
+// make every direct launch unusable instead of merely unproven.
+func RunInteractiveWithProfileContext(ctx context.Context, bin string, args []string, env []string, cwd, providerID, profileName string) (model.Failure, error) {
+	return runInteractive(bin, args, env, cwd, providerID, profileName, profilepolicy.AdmissionFromContext(ctx))
+}
+
+// startPublishedProviderIdentityRecorder records the provider identity the
+// supervisor publishes in its started record. The identity is traceability for
+// crash reconciliation; the release decision stays with the supervisor's
+// drained attestation, which verification re-checks against the live system.
+//
+// The returned stop function must run before the caller releases or hands off
+// the reservation: it stops the poller, performs one final read for a provider
+// that published its identity right after exiting, and waits for the poller to
+// finish. That ordering keeps every write inside the reservation's turn. A
+// reservation already released or replaced is discarded silently by
+// RecordExecutionProcessIfPending, which never recreates a removed record.
+func startPublishedProviderIdentityRecorder(admission *profilepolicy.Admission, token containment.Token, timeout time.Duration) func() {
+	if admission == nil || token.StartedPath == "" {
+		return func() {}
+	}
+	recordOnce := func() bool {
+		started, err := containment.ReadStarted(token.StartedPath)
+		if err != nil || started.Nonce != token.Nonce || started.ProviderPID <= 0 {
+			return false
+		}
+		_ = admission.RecordExecutionProcessIfPending(started.ProviderPID)
+		return true
+	}
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		deadline := time.Now().Add(timeout)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			if recordOnce() {
+				return
+			}
+			select {
+			case <-stopCh:
+				// A short provider can publish after the stop request; one
+				// final read keeps that identity without waiting for a tick.
+				recordOnce()
+				return
+			case <-ticker.C:
+			}
+			if time.Now().After(deadline) {
+				return
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(stopCh)
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		})
+	}
+}
+
+func runInteractive(bin string, args []string, env []string, cwd, providerID, profileName string, admission *profilepolicy.Admission) (model.Failure, error) {
 	defer GuardInteractiveTerminalKeyboardModes(os.Stdin, os.Stdout)()
 	resolved, err := ResolveCommand(bin)
 	if err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
 	cmd := exec.Command(resolved.LauncherPath, append(resolved.PrefixArgs, args...)...)
+	contained := false
+	var pendingContainment *containment.Token
+	if admission != nil && containment.Supported() {
+		token, err := profilepolicy.PrepareContainmentRun()
+		if err != nil {
+			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+		}
+		containedCommand, commandToken, err := containment.NewCommand(resolved.LauncherPath, append(resolved.PrefixArgs, args...), env, containment.StartOptions{
+			Dir:         cwd,
+			StartedPath: token.StartedPath,
+			ProofPath:   token.ProofPath,
+			Nonce:       token.Nonce,
+		})
+		if err != nil {
+			containment.CleanRun(token.StartedPath, token.ProofPath)
+			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+		}
+		pendingContainment = &commandToken
+		cmd = containedCommand
+	}
 	// Some embedded/browser terminals expose TERM=dumb even though the child
 	// still has an interactive stdin. Modern provider CLIs interpret that value
 	// as an unsafe non-TUI terminal and stop for a confirmation prompt whose
@@ -160,15 +271,31 @@ func RunInteractive(bin string, args []string, env []string, cwd string, provide
 	cmd.Env = NormalizeInteractiveEnv(env)
 	cmd.Dir = cwd
 	executil.HideWindow(cmd)
-
 	// Direct provider launches own the caller's TTY just as supervised attach
 	// does. Reset private keyboard modes before Start and restore the captured
 	// terminal state on every exit path, including provider crashes.
 	tty := controlterminal.NewTTYController(os.Stdin, os.Stdout)
 	if err := tty.Enter(); err != nil {
+		if pendingContainment != nil {
+			containment.CleanRun(pendingContainment.StartedPath, pendingContainment.ProofPath)
+		}
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
 	defer func() { _ = tty.Restore() }()
+	if pendingContainment != nil {
+		if err := admission.BeginContainment(*pendingContainment); err != nil {
+			containment.CleanRun(pendingContainment.StartedPath, pendingContainment.ProofPath)
+			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+		}
+		contained = true
+		// Record the provider identity the supervisor publishes once the
+		// provider exists. It is traceability evidence only: the reservation
+		// releases on the supervisor's drained attestation, never on this
+		// record. The stop function runs before this turn returns, so the
+		// caller's Release never races a late write.
+		stopIdentityRecorder := startPublishedProviderIdentityRecorder(admission, *pendingContainment, 10*time.Second)
+		defer stopIdentityRecorder()
+	}
 
 	var errBuf bytes.Buffer
 	// Fatal provider errors occasionally surface only on stdout (e.g. AGY
@@ -182,18 +309,20 @@ func RunInteractive(bin string, args []string, env []string, cwd string, provide
 	var terminalBackend controlterminal.Backend
 	var terminalOutputDone chan error
 	if interactiveTTY {
-		providerID := ""
-		if len(providerIDs) > 0 {
-			providerID = providerIDs[0]
-		}
 		terminalBackend = controlterminal.NewBackendForProvider(providerID)
 		rows, cols := 24, 80
 		if currentCols, currentRows, sizeErr := term.GetSize(int(os.Stdout.Fd())); sizeErr == nil {
 			rows, cols = currentRows, currentCols
 		}
 		if err := terminalBackend.Start(cmd, rows, cols); err != nil {
+			if contained && cmd.Process == nil {
+				_ = admission.AbortContainmentBeforeStart()
+			}
 			_ = terminalBackend.Close()
 			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+		}
+		if profileName != "" && providerID != "" {
+			profilepolicy.RecordActiveProcess(providerID, profileName, terminalBackend.PID())
 		}
 		if !terminalBackend.SupportsRawMode() {
 			mechanism := terminalBackend.Mechanism()
@@ -228,7 +357,13 @@ func RunInteractive(bin string, args []string, env []string, cwd string, provide
 
 	if terminalBackend == nil {
 		if err := cmd.Start(); err != nil {
+			if contained {
+				_ = admission.AbortContainmentBeforeStart()
+			}
 			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+		}
+		if profileName != "" && providerID != "" && cmd.Process != nil {
+			profilepolicy.RecordActiveProcess(providerID, profileName, cmd.Process.Pid)
 		}
 	}
 
@@ -379,6 +514,14 @@ func hasEnvKey(env []string, key string) bool {
 
 // RunCommandCapture executes a command non-interactively and captures its combined stdout and stderr.
 func RunCommandCapture(ctx context.Context, bin string, args []string, env []string, cwd string) (string, error) {
+	return RunCommandCaptureWithPID(ctx, bin, args, env, cwd, nil)
+}
+
+// RunCommandCaptureWithPID is RunCommandCapture with a start callback that
+// receives the real child PID. Callers that hold an admission reservation use
+// it to record a traceable process identity before the command can outlive
+// them, so a crash does not require guessing whether work is still running.
+func RunCommandCaptureWithPID(ctx context.Context, bin string, args []string, env []string, cwd string, onStart func(pid int)) (string, error) {
 	resolved, err := ResolveCommand(bin)
 	if err != nil {
 		return "", err
@@ -392,7 +535,17 @@ func RunCommandCapture(ctx context.Context, bin string, args []string, env []str
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 
-	err = cmd.Run()
+	if onStart == nil {
+		err = cmd.Run()
+		return buf.String(), err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	if cmd.Process != nil {
+		onStart(cmd.Process.Pid)
+	}
+	err = cmd.Wait()
 	return buf.String(), err
 }
 

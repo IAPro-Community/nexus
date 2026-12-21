@@ -12,13 +12,15 @@ import (
 	sdkrouting "github.com/IAPro-Community/IAPro-SDK/routing"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
 const rotationStateFile = "account-rotation.json"
 
 type rotationState struct {
-	LastSelected map[string]string `json:"last_selected"`
+	LastSelected      map[string]string `json:"last_selected"`
+	LastSelectedScope map[string]string `json:"last_selected_scope,omitempty"`
 }
 
 // SelectNextBalancedProfile delegates tier-aware :balanced ranking and cursor
@@ -31,13 +33,21 @@ func (s *Selector) SelectNextBalancedProfile(
 	candidates []model.Profile,
 	accounts map[string]model.AccountInfo,
 	excludeProfiles []string,
+	requirements ...SelectionRequirements,
 ) (*SelectionResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	provider = strings.ToLower(strings.TrimSpace(provider))
+	modelName := requestedModel(requirements)
 	boundProfile := config.GetBinding(workspace, provider)
 	defaultProfile := s.cfg.Defaults[provider]
+	originalCandidates := candidates
+	excludeProfiles = ExpandIdentityExclusions(candidates, accounts, excludeProfiles)
+	candidates, refresh := s.representativeProfiles(provider, workspace, candidates, accounts, excludeProfiles, requirements)
+	// The representative of an identity can be a different alias than the bound
+	// profile. Keep the preference: it points at the same upstream account.
+	boundProfile = boundRepresentativeFor(boundProfile, originalCandidates, candidates, accounts)
 
 	excludedSet := make(map[string]bool, len(excludeProfiles))
 	for _, ex := range excludeProfiles {
@@ -53,48 +63,24 @@ func (s *Selector) SelectNextBalancedProfile(
 	// - Dentro do grupo primário, conta é usável se QUALQUER janela tiver
 	//   quota restante (5h ou weekly), mesmo que a outra esteja zerada.
 	// - Contas sem dados de grupo (UNKNOWN/STALE) são deixadas passar para
-	//   que o SDK as avalie e as coloque em NeedsRefresh quando apropriado.
-	groupTier := make(map[string]string) // "primary" | "aux" | "none" | "unknown"
+	//   que o SDK as avalie e as coloquem em NeedsRefresh quando apropriado.
+	//
+	// A hierarquia é uma decisão por identidade verificada (AccountScope.Key)
+	// sobre a leitura mais recente dela, calculada sobre todos os aliases antes
+	// da redução de representantes: um alias obsoleto não pode promover o
+	// primário nem rebaixar a leitura nova da mesma conta, e um cooldown é
+	// bloqueio de acesso, não evidência sobre o pool.
+	observations := s.identityObservations(provider, originalCandidates, accounts, excludedSet)
+	groupTier := make(map[string]string, len(observations)) // "primary" | "aux" | "none" | "unknown"
 	anyPrimaryUsable := false
-
-	for _, p := range candidates {
-		if !strings.EqualFold(strings.TrimSpace(p.Provider), provider) {
-			continue
+	for key, observed := range observations {
+		tier := observed.tier
+		if tier == "" {
+			tier = "unknown"
 		}
-		acc, hasAcc := accounts[p.Name]
-		if !hasAcc {
-			acc = model.AccountInfo{
-				Authenticated: false,
-				Health:        model.HealthUnknown,
-			}
-		}
-		snap := acc.Usage
-		scope := p.AccountScope
-		if !scope.Verifiable() {
-			scope = acc.AccountScope
-		}
-		if (snap.ProviderID == "" || snap.ProfileID == "") && s.quotaEng != nil {
-			if scope.Verifiable() {
-				snap, _ = s.quotaEng.GetCachedUsageForScope(scope)
-			} else {
-				snap, _ = s.quotaEng.GetCachedUsage(provider, p.Name)
-			}
-		}
-		qvHier := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
-		primRem, primOk := qvHier.PrimaryGroupRemaining()
-		auxRem, auxOk := qvHier.AuxiliaryGroupRemaining()
-		switch {
-		case primOk && primRem > 0:
-			groupTier[p.Name] = "primary"
-			if acc.Authenticated && !p.Disabled && !excludedSet[p.Name] && (s.cfg.Disabled[provider] == nil || !s.cfg.Disabled[provider][p.Name]) {
-				anyPrimaryUsable = true
-			}
-		case auxOk && auxRem > 0:
-			groupTier[p.Name] = "aux"
-		case primOk || auxOk:
-			groupTier[p.Name] = "none"
-		default:
-			groupTier[p.Name] = "unknown"
+		groupTier[key] = tier
+		if tier == "primary" && observed.usable {
+			anyPrimaryUsable = true
 		}
 	}
 
@@ -140,10 +126,14 @@ func (s *Selector) SelectNextBalancedProfile(
 		// são deixadas passar para que o SDK as avalie e coloque em
 		// NeedsRefresh quando apropriado. Contas com grupo "none" (dados
 		// de grupo mas sem quota) são ignoradas quando há primário usável.
-		if usePrimaryOnly && groupTier[p.Name] != "primary" && groupTier[p.Name] != "unknown" {
+		candidateTier := groupTier[identityKeyForProfile(p, acc)]
+		if candidateTier == "" {
+			candidateTier = "unknown"
+		}
+		if modelName == "" && usePrimaryOnly && candidateTier != "primary" && candidateTier != "unknown" {
 			continue
 		}
-		if !usePrimaryOnly && !anyPrimaryUsable && groupTier[p.Name] == "none" {
+		if modelName == "" && !usePrimaryOnly && !anyPrimaryUsable && candidateTier == "none" {
 			continue
 		}
 
@@ -151,8 +141,24 @@ func (s *Selector) SelectNextBalancedProfile(
 		// pools with measurable data) so balanced rotation never picks a
 		// zero-quota leader while sibling accounts still have capacity.
 		qvCheck := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
-		bestRemaining, hasRemaining := qvCheck.BestGroupRemaining()
-		if hasRemaining && bestRemaining <= 0 {
+		eligibility := quota.EvaluateEligibility(quota.EligibilityInput{View: qvCheck, Authenticated: acc.Authenticated, Health: string(acc.Health)})
+		if (strings.EqualFold(provider, "codex") || modelName != "") && (eligibility.Reason == quota.ReasonUnknownQuota || eligibility.Reason == quota.ReasonStaleQuota) {
+			snap.Status = model.UsageUnknown
+			snap.Windows = nil
+		} else if available, known := quota.ModelGroupCapacity(provider, modelName, qvCheck); !available {
+			if known && !qvCheck.ProjectionAt(time.Now(), quota.DefaultTTL, acc.Authenticated, string(acc.Health)).NeedsResetReprobe {
+				continue
+			}
+			// Keep the candidate visible to the SDK for a refresh without
+			// using another model group's capacity.
+			snap.Status = model.UsageUnknown
+			snap.Windows = nil
+		}
+		// The skip below and the ranking candidate must describe the same
+		// observation: rebuild the view from the snapshot actually handed to the
+		// SDK instead of keeping the pre-rewrite view.
+		qvCheck = quota.BuildQuotaView(snap, acc.Email, acc.Plan)
+		if bestRemaining, hasRemaining := qvCheck.BestGroupRemaining(); hasRemaining && bestRemaining <= 0 {
 			continue
 		}
 
@@ -168,7 +174,7 @@ func (s *Selector) SelectNextBalancedProfile(
 		if s.cfg.Priorities[provider] != nil {
 			priority = s.cfg.Priorities[provider][p.Name]
 		}
-		disabled := p.Disabled || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][p.Name])
+		disabled := p.Disabled || p.MonitoringOnly || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][p.Name])
 
 		routingCandidates = append(routingCandidates, sdkrouting.SelectionCandidate{
 			Scope:         scope,
@@ -188,88 +194,176 @@ func (s *Selector) SelectNextBalancedProfile(
 		})
 	}
 
+	// Keep the exact observation each candidate was ranked with; consumers of
+	// the evaluations must see the same Usage/Projection the SDK decided on.
+	routed := make(map[string]sdkrouting.SelectionCandidate, len(routingCandidates))
+	for _, candidate := range routingCandidates {
+		routed[candidate.ProfileID] = candidate
+	}
+
 	now := time.Now()
+	targetModel := ""
+	if providerSpec, ok := spec.Get(provider); ok && modelName != "" {
+		if _, mapped := providerSpec.ResolveGroupForModel(modelName); mapped {
+			targetModel = modelName
+		}
+	}
 	req := sdkrouting.SelectionRequest{
-		ProviderID: provider,
-		Balanced:   true,
-		TieEpsilon: 0.01,
-		Now:        now,
+		ProviderID:  provider,
+		TargetModel: targetModel,
+		Balanced:    true,
+		TieEpsilon:  0.01,
+		Now:         now,
 	}
 	decision := sdkrouting.RankAndSelect(req, routingCandidates)
+	for _, scope := range refresh {
+		decision.NeedsRefresh = appendRefreshScope(decision.NeedsRefresh, scope)
+	}
 
 	if err := ctx.Err(); err != nil {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), err
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), err
 	}
 	if decision.Selected == nil {
-		res := buildBalancedSelectionResult(decision, profileByName, accounts)
-		return res, fmt.Errorf("no eligible %s profiles for balanced rotation: %s", provider, decision.Explanation)
+		return s.noBalancedSelection(provider, workspace, candidates, accounts, excludeProfiles, requirements, decision, profileByName, routed)
 	}
 
 	stateDir, err := config.StateDir()
 	if err != nil {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), fmt.Errorf("resolve account rotation state: %w", err)
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), fmt.Errorf("resolve account rotation state: %w", err)
 	}
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), fmt.Errorf("create account rotation state: %w", err)
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), fmt.Errorf("create account rotation state: %w", err)
 	}
 	statePath := filepath.Join(stateDir, rotationStateFile)
 	unlock, err := acquireRotationLock(statePath + ".lock")
 	if err != nil {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), err
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), err
 	}
 	defer func() { _ = unlock() }()
 
 	state := rotationState{LastSelected: make(map[string]string)}
 	if data, readErr := os.ReadFile(statePath); readErr == nil {
 		if err := json.Unmarshal(data, &state); err != nil {
-			return buildBalancedSelectionResult(decision, profileByName, accounts), fmt.Errorf("decode account rotation state: %w", err)
+			return buildBalancedSelectionResult(decision, profileByName, accounts, routed), fmt.Errorf("decode account rotation state: %w", err)
 		}
 		if state.LastSelected == nil {
 			state.LastSelected = make(map[string]string)
 		}
+		if state.LastSelectedScope == nil {
+			state.LastSelectedScope = make(map[string]string)
+		}
 	} else if !os.IsNotExist(readErr) {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), fmt.Errorf("read account rotation state: %w", err)
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), fmt.Errorf("read account rotation state: %w", err)
 	}
 
 	req.LastSelectedID = state.LastSelected[provider]
+	// The representative can change as observations age or profiles disappear.
+	// Translate the persisted identity back to this invocation's representative.
+	if lastScope := state.LastSelectedScope[provider]; lastScope != "" {
+		for _, candidate := range candidates {
+			if scope := profileScope(candidate, accounts); scope.Verifiable() && scope.Key() == lastScope {
+				req.LastSelectedID = candidate.Name
+				break
+			}
+		}
+	}
 	decision = sdkrouting.RankAndSelect(req, routingCandidates)
+	for _, scope := range refresh {
+		decision.NeedsRefresh = appendRefreshScope(decision.NeedsRefresh, scope)
+	}
 	if decision.Selected == nil {
-		res := buildBalancedSelectionResult(decision, profileByName, accounts)
-		return res, fmt.Errorf("no eligible %s profiles for balanced rotation: %s", provider, decision.Explanation)
+		return s.noBalancedSelection(provider, workspace, candidates, accounts, excludeProfiles, requirements, decision, profileByName, routed)
 	}
 
 	state.LastSelected[provider] = decision.Selected.ProfileID
-	if err := writeRotationState(statePath, state); err != nil {
-		return buildBalancedSelectionResult(decision, profileByName, accounts), err
+	if state.LastSelectedScope == nil {
+		state.LastSelectedScope = make(map[string]string)
 	}
-	return buildBalancedSelectionResult(decision, profileByName, accounts), nil
+	if selected := profileByName[decision.Selected.ProfileID]; selected.Name != "" {
+		if scope := profileScope(selected, accounts); scope.Verifiable() {
+			state.LastSelectedScope[provider] = scope.Key()
+		} else {
+			delete(state.LastSelectedScope, provider)
+		}
+	}
+	if err := writeRotationState(statePath, state); err != nil {
+		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), err
+	}
+	return buildBalancedSelectionResult(decision, profileByName, accounts, routed), nil
+}
+
+// noBalancedSelection retains evidence for accounts omitted from ranking
+// because their measured capacity is exhausted, including the next reset.
+func (s *Selector) noBalancedSelection(provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, requirements []SelectionRequirements, decision sdkrouting.SelectionDecision, profileByName map[string]model.Profile, routed map[string]sdkrouting.SelectionCandidate) (*SelectionResult, error) {
+	res := buildBalancedSelectionResult(decision, profileByName, accounts, routed)
+	evals := s.EvaluateAll(provider, workspace, candidates, accounts, excluded, requirements...)
+	if len(res.Evaluations) == 0 {
+		res.Evaluations = evals
+	}
+	var nextReset time.Time
+	now := time.Now()
+	var reasons []string
+	for _, ev := range evals {
+		if ev.RejectReason != "" {
+			reasons = append(reasons, ev.Profile.Name+" ("+ev.RejectReason+")")
+		}
+		if ev.RejectReasonCode != quota.ReasonExhausted {
+			continue
+		}
+		for _, window := range ev.Usage.Windows {
+			if window.RemainingPercent == nil || *window.RemainingPercent != 0 || window.ResetTime == nil || !window.ResetTime.After(now) {
+				continue
+			}
+			if nextReset.IsZero() || window.ResetTime.Before(nextReset) {
+				nextReset = *window.ResetTime
+			}
+		}
+	}
+	if len(reasons) > 0 {
+		res.Reason = strings.Join(reasons, ", ")
+	}
+	if !nextReset.IsZero() {
+		res.Reason += "; next known reset: " + nextReset.UTC().Format(time.RFC3339)
+	}
+	return res, fmt.Errorf("no eligible %s profiles for balanced rotation: %s", provider, res.Reason)
 }
 
 func buildBalancedSelectionResult(
 	decision sdkrouting.SelectionDecision,
 	profileByName map[string]model.Profile,
 	accounts map[string]model.AccountInfo,
+	routed map[string]sdkrouting.SelectionCandidate,
 ) *SelectionResult {
 	evals := make([]CandidateEvaluation, 0, len(decision.Evaluations))
 	for _, out := range decision.Evaluations {
 		p := profileByName[out.ProfileID]
 		acc := accounts[out.ProfileID]
+		// Report the observation the candidate was actually ranked with: a
+		// snapshot rewritten to UNKNOWN must not be exposed as the original
+		// measured reading while its projection says otherwise.
+		snap := acc.Usage
+		inCooldown := false
+		if candidate, ok := routed[out.ProfileID]; ok {
+			snap = candidate.Snapshot
+			inCooldown = candidate.InCooldown
+		}
 		// The rotation decision carries the reject text from the SDK; the typed
 		// code is recomputed here with the same gate SelectBestProfile uses so
 		// callers can branch on the reason instead of the message.
 		rejectCode := quota.EligibilityReason("")
 		if !out.Eligible {
-			qv := quota.BuildQuotaView(acc.Usage, acc.Email, acc.Plan)
+			qv := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
 			rejectCode = quota.EvaluateEligibility(quota.EligibilityInput{
 				View:          qv,
 				Authenticated: acc.Authenticated,
 				Health:        string(acc.Health),
+				InCooldown:    inCooldown,
 			}).Reason
 		}
 		evals = append(evals, CandidateEvaluation{
 			Profile:          p,
 			Account:          acc,
-			Usage:            acc.Usage,
+			Usage:            snap,
 			Score:            out.Score,
 			Eligible:         out.Eligible,
 			RejectReason:     out.RejectReason,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NexusRequestError } from '../../api';
 import { formatLocaleTime } from '../../lib/localeDate';
 import {
   Activity,
@@ -38,7 +39,11 @@ import {
   getQuotaProgressTone,
   groupHasCapacity,
   isAccountAuthRequired,
+  isQuotaObservationCurrent,
+  projectUsageWindow,
   relativeAge,
+  type UsageWindowState,
+  windowDurationMinutes,
   windowKindLabelKey,
   windowResetsSoon,
 } from './usageModel';
@@ -57,8 +62,18 @@ const healthTone = (health: string) =>
 const quotaTone = (state: string) =>
   state === 'confirmed' ? 'success' : state === 'stale' ? 'warning' : 'danger';
 
+// A window without a measured percentage must say why instead of drawing an
+// invented bar: only `measured` windows reach the Progress primitive.
+const WINDOW_STATE_LABEL_KEY: Record<Exclude<UsageWindowState, 'measured'>, string> = {
+  unlimited: 'usage.windowState.unlimited',
+  limited: 'usage.windowState.limited',
+  unmeasured: 'usage.windowState.unmeasured',
+  expired: 'usage.windowState.expired',
+};
+
 export interface UsageAccountCardProps {
   account: ProviderAccount;
+  canControl?: boolean;
   now?: number;
   isRecommended?: boolean;
   monitorState?: CapacityResourceStatus | null;
@@ -79,8 +94,44 @@ const monitorTone = (state: string) =>
         ? 'danger'
         : 'default';
 
+const monitoringErrorKey = (error: unknown): string => {
+  if (!(error instanceof NexusRequestError)) {
+    return error instanceof TypeError
+      ? 'usage.monitoring.networkFailure'
+      : 'usage.monitoring.genericFailure';
+  }
+
+  switch (error.code?.toLowerCase()) {
+    case 'monitoring_policy_conflict':
+    case 'profile_busy':
+      return 'usage.monitoring.conflict';
+    case 'admission_unavailable':
+      return 'usage.monitoring.unavailable';
+    case 'profile_not_found':
+      return 'usage.monitoring.profileNotFound';
+    case 'authentication_required':
+    case 'controller_required':
+      return 'usage.monitoring.forbidden';
+  }
+
+  switch (error.status) {
+    case 401:
+    case 403:
+      return 'usage.monitoring.forbidden';
+    case 404:
+      return 'usage.monitoring.profileNotFound';
+    case 409:
+      return 'usage.monitoring.conflict';
+    case 503:
+      return 'usage.monitoring.unavailable';
+    default:
+      return 'usage.monitoring.genericFailure';
+  }
+};
+
 export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
   account,
+  canControl = false,
   now,
   isRecommended,
   monitorState,
@@ -91,12 +142,14 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
   onOpenTerminal,
   onAddProfile,
 }) => {
+  const nowMs = now ?? Date.now();
+  const projection = capacityProjection(monitorState, nowMs);
   const { t, i18n } = useTranslation();
   const [refreshing, setRefreshing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmAllowExecution, setConfirmAllowExecution] = useState(false);
+  const [monitoringBusy, setMonitoringBusy] = useState(false);
   const [acking, setAcking] = useState(false);
-
-  const projection = capacityProjection(monitorState, now ?? Date.now());
   const dateTime = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -106,7 +159,7 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
     NonNullable<NonNullable<ProviderAccount['quota_view']>['model_groups']>[number]
   >(qv?.model_groups);
   const multi = groups.length > 1;
-  const quotaState = accountQuotaState(account);
+  const quotaState = accountQuotaState(account, nowMs);
   const authRequired = isAccountAuthRequired(account);
   const capabilities = Object.entries(account.capabilities || {})
     .filter(([, value]) => value && value !== 'false')
@@ -196,6 +249,46 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
     }
   };
 
+  const handleMonitoringPolicyChange = async (enabled: boolean) => {
+    if (!canControl || monitoringBusy) return;
+    setMonitoringBusy(true);
+    try {
+      try {
+        await nexus.setProfileMonitoringPolicy(
+          account.provider,
+          account.profile,
+          enabled,
+          account.monitoring_revision ?? 0,
+        );
+      } catch (err) {
+        try {
+          await onRefreshNeeded();
+        } catch {
+          // Keep the localized policy error when the refresh also fails.
+        }
+        toast.error(
+          t('usage.monitoring.updateFailed', {
+            error: t(monitoringErrorKey(err)),
+          }),
+        );
+        return;
+      }
+
+      toast.success(
+        enabled
+          ? t('usage.monitoring.reserveSuccess')
+          : t('usage.monitoring.allowExecutionSuccess'),
+      );
+      try {
+        await onRefreshNeeded();
+      } catch {
+        toast.warning(t('usage.monitoring.refreshFailed'));
+      }
+    } finally {
+      setMonitoringBusy(false);
+    }
+  };
+
   const handleTerminalLaunch = () => {
     if (onOpenTerminal) {
       onOpenTerminal(account.provider, account.profile);
@@ -262,6 +355,9 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                 {account.quota_projection?.diagnostic_code ? (
                   <Badge tone="danger">{account.quota_projection.diagnostic_code}</Badge>
                 ) : null}
+                {account.monitoring_only ? (
+                  <Badge tone="warning">{t('usage.monitoring.reservedBadge')}</Badge>
+                ) : null}
                 {linkedFromHost ? (
                   <span className={styles.linkedBadge} title={linkedFromHostHint}>
                     <Badge tone="info">
@@ -300,13 +396,17 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
 
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <IconButton label={t('common.actions', 'Ações')} className={styles.menuButton}>
+              <IconButton
+                label={t('common.actions', 'Ações')}
+                className={styles.menuButton}
+                data-tour={canControl ? 'usage-monitoring-policy' : undefined}
+              >
                 <MoreVertical size={16} />
               </IconButton>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className={styles.menuContent} side="bottom" align="end">
-                {(account.available || account.authenticated) && (
+                {(account.available || account.authenticated) && !account.monitoring_only && (
                   <DropdownMenu.Item className={styles.menuItem} onClick={handleTerminalLaunch}>
                     <Terminal size={14} />
                     {t('usage.openTerminalCta')}
@@ -343,6 +443,21 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                   <HelpCircle size={14} />
                   {t('usage.explainSchedulerCta')}
                 </DropdownMenu.Item>
+                {canControl ? (
+                  <DropdownMenu.Item
+                    className={styles.menuItem}
+                    disabled={monitoringBusy}
+                    onClick={() => {
+                      if (account.monitoring_only) setConfirmAllowExecution(true);
+                      else void handleMonitoringPolicyChange(true);
+                    }}
+                  >
+                    <ShieldAlert size={14} />
+                    {account.monitoring_only
+                      ? t('usage.monitoring.allowExecutionAction')
+                      : t('usage.monitoring.reserveAction')}
+                  </DropdownMenu.Item>
+                ) : null}
                 {onAddProfile && (
                   <DropdownMenu.Item
                     className={styles.menuItem}
@@ -447,6 +562,7 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
           {groups.length > 0 ? (
             groups.map((group, index) => {
               const groupLabelKey = displayLabelKey(group.name, group.key);
+              const groupUsable = groupHasCapacity(group, nowMs, qv?.status, qv?.fetched_at ?? '');
               return (
                 <section key={group.key || group.name || index} className={styles.group}>
                   {multi && (groupLabelKey || group.name) ? (
@@ -459,15 +575,19 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                             : t('usage.tierPrimary', 'Principal')}
                         </Badge>
                       ) : null}
-                      <Badge tone={groupHasCapacity(group) ? 'success' : 'danger'}>
-                        {groupHasCapacity(group)
-                          ? t('usage.groupAvailable')
-                          : t('usage.groupUnavailable')}
+                      <Badge tone={groupUsable ? 'success' : 'danger'}>
+                        {groupUsable ? t('usage.groupAvailable') : t('usage.groupUnavailable')}
                       </Badge>
                     </div>
                   ) : null}
                   {asArray<NonNullable<typeof group.windows>[number]>(group.windows).map(
-                    (window) => {
+                    (window, index) => {
+                      const windowProjection = projectUsageWindow(window, {
+                        now: nowMs,
+                        status: qv?.status,
+                        fetchedAt: qv?.fetched_at ?? '',
+                      });
+                      const minutes = windowDurationMinutes(window.kind);
                       const windowKey =
                         windowKindLabelKey(window.kind) || displayLabelKey(window.label);
                       const reset = formatResetDescription(
@@ -475,19 +595,43 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                         i18n.language,
                         (key, options) => t(key, options),
                       );
-                      const remainingVal = Number(window.remaining) || 0;
-                      const resetsSoon = windowResetsSoon(window, now ?? Date.now());
-                      const tone = getQuotaProgressTone(remainingVal);
+                      const resetsSoon =
+                        isQuotaObservationCurrent(qv?.fetched_at, nowMs) &&
+                        windowResetsSoon(window, nowMs);
                       return (
-                        <div key={window.kind || window.label} className={styles.window}>
+                        <div
+                          key={`${window.kind || window.label}-${index}`}
+                          className={styles.window}
+                          data-window-state={windowProjection.state}
+                        >
                           <span className={styles.windowLabel}>
-                            {windowKey ? t(windowKey) : window.label || window.kind}
+                            {windowKey
+                              ? t(windowKey)
+                              : minutes != null
+                                ? t('usage.window.minutes', { count: minutes })
+                                : window.label || window.kind || t('usage.window.unknown')}
                           </span>
-                          <Progress
-                            value={remainingVal}
-                            label={`${Math.round(remainingVal)}%`}
-                            data-tone={tone}
-                          />
+                          {windowProjection.state === 'measured' ? (
+                            <Progress
+                              value={windowProjection.remaining}
+                              label={`${Math.round(windowProjection.remaining)}%`}
+                              data-tone={getQuotaProgressTone(windowProjection.remaining)}
+                            />
+                          ) : (
+                            <Badge
+                              tone={
+                                windowProjection.state === 'unlimited'
+                                  ? 'success'
+                                  : windowProjection.state === 'limited'
+                                    ? 'danger'
+                                    : windowProjection.state === 'expired'
+                                      ? 'warning'
+                                      : 'default'
+                              }
+                            >
+                              {t(WINDOW_STATE_LABEL_KEY[windowProjection.state])}
+                            </Badge>
+                          )}
                           {reset ? (
                             <span className={styles.reset}>
                               <Clock size={10} />
@@ -529,7 +673,7 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
                 <KeyRound size={13} />
                 {t('usage.loginCta')}
               </Button>
-            ) : account.available || account.authenticated ? (
+            ) : (account.available || account.authenticated) && !account.monitoring_only ? (
               <Button size="sm" tone="brand" onClick={handleTerminalLaunch}>
                 <Terminal size={13} />
                 {t('usage.openTerminalCta')}
@@ -551,6 +695,18 @@ export const UsageAccountCard: React.FC<UsageAccountCardProps> = ({
         tone="danger"
         onConfirm={() => void handleRemoveProfile()}
         onCancel={() => setConfirmRemove(false)}
+      />
+      <ConfirmDialog
+        open={confirmAllowExecution}
+        title={t('usage.monitoring.allowExecutionTitle')}
+        description={t('usage.monitoring.allowExecutionDescription')}
+        confirmLabel={t('usage.monitoring.allowExecutionConfirm')}
+        tone="warning"
+        onConfirm={() => {
+          setConfirmAllowExecution(false);
+          void handleMonitoringPolicyChange(false);
+        }}
+        onCancel={() => setConfirmAllowExecution(false)}
       />
     </>
   );

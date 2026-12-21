@@ -131,6 +131,53 @@ func TestBalancedSelectionRotatesEligibleProfilesAndPersistsCursor(t *testing.T)
 	}
 }
 
+func TestMonitoringOnlyProfileIsNotSelected(t *testing.T) {
+	for _, balanced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("balanced=%t", balanced), func(t *testing.T) {
+			selector, ctx, candidates, accounts := balancedTestInputs(t)
+			candidates[0].MonitoringOnly = true
+			for i := 0; i < 5; i++ {
+				var result *SelectionResult
+				var err error
+				if balanced {
+					result, err = selector.SelectNextBalancedProfile(ctx, "agy", "/tmp", candidates, accounts, nil)
+				} else {
+					result, err = selector.SelectBestProfile(ctx, "agy", "/tmp", candidates, accounts, nil)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.SelectedProfile.Name == candidates[0].Name {
+					t.Fatal("selected a profile reserved for monitoring")
+				}
+			}
+		})
+	}
+}
+
+func TestCodexIncompleteWindowIsNotAutomaticallySelected(t *testing.T) {
+	for _, balanced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("balanced=%t", balanced), func(t *testing.T) {
+			selector, ctx, _, _ := balancedTestInputs(t)
+			profiles := []model.Profile{{Provider: "codex", Name: "incomplete"}, {Provider: "codex", Name: "complete"}}
+			accounts := map[string]model.AccountInfo{
+				"incomplete": codexLiveAccount("incomplete", model.UsageWindow{Kind: "weekly", RemainingPercent: floatPtr(99)}, model.UsageWindow{Kind: "unknown", RemainingPercent: floatPtr(0)}),
+				"complete":   codexLiveAccount("complete", model.UsageWindow{Kind: "weekly", RemainingPercent: floatPtr(60)}),
+			}
+			var result *SelectionResult
+			var err error
+			if balanced {
+				result, err = selector.SelectNextBalancedProfile(ctx, "codex", "/tmp", profiles, accounts, nil)
+			} else {
+				result, err = selector.SelectBestProfile(ctx, "codex", "/tmp", profiles, accounts, nil)
+			}
+			if err != nil || result.SelectedProfile == nil || result.SelectedProfile.Name != "complete" {
+				t.Fatalf("expected complete account, got %+v, err=%v", result, err)
+			}
+		})
+	}
+}
+
 func TestBalancedSelectionPrefersMostAvailableAccount(t *testing.T) {
 	selector, ctx, _, _ := balancedTestInputs(t)
 	// codex single-pool accounts: full is the most available, drained is
@@ -671,6 +718,7 @@ func TestKnownQuotaOutranksUnknownQuota(t *testing.T) {
 		Source:     model.SourceCLIOutput,
 		FetchedAt:  time.Now(),
 		Windows: []model.UsageWindow{
+			{Kind: "5h", Group: "gemini", RemainingPercent: &remaining},
 			{Kind: "weekly", Group: "gemini", RemainingPercent: &remaining},
 		},
 	}); err != nil {
@@ -870,49 +918,6 @@ func TestFreshEstimatedQuotaCannotAuthorizeAutomaticSelection(t *testing.T) {
 	}
 }
 
-func TestStaleCodexQuotaCannotOutrankExplicitDefault(t *testing.T) {
-	cfg := config.NewDefaultConfig()
-	cfg.Defaults = map[string]string{"codex": "default"}
-	selector := NewSelector(cfg, quota.NewEngine(5*time.Minute), cooldown.NewTracker())
-	low, misleading := 12.0, 100.0
-	candidates := []model.Profile{
-		{Provider: "codex", Name: "default"},
-		{Provider: "codex", Name: "misleading"},
-	}
-	accounts := map[string]model.AccountInfo{
-		"default": {
-			Authenticated: true,
-			Health:        model.HealthHealthy,
-			Usage: model.UsageSnapshot{
-				ProviderID: "codex", ProfileID: "default",
-				Status: model.UsageEstimated, Source: model.SourceObservation,
-				FetchedAt: time.Now().Add(-25 * 24 * time.Hour),
-				Windows:   []model.UsageWindow{{Kind: "weekly", RemainingPercent: &low}},
-			},
-		},
-		"misleading": {
-			Authenticated: true,
-			Health:        model.HealthHealthy,
-			Usage: model.UsageSnapshot{
-				ProviderID: "codex", ProfileID: "misleading",
-				Status: model.UsageEstimated, Source: model.SourceObservation,
-				FetchedAt: time.Now().Add(-25 * 24 * time.Hour),
-				Windows:   []model.UsageWindow{{Kind: "weekly", RemainingPercent: &misleading}},
-			},
-		},
-	}
-	res, err := selector.SelectBestProfile(context.Background(), "codex", t.TempDir(), candidates, accounts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.SelectedProfile == nil || res.SelectedProfile.Name != "default" {
-		t.Fatalf("old 100%% estimate must not beat explicit default: %+v", res)
-	}
-	if !strings.Contains(res.Reason, "quota unverified") {
-		t.Fatalf("reason must disclose unverified capacity: %q", res.Reason)
-	}
-}
-
 func TestCurrentQuotaEvidenceBeatsHigherEstimatedQuota(t *testing.T) {
 	dataDir := t.TempDir()
 	cfgDir := t.TempDir()
@@ -992,7 +997,7 @@ func TestSelectorRemainsProviderNeutralForKnownProviders(t *testing.T) {
 						Status:     model.UsageLive,
 						Source:     model.SourceObservation,
 						FetchedAt:  time.Now(),
-						Windows:    []model.UsageWindow{{Kind: "window", RemainingPercent: &low}},
+						Windows:    []model.UsageWindow{{Kind: "5h", RemainingPercent: &low}},
 					},
 				},
 				"high": {
@@ -1004,7 +1009,7 @@ func TestSelectorRemainsProviderNeutralForKnownProviders(t *testing.T) {
 						Status:     model.UsageLive,
 						Source:     model.SourceObservation,
 						FetchedAt:  time.Now(),
-						Windows:    []model.UsageWindow{{Kind: "window", RemainingPercent: &high}},
+						Windows:    []model.UsageWindow{{Kind: "5h", RemainingPercent: &high}},
 					},
 				},
 			}
@@ -1121,44 +1126,6 @@ func TestMeasuredQuotaOutranksOpaqueQuota(t *testing.T) {
 	}
 }
 
-func TestNonCodexUnknownQuotaLastResortFallback(t *testing.T) {
-	dataDir := t.TempDir()
-	cfgDir := t.TempDir()
-	stateDir := t.TempDir()
-	t.Setenv("AI_CLI_DATA_DIR", dataDir)
-	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
-	t.Setenv("AI_CLI_STATE_DIR", stateDir)
-
-	selector := NewSelector(config.NewDefaultConfig(), quota.NewEngine(5*time.Minute), cooldown.NewTracker())
-	candidates := []model.Profile{
-		{Provider: "claude", Name: "claude-work"},
-	}
-	accounts := map[string]model.AccountInfo{
-		"claude-work": {
-			Authenticated: true,
-			Health:        model.HealthHealthy,
-			Usage: model.UsageSnapshot{
-				ProviderID: "claude",
-				ProfileID:  "claude-work",
-				Status:     model.UsageUnknown,
-				Source:     model.SourceNone,
-				FetchedAt:  time.Now(),
-			},
-		},
-	}
-
-	res, err := selector.SelectBestProfile(context.Background(), "claude", "/tmp", candidates, accounts, nil)
-	if err != nil {
-		t.Fatalf("unexpected error for non-Codex UNKNOWN quota fallback: %v", err)
-	}
-	if res.SelectedProfile == nil || res.SelectedProfile.Name != "claude-work" {
-		t.Fatalf("expected claude-work as last resort fallback, got %#v", res.SelectedProfile)
-	}
-	if !strings.Contains(res.Reason, "last resort") {
-		t.Fatalf("expected last resort reason, got %q", res.Reason)
-	}
-}
-
 func TestHierarchyGeminiPrimaryOverClaudeAuxiliary(t *testing.T) {
 	dataDir := t.TempDir()
 	cfgDir := t.TempDir()
@@ -1188,6 +1155,8 @@ func TestHierarchyGeminiPrimaryOverClaudeAuxiliary(t *testing.T) {
 				Source:     model.SourceObservation,
 				FetchedAt:  time.Now(),
 				Windows: []model.UsageWindow{
+					{Kind: "5h", Group: "gemini", RemainingPercent: &pGemRem},
+					{Kind: "5h", Group: "claude_gpt", RemainingPercent: &pAuxRem},
 					{Kind: "weekly", Group: "gemini", RemainingPercent: &pGemRem},
 					{Kind: "claude_weekly", Group: "claude_gpt", RemainingPercent: &pAuxRem},
 				},
@@ -1203,6 +1172,8 @@ func TestHierarchyGeminiPrimaryOverClaudeAuxiliary(t *testing.T) {
 				Source:     model.SourceObservation,
 				FetchedAt:  time.Now(),
 				Windows: []model.UsageWindow{
+					{Kind: "5h", Group: "gemini", RemainingPercent: &cGemRem},
+					{Kind: "5h", Group: "claude_gpt", RemainingPercent: &cAuxRem},
 					{Kind: "weekly", Group: "gemini", RemainingPercent: &cGemRem},
 					{Kind: "claude_weekly", Group: "claude_gpt", RemainingPercent: &cAuxRem},
 				},
@@ -1256,5 +1227,108 @@ func TestSelectionResultQuotaUnverifiableUsesTheTypedCode(t *testing.T) {
 	var nilResult *SelectionResult
 	if nilResult.QuotaUnverifiable() {
 		t.Fatal("nil result must be safe")
+	}
+}
+
+func TestFallbackIgnoresExcludedPrimaryCapacity(t *testing.T) {
+	selector, ctx, _, _ := balancedTestInputs(t)
+	profiles := []model.Profile{{Provider: "agy", Name: "primary"}, {Provider: "agy", Name: "aux"}}
+	accounts := map[string]model.AccountInfo{
+		"primary": agyLiveAccount("primary", model.UsageWindow{Kind: "5h", Group: "gemini", RemainingPercent: floatPtr(90)}),
+		"aux":     agyLiveAccount("aux", model.UsageWindow{Kind: "5h", Group: "gemini", RemainingPercent: floatPtr(0)}, model.UsageWindow{Kind: "claude_5h", Group: "claude_gpt", RemainingPercent: floatPtr(80)}),
+	}
+	for _, balanced := range []bool{false, true} {
+		var result *SelectionResult
+		var err error
+		if balanced {
+			result, err = selector.SelectNextBalancedProfile(ctx, "agy", "/tmp", profiles, accounts, []string{"primary"})
+		} else {
+			result, err = selector.SelectBestProfile(ctx, "agy", "/tmp", profiles, accounts, []string{"primary"})
+		}
+		if err != nil || result == nil || result.SelectedProfile == nil || result.SelectedProfile.Name != "aux" {
+			t.Fatalf("balanced=%t result=%+v err=%v", balanced, result, err)
+		}
+	}
+}
+
+// TestHierarchyUsesNewestObservationPerIdentity: the model-group hierarchy is
+// an identity decision. A stale alias that still reads a positive primary pool
+// must not keep the identity out of the auxiliary fallback when the newest
+// observation of the same account shows the primary exhausted, and it must not
+// be preferred over that newer reading.
+func TestHierarchyUsesNewestObservationPerIdentity(t *testing.T) {
+	selector, ctx, _, _ := balancedTestInputs(t)
+	now := time.Now()
+	stalePrimary, stalePrimaryAcc := aliasProfileAccount("stale-primary", "same", 80, now.Add(-2*time.Minute))
+	freshAux, freshAuxAcc := aliasProfileAccount("fresh-aux", "same", 0, now)
+	freshAuxAcc.Usage.Windows = append(freshAuxAcc.Usage.Windows,
+		model.UsageWindow{Kind: "claude_5h", Group: "claude_gpt", RemainingPercent: floatPtr(80)})
+	other, otherAcc := aliasProfileAccount("other", "other", 40, now)
+	profiles := []model.Profile{stalePrimary, freshAux, other}
+	accounts := map[string]model.AccountInfo{
+		"stale-primary": stalePrimaryAcc,
+		"fresh-aux":     freshAuxAcc,
+		"other":         otherAcc,
+	}
+	result, err := selector.SelectBestProfile(ctx, "agy", t.TempDir(), profiles, accounts, nil)
+	if err != nil {
+		t.Fatalf("select: %v", err)
+	}
+	if result.SelectedProfile == nil || result.SelectedProfile.Name != "other" {
+		t.Fatalf("hierarchy must follow the newest identity reading, got %+v", result.SelectedProfile)
+	}
+	for _, evaluation := range result.Evaluations {
+		if evaluation.Profile.Name == "stale-primary" && evaluation.Eligible {
+			t.Fatalf("stale primary observation must not stay eligible: %+v", evaluation)
+		}
+	}
+
+	// With no primary pool left anywhere, the newest reading of the identity
+	// (auxiliary only) is the one that can fall back, not the stale primary.
+	otherAcc.Usage.Windows = []model.UsageWindow{{Kind: "5h", Group: "gemini", RemainingPercent: floatPtr(0)}}
+	accounts["other"] = otherAcc
+	result, err = selector.SelectBestProfile(ctx, "agy", t.TempDir(), profiles, accounts, nil)
+	if err != nil {
+		t.Fatalf("auxiliary fallback: %v", err)
+	}
+	if result.SelectedProfile == nil || result.SelectedProfile.Name != "fresh-aux" {
+		t.Fatalf("newest auxiliary reading must own the identity: %+v", result.SelectedProfile)
+	}
+	if !result.UsedAuxiliaryFallback {
+		t.Fatal("expected the auxiliary fallback to be reported")
+	}
+}
+
+// TestRepresentativeKeepsBindingOnSurvivingAlias: binding the workspace to an
+// alias whose local observation went stale must not drop the preference when
+// another alias of the same verified account is the surviving representative.
+func TestRepresentativeKeepsBindingOnSurvivingAlias(t *testing.T) {
+	selector, ctx, _, _ := balancedTestInputs(t)
+	workspace := t.TempDir()
+	if err := config.BindWorkspace(workspace, "agy", "bound"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	bound, boundAcc := aliasProfileAccount("bound", "same", 80, now.Add(-10*time.Minute))
+	alias, aliasAcc := aliasProfileAccount("alias", "same", 60, now)
+	rival, rivalAcc := aliasProfileAccount("rival", "other", 70, now)
+	profiles := []model.Profile{bound, alias, rival}
+	accounts := map[string]model.AccountInfo{"bound": boundAcc, "alias": aliasAcc, "rival": rivalAcc}
+	result, err := selector.SelectBestProfile(ctx, "agy", workspace, profiles, accounts, nil)
+	if err != nil {
+		t.Fatalf("select: %v", err)
+	}
+	if result.SelectedProfile == nil || identityKeyForProfile(*result.SelectedProfile, accounts[result.SelectedProfile.Name]) != alias.AccountScope.Key() {
+		t.Fatalf("a valid binding must follow the identity representative: %+v", result.SelectedProfile)
+	}
+	foundBound := false
+	for _, evaluation := range result.Evaluations {
+		if evaluation.Profile.AccountScope.Key() != alias.AccountScope.Key() {
+			continue
+		}
+		foundBound = evaluation.Bound
+	}
+	if !foundBound {
+		t.Fatalf("representative lost the workspace binding: %+v", result.Evaluations)
 	}
 }

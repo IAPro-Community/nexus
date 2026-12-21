@@ -1808,12 +1808,29 @@ export const en = {
     providerDiscoveryTitle: 'Connect an existing provider session',
     providerDiscoveryBody:
       'Nexus can detect a supported CLI session on this computer and copy it into an isolated account profile after you choose Connect.',
+    managerManualTitle: 'Manual subscriptions',
+    managerManualBody:
+      'Record subscriptions without a connection and link them to a verified account when ready.',
+    managerHistoryTitle: 'Manager history',
+    managerHistoryBody: 'Review recorded allocation and subscription changes in the Manager area.',
+    managerCoverageTitle: 'Usage history and coverage',
+    managerCoverageBody:
+      'Compare usage by person, team, or provider. Missing segments are distinct from zero; the idle signal requires five complete cycles.',
+    managerCostTitle: 'Window cost separated by origin',
+    managerCostBody:
+      'Provider-reported cost, API-equivalent and inferred amounts appear separately. API equivalent is an estimate, never an invoice for your account.',
+    usageMonitoringTitle: 'Reserve a profile for monitoring',
+    usageMonitoringBody:
+      'The reservation prevents new tasks without interrupting existing sessions. Execution resumes only after explicit confirmation.',
     accountBalancingTitle: 'Account balancing',
     accountBalancingBody:
       'See which accounts terminal sessions are using right now and control automatic account switching.',
     usageDiagnosticsTitle: 'Usage diagnostics at a glance',
     usageDiagnosticsBody:
       'See collection health per account, stale evidence and Maestro integration problems with a direct action for each one.',
+    usageObservedWindowsTitle: 'Observed quota windows',
+    usageObservedWindowsBody:
+      'See provider-reported durations and distinguish measured, unavailable and expired quota.',
     agentTerminalFollowTitle: 'Follow an Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -1874,12 +1891,29 @@ export const en = {
     providerDiscoveryTitle: 'Existing provider sessions',
     providerDiscoveryBody:
       'Connect a supported session detected on this computer to an isolated account profile.',
+    managerManualTitle: 'Manual subscriptions',
+    managerManualBody:
+      'Record subscriptions without a connection and link them to a verified account when ready.',
+    managerHistoryTitle: 'Manager history',
+    managerHistoryBody: 'Review recorded allocation and subscription changes in the Manager area.',
+    managerCoverageTitle: 'Manager history coverage',
+    managerCoverageBody:
+      'See samples in each cycle segment and group them by person, team, or provider. The idle signal does not change plans or billing.',
+    managerCostTitle: 'Cost separated by origin',
+    managerCostBody:
+      'Provider-reported, API-equivalent and inferred amounts stay in separate columns and are never summed. Observations without a cost appear as a count, not as zero.',
+    usageMonitoringTitle: 'Monitoring without interrupting sessions',
+    usageMonitoringBody:
+      'The reservation blocks new tasks and leaves current sessions running. Allow execution again only after confirming the change.',
     accountBalancingTitle: 'Accounts in use and automatic switching',
     accountBalancingBody:
       'This panel shows the accounts the terminal is using and turns automatic switching on or off when an account is busy or out of quota.',
     usageDiagnosticsTitle: 'Usage diagnostics',
     usageDiagnosticsBody:
       'Collection health, stale evidence and Maestro integration issues, each with a direct action.',
+    usageObservedWindowsTitle: 'Observed quota windows',
+    usageObservedWindowsBody:
+      'Each account shows its observed windows and durations. Missing values are not treated as zero.',
     agentTerminalFollowTitle: 'Follow the Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -2353,6 +2387,9 @@ export const en = {
       'This device was not granted the Manager role. Ask the owner for a new invitation.',
     footerNote:
       'A declared allocation does not prove individual usage. Quotas come from the local provider monitor.',
+    endSession: 'End session',
+    endSessionHint: 'This device loses panel access until a new invitation is issued.',
+    endSessionError: 'The server could not confirm the session ended.',
   },
 
   usage: {
@@ -2370,6 +2407,37 @@ export const en = {
     managerAtRisk: 'At risk / target reached',
     managerWithoutQuota: 'No current quota',
     managerReports: 'Reports',
+    managerManualTitle: 'Manual subscriptions',
+    managerManualNote:
+      'Subscriptions without a connected account. Linking transfers the price and renewal and archives the manual record. An existing allocation is preserved.',
+    managerManualEdit: 'Edit subscription',
+    managerManualAdd: 'Add subscription',
+    managerManualName: 'Subscription name',
+    managerProvider: 'Provider',
+    managerManualLoadError: 'Could not load subscriptions.',
+    managerManualSaveError: 'Could not save. Refresh the data and try again.',
+    managerManualLinkError:
+      'Could not link. Check the account and its values, refresh and try again.',
+    managerManualEmpty: 'No manual subscriptions.',
+    managerManualLinked: 'Linked',
+    managerManualArchived: 'Archived',
+    managerManualActive: 'Active',
+    managerManualRestore: 'Restore',
+    managerManualArchive: 'Archive',
+    managerManualLinkTarget: 'Select verified account',
+    managerManualLink: 'Link account',
+    managerHistory: 'History',
+    managerHistoryNote: 'Changes recorded since history was enabled. Earlier data may be missing.',
+    managerHistoryError: 'Could not load history.',
+    managerForbidden: 'Your session cannot manage account allocations.',
+    managerConflict: 'Manager data changed. Refresh and try again.',
+    managerUnavailable: 'Manager data is temporarily unavailable.',
+    managerRequestFailed: 'Could not load Manager data. Refresh and try again.',
+    managerNetworkFailure:
+      'Could not reach the Manager service. Check your connection and try again.',
+    managerHistoryLoading: 'Loading history…',
+    managerHistoryEmpty: 'No recorded changes.',
+    managerHistoryUnknownAccount: 'Account unavailable',
     managerInventory: 'Account inventory',
     managerReportTitle: 'Usage report by responsible person',
     managerReportPeriod: 'Reporting period',
@@ -2377,6 +2445,7 @@ export const en = {
     managerReportExport: 'Export CSV',
     managerReportEmpty: 'No report data for this period.',
     managerReportMean: 'Observed peak (mean)',
+    managerReportCoverageInsufficient: 'Insufficient complete-cycle coverage to calculate a mean.',
     managerReportMax: 'Highest observed peak',
     managerReportCycles: 'Sampled cycles',
     managerReportExhausted: 'Observed exhausted cycles',
@@ -2389,7 +2458,64 @@ export const en = {
     managerReportNote:
       'This report covers current allocations only. Peaks are observed lower bounds, not personal activity or total tokens. Missing history is not zero usage.',
     managerReportNoCycles: 'No completed sampled cycles',
+    managerReportGroupBy: 'Group report by',
+    managerReportIdleStatus: 'Idle signal',
+    managerReportGroups: 'Grouped summary',
+    managerReportAccounts: 'Accounts',
+    managerReportMonthlyTotal: 'Declared subscription cost',
+    managerReportMeasuredCost: 'Provider-measured cost',
+    managerReportProviderCostUnavailable: 'No provider-measured cost data',
+    managerCostEvidenceTitle: 'Cost evidence for the window',
+    managerCostProviderReported: 'Provider-reported',
+    managerCostApiEquivalent: 'API equivalent (estimated)',
+    managerCostInferred: 'Inferred (not measured)',
+    managerCostSources: 'Sources',
+    managerCostUnknown: 'Observations with unknown cost',
+    managerCostUnattributedTitle: 'Unattributed consumption',
+    managerCostUnattributedHint:
+      'Shared accounts outside Nexus have no verified person; their consumption stays here and is never split across people.',
+    managerCostWindowHint:
+      'USD amounts come from the local observation ledger. API equivalent is an estimate, not real spend.',
+    managerCostCsvColumns:
+      'Reported cost (microUSD),API equivalent (microUSD),Inferred (microUSD),Unclassified (microUSD),Sources',
+    managerCostUnclassified: 'Unclassified',
+    managerReportCoverage: 'Observed cycle coverage',
+    managerReportReset: 'Cycle reset',
+    managerReportQuotaGroup: 'Quota group',
+    managerReportCoveredCycles: 'Complete cycles sampled in all four segments',
+    managerReportHeatmap: 'Usage heatmap by cycle',
+    managerReportHeatmapLegend:
+      'Each cell shows the highest usage observed in that cycle segment. An empty cell means no sample, not zero usage.',
+    managerReportSegment: 'Segment {{number}}',
+    managerReportSegmentValue: 'Segment {{number}}: {{value}} observed usage',
+    managerReportSegmentMissing: 'Segment {{number}}: no sample',
+    managerReportIdleSignal: 'Usage below 30% across {{count}} complete cycles',
+    managerReportIdleHint:
+      'This signal is based on observed samples; it does not change a plan, bill, or allocation.',
+    managerReportIdleInsufficient: 'Insufficient data to assess idle capacity.',
+    managerReportUnassignedGroup: 'Unassigned',
     managerReportError: 'Report unavailable',
+    monitoring: {
+      reservedBadge: 'Monitoring only',
+      reserveAction: 'Reserve for monitoring',
+      allowExecutionAction: 'Allow execution',
+      allowExecutionTitle: 'Allow tasks for this profile?',
+      allowExecutionDescription:
+        'No active session will be interrupted. The change fails while a session or launch reservation is active.',
+      allowExecutionConfirm: 'Allow execution',
+      reserveSuccess: 'Profile reserved for monitoring.',
+      allowExecutionSuccess: 'Execution is allowed for this profile.',
+      updateFailed: 'Could not update the profile policy: {{error}}',
+      conflict:
+        'The profile changed or is busy with an active session or launch reservation. No session was interrupted; refresh and try again.',
+      unavailable: 'Admission control is unavailable. Try again later.',
+      profileNotFound: 'This profile is no longer available. Refresh the account list.',
+      forbidden: 'Your session cannot change this profile policy.',
+      networkFailure: 'The monitoring service could not be reached.',
+      genericFailure: 'The service could not save the profile policy.',
+      refreshFailed:
+        'The policy was saved, but the account list could not refresh. Refresh to see the current state.',
+    },
     managerSubscription: 'Subscription',
     managerMonthlyCost: 'Monthly subscription cost',
     managerCurrency: 'Currency',
@@ -2398,7 +2524,16 @@ export const en = {
       'Declared monthly amount only; not token or API cost. Blank means unknown.',
     managerExportSubscriptions: 'Export subscriptions CSV',
     managerKnownMonthly: 'Known monthly subscription costs',
-    managerUnknownCost: 'Accounts with unknown cost',
+    managerAnnualEstimate: 'Annual projection of known amounts',
+    renewalState: {
+      unknown: 'Date unavailable',
+      past: 'Date passed',
+      upcoming: 'Upcoming',
+      scheduled: 'Scheduled',
+    },
+    managerAnnualEstimateHint:
+      'Declared monthly amount multiplied by 12, without predicting changes or payments.',
+    managerUnknownCost: 'Subscriptions with unknown cost',
     managerCostReportHint:
       'Current subscription amounts for the filtered accounts, not historical expenditure. Currencies are kept separate.',
     managerTitle: 'Account inventory',
@@ -2440,7 +2575,16 @@ export const en = {
     managerIdentity: 'Reconnect and verify the account to edit its allocation.',
     managerNotActivity: 'Allocation is declared, not proof of individual usage.',
     managerMissingQuota: 'Unavailable or stale',
+    managerMetricsUnavailable: 'Historical metrics and forecasts are currently unavailable.',
+    managerMetricsRecovered: 'Historical metrics and forecasts are available again.',
+    managerSyncUnavailable: 'Could not refresh allocations. Showing the last received data.',
     managerSaved: 'Allocation saved',
+    managerConflictNotice:
+      'Another session updated this allocation. Server values: {{person}} · {{team}}. Your draft is still open.',
+    managerKeepDraft: 'Keep my draft with the latest revision',
+    managerUseLatest: 'Discard draft and load current values',
+    managerConflictReloadFailed: 'The revision changed, but current values could not be reloaded.',
+    managerConflictRemoved: 'This allocation no longer exists. Close and reload Manager.',
     managerRegister: 'Register account',
     managerWindow: 'Window',
     managerAll: 'All accounts',
@@ -2559,8 +2703,17 @@ export const en = {
     },
     window: {
       fiveHour: '5-hour limit',
+      daily: 'Daily limit',
+      monthly: 'Monthly limit',
       weekly: 'Weekly limit',
+      minutes: '{{count}}-minute limit',
       unknown: 'Quota',
+    },
+    windowState: {
+      unlimited: 'Unlimited',
+      limited: 'Limited, no percentage',
+      unmeasured: 'Not measured',
+      expired: 'Expired reading',
     },
     freshness: {
       seconds: '{{status}} · {{count}}s ago',

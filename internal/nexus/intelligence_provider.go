@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	coreconfig "github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -33,6 +34,18 @@ type IntelligenceStatus struct {
 
 func intelligenceCLICapable(caps driver.EffectiveCapabilities) bool {
 	return caps.Headless.IsSupportedAndTested() && caps.SubmitPrompt.IsSupportedAndTested()
+}
+
+// ensureIntelligenceExecution revalidates the persisted monitoring policy for a
+// resolved CLI intelligence profile before any provider process starts.
+func ensureIntelligenceExecution(providerID, profileName string) error {
+	return launcher.EnsureProfileExecutable(providerID, profileName)
+}
+
+// monitoringProfileExcluded reports whether a profile must stay out of
+// intelligence failover. Unreadable policy also excludes it (fail closed).
+func monitoringProfileExcluded(p model.Profile) bool {
+	return launcher.EnsureProfileExecutable(p.Provider, p.Name) != nil
 }
 
 func readOnlyReviewSpec(providerID string, caps driver.EffectiveCapabilities) (spec.Spec, bool) {
@@ -147,6 +160,11 @@ func (n *Nexus) cliIntelligenceProvider(ctx context.Context, projectID string, c
 	if prof.Disabled {
 		return nil, fmt.Errorf("intelligence profile %s:%s is disabled", providerID, profileName)
 	}
+	// Intelligence work starts the provider CLI, so the persisted policy is
+	// revalidated after profile resolution and before detection or dispatch.
+	if err := ensureIntelligenceExecution(providerID, profileName); err != nil {
+		return nil, err
+	}
 	d, err := n.controlDrivers().Get(providerID)
 	if err != nil {
 		return nil, err
@@ -185,6 +203,9 @@ func (n *Nexus) cliIntelligenceProvider(ctx context.Context, projectID string, c
 				continue
 			}
 			lowerName := strings.ToLower(p.Name)
+			if monitoringProfileExcluded(p) {
+				continue
+			}
 			if _, already := seen[lowerName]; already {
 				continue
 			}

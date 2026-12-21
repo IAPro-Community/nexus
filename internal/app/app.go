@@ -18,6 +18,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/conversation"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/containment"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/exitcode"
 	"github.com/IAPro-Community/nexus/internal/core/fallback"
@@ -188,6 +189,8 @@ func runCommand(args []string) error {
 		return usageCmd(args[1:])
 	case "cost":
 		return costCmd(args[1:])
+	case "audit":
+		return auditCmd(args[1:])
 	case "sessions":
 		return sessionsCmd(args[1:])
 	case "workspaces":
@@ -236,6 +239,14 @@ func runCommand(args []string) error {
 			return nil
 		}
 		return fmt.Errorf("unknown sandbox helper %q", strings.Join(args[1:], " "))
+	case containment.SupervisorMode:
+		// The containment supervisor owns one provider subtree and attests its
+		// emptiness. It must run as this same binary so the evidence never
+		// depends on an external wrapper.
+		if code := containment.RunSupervisor(args[1:]); code != 0 {
+			os.Exit(code)
+		}
+		return nil
 	case "codex", "agy", "claude", "opencode", "cursor", "zcode", "omp":
 		prov := args[0]
 		if flags.IsHelpFlag(args[1:]) {
@@ -301,6 +312,18 @@ func interactiveTUI() error {
 }
 
 func executeProviderWithSmartSelection(provName, explicitProfile string, args []string) error {
+	return executeProviderWithSmartSelectionMode(provName, explicitProfile, args, false)
+}
+
+// executeProviderFromUsage preserves the account selected in the Usage table
+// as the first attempt, then permits a one-shot fallback if admission rejects
+// it. Usage selection is an explicit request to launch with an available
+// account, and the fallback is confined to this invocation.
+func executeProviderFromUsage(provName, explicitProfile string, args []string) error {
+	return executeProviderWithSmartSelectionMode(provName, explicitProfile, args, true)
+}
+
+func executeProviderWithSmartSelectionMode(provName, explicitProfile string, args []string, fallbackSelectedProfile bool) error {
 	explicitProfile, balanced := resolveProfileSelection(explicitProfile)
 	if provName == "omp" {
 		if balanced {
@@ -339,7 +362,7 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 
 	switch result.Mode {
 	case LaunchModeSupervised:
-		return executeProviderSupervised(provName, explicitProfile, resolver.StripControlFlags(), resolver.WantInteractiveLead(), resolver.RequireInteractiveLead(), balanced)
+		return executeProviderSupervised(provName, explicitProfile, resolver.StripControlFlags(), resolver.WantInteractiveLead(), resolver.RequireInteractiveLead(), balanced, fallbackSelectedProfile)
 	case LaunchModeDirect:
 		args = resolver.StripControlFlags()
 	}
@@ -453,7 +476,7 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 	cwd, _ := os.Getwd()
 	ctx := context.Background()
 
-	return exec.RunWithFallbackStrategy(ctx, provName, cwd, explicitProfile, candidates, accounts, cfg.AutomaticFallback, balanced, func(p model.Profile) (model.Failure, error) {
+	return exec.RunWithFallbackStrategyContext(ctx, provName, cwd, explicitProfile, candidates, accounts, cfg.AutomaticFallback, balanced, func(runCtx context.Context, p model.Profile) (model.Failure, error) {
 		accInfo := accounts[p.Name]
 		accEmail := accInfo.Email
 		if accEmail == "" {
@@ -486,7 +509,7 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 			AccountScope: accInfo.AccountScope,
 		})
 
-		fail, runErr := pAdapter.Run(ctx, p, args)
+		fail, runErr := pAdapter.Run(runCtx, p, args)
 		dur := time.Since(start)
 
 		if errors.Is(runErr, codex.ErrTUIBusy) {
@@ -506,7 +529,7 @@ func executeProviderWithSmartSelection(provName, explicitProfile string, args []
 			})
 		}
 		return fail, runErr
-	})
+	}, scheduler.SelectionRequirements{Model: launchRequestedModel("", args)})
 }
 
 func sessionWorkspaceMatches(sessionWorkspace, currentWorkspace string) bool {

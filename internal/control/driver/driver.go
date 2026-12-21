@@ -6,7 +6,12 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 )
+
+func ensureProfileExecution(provider string, p model.Profile) error {
+	return profilepolicy.CheckExecution(provider, p.Name)
+}
 
 type CapabilityStatus string
 

@@ -25,6 +25,9 @@ const sourcePaths = [
   'ComparisonLabPanel.tsx',
   '../usage/UsageSurface.tsx',
   '../usage/UsageBalancingPanel.tsx',
+  '../usage/UsageAccountCard.tsx',
+  '../usage/ManagerAccountsPanel.tsx',
+  '../usage/ManagerReportsPanel.tsx',
   '../agents/AgentsSurface.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionNotificationCard.tsx',
@@ -67,7 +70,13 @@ describe('release-aware contextual feature discovery', () => {
   it('only targets existing controls and matching guided steps', () => {
     for (const item of featureAnnouncements) {
       const selector = item.target.match(/data-tour="([^"]+)"/)?.[1] || '';
-      expect(uiSources.includes(`data-tour="${selector}"`), item.id).toBe(true);
+      const targetIsConditionalMonitoringControl =
+        selector === 'usage-monitoring-policy' &&
+        uiSources.includes("data-tour={canControl ? 'usage-monitoring-policy' : undefined}");
+      expect(
+        uiSources.includes(`data-tour="${selector}"`) || targetIsConditionalMonitoringControl,
+        item.id,
+      ).toBe(true);
       for (const surface of item.surfaces) {
         expect(
           featureTourSteps[surface].some(

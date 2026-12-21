@@ -463,7 +463,7 @@ func (a *Adapter) ResumeUnified(ctx context.Context, selected UnifiedResumeSessi
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
 	p := model.Profile{Provider: "codex", Name: selected.Profile}
-	return a.runPrepared(p, []string{"resume", selected.ID}, selected.AccountID)
+	return a.runPrepared(ctx, p, []string{"resume", selected.ID}, selected.AccountID)
 }
 
 func appendUnifiedResumeIndex(home string, entry sessionIndexEntry) error {

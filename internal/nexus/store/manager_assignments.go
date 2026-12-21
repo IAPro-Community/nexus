@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -107,14 +108,19 @@ func (s *Store) PutManagerAssignment(ctx context.Context, a ManagerAssignment, n
 	}
 	var savedSubscription ManagerSubscription
 	var err error
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ManagerAssignment{}, err
+	}
+	defer tx.Rollback()
 	if a.Revision == 0 {
-		err = s.db.QueryRowContext(ctx, `INSERT INTO manager_assignments
+		err = tx.QueryRowContext(ctx, `INSERT INTO manager_assignments
 			(scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent, monthly_cost_minor, currency, renewal_date)
 			VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_key) DO NOTHING
 			RETURNING revision, assigned_at, monthly_cost_minor, currency, renewal_date`,
 			a.ScopeKey, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.UpdatedAt, a.UpdatedAt, a.TargetPercent, subscription.MonthlyCostMinor, subscription.Currency, subscription.RenewalDate).Scan(&a.Revision, &a.AssignedAt, &savedSubscription.MonthlyCostMinor, &savedSubscription.Currency, &savedSubscription.RenewalDate)
 	} else {
-		err = s.db.QueryRowContext(ctx, `UPDATE manager_assignments SET
+		err = tx.QueryRowContext(ctx, `UPDATE manager_assignments SET
 			assigned_at=CASE WHEN assigned_to<>? OR ownership<>? OR assigned_at='' THEN ? ELSE assigned_at END,
 			ownership=?, assigned_to=?, team=?, plan_label=?, target_percent=?, revision=revision+1, updated_at=?,
             monthly_cost_minor=CASE WHEN ? THEN ? ELSE monthly_cost_minor END,
@@ -130,6 +136,31 @@ func (s *Store) PutManagerAssignment(ctx context.Context, a ManagerAssignment, n
 		return ManagerAssignment{}, ErrManagerAssignmentConflict
 	}
 	if err != nil {
+		return ManagerAssignment{}, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO manager_assignment_history
+		SELECT scope_key, revision, updated_at, ownership, assigned_to, team, plan_label,
+		assigned_at, target_percent, monthly_cost_minor, currency, renewal_date
+		FROM manager_assignments WHERE scope_key=?`, a.ScopeKey)
+	if err != nil {
+		return ManagerAssignment{}, err
+	}
+	// The decision and the allocation commit together: an allocation change
+	// without its audit record would break accountability, and an audit record
+	// without the change would misstate what happened.
+	decision := "created"
+	if a.Revision > 1 {
+		decision = "updated"
+	}
+	if _, err := appendAuditTx(ctx, tx, AuditAppendRequest{
+		Action:   "manager.assignment." + decision,
+		Subject:  a.ScopeKey,
+		Decision: decision,
+		Reason:   fmt.Sprintf("revision %d assigned_to=%q team=%q", a.Revision, a.AssignedTo, a.Team),
+	}); err != nil {
+		return ManagerAssignment{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return ManagerAssignment{}, err
 	}
 	a.Subscription = &savedSubscription

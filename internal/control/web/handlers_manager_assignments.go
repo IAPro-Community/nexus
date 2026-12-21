@@ -73,7 +73,12 @@ func (h *NexusHandler) handleManagerAssignments(w http.ResponseWriter, r *http.R
 			writeError(w, http.StatusConflict, "account identity unavailable or changed; refresh and reconnect")
 			return
 		}
-		saved, err := st.PutManagerAssignment(r.Context(), body.ManagerAssignment, time.Now().UTC())
+		// The audit actor is the authenticated session, never a client field.
+		actor := "session:" + session.ID
+		if session.Role != "" {
+			actor = actor + " role=" + session.Role
+		}
+		saved, err := st.PutManagerAssignment(store.WithAuditActor(r.Context(), actor), body.ManagerAssignment, time.Now().UTC())
 		switch {
 		case errors.Is(err, store.ErrInvalidManagerAssignment):
 			writeError(w, http.StatusBadRequest, "invalid manager assignment")

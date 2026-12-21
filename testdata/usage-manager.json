@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "name": "usage-manager",
+  "clock": "2026-12-18T12:00:00Z",
+  "ttl_seconds": 300,
+  "subscription": {
+    "name": "Plano compartilhado sintético",
+    "provider": "codex",
+    "ownership": "company",
+    "assigned_to": "Pessoa Sintética",
+    "team": "Equipe Sintética",
+    "plan_label": "Team",
+    "monthly_cost_minor": 1200,
+    "currency": "USD"
+  },
+  "families": [
+    {
+      "key": "primary_pool",
+      "name": "Primary",
+      "tier": "primary",
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "label": "5h",
+          "used_percent": 0,
+          "remaining_percent": 100,
+          "reset_offset_seconds": 7200
+        },
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "label": "Weekly",
+          "used_percent": 20,
+          "remaining_percent": 80,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "key": "independent_pool",
+      "name": "Independent",
+      "tier": "primary",
+      "windows": [
+        {
+          "kind": "daily",
+          "group": "independent_pool",
+          "label": "Daily",
+          "used_percent": 70,
+          "remaining_percent": 30,
+          "reset_offset_seconds": 43200
+        },
+        {
+          "kind": "monthly",
+          "group": "independent_pool",
+          "label": "Monthly",
+          "used_percent": 40,
+          "remaining_percent": 60,
+          "reset_offset_seconds": 1209600
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "label": "A",
+      "role": "primary",
+      "provider": "codex",
+      "profile": "a",
+      "account_id": "acct_a",
+      "identity_version": "1",
+      "identity": "a@example.test",
+      "plan": "Pro",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "family_keys": ["primary_pool", "independent_pool"]
+    },
+    {
+      "label": "A alias",
+      "role": "alias",
+      "alias_of": "A",
+      "provider": "codex",
+      "profile": "a-alias",
+      "account_id": "acct_a",
+      "identity_version": "1",
+      "identity": "a@example.test",
+      "plan": "Pro",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "family_keys": ["primary_pool", "independent_pool"]
+    },
+    {
+      "label": "B",
+      "role": "primary",
+      "provider": "codex",
+      "profile": "b",
+      "account_id": "acct_b",
+      "identity_version": "1",
+      "identity": "b@example.test",
+      "plan": "Plus",
+      "status": "CACHED",
+      "source": "CLI_OUTPUT",
+      "cache_age_seconds": 3600,
+      "family_keys": ["primary_pool"]
+    },
+    {
+      "label": "C",
+      "role": "auxiliary",
+      "provider": "agy",
+      "profile": "c",
+      "account_id": "acct_c",
+      "identity_version": "1",
+      "identity": "c@example.test",
+      "plan": "Free",
+      "status": "RATE_LIMITED",
+      "source": "CLI_OUTPUT",
+      "cache_age_seconds": 120,
+      "family_keys": ["independent_pool"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "zero_and_weekly_80",
+      "title": "5h em 0% com semanal em 80%",
+      "note": "O grupo fica bloqueado pela janela esgotada, mas não pode esconder a semanal medida.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "used_percent": 100,
+          "remaining_percent": 0,
+          "reset_offset_seconds": 7200
+        },
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": 20,
+          "remaining_percent": 80,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "id": "independent_group_usable",
+      "title": "Grupo independente utilizável com outro esgotado",
+      "note": "Esgotamento de um grupo não bloqueia um grupo independente.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "used_percent": 100,
+          "remaining_percent": 0,
+          "reset_offset_seconds": 7200
+        },
+        {
+          "kind": "daily",
+          "group": "independent_pool",
+          "used_percent": 70,
+          "remaining_percent": 30,
+          "reset_offset_seconds": 43200
+        }
+      ]
+    },
+    {
+      "id": "reset_in_past",
+      "title": "Reset vencido com 85% restantes",
+      "note": "Percentual anterior ao reset não pode aparecer como capacidade atual.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": 15,
+          "remaining_percent": 85,
+          "reset_offset_seconds": -3600
+        }
+      ]
+    },
+    {
+      "id": "cache_one_hour",
+      "title": "Cache de uma hora",
+      "note": "Amostra antiga não comprova leitura nova nem capacidade operacional.",
+      "status": "CACHED",
+      "source": "CLI_OUTPUT",
+      "cache_age_seconds": 3600,
+      "windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": 0,
+          "remaining_percent": 100,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "id": "negative_percent",
+      "title": "Percentual negativo sem medição de restante",
+      "note": "-1 não é zero nem 100; a janela permanece sem medição utilizável.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": -1,
+          "remaining_percent": null,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "id": "null_percent",
+      "title": "Percentual ausente explícito",
+      "note": "Percentual nulo não pode produzir 100% de saldo nem 0% de esgotamento.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "used_percent": null,
+          "remaining_percent": null,
+          "reset_offset_seconds": 7200
+        }
+      ]
+    },
+    {
+      "id": "rate_limited_with_percent",
+      "title": "RATE_LIMITED com percentual medido",
+      "note": "A limitação é explícita e o percentual medido é preservado.",
+      "status": "RATE_LIMITED",
+      "source": "CLI_OUTPUT",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "used_percent": 100,
+          "remaining_percent": 0,
+          "reset_offset_seconds": 7200
+        }
+      ]
+    },
+    {
+      "id": "rate_limited_without_percent",
+      "title": "RATE_LIMITED sem percentual",
+      "note": "Sem medição válida, nenhum percentual pode ser inventado.",
+      "status": "RATE_LIMITED",
+      "source": "CLI_OUTPUT",
+      "cache_age_seconds": 0,
+      "windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": null,
+          "remaining_percent": null,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "id": "identity_switch",
+      "title": "Troca de identidade no mesmo perfil",
+      "note": "Mesmo e-mail e mesmo perfil com identidade nova não reutiliza o escopo anterior.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "account_id": "acct_a_v2",
+      "identity_version": "2",
+      "windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": 10,
+          "remaining_percent": 90,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    },
+    {
+      "id": "alias_complementary",
+      "title": "Alias com janelas complementares",
+      "note": "Dois perfis da mesma conta somam um escopo; janelas complementares não se perdem.",
+      "status": "LIVE",
+      "source": "OFFICIAL_API",
+      "cache_age_seconds": 0,
+      "companion_account": "A alias",
+      "windows": [
+        {
+          "kind": "5h",
+          "group": "primary_pool",
+          "used_percent": 40,
+          "remaining_percent": 60,
+          "reset_offset_seconds": 7200
+        }
+      ],
+      "companion_windows": [
+        {
+          "kind": "weekly",
+          "group": "primary_pool",
+          "used_percent": 25,
+          "remaining_percent": 75,
+          "reset_offset_seconds": 259200
+        }
+      ]
+    }
+  ]
+}

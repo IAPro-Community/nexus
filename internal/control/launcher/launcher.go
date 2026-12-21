@@ -16,6 +16,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -41,6 +42,15 @@ type LaunchOptions struct {
 	Options           map[string]any    `json:"options,omitempty"`
 	Labels            map[string]string `json:"labels,omitempty"`
 	PathPrepend       []string          `json:"path_prepend,omitempty"`
+	// Admission carries a reservation the caller already acquired for
+	// ProviderID/ProfileID. It exists so a handoff can reserve the target
+	// profile under the admission lock before stopping the origin runtime, and
+	// then transfer that same reservation to the new runtime without opening a
+	// window where the target is unreserved. When set, Launch does not admit
+	// again and owns the reservation: on success it is handed off to the
+	// runtime, on failure Launch releases it. The caller must not release it
+	// after a successful Launch (Release is idempotent, but ownership is here).
+	Admission *profilepolicy.Admission
 }
 
 // Launcher unifies supervised SessionHost spawning and handshake verification across all commands.
@@ -83,8 +93,74 @@ func DriverSessionDiscoverer(d driver.ControlDriver) host.SessionIDDiscovererFun
 	}
 }
 
+// EnsureProfileExecutable revalidates the persisted per-profile monitoring
+// policy for an already resolved provider/profile pair. Callers that resolve a
+// profile before starting a process (or before stopping the origin runtime of a
+// handoff) must use this instead of assuming an earlier read is still valid.
+// Read-only quota queries never call it.
+func EnsureProfileExecutable(providerID, profileID string) error {
+	if strings.TrimSpace(providerID) == "" || strings.TrimSpace(profileID) == "" {
+		return nil
+	}
+	if err := profilepolicy.CheckExecution(providerID, profileID); err != nil {
+		return fmt.Errorf("profile %s:%s cannot start work: %w", providerID, profileID, err)
+	}
+	return nil
+}
+
 // Launch allocates, starts, and verifies a supervised runtime.
 func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.RuntimeSession, error) {
+	var admission *profilepolicy.Admission
+	switch {
+	case opts.Admission != nil:
+		// Adopted reservation: the caller reserved the profile before some
+		// irreversible step (stopping the origin runtime of a handoff), so this
+		// launch must not admit again or drop it before the runtime owns it.
+		if strings.TrimSpace(opts.ProviderID) == "" || strings.TrimSpace(opts.ProfileID) == "" {
+			return nil, fmt.Errorf("adopted admission requires provider and profile")
+		}
+		if !opts.Admission.Matches(opts.ProviderID, opts.ProfileID) {
+			return nil, fmt.Errorf("adopted admission does not match profile %s:%s", opts.ProviderID, opts.ProfileID)
+		}
+		pending, err := opts.Admission.Pending()
+		if err != nil {
+			return nil, fmt.Errorf("profile %s:%s cannot adopt admission: %w", opts.ProviderID, opts.ProfileID, err)
+		}
+		if !pending {
+			return nil, fmt.Errorf("profile %s:%s admission is no longer reserved", opts.ProviderID, opts.ProfileID)
+		}
+		admission = opts.Admission
+	case strings.TrimSpace(opts.ProviderID) != "" && strings.TrimSpace(opts.ProfileID) != "":
+		if err := EnsureProfileExecutable(opts.ProviderID, opts.ProfileID); err != nil {
+			return nil, err
+		}
+		var admitErr error
+		admission, admitErr = profilepolicy.AdmitExecution(opts.ProviderID, opts.ProfileID)
+		if admitErr != nil {
+			return nil, fmt.Errorf("profile %s:%s cannot start work: %w", opts.ProviderID, opts.ProfileID, admitErr)
+		}
+	}
+	if admission != nil && !opts.AccountScope.Verifiable() {
+		// The reservation captured the account generation under the admission
+		// lock. Real callers (mission execution, config handoff) leave
+		// AccountScope empty, so relying on the caller-supplied field would make
+		// the runtime row look like a foreign generation and reject a second
+		// launch of the very same profile and generation.
+		if captured, ok := admission.CapturedScope(); ok {
+			opts.AccountScope = captured
+		}
+	}
+	admissionHandedOff := false
+	// retainAdmission is set once a child may exist that the launcher could not
+	// bind to a durable identity. Releasing the reservation then would hand the
+	// profile to monitoring while an orphaned provider may still be writing, so
+	// the record stays for reconciliation to clear after proving process death.
+	retainAdmission := false
+	defer func() {
+		if admission != nil && !admissionHandedOff && !retainAdmission {
+			_ = admission.Release()
+		}
+	}()
 	captureShell := strings.EqualFold(opts.ProviderID, "shell")
 	if captureShell {
 		traceCaptureShellLaunchStage("start")
@@ -369,6 +445,17 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 	var supervisedHost *host.SessionHost
 	var detachedProcess *os.Process
 	cleanupFailedLaunch := func() {
+		// Preserve the last durable evidence before deleting the runtime row.
+		// A failed handshake can leave a provider child behind, and the row is
+		// the only place its identity was recorded. When no child identity
+		// exists at all, nothing could have outlived the launch and the caller's
+		// reservation is released normally after cleanup.
+		if admission != nil {
+			if row, ok := l.reg.Get(opts.RuntimeID); ok && (row.PID > 0 || row.HostPID > 0) {
+				_ = admission.RecordProcess(row.RuntimeID, row.HostPID, row.HostGeneration, row.PID, row.ProviderGeneration)
+				retainAdmission = true
+			}
+		}
 		if captureShell {
 			traceCaptureShellLaunchStage("cleanup-start")
 			traceCaptureShellLaunchStage("cleanup-envelope-remove-start")
@@ -540,6 +627,23 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 	_ = l.reg.Register(sess)
 	if captureShell {
 		traceCaptureShellLaunchStage("status-ready")
+	}
+	if admission != nil {
+		if err := admission.RecordProcess(sess.RuntimeID, sess.HostPID, sess.HostGeneration, sess.PID, sess.ProviderGeneration); err != nil {
+			// The provider may already be running. Stop it, and keep the
+			// reservation instead of releasing it: a failed record proves
+			// nothing about the child's death.
+			_ = l.Stop(opts.RuntimeID)
+			retainAdmission = true
+			return nil, fmt.Errorf("record launch admission processes: %w", err)
+		}
+		if err := admission.HandOffToRuntime(sess.RuntimeID); err != nil {
+			// The runtime is active and traceable; the residual reservation is
+			// reconciled once the recorded processes are proven gone. Never drop
+			// it here: that would reopen the race while the runtime is alive.
+			slog.Warn("monitoring admission handoff deferred", "runtime", sess.RuntimeID, "profile", fmt.Sprintf("%s:%s", opts.ProviderID, opts.ProfileID), "error", err)
+		}
+		admissionHandedOff = true
 	}
 
 	return &sess, nil

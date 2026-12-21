@@ -2,6 +2,7 @@ package cooldown
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,6 +30,8 @@ type Tracker struct {
 	mu      sync.RWMutex
 	records map[string]Record // key: provider:profile
 }
+
+var mutationMu sync.Mutex
 
 // NewTracker creates a new Cooldown Tracker and loads persisted state.
 func NewTracker() *Tracker {
@@ -92,24 +95,23 @@ func (t *Tracker) RecordRateLimitForScope(scope model.AccountScope, retryAfter t
 	if !scope.Verifiable() {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	now := time.Now()
-	effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(model.Failure{RetryAfter: durationPtr(retryAfter), ResetAt: resetAt})
-	// durationPtr(nil-equivalent): EffectiveCooldown treats non-positive as no signal.
-	// Re-derive without the helper's zero-value confusion when both inputs are empty.
-	if retryAfter <= 0 && (resetAt == nil || resetAt.IsZero()) {
-		hasSignal = false
-		effectiveRetry = DefaultFallbackCooldown
-		effectiveReset = now.Add(DefaultFallbackCooldown)
-	}
-	k := scopeKey(scope)
-	if existing, ok := t.records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
-		// Never substitute a known provider reset with an arbitrary cooldown.
-		return
-	}
-	t.records[k] = Record{ProviderID: scope.ProviderID, ProfileID: scope.ProfileID, AccountScope: scope, RateLimitedAt: now, RetryAfter: effectiveRetry, ResetAt: effectiveReset, Reason: reason}
-	_ = t.save()
+	_ = t.update(func(records map[string]Record) {
+		now := time.Now()
+		effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(model.Failure{RetryAfter: durationPtr(retryAfter), ResetAt: resetAt})
+		// durationPtr(nil-equivalent): EffectiveCooldown treats non-positive as no signal.
+		// Re-derive without the helper's zero-value confusion when both inputs are empty.
+		if retryAfter <= 0 && (resetAt == nil || resetAt.IsZero()) {
+			hasSignal = false
+			effectiveRetry = DefaultFallbackCooldown
+			effectiveReset = now.Add(DefaultFallbackCooldown)
+		}
+		k := scopeKey(scope)
+		if existing, ok := records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
+			// Never substitute a known provider reset with an arbitrary cooldown.
+			return
+		}
+		records[k] = Record{ProviderID: scope.ProviderID, ProfileID: scope.ProfileID, AccountScope: scope, RateLimitedAt: now, RetryAfter: effectiveRetry, ResetAt: effectiveReset, Reason: reason}
+	})
 }
 
 // RecordFailureForScope is the Failure-typed seam used by fallback/scheduler.
@@ -121,16 +123,15 @@ func (t *Tracker) RecordFailureForScope(scope model.AccountScope, failure model.
 	if reason == "" {
 		reason = failure.Message
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	now := time.Now()
-	effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(failure)
-	k := scopeKey(scope)
-	if existing, ok := t.records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
-		return
-	}
-	t.records[k] = Record{ProviderID: scope.ProviderID, ProfileID: scope.ProfileID, AccountScope: scope, RateLimitedAt: now, RetryAfter: effectiveRetry, ResetAt: effectiveReset, Reason: reason}
-	_ = t.save()
+	_ = t.update(func(records map[string]Record) {
+		now := time.Now()
+		effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(failure)
+		k := scopeKey(scope)
+		if existing, ok := records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
+			return
+		}
+		records[k] = Record{ProviderID: scope.ProviderID, ProfileID: scope.ProfileID, AccountScope: scope, RateLimitedAt: now, RetryAfter: effectiveRetry, ResetAt: effectiveReset, Reason: reason}
+	})
 }
 
 // RecordFailure is the Failure-typed seam for unscoped (legacy provider:profile) keys.
@@ -138,24 +139,23 @@ func (t *Tracker) RecordFailure(provider, profile string, failure model.Failure,
 	if reason == "" {
 		reason = failure.Message
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	now := time.Now()
-	effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(failure)
-	k := key(provider, profile)
-	if existing, ok := t.records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
-		return
-	}
-	t.records[k] = Record{
-		ProviderID:    provider,
-		ProfileID:     profile,
-		RateLimitedAt: now,
-		RetryAfter:    effectiveRetry,
-		ResetAt:       effectiveReset,
-		Reason:        reason,
-		InProbe:       false,
-	}
-	_ = t.save()
+	_ = t.update(func(records map[string]Record) {
+		now := time.Now()
+		effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(failure)
+		k := key(provider, profile)
+		if existing, ok := records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
+			return
+		}
+		records[k] = Record{
+			ProviderID:    provider,
+			ProfileID:     profile,
+			RateLimitedAt: now,
+			RetryAfter:    effectiveRetry,
+			ResetAt:       effectiveReset,
+			Reason:        reason,
+			InProbe:       false,
+		}
+	})
 }
 
 func durationPtr(d time.Duration) *time.Duration {
@@ -171,11 +171,18 @@ func (t *Tracker) IsRateLimitedForScope(scope model.AccountScope) (bool, *Record
 	if !scope.Verifiable() {
 		return false, nil
 	}
+	_ = t.refresh()
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	rec, ok := t.records[scopeKey(scope)]
-	if !ok || time.Now().After(rec.ResetAt) {
-		return false, &rec
+	if !ok {
+		return false, nil
+	}
+	// An expired record is history, not an active block: callers project the
+	// returned ResetAt into account state, so a stale timestamp must never be
+	// exposed as a live cooldown.
+	if time.Now().After(rec.ResetAt) {
+		return false, nil
 	}
 	return true, &rec
 }
@@ -183,36 +190,34 @@ func (t *Tracker) IsRateLimitedForScope(scope model.AccountScope) (bool, *Record
 // RecordRateLimit registers a rate limit occurrence for a profile.
 // Provider signals win; a heuristic record never shortens a known active reset.
 func (t *Tracker) RecordRateLimit(provider, profile string, retryAfter time.Duration, resetAt *time.Time, reason string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	_ = t.update(func(records map[string]Record) {
+		now := time.Now()
+		effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(model.Failure{RetryAfter: durationPtr(retryAfter), ResetAt: resetAt})
+		if retryAfter <= 0 && (resetAt == nil || resetAt.IsZero()) {
+			hasSignal = false
+			effectiveRetry = DefaultFallbackCooldown
+			effectiveReset = now.Add(DefaultFallbackCooldown)
+		}
 
-	now := time.Now()
-	effectiveRetry, effectiveReset, hasSignal := EffectiveCooldown(model.Failure{RetryAfter: durationPtr(retryAfter), ResetAt: resetAt})
-	if retryAfter <= 0 && (resetAt == nil || resetAt.IsZero()) {
-		hasSignal = false
-		effectiveRetry = DefaultFallbackCooldown
-		effectiveReset = now.Add(DefaultFallbackCooldown)
-	}
-
-	k := key(provider, profile)
-	if existing, ok := t.records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
-		return
-	}
-	t.records[k] = Record{
-		ProviderID:    provider,
-		ProfileID:     profile,
-		RateLimitedAt: now,
-		RetryAfter:    effectiveRetry,
-		ResetAt:       effectiveReset,
-		Reason:        reason,
-		InProbe:       false,
-	}
-
-	_ = t.save()
+		k := key(provider, profile)
+		if existing, ok := records[k]; ok && now.Before(existing.ResetAt) && !hasSignal && effectiveReset.Before(existing.ResetAt) {
+			return
+		}
+		records[k] = Record{
+			ProviderID:    provider,
+			ProfileID:     profile,
+			RateLimitedAt: now,
+			RetryAfter:    effectiveRetry,
+			ResetAt:       effectiveReset,
+			Reason:        reason,
+			InProbe:       false,
+		}
+	})
 }
 
 // IsRateLimited checks if a profile is currently blocked by an active rate-limit cooldown.
 func (t *Tracker) IsRateLimited(provider, profile string) (bool, *Record) {
+	_ = t.refresh()
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -223,8 +228,9 @@ func (t *Tracker) IsRateLimited(provider, profile string) (bool, *Record) {
 	}
 
 	if time.Now().After(rec.ResetAt) {
-		// Cooldown has expired
-		return false, &rec
+		// Cooldown has expired. Its ResetAt is history: returning it would let
+		// callers project a past deadline as an active block.
+		return false, nil
 	}
 
 	return true, &rec
@@ -232,14 +238,9 @@ func (t *Tracker) IsRateLimited(provider, profile string) (bool, *Record) {
 
 // Clear removes a cooldown entry (e.g. after successful test probe).
 func (t *Tracker) Clear(provider, profile string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	k := key(provider, profile)
-	if _, exists := t.records[k]; exists {
-		delete(t.records, k)
-		_ = t.save()
-	}
+	_ = t.update(func(records map[string]Record) {
+		delete(records, key(provider, profile))
+	})
 }
 
 // ClearForScope removes a scoped cooldown entry.
@@ -247,17 +248,14 @@ func (t *Tracker) ClearForScope(scope model.AccountScope) {
 	if !scope.Verifiable() {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	k := scopeKey(scope)
-	if _, exists := t.records[k]; exists {
-		delete(t.records, k)
-		_ = t.save()
-	}
+	_ = t.update(func(records map[string]Record) {
+		delete(records, scopeKey(scope))
+	})
 }
 
 // ListActive returns all currently active rate-limited profile records.
 func (t *Tracker) ListActive() []Record {
+	_ = t.refresh()
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -271,30 +269,10 @@ func (t *Tracker) ListActive() []Record {
 	return active
 }
 
-func (t *Tracker) load() error {
-	stateDir, err := config.StateDir()
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(stateDir, "cooldowns.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var list []Record
-	if err := json.Unmarshal(data, &list); err != nil {
-		return err
-	}
-	now := time.Now()
-	for _, rec := range list {
-		if now.Before(rec.ResetAt) {
-			t.records[recordKeyForRecord(rec)] = rec
-		}
-	}
-	return nil
-}
+func (t *Tracker) refresh() error {
+	mutationMu.Lock()
+	defer mutationMu.Unlock()
 
-func (t *Tracker) save() error {
 	stateDir, err := config.StateDir()
 	if err != nil {
 		return err
@@ -302,7 +280,92 @@ func (t *Tracker) save() error {
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
 		return err
 	}
+	unlock, err := lockCooldownState(filepath.Join(stateDir, "cooldowns.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	records, err := readActiveRecords(stateDir)
+	if err != nil {
+		return err
+	}
+	t.records = records
+	return nil
+}
+
+func (t *Tracker) load() error {
+	stateDir, err := config.StateDir()
+	if err != nil {
+		return err
+	}
+	records, err := readActiveRecords(stateDir)
+	if err != nil {
+		return err
+	}
+	for recordKey, rec := range records {
+		t.records[recordKey] = rec
+	}
+	return nil
+}
+
+// update serializes the full cooldown read-modify-write across Tracker
+// instances and Nexus processes. Each mutation starts from the latest durable
+// set so a tracker created before another process's update cannot overwrite it.
+func (t *Tracker) update(mutate func(map[string]Record)) error {
+	mutationMu.Lock()
+	defer mutationMu.Unlock()
+
+	stateDir, err := config.StateDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		return err
+	}
+	unlock, err := lockCooldownState(filepath.Join(stateDir, "cooldowns.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	records, err := readActiveRecords(stateDir)
+	if err != nil {
+		return err
+	}
+	t.records = records
+	mutate(t.records)
+	return t.saveLocked(stateDir)
+}
+
+func readActiveRecords(stateDir string) (map[string]Record, error) {
+	path := filepath.Join(stateDir, "cooldowns.json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return make(map[string]Record), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list []Record
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, err
+	}
+	records := make(map[string]Record, len(list))
+	now := time.Now()
+	for _, rec := range list {
+		if now.Before(rec.ResetAt) {
+			records[recordKeyForRecord(rec)] = rec
+		}
+	}
+	return records, nil
+}
+
+func (t *Tracker) saveLocked(stateDir string) error {
 	var list []Record
 	now := time.Now()
 	for _, rec := range t.records {
@@ -317,8 +380,21 @@ func (t *Tracker) save() error {
 	}
 
 	target := filepath.Join(stateDir, "cooldowns.json")
-	temp := filepath.Join(stateDir, fmt.Sprintf("cooldowns.tmp.%d", time.Now().UnixNano()))
-	if err := os.WriteFile(temp, append(data, '\n'), 0600); err != nil {
+	tempFile, err := os.CreateTemp(stateDir, "cooldowns.tmp.*")
+	if err != nil {
+		return err
+	}
+	temp := tempFile.Name()
+	defer func() { _ = os.Remove(temp) }()
+	if err := tempFile.Chmod(0600); err != nil {
+		_ = tempFile.Close()
+		return err
+	}
+	if _, err := tempFile.Write(append(data, '\n')); err != nil {
+		_ = tempFile.Close()
+		return err
+	}
+	if err := tempFile.Close(); err != nil {
 		return err
 	}
 	return os.Rename(temp, target)

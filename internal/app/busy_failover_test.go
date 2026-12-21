@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
+	"os"
+	"path/filepath"
 )
 
 type stubSelector struct {
@@ -24,7 +28,7 @@ type stubSelector struct {
 	rejectCode quota.EligibilityReason
 }
 
-func (s *stubSelector) SelectBestProfile(ctx context.Context, _ string, _ string, _ []model.Profile, _ map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
+func (s *stubSelector) SelectBestProfile(ctx context.Context, _ string, _ string, _ []model.Profile, _ map[string]model.AccountInfo, excluded []string, _ ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	s.contexts = append(s.contexts, ctx)
 	skip := map[string]bool{}
 	for _, name := range excluded {
@@ -60,9 +64,9 @@ func (s *stubSelector) rejected() *scheduler.SelectionResult {
 	}
 }
 
-func (s *stubSelector) SelectNextBalancedProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
+func (s *stubSelector) SelectNextBalancedProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, requirements ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	s.balancedCalls++
-	return s.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded)
+	return s.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements...)
 }
 
 func TestLaunchWithBusyFailoverUsesBalancedSelectionMode(t *testing.T) {
@@ -78,6 +82,70 @@ func TestLaunchWithBusyFailoverUsesBalancedSelectionMode(t *testing.T) {
 	}
 	if selected != "second" || selector.balancedCalls != 2 {
 		t.Fatalf("selected=%q balanced calls=%d; want second after two balanced selections", selected, selector.balancedCalls)
+	}
+}
+
+func TestLaunchWithBusyFailoverSkipsProfileWithUnresolvedRuntimeGeneration(t *testing.T) {
+	candidates := []model.Profile{{Name: "legacy-runtime", Provider: "codex"}, {Name: "available", Provider: "codex"}}
+	selector := &stubSelector{order: []string{"legacy-runtime", "available"}}
+	l := &stubLauncher{failures: map[string]error{
+		"legacy-runtime": fmt.Errorf("profile codex:legacy-runtime cannot start work: %w: active runtime has unknown account generation", profilepolicy.ErrProfileBusy),
+	}}
+	var stderr bytes.Buffer
+
+	sess, selected, err := launchWithBusyFailover(
+		context.Background(), l, selector, "codex", "", "/tmp", "", candidates,
+		map[string]model.AccountInfo{}, launcher.LaunchOptions{}, &stderr, true,
+	)
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	if selected != "available" || sess == nil || sess.ProfileID != "available" {
+		t.Fatalf("selected=%q session=%+v; want fallback to available profile", selected, sess)
+	}
+	if len(l.launched) != 2 || l.launched[0] != "legacy-runtime" || l.launched[1] != "available" {
+		t.Fatalf("launch attempts=%v", l.launched)
+	}
+	if !bytes.Contains(stderr.Bytes(), []byte("Automatically falling back")) {
+		t.Fatalf("expected fallback notice, got %q", stderr.String())
+	}
+}
+
+func TestBalancedRequestSkipsBusyProfileWithoutAutomaticFallbackSetting(t *testing.T) {
+	candidates := []model.Profile{{Name: "busy", Provider: "codex"}, {Name: "available", Provider: "codex"}}
+	selector := &stubSelector{order: []string{"busy", "available"}}
+	l := &stubLauncher{failures: map[string]error{"busy": profilepolicy.ErrProfileBusy}}
+
+	sess, selected, err := launchWithBusyFailover(
+		context.Background(), l, selector, "codex", "", "/tmp", "", candidates,
+		map[string]model.AccountInfo{}, launcher.LaunchOptions{}, &bytes.Buffer{}, false, true,
+	)
+	if err != nil {
+		t.Fatalf("balanced launch: %v", err)
+	}
+	if selected != "available" || sess == nil || selector.balancedCalls != 2 {
+		t.Fatalf("selected=%q session=%+v balanced calls=%d; want second balanced candidate", selected, sess, selector.balancedCalls)
+	}
+}
+
+func TestUsageSelectedProfileFallsBackAfterAdmissionBusy(t *testing.T) {
+	candidates := []model.Profile{{Name: "selected", Provider: "codex"}, {Name: "available", Provider: "codex"}}
+	selector := &stubSelector{order: []string{"available"}}
+	l := &stubLauncher{failures: map[string]error{"selected": profilepolicy.ErrProfileBusy}}
+	var stderr bytes.Buffer
+
+	sess, selected, err := launchWithSelectedProfileFallbackTracked(
+		context.Background(), l, selector, "codex", "selected", "/tmp", "selected", candidates,
+		map[string]model.AccountInfo{}, launcher.LaunchOptions{}, &stderr, false, nil,
+	)
+	if err != nil {
+		t.Fatalf("launch from Usage selection: %v", err)
+	}
+	if selected != "available" || sess == nil || sess.ProfileID != "available" {
+		t.Fatalf("selected=%q session=%+v; want fallback to another available profile", selected, sess)
+	}
+	if len(l.launched) != 2 || l.launched[0] != "selected" || l.launched[1] != "available" {
+		t.Fatalf("launch attempts=%v", l.launched)
 	}
 }
 
@@ -98,6 +166,7 @@ func TestResolveLaunchProfilePropagatesContextToSelector(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		scheduler.SelectionRequirements{},
 	)
 	if err != nil {
 		t.Fatalf("resolve profile: %v", err)
@@ -112,11 +181,15 @@ func TestResolveLaunchProfilePropagatesContextToSelector(t *testing.T) {
 
 type stubLauncher struct {
 	busy     map[string]bool
+	failures map[string]error
 	launched []string
 }
 
 func (s *stubLauncher) Launch(_ context.Context, opts launcher.LaunchOptions) (*registry.RuntimeSession, error) {
 	s.launched = append(s.launched, opts.ProfileID)
+	if err := s.failures[opts.ProfileID]; err != nil {
+		return nil, err
+	}
 	if s.busy[opts.ProfileID] {
 		return nil, codex.ErrTUIBusy
 	}
@@ -274,7 +347,7 @@ type retrySelector struct {
 	rejectCode quota.EligibilityReason
 }
 
-func (s *retrySelector) SelectBestProfile(_ context.Context, _ string, _ string, _ []model.Profile, accounts map[string]model.AccountInfo, excluded []string) (*scheduler.SelectionResult, error) {
+func (s *retrySelector) SelectBestProfile(_ context.Context, _ string, _ string, _ []model.Profile, accounts map[string]model.AccountInfo, excluded []string, _ ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	s.calls++
 	if s.calls == 1 {
 		if s.rejectCode == "" {
@@ -315,6 +388,17 @@ func TestLaunchWithBusyFailoverRescuesStaleQuotaWithRefreshRetry(t *testing.T) {
 		rejectCode: quota.ReasonStaleQuota,
 	}
 
+	dataDir := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	root := filepath.Join(dataDir, "profiles", "codex", "kiver")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "profile.json"), []byte(`{"provider":"codex","name":"kiver"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	session, selected, err := launchWithBusyFailover(
 		context.Background(),
 		l,
@@ -329,6 +413,7 @@ func TestLaunchWithBusyFailoverRescuesStaleQuotaWithRefreshRetry(t *testing.T) {
 		&stderr,
 		true,
 	)
+
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -452,6 +537,7 @@ func TestResolveLaunchProfileDoesNotDoubleRefreshSameProfiles(t *testing.T) {
 		nil,
 		&stderr,
 		attempted,
+		scheduler.SelectionRequirements{},
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/model"
-	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 // SandboxedRunResult is one completed sandboxed provider turn.
@@ -58,7 +57,17 @@ func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.
 		cleanup()
 	}
 	result.Args = wrappedArgs
-	output, runErr := runtime.RunCommandCapture(ctx, spec.Binary, wrappedArgs, env, workspace)
+	var binary string
+	runArgs := wrappedArgs
+	if spec == nil {
+		if len(wrappedArgs) == 0 {
+			return result, runCleanup, fmt.Errorf("unwrapped provider command is empty")
+		}
+		binary, runArgs = wrappedArgs[0], wrappedArgs[1:]
+	} else {
+		binary = spec.Binary
+	}
+	output, runErr := runContainedCapture(ctx, binary, runArgs, env, workspace, profile)
 	result.Output = output
 	if runErr != nil {
 		return result, runCleanup, fmt.Errorf("sandboxed provider run: %w", runErr)

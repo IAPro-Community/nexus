@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Input, Progress, Select } from '../../design-system';
+import { Badge, Button, ContextDrawer, Input, Progress, Select } from '../../design-system';
 import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
 import { nexus } from '../../nexus/api';
 import { ManagerReportsPanel } from './ManagerReportsPanel';
 import { formatMonthlyCost, parseMonthlyCost, subscriptionCurrencies } from './managerReportModel';
-import { managerMetric, managerRows, managerScope, managerWindows } from './managerAccountsModel';
+import { ManagerHistoryPanel } from './ManagerHistoryPanel';
+import { ManagerManualSubscriptions } from './ManagerManualSubscriptions';
+import {
+  managerMetric,
+  managerRows,
+  managerSync,
+  rebaseManagerDraft,
+  managerScope,
+  managerWindows,
+  type ManagerObservedWindow,
+} from './managerAccountsModel';
+import { isRateLimitedStatus, windowDurationMinutes } from './usageModel';
 import styles from './ManagerAccountsPanel.module.scss';
 
 interface Props {
@@ -13,9 +24,15 @@ interface Props {
   now: number;
   onRegister?: () => void;
   onRefreshAccounts?: () => void;
+  pendingFeatureRevealId?: string;
+  onFeatureRevealHandled?: () => void;
 }
 
-type Edit = { account: ProviderAccount; assignment: ManagerAssignment };
+type Edit = {
+  account: ProviderAccount;
+  assignment: ManagerAssignment;
+  windows: ManagerObservedWindow[];
+};
 
 const emptyAssignment = (scope: string): ManagerAssignment => ({
   scope_key: scope,
@@ -34,6 +51,29 @@ const emptyAssignment = (scope: string): ManagerAssignment => ({
 const INLINE_WINDOWS = 2;
 
 type Tone = 'ok' | 'warning' | 'risk' | 'unknown';
+
+type ManagerErrorKey =
+  | 'usage.managerForbidden'
+  | 'usage.managerConflict'
+  | 'usage.managerUnavailable'
+  | 'usage.managerRequestFailed'
+  | 'usage.managerNetworkFailure';
+
+function managerErrorKey(error: unknown): ManagerErrorKey {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    const status = (error as { status?: unknown }).status;
+    if (status === 403) return 'usage.managerForbidden';
+    if (status === 409) return 'usage.managerConflict';
+    if (typeof status === 'number' && status >= 500) return 'usage.managerUnavailable';
+    if (typeof status === 'number' && status >= 400) return 'usage.managerRequestFailed';
+  }
+  return 'usage.managerNetworkFailure';
+}
+
+function isRevisionConflict(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return false;
+  return (error as { status?: unknown }).status === 409;
+}
 
 const toneFor = (usedPercent: number, target?: number | null): Tone => {
   const threshold = target ?? 90;
@@ -54,11 +94,24 @@ const toneFor = (usedPercent: number, target?: number | null): Tone => {
  * Editing moved into a right-side drawer: an inline form used to push the table
  * down and lose the user's place.
  */
-export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccounts }: Props) {
+export function ManagerAccountsPanel({
+  accounts,
+  now,
+  onRegister,
+  onRefreshAccounts,
+  pendingFeatureRevealId,
+  onFeatureRevealHandled,
+}: Props) {
   const { t, i18n } = useTranslation();
   const [showReports, setShowReports] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showManual, setShowManual] = useState(false);
   const [assignments, setAssignments] = useState<ManagerAssignment[]>([]);
   const [metrics, setMetrics] = useState<ManagerWindowMetric[]>([]);
+  const [metricsUnavailable, setMetricsUnavailable] = useState(false);
+  const [metricsRecovered, setMetricsRecovered] = useState(false);
+  const metricsFailed = useRef(false);
+  const [syncUnavailable, setSyncUnavailable] = useState(false);
   const [target, setTarget] = useState('');
   const [monthlyCost, setMonthlyCost] = useState('');
   const [currency, setCurrency] = useState('BRL');
@@ -66,12 +119,19 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState<Edit>();
+  const [conflict, setConflict] = useState<ManagerAssignment>();
   const [expanded, setExpanded] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const drawerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!pendingFeatureRevealId) return;
+    if (pendingFeatureRevealId === 'usage-manager-report-coverage') setShowReports(true);
+    if (pendingFeatureRevealId === 'manager-manual-subscriptions') setShowManual(true);
+    if (pendingFeatureRevealId === 'manager-allocation-history') setShowHistory(true);
+    onFeatureRevealHandled?.();
+  }, [onFeatureRevealHandled, pendingFeatureRevealId]);
 
   const reload = useCallback(async () => {
     setError('');
@@ -79,60 +139,137 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
     try {
       setAssignments(await nexus.listManagerAssignments());
       setLoaded(true);
+      setSyncUnavailable(false);
     } catch (err) {
       setLoaded(false);
       setAssignments([]);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(t(managerErrorKey(err)));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
   useEffect(() => {
+    if (busy) return;
     let active = true;
+    let pending = false;
+    const synchronize = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const latest = await nexus.listManagerAssignments();
+        if (active) {
+          const sync = managerSync(latest, edit?.assignment);
+          setAssignments(sync.assignments);
+          setLoaded(true);
+          setSyncUnavailable(false);
+          setConflict(sync.conflict);
+          if (sync.removed) setError(t('usage.managerConflictRemoved'));
+        }
+      } catch {
+        if (active) setSyncUnavailable(true);
+      } finally {
+        pending = false;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) void synchronize();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const timer = window.setInterval(() => void synchronize(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [busy, edit, t]);
+
+  useEffect(() => {
+    let active = true;
+    let pending = false;
     const loadMetrics = async () => {
-      if (document.hidden) return;
+      if (document.hidden || pending) return;
+      pending = true;
       try {
         const result = await nexus.listManagerMetrics();
-        if (active) setMetrics(result);
+        if (active) {
+          setMetrics(result);
+          setMetricsUnavailable(false);
+          if (metricsFailed.current) {
+            metricsFailed.current = false;
+            setMetricsRecovered(true);
+          }
+        }
       } catch {
-        if (active) setMetrics([]);
+        if (active) {
+          metricsFailed.current = true;
+          setMetrics([]);
+          setMetricsUnavailable(true);
+          setMetricsRecovered(false);
+        }
+      } finally {
+        pending = false;
       }
     };
     void loadMetrics();
+    const onVisibilityChange = () => {
+      if (!document.hidden) void loadMetrics();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const timer = window.setInterval(() => void loadMetrics(), 60_000);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
-  const rows = useMemo(() => managerRows(accounts, assignments), [accounts, assignments]);
+  // The recovery notice is a status, not a permanent banner: it clears itself
+  // after a few seconds so the next failure is still noticeable.
+  useEffect(() => {
+    if (!metricsRecovered) return;
+    const timer = window.setTimeout(() => setMetricsRecovered(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [metricsRecovered]);
+
+  const rows = useMemo(() => managerRows(accounts, assignments, now), [accounts, assignments, now]);
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
   const people = new Set(rows.map((row) => row.assignment?.assigned_to).filter(Boolean)).size;
-  const atRisk = (account: ProviderAccount, assignment?: ManagerAssignment) =>
-    managerWindows(account, now).some((window) => {
+  const accountLimited = (account: ProviderAccount) =>
+    account.rate_limited || isRateLimitedStatus(account.quota_view?.status);
+  const atRisk = (
+    account: ProviderAccount,
+    assignment: ManagerAssignment | undefined,
+    windows = managerWindows(account, now),
+  ) =>
+    accountLimited(account) ||
+    windows.some((window) => {
+      if (window.limited) return true;
+      if (window.remaining === null) return false;
       const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now);
       return (
         100 - window.remaining >= (assignment?.target_percent ?? 90) ||
         (metric?.forecast?.projected_used_at_reset ?? 0) >= 100
       );
     });
-  const riskCount = rows.filter(({ account, assignment }) => atRisk(account, assignment)).length;
-  const unknownCount = rows.filter(
-    ({ account }) => managerWindows(account, now).length === 0,
+  const riskCount = rows.filter(({ account, assignment, windows }) =>
+    atRisk(account, assignment, windows),
   ).length;
-  const connectedCount = accounts.filter((account) => account.authenticated).length;
+  const unknownCount = rows.filter(
+    ({ windows }) => !windows.some((window) => window.unlimited || window.remaining !== null),
+  ).length;
+  const connectedCount = rows.filter(({ account }) => account.authenticated).length;
 
   const visible = rows.filter(
-    ({ account, assignment }) =>
+    ({ account, assignment, windows }) =>
       (filter !== 'unassigned' || !assignment?.assigned_to) &&
-      (filter !== 'risk' || atRisk(account, assignment)) &&
-      (filter !== 'unknown' || managerWindows(account, now).length === 0) &&
+      (filter !== 'risk' || atRisk(account, assignment, windows)) &&
+      (filter !== 'unknown' ||
+        !windows.some((window) => window.unlimited || window.remaining !== null)) &&
       [
         account.display_name,
         account.provider,
@@ -178,7 +315,11 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
   const validCost =
     costMinor !== undefined &&
     (costMinor === null || subscriptionCurrencies.some((c) => c === currency));
-  const openEditor = (account: ProviderAccount, assignment: ManagerAssignment | undefined) => {
+  const openEditor = (
+    account: ProviderAccount,
+    assignment: ManagerAssignment | undefined,
+    windows: ManagerObservedWindow[],
+  ) => {
     const scope = managerScope(account);
     if (!scope || !account.authenticated) return;
     setTarget(String(assignment?.target_percent ?? ''));
@@ -190,7 +331,9 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
     );
     setCurrency(subscription?.currency || 'BRL');
     setRenewalDate(subscription?.renewal_date ?? '');
-    setEdit({ account, assignment: assignment || emptyAssignment(scope) });
+    setEdit({ account, assignment: assignment || emptyAssignment(scope), windows });
+    setConflict(undefined);
+    setError('');
     setMessage('');
   };
 
@@ -218,60 +361,64 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
         result,
       ]);
       setEdit(undefined);
+      setConflict(undefined);
       setMessage(t('usage.managerSaved'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (!isRevisionConflict(err)) {
+        setError(t(managerErrorKey(err)));
+      } else {
+        try {
+          const latest = await nexus.listManagerAssignments();
+          setAssignments(latest);
+          setLoaded(true);
+          setSyncUnavailable(false);
+          const current = latest.find((item) => item.scope_key === edit.assignment.scope_key);
+          if (current) {
+            setConflict(current);
+            setError('');
+          } else {
+            setError(t('usage.managerConflictRemoved'));
+          }
+        } catch {
+          setSyncUnavailable(true);
+          setError(t('usage.managerConflictReloadFailed'));
+        }
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  // The drawer closes on Escape, like every other overlay in the workspace, and
-  // keeps keyboard focus inside itself while open. Without the trap, Tab walked
-  // straight into the table behind the scrim, which is aria-hidden only
-  // visually — screen readers and the tab order both still reached it.
-  const drawerOpen = !!edit;
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const drawer = drawerRef.current;
-    const focusables = () =>
-      Array.from(
-        drawer?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
-    focusables()[0]?.focus();
+  const windowLabel = (window: { kind: string; label: string }) => {
+    if (window.kind.toLowerCase() === 'unknown') {
+      return window.label === window.kind ? '' : window.label.replace(/ · unknown$/i, '');
+    }
+    if (window.kind.toLowerCase() === 'unlimited') {
+      return window.label === window.kind ? '' : window.label.replace(/ · unlimited$/i, '');
+    }
+    const minutes = windowDurationMinutes(window.kind);
+    if (minutes == null || !window.label.endsWith(window.kind)) return window.label;
+    return `${window.label.slice(0, -window.kind.length)}${t('usage.window.minutes', { count: minutes })}`;
+  };
 
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setEdit(undefined);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      previous?.focus?.();
-    };
-  }, [drawerOpen]);
+  const unmeasuredLabel = (window: { unlimited: boolean; limited: boolean }) => {
+    const labels: string[] = [];
+    if (window.unlimited) labels.push(t('usage.windowState.unlimited'));
+    if (window.limited) labels.push(t('usage.windowState.limited'));
+    return labels.join(' · ');
+  };
 
-  const renderWindows = (account: ProviderAccount, assignment?: ManagerAssignment) => {
-    const windows = managerWindows(account, now);
+  const renderWindows = (
+    account: ProviderAccount,
+    assignment: ManagerAssignment | undefined,
+    windows: ManagerObservedWindow[],
+  ) => {
     if (windows.length === 0) {
-      return <span className={styles.noData}>{t('usage.managerMissingQuota')}</span>;
+      return (
+        <span className={styles.noData}>
+          {t(accountLimited(account) ? 'usage.windowState.limited' : 'usage.managerMissingQuota')}
+        </span>
+      );
     }
     const key = `${account.provider}:${account.profile}`;
     const isExpanded = expanded === key;
@@ -280,17 +427,34 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
     return (
       <div className={styles.windows}>
         {shown.map((window) => {
-          const used = 100 - window.remaining;
-          const tone = toneFor(used, assignment?.target_percent);
+          const label = windowLabel(window);
+          if (window.remaining === null) {
+            return (
+              <div className={styles.window} key={window.key}>
+                {label ? <span className={styles.windowLabel}>{label}</span> : null}
+                <span className={`${styles.windowValue} ${styles.windowState}`}>
+                  {unmeasuredLabel(window)}
+                </span>
+              </div>
+            );
+          }
+          const tone = window.limited
+            ? 'risk'
+            : toneFor(100 - window.remaining, assignment?.target_percent);
           return (
             <div className={styles.window} key={window.key}>
-              <span className={styles.windowLabel} title={window.label}>
-                {window.label}
+              <span className={styles.windowLabel} title={label}>
+                {label}
               </span>
               <span className={styles.track} data-tone={tone}>
-                <span style={{ width: `${Math.min(100, Math.max(0, used))}%` }} />
+                <span style={{ width: `${Math.min(100, Math.max(0, window.remaining))}%` }} />
               </span>
-              <span className={styles.windowValue}>{percent(used)}</span>
+              <span className={styles.windowValue}>{percent(window.remaining)}</span>
+              {window.limited ? (
+                <span className={`${styles.windowValue} ${styles.windowState}`}>
+                  {t('resources.rateLimited')}
+                </span>
+              ) : null}
             </div>
           );
         })}
@@ -314,12 +478,25 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
   };
 
   if (showReports) return <ManagerReportsPanel onBack={() => setShowReports(false)} />;
+  if (showHistory)
+    return <ManagerHistoryPanel accounts={accounts} onBack={() => setShowHistory(false)} />;
+  if (showManual)
+    return (
+      <ManagerManualSubscriptions
+        accounts={accounts}
+        onBack={() => {
+          setShowManual(false);
+          void reload();
+        }}
+      />
+    );
 
   return (
     <section className={styles.root} aria-label={t('usage.managerTitle')}>
+      <h1 className="nx-sr-only">{t('usage.managerTitle')}</h1>
       <div className={styles.summary} role="group" aria-label={t('usage.managerSummary')}>
         <div>
-          <strong>{accounts.length}</strong>
+          <strong>{rows.length}</strong>
           <small>{t('usage.managerTotal')}</small>
         </div>
         <div>
@@ -331,7 +508,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
           <small>{t('usage.managerPeople')}</small>
         </div>
         <div>
-          <strong>{loaded ? accounts.length - assigned : '—'}</strong>
+          <strong>{loaded ? rows.length - assigned : '—'}</strong>
           <small>{t('usage.managerUnassigned')}</small>
         </div>
         <div data-tone={riskCount > 0 ? 'risk' : 'ok'}>
@@ -371,7 +548,15 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
         >
           {t('usage.managerReload')}
         </Button>
-        <Button onClick={() => setShowReports(true)}>{t('usage.managerReports')}</Button>
+        <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
+          {t('usage.managerReports')}
+        </Button>
+        <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
+          {t('usage.managerHistory')}
+        </Button>
+        <Button data-tour="usage-manager-manual" onClick={() => setShowManual(true)}>
+          {t('usage.managerManualTitle')}
+        </Button>
         {onRegister ? (
           <Button tone="brand" onClick={onRegister}>
             {t('usage.managerRegister')}
@@ -382,6 +567,21 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
       {error ? (
         <p role="alert" className={styles.alert}>
           {error}
+        </p>
+      ) : null}
+      {metricsUnavailable ? (
+        <p role="status" className={styles.alert}>
+          {t('usage.managerMetricsUnavailable')}
+        </p>
+      ) : null}
+      {metricsRecovered ? (
+        <p role="status" className={styles.notice}>
+          {t('usage.managerMetricsRecovered')}
+        </p>
+      ) : null}
+      {syncUnavailable ? (
+        <p role="status" className={styles.alert}>
+          {t('usage.managerSyncUnavailable')}
         </p>
       ) : null}
       {message ? (
@@ -415,19 +615,18 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                 </td>
               </tr>
             ) : null}
-            {visible.map(({ account, assignment }) => {
-              const windows = managerWindows(account, now);
+            {visible.map(({ account, assignment, windows }) => {
               const canEdit = loaded && account.authenticated && !!managerScope(account);
               const worst = windows.reduce(
-                (max, window) => Math.max(max, 100 - window.remaining),
+                (max, window) =>
+                  window.remaining === null ? max : Math.max(max, 100 - window.remaining),
                 0,
               );
-              const tone: Tone =
-                windows.length === 0
+              const tone: Tone = atRisk(account, assignment, windows)
+                ? 'risk'
+                : !windows.some((window) => window.unlimited || window.remaining !== null)
                   ? 'unknown'
-                  : atRisk(account, assignment)
-                    ? 'risk'
-                    : toneFor(worst, assignment?.target_percent);
+                  : toneFor(worst, assignment?.target_percent);
               const resets = windows.flatMap((window) =>
                 window.reset == null ? [] : [window.reset],
               );
@@ -437,7 +636,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                   key={account.id}
                   data-tone={tone}
                   onClick={() => {
-                    if (canEdit) openEditor(account, assignment);
+                    if (canEdit) openEditor(account, assignment, windows);
                   }}
                   className={canEdit ? styles.clickableRow : undefined}
                 >
@@ -480,7 +679,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                     )}
                   </td>
                   <td className={styles.cellQuota} data-label={t('usage.managerQuota')}>
-                    {renderWindows(account, assignment)}
+                    {renderWindows(account, assignment, windows)}
                   </td>
                   <td className={styles.colReset}>
                     <span className={styles.reset}>{formatReset(firstReset)}</span>
@@ -505,7 +704,7 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
                       title={!canEdit ? t('usage.managerIdentity') : undefined}
                       onClick={(event) => {
                         event.stopPropagation();
-                        if (canEdit) openEditor(account, assignment);
+                        if (canEdit) openEditor(account, assignment, windows);
                       }}
                     >
                       {t('usage.managerEdit')}
@@ -518,188 +717,221 @@ export function ManagerAccountsPanel({ accounts, now, onRegister, onRefreshAccou
         </table>
       </div>
 
-      {edit ? (
-        <>
-          <div className={styles.scrim} aria-hidden="true" onClick={() => setEdit(undefined)} />
-          <aside
-            ref={drawerRef}
-            className={styles.drawer}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="manager-drawer-title"
-          >
-            <header className={styles.drawerHead}>
-              <div>
-                <strong id="manager-drawer-title">
-                  {edit.account.display_name || edit.account.profile}
-                </strong>
-                <small>
-                  {edit.account.provider}
-                  {edit.assignment.plan_label ? ` · ${edit.assignment.plan_label}` : ''}
-                </small>
+      <ContextDrawer
+        open={!!edit}
+        onClose={() => setEdit(undefined)}
+        title={edit ? edit.account.display_name || edit.account.profile : ''}
+        description={
+          edit
+            ? [edit.account.provider, edit.assignment.plan_label].filter(Boolean).join(' · ')
+            : undefined
+        }
+        width={420}
+      >
+        {edit ? (
+          <div className={styles.drawerBody}>
+            {conflict ? (
+              <div className={styles.conflict} role="alert">
+                <p>
+                  {t('usage.managerConflictNotice', {
+                    person: conflict.assigned_to || '—',
+                    team: conflict.team || '—',
+                  })}
+                </p>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setEdit({
+                      ...edit,
+                      assignment: rebaseManagerDraft(edit.assignment, conflict),
+                    });
+                    setConflict(undefined);
+                    setError('');
+                  }}
+                >
+                  {t('usage.managerKeepDraft')}
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => openEditor(edit.account, conflict, edit.windows)}
+                >
+                  {t('usage.managerUseLatest')}
+                </Button>
               </div>
-              <Button size="sm" onClick={() => setEdit(undefined)} aria-label={t('common.close')}>
-                {t('common.close')}
-              </Button>
-            </header>
-            <div className={styles.drawerBody}>
-              <div className={styles.drawerSection}>
-                <span className={styles.drawerCaption}>{t('usage.managerQuota')}</span>
-                {managerWindows(edit.account, now).length === 0 ? (
-                  <span className={styles.noData}>{t('usage.managerMissingQuota')}</span>
-                ) : (
-                  managerWindows(edit.account, now).map((window) => {
-                    const used = 100 - window.remaining;
-                    const metric = managerMetric(
-                      metrics,
-                      edit.account,
-                      window.group,
-                      window.kind,
-                      window.reset,
-                      now,
-                      edit.assignment?.assigned_at,
-                    );
+            ) : null}
+            <div className={styles.drawerSection}>
+              <span className={styles.drawerCaption}>{t('usage.managerQuota')}</span>
+              {edit.windows.length === 0 ? (
+                <span className={styles.noData}>
+                  {t(
+                    accountLimited(edit.account)
+                      ? 'usage.windowState.limited'
+                      : 'usage.managerMissingQuota',
+                  )}
+                </span>
+              ) : (
+                edit.windows.map((window) => {
+                  if (window.remaining === null) {
+                    const label = windowLabel(window);
                     return (
                       <div className={styles.drawerWindow} key={window.key}>
-                        <div className={styles.drawerWindowTop}>
-                          <span>{window.label}</span>
-                          <strong>{percent(used)}</strong>
-                        </div>
-                        <Progress
-                          value={used}
-                          label={t('usage.managerUsed', { percent: percent(used) })}
-                        />
-                        {window.reset ? (
-                          <small>
-                            {t('usage.managerResetAt', { time: formatReset(window.reset) })}
-                          </small>
-                        ) : null}
-                        {metric?.forecast?.projected_used_at_reset != null ? (
-                          <small>
-                            {t('usage.managerProjected', {
-                              percent: percent(metric.forecast.projected_used_at_reset),
-                            })}
-                          </small>
-                        ) : null}
-                        {metric?.mean_peak != null ? (
-                          <small>
-                            {t('usage.managerMeanPeak', {
-                              percent: percent(metric.mean_peak),
-                              count: metric.cycles,
-                            })}
-                          </small>
-                        ) : null}
+                        {label ? <span>{label}</span> : null}
+                        <strong>{unmeasuredLabel(window)}</strong>
                       </div>
                     );
-                  })
-                )}
-              </div>
-
-              <div className={styles.drawerSection}>
-                <span className={styles.drawerCaption}>{t('usage.managerLastObserved')}</span>
-                <span>{formatDate(edit.account.quota_view?.fetched_at)}</span>
-              </div>
-
-              <form
-                className={styles.drawerSection}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void save();
-                }}
-              >
-                <span className={styles.drawerCaption}>{t('usage.managerAllocation')}</span>
-                <label>
-                  {t('usage.managerPerson')}
-                  <Input
-                    value={edit.assignment.assigned_to}
-                    maxLength={120}
-                    onChange={(value) =>
-                      setEdit({ ...edit, assignment: { ...edit.assignment, assigned_to: value } })
-                    }
-                  />
-                </label>
-                <label>
-                  {t('usage.managerTeam')}
-                  <Input
-                    value={edit.assignment.team}
-                    maxLength={120}
-                    onChange={(value) =>
-                      setEdit({ ...edit, assignment: { ...edit.assignment, team: value } })
-                    }
-                  />
-                </label>
-                <label>
-                  {t('usage.managerPlan')}
-                  <Input
-                    value={edit.assignment.plan_label}
-                    maxLength={120}
-                    onChange={(value) =>
-                      setEdit({ ...edit, assignment: { ...edit.assignment, plan_label: value } })
-                    }
-                  />
-                </label>
-                <label>
-                  {t('usage.managerOwnership')}
-                  <Select
-                    value={edit.assignment.ownership}
-                    onChange={(value) => {
-                      if (value === 'company' || value === 'personal' || value === 'unknown')
-                        setEdit({ ...edit, assignment: { ...edit.assignment, ownership: value } });
-                    }}
-                    options={[
-                      { value: 'unknown', label: t('usage.managerUnspecified') },
-                      { value: 'company', label: t('usage.managerCompany') },
-                      { value: 'personal', label: t('usage.managerPersonal') },
-                    ]}
-                  />
-                </label>
-                <label>
-                  {t('usage.managerTarget')}
-                  <Input type="number" min={1} max={100} value={target} onChange={setTarget} />
-                </label>
-                <small className={styles.hint}>{t('usage.managerTargetHint')}</small>
-                <span className={styles.drawerCaption}>{t('usage.managerSubscription')}</span>
-                <label>
-                  {t('usage.managerMonthlyCost')}
-                  <Input
-                    inputMode="decimal"
-                    value={monthlyCost}
-                    onChange={setMonthlyCost}
-                    placeholder="—"
-                  />
-                </label>
-                <label>
-                  {t('usage.managerCurrency')}
-                  <Select
-                    value={currency}
-                    onChange={setCurrency}
-                    options={subscriptionCurrencies.map((c) => ({ value: c, label: c }))}
-                  />
-                </label>
-                <label>
-                  {t('usage.managerRenewal')}
-                  <Input type="date" value={renewalDate} onChange={setRenewalDate} />
-                </label>
-                <small className={styles.hint}>{t('usage.managerSubscriptionHint')}</small>
-                <div className={styles.drawerActions}>
-                  <Button
-                    type="submit"
-                    tone="brand"
-                    disabled={busy || !loaded || !validTarget || !validCost}
-                  >
-                    {t('usage.managerSave')}
-                  </Button>
-                  <Button disabled={busy} onClick={() => setEdit(undefined)}>
-                    {t('usage.managerCancel')}
-                  </Button>
-                </div>
-              </form>
-
-              <p className={styles.note}>{t('usage.managerNotActivity')}</p>
+                  }
+                  const metric = managerMetric(
+                    metrics,
+                    edit.account,
+                    window.group,
+                    window.kind,
+                    window.reset,
+                    now,
+                    edit.assignment?.assigned_at,
+                  );
+                  return (
+                    <div className={styles.drawerWindow} key={window.key}>
+                      <div className={styles.drawerWindowTop}>
+                        <span>{windowLabel(window)}</span>
+                        <strong>
+                          {percent(window.remaining)}
+                          {window.limited ? ` · ${t('resources.rateLimited')}` : ''}
+                        </strong>
+                      </div>
+                      <Progress
+                        value={window.remaining}
+                        label={`${t('usage.managerQuota')}: ${percent(window.remaining)}`}
+                      />
+                      {window.reset ? (
+                        <small>
+                          {t('usage.managerResetAt', { time: formatReset(window.reset) })}
+                        </small>
+                      ) : null}
+                      {metric?.forecast?.projected_used_at_reset != null ? (
+                        <small>
+                          {t('usage.managerProjected', {
+                            percent: percent(metric.forecast.projected_used_at_reset),
+                          })}
+                        </small>
+                      ) : null}
+                      {metric?.mean_peak != null ? (
+                        <small>
+                          {t('usage.managerMeanPeak', {
+                            percent: percent(metric.mean_peak),
+                            count: metric.cycles,
+                          })}
+                        </small>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
             </div>
-          </aside>
-        </>
-      ) : null}
+
+            <div className={styles.drawerSection}>
+              <span className={styles.drawerCaption}>{t('usage.managerLastObserved')}</span>
+              <span>{formatDate(edit.account.quota_view?.fetched_at)}</span>
+            </div>
+
+            <form
+              className={styles.drawerSection}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
+              <span className={styles.drawerCaption}>{t('usage.managerAllocation')}</span>
+              <label>
+                {t('usage.managerPerson')}
+                <Input
+                  value={edit.assignment.assigned_to}
+                  maxLength={120}
+                  onChange={(value) =>
+                    setEdit({ ...edit, assignment: { ...edit.assignment, assigned_to: value } })
+                  }
+                />
+              </label>
+              <label>
+                {t('usage.managerTeam')}
+                <Input
+                  value={edit.assignment.team}
+                  maxLength={120}
+                  onChange={(value) =>
+                    setEdit({ ...edit, assignment: { ...edit.assignment, team: value } })
+                  }
+                />
+              </label>
+              <label>
+                {t('usage.managerPlan')}
+                <Input
+                  value={edit.assignment.plan_label}
+                  maxLength={120}
+                  onChange={(value) =>
+                    setEdit({ ...edit, assignment: { ...edit.assignment, plan_label: value } })
+                  }
+                />
+              </label>
+              <label>
+                {t('usage.managerOwnership')}
+                <Select
+                  value={edit.assignment.ownership}
+                  onChange={(value) => {
+                    if (value === 'company' || value === 'personal' || value === 'unknown')
+                      setEdit({ ...edit, assignment: { ...edit.assignment, ownership: value } });
+                  }}
+                  options={[
+                    { value: 'unknown', label: t('usage.managerUnspecified') },
+                    { value: 'company', label: t('usage.managerCompany') },
+                    { value: 'personal', label: t('usage.managerPersonal') },
+                  ]}
+                />
+              </label>
+              <label>
+                {t('usage.managerTarget')}
+                <Input type="number" min={1} max={100} value={target} onChange={setTarget} />
+              </label>
+              <small className={styles.hint}>{t('usage.managerTargetHint')}</small>
+              <span className={styles.drawerCaption}>{t('usage.managerSubscription')}</span>
+              <label>
+                {t('usage.managerMonthlyCost')}
+                <Input
+                  inputMode="decimal"
+                  value={monthlyCost}
+                  onChange={setMonthlyCost}
+                  placeholder="—"
+                />
+              </label>
+              <label>
+                {t('usage.managerCurrency')}
+                <Select
+                  value={currency}
+                  onChange={setCurrency}
+                  options={subscriptionCurrencies.map((c) => ({ value: c, label: c }))}
+                />
+              </label>
+              <label>
+                {t('usage.managerRenewal')}
+                <Input type="date" value={renewalDate} onChange={setRenewalDate} />
+              </label>
+              <small className={styles.hint}>{t('usage.managerSubscriptionHint')}</small>
+              <div className={styles.drawerActions}>
+                <Button
+                  type="submit"
+                  tone="brand"
+                  disabled={busy || !loaded || !validTarget || !validCost}
+                >
+                  {t('usage.managerSave')}
+                </Button>
+                <Button disabled={busy} onClick={() => setEdit(undefined)}>
+                  {t('usage.managerCancel')}
+                </Button>
+              </div>
+            </form>
+
+            <p className={styles.note}>{t('usage.managerNotActivity')}</p>
+          </div>
+        ) : null}
+      </ContextDrawer>
     </section>
   );
 }

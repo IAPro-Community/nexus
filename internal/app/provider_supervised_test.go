@@ -142,6 +142,17 @@ func TestLaunchableProfilesExplicitBusyRemainsLaunchable(t *testing.T) {
 	}
 }
 
+func TestLaunchableProfilesKeepCandidatesForUsageSelectionFallback(t *testing.T) {
+	candidates := []model.Profile{{Name: "selected"}, {Name: "available"}}
+	got, err := launchableProfiles("codex", "selected", candidates, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "selected" || got[1].Name != "available" {
+		t.Fatalf("got %#v; Usage fallback needs the selected profile and its alternatives", got)
+	}
+}
+
 func TestStripControlFlagsRemovesNoLead(t *testing.T) {
 	r := NewLaunchModeResolver(LaunchModeInput{
 		Args:       []string{"--no-lead", "--yolo"},

@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { frontendGateBlock, updateVerifyLedger } from './verify-ledger.mjs';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(webDir, '..');
@@ -385,22 +386,16 @@ if (!existsSync(historyPath)) {
   writeFileSync(historyPath, readFileSync(historyPath, 'utf8') + historyLine);
 }
 
-// Keep DEV/VERIFY.md pointer fresh without rewriting the whole log.
+// Keep DEV/VERIFY.md pointer fresh without rewriting the whole log: only the
+// frontend-verify block is replaced, so validation records appended after it
+// survive the next run.
 const verifyPath = resolve(repoDir, 'DEV/VERIFY.md');
 if (existsSync(verifyPath)) {
-  const marker = '<!-- frontend-verify:latest -->';
-  const block = [
-    marker,
-    `## Frontend gate — ${stamp}`,
-    '',
-    `Verdict: **${hardFailed.length ? 'FAIL' : 'PASS'}**. Relatório completo: [\`DEV/validation/FRONTEND_LATEST.md\`](validation/FRONTEND_LATEST.md).`,
-    '',
-  ].join('\n');
-  let verify = readFileSync(verifyPath, 'utf8');
-  // Drop any previous frontend-verify blocks (marker + following Frontend gate sections).
-  verify = verify.replace(/\n*<!-- frontend-verify:latest -->[\s\S]*$/m, '\n');
-  verify = `${verify.trimEnd()}\n\n${block}\n`;
-  writeFileSync(verifyPath, verify);
+  const verdict = hardFailed.length ? 'FAIL' : 'PASS';
+  writeFileSync(
+    verifyPath,
+    updateVerifyLedger(readFileSync(verifyPath, 'utf8'), frontendGateBlock(stamp, verdict)),
+  );
 }
 
 process.stderr.write(`\nReport: ${latestPath}\n`);

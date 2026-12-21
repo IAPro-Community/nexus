@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -86,8 +87,9 @@ func (a *Adapter) fetchUsageFromAppServer(ctx context.Context, p model.Profile) 
 	if len(snap.Windows) == 0 {
 		return model.UsageSnapshot{}, false
 	}
-	// The SDK verifies exact local credential generation and remote account.
-	// Nexus still binds that observation to its durable host account scope.
+	// runAppServerRateLimits already normalized duration fallbacks from the raw
+	// payload. The SDK verifies exact local credential generation and remote
+	// account; Nexus still binds that observation to its durable host scope.
 	snap.Account = expected
 	if snap.Plan != "" && snap.Plan != "unknown" {
 		snap.Plan = "ChatGPT " + titlePlan(snap.Plan)
@@ -95,6 +97,69 @@ func (a *Adapter) fetchUsageFromAppServer(ctx context.Context, p model.Profile) 
 		snap.Plan = ""
 	}
 	return snap, true
+}
+
+// officialRateWindow mirrors the one field the SDK parses but does not expose:
+// windowDurationMins. When the duration is absent the SDK substitutes "5h" or
+// "weekly" from the primary/secondary slot, so the raw payload is required to
+// tell an explicit 300/10080 duration from a fallback label.
+type officialRateWindow struct {
+	WindowDurationMins *int `json:"windowDurationMins"`
+}
+
+type officialRateBucket struct {
+	Primary   *officialRateWindow `json:"primary"`
+	Secondary *officialRateWindow `json:"secondary"`
+}
+
+type officialRateResponse struct {
+	RateLimits          officialRateBucket            `json:"rateLimits"`
+	RateLimitsByLimitID map[string]officialRateBucket `json:"rateLimitsByLimitId"`
+}
+
+func officialWindowDurations(raw []byte) ([]*int, bool) {
+	if len(raw) == 0 {
+		return nil, false
+	}
+	var resp officialRateResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, false
+	}
+	bucket := resp.RateLimits
+	if b, ok := resp.RateLimitsByLimitID["codex"]; ok {
+		bucket = b
+	}
+	var durations []*int
+	for _, w := range []*officialRateWindow{bucket.Primary, bucket.Secondary} {
+		if w == nil {
+			continue
+		}
+		durations = append(durations, w.WindowDurationMins)
+	}
+	return durations, true
+}
+
+// normalizeOfficialWindowKinds maps the SDK's raw duration labels onto the
+// canonical vocabulary the rollout decoder uses, so official and observed
+// evidence project identically: 5h, weekly, daily, monthly, window_<n>m and the
+// canonical unknown when no duration was reported.
+func normalizeOfficialWindowKinds(windows []model.UsageWindow, raw []byte) {
+	durations, ok := officialWindowDurations(raw)
+	if !ok || len(durations) != len(windows) {
+		// Without a trustworthy raw payload no duration can authorize
+		// automatic selection.
+		for i := range windows {
+			windows[i].Kind = "unknown"
+		}
+		return
+	}
+	for i, minutes := range durations {
+		if minutes == nil {
+			windows[i].Kind = "unknown"
+			continue
+		}
+		windows[i].Kind = windowKindFromMinutes(*minutes)
+	}
 }
 
 // readProfileScope reads only the existing host-authorized profile. The SDK
@@ -152,6 +217,28 @@ func appServerEnabled() bool {
 	return true
 }
 
+// rateLimitsRecordingRPC remembers the raw official quota payload so the host
+// can normalize fallback window kinds with durations the SDK omits from its
+// projection.
+type rateLimitsRecordingRPC struct {
+	rpc        *sdkcodex.StdioRPC
+	rateLimits json.RawMessage
+}
+
+func (r *rateLimitsRecordingRPC) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	raw, err := r.rpc.Call(ctx, method, params)
+	if err == nil && method == appServerRateLimitsMethod {
+		r.rateLimits = append(r.rateLimits[:0], raw...)
+	}
+	return raw, err
+}
+
+func (r *rateLimitsRecordingRPC) Notify(ctx context.Context, method string, params any) error {
+	return r.rpc.Notify(ctx, method, params)
+}
+
+func (r *rateLimitsRecordingRPC) Close() error { return r.rpc.Close() }
+
 // runAppServerRateLimits delegates the JSON-RPC transport, handshake and
 // quota parsing to the SDK. Nexus retains its existing host isolation policy.
 func runAppServerRateLimits(ctx context.Context, profileHome string, scope model.AccountScope) (model.UsageSnapshot, error) {
@@ -173,10 +260,14 @@ func runAppServerRateLimits(ctx context.Context, profileHome string, scope model
 	if err != nil {
 		return model.UsageSnapshot{}, err
 	}
-	snap, err := sdkparser.Probe(ctx, rpc, scope, scope.AccountID, probeHome, config.FilesystemPathsEquivalent, time.Now)
+	recording := &rateLimitsRecordingRPC{rpc: rpc}
+	snap, err := sdkparser.Probe(ctx, recording, scope, scope.AccountID, probeHome, config.FilesystemPathsEquivalent, time.Now)
 	current, identityErr := readProfileScope(profileHome, scope.ProfileID)
 	if identityErr != nil || current != scope {
 		return model.UsageSnapshot{}, sdkproviders.ErrIdentityMismatch
+	}
+	if err == nil {
+		normalizeOfficialWindowKinds(snap.Windows, recording.rateLimits)
 	}
 	return snap, err
 }

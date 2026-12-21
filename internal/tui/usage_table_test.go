@@ -1,17 +1,44 @@
 package tui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/conversation"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
+
+func TestClassifyRefreshOutcome(t *testing.T) {
+	startedAt := time.Now()
+	tests := []struct {
+		outcome sdkproviders.ProbeOutcome
+		found   bool
+		want    string
+	}{
+		{sdkproviders.ProbeOutcome{Snapshot: model.UsageSnapshot{Status: model.UsageLive, FetchedAt: startedAt}}, true, "updated"},
+		{sdkproviders.ProbeOutcome{Snapshot: model.UsageSnapshot{Status: model.UsageLive, FetchedAt: startedAt.Add(-time.Hour)}}, true, "cached"},
+		{sdkproviders.ProbeOutcome{Snapshot: model.UsageSnapshot{Status: model.UsageCached}}, true, "cached"},
+		{sdkproviders.ProbeOutcome{Code: sdkproviders.ProbeRateLimited}, true, "limited"},
+		{sdkproviders.ProbeOutcome{Code: sdkproviders.ProbeAuthExpired}, true, "auth"},
+		{sdkproviders.ProbeOutcome{Code: sdkproviders.ProbeUnsupported}, true, "unsupported"},
+		{sdkproviders.ProbeOutcome{Code: sdkproviders.ProbeTimeout}, true, "failed"},
+		{sdkproviders.ProbeOutcome{}, false, "failed"},
+	}
+	for _, tc := range tests {
+		if got := classifyRefreshOutcome(tc.outcome, tc.found, startedAt); got != tc.want {
+			t.Errorf("outcome=%+v found=%t got=%s want=%s", tc.outcome, tc.found, got, tc.want)
+		}
+	}
+}
 
 func TestCodexAutoRefreshRejectsWeekOldQuota(t *testing.T) {
 	now := time.Now()
@@ -67,8 +94,8 @@ func TestFilterUsageRowsFindsAcrossIdentityAndGroup(t *testing.T) {
 
 func TestFilterUsageRowsIncludesUnknownProviders(t *testing.T) {
 	rows := []UsageTableRow{
-		{Provider: "agy", Profile: "work", FiveHour: "90%", Weekly: "80%", Status: "DISPONIVEL"},
-		{Provider: "codex", Profile: "personal", FiveHour: "— desconhecido", Weekly: "— desconhecido", Status: "UNKNOWN"},
+		{Provider: "agy", Profile: "work", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}, Status: "DISPONIVEL"},
+		{Provider: "codex", Profile: "personal", Windows: []UsageWindowCell{{Kind: "5h", Value: "— desconhecido"}, {Kind: "weekly", Value: "— desconhecido"}}, Status: "UNKNOWN"},
 	}
 	if got := filterUsageRows(rows, "codex"); len(got) != 1 || got[0].Status != "UNKNOWN" {
 		t.Fatalf("expected codex UNKNOWN row, got %#v", got)
@@ -224,28 +251,31 @@ func TestUnifiedUsageRestoresSelectionAfterEmptyFilter(t *testing.T) {
 }
 
 func TestUsageColumnsAdaptiveWidths(t *testing.T) {
+	// The window columns follow the observed durations, so the fixture carries
+	// the canonical 5h + weekly pair and the assertions check the identity
+	// columns plus the width budget.
+	rows := []UsageTableRow{{
+		Provider: "agy", Profile: "work", Group: "Gemini",
+		Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}},
+		Status:  "OK",
+	}}
 	for _, width := range []int{60, 80, 100, 108, 132, 160, 220} {
-		cols := usageColumns(width)
+		cols := usageColumnsFor(width, rows)
+		specs := usageColumnSpecsFor(width, rows)
 		statusW := 0
 		contaW := 0
 		hasModel := false
-		hasSemana := false
-		hasFive := false
-		for _, c := range cols {
-			if c.Title == "STATUS" {
+		windowCols := 0
+		for i, c := range cols {
+			switch {
+			case c.Title == "STATUS":
 				statusW = c.Width
-			}
-			if c.Title == "CONTA" {
+			case c.Title == "CONTA":
 				contaW = c.Width
-			}
-			if c.Title == "SEMANA" {
-				hasSemana = true
-			}
-			if c.Title == "5H" {
-				hasFive = true
-			}
-			if c.Title == "MODELO" || c.Title == "MODEL" {
+			case c.Title == "MODELO" || c.Title == "MODEL":
 				hasModel = true
+			case i < len(specs) && strings.HasPrefix(specs[i].id, "win:"):
+				windowCols++
 			}
 		}
 		if hasModel {
@@ -254,9 +284,6 @@ func TestUsageColumnsAdaptiveWidths(t *testing.T) {
 		if statusW < 10 {
 			t.Fatalf("width %d STATUS=%d want >=10 so SEM DADOS fits", width, statusW)
 		}
-		if (hasFive || hasSemana) && contaW > 72 {
-			t.Fatalf("width %d CONTA=%d should cap so leftover grows 5H/SEMANA", width, contaW)
-		}
 		got := renderedTableWidth(cols)
 		if got > width {
 			t.Fatalf("width %d rendered table %d exceeds terminal (padding included)", width, got)
@@ -264,17 +291,26 @@ func TestUsageColumnsAdaptiveWidths(t *testing.T) {
 		if width >= 160 && width-got > 3 {
 			t.Fatalf("width %d rendered table %d leaves too much unused space", width, got)
 		}
-		if width < 84 && (hasFive || hasSemana) {
-			t.Fatalf("width %d should hide 5H/SEMANA, cols=%v", width, cols)
+		switch {
+		case width < 52:
+			if windowCols != 0 {
+				t.Fatalf("width %d should hide every window column, cols=%v", width, cols)
+			}
+		case width < 84:
+			if windowCols != 1 {
+				t.Fatalf("width %d should show exactly one window column, cols=%v", width, cols)
+			}
+		case width < 108:
+			if windowCols != 2 {
+				t.Fatalf("width %d should show 5H and the 7D column, cols=%v", width, cols)
+			}
+		default:
+			if windowCols != 2 {
+				t.Fatalf("width %d should show every observed duration, cols=%v", width, cols)
+			}
 		}
-		if width >= 84 && width < 108 && !hasFive {
-			t.Fatalf("width %d should show 5H", width)
-		}
-		if width >= 84 && width < 108 && hasSemana {
-			t.Fatalf("width %d should hide SEMANA", width)
-		}
-		if width >= 108 && !hasSemana {
-			t.Fatalf("width %d should show SEMANA", width)
+		if contaW > 72 && windowCols > 0 {
+			t.Fatalf("width %d CONTA=%d should cap so leftover grows the window columns", width, contaW)
 		}
 	}
 }
@@ -301,10 +337,10 @@ func TestSessionColumnsAdaptiveWidths(t *testing.T) {
 func TestUsageRowsSortedMostAvailableFirst(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{
-			{Provider: "claude", Profile: "off", Status: "SEM DADOS", FiveHour: "—", Weekly: "—"},
-			{Provider: "agy", Profile: "low", Status: "ESGOTADA", FiveHour: "[░░░░░░░░]  0%", Weekly: "[█░░░░░░░] 10%"},
-			{Provider: "codex", Profile: "best", Status: "OK", FiveHour: "[███████░] 85%", Weekly: "[████░░░░] 40%"},
-			{Provider: "gemini", Profile: "mid", Status: "OK", FiveHour: "[███░░░░░] 30%", Weekly: "[████░░░░] 50%"},
+			{Provider: "claude", Profile: "off", Status: "SEM DADOS", Windows: []UsageWindowCell{{Kind: "5h", Value: "—"}, {Kind: "weekly", Value: "—"}}},
+			{Provider: "agy", Profile: "low", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "[░░░░░░░░]  0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "[█░░░░░░░] 10%", Percent: windowPct(10)}}},
+			{Provider: "codex", Profile: "best", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "[███████░] 85%", Percent: windowPct(85)}, {Kind: "weekly", Value: "[████░░░░] 40%", Percent: windowPct(40)}}},
+			{Provider: "gemini", Profile: "mid", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "[███░░░░░] 30%", Percent: windowPct(30)}, {Kind: "weekly", Value: "[████░░░░] 50%", Percent: windowPct(50)}}},
 		},
 		UnconfiguredCLIs: []InstalledProviderInfo{{ID: "cursor", Name: "Cursor CLI", Installed: true, Profiles: 0}},
 	}
@@ -323,8 +359,8 @@ func TestUsageRowsSortedMostAvailableFirst(t *testing.T) {
 func TestUsageTableRendersIndexColumn(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{
-			{Provider: "codex", Profile: "best", Status: "OK", FiveHour: "90%", Weekly: "80%"},
-			{Provider: "agy", Profile: "low", Status: "ESGOTADA", FiveHour: "0%", Weekly: "0%"},
+			{Provider: "codex", Profile: "best", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}},
+			{Provider: "agy", Profile: "low", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}},
 		},
 	}
 	m := newUnifiedUsageModel(opts)
@@ -337,7 +373,7 @@ func TestUsageTableRendersIndexColumn(t *testing.T) {
 	if !strings.Contains(view, "1") || !strings.Contains(view, "2") {
 		t.Fatalf("missing row indices: %q", view)
 	}
-	cols := usageColumns(132)
+	cols := usageColumnsFor(132, m.filteredAccounts)
 	if cols[0].Title != "#" {
 		t.Fatalf("first column=%s", cols[0].Title)
 	}
@@ -358,8 +394,8 @@ func TestUsageTableRendersIndexColumn(t *testing.T) {
 func TestUsageTableCursorStableAcrossResort(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{
-			{Provider: "agy", Profile: "low", Status: "ESGOTADA", FiveHour: "0%", Weekly: "0%"},
-			{Provider: "codex", Profile: "best", Status: "OK", FiveHour: "90%", Weekly: "80%"},
+			{Provider: "agy", Profile: "low", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}},
+			{Provider: "codex", Profile: "best", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}},
 		},
 	}
 	m := newUnifiedUsageModel(opts)
@@ -379,8 +415,8 @@ func TestUsageTableCursorStableAcrossResort(t *testing.T) {
 	// Simulate a poll that inverts remaining capacity and reloads.
 	msg := quotasLoadedMsg{
 		rows: []UsageTableRow{
-			{Provider: "codex", Profile: "best", Status: "OK", FiveHour: "10%", Weekly: "10%"},
-			{Provider: "agy", Profile: "low", Status: "OK", FiveHour: "95%", Weekly: "90%"},
+			{Provider: "codex", Profile: "best", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "10%", Percent: windowPct(10)}, {Kind: "weekly", Value: "10%", Percent: windowPct(10)}}},
+			{Provider: "agy", Profile: "low", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "95%", Percent: windowPct(95)}, {Kind: "weekly", Value: "90%", Percent: windowPct(90)}}},
 		},
 		silent: true,
 	}
@@ -398,10 +434,10 @@ func TestUsageTableCursorStableAcrossResort(t *testing.T) {
 func TestUsageTableRowColumnParityAllWidths(t *testing.T) {
 	rows := []UsageTableRow{{
 		Provider: "agy", Profile: "work", Account: "a@b.com", Group: "Gemini",
-		FiveHour: "[████░░░░] 85%", Weekly: "[█░░░░░░░] 10%", Status: "OK",
+		Windows: []UsageWindowCell{{Kind: "5h", Value: "[████░░░░] 85%", Percent: windowPct(85)}, {Kind: "weekly", Value: "[█░░░░░░░] 10%", Percent: windowPct(10)}}, Status: "OK",
 	}}
 	for _, width := range []int{60, 80, 100, 132} {
-		cols := usageColumns(width)
+		cols := usageColumnsFor(width, rows)
 		tableRows := toUsageTableRowsForWidth(rows, width)
 		if len(tableRows) != 1 {
 			t.Fatalf("width %d rows=%d", width, len(tableRows))
@@ -420,7 +456,7 @@ func TestUsageTableRendersWithinTerminalWidth(t *testing.T) {
 		Rows: []UsageTableRow{{
 			Provider: "agy", Profile: "kiveronegasistemas",
 			Account: "kiver.onegasistemas@gmail.com", Group: "Gemini",
-			FiveHour: "[████░░░░] 85% · 19:4", Weekly: "[█░░░░░░░]  0% · 96%", Status: "OK",
+			Windows: []UsageWindowCell{{Kind: "5h", Value: "[████░░░░] 85% · 19:4", Percent: windowPct(85)}, {Kind: "weekly", Value: "[█░░░░░░░]  0% · 96%", Percent: windowPct(0)}}, Status: "OK",
 		}},
 	}
 	for _, width := range []int{60, 80, 100, 132} {
@@ -439,8 +475,8 @@ func TestUsageTableRendersWithinTerminalWidth(t *testing.T) {
 		if !strings.Contains(view, "#") {
 			t.Fatalf("width %d clipped index header", width)
 		}
-		if width >= 108 && !strings.Contains(view, "SEMANA") {
-			t.Fatalf("width %d clipped SEMANA header", width)
+		if width >= 108 && !strings.Contains(view, "7D") {
+			t.Fatalf("width %d clipped the weekly window header", width)
 		}
 		if !strings.Contains(view, "q sair") {
 			t.Fatalf("width %d lost help chrome: %q", width, view)
@@ -460,8 +496,8 @@ func TestUsageTableStatusKeepsColorWithoutOverflow(t *testing.T) {
 
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{
-			{Provider: "agy", Profile: "work", Account: "work@example.com", FiveHour: "[████████] 100% · 4h", Weekly: "[░░░░░░░░]  0%", Status: "ESGOTADA"},
-			{Provider: "codex", Profile: "ok", Account: "ok@example.com", FiveHour: "[██████░░]  80% · 2h", Weekly: "[████░░░░]  40%", Status: "OK"},
+			{Provider: "agy", Profile: "work", Account: "work@example.com", Windows: []UsageWindowCell{{Kind: "5h", Value: "[████████] 100% · 4h", Percent: windowPct(100)}, {Kind: "weekly", Value: "[░░░░░░░░]  0%", Percent: windowPct(0)}}, Status: "ESGOTADA"},
+			{Provider: "codex", Profile: "ok", Account: "ok@example.com", Windows: []UsageWindowCell{{Kind: "5h", Value: "[██████░░]  80% · 2h", Percent: windowPct(80)}, {Kind: "weekly", Value: "[████░░░░]  40%", Percent: windowPct(40)}}, Status: "OK"},
 		},
 	}
 	m := newUnifiedUsageModel(opts)
@@ -483,7 +519,7 @@ func TestUsageTableStatusKeepsColorWithoutOverflow(t *testing.T) {
 
 func TestQuotaModalEscRestoresTable(t *testing.T) {
 	opts := UnifiedUsageOptions{
-		Rows: []UsageTableRow{{Provider: "codex", Profile: "work", Account: "work@example.com", Status: "OK", FiveHour: "80%", Weekly: "70%"}},
+		Rows: []UsageTableRow{{Provider: "codex", Profile: "work", Account: "work@example.com", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "80%", Percent: windowPct(80)}, {Kind: "weekly", Value: "70%", Percent: windowPct(70)}}}},
 	}
 	m := newUnifiedUsageModel(opts)
 	res, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
@@ -543,7 +579,7 @@ func TestTruncateRunes(t *testing.T) {
 func TestUsageStatusLabelsFitStatusColumn(t *testing.T) {
 	labels := []string{"OK", "ESGOTADA", "SEM DADOS", "OFF", "ESTIMADA"}
 	for _, width := range []int{80, 132, 160} {
-		cols := usageColumns(width)
+		cols := usageColumnsFor(width, nil)
 		statusW := 0
 		for _, c := range cols {
 			if c.Title == "STATUS" {
@@ -616,8 +652,8 @@ func TestFormatResetLineStripsEnglishPrefixes(t *testing.T) {
 }
 
 func TestFormatQuotaWindowShowsNumbersWhenRateLimited(t *testing.T) {
-	windows := []quota.Window{{Kind: "5h", Remaining: 0, ResetDesc: "resets 21:55"}}
-	got := formatQuotaWindow(windows, "5h", string(model.UsageRateLimited))
+	window := quota.Window{Kind: "5h", Remaining: 0, ResetDesc: "resets 21:55"}
+	got := newWindowCell(window, string(model.UsageRateLimited), time.Now()).Value
 	if !strings.Contains(got, "0%") || !strings.Contains(got, "21:55") {
 		t.Fatalf("rate limited window must keep its measured values, got %q", got)
 	}
@@ -750,11 +786,11 @@ func TestAccountRefreshedReplacesOnlyThatAccount(t *testing.T) {
 
 func TestUsageTableRowsMatchColumnCount(t *testing.T) {
 	rows := []UsageTableRow{
-		{Provider: "codex", Profile: "a", Status: "OK", FiveHour: "90%", Weekly: "80%"},
-		{Provider: "agy", Profile: "b", Status: "ESGOTADA", FiveHour: "0%", Weekly: "0%"},
+		{Provider: "codex", Profile: "a", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}},
+		{Provider: "agy", Profile: "b", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}},
 	}
 	for _, width := range []int{60, 80, 100, 132} {
-		cols := usageColumns(width)
+		cols := usageColumnsFor(width, rows)
 		tableRows := toUsageTableRowsForWidth(rows, width)
 		if len(tableRows) != 2 {
 			t.Fatalf("width %d rows=%d", width, len(tableRows))
@@ -773,8 +809,8 @@ func TestUsageTableRowsMatchColumnCount(t *testing.T) {
 func TestUsageTableCursorSurvivesResort(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{
-			{Provider: "codex", Profile: "low", Status: "OK", FiveHour: "10%", Weekly: "10%"},
-			{Provider: "agy", Profile: "high", Status: "OK", FiveHour: "90%", Weekly: "90%"},
+			{Provider: "codex", Profile: "low", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "10%", Percent: windowPct(10)}, {Kind: "weekly", Value: "10%", Percent: windowPct(10)}}},
+			{Provider: "agy", Profile: "high", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "90%", Percent: windowPct(90)}}},
 		},
 	}
 	m := newUnifiedUsageModel(opts)
@@ -795,8 +831,8 @@ func TestUsageTableCursorSurvivesResort(t *testing.T) {
 	res, _ := m.Update(quotasLoadedMsg{
 		silent: true,
 		rows: []UsageTableRow{
-			{Provider: "codex", Profile: "low", Status: "OK", FiveHour: "95%", Weekly: "95%"},
-			{Provider: "agy", Profile: "high", Status: "OK", FiveHour: "5%", Weekly: "5%"},
+			{Provider: "codex", Profile: "low", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "95%", Percent: windowPct(95)}, {Kind: "weekly", Value: "95%", Percent: windowPct(95)}}},
+			{Provider: "agy", Profile: "high", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "5%", Percent: windowPct(5)}, {Kind: "weekly", Value: "5%", Percent: windowPct(5)}}},
 		},
 	})
 	m = res.(usageTableModel)
@@ -992,8 +1028,8 @@ func TestAccountsRefreshedMergeResults(t *testing.T) {
 	if len(m.allAccounts) != 2 {
 		t.Fatalf("expected 2 accounts, got %d", len(m.allAccounts))
 	}
-	if !strings.Contains(m.statusMsg, "2 conta(s) atualizada(s)") {
-		t.Fatalf("status message should report 2 updated, got %q", m.statusMsg)
+	if !strings.Contains(m.statusMsg, "1 atualizada(s) · 1 cache") {
+		t.Fatalf("status message should distinguish live and cache, got %q", m.statusMsg)
 	}
 }
 
@@ -1017,7 +1053,7 @@ func TestAccountsRefreshedMixedOkAndStale(t *testing.T) {
 	}}
 	res, _ := m.Update(msg)
 	m = res.(usageTableModel)
-	if !strings.Contains(m.statusMsg, "1 atualizada(s) · 1 sem dados") {
+	if !strings.Contains(m.statusMsg, "1 atualizada(s)") || !strings.Contains(m.statusMsg, "1 falha(s)") {
 		t.Fatalf("status should report 1 ok + 1 stale, got %q", m.statusMsg)
 	}
 }
@@ -1089,8 +1125,9 @@ func TestRenderAccountCellsStalenessSuffix(t *testing.T) {
 		Provider: "codex", Profile: "work", Status: "OK",
 		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-2 * time.Hour),
 	}
-	cols := usageColumns(120)
-	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecs(120)), 1, false)
+	rows := []UsageTableRow{row}
+	cols := usageColumnsFor(120, rows)
+	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecsFor(120, rows)), 1, false)
 	statusCell := cells[len(cells)-1]
 	if !strings.Contains(statusCell, "h\u00e1") {
 		t.Fatalf("stale STATUS should contain age suffix, got %q", statusCell)
@@ -1102,8 +1139,9 @@ func TestRenderAccountCellsFreshNoSuffix(t *testing.T) {
 		Provider: "codex", Profile: "work", Status: "OK",
 		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-5 * time.Minute),
 	}
-	cols := usageColumns(120)
-	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecs(120)), 1, false)
+	rows := []UsageTableRow{row}
+	cols := usageColumnsFor(120, rows)
+	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecsFor(120, rows)), 1, false)
 	statusCell := cells[len(cells)-1]
 	if strings.Contains(statusCell, "h\u00e1") {
 		t.Fatalf("fresh STATUS should not have age suffix, got %q", statusCell)
@@ -1179,9 +1217,9 @@ func TestUsageTableReprobesCodexAfterLockCanBeReleased(t *testing.T) {
 
 func TestUsageHealthSummaryBuckets(t *testing.T) {
 	rows := []UsageTableRow{
-		{Provider: "codex", Profile: "a", FiveHour: "80%", Weekly: "80%", Status: "OK"},
-		{Provider: "agy", Profile: "b", FiveHour: "0%", Weekly: "0%", Status: "ESGOTADA"},
-		{Provider: "gemini", Profile: "c", FiveHour: "—", Weekly: "—", Status: "SEM DADOS"},
+		{Provider: "codex", Profile: "a", Windows: []UsageWindowCell{{Kind: "5h", Value: "80%", Percent: windowPct(80)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}, Status: "OK"},
+		{Provider: "agy", Profile: "b", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}, Status: "ESGOTADA"},
+		{Provider: "gemini", Profile: "c", Windows: []UsageWindowCell{{Kind: "5h", Value: "—"}, {Kind: "weekly", Value: "—"}}, Status: "SEM DADOS"},
 		{Provider: "cursor", Profile: "d", Status: "—", IsUnconfigured: true},
 	}
 	got := usageHealthSummary(rows)
@@ -1199,10 +1237,11 @@ func TestUsageHealthSummaryBuckets(t *testing.T) {
 func TestRenderAccountCellsCompactRepeatsUseGroupOnly(t *testing.T) {
 	row := UsageTableRow{
 		Provider: "agy", Profile: "work", Account: "user@example.com",
-		Group: "Claude & GPT Models", Status: "OK", FiveHour: "90%", Weekly: "90%",
+		Group: "Claude & GPT Models", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "90%", Percent: windowPct(90)}},
 	}
-	cols := usageColumns(120)
-	ids := columnIDs(usageColumnSpecs(120))
+	rows := []UsageTableRow{row}
+	cols := usageColumnsFor(120, rows)
+	ids := columnIDs(usageColumnSpecsFor(120, rows))
 	full := renderAccountCells(row, cols, ids, 1, false)
 	repeat := renderAccountCells(row, cols, ids, 2, true)
 
@@ -1242,5 +1281,122 @@ func TestBuildUsageRowsMarksExpiredAuthAsLoginExpired(t *testing.T) {
 	}
 	if rows[0].Status != "LOGIN EXP." {
 		t.Fatalf("status=%q want LOGIN EXP.", rows[0].Status)
+	}
+}
+
+func TestUsageWindowValidityAndExhaustion(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	group := quota.ModelGroup{Windows: []quota.Window{{Kind: "5h", Remaining: 0}, {Kind: "weekly", Remaining: 80}}}
+	if got := formatGroupStatus(group, string(model.UsageLive)); got != "ESGOTADA" {
+		t.Fatalf("exhausted window: %q", got)
+	}
+	expired := quota.Window{Kind: "5h", Remaining: 85, ResetTime: &past}
+	if got := newWindowCell(expired, string(model.UsageLive), time.Now()).Value; got != localization.T("tui.usage.windowStateExpired") {
+		t.Fatalf("expired window displayed as capacity: %q", got)
+	}
+	daily := quota.Window{Kind: "daily", Remaining: 70}
+	cell := newWindowCell(daily, string(model.UsageLive), time.Now())
+	if cell.Kind != "daily" {
+		t.Fatalf("daily quota must keep its own duration, got %q", cell.Kind)
+	}
+	if got := windowHeaderToken(cell.Kind); got == localization.T("tui.usage.windowShort5h") {
+		t.Fatalf("daily quota must not be labeled 5h: %q", got)
+	}
+}
+
+func TestUsageSharedFixtureGroupStatus(t *testing.T) {
+	fixture := testutil.NewUsageFixture(t)
+	fixture.SetNow(time.Now())
+	for _, tc := range []struct {
+		id   string
+		want map[string]string
+	}{
+		{"zero_and_weekly_80", map[string]string{"primary_pool": "ESGOTADA"}},
+		{"independent_group_usable", map[string]string{"primary_pool": "ESGOTADA", "independent_pool": "OK"}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			snapshot, err := fixture.ScenarioSnapshot(tc.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			view := quota.BuildQuotaView(snapshot, "", "")
+			if len(view.ModelGroups) != len(tc.want) {
+				t.Fatalf("groups=%d, want %d", len(view.ModelGroups), len(tc.want))
+			}
+			for _, group := range view.ModelGroups {
+				if got, want := formatGroupStatus(group, string(snapshot.Status)), tc.want[group.Key]; got != want {
+					t.Errorf("group %q status=%q, want %q", group.Key, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestRemovedProfileIgnoresLateResponses(t *testing.T) {
+	m := usageTableModel{removedProfiles: map[string]bool{"codex:gone": true}}
+	row := UsageTableRow{Provider: "codex", Profile: "gone"}
+	for _, msg := range []tea.Msg{
+		accountRefreshedMsg{provider: "codex", profile: "gone", rows: []UsageTableRow{row}},
+		accountsRefreshedMsg{results: []accountRefreshedMsg{{provider: "codex", profile: "gone", rows: []UsageTableRow{row}}}},
+		quotasLoadedMsg{rows: []UsageTableRow{row}, silent: true},
+	} {
+		updated, _ := m.Update(msg)
+		m = updated.(usageTableModel)
+		if len(m.allAccounts) != 0 {
+			t.Fatalf("removed profile restored by %T", msg)
+		}
+	}
+}
+
+func TestQuotaModalScrollShowsLastWindowAndStopsAtEnd(t *testing.T) {
+	m := newUnifiedUsageModel(UnifiedUsageOptions{Rows: []UsageTableRow{{Provider: "codex", Profile: "work", Status: "OK"}}})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
+	m = updated.(usageTableModel)
+	m.modalMode = ModalQuotaDetails
+	// The detail modal is the surface under test: it names each observed
+	// window by its localized duration label, not by the short column token.
+	windows := make([]quota.Window, 0, 12)
+	for i := range 12 {
+		windows = append(windows, quota.Window{Kind: fmt.Sprintf("window_%02dm", i), Remaining: 50})
+	}
+	m.cachedQuotaView["codex:work"] = quotaViewCache{view: quota.QuotaView{ModelGroups: []quota.ModelGroup{{Windows: windows}}}}
+	for range 100 {
+		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		m = updated.(usageTableModel)
+	}
+	wantLast := localization.T("tui.usage.windowDetailMinutes", map[string]any{"Count": 11})
+	if !strings.Contains(m.View(), wantLast) {
+		t.Fatalf("last observed window (%q) must be visible after scrolling to the end", wantLast)
+	}
+	old := m.quotaScroll
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m = updated.(usageTableModel)
+	if m.quotaScroll != old-1 {
+		t.Fatalf("up must move after reaching end: %d -> %d", old, m.quotaScroll)
+	}
+}
+
+func TestUsageRejectsOlderObservationForSameAccount(t *testing.T) {
+	now := time.Now()
+	current := UsageTableRow{Provider: "codex", Profile: "work", Account: "account@example.test", AccountScope: model.AccountScope{ProviderID: "codex", ProfileID: "work", AccountID: "a", IdentityVersion: "1"}, FetchedAt: now, Windows: []UsageWindowCell{{Kind: "5h", Value: "new"}}}
+	older := current
+	older.FetchedAt = now.Add(-time.Minute)
+	older.Windows = []UsageWindowCell{{Kind: "5h", Value: "old"}}
+	for _, message := range []tea.Msg{
+		quotasLoadedMsg{rows: []UsageTableRow{older}, silent: true},
+		accountRefreshedMsg{provider: "codex", profile: "work", rows: []UsageTableRow{older}},
+		accountsRefreshedMsg{results: []accountRefreshedMsg{{provider: "codex", profile: "work", rows: []UsageTableRow{older}}}},
+	} {
+		m := newUnifiedUsageModel(UnifiedUsageOptions{Rows: []UsageTableRow{current}})
+		updated, _ := m.Update(message)
+		got := updated.(usageTableModel)
+		if len(got.allAccounts) != 1 || generationTestObservation(got.allAccounts[0]) != "new" {
+			t.Fatalf("older %T replaced data: %+v", message, got.allAccounts)
+		}
+	}
+	changed := older
+	changed.AccountScope.AccountID = "different"
+	if olderAccountObservation([]UsageTableRow{current}, []UsageTableRow{changed}) {
+		t.Fatal("must not keep quota from another identity")
 	}
 }

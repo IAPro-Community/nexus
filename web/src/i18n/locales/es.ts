@@ -1822,12 +1822,30 @@ export const es = {
     providerDiscoveryTitle: 'Conecte una sesión existente del proveedor',
     providerDiscoveryBody:
       'Nexus detecta una sesión compatible en este equipo y la copia a un perfil aislado cuando elige Conectar.',
+    managerManualTitle: 'Suscripciones manuales',
+    managerManualBody:
+      'Registra suscripciones sin conexión y vincúlalas a una cuenta verificada cuando estén listas.',
+    managerHistoryTitle: 'Historial del Manager',
+    managerHistoryBody:
+      'Consulta los cambios registrados de asignaciones y suscripciones en el área Manager.',
+    managerCoverageTitle: 'Historial y cobertura de uso',
+    managerCoverageBody:
+      'Compara el uso por persona, equipo o proveedor. Los tramos sin muestra son distintos de cero; la señal de inactividad requiere cinco ciclos completos.',
+    managerCostTitle: 'Costo de la ventana separado por origen',
+    managerCostBody:
+      'El costo reportado por el proveedor, el equivalente de API y el inferido aparecen separados. El equivalente de API es una estimación, nunca una factura de su cuenta.',
+    usageMonitoringTitle: 'Reserve un perfil para monitorización',
+    usageMonitoringBody:
+      'La reserva impide nuevas tareas sin interrumpir las sesiones existentes. La ejecución solo vuelve tras una confirmación explícita.',
     accountBalancingTitle: 'Balanceo de cuentas',
     accountBalancingBody:
       'Mira qué cuentas usan ahora las sesiones de terminal y controla el cambio automático de cuenta.',
     usageDiagnosticsTitle: 'Diagnóstico de uso de un vistazo',
     usageDiagnosticsBody:
       'Vea la salud de recolección por cuenta, evidencias stale y problemas de integración con Maestro, con una acción directa para cada uno.',
+    usageObservedWindowsTitle: 'Ventanas de cuota observadas',
+    usageObservedWindowsBody:
+      'Consulta las duraciones del proveedor y distingue cuotas medidas, no disponibles o caducadas.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -1888,12 +1906,30 @@ export const es = {
     providerDiscoveryTitle: 'Sesiones existentes de proveedores',
     providerDiscoveryBody:
       'Conecte una sesión compatible detectada en este equipo a un perfil aislado.',
+    managerManualTitle: 'Suscripciones manuales',
+    managerManualBody:
+      'Registra suscripciones sin conexión y vincúlalas a una cuenta verificada cuando estén listas.',
+    managerHistoryTitle: 'Historial del Manager',
+    managerHistoryBody:
+      'Consulta los cambios registrados de asignaciones y suscripciones en el área Manager.',
+    managerCoverageTitle: 'Cobertura del historial del Manager',
+    managerCoverageBody:
+      'Consulta las muestras de cada tramo del ciclo y agrupa por persona, equipo o proveedor. La señal de inactividad no cambia planes ni facturación.',
+    managerCostTitle: 'Costo separado por origen',
+    managerCostBody:
+      'Reportado por el proveedor, equivalente de API e inferido quedan en columnas distintas y no se suman. Las observaciones sin costo aparecen como recuento, no como cero.',
+    usageMonitoringTitle: 'Monitorización sin interrumpir sesiones',
+    usageMonitoringBody:
+      'La reserva bloquea nuevas tareas y mantiene las sesiones actuales. Permita la ejecución de nuevo solo tras confirmar el cambio.',
     accountBalancingTitle: 'Cuentas en uso y cambio automático',
     accountBalancingBody:
       'Este panel muestra las cuentas que usa la terminal y activa o desactiva el cambio automático cuando una cuenta está ocupada o sin cuota.',
     usageDiagnosticsTitle: 'Diagnóstico de uso',
     usageDiagnosticsBody:
       'Salud de recolección, evidencias stale y problemas de integración con Maestro, cada uno con una acción directa.',
+    usageObservedWindowsTitle: 'Ventanas de cuota observadas',
+    usageObservedWindowsBody:
+      'Cada cuenta muestra sus ventanas y duraciones observadas. Los valores ausentes no se tratan como cero.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -2368,6 +2404,9 @@ export const es = {
       'Este dispositivo no recibió el papel de Manager. Pide una nueva invitación al responsable.',
     footerNote:
       'Una asignación declarada no comprueba el consumo individual. Las cuotas vienen del monitor local de proveedores.',
+    endSession: 'Cerrar sesión',
+    endSessionHint: 'Este dispositivo perderá el acceso al panel hasta una nueva invitación.',
+    endSessionError: 'El servidor no pudo confirmar el cierre de sesión.',
   },
 
   usage: {
@@ -2385,6 +2424,39 @@ export const es = {
     managerAtRisk: 'En riesgo / meta alcanzada',
     managerWithoutQuota: 'Sin cuota actual',
     managerReports: 'Informes',
+    managerManualTitle: 'Suscripciones manuales',
+    managerManualNote:
+      'Suscripciones sin cuenta conectada. Vincular transfiere el precio y la renovación y archiva el registro manual. Se conserva una asignación existente.',
+    managerManualEdit: 'Editar suscripción',
+    managerManualAdd: 'Añadir suscripción',
+    managerManualName: 'Nombre de la suscripción',
+    managerProvider: 'Proveedor',
+    managerManualLoadError: 'No se pudieron cargar las suscripciones.',
+    managerManualSaveError: 'No se pudo guardar. Actualiza los datos e inténtalo de nuevo.',
+    managerManualLinkError:
+      'No se pudo vincular. Revisa la cuenta y sus valores, actualiza e inténtalo de nuevo.',
+    managerManualEmpty: 'No hay suscripciones manuales.',
+    managerManualLinked: 'Vinculada',
+    managerManualArchived: 'Archivada',
+    managerManualActive: 'Activa',
+    managerManualRestore: 'Restaurar',
+    managerManualArchive: 'Archivar',
+    managerManualLinkTarget: 'Selecciona la cuenta verificada',
+    managerManualLink: 'Vincular cuenta',
+    managerHistory: 'Historial',
+    managerHistoryNote:
+      'Cambios registrados desde la activación del historial. Los datos anteriores pueden faltar.',
+    managerHistoryError: 'No se pudo cargar el historial.',
+    managerForbidden: 'Tu sesión no puede administrar las asignaciones de cuentas.',
+    managerConflict: 'Los datos de Manager cambiaron. Actualiza e inténtalo de nuevo.',
+    managerUnavailable: 'Los datos de Manager no están disponibles temporalmente.',
+    managerRequestFailed:
+      'No se pudieron cargar los datos de Manager. Actualiza e inténtalo de nuevo.',
+    managerNetworkFailure:
+      'No se pudo conectar con el servicio Manager. Comprueba la conexión e inténtalo de nuevo.',
+    managerHistoryLoading: 'Cargando historial…',
+    managerHistoryEmpty: 'No hay cambios registrados.',
+    managerHistoryUnknownAccount: 'Cuenta no disponible',
     managerInventory: 'Inventario de cuentas',
     managerReportTitle: 'Informe de uso por responsable',
     managerReportPeriod: 'Período del informe',
@@ -2392,6 +2464,8 @@ export const es = {
     managerReportExport: 'Exportar CSV',
     managerReportEmpty: 'No hay datos del informe en este período.',
     managerReportMean: 'Pico medio observado',
+    managerReportCoverageInsufficient:
+      'Cobertura insuficiente de ciclos completos para calcular la media.',
     managerReportMax: 'Mayor pico observado',
     managerReportCycles: 'Ciclos muestreados',
     managerReportExhausted: 'Ciclos con agotamiento observado',
@@ -2404,7 +2478,64 @@ export const es = {
     managerReportNote:
       'Informe de asignaciones actuales. Los picos son límites inferiores observados, no actividad individual ni tokens totales. La ausencia de historial no significa consumo cero.',
     managerReportNoCycles: 'Sin ciclos terminados muestreados',
+    managerReportGroupBy: 'Agrupar informe por',
+    managerReportIdleStatus: 'Señal de inactividad',
+    managerReportGroups: 'Resumen por grupo',
+    managerReportAccounts: 'Cuentas',
+    managerReportMonthlyTotal: 'Suscripción mensual declarada',
+    managerReportMeasuredCost: 'Costo medido por el proveedor',
+    managerReportProviderCostUnavailable: 'Sin datos de costo medido por el proveedor',
+    managerCostEvidenceTitle: 'Evidencia de costo de la ventana',
+    managerCostProviderReported: 'Reportado por el proveedor',
+    managerCostApiEquivalent: 'Equivalente de API (estimado)',
+    managerCostInferred: 'Inferido (no medido)',
+    managerCostSources: 'Fuentes',
+    managerCostUnknown: 'Observaciones sin costo conocido',
+    managerCostUnattributedTitle: 'Consumo no atribuible',
+    managerCostUnattributedHint:
+      'Las cuentas compartidas fuera de Nexus no tienen persona verificada; su consumo queda aquí y nunca se reparte entre personas.',
+    managerCostWindowHint:
+      'Los valores en USD vienen del libro local de observaciones. El equivalente de API es una estimación, no gasto real.',
+    managerCostCsvColumns:
+      'Costo reportado (microUSD),Equivalente API (microUSD),Inferido (microUSD),Sin clasificar (microUSD),Fuentes',
+    managerCostUnclassified: 'Sin clasificar',
+    managerReportCoverage: 'Cobertura de ciclos observados',
+    managerReportReset: 'Reinicio del ciclo',
+    managerReportQuotaGroup: 'Grupo de cuota',
+    managerReportCoveredCycles: 'Ciclos completos con muestras en los cuatro tramos',
+    managerReportHeatmap: 'Mapa de calor de uso por ciclo',
+    managerReportHeatmapLegend:
+      'Cada celda muestra el mayor uso observado en ese tramo del ciclo. Una celda vacía significa que no hubo muestra, no uso cero.',
+    managerReportSegment: 'Tramo {{number}}',
+    managerReportSegmentValue: 'Tramo {{number}}: {{value}} de uso observado',
+    managerReportSegmentMissing: 'Tramo {{number}}: sin muestra',
+    managerReportIdleSignal: 'Uso inferior al 30% en {{count}} ciclos completos',
+    managerReportIdleHint:
+      'La señal se basa en muestras observadas; no cambia el plan, la facturación ni la asignación.',
+    managerReportIdleInsufficient: 'Datos insuficientes para evaluar capacidad ociosa.',
+    managerReportUnassignedGroup: 'Sin responsable/equipo',
     managerReportError: 'Informe no disponible',
+    monitoring: {
+      reservedBadge: 'Solo monitorización',
+      reserveAction: 'Reservar para monitorización',
+      allowExecutionAction: 'Permitir ejecución',
+      allowExecutionTitle: '¿Permitir tareas en este perfil?',
+      allowExecutionDescription:
+        'No se interrumpirá ninguna sesión activa. El cambio falla mientras haya una sesión o reserva de lanzamiento activa.',
+      allowExecutionConfirm: 'Permitir ejecución',
+      reserveSuccess: 'Perfil reservado para monitorización.',
+      allowExecutionSuccess: 'La ejecución está permitida en este perfil.',
+      updateFailed: 'No se pudo actualizar la política del perfil: {{error}}',
+      conflict:
+        'El perfil cambió o está ocupado por una sesión o reserva activa. No se interrumpió ninguna sesión; actualice los datos e inténtelo de nuevo.',
+      unavailable: 'El control de admisión no está disponible. Inténtelo más tarde.',
+      profileNotFound: 'Este perfil ya no está disponible. Actualice la lista de cuentas.',
+      forbidden: 'Su sesión no puede cambiar la política de este perfil.',
+      networkFailure: 'No se pudo conectar con el servicio de monitorización.',
+      genericFailure: 'El servicio no pudo guardar la política del perfil.',
+      refreshFailed:
+        'La política se guardó, pero no se pudo actualizar la lista. Actualícela para ver el estado actual.',
+    },
     managerSubscription: 'Suscripción',
     managerMonthlyCost: 'Costo mensual de la suscripción',
     managerCurrency: 'Moneda',
@@ -2413,7 +2544,16 @@ export const es = {
       'Importe mensual declarado; no es costo de tokens ni API. En blanco significa desconocido.',
     managerExportSubscriptions: 'Exportar suscripciones CSV',
     managerKnownMonthly: 'Costos mensuales conocidos de suscripciones',
-    managerUnknownCost: 'Cuentas sin importe informado',
+    managerAnnualEstimate: 'Proyección anual de importes conocidos',
+    renewalState: {
+      unknown: 'Fecha no disponible',
+      past: 'Fecha pasada',
+      upcoming: 'Próxima',
+      scheduled: 'Programada',
+    },
+    managerAnnualEstimateHint:
+      'Importe mensual declarado multiplicado por 12, sin predecir cambios ni pagos.',
+    managerUnknownCost: 'Suscripciones sin importe informado',
     managerCostReportHint:
       'Importes actuales de las cuentas filtradas, no gastos históricos. Las monedas se mantienen separadas.',
     managerTitle: 'Inventario de cuentas',
@@ -2455,7 +2595,18 @@ export const es = {
     managerIdentity: 'Reconecte y verifique la cuenta para editar su asignación.',
     managerNotActivity: 'La asignación es declarada; no demuestra consumo individual.',
     managerMissingQuota: 'No disponible o desactualizada',
+    managerMetricsUnavailable: 'Las métricas históricas y previsiones no están disponibles.',
+    managerMetricsRecovered: 'Las métricas históricas y previsiones vuelven a estar disponibles.',
+    managerSyncUnavailable:
+      'No se pudieron actualizar las asignaciones. Se muestran los últimos datos recibidos.',
     managerSaved: 'Asignación guardada',
+    managerConflictNotice:
+      'Otra sesión actualizó esta asignación. Valores del servidor: {{person}} · {{team}}. Tu borrador sigue abierto.',
+    managerKeepDraft: 'Mantener mi borrador con la revisión actual',
+    managerUseLatest: 'Descartar borrador y cargar los valores actuales',
+    managerConflictReloadFailed:
+      'Cambió la revisión, pero no se pudieron recargar los valores actuales.',
+    managerConflictRemoved: 'Esta asignación ya no existe. Cierra y recarga Manager.',
     managerRegister: 'Registrar cuenta',
     managerWindow: 'Ventana',
     managerAll: 'Todas las cuentas',
@@ -2574,8 +2725,17 @@ export const es = {
     },
     window: {
       fiveHour: 'Límite de 5 horas',
+      daily: 'Límite diario',
+      monthly: 'Límite mensual',
       weekly: 'Límite semanal',
+      minutes: 'Límite de {{count}} minutos',
       unknown: 'Cuota',
+    },
+    windowState: {
+      unlimited: 'Sin límite',
+      limited: 'Limitado, sin porcentaje',
+      unmeasured: 'Sin medición',
+      expired: 'Lectura expirada',
     },
     freshness: {
       seconds: '{{status}} · hace {{count}}s',

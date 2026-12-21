@@ -12,10 +12,16 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/containment"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 func TestMain(m *testing.M) {
+	// The sandbox provider run executes this same binary as a containment
+	// supervisor; dispatch it before the test harness treats the argv as tests.
+	if ok, args := containment.IsSupervisorInvocation(os.Args[1:]); ok {
+		os.Exit(containment.RunSupervisor(args))
+	}
 	testDir, err := os.MkdirTemp("", "ai-control-launcher-test-*")
 	if err == nil {
 		defer os.RemoveAll(testDir)

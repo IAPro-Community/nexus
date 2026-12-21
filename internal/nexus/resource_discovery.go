@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/profile"
@@ -43,6 +45,7 @@ func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, er
 	}
 
 	cfg, cfgErr := config.LoadConfig()
+	cooldowns := cooldown.NewTracker()
 
 	type providerDetect struct {
 		installed bool
@@ -127,6 +130,18 @@ func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, er
 			usageSnapshot := profile.GetSanitizedUsageSnapshot(p.Provider, p.Name, acc.Email)
 			qv := profile.GetQuotaView(p.Provider, p.Name, acc.Plan, acc.Email)
 			available := reconcileResourceAvailability(&qv, det.ok, det.installed, authenticated)
+
+			// A profile reserved for quota monitoring stays visible for quota
+			// reads, but it can never become an execution target. The policy
+			// is projected onto the account (available=false plus the marker
+			// itself) so the shared eligibility gate rejects it for automatic
+			// and explicit selection alike, and continuity reaches the next
+			// eligible candidate instead of stopping on the marked highest
+			// score.
+			reserved := profileReservedForMonitoring(p.Provider, p.Name)
+			if reserved {
+				available = false
+			}
 			proj := qv.ProjectionAt(now, quota.DefaultTTL, authenticated, health)
 			quotaRemaining := quotaRemainingRatio(qv)
 			if proj.EffectiveRemaining != nil {
@@ -140,30 +155,50 @@ func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, er
 			}
 			quotaTotal := quotaTotalRatio(qv)
 			resourceChannels := subscriptionResourceChannels(usageSnapshot)
+			var cooling bool
+			var cooldownRecord *cooldown.Record
+			if acc.AccountScope.Verifiable() {
+				cooling, cooldownRecord = cooldowns.IsRateLimitedForScope(acc.AccountScope)
+			} else {
+				cooling, cooldownRecord = cooldowns.IsRateLimited(p.Provider, p.Name)
+			}
+			var cooldownUntil *time.Time
+			// Only a deadline still in the future is a block: a durable record
+			// read between hops can already be expired, and projecting its past
+			// ResetAt would block the identity for pointer-only consumers.
+			if cooling && cooldownRecord != nil && cooldownRecord.ResetAt.After(now) {
+				reset := cooldownRecord.ResetAt
+				cooldownUntil = &reset
+			}
 
 			item := ProviderAccount{
-				ID:               id,
-				Provider:         p.Provider,
-				Profile:          p.Name,
-				DisplayName:      displayName,
-				Authenticated:    authenticated,
-				Health:           health,
-				IsDefault:        isDefault,
-				Available:        available,
-				AvailReasons:     &qv.AvailReasons,
-				QuotaView:        &qv,
-				QuotaProjection:  &proj,
-				Capabilities:     capabilities,
-				ResourceChannels: resourceChannels,
-				QuotaRemaining:   quotaRemaining,
-				QuotaTotal:       quotaTotal,
-				RateLimited:      qv.Status == "RATE_LIMITED",
-				NetworkError:     strings.EqualFold(strings.TrimSpace(qv.Status), "ERROR"),
-				Scope:            acc.AccountScope,
-				LastChecked:      now,
+				ID:                 id,
+				Provider:           p.Provider,
+				Profile:            p.Name,
+				DisplayName:        displayName,
+				Authenticated:      authenticated,
+				Health:             health,
+				IsDefault:          isDefault,
+				Available:          available,
+				AvailReasons:       &qv.AvailReasons,
+				QuotaView:          &qv,
+				QuotaProjection:    &proj,
+				Capabilities:       capabilities,
+				ResourceChannels:   resourceChannels,
+				QuotaRemaining:     quotaRemaining,
+				QuotaTotal:         quotaTotal,
+				RateLimited:        qv.Status == "RATE_LIMITED",
+				CooldownUntil:      cooldownUntil,
+				NetworkError:       strings.EqualFold(strings.TrimSpace(qv.Status), "ERROR"),
+				Scope:              acc.AccountScope,
+				MonitoringOnly:     reserved,
+				MonitoringRevision: p.MonitoringRevision,
+				LastChecked:        now,
 			}
 			attachCredentialProvenance(&item, p.Provider, p.Name, authenticated, acc.ExternalAccountID)
-			elig := quota.EvaluateEligibility(accountEligibilityInput(item, false))
+			// The canonical projection carries the reservation policy, so the
+			// inventory names the real barrier instead of a quota reason.
+			elig := accountEligibility(item, false)
 			item.Eligibility = &elig
 			accounts[idx] = item
 		}(i, prof)
@@ -226,6 +261,11 @@ func (n *Nexus) allocateResourceFromAccounts(ctx context.Context, agentID, provi
 	if provider == "" || profileName == "" {
 		return nil, fmt.Errorf("provider and profile are required")
 	}
+	// Allocation persists the pair as the Agent's execution resource. A profile
+	// reserved for quota monitoring must never become a work target.
+	if err := launcher.EnsureProfileExecutable(provider, profileName); err != nil {
+		return nil, err
+	}
 	if policy == "" {
 		policy = PolicyBalanced
 	}
@@ -287,7 +327,12 @@ func validateResourceFromAccounts(provider, profileName string, accounts []Provi
 }
 
 func validateResourceAccount(account ProviderAccount) error {
-	elig := quota.EvaluateEligibility(accountEligibilityInput(account, true))
+	// Explicit selection must honor the persisted monitoring policy too: a
+	// reserved profile is a valid quota read, never a work target.
+	if err := launcher.EnsureProfileExecutable(account.Provider, account.Profile); err != nil {
+		return err
+	}
+	elig := accountEligibility(account, true)
 	if !elig.Eligible {
 		if elig.Message != "" {
 			return fmt.Errorf("resource %s: %s", account.ID, elig.Message)
@@ -295,6 +340,13 @@ func validateResourceAccount(account ProviderAccount) error {
 		return fmt.Errorf("resource %s is ineligible (%s)", account.ID, elig.Reason)
 	}
 	return nil
+}
+
+// profileReservedForMonitoring reports whether the persisted monitoring
+// policy bars a discovered profile from becoming an execution target. An
+// unreadable policy fails closed.
+func profileReservedForMonitoring(provider, profile string) bool {
+	return monitoringProfileExcluded(model.Profile{Provider: provider, Name: profile})
 }
 
 func (n *Nexus) ResolveStartParams(agentID, provider, profile string) (string, string, error) {
@@ -320,6 +372,9 @@ func (n *Nexus) ResolveStartParams(agentID, provider, profile string) (string, s
 				p := cfg.Profile
 				if p == "" {
 					p = "default"
+				}
+				if err := launcher.EnsureProfileExecutable(cfg.Provider, p); err != nil {
+					return "", "", err
 				}
 				return cfg.Provider, p, nil
 			}

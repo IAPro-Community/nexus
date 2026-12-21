@@ -14,8 +14,8 @@ import (
 
 func testAccounts() []ProviderAccount {
 	return []ProviderAccount{
-		{Provider: "agy", Profile: "frontend", Authenticated: true, Available: true, QuotaRemaining: 0.8},
-		{Provider: "opencode", Profile: "qa", Authenticated: true, Available: true, QuotaRemaining: 0.7},
+		{Provider: "agy", Profile: "frontend", Authenticated: true, Available: true, QuotaRemaining: 0.8, QuotaView: quotaTestView("agy", "frontend", 0.8)},
+		{Provider: "opencode", Profile: "qa", Authenticated: true, Available: true, QuotaRemaining: 0.7, QuotaView: quotaTestView("opencode", "qa", 0.7)},
 	}
 }
 
@@ -174,8 +174,8 @@ func TestMissionModelFallbackPersistsUnavailableModelProvenance(t *testing.T) {
 
 func TestRuntimeRoutingUsesDeterministicTieBreak(t *testing.T) {
 	accounts := []ProviderAccount{
-		{Provider: "opencode", Profile: "qa", Authenticated: true, Available: true, QuotaRemaining: 0.5},
-		{Provider: "agy", Profile: "frontend", Authenticated: true, Available: true, QuotaRemaining: 0.5},
+		{Provider: "opencode", Profile: "qa", Authenticated: true, Available: true, QuotaRemaining: 0.5, QuotaView: quotaTestView("opencode", "qa", 0.5)},
+		{Provider: "agy", Profile: "frontend", Authenticated: true, Available: true, QuotaRemaining: 0.5, QuotaView: quotaTestView("agy", "frontend", 0.5)},
 	}
 	models := []ModelCandidate{
 		{Provider: "agy", Profile: "frontend", Model: "zeta", CostRank: 1, ReasoningRank: 1, Healthy: true, Authenticated: true, QuotaAvailable: true},
@@ -353,8 +353,8 @@ func TestMissionFallbackPreservesResourceAndFailureProvenance(t *testing.T) {
 			failure: model.FailureQuota,
 			accounts: []ProviderAccount{
 				{ID: "codex-main", Provider: "codex", Profile: "main", Authenticated: true, Available: false, RateLimited: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
-				{ID: "codex-backup", Provider: "codex", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.45},
-				{ID: "agy-backup", Provider: "agy", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.95},
+				{ID: "codex-backup", Provider: "codex", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("codex", "backup", 0.45), QuotaRemaining: 0.45},
+				{ID: "agy-backup", Provider: "agy", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("agy", "backup", 0.95), QuotaRemaining: 0.95},
 			},
 			wantProvider: "codex",
 			wantProfile:  "backup",
@@ -366,7 +366,7 @@ func TestMissionFallbackPreservesResourceAndFailureProvenance(t *testing.T) {
 			accounts: []ProviderAccount{
 				{ID: "codex-main", Provider: "codex", Profile: "main", Authenticated: true, Available: false, RateLimited: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}},
 				{ID: "codex-backup", Provider: "codex", Profile: "backup", Authenticated: false, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 1},
-				{ID: "agy-backup", Provider: "agy", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.60},
+				{ID: "agy-backup", Provider: "agy", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("agy", "backup", 0.60), QuotaRemaining: 0.60},
 			},
 			wantProvider: "agy",
 			wantProfile:  "backup",

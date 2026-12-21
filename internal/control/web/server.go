@@ -507,41 +507,50 @@ func isReadOnlyMethod(method string) bool {
 
 // enforceControl refuses a mutating request from a read-only (viewer) remote
 // session. It must run before any handler side effect.
-// managerAllowedPaths is the complete allowlist for a narrow manager session.
+// managerAllowedPaths is the exact allowlist for a narrow manager session.
 // A manager device receives the account inventory and declared allocations,
 // never terminals, files, agents, dispatch or administrative settings. Remote
 // authorization is enforced here rather than by hiding UI: an unlisted route
-// is refused before any handler runs.
-var managerAllowedPaths = []string{
-	"/api/v1/manager/assignments",
-	"/api/v1/manager/metrics",
-	"/api/v1/manager/report",
-	// The session endpoint lets the SPA render the restricted panel header
-	// (role, expiry) without granting workspace access.
-	"/api/v1/session",
+// is refused before any handler runs. Matching is exact on purpose: a prefix
+// rule would silently grant a future sibling route (for example a new
+// /api/v1/resources/<x>) to a restricted device without review.
+var managerAllowedPaths = map[string]struct{}{
+	"/api/v1/manager/assignments":           {},
+	"/api/v1/manager/metrics":               {},
+	"/api/v1/manager/history":               {},
+	"/api/v1/manager/subscriptions":         {},
+	"/api/v1/manager/subscriptions/link":    {},
+	"/api/v1/manager/subscriptions/history": {},
+	"/api/v1/manager/report":                {},
+	// The session endpoints let the restricted SPA render its header and end
+	// or refresh its own session without granting workspace access.
+	"/api/v1/session":        {},
+	"/api/v1/session/logout": {},
+	"/api/v1/session/rotate": {},
 	// Read-only capacity evidence backing the manager projections.
-	"/api/v1/capacity/status",
-	"/api/v1/capacity/history",
+	"/api/v1/capacity/status":  {},
+	"/api/v1/capacity/history": {},
 	// Cost summary is read-only and already aggregates the same evidence.
-	"/api/v1/cost/summary",
-	"/api/v1/resources",
+	"/api/v1/cost/summary": {},
+	"/api/v1/resources":    {},
 }
 
 func managerPathAllowed(path string) bool {
-	for _, allowed := range managerAllowedPaths {
-		if path == allowed || strings.HasPrefix(path, allowed+"/") {
-			return true
-		}
-	}
-	return false
+	_, ok := managerAllowedPaths[path]
+	return ok
 }
 
 // managerWriteAllowed is the subset of the allowlist a manager session may
-// mutate. Declaring an allocation is the only administrative write in scope;
-// everything else stays read-only for this role.
+// mutate. Declaring an allocation is the administrative write in scope, and a
+// restricted device may also end or rotate its own session: neither grants
+// workspace access, and rotation preserves the narrow role.
 func managerWriteAllowed(path string) bool {
 	return path == "/api/v1/manager/assignments" ||
-		strings.HasPrefix(path, "/api/v1/manager/assignments/")
+		strings.HasPrefix(path, "/api/v1/manager/assignments/") ||
+		path == "/api/v1/manager/subscriptions" ||
+		path == "/api/v1/manager/subscriptions/link" ||
+		path == "/api/v1/session/logout" ||
+		path == "/api/v1/session/rotate"
 }
 
 func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool {

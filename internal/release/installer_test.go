@@ -534,6 +534,25 @@ func TestPublicLicenseMetadataMatchesLicenseFile(t *testing.T) {
 	if !strings.Contains(licenseStr, "Copyright 2026 IAPro") {
 		t.Fatal("LICENSE appendix must carry the project copyright notice")
 	}
+
+	// Distribution manifests must state the same license as LICENSE. They once
+	// said "Proprietary" after the Apache-2.0 relicensing, which would ship
+	// contradictory terms to package managers.
+	for _, path := range []string{".goreleaser.yaml", "packaging/winget/IAPro.Nexus.yaml"} {
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if !strings.HasPrefix(strings.ToLower(trimmed), "license:") {
+				continue
+			}
+			if !strings.Contains(trimmed, "Apache-2.0") {
+				t.Errorf("%s declares %q but LICENSE is Apache-2.0", path, trimmed)
+			}
+		}
+	}
 }
 
 // TestReleaseBuildsStripLocalPaths guards the closed-binary requirement:
@@ -689,6 +708,50 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 		if !strings.Contains(macUninstall, required) {
 			t.Errorf("macOS uninstaller missing %q", required)
 		}
+	}
+}
+
+// TestStableChannelPointerMovesTag guards the release channel anchor. The
+// stable channel release is created on top of the rolling channel-stable tag,
+// so the tag has to move to the certified SHA first; otherwise the published
+// channel keeps resolving to whatever historical commit the tag held.
+func TestStableChannelPointerMovesTag(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".github/workflows/release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := string(data)
+
+	start := strings.Index(release, "Publish stable channel pointer")
+	if start < 0 {
+		t.Fatal("release workflow lost the stable channel pointer step")
+	}
+	var step strings.Builder
+	for _, line := range strings.Split(release[start:], "\n")[1:] {
+		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, " ") {
+			break
+		}
+		step.WriteString(line + "\n")
+	}
+	section := step.String()
+
+	move := strings.Index(section, `refs/tags/${TAG}`)
+	publish := strings.Index(section, `gh release create "$TAG"`)
+	if move < 0 {
+		t.Fatal("stable channel pointer must move refs/tags/channel-stable to the release SHA")
+	}
+	if publish < 0 {
+		t.Fatal("stable channel pointer lost its gh release create call")
+	}
+	if move > publish {
+		t.Error("stable channel pointer must move the tag before creating the release that is anchored to it")
+	}
+	if !strings.Contains(section, "-F force=true") {
+		t.Error("moving the rolling channel tag requires force=true")
 	}
 }
 

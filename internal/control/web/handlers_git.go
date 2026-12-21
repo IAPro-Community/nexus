@@ -490,35 +490,6 @@ func splitGitDiffPerFile(diffText string) []ProjectGitDiffFilePatch {
 	return patches
 }
 
-// gitDirFor returns the .git directory of a workspace (real dir or the
-// gitdir target of a linked worktree), or "" when it cannot be resolved.
-func gitDirFor(dir string) string {
-	dotGit := filepath.Join(dir, ".git")
-	info, err := os.Stat(dotGit)
-	if err != nil {
-		return ""
-	}
-	if info.IsDir() {
-		return dotGit
-	}
-	raw, err := os.ReadFile(dotGit)
-	if err != nil {
-		return ""
-	}
-	line := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(line, "gitdir:") {
-		return ""
-	}
-	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
-	if target == "" {
-		return ""
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(dir, target)
-	}
-	return filepath.Clean(target)
-}
-
 // readGitBranchFast resolves the checked-out Git branch (or short detached SHA)
 // directly from `.git/HEAD` (including linked worktree `gitdir:` files) without
 // spawning a `git` subprocess.

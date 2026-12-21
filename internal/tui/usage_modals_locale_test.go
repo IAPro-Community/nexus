@@ -8,13 +8,13 @@ import (
 )
 
 // Both modals used to be hardcoded Portuguese, including the labels of a
-// money/quota screen. The catalogue keeps the Portuguese text and translates
+// money/quota screen. The catalog keeps the Portuguese text and translates
 // the rest; the alignment helper keeps the value column stable per language.
 func TestQuotaAndAddProfileModalsFollowTheLocale(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{{
 			Provider: "codex", Profile: "work", Account: "work@example.com",
-			Status: "OK", FiveHour: "80%", Weekly: "70%",
+			Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "80%", Percent: windowPct(80)}, {Kind: "weekly", Value: "70%", Percent: windowPct(70)}},
 		}},
 	}
 

@@ -126,6 +126,13 @@ var commandHelpPages = map[string]commandHelpPage{
 		},
 		flags: []string{"--days <n>", "--project-id <id>", "--json"},
 	},
+	"audit": {
+		usage: []string{
+			"{{.P}} audit verify [--json]",
+			"{{.P}} audit list [--limit N] [--json]",
+		},
+		flags: []string{"--json", "--limit <n>"},
+	},
 	"config": {
 		usage: []string{
 			"{{.P}} config show",
@@ -360,7 +367,7 @@ func completionCommands() []string {
 		"runtime", "start", "stop", "ps", "attach", "handoff", "continue",
 		"sessions", "resume", "current",
 		"projects", "agents", "plan", "run",
-		"cost", "doctor", "security", "paths", "config",
+		"cost", "audit", "doctor", "security", "paths", "config",
 		"providers", "profiles", "add", "import", "remove", "rename",
 		"login", "logout", "use", "inspect", "status", "usage",
 		"workspaces", "history", "stats", "export", "issue-report",

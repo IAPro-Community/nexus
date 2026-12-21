@@ -65,6 +65,13 @@
   font-size: var(--nx-font-size-2xs);
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
 .body {
   /* min-height:0 is what lets a grid child actually shrink and scroll instead
      of expanding to its content height. */
@@ -83,6 +90,16 @@
   border-radius: var(--nx-radius);
   background: var(--nx-bg-elevated);
   color: var(--nx-text-soft);
+}
+
+.endError {
+  margin: 0 0 var(--nx-space-3);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
 }
 
 .footer {

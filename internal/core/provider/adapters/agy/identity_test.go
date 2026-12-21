@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
@@ -34,6 +35,9 @@ func agyIdentityFixture(t *testing.T, name, activeEmail string) (model.Profile, 
 	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "profile.json"), []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if activeEmail != "" {
 		if err := os.WriteFile(
 			filepath.Join(home, ".gemini", "google_accounts.json"),
@@ -51,11 +55,9 @@ func agyIdentityFixture(t *testing.T, name, activeEmail string) (model.Profile, 
 		t.Fatal(err)
 	}
 
-	scope := model.AccountScope{
-		ProviderID:      "agy",
-		ProfileID:       name,
-		AccountID:       "scope-account-id-" + name,
-		IdentityVersion: "1",
+	scope, err := usagegen.Scope("agy", name, activeEmail)
+	if err != nil {
+		t.Fatalf("create durable profile scope: %v", err)
 	}
 	return model.Profile{Provider: "agy", Name: name, AccountScope: scope}, scope, root, home
 }

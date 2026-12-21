@@ -60,6 +60,12 @@ func FormatKickoffPrompt(cp WorkCheckpoint) string {
 		}
 		sb.WriteString("Reconcile Git status and the checkpoint before repeating work.\n")
 	}
+	if cp.Pack != nil {
+		// The typed pack leads with constraints and pending work, which the
+		// successor needs before it re-reads any transcript. RenderShort labels
+		// unverified tests explicitly, so this text can never imply a green run.
+		sb.WriteString(cp.Pack.RenderShort())
+	}
 	sb.WriteString("==================================================\n")
 	sb.WriteString("Please inspect the modified files and continue the ongoing task in this workspace.")
 	return security.Redact(sb.String())
@@ -71,22 +77,41 @@ func PerformContextHandoff(ctx context.Context, sourceRuntimeID, targetProvider,
 }
 
 // PerformContextHandoff creates a new session using owned control-plane
-// dependencies.
+// dependencies and a fresh continuity reservation.
 func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, targetProvider, targetProfile string) (*registry.RuntimeSession, error) {
+	return s.PerformContextHandoffWithOptions(ctx, sourceRuntimeID, targetProvider, targetProfile, ContinuityOptions{Reason: "MANUAL"})
+}
+
+// PerformContextHandoffWithOptions creates a new session under the single
+// persistent continuity reservation described by opts.
+func (s *Service) PerformContextHandoffWithOptions(ctx context.Context, sourceRuntimeID, targetProvider, targetProfile string, opts ContinuityOptions) (*registry.RuntimeSession, error) {
 	reg := s.registry
-	source, ok := reg.Get(sourceRuntimeID)
-	if !ok {
-		return nil, fmt.Errorf("source runtime %q not found", sourceRuntimeID)
+	source, err := reg.GetAuthoritative(sourceRuntimeID)
+	if err != nil {
+		return nil, err
 	}
+	// Acquire the single persistent reservation before any external effect.
+	reservation, claimed, err := s.reserveContinuity(sourceRuntimeID, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer reservation.release()
+	source = claimed
 
 	// 1. Resolve Target Profile using Smart Account Selector if unspecified
 	if targetProfile == "" {
-		cfg, _ := config.LoadConfig()
+		cfg, cfgErr := config.LoadConfig()
+		if cfgErr != nil {
+			return nil, fmt.Errorf("resolve handoff configuration: %w", cfgErr)
+		}
 		qEng := quota.NewEngine(5 * time.Minute)
 		cdTracker := cooldown.NewTracker()
 		sel := scheduler.NewSelector(cfg, qEng, cdTracker)
 
-		allProfiles, _ := profile.List()
+		allProfiles, listErr := profile.List()
+		if listErr != nil {
+			return nil, fmt.Errorf("list handoff profiles: %w", listErr)
+		}
 		var candidates []model.Profile
 		accounts := make(map[string]model.AccountInfo)
 		for _, p := range allProfiles {
@@ -96,16 +121,27 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 			}
 		}
 
-		if len(candidates) > 0 {
-			res, _ := sel.SelectBestProfile(ctx, targetProvider, source.Workspace, candidates, accounts, nil)
-			if res != nil && res.SelectedProfile != nil && res.SelectedProfile.Name != "" {
-				targetProfile = res.SelectedProfile.Name
-			} else {
-				targetProfile = candidates[0].Name
-			}
-		} else {
-			targetProfile = "default"
+		if len(candidates) == 0 {
+			return nil, fmt.Errorf("no configured profiles for handoff provider %s", targetProvider)
 		}
+		res, selectErr := sel.SelectBestProfile(ctx, targetProvider, source.Workspace, candidates, accounts, nil)
+		if selectErr != nil {
+			return nil, fmt.Errorf("no eligible handoff profile for %s: %w", targetProvider, selectErr)
+		}
+		if res == nil || res.SelectedProfile == nil || res.SelectedProfile.Name == "" {
+			return nil, fmt.Errorf("no eligible handoff profile for %s", targetProvider)
+		}
+		eligible := false
+		for _, evaluation := range res.Evaluations {
+			if evaluation.Profile.Name == res.SelectedProfile.Name && evaluation.Eligible {
+				eligible = true
+				break
+			}
+		}
+		if !eligible || res.SelectedProfile.Disabled || res.SelectedProfile.MonitoringOnly {
+			return nil, fmt.Errorf("no eligible handoff profile for %s", targetProvider)
+		}
+		targetProfile = res.SelectedProfile.Name
 	}
 
 	// 2. Validate Target Authentication
@@ -145,10 +181,58 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 
 	// 4b. Resolve model for target provider
 	targetModel := ResolveTargetModel(source.Model, source.ProviderID, targetProvider)
+	newRuntimeID := fmt.Sprintf("%s-continue-%s", targetProvider, ids.NewRuntimeID())
+	lineageID := fmt.Sprintf("lin-ctx-%s", ids.NewRuntimeID())
+	operation := registry.ContinuityOperation{
+		ID:                   "continuity-" + newContinuityToken(),
+		Token:                reservation.token,
+		Reason:               opts.Reason,
+		Stage:                registry.ContinuityPrepared,
+		Kind:                 "context",
+		LineageID:            lineageID,
+		SourceRuntimeID:      source.RuntimeID,
+		SourceProvider:       source.ProviderID,
+		SourceProfile:        source.ProfileID,
+		SourceAccountScope:   source.AccountScope,
+		SourcePID:            source.PID,
+		SourceGeneration:     source.ProviderGeneration,
+		SourceHostPID:        source.HostPID,
+		SourceHostGeneration: source.HostGeneration,
+		TargetProvider:       targetProvider,
+		TargetProfile:        targetProfile,
+		PlannedSuccessorID:   newRuntimeID,
+		CheckpointID:         cp.CheckpointID,
+		CreatedAt:            time.Now(),
+	}
+	if err := reservation.begin(operation); err != nil {
+		return nil, fmt.Errorf("context handoff aborted before source stop: persist recovery record: %w", err)
+	}
 
-	// 5. A known provider PID is required to prove the writer has stopped.
+	// 5. Revalidate the reservation, origin identity, target and caller guard
+	// immediately before stopping the source, and take the target's execution
+	// admission for the rest of the handoff. A revocation, lost reservation or
+	// ineligible target preserves the origin runtime untouched. Holding the
+	// admission here is what refuses a concurrent monitoring activation in the
+	// window between the policy read and the launch; letting it win would leave
+	// a stopped origin with no successor. A context handoff starts a new session
+	// from the checkpoint, so an unknown provider session id is not a
+	// continuity risk here.
+	// Releasing here is unconditional: Launch adopts the reservation on success
+	// (Release then reports a handed-off record and removes nothing) and
+	// releases it on failure. Every path that never reaches Launch needs this
+	// cleanup, and Release never removes a record that still protects a live
+	// process.
+	targetAdmission, successorLabels, revalErr := s.revalidateBeforeStop(ctx, reservation, source, targetProvider, targetProfile, false, opts)
+	if revalErr != nil {
+		return nil, revalErr
+	}
+	defer func() { _ = targetAdmission.Release() }()
+	// A known provider PID is required to prove the writer has stopped.
 	if source.PID <= 0 {
 		return nil, fmt.Errorf("context handoff aborted (FAILED_SAFE): source runtime %s has no verifiable provider PID", sourceRuntimeID)
+	}
+	if err := reservation.advance(registry.ContinuityOperation{Stage: registry.ContinuitySourceStopping}); err != nil {
+		return nil, fmt.Errorf("context handoff aborted before source stop: persist stop stage: %w", err)
 	}
 	client, err := protocol.NewClient(sourceRuntimeID)
 	if err == nil {
@@ -168,11 +252,25 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 	if err := reg.UpdateState(sourceRuntimeID, registry.StateHandoff); err != nil {
 		return nil, fmt.Errorf("context handoff source stopped but state persistence failed: %w", err)
 	}
+	if err := reservation.advance(registry.ContinuityOperation{Stage: registry.ContinuitySourceQuiesced}); err != nil {
+		return nil, fmt.Errorf("context handoff source stopped but recovery stage persistence failed: %w", err)
+	}
 
 	// 6. Launch Target Supervised Runtime via unified launcher (persistent host)
-	newRuntimeID := fmt.Sprintf("%s-continue-%s", targetProvider, ids.NewRuntimeID())
-	lineageID := fmt.Sprintf("lin-ctx-%s", ids.NewRuntimeID())
+	if err := reservation.advance(registry.ContinuityOperation{
+		Stage:              registry.ContinuityTargetStarting,
+		PlannedSuccessorID: newRuntimeID,
+		LineageID:          lineageID,
+		CheckpointID:       cp.CheckpointID,
+		Kind:               "context",
+	}); err != nil {
+		return nil, fmt.Errorf("context handoff source stopped but target launch was not attempted: persist target stage: %w", err)
+	}
 
+	launchLabels := continuityReservationLabels(source.Labels)
+	for key, value := range successorLabels {
+		launchLabels[key] = value
+	}
 	newSession, err := s.launcher.Launch(ctx, launcher.LaunchOptions{
 		RuntimeID:    newRuntimeID,
 		AgentID:      source.AgentID,
@@ -185,7 +283,8 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 		Args:         extraArgs,
 		Model:        targetModel,
 		Standalone:   false,
-		Labels:       cloneRuntimeLabels(source.Labels),
+		Labels:       launchLabels,
+		Admission:    targetAdmission,
 	})
 	if err != nil {
 		// A stopped process cannot be restored by changing a registry label.
@@ -201,7 +300,16 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 	}
 	newSession.Labels["continuity"] = "CONTEXT_HANDOFF"
 	newSession.Labels["maestro_context"] = maestroContextState
-	_ = reg.Register(*newSession)
+	newSession.Labels["nexus.continuity_pending"] = "false"
+	if err := reg.Register(*newSession); err != nil {
+		return nil, fmt.Errorf("context handoff successor is running but metadata persistence failed; recovery required: %w", err)
+	}
+	if err := reservation.advance(registry.ContinuityOperation{
+		Stage:              registry.ContinuitySuccessorRegistered,
+		SuccessorRuntimeID: newSession.RuntimeID,
+	}); err != nil {
+		return nil, fmt.Errorf("context handoff successor is running but operation update failed; recovery required: %w", err)
+	}
 
 	// 7. Record Lineage
 	if err := RecordLineage(LineageRecord{
@@ -215,9 +323,17 @@ func (s *Service) PerformContextHandoff(ctx context.Context, sourceRuntimeID, ta
 	}); err != nil {
 		slog.Warn("Failed to record lineage during context handoff", "err", err)
 	}
+	if err := reservation.advance(registry.ContinuityOperation{
+		Stage:              registry.ContinuityCompleted,
+		SuccessorRuntimeID: newSession.RuntimeID,
+		Outcome:            "COMPLETED",
+	}); err != nil {
+		return nil, fmt.Errorf("context handoff successor is running but completion journal failed; recovery required: %w", err)
+	}
 
 	events.DefaultBus().Publish(newContextHandoffCompletedEvent(lineageID, source, *newSession, cp.CheckpointID))
 
+	reservation.complete()
 	return newSession, nil
 }
 

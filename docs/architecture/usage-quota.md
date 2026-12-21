@@ -38,6 +38,24 @@ Absolute fields are nullable because providers may expose only ratios. Nil is un
 
 Statuses distinguish `LIVE`, `CACHED`, `ESTIMATED`, `UNSUPPORTED`, `RATE_LIMITED`, and `UNKNOWN`. `UNKNOWN` means Nexus has no trustworthy current observation. It is not zero, unlimited, or a fabricated 100% value.
 
+CLI, TUI and Web present the durations actually observed, including custom
+minute windows; they do not rename an unknown duration to a standard window.
+The Web group badge requires every displayed constraining window to have
+current positive or explicitly unlimited evidence. A measured zero, an
+expired or missing value, or an explicit rate limit cannot produce an
+available badge. An independently usable group may still make the account
+eligible; group and account status are not interchangeable.
+The Manager inventory and detail label their percentages as remaining; risk
+thresholds still use consumed percentage. When a source window has no valid
+percentage, the Nexus SDK adapter renders the status without a synthetic zero
+bar, including an explicit limit without a measured percentage.
+Manager displays an explicitly unlimited window as such, without a percentage
+bar, rather than counting it as unknown. An explicit rate limit remains visible
+and contributes to risk even for an unlimited window or a missing percentage;
+the latter still counts as unknown quota. An account requiring a post-reset
+reprobe remains stale while an independent pool has usable evidence, then
+becomes unknown once all its observed windows expire.
+
 ## Capacity semantics
 
 Public `quota_remaining` has exactly one meaning: literal remaining capacity normalized to 0..1.
@@ -64,6 +82,24 @@ Primary subscription sources remain:
 - Cursor: `UNSUPPORTED`.
 
 `usage.json` is a cache written by Nexus, never a primary source.
+
+Profile lifecycle operations and usage writers coordinate through the shared
+generation lock. A read captures its profile generation and verified account
+scope; a delayed observation is persisted only if that generation still
+matches under the same lock. Recreating or renaming a profile cannot revive
+the prior generation's cache. The TUI also checks request ordering and applies
+rows and account metadata together, so an older completion cannot clear a
+newer manual refresh or replace a newly signed-in identity. This coordination
+requires cooperating Nexus processes; older binaries that do not take the
+lock are outside that guarantee.
+
+Before dispatching a usage read, a registered legacy profile without an
+account ID receives an opaque local ID under the same lifecycle lock. This
+initializes only scope metadata, not credentials or account attribution.
+If the profile is missing or its metadata cannot be initialized, the read
+fails closed. Identity metadata is revalidated under the lock before an
+inspection result can update it; a recreated profile is never recaptured as
+the original request's generation.
 
 Future API consumption collectors should populate the `API` channel from provider-authoritative usage/cost endpoints and/or per-request telemetry, then reconcile that against local execution attribution. They must not mutate subscription quota.
 

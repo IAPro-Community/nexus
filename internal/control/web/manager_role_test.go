@@ -29,7 +29,7 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		t.Fatalf("session role = %q, want %q", got, RoleManager)
 	}
 	if !sess.IsManagerOnly() {
-		t.Fatal("manager session must be recognised as manager-only")
+		t.Fatal("manager session must be recognized as manager-only")
 	}
 	if sess.CanControl() {
 		t.Fatal("a manager session must never control the workspace")
@@ -54,6 +54,8 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		{http.MethodGet, "/api/v1/maestro"},
 		{http.MethodPost, "/api/v1/resources/refresh"},
 		{http.MethodPut, "/api/v1/manager/report"},
+		{http.MethodPut, "/api/v1/manager/history"},
+		{http.MethodPut, "/api/v1/manager/subscriptions/history"},
 		{http.MethodGet, "/api/v1/remote/devices"},
 	}
 	for _, tc := range denied {
@@ -74,8 +76,15 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		{http.MethodGet, "/api/v1/manager/assignments"},
 		{http.MethodPut, "/api/v1/manager/assignments"},
 		{http.MethodGet, "/api/v1/manager/metrics"},
+		{http.MethodGet, "/api/v1/manager/history"},
+		{http.MethodGet, "/api/v1/manager/subscriptions"},
+		{http.MethodGet, "/api/v1/manager/subscriptions/history"},
+		{http.MethodPut, "/api/v1/manager/subscriptions"},
+		{http.MethodPost, "/api/v1/manager/subscriptions/link"},
 		{http.MethodGet, "/api/v1/manager/report"},
 		{http.MethodGet, "/api/v1/session"},
+		{http.MethodPost, "/api/v1/session/logout"},
+		{http.MethodPost, "/api/v1/session/rotate"},
 		{http.MethodGet, "/api/v1/capacity/status"},
 		{http.MethodGet, "/api/v1/capacity/history"},
 		{http.MethodGet, "/api/v1/cost/summary"},
@@ -87,6 +96,35 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		if !enforceControl(sess, rec, req) {
 			t.Errorf("%s %s must be allowed for a manager session (status %d: %s)",
 				tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Exactness: a route that merely shares an allowed prefix must not inherit
+	// manager access. A prefix rule would silently expose a future sibling
+	// route to a restricted device without review.
+	nearMisses := []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/resources/refresh"},
+		{http.MethodGet, "/api/v1/resources/select"},
+		{http.MethodGet, "/api/v1/cost/summary/extra"},
+		{http.MethodGet, "/api/v1/capacity/status/extra"},
+		{http.MethodGet, "/api/v1/manager/report/extra"},
+		{http.MethodGet, "/api/v1/manager/assignments/extra"},
+		{http.MethodGet, "/api/v1/session/extra"},
+		{http.MethodPost, "/api/v1/session/extra"},
+	}
+	for _, tc := range nearMisses {
+		if managerPathAllowed(tc.path) {
+			t.Errorf("%s shares a prefix with the manager allowlist and must stay denied", tc.path)
+			continue
+		}
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		if enforceControl(sess, rec, req) {
+			t.Errorf("%s %s must be refused for a manager session", tc.method, tc.path)
+			continue
+		}
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s: status = %d, want 403", tc.method, tc.path, rec.Code)
 		}
 	}
 }
@@ -130,6 +168,53 @@ func TestManagerRoleDoesNotAffectOtherRoles(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil)
 	if !enforceControl(controller, httptest.NewRecorder(), req) {
 		t.Fatal("a controller must keep workspace access")
+	}
+}
+
+// A manager-only session must be able to end itself through the real HTTP
+// middleware (origin, CSRF and enforceControl), not only through the internal
+// helper. Before the fix the route returned 403 and the restricted device had
+// no way out before the idle TTL.
+func TestManagerSessionCanEndItselfOverHTTP(t *testing.T) {
+	srv := newStartedTestServer(t)
+	srv.auth.SetTunnelActive(true)
+	_, code, err := srv.auth.IssueTunnelInvitationWithRole("example.trycloudflare.com", RoleManager)
+	if err != nil {
+		t.Fatalf("manager invitation: %v", err)
+	}
+	sess, ok := srv.auth.ExchangeAccessCode(code, "example.trycloudflare.com")
+	if !ok || sess == nil {
+		t.Fatal("manager invitation must redeem")
+	}
+	origin := srv.URL()
+
+	do := func(method, path string) *http.Response {
+		req, reqErr := http.NewRequest(method, origin+path, nil)
+		if reqErr != nil {
+			t.Fatal(reqErr)
+		}
+		req.Header.Set("Origin", origin)
+		req.Header.Set(csrfHeaderName, sess.CSRFToken)
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: sess.ID})
+		resp, doErr := http.DefaultClient.Do(req)
+		if doErr != nil {
+			t.Fatal(doErr)
+		}
+		return resp
+	}
+
+	// The narrow role still cannot reach the workspace.
+	if resp := do(http.MethodGet, "/api/v1/projects"); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("manager must not read projects, got %d", resp.StatusCode)
+	}
+
+	resp := do(http.MethodPost, "/api/v1/session/logout")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("manager logout must revoke its own session, got %d", resp.StatusCode)
+	}
+	if srv.auth.SessionActive(sess.ID) {
+		t.Fatal("session must be revoked after the manager logged out")
 	}
 }
 

@@ -108,6 +108,9 @@ func (d *AGYDriver) Capabilities(ctx context.Context, p model.Profile) ControlCa
 }
 
 func (d *AGYDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("agy", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("agy")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -148,6 +151,9 @@ func (d *AGYDriver) CanResume(ctx context.Context, p model.Profile, providerSess
 }
 
 func (d *AGYDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("agy", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume agy session without valid session ID")
 	}
@@ -155,5 +161,8 @@ func (d *AGYDriver) BuildResumeArgs(ctx context.Context, p model.Profile, provid
 }
 
 func (d *AGYDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("agy", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("agy").Kickoff(kickoffPrompt), nil
 }

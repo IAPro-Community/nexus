@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
-	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 )
 
@@ -199,7 +198,7 @@ func evaluateCandidate(acc ProviderAccount, req TaskRequirements, policy Schedul
 		c.ProviderPriority = req.ProviderPriorities[acc.Provider]
 	}
 
-	elig := quota.EvaluateEligibility(accountEligibilityInput(acc, req.ExplicitSelection))
+	elig := accountEligibility(acc, req.ExplicitSelection)
 	c.Confidence = elig.Confidence
 	if !elig.Eligible {
 		c.Eligible = false

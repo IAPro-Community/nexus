@@ -81,7 +81,7 @@ func (n *Nexus) providerReadOnlyAgent(ctx context.Context, providerID, profileNa
 
 // providerReadOnlyAgentArgs selects the native read-only agent for a headless
 // turn. The provider applies the agent's permission rules to the session.
-func providerReadOnlyAgentArgs(providerID, profileName, agentName string, args []string) []string {
+func providerReadOnlyAgentArgs(providerID, agentName string, args []string) []string {
 	providerID = strings.ToLower(strings.TrimSpace(providerID))
 	switch providerID {
 	case "opencode":
@@ -99,7 +99,7 @@ func providerReadOnlyAgentArgs(providerID, profileName, agentName string, args [
 // provider's native read-only agent (OpenCode permissions) inside the OS
 // sandbox (read-only workspace, loopback-only network). Nothing is persisted
 // as an Agent/Generation; the provider's own session is not resumable by Nexus.
-func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateRequest, providerID, profileName string, selected ProviderAccount) (string, error) {
+func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateRequest, providerID, profileName string) (string, error) {
 	providerID = strings.ToLower(strings.TrimSpace(providerID))
 	driver, err := n.controlDrivers().Get(providerID)
 	if err != nil {
@@ -127,7 +127,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		return "", fmt.Errorf("build provider kickoff args: %w", err)
 	}
 	if agentName != "" {
-		kickoff = providerReadOnlyAgentArgs(providerID, profileName, agentName, kickoff)
+		kickoff = providerReadOnlyAgentArgs(providerID, agentName, kickoff)
 	}
 	kickoff = append(kickoff, providerSpec.ReviewMode...)
 	workspace := ""

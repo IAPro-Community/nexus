@@ -71,6 +71,32 @@ ligados ao monitor nem que todos disparem recuperação automática.
 - O controlador não autoriza replay de ações externas não comprovadamente
   idempotentes, nem dispensa autorização de execução de Mission.
 
+## Níveis de prova e binding de sessão
+
+Uma troca de conta só pode alegar a continuidade que realmente provou. Os níveis são ordenados e o zero é "nada provado":
+
+| Nível | Evidência exigida | Onde é obtida hoje |
+|---|---|---|
+| L0 | processo vivo no workspace, estado `RUNNING` | `VerifyResumeContinuity` |
+| L1 | argumentos de resume referenciam o session ID esperado | `VerifyResumeContinuity` |
+| L2 | provider reconheceu o session ID **e** histórico carregado (turn count + hash de prefixo) | não coletado |
+| L3 | canário semântico casou com o handoff pack | não coletado |
+| L4 | turno real concluiu na nova conta e o uso reconciliou | não coletado |
+
+`internal/control/handoff/proof.go` calcula o nível a partir da evidência fornecida e **para no primeiro pré-requisito ausente**: `HistoryVerified` sem `TurnCount > 0` e sem hash de prefixo válido (64 hex) não é L2. O caminho local de conta chega a **L1** e registra isso na label `nexus.continuity_proof` e no `LineageRecord.ProofLevel`; nunca grava `VERIFIED`.
+
+`SessionBinding` registra como o session ID foi aprendido. O protocolo do provider informa o ID (label `nexus.session_binding=confirmed`, origem `protocol`); uma varredura do diretório de sessões apenas **infere** (`inferred`, origem `filesystem`). O controlador de continuidade recusa troca automática quando o binding é `inferred`, antes de qualquer efeito externo: retomar a conversa errada é pior que parar. `AllowsAutomaticSwitch` exige `confirmed` e prova ≥ L2.
+
+## Paridade com a máquina de estados do SDK
+
+`internal/control/handoff/sdk_parity.go` mapeia cada estado local para `routing.HandoffPhase` numa tabela auditável, marcando cada divergência:
+
+- `PREFLIGHT` → `REQUESTED` (refinamento local), `TARGET_RESUMED` e `NATIVE_RESUME_UNVERIFIED` → `TARGET_STARTING` (o SDK exige confirmação do provider antes de `VERIFIED`), `ROLLING_BACK` → `ROLLBACK_REQUIRED` (refinamento).
+- `FAILED_SAFE` é **local-only**: um abort seguro preserva a origem e não produz efeito externo, então o SDK não tem fase para ele. `SDKPhaseFor` devolve `false` e a transição é recusada explicitamente, em vez de mapeada para uma fase que o SDK aceitaria.
+- `SDKCompletionPhase(proof)` traduz prova em fase: abaixo de L2, ou com binding inferido, a fase é `TARGET_STARTING`. O sucessor carrega `nexus.sdk_handoff_phase`, de modo que quem lê o registry vê `STARTING` mesmo quando o estado local diz `COMPLETED`.
+
+Limite declarado: a tabela valida vocabulário e ordem de fases, não a semântica de evidência do SDK (`Authorized`, `LeaseValid`). O lease entre processos/máquinas continua fora desta fatia.
+
 ## Implementação, testes e gates
 
 - Código: `internal/nexus/continuity_controller.go`,

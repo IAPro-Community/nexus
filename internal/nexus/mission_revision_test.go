@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -300,16 +299,16 @@ func TestWhenResourcesDoesNotClaimWithoutEligibleResource(t *testing.T) {
 }
 
 func TestAutonomousResourceReadinessHonorsIsolationContract(t *testing.T) {
-	live := &quota.QuotaView{Status: "LIVE"}
 	base := ProviderAccount{
 		Profile: "default", Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: live, QuotaRemaining: 0.8,
-		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
+		QuotaRemaining: 0.8,
+		Capabilities:   map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}
 
 	cursor := base
 	cursor.ID = "cursor-default"
 	cursor.Provider = "cursor"
+	cursor.QuotaView = quotaTestView("cursor", "default", 0.8)
 	if hasAutonomousResourceForContract([]ProviderAccount{cursor}, runner.DefaultAutonomyContract()) {
 		t.Fatal("WHEN_RESOURCES must not claim for an unverified isolation provider")
 	}
@@ -317,6 +316,7 @@ func TestAutonomousResourceReadinessHonorsIsolationContract(t *testing.T) {
 	codex := base
 	codex.ID = "codex-default"
 	codex.Provider = "codex"
+	codex.QuotaView = quotaTestView("codex", "default", 0.8)
 	if !hasAutonomousResourceForContract([]ProviderAccount{codex}, runner.DefaultAutonomyContract()) {
 		t.Fatal("verified Codex isolation should satisfy the default autonomous contract")
 	}

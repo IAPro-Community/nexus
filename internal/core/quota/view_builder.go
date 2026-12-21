@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"math"
 	"time"
 
 	sdkquota "github.com/IAPro-Community/IAPro-SDK/quota"
@@ -19,20 +20,20 @@ func BuildQuotaView(snap model.UsageSnapshot, account, plan string) QuotaView {
 		snap.Source = model.SourceNone
 		snap.Windows = nil
 	}
-	return quotaViewFromSDK(sdkquota.BuildQuotaView(snap, account, plan))
+	return quotaViewFromSDK(sdkquota.BuildQuotaView(snap, account, plan), snap.Windows)
 }
 
 // BuildQuotaViewFromDetails constructs a QuotaView from legacy quota details.
 // The projection itself is the shared SDK builder.
 func BuildQuotaViewFromDetails(provider, profile, account, plan, status, modelName string, windows []model.UsageWindow) QuotaView {
 	shared := sdkquota.BuildQuotaViewFromDetails(provider, profile, account, plan, status, modelName, windows)
-	return quotaViewFromSDK(shared)
+	return quotaViewFromSDK(shared, windows)
 }
 
 // quotaViewFromSDK projects the shared SDK view into the Nexus public shape.
 // The identity/expiry fields of the SDK view are intentionally not exposed:
 // the product API contract keeps them out of the quota payload.
-func quotaViewFromSDK(shared sdkquota.QuotaView) QuotaView {
+func quotaViewFromSDK(shared sdkquota.QuotaView, sourceWindows []model.UsageWindow) QuotaView {
 	view := QuotaView{
 		Provider:          shared.Provider,
 		Profile:           shared.Profile,
@@ -46,6 +47,34 @@ func quotaViewFromSDK(shared sdkquota.QuotaView) QuotaView {
 		FetchedAt:         shared.FetchedAt,
 		Available:         shared.Available,
 		AvailReasons:      shared.AvailReasons,
+	}
+	// The SDK preserves RATE_LIMITED when a percentage is absent, but its
+	// preformatted bar still treats that absence as zero. Match each projected
+	// window to the source in its group; a real measured zero remains a bar.
+	for gi := range view.ModelGroups {
+		group := &view.ModelGroups[gi]
+		if len(sourceWindows) == 0 {
+			for wi := range group.Windows {
+				window := &group.Windows[wi]
+				window.Bar = sdkquota.RenderProgressBar(model.UsageStatus(window.Status), nil, 10)
+			}
+			continue
+		}
+		index := 0
+		for _, source := range sourceWindows {
+			if source.Group != group.Key {
+				continue
+			}
+			if index >= len(group.Windows) {
+				break
+			}
+			window := &group.Windows[index]
+			index++
+			value := source.RemainingPercent
+			if value == nil || math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0 || *value > 100 {
+				window.Bar = sdkquota.RenderProgressBar(model.UsageStatus(window.Status), nil, 10)
+			}
+		}
 	}
 	view.applyAuthRequiredDiagnostic()
 	return view

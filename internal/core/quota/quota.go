@@ -3,6 +3,7 @@ package quota
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -14,6 +15,7 @@ import (
 	sdkquota "github.com/IAPro-Community/IAPro-SDK/quota"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 )
 
 const (
@@ -423,7 +425,9 @@ func (e *Engine) SaveUsage(snap model.UsageSnapshot) error {
 }
 
 // SaveUsageForScope refuses to persist data without a verifiable account
-// identity. This is the safe boundary for new adapters and ephemeral runs.
+// identity. This is the raw write primitive: it trusts the caller's scope.
+// A caller that persists the result of a probe MUST use PersistUsageForScope,
+// which additionally revalidates that the scope still owns the profile root.
 func (e *Engine) SaveUsageForScope(scope model.AccountScope, snap model.UsageSnapshot) error {
 	if !scope.Verifiable() {
 		return fmt.Errorf("cannot persist usage without a verifiable account scope")
@@ -434,6 +438,17 @@ func (e *Engine) SaveUsageForScope(scope model.AccountScope, snap model.UsageSna
 	return e.SaveUsage(snap)
 }
 
+// PersistUsageForScope is the persistence boundary for probe results. The write
+// only happens while scope still owns the profile root, so an observation that
+// outlived a deletion, recreation, rename or re-login is never cached.
+//
+// It reports usagegen.ErrSuperseded in that case.
+func (e *Engine) PersistUsageForScope(scope model.AccountScope, snap model.UsageSnapshot) error {
+	return usagegen.Persist(scope, func() error {
+		return e.SaveUsageForScope(scope, snap)
+	})
+}
+
 // SaveUsageForExecution is the persistence boundary for managed versus
 // unmanaged runs. Ephemeral executions intentionally produce no account-owned
 // cache, even when a provider returns useful usage data.
@@ -441,7 +456,7 @@ func (e *Engine) SaveUsageForExecution(scope model.AccountScope, snap model.Usag
 	if !managed {
 		return nil
 	}
-	return e.SaveUsageForScope(scope, snap)
+	return e.PersistUsageForScope(scope, snap)
 }
 
 // FormatFreshness returns human-readable age of a snapshot (e.g. "updated 12s ago").
@@ -505,7 +520,18 @@ func (e *Engine) BatchFetch(ctx context.Context, profiles []model.Profile, fetch
 			snap := fetcher(ctx, prof)
 			if prof.AccountScope.Verifiable() {
 				snap.AccountScope = prof.AccountScope
-				_ = e.SaveUsageForScope(prof.AccountScope, snap)
+				if err := e.PersistUsageForScope(prof.AccountScope, snap); errors.Is(err, usagegen.ErrSuperseded) {
+					// The generation changed while the batch ran: the probe answer
+					// belongs to credentials that are gone, so it is not returned as
+					// current evidence either.
+					snap = model.UsageSnapshot{
+						ProviderID: prof.Provider,
+						ProfileID:  prof.Name,
+						Status:     model.UsageUnknown,
+						Source:     model.SourceNone,
+						FetchedAt:  time.Now(),
+					}
+				}
 			}
 
 			mu.Lock()

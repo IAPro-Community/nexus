@@ -14,7 +14,7 @@
      clipped at the right edge (seen on the native GTK/WebKit HUD). */
   flex-wrap: wrap;
   /* Keep the right-aligned value clear of the overlay scrollbar lane. */
-  padding-right: 8px;
+  padding-right: var(--nx-space-2);
 }
 
 .caption {

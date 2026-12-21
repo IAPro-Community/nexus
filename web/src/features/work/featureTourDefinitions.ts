@@ -177,6 +177,42 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   resources: [
     {
+      id: 'usage-observed-windows',
+      target: '[data-tour="usage-observed-windows"]',
+      title: 'tour.usageObservedWindowsTitle',
+      body: 'tour.usageObservedWindowsBody',
+    },
+    {
+      id: 'usage-monitoring-policy',
+      target: '[data-tour="usage-monitoring-policy"]',
+      title: 'tour.usageMonitoringTitle',
+      body: 'tour.usageMonitoringBody',
+    },
+    {
+      id: 'manager-coverage',
+      target: '[data-tour="usage-manager-heatmap"]',
+      title: 'tour.managerCoverageTitle',
+      body: 'tour.managerCoverageBody',
+    },
+    {
+      id: 'manager-cost',
+      target: '[data-tour="usage-manager-cost"]',
+      title: 'tour.managerCostTitle',
+      body: 'tour.managerCostBody',
+    },
+    {
+      id: 'manager-manual',
+      target: '[data-tour="usage-manager-manual"]',
+      title: 'tour.managerManualTitle',
+      body: 'tour.managerManualBody',
+    },
+    {
+      id: 'manager-history',
+      target: '[data-tour="usage-manager-history"]',
+      title: 'tour.managerHistoryTitle',
+      body: 'tour.managerHistoryBody',
+    },
+    {
       id: 'provider-discovery',
       target: '[data-tour="usage-provider-discovery"]',
       title: 'tour.providerDiscoveryTitle',

@@ -109,6 +109,9 @@ func (d *ClaudeDriver) Capabilities(ctx context.Context, p model.Profile) Contro
 }
 
 func (d *ClaudeDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("claude")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -137,6 +140,9 @@ func (d *ClaudeDriver) CanResume(ctx context.Context, p model.Profile, providerS
 }
 
 func (d *ClaudeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume claude session without valid session ID")
 	}
@@ -144,5 +150,8 @@ func (d *ClaudeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, pro
 }
 
 func (d *ClaudeDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("claude").Kickoff(kickoffPrompt), nil
 }

@@ -223,7 +223,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	if req.Consult {
 		// A question never becomes an Agent/Generation: the read-only turn runs
 		// in the sandbox and its answer returns to the Lead.
-		output, consultErr := n.runSandboxedConsult(ctx, req, selected.Provider, selected.Profile, selected)
+		output, consultErr := n.runSandboxedConsult(ctx, req, selected.Provider, selected.Profile)
 		if consultErr != nil {
 			return nil, fmt.Errorf("execute consultation with %s:%s: %w", selected.Provider, selected.Profile, consultErr)
 		}

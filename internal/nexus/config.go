@@ -254,6 +254,17 @@ func (n *Nexus) SafeApply(ctx context.Context, agentID string, proposed AgentCon
 		proposed.Profile = "default"
 	}
 
+	// A profile reserved for quota monitoring can never become an execution
+	// target. Revalidate the persisted policy here, before any effect: the
+	// candidate revision must not be persisted and the origin runtime must
+	// not be stopped, otherwise a marked profile would be persisted first
+	// and only fail at launch time with the live runtime already gone.
+	if proposed.Provider != "" {
+		if err := launcher.EnsureProfileExecutable(proposed.Provider, proposed.Profile); err != nil {
+			return nil, err
+		}
+	}
+
 	// Resolve runtime state before deciding whether a restart impact should be
 	// executed immediately. Configuration is durable state; applying it to a
 	// STOPPED agent must never have the surprising side effect of starting a

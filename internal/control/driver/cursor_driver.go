@@ -120,6 +120,9 @@ func (d *CursorDriver) Capabilities(ctx context.Context, p model.Profile) Contro
 }
 
 func (d *CursorDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("cursor")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -148,6 +151,9 @@ func (d *CursorDriver) CanResume(ctx context.Context, p model.Profile, providerS
 }
 
 func (d *CursorDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) != "" {
 		return spec.MustGet("cursor").Resume(providerSessionID), nil
 	}
@@ -155,5 +161,8 @@ func (d *CursorDriver) BuildResumeArgs(ctx context.Context, p model.Profile, pro
 }
 
 func (d *CursorDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("cursor").Kickoff(kickoffPrompt), nil
 }
