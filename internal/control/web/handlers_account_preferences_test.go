@@ -74,3 +74,15 @@ func TestAccountPreferencesRejectInvalidInput(t *testing.T) {
 		t.Errorf("DELETE status = %d, want 405", rec.Code)
 	}
 }
+
+func TestAccountPreferencesSwitchThreshold(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	cfg := config.NewDefaultConfig()
+	if got := accountPreferencesFrom(cfg).SwitchAtUsedPercent; got != config.DefaultSwitchAtUsedPercent {
+		t.Fatalf("default=%v", got)
+	}
+	cfg.SwitchAtUsedPercent = 75
+	if got := accountPreferencesFrom(cfg).SwitchAtUsedPercent; got != 75 {
+		t.Fatalf("configured=%v", got)
+	}
+}

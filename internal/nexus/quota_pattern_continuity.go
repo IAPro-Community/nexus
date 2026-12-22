@@ -130,6 +130,11 @@ func quotaEvidenceConfirmsContinuity(view quota.QuotaView) bool {
 // A; an unverifiable or stale scope fails closed. Collection errors, UNKNOWN,
 // UNSUPPORTED and ESTIMATED readings are never zero balance.
 func quotaContinuityEvidenceConfirmedForScope(scope model.AccountScope, provider, profileName string, now time.Time) bool {
+	return quotaEvidenceConfirmedForScope(scope, provider, profileName, quotaEvidenceZeroTolerance, now)
+}
+
+// quotaEvidenceConfirmedForScope is the same check against any remaining floor.
+func quotaEvidenceConfirmedForScope(scope model.AccountScope, provider, profileName string, maxRemaining float64, now time.Time) bool {
 	if !scope.Verifiable() {
 		return false
 	}
@@ -162,7 +167,7 @@ func quotaContinuityEvidenceConfirmedForScope(scope model.AccountScope, provider
 	if !ok {
 		return false
 	}
-	return remaining <= quotaEvidenceZeroTolerance
+	return remaining <= maxRemaining
 }
 
 // providerOr keeps the runtime's own provider as the evidence authority.

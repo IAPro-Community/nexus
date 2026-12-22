@@ -415,6 +415,38 @@ func (r *Registry) UpdateProviderSessionBinding(runtimeID, providerSessionID, di
 	return nil
 }
 
+// LabelInputDraft marks a runtime whose user typed text and has not sent it.
+const LabelInputDraft = "nexus.input_draft"
+
+// SetLabel atomically changes one label of a persisted runtime row.
+func (r *Registry) SetLabel(runtimeID, key, value string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		labels := make(map[string]string, len(s.Labels)+1)
+		for name, current := range s.Labels {
+			labels[name] = current
+		}
+		labels[key] = value
+		s.Labels = labels
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
 // UpdateAccountScope stamps the account generation of a runtime row after the
 // admitting process resolved it under the admission lock. It is an atomic
 // mutation of the persisted row: re-registering a whole session snapshot could
@@ -623,6 +655,20 @@ func (r *Registry) List() []RuntimeSession {
 		result = append(result, cloneRuntimeSession(s))
 	}
 	return result
+}
+
+// SessionLoad counts live sessions per "provider:profile".
+func (r *Registry) SessionLoad() map[string]int {
+	load := map[string]int{}
+	for _, s := range r.ListActive() {
+		// A row that is still starting has no process yet but is already a
+		// launch on that account.
+		starting := s.State == StateStarting && time.Since(s.UpdatedAt) < time.Minute
+		if s.ProfileID != "" && (starting || s.ProviderLive()) {
+			load[s.ProviderID+":"+s.ProfileID]++
+		}
+	}
+	return load
 }
 
 // ListActive returns all active (running, starting, detached) sessions.

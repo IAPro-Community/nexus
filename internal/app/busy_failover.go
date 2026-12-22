@@ -124,6 +124,9 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 	if !containsProfileName(names, selected) {
 		return "", fmt.Errorf("profile %q is not configured for provider %s", selected, provider)
 	}
+	if strings.TrimSpace(explicit) == "" {
+		reportChosenAccount(stderr, provider, selected, lastResult)
+	}
 	if lastResult != nil && lastResult.UsedAuxiliaryFallback {
 		fmt.Fprintf(stderr, "%s\n", localization.T("launch.auxiliaryFallback", map[string]any{
 			"Provider": provider, "Profile": selected,
@@ -132,7 +135,36 @@ func resolveLaunchProfileTracked(ctx context.Context, provider, explicit, worksp
 	return selected, nil
 }
 
+// reportChosenAccount says which account automatic selection picked and why.
+func reportChosenAccount(w io.Writer, provider, selected string, result *scheduler.SelectionResult) {
+	if result == nil {
+		return
+	}
+	for _, ev := range result.Evaluations {
+		if ev.Profile.Name != selected {
+			continue
+		}
+		if reasons := explainFactors(ev.Factors); len(reasons) > 0 {
+			fmt.Fprintf(w, "%s\n", localization.T("launch.accountChosen", map[string]any{
+				"Provider": provider, "Profile": selected, "Reason": strings.Join(reasons, "; "),
+			}))
+		}
+		return
+	}
+}
+
 func selectLaunchProfile(ctx context.Context, selector profileSelector, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool, requirements scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
+	choose := func() (*scheduler.SelectionResult, error) {
+		return chooseLaunchProfile(ctx, selector, provider, workspace, candidates, accounts, excluded, balanced, requirements)
+	}
+	// Claim the account so a launch starting at the same moment picks another.
+	if s, ok := selector.(*scheduler.Selector); ok {
+		return s.SelectReserved(provider, choose)
+	}
+	return choose()
+}
+
+func chooseLaunchProfile(ctx context.Context, selector profileSelector, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool, requirements scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
 	if balanced {
 		balancedSelector, ok := selector.(balancedProfileSelector)
 		if !ok {

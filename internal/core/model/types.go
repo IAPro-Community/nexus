@@ -167,6 +167,8 @@ type Session struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 	ResumeSupported bool      `json:"resume_supported"`
 	Pinned          bool      `json:"pinned,omitempty"`
+	// Automation marks a session started by a program rather than a person.
+	Automation bool `json:"automation,omitempty"`
 }
 
 // WorkspaceInfo groups active sessions and bound profiles for a workspace directory.

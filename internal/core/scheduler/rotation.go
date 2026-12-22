@@ -39,6 +39,11 @@ func (s *Selector) SelectNextBalancedProfile(
 		ctx = context.Background()
 	}
 	provider = strings.ToLower(strings.TrimSpace(provider))
+	// Turn-taking only spreads well while accounts are equally idle. With open
+	// sessions, the load-aware ranking decides instead.
+	if len(s.identityLoad(provider, candidates, accounts)) > 0 {
+		return s.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excludeProfiles, requirements...)
+	}
 	modelName := requestedModel(requirements)
 	boundProfile := config.GetBinding(workspace, provider)
 	defaultProfile := s.cfg.Defaults[provider]

@@ -129,8 +129,15 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	}
 	decision.SourceProvider = source.ProviderID
 	decision.SourceProfile = source.ProfileID
+	preventive := reason == ContinuityApproachingLimit
+	if preventive {
+		if err := preventiveSwitchAllowed(source, c.turnIdle(source), time.Now()); err != nil {
+			return nil, decision, err
+		}
+	}
+	source = continuityWithinWindow(source, time.Now())
 	hops := continuityHopCount(source)
-	if hops >= 4 {
+	if hops >= continuityMaxHops {
 		return nil, decision, fmt.Errorf("continuity hop limit reached for runtime %s", source.RuntimeID)
 	}
 
@@ -143,9 +150,22 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	// it into the origin row of this hop once, so selection, the pre-handoff
 	// guard and the successor labels share the same lineage.
 	source = continuityWithTrackedCooldowns(source, time.Now(), cooldownTracker)
-	target, ok := selectContinuityTarget(source, accounts, interactiveTerminal)
+	pool := accounts
+	if preventive {
+		pool = accountsWithMargin(accounts, switchAtUsedPercent())
+	}
+	target, ok := selectContinuityTarget(source, pool, interactiveTerminal)
 	if !ok {
-		return nil, decision, fmt.Errorf("no eligible continuity target for %s:%s", source.ProviderID, source.ProfileID)
+		reset := "unknown"
+		if at := nextQuotaReset(source.ProviderID, accounts, time.Now()); !at.IsZero() {
+			reset = at.Format(time.RFC3339)
+		}
+		err := fmt.Errorf("no eligible continuity target for %s:%s; next known reset: %s", source.ProviderID, source.ProfileID, reset)
+		if !preventive {
+			events.DefaultBus().Publish(events.NewEvent(source.RuntimeID, source.ProviderID, source.ProfileID,
+				events.EventQuotaFailoverFailed, err.Error(), map[string]any{"reason": string(reason), "next_reset": reset}))
+		}
+		return nil, decision, err
 	}
 	decision.TargetProvider = target.Provider
 	decision.TargetProfile = target.Profile
@@ -169,7 +189,7 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	if claimed.ProviderID != source.ProviderID || claimed.ProfileID != source.ProfileID || claimed.AccountScope != source.AccountScope {
 		return nil, decision, fmt.Errorf("runtime identity changed during continuity selection")
 	}
-	source = continuityWithTrackedCooldowns(claimed, time.Now(), cooldownTracker)
+	source = continuityWithTrackedCooldowns(continuityWithinWindow(claimed, time.Now()), time.Now(), cooldownTracker)
 
 	bus := events.DefaultBus()
 	bus.Publish(events.NewEvent(
@@ -226,6 +246,9 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 			"nexus.continuity_reason":           string(reason),
 			"nexus.continuity_replaces_runtime": source.RuntimeID,
 			"nexus.continuity_hops":             strconv.Itoa(hops + 1),
+			"nexus.continuity_window_start":     continuityWindowStart(source, now),
+			"nexus.continuity_switched_at":      now.UTC().Format(time.RFC3339),
+			registry.LabelInputDraft:            "false",
 			"nexus.continuity_excluded":         continuityExcludedLabel(source),
 			"nexus.continuity_excluded_scopes":  continuityExcludedScopeLabel(source, labelledAccounts),
 			"nexus.continuity_cooldowns":        bornCooldowns,
@@ -421,6 +444,14 @@ func (c *ContinuityController) continuityGuard(interactiveTerminal bool, reason 
 			return err
 		}
 		switch reason {
+		case ContinuityApproachingLimit:
+			// The user may have started a turn since the selection.
+			if err := preventiveSwitchAllowed(current, c.turnIdle(current), time.Now()); err != nil {
+				return err
+			}
+			if !quotaEvidenceConfirmedForScope(current.AccountScope, current.ProviderID, current.ProfileID, 100-switchAtUsedPercent(), time.Now()) {
+				return fmt.Errorf("quota evidence for %s:%s no longer reaches the switch threshold; origin preserved", current.ProviderID, current.ProfileID)
+			}
 		case ContinuityQuotaExhausted, ContinuityRateLimited:
 			// A confirmed exhaustion reading must still authorize the switch.
 			// A collection error, unknown or stale evidence is never zero
@@ -1200,7 +1231,12 @@ func (n *Nexus) wireQuotaContinuity(service *QuotaMonitorService) {
 			return
 		}
 		if _, _, err := NewContinuityController(n).ContinueRuntime(ctx, runtimeID, reason); err != nil {
-			slog.Warn("quota continuity failed", "runtime_id", runtimeID, "reason", reason, "error", security.Redact(err.Error()))
+			// A preventive switch waiting for a safe moment is routine.
+			level := slog.LevelWarn
+			if reason == ContinuityApproachingLimit {
+				level = slog.LevelDebug
+			}
+			slog.Log(ctx, level, "quota continuity failed", "runtime_id", runtimeID, "reason", reason, "error", security.Redact(err.Error()))
 		}
 	})
 }

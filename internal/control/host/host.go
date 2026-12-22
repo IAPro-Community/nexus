@@ -55,10 +55,15 @@ type Config struct {
 	// Production wiring resolves it from the provider driver; tests may inject
 	// a stub. Nil disables discovery (structured backends do not need it).
 	SessionIDDiscoverer SessionIDDiscovererFunc
+	// SessionIDProver optionally ties the provider session to this runtime's own
+	// process. It is polled for the whole session, because the user can change
+	// conversation inside the provider, and it alone confirms a binding.
+	SessionIDProver SessionIDProverFunc
 }
 
 // SessionHost manages a single supervised process runtime and its IPC listener.
 type SessionHost struct {
+	inputDraft        bool
 	mu                sync.RWMutex
 	session           registry.RuntimeSession
 	registry          *registry.Registry
@@ -347,7 +352,7 @@ func (sh *SessionHost) Start() error {
 	// the provider session id from the provider protocol; terminal runtimes
 	// only get it from the provider's own session store. The watcher is a
 	// read-only observer and never touches the input path.
-	if sh.cfg.SessionIDDiscoverer != nil {
+	if sh.cfg.SessionIDDiscoverer != nil || sh.cfg.SessionIDProver != nil {
 		go sh.discoverProviderSessionID(time.Now())
 	}
 

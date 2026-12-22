@@ -424,7 +424,7 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 		if absErr != nil {
 			return nil, absErr
 		}
-		workspaceProject = strings.ReplaceAll(filepath.ToSlash(workspacePath), "/", "-")
+		workspaceProject = ProjectDirName(filepath.ToSlash(workspacePath))
 	}
 
 	for _, e := range entries {
@@ -448,14 +448,24 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 			if sessionID == "" {
 				continue
 			}
+			meta := readTranscriptMeta(filepath.Join(projectDir, transcript.Name()))
+			title := meta.Title
+			if title == "" {
+				title = "Claude Session " + sessionID
+			}
+			cwd := meta.CWD
+			if cwd == "" {
+				cwd = workspace
+			}
 			sessions = append(sessions, model.Session{
 				ProviderID:      string(a.ID()),
 				ProfileID:       p.Name,
 				ID:              sessionID,
-				Title:           "Claude Session " + sessionID,
-				Workspace:       workspace,
+				Title:           title,
+				Workspace:       cwd,
 				UpdatedAt:       info.ModTime(),
 				ResumeSupported: true,
+				Automation:      meta.Automation,
 			})
 		}
 	}

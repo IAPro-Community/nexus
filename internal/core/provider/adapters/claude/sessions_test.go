@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ func TestListConversationsUsesSessionFilesAndCurrentWorkspace(t *testing.T) {
 	workspace := filepath.Join(t.TempDir(), "chatgpt-shared")
 	profile := model.Profile{Provider: "claude", Name: "ia8"}
 	projectsDir := filepath.Join(data, "profiles", "claude", profile.Name, "home", ".claude", "projects")
-	currentProjectName := strings.ReplaceAll(filepath.ToSlash(workspace), "/", "-")
+	currentProjectName := ProjectDirName(filepath.ToSlash(workspace))
 	currentProject := filepath.Join(projectsDir, currentProjectName)
 	otherProject := filepath.Join(projectsDir, "-tmp-od-conn-test-pG91v8")
 	for _, dir := range []string{currentProject, otherProject} {

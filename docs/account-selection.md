@@ -67,3 +67,11 @@ ai bind codex:client-account
 ```
 
 Automatic switching between accounts is disabled by default. Enable it explicitly with `nexus config fallback enable`; turn it off with `nexus config fallback disable`. The opt-in permits a pre-dispatch switch when an account is busy, subject to identity and recent-quota checks. After a provider process has started, Nexus does not replay a quota/rate-limited operation because output and external effects may be ambiguous. A configured opt-in does not make unknown or stale quota eligible.
+
+## Switching, shared sessions and disk space
+
+With automatic switching enabled, a supervised Claude or Codex session moves to another account of the same provider when its 5-hour or weekly quota reaches `switch_at_used_percent` (default 90). It waits until the agent is between turns, no approval is pending and no unsent text is typed. A limit banner switches without waiting for the threshold. This needs a session id proven by the running process, which is available on Linux only.
+
+New launches count the sessions already open on each account, so work spreads across accounts.
+
+`nexus resume` lists conversations from every account and reopens them on an available one; `--all` includes automation runs. Codex history is still kept per account.

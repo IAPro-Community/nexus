@@ -93,6 +93,18 @@ func DriverSessionDiscoverer(d driver.ControlDriver) host.SessionIDDiscovererFun
 	}
 }
 
+// DriverSessionProver resolves the optional process-bound session proof of a
+// driver, or nil when it cannot prove anything.
+func DriverSessionProver(d driver.ControlDriver) host.SessionIDProverFunc {
+	prover, ok := d.(driver.SessionIDProver)
+	if !ok {
+		return nil
+	}
+	return func(ctx context.Context, session registry.RuntimeSession) (string, error) {
+		return prover.ProveSessionID(ctx, model.Profile{Name: session.ProfileID, Provider: session.ProviderID}, session.PID)
+	}
+}
+
 // EnsureProfileExecutable revalidates the persisted per-profile monitoring
 // policy for an already resolved provider/profile pair. Callers that resolve a
 // profile before starting a process (or before stopping the origin runtime of a
@@ -544,6 +556,7 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 			InitialRows:         24,
 			InitialCols:         80,
 			SessionIDDiscoverer: DriverSessionDiscoverer(d),
+			SessionIDProver:     DriverSessionProver(d),
 		})
 		if err != nil {
 			cleanupFailedLaunch()

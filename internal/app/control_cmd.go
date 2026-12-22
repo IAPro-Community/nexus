@@ -494,6 +494,7 @@ func controlHostCmd(args []string) error {
 		Env:                 env,
 		Cwd:                 sess.Workspace,
 		SessionIDDiscoverer: discoverer,
+		SessionIDProver:     launcher.DriverSessionProver(d),
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create SessionHost: %w", err)
@@ -576,6 +577,7 @@ func controlStartCmd(args []string) error {
 	cfg, _ := config.LoadConfig()
 	qEng := quota.NewEngine(5 * time.Minute)
 	sel := scheduler.NewSelector(cfg, qEng, cooldown.NewTracker())
+	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
 	allProfiles, err := profile.List()
 	if err != nil {
 		return err

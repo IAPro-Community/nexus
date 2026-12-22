@@ -348,6 +348,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 					auditEvents = append(auditEvents, *auditEvent)
 				}
 				forwardWrite = sh.normalizeShellPipeInputLocked(forwardWrite)
+				sh.trackInputDraftLocked(forwardWrite)
 			}
 		}
 		resp, _ = protocol.NewResponse("input_received")

@@ -298,13 +298,17 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 
 	for _, e := range entries {
 		id := strings.TrimSuffix(e.Name(), ".json")
+		var updated time.Time
+		if info, infoErr := e.Info(); infoErr == nil {
+			updated = info.ModTime()
+		}
 		sessions = append(sessions, model.Session{
 			ProviderID:      string(a.ID()),
 			ProfileID:       p.Name,
 			ID:              id,
 			Title:           "OpenCode Session " + id,
 			Workspace:       workspace,
-			UpdatedAt:       time.Now(),
+			UpdatedAt:       updated,
 			ResumeSupported: true,
 		})
 	}

@@ -4,7 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
+
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestResolveContinueSessionUsesClaudeTranscriptIDFromCurrentWorkspace(t *tes
 	data := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
 	workspace := filepath.Join(t.TempDir(), "chatgpt-shared")
-	workspaceProject := strings.ReplaceAll(filepath.ToSlash(workspace), "/", "-")
+	workspaceProject := claude.ProjectDirName(filepath.ToSlash(workspace))
 	projectsDir := filepath.Join(data, "profiles", "claude", "ia8", "home", ".claude", "projects")
 	currentProject := filepath.Join(projectsDir, workspaceProject)
 	otherProject := filepath.Join(projectsDir, "-tmp-od-conn-test-pG91v8")

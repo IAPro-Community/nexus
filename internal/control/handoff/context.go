@@ -107,6 +107,7 @@ func (s *Service) PerformContextHandoffWithOptions(ctx context.Context, sourceRu
 		qEng := quota.NewEngine(5 * time.Minute)
 		cdTracker := cooldown.NewTracker()
 		sel := scheduler.NewSelector(cfg, qEng, cdTracker)
+		sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
 
 		allProfiles, listErr := profile.List()
 		if listErr != nil {

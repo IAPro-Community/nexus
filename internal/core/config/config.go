@@ -20,6 +20,10 @@ const CurrentConfigVersion = 2
 // quota, below which a workspace binding stops overriding capacity ranking.
 const DefaultBindingMinRemaining = 15.0
 
+// DefaultSwitchAtUsedPercent is the used quota at which automatic switching
+// moves an idle session before the account runs out.
+const DefaultSwitchAtUsedPercent = 90.0
+
 type IntelligenceMode string
 
 const (
@@ -66,6 +70,7 @@ type Config struct {
 	// BindingMinRemaining is the remaining-quota percentage a workspace-bound
 	// account must keep for the binding to outrank other accounts (0 = default 15).
 	BindingMinRemaining   float64                        `json:"binding_min_remaining,omitempty"`
+	SwitchAtUsedPercent   float64                        `json:"switch_at_used_percent,omitempty"`
 	MaxConcurrency        int                            `json:"max_concurrency"`
 	Language              string                         `json:"language,omitempty"`
 	Intelligence          IntelligenceConfig             `json:"intelligence,omitempty"`

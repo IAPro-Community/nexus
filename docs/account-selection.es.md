@@ -9,3 +9,11 @@ Orden práctico: perfil explícito, vínculo del workspace, perfil predeterminad
 En Nexus, `nexus <provider>:balance` y `nexus <provider>:auto` rotan los nuevos inicios en orden round-robin entre perfiles elegibles con cuota reciente `LIVE`/`CACHED` confiable. El cursor se guarda por proveedor y se serializa entre procesos de Nexus. Se omiten cuentas deshabilitadas, no autenticadas, en cooldown, agotadas o sin evidencia confiable. El comando simple `nexus <provider>` mantiene la clasificación por capacidad verificada, y `nexus <provider>:<profile>` sigue fijado al perfil indicado.
 
 Use `nexus explain <provider>` para ver la puntuación, `nexus usage` para capacidad y `nexus bind <provider>:<profile>` para una preferencia por proyecto. Los IDs y valores de `--json` permanecen estables.
+
+## Cambio de cuenta, sesiones compartidas y espacio
+
+Con el cambio automático activado, una sesión supervisada de Claude o Codex pasa a otra cuenta del mismo proveedor cuando la cuota de 5 horas o semanal llega a `switch_at_used_percent` (90 por defecto). Espera a que el agente termine el turno, sin aprobación pendiente ni texto escrito sin enviar. Un aviso de límite del proveedor cambia sin esperar el porcentaje. Requiere un ID de sesión demostrado por el proceso en ejecución, disponible solo en Linux.
+
+Los nuevos lanzamientos cuentan las sesiones ya abiertas en cada cuenta y reparten el trabajo.
+
+`nexus resume` lista las conversaciones de todas las cuentas y las reabre en una disponible; `--all` incluye ejecuciones de automatización. El historial de Codex sigue separado por cuenta.

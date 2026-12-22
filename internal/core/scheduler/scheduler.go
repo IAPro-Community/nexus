@@ -108,6 +108,27 @@ type Selector struct {
 	cfg      config.Config
 	quotaEng *quota.Engine
 	cooldown *cooldown.Tracker
+	load     map[string]int
+	// launcherID identifies this process in launch reservations; tests set it.
+	launcherID int
+}
+
+// SetSessionLoad tells the selector how many sessions are open on each
+// "provider:profile", so new work spreads across accounts.
+func (s *Selector) SetSessionLoad(load map[string]int) {
+	s.load = load
+}
+
+// identityLoad counts open sessions per upstream identity: aliases of one
+// account drain the same quota.
+func (s *Selector) identityLoad(provider string, candidates []model.Profile, accounts map[string]model.AccountInfo) map[string]int {
+	load := map[string]int{}
+	for _, p := range candidates {
+		if n := s.load[provider+":"+p.Name]; n > 0 {
+			load[identityKeyForProfile(p, accounts[p.Name])] += n
+		}
+	}
+	return load
 }
 
 // NewSelector creates a new Selector instance.
@@ -247,6 +268,7 @@ func bindingIdentity(workspace, provider string, candidates []model.Profile, acc
 // reduced representative pass keeps a preference that pointed at a dropped alias.
 func (s *Selector) evaluateAll(provider string, candidates []model.Profile, accounts map[string]model.AccountInfo, excludeProfiles []string, boundProfile string, boundIdentity string, requirements ...SelectionRequirements) []CandidateEvaluation {
 	excludeProfiles = ExpandIdentityExclusions(candidates, accounts, excludeProfiles)
+	openSessions := s.identityLoad(provider, candidates, accounts)
 	modelName := requestedModel(requirements)
 	defaultProfile := s.cfg.Defaults[provider]
 
@@ -487,9 +509,15 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 			if !remOK {
 				tierRemaining, _ = scoreView.BestGroupRemaining()
 			}
-			score += points
+			// Sessions already open share this quota, so its capacity is split.
+			busy := openSessions[identityKey]
+			score += points / float64(1+busy)
 			breakdown = append(breakdown, fmt.Sprintf("capacity %.0f%% remaining", tierRemaining))
 			factors = append(factors, ScoreFactor{Code: "capacity", Value: tierRemaining})
+			if busy > 0 {
+				breakdown = append(breakdown, fmt.Sprintf("%d open sessions", busy))
+				factors = append(factors, ScoreFactor{Code: "open_sessions", Value: float64(busy)})
+			}
 			if urgency := scoreView.ReplenishUrgencyForTierAt(tier, now); urgency >= 0.05 {
 				breakdown = append(breakdown, "quota resets soon, spend first")
 				factors = append(factors, ScoreFactor{Code: "resets_soon"})

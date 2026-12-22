@@ -256,7 +256,8 @@ func (s *QuotaMonitorService) check() {
 			acc.QuotaTotal = 0
 		}
 		s.monitor.CheckAccount(acc)
-		if quotaMonitorCanContinue(view, time.Now()) {
+		exhausted := quotaMonitorCanContinue(view, time.Now())
+		if exhausted || (automaticContinuityEnabled() && quotaApproachingLimit(view, switchAtUsedPercent(), time.Now())) {
 			reg := registry.DefaultRegistry()
 			if reg == nil {
 				continue
@@ -265,6 +266,9 @@ func (s *QuotaMonitorService) check() {
 			reason := ContinuityQuotaExhausted
 			if acc.RateLimited {
 				reason = ContinuityRateLimited
+			}
+			if !exhausted {
+				reason = ContinuityApproachingLimit
 			}
 			s.mu.Lock()
 			handler := s.continuity

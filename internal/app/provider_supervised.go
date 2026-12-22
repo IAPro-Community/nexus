@@ -137,6 +137,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 	attemptedRefresh := map[string]bool{}
 	refreshLaunchCandidatesTracked(context.Background(), provName, explicitProfile, candidates, accounts, os.Stderr, attemptedRefresh)
 	selector := scheduler.NewSelector(cfg, quotaEngine, cooldown.NewTracker())
+	selector.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
 	workspace := mustWorkingDirectory()
 	// Supervised standalone CLI invocations have no Agent/Project binding yet.
 	// Reuse the project the user already registered for this workspace so lazy

@@ -13,6 +13,7 @@ import (
 type accountPreferences struct {
 	AutomaticFallback   bool    `json:"automatic_fallback"`
 	BindingMinRemaining float64 `json:"binding_min_remaining"`
+	SwitchAtUsedPercent float64 `json:"switch_at_used_percent"`
 }
 
 func accountPreferencesFrom(cfg config.Config) accountPreferences {
@@ -20,7 +21,11 @@ func accountPreferencesFrom(cfg config.Config) accountPreferences {
 	if floor <= 0 {
 		floor = config.DefaultBindingMinRemaining
 	}
-	return accountPreferences{AutomaticFallback: cfg.AutomaticFallback, BindingMinRemaining: floor}
+	switchAt := cfg.SwitchAtUsedPercent
+	if switchAt <= 0 {
+		switchAt = config.DefaultSwitchAtUsedPercent
+	}
+	return accountPreferences{AutomaticFallback: cfg.AutomaticFallback, BindingMinRemaining: floor, SwitchAtUsedPercent: switchAt}
 }
 
 // handleAccountPreferences serves GET/PUT /api/v1/accounts/preferences.
@@ -38,17 +43,22 @@ func (h *APIHandler) handleAccountPreferences(w http.ResponseWriter, r *http.Req
 		var body struct {
 			AutomaticFallback   *bool    `json:"automatic_fallback"`
 			BindingMinRemaining *float64 `json:"binding_min_remaining"`
+			SwitchAtUsedPercent *float64 `json:"switch_at_used_percent"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		if body.AutomaticFallback == nil && body.BindingMinRemaining == nil {
+		if body.AutomaticFallback == nil && body.BindingMinRemaining == nil && body.SwitchAtUsedPercent == nil {
 			writeError(w, http.StatusBadRequest, "no preference provided")
 			return
 		}
 		if body.BindingMinRemaining != nil && (*body.BindingMinRemaining < 0 || *body.BindingMinRemaining > 100) {
 			writeError(w, http.StatusBadRequest, "binding_min_remaining must be between 0 and 100")
+			return
+		}
+		if body.SwitchAtUsedPercent != nil && (*body.SwitchAtUsedPercent < 50 || *body.SwitchAtUsedPercent > 100) {
+			writeError(w, http.StatusBadRequest, "switch_at_used_percent must be between 50 and 100")
 			return
 		}
 		cfg, err := config.LoadConfig()
@@ -61,6 +71,9 @@ func (h *APIHandler) handleAccountPreferences(w http.ResponseWriter, r *http.Req
 		}
 		if body.BindingMinRemaining != nil {
 			cfg.BindingMinRemaining = *body.BindingMinRemaining
+		}
+		if body.SwitchAtUsedPercent != nil {
+			cfg.SwitchAtUsedPercent = *body.SwitchAtUsedPercent
 		}
 		if err := config.SaveConfig(cfg); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())

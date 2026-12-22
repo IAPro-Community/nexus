@@ -32,6 +32,12 @@ type quotaBannerPattern struct {
 }
 
 var quotaBannerPatterns = map[string][]quotaBannerPattern{
+	"claude": {
+		// Claude Code limit banners, e.g. "You've hit your session limit ·
+		// resets 3pm".
+		{kind: model.FailureRateLimit, compiled: regexp.MustCompile(`(?i)you.{0,3}ve hit your (?:session|weekly|usage|opus|sonnet|5-hour) limit`)},
+		{kind: model.FailureRateLimit, compiled: regexp.MustCompile(`(?i)(?:\d+-hour|weekly|session) limit reached`)},
+	},
 	"codex": {
 		// codex TUI limit screen.
 		{kind: model.FailureRateLimit, compiled: regexp.MustCompile(`(?i)you'?ve (?:hit|reached) your usage limit`)},

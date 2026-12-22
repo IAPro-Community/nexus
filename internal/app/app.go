@@ -15,6 +15,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 	"github.com/IAPro-Community/nexus/internal/control/flags"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/conversation"
 	"github.com/IAPro-Community/nexus/internal/core/config"
@@ -381,6 +382,7 @@ func executeProviderWithSmartSelectionMode(provName, explicitProfile string, arg
 	qEng := quota.NewEngine(5 * time.Minute)
 	cdTracker := cooldown.NewTracker()
 	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
+	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
 	exec := fallback.NewExecutor(sel, cdTracker)
 
 	allProfiles, err := profile.List()
@@ -574,7 +576,7 @@ func resolveContinueSession(providerID, profileName, workspace string) (string, 
 			return "", nil, err
 		}
 		for _, item := range sessions {
-			items = append(items, conversation.Conversation{ID: item.ID, Title: item.Title, Provider: item.ProviderID, Profile: item.ProfileID, Workspace: item.Workspace, LastModified: item.UpdatedAt})
+			items = append(items, conversation.Conversation{ID: item.ID, Title: item.Title, Provider: item.ProviderID, Profile: item.ProfileID, Workspace: item.Workspace, LastModified: item.UpdatedAt, Automation: item.Automation})
 		}
 	} else {
 		items = conversation.ListRecent(0, workspace)
@@ -601,7 +603,7 @@ func buildProviderResumeArgs(providerID, profileName, sessionID string) (string,
 func latestConversationForProfile(conversations []conversation.Conversation, providerID, profileName, workspace string) conversation.Conversation {
 	var latest conversation.Conversation
 	for _, item := range conversations {
-		if item.Provider != providerID || (profileName != "" && item.Profile != "" && item.Profile != profileName) || !sessionWorkspaceMatches(item.Workspace, workspace) {
+		if item.Automation || item.Provider != providerID || (profileName != "" && item.Profile != "" && item.Profile != profileName) || !sessionWorkspaceMatches(item.Workspace, workspace) {
 			continue
 		}
 		if latest.ID == "" || item.LastModified.After(latest.LastModified) {
@@ -1309,7 +1311,12 @@ type usageJSONRow struct {
 
 func sessionsCmd(args []string) error {
 	cwd, _ := os.Getwd()
-	convs := conversation.ListRecent(50, cwd)
+	list := conversation.ListRecent
+	if hasProviderLaunchFlag(args, "--all") {
+		list = conversation.ListRecentWithAutomation
+		args = removeProviderLaunchFlag(args, "--all")
+	}
+	convs := list(50, cwd)
 
 	if len(args) > 0 && args[0] == "search" && len(args) >= 2 {
 		q := args[1]
@@ -1465,6 +1472,7 @@ func explainCmd(args []string) error {
 	qEng := quota.NewEngine(5 * time.Minute)
 	cdTracker := cooldown.NewTracker()
 	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
+	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
 
 	ps, _ := profile.List()
 	var candidates []model.Profile
@@ -1732,6 +1740,8 @@ func runGoalCmd(args []string) error {
 }
 
 func resumeCmd(args []string) error {
+	showAutomation := hasProviderLaunchFlag(args, "--all")
+	args = removeProviderLaunchFlag(args, "--all")
 	if len(args) == 0 {
 		// The picker is a full-screen TUI: check for a terminal before loading
 		// history, so the raw "could not open a new TTY" never reaches the user.
@@ -1750,12 +1760,17 @@ func resumeCmd(args []string) error {
 		if err != nil {
 			return err
 		}
+		if !showAutomation {
+			others = conversation.WithoutAutomation(others)
+		}
 		if len(convs) == 0 && len(others) == 0 {
 			fmt.Println(localization.T("resume.none"))
 			return nil
 		}
 		rows := make([]tui.DataTableRow, 0, len(convs)+len(others))
 		times := make(map[string]time.Time, len(convs)+len(others))
+		local := make(map[string]bool, len(convs)+len(others))
+		cwd := mustWorkingDirectory()
 		for _, c := range convs {
 			when := "—"
 			if !c.UpdatedAt.IsZero() {
@@ -1768,6 +1783,7 @@ func resumeCmd(args []string) error {
 			values := []string{when, c.Account, c.Title, c.Workspace, status}
 			key := "codex\x00" + c.ID
 			times[key] = c.UpdatedAt
+			local[key] = inCurrentProject(c.Workspace, cwd)
 			rows = append(rows, tui.DataTableRow{
 				Key: key, Values: values, Disabled: c.UnavailableReason != "",
 				SearchText: strings.Join(append(values, c.ID), " "),
@@ -1783,9 +1799,10 @@ func resumeCmd(args []string) error {
 			}
 			key := c.Provider + "\x00" + c.ID
 			times[key] = c.LastModified
+			local[key] = inCurrentProject(c.Workspace, cwd)
 			account := c.Profile
 			if account == "" {
-				account = localization.T("resume.defaultProfile")
+				account = localization.T("resume.anyAccount")
 			}
 			values := []string{when, strings.ToUpper(c.Provider), c.Title, c.Workspace, account}
 			rows = append(rows, tui.DataTableRow{Key: key, Values: values,
@@ -1795,13 +1812,19 @@ func resumeCmd(args []string) error {
 				}),
 			})
 		}
-		sort.SliceStable(rows, func(i, j int) bool { return times[rows[i].Key].After(times[rows[j].Key]) })
+		// The current project comes first, then the most recent.
+		sort.SliceStable(rows, func(i, j int) bool {
+			if local[rows[i].Key] != local[rows[j].Key] {
+				return local[rows[i].Key]
+			}
+			return times[rows[i].Key].After(times[rows[j].Key])
+		})
 		selected, err := tui.SelectDataTable(tui.DataTableOptions{
 			Title: localization.T("resume.pickerTitle"), FilterPlaceholder: localization.T("resume.pickerFilter"),
 			Columns: []tui.DataTableColumn{
 				{Title: localization.T("resume.colWhen"), Width: 16},
 				{Title: localization.T("resume.colAccount"), Width: 24},
-				{Title: localization.T("resume.colTitle"), Width: 32},
+				{Title: localization.T("resume.colTitle"), Width: 48},
 				{Title: localization.T("resume.colProject"), Width: 28},
 				{Title: localization.T("resume.colProfileStatus"), Width: 35},
 			}, Rows: rows,
@@ -1824,13 +1847,19 @@ func resumeCmd(args []string) error {
 		}
 		for _, c := range others {
 			if c.Provider+"\x00"+c.ID == selected {
-				return executeResume(c.Provider, c.Profile, c.ID, nil)
+				return resumeConversation(c)
 			}
 		}
 		return errors.New(localization.T("resume.selectionMissing"))
 	}
 
 	sessionID := args[0]
+	if found, ok := findOtherConversation(sessionID); ok {
+		if len(args) == 1 {
+			return resumeConversation(found)
+		}
+		enterSessionWorkspace(found.Workspace)
+	}
 	prov := "codex"
 	prof := ""
 	if len(args) >= 2 {

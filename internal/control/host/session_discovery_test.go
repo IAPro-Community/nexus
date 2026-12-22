@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -161,4 +162,53 @@ func TestDiscoverProviderSessionIDRetriesUntilRegistryAccepts(t *testing.T) {
 	if !ok || persisted.ProviderSessionID != "provider-session-retry" {
 		t.Fatalf("session id not persisted: %+v", persisted)
 	}
+}
+
+func TestDiscoverProviderSessionIDFollowsProvenSessionChanges(t *testing.T) {
+	withFastDiscoveryPolling(t)
+	previous := sessionProofInterval
+	sessionProofInterval = 5 * time.Millisecond
+	t.Cleanup(func() { sessionProofInterval = previous })
+
+	var current atomic.Value
+	current.Store("")
+	sh, reg := newDiscoveryTestHost(t, func(context.Context, registry.RuntimeSession, time.Time) (string, error) {
+		return "guessed", nil
+	})
+	sh.cfg.SessionIDProver = func(context.Context, registry.RuntimeSession) (string, error) {
+		return current.Load().(string), nil
+	}
+	_ = reg.Register(sh.session)
+
+	done := make(chan struct{})
+	go func() {
+		sh.discoverProviderSessionID(time.Now())
+		close(done)
+	}()
+	t.Cleanup(func() {
+		close(sh.stopChan)
+		<-done
+	})
+
+	waitBinding := func(id, confidence string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			row, _ := reg.Get("rt-discovery")
+			if row.ProviderSessionID == id && row.Labels["nexus.session_binding"] == confidence {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("binding=%q/%q, want %q/%q", row.ProviderSessionID, row.Labels["nexus.session_binding"], id, confidence)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+
+	waitBinding("guessed", "inferred")
+	current.Store("first")
+	waitBinding("first", "confirmed")
+	// The user ran /resume or /clear inside the same process.
+	current.Store("second")
+	waitBinding("second", "confirmed")
 }

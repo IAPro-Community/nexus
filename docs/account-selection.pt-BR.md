@@ -9,3 +9,11 @@ Ordem prática: perfil explícito, vínculo do workspace, perfil padrão e sele�
 Para distribuir novas sessões entre contas com quota recente verificada em ordem round-robin, use `nexus agy:balance` ou `nexus agy:auto` (`nexus run agy:balance` também funciona). A posição é persistida por provedor e protegida contra seleções simultâneas em processos diferentes. Contas sem evidência `LIVE`/`CACHED` confiável são ignoradas. A seleção por rotação não escolhe a maior quota restante e não altera `nexus agy:<perfil>`, que continua fixando exatamente esse perfil. A forma simples `nexus agy` mantém o ranqueamento por capacidade verificada.
 
 Use `nexus explain <provider>` para ver a pontuação, `nexus usage` para capacidade e `nexus bind <provider>:<profile>` para uma preferência por projeto. Os IDs e valores exibidos em `--json` permanecem estáveis.
+
+## Troca de conta, sessões compartilhadas e espaço
+
+Com a troca automática ligada, uma sessão supervisionada do Claude ou do Codex passa para outra conta do mesmo provedor quando a quota de 5 horas ou semanal chega a `switch_at_used_percent` (padrão 90). Ela espera o agente terminar o turno, sem aprovação pendente nem texto digitado e não enviado. Um aviso de limite do provedor troca sem esperar o percentual. Isso exige o ID de sessão comprovado pelo processo em execução, disponível apenas no Linux.
+
+Novas aberturas contam as sessões já abertas em cada conta, distribuindo o trabalho.
+
+`nexus resume` lista as conversas de todas as contas e as reabre em uma disponível; `--all` inclui execuções de automação. O histórico do Codex continua separado por conta.
