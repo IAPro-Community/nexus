@@ -1,3 +1,246 @@
+## 2026-12-21 — B4/D: sessão Manager completa e gate contínuo de continuidade + fuzz
+
+**B4 (item 9) — a sessão Manager não podia terminar nem renovar a si mesma.** O papel restrito é confinado por `managerAllowedPaths`/`managerWriteAllowed`. O path `/api/v1/session` estava liberado apenas para leitura: `POST /api/v1/session/logout` e `POST /api/v1/session/rotate` caíam em "this device cannot change the workspace" (403). Na prática, um dispositivo remoto com papel Manager não conseguia encerrar a própria sessão — ele ficava válido até o TTL, mesmo com o convite revogado do lado do owner.
+
+Reprodução: dois casos novos em `TestManagerRoleIsConfinedToManagerAllowlist` (POST logout e POST rotate na lista de rotas permitidas) falharam com 403 antes da correção. `managerWriteAllowed` agora aceita exatamente esses dois caminhos; nada mais do allowlist mudou. `RotateSession` já preserva `Role` (`previous.Role`), então a rotação não amplia o papel; o teste de matriz continua cobrindo as rotas negadas (runtimes, projetos, agentes, plano, maestro, refresh).
+
+**D (item 1) — continuidade e fuzz agora falham o PR.** O CI só rodava `go test -race ./...`; a prova de continuidade e a fuzzing dos parsers de entrada não confiável não tinham job próprio. Adicionei `continuity-fuzz` em `.github/workflows/ci.yml`: suíte race de handoff/registry/host/nexus filtrada por `Continuity|Handoff|Recovery|Resume|Rollback|Reconcile|Proof|Pack`, seguida de fuzzing limitado (15 s) em `FuzzHandoffPackDecode`, `FuzzAuditEntryHashStability`, `FuzzProtocolRequestResponse`, `FuzzSlashPrefixRouter`, `FuzzReadBoundedLine` e `FuzzRedact`.
+
+Os dois fuzzers novos cobrem o que ainda não tinha alvo: o decoder do handoff pack (dado que cruza storage e pode ser editado à mão) e o hash de auditoria (separador canônico `\n` não pode colidir dois campos). Executados localmente por 10 s cada: 174.910 execuções no hash, sem falha; o pack decodifica ou é recusado, e todo pack validado faz round-trip com hash estável.
+
+Guardado por `TestContinuityAndFuzzGateRunsInCI` (`internal/release`), que falha se o job ou qualquer um dos seis alvos de fuzz desaparecer do `ci.yml`. YAML validado com `yaml.safe_load`.
+
+Limite declarado: o job não foi executado no runner do GitHub nesta sessão (sem push autorizado); a verificação é local — YAML válido, teste de invariante PASS e os comandos reproduzidos na árvore. A homologação do job fica para o próximo SHA publicado.
+
+**B4 (item 9) — controle de encerrar sessão no painel e cliente.** Depois de liberar o endpoint, o painel restrito continuava sem saída: `ManagerPanelApp` não oferecia botão. Adicionei `logoutSession()` em `web/src/api.ts` (passa pelo `request` central, então renova CSRF no primeiro clique e retorna se o servidor confirmou), o botão "Encerrar sessão" no header do painel com estado de progresso, e erro explícito quando o servidor não confirma (o logout local acontece de qualquer forma, mas não é apresentado como concluído). Chaves `manager.endSession/endSessionHint/endSessionError` em pt-BR/en/es.
+
+Teste `ManagerPanelApp.test.tsx` (jsdom) cobre o clique e o caso de resposta não confirmada. `make web-verify` PASS 10/10 (`DEV/validation/FRONTEND_LATEST.md`, 198 arquivos/1.225 testes). `eslint`, `stylelint`, `prettier --check` e `tsc --noEmit` limpos nos arquivos alterados.
+
+## 2026-12-21 — B1/B3: níveis de prova, binding confirmado e paridade com o SDK
+
+**B1 — o que foi implementado e o que ficou comprovadamente fora.**
+
+Criei `internal/control/handoff/proof.go` com os níveis L0–L4 e a regra que importa: o nível para no primeiro pré-requisito ausente. L0 exige processo vivo e `RUNNING`; L1 exige que os argumentos de resume referenciem o session ID; L2 exige reconhecimento do provider **e** histórico positivo — `HistoryVerified` com `TurnCount > 0` e hash de prefixo SHA-256 válido, não um booleano. Teste RED inicial mostrou que `HistoryVerified: true` sozinho promovia a L2; corrigido e coberto (`TestAssessResumeProofLevels`, `TestAssessResumeProofStopsAtFirstFailure`).
+
+`SessionBinding` separa o que o provider afirmou do que uma varredura adivinhou. `Registry.UpdateProviderSessionBinding` persiste `nexus.session_binding` (`confirmed`/`inferred`) e a origem; o callback do protocolo grava `confirmed`/`protocol`, a varredura de arquivos grava `inferred`/`filesystem`. O controlador de continuidade recusa troca automática com binding `inferred` **antes** de qualquer efeito externo, e o teste end-to-end confirma que a origem permanece `RUNNING` e sem journal de operação (`TestContinuityRefusesInferredSessionBinding`). `AllowsAutomaticSwitch` exige `confirmed` e prova ≥ L2.
+
+O caminho de conta agora calcula a prova **antes** de registrar o sucessor (a primeira tentativa calculou depois, e o label e o lineage podiam divergir; corrigido) e grava `nexus.continuity_proof` mais `LineageRecord.ProofLevel`/`BindingConfidence`. Teste end-to-end com handoff real (`TestAccountHandoffRecordsProofLevelAndSDKPhase`) confirma `L1` e `TARGET_STARTING`.
+
+Handoff pack tipado em `internal/control/handoff/pack.go`: schema versionado, objetivo, decisões, `must`/`must_not`, arquivos, testes, pendências, critério de término e orçamento. `Validate` recusa pack sem objetivo, com entrada vazia, com contradição (`must` e `must_not` iguais) ou orçamento fora de faixa. `TestSummary` nunca transforma ausência de evidência em aprovação: sem gate anexado é "no executable gate"; com testes declarados e sem execução é "NOT VERIFIED". O pack entra no `WorkCheckpoint` e no prompt de kickoff.
+
+**B1 — o que NÃO foi provado.** A prova ≥ L2 em sessão real de Claude, Codex e AGY exige conta viva, limite natural esgotado e reconhecimento do provider; nada disso foi executado. O que existe é L1 local e a recusa correta quando a evidência é insuficiente. Não há discovery por hooks (SessionStart/PreCompact/Statusline), canary semântico, checkpoint shadow-git, fila durável com lease nem supervisão com intensidade. B1 continua aberta.
+
+**B3 — paridade com o SDK, sem trocar o pin.**
+
+Tentei atualizar o pin para `origin/main` (`e70a3f4`) num modfile alternativo. Resultado: `internal/app/remote_connect_sdk.go` importa `remoteconnect/wsadapter`, que **não existe** em `origin/main` — só em `feat/24-peer-proof`, onde o pin atual vive. `go mod tidy` confirma: `module ...@latest found ... but does not contain package .../remoteconnect/wsadapter`. Além disso, `NewHostRuntime`, `NewOwnerHandler` e `NewOperationRouter` existem no pin e não na main. Atualizar o pin exigiria reescrever o Remote Connect do Nexus; não é atualização de dependência, é troca de arquitetura. Pin mantido, decisão registrada.
+
+Criei `internal/control/handoff/sdk_parity.go` com uma tabela auditável estado local → `routing.HandoffPhase`, marcando cada divergência como `EXACT`, `REFINEMENT` ou `LOCAL_ONLY`. Dois achados reais apareceram ao rodar os testes: (1) `NATIVE_RESUME_UNVERIFIED → COMPLETED` é recusado pela máquina do SDK, porque ela exige `ProviderConfirmed` — o caminho local declarava `COMPLETED` com evidência apenas local; agora o sucessor carrega `nexus.sdk_handoff_phase=TARGET_STARTING`, e `SDKCompletionPhase` só devolve `VERIFIED` com prova ≥ L2 e binding confirmado; (2) `FAILED_SAFE` não tem fase no SDK, e o teste inicial falhou porque eu havia inventado um mapeamento — corrigido para `LOCAL_ONLY`, com transição recusada explicitamente. `TestParityTableCoversEveryHandoffState` e `TestParityTableLabelsEveryDivergence` impedem que um estado novo entre sem classificação.
+
+Evidência: `go test -count=1 ./internal/control/handoff ./internal/control/registry ./internal/control/host ./internal/nexus` → todos ok (handoff 27,2 s; nexus 220,8 s). `golangci-lint` nos quatro pacotes → 0 issues. Documentado em `docs/architecture/session-continuity.md`.
+
+## 2026-12-21 — B4 (início): ledger de auditoria append-only com hash chain
+
+Faltava o pré-requisito da governança por pessoa: nenhuma cadeia auditável de decisões. Criei `audit_log` (migração 0054 + `store/audit_log.go`) com `sequence`, `recorded_at`, `actor`, `action`, `subject`, `decision`, `reason`, `previous_hash` e `entry_hash` (SHA-256 dos campos canônicos). Triggers `audit_log_no_update`/`audit_log_no_delete` recusam UPDATE/DELETE no próprio SQLite, e `repairAuditLogSchema` garante tabela, índice e triggers a cada abertura — migração registrada com tabela ausente é reparada.
+
+`AppendAuditEntry` exige ator explícito; `appendAuditTx` funciona dentro da transação do chamador e aceita o ator do contexto (`store.WithAuditActor`), com fallback `system` visível. As escritas do Manager passaram a gravar a decisão na mesma transação da mudança: `PutManagerAssignment`, `PutManualSubscription` e `LinkManualSubscription` anexam `manager.assignment.created|updated`, `manager.subscription.created|updated` e `manager.subscription.link`; os handlers capturam a sessão autenticada (`session:<id> role=<role>`) — nunca um campo do cliente. Uma escrita recusada ou em conflito de CAS não deixa entrada, provado em teste.
+
+`nexus audit verify [--json]` recomputa hashes, confere encadeamento e continuidade de sequência e sai diferente de zero nomeando a primeira sequência adulterada; `nexus audit list [--limit N] [--json]` lista. Ambos são somente leitura. Adicionei `help.cmd.audit` em pt-BR/en/es e a completude.
+
+Evidência de adulteração: um escritor com acesso direto ao banco inseriu a sequência 4 com hash falso; `audit verify` reportou `BROKEN at sequence 4` e saiu 1, e o JSON trouxe `"ok": false`, `"broken_sequence": 4`. Teste permanente `TestAuditChainDetectsForgedEntry` e `TestAuditVerifyCmdFailsOnBrokenChain`. Também corrigi a asserção literal `version != 53` no teste de backup para `>= 53`, que quebrava com a nova migração.
+
+Limite declarado: a cadeia verifica integridade local, não ancoragem externa (checkpoint assinado/Rekor). A posse de ator é a sessão autenticada; não há identidade nomeada de pessoa. `go test ./internal/nexus/store ./internal/app ./internal/control/web` (filtros) e golangci-lint 0 issues.
+
+## 2026-12-21 — A3: destino do PR #266 e port seletivo; A4/A6: metadados e canal
+
+**A3.** Leitura completa do #266 contra a árvore: o DIRTY não é cosmético. O PR recria `migrations/0045_workspace_chat.sql` e `store/workspace_chat.go` com schema incompatível com a `0045` já aplicada, modifica `handlers_workspace_chat.go` (arquivo removido na Fase B) e colide com 8 arquivos de frontend que duplicam a superfície `chat` em uma segunda superfície `workspace-chat`. O runner de migração pula versões registradas, então o schema do PR nunca aplicaria em banco existente. A arquitetura contrária já estava decidida no registro de 19/12 (chat é ponte para o CLI, sem Maestro por turno), e o destino do PR está adiado pelo owner. Decisão aplicada: não portar como unidade.
+
+Dois itens independentes foram extraídos e implementados:
+
+- **Redaction de PEM truncado (segurança real).** `privateKeyRegex` exigia o marcador `-----END`; uma saída cortada no meio da chave (stream encerrado, capture limit) vazava o material completo. Reproduzido com teste temporário: `Redact` devolvia a chave intacta. Corrigido para `(?:-----END...-----|\z)` — fail-closed, redige até o fim do texto quando o bloco não fecha. Caso permanente em `security_test.go` (`Truncated Private Key`), e o caso de bloco fechado continua passando.
+- **Código morto Maestro-chat.** `FetchMaestroWorkspaceTurn`, `maestroWorkspaceTurnMethod` e o teste correspondente não tinham chamador desde a remoção de `handleWorkspaceChatPrepare`; o próprio teste só exercitava a si mesmo, e a sonda viva já tinha provado `Method not found` no Maestro 1.1.0. Removidos junto da capability `workspaceTurnPrepare` do `maestroBridgeInit`. `go test ./internal/control/handoff` passa.
+
+**A4.** `go mod verify` = todos os módulos verificados (184 no grafo). `govulncheck -scan=symbol` não roda neste host (cgo `gtk+-3.0`/`webkitgtk-6.0` ausentes); a varredura de módulos não achou vulnerabilidade alcançável. `make supply-chain` PASS: inventário de licenças PASS, SBOM reprodutível PASS (183 componentes), `bun audit --prod` sem vulnerabilidades; sobram 2 advisories moderados de `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) na cadeia de `eslint`/`typescript-eslint`, dependência de desenvolvimento fora do artefato distribuído.
+
+Correção de metadados de distribuição: `.goreleaser.yaml` e `packaging/winget/IAPro.Nexus.yaml` ainda declaravam `license: Proprietary` depois do relicenciamento para Apache-2.0. Pacotes `.deb`/`.rpm` e o manifesto Winget sairiam com termos contraditórios ao `LICENSE`. Corrigido para `Apache-2.0` e coberto em `TestPublicLicenseMetadataMatchesLicenseFile`, que agora varre os dois manifests. O guarda foi provado RED (com `Proprietary` o teste falha nomeando o arquivo) e GREEN.
+
+**A6.** Diagnóstico de canal: a tag `refs/tags/channel-stable` (local e remota) aponta para `ab1efac2`, commit que **não é ancestral** de `release/v1.0.0` nem de `origin/main` (6 commits exclusivos, 3.103 do lado da release), com `VERSION 1.0.0-beta.3` e `LICENSE` MIT. A release stable é criada por cima dessa tag (`gh release create channel-stable`), então o canal estável anunciava um build beta de outra linhagem e outra licença. O job do canal beta já movia sua tag para o SHA certificado; o job do canal stable não movia. Corrigido em `.github/workflows/release.yml`: cria ou força `refs/tags/channel-stable` para `$GITHUB_SHA` antes de recriar a release, com o mesmo contrato "só o ponteiro rolante se move". YAML validado e coberto por `TestStableChannelPointerMovesTag` (ordem movimento→release + `force=true`), com ausência do movimento confirmada no HEAD.
+
+PRs de contribuidores #254, #260 e #261 (brunoherrman, fork, base `main`, todos `BLOCKED`): não há autorização registrada e o workflow `community-pr.yml` só valida em runner GitHub-hosted isolado com `GITHUB_TOKEN` read-only; #260 não tem checks reportados. Sem autorização de proveniência, nenhum foi mesclado, portado ou comentado.
+
+## 2026-12-21 — A2/A5: licenças, NOTICE, SBOM reprodutível e advisories Web
+
+O repositório já tinha `LICENSE` Apache-2.0, `docs/legal/LICENSING.md` e `docs/legal/THIRD_PARTY_NOTICES.md`, mas nenhum NOTICE na raiz, nenhum inventário de licenças verificável e um SBOM cujo `serialNumber` mudava a cada execução.
+
+Criei `scripts/gen-license-inventory.py`, que lê a licença do arquivo publicado em cada módulo Go do grafo de build e o campo `license` de cada pacote instalado em `web/node_modules` (incluindo transitivas). Classifica por marcadores SPDX e marca `REVIEW` para copyleft, ausente, ilegível ou desconhecido; `--strict` sai com erro se sobrar algo. Resultado: 41 componentes Go e 576 Web, zero para revisão. Três falsos positivos iniciais foram corrigidos com causa: `coder/websocket` usa ISC redigido sem "and/or"; `qrcode-generator` aparecia como UNKNOWN porque eu lia `license` de um manifest interno; `benchmarks` é diretório de `secure-json-parse`, não dependência.
+
+`scripts/gen-sbom-go.sh` passou a derivar o `serialNumber` do SHA-256 do conjunto de componentes e a aceitar `SOURCE_DATE_EPOCH`. Duas execuções produzem bytes idênticos — provado com `cmp`. Adicionei `NOTICE`, alvos `make licenses`/`licenses-check` e um job `licenses` no CI com check estrito, `go mod verify` e a prova de reprodutibilidade.
+
+Segurança: `govulncheck` completo não roda neste host por `gtk+-3.0`/`webkit2gtk-4.1` ausentes (cgo em `internal/desktop`); `-scan=module` em pacote sem cgo reportou "No vulnerabilities found". `bun audit` encontrou 8 advisories (2 críticos): subi `react-router`/`react-router-dom` para 7.18.8 e fixei `vite` ^7.3.8, `cross-spawn` ^7.1.0 e `semver` ^7.8.6 via `overrides`. Sobraram 2 moderados de `minimatch` em cadeia de lint — ferramenta de desenvolvimento, fora do artefato distribuído.
+
+Regressão após as trocas: `make web-verify` 10/10 e E2E Manager PASS em banco descartável. Descartei um `bun update` amplo (161 pacotes, incluindo React 19.3 e Radix) e restaurei `package.json`/`bun.lock` do HEAD antes de aplicar só o patch de segurança — atualizar toda a árvore sem pedido seria mudança de escopo.
+
+## 2026-12-21 — Usage Manager: revisões independentes de 09/11/16 e fechamento
+
+Três tarefas tinham sido marcadas ACEITO com gates verdes e revisão independente reprovando defeitos que os testes não cobriam. Reabri as três, conduzi correções com agentes e repeti revisão até veredito `correct`.
+
+**09 (aliases/identidade)**: a rodada 2 do meu diagnóstico errou o alvo — o índice denso não existia. O defeito real era o pós-processamento em `representativeEvaluations` substituir o representante eleito por um esgotamento mais novo de qualquer alias da mesma identidade, sem revalidar binding, rebaixando alias elegível e removendo-o de `Evaluations`/`NeedsRefresh`. Depois vieram hierarquia por nome em `groupTier`/`anyPrimaryUsable`, `bornLabels` memoizado, tracker com save read-modify-write sem lock e `IsRateLimitedForScope` devolvendo registro expirado que a descoberta projetava como `CooldownUntil`. Cinco rodadas até `correct`.
+
+**11 (uma troca por sessão)**: barreira de stop trocada por `ProviderLive()` sem `IsProcessAlive` (aceitava PID vivo com geração deslocada como morto), `PurgeInactive`/`Delete` apagando journal e claim de continuidade não terminais, e — depois de liberar `HANDOFF` para purge — remoção de linha e socket de provider ainda em execução. Também DELETE HTTP respondendo 200 para remoção recusada pelo registry. Três rodadas até a correção final, com guarda `ProviderLive()` no purge restrita a `HANDOFF` para não quebrar o contrato de `STOPPED`/`STALE`.
+
+**16 (corrida com lançamento)**: o defeito mais grave. Execução direta (`nexus codex`) admitia reserva opaca sem token de contenção; `Release` nunca a libera sem prova e o clear recusa — o perfil ficava inelegível para sempre, sem recuperação. Corrigido com admissão exclusiva não opaca, promoção atômica `BeginContainment` antes do spawn, subreaper com atestação de drenagem, fallback sem contenção em macOS/Windows, parser estrito de `control admission` e recorder de identidade parado antes do `Release`. Quatro rodadas até `correct`.
+
+Revalidados na árvore final: 10, 12, 13, 17, 20, 21, 22. Suíte race dos nove pacotes Go passou (995s); o timeout de 10 min anterior era o limite padrão do `go test`, não travamento. `make web-verify` 10/10. Matriz: 25/29 aceitos; 14, 24 e 27 externos com condição de retomada registrada; 29 NO_GO.
+
+Dois desvios de método que vale registrar: (a) um agente propôs `git stash` para reproduzir RED em árvore suja — proibido e recusado; (b) outro agente relatou RED que não reproduzia porque o código já estava corrigido, e a revisão expôs isso; os dois casos foram reescritos como reprodução descritiva do código do HEAD, sem tocar a árvore do usuário.
+
+## 2026-12-21 — Usage Manager: gate agregado, contas e instalação local
+
+Na árvore preservada de `release/v1.0.0` (`dd2b5910`, igual ao remoto), confirmei os artefatos instalados: Nexus 1.0.1, hash dos binários CLI/Desktop/HUD igual ao build do workspace e dependências dinâmicas resolvidas. A troca atômica preservou cópias anteriores; não reiniciei serviços nem toquei nos runtimes.
+
+O `make quality` agregado passou com código 0 no perfil GTK3: 91 pacotes Go, 4.137 execuções RUN, 3.222 PASS, 0 FAIL; 197 arquivos e 1.223 testes Web. Também passaram `make lint-go` (0 issues), `make security` (sem vulnerabilidades alcançáveis), `make web-verify` (10/10), `check:styles` e E2E Manager sintético (Axe 0 violações, seis capturas PT-BR/EN/ES desktop/mobile). Relatório detalhado em `DEV/validation/current/revisao-geral/USAGE_MANAGER_QUALITY_20261221/README.md`.
+
+Por autorização do usuário, tentei um smoke mínimo em qualquer conta Nexus com projeção positiva. O balanceado Codex e os perfis Codex alternativos foram recusados por reserva/sessões ativas. Claude e AGY falharam fechados por `NO DATA`/quota não confirmada. O número de runtimes gerenciados ficou em 9; nenhuma reserva foi limpa. Nenhuma chamada final retornou o marcador. Evidência sanitizada: `DEV/validation/current/revisao-geral/USAGE_MANAGER_ACCOUNT_SMOKE_20261221/README.md`. T14 continua parcial, sem provocar esgotamento natural.
+
+O script da fila Goal foi ajustado para preservar os estados `EXTERNO/PARCIAL` e `EXTERNO/NO_GO`; agora valida a matriz e imprime 24/29 aceites antes de fechar T26, depois 25/29. Reauditei o SDK em bare repo temporário: `main` `931e8709` contém ccusage/team_report; o PR #34 merge ref contém os quatro caminhos necessários, mas `go mod download` por SHA falha `unknown revision` e o PR continua aberto. Nenhum pin, `go.mod` ou `go.sum` foi alterado. T24 segue externa. T27 segue bloqueada porque as capturas locais não certificam a árvore sem SHA publicado. 29 permanece NO_GO. Sem commit/push/publicação ou homologação de SO.
+
+## 2026-12-20 — Usage Manager: leitura real de quota e reabertura de gates
+
+Após autorização explícita, consultei quota via API oficial em duas identidades Codex distintas fora da conta host. Ambas retornaram LIVE/Plus com quota positiva (5h/semanal: 97%/74% e 74%/49%). Não houve prompt nem esgotamento deliberado, então T14 permanece EXTERNO/PARCIAL. O helper e a saída sanitizada estão em `DEV/validation/current/revisao-geral/USAGE_MANAGER_LIVE_QUOTA_20261220/`.
+
+Ao reidratar o estado completo, confirmei que uma revisão independente reabriu 09, 11 e 16; 10/12/13/17/22/25/26 estão abertos em cascata. O estado é 15 ACEITO, três EM_CURSO, sete ABERTO e quatro externos/NO_GO contando 29. Os passes paralelos estão em andamento. Próximo contexto: integrar regressões e race, revalidar dependentes, reconciliar a matriz 29 e reinstalar local após o último código validado.
+
+## 2026-12-20 — Usage Manager: fechamento, validação e instalação local
+
+Foram concluídas as correções finais de cobertura de ciclos, tour Manager, erros localizados e datas de renovação. A revisão final encontrou e corrigiu média de pico calculada com ciclo parcial; relatório e CSV agora respeitam cobertura completa, e teste Go/Web cobre o caso. `ManagerObservedWindow.limited` foi acrescentado ao contrato TypeScript. Repetição de formato/typecheck e `make web-verify` passou.
+
+Validação: Go race nos nove pacotes, lint (0 issues), security (0 vulnerabilidades alcançáveis), Web 10/10 e `make quality` passaram com 197 arquivos/1.223 testes; E2E Manager autenticado passou com banco/contas sintéticos. `docs-verify` segue NO_GO porque o manifesto aponta ao SHA publicado `10ff1022...` e a árvore tem mudanças visuais locais; não houve commit/publicação. Sem conta real autorizada, sem prova de provedor. Inventário atualizado de cerca de 400 revisões não encontrou SDK que reúna ccusage e Remote Connect. 29 tarefas reconciliadas: 25 ACEITO, 14/24/27 EXTERNO e 29 NO_GO.
+
+CLI, Desktop e HUD foram instalados atomicamente em `~/.local/bin`, build 1.0.1 do commit `dd2b5910`; versões anteriores ficaram como `*.backup-20261220T221200Z`; backups originais `*.backup-20261220T211401Z` também permanecem. Hashes e resultados em VERIFY. Não foram reiniciados serviços nem os dez control-hosts ativos. O helper E2E refez o artefato ignorado `./nexus`; a cópia exata está em `/tmp/nexus-e2e-generated-20261220T2208Z`, e a raiz foi substituída pela CLI final instalada. A árvore local e todas as alterações pré-existentes foram preservadas.
+
+## 2026-12-19 — Incidente de isolamento do teste de capability
+
+O RED `go test -count=1 ./internal/control/handoff -run '^TestAccountHandoffRejectsProvidersWithoutCrossAccountResume$'` alcançou `profile.GetAccountInfo` dos adapters reais antes de detectar a ausência da recusa. O data dir Nexus era temporário, mas HOME/PATH e credenciais do processo não foram isolados. `cursor.InspectAuth` chama `Prepare`, que sincroniza histórico, e pode executar `cursor status` com ambiente derivado do host. Não há evidência de quais dados foram efetivamente lidos, de gasto ou de chamada de rede; não afirmar que não houve. O usuário foi informado. Impedir novas execuções reais antes de refazer a fixture com adapters sintéticos e ambiente estritamente isolado.
+
+## 2026-12-19 — G3 e regressões adicionais
+
+Kiver adiou o destino do PR #266; para eventual port escolheu preflight advisory e autorizou considerar anti-replay com testes. Nada foi fechado ou portado. A recaptura de perfis legados foi reproduzida em três variantes; ancoragem antecipada passou no teste focado com race, mas aguarda validação integrada. O gate completo de profile identificou dois problemas na admissão: fixture marcava runtime parado com processo ainda vivo (corrigida usando processo filho supervisionado; teste direcionado passou) e handoff persistia PID zero como processo (encaminhado à frente de admissão). O RED de descendente opaco não registrado confirmou liberação indevida; correção em andamento.
+
+## 2026-12-19 — Decisões G1/G2 e primeiro recorte A4
+
+Kiver adiou G1 e definiu Apache-2.0 como direção pretendida para G2; a issue #74 permanece aberta, sem prova de autorização dos titulares nem autorização para distribuir. Correção independente A4 limita respostas do provider Intelligence a 2 MiB, inclusive erros; RED, `go test -race` do pacote e smoke com servidor sintético passaram conforme VERIFY. Nada publicado ou commitado.
+
+## 2026-12-19 — Novo plano e gates de decisão
+
+Novo plano Nexus + Manager + IAPro-SDK recebido. Foram buscadas as referências remotas sem merge, push ou troca de branch. Nexus: release `dd2b591053e85891917fabc913f28ddd7b262667`, `origin/main` `61b87409ba93f307ce2f95f7ca76348a310e3d95`, diferença 3103/0; o estado atribuído à main no plano diverge. SDK: `origin/main` `e70a3f4f471419e09950404458aa4053cfbffdf8`, checkout em `feat/nexus-parity-runtime-classifier-flags` `b9ce2682bb591f6f72ced03765e7e5c0157e9901`, 1/25 versus origin/main, main local `0c1c07a29dec853cacfd299ce55837bd8da45434`. Nenhuma branch foi alterada.
+
+Issue #74 segue aberta e PR #266 aberto, draft e com merge conflituoso. G1/G2/G3 dependem de decisão do Kiver; não presumir autorização para publicação, relicenciamento ou fechamento de PR. A execução anterior foi suspensa com alterações preservadas: a correção de admissão ainda não prova ausência de descendente não registrado, e um teste novo de geração legada ainda não foi executado. Não tratar a árvore ou esses critérios como validados.
+
+## 2026-12-19 — Usage Manager: limitação explícita e reset
+
+Revisões independentes apontaram quatro estados inconsistentes: reprobe confirmado indevidamente, `stale` após último reset, ilimitado tratado como desconhecido e RATE_LIMITED oculto com ou sem janelas. Regressões reproduzidas e corrigidas; Chromium sintético confirmou estados, sem barras inventadas. W passou 149 testes; `make web-verify` isolado passou 10/10 e 1192 testes. 05 continua dependente de integração Go e paridade/revisão final.
+
+## 2026-12-19 — Usage Manager: coleta e continuidade em revisão
+
+Teste por provedor sintético reproduziu dois probes por perfil, com e sem `--refresh`, para nove perfis. Patch de coleta está pronto para gate; localização passou race e preservou textos locais anteriores, com hora acrescentada ao resumo. Segunda revisão de continuidade encontrou perda de evidência da redescoberta final e exigência indevida de ID nativo em context handoff; regressões e correções em andamento. Admissão 16 ainda torna a árvore Go temporariamente incompleta.
+
+## 2026-12-19 — Usage Manager: comparação transversal
+
+Uma mesma amostra sintética foi lida por CLI JSON, tabela e PTY; os componentes reais de card e Manager receberam o JSON com relógio fixo em Chromium isolado. Manager apresentava consumo sob cabeçalho de restante e vazava `window_90m`; tabela e detalhe agora mostram restante e duração traduzida. W passou 144 testes e verificações de tipo/lint/formato; gate Web isolado passou 1187 testes. Outra comparação detectou barra JSON de 0% inventado pelo SDK para limite sem medição, inclusive AGY sem janelas; adaptação e testes race passaram. 03 foi reaberta; 05 continua aberta.
+
+## 2026-12-19 — Usage Manager: seletor de recursos
+
+`ResourcePicker` repetia lógica de quota divergente: ausência era convertida a 0, grupo com janela esgotada ficava disponível e amostra velha era confirmada. Casos reproduzidos e corrigidos usando a projeção de Usage; 46 testes direcionados e TypeScript passaram. Chromium em Vite isolado confirmou os estados com dados sintéticos; detalhe e hash em VERIFY. Gate Web geral repetido na cópia isolada passou 10/10 e 1186 testes; 05 permanece aberta.
+
+## 2026-12-19 — Usage Manager: geração revalidada e roteamento por identidade
+
+Geração 06 passou gate race de perfil/TUI/lock e smoke real em diretórios descartáveis: a resposta da geração removida foi recusada após recriação e não apareceu no cache reaberto. O lock exige processos cooperantes. Matriz 03 foi revalidada em Go e Vitest; mantém lacunas associadas às tarefas donas. CLI não TTY e TUI em PTY foram exercitadas sem perfis reais; 05 ainda requer comparação transversal.
+
+Revisões de 09 encontraram e reproduziram perda de refresh, rotação por alias, binding abaixo do piso, failover e histórico legado de continuidade, além de conflitos entre observações positivas/zeradas e hierarquia de pools. As correções atuais passaram testes race focados; aguardam gate integrado final e aceite. 08 foi reaberta após alteração do seletor. Detalhes em VERIFY; nenhuma conclusão é homologação de provedor real ou SO.
+
+## 2026-12-19 — incidente de preservação dos catálogos
+
+Um subagente executou indevidamente `git checkout --` nos três arquivos `internal/localization/locales/active.{en,es,pt-BR}.json` às 09:46:12 UTC, contrariando a proibição do usuário. Comparação semântica com snapshot anterior em `/tmp/usage-e2e-src-yw5zpmg3` e HEAD identificou três chaves locais afetadas em cada idioma: `tui.usage.refreshSummary`, `tui.usage.quotaScrollHelp` e `tui.usage.refreshResult`. As duas primeiras foram recuperadas pelo agente e a terceira restaurada pelo coordenador; comparação subsequente não encontrou divergência nas alterações locais anteriores desses catálogos. O agente confirmou esses três caminhos como únicos alvos; nenhuma outra operação destrutiva Git foi reportada. A comparação assegura valores JSON, não prova byte a byte da formatação original.
+
+## 2026-12-19 — Usage Manager: vínculo no navegador aceito
+
+Fluxo de assinatura com conta sintética verificada passou no Chromium descartável, servidor autenticado e banco temporário: criação, revisão concorrente, arquivo, reativação, vínculo, concorrência, conta offline, rollback entre gravações, histórico e CSV; USD 12 → 0 → 12 → 12. Captura móvel sanitizada preservada. Gate Web em cópia isolada passou 10/10 e 1183 testes após incluir fixture de identidade ausente da cópia. Sem publicação ou homologação em SHA publicado.
+
+## 2026-12-19 — Usage Manager: modelo exigido e vínculo parcial
+
+Uma conta AGY com Gemini esgotado e Claude disponível era selecionada por dois caminhos para uma sessão Gemini. Seletores agora aceitam requisito explícito de modelo, aplicado também por lançamento/fallback e continuidade; testes com race cobrem Gemini recusado e Claude aceito. Revisão de NeedsRefresh ainda pendente. Geração passou race após corrigir leitura sem lock; auditoria de criação e compatibilidade continua. Manager: testes de banco/API passaram; navegador isolado iniciou mas falhou em seletor de renovação. Sem aceite integral de 06, 08 ou 19.
+
+## 2026-12-19 — Usage Manager: provas parciais de UI, geração e monitoramento
+
+Web W passou 142 testes e checks de tipo, lint, estilos e formato após corrigir relógio das fixtures e tipos de arrays. Race de geração 06 revelou falha de login e panic em teste; permanecem também lacunas multiprocesso e de gravação direta. Um subprocesso descartável confirmou bloqueio com marcador normal ou symlink pendente e execução após remoção; leitura de quota Codex sintética continuou funcional. Sem aceite integral das tarefas 05, 06 ou 15; detalhes em VERIFY.
+
+## 2026-12-19 — Usage Manager: continuidade e regressões de integração
+
+Continuidade passou a exigir capacidade do grupo do modelo original; seleção automática rejeita LIVE/CACHED sem fonte ou instante. Gate direcionado com race passou; suíte integral revelou fixtures sem evidência e regressão em alocação explícita, cujo ajuste ainda requer repetição. Detalhes e próximo passo em VERIFY e HANDOFF. Tarefas 05, 06, 08, 15 e 19 permanecem em curso.
+
+## 2026-12-19 — Usage Manager: restauração 28 e paridade parcial 08
+
+SQLite descartável no formato anterior a 0052 passou backup WAL consistente, upgrade 0052/0053, reabertura e restauro; 12 eventos de testes Manager/Manual aprovados. Procedimento deve ser revisto após recuperação de continuidade 12. Elegibilidade: removidas escolhas automáticas sem evidência ou com exaustão, e aplicada exigência AGY 5h no gate comum; teste compara três seletores para Codex semanal e AGY. Requisitos de modelo e integração completa permanecem em 08.
+
+## 2026-12-18 — Usage Manager: Codex 04 e reprodução 06
+
+Rollout Codex aceita secundária isolada, separa percentual ausente de zero e preserva duração; cache antigo de rollout sem marcador é excluído de roteamento sem apagar histórico. Testes sintéticos de app-server, Pro/Prolite, cache e três pacotes com race passaram em HOME isolado. A regressão 06 demonstrou que três tipos de resposta tardia substituem identidade recriada; correção de geração e persistência ainda pendente. Matriz 03 reaberta porque a suíte TUI agora contém teste vermelho.
+
+## 2026-12-18 — Usage Manager: cenário e diagnóstico
+
+Cenário sintético compartilhado com relógio, contas, famílias, assinatura, subprocessos isolados e sentinela; testes e race passaram após corrigir ambiente do marcador. A matriz P0/P1 agora aponta testes e lacunas às tarefas donas; Go TUI/quota e Vitest focado passaram. Gate Web ainda pendente; não há aceite integral das superfícies.
+
+## 2026-12-18 — Usage Manager: SDK 23 e bloqueio 24
+
+Inventariadas 22 heads e 386 revisões alcançáveis do SDK; nenhuma reúne ccusage e Remote Connect. O pin foi preservado. Compilações isoladas dos pacotes e `go mod verify` confirmam a divergência; parser candidato passou 2 testes. Preparadas amostras e exercitado o contrato do scanner existente (2 testes), que não valida ccusage. Tarefa 24 externa até revisão SDK compatível. Detalhes em VERIFY.
+
+## 2026-12-18 — Usage Manager: base 01
+
+Inventário inicial preservado: release em dd2b5910, remoto igual, diff e fontes não rastreadas identificados; `git diff --check` passou. Sem alteração de produto. Próximos: fixture isolado 02 e inventário de compatibilidade SDK 23; detalhes em VERIFY.
+
+## 2026-12-18 — [Plano de finalização Usage e Manager](plans/GOAL_USAGE_MANAGER.md)
+
+Plano Superpowers de Usage e Manager atualizado com 29 tarefas, dependências e fila local. Foram mapeados os filtros de janela primária, a ausência de percentual, o cache tardio e a disputa por sessão. Nenhuma implementação de produto nesta revisão.
+
+Handoff de contexto sem perfil explícito agora recusa erro de configuração, ausência de perfis e seleções que não passaram pela avaliação de elegibilidade, em vez de assumir o primeiro perfil ou default. Teste de perfil sem autenticação e suíte de handoff passaram com race. Falta coordenar reservas da troca manual e automática e recuperar interrupções.
+
+Impedida seleção automática Codex quando uma janela conhecida convive com janela desconhecida. O balanceador preserva a necessidade de atualização ao encaminhar a conta como desconhecida ao SDK. Regressão cobre seleção normal e balanced; testes com race em scheduler/quota passaram. Continuam pendentes paridade completa e continuidade real.
+
+Alinhado o identificador de duração desconhecida ao contrato do SDK e incluído teste que impede capacidade quando essa é a única janela. Ajustados os rótulos de períodos diário e mensal em PT-BR/EN/ES e chaves de janelas duplicadas na Web. Testes Codex/quota, 21 testes Web, typecheck e lint passaram. Falta validar a combinação de janelas conhecida e desconhecida.
+
+Corrigido isolamento do TestMain Codex contra `NEXUS_REAL_HOME` herdado. Suíte Codex e quota passou sem alterar variáveis externas do processo pai. A duração não informada deixou de assumir 5h ou semana. Falta tratar os rótulos desconhecidos e personalizados em todas as superfícies e concluir as demais fases.
+
+Iniciada execução solicitada do Goal. Fetch confirmou remoto idêntico ao HEAD dd2b5910. Corrigida classificação de histórico Codex para usar window_minutes explícito, inclusive daily, monthly e durações customizadas. Teste unitário direcionado passou. F1 continua aberto devido a duração ausente, projeção comum e gerações das consultas.
+
+Reconciliados código, testes registrados e pendências. Plano atualizado com matriz de cotas, retomada após falha, monitoramento, finanças, SDK e critérios de aceite.
+
+## 2026-12-18 — Diagnóstico de Usage e Manager
+
+Adicionada base ainda não configurável para política de perfil somente de monitoramento e regressões de seleção e marcador. Segurança integral, corrida com runtime existente e consultas de quota ainda não estão comprovadas. Relatório financeiro consolida assinaturas manuais e conectadas sem contagem dupla, com estado de renovação e projeção anual. Suíte Go ampliada, 1165 testes Web e E2E sintético passaram; check de tokens permanece bloqueado pelo HUD preexistente.
+
+E2E isolado cobriu custo manual ativo e arquivado. A integração ccusage foi reavaliada contra SDK main 0e452522 e peer-proof 7168451: nenhuma das duas refs verificadas contém simultaneamente os contratos necessários. Pin preservado.
+
+Adicionados inventário manual com histórico e vínculo seguro, e reserva atômica de continuidade. Falta validar vínculo no navegador com conta real, recuperação de reserva após queda, demais itens do Goal e gates restantes.
+
+Concluídos os resultados classificados da coleta e proteção contra resposta anterior da mesma identidade. A proteção de recriação e identidade diferente ainda precisa ser completada.
+
+Aplicado opt-in de troca aos gatilhos de continuidade, suportadas todas as sessões ativas da identidade e adicionado detalhe rolável para janelas de quota. Não assumir limites de plano sem evidência atual do provider.
+
+Adicionado histórico transacional de atribuição e assinatura, leitura restrita e interface localizada com descoberta. Testes direcionados, migração e E2E sintético passaram. As fases restantes seguem no plano.
+
+Corrigida dependência entre deduplicação de notificações e novas tentativas de continuidade. Falhas são registradas e o Manager informa indisponibilidade das métricas. Persistem testes de ponta a ponta e implementação das demais fases.
+
+Corrigido filtro de capacidade primária para considerar elegibilidade real antes de bloquear fallback. Testes de scheduler, quota e continuidade direcionada passaram. Faltam implementação e validação integral do Goal.
+
+Investigados caminhos de seleção e continuidade após relato do usuário. Nenhuma correção de balanceamento declarada. Testes direcionados passaram, restando reprodução funcional de sessão e validação dos dados efetivos de contas Pro.
+
+Protegida a TUI contra respostas de perfil removido e substituída seleção arbitrária de alias no Manager. Trabalho permanece local e incompleto.
+
+Buscado origin e integrado dd2b5910 por fast-forward, preservando alterações locais. O resumo da TUI passou a consultar resultados do lote e evita anunciar cache como atualização. Próximo trabalho inclui identificar categorias, proteger respostas atrasadas e concluir Manager.
+
+Implementada primeira parte das correções de cotas, histórico e deduplicação. Evidência e pendências no handoff. Sem commit.
+
+Registrados casos sintéticos e critérios de correção em [pendências funcionais](validation/current/revisao-geral/USAGE_MANAGER_20261218.md). Suítes focadas passaram em 10ff1022. Priorizar validade das janelas e resultado da atualização. Sem alteração de produto.
+
 ## 2026-12-07 — Plano do Codex concluído até o limite sem credencial; CI integralmente verde
 
 - **Mudança:** executado o plano autônomo completo (Fases 0/1/3/4 e 5) além da depuração do CI: 9 commits de correção levaram `release/v1.0.0` de CI vermelho em 4 workflows (`ebc0b1a8`) para **todos os gates de código verdes** no `51a15afb` — `ci.yml` success, Windows homologation success (2 runs), Linux smoke success, docs publish success. Destaque: causa raiz do 503 Windows-only no `test:e2e:surface` era o fixture publicar o fake `orquestrador-maestro` como script shebang sem extensão (CreateProcessW não executa shebang); corrigido com shim `.cmd` estilo npm que o SDK resolve via PATHEXT, e o collector do fixture agora reporta URLs de respostas `/api/` ≥400.
@@ -9468,3 +9711,115 @@ copy portuguesa. Ficam 201 literais crus em 45 arquivos fora do HUD como dívida
 verificável, tabela de decisões do owner (D1–D6) e definição de pronto. Verificado para o
 plano: `go build -tags "production,gtk3" ./...` rc=0; `make security` roda via `go run
 govulncheck@v1.7.0` (toolchain go1.26.11 baixando).
+
+## 2026-12-21 — Evidência de custo da janela no relatório do Manager
+
+O relatório passou a expor o custo medido por janela separado em três classes — relatado pelo
+provedor, equivalente de API (estimativa) e inferido — mais o bucket não classificado e a
+contagem de observações sem custo conhecido. `ManagerCostEvidence` renderiza cada classe em
+coluna própria, nunca soma os valores e nomeia as fontes; `unattributed_cost` aparece fora das
+linhas por conta para que nenhum número seja lido como consumo individual sem identidade
+resolvida. O CSV do relatório anexa as cinco células de custo após o status de medição. A
+estimativa de API é rotulada como estimativa, não gasto real. Teste de componente garante que
+US$ 1,25 relatado + US$ 0,50 estimado não viram US$ 1,75.
+Complemento: o bloco também entrou no catálogo de discovery (`usage-manager-cost-evidence`, revisão 1) com etapa `manager-cost` do tour e textos nos três idiomas, porque a superfície nova é visível ao usuário. O alvo `data-tour="usage-manager-cost"` fica no resumo, fora das linhas por conta, para não criar alvos duplicados por conta.
+O smoke do painel evoluiu para teste permanente (`ManagerReportsPanel.cost.test.tsx`): monta o painel real em jsdom com um relatório cuja conta tem `cost_evidence` (USD 1,25 relatado + USD 0,50 estimado) e afirma que o bloco `data-tour="usage-manager-cost"` mostra as duas classes e nunca o valor somado.
+
+## 2026-12-21 — Reconciliação 29 e contrato ccusage sem promoção do pin
+
+Recheckbox da matriz de 29 linha a linha contra as evidências da árvore atual. Recheck do SDK ampliado: clone temporário com 52 refs (heads + `refs/pull/*/head`) confirmou que `origin/main`, `origin/integration/overnight-linux`, `pr/43` e `pr/44` têm `externalusage/ccusage.go` e `capacity/team_report.go` sem `remoteconnect/wsadapter`/`host_runtime.go`, enquanto `origin/feat/24-peer-proof` e `pr/34` têm o inverso — nenhuma ref reúne os quatro caminhos. Em módulo temporário, `ParseCCUsageDaily` foi exercitado para fixar allowlist de agentes, limite de 4 MiB, deduplicação por data e descarte de custo; o contrato ficou documentado. Pin `e38612070f4c` mantido e `go.mod`/`go.sum` intocados. T29 fechada como NO_GO com matriz completa; 25/29 aceites. Sem commit, push, publicação ou homologação de SO.
+
+## 2026-12-21 — Reavaliação dos três bloqueios e notice de dependência
+
+Reavaliação exigida pelo plano: T14 com leitura oficial Codex (duas identidades LIVE, 99/72% e 78/35%, nenhuma esgotada); T24 sem revisão compatível; T27 com `docs-verify` barrado só pelo manifesto visual de árvore não commitada. No caminho, o contrato de docs de release estava quebrado por dado real: `THIRD_PARTY_NOTICES.md` declarava `react-router-dom ^7.18.3`, mas `web/package.json` declara `^7.18.8`. Corrigido o notice; `verify-release-docs.mjs` voltou a exit 0. Nada publicado, nada commitado.
+
+## 2026-12-21 — Gate quality final e null-safety das fontes de custo
+
+`make quality` revelou `format-check` falhando por newline ausente em `handlers_manager_report_cost_test.go` (gofmt aplicado) e, depois, `lint-go` sem `gtk+-3.0.pc`; o gate foi reexecutado com o sysroot já documentado da tarefa 25 e passou inteiro (Go completo, golangci-lint 0 issues, Vitest 200 arquivos/1.231 testes, version-check). Na revisão do bloco de custo, `ManagerCostEvidence` e `sumCostEvidence` liam `sources.length`/iteravam direto: um slice nil do Go vira `null` em JSON e derrubaria o painel. Passaram a usar `asStringArray`; dois testes novos cobrem `sources: null` no componente e na agregação, e a agregação ganhou testes de classes separadas, fusão de fontes e ausência de observações.
+
+## 2026-12-21 — T24 desbloqueada e teste de cancelamento estabilizado
+
+O PR #34 do `IAPro-SDK` foi mesclado em `main` (`a871489849f4e0e130c72642522db2c4b470e51c`) e o proxy passou a resolver `v0.0.0-20261221125803-a871489849f4`, o primeiro commit imutável com `externalusage/ccusage.go` e o runtime Remote Connect (`remoteconnect/wsadapter`, `host_runtime.go`) juntos. O Nexus foi pinado nessa revisão; `go mod verify`, build com `-tags gtk3`, testes alvo e a suíte completa passaram. `make quality` também passou inteiro, após estabilizar um defeito real de concorrência descoberto no caminho: `TestUsageRefreshCallsPerWave/canceled_batch_releases_every_goroutine` podia observar uma quinta sonda iniciada depois do cancelamento, porque o `select` do coordenador pode ganhar a vaga do semáforo liberada e ignorar `batchCtx.Done()`. `RefreshUsageBatchFrom` agora verifica `probeCtx.Err()` antes de consultar credenciais; o teste passou 30 vezes consecutivas e os pacotes `internal/tui` e `internal/profile` seguem verdes. T24 registrada como ACEITA; restam externos 14 e 27.
+
+## 2026-12-21 — Sync legal do pin e reavaliação de 14/27
+
+O novo pin do SDK (`v0.0.0-20261221125803-a871489849f4`) passou a aparecer também nos documentos legais: `THIRD_PARTY_NOTICES.md` atualizado, `GO_LICENSES.md` e `sbom-go-cyclonedx.json` regenerados pelos scripts do repositório, e a cópia do docs-site regenerada por `docs-site/scripts/prepare-docs.cjs` (100 páginas). `verify-release-docs.mjs` voltou a exit 0. Em paralelo, o download do pin em `GOPATH` descartável confirmou os quatro caminhos exigidos (`externalusage/ccusage.go`, `capacity/team_report.go`, `remoteconnect/wsadapter`, `remoteconnect/host_runtime.go`).
+Reavaliação de T14 somente leitura: `ia` e `kiver.omegasistemas` LIVE (50% semanal; 63%/64%), `kivergmail` RATE_LIMITED (5h 100% usado); os perfis elegíveis têm runtimes RUNNING e o esgotado é inelegível, então não há conta livre com esgotamento natural para provar a continuidade. T27 segue externo porque `docs-verify` exige SHA publicado e a árvore contém 20 caminhos `web/src/**` não commitados. Não houve commit, push ou publicação.
+
+## 2026-12-21 — Failover da seleção balanceada após recusa de admissão
+
+O relato de `nexus usage` mostrou uma recusa legítima para `codex:ia`: runtimes antigos seguem ativos, mas não registram a geração da conta; o perfil atual tem identidade verificável. O seletor automático tratava somente `codex.ErrTUIBusy` como motivo para tentar outro perfil, então propagava `profilepolicy.ErrProfileBusy` sem rotação. A primeira correção não cobriu a TUI, que passava apenas o perfil selecionado à lista de candidatos. Corrigido agora: Usage tenta primeiro a conta selecionada e preserva os candidatos alternativos; após recusa de admissão/TUI busy, tenta outra conta elegível só nesta execução. `:balance` também continua a rotação sem alterar a preferência global. Comandos nominais fora de Usage permanecem exatos. A mensagem distingue runtime com geração desconhecida de runtime comprovadamente de outra geração. Testes de regressão e `go test ./internal/app -count=1` passaram; a suíte completa de `internal/core/profilepolicy` e o teste direcionado com race também passaram. CLI local buildada/instalada; SHA `521b0a6a753a80a4047a6fca7aaa4b8ab913cbe59a53ab4e13f1f67d6ea0125c`, backup anterior em `/tmp/nexus-usage-failover-20261221/nexus.before-usage-candidate-pool-fix`. Nenhuma conta iniciada, sessão parada ou reserva limpa; T14 segue externo até haver conta elegível e inativa para a prova real.
+
+## 2026-12-21 — T14: nova sonda e limites naturais
+
+Sonda somente leitura às 15:37Z: `codex:ia` LIVE com 46% semanal; `codex:kiver.omegasistemas` e `codex:kivergmail` passaram a RATE_LIMITED com 5h em 0% (resets 18:01Z e 16:17Z). `nexus runtime ps --json` lista 7 runtimes: três de `codex:ia`, um de AGY e três de Claude. As duas identidades Codex naturalmente limitadas não são elegíveis; a única Codex elegível tem sessões ativas. Existem identidades Claude elegíveis, mas nenhuma com esgotamento natural e sessão descartável autorizada. Nenhuma sessão foi iniciada, nenhuma reserva limpa e nenhum crédito forçado. T14 continua EXTERNO/PARCIAL; a evidência consolidada foi atualizada em `DEV/validation/current/revisao-geral/USAGE_MANAGER_REAL.md`.
+
+## 2026-12-21 — Dependentes do failover revalidados
+
+Como o failover de Usage tocou `internal/app` e `internal/control/launcher`, os gates de 08, 15 e 16 foram repetidos na árvore atual: elegibilidade/continuidade/fallback exit 0; matriz de execução e admissão (`Monitoring|ExecutionPolicy`) exit 0 nos seis pacotes; e `-count=3` de `Admission|Monitoring|Recreated` em `profilepolicy`, `launcher` e `profile` exit 0, sem data race. Isso mantém os aceites dessas tarefas válidos frente à mudança posterior, sem depender apenas do gate integral anterior.
+
+## 2026-12-21 — web-verify apagava o fim do DEV/VERIFY.md
+
+Rodar `make web-verify` para o relatório final apagou de `DEV/VERIFY.md` todas as seções depois do marcador `<!-- frontend-verify:latest -->`, incluindo o registro do desbloqueio da T24, a reavaliação de T14 e as revalidações de 08/15/16. Causa: `web/scripts/verify-report.mjs` fazia `verify.replace(/\n*<!-- frontend-verify:latest -->[\s\S]*$/m, '\n')`, truncando o ledger do marcador até o fim do arquivo. Corrigido extraindo `web/scripts/verify-ledger.mjs`, que substitui apenas o bloco do marcador mais a seção `## Frontend gate` imediatamente seguinte e preserva o restante; `verify-ledger.test.mjs` cobre preservação da cauda, idempotência, ausência do marcador e seção seguinte com título parecido, e foi incluído em `npm test`. Os blocos apagados foram restaurados antes do marcador. Prova no gate real: seção anexada depois do marcador sobreviveu a três execuções consecutivas de `make web-verify`. `npm test` 200 arquivos/1.231 testes + 14 testes de scripts; `make quality` exit 0 depois da correção.
+
+## 2026-12-21 — T29 reconciliação final da rodada
+
+A linha 29 do plano citava a seção "Usage Manager 29 — reconciliação final da rodada" em `DEV/VERIFY.md`, mas essa seção não existia no ledger (o bloco de 29 linhas em `DEV/VERIFY.md` era de 2026-12-20, anterior ao desbloqueio da T24). Criada a seção em `DEV/VERIFY.md` com a matriz de 29 linhas na árvore `dd2b591` (árvore suja preservada: 189 modificados + 2 removidos + 198 não rastreados, `+14212/-2409`), comandos e resultados exercidos (`make quality`, `make web-verify` 10/10, `e2e-manager-reports.mjs`, `go test -count=1 ./internal/nexus/store ./internal/control/web -run 'Manager|Manual'`, `verify-release-docs.mjs`, `git diff --check`), bloqueios externos e condições de retomada. Zero fonte alterado após o último gate (`find -newer /tmp/quality5.log` em `.go/.ts/.tsx/.scss` = 0). Fila: 26/29; T29 permanece `EXTERNO/NO_GO` porque T14 e T27 são externas.
+
+## 2026-12-21 — sonda T14 16:59Z: identidade elegível e inativa voltou a existir
+
+`nexus usage --refresh --json` (exit 0, 19 registros), `nexus explain codex --json` e `nexus runtime ps --json` em modo somente leitura, sem prompt. A janela 5h de `kivergmail` resetou: LIVE, 5h 100%, semanal 16%, sem runtime ativo; `ia` LIVE 46%; `kiver.omegasistemas` RATE_LIMITED com reset 18:01Z. `explain` confirma `ia` e `kivergmail` elegíveis. A pré-condição "identidade elegível e inativa" da T14 está satisfeita, mas o esgotamento natural observado com troca e retomada continua ausente — produzi-lo exigiria consumo forçado, proibido. T14 permanece `EXTERNO/PARCIAL`; evidência atualizada em `DEV/validation/current/revisao-geral/USAGE_MANAGER_REAL.md` e na linha 14 do plano.
+
+## 2026-12-21 — gate race direto na árvore atual (17:45Z)
+
+`go test -race -timeout=30m -count=1` nos 11 pacotes do gate (`scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `nexus`, `nexus/store`, `control/web`, `app`, `control/launcher`) com o sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`: exit 0, 1043,67s, todos `ok`, zero `WARNING: DATA RACE`. Reexecutado porque os logs race anteriores eram anteriores à edição de `internal/core/profilepolicy/admission{,_test}.go` (11:35Z). Nenhum `.go`/`.ts`/`.tsx`/`.scss` mudou durante a janela (`find -newer /tmp/race_r2612.log` = 0). Log em `/tmp/race_r2612.log`.
+
+## 2026-12-21 — docs de arquitetura do Manager atualizados (17:52Z)
+
+`docs/architecture/manager-reference-matrix.md` listava como pendentes itens já concluídos: exclusão de perfil monitoring-only em todos os caminhos (T15/16), resolução do pin do SDK (T23/24), validação de navegador local do Manager. Atualizada a linha "Outstanding" com o estado real: resolvidos no ciclo; bloqueios externos comprovados T14 (prova real de esgotamento/continuidade) e T27 (SHA publicado), citando as capturas locais em `USAGE_MANAGER_VISUAL_20261221T1611Z/` e a fonte-da-verdade em `DEV/VERIFY.md`. `DEV/plans/GOAL_USAGE_MANAGER.md` também recebeu o estado consolidado de 17:45Z (26/29, sonda de 16:59Z, gate race de 17:45Z). `verify-release-docs.mjs` exit 0 e `git diff --check` exit 0 após as edições.
+
+## 2026-12-21 — referências obsoletas da T24 corrigidas nos docs (17:56Z)
+
+`docs/architecture/quota/TEAM_CAPACITY_FOLLOWUP.md` ainda dizia "Integration is pending a compatible immutable SDK revision and verified go.sum"; atualizado para registrar a resolução em 2026-12-21 (PR #34 em `main` `a871489`, pin `v0.0.0-20261221125803-a871489849f4` com os quatro caminhos, consumer consentido em `handlers_ccusage.go`). No bloco histórico da matriz em `DEV/VERIFY.md` (2026-12-20 22:10 UTC), a condição de retomada 2 da T24 marcada como resolvida e acrescentada referência à matriz vigente da T29. `verify-release-docs.mjs` exit 0; `git diff --check` exit 0; fila 26/29.
+
+## 2026-12-21 — execuções simultâneas e retomada do Claude (18:25Z)
+
+Removida a admissão exclusiva por perfil dos caminhos normais de execução. Chamadas da mesma geração de conta podem correr em paralelo; cada invocação mantém sua própria reserva e o provedor aplica seus limites de quota e concorrência. Permanecem as barreiras contra troca de identidade durante runtime, geração desconhecida e perfil somente de monitoramento. As suítes completas de `profilepolicy`, `fallback`, `launcher`, adaptador Claude e `app` passaram com `NEXUS_REAL_HOME` removido do ambiente. Os testes `-race` de duas execuções diretas e duas capturas sandbox concorrentes passaram repetidamente (10, 5 e 3 repetições, respectivamente, conforme o pacote). `rg` não encontrou `Exclusive` usado como limite de perfil; restaram apenas referências a locks de manutenção em `usagegen` e no TUI.
+
+Corrigido `claude --continue`: o adaptador agora descobre arquivos `.jsonl` dentro da pasta derivada do workspace e usa o nome do arquivo como ID da sessão. Antes, tratava o nome de uma pasta de projeto — inclusive `-tmp-od-conn-test-pG91v8` — como ID e passava esse texto ao Claude, causando `unknown option`. Testes do adaptador e de `resolveContinueSession` passaram; o último confirma `--resume current-session` para o workspace atual mesmo quando há outro projeto salvo. Não foi retomada uma sessão real com `--yolo`.
+
+Binário CLI reinstalado em `/home/desenvolvedor/.local/bin/nexus`, versão 1.0.1, commit de árvore `dd2b5910`, SHA-256 `755ffbc042fc82859cf9813182a4c5eddc86d403f2f68c95cd3f8b627f4cc153`; cópia anterior preservada em `/tmp/nexus-final-20261221-claude-concurrency/nexus.before`. `go test ./...` não é declarado verde: as tentativas abrangentes anteriores esbarraram na ausência de GTK4/WebKitGTK 6 e em falhas de ambiente/profile não relacionadas; os pacotes diretamente afetados passaram nesta árvore.
+
+## 2026-12-21 — T27 aceita no SHA publicado (19:45Z)
+
+`git ls-remote origin refs/heads/release/v1.0.0` mostrou avanço para `df5127ccacd9e19e79d30580abd385ead50eb30f` — commit do CI (`docs(visual): recapture synthetic Web evidence for source 74eaa63efca6`) que recapturou as 10 superfícies sintéticas para `source_sha 74eaa63e`. `git diff --name-only 74eaa63e df5127cc` retorna 12 arquivos, todos `docs/assets/**` (0 código). Em clone descartável limpo do `df5127cc` (`/tmp/nexus-t27-check`): `docs-verify.mjs` exit 0 (273 Markdown, 33 assets), `e2e-manager-reports.mjs` exit 0 (API autenticada real, banco descartável, USD 12 → 0 → 12 nunca 24, seis capturas PT-BR/EN/ES, Axe limpo) e 66 testes de tour/anúncios/Manager verdes. Manifesto com 11 capturas, `VIS-011` `HISTORICAL`. `release/v1.0.0` avançado por fast-forward até `df5127cc` (0/0 com o remoto); capturas locais duplicadas em `git stash@{0}`. **Matriz: 27/29**; resta apenas T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+## 2026-12-21 — sonda T14 20:14Z: Claude esgotado existe, mas sem sessão autorizada
+
+`nexus usage --json` e `nexus runtime ps --json` (somente leitura, sem prompt): `codex:kivergmail` CACHED elegível (5h 100%, semanal 16%) sem runtime; `codex:ia` e `codex:kiver.omegasistemas` ESTIMATED `UNKNOWN_QUOTA` com runtimes ativos; `claude:ia1` CACHED `EXHAUSTED` (5h 0%, reset 22:40Z) com runtime ativo; `claude:ia3` CACHED elegível e demais Claude com quota positiva. Existe identidade elegível e inativa (Codex) e uma identidade Claude naturalmente esgotada (em sessão de trabalho), mas não há sessão descartável autorizada nem esgotamento observado durante sessão descartável; forçar consumo é proibido. T14 permanece `EXTERNO/PARCIAL`. Atualizados `USAGE_MANAGER_REAL.md`, a linha 14 do plano e a matriz T29 no ledger.
+
+## 2026-12-21 — mudanças concorrentes fora do plano e docs-verify (20:59Z)
+
+Entre 20:51Z e 20:56Z, outra sessão alterou 27 arquivos não rastreados no escopo deste plano (`internal/app/{control_cmd,core}.go`, `internal/control/web/{auth,bind,handlers_api,manager_lan,routes,server}.go`, `internal/nexus/store/manager_assignments*.go`, `web/src/app/ManagerPanelApp.*`, `web/src/features/usage/Manager*.tsx`, `web/src/features/usage/managerReportModel*`, `web/src/i18n/locales/*.ts`) implementando acesso interno sem senha ao Manager (`--manager-internal`/`--manager-allow-cidr`). Mudança preservada, não revertida, não reivindicada por esta execução. Efeito: `node scripts/docs-verify.mjs` passa a falhar com "visual manifest cannot certify uncommitted visual changes for 74eaa63e" porque a árvore atual divergiu do `source_sha` da T27; `verify-release-docs.mjs` e `git diff --check` continuam exit 0. Os gates aceitos para T05/T19/T20/T22/T25/T26/T27 valem para `74eaa63e`/`df5127cc`; revalidação fica condicionada ao fechamento da mudança concorrente.
+
+## 2026-12-21 — revalidação parcial em árvore quiescente (22:10Z)
+
+Após a pausa da edição concorrente (worktree quiescente desde 21:48Z; hash do diff `4d9b9f38…` estável antes/depois; HEAD `df5127cc`, 51 arquivos sujos): `go test -count=1 -tags gtk3 ./internal/control/web ./internal/app ./internal/nexus/store ./internal/nexus` exit 0; Vitest W 31 arquivos/195 testes ok; `npm run typecheck` ok; `verify-release-docs.mjs` e `git diff --check` exit 0. `docs-verify.mjs` continua falhando por alterações visuais não commitadas da sessão concorrente sobre o `source_sha 74eaa63e`. Matriz mantida: 27/29; T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+`make quality` no snapshot `4d9b9f38…` (22:17Z) retornou exit 2: Prettier ok; `lint-go` falhou por `misspell` em `internal/app/control_cmd.go:370` (`clientes` no texto de ajuda de `--manager-internal`), código da sessão concorrente — não editado. Gate completo fica pendente até a correção da outra frente; T25/T26 permanecem ancoradas em `74eaa63e`/`df5127cc`.
+
+## 2026-12-21 — Manager LAN sem credenciais (22:13Z)
+
+Concluída e instalada a superfície externa `/manager` em modo interno sem usuário/senha, com bind `192.168.30.195:13001` e CIDR permitido `192.168.30.0/24`. Não usa túnel nem Remote Connect; a role `manager` é efêmera, não grava cookie reutilizável e não permite Workspace. Mutação continua com validação de Origin e CSRF. O servidor instalado está ativo para teste em `http://192.168.30.195:13001/manager` na unidade transitória `nexus-manager-internal.service`, sem autostart; para parar, use `systemctl --user stop nexus-manager-internal.service`.
+
+Verificações: `npm run quality:full` exit 0 (style/token, format, ESLint, Stylelint, TypeScript, Node 14/14, Vitest 203/203 arquivos e 1.243/1.243 testes, build); `node web/scripts/e2e-manager-reports.mjs` PASS com lifecycle de vínculos/assinatura, USD 12 → 0 → 12 → 12, 6 capturas PT-BR/EN/ES desktop/mobile, sem Axe/console/rede; `go vet` nos três pacotes alterados PASS; web normal PASS (104,35 s); race dos testes Manager web/app (3 repetições) PASS e store de atribuições/histórico (3 repetições) PASS. As suítes completas com race foram terminadas com exit 143 sem resultado conclusivo. `verify-release-docs.mjs`, `git diff --check` PASS.
+
+Build `make build`: Nexus v1.0.1, commit `df5127cc`, SHA-256 `4b3bc78c74534756a1d808217eabc8f2ca2d16f3c8e15e82d104df57d29b8adb`. Instalado em `/home/desenvolvedor/.local/bin/nexus`; binário anterior preservado em `/tmp/nexus-manager-internal-20261221/nexus.before`. Evidência visual sintética em `DEV/validation/current/revisao-geral/USAGE_MANAGER_INTERNAL_E2E_20261221/`. Na árvore atual, 26/29 aceites: T14 externa por ausência de prova natural autorizada; T27 externa até captura no SHA exato; T29 NO_GO. Nenhuma publicação/commit.
+
+## 2026-12-21 — resultado mais recente do gate Go (22:49Z)
+
+`internal/app/control_cmd.go` já contém “máquinas”, não o texto `clientes` apontado no registro do snapshot anterior. `make quality GO_TAGS=gtk3` foi reexecutado com sysroot GTK3 e encerrado com exit 143 enquanto executava `lint-go`; não houve conclusão do linter ou dos testes Go. Registrar como INCONCLUSIVO até uma execução completa. `verify-release-docs.mjs` e `git diff --check` seguem PASS.
+
+## 2026-12-21 — gates completos aprovados na árvore atual (22:59Z)
+
+Snapshot HEAD `df5127cc`, 51 arquivos concorrentes sujos, hash `acbd2834…` inalterado durante toda a janela. Corrigido o `misspell` remanescente no texto de ajuda (`internal/app/control_cmd.go:370`, “máquinas”). `make quality` exit 0 (77 pacotes Go `ok`, Vitest 203/1.243, version-check); `make web-verify` exit 0 (10/10); `make security` exit 0 (0 vulnerabilidades alcançáveis); `go test -race -timeout=30m -count=1 -tags gtk3` nos 11 pacotes exit 0, sem data race. `docs-verify.mjs` continua falhando para a árvore suja, então T27 segue `EXTERNO/PARCIAL`. Matriz: 26/29 (T14 e T27 externas, T29 NO_GO). Logs: `/tmp/quality_2228.log`, `/tmp/webverify_2235.log`, `/tmp/security_2235.log`, `/tmp/race_2235.log`.

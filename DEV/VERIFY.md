@@ -1,3 +1,820 @@
+## B4/D — sessão Manager e gate de continuidade/fuzz (2026-12-21)
+
+- **Reprodução (RED):** `go test -count=1 ./internal/control/web -run TestManagerRoleIsConfinedToManagerAllowlist` falhou com `403 {"error":"manager session: this device cannot change the workspace"}` em `POST /api/v1/session/logout` e `POST /api/v1/session/rotate`. Um dispositivo remoto Manager não conseguia encerrar a própria sessão.
+- **Correção:** `managerWriteAllowed` aceita exatamente `/api/v1/session/logout` e `/api/v1/session/rotate`; o path já era permitido e a rotação preserva `Role` (`auth.RotateSession` copia `previous.Role`). Nenhuma outra rota ganhou escrita.
+- **GREEN:** `go test -count=1 ./internal/control/web -run 'TestManagerRole|TestSessionRotate|TestSessionLogout|TestUnknownRemoteRole'` → PASS (5 testes).
+- **Fuzzers novos:** `FuzzHandoffPackDecode` (decoder do pack) e `FuzzAuditEntryHashStability` (hash da cadeia). `go test -fuzz=FuzzAuditEntryHashStability -fuzztime=10s ./internal/nexus/store` → 174.910 execuções, PASS; `pack_fuzz_test.go` idem por 10 s, sem achado. Seeds rodam como testes normais (`go test -run 'Fuzz'`) → PASS em handoff e store.
+- **Gate de CI:** job `continuity-fuzz` em `.github/workflows/ci.yml` (suíte race de continuidade + 6 alvos de fuzz com 15 s). `TestContinuityAndFuzzGateRunsInCI` provou RED (sem o job) e GREEN; `yaml.safe_load` → job presente.
+- **Limite:** o job não rodou no runner do GitHub nesta sessão (sem push). `golangci-lint run ./internal/control/handoff ./internal/nexus/store` → 0 issues.
+- **Allowlist exata (endurecimento):** `managerAllowedPaths` virou um set com match exato em vez de `HasPrefix` — antes, uma rota futura irmã de qualquer prefixo permitido herdaria acesso a um dispositivo restrito sem revisão. O teste cobre oito rotas "quase-permitidas" (`/api/v1/resources/refresh`, `/api/v1/manager/report/extra`, `/api/v1/session/extra`, ...); todas 403.
+- **UI de saída do painel:** `ManagerPanelApp` ganhou "Encerrar sessão" (`ManagerPanelApp.tsx`, `web/src/api.ts` `logoutSession`). Retorna `false` e mostra alerta quando o servidor não confirma; o logout local ocorre sempre. `ManagerPanelApp.test.tsx` cobre clique e falha de confirmação (2 testes). `make web-verify` → PASS 10/10, 198 arquivos/1.225 testes (`DEV/validation/FRONTEND_LATEST.md`); `eslint`, `stylelint`, `prettier --check`, `tsc --noEmit` e `check:styles` limpos.
+- **Race:** `go test -race -count=1 ./internal/control/registry ./internal/nexus ./internal/control/handoff ./internal/control/host -run 'Continuity|Handoff|Recovery|Resume|Rollback|Reconcile|Proof|Pack'` → os quatro pacotes PASS (22,2s / 1,3s / 4,6s / 76,1s) depois da correção. `go test -count=1 ./internal/control/web -run 'TestManager|TestSession|TestAudit|TestManual|TestSubscription'` → PASS.
+- **Pendência explícita do item 9:** homologação mobile do painel (viewport < 720px) não foi executada nesta sessão; o layout mobile existente (`padding` reduzido em `@media (width <= 720px)`) não foi validado visualmente.
+
+## B1/B3 — prova de continuidade e paridade SDK (2026-12-21)
+
+**B1 implementado e testado (prova local até L1).**
+
+- `internal/control/handoff/proof.go`: `ProofLevel` L0–L4, `AssessResumeProof`, `SessionBinding`, `ContinuityProof`, `TranscriptPrefixHash`.
+- RED real: `HistoryVerified: true` sem `TurnCount`/`PrefixHash` promovia a L2. Corrigido; `TestAssessResumeProofLevels` cobre L1/L2/L4 e os dois casos de histórico insuficiente.
+- `TestAssessResumeProofStopsAtFirstFailure`: processo parado → NONE; args de resume apontando outra sessão → L0; PID morto → NONE; sessão nula → NONE.
+- `TestInferredBindingNeverAllowsAutomaticSwitch`: L4 com binding `inferred` continua recusando troca automática.
+- `Registry.UpdateProviderSessionBinding` + `TestUpdateProviderSessionBindingPersistsConfidence`: persiste `confirmed`/`inferred` e origem; confiança desconhecida é recusada sem alterar o session ID.
+- `TestContinuityRefusesInferredSessionBinding`: `ContinueRuntime` recusa binding `inferred`; origem permanece `RUNNING` e sem `nexus.continuity_operation`.
+- `TestAccountHandoffRecordsProofLevelAndSDKPhase` (handoff real, launcher sintético): sucessor com `nexus.continuity_proof=L1`, `nexus.sdk_handoff_phase=TARGET_STARTING`, `continuity=NATIVE_RESUME_UNVERIFIED`; lineage com `ProofLevel=L1` e `BindingConfidence=confirmed`.
+- `TestAccountHandoffNeverClaimsSDKVerified`: o caminho local nunca grava `VERIFIED`/`COMPLETED` na fase SDK.
+- `pack.go` + `pack_test.go`: round-trip com hash estável, recusa de pack sem objetivo/contraditório/fora de faixa, `TestSummary` marcando `NOT VERIFIED` e "no executable gate", render curto com constraints.
+- `TestCheckpointCarriesUnverifiedPack`, `TestKickoffPromptCarriesTypedPack`: checkpoint sempre carrega o pack e o kickoff inclui objetivo e `must_not`.
+
+**B1 NÃO provado (bloqueio externo).** Prova ≥ L2 por provider exige conta viva, limite naturalmente esgotado e reconhecimento do provider. Não executado. Também ausentes: discovery por hooks, canary semântico, checkpoint shadow-git, fila durável com lease, supervisão com intensidade.
+
+**B3 — pin do SDK mantido com causa comprovada.**
+
+- `go mod tidy` com `-modfile` apontando para `e70a3f4` (origin/main) falha: `internal/app/remote_connect_sdk.go` importa `remoteconnect/wsadapter`, ausente na main e presente só em `feat/24-peer-proof` (onde vive o pin `e386120`).
+- Símbolos usados pelo Nexus e ausentes na main: `NewHostRuntime`, `NewOwnerHandler`, `NewOperationRouter`, `NewOwnerApprovalQueue` (0 arquivos). Presentes no pin.
+- Consequência: subir o pin exigiria reescrever o Remote Connect; não é atualização de dependência.
+- `sdk_parity.go` + testes: tabela completa dos 15 estados locais, cada divergência classificada e explicada, `LOCAL_ONLY` recusado explicitamente, `SDKCompletionPhase` exigindo L2 + binding confirmado.
+- Achado de paridade: `NATIVE_RESUME_UNVERIFIED → COMPLETED` é recusado pela máquina do SDK (`ProviderConfirmed` obrigatório). O código local declarava `COMPLETED`; agora o sucessor expõe a fase real `TARGET_STARTING`.
+- Suíte: `go test -count=1 ./internal/control/handoff ./internal/control/registry ./internal/control/host ./internal/nexus` → ok (27,2 s / 10,2 s / 1,9 s / 220,8 s). `golangci-lint` nos quatro pacotes → 0 issues.
+
+## B4 — ledger de auditoria append-only (2026-12-21)
+
+- Reprodução do risco: não existia registro de decisões administrativas; escritas do Manager gravavam apenas o estado final e o histórico de revisões, sem cadeia verificável.
+- Implementação: `internal/nexus/store/migrations/0054_audit_log.sql`, `internal/nexus/store/audit_log.go` (`AppendAuditEntry`, `appendAuditTx`, `ListAuditEntries`, `VerifyAuditChain`, `repairAuditLogSchema`), triggers `audit_log_no_update`/`audit_log_no_delete` recusando UPDATE/DELETE.
+- Auditoria de escrita: `PutManagerAssignment`, `PutManualSubscription` e `LinkManualSubscription` anexam entrada na mesma transação. Handlers de Manager passam `store.WithAuditActor` derivado da sessão autenticada (`session:<id> role=<role>`), e não de campo do corpo.
+- CLI: `nexus audit verify [--json]` e `nexus audit list [--limit N] [--json]`; `help.cmd.audit` em pt-BR/en/es.
+- Testes: `go test -count=1 ./internal/nexus/store` (48,8 s) PASS; `go test -count=1 ./internal/nexus/store -run 'Audit'` PASS; `go test -count=1 ./internal/control/web -run 'Manager|Manual|Subscription|Assignment'` PASS; `go test -count=1 ./internal/app -run 'Audit|Help|Completion'` PASS.
+- Prova de adulteração: `audit verify` diante de sequência inserida diretamente no SQLite reporta `BROKEN at sequence 4` e sai 1; `--json` traz `"ok": false` e o número da sequência. Testes permanentes `TestAuditChainDetectsForgedEntry` e `TestAuditVerifyCmdFailsOnBrokenChain`.
+- Prova de atomicidade: testes permanentes confirmam que escrita recusada (`ErrInvalidManagerAssignment`) e conflito de CAS não deixam entrada de auditoria.
+- Smoke CLI com `NEXUS_DATA_DIR` temporário: `audit verify` em cadeia vazia, `audit list`, `help audit` em pt-BR. `golangci-lint run ./internal/nexus/store ./internal/app ./internal/control/web` → 0 issues.
+- Limites: integridade local sem ancoragem externa; identidade de ator é o ID de sessão, não uma pessoa nomeada; `make security`/`govulncheck` completos continuam bloqueados por cgo ausente neste host.
+
+## A3/A4/A6 — decisão do #266, metadados e canal stable (2026-12-21)
+
+**A3 (PR #266): decisão de não portar como unidade, com dois itens extraídos.**
+
+- Reprodução do vazamento: teste temporário em `internal/core/security` provou que `Redact` devolvia `-----BEGIN RSA PRIVATE KEY-----\nMIIEow...` intacto quando o bloco não era fechado. Causa: `privateKeyRegex` exigia `-----END`.
+- Correção: alternativa `\z` no fim do grupo, redigindo até o fim do texto. Evidência: caso `Truncated Private Key` em `internal/core/security/security_test.go`; `go test ./internal/core/security` → PASS; caso de bloco fechado preservado.
+- Código morto removido: `internal/control/handoff/maestro_workspace_turn.go`, `maestro_workspace_turn_test.go` e a capability `workspaceTurnPrepare`. `go test ./internal/control/handoff` → PASS (17,1 s).
+- Não portado (bloqueado por decisão de arquitetura e por schema): migração `0045` do PR, `store/workspace_chat.go`, admissão/RPC de turno, transporte ACP conversacional, `WorkspaceChatSurface` e as rotas `/send`/`/state`/`/turns/{id}`.
+
+**A4 (dependências e metadados).**
+
+- `go mod verify` → `all modules verified`; grafo com 184 módulos.
+- `make supply-chain` → PASS (licenças PASS, SBOM PASS 183 componentes, `govulncheck` símbolo SKIP por cgo ausente, módulo PASS, `bun audit` high+ PASS, lockfile PASS).
+- `bun audit --prod` → `No vulnerabilities found`; os 2 moderados restantes (`minimatch`, GHSA-g3hv-75wg-m249 e GHSA-c859-jr93-m5j4) são devDependency de `eslint`/`typescript-eslint`.
+- `license: Proprietary` → `Apache-2.0` em `.goreleaser.yaml` e `packaging/winget/IAPro.Nexus.yaml`. `TestPublicLicenseMetadataMatchesLicenseFile` estendido para varrer os dois manifests; provado RED (falha nomeando `.goreleaser.yaml`) e GREEN.
+
+**A6 (canal de release).**
+
+- Tag `channel-stable` = `ab1efac2` (não ancestral da release; `VERSION 1.0.0-beta.3`; `LICENSE` MIT), enquanto a release publica o canal stable em cima dessa tag. Correção no workflow: `refs/tags/channel-stable` é criada ou forçada para `$GITHUB_SHA` antes de `gh release create`.
+- `TestStableChannelPointerMovesTag` verifica ordem (movimento antes da release) e `force=true`; PASS. No HEAD o passo não continha `refs/tags/${TAG}` (0 ocorrências) contra 2 na árvore atual.
+- YAML do workflow validado com `yaml.safe_load`.
+- **Limite declarado:** mover a tag remota e republicar a release exige execução do workflow; publicação não está autorizada. A tag remota continua em `ab1efac2` até a próxima release stable autorizada.
+- PRs #254/#260/#261: fork, base `main`, `BLOCKED`, sem autorização de proveniência registrada; não mesclados nem portados.
+
+## A5 — segurança da cadeia de suprimentos (2026-12-21 04:40 UTC)
+
+**Estado: gate implementado e verde; a lacuna restante é ambiental e está declarada, não escondida.**
+
+- `scripts/supply-chain-check.sh` (alvo `make supply-chain`) executa: `go mod verify`; inventário de licenças estrito; prova de reprodutibilidade do SBOM; `govulncheck` com queda explícita de símbolo para módulo; `bun audit --audit-level=high`; e confirma que `web/bun.lock` está rastreado. Cada check imprime PASS/FAIL/SKIP — nenhum skip é contado como aprovação.
+- Saída atual: `go mod verify` PASS; licenças PASS (41 Go / 576 Web, 0 REVIEW); SBOM PASS (183 componentes, bytes idênticos); `govulncheck` símbolo SKIP e módulo PASS; `bun audit` high+ PASS; lockfile PASS. Exit 0 com a ressalva "PASS com verificações não executáveis neste ambiente".
+- Por que o scan de símbolo é SKIP: `internal/desktop` importa `gtk+-3.0`/`webkit2gtk-4.1` via cgo e o host não tem os headers. O `-scan=module` precisa ser executado com `-C internal/runtime`, porque o modo módulo rejeita padrões de pacote. Tentativas com `./...`, `./internal/core` e diretório raiz falharam por motivos distintos e estão registradas como erro de invocação, não como ausência de vulnerabilidade.
+- Advisories Web: antes 8 (2 críticos). Corrigidos `react-router`/`react-router-dom` 7.18.3 → 7.18.8 e, por `overrides`, `vite` ^7.3.8, `cross-spawn` ^7.1.0 e `semver` ^7.8.6. Restam 2 moderados de `minimatch` em `eslint`/`typescript-eslint` — devDependency, sem caminho no bundle distribuído. Não há correção compatível sem subir a cadeia de lint; registrado como risco residual, não como falha do gate high+.
+- Regressão após as trocas: `make web-verify` 10/10 e `node web/scripts/e2e-manager-reports.mjs` PASS. Um `bun update` amplo (161 pacotes, React 19.3, Radix) foi descartado e os arquivos restaurados do HEAD antes de aplicar só o patch de segurança.
+- Fora do escopo executável aqui: assinatura/verificação de artefatos publicados, provenance/attestation de build e scan de imagem de container — dependem de publicação, que segue não autorizada.
+
+## A2 — licenças, NOTICE e SBOM (2026-12-21 04:30 UTC)
+
+**Estado: implementado e verificado localmente; a auditoria jurídica final continua externa.**
+
+- Novos artefatos: `NOTICE` na raiz (atribuição do projeto + ponteiros para os avisos), `docs/legal/GO_LICENSES.md` e `docs/legal/WEB_LICENSES.md` (inventários gerados), e `scripts/gen-license-inventory.py`.
+- O gerador lê a licença do arquivo publicado no diretório de cada módulo Go do grafo de build (`go list -deps ./...`) e o campo `license` de cada pacote instalado em `web/node_modules` (inclui transitivas; manifests internos de pacote como `benchmarks/` são descartados). Classifica por marcadores SPDX conhecidos e marca `REVIEW` para copyleft, ausente, ilegível ou desconhecido. `--strict` sai com erro se restar qualquer `REVIEW`.
+- Resultado atual: Go 41 componentes / 0 para revisão; Web 576 componentes / 0 para revisão. `make licenses-check` exit 0. Falsos positivos corrigidos durante a implementação: `coder/websocket` (ISC redigido sem "and/or"), `qrcode-generator` e `benchmarks` (manifests internos lidos como dependências).
+- SBOM: `scripts/gen-sbom-go.sh` agora é reprodutível — o `serialNumber` deriva de SHA-256 do conjunto de componentes e `SOURCE_DATE_EPOCH` fixa o `metadata.timestamp`. Duas execuções no mesmo grafo produzem bytes idênticos (`cmp` ok), 183 componentes, serial `urn:uuid:ce94a99c-98e3-6a8a-e672-63b8bb5ca8ac`, timestamp `2026-12-21T00:00:00Z`. `go mod verify`: all modules verified.
+- CI: job `licenses` em `.github/workflows/ci.yml` (check estrito + `go mod verify` + prova de reprodutibilidade do SBOM). `make licenses` regenera; `make licenses-check` valida. YAML validado com `yaml.safe_load`.
+- Vulnerabilidades: `govulncheck` completo não roda neste host porque `internal/desktop` exige `gtk+-3.0`/`webkit2gtk-4.1` via cgo; `-scan=module` a partir de pacotes sem cgo reportou "No vulnerabilities found" no grafo de módulos. O gate oficial (`make security`) continua bloqueado pelo mesmo motivo ambiental já registrado em 25, não por achado novo.
+- Dependências Web: `bun audit` apontou 8 advisories (2 críticos). Corrigidos `react-router`/`react-router-dom` (7.18.3 → 7.18.8, XSS/prototype pollution/DoS) e, via `overrides` no `web/package.json`, `vite` ^7.3.8, `cross-spawn` ^7.1.0 e `semver` ^7.8.6. Restam 2 moderados de `minimatch` em cadeia de lint (`eslint`/`typescript-eslint`), ferramenta de desenvolvimento, sem caminho de execução no artefato distribuído.
+- Regressão após a atualização: `make web-verify` 10/10 PASS (04:21Z) e `node web/scripts/e2e-manager-reports.mjs` PASS (28.9s, banco descartável, Axe sem violações, seis capturas). `make licenses-check` regenerado após a troca: 0 REVIEW.
+- Limite explícito: nenhum destes artefatos é parecer jurídico. Permanecem fora de escopo a confirmação de titularidade dos direitos, revisão de assets/fontes e a decisão sobre contribuições — exatamente as pendências da issue #74.
+
+## Usage Manager 25 — suíte race integral da árvore final (2026-12-21 04:05 UTC)
+
+- `go test -race -timeout=30m -count=1 ./internal/core/scheduler ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web` exit 0 nos nove pacotes, sem data race: 4.8 / 10.7 / 34.1 / 11.7 / 15.2 / 19.7 / 981.1 / 640.0 / 344.4s. Wall time 995s.
+- Isso é a repetição na árvore corrigida após as revisões de 09/11/16, e não a execução anterior registrada em `make quality` (que também passou, mas antes destas correções).
+- `make web-verify` na árvore corrente: 10/10 gates PASS às 22:29Z (format, typecheck, lint, stylelint, null-arrays, test, i18n, build, embed-sync, ui-markers), após a mudança de 18 e antes das de 09/11/16 — que não tocam `web/**` exceto `handlers_api.go` (coberto pelo gate Go acima).
+
+## Usage Manager 16 — fechamento após revisões (2026-12-21 03:45 UTC)
+
+### 16 — aceita (veredito independente `correct` na rodada 4)
+
+- Defeito bloqueante corrigido: `internal/core/fallback/fallback.go` admitia `OpaqueChildren: true` sem token de contenção; `Release` nunca libera reserva opaca sem prova e `ClearAdmission`/`PreviewClearAdmission` recusam, então toda execução direta (`nexus codex`, `nexus claude`, ...) deixava o perfil permanentemente inelegível, sem comando de recuperação funcional — violava o próprio aceite de 16.
+- Correção (três rodadas): admissão direta com `AdmissionOptions{Exclusive: true}` não opaca, atribuída ao dono; em plataforma com contenção o runtime promove atomicamente com `BeginContainment(token)` antes do spawn (subreaper, stdio herdado, drain/attestation, `AbortContainmentBeforeStart` apenas antes do início) e libera só com atestação verificada; sem contenção, reserva normal liberada ao fim e pela morte do dono (testes `!linux` reescritos para o contrato real); `Exclusive` recusa segundo escritor, inclusive no mesmo processo; `recordPublishedProviderIdentity` virou recorder com `stop()` antes do `Release` (limite 2s + leitura final) e `RecordExecutionProcessIfPending` não ressuscita reserva liberada; mensagens apontam `control admission --list --verify` e `--clear <id> --confirm`, nunca JSON privado; `containmentNeverStartedAfterOwnerExit` exige marker comprovadamente ausente para `ProveNeverStarted`, marker presente/ambíguo exige atestação; parser `--clear` estrito (hex32, `--clear=<id>`, flags ao redor, erro de uso para posicional extra/flag desconhecida/duplicação/vazio); sandbox contido com `Exclusive: true` (simétrico ao direto), provado em ambos os sentidos.
+- Gates: `go test -race -count=1 ./internal/core/profilepolicy ./internal/runtime ./internal/core/fallback ./internal/control/launcher ./internal/app ./internal/core/containment` exit 0 (34.1/6.6/10.7/22.4/130.3/46.8s); `-count=3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` exit 0 (97.0/27.7/5.6s); suítes completas `launcher` (22.2s) e `app` (101.7s) exit 0; `go vet` limpo nos cinco pacotes e `GOOS=darwin/windows go vet ./internal/runtime` exit 0.
+- SHA-256: `profilepolicy/monitoring.go` `79526b1adb9f9075e368d8d39b61345d540cd30f0a9f187fe9279c5bbd074a5a`; `profilepolicy/admission.go` `ac57f0ac27d9b8c00b959612f7ce59568abff8de525c6ff37429e4b90513275e`; `runtime/runtime.go` `c471fcd77ae923f8f63779997e6cee9268092572d751c3a6a42b6089f15c33df`; `launcher/sandbox_contained_linux.go` `27e60df681c1e6f6869a026405c1daa4f8b172ca646ff174b23ba52f1bb8601d`; `app/control_cmd.go` `91f81c5dbf97a89f29bd1896a0d0d9815fb89bee798e5c7613293ab340b81529`; `fallback/fallback.go` `49f9e10cafaf8c5caca76fbb1c3518f5d617b72ad3e319a69b1cd48053829a65`; `containment/supervisor_linux.go` `90ad1756cdfd6f0b88ec329c4a0832046a89628b37346760eb6f01c9defa5829`.
+- Limites documentados: prova de vazio depende do supervisor (morte sem atestação mantém bloqueio com recuperação por operador); smoke do caminho direto usa o binário de teste como provedor (sem TTY real); `Admission.Pending` documentado com divergência de comentário (P3, sem caminho de produção que reutilize a mesma `*Admission` após handoff); `go build ./...` segue falhando por GTK/webkit ausentes no ambiente (pré-existente).
+
+### Revalidações dependentes de 09/11/16 (2026-12-21 03:45 UTC)
+
+- **10**: `go test -race -count=3 ./internal/core/scheduler -run 'Balanced|Rotation'` exit 0 (10.5s) — distribuição concorrente, cursor por identidade e seleção pós-reescrita.
+- **12**: `go test -race -count=1 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Recovery|Continuity|Rollback|Reconcile'` exit 0 (1.2/1.3/36.0s) e `-race -count=3 ./internal/control/registry -run 'Reconcile|Recovery'` exit 0 — segunda passada idempotente, PID reutilizado e recusa por ambiguidade.
+- **13**: `go test -race -count=1 ./internal/control/handoff -run 'PTY|Pty|Pseudoterminal'` com `TestContinuityPTYEndToEnd` PASS (0.15s), incluindo retomada e espera do runtime.
+- **17**: `go test -race -count=1 ./internal/control/web -run 'Monitoring|ManagerRole'` exit 0 (4.2s).
+- **20/21**: `go test -race -count=1 ./internal/nexus/store ./internal/control/web -run 'ManagerReport|ManagerObservedPeak|ManagerCycleCoverage|ManualSubscription|ManagerSubscription'` exit 0 (41.8/17.5s).
+- **22**: `./node_modules/.bin/vitest run src/features/work src/features/usage/ManagerReportGroups.test.tsx src/features/usage/managerReportModel.test.ts src/features/usage/ManagerAccountsPanel.reveal.test.tsx` — 32 arquivos/167 testes PASS; `make web-verify` 10/10 às 22:29Z e E2E Manager na execução de 19.
+
+## Usage Manager 09 e 11 — fechamento após revisões (2026-12-21 03:20 UTC)
+
+### 09 — aceita (veredito independente `correct`)
+
+- Defeitos reais corrigidos ao longo de quatro rodadas: (1) `representativeEvaluations` substituía o representante eleito por `exhausted[key]` sem revalidar, rebaixando alias elegível com binding e sumindo com o positivo de `Evaluations`/`NeedsRefresh`; (2) hierarquia e `groupTier`/`anyPrimaryUsable` eram por nome, permitindo cooldown de um alias suprimir identidade auxiliar saudável; (3) `bornLabels` memoizado e `NewTracker()` por chamada com save read-modify-write perdiam cooldown entre hops; (4) `IsRateLimitedForScope` devolvia registro expirado, e a descoberta projetava `CooldownUntil` passado, bloqueando identidade.
+- Estado final: `identityObservations` centraliza agrupamento por `AccountScope.Key` e leitura mais recente (cooldown/disabled/excluído/não autenticado não decidem tier); reducer escreve o assento por valor e preserva esgotamento estritamente mais novo, binding e refresh por identidade; segunda passada com `representativeExclusions` e `NeedsRefresh` unido das duas passadas restrito a identidades sobreviventes; `continuityAccountEligible` exige `Authenticated` como o guard; cooldown de linhagem só estende prazos, pseudonimizado por `continuityScopeKey`, aplicado na origem, sessão reclamada, guard e label de nascimento; tracker serializa escrita com mutex + lock de arquivo e substitui o JSON atomicamente; `IsRateLimited*` devolve `nil` para expirado e a descoberta exige deadline futuro.
+- Gates: `go test -race -count=1 ./internal/core/cooldown ./internal/core/scheduler ./internal/nexus -run 'Expired|Concurrent|Alias|Rotation|Continuity|Balanced|Hierarchy|Eligibility|Representative|SelectableRecovery|Cooldown|Refresh|Discovery'` exit 0 (2.1/4.7/37.2s); `-race -count=3 ./internal/core/cooldown -run 'Expired|Concurrent'` exit 0; `-race -count=1 ./internal/core/scheduler ./internal/nexus -run 'Alias|Rotation|Continuity|Balanced|Hierarchy|Eligibility'` exit 0 (4.7/23.6s).
+- SHA-256: `scheduler/aliases.go` `fd02606da3fb507529b00055236e04b92c02d949fcd604eb7e5ed01a3f94fd9d`; `scheduler/scheduler.go` `88729082c21d4d5f51b2bd7114f44b7a04117ce2d73e24dda1fe80f9a91725de`; `scheduler/rotation.go` `a0e52725ec495518df05362bade62e75a5ca9ad4c3560db5927571fae13fb027`; `cooldown/cooldown.go` `479a7e839445907851eb601f3b4d866320dd426a304ce9a4b484b326d07c3187`; `nexus/continuity_controller.go` `0255d6088336dc13435d100d3688553c28b7a73b2f9b0766032534c6591795b9`; `nexus/resource_discovery.go` `6b982ccba00995fca6fefe0250b7cc168e62741bfc01348f9222c828dcb17d18`.
+- Observação não relacionada: `go test ./internal/nexus` integral estourou 10m em `TestMissionFailoverCostObservationAttributionFollowsExecutingRuntime`, que usa fixture CLI e espera PTY/session discovery sem tocar scheduler/cooldown (falhas anteriores registradas neste arquivo). É flake pré-existente de host/PTY, não regressão de 09.
+
+### 11 — aceita (correções verificadas; revisão final em andamento)
+
+- Defeitos reais corrigidos: barreira de stop do account handoff relaxada para `ProviderLive()` sem `IsProcessAlive`, aceitando PID vivo com geração deslocada como morto; `PurgeInactive`/`Delete` apagavam linha com journal/claim de continuidade não terminal; `PurgeInactive` passou a elegir `HANDOFF` mas não checava provider vivo, apagando linha e socket de provider em execução; DELETE HTTP respondia 200 para remoção recusada.
+- Estado final: `sourceMayStillWrite` usa `IsProcessAliveWithGeneration` quando `ProviderGeneration != 0` e união conservadora sem geração; `PurgeInactive` bloqueia `HostLive`, journal não terminal, reativação para outro estado ativo e `HANDOFF` com `ProviderLive()`; `Delete` recusa com `ErrContinuityRecoveryRequired`; `handlers_api.go` mapeia para 409 com código estável `CONTINUITY_RECOVERY_REQUIRED` (500 outros, 200 só em sucesso).
+- Gates: `go test -race -count=1 ./internal/control/registry ./internal/control/handoff ./internal/control/web -run 'Claim|Handoff|Continuity|Recovery|Purge|Delete|Purg|RuntimeDetail'` exit 0 (1.4/12.0/29.9s); `-race -count=3` em `PurgeInactiveKeepsHandoffOriginWithLiveProvider`, `PurgeInactiveIgnoresRecycledProviderPID`, `PurgeInactiveReclaimsSettledHandoffOrigin` exit 0; `-run 'Recovery|Continuity|Rollback|Reconcile'` nos três pacotes exit 0.
+- SHA-256: `handoff/account.go` `2c81619e63053d6b8023803d7cfcaf4d55bbd0957ff47f50cae949808cd6bdc0`; `registry/cleanup.go` `cdcf1fbbe5aa50f9eaea5b8bbd602f190908aebece57a8ad23d06d12f92cc47f`; `registry/registry.go` `64f27499e12acb2468fc998b6b336dc15e20ddc630f6de4da4575dba88c05ed7`; `registry/continuity_recovery.go` `4f0b3eb8343184919339ae8e7f2f97ee32a457b54aaa66086e448b2c209dbd44`; `web/handlers_api.go` `22df8c117385614a5ec2467809b08b39ae8f6c606d24012cc50d2d0f44c4ed69`.
+- Limite registrado: `context.go`/`continuity_recovery.go` mantêm `ProviderLive() || IsProcessAlive(PID)`; revisão concluiu que isso não abre dois writers (contexto inicia processo novo e sobre-bloquear é seguro).
+
+## Usage Manager — verificação local e contas (2026-12-21 01:27 UTC)
+
+Branch `release/v1.0.0`; `HEAD`, `origin/release/v1.0.0` e `git ls-remote origin refs/heads/release/v1.0.0` retornam `dd2b591053e85891917fabc913f28ddd7b262667`. Nenhuma diferença remota para baixar; o worktree anterior foi preservado.
+
+Inventário de status dos arquivos da árvore compartilhada: [USAGE_MANAGER_WORKTREE_FILES_20261221.md](validation/current/revisao-geral/USAGE_MANAGER_WORKTREE_FILES_20261221.md). Ele inclui alterações anteriores a esta última validação e exclui a entrada `.grok/**`; o conteúdo desse caminho não foi lido.
+
+- O `make quality` oficial passou com GTK3: 91 pacotes (77 com testes e 14 sem), 4.137 linhas `=== RUN`, 3.222 `--- PASS`, 0 `--- FAIL`; 197 arquivos/1.223 testes Web. `make lint-go`: 0 issues. `make security`: sem vulnerabilidades alcançáveis. Relatório em `validation/current/revisao-geral/USAGE_MANAGER_QUALITY_20261221/README.md`.
+- Testes de regressão com race para scheduler/balanceamento, cooldown, registry/handoff, continuidade, containment/admission, app e Manager passaram. Foram ainda compilados `windows/amd64` e `darwin/arm64` para as áreas alteradas; isso é compilação, sem homologação de SO.
+- `make web-verify`: 10/10 gates, 197 arquivos e 1.223 testes; relatório [FRONTEND_LATEST](validation/FRONTEND_LATEST.md). `npm --prefix web run check:styles` passou. `node web/scripts/e2e-manager-reports.mjs` passou em banco descartável com conta sintética, Axe sem violações e seis capturas PT-BR/EN/ES para desktop/mobile: [relatório e capturas](validation/current/revisao-geral/USAGE_MANAGER_E2E_20261220/README.md).
+- O primeiro `make quality` agregado foi interrompido (exit 143), após `NEXUS_REAL_HOME` herdado vencer `AI_REAL_HOME` nos testes de isolamento. Não conta como aprovação. Os quatro pacotes afetados passaram após remover variáveis de home/perfil apenas do processo de teste. O `make quality` limpo concluiu com exit 0; relatório em `validation/current/revisao-geral/USAGE_MANAGER_QUALITY_20261221/README.md` e log `/tmp/nexus-usage-manager-quality-final-20261221T0114Z.log`.
+- `python3 DEV/plans/usage_manager_queue.py`: PASS, `25/29 aceites registrados`; permanecem 14 EXTERNO/PARCIAL, 24 EXTERNO e 27 EXTERNO, seguidos por revisão de 29. O parser agora aceita explicitamente os estados externos parciais/NO_GO.
+- Rechecagem SDK read-only em bare repo temporário: `main` `931e8709` tem `externalusage/ccusage.go` e `capacity/team_report.go`, mas não `remoteconnect/host_runtime.go`/`wsadapter`; o head `7168451d` tem o conjunto Remote Connect. O merge ref `3d1f47df` contém os quatro caminhos, mas `go mod download` por SHA em módulo descartável falha `unknown revision`; PR #34 segue aberto. Evidência detalhada em `docs/architecture/quota/TEAM_CAPACITY_FOLLOWUP.md`; T24 continua EXTERNO.
+- A instalação local CLI/Desktop/HUD 1.0.1 foi validada por versão, hashes iguais aos artefatos do workspace e `ldd` sem dependências ausentes. Evidência e backup: [USAGE_MANAGER_ACCOUNT_SMOKE_20261221](validation/current/revisao-geral/USAGE_MANAGER_ACCOUNT_SMOKE_20261221/README.md).
+- Smoke autorizado em contas: as três projeções Codex positivas estavam reservadas ou com sessão ativa; Claude/AGY retornaram quota não confirmada. O runtime count permaneceu 9; nenhuma sessão/reserva foi limpa e nenhuma chamada final retornou o marcador. T14 permanece EXTERNO/PARCIAL, sem esgotamento natural nem continuação real.
+
+## Atualização Usage Manager 14 — leitura real de quota (2026-12-20 22:46 UTC)
+
+O usuário autorizou usar contas já disponíveis no Nexus. Foram executados `go run ./internal/usageprobe_live_20261220` e `go run ./DEV/validation/current/revisao-geral/USAGE_MANAGER_LIVE_QUOTA_20261220/read_only_quota_probe.go` (ambos exit 0; helper SHA-256 `104b3fdbdd96938cf6bea23675ef6ad41337cfc9f190372cf4d2b874db7050a3`). A rotina usa `profile.RefreshUsageBatch`, exclui a identidade do CLI host, consulta identidades distintas e suprime logs que poderiam expor rótulos. A fonte foi preservada como `.go.txt`, fora do conjunto de pacotes Go. Relatório sanitizado: `DEV/validation/current/revisao-geral/USAGE_MANAGER_LIVE_QUOTA_20261220/README.md`.
+
+- O adapter Codex declarou `CrossAccountResume=true`; duas identidades autenticadas, distintas e fora da conta host foram encontradas.
+- Ambas responderam `LIVE / OFFICIAL_API`, plano ChatGPT Plus. Identidade A: 5h 97% restante, semanal 74%. Identidade B: 5h 74% restante, semanal 49%.
+- A consulta não iniciou processo de conversa nem enviou prompt. As duas contas têm quota positiva; não foi observado esgotamento natural e nenhuma troca/retomada real ocorreu. Nenhum crédito foi deliberadamente consumido. `profile.RefreshUsageBatch` pode persistir o snapshot de quota e preencher escopo de identidade local.
+- **Estado 14: EXTERNO/PARCIAL**, não aceito. Para retomar, precisa haver limite naturalmente esgotado numa sessão descartável autorizada e testar a troca/retomada no mesmo provedor. Não gastar saldo para fabricar o evento.
+
+## Correção de estado após revisões independentes (2026-12-20 22:35 UTC)
+
+O bloco "fechamento local" abaixo foi escrito antes das revisões independentes de 09, 11 e 16 e **não vale** para essas três tarefas. Revisões somente leitura, após os gates verdes, reprovaram:
+
+- **09** — `internal/core/scheduler/aliases.go:132-141` substitui o representante eleito por `betterAlias` com `exhausted[key]` sem revalidar, podendo rebaixar um alias elegível com binding efetivo por causa de leitura de esgotamento mais nova de outro alias da mesma identidade; e `scheduler.go:132-144` reavalia só os representantes, de modo que o positivo rebaixado sai de `Evaluations` e de `NeedsRefresh`. Também `successorLabels`/`bornLabels` memoizado e `NewTracker()` por chamada com `save()` read-modify-write sem lock podem perder cooldown entre hops. Correção em curso (fix agent).
+- **11** — `internal/control/handoff/account.go:227` usa `source.ProviderLive()` sem `|| registry.IsProcessAlive(source.PID)`, aceitando PID vivo com geração deslocada >10s como morto e permitindo dois writers; `PurgeInactive`/`Delete` removem linha inativa com `nexus.continuity_operation`/`continuity_claim` não terminal, apagando o journal que `ReconcileContinuity` exige manter. Correção em curso.
+- **16** — `internal/core/fallback/fallback.go:126` admite `OpaqueChildren: true` sem token de contenção; `Release` nunca libera reserva opaca sem prova e `ClearAdmission`/`PreviewClearAdmission` recusam, então toda execução direta (`nexus codex`, ...) deixa o perfil permanentemente inelegível sem comando de recuperação que funcione. Correção em curso (contenção no caminho direto + fallback sem opaco onde não há suporte + parsing de `control admission`).
+
+Consequência: 09, 11 e 16 estão EM_CURSO; 10, 12, 13, 17, 22, 25 e 26 voltaram para ABERTO por dependência. A matriz integral permanece NO_GO por 14, 24 e 27 e pelos bloqueios técnicos. Os gates citados no bloco abaixo (suíte, race, web-verify, E2E) continuam válidos como execução, mas não como aceite final dos itens reabertos.
+
+Registro também: a instalação em `/home/desenvolvedor/.local/bin` descrita abaixo ocorreu em sessão anterior com backups datados; não foi revertida nem repetida aqui. Nenhum push, commit, publicação ou homologação foi feito.
+
+## Usage Manager — fechamento local (2026-12-20 22:10 UTC)
+
+**Estado:** implementação local validada; plano integral **NO_GO** por quatro dependências externas comprovadas. Branch `release/v1.0.0`; HEAD e `origin/release/v1.0.0` são `dd2b591053e85891917fabc913f28ddd7b262667` (`git rev-list --left-right --count`: `0 0`). A árvore de trabalho permanece sem commit e foi preservada integralmente. Nenhum push, publicação, homologação de SO, reset, checkout ou limpeza foi feito.
+
+### Matriz consolidada das 29 tarefas (2026-12-21)
+
+| ID | Estado | Evidência/razão |
+|---:|---|---|
+| 01 | ACEITO | HEAD/remoto, inventário e `git diff --check`; base em 02 |
+| 02 | ACEITO | Fixture descartável com relógio, identidades, banco e adaptadores sintéticos |
+| 03 | ACEITO | Matriz reproduzível; lacunas remanescentes ligadas a 14, 24 e 27 |
+| 04 | ACEITO | Codex preserva duração/estado e distingue ausente de zero; testes sintéticos |
+| 05 | ACEITO | JSON/TUI/Web/Manager, janelas reais e projeções; Gates Go/Web e E2E |
+| 06 | ACEITO | Geração, identidade, cache e respostas tardias; race em profile/TUI |
+| 07 | ACEITO | Uma sondagem por perfil elegível; ondas 4/4/1, timeout/cancelamento e resumo |
+| 08 | ACEITO | Elegibilidade alinhada em scheduler, balanced e continuidade; race |
+| 09 | ACEITO | Alias representante, `NeedsRefresh` e cooldown por linhagem revalidados com regressões e race |
+| 10 | ACEITO | Distribuição concorrente e cursor persistido após reinício; testes de scheduler passaram |
+| 11 | ACEITO | PID vivo bloqueia troca duplicada; journal não terminal retido; registry/handoff com race passaram |
+| 12 | ACEITO | Reconciliação/reabertura de operação interrompida e idempotência cobertas nos testes de continuidade |
+| 13 | ACEITO | PTY com provider sintético, checkpoint, retomada e rollback passaram; sem prova com conta real |
+| 14 | EXTERNO/PARCIAL | Sonda somente leitura 2026-12-21T15:37Z: `codex:ia` LIVE 46% semanal; `codex:kiver.omegasistemas` e `codex:kivergmail` RATE_LIMITED (5h 0%, resets 18:01Z/16:17Z). 7 runtimes RUNNING, incluindo três de `codex:ia`; as duas identidades naturalmente limitadas são inelegíveis e a única Codex elegível está em sessão. Sem esgotamento natural em conta livre nem continuidade real |
+| 15 | ACEITO | Política de monitoramento aplicada a entradas e lançamentos; coleta de quota preservada |
+| 16 | ACEITO | Caminho direto contido, reserva opaca e recuperação por prova cobertos; Linux race e cross-compile passam |
+| 17 | ACEITO | Rotas autenticadas, papéis e histórico revalidados após correção da admissão |
+| 18 | ACEITO | Deduplicação de aliases, cobertura por ciclo, sincronização e revisão |
+| 19 | ACEITO | Chromium/API real + SQLite descartável: criar, editar, arquivar, restaurar, vincular, CSV e rollback |
+| 20 | ACEITO | Relatórios por pessoa/equipe/provedor, períodos, custos, moeda e CSV |
+| 21 | ACEITO | Média de pico exige ciclo coberto; previsão e insuficiência explícita |
+| 22 | ACEITO | Papéis, tour PT-BR/EN/ES, teclado e E2E Axe; zero violações e erros de console/rede |
+| 23 | ACEITO | Inventário imutável de aproximadamente 400 revisões; pin mantido, incompatibilidade documentada |
+| 24 | ACEITO | SDK PR #34 mesclado em `main` (`a871489`); pin `v0.0.0-20261221125803-a871489849f4` reúne ccusage + Remote Connect; handler consentido, dedup, idempotência e limites testados; `go mod verify`, testes alvo, suíte Go completa e `make quality` rc=0 |
+| 25 | ACEITO | `make quality`: 91 pacotes, 4.137 RUN, 3.222 PASS, 0 FAIL; lint 0 issues, security sem vulnerabilidades alcançáveis e race direcionado PASS |
+| 26 | ACEITO | `make quality` exit 0; `make web-verify` 10/10, `check:styles` e E2E Manager PASS; 197 arquivos/1.223 testes Web |
+| 27 | EXTERNO | Seis capturas locais preservadas; docs-verify exige SHA publicado correspondente |
+| 28 | ACEITO | Backup WAL, migrações 0052/0053, reabertura e restauração em banco descartável |
+| 29 | EXTERNO/NO_GO | 01–13/15–26/28 aceitos; 14 (prova real) e 27 (SHA publicado) continuam externos, então não há aceite integral |
+
+### Evidências de validação
+
+- `make quality`: PASS no ambiente de teste limpo, com GTK3. Go: 91 pacotes (77 com testes, 14 sem), 4.137 `RUN`, 3.222 `PASS`, 0 falhas; Vitest: 197 arquivos e 1.223 testes. Relatório: `DEV/validation/current/revisao-geral/USAGE_MANAGER_QUALITY_20261221/README.md`.
+- `go test -race -timeout=30m -count=1 ./internal/core/scheduler ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web`: PASS em todos os nove pacotes, sem data race.
+- `make lint-go`: PASS, 0 issues. `make security`: PASS, zero vulnerabilidades alcançáveis no código; o scanner reportou dez vulnerabilidades em módulos sem caminho de chamada alcançável.
+- `make web-verify`: PASS, 10/10 gates; 197 arquivos de teste e 1.223 testes, gerado em `2026-12-20T22:06:18Z`. Prettier, TypeScript, ESLint, Stylelint, arrays nulos, i18n, build/embed e marcadores de UI passaram. `npm --prefix web run check:styles`: PASS; 6 testes auxiliares, arquitetura SCSS Modules, workspace e token parity (483 literais aceitos, 0 regressões).
+- `node web/scripts/e2e-manager-reports.mjs`: PASS após as correções finais de sincronização e recuperação de métricas, com API autenticada, SQLite descartável, identidades sintéticas, concorrência/rebase, offline, revisão obsoleta, falha injetada, histórico e CSV. Seis capturas PT-BR/EN/ES × desktop/mobile; Axe sem violações e sem erros inesperados de console/rede. Isso valida o fluxo com dados sintéticos, não conta de provedor real.
+- `make format-check`, `git diff --check` e `make version-check`: PASS. Versão Nexus 1.0.1; runtime Wails 3.0.0-beta.25.
+- Capturas mais recentes e hashes: `DEV/validation/current/revisao-geral/USAGE_MANAGER_VISUAL_20261220T2206Z/README.md` e `SHA256SUMS` (cópias do E2E em `/tmp/nexus-manager-link-evidence-2acppT`). PT-BR desktop `b5e862bf1b8fb7136b092ac912472b63bbe3767f4ff78e0d349da92ced5f457d`; PT-BR mobile `ac5755e7c41fc1372e9473d88008b723fa5967247b7ef6ba17d71487781bc65e`; EN/ES também estão no manifesto. Desktop e mobile PT-BR foram inspecionados visualmente.
+- `node scripts/docs-verify.mjs`: **exit 1 / NO_GO** na última execução. O manifesto visual está ancorado no SHA publicado `10ff1022ca0a44fc946389e4fd43083c4d7c5cbd` e lista 20 arquivos Web alterados localmente; não pode certificar a árvore atual. Não foi criado SHA nem publicada alteração para contornar esse gate.
+
+### Instalação local
+
+Instalação local atômica em `/home/desenvolvedor/.local/bin` após `make quality`, no commit `dd2b5910`. `nexus version --json` confirmou 1.0.1, commit `dd2b5910`, build `2026-12-21T00:52:30Z`. Manifesto e cópias pré-instalação em `/tmp/nexus-usage-manager-preinstall-20261221T005046Z/`.
+
+| Binário | SHA-256 instalado | Backup da instalação anterior | SHA-256 anterior |
+|---|---|---|---|
+| `nexus` | `e9bed10472d7007ee34c5ed6283c32576acf94289f87500135d4c665bfcba510` | `nexus.backup-20261221T005046Z` | `c6d6c5dbb647593ed72d18e07138c7f520d36a3e5186271da412cfd7afa7fb9f` |
+| `nexus-desktop` | `7eb34fc0a9669f0aeb101e38fa61663914a2cec80984d217a95f9273806ca82d` | `nexus-desktop.backup-20261221T005046Z` | `86f2426b571d90e338da65edacdcbc889fede3e1932264f9dfd0c2a811af5973` |
+| `nexus-hud` | `4ead407aa045b9a5bc308521659067ae2dba5058186565f592a5395d968e04a3` | `nexus-hud.backup-20261221T005046Z` | `c38cb03690370324ae4c399e8221d46a284620a010a5fbf63e6b6adeb10e69b7` |
+
+Os backups anteriores continuam preservados. A instalação não reiniciou serviços nem tocou nos executáveis de perfis sombra; `nexus`, Desktop e HUD instalados têm SHA idêntico aos artefatos do workspace e `ldd` não lista dependências ausentes. O runtime count existente ficou em 9.
+
+**Artefato de E2E:** o helper do teste reconstruiu o binário ignorado `./nexus` sem metadados de release e atualizou `web/dist`. A saída exata do helper foi reconstruída sem alterar a raiz e preservada em `/tmp/nexus-e2e-generated-20261220T2208Z` (SHA-256 `771361eb992acef0bac64345a7fee4ac0deb49c03d2a2c24afc7cd00b81fa751`). `./nexus` agora é a mesma compilação final instalada acima, e `web/dist` contém o bundle final. Nenhum arquivo-fonte rastreado foi sobrescrito; o binário ignorado anterior ao E2E não tinha snapshot/hash prévio no registro.
+
+### Condições concretas de retomada
+
+1. 14: aguardar conta livre e quota confirmada, depois provar esgotamento natural e continuação na mesma sessão. As leituras oficiais anteriores encontraram duas identidades Codex positivas; o smoke anterior ao rebuild respondeu. Após instalar o build final, Codex estava reservado/ativo e Claude/AGY falharam fechados por quota não confirmada. Não limpar reservas nem gastar crédito deliberadamente; ver relatório sanitizado de conta.
+2. 24: **resolvido em 2026-12-21** — PR #34 mesclado em `main` (`a871489`), pin `v0.0.0-20261221125803-a871489849f4` com os quatro módulos; importação consentida, build limpo e Remote Connect validados. T24 passou a `ACEITO`.
+3. 27: quando existir SHA imutável publicado e autorizado que contenha esta árvore, repetir captura e `docs-verify` nesse SHA.
+4. Depois das evidências, atualizar 29 e recalcular a matriz; até lá, o estado integral permanece NO_GO. **Matriz vigente:** ver "Usage Manager 29 — reconciliação final da rodada — 2026-12-21T16:52Z" no fim deste arquivo (26/29 aceites; 14 EXTERNO/PARCIAL, 27 EXTERNO, 29 EXTERNO/NO_GO).
+
+## Usage Manager 08 — revalidação final após 09 (2026-12-20)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local suja. `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'` exit 0 (1.0s/4.1s/46.0s). Mantém-se válido o gate estendido com `./internal/app` e `Alias|Rotation` registrado em 2026-12-19 (quatro pacotes, exit 0).
+- SHA-256 atuais: `quota/eligibility.go` `e3ee8d5b5a1294f058edb693f0df015cabb16185b1e49a045fd6f80d8f11aed7`; `scheduler/scheduler.go` `014a05ab7486ffa9b5d94267100eae185ebbcb47df833639974a961353434901`; `scheduler/rotation.go` `7b3597541f2a22ba2bef2b2008d3389dc8352eecc21b08be6b72da29835e799a`; `scheduler/aliases.go` `1cc0eb316ede9a6a97b8fce82cd9c0543c0cbec5a3f3504754ff4a77b06dc08e`; `nexus/continuity_controller.go` `ac50467c6f2c9cafba29b300572141e37ee7f3774ea92113744fe5e19ffddbea`; `nexus/scheduler.go` `c87b88f841eafad5db75ed42c971fdbb03a525b6fe97b53d5b56901e840dfac1`; `nexus/resource_discovery.go` `67bf88ccfd731c2f889b359f5004569dd03331cf20dc1c5ee375b4e3eaed3016`.
+- Veredito de revisão independente anterior (2026-12-19) continua aplicável: os três caminhos concordam, diferenças de ordenação documentadas em `docs/architecture/resource-routing.md`. A mudança de 09 na hierarquia e no cooldown foi exercitada pelos mesmos testes de elegibilidade/continuidade acima. Sem provedor real (14). 08 aceita nos critérios do plano.
+
+## Usage Manager 07 — coleta única e resumo (2026-12-20)
+
+- Causa raiz comprovada contra `git show HEAD:internal/tui/usage_table.go`: `loadQuotasCmdOpts` sondava ao vivo (`--refresh` chamava `RefreshUsageSnapshot` para todo perfil; sem `--refresh`, `codexNeedsAutoRefresh && claimCodexAutoRefresh` também sondava) **e** o `Update` inicial despachava `refreshAllCmd` → `RefreshUsageBatch`, gerando dois probes por perfil em todos os nove perfis.
+- Correção verificada na árvore: `loadQuotasCmdOpts` ficou cache-only (`GetQuotaView`, `forceLive` inerte) em 4 workers com `captureProfileGeneration`; a única coleta ao vivo é `refreshAllCmd`, que filtra perfis inexistentes, captura geração no despacho e usa `RefreshUsageBatchFrom(ctx, eligible, generations, MaxConcurrency: 4)`; `RefreshUsageBatchFrom` revalida `generation.Superseded` antes de cada probe (`supersededSnapshot`); `loadUsageSnapshotFor` revalida antes de ler credenciais; persistência via `usagegen.Guard`/`saveUsageForScopeCurrent` (`ErrUsageGenerationSuperseded`).
+- GREEN: `go test -race -count=1 ./internal/profile ./internal/tui ./internal/localization` exit 0 (9.5s/2.4s/1.1s, 236 testes no modo verboso). `TestUsageRefreshCallsPerWave` PASS nos sete subtestes: 1 chamada por perfil nos 9 com e sem `--refresh`, `p9` removido antes da coleta com 0 probes, ondas 4/4/1 com `peakActive=4`, cancelamento sem goroutine ativa, timeout `ProbeTimeout`, resumo igual ao total aceito. `-count=3` no teste de ondas: `ok 2.673s`, sem flakiness.
+- Locales: `tui.usage.refreshSummary`, `refreshSummaryNoObservation`, `loadingBackground`, `removeFailed/Success/Title/Warning` e `confirmYesNo` existem uma vez em pt-BR/en/es. Instrumentação de onda em `internal/tui/usage_refresh_wave_test.go` (`waveProvider.calls/active/maxActive`, barreira `started`/`release`).
+- Limite: o RED não é reproduzível na árvore atual (correção já presente); a causa foi comprovada no código do HEAD, não por desfazer trabalho de terceiros. 07 aceita pelos critérios do plano na árvore atual.
+
+## Usage Manager 19 — vínculo financeiro revalidado (2026-12-20)
+
+- Gate: `go test -race -count=1 ./internal/nexus/store ./internal/control/web -run 'ManualSubscription|ManagerSubscription' -v` exit 0. `store` 6/6 testes PASS (23.8s), `web` 5/5 + 5/5 subtestes PASS (14.6s), race sem relatos.
+- E2E: `node scripts/e2e-manager-reports.mjs` em cópia descartável `/tmp/nexus-task19-142329` (raiz excluindo `.git`, `DEV`, `web/dist`, `web/node_modules`, `embedded`), Chromium headless isolado, servidor real e banco descartável: exit 0 em 25.5s. Relato do script: `PASS Manager link: real authenticated API, synthetic verified account, disposable DB, USD 12.00 -> 0 -> 12.00 -> 12.00 (never 24.00), drawer conflict/rebase, link concurrency, existing price, offline account, reload, stale revision, injected write failure, history/DB/CSV agreement, no fabricated telemetry and six drawer-closed Manager screenshots across PT-BR/EN/ES desktop/mobile with no Axe violations or browser console/request failures.` Evidência em `/tmp/nexus-manager-link-evidence-xHz1Z0` (6 PNGs 59–104 KB).
+- Aceite conferido no script: total 0 ao arquivar (linha 521) e ausência de 12,00/24,00 (523–524); 12 ao reativar (544); 12 após vincular com revisão 6 e projeção anual US$ 144 (551–583); falha injetada entre gravações mantém declaração arquivada, vínculo vazio, revisão 1 e zero assignments (797–836), com retry subindo o total corretamente; `capacity_pace_samples`/`cost_observations`/`capacity_observations` zero para os quatro escopos sintéticos (934–944); CSV contra `financeRowsOf` (953–971). Snapshot: script `5bf7ccc1…`, `ManagerAccountsPanel.tsx 4fa2362e…`, `ManagerManualSubscriptions.tsx 5308157f…`, `handlers_manager_report.go 19f2ff59…`, `handlers_manager_subscriptions.go f8d5550d…`, `manager_manual_subscriptions.go a4e06637…`.
+- Falhas transitórias durante a apuração, não presentes no snapshot testado: `aliases.go:98 declared and not used: index` (agente 09 em edição); `ReferenceError: hasQuotaEvidence is not defined` em snapshot intermediário de `ManagerAccountsPanel.tsx` que derrubava `/manager` no ErrorBoundary; script comparando `entry.person` com a pessoa declarada enquanto o conflito de drawer gravava `Rascunho local`; `clearStorage: true` impedindo persistir o locale. As quatro foram sanadas no código atual.
+- Limite: prova em cópia descartável e banco sintético, não em SHA publicado nem com dados do usuário. 19 aceita nos critérios do plano.
+
+## Usage Manager 06 e 15 — revalidação após 04/16 (2026-12-20)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local suja. `go test -race -count=1 ./internal/profile ./internal/tui` exit 0 (9.0s/2.3s). `go test -race -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'` exit 0 (32.6/4.2/1.3/9.8/1.1/29.8s). Complemento anterior no mesmo estado funcional: gate integral em 04 e `PendingAdmission, ClearAdmission, Preview` passaram nos pacotes respectivos; smoke de geração descrito em VERIFY (ancoragem e recusa após substituição).
+- SHA-256 atuais: `profile/usage.go` `f12d14f2f665d5272f0afe75adf68a6544db1a00ca08be27e03a40486d3a182a`; `profile/profile.go` `5507bcb7cfbd4c2e14f09c572fa1de7b2b6b551ce962c0d9526e1ebee152910e`; `usagegen/scope.go` `2b93132074061bce85ddb4156b2c8266263c4c5829ca5dc1bd0d410641b41db4`; `tui/usage_table.go` `1b2541c493bd98717f7d083096465a7fb5a9bafaaa6c1d7be08447fd2daa1abe`; `tui/usage_table_remove.go` `c002dabbad41ef66ef7a1fd3b39bf89c6ea87122fab4ed57040ae9da12a73c29`; `profilepolicy/monitoring.go` `523e7fe5208a7efc2cf01dfd4f40e084d16e2a886e0f87a0f4b31112a829cec8`; `profilepolicy/admission.go` `874e7e9301146cf8d7a057dc7f6c33f436da4e916ec57af1c5fbc6b8bece82e5`; `fallback/fallback.go` `c56392230d755650bce99dd6dcdcc9572f0a64e6748665b490fa3dcd3449d2ea`; `launcher/launcher.go` `efe69813ca0868ad2bb5a8c6f2dc158f7d9b05bae9c97dbf126845339fee46ab`.
+- Escopo: 06 coberto por testes de exclusão/recriação, login, rename, escopo estável, lote parcial, respostas antigas, spinner manual, reabertura do cache e concorrência multi-processo (registro 2026-12-19), agora repetidos com a geração de 04. 15 coberto pela matriz de execução e admissão; esta revalidação mantém falha fechada. Não há evidência de smoke de provedor real (14). Seu aceite depende também de 16 e 07 não regredirem; registrado como revalidação, não como aceite.
+
+## Usage Manager 03 — matriz revalidada após 04 (2026-12-20)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local não commitada. `go test -count=1 ./internal/tui ./internal/core/quota` exit 0 (0.5s/0.01s, 119 e 68 eventos PASS na execução anterior `-json`). `./node_modules/.bin/vitest run src/features/usage/managerAccountsModel.test.ts src/features/usage/usageModel.test.ts` em `web/`: 2 arquivos, 38 testes, exit 0. A primeira tentativa falhou com `exec 127` por ausência de `node` no PATH isolado, reposta incluindo `/home/desenvolvedor/.local/bin`.
+- SHA-256: fixture `internal/testutil/usage_fixture.go` `08f9764d1ec9aa075df39ae8f9ba4e94c93b78f565ebb956ad89d0b0387ce838`; amostra `testdata/usage-manager.json` `68490d64af82a0bab80bba178aea4bcf50972f478efe20c81a2f0a0701ea7989`; `tui/usage_table.go` `1b2541c493bd98717f7d083096465a7fb5a9bafaaa6c1d7be08447fd2daa1abe`; `tui/usage_table_view.go` `46ce3093d2c0edbd6b681b1b800c19b78c362ca155d4babd2905b780817dc038`; `tui/usage_table_test.go` `f6949078762072072779f8c2858804be336034251e27634ff47bdf98607a4f18`; `managerAccountsModel.ts` `bff316d897e9f4c340dc119a201f5bf6ad9c3bafe1c8a98f7e178e30bc909deb`; `usageModel.ts` `a17a4326fd7df69fd77fe4f699bcb7e06048e71b20bcfe2e34544007d722b5ae`; matriz `USAGE_MANAGER_20261218.md` `335b1448b6c4a56b2e2b176641b6395d9dd578b05bf1db3d912a825f581e0c18`.
+- Cobertura: TUI Go e modelos Web consomem a amostra sintética compartilhada; a matriz mantém lacunas vinculadas às tarefas donas e não é prova de paridade ponta a ponta (05/18/22). 03 aceita somente como matriz reproduzível; encadeamento visual e paridade transversal continuam pendentes.
+
+## Usage Manager 04 — correções da revisão independente (2026-12-20)
+
+- Revisão independente (somente leitura) apontou cinco achados e o passe anterior foi reprovado. RED executado pelo coordenador (exit 1, 8 falhas previstas): `go test -count=1 ./internal/core/usagegen ./internal/profile ./internal/core/provider/adapters/codex ./internal/core/quota -run 'TestPersist|TestCaptureUsageGeneration|TestCodexPartial|TestCodexRefresh|TestAppServerMissing|TestCodexUnscored'`.
+- Correções: `usagegen.Persist` passou a exigir o mesmo contrato de `Guard` (registro durável + `profile.json` + escopo) sem exceção para raiz legada; rollouts Codex marcam HIGH (todas as janelas medidas), MEDIUM (parcial) e LOW (nenhuma) e a quarentena de cache ambíguo só alcança marcador ausente/UNKNOWN; quarentena também aplicada ao resultado fresco do refresh; leitura oficial sem `windowDurationMins` normaliza para `unknown` via payload bruto; registro legado com `account_id` e `identity_version` vazio recebe versão estável; gate Codex distingue duração desconhecida com medição (bloqueia) de janela sem medição (não veta a medida).
+- Verde: `go test -race -count=1 ./internal/core/usagegen ./internal/profile ./internal/core/provider/adapters/codex ./internal/core/quota` exit 0 (3.2s/8.7s/8.4s/1.1s). Consumidores: `go test -race -count=1 ./internal/core/scheduler ./internal/nexus ./internal/app -run 'Eligibility|Balanced|Continuity|Fallback|BusyFailover|RequestedModel|Monitoring'` exit 0. Gate integral `./internal/core/containment ./internal/core/profilepolicy ./internal/control/launcher ./internal/app ./internal/tui` exit 0 (45.6/34.0/20.0/114.6/2.4s).
+- SHA-256 (árvore atual): `usagegen/scope.go` `2b93132074061bce85ddb4156b2c8266263c4c5829ca5dc1bd0d410641b41db4`; `profile/usage.go` `f12d14f2f665d5272f0afe75adf68a6544db1a00ca08be27e03a40486d3a182a`; `codex/codex.go` `222f747570a2da56eecb4da2f011e2f08a8955dd1357989345865a905e51da95`; `codex/app_server_usage.go` `e0a969408c5a3c4409a5e17d68e9453e2e23453ee38edca226cf0e3f7aadb87e`; `quota/eligibility.go` `e3ee8d5b5a1294f058edb693f0df015cabb16185b1e49a045fd6f80d8f11aed7`.
+- Restrição: leitura com provedor real continua dependente da tarefa 14; correção de import de `fmt` em `app_server_usage.go` foi feita pelo coordenador após edição concorrente. Falta revisão independente do passe corrigido antes de aceitar 04; dependentes 05/08/09/15/19 seguem exigindo nova revalidação.
+
+## Usage Manager — validação de frentes após correções recentes
+
+- `go test -race -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota` exit 0.
+- `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'` exit 0.
+- `go test -race -count=1 ./internal/core/scheduler ./internal/nexus -run 'Alias|Rotation|Continuity|Balanced'` exit 0.
+- `go test -race -count=3 ./internal/core/scheduler -run 'Balanced|Rotation'` exit 0.
+- `go test -race -count=1 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Claim|Handoff|Continuity|QuotaMonitor'` exit 0.
+- `go test -race -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'`: o primeiro gate expôs fixtures com ordem ou isolamento inadequados e falha de compilação do app. Após correções, `./internal/app` passou isoladamente; os demais pacotes passaram nos gates separados acima e abaixo. O comando completo não foi repetido após todas as edições.
+- `go test -race -count=3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` exit 0. Esses resultados não aceitam automaticamente 15/16 porque a contenção/integração segue em alteração.
+- `go test -race -count=1 ./internal/core/containment` exit 0 após a correção do supervisor e descritores herdados; o teste de vazamento (`TestSupervisorReleasesOutputStream`) passou e o pacote concluiu sem o timeout anterior. Cobertura apenas da primitiva e verificação Linux; não prova ainda integração ou sandbox/fallback.
+- `go test -race ./internal/control/web -run 'Test(WorkspaceChatPromotion|ChatPromotion|ChatTeamPersist|InsertSettingIfAbsent)' -count=1` exit 0 (64.6s), com ambiente limpo (`env -i`, HOME temporário, PATH de ferramentas Go) após isolamento da fixture Maestro. A revisão independente encontrou e confirmou corrigidas 3 falhas; permanece a limitação de não provar processos distintos nem contar chamadas ao provider.
+- Após a correção de contenção/integração, `go test -race -count=1 ./internal/core/containment ./internal/core/profilepolicy ./internal/control/launcher ./internal/app` exit 0 (46.8s / 33.9s / 19.6s / 101.7s). O teste de failover do app foi corrigido: o perfil fantasma `kiver` não existe em disco e o novo contrato de geração exige raiz registrada; fixture agora cria `profile.json` temporário. Gate de `go test -race -count=1 ./internal/app` passou isoladamente. Ainda falta revisão independente da correção de contenção, testes de regressão dos novos branches P1/P2 e validação de 15/16 no plano.
+- Evidência complementar (2026-12-20, HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local suja): `go test -race -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota ./internal/profile` exit 0 (8.1s/1.1s/8.9s). `go test -race -count=1 ./internal/app` exit 0 (101.3s) após a correção do fixture de failover. SHA-256 de apoio: `profile/usage.go` `dee140b97ad3549b0d75744be0485d6bb01859e43cb333e3c65a88ff565d7396`; `codex.go` `bd7a3ae081d6066d00dfa8161e432c6cb1ff1dac98603ffbc17a855e782790fb`; `quota/eligibility.go` `eb1bcf2ba5f82c00402e837f598a56efa75961692225994b247e0b5940bced56`; `scheduler/rotation.go` `5d3fa4fd1c28c7f5944b036ab49c97aa83c72612f70e4fec6575b9ca2703d254`; `scheduler/scheduler.go` `b175414f962fa026d11c851f93766a37d78cb343eb41d2c9d09e40014c50134b`; `scheduler/aliases.go` `d86080fe3697eebd8491c02f2334620103f52bd3f3280c354f169c62fc71888b`.
+
+## B1 — recusa de resume entre contas sem capability
+
+- O primeiro RED alcançou adapters reais com isolamento incompleto; incidente e incerteza registrados em WORKLOG. Não reutilizar esse comando sem fixture isolada.
+- Após substituir os adapters do teste por wrappers que preservam apenas a capability e implementam autenticação sintética, e isolar HOME, PATH e diretórios Nexus, o RED falhou para Cursor/OpenCode/ZCode por ausência da recusa de capability. Após checagem no handoff, `go test -race -count=1 ./internal/control/handoff -run '^TestAccountHandoffRejectsProvidersWithoutCrossAccountResume$'` passou.
+- Smoke `go run` com ambiente limpo e registro de runtime sintético confirmou recusa antes de autenticação e preservação da origem; script temporário removido. Essa checagem não comprova resume nem níveis L1–L4.
+
+- Geração legada: smoke `go run` com diretório temporário e metadados sintéticos confirmou ancoragem da geração original e recusa após substituição do diretório; script temporário removido. A primeira tentativa de smoke falhou porque a fixture não incluía `profile.json`, revelando que a captura podia tentar inicializar metadado em raiz não registrada; foi adicionada guarda e regressão `TestUsageGenerationDoesNotInitializeUnregisteredRoot`. Quatro testes focados de geração passaram com race. Não comprovam providers reais.
+
+- Identity staleness fixed beyond batch: `TestUsageBatchDoesNotRewriteReplacementIdentity` RED showed a stale inspection rewriting the replacement record; `TestUsageReadDoesNotRewriteReplacementIdentity` RED showed `GetUsageSnapshot` could do the same; `TestPersistUsageReturnsUnknownForReplacedGeneration` RED showed the persist guard error was discarded while a LIVE snapshot was returned. After fixing, `go test -race -count=1 ./internal/profile` focused selection (7 tests) exit 0.
+
+
+## Integração — geração, admissão e aprovação
+
+- Após a ancoragem de metadado de geração legada antes do dispatch, `go test -race ./internal/profile -run 'TestUsageBatchRefusesLegacyGenerationRecreatedBeforeProbe|TestUsageBatchProbesUnchangedLegacyGeneration' -count=1` exit 0. Houve uma tentativa intermediária que não compilou por variável não usada, corrigida antes desse resultado.
+- `go test -race -count=1 ./internal/profile ./internal/tui`: TUI passou, profile falhou em dois testes de admissão. Em um, fixture mantinha o processo vivo após marcar STOPPED; passou após usar filho próprio, fechá-lo e fazer reap: `go test -race -count=1 ./internal/profile -run '^TestMonitoringRenameRefusedWhileRuntimeActive$'`. No outro, handoff gravou PID zero e tornou inválido o registro persistido; correção em andamento.
+- RED `go test -race -count=1 -v ./internal/core/profilepolicy -run '^TestMonitoringOpaqueDescendantScopeKeepsBlockAfterRecordedChildDies$'`: exit 1, Release liberou reserva com descendente não registrado ainda vivo. Correção em andamento; nenhum aceite de B1 ou 16.
+- RED de aprovação foi iniciado e interrompido antes de termos provado isolamento completo do ambiente e dos provedores. Não há resultado utilizável nem afirmação de que os cenários de aprovação chegaram a executar. A fixture está sob revisão para garantir ausência de acesso a credenciais ou CLIs reais.
+
+## Plano A4 — limite de resposta Intelligence
+
+- RED: `go test ./internal/nexus/intelligence -run '^TestOpenAIProviderRejectsOversizedResponses$' -count=1` exit 1: resposta JSON acima de 2 MiB era aceita com HTTP 200; com HTTP 502 todo o corpo era incorporado ao erro.
+- Após limitar leitura a 2 MiB + 1 byte e rejeitar excesso: `go test -race -count=1 ./internal/nexus/intelligence` exit 0; `gofmt -d` nos dois arquivos Go não produziu diferenças. Smoke por `go run` com servidor HTTP sintético local exercitou `AnalyzeIntent`: resposta normal aceita, resposta superdimensionada rejeitada. Script temporário criado para o smoke foi removido. Contrato documentado em `docs/architecture/providers.md`. Isso valida apenas este recorte de A4.
+- `go test ./internal/profile/ -run 'TestUsageBatchRefusesLegacyGenerationRecreatedBeforeProbe|TestUsageBatchProbesUnchangedLegacyGeneration' -count=1` exit 1: três variantes de perfil legado recriado sondaram a geração nova; a contraprova de perfil não recriado não falhou. Correção definitiva pendente; não aceitar tarefa 07.
+
+## Novo plano — pré-requisitos e divergências verificados
+
+- `git fetch origin release/v1.0.0 main` no Nexus e `git fetch origin main` no SDK: sucesso, sem merge ou push. Nexus: `HEAD` e `origin/release/v1.0.0` em `dd2b591053e85891917fabc913f28ddd7b262667`; `origin/main` em `61b87409ba93f307ce2f95f7ca76348a310e3d95`; `git rev-list --left-right --count origin/release/v1.0.0...origin/main` = `3103 0`, não 3103/13. SDK: `origin/main` em `e70a3f4f471419e09950404458aa4053cfbffdf8`; checkout em branch de feature em `b9ce2682bb591f6f72ced03765e7e5c0157e9901`, `HEAD...origin/main` = `1 25`, `main` local em `0c1c07a29dec853cacfd299ce55837bd8da45434`.
+- Consulta ao GitHub: [issue #74](https://github.com/IAPro-Community/nexus/issues/74) aberta; [PR #266](https://github.com/IAPro-Community/nexus/pull/266) aberto, draft e `DIRTY`. Isso não verifica CI, autorização jurídica nem prontidão de publicação.
+- Nenhum teste integral da árvore atual foi executado; há correção de admissão incompleta e teste adicional de geração legada que falhou, conforme registrado acima. Resultados anteriores abaixo não comprovam o estado completo atual.
+
+## Usage Manager 16 — handoff sem geração e filho opaco
+
+- `go test -count=1 -v ./internal/core/profilepolicy -run 'TestMonitoringHandoffRefusesWhenProfileGenerationDisappeared|TestMonitoringOpaqueCrashBeforeRecordingKeepsBlock|TestMonitoringOpaqueReleaseKeepsBlockForUnrecordedLiveChild'` exit 1: handoff aceitou raiz de perfil removida e Release liberou reserva apesar de filho não registrado vivo; cenário de queda opaca antes de registrar passou. As demais fixtures de descendentes estão sendo ajustadas antes da execução porque usavam PID file sem conferir identidade e pipes herdados. Correções de segurança em andamento.
+- Após correção, os três testes acima mais `TestMonitoringAdmissionActivation` passaram com `-race`; a fixture da sessão ativa agora usa filho próprio, verifica que a recusa não o encerra e só libera após morte e reap. `TestMonitoringDirectExecutionKeepsBlockForSurvivingDescendant` também passou com processo diretamente supervisionado. Persistem teste e solução para outro descendente não registrado quando um PID registrado já morreu e para sandbox; 16 segue aberta.
+
+## Usage Manager 16 — primeiro gate após endurecimento
+
+- `go test -race -count=1 -v ./internal/core/profilepolicy -run 'Admission|Monitoring|ProcessGone'` exit 1: o único subteste com falha marcou sessão STOPPED mas manteve o PID vivo, contradizendo o novo requisito de provar término. Ajuste da fixture com processo filho próprio e reap solicitado. Os demais cenários selecionados passaram, inclusive estados terminais com PID vivo, registro inválido e opacidade após PID registrado morrer. Ainda faltam REDs para callback que retorna com descendente vivo, janela spawn→registro e perfil removido antes do handoff; não aceitar 16.
+
+## Usage Manager 07 — correções direcionadas
+
+- Após corrigir propagação de `requestedAt`, `go test -race -count=1 -v ./internal/tui -run 'TestUsageRefreshCallsPerWave|TestUsageBatchRevalidatesGenerationBeforeQueuedProbe|TestNonTTYRefreshDropsReplacedGroupRows|TestUsageInitialLiveQueryKeepsSpinnerUntilBatch|TestUsageRefreshSummaryUsesAcceptedObservations|TestRefreshAllFinalizesFilteredProfiles'` exit 0: 6 testes principais e todos os subcasos passaram. O implementador sinalizou risco remanescente de perfil legado sem AccountID recriado entre despacho e recaptura; regressão adicional solicitada. Gate integral, smoke e nova revisão pendentes.
+
+## Usage Manager 11/16 — corrida entre monitoring e handoff
+
+- `go test -count=1 -v ./internal/control/handoff -run 'TestContextHandoffOwnsTargetBeforeGuard|TestContextHandoffOwnsTargetDuringLaunch|TestContextHandoffPreservesOriginWhenTargetAlreadyReserved'` exit 1: duas falhas reproduziram ativação indevida do modo monitoring no alvo durante o guard e já durante o lançamento, após parada da origem. O controle com alvo previamente reservado preservou a origem. Correção em coordenação entre handoff e launcher: reservar antes do stop e transferir ownership ao runtime, com validação de identidade/geração.
+
+## Usage Manager 07 — primeira integração da correção
+
+- `go test -race -count=1 -v ./internal/tui -run 'TestUsageRefreshCallsPerWave|TestUsageBatchRevalidatesGenerationBeforeQueuedProbe|TestNonTTYRefreshDropsReplacedGroupRows|TestUsageInitialLiveQueryKeepsSpinnerUntilBatch|TestUsageRefreshSummaryUsesAcceptedObservations|TestRefreshAllFinalizesFilteredProfiles'` exit 1 sem testes: `accountsRefreshedMsg` não tinha `requestedAt` usado em duas linhas. Correção da propagação solicitada; não confundir com falha comportamental nem aceitar 07.
+
+## Usage Manager 11 — gate integrado parcial
+
+- Revisão independente não encontrou novos defeitos no merge de identidade/confiança/cooldown após a última correção. `go test -race -count=1 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Claim|Handoff|Continuity|QuotaMonitor' -json`: exit 0, 16/27/53 eventos PASS de teste respectivamente, incluindo subtestes. Ainda falta reproduzir e corrigir a corrida de ativação de monitoring entre a verificação do alvo e a parada da origem; 11 permanece aberta e o gate deverá ser repetido após essa integração.
+
+## Usage Manager 11 — cooldown reduzido reproduzido
+
+- `go test -count=1 -v ./internal/nexus -run TestContinuityMergeKeepsLongerCooldownWhenFinalQuotaWins` exit 1: cooldown inicial de 3h virou ~10min quando a quota final mais recente venceu. Primeira tentativa não compilou por import não usado na fixture, corrigido antes da reprodução.
+- Corrigido para preservar o máximo dos prazos independentemente da quota escolhida. `go test -race -count=1 -v ./internal/nexus -run 'TestContinuityMergeKeepsLongerCooldownWhenFinalQuotaWins|TestContinuityMergeKeepsBlockAgainstUnverifiedRecovery|TestContinuityMergeKeepsPriorIdentityEvidenceAcrossRelogin|TestContinuitySuccessorPersistsFinalRevalidation'` passou 5 testes. Ainda falta revisão da correção, gate integrado e reserva do alvo.
+
+## Usage Manager 25 — alternativa de toolchain isolada
+
+- Para investigar a falha GTK/WebKit sem alterar o sistema nem homologar SO, `apt-get -s install --no-install-recommends` identificou 32 pacotes de desenvolvimento ausentes. Os 32 `.deb` foram baixados e extraídos apenas em `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`; `pkg-config` encontrou os módulos com `PKG_CONFIG_SYSROOT_DIR`/`PKG_CONFIG_PATH` isolados. Nenhum pacote foi instalado no host.
+- `make lint-go` repetido na base exportada com o sysroot isolado executou a análise e retornou exit 2 com 26 achados: 16 misspell, 3 staticcheck, 2 copyloopvar, 2 unparam, 1 ineffassign, 1 unused e 1 whitespace. Saída integral em `DEV/validation/current/revisao-geral/USAGE_MANAGER_25_LINT_BASE_FULL.txt`. Repetir com exatamente a mesma ferramenta/ambiente na árvore local após estabilização; não é homologação de SO nem aceite 25.
+
+## Usage Manager 11 — revisão adicional de cooldown
+
+- Revisão independente confirmou a separação por escopo e confiança, mas apontou que a mesclagem pode reduzir o cooldown quando uma quota final mais recente vence e seu prazo é menor que o inicial. Regressão RED solicitada; 11 continua aberta.
+
+## Usage Manager 11 — correção de merge e cooldown
+
+- Após corrigir a mesclagem por identidade e confiança, o race ainda falhou para o relogin A→B: cooldown fazia `accountEligibility` retornar antes de registrar exaustão comprovada de A. Separada a verificação da quota do cooldown, mantendo a exclusão de perfis somente-monitoramento. `go test -race -count=1 -v ./internal/nexus -run 'TestContinuityMergeKeepsBlockAgainstUnverifiedRecovery|TestContinuityMergeKeepsPriorIdentityEvidenceAcrossRelogin|TestContinuitySuccessorPersistsFinalRevalidation'` passou os 4 testes. Gate completo, nova revisão e reserva do alvo antes de parar a origem continuam pendentes.
+
+## Usage Manager 05 — limite sem qualquer janela
+
+- `ManagerAccountsPanel.test.tsx` reproduziu que `RATE_LIMITED` com `model_groups=[]` aparecia apenas como quota desconhecida, sem risco nem aviso (exit 1). Corrigida indicação no inventário e no detalhe sem inventar janela: 3 arquivos/47 testes e TypeScript passaram. Chromium/Vite isolado com fixture sintética mostrou `Limitado, sem percentual`, risco=1, sem quota=1 e nenhum progressbar; detalhe aberto confirmou o aviso. Captura `DEV/validation/current/revisao-geral/USAGE_MANAGER_05_EMPTY_LIMIT.png`, SHA-256 `370c2053722c0fa44274e423d5a427bad22a4ff532fced8efe3ed04134545af7`. W: 21 arquivos/149 testes e checks PASS; `make web-verify` isolado: 10/10 PASS, 192 arquivos/1192 testes.
+
+## Usage Manager 11 — reprodução de evidências perdidas na mesclagem
+
+- `go test -count=1 -v ./internal/nexus -run 'TestContinuityMergeKeepsBlockAgainstUnverifiedRecovery|TestContinuityMergeKeepsPriorIdentityEvidenceAcrossRelogin'` exit 1, dois testes: leitura ESTIMATED mais nova apagou bloqueio anterior; relogin A→B apagou cooldown de A. Correção em andamento.
+
+## Usage Manager 16 — revisão de segurança adicional
+
+- Revisão independente somente leitura apontou dez cenários ainda não demonstrados por teste: estados terminais com processos vivos; cleanup/purga de registro enquanto provider sobrevive; crash entre spawn sandbox e registro de PID; callback opaco com descendentes não rastreados; falha de startup liberando reserva apesar de stop incerto; corrida entre verificação do alvo e parada da origem no handoff; registro de runtimes semanticamente inválido; perda de geração em chamadas sem AccountScope; fallback automático desabilitado por replay inseguro; e teste Unix que pressupõe identidade de processo não disponível no macOS. Achados estáticos ainda exigem reprodução, diagnóstico e correção; 16, 15 e 11 não podem ser aceitas com base nos testes direcionados anteriores.
+
+## Usage Manager 11 — revisão da mesclagem final
+
+- Revisão independente encontrou duas perdas adicionais em `continuityMergeAccounts`: uma leitura posterior ERROR/UNKNOWN/ESTIMATED pode apagar esgotamento anterior sem evidência confiável de recuperação; relogin do mesmo perfil de identidade A para B pode apagar bloqueio de A e transferir cooldown para B. Testes RED adicionais estão sendo preparados; o gate direcionado anterior não cobre esses cenários, portanto 11 continua aberta.
+
+## Usage Manager 04 — adaptador revalidado
+
+- Após a integração inicial de 16, `go test -race -count=1 ./internal/core/provider/adapters/codex -json` exit 0, 89 eventos PASS de teste incluindo subtestes. O pacote `internal/profile` ainda depende da finalização de 07; 04 permanece aberta até gate completo, smoke e revisão da integração.
+
+## Usage Manager 11/16 — correções direcionadas
+
+- 16: falhas de reconciliação tinham causa em `os.FindProcess`/pidfd no Go 1.26: processo já colhido retorna `os.ErrProcessDone`, não somente ESRCH. Tratado como morto comprovado; EPERM continua vivo e erros desconhecidos mantêm bloqueio. `go test -race -count=1 -v ./internal/core/profilepolicy -run 'Admission|Monitoring|Recreated'` passou, inclusive novo teste com filho colhido, STOPPING e duas reconciliações automáticas. Gate multiprocessos integral e revisão de segurança ainda pendentes.
+- 11: `go test -race -count=1 -v ./internal/control/handoff ./internal/nexus -run 'TestContextHandoffDoesNotRequireProviderSessionID|TestContinuitySuccessorPersistsFinalRevalidation'` passou 3 testes após corrigir ID somente no handoff nativo e carregar evidências da redescoberta final. Gate integral e revisão independente de integração ainda pendentes.
+
+## Usage Manager 07/11/16 — gates após compilação inicial
+
+- 07: `go test -count=1 -v ./internal/tui -run 'TestUsageRefreshCallsPerWave|TestUsageBatchRevalidatesGenerationBeforeQueuedProbe|TestNonTTYRefreshDropsReplacedGroupRows|TestUsageInitialLiveQueryKeepsSpinnerUntilBatch|TestUsageRefreshSummaryUsesAcceptedObservations|TestRefreshAllFinalizesFilteredProfiles'` exit 1. As cinco regressões falharam como esperado: 9 probes em vez de 4 e cache gravado em gerações recriadas; grupo antigo duplicado; spinner interrompido; hora de resultado rejeitado/inventada; marcadores presos. `TestUsageRefreshCallsPerWave` passou nos subcasos. Correções em andamento.
+- 11: `go test -count=1 -v ./internal/control/handoff ./internal/nexus -run 'TestContextHandoffDoesNotRequireProviderSessionID|TestContinuitySuccessorPersistsFinalRevalidation'` exit 1, três testes falharam respectivamente por ID nativo exigido e perda de cooldown/esgotamento da descoberta final. Correções em andamento.
+- 16: `go test -race -count=1 -v ./internal/core/profilepolicy -run 'Admission|Monitoring|Recreated'` exit 1: quatro falhas em reconciliação automática/explicita de holder comprovadamente morto e sessão STOPPING com host morto; validação estrutural, bloqueio de sessão viva e demais testes selecionados passaram. Causa em investigação; não aceitar 16.
+
+## Usage Manager 04 — revalidação bloqueada por integração em curso
+
+- `go test -race -count=1 ./internal/core/provider/adapters/codex -json`: exit 1, zero testes selecionados porque a dependência transitiva `internal/runtime/runtime.go` estava em edição e referia `config` ainda não importado nas linhas 92/437/491. Não é falha demonstrada do adaptador. Repetir após agente 16 entregar árvore compilável; 04 permanece aberta.
+
+## Usage Manager 11 — regressões adicionais preparadas
+
+- `internal/nexus/continuity_final_revalidation_test.go` cobre cooldown/esgotamento da terceira identidade surgindo entre descoberta e guard; `internal/control/handoff/continuity_session_id_test.go` cobre context handoff sem ID nativo e mantém recusa no handoff nativo. Testes escritos, ainda não executados por causa da edição incompleta de 16. Não são prova de reprodução nem aceite.
+
+## Usage Manager 05 — limites e último reset
+
+- Nova revisão reproduziu `stale` persistente depois de expirar a última janela (Vitest exit 1) e perda de `RATE_LIMITED` em janela ilimitada e em janela sem percentual (2 falhas). Correções reavaliam o pool remanescente após cada reset e transportam limitação independentemente de percentual/ilimitado. O Manager conta limitação como risco, conserva quota desconhecida quando não há medida e não desenha barra inventada; testes direcionados passaram 46/46 antes do ajuste visual final.
+- Chromium/Vite isolado com componentes reais e dados sintéticos mostrou `stale → unknown` no último reset, duas contas limitadas em risco, apenas uma sem quota e zero barras no Manager; o rótulo foi ajustado no grid após inspeção visual. Captura `DEV/validation/current/revisao-geral/USAGE_MANAGER_05_LIMIT_RESET.png`, SHA-256 `8fa6ce3f63948f954842111fe8455b9244d0fbebeed4943910d40012536b8b51`. Nova revisão estática não encontrou outros defeitos nesse recorte. W: 21 arquivos/148 testes e checks PASS; `make web-verify` na cópia isolada: 10/10 PASS, 192 arquivos/1191 testes, relatório `DEV/validation/FRONTEND_LATEST.md`.
+
+## Usage Manager 05 — reprobe e ilimitado explícito
+
+- Revisão independente apontou confirmação indevida quando `needs_reset_reprobe=true` e outro pool permanecia utilizável, além de Manager classificar janela ilimitada como desconhecida. `vitest run src/features/usage/usageModel.test.ts src/features/usage/ManagerAccountsPanel.test.tsx` reproduziu ambos (exit 1, 2 falhas); após correções, três arquivos/44 testes e TypeScript passaram. A janela ilimitada é representada como `remaining:null`, excluída de cálculos percentuais de risco e exibida sem barra.
+- Chromium/Vite isolado com componentes reais e dados sintéticos mostrou conta `OBSERVAÇÃO DESATUALIZADA`, grupo expirado indisponível e grupo independente 80% disponível; Manager mostrou `Sem limite`, zero contas desconhecidas/risco e nenhuma barra, inclusive no detalhe aberto. Captura inspecionada `DEV/validation/current/revisao-geral/USAGE_MANAGER_05_UNLIMITED_REPROBE.png`, SHA-256 `4c6cdf807f84d10eb154cd26756cc63337ef0292b731714250c4cb68a59ad540`. Gates posteriores constam no registro acima. Não é integração de provedor real nem SHA publicado.
+
+## Usage Manager 07 — regressões preparadas após revisão
+
+- Duplicata de `accountsRefreshedMsg` removida e `profileKey` definida. `internal/tui/usage_refresh_regressions_test.go` prepara cenários de geração recriada entre ondas, merge não TTY de grupos, spinner inicial, hora de resultados aceitos e finalização de perfis filtrados. Ainda não executados: `profilepolicy` está em edição na tarefa 16. Não tratar os testes preparados como reproduções ou aceite.
+
+## Usage Manager 25 — baseline de lint parcial
+
+- `git archive HEAD` foi extraído em `/tmp/nexus-usage-lint-base-hSZcbj`; `make lint-go` com `golangci-lint 2.13.2` e HOME isolado falhou na base, exit 2, antes da análise completa: `pkg-config` não encontra glib-2.0, gobject-2.0, gtk+-3.0, webkit2gtk-4.1 e libsoup-3.0 exigidos pelo Wails. `pkg-config --modversion glib-2.0 gtk+-3.0 webkit2gtk-4.1` também falhou. Não foram instalados pacotes nem realizada homologação de SO. A comparação alternativa nos pacotes Go não desktop está parcialmente medida e não substitui o gate integral.
+- Primeira tentativa de lint parcial retornou exit 7 porque `internal/core/profilepolicy` não existe no HEAD exportado. Nova medição usa apenas pacotes presentes na base; o mesmo conjunto deverá ser executado na árvore local e o pacote novo avaliado separadamente.
+- Baseline parcial: `golangci-lint run ./internal/core/scheduler ./internal/core/fallback ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web ./internal/tui ./internal/profile ./internal/core/quota` na base exportada, exit 1, 23 achados (16 misspell, 2 staticcheck, 2 unparam, 1 ineffassign, 1 unused, 1 whitespace), saída `DEV/validation/current/revisao-geral/USAGE_MANAGER_25_LINT_BASE.txt`. É subconjunto, não comparável diretamente aos 26 achados históricos nem ao `make lint-go` integral. Repetir o mesmo comando na árvore local após compilação e avaliar `profilepolicy` novo separadamente.
+
+## Usage Manager 07 — revisão independente bloqueou aceite
+
+- Revisão somente leitura identificou compilação quebrada por tipo duplicado e cinco falhas: geração não revalidada antes de probe enfileirado após recriação; mescla não TTY mantém linhas antigas de grupos; spinner inicial termina antes da consulta; hora do resumo inclui resultados rejeitados ou é inventada sem medição; perfis removidos filtrados deixam marcadores de refresh presos. Regressões e correções foram atribuídas; não aceitar 07 pelo patch inicial nem pelo teste de localização isolado.
+
+## Usage Manager 07 — revisão parcial dos catálogos
+
+- Após patch do agente, `go test -race -count=1 ./internal/localization -json` exit 0, 5 eventos PASS de teste. Comparação semântica com snapshot pré-incidente: os três idiomas mantêm intactas `quotaScrollHelp` e `refreshResult`; `refreshSummary` preserva o texto anterior como prefixo e acrescenta somente a hora localizada. Testes de profile/TUI e revisão da coleta ainda pendentes; a árvore Go depende de 16.
+
+## Usage Manager 11 — segunda revisão independente
+
+- Revisão somente leitura encontrou dois defeitos no fluxo normal: evidências novas observadas na redescoberta final não são propagadas ao sucessor, permitindo perder bloqueio de terceiro alias após o perfil relator desaparecer; e o helper compartilhado exige `ProviderSessionID` também no context handoff, que inicia nova sessão sem retomada nativa. Testes RED e correções em preparação; 11 continua aberta. Os `Register` ignorados após início do sucessor pertencem à recuperação de estados parciais de 12 e devem ser tratados ali.
+
+## Usage Manager 05 — smoke da projeção corrigida
+
+- Programa Go descartável chamou `quota.BuildQuotaView` com Codex `RATE_LIMITED` e janela semanal sem percentual: exit 0, JSON projetou `kind=unknown`, `status=RATE_LIMITED`, `bar="[ LIMITED  ]"` e `available=false`, sem barra de 0%. O campo numérico legado do SDK permanece `remaining:0`; ausência é distinguida pelo `kind=unknown` e pela ausência de `remaining_percent` no snapshot, não por nulidade nesse campo. O smoke não substitui nova execução da CLI compilada após integração.
+
+## Usage Manager 11 — revalidação parcial do registro
+
+- Após as correções dos quatro achados de revisão, `go test -race -count=1 ./internal/control/registry -run 'Claim|Handoff|Continuity|QuotaMonitor' -json` exit 0, 16 eventos PASS de teste. Handoff/Nexus e revisão independente ainda pendentes; `profilepolicy` está em edição pela tarefa 16, portanto não se pode inferir o gate integrado nem o aceite.
+
+## Usage Manager 05 — durações diária e mensal na CLI
+
+- Em outro cache sintético isolado, `nexus usage --json` preservou `daily=70%` e `monthly=40%`; `nexus usage` sem TTY exibiu `24H ~70%`, `30D ~40%` e `ESTIMADA`, ambos exit 0. Elegibilidade foi recusada por evidência estimada. O binário precede alterações em 07/16 e o cenário ainda não comprova paridade visual entre todas as superfícies.
+
+## Usage Manager 19 — revalidação parcial
+
+- `go test -race -count=1 ./internal/nexus/store ./internal/control/web -run 'ManualSubscription|ManagerSubscription' -json`: exit 1; store passou com 6 eventos PASS de teste, mas `control/web` não compilou porque o agente 16 estava substituindo `profilepolicy.processAlive` (`undefined: processAlive` em duas linhas). Não é regressão conclusiva de 19; aguardar 16 finalizar e repetir o gate e o E2E completo no snapshot isolado.
+
+## Usage Manager 05 — barra JSON sem medição
+
+- A mesma CLI isolada com `RATE_LIMITED` e percentual nulo devolveu janela `unknown`, mas `quota_view.model_groups[].windows[].bar` continha `[░░░░░░░░░░]  0%`; a tabela real corretamente mostrava `Limited, no percentage`. O SDK preserva o status de limite, porém formata o zero interno da ausência como medição. `TestUnmeasuredLimitedWindowDoesNotInventBar` reproduziu o defeito; um caso AGY sem janelas também inventou barra vazia. O adaptador Nexus agora usa `RenderProgressBar` do SDK com percentual nil, preservando `LIMITED`, `ERROR` e outros estados, sem alterar zero realmente medido. `go test -race -count=1 ./internal/core/quota -run 'Unmeasured|Eligibility|Projection' -v` passou, incluindo grupos intercalados.
+- A matriz 03 foi reaberta porque a projeção compartilhada mudou; 04/08 já estavam reabertas. O smoke acima usou binário anterior à correção; falta compilar e exercitar novamente quando o código Go dos agentes estabilizar.
+
+## Usage Manager 05 — mesma amostra na CLI, TUI, card e Manager
+
+- Reprodução real com perfil/cache Codex sintético e HOME/DATA/CONFIG/STATE isolados: `nexus usage --json` exit 0 devolveu `fetched_at=2026-12-19T15:24:07.432385Z`, 90 min/75%, 5h/0%, semanal/80% e elegibilidade `true` para grupo independente. A mesma amostra em `nexus usage` não TTY mostrou 90MIN/75% e grupo 5h/0% + 7D/80% `EXHAUSTED`; PTY 120×30 confirmou os três percentuais, 90MIN e exaustão, exit 0. Binário isolado foi compilado antes das mudanças posteriores em 07/16.
+- O JSON dessa CLI alimentou componentes reais em Chromium/Vite isolado, com relógio fixado um segundo após a amostra e APIs administrativas sintéticas. Antes da correção, Manager mostrava `25%` e `100%` sob `COTA RESTANTE` e expunha `window_90m`. `ManagerAccountsPanel.test.tsx` reproduziu a duração crua; após correção, 3 arquivos/42 testes PASS. Card e tabela expandida mostram 75%, 0%, 80%; detalhe aberto mostra os mesmos valores e `aria-valuenow` 75/0/80. Capturas inspecionadas: `USAGE_MANAGER_05_SHARED_SYNTHETIC.png` SHA-256 `4eb698555b56905a88a340c75dd13133ecfd220382de307070bd0af24fb67115`, `USAGE_MANAGER_05_MANAGER_DETAIL_SYNTHETIC.png` `aa2966d982b0322896a026d54bb6af5269cfb263f4aaef67a7bd92db601562d3`. Não é API administrativa real, SHA publicado ou prova de toda a matriz.
+- W após alteração do Manager: 21 arquivos/144 testes PASS; TypeScript, ESLint, Stylelint e Prettier PASS. `make web-verify` repetido na cópia isolada: 10/10 PASS, 192 arquivos/1187 testes; relatório `DEV/validation/FRONTEND_LATEST.md` atualizado com limites do snapshot. Revisão independente e demais cenários transversais permanecem pendentes.
+
+## Usage Manager 07 — reprodução de coleta duplicada
+
+- `go test ./internal/tui -run TestUsageRefreshCallsPerWave -count=1 -v`: exit 1 comportamental. Os nove perfis sintéticos receberam dois probes cada no início, tanto com quanto sem `--refresh`; casos de ondas, cancelamento, timeout, remoção e resumo passaram nesse estado inicial. Primeira tentativa falhou apenas por registro duplicado de provider na fixture e foi corrigida antes da reprodução. Correção de produto em andamento; ainda não há aceite.
+
+## Usage Manager 05 — seletor de recursos (2026-12-19)
+
+- Regressão de componente em `ResourcePicker.test.tsx` reproduziu grupo com 5h 0% + semanal 80% como `Disponível` (exit 1). Outra regressão reproduziu conta LIVE com amostra de seis minutos como `confirmed` (exit 1). O seletor agora usa a projeção compartilhada de janela/capacidade/idade; preserva saldo ausente, duração de 90 min e leitura expirada. `vitest` direcionado: 3 arquivos/46 testes PASS; `npm run typecheck`: PASS.
+- Chromium headless carregou o componente real via Vite em cópia isolada com resposta sintética, não com API real: grupo 0%/80% indisponível, janela ausente `Sem medição`, 90 min/75% disponível, amostra antiga `OBSERVAÇÃO DESATUALIZADA` e zero barras. Captura inspecionada `DEV/validation/current/revisao-geral/USAGE_MANAGER_05_PICKER_SYNTHETIC.png`, SHA-256 `a490bba3d4a2c8a812c67cb20a9974c2a2540b6d081573036cfb1a0d88c6e173`. O teste não representa SHA publicado, integração de seletor com diálogo ou provedor real.
+- `make web-verify` na cópia isolada após essa alteração: 10/10 PASS, 192 arquivos/1186 testes; relatório `DEV/validation/FRONTEND_LATEST.md` com ressalva de snapshot sem Git e sem afirmar sincronização do checkout original. `check:styles` não integra esse gate. 05 continua aberta até revisão e comparação transversal integral.
+
+## Usage Manager 11/16 — reproduções de revisão (2026-12-19)
+
+- `go test -race -count=1 -v ./internal/control/handoff ./internal/nexus -run '^TestContinuityHandoffFailsClosedOnAuthoritativeReadError$|^TestContinuityValidateTargetRejectsAliasBlockInInventory$|^TestQuotaContinuityEvidenceRejectsReloginIdentityMismatch$'`: exit 1, três testes falharam pelos motivos de segurança esperados. Registro corrompido passou pela revalidação e só abortou no gate de processo vivo; alias recém-esgotado foi ignorado; quota da identidade B confirmou continuidade de sessão A. Processo de teste descartável permaneceu vivo; correções em andamento.
+- `go test -race -count=1 -v` nos testes de regressão de 16 em profilepolicy/profile/launcher/zcode: exit 1. Reproduzidos ativação durante STOPPING, rename com runtime/reserva ativa, geração recriada com runtime anterior, reserva ausente em sandbox, seis estados JSON estruturalmente inválidos aceitos, falha de reconciliação automática, EPERM interpretado como morte e provider filho vivo não protegido após queda do pai. `TestMonitoringDirectExecutionCrashKeepsBlockWhileOpaqueChildPossible` executado separadamente também falhou: a reserva foi descartada sem prova de ausência de descendentes. Testes usam apenas diretórios e processos descartáveis; solução em andamento.
+
+## Usage Manager 03 — revalidação da matriz após badge e TTL (2026-12-19 14:36 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local não commitada. `go test -json -count=1 ./internal/tui ./internal/core/quota`: exit 0, 119/68 eventos PASS incluindo subtestes. `./node_modules/.bin/vitest run src/features/usage/managerAccountsModel.test.ts src/features/usage/usageModel.test.ts` em `web/`: exit 0, 2 arquivos/37 testes. Matriz foi atualizada com card 0%/80% indisponível, janela de 90 min e geração comprovada; itens pendentes continuam vinculados a tarefas próprias.
+- SHA-256 `tui/usage_table.go` `b013f965328b9f3fdc6dc04def8646c333ee6468c779982c241a16f49ea4791d`; `usageModel.ts` `f049efefa4585dd64ec0737dec022f3eb6aa7da6c77320718a96851e1e19db3a`; `usageModel.test.ts` `851754798b6a241e1db2da4dc018704b2ac3beca7b0e38e4c8fe80e5779414bb`; matriz `a5a8fc3b768e7ef0c778e2f15c25b70553e0e84e957b3b1a1a97430b3cb4d53f`. Alterações futuras em 07/16 exigem revalidar o que for afetado.
+
+## Usage Manager 05 — expiração de observação na Web
+
+- `usageModel.test.ts` reproduziu falha para CACHED de uma hora: `projectUsageWindow` devolvia `measured/80%` apesar de a evidência ter vencido; exit 1, 1 falha em 26 testes. A projeção agora recebe `fetched_at`, distingue ausente, expirada e limitação explícita, e o card deixa de renderizar barra ou badge de capacidade para observação antiga; repetição passou 26 testes. CLI real, sem TTY, foi exercitada com cache sintético de seis minutos e mostrou `~80%` e `ESTIMADA`, sem barra.
+- W após essa correção: 21 arquivos/143 testes PASS, TypeScript, ESLint, Stylelint e Prettier PASS. `make web-verify` na cópia isolada: 10/10 PASS, relatório atualizado em `DEV/validation/FRONTEND_LATEST.md`, sem afirmar SHA publicado ou bundle sincronizado na árvore original. As capturas anteriores foram substituídas como evidência atual pelas capturas de TTL registradas abaixo; os arquivos antigos foram preservados.
+- A mesma CLI compilada antes das mudanças de admissão foi exercitada em PTY de 120×30 com perfil e cache Codex sintéticos de seis minutos: saída observada `~80% · ?`, `ESTIMADA` e `6m ago`, sem barra; `q` encerrou com exit 0. Prova é do binário isolado usado, não da árvore após a tarefa 16 nem de provedor real.
+- Chromium headless com servidor/API reais em cópia isolada após a correção de TTL: mesma conta sintética mostrou 90 min/75% e grupo 5h 0% + semanal 80% indisponível; após envelhecer apenas a fixture para seis minutos e recarregar, mostrou `OBSERVAÇÃO DESATUALIZADA`, `Leitura expirada` e zero elementos `progressbar`. Capturas inspecionadas: `USAGE_MANAGER_05_TTL_DESKTOP.png` SHA-256 `6985b644d2b848af0fe7405807497023fbabcecf0afed9030efc98627d75601d`, `USAGE_MANAGER_05_TTL_MOBILE.png` `dee0bb4b8b09810f69fd659729bda2efe7d21e3cea153b8fcf29498da572c743`, `USAGE_MANAGER_05_TTL_STALE.png` `4b5c62aba92f084ed8474bb4f8d1e1d607c13d8ed25d42060fc6da95186873d6`, em `DEV/validation/current/revisao-geral/`. Não é evidência de SHA publicado ou de provedor real.
+
+## Usage Manager 16 — revisão independente encontrou bloqueios
+
+Gate focado após implementação inicial passou com race nos pacotes profilepolicy, fallback, launcher e profile, incluindo os dois sentidos multiprocesso; isso não satisfaz o aceite. Revisão independente encontrou dez falhas acionáveis: reconciliação não acionada em produção; STOPPING não bloqueia; rename com runtime ativo perde associação; crash entre mover reservas e renomear deixa nome antigo desprotegido; recriação após handoff ignora runtime de geração antiga; sandbox direto não reserva; `null`/`{}` e registros estruturalmente inválidos são aceitos como estado vazio; EPERM é interpretado como morte; tokens lógicos do host não são identidade real de nascimento; e execução direta não registra filho que pode sobreviver ao pai. Correções e reproduções RED em andamento; 16 continua EM_CURSO e 04/06/15 foram reabertas. Não alegar segurança até reproduzir e corrigir cada caso.
+
+## Usage Manager 11 — integração inicial ainda incorreta
+
+Primeiro gate não compilou por import, tipo de origem e conversão de enum; correções mecânicas aplicadas. Na repetição registry e handoff passaram, mas Nexus falhou em `TestQuotaContinuityEvidenceConfirmedReadsPersistedSnapshot`: fixture sem escopo verificável não comprova quota persistida. Revisão independente encontrou quatro falhas: revalidação ignora outros aliases do destino, `Registry.Get` pode devolver cache após erro de leitura, evidência de exaustão não compara identidade da sessão e rate-limit de alias não sobrevive ao desaparecimento do perfil entre saltos. Correções/reproduções solicitadas; 11, 08 e 09 permanecem abertas.
+
+## Usage Manager 05 — navegador e descoberta, parcial (2026-12-19)
+
+- Chromium headless descartável, servidor Nexus e perfis sintéticos em `/tmp`, binário e bundle construídos na cópia `/tmp/usage-e2e-src-yw5zpmg3`: API autenticada devolveu `CACHED/OFFICIAL_API`, janela de 90 min/75% em grupo independente e 5h 0% + semanal 80% no outro. Card real mostrou `Limite de 90 minutos`, `75%`, grupo `DISPONÍVEL` para a janela independente e `INDISPONÍVEL` para 0%/80%. Capturas inspecionadas: `DEV/validation/current/revisao-geral/USAGE_MANAGER_05_DESKTOP.png` SHA-256 `6985b644d2b848af0fe7405807497023fbabcecf0afed9030efc98627d75601d`; `.../USAGE_MANAGER_05_MOBILE.png` `dee0bb4b8b09810f69fd659729bda2efe7d21e3cea153b8fcf29498da572c743`. A amostra Pro é sintética, não prova quota real nem SHA publicado. Primeira tentativa revelou fixture de conta incompatível e rota incorreta; corrigidas apenas na fixture antes do PASS.
+- Catálogo e tour compartilhados agora incluem `usage-observed-windows` com alvo da lista e textos PT-BR/EN/ES. W integral na raiz: Vitest 21 arquivos/142 testes PASS; typecheck, ESLint, Stylelint e Prettier exit 0. `make web-verify` na cópia após sincronizar Web: 10/10 PASS, relatório `DEV/validation/FRONTEND_LATEST.md` publicado com ressalva da cópia sem Git. Gate não valida SHA publicado, nem inclui `check:styles` independente.
+- Evidência é de card Web e API de uma amostra; falta comparação completa da matriz compartilhada também em CLI, TUI e Manager no mesmo instante, além de revisão independente. 05 permanece aberta.
+
+## Usage Manager 16 — corrida de admissão reproduzida, parcial
+
+- `go test -race -count=1 -v ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/launcher ./internal/profile -run 'MonitoringAdmission|Admission'`: exit 1. Com os caminhos atuais, ativação de monitoramento retornou sucesso durante sessão ativa e durante execução direta; em subprocessos reais, ativação venceu durante janela de lançamento reservado. Teste da ordem inversa passou. Essas falhas são reprodução comportamental.
+- As demais falhas exibiram `monitoring admission: implementation pending` de stub transitório criado para compilar a futura API de teste; não são prova independente da corrida. O stub deve ser removido pela implementação definitiva antes de qualquer aceite. Casos de processo vivo/morto, identidade além de PID, estado corrompido e renomeação ainda precisam passar sem o stub.
+
+## Usage Manager 10 — distribuição, evidência parcial (2026-12-19 13:10 UTC)
+
+- `TestBalancedAllExhaustedReportsNextReset` reproduziu exit 1: com duas contas sintéticas em 0%, o seletor dizia `no candidate profiles configured` e ocultava o próximo reset conhecido. O caminho sem seleção agora preserva avaliações e informa o primeiro reset futuro medido de janela zerada; teste direcionado com race passou. `TestBalancedStaleLeaderIsRefreshedNotSelected` e `TestBalancedSelectionPrefersMostAvailableAccount` também passaram: 85% antigo não supera 10% atual e solicita refresh; 85% atual vence 10%.
+- `go test -race -json -count=3 ./internal/core/scheduler -run 'Balanced|Rotation'`: exit 0, 81 eventos de teste PASS incluindo subtestes. Em cada repetição, duas rodadas de 30 processos reais iniciados por barreira, com reabertura entre processos e cursor persistido, produziram `a:10 b:10 c:10` (seis rodadas). Teste sequencial preexistente exige volta completa antes da repetição. Não foi observada concentração em saldos iguais e frescos; nenhuma reserva de capacidade foi adotada. 10 depende do aceite de 09 e ainda exige revisão independente, hashes e reconciliação do gate após alterações futuras.
+
+## Usage Manager 05 — badge de grupo divergente, parcial
+
+- Comparação da amostra comum revelou que o card Web usava `some` para marcar um grupo disponível: 5h medida em 0% e semanal em 80% apareciam como disponíveis, embora o requisito e a TUI bloqueiem o grupo. O teste anterior afirmava incorretamente `true`. Ajustada a expectativa ao contrato; `./node_modules/.bin/vitest run src/features/usage/usageModel.test.ts` em `web/`: exit 1, 1 falha/25 testes, `expected true to be false`.
+- `groupHasCapacity` agora exige que todas as janelas conhecidas sejam válidas e não bloqueadas; ausência, expiração, zero ou limitação explícita não viram badge disponível. O card passa o status da conta. Repetição do mesmo comando: exit 0, 25 testes; navegador real, revisão independente e gate W ainda pendentes. 03 reaberta porque seu mapa de superfícies mudou.
+
+## Usage Manager 11 — disputa de reserva reproduzida, parcial
+
+- `go test -race -count=1 -v ./internal/control/registry ./internal/control/handoff -run '^TestContinuityReleaseRequiresOwnerToken$|^TestContinuityClaimRefusalPreservesOrigin$|^TestManualAndAutomaticHandoffSingleOwner$'`: exit 1; testes de token e recusa no registro passaram, mas o handoff manual ignorou a reserva já tomada pelo monitor e avançou até o gate de preflight. O subteste seguinte sofreu panic por fechamento duplo de canal da fixture, cuja correção foi solicitada; não é evidência de produto. As duas instâncias testadas compartilham o mesmo arquivo, mas estão no mesmo processo; prova multiprocesso real ainda exigida.
+
+## Usage Manager 09 — cooldown e evidência por alias, parcial (2026-12-19)
+
+- Revisão de aceite identificou mais regressões reproduzíveis: exaustão recente em A era sobreposta por saldo positivo antigo de alias nos três caminhos; terceiro alias UNKNOWN apagava a exaustão; hierarquia primária contaminada pelo alias antigo escondia capacidade auxiliar; binding antigo escondia recuperação positiva mais recente. Cada caso falhou antes da correção e passou em `go test -race -count=1 -v ./internal/core/scheduler -run 'Alias|FreshExhaustion'`; revisão independente confirmou as correções então existentes. Geração 06 e outros gates não substituem a validação de 09.
+- `TestContinuityCooldownExcludesAllVerifiedAliases` falhou escolhendo alias de conta em cooldown. `TestDiscoveredCooldownAffectsContinuitySelection` falhou porque descoberta real não projetava cooldown persistido; correção carrega o tracker, projeta fim do cooldown e propaga hashes e prazo entre saltos, removendo-os após expiração. Ambos passaram com race; teste de cooldown também passou nos seletores automático e balanced.
+- `TestFreshRateLimitBlocksOlderPositiveAlias` e `TestContinuityFreshRateLimitBlocksOlderAlias` falharam antes da correção: rate limit recente era contornado por alias positivo mais antigo. Ambos passaram com race após preservar essa evidência sem inventar percentual; observação positiva posterior pode prevalecer. Essas últimas mudanças exigem revisão independente e repetição dos gates 08, 09 e 15. 15 foi reaberta porque sua descoberta foi alterada.
+
+## Usage Manager 09 — regressões de empate e persistência de cooldown (2026-12-20)
+
+- `TestRepresentativeKeepsBoundPositiveWhenExhaustionTimestampTies` reproduziu a perda do representante positivo vinculado quando a exaustão de outro alias tinha `FetchedAt` igual. A pós-seleção agora deixa exaustão prevalecer apenas se ela for estritamente mais recente; `TestEqualTimestampExhaustionDoesNotOverrideBoundPositiveAlias` cobre também a seleção automática. A regressão preserva o caso oposto já coberto: exaustão estritamente mais recente bloqueia positivo antigo.
+- `TestCooldownConcurrentProcessesPreserveRecords` usa dois subprocessos Go iniciados por barreira e trackers carregados antes da escrita; antes do lock, uma gravação era perdida. Após serializar o read-modify-write com lock interprocesso e rename atômico, ambos os escopos permanecem em disco. `TestExistingTrackerRefreshesDurableCooldownForSchedulerAndLineage` confirma que `IsRateLimitedForScope` e `ListActive` leem uma gravação durável feita por outra instância.
+- `go test -race -count=1 ./internal/core/cooldown ./internal/core/scheduler`: exit 0 nos dois pacotes. `go test -race -count=1 ./internal/core/cooldown ./internal/core/scheduler ./internal/nexus -run 'Cooldown|Alias|Representative|Continuity'`: exit 0 nos três pacotes; inclui os subprocessos e testes direcionados de continuidade.
+- A suspeita anterior de perda de `NeedsRefresh` em `scheduler.go` não se reproduziu e não exigiu alteração: `allEvals` é preservado e o refresh é reaplicado quando a identidade continua representada; `TestAliasUnknownCannotEraseNewerExhaustion` confirma o escopo de refresh nos caminhos automático e balanced. Gate integrado 08/09/15 e revisão independente final ainda pendentes.
+
+## Usage Manager 06 — geração e persistência revalidadas (2026-12-19 11:46 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local não commitada. `go test -race -json -count=1 ./internal/profile ./internal/tui ./internal/core/usagegen`: exit 0; 69, 119 e 9 eventos PASS de testes, respectivamente, incluindo subtestes. Coberturas incluem exclusão/recriação, login, rename, escopo estável, lote parcial, respostas antigas, spinner manual, reabertura do cache e concorrência entre processos. Revisão independente não encontrou novo defeito concreto.
+- Smoke executou programa temporário contra APIs reais em data/config/HOME descartáveis e provider sintético `agy`, sem processo externo: cria perfil, persiste cota sintética, remove e recria somente perfil descartável, tenta gravação tardia e reabre cache; exit 0, `generation_changed=true late_write_rejected=true reopened_old_cache=false`. Não prova comportamento de binários antigos que não cooperam com o lock nem homologação de SO.
+- SHA-256: `profile/profile.go` `1dae6871575728fa115e943c5c864efd5391f56810726c3c9305ed3e26c9a086`; `profile/usage.go` `3d2ed7ea2f4d33a465357cd7cbcfa524fea7ecd9d8adc81ad79374f942094802`; `usagegen/scope.go` `0806639470035ca0f46458bd9b2f61c5329cd57cf551afa4263d3ddb2c2ae467`; locks Unix `5b18b0ded899f225946211f9de148810fd5cc03f5798b4c1d8da0158eaf8b54e`, Windows `954b9cdcd3c4683e96c411b18f7dc3fa84f1f14793ec1e063f1c68fe02325ba2`; `tui/usage_table.go` `b013f965328b9f3fdc6dc04def8646c333ee6468c779982c241a16f49ea4791d`; `tui/usage_generation_test.go` `dad0285ea826f3be502925e958b828f9064dbaa3dee10c8bc1da59eb00465505`.
+
+## Usage Manager 03 — matriz revalidada após TUI (2026-12-19 11:43 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, alterações locais sem commit. `go test -json -count=1 ./internal/tui ./internal/core/quota`: exit 0; 119 e 68 eventos PASS de teste, incluindo subtestes. `./node_modules/.bin/vitest run src/features/usage/managerAccountsModel.test.ts src/features/usage/usageModel.test.ts` em `web/`: exit 0, 2 arquivos e 36 testes. TUI Go e modelos Web usam a amostra sintética compartilhada; a matriz mantém lacunas associadas às tarefas donas e não é prova de paridade ponta a ponta.
+- SHA-256: fixture `68490d64af82a0bab80bba178aea4bcf50972f478efe20c81a2f0a0701ea7989`; `usage_table.go` `b013f965328b9f3fdc6dc04def8646c333ee6468c779982c241a16f49ea4791d`; `usage_table_view.go` `46ce3093d2c0edbd6b681b1b800c19b78c362ca155d4babd2905b780817dc038`; `usage_table_test.go` `f6949078762072072779f8c2858804be336034251e27634ff47bdf98607a4f18`; testes Web `f83d1b13b7c76de5a89d715d909542f0d7372257afcc5885202c4385e85754aa` e `5578ba60cacb77c0edb59c49977ef413f4aaef572090682bf793acbd5e4f19a2`; matriz `fd0034af0d96799b5aa5c28de3516a963d5ceb70a4470becc57ddfc712082e58`.
+
+## Usage Manager 05 — CLI/TUI, evidência parcial (2026-12-19)
+
+- Revisão independente identificou dois defeitos adicionais. `go test -count=1 -v ./internal/tui -run '^TestPrintUsageTableNonTTYOutputIsClean$|^TestSetAccountRowsGrowsWindowColumnsWithoutPanic$'`: exit 1, dois testes efetivos; saída não TTY continha formatos literais e `%!(EXTRA...)`, refresh de zero janelas para 90 min causava panic de índice. Corrigidos construção do formato e atualização conjunta de colunas/linhas. Repetição com `-race` mais cenários de janelas/validade: exit 0, 5 testes principais e 3 subtestes; revisão estática independente não encontrou regressão adicional.
+- `go build -o /tmp/usage-cli-smoke-ipilrdud/nexus ./cmd/nexus`: exit 0. Execução real `nexus usage` sem TTY em HOME, data/config/state e real-home temporários, PATH `/usr/bin:/bin`: exit 0, cabeçalho e estado sem perfis exibidos, sem artefato `%!`. Execução da mesma CLI em pseudoterminal temporário, tecla `q`: exit 0; tela Accounts exibida. Não houve uso de conta ou provedor real; o smoke sem perfis não prova janelas 90 min end-to-end.
+- Seguem pendentes comparação integral do JSON compartilhado em CLI/TUI/card/Manager/elegibilidade, gate integral W atualizado e revisão dos produtos associados; 05 não aceita.
+
+## Usage Manager 08 — revalidação após 09 (2026-12-19 11:28 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore local não commitada. `go test -race -json -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'`: exit 0; 19, 24 e 34 eventos de teste aprovados, respectivamente (incluem subtestes). Gate estendido `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus ./internal/app -run 'Eligibility|Balanced|Continuity|Fallback|Alias|Rotation'`: exit 0, quatro pacotes.
+- SHA-256: quota/eligibility.go `eb1bcf2ba5f82c00402e837f598a56efa75961692225994b247e0b5940bced56`; scheduler/scheduler.go `f18ee326a9ccf048c4345f53b73103ed79327195c4e3124c8d9bf8c9beb8024a`; scheduler/rotation.go `0f64cd3bde37296195dd77ceff0566f70612cd5f228bf070a84ae02c4af20f99`; scheduler/aliases.go `216263c18c6a5f4110f78e8bfded051e3042b2741a21e032df84082eb3f96bee`; nexus/continuity_controller.go `7cfbaf113706f9d1a1ec68a53b06871182baf3309679a4f2c6a593d1bdf4ab30`; app/busy_failover.go `4601d5cb747ab66e7afc2aecde27e624c9c54c2e9a812f339dc75201031c1f2f`.
+
+## Usage Manager 09 — aliases, parcial
+
+- `go test -count=1 -v ./internal/core/scheduler -run '^TestRotationCountsVerifiedAccountOnce$'`: exit 1; seleção balanced em quatro chamadas distribuiu identidades `[A A B A]` e exclusão de perfil não propagou ao alias em automático nem balanced. Após agrupar escopos verificados e expandir exclusões, regressão passou com race.
+- `go test -count=1 -v ./internal/nexus -run '^TestContinuityExcludesPreviouslyAttemptedAliases$'`: exit 1; após salto, alias de identidade já tentada foi escolhido. Continuidade agora propaga hash do escopo verificado entre saltos e resolve nomes legados contra contas atuais, sem inferir identidade por email. Repetição com race passou, inclusive quando perfil original desaparece.
+- `go test -race -count=1 -v ./internal/core/scheduler ./internal/nexus -run '^TestRotationCountsVerifiedAccountOnce$|^TestAliasRepresentativePrefersEligibleAndFresh$|^TestUnverifiedSameEmailDoesNotMergeProfiles$|^TestContinuityExcludesPreviouslyAttemptedAliases$'`: exit 0, 4 testes principais e 3 subtestes. Falta gate integrado, auditoria de representatividade/preferências e revisão independente. 08 reaberta pela alteração dos seletores.
+- Revisão independente encontrou três regressões em 09: perda de `NeedsRefresh` diante de alias desabilitado, repetição da identidade quando troca o representante e binding abaixo do piso prevalecendo no agrupamento. `go test -count=1 -v ./internal/core/scheduler -run '^TestAliasRefreshPreferredOverDisabledRepresentative$|^TestAliasRotationKeepsIdentityWhenRepresentativeChanges$|^TestAliasIgnoredBindingDoesNotOverrideFreshRepresentative$'`: os três falharam antes das correções. Mesmo comando com `-race` após correção: três passaram. Cursor agora persiste também o escopo sob lock, para traduzir identidade ao representante atual; falta revisão final e gate integrado.
+
+## Usage Manager 08 — elegibilidade comum (2026-12-19 11:10 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore modificada. SHA-256 `quota/eligibility.go` `eb1bcf2ba5f82c00402e837f598a56efa75961692225994b247e0b5940bced56`; `quota/model_requirement.go` `d697e8141b84be58f9ed0f23f7bd00e4c1a65d309af6576c86a1281994dd4907`; `scheduler.go` `11300ba929678c7b0d42f87ec62ff0730c7ee78eecb9c1aaa5c5985c107a113f`; `rotation.go` `bf401e6a7e9adf40f61ec6e1240e2c082c8e81fac8a3e9c353e37b6d96cefcc3`; `fallback.go` `457b2f4d607930846cd346a5b01c919c276b746b66084a92935d4949048be7e8`; `continuity_controller.go` `e0be7684e26b6bb8f6586c6e273f3392f51589cba7b7c474b26fa01f7188d169`.
+- `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'`: exit 0 nos três pacotes. Repetição `-json` sem race: 19/23/33 eventos PASS incluindo subtestes. `go test -race -count=1 ./internal/app ./internal/core/fallback -run 'RequestedModel|Fallback'`: exit 0. Testes específicos cobrem Codex semanal 80%, esgotamento, política AGY 5h, modelo Gemini/Claude, ranking por grupo, stale e reset pendente; seleção explícita segue caminho separado.
+- Revisão independente confirmou correções de grupo, binding, TargetModel e NeedsRefresh; diferenças intencionais de ordenação estão documentadas em `docs/architecture/resource-routing.md`. Sem teste com provider real; 14 permanece pendente. Alterações futuras de 09/11/16 exigem revalidar os caminhos afetados.
+
+## Usage Manager 15 — política nas entradas (2026-12-19 11:06 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore modificada. SHA-256 `profilepolicy/monitoring.go` `6c1e6b6e30b39119337b5ddfc363217ba52dfd9fe9f0dca53e090409aafa0ca3`; `launcher.go` `19463a9620bd26cd26cbfb5972a750e597f25d679479c960951259ad67724409`; `sandbox_run.go` `5768ea4e7f5387bd0860610191dfa04a5d4107779cba84cb1ed6382fcaac7387`; `resource_discovery.go` `c7954ef4459be399e548b01085ec10e6ec8d8a77f2cf3ede02edd64feab28bbf`; `eligibility_bridge.go` `4dc89e75f21d7a79f101ddb2a36f13f2bfdae38340c286f613e71991f94a7d93`; `config.go` `cd8730502d41b5fb83d79b97f6e9c55524cb3cfd1827cd2c67deebb4afbc2988`.
+- `go test -race -json -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'`: exit 0; 8/4/5/9/5/12 eventos de testes aprovados incluindo subtestes. `TestHandoffRechecksMonitoringBeforeStoppingSource` passou nos dois modos; `TestMonitoringExecutionProcessCounter` observou zero subprocessos com marcador normal/symlink e um após desativação; `TestMonitoringProfileCanRefreshUsage` leu quota sintética. Testes HTTP 409 e SafeApply preservando origem passaram. Revisão independente final não encontrou outro bypass determinístico nesse escopo.
+- O marcador é por perfil; aliases permanecem independentes. A corrida entre ativação e lançamento **não está resolvida por este aceite**: tarefa 16 e exposição de controle 17 permanecem bloqueadas até proteção interprocesso e revalidação próprias.
+
+## Usage Manager 15 — matriz ampliada, parcial
+
+- Revisão independente final não encontrou novo bypass determinístico após separar `MonitoringOnly` da disponibilidade; não cobre corrida da tarefa 16. `go test -race -json -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/nexus -run 'Monitoring|ExecutionPolicy'`: exit 0, 8/4/5/9/12 eventos PASS respectivamente, incluindo subtestes. Pacote `internal/app` do gate previsto aguarda TUI 05 compilável.
+- `TestExplicitSelectionGateIsIndependentOfAvailability` passou com race após correção, incluindo reservado UNKNOWN/UNSUPPORTED/medido e não reservado explícito/automático; primeiro build da repetição falhou por import `testing` ausente, corrigido. Testes HTTP e de seleção também passaram.
+
+## Usage Manager 15 — exclusão de seleção monitorada, parcial
+
+- `go test -race -count=1 -v ./internal/nexus ./internal/control/web -run '^TestMonitoringOnlyProfileStaysVisibleButNeverSelected$|^TestMonitoringOnlyAllocationKeepsAllowedAlternative$|^TestSafeApplyRefusesMonitoringOnlyProfileAndPreservesOrigin$|^TestMonitoringReservedFailsClosedOnUnreadablePolicy$|^TestAgentConfigApplyRefusesMonitoringOnlyProfile$'`: exit 0, 5 testes. Marcador preexistente mantém conta visível para quota, impede seleção e aplicação, preserva origem e permite alternativa; HTTP retorna 409. A primeira repetição falhou porque fixture não vinculava cache ao AccountScope e, corretamente, aparecia ESTIMATED; corrigido seed sintético e repetido. Revisão independente final e gate integral 15 pendentes.
+- Revisão final apontou que seleção explícita pode transformar quota opaca de perfil reservado em disponível. O primeiro teste proposto `go test -count=1 -v ./internal/nexus -run '^TestExplicitSelectionNeverRecommendsReservedProfile$'` passou antes de qualquer correção; portanto não reproduziu o caso. Responsável ajusta o cenário para atingir exatamente UNKNOWN/UNSUPPORTED sem janelas.
+- `go test -count=1 -v ./internal/nexus -run '^TestExplicitSelectionGateIsIndependentOfAvailability$'`: exit 1, 1 teste e 2 subtestes. Com conta Claude sintética e quota UNKNOWN/UNSUPPORTED, perfil reservado foi marcado elegível no caminho explícito. A fixture anterior Codex mascarava o defeito pelo gate de janela unknown; correção independente da disponibilidade em implementação.
+
+## Usage Manager 05/06 — TUI após revisão
+
+- `go test -count=1 -v ./internal/tui -run '^TestUsageObservedWindowsAcrossWidths$'`: exit 1, 1 teste com 3 subtestes; janela medida de 90 minutos/75% ausente nas larguras 60, 90 e 140, tabela mostra colunas fixas 5h/semana. Correção de 05 ainda pendente.
+- `go test -race -count=1 -v ./internal/tui -run '^TestUsageManualRefreshSurvivesPoll|^TestProfileReadGeneration|^TestUsageReLoginInFlight|^TestUsageRejectedLoadKeepsAccountMetadata$|^TestUsageAcceptedLoadAppliesRowsAndMetadataTogether$|^TestUsagePartialLoadKeepsRejectedMetadata$|^TestUsageRecreatedProfile|^TestUsageLateResponse|^TestUsageBatch|^TestUsageAcceptsNewIdentity'`: exit 0, 14 testes principais e 3 subtestes. Não é o gate integral `./internal/profile ./internal/tui`, bloqueado pela regressão vermelha de 05; revisão adicional em curso.
+
+## Usage Manager 15 — integração da revisão, parcial
+
+- `go test -race -count=1 -v ./internal/nexus ./internal/control/web -run '^TestMonitoringOnlyProfileStaysVisibleButNeverSelected$|^TestMonitoringOnlyAllocationKeepsAllowedAlternative$|^TestSafeApplyRefusesMonitoringOnlyProfileAndPreservesOrigin$|^TestMonitoringReservedFailsClosedOnUnreadablePolicy$|^TestAgentConfigApplyRefusesMonitoringOnlyProfile$'`: exit 1. Quatro testes passaram: alocação, SafeApply sem parar origem, política ilegível e HTTP 409. `TestMonitoringOnlyProfileStaysVisibleButNeverSelected` falhou porque a alternativa sintética tinha quota `ESTIMATED`/inelegível; causa da fixture ainda sob investigação. Não se declara paridade ou aceite.
+
+## Usage Manager 06 — criação com geração corrompida
+
+- `go test -count=1 -v ./internal/profile -run '^TestProfileCreationRejectsCorruptGeneration$'`: exit 1, criação e recuperação aceitavam `account-scope.json` inválido e registravam perfil sem geração. Corrigido para falhar antes de gravar `profile.json`, preservar o registro inválido e propagar erro de leitura/registro vazio em `usagegen.ScopeWithin`.
+- `go test -race -count=1 ./internal/core/usagegen ./internal/profile`: exit 0 nos dois pacotes; perfil corrompido não é registrado. Tarefas 04 e 19 reabertas para revalidar os caminhos dependentes após essa alteração; 06 ainda depende das correções TUI em andamento.
+- Revalidação 04 após a alteração: `go test -race -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota ./internal/profile`: exit 0 nos três pacotes. SHA-256 `profile/profile.go` `1dae6871575728fa115e943c5c864efd5391f56810726c3c9305ed3e26c9a086`, `usagegen/scope.go` `0806639470035ca0f46458bd9b2f61c5329cd57cf551afa4263d3ddb2c2ae467`, `profile/usage.go` `3d2ed7ea2f4d33a465357cd7cbcfa524fea7ecd9d8adc81ad79374f942094802`, `quota/model_requirement.go` `d697e8141b84be58f9ed0f23f7bd00e4c1a65d309af6576c86a1281994dd4907`; evidências Codex sintéticas anteriores permanecem válidas.
+
+## Usage Manager 06/15 — revisão independente, pendente
+
+- Revisão de 06 identificou três corridas TUI: polling pode tornar spinner manual permanente; comparação de geração omite `IdentityVersion`; carga antiga atualiza metadados mesmo quando rejeita linhas. Fase vermelha confirmou spinner e metadados; teste de IdentityVersion passou porque a correção entrou antes da execução. Correções em implementação.
+- Revisão de 15 identificou dois bypasses determinísticos com marcador preexistente: validação/aplicação de configuração pode persistir perfil monitorado ou parar origem antes da rejeição; seleção de continuidade pode preferir perfil monitorado e ignorar alternativa elegível. Não confundir com corrida de admissão da tarefa 16. Correções e testes em implementação.
+- `go test -count=1 -v ./internal/nexus ./internal/control/web -run '^TestMonitoringOnlyProfileStaysVisibleButNeverSelected$|^TestMonitoringOnlyAllocationKeepsAllowedAlternative$|^TestSafeApplyRefusesMonitoringOnlyProfileAndPreservesOrigin$|^TestMonitoringReservedFailsClosedOnUnreadablePolicy$|^TestAgentConfigApplyRefusesMonitoringOnlyProfile$'`: exit 1. O teste HTTP reproduziu 200 indevido e persistência, quando deveria recusar com 409. Testes Nexus novos não compilaram por uso de retorno inexistente em `drivers.Register` e helper ainda indefinido; responsável corrigindo.
+- 05: adicionada regressão `internal/tui/usage_observed_window_test.go` para janela de 90 minutos em larguras 60/90/140. Inicialmente o nome terminava em `_windows_test.go`, portanto Go não selecionou o teste em Linux; renomeado e ainda não executado enquanto 06 edita TUI. Tabela atual usa colunas fixas 5h/semana; não aceitar paridade até reproduzir e corrigir.
+
+## Usage Manager 08 — correção de grupo e revisão, parcial
+
+- Regressão `TestContinuityAndLaunchEligibilityParityForModel` inicialmente falhou: automático/balanced selecionavam Gemini esgotado por capacidade Claude, enquanto continuidade recusava. Requisito de modelo foi propagado à seleção de lançamento/fallback e compartilhado com continuidade; `TestLaunchRespectsRequestedModelQuota`, `TestFallbackRespectsRequestedModelQuota` e paridade passaram com race, incluindo Claude disponível e Gemini esgotado.
+- Revisão independente encontrou ranking pela família errada e perda de refresh em quota antiga. `TestModelRankingUsesRequestedGroup` falhou em ambos seletores; `TestBalancedModelSelectionRefreshesStaleExhaustion` falhou; `TestModelEligibilityPreservesNeedsRefreshForMissingGroup` falhou em ambos. Corrigidos score/binding no grupo solicitado, `TargetModel` do SDK e preservação de `NeedsRefresh`; os três testes passaram com race.
+- Gate `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/core/fallback ./internal/app ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback|RequestedModel|ModelRanking'`: exit 0 nos cinco pacotes. Uma tentativa intermediária falhou em 3 testes AGY por perder motivo próprio de janela 5h; preservada regra sem requisito de modelo e gate repetido com sucesso. Nova revisão independente pendente; 08 segue EM_CURSO.
+- Revisão adicional encontrou `NeedsResetReprobe` perdido em quota ainda dentro do TTL, mas com janela semanal já expirada. `TestModelSelectionRefreshesRolledOverWindow` falhou em automático e balanced; após preservar o sinal antes da rejeição, passou nos dois com race. Revisor independente confirmou correção dos três achados no escopo relido; gate e hashes finais ainda precisam ser repetidos após a integração concorrente da tarefa 15.
+
+## Usage Manager 19 — vínculo financeiro no navegador (2026-12-19 06:52 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`, árvore modificada. SHA-256: E2E `f932ff7443f17a173495648215afc0db3d9c286b55cef9cbdc070562d6b4433b`; componente `5308157f837892a1575273f03c82ba300a74d857818bf0184e96070651ba09ca`; testes store `39368d2b8d71b774d8225bd31fa87a1ac67d44b7dece96261516991345284134`; testes HTTP `93320e78b87ce37666f80a1cfdab77a977cdfdc37dcefd0cf488cbaacc530f02`.
+- `node web/scripts/e2e-manager-reports.mjs`: exit 0, 1 cenário integrado no Chromium descartável e servidor real em cópia isolada. API autenticada, quatro identidades Codex sintéticas verificadas, banco temporário, criação/edição/arquivo/reativação/vínculo, concorrência, conflito de preço/revisão, falha entre gravações, conta offline, recarga, histórico e CSV. Total USD 12 → 0 → 12 → 12, nunca 24; sem telemetria fabricada. A primeira tentativa falhou por seletor de rótulo de renovação; corrigidos nomes acessíveis e repetido. Captura móvel inspecionada `DEV/validation/current/revisao-geral/USAGE_MANAGER_19_MOBILE.png`, SHA-256 `e1a7c05c3e596a115c699faca696c34eb0b02e0ec83029377bfd745d12a11d58`.
+- Store e HTTP com race passaram conforme registro parcial abaixo; HTTP repetido após formatação, exit 0. `make web-verify` na cópia: exit 0, 10/10; Vitest integral repetido na cópia: 191 arquivos/1183 testes PASS. A primeira cópia omitia `docs/design/nex/identity-lock.json` e falhou um teste; incluído somente esse fixture e repetido. Relatório publicado em `DEV/validation/FRONTEND_LATEST.md` identifica a cópia sem metadados Git. Não é evidência de SHA publicado nem homologação visual final.
+
+## Usage Manager 08 — divergência de modelo reproduzida
+
+- Após atualizar fixtures, `go test -count=1 ./internal/core/scheduler ./internal/nexus`: exit 0. Um teste adicional `TestContinuityAndLaunchEligibilityParityForModel` reproduziu falha real: AGY com Gemini 0% e Claude 80%, sessão exigindo Gemini, resultou em automático=true, balanced=true e continuidade=false (`go test -count=1 -v ./internal/nexus -run '^TestContinuityAndLaunchEligibilityParityForModel$'`, exit 1).
+- Causa: `SelectBestProfile` e `SelectNextBalancedProfile` não recebem modelo exigido; continuidade já recebe `RuntimeSession.Model`. É necessário propagar explicitamente o requisito aos seletores e às entradas de lançamento, sem rejeitar o grupo auxiliar quando o modelo correspondente for solicitado. Teste permanece vermelho; não aceitar 08.
+
+## Usage Manager 06/19 — revisão e navegador, parcial
+
+- Revisão de 06 reproduziu `TestReadGenerationFailsClosedWhenLockUnavailable`: exit 1, leitura prosseguia sem lock quando o arquivo de lock era indisponível. Corrigido fail-closed, inclusive erro de leitura de `profile.json`. `go test -race -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota ./internal/profile ./internal/tui ./internal/core/usagegen`: exit 0 nos cinco pacotes após a correção. O lock é consultivo e processos antigos não cooperantes exigem avaliação; não afirmar cobertura integral até revisão dos caminhos e persistência.
+- `node web/scripts/e2e-manager-reports.mjs` em cópia descartável `/tmp/usage-e2e-src-yw5zpmg3`: build Web e binário concluídos na cópia, servidor e Chromium isolados iniciaram; exit 1 por timeout do seletor de renovação na linha 226. Não foi executado contra os dados, binário ou navegador do usuário. Responsável 19 investigando; vínculo no navegador ainda não comprovado.
+
+## Usage Manager 03/04 — revalidação após geração (2026-12-19 04:48 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`; SHA-256 `profile/usage.go` `3d2ed7ea2f4d33a465357cd7cbcfa524fea7ecd9d8adc81ad79374f942094802`, `quota/quota.go` `9661fd4e5dc8a5869d8fb538cc8cbcec207fd0c3dca4e50d65a5cf2f7eeeef93`, `usagegen/scope.go` `489f5e362c474a1120e1d9999d7178f7b43f74d4e7efc09a92372955fa219af7`, `tui/usage_table.go` `e5cb68c2cde8313c2594d8b4aa82c70d6fc1952c45b7226f3db6b7c41e573ce4`; hashes dos dois arquivos Codex permanecem iguais ao registro anterior.
+- `go test -race -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota ./internal/profile ./internal/tui`: exit 0 em HOME isolado com `NEXUS_REAL_HOME` removido. Repetição `-json` sem race: exit 0, 89/68/66/96 eventos PASS de teste incluindo subtestes. Cenários e matriz de 03 permanecem os do registro anterior; Vitest de modelos passou 36 testes e W passou 142. A revalidação não implica prova real de provider nem aceite de 05 ou 06.
+- Verificação estendida `go test -race -count=1 ./internal/core/usagegen ./internal/profile ./internal/tui ./internal/core/quota ./internal/core/provider/adapters/agy`: quatro primeiros pacotes passaram; AGY falhou em fixture de importação pois `NEXUS_REAL_HOME` herdado sobrepunha `AI_REAL_HOME` temporário. AGY repetido com `NEXUS_REAL_HOME` removido e HOME isolado: exit 0. Integração e auditoria de 06 continuam abertas.
+
+## Usage Manager 15 — execução normal sem sandbox
+
+- `go test -count=1 -v ./internal/control/launcher -run '^TestMonitoringUnmarkedSandboxNoneRunsWorker$'`: exit 1, panic em `RunSandboxedProvider` por dereferenciar `spec == nil`, contrato do modo sem sandbox. Corrigida execução do binário e argumentos retornados pelo builder.
+- `go test -race -count=1 -v ./internal/control/launcher -run '^TestMonitoring(ExecutionProcessCounter|UnmarkedSandboxNoneRunsWorker)$'`: exit 0, 2 testes; subprocesso real bloqueado por marcador e processo sem sandbox executado após liberação. Ainda não prova política completa ou exclusão de corrida entre processos.
+
+## Usage Manager 19 — armazenamento e API, parcial
+
+- `go test -race -count=1 -v ./internal/nexus/store -run Manual`: exit 0, 8 testes principais e 2 subtestes; inclui backup 28, concorrência de edição/vínculo e falhas injetadas entre escritas. A primeira execução falhou na reativação porque o teste descartava a revisão retornada pelo arquivamento; corrigida a fixture e repetido.
+- `go test -race -count=1 -v ./internal/control/web -run 'ManagerSubscriptions|ManagerSubscription'`: exit 0, 5 testes principais e 5 subtestes; API autenticada exercita conflito, vínculo, concorrência, rollback e conta offline sintética. Ainda falta executar navegador, CSV e recarga no servidor real descartável; 19 continua EM_CURSO. Nenhum provider ou credencial real usado.
+
+## Usage Manager 05/06 — integração parcial
+
+- W em `web/` após corrigir tipos e formatação: Vitest exit 0, 21 arquivos/142 testes; `npm run typecheck`, `npm run lint`, `npm run lint:styles` e `npm run format:check` exit 0. A primeira execução teve 2 testes com relógio da fixture incorreto, três erros de tipo `unknown` e quatro arquivos fora do padrão Prettier; corrigidos e repetidos. Ainda faltam paridade Go, navegador real e gate Web atualizado após edição 19. 05 não está aceita.
+- `go test -race -count=1 ./internal/profile ./internal/tui`: exit 1; regressão 06 de login descartou escrita atual e teste de spinner entrou em panic por mapa nil. Responsável notificado. Além disso a solução proposta usa lock apenas intraprocesso e existem pontos diretos de gravação no BatchFetch/AGY; o requisito de persistência concorrente ainda não está demonstrado. 06 e 03 seguem abertas.
+- Repetição focada de regressões de seleção em scheduler e Nexus após corrigir fixtures medidas: exit 0 nos dois pacotes com race; a suíte integral ainda não foi repetida, e a paridade de modelo nos três caminhos continua pendente em 08.
+
+## Usage Manager 15 — prova de processo e quota, pendente
+
+- Foram adicionados teste com subprocesso descartável que contabiliza inícios e teste de leitura de rollout Codex sintético com marcador ativo. `go test -race -count=1 -v ./internal/control/launcher ./internal/profile -run '^TestMonitoring(ExecutionProcessCounter|ProfileCanRefreshUsage)$'`: exit 1 na compilação, porque a edição simultânea da tarefa 06 deixou `scopeMu` indefinido em `internal/profile/profile.go`. Responsável 06 notificado. Nenhum dos dois testes foi executado ou aceito; repetir após correção e revisar cobertura das demais entradas.
+- Repetição após restaurar `scopeMu`: launcher PASS, `TestMonitoringExecutionProcessCounter` executado uma vez com race; marcador normal e symlink pendente bloquearam execução direta/customizada sem iniciar o subprocesso, e remoção do marcador permitiu exatamente um início. Pacote profile ainda não compilou por dois erros nos testes em edição de 06 (`coreprovider` não usado e `model.HealthOK` inexistente); leitura de quota continua sem resultado.
+- `go test -race -count=1 -v ./internal/profile -run '^TestMonitoringProfileCanRefreshUsage$'`: exit 0, 1 teste; marcador ativo preservou leitura de rollout sintético 20% usado/80% restante. Primeira execução efetiva falhou pois o arquivo da fixture não obedecia ao padrão `rollout-*.jsonl`; corrigido o nome, sem alterar produto. Cobertura integral das entradas continua pendente.
+
+## Usage Manager 08 — fonte, modelo e regressões de integração, parcial
+
+- A seleção de continuidade aceitava capacidade de outro grupo de modelos, e LIVE sem fonte era aceito como medição. Novos testes sintéticos reproduziram ambos; a continuidade agora verifica o grupo do modelo original, e o gate automático rejeita LIVE/CACHED sem fonte ou instante. `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'`: exit 0 nos três pacotes com HOME isolado.
+- `go test -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus`: exit 1; quota passou, scheduler tinha 3 fixtures AGY sem 5h, Nexus apresentou múltiplas fixtures sintéticas sem quota verificável e uma regressão real em alocação explícita indisponível. A ponte foi corrigida para preservar status vazio quando não há QuotaView, e as três fixtures AGY foram corrigidas; ainda falta repetir e corrigir as demais regressões sem enfraquecer o gate. 08 permanece EM_CURSO.
+- A repetição focada de 08 confirmou as 3 fixtures AGY e `TestAllocateResourceRejectsUnavailableAccount` com race; recomendações também passaram após substituir fixtures sem medição por janelas sintéticas com fonte e hora. Nova execução focada encontrou apenas fixture de desempate sem quota; ela foi ajustada, mas a repetição seguinte não compilou porque `internal/profile/scope.go` estava simultaneamente em edição pela tarefa 06. Aguardar sinal do responsável e repetir; não confundir erro transitório com aprovação.
+
+## Usage Manager 08 — paridade de janelas, parcial
+
+- `go test -count=1 -v ./internal/nexus -run '^TestContinuityAndLaunchEligibilityParity$'`: exit 1 antes da correção; AGY semanal sem 5h era aceito pelo seletor automático e continuidade, mas rejeitado pelo balanced. A ausência de `QuotaView` também era transformada em `CACHED` para continuidade, reproduzida por `TestContinuityRejectsAvailableAccountWithoutQuotaEvidence`.
+- O gate comum agora aplica a regra AGY de janela 5h já existente no SDK; uma conta sem `QuotaView` fica UNKNOWN em seleção automática. `go test -race -count=1 -v ./internal/nexus -run '^TestContinuityAndLaunchEligibilityParity$'`: exit 0, 1 teste com 4 subtestes; Codex semanal de 80% aceita, esgotada rejeitada, AGY 5h aceita e AGY semanal isolada rejeitada nos três caminhos. `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'`: exit 0 nos três pacotes, HOME isolado `/tmp/usage-eligibility-parity-zvmat9dg`.
+- Modelo/capacidades originais e cobertura integrada de identidade ainda exigem verificação; 08 continua aberta.
+
+## Usage Manager 28 — backup, upgrade e restauro (2026-12-19 01:02 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`; SHA-256 `manager_assignments_test.go` `a9acfdc7e225db5e27972a1caedc2278fb4467081f5072a5a49ecb547ea0007f`, `manager_manual_subscriptions_test.go` `a2361c6216d36b271716218397926ab1e5af3026a4ace98e8577a8c5d3e78c2e`, `docs/architecture/manager-accounts.md` `c9352304f2433b097f445b28c79d3780423194ce0496a599daca971f818915f2`.
+- `go test -count=1 -v ./internal/nexus/store -run '^(TestManagerBackupUpgradeRestore|TestManagerManualSubscriptionBackupUpgradeRestore)$'`: exit 0, 2 testes. Banco descartável reconstruído no formato anterior a 0052; gravações pendentes no WAL, backup `VACUUM INTO`, integridade, upgrade 0052/0053, reabertura e restauro em outro diretório verificaram atribuições, revisões, preços e histórico.
+- `go test -json -count=1 ./internal/nexus/store -run 'Manager|Manual'`: exit 0, 12 eventos de testes aprovados incluindo subtestes. Não houve dados reais ou troca de banco ativo. O procedimento de reversão exige revisão após a tarefa 12 e não é prova de cutover multiprocesso ao vivo.
+
+## Usage Manager 08 — escolha automática sem medição, parcial
+
+- `go test -count=1 -v ./internal/core/scheduler -run '^TestAutomaticSelectionRejectsUnmeasuredPreferredProfile$'`: exit 1, dois subtestes mostraram escolha automática de perfis Codex e Claude sem quota medida. `TestAutomaticSelectionDoesNotLaunchLoginSuggestion`: exit 1 antes da correção, retornando perfil sem autenticação como escolha.
+- Removidos os caminhos que convertiam quota desconhecida, default antigo ou sugestão de login em `SelectedProfile`; avaliações e motivos continuam disponíveis. Seleção explícita segue o executor de fallback separado. `go test -race -count=1 -v ./internal/core/scheduler -run '^TestAutomaticSelect'`: exit 0, 3 testes principais e 4 subtestes; `go test -race -count=1 ./internal/core/scheduler`: exit 0 após atualizar contrato de default expirado e remover testes duplicados do comportamento substituído.
+- Ainda faltam comparação integrada com continuidade, requisitos de modelo/grupo e preservação de seleção explícita no conjunto integrado; 08 não está aceita.
+
+## Usage Manager 15 — monitoramento, cobertura parcial
+
+- `go test -race -json -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'`: exit 0 em HOME isolado `/tmp/usage-monitor-final-n6l75tzn`; eventos aprovados incluindo subtestes por pacote: 8, 4, 5, 6, 5 e 8, respectivamente. A primeira execução falhou porque fixtures não criavam diretórios e usavam `Fatal` no teste pai; fixtures corrigidas.
+- A segunda execução revelou panic em `BuildSandboxedCommandWithOptions` no modo sem sandbox: o builder retorna `spec == nil` por contrato, mas o chamador dereferenciava `spec.Cleanup`. Corrigido e `go test -race -count=1 -v ./internal/control/launcher -run '^TestMonitoringExecutionMatrix$'` passou com 1 teste e 5 subtestes.
+- `go test -race -count=1 -v ./internal/control/handoff -run '^TestHandoffRechecksMonitoringBeforeStoppingSource$'`: exit 0, 1 teste e 2 subtestes. Marcador sintético criado durante preflight foi revalidado antes de parar origem nas duas trocas; fonte do teste permaneceu viva. Isso não elimina a corrida entre checagem e parada, tratada na tarefa 16.
+- A matriz ainda não demonstra todas as entradas e um contador real de processos de trabalho, nem consulta de quota integral no mesmo cenário. Tarefa 15 permanece EM_CURSO; não expor controle antes de 16.
+
+## Usage Manager 08 — fallback esgotado, parcial
+
+- `go test -count=1 -v ./internal/core/scheduler -run '^TestAutomaticSelectorsRejectExhaustedLastResort$'`: exit 1 antes da correção; seleção automática escolhia conta AGY com 0% como último recurso, enquanto balanced recusava. Removido último recurso para capacidade esgotada ou indisponível.
+- `go test -race -count=1 -v ./internal/core/scheduler -run '^TestAutomaticSelectorsRejectExhaustedLastResort$'`: exit 0, 1 teste com 2 subtestes. `go test -race -count=1 ./internal/core/scheduler`: exit 0. Ambos em ambiente HOME isolado e sem overrides de dados que colidam com fixtures.
+- Tarefa 08 segue aberta: comparar continuidade, requisitos de modelo/grupo e fallback para quota desconhecida; não se afirma paridade integral.
+
+## Usage Manager 04 — Codex sintético (2026-12-18 23:11 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`; hashes: `codex.go` `26a16bb096c3845565e88442c0a6a1da2a7d89952f8ba6da2f17330bea2e1507`, `app_server_usage.go` `cc7c32f92d63a7b4f4c8b72771a63c468468c5fcb26f61c3c7e9e2dc4b2bfd78`, `usage_test.go` `961bcb5dacf405d6ae836c00fe5a41399bb54781b676d3bf9a08bd664d616c01`, `profile/usage.go` `86e685310d99c17a712a505b2c4dcd24229e9e3508f26b5d945020b28a574e95`, teste de cache `6faf6f103e62bcf673bfb304691cb9288f4760008a3e5b2e659ca182c68c5c3f`.
+- Fase vermelha: teste de cache legado sem marcador reportou `CACHED`; teste adicional mostrou o mesmo com percentual diferente de zero e duração inferida. A primeira versão do teste de decodificação não compilou enquanto `used_percent` era float sem distinção de ausência. Corrigida quarentena de observações de rollout antigas, preservando arquivo histórico.
+- `go test -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota ./internal/profile`: exit 0 em `/tmp/usage-codex-final-wrc8ox58` com HOME e variáveis de caminhos isolados. Repetido com `-race`: exit 0 em `/tmp/usage-codex-race-z9avyytm`. `go test -json -count=1` nos mesmos pacotes: exit 0, 89/68/53 eventos de testes aprovados incluindo subtestes.
+- Testes focados exercitaram rollout com apenas semanal 20% usado → 80% restante, ausência/null/zero, app-server RPC falso e leitura sintética distinta de Pro/Prolite. `TestCodexHostAdoptsSecondaryOnlyRollout` passou após substituir dados de teste por identidade sintética. Não é leitura de provider real; tarefa 14 continua pendente.
+- Uma tentativa de suíte com `NEXUS_DATA_DIR` fixo causou colisões entre fixtures e falhou em testes não relacionados; outra tentativa sem isolamento foi interrompida. Repetição com overrides removidos e HOME isolado passou conforme acima.
+
+## Usage Manager 06 — reprodução inicial, ainda aberta
+
+- `go test -count=1 -v ./internal/tui -run '^TestUsageRecreatedProfileIgnoresLateResponse$'`: exit 1, 1 teste efetivo; mensagens individual, lote e carga substituíram identidade sintética nova por antiga. Evidência local `internal/tui/usage_generation_test.go`. Causa observada: comparação de antiguidade só se aplica ao mesmo escopo e mensagens não carregam geração ou sequência; persistência também precisa de revalidação sob o mesmo lock. Não contornar com filtro por identidade que impeça login legítimo.
+
+## Usage Manager 03 — matriz P0/P1 (2026-12-18 20:58 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`. SHA-256: cenário JSON `68490d64af82a0bab80bba178aea4bcf50972f478efe20c81a2f0a0701ea7989`; teste TUI `f38005ff0e6020256e57709d13b07d3e7ffd4aecffbadea7efdefe7e7e40c797`; teste Manager `5e05a0bad8f3c0e73c23bdd2a08a83824b4ed573a902e92e08e76de5da3e42ad`; matriz `fd0034af0d96799b5aa5c28de3516a963d5ceb70a4470becc57ddfc712082e58`.
+- `go test -count=1 ./internal/tui ./internal/core/quota`: exit 0, ambos pacotes. `./node_modules/.bin/vitest run src/features/usage/managerAccountsModel.test.ts` em `web/`: exit 0, 8 testes. A primeira versão do teste Go supôs ordem de grupos e falhou; corrigida para comparar por chave, sem alterar produto.
+- `make web-verify`: exit 0, 10 gates PASS, Vitest 191 arquivos/1167 testes; relatório `DEV/validation/FRONTEND_LATEST.md`, árvore Web modificada. Não inclui `check:styles` independente, que falhou conforme registro parcial F7. A matriz aponta lacunas às tarefas 04–10 e 18–22; não significa paridade integral ou navegador validado.
+
+## Usage Manager 02 — cenário isolado (2026-12-18 20:50 UTC)
+
+- HEAD `dd2b591053e85891917fabc913f28ddd7b262667`; hashes SHA-256: `internal/testutil/usage_fixture.go` `08f9764d1ec9aa075df39ae8f9ba4e94c93b78f565ebb956ad89d0b0387ce838`, teste `ebadf90eb250e4b6178bb39e32f8759e0636e27f4d2a51df19be90a5af7e0842`, JSON `68490d64af82a0bab80bba178aea4bcf50972f478efe20c81a2f0a0701ea7989`.
+- `go test -count=1 -v ./internal/testutil`: exit 0, 2 testes principais e 14 subtestes; o entrypoint de processo filho é ignorado na execução principal e executado duas vezes pelo teste de isolamento. Raízes e portas distintas, banco e registro exclusivos, resultados normalizados iguais e sentinela externa intacta. `go test -race -count=1 ./internal/testutil`: exit 0.
+- Primeira compilação falhou por campos omitidos; corrigidos. Segunda execução falhou porque o subteste do marcador não aplicava o ambiente isolado: consultou o caminho de política padrão do host, sem gravá-lo; o marcador foi escrito apenas na raiz temporária. Ambiente aplicado antes da consulta e teste repetido com sucesso. Nenhum `usage --json` real foi executado.
+
+## Usage Manager — verificações parciais F7 (2026-12-18)
+
+- Em `web/`, `./node_modules/.bin/vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts`: exit 0, 21 arquivos e 124 testes. `npm run typecheck && npm run lint && npm run lint:styles && npm run format:check`: exit 0. Resultados parciais anteriores às entregas 05 e 22, sem aceite 26.
+- Em `web/`, `npm run check:styles`: exit 1; seis testes do verificador passaram, mas `src/features/hud/HudSizeControls.module.scss|padding-right|8px` excede baseline. Resolver na tarefa 26 após inspecionar contratos NEX e CSS computado; não atualizar baseline para mascarar.
+- `node scripts/docs-verify.mjs`: exit 1 porque o manifesto visual não certifica alterações Web não commitadas; o diagnóstico inicial também detectou links internos e caminho local em documentos públicos, corrigidos antes da repetição. Sem SHA publicado correspondente, 27 permanece NO_GO.
+- `go test -count=1 -v ./internal/tui -run '^(TestUsageWindowValidityAndExhaustion|TestRemovedProfileIgnoresLateResponses|TestUsageRejectsOlderObservationForSameAccount)$'`: exit 0, 3 testes; não substitui a matriz compartilhada 03.
+
+## Usage Manager 24 — dependência externa (2026-12-18)
+
+- EXTERNO, não aceito: nenhuma revisão SDK alcançável inventariada reúne parser ccusage e contratos Remote Connect; veja Usage Manager 23. Retomar ao surgir revisão imutável compatível, verificar novamente o inventário e compilar Nexus limpo. Sem `replace` no repositório e sem instalar scanner.
+- Amostras sintéticas e contrato pendente em `docs/architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md`. SDK main candidato: `go test -mod=readonly -count=1 -v github.com/IAPro-Community/IAPro-SDK/externalusage` no módulo temporário `/tmp/nexus-sdk-compile-wdn_a5nm/main-usage`, exit 0, 2 testes. Isso não valida importação no Nexus.
+- Alternativa independente existente: `go test -count=1 -v ./internal/control/web ./internal/nexus/store -run '^(TestExternalClaudeRequiresExplicitConsentAndKeepsCostSeparate|TestExternalClaudeAtomicDedupAndSeparatedCost)$'`, ambiente isolado em `/tmp/nexus-usage-external-contract-99g6ziz7`, exit 0, 2 testes efetivos. Testa scanner Claude existente, não ccusage. Nenhum endpoint ccusage ou teste de consentimento/deduplicação deste endpoint existe ainda.
+
+## Usage Manager 23 — inventário SDK (2026-12-18 19:00 UTC)
+
+- HEAD Nexus `dd2b591053e85891917fabc913f28ddd7b262667`; `go.mod` SHA-256 `a7e29306c8999f6e692b80336782c8a86301ec27569ca199df2b28e5567283d5`, `go.sum` `79525035b19bacf56ec74e7517295b3044ab2f8b6e0f3dbc19c4b637032746cf`. Pin preservado `e38612070f4c`.
+- `git -C /projetos/IAPro-SDK ls-remote --heads --tags origin` exit 0: 22 heads, nenhuma tag; `main` `3152b57f648de0681808d83dc87413091520085d`, `feat/24-peer-proof` `7168451dcf755c3b7a0fd59aa47ff32d98b250f5`. Inventário dos 386 commits alcançáveis e ausência de candidato com as quatro superfícies documentados em `docs/architecture/quota/TEAM_CAPACITY_FOLLOWUP.md`.
+- `go mod verify` exit 0, `all modules verified`. Em módulos isolados `/tmp/nexus-sdk-compile-wdn_a5nm`, `go build -mod=readonly github.com/IAPro-Community/IAPro-SDK/externalusage` passou no main e falhou no pin (pacote ausente); `go build -mod=readonly github.com/IAPro-Community/IAPro-SDK/remoteconnect/wsadapter` passou no pin após obter dependência e falhou no main (pacote ausente). Zero testes aplicáveis; são provas de compilação de pacotes, não build integral Nexus.
+- `git -C /projetos/IAPro-SDK ls-tree ... 3152b57...` na cópia local exit 128 porque o objeto remoto não existe nessa cópia; o inventário remoto usou clone temporário. Não alterar o SDK local. A integração 24 requer revisão upstream que reúna as superfícies.
+
+## Usage Manager 23 — recheck integral de refs SDK (2026-12-20)
+
+- Em `/projetos/IAPro-SDK`, `git fetch --all --tags --prune` exit 0. Apenas `origin/integration/overnight-linux` avançou para `acdcf596f235a07ddd7224ed416873258a20b5cb`. Checkout permaneceu limpo, branch `feat/nexus-parity-runtime-classifier-flags` em `b9ce2682bb591f6f72ced03765e7e5c0157e9901`.
+- `git rev-list --all --count`: 400. Para cada SHA, `git ls-tree -r --name-only` conferiu `externalusage/ccusage.go`, `capacity/team_report.go`, `remoteconnect/host_runtime.go` e `remoteconnect/wsadapter/*`: zero correspondências completas. `origin/main` `e70a3f4f471419e09950404458aa4053cfbffdf8` contém os dois pacotes de uso/capacidade. `origin/feat/24-peer-proof` `7168451dcf755c3b7a0fd59aa47ff32d98b250f5` contém host_runtime e wsadapter. Nenhuma dessas refs combina as superfícies.
+- `go mod verify` exit 0, `all modules verified`. Task 23 permanece aceita como inventário e 24 continua EXTERNO. Evidência detalhada em `docs/architecture/quota/TEAM_CAPACITY_FOLLOWUP.md`.
+
+## Usage Manager 01 — base inicial (2026-12-18 18:17 UTC)
+
+- Branch `release/v1.0.0`; HEAD e remoto `dd2b591053e85891917fabc913f28ddd7b262667`. `git fetch origin release/v1.0.0` exit 0; `git rev-list --left-right --count HEAD...origin/release/v1.0.0` exit 0, `0 0`; nenhum merge necessário.
+- `git status -sb` exit 0: 73 modificados, 20 não rastreados, nenhum staged. Inventário SHA-256 dos 20 arquivos do escopo em `DEV/validation/current/revisao-geral/USAGE_MANAGER_BASELINE_SHA256.txt`; `.grok` excluído. `git diff --binary HEAD | sha256sum` exit 0: `4549c9b79e097664c4d6509c011505da52061e0ea2600da155906eadf89ded29` antes dos registros desta rodada.
+- `go version`: go1.26.12 linux/amd64; `node --version`: v22.17.0; SDK `v0.0.0-20261207165404-e38612070f4c`. `git diff --check` exit 0. Verificação de inventário: zero testes aplicáveis; não comprova comportamento funcional. Recalcular hash no fechamento.
+
+## 2026-12-18 — [Plano de finalização Usage e Manager](plans/GOAL_USAGE_MANAGER.md)
+
+Planejamento Superpowers. HEAD e remoto dd2b5910. Pontas do SDK main 0e452522 e feat/24-peer-proof 7168451. O verificador local da fila lê a tabela e identifica as dependências dos 29 requisitos. Não há novo aceite funcional nesta revisão.
+
+`go test -race ./internal/control/handoff -count=1` passou após correção do destino implícito de handoff de contexto. A validação não prova a concorrência entre trocas manual e automática nem retomada com provedor real.
+
+`go test -race ./internal/core/scheduler ./internal/core/quota` passou com regressão para uma janela semanal e uma desconhecida. `go test ./internal/core/quota ./internal/core/scheduler ./internal/core/provider/adapters/codex` passou. A implementação recusa capacidade incompleta na elegibilidade comum e no balanceador.
+
+A suíte Codex e quota passou com `NEXUS_REAL_HOME` removido do ambiente pelo processo Python, sem sobrescrever diretórios reais. Com essa variável herdada houve cinco falhas de testes que configuram apenas `AI_REAL_HOME`. Após alterar o tratamento de duração ausente, os dois testes direcionados de duração passaram novamente. Permanece necessário isolar os próprios testes e repetir a suíte completa.
+
+O TestMain do adaptador agora remove `NEXUS_REAL_HOME` herdado antes dos testes, permitindo que cada teste configure sua própria raiz. `go test -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota` passou no ambiente original. A classificação de duração ausente usa `unknown_primary` e `unknown_secondary` para não inferir duração.
+
+Correção posterior: apenas `unknown` é reconhecido pelo SDK como não classificável. `TestCodexMissingWindowDurationCannotEstablishCapacity` confirma ausência de capacidade quando é a única janela. `go test -count=1 ./internal/core/provider/adapters/codex ./internal/core/quota` passou. Web modelo e i18n passaram 21 testes após rótulos diário e mensal. Falta validar a combinação com janela conhecida.
+
+Início da execução: `git fetch origin release/v1.0.0`; remoto e HEAD iguais em dd2b591053e85891917fabc913f28ddd7b262667. `go test ./internal/core/provider/adapters/codex -run TestWindowKindFromMinutesUsesObservedDuration -count=1` PASS depois da correção dos rótulos por duração explícita. Nenhum cenário de conta real usado. F0/F1 permanecem incompletos.
+
+Revisão documental. HEAD e remoto release/v1.0.0 em dd2b5910 com alterações locais. Conferidos os links, oito fases e caminhos de código. Evidências de testes abaixo são anteriores, sem nova execução nesta revisão.
+
+## 2026-12-18 — Usage e Manager em 10ff1022
+
+Sobre dd2b5910 com alterações locais: `go test` para store, nexus, control/web, tui, registry e host passou; race de profilepolicy, scheduler e fallback passou. Web typecheck, lint, lint:styles, format:check e 1165 testes passaram. Build e E2E Manager autenticado com dados sintéticos passaram (`/tmp/nexus-manager-report-VKb0xL`). `check:styles` falhou em `HudSizeControls.module.scss|padding-right|8px`, ocorrência anterior. Evidência visual no SHA publicado e handoff com provider real seguem ausentes, portanto NO_GO.
+
+Race adicional de registry, control/web, nexus e store filtrado por Continuity, SessionDiscovery, Manager e Manual passou; host não teve teste selecionado pelo filtro. `make security` passou, sem vulnerabilidades alcançáveis identificadas; o scanner relatou 10 em módulos requeridos sem caminhos de chamada identificados.
+
+`make web-verify` passou em 18/12 com build e testes, mas não inclui o check:styles independente que falhou acima. A continuidade passou a reportar falha de persistência dos metadados depois que a substituição já foi iniciada e conserva a reserva para impedir nova tentativa insegura.
+
+E2E de Manager reexecutado em worktree com migrações 0052/0053: criação e arquivo de assinatura manual, inclusão e retirada do total financeiro, histórico e CSV passaram. Evidência sintética em /tmp/nexus-manager-report-NuEL1H. O teste de vínculo usa banco isolado no Go; vínculo por navegador com conta verificada ainda não foi executado. Race de registro, handoff, store e nexus direcionados passou.
+
+Inventário manual: testes de store cobriram criação, arquivo, conflito, vínculo, preservação de alocação e recusa de preço existente; role viewer é recusado. Teste E2E isolado criou, arquivou e verificou total com dados sintéticos. Registry claim e handoff passaram em race direcionado. Um teste de race em control/web falhou por build Web concorrente alterando arquivos embed; repetição sequencial passou. Sem prova de handoff real ou E2E visual em SHA publicado.
+
+Testes da TUI passaram após resumo de probe, comparação de timestamp por escopo e rolagem. Host discovery passou com race e retry de persistência do ID. Testes de quota, scheduler e continuidade direcionados passaram. Evidência sintética de Manager foi reexecutada após histórico. Sem evidência real de handoff e sem validação visual no SHA publicado.
+
+Teste de opt-in/revogação, runtimes destacados e limite de rolagem da TUI passaram. Conta local Codex Prolite exibiu janela semanal estimada de 29 minutos cuja projeção foi corretamente marcada UNKNOWN pelo limite de 15 minutos; não comprova ausência de limite 5h. Nenhuma credencial ou identificador foi registrado.
+
+Histórico local: store e control/web filtrados por Manager passaram, inclusive migração e concorrência. Testes de Usage e anúncios/reveal passaram 105 testes; tourTargets passou 9. E2E de Manager passou com API real autenticada e apresentação sintética em /tmp/nexus-manager-report-egN5b7. Typecheck, lint e format:check passaram. Check:styles ainda falha por um valor preexistente em HudSizeControls. Lint Go acusa 26 achados preexistentes. Sem E2E visual no SHA publicado, NO_GO.
+
+Continuação local: teste direcionado de continuidade e validade da observação passou. Vitest Usage 85 testes e typecheck passaram. Sem validação de provider real e sem evidência visual.
+
+Correção do scheduler em dd2b5910 com alterações locais: testes de scheduler e quota passaram; app e nexus filtrados por Balanced, Failover e Continuity passaram. Regressão de conta primária excluída coberta em ambos os seletores. Sem confirmação de troca real ou de cotas GPT Pro.
+
+Após relato de balanceamento: `go test ./internal/core/scheduler ./internal/core/quota` passou. Testes filtrados Balanced, Failover, Continuity e QuotaPattern em app/nexus/host passaram, mas host não teve testes selecionados pelo filtro. Esses resultados não comprovam troca real de conta.
+
+Continuação: `go test -tags=gtk3 ./internal/tui` passou e o teste específico de remoção tardia passou. Vitest de managerAccountsModel passou 6 testes. Sem validação visual.
+
+Em dd2b5910 com alterações locais, `go test -tags=gtk3 ./internal/tui ./internal/localization` passou após mudança do resumo de atualização. Falta teste integrado com provedores simulados e gates completos.
+
+Continuação com alterações locais. Go direcionado em tui/store/web passou, incluindo novos testes de janela expirada e média por escopo. Vitest usage passou 84 testes. Typecheck em execução, format:check apontou arquivo de teste que foi formatado em seguida. Sem E2E visual, NO_GO.
+
+Passaram `go test -tags=gtk3 ./internal/tui ./internal/control/web ./internal/nexus/store -run 'Usage|Manager' -count=1` e `npm --prefix web run test -- --run src/features/usage` (82 Vitest). [Sondagens sintéticas](validation/current/revisao-geral/USAGE_MANAGER_20261218.md) apontaram divergências fora dessas suítes. E2E visual não executado, NO_GO para aceite visual.
+
 ## 2026-12-07 — Ciclo de CI na release: 4 falhas diagnosticadas e corrigidas
 
 - **Linha do tempo (pushes `ebc0b1a8..116c7f9f`):** cinco commits de correção de CI, cada um validado localmente antes do push.
@@ -3369,8 +4186,222 @@ Worktree `C:\Dev\nexus-hud-validation`, base `f6098b8c684a97bf7e8e56804109ca491c
 - **NOT_TESTED** — Linux e macOS do HUD nativo neste slice.
 - **BLOCKED** — `node scripts/docs-verify.mjs` falha por alterações visuais não commitadas em `web/src`/`internal/desktop`; o gate exige SHA imutável. Nenhum GO, tag ou release.
 
+## Usage Manager 24 — desbloqueio do SDK e gate final (2026-12-21)
+
+**Revisão publicada.** O PR #34 do `IAPro-SDK` (`feat/24-peer-proof`) foi integrado em `main` pelo merge commit `a871489849f4e0e130c72642522db2c4b470e51c`; o conflito restante em `NOTICE` foi resolvido preservando as duas entradas de proveniência. O proxy Go resolve essa revisão como `v0.0.0-20261221125803-a871489849f4`, primeiro commit imutável com `externalusage/ccusage.go`, `capacity/team_report.go`, `remoteconnect/wsadapter` e `host_runtime.go`. `go.mod`/`go.sum` do Nexus foram pinados nela; `go mod verify` → `all modules verified`.
+
+**Comandos e resultados.**
+
+- `go build -tags gtk3 ./internal/... ./cmd/...` → exit 0.
+- `go test -count=1 ./internal/control/web ./internal/nexus ./internal/nexus/store ./internal/app -run 'CCUsage|ExternalClaude|RemoteConnect|Manager'` → exit 0; `TestCCUsageConsentAndDeduplication` PASS.
+- `go test -count=1 -tags gtk3 ./...` → 77 pacotes `ok`, nenhum `FAIL`.
+- `make quality` → exit 0 com sysroot GTK3: Prettier, ESLint, Stylelint, TypeScript, golangci-lint, suíte Go completa, Vitest **200 arquivos / 1.231 testes** e `version-check`.
+- **Defeito de concorrência corrigido (T07/T24):** `TestUsageRefreshCallsPerWave/canceled_batch_releases_every_goroutine` falhou com `probes after cancel=5 want 4`. Causa raiz: o `select` do coordenador podia ganhar uma vaga do semáforo liberada pelo cancelamento e iniciar sonda com contexto já cancelado. `RefreshUsageBatchFrom` agora recusa a sonda quando `probeCtx.Err() != nil`; `go test -count=30` do subteste PASS.
+
+**Matriz naquele momento.** 26/29 aceites; T24 passou de `EXTERNO` para `ACEITO`; restavam 14 e 27, com T29 `EXTERNO/NO_GO` por consequência.
+
+## Reavaliação 14/27 e sincronização legal — 2026-12-21T14:05Z
+
+- **T14 (somente leitura, sem prompt):** `nexus usage --refresh --json` exit 0 com 19 registros; `nexus explain codex --json` selecionava `kiver.omegasistemas`. Codex `ia` LIVE 50% semanal; `kiver.omegasistemas` LIVE 5h 63%/semanal 64%; `kivergmail` RATE_LIMITED. 11 runtimes RUNNING. Continua **EXTERNO/PARCIAL**.
+- **T27:** `docs-verify.mjs` exit 1 com causa única — manifesto visual não certifica árvore não commitada (`10ff1022…`, 20 caminhos `web/src/**`). Nenhum commit/push/publicação.
+- **Sincronização do pin:** `THIRD_PARTY_NOTICES.md` atualizado; `GO_LICENSES.md` e `sbom-go-cyclonedx.json` regenerados; docs-site regenerado (100 páginas); `git diff --check` exit 0.
+- **Módulo em cache limpo:** `go mod download` do pin em `GOPATH` descartável exit 0, com os quatro caminhos exigidos.
+
+## Regressão de failover por perfil ocupado — 2026-12-21T15:06Z
+
+- **Causa:** ao selecionar `codex:ia` em `nexus usage`, a admissão recusa com `profilepolicy.ErrProfileBusy` porque há runtimes ativos sem `account_scope`; o roteador só tratava `codex.ErrTUIBusy`.
+- **Correção:** o failover reconhece as duas recusas tipadas, exclui o candidato e reconsulta o seletor. A ação de Usage preserva todos os candidatos, tenta primeiro a linha escolhida e, se recusada, tenta outra conta elegível só nessa execução. `:balance` pode rotacionar sem o fallback global; comandos nominais fora do Usage seguem exatos. A mensagem distingue geração desconhecida de geração comprovadamente diferente.
+- **PASS:** testes de regressão de despacho da TUI, pool de candidatos e failover; `go test ./internal/app -count=1`; `go test ./internal/core/profilepolicy -count=1`; `go test -race ./internal/core/profilepolicy -run TestAdmissionExplainsUnknownActiveRuntimeGeneration -count=1`; build do CLI; SHA instalado confere com o artefato (`521b0a6a753a80a4047a6fca7aaa4b8ab913cbe59a53ab4e13f1f67d6ea0125c`). Relatório: [`USAGE_MANAGER_BUSY_FAILOVER_20261221`](validation/current/revisao-geral/USAGE_MANAGER_BUSY_FAILOVER_20261221/README.md).
+- **Limite:** nenhuma conta iniciada; T14 continua EXTERNO/PARCIAL e T27 EXTERNO.
+
+## Gate final sobre a árvore estabilizada — 2026-12-21T15:35Z
+
+- **`make quality` exit 0** (sysroot GTK3): Prettier, ESLint, Stylelint, TypeScript, golangci-lint, suíte Go completa (77 pacotes `ok`), Vitest **200 arquivos / 1.231 testes** e `version-check`. Nenhum arquivo de código mudou durante a janela.
+- **`go test -race -timeout=30m -count=1`** em 11 pacotes (`scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `nexus`, `nexus/store`, `control/web`, `app`, `control/launcher`): exit 0 (1176,63s), sem data race; nenhum fonte mudou durante a janela.
+- **`make security`** com sysroot GTK3: exit 0, 0 vulnerabilidades alcançáveis; 10 em módulos sem caminho de chamada.
+- **Documentos:** `git diff --check` exit 0; `verify-release-docs.mjs` exit 0; `docs-verify.mjs` mantém apenas a falha de manifesto visual (T27).
+
+## Reavaliação T14 — limites naturais observados (2026-12-21T15:37Z)
+
+- **Leitura somente leitura:** `nexus usage --refresh --json` exit 0, 19 registros. `codex:ia` LIVE 46% semanal; `codex:kiver.omegasistemas` (5h 0%, semanal 54%) e `codex:kivergmail` (5h 0%, semanal 16%) `RATE_LIMITED`, resets de 5h em 18:01Z e 16:17Z.
+- **Runtimes:** `nexus runtime ps --json` lista 7 runtimes — três de `codex:ia`, um de `agy:kiveromegasistemas` e três de Claude. A identidade Codex com limite natural é inelegível; a única Codex elegível está em sessão.
+- **Ações:** nenhuma sessão iniciada, nenhum runtime parado, nenhuma reserva limpa, nenhum gasto forçado.
+- **Resultado:** T14 segue `EXTERNO/PARCIAL`; falta conta elegível e inativa com limite naturalmente observado. Evidência em [`USAGE_MANAGER_REAL.md`](validation/current/revisao-geral/USAGE_MANAGER_REAL.md).
+
+## Revalidação dos aceites dependentes do failover — 2026-12-21T15:58Z
+
+O failover tocou `internal/app` e `internal/control/launcher`, dependências dos gates de 08, 15 e 16:
+
+- `go test -race -count=1 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'` → exit 0 (1.1s/4.1s/44.9s).
+- `go test -race -count=1 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'` → exit 0 (32.7s/4.4s/1.3s/9.9s/1.1s/30.5s).
+- `go test -race -count=3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` → exit 0 (96.8s/27.4s/5.6s), sem data race.
+
+Aceites de 08, 15 e 16 mantidos.
+
+## Frontend gate e E2E Manager na árvore atual — 2026-12-21T16:11Z
+
+- **`make web-verify` exit 0**: 10/10 gates (Prettier, TypeScript, ESLint, Stylelint, null-safe arrays, Vitest 200 arquivos/1.231 testes, paridade i18n, build+embed, sincronização de embed e marcadores críticos). Relatório: [`FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
+- **`node web/scripts/e2e-manager-reports.mjs` exit 0** (build do binário e do `web/dist` a partir da árvore atual): API autenticada real, banco descartável, conta sintética verificada, USD 12 → 0 → 12 → 12 (nunca 24), conflito/rebase de drawer, concorrência de vínculo, preço existente, conta offline, recarga, revisão antiga, falha injetada, acordo histórico/DB/CSV, seis capturas PT-BR/EN/ES desktop/mobile sem violações Axe nem erros de console/rede. Evidência: [`USAGE_MANAGER_VISUAL_20261221T1611Z`](validation/current/revisao-geral/USAGE_MANAGER_VISUAL_20261221T1611Z/README.md) (`/tmp/nexus-manager-link-evidence-xeGVoK`).
+- **Defeito de ferramenta reproduzido e corrigido:** `web/scripts/verify-report.mjs` apagava `DEV/VERIFY.md` do marcador `<!-- frontend-verify:latest -->` até o fim do arquivo (`replace(/\n*<!-- frontend-verify:latest -->[\s\S]*$/m, '\n')`), destruindo registros de validação anexados depois dele. Agora o script substitui apenas o bloco do marcador com a seção `## Frontend gate` seguinte, preservando as demais entradas; verificado com amostra sintética (cauda intacta e execução idempotente) e por `make web-verify` real, que manteve este registro e produziu `16:20:55Z` sem remover seções.
+- **T27 segue EXTERNO:** `docs-verify.mjs` exige manifesto ancorado em SHA publicado; estas capturas são locais e não substituem a certificação no SHA publicado.
+
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-18T00:04:20Z
+## Frontend gate — 2026-12-21T22:37:33Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 
+## Invariante do ledger — entradas após o marcador sobrevivem ao gate — 2026-12-21T16:41Z
+
+`make web-verify` não pode apagar registros de validação. Prova executada: uma seção foi anexada depois de `<!-- frontend-verify:latest -->`, o gate foi rodado de verdade e a seção continuou presente. `web/scripts/verify-ledger.mjs` substitui apenas o bloco do marcador e `web/scripts/verify-ledger.test.mjs` cobre preservação da cauda, idempotência, ausência do marcador e uma seção seguinte com título parecido; o teste está registrado em `web/package.json` e roda em `npm test`.
+
+## Usage Manager 29 — reconciliação final da rodada — 2026-12-21T16:52Z
+
+**Escopo.** Reconciliação final das 29 tarefas de `docs/superpowers/plans/2026-12-18-usage-manager.md` sobre a árvore local `release/v1.0.0` @ `dd2b591053e85891917fabc913f28ddd7b262667` (árvore suja preservada: 189 modificados + 2 removidos (`internal/control/handoff/maestro_workspace_turn{,_test}.go`) + 198 não rastreados; `+14212/-2409`). Sem commit, push, publicação, homologação de SO ou operação destrutiva.
+
+**Entradas.** `DEV/plans/GOAL_USAGE_MANAGER.md`; `DEV/VERIFY.md`, `DEV/HANDOFF.md`, `DEV/WORKLOG.md`; `docs/architecture/manager-accounts.md`, `docs/architecture/manager-reference-matrix.md`.
+
+**Matriz de 29 linhas.**
+
+| ID | Estado | Evidência |
+|---:|---|---|
+| 01 | ACEITO | Base reproduzível; `git diff --check` exit 0 |
+| 02 | ACEITO | Cenário isolado com relógio, identidades, banco e adaptadores sintéticos |
+| 03 | ACEITO | Matriz do diagnóstico revalidada após 04 |
+| 04 | ACEITO | Histórico/API/cache Codex; revisão independente `correct` |
+| 05 | ACEITO | Paridade CLI/TUI/Web/Manager; gates Go/Web e E2E |
+| 06 | ACEITO | Respostas tardias e persistência; `-race` profile/TUI |
+| 07 | ACEITO | Coleta única e resumo; race + `-count=3` |
+| 08 | ACEITO | Elegibilidade comum revalidada após 09 e failover |
+| 09 | ACEITO | Aliases e exclusão por identidade; revisão `correct` (5ª rodada) |
+| 10 | ACEITO | Distribuição concorrente e cursor persistido |
+| 11 | ACEITO | Uma troca por sessão; purge/journal/barreira por geração |
+| 12 | ACEITO | Reconciliação idempotente de reserva/operação interrompida |
+| 13 | ACEITO | PTY com provider sintético, checkpoint, retomada/rollback |
+| 14 | EXTERNO/PARCIAL | Sonda 20:14Z (somente leitura): `codex:kivergmail` CACHED elegível (5h 100%, semanal 16%), sem runtime; `codex:ia` e `codex:kiver.omegasistemas` ESTIMATED/`UNKNOWN_QUOTA` com runtimes ativos; `claude:ia1` CACHED `EXHAUSTED` (5h 0%, reset 22:40Z) com runtime ativo; demais Claude com quota positiva (`ia3` CACHED etc.). Existe identidade elegível/inativa e identidade Claude naturalmente esgotada, mas não há sessão descartável autorizada nem esgotamento observado durante sessão descartável; forçar consumo é proibido |
+| 15 | ACEITO | Política em todas as entradas; matriz e gate race após 16 |
+| 16 | ACEITO | Excluir corrida com lançamento; revisão `correct` (4ª rodada) |
+| 17 | ACEITO | Controle autenticado e histórico; rotas, papéis, admissão |
+| 18 | ACEITO | Inventário, sincronização e cobertura de aliases |
+| 19 | ACEITO | Vínculo financeiro no navegador; E2E exit 0 em cópia descartável |
+| 20 | ACEITO | Relatórios pessoa/equipe/provedor; revalidado após `ManagerCostEvidence` |
+| 21 | ACEITO | Previsão e ociosidade; filtro Manager/Coverage exit 0 |
+| 22 | ACEITO | Papéis, descoberta e acessibilidade; tours PT-BR/EN/ES, teclado, Axe |
+| 23 | ACEITO | Revisão compatível do SDK; `main` 931e870 e PR #34 auditados |
+| 24 | ACEITO | SDK PR #34 em `main` (`a871489`); pin `v0.0.0-20261221125803-a871489849f4`; handler consentido, dedup, idempotência |
+| 25 | ACEITO | `make quality` exit 0; `-race` 11 pacotes; `make security` exit 0 |
+| 26 | ACEITO | `make quality` exit 0; `make web-verify` 10/10; `check:styles` 6/6; E2E Manager PASS |
+| 27 | ACEITO | **SHA publicado `df5127cc`** em `origin/release/v1.0.0` (CI recapturou 10 superfícies sintéticas com `source_sha 74eaa63e`; diff desde `74eaa63e` só em `docs/assets/**`, 0 arquivos de código). Clone descartável limpo do `df5127cc`: `docs-verify.mjs` exit 0 (273 Markdown, 33 assets), `e2e-manager-reports.mjs` exit 0 (API autenticada real, banco descartável, USD 12 → 0 → 12 nunca 24, seis capturas PT-BR/EN/ES desktop/mobile, Axe limpo, sem erros de console/rede), 66 testes de tour/anúncios/Manager verdes. Manifesto com 11 capturas, `VIS-011` `HISTORICAL` e as demais `PASS` |
+| 28 | ACEITO | Backup WAL, migrações 0052/0053, reabertura e restauração descartável |
+| 29 | EXTERNO/NO_GO | **27/29 aceitos.** Resta apenas 14 EXTERNO/PARCIAL (esgotamento natural + troca/retomada reais). T27 fechada no SHA publicado. Conclusão integral não declarada |
+
+**Comandos e resultados (árvore atual).**
+
+- `make quality` (sysroot GTK3): exit 0 — Go completo, golangci-lint 0 issues, Vitest 200 arquivos/1.231 testes, version-check; nenhum fonte mudou durante a janela.
+- `make web-verify`: exit 0, 10/10 gates, cinco execuções; `npm test` web: 14 testes de scripts + 1.231 Vitest. A execução final (`17:12:48Z`) rodou depois desta seção ser criada e a preservou (prova real de que entradas após `<!-- frontend-verify:latest -->` não são apagadas).
+- `node web/scripts/e2e-manager-reports.mjs`: exit 0; seis capturas PT-BR/EN/ES desktop/mobile, Axe sem violações, USD 12 → 0 → 12 (nunca 24), evidência em [`USAGE_MANAGER_VISUAL_20261221T1611Z`](validation/current/revisao-geral/USAGE_MANAGER_VISUAL_20261221T1611Z/README.md) e `SHA256SUMS`.
+- `go test -count=1 ./internal/nexus/store ./internal/control/web -run 'Manager|Manual'`: exit 0 (store ok 5.137s; web ok 1.517s).
+- `go test -race -timeout=30m -count=1` nos 11 pacotes (`scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `nexus`, `nexus/store`, `control/web`, `app`, `control/launcher`) com sysroot GTK3: exit 0, 1043,67s, zero `WARNING: DATA RACE`, todos `ok`; nenhum `.go`/`.ts`/`.tsx`/`.scss` mudou durante a janela.
+- `node scripts/verify-release-docs.mjs`: exit 0. `node scripts/docs-verify.mjs`: **exit 0** após recaptura sintética no HEAD `74eaa63e` (274 arquivos Markdown, 33 assets obrigatórios). `git diff --check`: exit 0.
+- `python3 DEV/plans/usage_manager_queue.py`: 27/29 aceites; 14 EXTERNO/PARCIAL, 29 EXTERNO/NO_GO (27 ACEITO no SHA publicado).
+- `nexus usage --refresh --json` (exit 0, 19 registros), `nexus explain codex --json` e `nexus runtime ps --json` às 16:59Z, somente leitura: `kivergmail` voltou a LIVE (5h 100%, semanal 16%) sem runtime ativo; `ia` LIVE 46%; `kiver.omegasistemas` RATE_LIMITED. `explain` confirma `ia` e `kivergmail` elegíveis — pré-condição de identidade elegível/inativa da T14 satisfeita.
+
+**Arquivos e separação por tipo.** Local: 189 arquivos rastreados modificados, 2 removidos e 198 não rastreados (Go em `internal/`, Web em `web/src/`, scripts em `web/scripts/`, docs em `DEV/` e `docs/`). SDK: pin `v0.0.0-20261221125803-a871489849f4` e revisão `a871489849f4e0e130c72642522db2c4b470e51c`. Real: leitura oficial de quota via `nexus usage --refresh --json` e `nexus explain codex --json`. Visual: capturas locais acima, sem SHA publicado.
+
+**Bloqueios e retomada.**
+
+1. **T14** — sonda 20:14Z (somente leitura, sem prompt): `codex:kivergmail` CACHED elegível e sem runtime; `codex:ia`/`codex:kiver.omegasistemas` ESTIMATED `UNKNOWN_QUOTA` com runtimes ativos; `claude:ia1` CACHED `EXHAUSTED` (5h 0%) com runtime ativo; demais Claude com quota positiva. Falta sessão descartável autorizada com esgotamento natural observado e troca/retomada reais. Evidência: `DEV/validation/current/revisao-geral/USAGE_MANAGER_REAL.md`.
+
+**Conclusão (atualizada 19:45Z).** **27/29 aceites** registrados; T27 passou a `ACEITO` no SHA publicado `df5127cc` (ver seção "T27 aceita no SHA publicado"). Resta apenas **T14 EXTERNO/PARCIAL**, portanto T29 permanece `EXTERNO/NO_GO` e a conclusão integral **não é declarada**.
+
+**Próxima ação.** Para a T14, obter autorização para a sessão descartável e aguardar esgotamento natural (não fabricado). Depois, repetir o critério correspondente e reexecutar `python3 DEV/plans/usage_manager_queue.py`.
+
+## 2026-12-21 — concorrência por perfil e `claude --continue` (18:25Z)
+
+Mudanças verificadas na árvore `dd2b5910` (`release/v1.0.0`):
+
+- Removida a exclusividade Nexus por perfil nos caminhos normais. Chamadas simultâneas da mesma geração passam pela admissão; cada uma conserva reserva independente. Proteções de geração desconhecida, mudança de identidade e `monitoring-only` permanecem.
+- Claude agora enumera os `.jsonl` do diretório de projeto correspondente ao workspace e passa o nome de arquivo como ID de sessão. O teste reproduz a pasta alheia `-tmp-od-conn-test-pG91v8` e confirma que o resolver emite `--resume current-session`.
+- `/usr/bin/env -u NEXUS_REAL_HOME go test ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/launcher ./internal/core/provider/adapters/claude ./internal/app -count=1`: exit 0 em todos os cinco pacotes.
+- Regressões específicas de descoberta e resolução Claude: exit 0. Testes de concorrência `-race`: execução direta `-count=10`, captura sandbox `-count=5` e admissão/profilepolicy `-count=3`, todos exit 0.
+- `git diff --check`: exit 0. Consulta de referências `Exclusive`: sem enforcement por perfil nos caminhos normais; as duas ocorrências restantes são locks de manutenção no `usagegen` e TUI.
+- Instalação local: `/home/desenvolvedor/.local/bin/nexus`, v1.0.1, SHA-256 `755ffbc042fc82859cf9813182a4c5eddc86d403f2f68c95cd3f8b627f4cc153`. Versão confirmada pelo próprio binário.
+
+Não houve teste retomando uma sessão real com `--yolo`; a validação cobriu o adaptador e o resolver com arquivos de sessão sintéticos. O gate `go test ./...` continua sem status verde nesta execução por dependências GTK4/WebKitGTK 6 ausentes no host e problemas de ambiente registrados acima. T14 e T27 do plano seguem externos; esta correção não altera a contagem de aceite das 29 tarefas.
+
+## 2026-12-21 — gates reexecutados após mudanças concorrentes (18:42Z)
+
+Mudanças não minhas chegaram ao worktree às 18:00–18:02Z (containment/sandbox: `internal/core/fallback/fallback.go`, `internal/control/launcher/{launcher.go,sandbox_command.go,sandbox_run.go,sandbox_contained_linux.go,sandbox_contained_other.go}` e testes novos `contained_direct_linux_test.go`, `sandbox_concurrent_linux_test.go`, `sandbox_contained_other_test.go`, `sandbox_prestart_linux_test.go`), removendo exclusividade por perfil. Revalidado na árvore atual (HEAD `dd2b5910`):
+
+- `go build -tags gtk3 ./internal/... ./cmd/...`: exit 0.
+- `make quality` (sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`): exit 0 — 77 pacotes Go `ok`, 0 `FAIL`, golangci-lint 0 issues, Vitest 200 arquivos/1.231 testes, version-check; log `/tmp/quality6.log`.
+- `go test -race -timeout=30m -count=1` nos 11 pacotes do gate: exit 0, 1124,99s, todos `ok`, zero `WARNING: DATA RACE`; nenhum `.go`/`.ts`/`.tsx`/`.scss` mudou durante a janela; log `/tmp/race_r2612b.log`.
+- Testes novos com `-race -v`: `TestDirectExecutionRunsConsecutivelyUnderContainment`, `TestDirectExecutionAllowsConcurrentRun`, `TestSandboxCapturesAllowConcurrentSameProfileRuns`, `TestMonitoringAdmissionAcrossProcesses` (5 subtestes), `TestContainedCaptureOutputTempFailureAbortsBeforeSupervisorStart`, `TestUnsupportedCaptureRefusesBeforeDetachedDescendantCanStart` — todos PASS.
+- `go test -count=1 -tags gtk3 ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/launcher ./internal/control/handoff ./internal/control/registry`: exit 0.
+- T25/T26 seguem ACEITOS com esta revalidação; T14 e T27 continuam externos; fila 26/29. Evidência adicional: `git diff --check` exit 0, `verify-release-docs.mjs` exit 0.
+
+## T27 aceita no SHA publicado — 2026-12-21T19:45Z
+
+**SHA publicado:** `df5127ccacd9e19e79d30580abd385ead50eb30f` em `origin/release/v1.0.0` (`git ls-remote origin refs/heads/release/v1.0.0`), commit do CI `docs(visual): recapture synthetic Web evidence for source 74eaa63efca6`.
+
+**Correspondência código × capturas:** `git diff --name-only 74eaa63e df5127cc` retorna 12 arquivos, todos em `docs/assets/**` (0 arquivos de código). O commit `74eaa63e` (árvore testada nos gates) é o `source_sha` do manifesto recapturado.
+
+**Verificação em clone descartável limpo do SHA publicado** (`/tmp/nexus-t27-check`, `git checkout published` = `df5127cc`, `git status --porcelain` vazio):
+
+- `node scripts/docs-verify.mjs` → **exit 0** (`docs verification passed: 273 Markdown files, 33 required assets/files`).
+- `node web/scripts/e2e-manager-reports.mjs` → **exit 0**: API autenticada real, banco descartável, conta sintética verificada, USD 12 → 0 → 12 (nunca 24), seis capturas PT-BR/EN/ES desktop/mobile, sem violações Axe nem erros de console/rede; evidência em `/tmp/nexus-manager-link-evidence-dvsxP7`.
+- 66 testes de tour, anúncios, reveal, `managerAccountsModel` e `managerReportModel` verdes no mesmo clone.
+- Manifesto `docs/assets/screenshots/manifest.json`: 11 capturas; `VIS-011` (Desktop) permanece `HISTORICAL`; as 10 superfícies Web `PASS` com `source_sha 74eaa63e`.
+
+**Alinhamento local:** `release/v1.0.0` avançado por fast-forward até `df5127cc` (0/0 com `origin/release/v1.0.0`). Capturas locais duplicadas (geradas pelo mesmo script, bytes diferentes) preservadas em `git stash@{0}`.
+
+**Matriz:** **27/29 aceites**; T27 `ACEITO`; resta apenas T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`. Conclusão integral não declarada.
+
+## Mudanças concorrentes no worktree — 2026-12-21T20:59Z
+
+Outra sessão passou a alterar 27 arquivos (`internal/app/{control_cmd,core}.go`, `internal/control/web/{auth,bind,handlers_api,manager_lan,routes,server}.go`, `internal/nexus/store/manager_assignments*.go`, `web/src/app/ManagerPanelApp.*`, `web/src/features/usage/Manager*`, `web/src/features/usage/managerReportModel*`, `web/src/i18n/locales/*.ts`) entre 20:51Z e 20:56Z, implementando acesso interno sem senha ao Manager (`--manager-internal`/`--manager-allow-cidr`). Preservado; não reivindicado por esta execução.
+
+Consequência na árvore atual (`git status` com 27 arquivos de código sujos sobre `df5127cc`): `node scripts/docs-verify.mjs` falha com `visual manifest cannot certify uncommitted visual changes for 74eaa63e`. `node scripts/verify-release-docs.mjs` e `git diff --check` seguem exit 0. Os gates de T05/T19/T20/T22/T25/T26/T27 permanecem válidos para o SHA `74eaa63e`/`df5127cc`; revalidar sobre a árvore final assim que a mudança concorrente fechar. Matriz inalterada: 27/29; T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+## Revalidação parcial sobre árvore concorrente quiescente — 2026-12-21T22:10Z
+
+Janela com worktree quiescente (sem edições em `.go/.ts/.tsx/.scss` desde 21:48Z); hash do diff `git diff HEAD -- internal web cmd` = `4d9b9f387ec2dafff55d5eed8c508d2cdacc5c528e02485a9bffb1e78b94f14f`, inalterado antes e depois dos comandos. HEAD `df5127cc`; 51 arquivos de código sujos (mudança concorrente).
+
+- `go test -count=1 -tags gtk3 ./internal/control/web ./internal/app ./internal/nexus/store ./internal/nexus` (sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`): exit 0 (`control/web` 107s, `app` 24s, `store` 50s, `nexus` 226s).
+- W parcial: `vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts` → 31 arquivos / 195 testes passaram; `npm run typecheck` exit 0.
+- `node scripts/verify-release-docs.mjs` exit 0; `git diff --check` exit 0.
+- `node scripts/docs-verify.mjs` **falha** (`visual manifest cannot certify uncommitted visual changes for 74eaa63e`: 15 arquivos visuais alterados pela sessão concorrente). Não é regressão deste plano; depende de recaptura/publicação da outra frente.
+
+Escopo: confirma que os testes das áreas tocadas pela mudança concorrente passam no snapshot atual; não substitui os gates completos (`make quality`, `make web-verify`, race) nem altera a matriz: **27/29**; T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+## `make quality` na árvore concorrente — 2026-12-21T22:17Z
+
+Executado com sysroot GTK3 (`/tmp/nexus-usage-builddeps-DOYPhU/sysroot`) sobre o snapshot `4d9b9f38…` (inalterado antes/depois; log `/tmp/quality_2215.log`): **exit 2**. Prettier passou; `lint-go` falhou por 1 issue no código concorrente: `internal/app/control_cmd.go:370:45: 'clientes' is a misspelling of 'clients' (misspell)` (texto de ajuda de `--manager-internal`). Não corrigido aqui por pertencer à outra sessão. O gate fica pendente dessa correção; as aceitações de T25/T26 seguem ancoradas no SHA `74eaa63e`/`df5127cc`, onde `make quality` passou.
+
+## 2026-12-21 — Manager independente sem login na LAN (22:13Z)
+
+Implementado e instalado o acesso Manager sem senha, restrito ao CIDR privado explicitamente configurado. Em execução: `http://192.168.30.195:13001/manager`, bind exato em `192.168.30.195`, allowlist `192.168.30.0/24`. `/manager` 200; `/api/v1/session` 200, `role=manager`, sem `Set-Cookie`; `/api/v1/manager/report` e `/api/v1/manager/metrics` 200; `/api/v1/workspaces` 401. Sem túnel ou Remote Connect. A página cobre visão executiva, contas/alocações, relatórios, custos e renovações. O Manager recebe papel efêmero por requisição; mutações exigem origem e CSRF.
+
+- `npm run quality:full` → exit 0: check de arquitetura/tokens, format, lint, styles, typecheck, Node 14/14, Vitest 203 arquivos/1.243 testes e build.
+- `node web/scripts/e2e-manager-reports.mjs` → PASS com banco/conta sintéticos, lifecycle e reconciliação USD 12 → 0 → 12 → 12; 6 screenshots em PT-BR/EN/ES desktop/mobile, zero violações Axe e zero erros de console/rede. Evidência: `DEV/validation/current/revisao-geral/USAGE_MANAGER_INTERNAL_E2E_20261221/`.
+- `go vet ./internal/control/web ./internal/app ./internal/nexus/store` → PASS. `go test -json -count=1 ./internal/control/web` → PASS (104,35 s). Race dos casos Manager web/app (`-count=3`) → PASS (80,83 s / 1,14 s); race de atribuições/histórico store (`-count=3`) → PASS (42,30 s). Race das suítes completas foi terminado pelo ambiente (exit 143; sem resultado conclusivo).
+- `make build` → Nexus 1.0.1, `df5127cc`, SHA-256 `4b3bc78c74534756a1d808217eabc8f2ca2d16f3c8e15e82d104df57d29b8adb`. Instalado em `/home/desenvolvedor/.local/bin/nexus`; versão anterior preservada em `/tmp/nexus-manager-internal-20261221/nexus.before`. Smoke isolado do binário e da instância LAN registrados acima.
+- `node scripts/verify-release-docs.mjs` e `git diff --check` → PASS. `docs-verify.mjs` do SHA publicado não valida alterações visuais locais não commitadas; o E2E local não substitui captura homologada no SHA publicado.
+
+Nenhum commit, push ou publicação nesta execução. Para a árvore atual, **26/29 tarefas aceitas**: T14 depende de sessão descartável autorizada e esgotamento natural observado; T27 volta a `EXTERNO/PARCIAL` até a captura no SHA exato desta UI; T29 continua `EXTERNO/NO_GO`. O aceite publicado anterior da T27 permanece válido somente para o source SHA então associado.
+
+## Atualização do gate Go — 2026-12-21T22:49Z
+
+O achado anterior de `misspell` em `clientes` é de um snapshot antigo; `internal/app/control_cmd.go` agora diz “máquinas”. Uma nova execução de `make quality GO_TAGS=gtk3` com o sysroot GTK3 encerrou com exit 143 durante `lint-go`. Não houve saída conclusiva do linter ou da suíte Go: não marcar o gate como aprovado nem atribuir o encerramento a uma falha de código. O `npm run quality:full` continua aprovado separadamente; os testes Go focados e `go vet` também continuam válidos.
+
+## Gates completos sobre a árvore atual — 2026-12-21T22:59Z
+
+Snapshot: HEAD `df5127cc`, 51 arquivos de código sujos da frente concorrente; hash `git diff HEAD -- internal web cmd` = `acbd28342f7b37a2342921ba10fe831a19322d85ada922cbb9417e97192117b7`, inalterado antes e depois de todos os comandos. Única alteração desta execução: `internal/app/control_cmd.go:370`, `clientes` → `máquinas` (texto de ajuda) para remover o `misspell` do gate anterior.
+
+- `make quality` (sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`): **exit 0** — Prettier, ESLint, Stylelint, TypeScript, `lint-go` 0 issues, **77 pacotes Go `ok`**, Vitest **203 arquivos / 1.243 testes**, `version-check` PASS. Log `/tmp/quality_2228.log`.
+- `make web-verify`: **exit 0**, 10/10 gates PASS; relatório `DEV/validation/FRONTEND_LATEST.md` datado `2026-12-21T22-37-33Z`. Log `/tmp/webverify_2235.log`.
+- `make security`: **exit 0** — 0 vulnerabilidades alcançáveis; 10 em módulos sem caminho de chamada. Log `/tmp/security_2235.log`.
+- `go test -race -timeout=30m -count=1 -tags gtk3` nos 11 pacotes (`scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `nexus`, `nexus/store`, `control/web`, `app`, `control/launcher`): **exit 0**, 11 `ok`, zero `WARNING: DATA RACE`, zero `FAIL`. Log `/tmp/race_2235.log`.
+- A tentativa concorrente de `make quality GO_TAGS=gtk3` às 22:49Z terminou com exit 143 (encerrada pelo ambiente durante `lint-go`); este registro usa a execução completa de 22:35Z, cujo log contém 77 `ok` e contrato de versão aprovado.
+- `node scripts/docs-verify.mjs` continua **falhando** para a árvore suja (manifesto visual de `74eaa63e` não cobre a UI nova), mantendo **T27 `EXTERNO/PARCIAL`**.
+
+**Matriz:** **26/29**; T14 `EXTERNO/PARCIAL`; T27 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`. T25/T26 revalidados na árvore atual; a aceitação de T27 vale apenas para `df5127cc`/`74eaa63e`.
