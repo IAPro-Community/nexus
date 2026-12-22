@@ -51,6 +51,19 @@ export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate
                   : 'usage.managerReportProviderCostUnavailable',
             )}
           </p>
+          {group.cost_evidence?.reported_observations ? (
+            <p className={styles.note}>
+              {t('usage.managerReportMeasuredTotal')}:{' '}
+              {currency(
+                group.cost_evidence.provider_reported_microusd / 10_000,
+                group.cost_evidence.currency,
+              )}{' '}
+              ·{' '}
+              {t('usage.managerReportMeasuredObservations', {
+                count: group.cost_evidence.reported_observations,
+              })}
+            </p>
+          ) : null}
           {group.windows.map((window) => (
             <section
               className={styles.window}

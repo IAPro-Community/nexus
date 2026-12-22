@@ -35,6 +35,7 @@ export const ProductTour: React.FC<{
   const [rect, setRect] = useState<DOMRect | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const currentTarget = useRef<HTMLElement | null>(null);
 
   // DOM targets must be checked when the tour is opened, not when the
   // component first mounts: Composer/Flow render different project states.
@@ -54,7 +55,11 @@ export const ProductTour: React.FC<{
     const raf = window.requestAnimationFrame(() => modalRef.current?.focus());
     return () => {
       window.cancelAnimationFrame(raf);
-      returnFocus.current?.focus();
+      // Opened from a menu that is already gone, there is no trigger to return
+      // to; the control that was just presented is the closest useful place.
+      const previous = returnFocus.current;
+      if (previous?.isConnected && previous !== document.body) previous.focus();
+      else currentTarget.current?.focus();
     };
   }, [open, initialIndex, steps.length]);
 
@@ -63,7 +68,8 @@ export const ProductTour: React.FC<{
       setRect(null);
       return;
     }
-    const target = findTourTarget(targetScope || document, step.target);
+    let target = findTourTarget(targetScope || document, step.target);
+    currentTarget.current = target;
     if (!target) {
       setRect(null);
       return;
@@ -72,14 +78,33 @@ export const ProductTour: React.FC<{
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       block: 'nearest',
     });
-    const update = () => setRect(target.getBoundingClientRect());
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
+    // Content above the target may still be loading, which moves it without any
+    // resize or scroll event. Follow it for as long as the step is shown.
+    let frame = 0;
+    const follow = () => {
+      if (!target?.isConnected) {
+        target = findTourTarget(targetScope || document, step.target);
+        currentTarget.current = target;
+      }
+      if (target) {
+        const next = target.getBoundingClientRect();
+        setRect((shown) =>
+          shown &&
+          shown.top === next.top &&
+          shown.left === next.left &&
+          shown.width === next.width &&
+          shown.height === next.height
+            ? shown
+            : next,
+        );
+      }
+      // A menu that is still closing can take the focus back and then unmount,
+      // leaving it nowhere. This dialog is modal, so it reclaims lost focus.
+      if (document.activeElement === document.body) modalRef.current?.focus();
+      frame = window.requestAnimationFrame(follow);
     };
+    follow();
+    return () => window.cancelAnimationFrame(frame);
   }, [open, step, targetScope]);
 
   const changeStep = (next: number) => {

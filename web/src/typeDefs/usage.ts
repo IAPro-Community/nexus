@@ -103,6 +103,140 @@ export interface ManagerAssignment {
   subscription?: ManagerSubscription;
 }
 
+export type AccountState =
+  'ready' | 'attention' | 'stale' | 'limited' | 'exhausted' | 'login_required' | 'no_data';
+
+export interface AccountWindowInsight {
+  group?: string;
+  kind: string;
+  state: 'measured' | 'not_started' | 'expired';
+  remaining?: number;
+  reset_at?: string;
+  pace?: number;
+  forecast: { status: 'exhausts' | 'lasts' | 'insufficient'; exhausts_at?: string };
+}
+
+export interface AccountInsight {
+  state: AccountState;
+  next_action: 'use' | 'login' | 'refresh' | 'wait_reset' | 'wait_session';
+  next_reset?: string;
+  windows: AccountWindowInsight[] | null;
+}
+
+export interface ManagerUsagePoint {
+  at: string;
+  used: number;
+  reset_at: string;
+}
+
+export interface ManagerUsageSeries {
+  provider: string;
+  profile: string;
+  scope_key: string;
+  group: string;
+  kind: string;
+  window_minutes?: number;
+  points: ManagerUsagePoint[] | null;
+}
+
+export interface ManagerFleetUsage {
+  provider: string;
+  group: string;
+  kind: string;
+  accounts: number;
+  observed_days: number;
+  required_days: number;
+  peak_accounts: number;
+  peak_at: string;
+  recommended?: number;
+}
+
+export interface ManagerTokenUsage {
+  day: string;
+  provider: string;
+  model: string;
+  project?: string;
+  profile?: string;
+  messages: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+}
+
+export interface ManagerUsageReport {
+  generated_at: string;
+  since: string;
+  days: number;
+  history_since?: string;
+  series: ManagerUsageSeries[] | null;
+  fleet: ManagerFleetUsage[] | null;
+  tokens_enabled: boolean;
+  tokens: ManagerTokenUsage[] | null;
+  projects_hidden: boolean;
+  collection: { enabled: boolean; can_change: boolean };
+}
+
+/** Token counters read from the local Claude Code and Codex transcripts. */
+export interface LocalUsageStatus {
+  enabled: boolean;
+  can_enable: boolean;
+  days: number;
+  messages: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  last_observed_at?: string;
+}
+
+/** Allowlisted account inventory returned only to the standalone Manager UI. */
+export interface ManagerProviderResource {
+  id: string;
+  provider: string;
+  profile: string;
+  display_name: string;
+  authenticated: boolean;
+  rate_limited: boolean;
+  identity_verified?: boolean;
+  /** State shared with `nexus usage`; absent when served by an older host. */
+  insight?: AccountInsight;
+  account_scope?: {
+    provider_id?: string;
+    profile_id?: string;
+    account_id?: string;
+    identity_version?: string;
+  };
+  quota_view?: {
+    plan?: string;
+    status?: string;
+    fetched_at?: string;
+    model_groups?: Array<{
+      key?: string;
+      name?: string;
+      windows?: Array<{
+        kind?: string;
+        label?: string;
+        remaining?: number;
+        reset_time?: string;
+        status?: string;
+      }>;
+    }>;
+  };
+}
+
+export interface ManagerAuditProvenance {
+  audit_actor?: string;
+  audit_action?: string;
+  audit_sequence?: number;
+  audit_entry_hash?: string;
+}
+
+export interface ManagerAssignmentHistory extends ManagerAssignment, ManagerAuditProvenance {}
+
+export interface ManagerManualSubscriptionHistory
+  extends ManagerManualSubscription, ManagerAuditProvenance {}
+
 export interface ManagerWindowMetric {
   scope_key: string;
   provider: string;
@@ -390,22 +524,6 @@ export interface CostAggregate {
 export interface ProviderCostAggregate extends CostAggregate {
   provider: string;
   profile: string;
-}
-
-export interface ExternalClaudeSummary {
-  source: 'LOCAL_DEFAULT_UNVERIFIED';
-  unattributed: true;
-  messages: number;
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-  last_observed_at?: string;
-}
-
-export interface ExternalClaudeScanResult {
-  scan: { files: number; messages: number; bytes: number; has_more: boolean; unattributed: true };
-  summary: ExternalClaudeSummary;
 }
 
 export interface CostPreferences {

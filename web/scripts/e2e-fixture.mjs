@@ -189,6 +189,8 @@ export async function startFixtureServer({
     NEXUS_STATE_DIR: path.join(isolatedDataDir, 'state'),
     AI_MANAGER_DATA_DIR: isolatedDataDir,
     NEXUS_E2E_PROJECT_PATH: isolatedProjectPath,
+    // Fixtures never read the transcripts of whoever runs them.
+    NEXUS_LOCAL_USAGE: 'off',
     PATH: `${fakeBridgeDir}${path.delimiter}${process.env.PATH || ''}`,
   };
   if (managerInternal) {

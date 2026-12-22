@@ -186,7 +186,6 @@
 .actions li,
 .renewals li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--nx-space-2);
   padding-bottom: var(--nx-space-2);
@@ -209,11 +208,46 @@
   }
 }
 
+.actions li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.renewals li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+}
+
+.renewalDetails {
+  display: grid;
+  justify-items: end;
+  gap: var(--nx-space-1);
+  text-align: right;
+}
+
+.renewalsHint,
+.renewalsMore {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
 .actionMark {
   width: var(--nx-space-2);
   height: var(--nx-space-2);
   border-radius: 50%;
   background: var(--nx-warning);
+
+  &[data-reason='limited'] {
+    background: var(--nx-danger);
+  }
+
+  &[data-reason='forecast'] {
+    background: var(--nx-accent);
+  }
+}
+
+.actions .moreActions {
+  display: block;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
 }
 
 .costs {
@@ -264,5 +298,15 @@
 
   .grid {
     grid-template-columns: 1fr;
+  }
+
+  .actions li {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+
+    > span:last-child {
+      grid-column: 2;
+      text-align: left;
+    }
   }
 }

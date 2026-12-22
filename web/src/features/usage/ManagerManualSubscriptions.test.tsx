@@ -3,7 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
-import type { ManagerManualSubscription, ProviderAccount } from '../../types';
+import type { ManagerManualSubscription } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 
 const mocks = vi.hoisted(() => ({
   listManualSubscriptions: vi.fn(),
@@ -59,20 +60,20 @@ afterEach(() => {
 
 describe('manual subscription linking', () => {
   it('keeps the account selector state separate for each subscription row', async () => {
-    const account: ProviderAccount = {
+    const account: ManagerProviderResource = {
       id: 'account-1',
       provider: 'codex',
       profile: 'team',
       display_name: 'Team account',
       authenticated: true,
-      is_default: false,
-      available: true,
-      quota_remaining: 100,
-      quota_total: 100,
       rate_limited: false,
-      health: 'ok',
-      last_checked: '',
-      account_scope: { provider_id: 'codex', account_id: 'account-1', identity_version: '1' },
+      identity_verified: true,
+      account_scope: {
+        provider_id: 'codex',
+        profile_id: 'team',
+        account_id: 'account-1',
+        identity_version: '1',
+      },
     };
     root = createRoot(container);
     await act(async () => {

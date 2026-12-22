@@ -394,6 +394,18 @@ export const ptBR = {
     ptyCount: '{{count}} terminais ativos',
   },
   settings: {
+    localUsage: 'Tokens do Claude Code e do Codex',
+    localUsageEnabled: 'Contar tokens dos registros locais',
+    localUsageDescription:
+      'Lê os arquivos de sessão deste computador e guarda por 90 dias só contagens, modelo, data e nome da pasta do projeto. Textos, prompts e caminhos completos não são guardados, e nada entra no custo.',
+    localUsageSummary:
+      '{{days}} dias: {{messages}} respostas, {{tokens}} tokens novos e {{cached}} lidos do cache.',
+    localUsageClear: 'Desligar e apagar os dados',
+    localUsageConfirmClear:
+      'Desligar a leitura e apagar as contagens guardadas? Os registros do Claude Code e do Codex não são alterados.',
+    localUsageCleared: 'Leitura desligada e dados apagados.',
+    localUsageLocalOnly: 'Só é possível ligar a leitura no computador que executa o Nexus.',
+    localUsageUnavailable: 'Não foi possível consultar a leitura local.',
     eyebrow: 'Personalização e manutenção',
     title: 'Configurações',
     intro:
@@ -770,16 +782,6 @@ export const ptBR = {
     costSoftUSD: 'Limite suave (USD)',
     costUnavailable: 'Preferências de Cost Intelligence indisponíveis.',
     costWindowDays: 'Janela (dias)',
-    externalClaude: 'Uso externo do Claude Code',
-    externalClaudeClear: 'Limpar metadados importados',
-    externalClaudeCleared: 'Metadados externos excluídos.',
-    externalClaudeConfirmClear: 'Excluir os metadados de uso externo importados?',
-    externalClaudeConsent: 'Autorizar uma leitura local agora',
-    externalClaudeDescription:
-      'Leitura manual dos metadados da máquina que executa o servidor Nexus (não necessariamente este navegador). Não envia prompts, não estima custos da assinatura e não soma os tokens ao ledger.',
-    externalClaudeLocalOnly:
-      'A importação requer acesso local no computador que executa o Nexus. Em túnel ou rede remota, apenas a consulta e a exclusão dos metadados ficam disponíveis.',
-    externalClaudeScanning: 'Lendo registros…',
     fontDefault: 'Padrão',
     fontFamily: 'Fonte da interface',
     fontFamilyDescription: 'Independentemente do tema; terminal mantém sua própria tipografia.',
@@ -797,9 +799,6 @@ export const ptBR = {
     publicStatusHint: 'Estado público do serviço; não representa a quota da sua conta.',
     publicStatusUnknown: 'Indisponível ou desatualizado',
     themePresets: 'Temas visuais',
-
-    externalClaudeObserved: 'Sessão externa [CC] observada neste host.',
-    externalClaudeScanResult: 'Resultado da varredura: {{result}}',
   },
   projects: {
     releaseDesk: {
@@ -1774,6 +1773,9 @@ export const ptBR = {
     emptyTimelineHint: 'Sessões de CLI e intervenções aparecerão aqui conforme forem executadas.',
   },
   discovery: {
+    managerUsageTitle: 'Uso das contas em gráficos',
+    managerUsageBody:
+      'Acompanhe cotas por conta, picos por dia e tokens por modelo. A leitura local de tokens vem ligada por padrão e pode ser desligada em Configurações.',
     managerExecutiveTitle: 'Visão executiva do Manager',
     managerExecutiveBody:
       'Veja capacidade, contas em atenção, previsões e compromissos em uma página externa dedicada ao gestor.',
@@ -1896,6 +1898,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    managerUsageTitle: 'Veja como o uso evoluiu',
+    managerUsageBody:
+      'Os gráficos usam só leituras registradas. Lacunas aparecem como lacunas, e o período pode ser de 7, 30 ou 90 dias.',
     managerExecutiveOverviewTitle: 'Comece pela visão do gestor',
     managerExecutiveOverviewBody:
       'Os indicadores separam dados observados, projeções e mensalidades declaradas. Sem amostras não significa zero.',
@@ -1926,7 +1931,7 @@ export const ptBR = {
       'A reserva impede novas tarefas e mantém as sessões atuais. Reative a execução somente após confirmar a mudança.',
     accountBalancingTitle: 'Contas em uso e troca automática',
     accountBalancingBody:
-      'Este painel mostra as contas que o terminal está usando e liga ou desliga a troca automática quando uma conta fica ocupada ou sem cota.',
+      'Este painel mostra as contas em uso e separa a troca por falha da troca preventiva, que exige autorização própria e começa desligada.',
     usageDiagnosticsTitle: 'Diagnóstico de uso',
     usageDiagnosticsBody:
       'Saúde da coleta, evidências stale e problemas de integração com o Maestro, cada um com uma ação direta.',
@@ -2395,10 +2400,116 @@ export const ptBR = {
     },
   },
   manager: {
+    usageNav: 'Uso',
+    usage: {
+      openUsage: 'Uso e gráficos',
+      title: 'Uso ao longo do tempo',
+      subtitle: 'Histórico registrado das cotas e dos tokens desta máquina.',
+      accountHistory: 'Histórico de 30 dias',
+      loadError: 'Não foi possível carregar o histórico',
+      period: 'Período',
+      lastDays: '{{count}} dias',
+      filterProvider: 'Provedor',
+      allProviders: 'Todos os provedores',
+      allAccounts: 'Todas as contas',
+      filterWindow: 'Janela de cota',
+      longestWindow: 'Janela mais longa',
+      account: 'Conta',
+      peak: 'Pico',
+      historySince: 'Há histórico de cotas desde {{date}}.',
+      historyEmpty:
+        'Ainda não há histórico de cotas. Ele começa na próxima leitura, inclusive com o comando nexus usage.',
+      collectionTitle: 'Coleta contínua',
+      collectionHint:
+        'Registra as cotas em intervalos regulares enquanto o Nexus estiver aberto e ativa os alertas de cota. Desligada, só as leituras já feitas entram no histórico.',
+      collectionOn: 'A coleta contínua está ligada no computador principal.',
+      collectionOff:
+        'A coleta contínua está desligada. Ela só pode ser ligada no computador principal.',
+      timelineTitle: 'Uso de cada conta',
+      timelineHint:
+        'A linha para onde não houve leitura. Acima do ritmo ideal, a cota tende a acabar antes do reset.',
+      legendUse: 'Uso observado',
+      legendPace: 'Ritmo ideal',
+      legendReset: 'Reset',
+      used: '{{percent}} usado',
+      scrub: 'Percorrer leituras: {{series}}',
+      showTable: 'Ver em tabela',
+      when: 'Leitura',
+      usedColumn: 'Usado',
+      resetColumn: 'Próximo reset',
+      noSeries: 'Nenhuma leitura registrada para esta seleção.',
+      showAll: 'Mostrar as {{count}} séries',
+      showFewer: 'Mostrar menos',
+      heatmapTitle: 'Pico de uso por dia',
+      heatmapHint:
+        'Quanto mais forte a cor, maior o uso. Contorno vazio significa dia sem leitura, não uso zero.',
+      notObserved: 'sem leitura',
+      fleetTitle: 'Quantas contas o trabalho pede',
+      fleetHint: 'Soma do uso de todas as contas no mesmo momento, em contas cheias.',
+      fleetPeak: 'Pico de {{peak}} (de {{total}}) em {{date}}',
+      fleetInsufficient:
+        '{{observed}} de {{required}} dias com leituras; a sugestão aparece quando completar.',
+      fleetRecommended: 'Sugestão: {{count}} conta(s), com 10% de folga',
+      tokensTitle: 'Tokens nesta máquina',
+      tokensHint:
+        'Contados nos registros locais do Claude Code e do Codex. Não são cobrança. A conta só aparece quando a sessão foi aberta pelo Nexus.',
+      tokensEmpty:
+        'Nenhum token encontrado nesta seleção. A primeira leitura pode levar alguns minutos.',
+      tokensOff:
+        'A leitura local de tokens está desligada. Ligue em Configurações, Inteligência de custos.',
+      tokensFresh: 'Tokens novos',
+      tokensOutput: 'Saída',
+      tokensCached: 'Lidos do cache',
+      responses: 'Respostas',
+      tokensPerDay: 'Tokens novos por dia',
+      tokensHighest: 'maior dia: {{tokens}}',
+      groupBy: 'Agrupar por',
+      unattributed: 'Não atribuído',
+      unknown: 'Não informado',
+      moreGroups: 'Mais {{count}}, somando {{tokens}} tokens novos.',
+      by: {
+        model: 'Modelo',
+        project: 'Projeto',
+        account: 'Conta',
+      },
+      provider: {
+        claude: 'Claude',
+        codex: 'Codex',
+      },
+    },
+    readiness: {
+      title: 'Situação das contas',
+      ready: 'prontas',
+      ending: 'acabando ou esgotadas',
+      resets: 'com reset previsto',
+      failing: 'precisam de ação',
+      readyEmpty: 'Nenhuma conta pronta agora.',
+      endingEmpty: 'Nenhuma conta perto do limite.',
+      resetsEmpty: 'Nenhum reset conhecido.',
+      failingEmpty: 'Todas as contas têm leitura atual.',
+      left: '{{percent}} livre',
+      more: 'e mais {{count}}',
+    },
+    state: {
+      ready: 'Pronta',
+      attention: 'Acabando',
+      stale: 'Leitura velha',
+      limited: 'Limitada',
+      exhausted: 'Esgotada',
+      login_required: 'Sem login',
+      no_data: 'Sem dados',
+    },
+    action: {
+      use: 'Pode usar',
+      login: 'Entrar de novo',
+      refresh: 'Atualizar leitura',
+      wait_reset: 'Aguardar o reset',
+      wait_session: 'Aguardar a sessão ativa',
+    },
     panelTitle: 'Manager Nexus',
     panelSubtitle: 'Painel restrito a contas e alocações',
-    openExecutivePortal: 'Visão externa do gestor',
     navigationLabel: 'Navegação do Manager',
+    openExecutivePortal: 'Visão externa do gestor',
     overviewNav: 'Visão executiva',
     accountsNav: 'Contas e alocações',
     overviewEyebrow: 'Operação de IA',
@@ -2410,7 +2521,7 @@ export const ptBR = {
     overviewSummary: 'Resumo do estado das contas',
     overviewObservedTitle: 'Uso observado agora',
     overviewObservedHint: 'Maior utilização recente por conta e janela, sem combinar provedores.',
-    overviewLiveLabel: 'Cota atual',
+    overviewLiveLabel: 'Amostra recente de cota',
     overviewNoObserved: 'Nenhuma conta tem percentual atual observável.',
     overviewForecastTitle: 'Projeção até a redefinição',
     overviewForecastHint: 'Estimativa baseada no ritmo amostrado; não é garantia de esgotamento.',
@@ -2418,6 +2529,7 @@ export const ptBR = {
     overviewNoForecast: 'Ainda não há amostras suficientes para uma previsão.',
     overviewAttentionTitle: 'Fila de atenção',
     overviewAttentionHint: 'Contas limitadas, metas atingidas ou projeção de esgotamento.',
+    overviewAttentionMore: 'Contas além das seis exibidas: {{remaining}}.',
     overviewNoAttention: 'Nenhum alerta sustentado pelos dados atuais.',
     overviewOpenAccounts: 'Abrir contas e alocações',
     overviewReasonLimited: 'Provedor informou limite',
@@ -2426,14 +2538,39 @@ export const ptBR = {
     overviewCommitmentsTitle: 'Compromissos e renovações',
     overviewCommitmentsHint: 'Mensalidades declaradas, separadas por moeda.',
     overviewNoCommitments: 'Nenhuma mensalidade declarada.',
-    overviewRenewalsTitle: 'Próximas renovações',
-    overviewNoRenewals: 'Nenhuma renovação registrada nos próximos 30 dias.',
+    overviewRenewalsTitle: 'Renovações próximas e datas passadas',
+    overviewRenewalsHint:
+      'Uma data passada pede revisão do cadastro; ela não confirma atraso ou falta de pagamento.',
+    overviewNoRenewals:
+      'Nenhuma renovação vencida no cadastro ou prevista para os próximos 30 dias.',
+    overviewRenewalsMore: 'Renovações adicionais: {{remaining}}.',
+    overviewUsedPercent: '{{percent}} usado',
+    overviewProgressLabel: '{{provider}} {{window}}: {{percent}} usado',
+    overviewResetsAt: 'Redefine em {{date}}',
+    overviewOpenAccount: 'Abrir conta filtrada',
+    overviewCommitmentsUnavailable: 'Compromissos indisponíveis no momento.',
+    overviewForecastUnavailable: 'Previsão indisponível no momento.',
+    overviewAttentionUnavailable:
+      'Avaliação incompleta: dados de atribuições ou métricas indisponíveis no momento.',
+    overviewTeamsTitle: 'Resumo por equipe',
+    overviewTeamsHint: 'Contas e atenção por equipe declarada. Rótulos distintos não são fundidos.',
+    overviewTeamAccounts: '{{count}} conta(s)',
+    overviewTeamAttention: '{{count}} em atenção',
+    overviewTeamNoAccounts: 'Nenhuma conta com equipe declarada.',
+    overviewTrendTitle: 'Tendência dos ciclos completos',
+    overviewTrendHint: 'Somente ciclos completos retidos; lacunas não são interpoladas.',
+    overviewTrendGap: 'lacuna',
+    overviewTrendPoint: 'Ciclo encerrado em {{date}}: pico {{percent}}',
+    overviewTrendMore: 'Séries além dos gráficos exibidos: {{remaining}}.',
+    overviewTrendEmpty: 'Sem ciclos completos retidos para tendência.',
     overviewEvidenceNote:
       'Uso e previsões vêm de amostras disponíveis. Ausência de dados não significa uso zero. Mensalidades são declarações manuais, não cobranças medidas.',
     confidence: { low: 'confiança baixa', medium: 'confiança média', high: 'confiança alta' },
     scopeBadge: 'Acesso restrito',
     internalNetworkBadge: 'Rede interna',
     internalNetworkHint: 'O acesso sem senha só funciona dentro da rede privada configurada.',
+    passiveCollectionHint:
+      'Modo LAN passivo: este processo não inicia a coleta de cotas; os dados exibidos mantêm a idade da última amostra disponível.',
     staleDataHint: 'Falha ao atualizar; os dados exibidos podem estar desatualizados',
     scopeHint:
       'Esta sessão acessa apenas o inventário de contas e as alocações declaradas. Terminais, arquivos e agentes não estão disponíveis.',
@@ -2446,6 +2583,11 @@ export const ptBR = {
     endSession: 'Encerrar sessão',
     endSessionHint: 'Este dispositivo perderá o acesso ao painel até um novo convite.',
     endSessionError: 'Não foi possível confirmar o encerramento no servidor.',
+    sampleAge: {
+      seconds: 'há {{count}}s',
+      minutes: 'há {{count}}min',
+      hours: 'há {{count}}h',
+    },
   },
 
   usage: {
@@ -2485,6 +2627,9 @@ export const ptBR = {
     managerHistory: 'Histórico',
     managerHistoryNote:
       'Alterações registradas a partir da ativação do histórico. Dados anteriores podem estar ausentes.',
+    managerHistoryActor: 'Sessão registrada; não identifica uma pessoa',
+    managerHistoryProvenance: 'Evidência de auditoria',
+    managerHistoryProvenanceUnavailable: 'Evidência de auditoria indisponível para esta revisão.',
     managerHistoryError: 'Não foi possível carregar o histórico.',
     managerForbidden: 'Sua sessão não pode gerenciar alocações de contas.',
     managerConflict: 'Os dados do Manager mudaram. Atualize e tente novamente.',
@@ -2523,6 +2668,10 @@ export const ptBR = {
     managerReportAccounts: 'Contas',
     managerReportMonthlyTotal: 'Mensalidade declarada',
     managerReportMeasuredCost: 'Custo medido pelo provedor',
+    managerReportMeasuredTotal: 'Custo medido no período',
+    managerReportMeasuredObservations_one: '{{count}} observação informada',
+    managerReportMeasuredObservations: '{{count}} observação(ões) informada(s)',
+    managerReportMeasuredObservations_other: '{{count}} observações informadas',
     managerReportProviderCostUnavailable: 'Sem dados de custo medido pelo provedor',
     managerCostEvidenceTitle: 'Evidência de custo da janela',
     managerCostProviderReported: 'Relatado pelo provedor',
@@ -2558,6 +2707,10 @@ export const ptBR = {
     managerReportIdleInsufficient: 'Dados insuficientes para avaliar ociosidade.',
     managerReportUnassignedGroup: 'Sem responsável/equipe',
     managerReportError: 'Relatório indisponível',
+    managerReportStale: 'Falha ao atualizar; o último relatório disponível continua exibido.',
+    managerReportRetentionHint:
+      'Amostras retidas são limitadas a 90 dias pelo ciclo do monitor de capacidade; ausência de histórico não significa consumo zero.',
+    managerReportMoreCycles: '+{{count}} ciclos mais antigos não exibidos',
     monitoring: {
       reservedBadge: 'Somente monitoramento',
       reserveAction: 'Reservar para monitoramento',
@@ -2599,6 +2752,16 @@ export const ptBR = {
     managerUnknownCost: 'Assinaturas sem valor informado',
     managerCostReportHint:
       'Valores atuais das contas filtradas, não despesas históricas. As moedas são mantidas separadas.',
+    managerOwnershipCostBreakdown: 'Mensalidades e custos por titularidade',
+    managerOwnershipUnknown: 'Não definida',
+    managerFilteredTotalsHint: 'Os totais refletem o filtro atual: {{filter}}.',
+    managerAllAccountsFilter: 'todas as contas',
+    managerReportPeriodColumn: 'Período (dias)',
+    managerReportGeneratedColumn: 'Relatório gerado em',
+    managerReportFilterColumn: 'Filtro aplicado',
+    managerCostPreAttributionTitle: 'Custos anteriores à atribuição atual',
+    managerCostPreAttributionHint:
+      'Estes valores ficam fora do custo do responsável atual e aparecem separados para reconciliação.',
     managerTitle: 'Inventário de contas',
     managerIntro:
       'Cadastre e conecte as contas normalmente. Aloque cada conta a uma pessoa ou equipe; as cotas vêm do monitor de provedores existente.',
@@ -2617,6 +2780,7 @@ export const ptBR = {
     managerQuota: 'Cota restante',
     managerSummary: 'Resumo do inventário',
     managerConnected: 'Conectadas',
+    managerDisconnected: 'Desconectada',
     managerPeople: 'Pessoas',
     managerResetColumn: 'Reset',
     managerStatus: 'Status',
@@ -2627,6 +2791,9 @@ export const ptBR = {
     managerMoreWindows: '+{{count}} janela',
     managerFewerWindows: 'menos janelas',
     managerLastObserved: 'Última observação',
+    managerReportGeneratedAt: 'Relatório gerado em',
+    managerQuotaObservedAt: 'Amostra de cota observada em',
+    managerNoCurrentQuotaSample: 'Nenhuma amostra atual de cota disponível.',
     managerAllocation: 'Alocação',
     managerTableCaption: 'Contas cadastradas, cota restante por janela e alocação declarada',
     managerUpdated: 'Última observação',
@@ -2654,6 +2821,9 @@ export const ptBR = {
     managerRegister: 'Cadastrar conta',
     managerWindow: 'Janela',
     managerAll: 'Todas as contas',
+    managerFilteredAccountMissing:
+      'A conta do link não está mais na lista. Exibindo todas as contas.',
+    managerFilteredAccount: 'Conta filtrada pelo painel executivo: {{account}}.',
     managerUnallocatedFilter: 'Somente sem alocação',
     managerAccount: 'Conta',
     areaAccounts: 'Contas e limites',
@@ -2857,6 +3027,11 @@ export const ptBR = {
         'Quando uma conta está ocupada ou sem cota, o Nexus inicia a próxima conta elegível e avisa. Só entram contas com cota recente e verificada.',
       fallbackEnabled: 'Troca automática ligada',
       fallbackDisabled: 'Troca automática desligada',
+      preventiveLabel: 'Troca preventiva perto do limite',
+      preventiveDescription:
+        'Autorização separada e desligada por padrão. Ao atingir {{percent}}% de uso confirmado, só troca entre turnos se outra conta verificada tiver pelo menos 10 pontos percentuais a mais.',
+      preventiveEnabled: 'Troca preventiva ligada',
+      preventiveDisabled: 'Troca preventiva desligada',
 
       sessions: '{{count}} recent sessions',
     },

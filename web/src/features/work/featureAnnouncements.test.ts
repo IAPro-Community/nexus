@@ -120,6 +120,30 @@ describe('release-aware contextual feature discovery', () => {
     expect(key).not.toBe(announcementStorageKey(featureAnnouncements[1].id));
   });
 
+  it('announces the separately opt-in preventive balancing control', () => {
+    const balancing = featureAnnouncements.find((item) => item.id === 'account-balancing-panel');
+    expect(balancing?.revision).toBe(2);
+    expect(en.usage.balancing.preventiveDescription).toContain('off by default');
+    expect(es.usage.balancing.preventiveDescription).toContain('desactivada por defecto');
+    expect(ptBR.usage.balancing.preventiveDescription).toContain('desligada por padrão');
+  });
+
+  it('announces the updated Manager executive portal revision', () => {
+    const manager = featureAnnouncements.find((item) => item.id === 'manager-executive-portal');
+    expect(manager?.revision).toBe(9);
+    expect(manager?.target).toBe('[data-tour="manager-executive-overview"]');
+    expect(manager?.surfaces).toContain('resources');
+  });
+
+  it('announces the usage history together with its default local reading', () => {
+    const usage = featureAnnouncements.find((item) => item.id === 'manager-usage-history');
+    expect(usage?.target).toBe('[data-tour="manager-usage"]');
+    expect(featureTourSteps.resources.map((step) => step.id)).toContain(usage?.tourStep);
+    expect(ptBR.discovery.managerUsageBody).toContain('ligada por padrão');
+    expect(en.discovery.managerUsageBody).toContain('on by default');
+    expect(es.discovery.managerUsageBody).toContain('activada por defecto');
+  });
+
   it('opens the relevant step rather than always starting at the beginning', () => {
     const item = featureAnnouncements.find((entry) => entry.id === 'composer-idea-workspace');
     expect(item).toBeDefined();

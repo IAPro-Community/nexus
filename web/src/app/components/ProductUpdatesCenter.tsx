@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Megaphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, DropdownMenu } from '../../design-system';
@@ -21,6 +21,7 @@ export const ProductUpdatesCenter: React.FC<{
 }> = ({ enabled, projectId, onOpenSurface }) => {
   const { t } = useTranslation();
   const [, refresh] = useState(0);
+  const openingFeature = useRef(false);
   useEffect(() => {
     const update = () => refresh((current) => current + 1);
     window.addEventListener('storage', update);
@@ -70,7 +71,16 @@ export const ProductUpdatesCenter: React.FC<{
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={styles.menu} align="end" sideOffset={8}>
+        <DropdownMenu.Content
+          className={styles.menu}
+          align="end"
+          sideOffset={8}
+          onCloseAutoFocus={(event) => {
+            // The tour that is about to open owns the focus, not the trigger.
+            if (openingFeature.current) event.preventDefault();
+            openingFeature.current = false;
+          }}
+        >
           <div className={styles.heading}>
             <strong>{t('discovery.globalTitle', 'Novidades do Nexus')}</strong>
             <small>
@@ -85,7 +95,7 @@ export const ProductUpdatesCenter: React.FC<{
                 className={styles.item}
                 onSelect={() => {
                   if (!onOpenSurface) return;
-                  requestFeatureReveal(item.id, projectId);
+                  openingFeature.current = requestFeatureReveal(item.id, projectId);
                   onOpenSurface(item.openSurface);
                 }}
                 disabled={!onOpenSurface}

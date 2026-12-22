@@ -75,6 +75,24 @@ export const UsageBalancingPanel: React.FC = () => {
     [saving, t],
   );
 
+  const togglePreventiveSwitching = useCallback(
+    async (next: boolean) => {
+      if (saving) return;
+      setSaving(true);
+      try {
+        setPrefs(await nexus.setAccountPreferences({ preventive_switching: next }));
+        toast.success(
+          next ? t('usage.balancing.preventiveEnabled') : t('usage.balancing.preventiveDisabled'),
+        );
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [saving, t],
+  );
+
   if (!loaded && !prefs) return null;
 
   return (
@@ -118,6 +136,14 @@ export const UsageBalancingPanel: React.FC = () => {
             onChange={(next) => void toggleFallback(next)}
             label={t('usage.balancing.fallbackLabel')}
             description={t('usage.balancing.fallbackDescription')}
+          />
+          <Switch
+            checked={prefs.preventive_switching}
+            onChange={(next) => void togglePreventiveSwitching(next)}
+            label={t('usage.balancing.preventiveLabel')}
+            description={t('usage.balancing.preventiveDescription', {
+              percent: prefs.switch_at_used_percent,
+            })}
           />
         </div>
       ) : null}

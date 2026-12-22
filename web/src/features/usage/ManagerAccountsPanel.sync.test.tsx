@@ -3,7 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
-import type { ManagerAssignment, ProviderAccount } from '../../types';
+import type { ManagerAssignment } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 
 const mocks = vi.hoisted(() => ({
   assignments: vi.fn(),
@@ -23,20 +24,20 @@ import { ManagerAccountsPanel } from './ManagerAccountsPanel';
 
 const now = Date.parse('2026-12-20T18:00:00Z');
 
-const account: ProviderAccount = {
+const account: ManagerProviderResource = {
   id: 'codex:work',
   provider: 'codex',
   profile: 'work',
   display_name: 'Codex work',
   authenticated: true,
-  is_default: false,
-  available: true,
-  quota_remaining: 0,
-  quota_total: 0,
   rate_limited: false,
-  health: 'healthy',
-  last_checked: '2026-12-20T18:00:00Z',
-  account_scope: { provider_id: 'codex', account_id: 'acct-work', identity_version: '1' },
+  identity_verified: true,
+  account_scope: {
+    provider_id: 'codex',
+    profile_id: 'work',
+    account_id: 'acct-work',
+    identity_version: '1',
+  },
   quota_view: {
     status: 'LIVE',
     fetched_at: '2026-12-20T18:00:00Z',
@@ -82,7 +83,7 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-async function renderPanel(container: HTMLElement, accounts: ProviderAccount[]) {
+async function renderPanel(container: HTMLElement, accounts: ManagerProviderResource[]) {
   const root = createRoot(container);
   await act(async () => {
     root.render(<ManagerAccountsPanel accounts={accounts} now={now} />);

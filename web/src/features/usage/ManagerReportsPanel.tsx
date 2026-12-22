@@ -9,14 +9,19 @@ import {
   managerReportCSV,
   managerSubscriptionCSV,
   monthlyCostTotals,
+  monthlyCostTotalsByOwnership,
+  normalizeManagerSearch,
   renewalState,
   requiresCapacityReview,
   sumCostEvidence,
+  type ManagerCostEvidence as ManagerCostEvidenceModel,
+  type ManagerReportAccount,
   type ManagerReport,
 } from './managerReportModel';
 import { ManagerCycleHeatmap } from './ManagerCycleHeatmap';
 import { ManagerReportGroups } from './ManagerReportGroups';
 import { ManagerCostEvidence } from './ManagerCostEvidence';
+import { managerReadOnce } from './managerReadRequests';
 import styles from './ManagerReportsPanel.module.scss';
 
 export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
@@ -29,7 +34,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let active = true;
-    void nexus.getManagerReport(days).then(
+    void managerReadOnce(`manager.report:${days}`, () => nexus.getManagerReport(days)).then(
       (value) => {
         if (active) {
           setReport(value);
@@ -38,7 +43,6 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       },
       () => {
         if (active) {
-          setReport(undefined);
           setError(true);
         }
       },
@@ -48,18 +52,17 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     };
   }, [days, refresh]);
   const current = report?.days === days ? report : undefined;
+  const normalizedQuery = normalizeManagerSearch(query);
   const rows = (current?.accounts ?? []).filter((a) =>
-    [a.person, a.team, a.provider, a.name, a.plan]
-      .join(' ')
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+    normalizeManagerSearch(
+      [a.person, a.team, a.provider, a.name, a.plan, a.ownership].join(' '),
+    ).includes(normalizedQuery),
   );
   const manualAvailable = Array.isArray(current?.manual_accounts);
   const manualRows = (current?.manual_accounts ?? []).filter((a) =>
-    [a.person, a.team, a.provider, a.name, a.plan]
-      .join(' ')
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+    normalizeManagerSearch(
+      [a.person, a.team, a.provider, a.name, a.plan, a.ownership].join(' '),
+    ).includes(normalizedQuery),
   );
   const financeRows = [...rows, ...manualRows];
   const aggregates = aggregateManagerReportAccounts(financeRows, groupBy);
@@ -68,7 +71,13 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     team: 'usage.managerTeam',
     provider: 'usage.managerProvider',
   } as const;
+  const ownershipLabelKeys = {
+    company: 'usage.managerCompany',
+    personal: 'usage.managerPersonal',
+    unknown: 'usage.managerOwnershipUnknown',
+  } as const;
   const cost = monthlyCostTotals(financeRows);
+  const ownershipCosts = monthlyCostTotalsByOwnership(financeRows);
   const costEvidence = sumCostEvidence(financeRows);
   const percent = (n: number) =>
     new Intl.NumberFormat(i18n.language, {
@@ -153,7 +162,52 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     ].map((key) => t('usage.' + key));
     headers[2] = t('usage.managerProvider');
     headers[7] = t('usage.managerReportQuotaGroup');
-    downloadCSV(managerReportCSV(rows, headers), 'nexus-manager-' + days + 'd.csv');
+    headers.push(
+      t('usage.managerReportPeriodColumn'),
+      t('usage.managerReportGeneratedColumn'),
+      t('usage.managerReportFilterColumn'),
+    );
+    if (!current) return;
+    const evidenceRow = (
+      name: string,
+      evidence: ManagerCostEvidenceModel,
+    ): ManagerReportAccount => ({
+      provider: '',
+      name,
+      person: '',
+      team: '',
+      plan: '',
+      ownership: 'unknown',
+      target_percent: null,
+      assigned_at: '',
+      windows: [],
+      cost_evidence: evidence,
+      measured_cost_status:
+        evidence.reported_observations > 0
+          ? 'reported'
+          : evidence.equivalent_observations > 0 || evidence.inferred_observations > 0
+            ? 'partial'
+            : 'not_reported',
+    });
+    const csvRows = [...rows];
+    // These totals cover every account, so they never belong to a filtered file.
+    const unfiltered = normalizedQuery === '';
+    if (unfiltered && current.unattributed_cost?.observation_count) {
+      csvRows.push(evidenceRow(t('usage.managerCostUnattributedTitle'), current.unattributed_cost));
+    }
+    if (unfiltered && current.pre_attribution_cost?.observation_count) {
+      csvRows.push(
+        evidenceRow(t('usage.managerCostPreAttributionTitle'), current.pre_attribution_cost),
+      );
+    }
+    downloadCSV(
+      managerReportCSV(csvRows, headers, {
+        periodDays: days,
+        generatedAt: date(current.generated_at),
+        searchFilter: query.trim() || t('usage.managerAllAccountsFilter'),
+      }),
+      'nexus-manager-' + days + 'd.csv',
+    );
   };
   return (
     <section
@@ -198,7 +252,6 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
         <Button
           onClick={() => {
             setError(false);
-            setReport(undefined);
             setRefresh((v) => v + 1);
           }}
         >
@@ -215,13 +268,15 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
         </Button>
       </div>
       {error ? (
-        <p role="alert">{t('usage.managerReportError')}</p>
-      ) : !current ? (
-        <p role="status">{t('common.loading')}</p>
-      ) : (
+        <p role="alert">
+          {current ? t('usage.managerReportStale') : t('usage.managerReportError')}
+        </p>
+      ) : null}
+      {!current && !error ? <p role="status">{t('common.loading')}</p> : null}
+      {current ? (
         <div className={styles.content}>
           <small>
-            {t('usage.managerLastObserved')}: {date(current.generated_at)}
+            {t('usage.managerReportGeneratedAt')}: {date(current.generated_at)}
           </small>
           {!manualAvailable ? <p role="alert">{t('usage.managerManualLoadError')}</p> : null}
           {manualAvailable && financeRows.length > 0 ? (
@@ -258,6 +313,40 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
               </dl>
               <small>{t('usage.managerAnnualEstimateHint')}</small>
               <small>{t('usage.managerCostReportHint')}</small>
+              {query.trim() ? (
+                <small>{t('usage.managerFilteredTotalsHint', { filter: query.trim() })}</small>
+              ) : null}
+              <section
+                className={styles.ownershipCosts}
+                aria-label={t('usage.managerOwnershipCostBreakdown')}
+              >
+                <strong>{t('usage.managerOwnershipCostBreakdown')}</strong>
+                {ownershipCosts.map((bucket) => (
+                  <div key={bucket.ownership}>
+                    <strong>{t(ownershipLabelKeys[bucket.ownership])}</strong>
+                    <dl className={styles.metrics}>
+                      {bucket.totals.map(([currency, minor]) => (
+                        <div key={currency}>
+                          <dt>{currency}</dt>
+                          <dd>
+                            {new Intl.NumberFormat(i18n.language, {
+                              style: 'currency',
+                              currency,
+                            }).format(minor / 100)}
+                          </dd>
+                        </div>
+                      ))}
+                      <div>
+                        <dt>{t('usage.managerUnknownCost')}</dt>
+                        <dd>{bucket.unknown}</dd>
+                      </div>
+                    </dl>
+                    {bucket.costEvidence ? (
+                      <ManagerCostEvidence evidence={bucket.costEvidence} />
+                    ) : null}
+                  </div>
+                ))}
+              </section>
             </section>
           ) : null}
           {costEvidence ? (
@@ -278,6 +367,13 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
               <ManagerCostEvidence evidence={current.unattributed_cost} />
             </section>
           ) : null}
+          {current?.pre_attribution_cost && current.pre_attribution_cost.observation_count > 0 ? (
+            <section aria-label={t('usage.managerCostPreAttributionTitle')}>
+              <strong>{t('usage.managerCostPreAttributionTitle')}</strong>
+              <p>{t('usage.managerCostPreAttributionHint')}</p>
+              <ManagerCostEvidence evidence={current.pre_attribution_cost} />
+            </section>
+          ) : null}
           {!rows.length ? (
             <p>{t('usage.managerReportEmpty')}</p>
           ) : (
@@ -291,6 +387,11 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                     <strong>{a.person || t('usage.managerUnassigned')}</strong>
                     <small>
                       {[a.team, a.provider, a.name, a.plan].filter(Boolean).join(' · ')}
+                    </small>
+                    <small>
+                      {a.observed_at
+                        ? `${t('usage.managerQuotaObservedAt')}: ${date(a.observed_at)}`
+                        : t('usage.managerNoCurrentQuotaSample')}
                     </small>
                     <small>
                       {t('usage.managerMonthlyCost')}:{' '}
@@ -307,9 +408,16 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                       </small>
                     ) : null}
                   </div>
-                  {a.windows.some(requiresCapacityReview) ? (
-                    <Badge tone="warning">{t('usage.managerReportReview')}</Badge>
-                  ) : null}
+                  <div className={styles.badges}>
+                    {a.connected !== undefined ? (
+                      <Badge tone={a.connected ? 'success' : 'warning'}>
+                        {t(a.connected ? 'usage.managerConnected' : 'usage.managerDisconnected')}
+                      </Badge>
+                    ) : null}
+                    {a.windows.some(requiresCapacityReview) ? (
+                      <Badge tone="warning">{t('usage.managerReportReview')}</Badge>
+                    ) : null}
+                  </div>
                 </header>
                 {a.cost_evidence && a.cost_evidence.observation_count > 0 ? (
                   <ManagerCostEvidence evidence={a.cost_evidence} />
@@ -387,7 +495,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
             ))
           )}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

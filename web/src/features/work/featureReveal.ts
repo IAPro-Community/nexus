@@ -70,18 +70,30 @@ export function consumeFeatureReveal(
   return item;
 }
 
+/**
+ * Announcement waiting for this surface, without consuming it. A surface that
+ * mounts after the request event uses it to open the area holding the target.
+ */
+export function peekFeatureReveal(
+  projectId: string,
+  surface: FeatureTourSurface,
+  now: number = Date.now(),
+): FeatureAnnouncement | null {
+  if (!pending || pending.projectId !== projectId) return null;
+  if (now < pending.createdAt || now - pending.createdAt > MAX_REVEAL_AGE_MS) {
+    pending = null;
+    return null;
+  }
+  const item = featureAnnouncements.find((entry) => entry.id === pending?.itemId);
+  return item?.surfaces.includes(surface) ? item : null;
+}
+
 export function hasPendingFeatureReveal(
   projectId: string,
   surface: FeatureTourSurface,
   now: number = Date.now(),
 ): boolean {
-  if (!pending || pending.projectId !== projectId) return false;
-  if (now < pending.createdAt || now - pending.createdAt > MAX_REVEAL_AGE_MS) {
-    pending = null;
-    return false;
-  }
-  const item = featureAnnouncements.find((entry) => entry.id === pending?.itemId);
-  return Boolean(item && item.surfaces.includes(surface));
+  return peekFeatureReveal(projectId, surface, now) !== null;
 }
 
 export function cancelFeatureReveal(): void {

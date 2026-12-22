@@ -5,6 +5,7 @@ import {
   consumeFeatureReveal,
   FEATURE_REVEAL_REQUEST_EVENT,
   hasPendingFeatureReveal,
+  peekFeatureReveal,
   requestFeatureReveal,
 } from './featureReveal';
 
@@ -21,6 +22,17 @@ describe('global feature announcement handoff', () => {
     expect(consumeFeatureReveal('project-B', 'composer-start', () => true, 1001)).toBeNull();
     expect(consumeFeatureReveal('project-A', 'flow-library', () => true, 1001)).toBeNull();
     expect(hasPendingFeatureReveal('project-A', 'composer-start', 1002)).toBe(true);
+  });
+
+  it('lets a late-mounted surface read the request without consuming it', () => {
+    requestFeatureReveal('manager-executive-portal', 'project-A', 1000);
+    expect(peekFeatureReveal('project-B', 'resources', 1001)).toBeNull();
+    expect(peekFeatureReveal('project-A', 'agents', 1001)).toBeNull();
+    expect(peekFeatureReveal('project-A', 'resources', 1001)?.id).toBe('manager-executive-portal');
+    expect(consumeFeatureReveal('project-A', 'resources', () => true, 1002)?.id).toBe(
+      'manager-executive-portal',
+    );
+    expect(peekFeatureReveal('project-A', 'resources', 1003)).toBeNull();
   });
 
   it('waits until its real target has mounted, then consumes only once', () => {

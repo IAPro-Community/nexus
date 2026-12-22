@@ -1,4 +1,5 @@
-import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import {
   isExplicitUnlimitedWindow,
   isQuotaObservationCurrent,
@@ -23,7 +24,7 @@ export interface ManagerObservedWindow {
 }
 
 export interface ManagerAccountRow {
-  account: ProviderAccount;
+  account: ManagerProviderResource;
   scope: string | undefined;
   assignment: ManagerAssignment | undefined;
   windows: ManagerObservedWindow[];
@@ -60,15 +61,22 @@ export function managerSync(
   };
 }
 
-export function managerScope(account: ProviderAccount): string | undefined {
+export function managerScope(account: ManagerProviderResource): string | undefined {
   const scope = account.account_scope;
-  if (!scope?.provider_id || !scope.account_id || !scope.identity_version) return undefined;
-  if (scope.provider_id !== account.provider || account.account_warning) return undefined;
+  if (account.identity_verified !== true) return undefined;
+  if (
+    !scope?.provider_id ||
+    !scope.profile_id ||
+    !scope.account_id ||
+    !scope.identity_version ||
+    scope.provider_id !== account.provider
+  )
+    return undefined;
   return [scope.provider_id, scope.account_id, scope.identity_version].join('/');
 }
 
 export function managerRows(
-  accounts: ProviderAccount[],
+  accounts: ManagerProviderResource[],
   assignments: ManagerAssignment[],
   now?: number,
 ): ManagerAccountRow[] {
@@ -76,7 +84,7 @@ export function managerRows(
   const rows: ManagerAccountRow[] = [];
   const byAccountScope = new Map<string, number>();
   const windowsByScope = new Map<string, Map<string, ManagerObservedWindow>>();
-  const rank = (account: ProviderAccount) => {
+  const rank = (account: ManagerProviderResource) => {
     const observed = Date.parse(account.quota_view?.fetched_at ?? '');
     return [Number(account.authenticated), Number.isFinite(observed) ? observed : 0] as const;
   };
@@ -166,7 +174,10 @@ function mergeAccountWindows(
   }
 }
 
-export function managerWindows(account: ProviderAccount, now: number): ManagerObservedWindow[] {
+export function managerWindows(
+  account: ManagerProviderResource,
+  now: number,
+): ManagerObservedWindow[] {
   const qv = account.quota_view;
   // Reconciled with the backend: internal/core/quota rejects an observation as
   // stale past DefaultTTL (5 minutes) and tolerates one minute of clock skew.
@@ -174,7 +185,6 @@ export function managerWindows(account: ProviderAccount, now: number): ManagerOb
   // capacity, which the projection no longer trusts.
   if (
     !account.authenticated ||
-    account.account_warning ||
     !isQuotaObservationCurrent(qv?.fetched_at, now) ||
     !['LIVE', 'CACHED', 'OK', 'RATE_LIMITED'].includes(qv?.status?.toUpperCase() ?? '')
   ) {
@@ -230,7 +240,7 @@ export function managerWindows(account: ProviderAccount, now: number): ManagerOb
 // Only attach metrics to the same account identity and quota dimension.
 export function managerMetric(
   metrics: ManagerWindowMetric[],
-  account: ProviderAccount,
+  account: ManagerProviderResource,
   group: string,
   kind: string,
   reset: number | undefined,

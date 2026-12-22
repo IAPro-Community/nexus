@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Select } from '../../design-system';
 import { NexusAPIError, nexus } from '../../nexus/api';
-import type { ManagerAssignment, ManagerManualSubscription, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerManualSubscription } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import { asArray } from '../../lib/safeArray';
 import { managerScope } from './managerAccountsModel';
 import {
@@ -13,7 +14,7 @@ import {
 } from './managerReportModel';
 import styles from './ManagerReportsPanel.module.scss';
 
-type Props = { accounts: ProviderAccount[]; onBack: () => void };
+type Props = { accounts: ManagerProviderResource[]; onBack: () => void };
 const empty = (): ManagerManualSubscription => ({
   id: '',
   name: '',
@@ -111,7 +112,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
     setBusy(false);
   };
   const amount = parseMonthlyCost(cost);
-  const eligible = asArray<ProviderAccount>(accounts).filter(
+  const eligible = asArray<ManagerProviderResource>(accounts).filter(
     (account) => account.authenticated && managerScope(account),
   );
   const link = async (row: ManagerManualSubscription) => {

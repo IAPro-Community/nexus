@@ -3,11 +3,14 @@ import {
   aggregateManagerReportAccounts,
   formatRenewalDate,
   managerReportCSV,
+  managerTrendSeries,
   reportCSVCell,
   requiresCapacityReview,
   parseMonthlyCost,
   monthlyCostTotals,
+  monthlyCostTotalsByOwnership,
   managerSubscriptionCSV,
+  normalizeManagerSearch,
   renewalState,
   sumCostEvidence,
   type ManagerReportAccount,
@@ -22,6 +25,38 @@ it('classifies renewal dates without implying payment', () => {
 });
 
 describe('manager reports', () => {
+  it('normalizes search and sort text while keeping distinct team labels separate', () => {
+    expect(normalizeManagerSearch('  Platform\t   Ops  ')).toBe('platform ops');
+    const groups = aggregateManagerReportAccounts(
+      [
+        {
+          provider: 'codex',
+          name: 'Account A',
+          person: '',
+          team: 'Platform Ops',
+          plan: '',
+          ownership: 'company',
+          assigned_at: '',
+          target_percent: null,
+          windows: [],
+        },
+        {
+          provider: 'codex',
+          name: 'Account B',
+          person: '',
+          team: 'platform   ops',
+          plan: '',
+          ownership: 'company',
+          assigned_at: '',
+          target_percent: null,
+          windows: [],
+        },
+      ],
+      'team',
+    );
+    expect(groups).toHaveLength(2);
+  });
+
   it('neutralizes spreadsheet formulas and escapes quotes', () => {
     expect(reportCSVCell(' =HYPERLINK("x")')).toBe('"\' =HYPERLINK(""x"")"');
     expect(reportCSVCell('a,b')).toBe('"a,b"');
@@ -42,10 +77,12 @@ describe('manager reports', () => {
           windows: [],
         },
       ],
-      ['person'],
+      ['person', 'period', 'generated', 'filter'],
+      { periodDays: 90, generatedAt: '22/12/2026, 12:00', searchFilter: 'Dev' },
     );
     const line = csv.split('\r\n')[1];
     expect(line).toContain('"Dev","","codex","A","Pro","company"');
+    expect(line).toContain('"90","22/12/2026, 12:00","Dev"');
     // No observations: no window row is invented (0 cycles), status stays
     // not_reported, and the cost evidence cells stay empty, never zeroed.
     expect(line).toContain('"0","","false","not_reported"');
@@ -239,6 +276,103 @@ describe('manager reports', () => {
     expect(csv.match(/reported/g)).toHaveLength(1);
   });
 
+  it('aggregates measured cost once per account in a team report', () => {
+    const evidence = {
+      currency: 'USD' as const,
+      observation_count: 2,
+      provider_reported_microusd: 0,
+      api_equivalent_microusd: 0,
+      inferred_microusd: 0,
+      unclassified_microusd: 0,
+      reported_observations: 1,
+      equivalent_observations: 0,
+      inferred_observations: 0,
+      unknown_observations: 1,
+      sources: ['provider'],
+    };
+    const row: ManagerReportAccount = {
+      provider: 'codex',
+      name: 'A',
+      person: 'Dev',
+      team: 'Platform',
+      plan: 'Pro',
+      ownership: 'company',
+      target_percent: null,
+      assigned_at: '',
+      measured_cost_status: 'reported',
+      cost_evidence: evidence,
+      windows: [
+        {
+          group: 'primary',
+          kind: '5h',
+          mean_peak: 20,
+          max_peak: 20,
+          cycles: 1,
+          exhausted: 0,
+          samples: 4,
+          first: '',
+          last: '',
+        },
+        {
+          group: 'weekly',
+          kind: '7d',
+          mean_peak: 30,
+          max_peak: 30,
+          cycles: 1,
+          exhausted: 0,
+          samples: 4,
+          first: '',
+          last: '',
+        },
+      ],
+    };
+    const [group] = aggregateManagerReportAccounts([row], 'team');
+    expect(group.cost_evidence).toMatchObject({
+      observation_count: 2,
+      provider_reported_microusd: 0,
+      reported_observations: 1,
+      unknown_observations: 1,
+    });
+  });
+
+  it('keeps declared monthly amounts separate by ownership and currency', () => {
+    const base: Omit<ManagerReportAccount, 'ownership' | 'subscription' | 'name'> = {
+      provider: 'codex',
+      person: '',
+      team: '',
+      plan: '',
+      target_percent: null,
+      assigned_at: '',
+      windows: [],
+    };
+    const totals = monthlyCostTotalsByOwnership([
+      {
+        ...base,
+        name: 'Company BRL',
+        ownership: 'company',
+        subscription: { monthly_cost_minor: 1200, currency: 'BRL', renewal_date: '' },
+      },
+      {
+        ...base,
+        name: 'Personal USD',
+        ownership: 'personal',
+        subscription: { monthly_cost_minor: 2500, currency: 'USD', renewal_date: '' },
+      },
+      {
+        ...base,
+        name: 'Unknown EUR',
+        ownership: 'unknown',
+        subscription: { monthly_cost_minor: 3300, currency: 'EUR', renewal_date: '' },
+      },
+    ]);
+
+    expect(totals.map(({ ownership, totals: amounts }) => [ownership, amounts])).toEqual([
+      ['company', [['BRL', 1200]]],
+      ['personal', [['USD', 2500]]],
+      ['unknown', [['EUR', 3300]]],
+    ]);
+  });
+
   it('omits report means when no complete cycle is covered', () => {
     const row = {
       provider: 'codex',
@@ -385,5 +519,43 @@ describe('cost evidence aggregation', () => {
     ]);
     expect(total?.provider_reported_microusd).toBe(10);
     expect(total?.sources).toEqual([]);
+  });
+});
+
+describe('completed-cycle trend series', () => {
+  const account = (name: string, peak: number) => ({
+    provider: 'codex',
+    name,
+    person: '',
+    team: '',
+    plan: '',
+    ownership: 'unknown',
+    target_percent: null,
+    assigned_at: '',
+    windows: [
+      {
+        group: 'primary',
+        kind: '5h',
+        coverage: {
+          cycles: [1, 2, 3].map((day) => ({
+            reset_at: `2026-12-0${day}T0${peak > 50 ? 1 : 3}:00:00Z`,
+            peak,
+            covered: true,
+          })),
+        },
+      },
+    ],
+  });
+
+  it('keeps each account on its own line, even with equal display names', () => {
+    const rows = [account('A', 95), account('B', 5), account('B', 40)] as never;
+    const series = managerTrendSeries(rows);
+    expect(series.map((item) => item.account)).toEqual(['A', 'B', 'B']);
+    expect(series.map((item) => item.cycles.map((cycle) => cycle.peak))).toEqual([
+      [95, 95, 95],
+      [5, 5, 5],
+      [40, 40, 40],
+    ]);
+    expect(new Set(series.map((item) => item.key)).size).toBe(3);
   });
 });

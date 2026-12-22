@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
-import type { ProviderAccount } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 
 const mocks = vi.hoisted(() => ({
   assignments: vi.fn(async () => []),
@@ -30,20 +30,20 @@ vi.mock('../../nexus/api', () => ({
 
 import { ManagerAccountsPanel } from './ManagerAccountsPanel';
 
-const verifiedAccount: ProviderAccount = {
+const verifiedAccount: ManagerProviderResource = {
   id: 'codex/work',
   provider: 'codex',
   profile: 'work',
   display_name: 'Codex work',
   authenticated: true,
-  is_default: false,
-  available: true,
-  quota_remaining: 0,
-  quota_total: 0,
   rate_limited: false,
-  health: 'healthy',
-  last_checked: '2026-12-20T18:00:00Z',
-  account_scope: { provider_id: 'codex', account_id: 'acct-work', identity_version: '1' },
+  identity_verified: true,
+  account_scope: {
+    provider_id: 'codex',
+    profile_id: 'work',
+    account_id: 'acct-work',
+    identity_version: '1',
+  },
   quota_view: { status: 'LIVE', fetched_at: '2026-12-20T18:00:00Z', model_groups: [] },
 };
 
@@ -244,5 +244,75 @@ describe('Manager report coverage reveal', () => {
 
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  const renderPanel = async (props: Partial<React.ComponentProps<typeof ManagerAccountsPanel>>) => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <ManagerAccountsPanel
+          accounts={[verifiedAccount]}
+          now={Date.parse('2026-12-20T18:00:00Z')}
+          {...props}
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return { container, unmount: () => act(async () => root.unmount()) };
+  };
+
+  it('offers the announced Manager page entry only where the host provides it', async () => {
+    const selector = 'a[data-tour="manager-executive-overview"]';
+    const workspace = await renderPanel({ executivePortalHref: '/manager' });
+    expect(workspace.container.querySelector(selector)?.getAttribute('href')).toBe('/manager');
+    await workspace.unmount();
+    const standalone = await renderPanel({});
+    expect(standalone.container.querySelector(selector)).toBeNull();
+    await standalone.unmount();
+  });
+
+  it('explains a link to an account that is no longer listed and keeps the table', async () => {
+    const onFilterChange = vi.fn();
+    const { container, unmount } = await renderPanel({
+      initialFocusedAccountId: 'codex:old',
+      onFilterChange,
+    });
+    expect(container.querySelector('tbody')?.textContent).toContain('Codex work');
+    const notice = [...container.querySelectorAll('[role="status"]')].find((item) =>
+      item.textContent?.includes('A conta do link não está mais na lista.'),
+    );
+    expect(notice).toBeDefined();
+    await act(async () => notice?.querySelector('button')?.click());
+    expect(onFilterChange).toHaveBeenCalledWith('all');
+    expect(container.textContent).not.toContain('A conta do link não está mais na lista.');
+    await unmount();
+  });
+
+  it('resolves a link to a merged alias to the row that represents it', async () => {
+    const alias: ManagerProviderResource = {
+      ...verifiedAccount,
+      id: 'codex/alias',
+      profile: 'alias',
+      authenticated: false,
+      account_scope: { ...verifiedAccount.account_scope, profile_id: 'alias' },
+    };
+    const other: ManagerProviderResource = {
+      ...verifiedAccount,
+      id: 'codex/other',
+      profile: 'other',
+      display_name: 'Other account',
+      account_scope: { ...verifiedAccount.account_scope, account_id: 'acct-other' },
+    };
+    const { container, unmount } = await renderPanel({
+      accounts: [verifiedAccount, alias, other],
+      initialFocusedAccountId: 'codex/alias',
+    });
+    const table = container.querySelector('tbody')?.textContent;
+    expect(table).toContain('Codex work');
+    expect(table).not.toContain('Other account');
+    await unmount();
   });
 });

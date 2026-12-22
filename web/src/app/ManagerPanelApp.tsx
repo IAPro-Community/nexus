@@ -1,13 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoaderCircle, Lock, LogOut, ShieldCheck, Wifi } from 'lucide-react';
-import { Button } from '../design-system';
+import { Button, ThemeProvider } from '../design-system';
 import { initSession, logoutSession, request } from '../api';
 import { ManagerAccountsPanel } from '../features/usage/ManagerAccountsPanel';
 import { ManagerOverviewPanel } from '../features/usage/ManagerOverviewPanel';
+import { ManagerUsagePanel } from '../features/usage/ManagerUsagePanel';
 import { nexus } from '../nexus/api';
-import type { ProviderAccount } from '../types';
+import type { ManagerProviderResource } from '../typeDefs/usage';
 import styles from './ManagerPanelApp.module.scss';
+
+type ManagerView = 'overview' | 'usage' | 'accounts';
+
+const readView = (search: string): ManagerView => {
+  const view = new URLSearchParams(search).get('view');
+  return view === 'accounts' || view === 'usage' ? view : 'overview';
+};
 
 /**
  * Standalone manager panel.
@@ -22,9 +30,9 @@ import styles from './ManagerPanelApp.module.scss';
  * enforceControl() on the server, so hiding a control is never the security
  * boundary.
  */
-const ManagerPanelApp: React.FC = () => {
+const ManagerPanel: React.FC = () => {
   const { t } = useTranslation();
-  const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const [accounts, setAccounts] = useState<ManagerProviderResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [forbidden, setForbidden] = useState(false);
@@ -32,7 +40,57 @@ const ManagerPanelApp: React.FC = () => {
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState('');
   const [internalNetwork, setInternalNetwork] = useState(false);
-  const [view, setView] = useState<'overview' | 'accounts'>('overview');
+  const [view, setView] = useState<ManagerView>(() => readView(window.location.search));
+  const [search, setSearch] = useState(() => window.location.search);
+  const [accountsFilter, setAccountsFilter] = useState<'all' | 'risk' | 'unassigned' | 'unknown'>(
+    () => {
+      const filter = new URLSearchParams(window.location.search).get('filter');
+      return filter === 'risk' || filter === 'unassigned' || filter === 'unknown' ? filter : 'all';
+    },
+  );
+  const [focusedAccount, setFocusedAccount] = useState(
+    () => new URLSearchParams(window.location.search).get('account') ?? '',
+  );
+
+  const navigateView = useCallback(
+    (
+      next: ManagerView,
+      filter: 'all' | 'risk' | 'unassigned' | 'unknown' = 'all',
+      account = '',
+    ) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', next);
+      if (next === 'accounts' && filter !== 'all') url.searchParams.set('filter', filter);
+      else url.searchParams.delete('filter');
+      if (next === 'accounts' && account) url.searchParams.set('account', account);
+      else url.searchParams.delete('account');
+      window.history.pushState(null, '', url);
+      setSearch(url.search);
+      setView(next);
+      setAccountsFilter(next === 'accounts' ? filter : 'all');
+      setFocusedAccount(next === 'accounts' ? account : '');
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const restoreRoute = () => {
+      const params = new URLSearchParams(window.location.search);
+      const next = readView(window.location.search);
+      const filter = params.get('filter');
+      setSearch(window.location.search);
+      setView(next);
+      setAccountsFilter(
+        next === 'accounts' &&
+          (filter === 'risk' || filter === 'unassigned' || filter === 'unknown')
+          ? filter
+          : 'all',
+      );
+      setFocusedAccount(next === 'accounts' ? (params.get('account') ?? '') : '');
+    };
+    window.addEventListener('popstate', restoreRoute);
+    return () => window.removeEventListener('popstate', restoreRoute);
+  }, []);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -52,7 +110,7 @@ const ManagerPanelApp: React.FC = () => {
       await initSession();
       const access = await request<{ access_mode: string }>('/api/v1/manager/access');
       setInternalNetwork(access.access_mode === 'internal-network');
-      const result = await nexus.listResources();
+      const result = await nexus.listManagerResources();
       setAccounts(result.accounts || []);
       setNow(Date.now());
       setError('');
@@ -179,14 +237,21 @@ const ManagerPanelApp: React.FC = () => {
               <Button
                 tone={view === 'overview' ? 'brand' : 'ghost'}
                 aria-current={view === 'overview' ? 'page' : undefined}
-                onClick={() => setView('overview')}
+                onClick={() => navigateView('overview')}
               >
                 {t('manager.overviewNav')}
               </Button>
               <Button
+                tone={view === 'usage' ? 'brand' : 'ghost'}
+                aria-current={view === 'usage' ? 'page' : undefined}
+                onClick={() => navigateView('usage')}
+              >
+                {t('manager.usageNav')}
+              </Button>
+              <Button
                 tone={view === 'accounts' ? 'brand' : 'ghost'}
                 aria-current={view === 'accounts' ? 'page' : undefined}
-                onClick={() => setView('accounts')}
+                onClick={() => navigateView('accounts')}
               >
                 {t('manager.accountsNav')}
               </Button>
@@ -196,13 +261,37 @@ const ManagerPanelApp: React.FC = () => {
                 <ManagerOverviewPanel
                   accounts={accounts}
                   now={now}
-                  onOpenAccounts={() => setView('accounts')}
+                  active={view === 'overview'}
+                  passive={internalNetwork}
+                  onOpenAccounts={(filter, query) =>
+                    navigateView('accounts', filter ?? 'all', query ?? '')
+                  }
+                  onOpenAccount={(accountId) => navigateView('accounts', 'all', accountId)}
+                  onRefreshAccounts={() => void load(false)}
                 />
+              </section>
+              <section className={styles.view} hidden={view !== 'usage'}>
+                {view === 'usage' ? (
+                  <ManagerUsagePanel accounts={accounts} active search={search} />
+                ) : null}
               </section>
               <section className={styles.view} hidden={view !== 'accounts'}>
                 <ManagerAccountsPanel
                   accounts={accounts}
                   now={now}
+                  active={view === 'accounts'}
+                  initialFilter={accountsFilter}
+                  initialFocusedAccountId={focusedAccount}
+                  onFilterChange={(filter) => {
+                    setAccountsFilter(filter);
+                    setFocusedAccount('');
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('view', 'accounts');
+                    url.searchParams.delete('account');
+                    if (filter === 'all') url.searchParams.delete('filter');
+                    else url.searchParams.set('filter', filter);
+                    window.history.replaceState(null, '', url);
+                  }}
                   onRefreshAccounts={() => void load(false)}
                 />
               </section>
@@ -217,5 +306,13 @@ const ManagerPanelApp: React.FC = () => {
     </div>
   );
 };
+
+// The external page follows the theme chosen in the workspace, like every
+// other Nexus window.
+const ManagerPanelApp: React.FC = () => (
+  <ThemeProvider>
+    <ManagerPanel />
+  </ThemeProvider>
+);
 
 export default ManagerPanelApp;

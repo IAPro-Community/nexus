@@ -56,6 +56,29 @@
   background: var(--nx-bg-elevated);
 }
 
+.ownershipCosts {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding-top: var(--nx-spacing-2);
+  border-top: 1px solid var(--nx-border);
+}
+
+.ownershipCosts > div {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding: var(--nx-spacing-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--nx-spacing-1);
+}
+
 .window {
   padding-top: var(--nx-spacing-2);
   border-top: 1px solid var(--nx-border);

@@ -3,31 +3,44 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
-import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import { isRateLimitedStatus } from './usageModel';
 import { managerMetric, managerRows } from './managerAccountsModel';
 import {
+  managerTrendSeries,
   monthlyCostTotals,
   renewalState,
   type ManagerReport,
   type ManagerReportAccount,
 } from './managerReportModel';
+import { ManagerReadinessCard } from './ManagerReadinessCard';
 import { ManagerOverviewAttentionCard } from './ManagerOverviewAttentionCard';
 import { ManagerOverviewCommitmentsCard } from './ManagerOverviewCommitmentsCard';
+import { ManagerTrendChart } from './ManagerTrendChart';
+import { ManagerOverviewTeamsCard } from './ManagerOverviewTeamsCard';
+import { managerReadOnce } from './managerReadRequests';
 import { ManagerOverviewForecastCard } from './ManagerOverviewForecastCard';
 import { ManagerOverviewUsageCard } from './ManagerOverviewUsageCard';
 import type {
   ManagerOverviewAttentionItem,
   ManagerOverviewForecastItem,
   ManagerOverviewObservedItem,
+  ManagerOverviewTeam,
 } from './managerOverviewModel';
 import styles from './ManagerOverviewPanel.module.scss';
 
 interface Props {
-  accounts: ProviderAccount[];
+  accounts: ManagerProviderResource[];
   now: number;
-  onOpenAccounts: () => void;
+  active?: boolean;
+  passive?: boolean;
+  onOpenAccounts: (filter?: 'all' | 'risk' | 'unassigned' | 'unknown', query?: string) => void;
+  onOpenAccount?: (accountId: string) => void;
+  onRefreshAccounts?: () => void;
 }
+
+const VISIBLE_TRENDS = 4;
 
 const reportAccounts = (report: ManagerReport | undefined): ManagerReportAccount[] =>
   report
@@ -38,34 +51,57 @@ const reportAccounts = (report: ManagerReport | undefined): ManagerReportAccount
     : [];
 
 /** Executive entry point for the standalone Manager surface. */
-export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
+export function ManagerOverviewPanel({
+  accounts,
+  now,
+  active = true,
+  passive,
+  onOpenAccounts,
+  onOpenAccount,
+  onRefreshAccounts,
+}: Props) {
   const { t, i18n } = useTranslation();
   const [report, setReport] = useState<ManagerReport>();
   const [assignments, setAssignments] = useState<ManagerAssignment[]>([]);
   const [metrics, setMetrics] = useState<ManagerWindowMetric[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [reportState, setReportState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [assignmentsFailed, setAssignmentsFailed] = useState(false);
+  const [metricsState, setMetricsState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   const reload = useCallback(async () => {
     setBusy(true);
     const results = await Promise.allSettled([
-      nexus.getManagerReport(30),
-      nexus.listManagerAssignments(),
-      nexus.listManagerMetrics(),
+      managerReadOnce('manager.report:30', () => nexus.getManagerReport(30)),
+      managerReadOnce('manager.assignments', () => nexus.listManagerAssignments()),
+      managerReadOnce('manager.metrics', () => nexus.listManagerMetrics()),
     ]);
     const failed = results.some((result) => result.status === 'rejected');
-    if (results[0].status === 'fulfilled') setReport(results[0].value);
+    if (results[0].status === 'fulfilled') {
+      setReport(results[0].value);
+      setReportState('ready');
+    } else {
+      setReportState('error');
+    }
     if (results[1].status === 'fulfilled') setAssignments(asArray(results[1].value));
-    if (results[2].status === 'fulfilled') setMetrics(asArray(results[2].value));
+    setAssignmentsFailed(results[1].status === 'rejected');
+    if (results[2].status === 'fulfilled') {
+      setMetrics(asArray(results[2].value));
+      setMetricsState('ready');
+    } else {
+      setMetricsState('error');
+    }
     setError(failed);
     setBusy(false);
   }, []);
 
   useEffect(() => {
+    if (!active) return;
     void reload();
     const timer = window.setInterval(() => void reload(), 60_000);
     return () => window.clearInterval(timer);
-  }, [reload]);
+  }, [active, reload]);
 
   const rows = useMemo(
     () => managerRows(asArray(accounts), assignments, now),
@@ -116,7 +152,12 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
         isRateLimitedStatus(account.quota_view?.status) ||
         windows.some((window) => window.limited)
       ) {
-        items.push({ account, reason: 'limited' });
+        items.push({
+          account,
+          person: assignment?.assigned_to,
+          team: assignment?.team,
+          reason: 'limited',
+        });
         continue;
       }
       const target = assignment?.target_percent ?? 90;
@@ -126,6 +167,8 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
       if (reachedTarget) {
         items.push({
           account,
+          person: assignment?.assigned_to,
+          team: assignment?.team,
           reason: 'target',
           forecast: forecast.length ? Math.max(...forecast) : undefined,
         });
@@ -133,10 +176,21 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
       }
       const projected = forecast.length ? Math.max(...forecast) : undefined;
       if (projected !== undefined && projected >= 100) {
-        items.push({ account, reason: 'forecast', forecast: projected });
+        items.push({
+          account,
+          person: assignment?.assigned_to,
+          team: assignment?.team,
+          reason: 'forecast',
+          forecast: projected,
+        });
       }
     }
-    return items;
+    const severity: Record<ManagerOverviewAttentionItem['reason'], number> = {
+      limited: 0,
+      forecast: 1,
+      target: 2,
+    };
+    return items.sort((a, b) => severity[a.reason] - severity[b.reason]);
   }, [metrics, now, rows]);
 
   const noQuotaCount = rows.filter(
@@ -145,14 +199,19 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
   const connectedCount = rows.filter(({ account }) => account.authenticated).length;
   const financeRows = reportAccounts(report);
   const monthly = monthlyCostTotals(financeRows);
-  const renewals = financeRows
+  const allRenewals = financeRows
     .flatMap((account) => {
       const date = account.subscription?.renewal_date;
-      if (!date || renewalState(date, new Date(now)) !== 'upcoming') return [];
-      return [{ account, date }];
+      if (!date) return [];
+      const state = renewalState(date, new Date(now));
+      if (state !== 'past' && state !== 'upcoming') return [];
+      return [{ account, date, state }];
     })
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 5);
+    .sort((a, b) => {
+      if (a.state !== b.state) return a.state === 'past' ? -1 : 1;
+      return a.state === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
+    });
+  const renewals = allRenewals.slice(0, 5);
 
   const observed: ManagerOverviewObservedItem[] = rows
     .flatMap(({ account, windows }) =>
@@ -168,6 +227,28 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
     new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(
       value / 100,
     );
+  const teams = useMemo<ManagerOverviewTeam[]>(() => {
+    const map = new Map<string, ManagerOverviewTeam>();
+    for (const { assignment } of rows) {
+      const team = assignment?.team ?? '';
+      const entry = map.get(team) ?? { team, accounts: 0, attention: 0 };
+      entry.accounts += 1;
+      map.set(team, entry);
+    }
+    for (const item of attention) {
+      const team = item.team ?? '';
+      const entry = map.get(team);
+      if (entry) entry.attention += 1;
+    }
+    return [...map.values()].sort((a, b) => {
+      const normalized = a.team.trim().toLowerCase().localeCompare(b.team.trim().toLowerCase());
+      return normalized || a.team.localeCompare(b.team);
+    });
+  }, [attention, rows]);
+  const trends = useMemo(
+    () => managerTrendSeries(reportAccounts(report), { maxSeries: Number.POSITIVE_INFINITY }),
+    [report],
+  );
 
   const reasonLabel = (item: ManagerOverviewAttentionItem) =>
     t(
@@ -191,7 +272,13 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
           <h1 id="manager-overview-title">{t('manager.overviewTitle')}</h1>
           <p>{t('manager.overviewSubtitle')}</p>
         </div>
-        <Button onClick={() => void reload()} disabled={busy}>
+        <Button
+          onClick={() => {
+            onRefreshAccounts?.();
+            void reload();
+          }}
+          disabled={busy}
+        >
           {busy ? t('common.loading') : t('manager.overviewRefresh')}
         </Button>
       </header>
@@ -200,6 +287,10 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
         <p className={styles.notice} role="status">
           {t('manager.overviewPartialData')}
         </p>
+      ) : null}
+
+      {accounts.some((account) => account.insight) ? (
+        <ManagerReadinessCard accounts={accounts} now={now} onOpenAccount={onOpenAccount} />
       ) : null}
 
       <div className={styles.summary} aria-label={t('manager.overviewSummary')}>
@@ -222,14 +313,62 @@ export function ManagerOverviewPanel({ accounts, now, onOpenAccounts }: Props) {
       </div>
 
       <div className={styles.grid}>
-        <ManagerOverviewUsageCard observed={observed} percent={percent} />
-        <ManagerOverviewForecastCard forecasts={forecasts} percent={percent} />
+        <ManagerOverviewUsageCard
+          observed={observed}
+          percent={percent}
+          now={now}
+          passive={passive}
+        />
+        <ManagerOverviewForecastCard
+          forecasts={forecasts}
+          percent={percent}
+          loading={metricsState === 'loading'}
+          unavailable={metricsState === 'error'}
+          loadingLabel={t('common.loading')}
+          unavailableLabel={t('manager.overviewForecastUnavailable')}
+        />
         <ManagerOverviewAttentionCard
           attention={attention}
           reasonLabel={reasonLabel}
           onOpenAccounts={onOpenAccounts}
+          onOpenAccount={onOpenAccount}
+          unavailable={
+            (assignmentsFailed && assignments.length === 0) ||
+            (metricsState === 'error' && metrics.length === 0)
+          }
         />
-        <ManagerOverviewCommitmentsCard monthly={monthly} renewals={renewals} />
+        <ManagerOverviewCommitmentsCard
+          monthly={monthly}
+          renewals={renewals}
+          totalRenewals={allRenewals.length}
+          loading={reportState === 'loading'}
+          unavailable={reportState === 'error' && !report}
+          loadingLabel={t('common.loading')}
+          unavailableLabel={t('manager.overviewCommitmentsUnavailable')}
+        />
+        <ManagerOverviewTeamsCard teams={teams} />
+        <section className={styles.card} aria-labelledby="manager-trend-title">
+          <header>
+            <div>
+              <h2 id="manager-trend-title">{t('manager.overviewTrendTitle')}</h2>
+              <p>{t('manager.overviewTrendHint')}</p>
+            </div>
+          </header>
+          {trends.length ? (
+            <>
+              {trends.slice(0, VISIBLE_TRENDS).map((series) => (
+                <ManagerTrendChart key={series.key} series={series} />
+              ))}
+              {trends.length > VISIBLE_TRENDS ? (
+                <p className={styles.empty}>
+                  {t('manager.overviewTrendMore', { remaining: trends.length - VISIBLE_TRENDS })}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className={styles.empty}>{t('manager.overviewTrendEmpty')}</p>
+          )}
+        </section>
       </div>
       <p className={styles.footnote}>{t('manager.overviewEvidenceNote')}</p>
     </section>

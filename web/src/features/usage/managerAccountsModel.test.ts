@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import {
   managerMetric,
   managerRows,
@@ -10,20 +11,20 @@ import {
 import fixture from '../../../../testdata/usage-manager.json';
 
 const now = Date.parse('2026-12-17T12:00:00Z');
-const account: ProviderAccount = {
+const account: ManagerProviderResource = {
   id: 'codex:team',
   provider: 'codex',
   profile: 'team',
   display_name: 'Team',
   authenticated: true,
-  is_default: false,
-  available: true,
-  quota_remaining: 0.5,
-  quota_total: 1,
   rate_limited: false,
-  health: 'healthy',
-  last_checked: new Date(now).toISOString(),
-  account_scope: { provider_id: 'codex', account_id: 'opaque', identity_version: '1' },
+  identity_verified: true,
+  account_scope: {
+    provider_id: 'codex',
+    profile_id: 'team',
+    account_id: 'opaque',
+    identity_version: '1',
+  },
   quota_view: {
     status: 'LIVE',
     fetched_at: new Date(now).toISOString(),
@@ -57,8 +58,7 @@ describe('managerAccountsModel', () => {
       )[0].assignment,
     ).toBeUndefined();
     expect(
-      managerRows([{ ...account, account_warning: 'host_account_changed' }], [assignment])[0]
-        .assignment,
+      managerRows([{ ...account, identity_verified: false }], [assignment])[0].assignment,
     ).toBeUndefined();
   });
   it('preserves zero capacity but hides stale and unknown measurements', () => {
@@ -81,12 +81,21 @@ describe('managerAccountsModel', () => {
     expect(managerWindows(invalid, now)).toEqual([]);
   });
   it('counts aliases of a verified account once', () => {
-    expect(
-      managerRows([account, { ...account, id: 'alias', profile: 'alias' }], [assignment]),
-    ).toHaveLength(1);
+    const alias = {
+      ...account,
+      id: 'alias',
+      profile: 'alias',
+      account_scope: { ...account.account_scope, profile_id: 'alias' },
+    };
+    expect(managerRows([account, alias], [assignment])).toHaveLength(1);
   });
   it('prefers an authenticated alias regardless of input order', () => {
-    const disconnected = { ...account, profile: 'alias', authenticated: false };
+    const disconnected = {
+      ...account,
+      profile: 'alias',
+      authenticated: false,
+      account_scope: { ...account.account_scope, profile_id: 'alias' },
+    };
     expect(managerRows([disconnected, account], [assignment])[0].account.profile).toBe('team');
     expect(managerRows([account, disconnected], [assignment])[0].account.profile).toBe('team');
   });
@@ -94,9 +103,10 @@ describe('managerAccountsModel', () => {
     const reset = new Date(now + 60 * 60_000).toISOString();
     const otherReset = new Date(now + 2 * 60 * 60_000).toISOString();
     const weeklyReset = new Date(now + 7 * 24 * 60 * 60_000).toISOString();
-    const older: ProviderAccount = {
+    const older: ManagerProviderResource = {
       ...account,
       profile: 'older-alias',
+      account_scope: { ...account.account_scope, profile_id: 'older-alias' },
       quota_view: {
         status: 'LIVE',
         fetched_at: new Date(now - 120_000).toISOString(),
@@ -113,9 +123,10 @@ describe('managerAccountsModel', () => {
         ],
       },
     };
-    const newer: ProviderAccount = {
+    const newer: ManagerProviderResource = {
       ...account,
       profile: 'newer-alias',
+      account_scope: { ...account.account_scope, profile_id: 'newer-alias' },
       quota_view: {
         status: 'LIVE',
         fetched_at: new Date(now - 30_000).toISOString(),
@@ -182,9 +193,10 @@ describe('managerAccountsModel', () => {
   });
   it('prefers the latest valid measurement over a newer limited marker of the same cycle', () => {
     const reset = new Date(now + 60 * 60_000).toISOString();
-    const measured: ProviderAccount = {
+    const measured: ManagerProviderResource = {
       ...account,
       profile: 'measured',
+      account_scope: { ...account.account_scope, profile_id: 'measured' },
       quota_view: {
         status: 'LIVE',
         fetched_at: new Date(now - 120_000).toISOString(),
@@ -197,9 +209,10 @@ describe('managerAccountsModel', () => {
         ],
       },
     };
-    const limited: ProviderAccount = {
+    const limited: ManagerProviderResource = {
       ...account,
       profile: 'limited',
+      account_scope: { ...account.account_scope, profile_id: 'limited' },
       rate_limited: true,
       quota_view: {
         status: 'RATE_LIMITED',
@@ -250,16 +263,17 @@ describe('managerAccountsModel', () => {
       ...account,
       quota_view: { ...account.quota_view, account: 'dev@example.test' },
     };
-    const unverified: ProviderAccount = {
+    const unverified: ManagerProviderResource = {
       ...withEmail,
       id: 'codex:unverified',
       profile: 'unverified',
+      identity_verified: false,
       account_scope: undefined,
     };
     const rows = managerRows([withEmail, unverified], [assignment], now);
     expect(rows).toHaveLength(2);
     expect(rows[1].assignment).toBeUndefined();
-    const partial: ProviderAccount = {
+    const partial: ManagerProviderResource = {
       ...withEmail,
       id: 'codex:partial',
       profile: 'partial',
@@ -341,13 +355,14 @@ describe('managerAccountsModel', () => {
     if (!replacement?.account_id || !replacement.identity_version) {
       throw new Error('Missing replacement identity');
     }
-    const fromFixture = (item: typeof first): ProviderAccount => ({
+    const fromFixture = (item: typeof first): ManagerProviderResource => ({
       ...account,
       id: `${item.provider}:${item.profile}`,
       provider: item.provider,
       profile: item.profile,
       account_scope: {
         provider_id: item.provider,
+        profile_id: item.profile,
         account_id: item.account_id,
         identity_version: item.identity_version,
       },
@@ -357,6 +372,7 @@ describe('managerAccountsModel', () => {
       ...original,
       account_scope: {
         provider_id: first.provider,
+        profile_id: first.profile,
         account_id: replacement.account_id,
         identity_version: replacement.identity_version,
       },

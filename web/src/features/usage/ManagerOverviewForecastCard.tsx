@@ -1,15 +1,35 @@
 import { useTranslation } from 'react-i18next';
 import type { ManagerOverviewForecastItem } from './managerOverviewModel';
+import { windowDurationMinutes, windowKindLabelKey } from './usageModel';
 import styles from './ManagerOverviewPanel.module.scss';
 
 export function ManagerOverviewForecastCard({
   forecasts,
   percent,
+  loading,
+  unavailable,
+  loadingLabel,
+  unavailableLabel,
 }: {
   forecasts: ManagerOverviewForecastItem[];
   percent: (value: number) => string;
+  loading?: boolean;
+  unavailable?: boolean;
+  loadingLabel?: string;
+  unavailableLabel?: string;
 }) {
   const { t } = useTranslation();
+  const windowLabel = (label: string, kind: string) => {
+    const localizedKey = windowKindLabelKey(kind);
+    const minutes = windowDurationMinutes(kind);
+    const localizedKind = localizedKey
+      ? t(localizedKey)
+      : minutes !== null
+        ? t('usage.window.minutes', { count: minutes })
+        : kind;
+    const group = label.endsWith(kind) ? label.slice(0, -kind.length).replace(/ · $/, '') : '';
+    return [group, localizedKind].filter(Boolean).join(' · ');
+  };
   return (
     <section className={styles.card} aria-labelledby="manager-forecast-title">
       <header>
@@ -19,7 +39,11 @@ export function ManagerOverviewForecastCard({
         </div>
         <span>{t('manager.overviewForecastBadge')}</span>
       </header>
-      {forecasts.length ? (
+      {loading ? (
+        <p className={styles.empty}>{loadingLabel}</p>
+      ) : unavailable && !forecasts.length ? (
+        <p className={styles.empty}>{unavailableLabel}</p>
+      ) : forecasts.length ? (
         <ol className={styles.bars}>
           {forecasts.slice(0, 6).map(({ account, window, metric, projected }) => (
             <li key={`${account.id}:${window.key}`}>
@@ -28,8 +52,7 @@ export function ManagerOverviewForecastCard({
                 <small>
                   {[
                     account.provider,
-                    window.group,
-                    window.kind,
+                    windowLabel(window.label, window.kind),
                     t(`manager.confidence.${metric.forecast?.confidence?.toLowerCase() ?? 'low'}`),
                   ]
                     .filter(Boolean)

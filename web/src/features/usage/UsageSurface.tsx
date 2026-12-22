@@ -45,7 +45,7 @@ import { UsageSummaryStrip } from './UsageSummaryStrip';
 import { UsageBalancingPanel } from './UsageBalancingPanel';
 import { HostSessionsDiscovery } from './HostSessionsDiscovery';
 import { FeatureTour } from '../work';
-import { FEATURE_REVEAL_REQUEST_EVENT } from '../work/featureReveal';
+import { FEATURE_REVEAL_REQUEST_EVENT, peekFeatureReveal } from '../work/featureReveal';
 import {
   filterAccounts,
   groupAccountsByProvider,
@@ -87,6 +87,7 @@ const areaTabs: Array<{ id: UsageArea; labelKey: string; Icon: LucideIcon }> = [
 ];
 
 const managerRevealItemIds = new Set([
+  'manager-executive-portal',
   'manager-manual-subscriptions',
   'manager-allocation-history',
   'usage-manager-report-coverage',
@@ -154,6 +155,11 @@ export const UsageSurface: React.FC<{
   };
 
   useEffect(() => {
+    const openManagerFor = (itemId: string) => {
+      setActiveArea('manager');
+      writeStoredUsageArea(window.sessionStorage, 'manager');
+      setPendingManagerRevealId(itemId);
+    };
     const onFeatureReveal = (event: Event) => {
       const detail = (event as CustomEvent<{ itemId?: unknown; projectId?: unknown }>).detail;
       if (
@@ -162,11 +168,12 @@ export const UsageSurface: React.FC<{
         !managerRevealItemIds.has(detail.itemId)
       )
         return;
-      setActiveArea('manager');
-      writeStoredUsageArea(window.sessionStorage, 'manager');
-      setPendingManagerRevealId(detail.itemId);
+      openManagerFor(detail.itemId);
     };
     window.addEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
+    // Opened from another area, this surface mounts after the event was sent.
+    const waiting = peekFeatureReveal(projectId, 'resources');
+    if (waiting && managerRevealItemIds.has(waiting.id)) openManagerFor(waiting.id);
     return () => window.removeEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
   }, [projectId]);
 
@@ -740,6 +747,7 @@ export const UsageSurface: React.FC<{
             accounts={accounts}
             now={now}
             onRegister={() => setShowAddAccount(true)}
+            executivePortalHref="/manager"
             pendingFeatureRevealId={pendingManagerRevealId}
             onFeatureRevealHandled={() => setPendingManagerRevealId(undefined)}
           />

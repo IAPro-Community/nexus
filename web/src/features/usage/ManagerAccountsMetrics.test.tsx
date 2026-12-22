@@ -3,7 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
-import type { ManagerWindowMetric, ProviderAccount } from '../../types';
+import type { ManagerWindowMetric } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 
 const mocks = vi.hoisted(() => ({
   listManagerAssignments: vi.fn(),
@@ -60,20 +61,20 @@ describe('Manager account metric recovery', () => {
       },
       cycles: 2,
     };
-    const account: ProviderAccount = {
+    const account: ManagerProviderResource = {
       id: 'codex:team',
       provider: 'codex',
       profile: 'team',
       display_name: 'Team account',
       authenticated: true,
-      is_default: false,
-      available: true,
-      quota_remaining: 80,
-      quota_total: 100,
       rate_limited: false,
-      health: 'ok',
-      last_checked: new Date(now).toISOString(),
-      account_scope: { provider_id: 'codex', account_id: 'account-1', identity_version: '1' },
+      identity_verified: true,
+      account_scope: {
+        provider_id: 'codex',
+        profile_id: 'team',
+        account_id: 'account-1',
+        identity_version: '1',
+      },
       quota_view: {
         status: 'LIVE',
         fetched_at: new Date(now).toISOString(),

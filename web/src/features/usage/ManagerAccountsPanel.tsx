@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, ContextDrawer, Input, Progress, Select } from '../../design-system';
-import type { ManagerAssignment, ManagerWindowMetric, ProviderAccount } from '../../types';
+import type { ManagerAssignment, ManagerWindowMetric } from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import { nexus } from '../../nexus/api';
 import { ManagerReportsPanel } from './ManagerReportsPanel';
-import { formatMonthlyCost, parseMonthlyCost, subscriptionCurrencies } from './managerReportModel';
+import {
+  formatMonthlyCost,
+  normalizeManagerSearch,
+  parseMonthlyCost,
+  subscriptionCurrencies,
+} from './managerReportModel';
+import { AccountUsageHistory } from './AccountUsageHistory';
 import { ManagerHistoryPanel } from './ManagerHistoryPanel';
 import { ManagerManualSubscriptions } from './ManagerManualSubscriptions';
 import {
@@ -17,19 +24,28 @@ import {
   type ManagerObservedWindow,
 } from './managerAccountsModel';
 import { isRateLimitedStatus, windowDurationMinutes } from './usageModel';
+import { managerReadOnce } from './managerReadRequests';
 import styles from './ManagerAccountsPanel.module.scss';
 
+type ManagerAccountFilter = 'all' | 'unassigned' | 'risk' | 'unknown';
+
 interface Props {
-  accounts: ProviderAccount[];
+  accounts: ManagerProviderResource[];
   now: number;
+  active?: boolean;
+  initialFilter?: ManagerAccountFilter;
+  initialFocusedAccountId?: string;
+  onFilterChange?: (filter: ManagerAccountFilter) => void;
   onRegister?: () => void;
   onRefreshAccounts?: () => void;
+  /** Entry link to the standalone Manager page; omitted inside that page. */
+  executivePortalHref?: string;
   pendingFeatureRevealId?: string;
   onFeatureRevealHandled?: () => void;
 }
 
 type Edit = {
-  account: ProviderAccount;
+  account: ManagerProviderResource;
   assignment: ManagerAssignment;
   windows: ManagerObservedWindow[];
 };
@@ -97,12 +113,18 @@ const toneFor = (usedPercent: number, target?: number | null): Tone => {
 export function ManagerAccountsPanel({
   accounts,
   now,
+  active = true,
+  initialFilter = 'all',
+  initialFocusedAccountId = '',
+  onFilterChange,
   onRegister,
   onRefreshAccounts,
+  executivePortalHref,
   pendingFeatureRevealId,
   onFeatureRevealHandled,
 }: Props) {
   const { t, i18n } = useTranslation();
+  const [focusedAccountId, setFocusedAccountId] = useState(initialFocusedAccountId);
   const [showReports, setShowReports] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showManual, setShowManual] = useState(false);
@@ -117,8 +139,9 @@ export function ManagerAccountsPanel({
   const [currency, setCurrency] = useState('BRL');
   const [renewalDate, setRenewalDate] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<ManagerAccountFilter>(initialFilter);
   const [edit, setEdit] = useState<Edit>();
+  const reloadInFlight = useRef(false);
   const [conflict, setConflict] = useState<ManagerAssignment>();
   const [expanded, setExpanded] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -133,11 +156,23 @@ export function ManagerAccountsPanel({
     onFeatureRevealHandled?.();
   }, [onFeatureRevealHandled, pendingFeatureRevealId]);
 
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  useEffect(() => {
+    setFocusedAccountId(initialFocusedAccountId);
+  }, [initialFocusedAccountId]);
+
   const reload = useCallback(async () => {
+    if (reloadInFlight.current) return;
+    reloadInFlight.current = true;
     setError('');
     setBusy(true);
     try {
-      setAssignments(await nexus.listManagerAssignments());
+      setAssignments(
+        await managerReadOnce('manager.assignments', () => nexus.listManagerAssignments()),
+      );
       setLoaded(true);
       setSyncUnavailable(false);
     } catch (err) {
@@ -145,33 +180,38 @@ export function ManagerAccountsPanel({
       setAssignments([]);
       setError(t(managerErrorKey(err)));
     } finally {
+      reloadInFlight.current = false;
       setBusy(false);
     }
   }, [t]);
 
   useEffect(() => {
+    if (!active) return;
     void reload();
-  }, [reload]);
+  }, [active, reload]);
 
   useEffect(() => {
-    if (busy) return;
-    let active = true;
+    if (!active || busy) return;
+    let mounted = true;
     let pending = false;
     const synchronize = async () => {
-      if (document.hidden || pending) return;
+      if (document.hidden || pending || reloadInFlight.current) return;
       pending = true;
       try {
-        const latest = await nexus.listManagerAssignments();
-        if (active) {
+        const latest = await managerReadOnce('manager.assignments', () =>
+          nexus.listManagerAssignments(),
+        );
+        if (mounted) {
           const sync = managerSync(latest, edit?.assignment);
           setAssignments(sync.assignments);
           setLoaded(true);
           setSyncUnavailable(false);
           setConflict(sync.conflict);
           if (sync.removed) setError(t('usage.managerConflictRemoved'));
+          else setError('');
         }
       } catch {
-        if (active) setSyncUnavailable(true);
+        if (mounted) setSyncUnavailable(true);
       } finally {
         pending = false;
       }
@@ -182,21 +222,22 @@ export function ManagerAccountsPanel({
     document.addEventListener('visibilitychange', onVisibilityChange);
     const timer = window.setInterval(() => void synchronize(), 60_000);
     return () => {
-      active = false;
+      mounted = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [busy, edit, t]);
+  }, [active, busy, edit, loaded, t]);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let mounted = true;
     let pending = false;
     const loadMetrics = async () => {
       if (document.hidden || pending) return;
       pending = true;
       try {
-        const result = await nexus.listManagerMetrics();
-        if (active) {
+        const result = await managerReadOnce('manager.metrics', () => nexus.listManagerMetrics());
+        if (mounted) {
           setMetrics(result);
           setMetricsUnavailable(false);
           if (metricsFailed.current) {
@@ -205,7 +246,7 @@ export function ManagerAccountsPanel({
           }
         }
       } catch {
-        if (active) {
+        if (mounted) {
           metricsFailed.current = true;
           setMetricsUnavailable(true);
           setMetricsRecovered(false);
@@ -221,11 +262,11 @@ export function ManagerAccountsPanel({
     document.addEventListener('visibilitychange', onVisibilityChange);
     const timer = window.setInterval(() => void loadMetrics(), 60_000);
     return () => {
-      active = false;
+      mounted = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, []);
+  }, [active]);
 
   // The recovery notice is a status, not a permanent banner: it clears itself
   // after a few seconds so the next failure is still noticeable.
@@ -238,10 +279,10 @@ export function ManagerAccountsPanel({
   const rows = useMemo(() => managerRows(accounts, assignments, now), [accounts, assignments, now]);
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
   const people = new Set(rows.map((row) => row.assignment?.assigned_to).filter(Boolean)).size;
-  const accountLimited = (account: ProviderAccount) =>
+  const accountLimited = (account: ManagerProviderResource) =>
     account.rate_limited || isRateLimitedStatus(account.quota_view?.status);
   const atRisk = (
-    account: ProviderAccount,
+    account: ManagerProviderResource,
     assignment: ManagerAssignment | undefined,
     windows = managerWindows(account, now),
   ) =>
@@ -263,24 +304,36 @@ export function ManagerAccountsPanel({
   ).length;
   const connectedCount = rows.filter(({ account }) => account.authenticated).length;
 
+  // An alias of a merged account resolves to the row that represents it.
+  const linkedAccount = accounts.find((account) => account.id === focusedAccountId);
+  const focusedAccount = focusedAccountId
+    ? (
+        rows.find(({ account }) => account.id === focusedAccountId) ??
+        (linkedAccount && managerScope(linkedAccount)
+          ? rows.find(({ scope }) => scope === managerScope(linkedAccount))
+          : undefined)
+      )?.account
+    : undefined;
+
   const visible = rows.filter(
     ({ account, assignment, windows }) =>
+      (!focusedAccount || account.id === focusedAccount.id) &&
       (filter !== 'unassigned' || !assignment?.assigned_to) &&
       (filter !== 'risk' || atRisk(account, assignment, windows)) &&
       (filter !== 'unknown' ||
         !windows.some((window) => window.unlimited || window.remaining !== null)) &&
-      [
-        account.display_name,
-        account.provider,
-        account.profile,
-        assignment?.assigned_to,
-        assignment?.team,
-        assignment?.plan_label,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
+      normalizeManagerSearch(
+        [
+          account.display_name,
+          account.provider,
+          account.profile,
+          assignment?.assigned_to,
+          assignment?.team,
+          assignment?.plan_label,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      ).includes(normalizeManagerSearch(query)),
   );
 
   const formatter = new Intl.DateTimeFormat(i18n.language, {
@@ -315,7 +368,7 @@ export function ManagerAccountsPanel({
     costMinor !== undefined &&
     (costMinor === null || subscriptionCurrencies.some((c) => c === currency));
   const openEditor = (
-    account: ProviderAccount,
+    account: ManagerProviderResource,
     assignment: ManagerAssignment | undefined,
     windows: ManagerObservedWindow[],
   ) => {
@@ -408,7 +461,7 @@ export function ManagerAccountsPanel({
   };
 
   const renderWindows = (
-    account: ProviderAccount,
+    account: ManagerProviderResource,
     assignment: ManagerAssignment | undefined,
     windows: ManagerObservedWindow[],
   ) => {
@@ -530,7 +583,11 @@ export function ManagerAccountsPanel({
         <Select
           aria-label={t('usage.managerAll')}
           value={filter}
-          onChange={setFilter}
+          onChange={(value) => {
+            const next = value as ManagerAccountFilter;
+            setFilter(next);
+            onFilterChange?.(next);
+          }}
           options={[
             { value: 'all', label: t('usage.managerAll') },
             { value: 'unassigned', label: t('usage.managerUnallocatedFilter') },
@@ -550,13 +607,24 @@ export function ManagerAccountsPanel({
         <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
           {t('usage.managerReports')}
         </Button>
-        <a
-          className={styles.managerPortalLink}
-          data-tour="manager-executive-overview"
-          href="/manager"
-        >
-          {t('manager.openExecutivePortal')}
-        </a>
+        {executivePortalHref ? (
+          <a
+            className={styles.managerPortalLink}
+            data-tour="manager-executive-overview"
+            href={executivePortalHref}
+          >
+            {t('manager.openExecutivePortal')}
+          </a>
+        ) : null}
+        {executivePortalHref ? (
+          <a
+            className={styles.managerPortalLink}
+            data-tour="manager-usage"
+            href={`${executivePortalHref}?view=usage`}
+          >
+            {t('manager.usage.openUsage')}
+          </a>
+        ) : null}
         <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
           {t('usage.managerHistory')}
         </Button>
@@ -593,6 +661,25 @@ export function ManagerAccountsPanel({
       {message ? (
         <p role="status" className={styles.notice}>
           {message}
+        </p>
+      ) : null}
+      {focusedAccountId ? (
+        <p role="status" className={styles.notice}>
+          {focusedAccount
+            ? t('usage.managerFilteredAccount', {
+                account: focusedAccount.display_name || focusedAccount.profile,
+              })
+            : t('usage.managerFilteredAccountMissing')}{' '}
+          <Button
+            tone="ghost"
+            size="sm"
+            onClick={() => {
+              setFocusedAccountId('');
+              onFilterChange?.(filter);
+            }}
+          >
+            {t('usage.managerAll')}
+          </Button>
         </p>
       ) : null}
 
@@ -840,6 +927,15 @@ export function ManagerAccountsPanel({
                   );
                 })
               )}
+            </div>
+
+            <div className={styles.drawerSection}>
+              <span className={styles.drawerCaption}>{t('manager.usage.accountHistory')}</span>
+              <AccountUsageHistory
+                key={edit.account.id}
+                provider={edit.account.provider}
+                profile={edit.account.profile}
+              />
             </div>
 
             <div className={styles.drawerSection}>

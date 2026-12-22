@@ -589,6 +589,7 @@ func isReadOnlyMethod(method string) bool {
 var managerAllowedPaths = map[string]struct{}{
 	"/api/v1/manager/assignments":           {},
 	"/api/v1/manager/metrics":               {},
+	"/api/v1/manager/usage":                 {},
 	"/api/v1/manager/history":               {},
 	"/api/v1/manager/subscriptions":         {},
 	"/api/v1/manager/subscriptions/link":    {},

@@ -1,0 +1,63 @@
+/* Positioned so that screen-reader-only text scrolls with its cell. */
+.scroll {
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-accent);
+  }
+}
+
+.table {
+  border-spacing: 2px;
+  border-collapse: separate;
+  font-size: var(--nx-font-size-2xs);
+
+  th {
+    color: var(--nx-muted);
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  tbody th {
+    position: sticky;
+    left: 0;
+    max-width: 12rem;
+    overflow: hidden;
+    background: var(--nx-bg-elevated);
+    color: var(--nx-text);
+    text-overflow: ellipsis;
+  }
+
+  thead th:nth-child(n + 3) {
+    max-width: 14px;
+    padding: 0;
+  }
+}
+
+.day {
+  display: block;
+  width: max-content;
+}
+
+.peak {
+  padding-right: var(--nx-space-2);
+  color: var(--nx-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cell {
+  min-width: 14px;
+  height: 20px;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--nx-accent) var(--cell-level), var(--nx-surface-2));
+
+  &[data-observed='false'] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--nx-border);
+  }
+}

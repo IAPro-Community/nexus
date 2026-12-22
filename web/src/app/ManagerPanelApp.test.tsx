@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 
 const mocks = vi.hoisted(() => ({
-  listResources: vi.fn(),
+  listManagerResources: vi.fn(),
   getManagerReport: vi.fn(),
   listManagerAssignments: vi.fn(),
   listManagerMetrics: vi.fn(),
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../nexus/api', () => ({
   nexus: {
-    listResources: mocks.listResources,
+    listManagerResources: mocks.listManagerResources,
     getManagerReport: mocks.getManagerReport,
     listManagerAssignments: mocks.listManagerAssignments,
     listManagerMetrics: mocks.listManagerMetrics,
@@ -35,9 +35,10 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/manager');
   container = document.createElement('div');
   document.body.appendChild(container);
-  mocks.listResources.mockResolvedValue({ accounts: [], can_control: false });
+  mocks.listManagerResources.mockResolvedValue({ accounts: [], can_control: false });
   mocks.getManagerReport.mockResolvedValue({ days: 30, generated_at: '', accounts: [] });
   mocks.listManagerAssignments.mockResolvedValue([]);
   mocks.listManagerMetrics.mockResolvedValue([]);
@@ -95,11 +96,28 @@ describe('Manager panel session control', () => {
     await render();
     expect(container.textContent).toContain('Rede interna');
     expect(endSessionButton()).toBeFalsy();
+    expect(container.textContent).not.toContain('Visão externa do gestor');
+    expect(container.querySelectorAll('[data-tour="manager-executive-overview"]')).toHaveLength(1);
     expect(mocks.initSession).toHaveBeenCalledTimes(1);
+    expect(mocks.listManagerAssignments).toHaveBeenCalledTimes(1);
+    expect(mocks.listManagerMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the selected view and account filter from the URL', async () => {
+    window.history.replaceState(null, '', '/manager?view=accounts&filter=risk');
+    await render();
+
+    expect(container.querySelector('button[aria-current="page"]')?.textContent).toContain(
+      'Contas e alocações',
+    );
+    const filter = Array.from(container.querySelectorAll('select')).find((select) =>
+      Array.from(select.options).some((option) => option.value === 'risk'),
+    );
+    expect(filter?.value).toBe('risk');
   });
 
   it('keeps the last account panel mounted when a refresh fails', async () => {
-    mocks.listResources
+    mocks.listManagerResources
       .mockResolvedValueOnce({
         accounts: [
           {

@@ -29,6 +29,7 @@ import {
   HostSessionImportResult,
 } from '../types';
 import { request, setCSRFToken } from '../api';
+import type { ManagerProviderResource } from '../typeDefs/usage';
 import type {
   NexProactivitySettings,
   NexProactivityState,
@@ -91,6 +92,8 @@ export type NexusErrorPayload = {
 export type AccountPreferences = {
   automatic_fallback: boolean;
   binding_min_remaining: number;
+  switch_at_used_percent: number;
+  preventive_switching: boolean;
 };
 
 export type ProfileMonitoringPolicy = {
@@ -804,6 +807,10 @@ export const nexus = {
     request<{ accounts: ProviderAccount[]; policy: string; can_control?: boolean }>(
       '/api/v1/resources',
     ),
+  listManagerResources: () =>
+    request<{ accounts: ManagerProviderResource[]; policy: string; can_control?: boolean }>(
+      '/api/v1/resources',
+    ),
   refreshResources: (provider?: string, profile?: string) =>
     request<{
       accounts: ProviderAccount[];
@@ -1455,14 +1462,16 @@ export const nexus = {
     ),
   listManagerMetrics: () =>
     request<import('../types').ManagerWindowMetric[]>('/api/v1/manager/metrics'),
+  getManagerUsage: (days: 7 | 30 | 90) =>
+    request<import('../types').ManagerUsageReport>(`/api/v1/manager/usage?days=${days}`),
   listManagerAssignments: () =>
     request<import('../types').ManagerAssignment[]>('/api/v1/manager/assignments'),
   listManagerHistory: () =>
-    request<import('../types').ManagerAssignment[]>('/api/v1/manager/history'),
+    request<import('../types').ManagerAssignmentHistory[]>('/api/v1/manager/history'),
   listManualSubscriptions: () =>
     request<import('../types').ManagerManualSubscription[]>('/api/v1/manager/subscriptions'),
   listManualSubscriptionHistory: () =>
-    request<import('../types').ManagerManualSubscription[]>(
+    request<import('../types').ManagerManualSubscriptionHistory[]>(
       '/api/v1/manager/subscriptions/history',
     ),
   saveManualSubscription: (subscription: import('../types').ManagerManualSubscription) =>
@@ -1550,17 +1559,14 @@ export const nexus = {
     if (projectId) params.set('project_id', projectId);
     return request<import('../types').CostSummary>(`/api/v1/cost/summary?${params.toString()}`);
   },
-  getExternalClaudeUsage: (days = 7) =>
-    request<import('../types').ExternalClaudeSummary>(
-      `/api/v1/cost/external-claude?days=${days === 30 ? 30 : 7}`,
-    ),
-  scanExternalClaudeUsage: () =>
-    request<import('../types').ExternalClaudeScanResult>('/api/v1/cost/external-claude', {
-      method: 'POST',
-      body: JSON.stringify({ consent: true }),
+  getLocalUsage: () => request<import('../types').LocalUsageStatus>('/api/v1/usage/local'),
+  setLocalUsageEnabled: (enabled: boolean) =>
+    request<import('../types').LocalUsageStatus>('/api/v1/usage/local', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
     }),
-  clearExternalClaudeUsage: () =>
-    request<{ cleared: boolean }>('/api/v1/cost/external-claude', { method: 'DELETE' }),
+  clearLocalUsage: () =>
+    request<import('../types').LocalUsageStatus>('/api/v1/usage/local', { method: 'DELETE' }),
   getCostPreferences: () => request<import('../types').CostPreferences>('/api/v1/cost/preferences'),
   putCostPreferences: (prefs: import('../types').CostPreferences) =>
     request<import('../types').CostPreferences>('/api/v1/cost/preferences', {

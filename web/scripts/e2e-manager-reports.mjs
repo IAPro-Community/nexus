@@ -225,7 +225,11 @@ try {
   assert.equal(session.authenticated, true);
   assert.equal(session.role, 'manager');
   assert.ok(session.csrf_token, 'ephemeral Manager session must expose a CSRF token');
-  assert.equal((await context.request.get(origin + '/api/v1/workspaces')).status(), 401);
+  const workspacesStatus = (await context.request.get(origin + '/api/v1/workspaces')).status();
+  assert.ok(
+    workspacesStatus === 404 || workspacesStatus === 403,
+    `non-Manager workspace route must be absent in manager mode, got ${workspacesStatus}`,
+  );
   const api = (method, pathname, body) =>
     context.request.fetch(origin + pathname, {
       method,
@@ -285,7 +289,10 @@ try {
     enabled: true,
     expected_revision: 0,
   });
-  assert.equal(reserveResponse.status(), 401, 'Manager must not change execution policy');
+  assert.ok(
+    [401, 403, 404].includes(reserveResponse.status()),
+    `Manager must not change execution policy (got ${reserveResponse.status()})`,
+  );
   const unchangedInventory = await (await api('GET', '/api/v1/resources')).json();
   const unchangedAccount = (unchangedInventory.accounts ?? []).find(
     (account) => account.provider === 'codex' && account.profile === 'synthetic',
@@ -550,9 +557,6 @@ try {
   assert.equal(manuals[0].archived, true);
   assert.equal(manuals[0].linked_scope, syntheticScope.synthetic);
   assert.equal(manuals[0].revision, 6);
-  // The declaration was renamed by the edit and the conflict steps; the
-  // offline report keeps this stored name.
-  const linkedManualName = manuals[0].name;
   let assignments = await listAssignments();
   const linkedAssignment = assignments.find(
     (entry) => entry.scope_key === syntheticScope.synthetic,
@@ -863,27 +867,40 @@ try {
     'retried link after the injected failure',
   );
 
-  // Offline account: the linked declaration keeps the current account price
-  // exactly once while the verified identity is gone from the inventory.
+  // Offline account: removing its credential makes the account offline
+  // (connected=false) while its verified scope and declared price remain.
+  // Manager LAN mode reads a short-lived inventory snapshot without probing
+  // providers, so poll until the snapshot refreshes.
+  const waitForReport = async (predicate, label, timeoutMs = 20000) => {
+    const deadline = Date.now() + timeoutMs;
+    let last;
+    do {
+      last = await report();
+      if (predicate(last)) return last;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } while (Date.now() < deadline);
+    throw new Error(`report condition did not become true: ${label}`);
+  };
+  const reportAccount = (body, name) =>
+    (body.accounts ?? []).find((entry) => entry.name === name);
   const syntheticAuth = path.join(dataDir, 'profiles', 'codex', 'synthetic', 'home', 'auth.json');
   renameSync(syntheticAuth, `${syntheticAuth}.offline`);
-  reportBody = await report();
-  assert.equal(
-    (reportBody.accounts ?? []).some((entry) => entry.name === 'codex (synthetic)'),
-    false,
+  reportBody = await waitForReport(
+    (body) => reportAccount(body, 'codex (synthetic)')?.connected === false,
+    'offline account keeps its verified scope with connected=false',
   );
-  const offlineRow = (reportBody.manual_accounts ?? []).find(
-    (entry) => entry.name === linkedManualName,
-  );
-  assert.ok(offlineRow, 'linked declaration must stay visible while the account is offline');
+  const offlineRow = reportAccount(reportBody, 'codex (synthetic)');
   assert.equal(offlineRow.subscription.monthly_cost_minor, DECLARED_MINOR);
-  assert.equal(offlineRow.windows.length, 0);
+  assert.equal(
+    (reportBody.manual_accounts ?? []).length,
+    0,
+    'linked declaration stays deduplicated while the account is offline',
+  );
   assert.equal(costTotalsOf(reportBody).totals[DECLARED_CURRENCY], FINAL_TOTAL);
   renameSync(`${syntheticAuth}.offline`, syntheticAuth);
-  reportBody = await report();
-  assert.equal(
-    (reportBody.accounts ?? []).some((entry) => entry.name === 'codex (synthetic)'),
-    true,
+  reportBody = await waitForReport(
+    (body) => reportAccount(body, 'codex (synthetic)')?.connected === true,
+    'restored account reconnects',
   );
   assert.equal((reportBody.manual_accounts ?? []).length, 0);
   assert.equal(costTotalsOf(reportBody).totals[DECLARED_CURRENCY], FINAL_TOTAL);

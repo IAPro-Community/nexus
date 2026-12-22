@@ -94,6 +94,13 @@ describe('contextual tour target resolution', () => {
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
 
+  it('resolves the usage history entry only inside the current Manager surface', () => {
+    const usageEntry = target(true);
+    const selector = '[data-tour="manager-usage"]';
+    expect(findTourTarget(scope(usageEntry), selector)).toBe(usageEntry);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
+
   it('resolves the manager executive entry only inside the current Manager surface', () => {
     const managerEntry = target(true);
     const selector = '[data-tour="manager-executive-overview"]';

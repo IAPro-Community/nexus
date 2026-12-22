@@ -2,17 +2,22 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { nexus } from '../../nexus/api';
-import type { ManagerAssignment, ManagerManualSubscription, ProviderAccount } from '../../types';
+import type {
+  ManagerAssignmentHistory,
+  ManagerAuditProvenance,
+  ManagerManualSubscriptionHistory,
+} from '../../types';
+import type { ManagerProviderResource } from '../../typeDefs/usage';
 import { managerScope } from './managerAccountsModel';
 import { formatMonthlyCost, formatRenewalDate } from './managerReportModel';
 import styles from './ManagerReportsPanel.module.scss';
 
-type Props = { accounts: ProviderAccount[]; onBack: () => void };
+type Props = { accounts: ManagerProviderResource[]; onBack: () => void };
 
 export function ManagerHistoryPanel({ accounts, onBack }: Props) {
   const { t, i18n } = useTranslation();
-  const [history, setHistory] = useState<ManagerAssignment[]>();
-  const [manualHistory, setManualHistory] = useState<ManagerManualSubscription[]>();
+  const [history, setHistory] = useState<ManagerAssignmentHistory[]>();
+  const [manualHistory, setManualHistory] = useState<ManagerManualSubscriptionHistory[]>();
   const [error, setError] = useState(false);
   useEffect(() => {
     let active = true;
@@ -31,6 +36,23 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
       active = false;
     };
   }, []);
+  const provenance = (entry: ManagerAuditProvenance) => (
+    <>
+      {entry.audit_actor ? (
+        <small>
+          {t('usage.managerHistoryActor')}: {entry.audit_actor}
+        </small>
+      ) : null}
+      {entry.audit_sequence && entry.audit_entry_hash ? (
+        <small>
+          {t('usage.managerHistoryProvenance')}: {entry.audit_action} · #{entry.audit_sequence} ·{' '}
+          <code title={entry.audit_entry_hash}>{entry.audit_entry_hash.slice(0, 12)}</code>
+        </small>
+      ) : (
+        <small>{t('usage.managerHistoryProvenanceUnavailable')}</small>
+      )}
+    </>
+  );
   return (
     <section className={styles.root} aria-label={t('usage.managerHistory')}>
       <header className={styles.header}>
@@ -78,6 +100,7 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
                 ? formatRenewalDate(entry.subscription.renewal_date, i18n.language)
                 : '—'}
             </span>
+            {provenance(entry)}
           </article>
         );
       })}
@@ -120,6 +143,7 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
                   ? t('usage.managerManualArchived')
                   : t('usage.managerManualActive')}
             </span>
+            {provenance(entry)}
           </article>
         );
       })}

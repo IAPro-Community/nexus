@@ -183,6 +183,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.managerExecutiveOverviewBody',
     },
     {
+      id: 'manager-usage',
+      target: '[data-tour="manager-usage"]',
+      title: 'tour.managerUsageTitle',
+      body: 'tour.managerUsageBody',
+    },
+    {
       id: 'usage-observed-windows',
       target: '[data-tour="usage-observed-windows"]',
       title: 'tour.usageObservedWindowsTitle',

@@ -31,6 +31,21 @@ export interface ManagerCycleCoverage {
   idle_signal_accounts?: number;
 }
 
+export interface ManagerTrendCycle {
+  reset_at: string;
+  peak: number | null;
+  covered: boolean;
+}
+
+export interface ManagerTrendSeries {
+  key: string;
+  account: string;
+  provider: string;
+  group: string;
+  kind: string;
+  cycles: ManagerTrendCycle[];
+}
+
 export interface ManagerCostEvidence {
   currency: 'USD';
   observation_count: number;
@@ -48,6 +63,8 @@ export interface ManagerCostEvidence {
 export interface ManagerReportAccount {
   provider: string;
   name: string;
+  connected?: boolean;
+  observed_at?: string;
   person: string;
   team: string;
   plan: string;
@@ -70,6 +87,7 @@ export interface ManagerReportAggregate {
   monthly_costs: Array<{ currency: string; monthly_cost_minor: number }>;
   unknown_costs: number;
   measured_cost_status: 'reported' | 'not_reported' | 'partial';
+  cost_evidence?: ManagerCostEvidence;
 }
 
 export interface ManagerReport {
@@ -78,10 +96,21 @@ export interface ManagerReport {
   accounts: ManagerReportAccount[];
   manual_accounts?: ManagerReportAccount[];
   unattributed_cost?: ManagerCostEvidence;
+  pre_attribution_cost?: ManagerCostEvidence;
+}
+
+export interface ManagerReportCsvMetadata {
+  periodDays: number;
+  generatedAt: string;
+  searchFilter: string;
 }
 
 export const requiresCapacityReview = (w: ManagerReportWindow) =>
   w.cycles >= 5 && w.exhausted >= 2 && w.exhausted / w.cycles >= 0.2;
+
+export function normalizeManagerSearch(value: string): string {
+  return value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase();
+}
 
 // The three evidence classes are summed separately on purpose. A provider
 // amount is measured spend; an API-equivalent estimate is a price-book
@@ -136,7 +165,11 @@ export function formatRenewalDate(value: string, locale: string): string {
     : '—';
 }
 
-export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]): string {
+export function managerReportCSV(
+  rows: ManagerReportAccount[],
+  headers: string[],
+  metadata?: ManagerReportCsvMetadata,
+): string {
   const output: (string | number | null)[][] = [headers];
   // Ledger amounts are microUSD. They are exported separately from the
   // declared subscription amount because they prove different things.
@@ -169,6 +202,7 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
         'false',
         a.measured_cost_status ?? 'not_reported',
         ...costCells(a),
+        ...(metadata ? [metadata.periodDays, metadata.generatedAt, metadata.searchFilter] : []),
       ]);
     }
     for (const [windowIndex, w] of a.windows.entries()) {
@@ -189,6 +223,7 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
         w.coverage?.idle_signal ? 'true' : 'false',
         includeCostEvidence ? (a.measured_cost_status ?? 'not_reported') : '',
         ...(includeCostEvidence ? costCells(a) : ['', '', '', '', '']),
+        ...(metadata ? [metadata.periodDays, metadata.generatedAt, metadata.searchFilter] : []),
       ]);
     }
   }
@@ -211,6 +246,7 @@ export function aggregateManagerReportAccounts(
     monthlyCosts: Map<string, number>;
     unknownCosts: number;
     measuredStatuses: Set<'reported' | 'not_reported' | 'partial'>;
+    costEvidenceRows: ManagerReportAccount[];
     windows: Map<string, WindowAccumulator>;
   }
   const groups = new Map<string, GroupAccumulator>();
@@ -225,12 +261,14 @@ export function aggregateManagerReportAccounts(
         monthlyCosts: new Map(),
         unknownCosts: 0,
         measuredStatuses: new Set(),
+        costEvidenceRows: [],
         windows: new Map(),
       };
       groups.set(key, group);
     }
     group.accounts++;
     group.measuredStatuses.add(row.measured_cost_status ?? 'not_reported');
+    group.costEvidenceRows.push(row);
     const subscription = row.subscription;
     if (
       subscription?.monthly_cost_minor == null ||
@@ -331,9 +369,15 @@ export function aggregateManagerReportAccounts(
           .sort((a, b) => a.currency.localeCompare(b.currency)),
         unknown_costs: group.unknownCosts,
         measured_cost_status: measuredCostStatus,
+        cost_evidence: sumCostEvidence(group.costEvidenceRows),
       };
     })
-    .sort((a, b) => a.value.localeCompare(b.value));
+    .sort((a, b) => {
+      const normalized = normalizeManagerSearch(a.value).localeCompare(
+        normalizeManagerSearch(b.value),
+      );
+      return normalized || a.value.localeCompare(b.value);
+    });
 }
 
 function earlierDate(a: string, b: string): string {
@@ -400,6 +444,24 @@ export function monthlyCostTotals(accounts: ManagerReportAccount[]) {
   return { totals: Array.from(totals.entries()).sort(([a], [b]) => a.localeCompare(b)), unknown };
 }
 
+export function monthlyCostTotalsByOwnership(accounts: ManagerReportAccount[]) {
+  const ownerships = ['company', 'personal', 'unknown'] as const;
+  return ownerships.map((ownership) => {
+    const owned = accounts.filter((account) =>
+      ownership === 'unknown'
+        ? account.ownership !== 'company' && account.ownership !== 'personal'
+        : account.ownership === ownership,
+    );
+    const monthly = monthlyCostTotals(owned);
+    return {
+      ownership,
+      totals: monthly.totals,
+      unknown: monthly.unknown,
+      costEvidence: sumCostEvidence(owned),
+    };
+  });
+}
+
 // Separate financial export: exactly one row per verified account, never one
 // per quota window. No summation across currencies.
 export function managerSubscriptionCSV(rows: ManagerReportAccount[], headers: string[]): string {
@@ -424,4 +486,74 @@ export function managerSubscriptionCSV(rows: ManagerReportAccount[], headers: st
       .map((row) => row.map(reportCSVCell).join(','))
       .join('\r\n')
   );
+}
+
+/**
+ * Retained complete-cycle trend per account/group/kind. A cycle that exists
+ * without full quarter coverage is kept as an explicit gap instead of being
+ * interpolated or dropped; different accounts never share one line.
+ */
+export function managerTrendSeries(
+  rows: ManagerReportAccount[],
+  { limit = 10, maxSeries = 4 }: { limit?: number; maxSeries?: number } = {},
+): ManagerTrendSeries[] {
+  const series = new Map<
+    string,
+    {
+      account: string;
+      provider: string;
+      group: string;
+      kind: string;
+      cycles: Map<string, ManagerTrendCycle>;
+    }
+  >();
+  // Report rows are one per account; the index separates equal display names.
+  for (const [rowIndex, row] of rows.entries()) {
+    for (const window of row.windows) {
+      const cycles = window.coverage?.cycles ?? [];
+      if (!cycles.length) continue;
+      const key = [row.provider, row.name, rowIndex, window.group, window.kind].join('\u0000');
+      let entry = series.get(key);
+      if (!entry) {
+        entry = {
+          account: row.name,
+          provider: row.provider,
+          group: window.group,
+          kind: window.kind,
+          cycles: new Map(),
+        };
+        series.set(key, entry);
+      }
+      for (const cycle of cycles) {
+        const previous = entry.cycles.get(cycle.reset_at);
+        const peak = cycle.covered && cycle.peak != null ? cycle.peak : null;
+        if (!previous) {
+          entry.cycles.set(cycle.reset_at, {
+            reset_at: cycle.reset_at,
+            peak,
+            covered: peak !== null,
+          });
+        } else if (peak !== null) {
+          entry.cycles.set(cycle.reset_at, {
+            reset_at: cycle.reset_at,
+            peak: previous.peak === null ? peak : Math.max(previous.peak, peak),
+            covered: true,
+          });
+        }
+      }
+    }
+  }
+  return [...series.entries()]
+    .map(([key, entry]) => ({
+      key,
+      account: entry.account,
+      provider: entry.provider,
+      group: entry.group,
+      kind: entry.kind,
+      cycles: [...entry.cycles.values()]
+        .sort((a, b) => Date.parse(a.reset_at) - Date.parse(b.reset_at))
+        .slice(-limit),
+    }))
+    .sort((a, b) => b.cycles.length - a.cycles.length)
+    .slice(0, maxSeries);
 }

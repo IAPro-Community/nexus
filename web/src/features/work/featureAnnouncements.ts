@@ -24,8 +24,18 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
-    id: 'manager-executive-portal',
+    id: 'manager-usage-history',
     revision: 1,
+    surfaces: ['resources'],
+    openSurface: 'resources',
+    target: '[data-tour="manager-usage"]',
+    title: 'discovery.managerUsageTitle',
+    summary: 'discovery.managerUsageBody',
+    tourStep: 'manager-usage',
+  },
+  {
+    id: 'manager-executive-portal',
+    revision: 9,
     surfaces: ['resources'],
     openSurface: 'resources',
     target: '[data-tour="manager-executive-overview"]',
@@ -215,7 +225,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'account-balancing-panel',
-    revision: 1,
+    revision: 2,
     surfaces: ['resources'],
     openSurface: 'resources',
     target: '[data-tour="usage-balancing"]',
