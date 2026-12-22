@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/app"
@@ -11,6 +12,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/desktopcmd"
 	"github.com/IAPro-Community/nexus/internal/hudlink"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 var desktopSingleInstanceID = "com.iapro.nexus.desktop"
@@ -51,7 +53,18 @@ func main() {
 		CSRFToken:    backend.Session.CSRFToken,
 	})
 
-	var window application.Window
+	var (
+		window             application.Window
+		saveMu             sync.Mutex
+		saveTimer          *time.Timer
+		saveStateFn        func()
+		saveWindowStateNow func()
+	)
+	saveWindowStateNow = func() {
+		if saveStateFn != nil {
+			saveStateFn()
+		}
+	}
 
 	native := application.New(application.Options{
 		Name:        "IAPro Nexus",
@@ -80,6 +93,7 @@ func main() {
 			ApplicationID:                 "com.iapro.nexus.desktop",
 		},
 		OnShutdown: func() {
+			saveWindowStateNow()
 			if hudProc != nil {
 				hudProc.Close()
 			}
@@ -89,7 +103,7 @@ func main() {
 		},
 	})
 
-	window = native.Window.NewWithOptions(application.WebviewWindowOptions{
+	windowOptions := application.WebviewWindowOptions{
 		Name:                       desktop.DesktopWindowName,
 		Title:                      "IAPro Nexus",
 		Width:                      windowState.Width,
@@ -100,6 +114,63 @@ func main() {
 		BackgroundColour:           application.NewRGBA(15, 17, 23, 255),
 		DefaultContextMenuDisabled: true,
 		ZoomControlEnabled:         true,
+	}
+	if windowState.Maximized {
+		windowOptions.StartState = application.WindowStateMaximised
+	}
+	if windowState.HasPosition() {
+		windowOptions.InitialPosition = application.WindowXY
+		windowOptions.X = windowState.X
+		windowOptions.Y = windowState.Y
+	}
+	window = native.Window.NewWithOptions(windowOptions)
+	if windowState.HasPosition() && !windowState.Maximized {
+		var placeOnce sync.Once
+		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(_ *application.WindowEvent) {
+			placeOnce.Do(func() { placeWindow(native, window, windowState) })
+		})
+	}
+	savedState := windowState
+	var stateMu sync.Mutex
+	saveStateFn = func() {
+		stateMu.Lock()
+		defer stateMu.Unlock()
+		// Minimized and full-screen geometry is not the size to restore.
+		if window.IsMinimised() || window.IsFullscreen() {
+			return
+		}
+		width, height := window.Size()
+		if width <= 0 || height <= 0 {
+			return
+		}
+		x, y := window.Position()
+		savedState = savedState.Observe(desktop.WindowState{
+			Width:     width,
+			Height:    height,
+			X:         x,
+			Y:         y,
+			Maximized: window.IsMaximised(),
+		})
+		_ = windowManager.Save(savedState)
+	}
+	scheduleSave := func() {
+		saveMu.Lock()
+		defer saveMu.Unlock()
+		if saveTimer != nil {
+			saveTimer.Stop()
+		}
+		saveTimer = time.AfterFunc(400*time.Millisecond, saveStateFn)
+	}
+	window.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) { scheduleSave() })
+	window.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) { scheduleSave() })
+	window.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) {
+		saveMu.Lock()
+		if saveTimer != nil {
+			saveTimer.Stop()
+			saveTimer = nil
+		}
+		saveMu.Unlock()
+		saveStateFn()
 	})
 	desktop.ConfigureNativeTray(native, window, "IAPro Nexus")
 
@@ -119,5 +190,24 @@ func main() {
 	if err := native.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Wails v3 application error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+// placeWindow restores the saved absolute position. The Linux backend reads the
+// initial position relative to the current monitor, and a display may have been
+// disconnected since the last run.
+func placeWindow(native *application.App, window application.Window, state desktop.WindowState) {
+	screens := native.Screen.GetAll()
+	areas := make([]desktop.WindowArea, 0, len(screens))
+	for _, screen := range screens {
+		area := screen.WorkArea
+		areas = append(areas, desktop.WindowArea{X: area.X, Y: area.Y, Width: area.Width, Height: area.Height})
+	}
+	if len(areas) > 0 && !state.ReachableOn(areas) {
+		window.Center()
+		return
+	}
+	if x, y := window.Position(); x != state.X || y != state.Y {
+		window.SetPosition(state.X, state.Y)
 	}
 }

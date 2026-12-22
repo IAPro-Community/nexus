@@ -354,7 +354,7 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 	go watcher.Run(watcherCtx)
 
 	if linked && !backend.OwnsEmbeddedCore() {
-		go watchLinkedCore(native)
+		go watchLinkedCore(native, backend.ServerURL)
 	}
 
 	if err := native.Run(); err != nil {

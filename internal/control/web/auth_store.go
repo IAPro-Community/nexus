@@ -290,6 +290,25 @@ func ReadListenState() (ListenState, error) {
 	return readListenState(nil, listenHealthOK)
 }
 
+// ListenStateForURL returns the listen file for a live loopback server whose
+// URL matches target. A linked HUD uses it to stay bound to the core that
+// launched it instead of any other local core that happens to be running.
+func ListenStateForURL(target string) (ListenState, error) {
+	want, err := url.Parse(strings.TrimRight(strings.TrimSpace(target), "/"))
+	if err != nil || want.Scheme == "" || want.Host == "" {
+		return ListenState{}, os.ErrNotExist
+	}
+	return readListenState(func(state ListenState) bool {
+		got, err := url.Parse(strings.TrimRight(strings.TrimSpace(state.URL), "/"))
+		if err != nil {
+			return false
+		}
+		return strings.EqualFold(got.Scheme, want.Scheme) &&
+			strings.EqualFold(got.Host, want.Host) &&
+			strings.TrimRight(got.Path, "/") == strings.TrimRight(want.Path, "/")
+	}, listenHealthOK)
+}
+
 // ReadLoopbackListenStateForBind only reuses an existing local server on the
 // address and port requested by a second local launch. Port zero means that
 // the caller explicitly requested a fresh ephemeral socket.
@@ -376,11 +395,53 @@ func readListenState(match func(ListenState) bool, healthy func(string) bool) (L
 		if json.Unmarshal(data, &state) != nil || state.URL == "" || !processAlive(state.PID) {
 			continue
 		}
-		if (match == nil || match(state)) && healthy(state.URL) {
+		if match != nil && !match(state) {
+			continue
+		}
+		// Manager LAN mode intentionally omits /api/v1/health (it would reveal
+		// the version), so it is probed through a route it does serve. A live
+		// PID alone proves nothing: the system may have reused it.
+		probe := healthy
+		if state.ManagerInternal {
+			probe = managerListenOK
+		}
+		if probe(state.URL) {
 			return state, nil
 		}
 	}
 	return ListenState{}, os.ErrNotExist
+}
+
+// managerListenOK reports whether a Manager LAN server answers at baseURL. The
+// configured networks may exclude this machine, so the server's own boundary
+// refusal is also proof that it is running.
+func managerListenOK(baseURL string) bool {
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Timeout:       400 * time.Millisecond,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Get(strings.TrimRight(baseURL, "/") + "/api/v1/manager/access")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	var body struct {
+		AccessMode string `json:"access_mode"`
+		Error      string `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body) != nil {
+		return false
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return body.AccessMode == "internal-network"
+	case http.StatusForbidden:
+		return strings.HasPrefix(body.Error, "manager internal mode:")
+	}
+	return false
 }
 
 func listenHealthOK(baseURL string) bool {

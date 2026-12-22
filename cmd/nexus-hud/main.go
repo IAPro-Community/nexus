@@ -160,7 +160,7 @@ func main() {
 	// that embedded its own Core is that Core's process, so there is nothing
 	// to follow.
 	if linked && !backend.OwnsEmbeddedCore() {
-		go watchLinkedCore(native)
+		go watchLinkedCore(native, backend.ServerURL)
 	}
 
 	// All supervised Codex/Claude/OpenCode/AGY sessions are read via the
@@ -173,10 +173,10 @@ func main() {
 	}
 }
 
-// watchLinkedCore keeps the HUD bound to the Nexus core that launched it:
-// ReadListenState only reports live, healthy loopback cores, so when the
-// companion core stops (or dies hard) the HUD follows within a few probes.
-func watchLinkedCore(app *application.App) {
+// watchLinkedCore keeps the HUD bound to the Nexus core that launched it: the
+// listen file for that exact core URL must stay live, so when the companion
+// core stops (or dies hard) the HUD follows even if another local core exists.
+func watchLinkedCore(app *application.App, coreURL string) {
 	const (
 		startGrace    = 20 * time.Second
 		probeInterval = 3 * time.Second
@@ -186,7 +186,7 @@ func watchLinkedCore(app *application.App) {
 	failures := 0
 	for {
 		time.Sleep(probeInterval)
-		if _, err := web.ReadListenState(); err != nil {
+		if _, err := web.ListenStateForURL(coreURL); err != nil {
 			failures++
 			if failures >= maxFailures {
 				app.Quit()

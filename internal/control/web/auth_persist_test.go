@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -432,5 +433,103 @@ func TestReadLoopbackListenStateForBindDoesNotFollowRedirectOrAcceptHTML(t *test
 	case <-hit:
 		t.Fatal("unexpected health redirect follow")
 	default:
+	}
+}
+
+func TestReadListenStateProbesManagerServers(t *testing.T) {
+	respond := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/v1/manager/access" {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	for name, tc := range map[string]struct {
+		handler http.HandlerFunc
+		want    bool
+	}{
+		"serving":               {respond(http.StatusOK, `{"access_mode":"internal-network"}`), true},
+		"local machine refused": {respond(http.StatusForbidden, `{"error":"manager internal mode: client outside configured network"}`), true},
+		"unrelated server":      {respond(http.StatusOK, `{}`), false},
+		"unrelated refusal":     {respond(http.StatusForbidden, `{"error":"forbidden"}`), false},
+		"nothing listening":     {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+			target := "http://127.0.0.1:1"
+			if tc.handler != nil {
+				server := httptest.NewServer(tc.handler)
+				t.Cleanup(server.Close)
+				target = server.URL
+			}
+			// The PID is alive in every case, as after the system reused it.
+			state := ListenState{URL: target, PID: os.Getpid(), Loopback: true, ManagerInternal: true}
+			if err := writeListenState(state); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ReadListenState()
+			if (err == nil) != tc.want {
+				t.Fatalf("ReadListenState()=%+v err=%v, want found=%v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadListenStateDiscoversARealManagerServer(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	srv, err := NewServer(ServerOptions{
+		Host: "127.0.0.1", Port: 0, NoOpen: true, ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); _ = srv.Start() }()
+	got, err := ReadListenState()
+	_ = srv.Shutdown(context.Background())
+	<-done
+	if err != nil || !got.ManagerInternal || got.URL != srv.URL() {
+		t.Fatalf("state=%+v err=%v", got, err)
+	}
+}
+
+func TestListenStateForURLSelectsTheOwningCoreOnly(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	health := func() *httptest.Server {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/v1/health" {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"status":"ok"}`))
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		t.Cleanup(server.Close)
+		return server
+	}
+	own := health()
+	other := health()
+	if err := writeListenState(ListenState{URL: own.URL, PID: os.Getpid(), Loopback: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeListenState(ListenState{URL: other.URL, PID: os.Getppid(), Loopback: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		removeListenState(os.Getpid())
+		removeListenState(os.Getppid())
+	})
+	got, err := ListenStateForURL(own.URL)
+	if err != nil {
+		t.Fatalf("ListenStateForURL(own): %v", err)
+	}
+	if got.URL != own.URL || got.PID != os.Getpid() {
+		t.Fatalf("ListenStateForURL selected wrong state: %+v", got)
+	}
+	if _, err := ListenStateForURL("http://127.0.0.1:1"); err == nil {
+		t.Fatal("ListenStateForURL must reject URLs with no matching live listen state")
 	}
 }

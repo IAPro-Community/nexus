@@ -175,3 +175,26 @@ func TestEmbeddedBrandAndHUDIcons(t *testing.T) {
 		t.Fatalf("NexHUDTrayIcon dimensions = %dx%d, want 32x32", hudTrayCfg.Width, hudTrayCfg.Height)
 	}
 }
+
+func TestWindowStateKeepsNormalGeometryWhileMaximized(t *testing.T) {
+	normal := WindowState{Width: 1280, Height: 800, X: 120, Y: 90}
+	maximized := normal.Observe(WindowState{Width: 2560, Height: 1440, Maximized: true})
+	if want := (WindowState{Width: 1280, Height: 800, X: 120, Y: 90, Maximized: true}); maximized != want {
+		t.Fatalf("maximized state=%+v, want %+v", maximized, want)
+	}
+	resized := WindowState{Width: 1000, Height: 700, X: 5, Y: 6}
+	if got := maximized.Observe(resized); got != resized {
+		t.Fatalf("restored state=%+v, want %+v", got, resized)
+	}
+}
+
+func TestWindowStateReachableOn(t *testing.T) {
+	displays := []WindowArea{{Width: 1920, Height: 1080}, {X: 1920, Width: 1920, Height: 1080}}
+	second := WindowState{Width: 1280, Height: 800, X: 2000, Y: 50}
+	if !second.ReachableOn(displays) {
+		t.Fatal("window on the second display must be reachable")
+	}
+	if second.ReachableOn(displays[:1]) {
+		t.Fatal("window on a disconnected display must not be reachable")
+	}
+}
