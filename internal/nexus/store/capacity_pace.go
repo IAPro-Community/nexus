@@ -22,8 +22,17 @@ type CapacityPaceSample struct {
 	Source       string    `json:"source"`
 }
 
-// RecordCapacityPaceSample is opt-in through the existing monitor, not a new
-// probe. Unknown identities, stale measurements and invalid reset times do not
+// CapacityCycleTolerance absorbs providers that report the reset as a rounded
+// countdown: two readings of one cycle can differ by a few minutes.
+const CapacityCycleTolerance = 10 * time.Minute
+
+// SameCapacityCycle reports whether two reset times identify the same cycle.
+func SameCapacityCycle(a, b time.Time) bool {
+	return a.Sub(b).Abs() <= CapacityCycleTolerance
+}
+
+// RecordCapacityPaceSample stores an observation some reader already made; it
+// never starts a probe. Unknown identities, stale measurements and invalid reset times do not
 // become forecast evidence. A 5-minute bucket bounds writes and history size.
 func (s *Store) RecordCapacityPaceSample(v CapacityPaceSample) error {
 	if s == nil || s.db == nil {
@@ -46,6 +55,26 @@ func (s *Store) RecordCapacityPaceSample(v CapacityPaceSample) error {
 		v.Provider, v.Profile, v.AccountScope, v.QuotaGroup, v.WindowKind,
 		formatStoreTime(v.ResetAt), formatStoreTime(bucket), v.UsedPercent, v.Source)
 	return err
+}
+
+// LatestCapacityReset returns the reset time of the newest sample of the same
+// resource, or the zero time when there is none.
+func (s *Store) LatestCapacityReset(v CapacityPaceSample) (time.Time, error) {
+	if s == nil || s.db == nil {
+		return time.Time{}, errors.New("capacity pace: store unavailable")
+	}
+	var reset string
+	err := s.db.QueryRow(`SELECT reset_at FROM capacity_pace_samples
+		WHERE provider = ? AND profile = ? AND account_scope = ? AND quota_group = ? AND window_kind = ?
+		ORDER BY observed_at DESC LIMIT 1`,
+		v.Provider, v.Profile, v.AccountScope, v.QuotaGroup, v.WindowKind).Scan(&reset)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return parseStoreTime(reset)
 }
 
 // ListCapacityPaceSamples reads at most a bounded amount of the retained history.
@@ -123,4 +152,36 @@ func (s *Store) PruneCapacityPaceSamples(before time.Time) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+// ListCapacityPacePeaks reduces the history of every window to at most one
+// point per step, keeping the highest use of each so no peak is lost.
+func (s *Store) ListCapacityPacePeaks(since time.Time, step time.Duration) ([]CapacityPaceSample, error) {
+	if s == nil || s.db == nil || step < time.Second {
+		return nil, errors.New("capacity pace: store unavailable")
+	}
+	// SQLite takes the other columns from the row that holds the maximum.
+	rows, err := s.db.Query(`SELECT provider, profile, account_scope, quota_group, window_kind,
+		reset_at, observed_at, used_percent, source FROM (
+			SELECT *, MAX(used_percent) FROM capacity_pace_samples WHERE observed_at >= ?
+			GROUP BY provider, profile, account_scope, quota_group, window_kind,
+				CAST(strftime('%s', observed_at) AS INTEGER) / ?
+		) ORDER BY observed_at`, formatStoreTime(since), int64(step/time.Second))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanCapacityPaceRows(rows)
+}
+
+// FirstCapacityPaceSample returns when the retained history begins, or zero.
+func (s *Store) FirstCapacityPaceSample() (time.Time, error) {
+	if s == nil || s.db == nil {
+		return time.Time{}, errors.New("capacity pace: store unavailable")
+	}
+	var first sql.NullString
+	if err := s.db.QueryRow("SELECT MIN(observed_at) FROM capacity_pace_samples").Scan(&first); err != nil || !first.Valid {
+		return time.Time{}, err
+	}
+	return parseStoreTime(first.String)
 }

@@ -929,3 +929,35 @@ func TestMonitorStatusPreservesLegacyDimensionsAndIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestTickRetainsNinetyDaysOfPaceHistory(t *testing.T) {
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC)
+	probe := &stubProbe{
+		desc: quota.ProbeDescriptor{ReadOnly: true, Granularity: quota.ProbeGranularityGroup},
+		snap: liveSnapshot(80, model.UsageLive),
+	}
+	m, s, _ := testMonitor(t,
+		[]model.Profile{{Provider: "codex", Name: "history"}},
+		&stubRegistry{probes: map[string]quota.Probe{"codex": probe}}, nil)
+	m.deps.Clock = stubClock{now: now}
+	for _, ageDays := range []int{91, 45} {
+		observed := now.Add(-time.Duration(ageDays) * 24 * time.Hour)
+		if err := s.RecordCapacityPaceSample(store.CapacityPaceSample{
+			Provider: "codex", Profile: "history", AccountScope: "codex/history/" + string(rune('a'+ageDays%2)),
+			QuotaGroup: "primary", WindowKind: "5h", ResetAt: observed.Add(5 * time.Hour),
+			ObservedAt: observed, UsedPercent: 40, Source: "OFFICIAL_API",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Tick(context.Background()); err != nil {
+		t.Fatalf("Tick() = %v", err)
+	}
+	retained, err := s.ListCapacityPaceSamples(now.Add(-90 * 24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(retained) != 1 || !retained[0].ObservedAt.Equal(now.Add(-45*24*time.Hour)) {
+		t.Fatalf("Tick retention kept %+v, want only the 45-day-old sample", retained)
+	}
+}

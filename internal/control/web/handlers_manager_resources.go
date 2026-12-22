@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
@@ -69,6 +70,7 @@ type managerResourceDTO struct {
 	Authenticated    bool                     `json:"authenticated"`
 	RateLimited      bool                     `json:"rate_limited"`
 	QuotaView        *managerQuotaViewDTO     `json:"quota_view,omitempty"`
+	Insight          *quota.AccountInsight    `json:"insight,omitempty"`
 	AccountScope     *managerResourceScopeDTO `json:"account_scope,omitempty"`
 	IdentityVerified bool                     `json:"identity_verified"`
 }
@@ -102,7 +104,7 @@ func toManagerResourceDTO(account nexus.ProviderAccount) managerResourceDTO {
 	dto := managerResourceDTO{
 		ID: account.ID, Provider: account.Provider, Profile: account.Profile,
 		DisplayName: account.DisplayName, Authenticated: account.Authenticated,
-		RateLimited: account.RateLimited,
+		RateLimited: account.RateLimited, Insight: account.Insight,
 	}
 	scopeVerified := managerIdentityVerified(account)
 	dto.IdentityVerified = scopeVerified

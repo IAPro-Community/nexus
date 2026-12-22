@@ -109,3 +109,28 @@ func TestCapacityPaceHistoryIsQueriedByVerifiedAccountAndWindow(t *testing.T) {
 		t.Fatalf("unverified identity must not fetch history: %+v %v", empty, err)
 	}
 }
+
+func TestCapacityPaceRetentionKeepsNinetyDaysAndPrunesOlderSamples(t *testing.T) {
+	s := openTestStore(t)
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC)
+	scopes := []string{"codex/history/a", "codex/history/b", "codex/history/c"}
+	for index, ageDays := range []int{91, 90, 89} {
+		observed := now.Add(-time.Duration(ageDays) * 24 * time.Hour)
+		if err := s.RecordCapacityPaceSample(CapacityPaceSample{
+			Provider: "codex", Profile: "history", AccountScope: scopes[index],
+			QuotaGroup: "primary", WindowKind: "5h", ResetAt: observed.Add(5 * time.Hour),
+			ObservedAt: observed, UsedPercent: float64(40 + index), Source: "OFFICIAL_API",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removed, err := s.PruneCapacityPaceSamples(now.Add(-90 * 24 * time.Hour))
+	if err != nil || removed != 1 {
+		t.Fatalf("pruned samples = %d, error = %v; want only the sample older than 90 days", removed, err)
+	}
+	retained, err := s.ListCapacityPaceSamples(now.Add(-90 * 24 * time.Hour))
+	if err != nil || len(retained) != 2 {
+		t.Fatalf("retained 90-day history = %d, error = %v; want 2 samples", len(retained), err)
+	}
+}

@@ -21,6 +21,7 @@ type ProviderAccount struct {
 	AvailReasons     *quota.AvailReasons          `json:"avail_reasons,omitempty"`
 	QuotaView        *quota.QuotaView             `json:"quota_view,omitempty"`
 	QuotaProjection  *quota.QuotaProjection       `json:"quota_projection,omitempty"`
+	Insight          *quota.AccountInsight        `json:"insight,omitempty"`
 	Eligibility      *quota.Eligibility           `json:"eligibility,omitempty"`
 	Capabilities     map[string]string            `json:"capabilities,omitempty"`
 	ResourceChannels []model.ResourceChannelState `json:"resource_channels,omitempty"`

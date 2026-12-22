@@ -44,6 +44,9 @@ type Monitor struct {
 	lastInterval time.Duration
 }
 
+// PaceRetention bounds the quota history kept for charts and forecasts.
+const PaceRetention = 90 * 24 * time.Hour
+
 // NewMonitor fills sane defaults for nil dependencies.
 func NewMonitor(d Dependencies) *Monitor {
 	if d.Clock == nil {
@@ -140,7 +143,7 @@ func (m *Monitor) Tick(ctx context.Context) error {
 		return nil
 	}
 	// Leader-only bounded retention. Failure here never suppresses canonical quota collection.
-	_, _ = m.deps.Store.PruneCapacityPaceSamples(now.Add(-72 * time.Hour))
+	_, _ = m.deps.Store.PruneCapacityPaceSamples(now.Add(-PaceRetention))
 
 	workers := m.deps.MaxConcurrency
 	if workers <= 0 {
@@ -416,6 +419,10 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 
 	worst := StateUnknown
 	failed := false
+	snap.ProviderID, snap.ProfileID = prof.Provider, prof.Name
+	if err := RecordPace(m.deps.Store, snap, now); err != nil {
+		failed = true
+	}
 	for _, w := range snap.Windows {
 		expiry := store.CapacityObservationExpiry(snap.FetchedAt, snap.ExpiresAt, w.ResetTime)
 		var resetAt *time.Time
@@ -432,22 +439,6 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 		}); err != nil {
 			failed = true
 			continue
-		}
-		// Sample only fresh, identity-verified LIVE usage. Cached, estimated or
-		// rate-limited data must not manufacture a consumption trend.
-		if normalizeStatus(snap.Status) == string(model.UsageLive) &&
-			trustedPaceSource(snap.Source) &&
-			scope != "" && w.ResetTime != nil && w.UsedPercent != nil &&
-			!snap.FetchedAt.IsZero() && !snap.FetchedAt.After(now.Add(time.Minute)) &&
-			now.Sub(snap.FetchedAt) <= 10*time.Minute {
-			if err := m.deps.Store.RecordCapacityPaceSample(store.CapacityPaceSample{
-				Provider: prof.Provider, Profile: prof.Name, AccountScope: scope,
-				QuotaGroup: w.Group, WindowKind: w.Kind, ResetAt: *w.ResetTime,
-				ObservedAt: snap.FetchedAt, UsedPercent: *w.UsedPercent,
-				Source: string(snap.Source),
-			}); err != nil {
-				failed = true
-			}
 		}
 		state := StateUnknown
 		reason := "untrusted snapshot status"

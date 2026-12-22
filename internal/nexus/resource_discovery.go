@@ -101,6 +101,7 @@ func (n *Nexus) listResourcesContext(ctx context.Context, detectProviders bool) 
 	sem := make(chan struct{}, 6)
 	var accWG sync.WaitGroup
 	now := time.Now()
+	history := NewUsageHistory(n.st)
 	for i, prof := range profiles {
 		accWG.Add(1)
 		go func(idx int, p model.Profile) {
@@ -212,6 +213,9 @@ func (n *Nexus) listResourcesContext(ctx context.Context, detectProviders bool) 
 				MonitoringRevision: p.MonitoringRevision,
 				LastChecked:        now,
 			}
+			// The same reading of state, pace and forecast that the terminal shows.
+			insight := history.Insight(qv, profile.PeekUsageSnapshot(p.Provider, p.Name), acc, now)
+			item.Insight = &insight
 			attachCredentialProvenance(&item, p.Provider, p.Name, authenticated, acc.ExternalAccountID)
 			// The canonical projection carries the reservation policy, so the
 			// inventory names the real barrier instead of a quota reason.

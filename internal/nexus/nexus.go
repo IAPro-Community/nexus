@@ -274,6 +274,7 @@ func Default() *Nexus {
 		defaultNexus.wireQuotaPatternContinuity()
 		if st != nil {
 			events.DefaultBus().SetRecorder(newEventMetadataRecorder(st))
+			NewUsageHistory(st).Observe()
 			// Keep legacy runs durable but do not restart their workers or scheduler
 			// unless the operator explicitly opted into this experimental mode.
 			if AdvancedFeatureEnabled("MISSIONS") {

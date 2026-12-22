@@ -58,8 +58,12 @@ func TestPredictPaceTrustAndIsolation(t *testing.T) {
 	}
 	latest.AccountScope = "codex/verified-1"
 	latest.Status = "CACHED"
+	if f := ForecastForObservation(samples, latest, now); f == nil {
+		t.Fatal("a recent cached copy of a live reading must be projected")
+	}
+	latest.Status = "ESTIMATED"
 	if f := ForecastForObservation(samples, latest, now); f != nil {
-		t.Fatalf("cached status must not produce live forecast: %+v", f)
+		t.Fatalf("estimated status must not produce a forecast: %+v", f)
 	}
 	latest.Status = "LIVE"
 	latest.FetchedAt = now.Add(-30 * time.Minute)

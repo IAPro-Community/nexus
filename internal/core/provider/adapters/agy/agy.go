@@ -945,7 +945,9 @@ func parseAgyQuotaOutput(output string) ([]model.UsageWindow, bool) {
 		}
 		pct = agyClampPercent(pct)
 		reset := ""
+		var resetAt *time.Time
 		if len(fields) >= 4 {
+			resetAt = parseAgyResetTime(strings.TrimSpace(fields[3]), time.Now())
 			reset = formatAgyReset(strings.TrimSpace(fields[3]))
 		}
 		group := "gemini"
@@ -975,6 +977,7 @@ func parseAgyQuotaOutput(output string) ([]model.UsageWindow, bool) {
 			RemainingPercent: &remaining,
 			UsedPercent:      &usedCopy,
 			ResetDescription: reset,
+			ResetTime:        resetAt,
 		})
 	}
 	if !agyQuotaComplete(windows) {
@@ -995,6 +998,35 @@ func agyQuotaComplete(windows []model.UsageWindow) bool {
 		}
 	}
 	return false
+}
+
+var agyCountdown = regexp.MustCompile(`(?i)refreshes in\s+(?:(\d+)d)?\s*(?:(\d+)h)?\s*(?:(\d+)m)?`)
+
+// parseAgyResetTime turns the reset field into an absolute time. The CLI prints
+// a timestamp or a countdown depending on its version; the countdown has
+// one-minute precision, which SameCapacityCycle absorbs.
+func parseAgyResetTime(raw string, now time.Time) *time.Time {
+	if at, err := time.Parse(time.RFC3339, raw); err == nil {
+		if !at.After(now) {
+			return nil
+		}
+		return &at
+	}
+	match := agyCountdown.FindStringSubmatch(raw)
+	if match == nil {
+		return nil
+	}
+	var left time.Duration
+	for i, unit := range []time.Duration{24 * time.Hour, time.Hour, time.Minute} {
+		if n, err := strconv.Atoi(match[i+1]); err == nil {
+			left += time.Duration(n) * unit
+		}
+	}
+	if left <= 0 {
+		return nil
+	}
+	at := now.Add(left).UTC().Truncate(time.Minute)
+	return &at
 }
 
 func formatAgyReset(raw string) string {

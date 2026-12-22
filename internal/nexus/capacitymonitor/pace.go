@@ -1,11 +1,13 @@
 package capacitymonitor
 
 import (
+	"errors"
 	"math"
 	"sort"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -88,10 +90,10 @@ func PredictPace(samples []store.CapacityPaceSample, now time.Time) *PaceForecas
 }
 
 // ForecastForObservation selects exactly the reset cycle and account that
-// produced the currently displayed LIVE observation. Older identities and
+// produced the currently displayed observation, live or recently cached. Older identities and
 // older cycles can never appear as a current projection.
 func ForecastForObservation(all []store.CapacityPaceSample, current store.ObservationRecord, now time.Time) *PaceForecast {
-	if current.AccountScope == "" || current.Status != "LIVE" ||
+	if current.AccountScope == "" || !trustedPaceStatus(model.UsageStatus(current.Status)) ||
 		current.FetchedAt.IsZero() || current.FetchedAt.After(now.Add(time.Minute)) ||
 		now.Sub(current.FetchedAt) > 10*time.Minute {
 		return nil
@@ -102,7 +104,7 @@ func ForecastForObservation(all []store.CapacityPaceSample, current store.Observ
 		if v.Provider != current.Provider || v.Profile != current.Profile ||
 			v.AccountScope != current.AccountScope || v.QuotaGroup != current.QuotaGroup ||
 			v.WindowKind != current.WindowKind || !v.ResetAt.After(now) ||
-			(current.ResetAt != nil && !v.ResetAt.Equal(*current.ResetAt)) {
+			(current.ResetAt != nil && !store.SameCapacityCycle(v.ResetAt, *current.ResetAt)) {
 			continue
 		}
 		if v.ObservedAt.After(latest) &&
@@ -136,7 +138,96 @@ func ForecastForObservation(all []store.CapacityPaceSample, current store.Observ
 	return PredictPace(selected, now)
 }
 
-// Pace sampling requires a provider-sourced LIVE observation. Local-file,
+// paceEvidenceMaxAge bounds how old a reading may be and still be recorded or
+// projected. The original FetchedAt is always kept.
+const paceEvidenceMaxAge = 10 * time.Minute
+
+// trustedPaceStatus accepts a cached copy of a live reading: the capacity probe
+// labels every reading CACHED on purpose, so requiring LIVE recorded nothing.
+func trustedPaceStatus(status model.UsageStatus) bool {
+	switch normalizeStatus(status) {
+	case string(model.UsageLive), string(model.UsageCached):
+		return true
+	default:
+		return false
+	}
+}
+
+// PaceSamples extracts the history points of one reading. Estimated,
+// rate-limited, unattributed or old readings produce none.
+func PaceSamples(snap model.UsageSnapshot, now time.Time) []store.CapacityPaceSample {
+	scope := scopeKey(snap.AccountScope)
+	if scope == "" || !trustedPaceStatus(snap.Status) || !trustedPaceSource(snap.Source) ||
+		snap.FetchedAt.IsZero() || snap.FetchedAt.After(now.Add(time.Minute)) ||
+		now.Sub(snap.FetchedAt) > paceEvidenceMaxAge {
+		return nil
+	}
+	samples := make([]store.CapacityPaceSample, 0, len(snap.Windows))
+	for _, w := range snap.Windows {
+		if w.ResetTime == nil || w.UsedPercent == nil {
+			continue
+		}
+		samples = append(samples, store.CapacityPaceSample{
+			Provider: snap.ProviderID, Profile: snap.ProfileID, AccountScope: scope,
+			QuotaGroup: w.Group, WindowKind: w.Kind, ResetAt: *w.ResetTime,
+			ObservedAt: snap.FetchedAt, UsedPercent: *w.UsedPercent, Source: string(snap.Source),
+		})
+	}
+	return samples
+}
+
+// RecordPace stores the history points of one reading. The reset time identifies
+// the cycle, so small differences between readings keep the first one seen.
+func RecordPace(st *store.Store, snap model.UsageSnapshot, now time.Time) error {
+	var errs []error
+	for _, sample := range PaceSamples(snap, now) {
+		known, err := st.LatestCapacityReset(sample)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !known.IsZero() && store.SameCapacityCycle(known, sample.ResetAt) {
+			sample.ResetAt = known
+		}
+		errs = append(errs, st.RecordCapacityPaceSample(sample))
+	}
+	return errors.Join(errs...)
+}
+
+// ForecastsForSnapshot projects every window of a reading, keyed by
+// quota.ForecastKey. Windows without enough history are absent.
+func ForecastsForSnapshot(st *store.Store, snap model.UsageSnapshot, now time.Time) map[string]quota.WindowForecast {
+	forecasts := map[string]quota.WindowForecast{}
+	for _, sample := range PaceSamples(snap, now) {
+		observation := store.ObservationRecord{
+			Provider: sample.Provider, Profile: sample.Profile, AccountScope: sample.AccountScope,
+			QuotaGroup: sample.QuotaGroup, WindowKind: sample.WindowKind, Status: string(snap.Status),
+			Source: sample.Source, UsedPercent: &sample.UsedPercent, FetchedAt: sample.ObservedAt, ResetAt: &sample.ResetAt,
+		}
+		history, err := st.ListCapacityPaceSamplesForResource(observation, now.Add(-24*time.Hour))
+		if err != nil {
+			continue
+		}
+		if forecast := ForecastForObservation(history, observation, now); forecast != nil {
+			forecasts[quota.ForecastKey(sample.QuotaGroup, sample.WindowKind)] = forecast.Window()
+		}
+	}
+	return forecasts
+}
+
+// Window converts the projection to the vocabulary shared by every surface.
+func (f *PaceForecast) Window() quota.WindowForecast {
+	if f == nil {
+		return quota.WindowForecast{Status: quota.ForecastInsufficient}
+	}
+	status := quota.ForecastLasts
+	if f.Status == "RISING" {
+		status = quota.ForecastExhausts
+	}
+	return quota.WindowForecast{Status: status, ExhaustsAt: f.ExhaustsAt, UsedPerHour: f.UsedPerHour, Confidence: f.Confidence, Samples: f.Samples}
+}
+
+// Pace sampling requires a provider-sourced observation. Local-file,
 // inferred and unattributed observations cannot seed a reliable slope.
 func trustedPaceSource(source model.UsageSource) bool {
 	switch source {
