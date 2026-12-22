@@ -9,6 +9,10 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/ids"
 )
 
+// ErrInvalidAgentGroup marks caller-supplied group metadata or membership that
+// failed validation, so HTTP handlers can distinguish 4xx from storage errors.
+var ErrInvalidAgentGroup = errors.New("invalid agent group")
+
 // ListAgentGroups returns groups and ordered persistent Agent identities for a project.
 func (s *Store) ListAgentGroups(projectID string) ([]AgentGroup, error) {
 	rows, err := s.db.Query(`SELECT id,project_id,name,task,worktree,feature,position,created_at,updated_at
@@ -67,7 +71,7 @@ func (s *Store) CreateAgentGroup(projectID, name, task, worktree, feature string
 	}
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 120 {
-		return AgentGroup{}, errors.New("group name must contain 1 to 120 characters")
+		return AgentGroup{}, fmt.Errorf("%w: group name must contain 1 to 120 characters", ErrInvalidAgentGroup)
 	}
 	now := time.Now().UTC()
 	id := "agp_" + ids.NewRuntimeID()
@@ -94,18 +98,18 @@ func (s *Store) UpdateAgentGroup(projectID string, group AgentGroup) (AgentGroup
 	group.Worktree = strings.TrimSpace(group.Worktree)
 	group.Feature = strings.TrimSpace(group.Feature)
 	if group.Name == "" || len(group.Name) > 120 {
-		return AgentGroup{}, errors.New("group name must contain 1 to 120 characters")
+		return AgentGroup{}, fmt.Errorf("%w: group name must contain 1 to 120 characters", ErrInvalidAgentGroup)
 	}
 	if len(group.AgentIDs) > 500 {
-		return AgentGroup{}, errors.New("group cannot contain more than 500 agents")
+		return AgentGroup{}, fmt.Errorf("%w: group cannot contain more than 500 agents", ErrInvalidAgentGroup)
 	}
 	seen := make(map[string]struct{}, len(group.AgentIDs))
 	for _, id := range group.AgentIDs {
 		if strings.TrimSpace(id) == "" {
-			return AgentGroup{}, errors.New("agent id is required")
+			return AgentGroup{}, fmt.Errorf("%w: agent id is required", ErrInvalidAgentGroup)
 		}
 		if _, ok := seen[id]; ok {
-			return AgentGroup{}, fmt.Errorf("duplicate agent id %q", id)
+			return AgentGroup{}, fmt.Errorf("%w: duplicate agent id %q", ErrInvalidAgentGroup, id)
 		}
 		seen[id] = struct{}{}
 	}
@@ -128,7 +132,7 @@ func (s *Store) UpdateAgentGroup(projectID string, group AgentGroup) (AgentGroup
 			return AgentGroup{}, err
 		}
 		if count != 1 {
-			return AgentGroup{}, fmt.Errorf("agent %q does not belong to project or is not persistent", id)
+			return AgentGroup{}, fmt.Errorf("%w: agent %q does not belong to project or is not persistent", ErrInvalidAgentGroup, id)
 		}
 	}
 	now := time.Now().UTC()

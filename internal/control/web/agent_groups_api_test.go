@@ -3,7 +3,9 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
@@ -175,5 +177,61 @@ func TestAgentGroupsAPIUsesDurableProjectScopedMembership(t *testing.T) {
 	}
 	if body.Agent.ID != agent.ID {
 		t.Fatalf("Agent identity after group deletion=%q, want %q", body.Agent.ID, agent.ID)
+	}
+}
+
+func TestAgentGroupsAPIErrorClassification(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	nexus.ResetDefaultForTest()
+	t.Cleanup(nexus.ResetDefaultForTest)
+	client, srv, csrf := csrfClient(t)
+	base := srv.URL()
+
+	body, _ := json.Marshal(map[string]string{"name": "Classification", "path": t.TempDir()})
+	request, _ := http.NewRequest(http.MethodPost, base+"/api/v1/projects", bytes.NewReader(body))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project store.Project
+	if err := json.NewDecoder(response.Body).Decode(&project); err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	groupsURL := base + "/api/v1/projects/" + project.ID + "/agent-groups"
+
+	missingBody, _ := json.Marshal(map[string]any{"name": "Missing", "agent_ids": []string{}})
+	request, _ = http.NewRequest(http.MethodPut, groupsURL+"/agp_missing", bytes.NewReader(missingBody))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err = client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("updating missing group status=%d, want 404", response.StatusCode)
+	}
+
+	invalidBody, _ := json.Marshal(map[string]any{"name": " ", "agent_ids": []string{}})
+	request, _ = http.NewRequest(http.MethodPut, groupsURL+"/agp_missing", bytes.NewReader(invalidBody))
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err = client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid group name status=%d, want 400", response.StatusCode)
+	}
+
+	// An unexpected storage error must surface as 5xx rather than be
+	// misreported as a client validation failure (issue #218).
+	recorder := httptest.NewRecorder()
+	writeAgentGroupError(recorder, errors.New("database is locked"))
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("storage error status=%d, want 500", recorder.Code)
 	}
 }

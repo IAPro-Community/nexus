@@ -2,12 +2,26 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
+
+// writeAgentGroupError maps validation, missing-row and storage failures to
+// their own HTTP statuses instead of collapsing every store error into 400.
+func writeAgentGroupError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrInvalidAgentGroup):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "agent group not found")
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	}
+}
 
 // handleProjectAgentGroups manages durable, project-scoped Agent groups.
 // Collection: GET/POST /api/v1/projects/{project}/agent-groups
@@ -50,7 +64,11 @@ func (h *NexusHandler) handleProjectAgentGroups(w http.ResponseWriter, r *http.R
 			}
 			group, err := st.CreateAgentGroup(projectID, body.Name, body.Task, body.Worktree, body.Feature)
 			if err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
+				if errors.Is(err, store.ErrNotFound) {
+					writeError(w, http.StatusNotFound, "project not found")
+				} else {
+					writeAgentGroupError(w, err)
+				}
 				return
 			}
 			writeJSON(w, http.StatusCreated, group)
@@ -78,7 +96,7 @@ func (h *NexusHandler) handleProjectAgentGroups(w http.ResponseWriter, r *http.R
 			Feature: body.Feature, AgentIDs: body.AgentIDs,
 		})
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeAgentGroupError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, group)
