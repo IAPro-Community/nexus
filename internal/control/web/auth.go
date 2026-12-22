@@ -66,6 +66,11 @@ type Session struct {
 	Role string
 }
 
+// managerLANSessionContextKey marks the ephemeral role installed by the
+// network-only Manager middleware. It is unexported so callers cannot forge a
+// Manager session by supplying an HTTP header or URL value.
+type managerLANSessionContextKey struct{}
+
 // CanControl reports whether the session may perform mutating operations.
 // Only sessions explicitly granted RoleController (or the local host session)
 // may write; a viewer or manager session is never a controller.
@@ -286,6 +291,9 @@ func (a *AuthManager) CreateSession() (*Session, error) {
 }
 
 func (a *AuthManager) AuthenticateRequest(r *http.Request) *Session {
+	if session, ok := r.Context().Value(managerLANSessionContextKey{}).(*Session); ok && session != nil {
+		return session
+	}
 	var token string
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
 		token = cookie.Value

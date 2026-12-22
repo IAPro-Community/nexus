@@ -27,6 +27,7 @@ const sourcePaths = [
   '../usage/UsageBalancingPanel.tsx',
   '../usage/UsageAccountCard.tsx',
   '../usage/ManagerAccountsPanel.tsx',
+  '../usage/ManagerOverviewPanel.tsx',
   '../usage/ManagerReportsPanel.tsx',
   '../agents/AgentsSurface.tsx',
   '../../nexus/AgentTerminal.tsx',

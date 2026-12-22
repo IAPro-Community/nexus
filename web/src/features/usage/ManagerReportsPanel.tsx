@@ -318,8 +318,11 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                   <p>{t('usage.managerReportNoCycles')}</p>
                 ) : (
                   a.windows.map((w) => (
-                    <section className={styles.window} key={JSON.stringify([w.group, w.kind])}>
-                      <strong>{[w.group, w.kind].filter(Boolean).join(' · ')}</strong>
+                    <section
+                      className={styles.window}
+                      key={JSON.stringify([w.provider, w.group, w.kind])}
+                    >
+                      <strong>{[w.provider, w.group, w.kind].filter(Boolean).join(' · ')}</strong>
                       {w.mean_peak === null || w.mean_peak === undefined ? (
                         <p>{t('usage.managerReportCoverageInsufficient')}</p>
                       ) : (

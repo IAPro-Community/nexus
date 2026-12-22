@@ -22,6 +22,7 @@ const sourceFiles = [
   '../usage/UsageSurface.tsx',
   '../usage/UsageAccountCard.tsx',
   '../usage/ManagerAccountsPanel.tsx',
+  '../usage/ManagerOverviewPanel.tsx',
   '../usage/ManagerReportsPanel.tsx',
   '../usage/UsageBalancingPanel.tsx',
   '../../nexus/AgentTerminal.tsx',

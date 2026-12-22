@@ -5,7 +5,7 @@ import '../../i18n';
 import { ManagerReportGroups } from './ManagerReportGroups';
 
 describe('ManagerReportGroups', () => {
-  it('separates declared currencies and labels provider cost as unreported', () => {
+  it('separates declared currencies and labels provider-level evidence', () => {
     const html = renderToStaticMarkup(
       React.createElement(ManagerReportGroups, {
         groups: [
@@ -21,6 +21,7 @@ describe('ManagerReportGroups', () => {
             measured_cost_status: 'not_reported',
             windows: [
               {
+                provider: 'codex',
                 group: 'primary',
                 kind: '5h',
                 mean_peak: 29,
@@ -46,7 +47,8 @@ describe('ManagerReportGroups', () => {
     expect(html).toContain('US$\u00a012,00');
     expect(html).toContain('R$\u00a050,00');
     expect(html).toContain('Sem dados de custo medido pelo provedor');
-    expect(html).toContain('Uso abaixo de 30% em 5 ciclos completos');
+    expect(html).toContain('codex · primary · 5h');
+    expect(html).toContain('Pelo menos uma conta teve uso abaixo de 30% em 5 ciclos completos');
     expect(html).toContain('Sinal baseado em amostras observadas');
   });
 });

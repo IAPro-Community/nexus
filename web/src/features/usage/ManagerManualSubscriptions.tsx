@@ -41,7 +41,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
   const [draft, setDraft] = useState<ManagerManualSubscription>();
   const [cost, setCost] = useState('');
   const [currency, setCurrency] = useState('BRL');
-  const [target, setTarget] = useState('');
+  const [targets, setTargets] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // Both lists travel together: a link writes the declaration and the account,
@@ -82,7 +82,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
   const recover = async (message: string) => {
     try {
       const fresh = await load();
-      setTarget('');
+      setTargets({});
       setDraft((current) =>
         current && fresh.some((row) => row.id === current.id && row.revision === current.revision)
           ? current
@@ -115,6 +115,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
     (account) => account.authenticated && managerScope(account),
   );
   const link = async (row: ManagerManualSubscription) => {
+    const target = targets[row.id] ?? '';
     const account = eligible.find((candidate) => candidate.id === target);
     const scope = account && managerScope(account);
     if (!account || !account.authenticated || !scope) return;
@@ -137,7 +138,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
       setBusy(false);
       return;
     }
-    setTarget('');
+    setTargets((current) => ({ ...current, [row.id]: '' }));
     await reload();
     setBusy(false);
   };
@@ -305,8 +306,8 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
             <div className={styles.toolbar}>
               <Select
                 aria-label={t('usage.managerManualLinkTarget')}
-                value={target}
-                onChange={setTarget}
+                value={targets[row.id] ?? ''}
+                onChange={(value) => setTargets((current) => ({ ...current, [row.id]: value }))}
                 options={[
                   { value: '', label: t('usage.managerManualLinkTarget') },
                   ...eligible.map((account) => ({
@@ -315,7 +316,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
                   })),
                 ]}
               />
-              <Button disabled={busy || !target} onClick={() => void link(row)}>
+              <Button disabled={busy || !targets[row.id]} onClick={() => void link(row)}>
                 {t('usage.managerManualLink')}
               </Button>
             </div>

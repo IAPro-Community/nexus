@@ -20,10 +20,12 @@ import (
 
 // CoreConfig encapsulates runtime options for the reusable Nexus Core.
 type CoreConfig struct {
-	Host   string
-	Port   int
-	NoOpen bool
-	Remote bool
+	Host              string
+	Port              int
+	NoOpen            bool
+	Remote            bool
+	ManagerInternal   bool
+	ManagerAllowCIDRs []string
 	// DisableHostsFile prevents embedded/native surfaces from requiring
 	// administrator privileges just to register the optional nexus.localhost alias.
 	DisableHostsFile   bool
@@ -72,7 +74,7 @@ func (c *Core) Start(ctx context.Context) error {
 	nexus.Default().StartCapacityMonitor(ctx)
 	c.mu.Lock()
 	presence := c.cfg.RemotePresence
-	if presence == nil && c.cfg.RemoteConnect == nil {
+	if !c.cfg.ManagerInternal && presence == nil && c.cfg.RemoteConnect == nil {
 		presence = defaultRemotePresence(nexus.Default().Store())
 	}
 	srv, err := web.NewServer(web.ServerOptions{
@@ -80,6 +82,8 @@ func (c *Core) Start(ctx context.Context) error {
 		Port:               c.cfg.Port,
 		NoOpen:             c.cfg.NoOpen,
 		Remote:             c.cfg.Remote,
+		ManagerInternal:    c.cfg.ManagerInternal,
+		ManagerAllowCIDRs:  c.cfg.ManagerAllowCIDRs,
 		DisableHostsFile:   c.cfg.DisableHostsFile,
 		TunnelHost:         c.cfg.TunnelHost,
 		RemotePresence:     presence,
@@ -98,7 +102,9 @@ func (c *Core) Start(ctx context.Context) error {
 	// explicit opt-in flag. The OS credential store can block without a
 	// cancellable deadline, so composition must never delay server readiness:
 	// the legacy remote access flow stays untouched until installation.
-	composeRemoteConnectForStartup(ctx, c.server, nexus.Default().Store())
+	if !c.cfg.ManagerInternal {
+		composeRemoteConnectForStartup(ctx, c.server, nexus.Default().Store())
+	}
 
 	if os.Getenv("NEXUS_DISABLE_ORPHAN_REAP") != "1" {
 		go func() {

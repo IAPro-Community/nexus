@@ -152,7 +152,11 @@ process.stdin.on('data', function (chunk) {
 });
 `;
 
-export async function startFixtureServer({ composerFlow = false, features = [] } = {}) {
+export async function startFixtureServer({
+  composerFlow = false,
+  features = [],
+  managerInternal = false,
+} = {}) {
   ensureNexusBinary(repoRoot);
   const isolatedDataDir =
     process.env.NEXUS_E2E_DATA_DIR || path.join(tmpdir(), `nexus-surface-e2e-${process.pid}`);
@@ -187,13 +191,22 @@ export async function startFixtureServer({ composerFlow = false, features = [] }
     NEXUS_E2E_PROJECT_PATH: isolatedProjectPath,
     PATH: `${fakeBridgeDir}${path.delimiter}${process.env.PATH || ''}`,
   };
+  if (managerInternal) {
+    delete serverEnv.NEXUS_REMOTE_ORIGIN;
+    delete serverEnv.NEXUS_TUNNEL_TOKEN;
+    delete serverEnv.NEXUS_TUNNEL_HOSTNAME;
+  }
   let serverOutput = '';
   const appendOutput = (chunk) => {
     serverOutput += chunk.toString();
     // Cap the retained tail: long soaks must not grow memory unbounded.
     if (serverOutput.length > 65536) serverOutput = serverOutput.slice(-65536);
   };
-  const server = spawn(binPath, ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'], {
+  const serverArgs = ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'];
+  if (managerInternal) {
+    serverArgs.push('--manager-internal', '--manager-allow-cidr', '127.0.0.0/8');
+  }
+  const server = spawn(binPath, serverArgs, {
     cwd: repoRoot,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -221,7 +234,13 @@ export async function startFixtureServer({ composerFlow = false, features = [] }
         env: serverEnv,
       });
       const candidate = String(result.stdout || '').trim();
-      if (!/#nexus_bootstrap=[a-f0-9]+$/i.test(candidate)) return false;
+      if (
+        managerInternal
+          ? !candidate.endsWith('/manager')
+          : !/#nexus_bootstrap=[a-f0-9]+$/i.test(candidate)
+      ) {
+        return false;
+      }
       clearTimeout(timer);
       clearInterval(poll);
       resolved = true;

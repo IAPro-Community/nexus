@@ -1763,6 +1763,9 @@ export const en = {
     emptyTimelineHint: 'CLI sessions and interventions will appear here as they run.',
   },
   discovery: {
+    managerExecutiveTitle: 'Manager executive overview',
+    managerExecutiveBody:
+      'Review capacity, accounts needing attention, forecasts, and commitments in a dedicated external manager page.',
     chatTeamTitle: 'Team through the chat',
     chatTeamBody:
       'Ask for agent collaboration right in the chat: you see the proposal and approve it before anything runs.',
@@ -1881,6 +1884,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    managerExecutiveOverviewTitle: 'Start with the manager overview',
+    managerExecutiveOverviewBody:
+      'Indicators keep observed data, forecasts, and declared monthly costs separate. Missing samples do not mean zero.',
     chatComposerTitle: 'Write your first question',
     chatComposerBody:
       'The message field starts focused. Simple questions stay in the direct chat; asking for a team opens a proposal you approve.',
@@ -2378,7 +2384,45 @@ export const en = {
   manager: {
     panelTitle: 'Nexus Manager',
     panelSubtitle: 'Restricted to accounts and allocations',
+    openExecutivePortal: 'External manager overview',
+    navigationLabel: 'Manager navigation',
+    overviewNav: 'Executive overview',
+    accountsNav: 'Accounts and allocations',
+    overviewEyebrow: 'AI operations',
+    overviewTitle: 'Manager overview',
+    overviewSubtitle: 'Observed capacity, forecasts, and commitments across connected accounts.',
+    overviewRefresh: 'Refresh overview',
+    overviewPartialData:
+      'Some data could not be refreshed. Retained metrics remain identified as observed.',
+    overviewSummary: 'Account status summary',
+    overviewObservedTitle: 'Observed usage now',
+    overviewObservedHint:
+      'Highest recent utilization by account and window, without combining providers.',
+    overviewLiveLabel: 'Current quota',
+    overviewNoObserved: 'No account has an observable current percentage.',
+    overviewForecastTitle: 'Projected at reset',
+    overviewForecastHint: 'Estimate based on sampled pace; it does not guarantee exhaustion.',
+    overviewForecastBadge: 'Confidence shown',
+    overviewNoForecast: 'There are not enough samples for a forecast yet.',
+    overviewAttentionTitle: 'Attention queue',
+    overviewAttentionHint: 'Limited accounts, reached targets, or projected exhaustion.',
+    overviewNoAttention: 'No alerts are supported by the current data.',
+    overviewOpenAccounts: 'Open accounts and allocations',
+    overviewReasonLimited: 'Provider reported a limit',
+    overviewReasonTarget: 'Usage target reached',
+    overviewReasonForecast: 'Projected at reset: {{percent}}',
+    overviewCommitmentsTitle: 'Commitments and renewals',
+    overviewCommitmentsHint: 'Declared monthly costs, kept separate by currency.',
+    overviewNoCommitments: 'No monthly costs have been declared.',
+    overviewRenewalsTitle: 'Upcoming renewals',
+    overviewNoRenewals: 'No renewals are recorded in the next 30 days.',
+    overviewEvidenceNote:
+      'Usage and forecasts come from available samples. Missing data does not mean zero usage. Monthly costs are manual declarations, not measured charges.',
+    confidence: { low: 'low confidence', medium: 'medium confidence', high: 'high confidence' },
     scopeBadge: 'Restricted access',
+    internalNetworkBadge: 'Internal network',
+    internalNetworkHint: 'Passwordless access works only inside the configured private network.',
+    staleDataHint: 'Refresh failed; the displayed data may be out of date',
     scopeHint:
       'This session reaches only the account inventory and declared allocations. Terminals, files and agents are not available.',
     noWorkspace: 'No workspace access',
@@ -2469,6 +2513,9 @@ export const en = {
     managerCostProviderReported: 'Provider-reported',
     managerCostApiEquivalent: 'API equivalent (estimated)',
     managerCostInferred: 'Inferred (not measured)',
+    managerCostNotObserved: 'No samples',
+    managerCostStatusReported: 'Provider-reported values are available',
+    managerCostStatusPartial: 'Evidence is available for some accounts',
     managerCostSources: 'Sources',
     managerCostUnknown: 'Observations with unknown cost',
     managerCostUnattributedTitle: 'Unattributed consumption',
@@ -2489,7 +2536,8 @@ export const en = {
     managerReportSegment: 'Segment {{number}}',
     managerReportSegmentValue: 'Segment {{number}}: {{value}} observed usage',
     managerReportSegmentMissing: 'Segment {{number}}: no sample',
-    managerReportIdleSignal: 'Usage below 30% across {{count}} complete cycles',
+    managerReportIdleSignal:
+      'At least one account stayed below 30% across {{count}} complete cycles',
     managerReportIdleHint:
       'This signal is based on observed samples; it does not change a plan, bill, or allocation.',
     managerReportIdleInsufficient: 'Insufficient data to assess idle capacity.',
@@ -2575,7 +2623,7 @@ export const en = {
     managerIdentity: 'Reconnect and verify the account to edit its allocation.',
     managerNotActivity: 'Allocation is declared, not proof of individual usage.',
     managerMissingQuota: 'Unavailable or stale',
-    managerMetricsUnavailable: 'Historical metrics and forecasts are currently unavailable.',
+    managerMetricsUnavailable: "Metrics couldn't be refreshed; previous forecasts may be stale.",
     managerMetricsRecovered: 'Historical metrics and forecasts are available again.',
     managerSyncUnavailable: 'Could not refresh allocations. Showing the last received data.',
     managerSaved: 'Allocation saved',

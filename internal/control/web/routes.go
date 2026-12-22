@@ -43,7 +43,7 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	s, api := deps.server, deps.api
 	mux.HandleFunc("/api/v1/health", api.handleHealth)
-	mux.HandleFunc("/api/v1/session", api.handleSession)
+	mux.HandleFunc("/api/v1/session", s.managerSessionHandler(api.handleSession))
 	mux.HandleFunc("/api/v1/auth/bootstrap", s.handleAuthBootstrap)
 	mux.HandleFunc("/api/v1/auth/pair", s.handleAuthPair)
 	mux.HandleFunc("/api/v1/auth/loopback-reauth", s.handleAuthLoopbackReauth)
@@ -142,6 +142,17 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/manager/subscriptions/link", s.authMiddleware(h.handleManagerSubscriptions))
 	mux.HandleFunc("/api/v1/manager/subscriptions/history", s.authMiddleware(h.handleManagerSubscriptions))
 	mux.HandleFunc("/api/v1/manager/report", s.authMiddleware(h.handleManagerReport))
+	mux.HandleFunc("/api/v1/manager/access", s.authMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		mode := "authenticated"
+		if s.managerInternal {
+			mode = "internal-network"
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"access_mode": mode})
+	}))
 	mux.HandleFunc("/api/v1/capacity/history", s.authMiddleware(h.handleCapacityHistory))
 	mux.HandleFunc("/api/v1/capacity/pace.csv", s.authMiddleware(h.handleCapacityPaceCSV))
 	mux.HandleFunc("/api/v1/providers/public-status", s.authMiddleware(h.handlePublicServiceStatus))

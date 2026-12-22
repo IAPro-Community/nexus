@@ -23,7 +23,7 @@ export type BrowserSession = {
   csrf_token?: string;
   expires_at?: string;
   idle_timeout?: number;
-  role?: 'controller' | 'viewer';
+  role?: 'controller' | 'viewer' | 'manager';
 };
 
 export type APIErrorPayload = {
@@ -138,7 +138,7 @@ export async function initSession(): Promise<BrowserSession> {
     // Non-browser callers have no location and must not fail before the session probe.
     const browserLocation = typeof window === 'undefined' ? undefined : window.location;
     const hostname = (browserLocation?.hostname || '').toLowerCase();
-    if (
+    const plaintextRemoteBrowser =
       !isDesktopApp() &&
       browserLocation?.protocol === 'http:' &&
       ![
@@ -148,8 +148,22 @@ export async function initSession(): Promise<BrowserSession> {
         'nexus.localhost',
         'nexus.dev',
         'wails.localhost',
-      ].includes(hostname)
-    ) {
+      ].includes(hostname);
+    if (plaintextRemoteBrowser) {
+      // LAN Manager mode deliberately has no cookie or login. Probe only the
+      // same-origin session endpoint, and accept its ephemeral manager role;
+      // ordinary HTTP sessions remain blocked because their cookies are not
+      // secure on a network interface.
+      const response = await fetch('/api/v1/session', {
+        headers: { Accept: 'application/json' },
+      });
+      if (response.ok) {
+        const data = (await response.json()) as BrowserSession;
+        if (data.authenticated && data.role === 'manager') {
+          if (data.csrf_token) csrfToken = data.csrf_token;
+          return data;
+        }
+      }
       return { authenticated: false };
     }
     if (bootstrapToken && !isDesktopApp()) {
@@ -324,7 +338,7 @@ async function probeCurrentSession(): Promise<BrowserSession | null> {
 export async function rotateSession(): Promise<BrowserSession> {
   if (sessionRotationInFlight) return sessionRotationInFlight;
   const pending = (async (): Promise<BrowserSession> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
     if (desktopAuthToken) headers.Authorization = `Bearer ${desktopAuthToken}`;
     const res = await fetch('/api/v1/session/rotate', { method: 'POST', headers });

@@ -216,7 +216,7 @@ describe('ManagerAccountsPanel two-session synchronization', () => {
     document.body.append(container);
     const root = await renderPanel(container, [account]);
     expect(container.textContent).toContain(
-      'Métricas históricas e previsões indisponíveis no momento.',
+      'Não foi possível atualizar as métricas; previsões anteriores podem estar desatualizadas.',
     );
 
     mocks.metrics.mockResolvedValue([]);
@@ -226,7 +226,7 @@ describe('ManagerAccountsPanel two-session synchronization', () => {
       await Promise.resolve();
     });
     expect(container.textContent).not.toContain(
-      'Métricas históricas e previsões indisponíveis no momento.',
+      'Não foi possível atualizar as métricas; previsões anteriores podem estar desatualizadas.',
     );
     expect(container.textContent).toContain(
       'Métricas históricas e previsões voltaram a responder.',

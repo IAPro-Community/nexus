@@ -2,6 +2,7 @@ import type { ManagerSubscription } from '../../types';
 import { asStringArray } from '../../lib/safeArray';
 
 export interface ManagerReportWindow {
+  provider?: string;
   group: string;
   kind: string;
   mean_peak: number | null;
@@ -26,6 +27,8 @@ export interface ManagerCycleCoverage {
   covered_cycles: number;
   mean_peak: number | null;
   idle_signal: boolean;
+  idle_signal_cycles?: number;
+  idle_signal_accounts?: number;
 }
 
 export interface ManagerCostEvidence {
@@ -168,7 +171,8 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
         ...costCells(a),
       ]);
     }
-    for (const w of a.windows) {
+    for (const [windowIndex, w] of a.windows.entries()) {
+      const includeCostEvidence = windowIndex === 0;
       output.push([
         ...common,
         w.group,
@@ -183,8 +187,8 @@ export function managerReportCSV(rows: ManagerReportAccount[], headers: string[]
         w.coverage?.covered_cycles ?? 0,
         w.coverage?.mean_peak ?? '',
         w.coverage?.idle_signal ? 'true' : 'false',
-        a.measured_cost_status ?? 'not_reported',
-        ...costCells(a),
+        includeCostEvidence ? (a.measured_cost_status ?? 'not_reported') : '',
+        ...(includeCostEvidence ? costCells(a) : ['', '', '', '', '']),
       ]);
     }
   }
@@ -198,6 +202,8 @@ export function aggregateManagerReportAccounts(
   interface WindowAccumulator {
     window: ManagerReportWindow;
     coveredWeightedPeak: number;
+    idleSignalCycles: number;
+    idleSignalAccounts: number;
   }
   interface GroupAccumulator {
     value: string;
@@ -238,17 +244,33 @@ export function aggregateManagerReportAccounts(
       );
     }
     for (const window of row.windows) {
-      const key = `${window.group}\u0000${window.kind}`;
+      const key = `${row.provider}\u0000${window.group}\u0000${window.kind}`;
       let accumulator = group.windows.get(key);
       if (!accumulator) {
         const coverage = window.coverage;
         accumulator = {
           window: {
             ...window,
+            provider: row.provider,
             mean_peak: (coverage?.covered_cycles ?? 0) > 0 ? (coverage?.mean_peak ?? null) : null,
-            coverage: coverage ? { ...coverage, cycles: [...coverage.cycles] } : undefined,
+            coverage: coverage
+              ? {
+                  ...coverage,
+                  cycles: [...coverage.cycles],
+                  idle_signal_cycles: coverage.idle_signal
+                    ? (coverage.idle_signal_cycles ?? coverage.covered_cycles)
+                    : 0,
+                  idle_signal_accounts: coverage.idle_signal
+                    ? (coverage.idle_signal_accounts ?? 1)
+                    : 0,
+                }
+              : undefined,
           },
           coveredWeightedPeak: (coverage?.mean_peak ?? 0) * (coverage?.covered_cycles ?? 0),
+          idleSignalCycles: coverage?.idle_signal
+            ? (coverage.idle_signal_cycles ?? coverage.covered_cycles)
+            : 0,
+          idleSignalAccounts: coverage?.idle_signal ? (coverage.idle_signal_accounts ?? 1) : 0,
         };
         group.windows.set(key, accumulator);
         continue;
@@ -260,6 +282,13 @@ export function aggregateManagerReportAccounts(
       accumulator.coveredWeightedPeak += (window.coverage?.mean_peak ?? 0) * nextCoverageCycles;
       const totalCovered = coverageCycles + nextCoverageCycles;
       const coverageMean = totalCovered ? accumulator.coveredWeightedPeak / totalCovered : null;
+      if (window.coverage?.idle_signal) {
+        accumulator.idleSignalAccounts += window.coverage.idle_signal_accounts ?? 1;
+        accumulator.idleSignalCycles = Math.max(
+          accumulator.idleSignalCycles,
+          window.coverage.idle_signal_cycles ?? window.coverage.covered_cycles,
+        );
+      }
       current.mean_peak = totalCovered ? coverageMean : null;
       current.max_peak = Math.max(current.max_peak, window.max_peak);
       current.cycles = cycles;
@@ -271,7 +300,9 @@ export function aggregateManagerReportAccounts(
         cycles: [...(current.coverage?.cycles ?? []), ...(window.coverage?.cycles ?? [])],
         covered_cycles: totalCovered,
         mean_peak: coverageMean,
-        idle_signal: totalCovered >= 5 && coverageMean !== null && coverageMean < 30,
+        idle_signal: accumulator.idleSignalAccounts > 0,
+        idle_signal_cycles: accumulator.idleSignalCycles,
+        idle_signal_accounts: accumulator.idleSignalAccounts,
       };
     }
   }
@@ -279,7 +310,7 @@ export function aggregateManagerReportAccounts(
     .map((group) => {
       const statuses = group.measuredStatuses;
       const measuredCostStatus: ManagerReportAggregate['measured_cost_status'] =
-        statuses.has('reported') && statuses.size > 1
+        statuses.has('partial') || (statuses.has('reported') && statuses.size > 1)
           ? 'partial'
           : statuses.has('reported')
             ? 'reported'
@@ -288,7 +319,13 @@ export function aggregateManagerReportAccounts(
         dimension,
         value: group.value,
         accounts: group.accounts,
-        windows: [...group.windows.values()].map((accumulator) => accumulator.window),
+        windows: [...group.windows.values()]
+          .map((accumulator) => accumulator.window)
+          .sort((a, b) =>
+            `${a.provider ?? ''}\u0000${a.group}\u0000${a.kind}`.localeCompare(
+              `${b.provider ?? ''}\u0000${b.group}\u0000${b.kind}`,
+            ),
+          ),
         monthly_costs: [...group.monthlyCosts]
           .map(([currency, monthly_cost_minor]) => ({ currency, monthly_cost_minor }))
           .sort((a, b) => a.currency.localeCompare(b.currency)),

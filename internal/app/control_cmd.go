@@ -180,10 +180,12 @@ func controlWebCmd(args []string) error {
 	}
 
 	core, err := NewCore(CoreConfig{
-		Host:   options.host,
-		Port:   options.port,
-		NoOpen: options.noOpen,
-		Remote: options.remote,
+		Host:              options.host,
+		Port:              options.port,
+		NoOpen:            options.noOpen,
+		Remote:            options.remote,
+		ManagerInternal:   options.managerInternal,
+		ManagerAllowCIDRs: options.managerAllowCIDRs,
 	})
 	if err != nil {
 		return err
@@ -236,14 +238,24 @@ func controlWebCmd(args []string) error {
 		<-core.Ready()
 		bootstrapURL := core.BootstrapURL()
 		fmt.Println("=== Nexus Control Center (Web UI) ===")
-		fmt.Printf("URL:       %s\n", core.URL())
+		openURL := core.URL()
+		if options.managerInternal {
+			openURL = strings.TrimRight(openURL, "/") + "/manager"
+			fmt.Printf("Manager:   %s\n", openURL)
+		} else {
+			fmt.Printf("URL:       %s\n", openURL)
+		}
 		fmt.Println("Press Ctrl+C to stop the Web Control Center.")
 		fmt.Printf("Reopen from any terminal: %s web open\n", progName())
 		startHUDCompanion()
 
 		if !options.noOpen {
 			time.Sleep(200 * time.Millisecond)
-			_ = web.OpenBrowser(bootstrapURL)
+			if options.managerInternal {
+				_ = web.OpenBrowser(openURL)
+			} else {
+				_ = web.OpenBrowser(bootstrapURL)
+			}
 		}
 	}()
 
@@ -253,11 +265,27 @@ func controlWebCmd(args []string) error {
 }
 
 type controlWebOptions struct {
-	port   int
-	host   string
-	noOpen bool
-	remote bool
-	help   bool
+	port              int
+	host              string
+	noOpen            bool
+	remote            bool
+	managerInternal   bool
+	managerAllowCIDRs []string
+	help              bool
+}
+
+type stringListFlag []string
+
+func (values *stringListFlag) String() string { return strings.Join(*values, ",") }
+func (values *stringListFlag) Set(value string) error {
+	for _, cidr := range strings.Split(value, ",") {
+		cidr = strings.TrimSpace(cidr)
+		if cidr == "" {
+			return errors.New("manager allow CIDR cannot be empty")
+		}
+		*values = append(*values, cidr)
+	}
+	return nil
 }
 
 func parseControlWebArgs(args []string, envPort string) (controlWebOptions, error) {
@@ -274,6 +302,8 @@ func parseControlWebArgs(args []string, envPort string) (controlWebOptions, erro
 	flags.StringVar(&options.host, "l", options.host, "IP address to bind (shorthand for --listen)")
 	flags.BoolVar(&options.noOpen, "no-open", false, "Do not open a browser automatically")
 	flags.BoolVar(&options.remote, "remote", false, "Enable remote access mode")
+	flags.BoolVar(&options.managerInternal, "manager-internal", false, "Enable passwordless Manager access from allowed private networks")
+	flags.Var((*stringListFlag)(&options.managerAllowCIDRs), "manager-allow-cidr", "Private CIDR allowed to access /manager; repeat or use comma-separated values")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -291,6 +321,15 @@ func parseControlWebArgs(args []string, envPort string) (controlWebOptions, erro
 	if strings.TrimSpace(options.host) == "" {
 		return controlWebOptions{}, errors.New("web listen address cannot be empty")
 	}
+	if len(options.managerAllowCIDRs) > 0 && !options.managerInternal {
+		return controlWebOptions{}, errors.New("--manager-allow-cidr requires --manager-internal")
+	}
+	if options.managerInternal {
+		options.remote = true
+		if _, err := web.ValidateManagerLAN(options.host, options.managerAllowCIDRs); err != nil {
+			return controlWebOptions{}, err
+		}
+	}
 	return options, nil
 }
 
@@ -305,6 +344,11 @@ FLAGS:
   -l, --listen <ip>    IP address to bind (default: 127.0.0.1)
       --no-open         Do not open a browser automatically
       --remote          Enable remote access mode
+      --manager-internal Enable passwordless access to the standalone Manager
+      --manager-allow-cidr <CIDR[,CIDR...]>
+                         Required with --manager-internal; may be repeated
+                         Configure the server's private IP in --listen and the
+                         client network here. Open http://<server-ip>:<port>/manager.
   -h, --help            Show this help message
 
 ACESSO REMOTO:
@@ -320,6 +364,12 @@ ACESSO REMOTO:
     https://nexus.tail1234.ts.net. Nesse modo o Nexus emite o convite de
     pareamento para esse endereço sem subir o túnel do Cloudflare. A
     publicação descreve um endereço exato: mesmo esquema, hostname e porta.
+
+ACESSO INTERNO DO MANAGER:
+  --listen <IP privado do servidor> --manager-internal --manager-allow-cidr <CIDR privado>
+    Abre /manager sem usuário e senha para máquinas dentro dos CIDRs informados.
+    Não inicia túnel público nem Remote Connect. A página e as APIs de Manager
+    ficam limitadas aos endereços de origem configurados.
 `, progName(), web.DefaultPort)
 }
 
@@ -344,7 +394,10 @@ func controlWebReopenCmd(printOnly bool) error {
 	if target == "" {
 		target = state.URL
 	}
-	if state.BootstrapToken != "" && !strings.Contains(target, "#nexus_bootstrap=") {
+	if state.ManagerInternal {
+		target = strings.TrimRight(state.URL, "/") + "/manager"
+	}
+	if !state.ManagerInternal && state.BootstrapToken != "" && !strings.Contains(target, "#nexus_bootstrap=") {
 		target = strings.TrimRight(state.URL, "/") + "/#nexus_bootstrap=" + state.BootstrapToken
 	}
 	if printOnly {

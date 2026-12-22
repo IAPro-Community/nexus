@@ -207,7 +207,6 @@ export function ManagerAccountsPanel({
       } catch {
         if (active) {
           metricsFailed.current = true;
-          setMetrics([]);
           setMetricsUnavailable(true);
           setMetricsRecovered(false);
         }
@@ -551,6 +550,13 @@ export function ManagerAccountsPanel({
         <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
           {t('usage.managerReports')}
         </Button>
+        <a
+          className={styles.managerPortalLink}
+          data-tour="manager-executive-overview"
+          href="/manager"
+        >
+          {t('manager.openExecutivePortal')}
+        </a>
         <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
           {t('usage.managerHistory')}
         </Button>
@@ -686,7 +692,15 @@ export function ManagerAccountsPanel({
                   </td>
                   <td className={styles.cellStatus} data-label={t('usage.managerStatus')}>
                     <Badge
-                      tone={tone === 'risk' ? 'warning' : tone === 'unknown' ? 'default' : 'info'}
+                      tone={
+                        tone === 'risk'
+                          ? 'danger'
+                          : tone === 'warning'
+                            ? 'warning'
+                            : tone === 'unknown'
+                              ? 'default'
+                              : 'info'
+                      }
                     >
                       {tone === 'risk'
                         ? t('usage.managerStatusRisk')

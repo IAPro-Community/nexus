@@ -1774,6 +1774,9 @@ export const ptBR = {
     emptyTimelineHint: 'Sessões de CLI e intervenções aparecerão aqui conforme forem executadas.',
   },
   discovery: {
+    managerExecutiveTitle: 'Visão executiva do Manager',
+    managerExecutiveBody:
+      'Veja capacidade, contas em atenção, previsões e compromissos em uma página externa dedicada ao gestor.',
     chatTeamTitle: 'Equipe pelo chat',
     chatTeamBody:
       'Peça colaboração entre agentes direto no chat: você vê a proposta e aprova antes de qualquer execução.',
@@ -1893,6 +1896,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    managerExecutiveOverviewTitle: 'Comece pela visão do gestor',
+    managerExecutiveOverviewBody:
+      'Os indicadores separam dados observados, projeções e mensalidades declaradas. Sem amostras não significa zero.',
     chatComposerTitle: 'Escreva a primeira pergunta',
     chatComposerBody:
       'O campo de mensagem já vem focado. Perguntas simples ficam no chat direto; pedir uma equipe abre uma proposta para você aprovar.',
@@ -2391,7 +2397,44 @@ export const ptBR = {
   manager: {
     panelTitle: 'Manager Nexus',
     panelSubtitle: 'Painel restrito a contas e alocações',
+    openExecutivePortal: 'Visão externa do gestor',
+    navigationLabel: 'Navegação do Manager',
+    overviewNav: 'Visão executiva',
+    accountsNav: 'Contas e alocações',
+    overviewEyebrow: 'Operação de IA',
+    overviewTitle: 'Visão do gestor',
+    overviewSubtitle: 'Capacidade observada, previsões e compromissos das contas conectadas.',
+    overviewRefresh: 'Atualizar visão',
+    overviewPartialData:
+      'Parte dos dados não atualizou. As métricas mantidas continuam identificadas como observadas.',
+    overviewSummary: 'Resumo do estado das contas',
+    overviewObservedTitle: 'Uso observado agora',
+    overviewObservedHint: 'Maior utilização recente por conta e janela, sem combinar provedores.',
+    overviewLiveLabel: 'Cota atual',
+    overviewNoObserved: 'Nenhuma conta tem percentual atual observável.',
+    overviewForecastTitle: 'Projeção até a redefinição',
+    overviewForecastHint: 'Estimativa baseada no ritmo amostrado; não é garantia de esgotamento.',
+    overviewForecastBadge: 'Com confiança indicada',
+    overviewNoForecast: 'Ainda não há amostras suficientes para uma previsão.',
+    overviewAttentionTitle: 'Fila de atenção',
+    overviewAttentionHint: 'Contas limitadas, metas atingidas ou projeção de esgotamento.',
+    overviewNoAttention: 'Nenhum alerta sustentado pelos dados atuais.',
+    overviewOpenAccounts: 'Abrir contas e alocações',
+    overviewReasonLimited: 'Provedor informou limite',
+    overviewReasonTarget: 'Meta de utilização atingida',
+    overviewReasonForecast: 'Projeção até reset: {{percent}}',
+    overviewCommitmentsTitle: 'Compromissos e renovações',
+    overviewCommitmentsHint: 'Mensalidades declaradas, separadas por moeda.',
+    overviewNoCommitments: 'Nenhuma mensalidade declarada.',
+    overviewRenewalsTitle: 'Próximas renovações',
+    overviewNoRenewals: 'Nenhuma renovação registrada nos próximos 30 dias.',
+    overviewEvidenceNote:
+      'Uso e previsões vêm de amostras disponíveis. Ausência de dados não significa uso zero. Mensalidades são declarações manuais, não cobranças medidas.',
+    confidence: { low: 'confiança baixa', medium: 'confiança média', high: 'confiança alta' },
     scopeBadge: 'Acesso restrito',
+    internalNetworkBadge: 'Rede interna',
+    internalNetworkHint: 'O acesso sem senha só funciona dentro da rede privada configurada.',
+    staleDataHint: 'Falha ao atualizar; os dados exibidos podem estar desatualizados',
     scopeHint:
       'Esta sessão acessa apenas o inventário de contas e as alocações declaradas. Terminais, arquivos e agentes não estão disponíveis.',
     noWorkspace: 'Sem acesso ao workspace',
@@ -2485,6 +2528,9 @@ export const ptBR = {
     managerCostProviderReported: 'Relatado pelo provedor',
     managerCostApiEquivalent: 'Equivalente de API (estimado)',
     managerCostInferred: 'Inferido (não medido)',
+    managerCostNotObserved: 'Sem amostras',
+    managerCostStatusReported: 'Há valores relatados pelo provedor',
+    managerCostStatusPartial: 'Evidência disponível para parte das contas',
     managerCostSources: 'Fontes',
     managerCostUnknown: 'Observações sem custo conhecido',
     managerCostUnattributedTitle: 'Consumo não atribuível',
@@ -2505,7 +2551,8 @@ export const ptBR = {
     managerReportSegment: 'Trecho {{number}}',
     managerReportSegmentValue: 'Trecho {{number}}: {{value}} de uso observado',
     managerReportSegmentMissing: 'Trecho {{number}}: sem amostra',
-    managerReportIdleSignal: 'Uso abaixo de 30% em {{count}} ciclos completos',
+    managerReportIdleSignal:
+      'Pelo menos uma conta teve uso abaixo de 30% em {{count}} ciclos completos',
     managerReportIdleHint:
       'Sinal baseado em amostras observadas; não altera plano, cobrança ou alocação.',
     managerReportIdleInsufficient: 'Dados insuficientes para avaliar ociosidade.',
@@ -2591,7 +2638,8 @@ export const ptBR = {
     managerIdentity: 'Reconecte e verifique a conta para editar a alocação.',
     managerNotActivity: 'A alocação é declarada; não comprova o consumo individual.',
     managerMissingQuota: 'Indisponível ou desatualizada',
-    managerMetricsUnavailable: 'Métricas históricas e previsões indisponíveis no momento.',
+    managerMetricsUnavailable:
+      'Não foi possível atualizar as métricas; previsões anteriores podem estar desatualizadas.',
     managerMetricsRecovered: 'Métricas históricas e previsões voltaram a responder.',
     managerSyncUnavailable:
       'Não foi possível atualizar as alocações. Exibindo os últimos dados recebidos.',

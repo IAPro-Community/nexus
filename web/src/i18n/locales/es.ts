@@ -1779,6 +1779,9 @@ export const es = {
     emptyTimelineHint: 'Las sesiones de CLI e intervenciones aparecerán aquí según se ejecuten.',
   },
   discovery: {
+    managerExecutiveTitle: 'Vista ejecutiva del Manager',
+    managerExecutiveBody:
+      'Revisa capacidad, cuentas que requieren atención, previsiones y compromisos en una página externa dedicada al gestor.',
     chatTeamTitle: 'Equipo por el chat',
     chatTeamBody:
       'Pide colaboración entre agentes en el chat: ves la propuesta y la apruebas antes de que algo se ejecute.',
@@ -1896,6 +1899,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    managerExecutiveOverviewTitle: 'Empieza por la vista del gestor',
+    managerExecutiveOverviewBody:
+      'Los indicadores separan datos observados, previsiones y costos declarados. La falta de muestras no significa cero.',
     chatComposerTitle: 'Escribe tu primera pregunta',
     chatComposerBody:
       'El campo de mensaje ya viene enfocado. Las preguntas simples quedan en el chat directo; pedir un equipo abre una propuesta para aprobar.',
@@ -2395,7 +2401,46 @@ export const es = {
   manager: {
     panelTitle: 'Manager Nexus',
     panelSubtitle: 'Restringido a cuentas y asignaciones',
+    openExecutivePortal: 'Vista externa del gestor',
+    navigationLabel: 'Navegación del Manager',
+    overviewNav: 'Vista ejecutiva',
+    accountsNav: 'Cuentas y asignaciones',
+    overviewEyebrow: 'Operación de IA',
+    overviewTitle: 'Vista del gestor',
+    overviewSubtitle: 'Capacidad observada, previsiones y compromisos de las cuentas conectadas.',
+    overviewRefresh: 'Actualizar vista',
+    overviewPartialData:
+      'No se pudieron actualizar algunos datos. Las métricas conservadas siguen identificadas como observadas.',
+    overviewSummary: 'Resumen del estado de las cuentas',
+    overviewObservedTitle: 'Uso observado ahora',
+    overviewObservedHint:
+      'Mayor utilización reciente por cuenta y ventana, sin combinar proveedores.',
+    overviewLiveLabel: 'Cuota actual',
+    overviewNoObserved: 'Ninguna cuenta tiene un porcentaje actual observable.',
+    overviewForecastTitle: 'Proyección al restablecimiento',
+    overviewForecastHint: 'Estimación basada en el ritmo muestreado; no garantiza el agotamiento.',
+    overviewForecastBadge: 'Confianza indicada',
+    overviewNoForecast: 'Aún no hay muestras suficientes para una previsión.',
+    overviewAttentionTitle: 'Cola de atención',
+    overviewAttentionHint: 'Cuentas limitadas, metas alcanzadas o agotamiento proyectado.',
+    overviewNoAttention: 'Los datos actuales no sostienen ninguna alerta.',
+    overviewOpenAccounts: 'Abrir cuentas y asignaciones',
+    overviewReasonLimited: 'El proveedor informó un límite',
+    overviewReasonTarget: 'Meta de uso alcanzada',
+    overviewReasonForecast: 'Proyección al restablecimiento: {{percent}}',
+    overviewCommitmentsTitle: 'Compromisos y renovaciones',
+    overviewCommitmentsHint: 'Costos mensuales declarados, separados por moneda.',
+    overviewNoCommitments: 'No hay costos mensuales declarados.',
+    overviewRenewalsTitle: 'Próximas renovaciones',
+    overviewNoRenewals: 'No hay renovaciones registradas en los próximos 30 días.',
+    overviewEvidenceNote:
+      'El uso y las previsiones provienen de las muestras disponibles. La falta de datos no significa uso cero. Los costos mensuales son declaraciones manuales, no cargos medidos.',
+    confidence: { low: 'confianza baja', medium: 'confianza media', high: 'confianza alta' },
     scopeBadge: 'Acceso restringido',
+    internalNetworkBadge: 'Red interna',
+    internalNetworkHint:
+      'El acceso sin contraseña solo funciona dentro de la red privada configurada.',
+    staleDataHint: 'Falló la actualización; los datos mostrados pueden estar desactualizados',
     scopeHint:
       'Esta sesión accede solo al inventario de cuentas y a las asignaciones declaradas. Terminales, archivos y agentes no están disponibles.',
     noWorkspace: 'Sin acceso al workspace',
@@ -2489,6 +2534,9 @@ export const es = {
     managerCostProviderReported: 'Reportado por el proveedor',
     managerCostApiEquivalent: 'Equivalente de API (estimado)',
     managerCostInferred: 'Inferido (no medido)',
+    managerCostNotObserved: 'Sin muestras',
+    managerCostStatusReported: 'Hay valores reportados por el proveedor',
+    managerCostStatusPartial: 'Hay evidencia disponible para algunas cuentas',
     managerCostSources: 'Fuentes',
     managerCostUnknown: 'Observaciones sin costo conocido',
     managerCostUnattributedTitle: 'Consumo no atribuible',
@@ -2509,7 +2557,8 @@ export const es = {
     managerReportSegment: 'Tramo {{number}}',
     managerReportSegmentValue: 'Tramo {{number}}: {{value}} de uso observado',
     managerReportSegmentMissing: 'Tramo {{number}}: sin muestra',
-    managerReportIdleSignal: 'Uso inferior al 30% en {{count}} ciclos completos',
+    managerReportIdleSignal:
+      'Al menos una cuenta tuvo uso inferior al 30% en {{count}} ciclos completos',
     managerReportIdleHint:
       'La señal se basa en muestras observadas; no cambia el plan, la facturación ni la asignación.',
     managerReportIdleInsufficient: 'Datos insuficientes para evaluar capacidad ociosa.',
@@ -2595,7 +2644,8 @@ export const es = {
     managerIdentity: 'Reconecte y verifique la cuenta para editar su asignación.',
     managerNotActivity: 'La asignación es declarada; no demuestra consumo individual.',
     managerMissingQuota: 'No disponible o desactualizada',
-    managerMetricsUnavailable: 'Las métricas históricas y previsiones no están disponibles.',
+    managerMetricsUnavailable:
+      'No se pudieron actualizar las métricas; las previsiones anteriores pueden estar desactualizadas.',
     managerMetricsRecovered: 'Las métricas históricas y previsiones vuelven a estar disponibles.',
     managerSyncUnavailable:
       'No se pudieron actualizar las asignaciones. Se muestran los últimos datos recibidos.',

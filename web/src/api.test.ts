@@ -155,6 +155,9 @@ describe('api request layer', () => {
       csrf_token: 'other-tab-csrf',
     });
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/session/rotate');
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('Content-Type')).toBe(
+      'application/json',
+    );
     expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/session');
   });
 
@@ -354,7 +357,7 @@ describe('api request layer', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses plaintext LAN bootstrap and scrubs invite fragment without sending credentials', async () => {
+  it('accepts the ephemeral Manager session on plaintext LAN without sending bootstrap credentials', async () => {
     const replaceState = vi.fn();
     vi.stubGlobal('window', {
       location: {
@@ -366,12 +369,44 @@ describe('api request layer', () => {
       },
       history: { replaceState },
     });
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({ authenticated: true, role: 'manager', csrf_token: 'manager-csrf' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toMatchObject({
+      authenticated: true,
+      role: 'manager',
+      csrf_token: 'manager-csrf',
+    });
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/session');
+    expect(fetchMock.mock.calls[0][1]).toEqual({ headers: { Accept: 'application/json' } });
+  });
+
+  it('still refuses ordinary sessions over plaintext LAN', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        hash: '',
+        pathname: '/manager',
+        search: '',
+        protocol: 'http:',
+        hostname: '192.168.0.33',
+      },
+      history: { replaceState: vi.fn() },
+    });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({ authenticated: true, role: 'controller', csrf_token: 'private-csrf' }),
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(initSession()).resolves.toMatchObject({ authenticated: false });
-    expect(replaceState).toHaveBeenCalledTimes(1);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps desktop bootstrap API calls same-origin inside the Wails webview', async () => {

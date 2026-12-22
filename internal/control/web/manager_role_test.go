@@ -1,8 +1,11 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -126,6 +129,200 @@ func TestManagerRoleIsConfinedToManagerAllowlist(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s %s: status = %d, want 403", tc.method, tc.path, rec.Code)
 		}
+	}
+}
+
+func TestManagerInternalMiddlewareIsCIDRScopedAndKeepsManagerOnlyRole(t *testing.T) {
+	srv, err := NewServer(ServerOptions{
+		Host: "127.0.0.1", Port: 0, NoOpen: true,
+		ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
+	})
+	if err != nil {
+		t.Fatalf("NewServer(manager internal): %v", err)
+	}
+	defer srv.Shutdown(context.Background())
+
+	called := false
+	protected := srv.managerInternalMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		session := srv.auth.AuthenticateRequest(r)
+		if session == nil || !session.IsManagerOnly() || !session.CanManage() || session.CanControl() {
+			t.Errorf("unexpected network manager session: %+v", session)
+		}
+		if r.Header.Get("Cookie") != "" {
+			t.Errorf("network manager test request unexpectedly carries a cookie")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/manager/report", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder := httptest.NewRecorder()
+	protected.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNoContent || !called {
+		t.Fatalf("allowed manager request returned %d, called=%v", recorder.Code, called)
+	}
+
+	called = false
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/manager/report", nil)
+	request.RemoteAddr = "192.168.1.12:50123"
+	recorder = httptest.NewRecorder()
+	protected.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden || called {
+		t.Fatalf("outside-CIDR request returned %d, called=%v", recorder.Code, called)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/projects", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	protected.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("workspace route returned %d, want 403", recorder.Code)
+	}
+}
+
+func TestManagerInternalMutationRequiresSameOriginAndCSRF(t *testing.T) {
+	srv, err := NewServer(ServerOptions{
+		Host: "127.0.0.1", Port: 0, NoOpen: true,
+		ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
+	})
+	if err != nil {
+		t.Fatalf("NewServer(manager internal): %v", err)
+	}
+	defer srv.Shutdown(context.Background())
+	protected := srv.managerInternalMiddleware(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	request := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:13000/api/v1/manager/assignments", strings.NewReader("{}"))
+	request.RemoteAddr = "127.0.0.1:50123"
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "http://127.0.0.1:13000")
+	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
+	recorder := httptest.NewRecorder()
+	protected.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("valid manager mutation returned %d: %s", recorder.Code, recorder.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:13000/api/v1/manager/assignments", strings.NewReader("{}"))
+	request.RemoteAddr = "127.0.0.1:50123"
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "https://attacker.invalid")
+	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
+	recorder = httptest.NewRecorder()
+	protected.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin manager mutation returned %d, want 403", recorder.Code)
+	}
+}
+
+func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T) {
+	srv, err := NewServer(ServerOptions{
+		Host: "127.0.0.1", Port: 0, NoOpen: true,
+		ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
+	})
+	if err != nil {
+		t.Fatalf("NewServer(manager internal): %v", err)
+	}
+	defer srv.Shutdown(context.Background())
+
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/session", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("manager session bootstrap returned %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if recorder.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("passwordless manager bootstrap must not issue a reusable cookie: %s", recorder.Header().Get("Set-Cookie"))
+	}
+	var session struct {
+		Authenticated bool   `json:"authenticated"`
+		Role          string `json:"role"`
+		CSRFToken     string `json:"csrf_token"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &session); err != nil {
+		t.Fatalf("decode manager session: %v", err)
+	}
+	if !session.Authenticated || session.Role != RoleManager || session.CSRFToken != srv.managerLANCSRF {
+		t.Fatalf("unexpected manager session bootstrap: %+v", session)
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/session/rotate", strings.NewReader("{}"))
+	request.RemoteAddr = "127.0.0.1:50123"
+	request.Header.Set("Origin", "http://127.0.0.1:13000")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
+	recorder = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || recorder.Header().Get("Set-Cookie") != "" || !strings.Contains(recorder.Body.String(), `"role":"manager"`) {
+		t.Fatalf("ephemeral manager session rotate returned %d, cookies=%q body=%s", recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/session/logout", strings.NewReader("{}"))
+	request.RemoteAddr = "127.0.0.1:50123"
+	request.Header.Set("Origin", "http://127.0.0.1:13000")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
+	recorder = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNoContent || recorder.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("ephemeral manager logout returned %d and cookie=%q, want empty 204", recorder.Code, recorder.Header().Get("Set-Cookie"))
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/workspaces", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("network manager access to workspace returned %d, want 401", recorder.Code)
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/tunnel/start", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	srv.handleTunnelStart(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("internal-only manager mode tunnel start returned %d, want 403", recorder.Code)
+	}
+
+	pageCalled := false
+	pageGate := srv.managerInternalPageGate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		pageCalled = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	pageGate.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound || pageCalled {
+		t.Fatalf("workspace SPA root returned %d and next=%v, want 404", recorder.Code, pageCalled)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/index.html", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	pageGate.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound || pageCalled {
+		t.Fatalf("direct workspace index returned %d and next=%v, want 404", recorder.Code, pageCalled)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/bundle.js", nil)
+	request.RemoteAddr = "192.168.1.45:50123"
+	recorder = httptest.NewRecorder()
+	pageGate.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden || pageCalled {
+		t.Fatalf("static asset from a peer outside the configured CIDR returned %d and next=%v, want 403", recorder.Code, pageCalled)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/bundle.js", nil)
+	request.RemoteAddr = "127.0.0.1:50123"
+	recorder = httptest.NewRecorder()
+	pageGate.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || !pageCalled {
+		t.Fatalf("static asset from an allowed manager peer returned %d and next=%v, want 200", recorder.Code, pageCalled)
 	}
 }
 

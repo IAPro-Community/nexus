@@ -172,4 +172,8 @@ describe('global feature announcement handoff', () => {
     window.removeEventListener(FEATURE_REVEAL_REQUEST_EVENT, received);
     vi.restoreAllMocks();
   });
+
+  it('recognizes the standalone executive Manager announcement', () => {
+    expect(requestFeatureReveal('manager-executive-portal', 'project-A', 1000)).toBe(true);
+  });
 });

@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -30,12 +33,16 @@ import (
 const DefaultPort = 13000
 
 type ServerOptions struct {
-	Host             string
-	Port             int
-	NoOpen           bool
-	Remote           bool
-	DisableHostsFile bool   // embedded native surfaces must not require administrator access
-	TunnelHost       string // public hostname of Cloudflare Quick Tunnel (e.g., xxx.trycloudflare.com)
+	Host   string
+	Port   int
+	NoOpen bool
+	Remote bool
+	// ManagerInternal enables passwordless access to the standalone Manager
+	// surface for clients inside the explicit private CIDR allowlist only.
+	ManagerInternal   bool
+	ManagerAllowCIDRs []string
+	DisableHostsFile  bool   // embedded native surfaces must not require administrator access
+	TunnelHost        string // public hostname of Cloudflare Quick Tunnel (e.g., xxx.trycloudflare.com)
 	// RemotePresence is the publisher of an explicitly enrolled installation.
 	// It is not a feature flag and does not enable remote access by itself.
 	RemotePresence RemotePresencePublisher
@@ -48,23 +55,26 @@ type ServerOptions struct {
 }
 
 type Server struct {
-	httpServer *http.Server
-	listener   net.Listener
-	auth       *AuthManager
-	api        *APIHandler
-	terminal   *TerminalHub
-	browsers   *browsercontrol.Manager
-	bootstrap  string
-	url        string
-	pid        int
-	hostname   string // registered /etc/hosts entry (empty if none)
-	loopback   bool   // true when bound to localhost/127.0.0.1
-	tunnelHost string // Cloudflare Quick Tunnel public hostname
-	tunnel     *tunnelManager
-	tunnelMu   sync.Mutex
-	push       *pushService
-	pushInit   sync.Once
-	pushErr    error
+	httpServer         *http.Server
+	listener           net.Listener
+	auth               *AuthManager
+	api                *APIHandler
+	terminal           *TerminalHub
+	browsers           *browsercontrol.Manager
+	bootstrap          string
+	url                string
+	pid                int
+	hostname           string // registered /etc/hosts entry (empty if none)
+	loopback           bool   // true when bound to localhost/127.0.0.1
+	tunnelHost         string // Cloudflare Quick Tunnel public hostname
+	managerInternal    bool
+	managerLANNetworks []*net.IPNet
+	managerLANCSRF     string
+	tunnel             *tunnelManager
+	tunnelMu           sync.Mutex
+	push               *pushService
+	pushInit           sync.Once
+	pushErr            error
 
 	remotePresence RemotePresencePublisher
 
@@ -117,6 +127,23 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	if opts.Host == "" {
 		opts.Host = "127.0.0.1"
 	}
+	var managerLANNetworks []*net.IPNet
+	if opts.ManagerInternal {
+		if opts.RemotePresence != nil || opts.RemoteConnect != nil || opts.RemoteConnectOwner != nil {
+			return nil, errors.New("manager internal mode cannot start remote presence or Remote Connect")
+		}
+		if opts.TunnelHost != "" || remoteOriginConfigured() || os.Getenv("NEXUS_TUNNEL_TOKEN") != "" || os.Getenv("NEXUS_TUNNEL_HOSTNAME") != "" {
+			return nil, errors.New("manager internal mode cannot run with a public tunnel or remote origin")
+		}
+		var err error
+		managerLANNetworks, err = ValidateManagerLAN(opts.Host, opts.ManagerAllowCIDRs)
+		if err != nil {
+			return nil, err
+		}
+		// A private bind is an explicit exposure, even though authorization is
+		// restricted to the manager surface and the configured source networks.
+		opts.Remote = true
+	}
 	if opts.Port < 0 || opts.Port > 65535 {
 		opts.Port = DefaultPort
 	}
@@ -160,18 +187,26 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	terminalHub := NewTerminalHub(auth, nexus.Default().RuntimeRegistry())
 	terminalHub.SetNexus(nexus.Default())
 
+	csrfBytes := make([]byte, 32)
+	if _, err := rand.Read(csrfBytes); err != nil {
+		_ = l.Close()
+		return nil, fmt.Errorf("failed to initialize manager internal CSRF token: %w", err)
+	}
 	s := &Server{
-		listener:  l,
-		auth:      auth,
-		api:       api,
-		terminal:  terminalHub,
-		chatRuns:  nexusHandler,
-		browsers:  browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
-		bootstrap: bootstrapToken,
-		url:       fmt.Sprintf("http://%s:%d", opts.Host, tcpAddr.Port),
-		pid:       os.Getpid(),
-		loopback:  loopback,
-		tunnel:    &tunnelManager{},
+		listener:           l,
+		auth:               auth,
+		api:                api,
+		terminal:           terminalHub,
+		chatRuns:           nexusHandler,
+		browsers:           browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
+		bootstrap:          bootstrapToken,
+		url:                "http://" + net.JoinHostPort(opts.Host, portStr),
+		pid:                os.Getpid(),
+		loopback:           loopback,
+		tunnel:             &tunnelManager{},
+		managerInternal:    opts.ManagerInternal,
+		managerLANNetworks: managerLANNetworks,
+		managerLANCSRF:     hex.EncodeToString(csrfBytes),
 	}
 
 	s.remotePresence = opts.RemotePresence
@@ -187,14 +222,24 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	// Static Files & SPA Routing
 	distFS, distErr := DistFileSystem()
 	if distErr == nil {
-		mux.Handle("/", newSPAAssetHandler(distFS))
+		assetHandler := newSPAAssetHandler(distFS)
+		if s.managerInternal {
+			mux.Handle("/", s.managerInternalPageGate(assetHandler))
+		} else {
+			mux.Handle("/", assetHandler)
+		}
 	}
 	if distErr != nil {
-		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte("<h1>IAPro Nexus Workspace OS</h1><p>Web frontend initializing...</p>"))
 		})
+		if s.managerInternal {
+			mux.Handle("/", s.managerInternalPageGate(fallback))
+		} else {
+			mux.Handle("/", fallback)
+		}
 	}
 
 	s.httpServer = &http.Server{
@@ -205,11 +250,12 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	if err := writeListenState(ListenState{
-		URL:            s.url,
-		BootstrapURL:   s.BootstrapURL(),
-		BootstrapToken: s.bootstrap,
-		PID:            s.pid,
-		Loopback:       loopback,
+		URL:             s.url,
+		BootstrapURL:    s.BootstrapURL(),
+		BootstrapToken:  s.bootstrap,
+		PID:             s.pid,
+		Loopback:        loopback,
+		ManagerInternal: s.managerInternal,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to write listen state: %v\n", err)
 	}
@@ -263,6 +309,14 @@ func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
+	if old.NonPersistable && strings.HasPrefix(old.ID, "manager-lan:") {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"authenticated": true, "csrf_token": old.CSRFToken,
+			"expires_at": old.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds()),
+			"role": sessionRole(old),
+		})
+		return
+	}
 	next, err := s.auth.RotateSession(old.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to rotate session")
@@ -280,6 +334,10 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 	sess := s.auth.AuthenticateRequest(r)
 	if sess == nil {
 		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if sess.NonPersistable && strings.HasPrefix(sess.ID, "manager-lan:") {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.auth.RevokeSession(sess.ID)
@@ -522,6 +580,7 @@ var managerAllowedPaths = map[string]struct{}{
 	"/api/v1/manager/subscriptions/link":    {},
 	"/api/v1/manager/subscriptions/history": {},
 	"/api/v1/manager/report":                {},
+	"/api/v1/manager/access":                {},
 	// The session endpoints let the restricted SPA render its header and end
 	// or refresh its own session without granting workspace access.
 	"/api/v1/session":        {},
@@ -584,6 +643,10 @@ func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool 
 
 func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.managerInternal && managerPathAllowed(r.URL.Path) {
+			s.managerInternalMiddleware(next).ServeHTTP(w, r)
+			return
+		}
 		if !s.auth.ValidateOrigin(r) {
 			writeError(w, http.StatusForbidden, "invalid origin")
 			return
@@ -613,6 +676,95 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 		next(w, r)
 	}
+}
+
+// managerInternalMiddleware grants a request-scoped Manager role only after
+// checking the direct peer address against the explicitly configured CIDRs.
+// It does not mint a reusable cookie or session. Mutations also require an
+// exact same-origin JSON request and a process-random CSRF token fetched from
+// the Manager session endpoint.
+func (s *Server) managerInternalMiddleware(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !managerPathAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager internal mode: route outside manager scope")
+			return
+		}
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		if !isReadOnlyMethod(r.Method) {
+			if !managerWriteAllowed(r.URL.Path) || !requireExactOrigin(r) || !sameOriginFetch(r) {
+				writeError(w, http.StatusForbidden, "manager internal mode: same-origin manager write required")
+				return
+			}
+			if mediaType := strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]); mediaType != "application/json" {
+				writeError(w, http.StatusUnsupportedMediaType, "manager internal mode: JSON required")
+				return
+			}
+			if r.Header.Get(csrfHeaderName) != s.managerLANCSRF {
+				writeError(w, http.StatusForbidden, "manager internal mode: invalid CSRF token")
+				return
+			}
+		}
+		if !isReadOnlyMethod(r.Method) && r.Method != http.MethodPut && r.Method != http.MethodPost && r.Method != http.MethodDelete {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		now := time.Now().UTC()
+		session := &Session{
+			ID: "manager-lan:" + peerIP.String(), CSRFToken: s.managerLANCSRF,
+			CreatedAt: now, ExpiresAt: now.Add(sessionTTL), LastActiveAt: now,
+			NonPersistable: true, Remote: true, Role: RoleManager,
+		}
+		ctx := context.WithValue(r.Context(), managerLANSessionContextKey{}, session)
+		next(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) managerInternalPageGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		isManagerPage := r.URL.Path == "/manager" || strings.HasPrefix(r.URL.Path, "/manager/")
+		if !isManagerPage && (filepath.Ext(r.URL.Path) == "" || filepath.Base(r.URL.Path) == "index.html") {
+			// In this mode the Workspace shell is not a public surface. Only the
+			// Manager SPA route and its static assets are served to allowed peers;
+			// the shared index document is never exposed as a direct route.
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) managerSessionHandler(next http.HandlerFunc) http.HandlerFunc {
+	if !s.managerInternal {
+		return next
+	}
+	return s.managerInternalMiddleware(next).ServeHTTP
+}
+
+func (s *Server) managerLANAllowed(ip net.IP) bool {
+	for _, network := range s.managerLANNetworks {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func requestPeerIP(r *http.Request) (net.IP, bool) {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		return nil, false
+	}
+	ip := net.ParseIP(host)
+	return ip, ip != nil
 }
 
 func (s *Server) URL() string {

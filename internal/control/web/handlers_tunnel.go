@@ -195,6 +195,10 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
+	if s.managerInternal {
+		writeError(w, http.StatusForbidden, "remote tunnels are disabled in manager internal mode")
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return

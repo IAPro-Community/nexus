@@ -66,6 +66,11 @@ func TestManagerTargetPreservesAssignmentBoundary(t *testing.T) {
 	if err != nil || a.AssignedAt != formatStoreTime(now) {
 		t.Fatalf("target edit reset allocation: %+v %v", a, err)
 	}
+	a.Team = "Platform"
+	a, err = s.PutManagerAssignment(ctx, a, now.Add(90*time.Minute))
+	if err != nil || a.AssignedAt != formatStoreTime(now.Add(90*time.Minute)) {
+		t.Fatalf("team transfer did not reset attribution boundary: %+v %v", a, err)
+	}
 	a.AssignedTo = "Other"
 	a, err = s.PutManagerAssignment(ctx, a, now.Add(2*time.Hour))
 	if err != nil || a.AssignedAt != formatStoreTime(now.Add(2*time.Hour)) {

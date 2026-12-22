@@ -60,6 +60,21 @@ func TestParseControlWebArgsAcceptsSupportedFlags(t *testing.T) {
 	}
 }
 
+func TestParseControlWebArgsAcceptsPasswordlessInternalManagerMode(t *testing.T) {
+	options, err := parseControlWebArgs([]string{
+		"--listen", "127.0.0.1", "--manager-internal", "--manager-allow-cidr", "127.0.0.0/8",
+	}, "")
+	if err != nil {
+		t.Fatalf("parse manager internal mode: %v", err)
+	}
+	if !options.managerInternal || !options.remote || len(options.managerAllowCIDRs) != 1 || options.managerAllowCIDRs[0] != "127.0.0.0/8" {
+		t.Fatalf("parsed manager internal options = %+v", options)
+	}
+	if _, err := parseControlWebArgs([]string{"--manager-internal"}, ""); err == nil {
+		t.Fatal("manager internal mode without an explicit private CIDR should be rejected")
+	}
+}
+
 func TestParseControlWebArgsUsesValidEnvironmentPort(t *testing.T) {
 	options, err := parseControlWebArgs(nil, "13042")
 	if err != nil {
@@ -126,7 +141,8 @@ func TestSecondLocalWebLaunchReusesBindWithoutPrintingCapability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(store, "listen.json"), raw, 0o600); err != nil {
+	listenPath := filepath.Join(store, fmt.Sprintf("listen-%d.json", os.Getpid()))
+	if err := os.WriteFile(listenPath, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -137,5 +153,45 @@ func TestSecondLocalWebLaunchReusesBindWithoutPrintingCapability(t *testing.T) {
 	}
 	if !strings.Contains(out, "already running at "+server.URL) || strings.Contains(out, state.BootstrapToken) {
 		t.Fatalf("unexpected reopen output: %q", out)
+	}
+}
+
+func TestManagerInternalWebOpenUsesStandaloneManagerRoute(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_DATA_DIR", dir)
+	t.Setenv("NEXUS_STATE_DIR", t.TempDir())
+	store := filepath.Join(dir, "web-auth")
+	if err := os.Mkdir(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/health" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"status":"ok","version":"fixture"}`)
+	}))
+	defer health.Close()
+	state := web.ListenState{
+		URL: health.URL, BootstrapURL: health.URL + "/#nexus_bootstrap=secret",
+		BootstrapToken: "secret", PID: os.Getpid(), ManagerInternal: true,
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listenPath := filepath.Join(store, fmt.Sprintf("listen-%d.json", os.Getpid()))
+	if err := os.WriteFile(listenPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(func() error { return controlWebReopenCmd(true) })
+	if err != nil {
+		t.Fatalf("manager internal reopen: %v", err)
+	}
+	if strings.TrimSpace(out) != health.URL+"/manager" || strings.Contains(out, "secret") {
+		t.Fatalf("manager internal reopen target = %q", out)
 	}
 }

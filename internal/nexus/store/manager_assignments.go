@@ -121,13 +121,13 @@ func (s *Store) PutManagerAssignment(ctx context.Context, a ManagerAssignment, n
 			a.ScopeKey, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.UpdatedAt, a.UpdatedAt, a.TargetPercent, subscription.MonthlyCostMinor, subscription.Currency, subscription.RenewalDate).Scan(&a.Revision, &a.AssignedAt, &savedSubscription.MonthlyCostMinor, &savedSubscription.Currency, &savedSubscription.RenewalDate)
 	} else {
 		err = tx.QueryRowContext(ctx, `UPDATE manager_assignments SET
-			assigned_at=CASE WHEN assigned_to<>? OR ownership<>? OR assigned_at='' THEN ? ELSE assigned_at END,
+			assigned_at=CASE WHEN assigned_to<>? OR ownership<>? OR team<>? OR assigned_at='' THEN ? ELSE assigned_at END,
 			ownership=?, assigned_to=?, team=?, plan_label=?, target_percent=?, revision=revision+1, updated_at=?,
             monthly_cost_minor=CASE WHEN ? THEN ? ELSE monthly_cost_minor END,
             currency=CASE WHEN ? THEN ? ELSE currency END,
             renewal_date=CASE WHEN ? THEN ? ELSE renewal_date END
             WHERE scope_key=? AND revision=? RETURNING revision, assigned_at, monthly_cost_minor, currency, renewal_date`,
-			a.AssignedTo, a.Ownership, a.UpdatedAt, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.TargetPercent,
+			a.AssignedTo, a.Ownership, a.Team, a.UpdatedAt, a.Ownership, a.AssignedTo, a.Team, a.PlanLabel, a.TargetPercent,
 			a.UpdatedAt, hasSubscription, subscription.MonthlyCostMinor, hasSubscription, subscription.Currency,
 			hasSubscription, subscription.RenewalDate, a.ScopeKey, a.Revision).Scan(&a.Revision, &a.AssignedAt,
 			&savedSubscription.MonthlyCostMinor, &savedSubscription.Currency, &savedSubscription.RenewalDate)

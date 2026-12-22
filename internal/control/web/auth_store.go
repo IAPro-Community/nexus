@@ -49,11 +49,12 @@ type persistedDevice struct {
 // ListenState is the on-disk pointer to the running Web Control Center so
 // `nexus web open` can re-auth from any terminal.
 type ListenState struct {
-	URL            string `json:"url"`
-	BootstrapURL   string `json:"bootstrap_url"`
-	BootstrapToken string `json:"bootstrap_token,omitempty"`
-	PID            int    `json:"pid"`
-	Loopback       bool   `json:"loopback"`
+	URL             string `json:"url"`
+	BootstrapURL    string `json:"bootstrap_url"`
+	BootstrapToken  string `json:"bootstrap_token,omitempty"`
+	PID             int    `json:"pid"`
+	Loopback        bool   `json:"loopback"`
+	ManagerInternal bool   `json:"manager_internal,omitempty"`
 }
 
 func loopbackAuthStoreDir() string {

@@ -24,6 +24,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'manager-executive-portal',
+    revision: 1,
+    surfaces: ['resources'],
+    openSurface: 'resources',
+    target: '[data-tour="manager-executive-overview"]',
+    title: 'discovery.managerExecutiveTitle',
+    summary: 'discovery.managerExecutiveBody',
+    tourStep: 'manager-executive-overview',
+  },
+  {
     id: 'chat-team-collaboration',
     revision: 1,
     surfaces: ['chat'],

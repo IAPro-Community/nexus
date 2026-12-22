@@ -43,6 +43,15 @@ describe('ManagerCostEvidence', () => {
       React.createElement(ManagerCostEvidence, { evidence: nullSources }),
     );
     expect(html).toContain('Evidência de custo da janela');
+    expect(html).toContain('Sem amostras');
+  });
+
+  it('does not display an unobserved category as a measured zero', () => {
+    const noObservations = { ...evidence, observation_count: 0 };
+    const html = renderToStaticMarkup(
+      React.createElement(ManagerCostEvidence, { evidence: noObservations }),
+    ).replace(/\s/g, ' ');
     expect(html).toContain('Sem dados de custo medido pelo provedor');
+    expect(html).not.toContain('US$ 0,00');
   });
 });

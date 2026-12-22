@@ -6,14 +6,26 @@ import '../i18n';
 
 const mocks = vi.hoisted(() => ({
   listResources: vi.fn(),
+  getManagerReport: vi.fn(),
+  listManagerAssignments: vi.fn(),
+  listManagerMetrics: vi.fn(),
+  request: vi.fn(),
+  initSession: vi.fn(),
   logoutSession: vi.fn(),
 }));
 
 vi.mock('../nexus/api', () => ({
-  nexus: { listResources: mocks.listResources },
+  nexus: {
+    listResources: mocks.listResources,
+    getManagerReport: mocks.getManagerReport,
+    listManagerAssignments: mocks.listManagerAssignments,
+    listManagerMetrics: mocks.listManagerMetrics,
+  },
 }));
 
 vi.mock('../api', () => ({
+  request: mocks.request,
+  initSession: mocks.initSession,
   logoutSession: mocks.logoutSession,
 }));
 
@@ -26,6 +38,11 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   mocks.listResources.mockResolvedValue({ accounts: [], can_control: false });
+  mocks.getManagerReport.mockResolvedValue({ days: 30, generated_at: '', accounts: [] });
+  mocks.listManagerAssignments.mockResolvedValue([]);
+  mocks.listManagerMetrics.mockResolvedValue([]);
+  mocks.request.mockResolvedValue({ access_mode: 'authenticated' });
+  mocks.initSession.mockResolvedValue({ authenticated: true, role: 'manager', csrf_token: 'test' });
   mocks.logoutSession.mockResolvedValue(true);
 });
 
@@ -71,5 +88,42 @@ describe('Manager panel session control', () => {
     });
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toBeTruthy();
+  });
+
+  it('shows the internal-network mode without offering a fake logout', async () => {
+    mocks.request.mockResolvedValue({ access_mode: 'internal-network' });
+    await render();
+    expect(container.textContent).toContain('Rede interna');
+    expect(endSessionButton()).toBeFalsy();
+    expect(mocks.initSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the last account panel mounted when a refresh fails', async () => {
+    mocks.listResources
+      .mockResolvedValueOnce({
+        accounts: [
+          {
+            id: 'account-1',
+            provider: 'codex',
+            profile: 'team',
+            display_name: 'Team account',
+            authenticated: true,
+            is_default: false,
+            available: true,
+            quota_remaining: 100,
+            quota_total: 100,
+            rate_limited: false,
+            health: 'ok',
+            last_checked: '',
+          },
+        ],
+      })
+      .mockRejectedValueOnce(new Error('offline'));
+    await render();
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(container.textContent).toContain('Falha ao atualizar');
+    expect(container.textContent).toContain('Team account');
   });
 });

@@ -43,11 +43,22 @@ export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate
           </dl>
           <p className={styles.note}>
             {t('usage.managerReportMeasuredCost')}:{' '}
-            {t('usage.managerReportProviderCostUnavailable')}
+            {t(
+              group.measured_cost_status === 'reported'
+                ? 'usage.managerCostStatusReported'
+                : group.measured_cost_status === 'partial'
+                  ? 'usage.managerCostStatusPartial'
+                  : 'usage.managerReportProviderCostUnavailable',
+            )}
           </p>
           {group.windows.map((window) => (
-            <section className={styles.window} key={`${window.group}:${window.kind}`}>
-              <strong>{[window.group, window.kind].filter(Boolean).join(' · ')}</strong>
+            <section
+              className={styles.window}
+              key={`${window.provider ?? ''}:${window.group}:${window.kind}`}
+            >
+              <strong>
+                {[window.provider, window.group, window.kind].filter(Boolean).join(' · ')}
+              </strong>
               <p>
                 {t('usage.managerReportMean')}:{' '}
                 {window.mean_peak === null || window.mean_peak === undefined
@@ -61,7 +72,8 @@ export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate
               {window.coverage?.idle_signal ? (
                 <p role="status">
                   {t('usage.managerReportIdleSignal', {
-                    count: window.coverage.covered_cycles,
+                    count: window.coverage.idle_signal_cycles ?? window.coverage.covered_cycles,
+                    accounts: window.coverage.idle_signal_accounts ?? 1,
                   })}
                 </p>
               ) : (

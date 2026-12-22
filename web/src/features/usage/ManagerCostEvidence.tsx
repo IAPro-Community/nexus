@@ -27,33 +27,49 @@ export function ManagerCostEvidence({ evidence }: { evidence: CostEvidence }) {
   return (
     <section className={styles.root} aria-label={t('usage.managerCostEvidenceTitle')}>
       <strong>{t('usage.managerCostEvidenceTitle')}</strong>
-      <dl className={styles.metrics}>
-        <div>
-          <dt>{t('usage.managerCostProviderReported')}</dt>
-          <dd>{amount(evidence.provider_reported_microusd)}</dd>
-        </div>
-        <div>
-          <dt>{t('usage.managerCostApiEquivalent')}</dt>
-          <dd>{amount(evidence.api_equivalent_microusd)}</dd>
-        </div>
-        <div>
-          <dt>{t('usage.managerCostInferred')}</dt>
-          <dd>{amount(evidence.inferred_microusd)}</dd>
-        </div>
-        {evidence.unclassified_microusd > 0 ? (
+      {evidence.observation_count > 0 ? (
+        <dl className={styles.metrics}>
           <div>
-            <dt>{t('usage.managerCostUnclassified')}</dt>
-            <dd>{amount(evidence.unclassified_microusd)}</dd>
+            <dt>{t('usage.managerCostProviderReported')}</dt>
+            <dd>
+              {evidence.reported_observations > 0
+                ? amount(evidence.provider_reported_microusd)
+                : t('usage.managerCostNotObserved')}
+            </dd>
           </div>
-        ) : null}
-        <div>
-          <dt>{t('usage.managerCostUnknown')}</dt>
-          <dd>{evidence.unknown_observations}</dd>
-        </div>
-      </dl>
+          <div>
+            <dt>{t('usage.managerCostApiEquivalent')}</dt>
+            <dd>
+              {evidence.equivalent_observations > 0
+                ? amount(evidence.api_equivalent_microusd)
+                : t('usage.managerCostNotObserved')}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('usage.managerCostInferred')}</dt>
+            <dd>
+              {evidence.inferred_observations > 0
+                ? amount(evidence.inferred_microusd)
+                : t('usage.managerCostNotObserved')}
+            </dd>
+          </div>
+          {evidence.unclassified_microusd > 0 ? (
+            <div>
+              <dt>{t('usage.managerCostUnclassified')}</dt>
+              <dd>{amount(evidence.unclassified_microusd)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>{t('usage.managerCostUnknown')}</dt>
+            <dd>{evidence.unknown_observations}</dd>
+          </div>
+        </dl>
+      ) : (
+        <p>{t('usage.managerReportProviderCostUnavailable')}</p>
+      )}
       <small>
         {t('usage.managerCostSources')}:{' '}
-        {sources.length ? sources.join(', ') : t('usage.managerReportProviderCostUnavailable')}
+        {sources.length ? sources.join(', ') : t('usage.managerCostNotObserved')}
       </small>
       <small>{t('usage.managerCostWindowHint')}</small>
     </section>

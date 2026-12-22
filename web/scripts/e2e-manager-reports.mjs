@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Real authenticated Manager subscriptions lifecycle over a disposable Nexus
+// Passwordless internal Manager lifecycle over a disposable Nexus
 // web server: a synthetic verified Codex account, the declared USD 12 audit
 // (create, edit, stale revision, archive, reactivate, link, concurrency,
 // existing price, offline account, reload and an injected failure between the
@@ -208,7 +208,7 @@ const expectedSubscriptionLine = (row, locale = 'pt-BR') =>
     .map(csvCell)
     .join(',');
 
-const { server, bootstrapUrl } = await startFixtureServer();
+const { server, bootstrapUrl } = await startFixtureServer({ managerInternal: true });
 let browser;
 try {
   const origin = new URL(bootstrapUrl).origin;
@@ -218,24 +218,22 @@ try {
   });
   browser = fixture.browser;
   const { context, page } = fixture;
-  assert.equal((await fetch(origin + '/api/v1/manager/report')).status, 401);
-
-  const token = new URLSearchParams(new URL(bootstrapUrl).hash.slice(1)).get('nexus_bootstrap');
-  assert.equal(
-    (
-      await context.request.post(origin + '/api/v1/auth/bootstrap', {
-        data: { token },
-        headers: { Origin: origin },
-      })
-    ).status(),
-    200,
-  );
-  const session = await (await context.request.get(origin + '/api/v1/session')).json();
-  assert.ok(session.csrf_token, 'controller session must expose a CSRF token');
+  const sessionResponse = await context.request.get(origin + '/api/v1/session');
+  assert.equal(sessionResponse.status(), 200);
+  assert.equal(sessionResponse.headers()['set-cookie'], undefined);
+  const session = await sessionResponse.json();
+  assert.equal(session.authenticated, true);
+  assert.equal(session.role, 'manager');
+  assert.ok(session.csrf_token, 'ephemeral Manager session must expose a CSRF token');
+  assert.equal((await context.request.get(origin + '/api/v1/workspaces')).status(), 401);
   const api = (method, pathname, body) =>
     context.request.fetch(origin + pathname, {
       method,
-      headers: { Origin: origin, 'X-CSRF-Token': session.csrf_token },
+      headers: {
+        Origin: origin,
+        'X-CSRF-Token': session.csrf_token,
+        'Content-Type': 'application/json',
+      },
       data: body === undefined ? undefined : JSON.stringify(body),
     });
   const putAssignment = (profile, revision, assignedTo, team) =>
@@ -254,11 +252,7 @@ try {
   // The real discovery pipeline must present the synthetic identity as a
   // verified account; nothing is mocked and no host login is adopted.
   const resources = await (await api('GET', '/api/v1/resources')).json();
-  assert.equal(
-    resources.can_control,
-    true,
-    'controller must receive the policy-control capability',
-  );
+  assert.equal(resources.can_control, false, 'Manager access must not grant workspace control');
   const accounts = (resources.accounts ?? []).filter((account) => account.provider === 'codex');
   assert.equal(accounts.length, 4);
   for (const account of accounts) {
@@ -282,8 +276,8 @@ try {
   const initialManagerAssignmentBody = await initialManagerAssignment.json();
   assert.equal(initialManagerAssignmentBody.revision, 1);
 
-  // Profile monitoring policy is a controller-only, revisioned mutation. It
-  // must remain visible in the shared inventory and never interrupt a runtime.
+  // The internal Manager role cannot change execution policy, even though it
+  // can manage declared allocations and subscriptions.
   const monitoringPath = '/api/v1/profiles/monitoring';
   const reserveResponse = await api('PUT', monitoringPath, {
     provider: 'codex',
@@ -291,42 +285,12 @@ try {
     enabled: true,
     expected_revision: 0,
   });
-  assert.equal(reserveResponse.status(), 200, 'controller can reserve the synthetic profile');
-  const reserved = await reserveResponse.json();
-  assert.equal(reserved.enabled, true);
-  assert.equal(reserved.revision, 1);
-  const reservedInventory = await (await api('GET', '/api/v1/resources')).json();
-  const reservedAccount = (reservedInventory.accounts ?? []).find(
+  assert.equal(reserveResponse.status(), 401, 'Manager must not change execution policy');
+  const unchangedInventory = await (await api('GET', '/api/v1/resources')).json();
+  const unchangedAccount = (unchangedInventory.accounts ?? []).find(
     (account) => account.provider === 'codex' && account.profile === 'synthetic',
   );
-  assert.equal(reservedAccount?.monitoring_only, true);
-  assert.equal(reservedAccount?.monitoring_revision, 1);
-
-  const staleMonitoring = await api('PUT', monitoringPath, {
-    provider: 'codex',
-    profile: 'synthetic',
-    enabled: false,
-    expected_revision: 0,
-  });
-  assert.equal(staleMonitoring.status(), 409, 'stale policy revisions must not overwrite state');
-
-  const reenableResponse = await api('PUT', monitoringPath, {
-    provider: 'codex',
-    profile: 'synthetic',
-    enabled: false,
-    expected_revision: 1,
-  });
-  assert.equal(reenableResponse.status(), 200, 'controller can confirm profile reactivation');
-  const reenabled = await reenableResponse.json();
-  assert.equal(reenabled.enabled, false);
-  assert.equal(reenabled.revision, 2);
-  assert.equal(reenabled.history?.length, 2);
-  const executionInventory = await (await api('GET', '/api/v1/resources')).json();
-  const executionAccount = (executionInventory.accounts ?? []).find(
-    (account) => account.provider === 'codex' && account.profile === 'synthetic',
-  );
-  assert.equal(executionAccount?.monitoring_only, undefined);
-  assert.equal(executionAccount?.monitoring_revision, 2);
+  assert.notEqual(unchangedAccount?.monitoring_only, true);
 
   const listManuals = async () =>
     (await (await api('GET', '/api/v1/manager/subscriptions')).json()) ?? [];
@@ -351,6 +315,20 @@ try {
   // active UI language.
   const field = (name) => page.locator(`[name="manager-subscription-${name}"]`);
   await page.goto(origin + '/manager');
+  const managerNavigation = page.getByRole('navigation', {
+    name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
+  });
+  await managerNavigation.waitFor();
+  assert.ok(await page.getByText('Rede interna', { exact: true }).count());
+  assert.equal(
+    await page.getByRole('button', { name: /Encerrar sessão|End session|Cerrar sesión/ }).count(),
+    0,
+  );
+  await managerNavigation
+    .getByRole('button', {
+      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
+    })
+    .click();
   await page
     .getByRole('button', { name: /Relatórios|Reports|Informes/ })
     .first()
@@ -432,6 +410,14 @@ try {
   await assertReportTotal(DECLARED_CURRENCY, DECLARED_MINOR, 'active declaration');
 
   const openReports = async () => {
+    await page
+      .getByRole('navigation', {
+        name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
+      })
+      .getByRole('button', {
+        name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
+      })
+      .click();
     // The inventory view has no back button; panels do. Return to the
     // inventory first so the Relatórios entry is always reachable.
     const back = page.getByRole('button', {
@@ -585,6 +571,14 @@ try {
   // Reload: the linked state survives a full page reload.
   await page.reload();
   await page
+    .getByRole('navigation', {
+      name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
+    })
+    .getByRole('button', {
+      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
+    })
+    .click();
+  await page
     .getByRole('button', {
       name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
     })
@@ -679,6 +673,14 @@ try {
     })
   ).json();
   await page.reload();
+  await page
+    .getByRole('navigation', {
+      name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
+    })
+    .getByRole('button', {
+      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
+    })
+    .click();
   await page
     .getByRole('button', {
       name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
@@ -980,6 +982,12 @@ try {
     en: 'Nexus Manager',
     es: 'Manager Nexus',
   };
+  const overviewHeadings = {
+    'pt-BR': 'Visão do gestor',
+    en: 'Manager overview',
+    es: 'Vista del gestor',
+  };
+  const overviewRefreshPattern = /Atualizar visão|Refresh overview|Actualizar vista/;
   for (const locale of ['pt-BR', 'en', 'es']) {
     await page.evaluate(
       ({ key, language }) => {
@@ -992,8 +1000,24 @@ try {
     await page.waitForFunction((language) => document.documentElement.lang === language, locale);
     await page.goto(origin + '/manager');
     await page.waitForFunction((language) => document.documentElement.lang === language, locale);
-    const reportsButton = page.locator('[data-tour="usage-manager-reports"]');
-    await reportsButton.waitFor({ state: 'visible' });
+    await page.getByRole('heading', { level: 1, name: overviewHeadings[locale] }).waitFor();
+    const refreshOverview = page.getByRole('button', { name: overviewRefreshPattern });
+    await refreshOverview.waitFor({ state: 'visible' });
+    await refreshOverview.click();
+    await page.waitForFunction(() => {
+      const refresh = Array.from(document.querySelectorAll('button')).find((button) =>
+        /Atualizar visão|Refresh overview|Actualizar vista/.test(button.textContent ?? ''),
+      );
+      return refresh instanceof HTMLButtonElement && !refresh.disabled;
+    });
+    for (const title of [
+      /Uso observado agora|Observed usage now|Uso observado ahora/,
+      /Projeção até a redefinição|Projected at reset|Proyección al restablecimiento/,
+      /Fila de atenção|Attention queue|Cola de atención/,
+      /Compromissos e renovações|Commitments and renewals|Compromisos y renovaciones/,
+    ]) {
+      await page.getByRole('heading', { level: 2, name: title }).waitFor();
+    }
     assert.equal(await page.title(), managerDocumentTitles[locale]);
     assert.ok(await page.getByRole('heading', { level: 1 }).count());
     assert.equal(await page.getByRole('dialog').count(), 0, 'screenshots require a closed drawer');
@@ -1046,7 +1070,7 @@ try {
       `${DECLARED_CURRENCY} ${DECLARED_AMOUNT} -> 0 -> ${DECLARED_AMOUNT} -> ${DECLARED_AMOUNT} ` +
       `(never ${MONEY_DOUBLE}), drawer conflict/rebase, link concurrency, existing price, offline account, reload, stale ` +
       `revision, injected write failure, history/DB/CSV agreement, no fabricated telemetry and six ` +
-      `drawer-closed Manager screenshots across PT-BR/EN/ES desktop/mobile with no Axe violations ` +
+      `executive-overview screenshots across PT-BR/EN/ES desktop/mobile with no Axe violations ` +
       `or browser console/request failures.`,
   );
   console.log('Evidence directory: ' + evidenceDir);

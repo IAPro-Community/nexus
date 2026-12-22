@@ -177,6 +177,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   resources: [
     {
+      id: 'manager-executive-overview',
+      target: '[data-tour="manager-executive-overview"]',
+      title: 'tour.managerExecutiveOverviewTitle',
+      body: 'tour.managerExecutiveOverviewBody',
+    },
+    {
       id: 'usage-observed-windows',
       target: '[data-tour="usage-observed-windows"]',
       title: 'tour.usageObservedWindowsTitle',

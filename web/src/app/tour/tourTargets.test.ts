@@ -93,4 +93,11 @@ describe('contextual tour target resolution', () => {
     expect(findTourTarget(scope(snapshotControl), selector)).toBe(snapshotControl);
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
+
+  it('resolves the manager executive entry only inside the current Manager surface', () => {
+    const managerEntry = target(true);
+    const selector = '[data-tour="manager-executive-overview"]';
+    expect(findTourTarget(scope(managerEntry), selector)).toBe(managerEntry);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
 });

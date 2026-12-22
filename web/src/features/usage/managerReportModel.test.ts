@@ -66,7 +66,7 @@ describe('manager reports', () => {
     expect(requiresCapacityReview(w)).toBe(true);
     expect(requiresCapacityReview({ ...w, cycles: 2 })).toBe(false);
   });
-  it('aggregates by team without combining currencies or claiming unreported spend', () => {
+  it('keeps providers separate by team without combining currencies or inventing idle signals', () => {
     const coverage = (cycles: number, peak: number) => ({
       cycles: Array.from({ length: cycles }, (_, index) => ({
         reset_at: new Date(Date.UTC(2026, 11, 1 + index)).toISOString(),
@@ -143,18 +143,100 @@ describe('manager reports', () => {
       unknown_costs: 0,
       measured_cost_status: 'not_reported',
       windows: [
-        {
-          cycles: 5,
-          mean_peak: 29,
-          coverage: { covered_cycles: 5, mean_peak: 29, idle_signal: true },
-        },
+        { provider: 'claude', cycles: 3, mean_peak: 29 },
+        { provider: 'codex', cycles: 2, mean_peak: 29 },
       ],
     });
+    expect(groups[0].windows.map((window) => window.coverage?.idle_signal)).toEqual([false, false]);
     expect(aggregateManagerReportAccounts(rows, 'person')).toHaveLength(2);
     expect(aggregateManagerReportAccounts(rows, 'provider').map((group) => group.value)).toEqual([
       'claude',
       'codex',
     ]);
+  });
+
+  it('does not infer a group idle signal by adding one covered cycle from each account', () => {
+    const rows: ManagerReportAccount[] = Array.from({ length: 5 }, (_, index) => ({
+      provider: 'codex',
+      name: `Account ${index}`,
+      person: `Person ${index}`,
+      team: 'Platform',
+      plan: 'Pro',
+      ownership: 'company',
+      assigned_at: '',
+      target_percent: null,
+      windows: [
+        {
+          group: 'primary',
+          kind: '5h',
+          mean_peak: 10,
+          max_peak: 10,
+          cycles: 1,
+          exhausted: 0,
+          samples: 4,
+          first: '',
+          last: '',
+          coverage: { cycles: [], covered_cycles: 1, mean_peak: 10, idle_signal: false },
+        },
+      ],
+    }));
+
+    const [group] = aggregateManagerReportAccounts(rows, 'team');
+    expect(group.windows[0].coverage).toMatchObject({ covered_cycles: 5, idle_signal: false });
+  });
+
+  it('exports cost evidence once when an account has multiple quota windows', () => {
+    const row: ManagerReportAccount = {
+      provider: 'codex',
+      name: 'A',
+      person: 'Dev',
+      team: 'Platform',
+      plan: 'Pro',
+      ownership: 'company',
+      target_percent: null,
+      assigned_at: '',
+      measured_cost_status: 'reported',
+      cost_evidence: {
+        currency: 'USD',
+        observation_count: 1,
+        provider_reported_microusd: 1_250_000,
+        api_equivalent_microusd: 0,
+        inferred_microusd: 0,
+        unclassified_microusd: 0,
+        reported_observations: 1,
+        equivalent_observations: 0,
+        inferred_observations: 0,
+        unknown_observations: 0,
+        sources: ['provider'],
+      },
+      windows: [
+        {
+          group: 'primary',
+          kind: '5h',
+          mean_peak: 40,
+          max_peak: 50,
+          cycles: 2,
+          exhausted: 0,
+          samples: 4,
+          first: '',
+          last: '',
+        },
+        {
+          group: 'weekly',
+          kind: '7d',
+          mean_peak: 50,
+          max_peak: 60,
+          cycles: 1,
+          exhausted: 0,
+          samples: 2,
+          first: '',
+          last: '',
+        },
+      ],
+    };
+    const csv = managerReportCSV([row], ['header']);
+    expect(csv.match(/1250000/g)).toHaveLength(1);
+    expect(csv.match(/reported/g)).toHaveLength(1);
   });
 
   it('omits report means when no complete cycle is covered', () => {
