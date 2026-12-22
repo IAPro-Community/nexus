@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/parsers/claude"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -58,21 +59,17 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 
 	probeCtx, cancel := context.WithTimeout(ctx, claudeUsageTimeout)
 	defer cancel()
-	if credentials.HasExpiry && !time.Now().Before(credentials.ExpiresAt) &&
-		strings.TrimSpace(credentials.RefreshToken) != "" {
-		if refreshed, refreshErr := refreshClaudeOAuth(probeCtx, home); refreshErr == nil {
-			credentials = refreshed
-			snap.Plan = refreshed.SubscriptionType
-			if snap.Account == "" {
-				snap.Account = claudeAccountEmail(home, refreshed.Email)
-			}
+	if credentials.expired(time.Now()) {
+		// An expired token is never sent: the provider would only answer 401 and
+		// hide the reason the login could not be renewed.
+		credentials, err = renewClaudeLogin(probeCtx, p.Name, home)
+		if err != nil {
+			return withRenewalFailure(snap, err)
 		}
-		// Refresh is best-effort. The current access token may still be accepted
-		// due to clock skew or a token rotation race.
+		snap.Plan = credentials.SubscriptionType
 	}
 	if strings.TrimSpace(credentials.AccessToken) == "" {
-		snap.Error = "Claude OAuth credentials do not contain an access token"
-		return snap
+		return withRenewalFailure(snap, errClaudeLoginRequired)
 	}
 
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, claudeUsageURL, nil)
@@ -88,6 +85,10 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 	resp, err := claudeUsageHTTPClient.Do(req)
 	if err != nil {
 		snap.Error = err.Error()
+		snap.DiagnosticCode = string(sdkproviders.ProbeNetworkError)
+		if probeCtx.Err() != nil {
+			snap.DiagnosticCode = string(sdkproviders.ProbeTimeout)
+		}
 		return snap
 	}
 	defer resp.Body.Close()
@@ -110,8 +111,7 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 		return snap
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		snap.Error = "Claude OAuth authorization is no longer valid; login required"
-		return snap
+		return withRenewalFailure(snap, errClaudeLoginRequired)
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		snap.Error = fmt.Sprintf("Anthropic usage API returned HTTP %d", resp.StatusCode)

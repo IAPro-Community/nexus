@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
@@ -65,7 +66,22 @@ func persistUsageSnapshot(eng *quota.Engine, scope model.AccountScope, snap mode
 	if errors.Is(saveUsageForScopeCurrent(eng, scope, snap), ErrUsageGenerationSuperseded) {
 		return supersededSnapshot(scope.ProviderID, scope.ProfileID, "ao persistir a observação")
 	}
+	if observe := usageObserver.Load(); observe != nil && snap.Status == model.UsageLive {
+		(*observe)(snap)
+	}
 	return snap
+}
+
+var usageObserver atomic.Pointer[func(model.UsageSnapshot)]
+
+// SetUsageObserver registers the reader of accepted live observations. The app
+// uses it to keep quota history without this package depending on the store.
+func SetUsageObserver(observe func(model.UsageSnapshot)) {
+	if observe == nil {
+		usageObserver.Store(nil)
+		return
+	}
+	usageObserver.Store(&observe)
 }
 
 func usageHistoryRenderable(snap model.UsageSnapshot) bool {
@@ -485,7 +501,10 @@ func loadUsageSnapshotFor(ctx context.Context, providerName, name string, refres
 			return lastKnown
 		}
 		lastKnown.Status = model.UsageEstimated
-		lastKnown.Error = fmt.Sprintf("live usage refresh failed; showing last known observation from %s", quota.FormatFreshness(lastKnown.FetchedAt))
+		// Keep why the read failed next to the old numbers. A generic message
+		// made an expired login, a rate limit and a network error look alike.
+		lastKnown.DiagnosticCode = snap.DiagnosticCode
+		lastKnown.Error = staleUsageMessage(snap.Error, lastKnown.FetchedAt)
 		if scopeOK && !quota.CodexEvidenceExpired(lastKnown, time.Now()) {
 			lastKnown = persistUsageSnapshot(qEng, scope, lastKnown)
 		}
@@ -498,6 +517,14 @@ func loadUsageSnapshotFor(ctx context.Context, providerName, name string, refres
 		slog.Debug("loadUsageSnapshot: returning final snap", "provider", providerName, "profile", name, "status", snap.Status)
 	}
 	return snap
+}
+
+func staleUsageMessage(cause string, observedAt time.Time) string {
+	message := "live usage refresh failed; showing last known observation from " + quota.FormatFreshness(observedAt)
+	if cause = strings.TrimSpace(cause); cause != "" {
+		message += ": " + cause
+	}
+	return message
 }
 
 // withinLastKnownWindow bounds how old an explicitly ESTIMATED observation may
@@ -868,7 +895,9 @@ func RefreshUsageBatchFrom(ctx context.Context, targets []model.Profile, generat
 		snap := refreshUsageSnapshotForGeneration(probeCtx, acc.Scope.ProviderID, acc.Scope.ProfileID, generation)
 		code := classifySnapshotProbeCode(snap, probeCtx.Err())
 		if code != sdkproviders.ProbeOK {
-			snap.DiagnosticCode = string(code)
+			if snap.DiagnosticCode == "" {
+				snap.DiagnosticCode = string(code)
+			}
 			return snap, &sdkproviders.ProbeError{Code: code, Message: snap.Error}
 		}
 		return snap, nil
@@ -934,8 +963,16 @@ func classifySnapshotProbeCode(snap model.UsageSnapshot, ctxErr error) sdkprovid
 	if ctxErr == context.DeadlineExceeded {
 		return sdkproviders.ProbeTimeout
 	}
-	if strings.EqualFold(strings.TrimSpace(snap.DiagnosticCode), "AUTH_REQUIRED") {
+	// A cause already identified by the adapter wins over reading the message.
+	switch code := sdkproviders.ProbeCode(strings.ToUpper(strings.TrimSpace(snap.DiagnosticCode))); code {
+	case "AUTH_REQUIRED":
 		return sdkproviders.ProbeAuthExpired
+	case "RENEWAL_FAILED":
+		return sdkproviders.ProbeUnknownError
+	case sdkproviders.ProbeAuthExpired, sdkproviders.ProbeTimeout, sdkproviders.ProbeProfileLocked,
+		sdkproviders.ProbeRateLimited, sdkproviders.ProbeParseFailed, sdkproviders.ProbeBinaryMissing,
+		sdkproviders.ProbeUnsupported, sdkproviders.ProbeNetworkError, sdkproviders.ProbeUnknownError:
+		return code
 	}
 	switch snap.Status {
 	case model.UsageLive, model.UsageCached:

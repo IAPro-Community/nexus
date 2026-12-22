@@ -91,6 +91,13 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
+	env := claudeProfileEnv(home, bin)
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
+}
+
+// claudeProfileEnv isolates the official CLI inside a profile home. Interactive
+// sessions and login renewal must resolve the same credentials.
+func claudeProfileEnv(home, bin string) []string {
 	envMap := map[string]string{
 		"HOME":              home,
 		"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude"),
@@ -100,9 +107,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
-
-	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
-	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
+	return runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {

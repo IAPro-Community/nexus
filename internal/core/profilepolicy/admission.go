@@ -461,6 +461,12 @@ func sessionBlocksProfile(session registry.RuntimeSession) bool {
 	return sessionProcessPresent(session)
 }
 
+// HasActiveSession reports whether a registered runtime still owns the profile,
+// including one that is stopping but whose process is alive.
+func HasActiveSession(provider, profile string) (bool, error) {
+	return activeSessionExists(provider, profile)
+}
+
 func activeSessionExists(provider, profile string) (bool, error) {
 	sessions, err := readRuntimeSessions()
 	if err != nil {

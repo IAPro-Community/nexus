@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -158,3 +159,5 @@ func writeClaudeOAuthFixture(t *testing.T, home, accessToken string) {
 		t.Fatal(err)
 	}
 }
+
+func formatMillis(at time.Time) string { return strconv.FormatInt(at.UnixMilli(), 10) }
