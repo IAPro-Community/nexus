@@ -365,6 +365,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		}
 		prompt := strings.TrimRight(p.Prompt, "\r\n") + "\r"
 		promptWrite = []byte(prompt)
+		sh.clearInputDraftLocked()
 		resp, _ = protocol.NewResponse("prompt_submitted")
 
 	case protocol.CmdChooseInteraction:

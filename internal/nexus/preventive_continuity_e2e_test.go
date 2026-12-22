@@ -38,7 +38,10 @@ func TestPreventiveSwitchEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.AutomaticFallback = true
+	// Preventive switching must work with only its own opt-in; automatic
+	// fallback stays off and only authorizes exhaustion/rate-limit handoffs.
+	cfg.AutomaticFallback = false
+	cfg.PreventiveSwitching = true
 	if err := config.SaveConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +78,15 @@ func TestPreventiveSwitchEndToEnd(t *testing.T) {
 	}
 
 	idle = true
+	if err := reg.SetLabel(sourceID, registry.LabelInputDraft, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := controller.ContinueRuntime(context.Background(), sourceID, ContinuityApproachingLimit); err == nil {
+		t.Fatal("a session with unsent input must not be switched")
+	}
+	if err := reg.SetLabel(sourceID, registry.LabelInputDraft, "false"); err != nil {
+		t.Fatal(err)
+	}
 	next, decision, err := controller.ContinueRuntime(context.Background(), sourceID, ContinuityApproachingLimit)
 	if err != nil {
 		t.Fatalf("idle session must switch: %v", err)

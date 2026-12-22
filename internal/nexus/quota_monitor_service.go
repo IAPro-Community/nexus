@@ -257,7 +257,7 @@ func (s *QuotaMonitorService) check() {
 		}
 		s.monitor.CheckAccount(acc)
 		exhausted := quotaMonitorCanContinue(view, time.Now())
-		if exhausted || (automaticContinuityEnabled() && quotaApproachingLimit(view, switchAtUsedPercent(), time.Now())) {
+		if exhausted || (preventiveSwitchingEnabled() && quotaApproachingLimit(view, switchAtUsedPercent(), time.Now())) {
 			reg := registry.DefaultRegistry()
 			if reg == nil {
 				continue

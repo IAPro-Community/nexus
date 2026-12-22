@@ -34,6 +34,11 @@ func switchAtUsedPercent() float64 {
 	return cfg.SwitchAtUsedPercent
 }
 
+func preventiveSwitchingEnabled() bool {
+	cfg, err := config.LoadConfig()
+	return err == nil && cfg.PreventiveSwitching
+}
+
 // quotaApproachingLimit reports a fresh measured reading past the threshold.
 func quotaApproachingLimit(view quota.QuotaView, usedPercent float64, now time.Time) bool {
 	age := now.Sub(view.FetchedAt)

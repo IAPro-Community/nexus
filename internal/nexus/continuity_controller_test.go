@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,5 +197,103 @@ func TestSelectContinuityTargetInteractiveNeverJumpsProviders(t *testing.T) {
 	got, ok := selectContinuityTarget(source, accounts, false)
 	if !ok || got.Provider != "claude" {
 		t.Fatalf("agent continuity lost cross-provider fallback: target=%+v ok=%t", got, ok)
+	}
+}
+
+// TestContinuityHopLimitRefusesBeforeStop: once the lineage reaches the hop
+// limit the controller must refuse before selecting or stopping the origin.
+func TestContinuityHopLimitRefusesBeforeStop(t *testing.T) {
+	root := monitoringSelectionEnv(t)
+	for _, key := range []string{"NEXUS_CONFIG_DIR", "AI_CLI_CONFIG_DIR", "NEXUS_STATE_DIR", "AI_CLI_STATE_DIR"} {
+		t.Setenv(key, root)
+	}
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AutomaticFallback = true
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	n := openTestNexus(t)
+	reg := n.runtimeRegistry()
+	runtimeID := "runtime-hop-limit-" + strings.Repeat("x", 110)
+	labels := map[string]string{
+		"nexus.session_binding":        "confirmed",
+		"nexus.session_binding_source": "protocol",
+		"nexus.continuity_hops":        "12",
+		"role":                         "reviewer",
+	}
+	if err := reg.Register(registry.RuntimeSession{
+		RuntimeID:         runtimeID,
+		ProviderID:        "codex",
+		ProfileID:         "source",
+		ProviderSessionID: "session-hop-limit",
+		Workspace:         t.TempDir(),
+		State:             registry.StateRunning,
+		PID:               deadContinuityPID,
+		Labels:            labels,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, decision, err := NewContinuityController(n).ContinueRuntime(context.Background(), runtimeID, ContinuityQuotaExhausted)
+	if err == nil || !strings.Contains(err.Error(), "hop limit reached") {
+		t.Fatalf("hop limit must refuse continuity, got %v", err)
+	}
+	if decision.TargetProvider != "" || decision.TargetProfile != "" {
+		t.Fatalf("refused hop limit must not choose a target: %+v", decision)
+	}
+	origin, ok := reg.Get(runtimeID)
+	if !ok || origin.State != registry.StateRunning || origin.Labels["role"] != "reviewer" || origin.Labels["nexus.continuity_hops"] != "12" {
+		t.Fatalf("origin changed after hop-limit refusal: %+v ok=%t", origin, ok)
+	}
+	if origin.Labels["nexus.continuity_operation"] != "" || origin.Labels["nexus.continuity_pending"] == "true" {
+		t.Fatalf("hop-limit refusal persisted an operation: %+v", origin.Labels)
+	}
+}
+
+// TestContinuityWithoutTargetPreservesOrigin: when no eligible account exists
+// the controller fails with the reset hint and leaves the origin untouched.
+func TestContinuityWithoutTargetPreservesOrigin(t *testing.T) {
+	root := monitoringSelectionEnv(t)
+	for _, key := range []string{"NEXUS_CONFIG_DIR", "AI_CLI_CONFIG_DIR", "NEXUS_STATE_DIR", "AI_CLI_STATE_DIR"} {
+		t.Setenv(key, root)
+	}
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AutomaticFallback = true
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	n := openTestNexus(t)
+	reg := n.runtimeRegistry()
+	runtimeID := "runtime-no-target-" + strings.Repeat("x", 110)
+	if err := reg.Register(registry.RuntimeSession{
+		RuntimeID:         runtimeID,
+		ProviderID:        "codex",
+		ProfileID:         "source",
+		ProviderSessionID: "session-no-target",
+		Workspace:         t.TempDir(),
+		State:             registry.StateRunning,
+		PID:               deadContinuityPID,
+		Labels:            map[string]string{"role": "reviewer"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, decision, err := NewContinuityController(n).ContinueRuntime(context.Background(), runtimeID, ContinuityQuotaExhausted)
+	if err == nil || !strings.Contains(err.Error(), "no eligible continuity target") || !strings.Contains(err.Error(), "next known reset") {
+		t.Fatalf("missing target must fail with reset hint, got %v", err)
+	}
+	if decision.TargetProvider != "" || decision.TargetProfile != "" {
+		t.Fatalf("missing target must not populate target fields: %+v", decision)
+	}
+	origin, ok := reg.Get(runtimeID)
+	if !ok || origin.State != registry.StateRunning || origin.Labels["role"] != "reviewer" {
+		t.Fatalf("origin changed after no-target refusal: %+v ok=%t", origin, ok)
+	}
+	if origin.Labels["nexus.continuity_operation"] != "" || origin.Labels["nexus.continuity_pending"] == "true" {
+		t.Fatalf("no-target refusal persisted an operation: %+v", origin.Labels)
 	}
 }

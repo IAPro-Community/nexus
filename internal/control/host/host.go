@@ -64,6 +64,7 @@ type Config struct {
 // SessionHost manages a single supervised process runtime and its IPC listener.
 type SessionHost struct {
 	inputDraft        bool
+	draft             draftTracker
 	mu                sync.RWMutex
 	session           registry.RuntimeSession
 	registry          *registry.Registry
@@ -486,6 +487,7 @@ func (sh *SessionHost) processAttachedInput(conn net.Conn, data []byte) {
 	sh.mu.Lock()
 	forward, auditEvent := sh.collectAttachedInputLocked(conn, data)
 	forward = sh.normalizeShellPipeInputLocked(forward)
+	sh.trackInputDraftLocked(forward)
 	sh.mu.Unlock()
 	if auditEvent != nil {
 		sh.publishTerminalAuditEvents([]events.Event{*auditEvent})

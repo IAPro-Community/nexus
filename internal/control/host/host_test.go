@@ -81,15 +81,25 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		}
 	}
-	testDir, err := os.MkdirTemp("", "ai-control-host-test-*")
-	if err == nil {
-		defer os.RemoveAll(testDir)
+	testDir := os.Getenv("NEXUS_TEST_DATA_DIR")
+	ownedDir := false
+	if testDir == "" {
+		if dir, err := os.MkdirTemp("", "ai-control-host-test-*"); err == nil {
+			testDir = dir
+			ownedDir = true
+			_ = os.Setenv("NEXUS_TEST_DATA_DIR", testDir)
+		}
+	}
+	if testDir != "" {
 		_ = os.Setenv("AI_MANAGER_DATA_DIR", testDir)
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
 	}
 	registry.ResetDefaultRegistryForTest()
 	code := m.Run()
 	registry.ResetDefaultRegistryForTest()
+	if ownedDir {
+		_ = os.RemoveAll(testDir)
+	}
 	os.Exit(code)
 }
 

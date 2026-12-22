@@ -12,6 +12,7 @@ import (
 // that the Accounts screen lets the user change.
 type accountPreferences struct {
 	AutomaticFallback   bool    `json:"automatic_fallback"`
+	PreventiveSwitching bool    `json:"preventive_switching"`
 	BindingMinRemaining float64 `json:"binding_min_remaining"`
 	SwitchAtUsedPercent float64 `json:"switch_at_used_percent"`
 }
@@ -25,7 +26,10 @@ func accountPreferencesFrom(cfg config.Config) accountPreferences {
 	if switchAt <= 0 {
 		switchAt = config.DefaultSwitchAtUsedPercent
 	}
-	return accountPreferences{AutomaticFallback: cfg.AutomaticFallback, BindingMinRemaining: floor, SwitchAtUsedPercent: switchAt}
+	return accountPreferences{
+		AutomaticFallback: cfg.AutomaticFallback, PreventiveSwitching: cfg.PreventiveSwitching,
+		BindingMinRemaining: floor, SwitchAtUsedPercent: switchAt,
+	}
 }
 
 // handleAccountPreferences serves GET/PUT /api/v1/accounts/preferences.
@@ -42,6 +46,7 @@ func (h *APIHandler) handleAccountPreferences(w http.ResponseWriter, r *http.Req
 	case http.MethodPut:
 		var body struct {
 			AutomaticFallback   *bool    `json:"automatic_fallback"`
+			PreventiveSwitching *bool    `json:"preventive_switching"`
 			BindingMinRemaining *float64 `json:"binding_min_remaining"`
 			SwitchAtUsedPercent *float64 `json:"switch_at_used_percent"`
 		}
@@ -49,7 +54,7 @@ func (h *APIHandler) handleAccountPreferences(w http.ResponseWriter, r *http.Req
 			writeError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		if body.AutomaticFallback == nil && body.BindingMinRemaining == nil && body.SwitchAtUsedPercent == nil {
+		if body.AutomaticFallback == nil && body.PreventiveSwitching == nil && body.BindingMinRemaining == nil && body.SwitchAtUsedPercent == nil {
 			writeError(w, http.StatusBadRequest, "no preference provided")
 			return
 		}
@@ -68,6 +73,9 @@ func (h *APIHandler) handleAccountPreferences(w http.ResponseWriter, r *http.Req
 		}
 		if body.AutomaticFallback != nil {
 			cfg.AutomaticFallback = *body.AutomaticFallback
+		}
+		if body.PreventiveSwitching != nil {
+			cfg.PreventiveSwitching = *body.PreventiveSwitching
 		}
 		if body.BindingMinRemaining != nil {
 			cfg.BindingMinRemaining = *body.BindingMinRemaining

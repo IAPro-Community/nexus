@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,10 +40,15 @@ func (s *Selector) SelectNextBalancedProfile(
 		ctx = context.Background()
 	}
 	provider = strings.ToLower(strings.TrimSpace(provider))
-	// Turn-taking only spreads well while accounts are equally idle. With open
-	// sessions, the load-aware ranking decides instead.
+	// Turn-taking spreads equally idle accounts; with open sessions the
+	// load-aware ranking decides, but ties at the top still rotate through the
+	// persisted cursor so concurrent launches never concentrate on one name.
 	if len(s.identityLoad(provider, candidates, accounts)) > 0 {
-		return s.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excludeProfiles, requirements...)
+		result, err := s.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excludeProfiles, requirements...)
+		if err != nil || result == nil || result.SelectedProfile == nil {
+			return result, err
+		}
+		return s.rotateLoadAwareSelection(provider, result, accounts), nil
 	}
 	modelName := requestedModel(requirements)
 	boundProfile := config.GetBinding(workspace, provider)
@@ -295,6 +301,107 @@ func (s *Selector) SelectNextBalancedProfile(
 		return buildBalancedSelectionResult(decision, profileByName, accounts, routed), err
 	}
 	return buildBalancedSelectionResult(decision, profileByName, accounts, routed), nil
+}
+
+// rotateLoadAwareSelection runs the ordinary rotation cursor on top of the
+// load-aware ranking. SelectBestProfile already folded open-session load into
+// each candidate score; this helper only chooses among the top-scored leaders
+// using the same persisted cursor as the balanced SDK path, so equal-load
+// launches do not concentrate deterministically on the first profile name.
+// The cursor only breaks ties: when its state cannot be read or saved, the
+// already selected account is returned so the launch still proceeds.
+func (s *Selector) rotateLoadAwareSelection(provider string, result *SelectionResult, accounts map[string]model.AccountInfo) *SelectionResult {
+	if result == nil || result.SelectedProfile == nil {
+		return result
+	}
+	best := *result.SelectedProfile
+	leaders := make([]CandidateEvaluation, 0, len(result.Evaluations))
+	for _, ev := range result.Evaluations {
+		if !ev.Eligible {
+			continue
+		}
+		if ev.Score < bestScoreFor(result.Evaluations)-1e-9 {
+			continue
+		}
+		leaders = append(leaders, ev)
+	}
+	if len(leaders) == 0 {
+		leaders = append(leaders, CandidateEvaluation{Profile: best, Eligible: true})
+	}
+	sort.Slice(leaders, func(i, j int) bool { return leaders[i].Profile.Name < leaders[j].Profile.Name })
+
+	stateDir, err := config.StateDir()
+	if err != nil {
+		return result
+	}
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		return result
+	}
+	statePath := filepath.Join(stateDir, rotationStateFile)
+	unlock, err := acquireRotationLock(statePath + ".lock")
+	if err != nil {
+		return result
+	}
+	defer func() { _ = unlock() }()
+
+	state := rotationState{LastSelected: make(map[string]string)}
+	if data, readErr := os.ReadFile(statePath); readErr == nil {
+		if err := json.Unmarshal(data, &state); err != nil {
+			return result
+		}
+	} else if !os.IsNotExist(readErr) {
+		return result
+	}
+	if state.LastSelected == nil {
+		state.LastSelected = make(map[string]string)
+	}
+	if state.LastSelectedScope == nil {
+		state.LastSelectedScope = make(map[string]string)
+	}
+
+	lastID := state.LastSelected[provider]
+	if lastScope := state.LastSelectedScope[provider]; lastScope != "" {
+		for _, leader := range leaders {
+			if scope := profileScope(leader.Profile, accounts); scope.Verifiable() && scope.Key() == lastScope {
+				lastID = leader.Profile.Name
+				break
+			}
+		}
+	}
+	chosenIdx := 0
+	if lastID != "" {
+		for i, leader := range leaders {
+			if leader.Profile.Name == lastID {
+				chosenIdx = (i + 1) % len(leaders)
+				break
+			}
+		}
+	}
+	chosen := leaders[chosenIdx].Profile
+	state.LastSelected[provider] = chosen.Name
+	if scope := profileScope(chosen, accounts); scope.Verifiable() {
+		state.LastSelectedScope[provider] = scope.Key()
+	} else {
+		delete(state.LastSelectedScope, provider)
+	}
+	if err := writeRotationState(statePath, state); err != nil {
+		return result
+	}
+	result.SelectedProfile = &chosen
+	return result
+}
+
+func bestScoreFor(evals []CandidateEvaluation) float64 {
+	best := -1.0
+	for _, ev := range evals {
+		if ev.Eligible && ev.Score > best {
+			best = ev.Score
+		}
+	}
+	if best < 0 {
+		return 0
+	}
+	return best
 }
 
 // noBalancedSelection retains evidence for accounts omitted from ranking

@@ -74,7 +74,12 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	if err := ctx.Err(); err != nil {
 		return nil, decision, err
 	}
-	if !automaticContinuityEnabled() {
+	preventive := reason == ContinuityApproachingLimit
+	if preventive {
+		if !preventiveSwitchingEnabled() {
+			return nil, decision, fmt.Errorf("preventive account switching is disabled or configuration is unavailable")
+		}
+	} else if !automaticContinuityEnabled() {
 		return nil, decision, fmt.Errorf("automatic account switching is disabled or configuration is unavailable")
 	}
 	cooldownTracker := cooldown.NewTracker()
@@ -129,7 +134,6 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	}
 	decision.SourceProvider = source.ProviderID
 	decision.SourceProfile = source.ProfileID
-	preventive := reason == ContinuityApproachingLimit
 	if preventive {
 		if err := preventiveSwitchAllowed(source, c.turnIdle(source), time.Now()); err != nil {
 			return nil, decision, err
@@ -400,7 +404,11 @@ func (c *ContinuityController) continuityGuard(interactiveTerminal bool, reason 
 		if evidence != nil {
 			evidence.begin()
 		}
-		if !automaticContinuityEnabled() {
+		if reason == ContinuityApproachingLimit {
+			if !preventiveSwitchingEnabled() {
+				return fmt.Errorf("preventive account switching consent was revoked before stopping the origin runtime")
+			}
+		} else if !automaticContinuityEnabled() {
 			return fmt.Errorf("automatic account switching consent was revoked before stopping the origin runtime")
 		}
 		if current.ControlLevel == registry.ControlLevelTerminal {
@@ -1227,7 +1235,11 @@ func (n *Nexus) wireQuotaContinuity(service *QuotaMonitorService) {
 		return
 	}
 	service.SetContinuityHandler(func(ctx context.Context, runtimeID string, reason ContinuityReason) {
-		if !automaticContinuityEnabled() {
+		if reason == ContinuityApproachingLimit {
+			if !preventiveSwitchingEnabled() {
+				return
+			}
+		} else if !automaticContinuityEnabled() {
 			return
 		}
 		if _, _, err := NewContinuityController(n).ContinueRuntime(ctx, runtimeID, reason); err != nil {

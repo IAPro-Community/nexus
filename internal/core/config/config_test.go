@@ -63,11 +63,12 @@ func TestAutomaticFallbackDefaultsOptInForNewConfigsAndCanBeEnabled(t *testing.T
 	// defaults historical configs to off because "the historical default is
 	// not evidence of explicit authorization" — a fresh install must not be
 	// more permissive than a migrated one.
-	if cfg.AutomaticFallback {
-		t.Fatal("new configs must default automatic account fallback to opt-in (off)")
+	if cfg.AutomaticFallback || cfg.PreventiveSwitching {
+		t.Fatal("new configs must default fallback and preventive switching to opt-in (off)")
 	}
 
 	cfg.AutomaticFallback = true
+	cfg.PreventiveSwitching = true
 	if err := SaveConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +76,8 @@ func TestAutomaticFallbackDefaultsOptInForNewConfigsAndCanBeEnabled(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !loaded.AutomaticFallback {
-		t.Fatal("explicit fallback opt-in was not persisted")
+	if !loaded.AutomaticFallback || !loaded.PreventiveSwitching {
+		t.Fatalf("explicit switch preferences were not persisted: %+v", loaded)
 	}
 }
 
@@ -84,7 +85,7 @@ func TestLegacyConfigDefaultDoesNotBecomeFallbackAuthorization(t *testing.T) {
 	configDir := t.TempDir()
 	t.Setenv("AI_CLI_CONFIG_DIR", configDir)
 	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
-	legacy := `{"config_version":1,"automatic_fallback":true}`
+	legacy := `{"config_version":1,"automatic_fallback":true,"preventive_switching":true}`
 	if err := os.WriteFile(filepath.Join(configDir, "config.json"), []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +94,8 @@ func TestLegacyConfigDefaultDoesNotBecomeFallbackAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AutomaticFallback || cfg.ConfigVersion != CurrentConfigVersion {
-		t.Fatalf("legacy preference migrated as authorization: automatic_fallback=%t version=%d", cfg.AutomaticFallback, cfg.ConfigVersion)
+	if cfg.AutomaticFallback || cfg.PreventiveSwitching || cfg.ConfigVersion != CurrentConfigVersion {
+		t.Fatalf("legacy preferences migrated as authorization: automatic_fallback=%t preventive_switching=%t version=%d", cfg.AutomaticFallback, cfg.PreventiveSwitching, cfg.ConfigVersion)
 	}
 }
 

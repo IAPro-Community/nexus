@@ -56,17 +56,18 @@ type IntelligenceMemory struct {
 
 // Config represents persistent application settings and user preferences.
 type Config struct {
-	ConfigVersion      int                            `json:"config_version"`
-	Defaults           map[string]string              `json:"defaults"`                      // provider -> profile
-	Priorities         map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
-	ProviderPriorities map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
-	Disabled           map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
-	Labels             map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
-	Strategy           string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
-	StickyTTL          string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
-	IsolationPreset    model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
-	Bindings           map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
-	AutomaticFallback  bool                           `json:"automatic_fallback"`
+	ConfigVersion       int                            `json:"config_version"`
+	Defaults            map[string]string              `json:"defaults"`                      // provider -> profile
+	Priorities          map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
+	ProviderPriorities  map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
+	Disabled            map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
+	Labels              map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
+	Strategy            string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
+	StickyTTL           string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
+	IsolationPreset     model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
+	Bindings            map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
+	AutomaticFallback   bool                           `json:"automatic_fallback"`
+	PreventiveSwitching bool                           `json:"preventive_switching"`
 	// BindingMinRemaining is the remaining-quota percentage a workspace-bound
 	// account must keep for the binding to outrank other accounts (0 = default 15).
 	BindingMinRemaining   float64                        `json:"binding_min_remaining,omitempty"`
@@ -98,6 +99,7 @@ func NewDefaultConfig() Config {
 		// already defaults historical configs to false for exactly this
 		// reason, so a fresh install must not start more permissive.
 		AutomaticFallback:   false,
+		PreventiveSwitching: false,
 		BindingMinRemaining: DefaultBindingMinRemaining,
 		MaxConcurrency:      4,
 		Language:            "auto",
@@ -406,6 +408,7 @@ func LoadConfig() (Config, error) {
 		// Version 1 treated automatic account fallback as enabled by default.
 		// That historical default is not evidence of explicit authorization.
 		cfg.AutomaticFallback = false
+		cfg.PreventiveSwitching = false
 		cfg.ConfigVersion = CurrentConfigVersion
 	}
 

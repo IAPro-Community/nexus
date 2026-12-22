@@ -1,10 +1,13 @@
 package nexus
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
@@ -14,6 +17,38 @@ func viewWithRemaining(remaining float64, at time.Time) quota.QuotaView {
 		ProviderID: "claude", ProfileID: "a", Status: model.UsageLive, FetchedAt: at,
 		Windows: []model.UsageWindow{{Kind: "5h", RemainingPercent: &remaining}},
 	}, "", "")
+}
+
+func TestPreventiveSwitchingHasSeparateOptIn(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AutomaticFallback = true
+	cfg.PreventiveSwitching = false
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if preventiveSwitchingEnabled() {
+		t.Fatal("automatic_fallback must not authorize preventive switching")
+	}
+	if _, _, err := NewContinuityController(&Nexus{}).ContinueRuntime(context.Background(), "missing", ContinuityApproachingLimit); err == nil || !strings.Contains(err.Error(), "preventive account switching is disabled") {
+		t.Fatalf("preventive handoff without its own consent returned %v", err)
+	}
+
+	cfg.AutomaticFallback = false
+	cfg.PreventiveSwitching = true
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !preventiveSwitchingEnabled() || automaticContinuityEnabled() {
+		t.Fatal("preventive consent must remain independent of automatic fallback")
+	}
+	if _, _, err := NewContinuityController(&Nexus{}).ContinueRuntime(context.Background(), "missing", ContinuityApproachingLimit); err == nil || strings.Contains(err.Error(), "preventive account switching is disabled") {
+		t.Fatalf("explicit preventive consent was not accepted independently: %v", err)
+	}
 }
 
 func TestQuotaApproachingLimit(t *testing.T) {
@@ -86,5 +121,22 @@ func TestQuotaApproachingLimitUsesTheTightestWindow(t *testing.T) {
 	}, "", "")
 	if !quotaApproachingLimit(view, 90, now) {
 		t.Fatal("a nearly spent weekly window must trigger the switch")
+	}
+}
+
+func TestAccountsWithMarginRequiresHeadroomAboveTheThreshold(t *testing.T) {
+	now := time.Now()
+	account := func(profile string, remaining float64) ProviderAccount {
+		v := viewWithRemaining(remaining, now)
+		return ProviderAccount{Provider: "claude", Profile: profile, QuotaView: &v}
+	}
+	got := accountsWithMargin([]ProviderAccount{
+		account("below", 19),
+		account("edge", 20),
+		account("clear", 80),
+		{Provider: "claude", Profile: "unknown", QuotaView: nil},
+	}, 90)
+	if len(got) != 2 || got[0].Profile != "edge" || got[1].Profile != "clear" {
+		t.Fatalf("margin filter = %+v, want edge and clear only", got)
 	}
 }
