@@ -71,4 +71,14 @@ Quando existir uma conta elegível, inativa e com quota confirmada — e um esgo
 
 ## Resultado
 
+**EXTERNO/PARCIAL (atualizado 2026-12-22T00:35Z).** O responsável autorizou a sessão descartável em 2026-12-22T00:26Z (“faca”), mas a sonda somente leitura mostra todas as identidades autenticadas com quota positiva — nenhuma está naturalmente esgotada. Fabricar o esgotamento exigiria consumo deliberado, proibido pelo plano. Falta apenas o esgotamento natural observado com troca/retomada reais em sessão descartável; T14 permanece `EXTERNO/PARCIAL`.
+
+## Leitura oficial 4 (somente leitura) — 2026-12-22T00:35Z
+
+Comandos: `nexus usage --refresh --json`; nenhum prompt enviado. Todas as identidades autenticadas têm quota positiva: `codex:kivergmail` 5h 100%/semanal 16%, `codex:ia` semanal 45%, `codex:kiver.omegasistemas` 5h 96%/semanal 42%, `claude:ia1` 5h 41%/semanal 64%, `claude:ia3` 5h 100%/semanal 100%, `claude:claude` 5h 85%/semanal 98%, `claude:ia8` 5h 96%/semanal 87%, além de AGY com quota alta. Nenhuma identidade está naturalmente esgotada neste instante.
+
+O responsável autorizou a ação em 2026-12-22T00:26Z (“faca”), inclusive para o commit/push que destravou T27. Para T14, porém, o critério continua exigindo **esgotamento natural observado** durante sessão descartável; fabricá-lo exigiria consumo deliberado, proibido pelo plano. Sem evento natural disponível, T14 permanece **EXTERNO/PARCIAL**.
+
+## Resultado anterior (2026-12-21T20:14Z)
+
 **EXTERNO/PARCIAL (atualizado 20:14Z).** Leitura oficial de três identidades Codex e das identidades Claude comprovada. Existe identidade elegível e inativa (`codex:kivergmail`) e há uma identidade Claude naturalmente esgotada (`claude:ia1`, 5h 0%), porém ela tem runtime ativo e não há sessão descartável autorizada. Falta o esgotamento natural observado durante uma sessão descartável com troca e retomada reais — forçá-lo exigiria consumo deliberado, proibido pelo plano. Não há aprovação falsa nem conversão da prova sintética em real.

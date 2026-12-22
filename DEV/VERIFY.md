@@ -4405,3 +4405,20 @@ Snapshot: HEAD `df5127cc`, 51 arquivos de código sujos da frente concorrente; h
 - `node scripts/docs-verify.mjs` continua **falhando** para a árvore suja (manifesto visual de `74eaa63e` não cobre a UI nova), mantendo **T27 `EXTERNO/PARCIAL`**.
 
 **Matriz:** **26/29**; T14 `EXTERNO/PARCIAL`; T27 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`. T25/T26 revalidados na árvore atual; a aceitação de T27 vale apenas para `df5127cc`/`74eaa63e`.
+
+## T27 aceita no SHA publicado — 2026-12-22T00:45Z
+
+**Publicação (autorizada pelo usuário em “faca”):** commits `985d6a00` (código: Manager interno LAN, `--manager-internal`/`--manager-allow-cidr`, sessão efêmera sem cookie, Workspace inacessível, mutações com Origin/CSRF; texto de ajuda ajustado para o `misspell`) e `c212638e` (documentação/evidências) enviados a `origin/release/v1.0.0`. O workflow `Refresh synthetic documentation captures` recapturou as 10 superfícies Web para `source_sha c212638eb4f705dbc842e71868ae873d4720d37a` e publicou `6826c801cc745642c08cc7a90b4c220c27e2a587` (`docs(visual): recapture synthetic Web evidence for source c212638eb4f7`). Diff `c212638e..6826c801`: 12 arquivos, todos `docs/assets/**` (0 de código). `release/v1.0.0` local avançado por fast-forward até `6826c801` (0/0 com o remoto).
+
+**Verificação em clone descartável limpo de `6826c801`** (`/tmp/nexus-t27-6826`, `git status --porcelain` vazio):
+- `node scripts/docs-verify.mjs` → **exit 0** (`docs verification passed: 274 Markdown files, 33 required assets/files`).
+- `node scripts/verify-release-docs.mjs` → exit 0.
+- `cd web && node scripts/e2e-manager-reports.mjs` → **exit 0**: API autenticada real, banco sintético descartável, USD 12 → 0 → 12 → 12 (nunca 24), seis capturas executivas PT-BR/EN/ES desktop/mobile, sem violações Axe nem erros de console/rede; evidência `/tmp/nexus-manager-link-evidence-xnx10x`.
+- Vitest W (`usage`, `i18n`, tour/anúncios): 31 arquivos / 195 testes passaram.
+- Manifesto: `source_sha c212638e`, 11 capturas; `VIS-011` `HISTORICAL`; 10 Web `PASS` com `source_sha c212638e`.
+
+**Matriz:** **27/29**; T27 `ACEITO`; resta apenas **T14 `EXTERNO/PARCIAL`**; T29 `EXTERNO/NO_GO`. Conclusão integral não declarada.
+
+## Sonda T14 após autorização — 2026-12-22T00:35Z
+
+`nexus usage --refresh --json`: todas as identidades autenticadas com quota positiva (ex.: `codex:kivergmail` 5h 100%/semanal 16%, `codex:ia` semanal 45%, `claude:ia1` 5h 41%/semanal 64%, `claude:ia3` 100%/100%, além de AGY). Nenhuma identidade está naturalmente esgotada agora; o usuário autorizou a ação (“faca”), mas o critério proíbe fabricar esgotamento com consumo deliberado. Permanece `EXTERNO/PARCIAL` até ocorrer esgotamento natural observável em sessão descartável autorizada.
