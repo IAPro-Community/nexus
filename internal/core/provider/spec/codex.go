@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -48,4 +49,22 @@ func codexUsesInteractiveTUI(args []string) bool {
 		}
 	}
 	return true
+}
+
+// EnvCodexSQLiteHome tells Codex where its databases live.
+const EnvCodexSQLiteHome = "CODEX_SQLITE_HOME"
+
+// CodexSharedHome returns the Codex home whose history this profile shares, or ""
+// when the profile keeps its own. Sessions and writer locks must come from the
+// same place: sharing only the sessions would allow two writers.
+func CodexSharedHome(profileHome string) string {
+	sessions, err := os.Readlink(filepath.Join(profileHome, "sessions"))
+	if err != nil {
+		return ""
+	}
+	locks, err := os.Readlink(filepath.Join(profileHome, "thread-writer-locks"))
+	if err != nil || filepath.Dir(locks) != filepath.Dir(sessions) {
+		return ""
+	}
+	return filepath.Dir(sessions)
 }

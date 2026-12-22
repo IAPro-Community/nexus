@@ -74,6 +74,12 @@ With automatic switching enabled, a supervised Claude or Codex session moves to 
 
 New launches count the sessions already open on each account, so work spreads across accounts.
 
-`nexus resume` lists conversations from every account and reopens them on an available one; `--all` includes automation runs. Codex history is still kept per account.
+`nexus resume` lists conversations from every account and reopens them on an available one; `--all` includes automation runs.
+
+`nexus codex resume` opens that list with only Codex, and `nexus codex resume --last` reopens the project's latest conversation, whichever account it came from. Add an account (`nexus codex:work resume`) to choose it yourself. Since Codex 0.168, `/resume` typed inside Codex hides conversations created by other accounts; use `/resume <name or id>` there.
+
+A conversation continues in one account only while it is open there, when accounts continued it separately, or if Codex requires its creator. Nexus says so.
+
+Each account keeps its own Codex folder until you run `nexus sessions unify`. It previews joining them into `~/.codex`; `--apply` does it with every Codex closed, and `--undo` gives the folders back. Previous folders are renamed, never deleted. Linux only, and never with the `strict` preset.
 
 `nexus storage` shows disk used per account. `nexus storage clean` previews the cleanup, and `--apply` runs it: it removes tool caches from a fixed list, skips accounts in use and hard-links identical Claude binaries.

@@ -286,7 +286,7 @@ func appServerEnv(bin, codexHome string) []string {
 		"XDG_STATE_HOME":   filepath.Join(codexHome, ".local", "state"),
 		"PATH":             runtime.EnhancedPATH(filepath.Dir(bin)),
 		"NO_COLOR":         "1",
-	}), "OPENAI_API_KEY")
+	}), "OPENAI_API_KEY", "CODEX_SQLITE_HOME")
 }
 
 // prepareEphemeralProbeHome provisions an isolated directory seeded read-only

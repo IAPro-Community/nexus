@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -682,7 +683,8 @@ func isCrossAccountResumeSession(home, rolloutPath string) bool {
 func readRolloutAccountID(path string) string {
 	found := ""
 	_ = forEachJSONLFile(path, 80, func(line []byte) error {
-		if !strings.Contains(string(line), "account_id") && !strings.Contains(string(line), "chatgpt_account_id") {
+		// The quoted names leave out creator_account_id, which is not who spent quota.
+		if !bytes.Contains(line, []byte(`"account_id"`)) && !bytes.Contains(line, []byte(`"chatgpt_account_id"`)) {
 			return nil
 		}
 		var probe map[string]json.RawMessage

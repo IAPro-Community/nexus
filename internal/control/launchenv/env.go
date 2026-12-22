@@ -9,16 +9,17 @@ import (
 // Isolation keys must stay under driver control. Agent Environment must never
 // point Codex/Claude/etc. back at the host home (broken plugins, credential bleed).
 var protectedIsolationKeys = map[string]struct{}{
-	"HOME":             {},
-	"CODEX_HOME":       {},
-	"CODEX_CONFIG_DIR": {},
-	"CURSOR_HOME":      {},
-	"GEMINI_CLI_HOME":  {},
-	"OPENCODE_HOME":    {},
-	"XDG_DATA_HOME":    {},
-	"XDG_CONFIG_HOME":  {},
-	"XDG_STATE_HOME":   {},
-	"XDG_CACHE_HOME":   {},
+	"HOME":              {},
+	"CODEX_HOME":        {},
+	"CODEX_SQLITE_HOME": {},
+	"CODEX_CONFIG_DIR":  {},
+	"CURSOR_HOME":       {},
+	"GEMINI_CLI_HOME":   {},
+	"OPENCODE_HOME":     {},
+	"XDG_DATA_HOME":     {},
+	"XDG_CONFIG_HOME":   {},
+	"XDG_STATE_HOME":    {},
+	"XDG_CACHE_HOME":    {},
 }
 
 // Merge canonicalizes environment overrides and optionally prepends directories

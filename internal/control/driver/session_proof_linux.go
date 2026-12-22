@@ -3,7 +3,6 @@
 package driver
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 )
 
 var procRoot = "/proc"
@@ -96,37 +97,6 @@ func liveClaudeSession(home string, pid int) claudeSessionRecord {
 	return claudeSessionRecord{}
 }
 
-// lockedInodes maps each process to the inodes it holds an exclusive flock on.
-func lockedInodes() map[int]map[uint64]bool {
-	held := map[int]map[uint64]bool{}
-	f, err := os.Open(filepath.Join(procRoot, "locks"))
-	if err != nil {
-		return held
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 6 || fields[1] != "FLOCK" || fields[3] != "WRITE" {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[4])
-		if err != nil {
-			continue
-		}
-		parts := strings.Split(fields[5], ":")
-		inode, err := strconv.ParseUint(parts[len(parts)-1], 10, 64)
-		if err != nil {
-			continue
-		}
-		if held[pid] == nil {
-			held[pid] = map[uint64]bool{}
-		}
-		held[pid][inode] = true
-	}
-	return held
-}
-
 // proveCodexSession finds the user thread whose writer lock the runtime holds.
 // A TUI that visited several threads holds several locks: the one written most
 // recently is the conversation in use.
@@ -138,7 +108,7 @@ func proveCodexSession(home string, pid int) string {
 	if err != nil || len(locks) == 0 {
 		return ""
 	}
-	held := lockedInodes()
+	held := codex.LockedInodes(procRoot)
 	for _, level := range processTree(pid) {
 		var best string
 		var bestAt time.Time

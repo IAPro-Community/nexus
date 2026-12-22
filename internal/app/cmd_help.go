@@ -78,8 +78,11 @@ var commandHelpPages = map[string]commandHelpPage{
 		examples: []string{"{{.P}} plan list"},
 	},
 	"sessions": {
-		usage: []string{"{{.P}} sessions [search <term>] [--all] [--json]"},
-		flags: []string{"--all", "--json", "--refresh"},
+		usage: []string{
+			"{{.P}} sessions [search <term>] [--all] [--json]",
+			"{{.P}} sessions unify [--apply | --undo] [--yes] [--json]",
+		},
+		flags: []string{"--all", "--json", "--refresh", "--apply", "--undo", "--yes"},
 	},
 	"storage": {
 		usage:    []string{"{{.P}} storage [clean [--apply] [--yes]] [--json]"},
@@ -91,6 +94,8 @@ var commandHelpPages = map[string]commandHelpPage{
 		examples: []string{
 			"{{.P}} resume",
 			"{{.P}} resume 7f3c1a2b codex:trabalho",
+			"{{.P}} codex resume",
+			"{{.P}} codex resume --last",
 		},
 	},
 	"runtime": {

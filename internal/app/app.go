@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -261,7 +262,7 @@ func runCommand(args []string) error {
 		}
 		targetProfile := ""
 		rest := args[1:]
-		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") && !isCodexResume(prov, rest) {
 			targetProfile = rest[0]
 			rest = rest[1:]
 		}
@@ -327,6 +328,20 @@ func executeProviderFromUsage(provName, explicitProfile string, args []string) e
 }
 
 func executeProviderWithSmartSelectionMode(provName, explicitProfile string, args []string, fallbackSelectedProfile bool) error {
+	if provName == "codex" {
+		if req, ok := parseCodexResume(args); ok {
+			return resumeCodex(explicitProfile, req)
+		}
+	}
+	return launchProvider(provName, explicitProfile, args, fallbackSelectedProfile)
+}
+
+// isCodexResume tells `nexus codex resume` from `nexus codex <profile>`.
+func isCodexResume(provName string, rest []string) bool {
+	return provName == "codex" && len(rest) > 0 && rest[0] == "resume"
+}
+
+func launchProvider(provName, explicitProfile string, args []string, fallbackSelectedProfile bool) error {
 	explicitProfile, balanced := resolveProfileSelection(explicitProfile)
 	if provName == "omp" {
 		if balanced {
@@ -544,25 +559,6 @@ func sessionWorkspaceMatches(sessionWorkspace, currentWorkspace string) bool {
 }
 
 func resolveContinueSession(providerID, profileName, workspace string) (string, []string, error) {
-	if providerID == "codex" {
-		items, err := codex.ListUnifiedResumeSessions(context.Background())
-		if err != nil {
-			return "", nil, err
-		}
-		var selected codex.UnifiedResumeSession
-		for _, item := range items {
-			if (profileName != "" && item.Profile != profileName) || item.UnavailableReason != "" || !sessionWorkspaceMatches(item.Workspace, workspace) {
-				continue
-			}
-			if selected.ID == "" || item.UpdatedAt.After(selected.UpdatedAt) {
-				selected = item
-			}
-		}
-		if selected.ID == "" {
-			return "", nil, fmt.Errorf("no recent codex session found for profile %s", profileName)
-		}
-		return buildProviderResumeArgs(providerID, selected.Profile, selected.ID)
-	}
 	var items []conversation.Conversation
 	if profileName != "" {
 		adapter, ok := initRegistry().Get(providerID)
@@ -1312,6 +1308,9 @@ type usageJSONRow struct {
 }
 
 func sessionsCmd(args []string) error {
+	if len(args) > 0 && args[0] == "unify" {
+		return sessionsUnifyCmd(args[1:])
+	}
 	cwd, _ := os.Getwd()
 	list := conversation.ListRecent
 	if hasProviderLaunchFlag(args, "--all") {
@@ -1654,7 +1653,7 @@ func runCmd(args []string) error {
 		parts := strings.SplitN(prov, ":", 2)
 		prov = parts[0]
 		prof = parts[1]
-	} else if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+	} else if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") && !isCodexResume(prov, rest) {
 		prof = rest[0]
 		rest = rest[1:]
 	}
@@ -1745,116 +1744,8 @@ func resumeCmd(args []string) error {
 	showAutomation := hasProviderLaunchFlag(args, "--all")
 	args = removeProviderLaunchFlag(args, "--all")
 	if len(args) == 0 {
-		// The picker is a full-screen TUI: check for a terminal before loading
-		// history, so the raw "could not open a new TTY" never reaches the user.
-		if !IsTerminal() {
-			return errors.New(localization.T("resume.pickerNeedsTTY", map[string]any{
-				"Sessions": progName() + " sessions",
-				"Resume":   progName() + " resume",
-			}))
-		}
-		fmt.Fprintln(os.Stderr, localization.T("resume.searching"))
-		convs, err := codex.ListUnifiedResumeSessions(context.Background())
-		if err != nil {
-			return err
-		}
-		others, err := conversation.ListOtherReadOnly(context.Background())
-		if err != nil {
-			return err
-		}
-		if !showAutomation {
-			others = conversation.WithoutAutomation(others)
-		}
-		if len(convs) == 0 && len(others) == 0 {
-			fmt.Println(localization.T("resume.none"))
-			return nil
-		}
-		rows := make([]tui.DataTableRow, 0, len(convs)+len(others))
-		times := make(map[string]time.Time, len(convs)+len(others))
-		local := make(map[string]bool, len(convs)+len(others))
-		cwd := mustWorkingDirectory()
-		for _, c := range convs {
-			when := "—"
-			if !c.UpdatedAt.IsZero() {
-				when = c.UpdatedAt.Local().Format("2006-01-02 15:04")
-			}
-			status := c.Profile
-			if c.UnavailableReason != "" {
-				status = c.UnavailableReason
-			}
-			values := []string{when, c.Account, c.Title, c.Workspace, status}
-			key := "codex\x00" + c.ID
-			times[key] = c.UpdatedAt
-			local[key] = inCurrentProject(c.Workspace, cwd)
-			rows = append(rows, tui.DataTableRow{
-				Key: key, Values: values, Disabled: c.UnavailableReason != "",
-				SearchText: strings.Join(append(values, c.ID), " "),
-				Detail: localization.T("resume.detailAccount", map[string]any{
-					"Account": c.Account, "Project": c.Workspace, "Session": c.ID, "Status": status,
-				}),
-			})
-		}
-		for _, c := range others {
-			when := "—"
-			if !c.LastModified.IsZero() {
-				when = c.LastModified.Local().Format("2006-01-02 15:04")
-			}
-			key := c.Provider + "\x00" + c.ID
-			times[key] = c.LastModified
-			local[key] = inCurrentProject(c.Workspace, cwd)
-			account := c.Profile
-			if account == "" {
-				account = localization.T("resume.anyAccount")
-			}
-			values := []string{when, strings.ToUpper(c.Provider), c.Title, c.Workspace, account}
-			rows = append(rows, tui.DataTableRow{Key: key, Values: values,
-				SearchText: strings.Join(append(values, c.ID, c.Profile), " "),
-				Detail: localization.T("resume.detailProvider", map[string]any{
-					"Provider": c.Provider, "Profile": account, "Project": c.Workspace, "Session": c.ID,
-				}),
-			})
-		}
-		// The current project comes first, then the most recent.
-		sort.SliceStable(rows, func(i, j int) bool {
-			if local[rows[i].Key] != local[rows[j].Key] {
-				return local[rows[i].Key]
-			}
-			return times[rows[i].Key].After(times[rows[j].Key])
-		})
-		selected, err := tui.SelectDataTable(tui.DataTableOptions{
-			Title: localization.T("resume.pickerTitle"), FilterPlaceholder: localization.T("resume.pickerFilter"),
-			Columns: []tui.DataTableColumn{
-				{Title: localization.T("resume.colWhen"), Width: 16},
-				{Title: localization.T("resume.colAccount"), Width: 24},
-				{Title: localization.T("resume.colTitle"), Width: 48},
-				{Title: localization.T("resume.colProject"), Width: 28},
-				{Title: localization.T("resume.colProfileStatus"), Width: 35},
-			}, Rows: rows,
-		})
-		if err != nil || selected == "" {
-			return err
-		}
-		for _, c := range convs {
-			if "codex\x00"+c.ID != selected {
-				continue
-			}
-			failure, resumeErr := codex.New().ResumeUnified(context.Background(), c)
-			if resumeErr != nil {
-				return resumeErr
-			}
-			if failure.Kind != model.FailureNone && failure.Kind != "" {
-				return errors.New(failure.Message)
-			}
-			return nil
-		}
-		for _, c := range others {
-			if c.Provider+"\x00"+c.ID == selected {
-				return resumeConversation(c)
-			}
-		}
-		return errors.New(localization.T("resume.selectionMissing"))
+		return resumeFromPicker(false, showAutomation, "", nil)
 	}
-
 	sessionID := args[0]
 	if found, ok := findOtherConversation(sessionID); ok {
 		if len(args) == 1 {
@@ -1874,7 +1765,123 @@ func resumeCmd(args []string) error {
 			prof = target
 		}
 	}
+	if prov == "codex" {
+		return resumeCodex(prof, codexResumeRequest{target: sessionID})
+	}
 	return executeResume(prov, prof, sessionID, nil)
+}
+
+// resumeFromPicker lets the person choose among the conversations of every
+// account, optionally only the Codex ones.
+func resumeFromPicker(codexOnly, showAutomation bool, profile string, extra []string) error {
+	// The picker is a full-screen TUI: check for a terminal before loading
+	// history, so the raw "could not open a new TTY" never reaches the user.
+	if !IsTerminal() {
+		return errors.New(localization.T("resume.pickerNeedsTTY", map[string]any{
+			"Sessions": progName() + " sessions",
+			"Resume":   progName() + " resume",
+		}))
+	}
+	fmt.Fprintln(os.Stderr, localization.T("resume.searching"))
+	convs, err := codex.ListUnifiedResumeSessions(context.Background())
+	if err != nil {
+		return err
+	}
+	var others []conversation.Conversation
+	if !codexOnly {
+		if others, err = conversation.ListOtherReadOnly(context.Background()); err != nil {
+			return err
+		}
+	}
+	if !showAutomation {
+		others = conversation.WithoutAutomation(others)
+		convs = slices.DeleteFunc(convs, func(c codex.UnifiedResumeSession) bool {
+			return c.Automation || c.UnavailableReason != "" // Nothing left on disk to open.
+		})
+	}
+	if len(convs) == 0 && len(others) == 0 {
+		fmt.Println(localization.T("resume.none"))
+		return nil
+	}
+	rows := make([]tui.DataTableRow, 0, len(convs)+len(others))
+	times := make(map[string]time.Time, len(convs)+len(others))
+	local := make(map[string]bool, len(convs)+len(others))
+	cwd := mustWorkingDirectory()
+	for _, c := range convs {
+		when := "—"
+		if !c.UpdatedAt.IsZero() {
+			when = c.UpdatedAt.Local().Format("2006-01-02 15:04")
+		}
+		status := localization.T("resume.anyAccount")
+		if c.UnavailableReason != "" {
+			status = c.UnavailableReason
+		} else if c.Diverged {
+			status = localization.T("resume.divergedStatus", map[string]any{"Profile": c.Profile})
+		}
+		values := []string{when, c.Account, c.Title, c.Workspace, status}
+		key := "codex\x00" + c.ID
+		times[key] = c.UpdatedAt
+		local[key] = inCurrentProject(c.Workspace, cwd)
+		rows = append(rows, tui.DataTableRow{
+			Key: key, Values: values, Disabled: c.UnavailableReason != "",
+			SearchText: strings.Join(append(values, c.ID), " "),
+			Detail: localization.T("resume.detailAccount", map[string]any{
+				"Account": c.Account, "Project": c.Workspace, "Session": c.ID, "Status": status,
+			}),
+		})
+	}
+	for _, c := range others {
+		when := "—"
+		if !c.LastModified.IsZero() {
+			when = c.LastModified.Local().Format("2006-01-02 15:04")
+		}
+		key := c.Provider + "\x00" + c.ID
+		times[key] = c.LastModified
+		local[key] = inCurrentProject(c.Workspace, cwd)
+		account := c.Profile
+		if account == "" {
+			account = localization.T("resume.anyAccount")
+		}
+		values := []string{when, strings.ToUpper(c.Provider), c.Title, c.Workspace, account}
+		rows = append(rows, tui.DataTableRow{Key: key, Values: values,
+			SearchText: strings.Join(append(values, c.ID, c.Profile), " "),
+			Detail: localization.T("resume.detailProvider", map[string]any{
+				"Provider": c.Provider, "Profile": account, "Project": c.Workspace, "Session": c.ID,
+			}),
+		})
+	}
+	// The current project comes first, then the most recent.
+	sort.SliceStable(rows, func(i, j int) bool {
+		if local[rows[i].Key] != local[rows[j].Key] {
+			return local[rows[i].Key]
+		}
+		return times[rows[i].Key].After(times[rows[j].Key])
+	})
+	selected, err := tui.SelectDataTable(tui.DataTableOptions{
+		Title: localization.T("resume.pickerTitle"), FilterPlaceholder: localization.T("resume.pickerFilter"),
+		Columns: []tui.DataTableColumn{
+			{Title: localization.T("resume.colWhen"), Width: 16},
+			{Title: localization.T("resume.colAccount"), Width: 24},
+			{Title: localization.T("resume.colTitle"), Width: 48},
+			{Title: localization.T("resume.colProject"), Width: 28},
+			{Title: localization.T("resume.colProfileStatus"), Width: 35},
+		}, Rows: rows,
+	})
+	if err != nil || selected == "" {
+		return err
+	}
+	for _, c := range convs {
+		if "codex\x00"+c.ID != selected {
+			continue
+		}
+		return openCodexConversation(c, profile, extra)
+	}
+	for _, c := range others {
+		if c.Provider+"\x00"+c.ID == selected {
+			return resumeConversation(c)
+		}
+	}
+	return errors.New(localization.T("resume.selectionMissing"))
 }
 
 func paths() error {

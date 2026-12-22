@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
@@ -117,109 +116,70 @@ func TestUnifiedResumeReadsSQLiteTitlesWithoutJSONIndex(t *testing.T) {
 	}
 }
 
-func TestPrepareUnifiedResumeCopiesOnlySelectedSameAccountSession(t *testing.T) {
-	data, host, cfg := t.TempDir(), t.TempDir(), t.TempDir()
-	t.Setenv("NEXUS_DATA_DIR", data)
-	t.Setenv("NEXUS_CONFIG_DIR", cfg)
-	t.Setenv("NEXUS_REAL_HOME", host)
-	t.Setenv("AI_REAL_HOME", host)
-	profileRoot := filepath.Join(data, "profiles", "codex", "active")
-	if err := os.MkdirAll(profileRoot, 0700); err != nil {
-		t.Fatal(err)
+func TestUnifiedResumeReadsCompressedSessionsFromTheDatabase(t *testing.T) {
+	homes := newAccounts(t, "a", "b")
+	id := "aaaaaaaa-1111-4111-8111-111111111111"
+	sub := "bbbbbbbb-2222-4222-8222-222222222222"
+	for _, s := range []string{id, sub} {
+		writeFile(t, rolloutFile(homes["a"], s)+".zst", "not readable without zstd", time.Unix(1700000000, 0))
 	}
-	if err := os.WriteFile(filepath.Join(profileRoot, "profile.json"), []byte(`{"provider":"codex","name":"active"}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	active := filepath.Join(profileRoot, "home")
-	legacy := filepath.Join(host, ".codex-accounts", "legacy")
-	writeAuth(t, filepath.Join(active, "auth.json"), "account-same", "same@example.test")
-	writeAuth(t, filepath.Join(legacy, "auth.json"), "account-same", "same@example.test")
-	authBefore, err := os.ReadFile(filepath.Join(active, "auth.json"))
+	db, err := sql.Open("sqlite", filepath.Join(homes["a"], "state_5.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{"aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-222222222222"}
-	for _, id := range ids {
-		path := filepath.Join(legacy, "sessions", "2020", "01", "01", "rollout-2020-01-01T00-00-00-"+id+".jsonl")
-		writeDiscoveryRollout(t, filepath.Dir(path), filepath.Base(path), "/other-project", time.Now())
-	}
-	list, err := ListUnifiedResumeSessions(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var selected UnifiedResumeSession
-	for _, s := range list {
-		if s.ID == ids[0] {
-			selected = s
+	for _, stmt := range []string{
+		`CREATE TABLE threads (id TEXT, title TEXT, cwd TEXT, updated_at INTEGER, source TEXT, thread_source TEXT, creator_account_id TEXT)`,
+		`INSERT INTO threads VALUES ('` + id + `', 'Conversa antiga', '/project', 1700000000, 'cli', 'user', 'account-b')`,
+		`INSERT INTO threads VALUES ('` + sub + `', 'Subagente', '/project', 1700000000, '{"subagent":{}}', 'subagent', NULL)`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if err := PrepareUnifiedResume(context.Background(), selected); err != nil {
-		t.Fatal(err)
+	_ = db.Close()
+	list, err := ListUnifiedResumeSessions(context.Background())
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list: %+v %v", list, err)
 	}
-	if findRolloutInTree(filepath.Join(active, "sessions"), ids[0]) == "" {
-		t.Fatal("selected rollout was not recovered")
-	}
-	recovered := filepath.Join(active, "sessions", "2020", "01", "01", "rollout-2020-01-01T00-00-00-"+ids[0]+".jsonl")
-	if _, err := os.Stat(recovered); err != nil {
-		t.Fatalf("recovery must preserve the Codex date hierarchy: %v", err)
-	}
-	if findRolloutInTree(filepath.Join(active, "sessions"), ids[1]) != "" {
-		t.Fatal("unselected rollout was copied")
-	}
-	authAfter, err := os.ReadFile(filepath.Join(active, "auth.json"))
-	if err != nil || !bytes.Equal(authBefore, authAfter) {
-		t.Fatal("credentials changed")
-	}
-	if findRolloutInTree(filepath.Join(legacy, "sessions"), ids[0]) == "" {
-		t.Fatal("original was removed")
+	for _, s := range list {
+		if s.ID == sub && !s.Automation {
+			t.Fatalf("subagent listed as a person's conversation: %+v", s)
+		}
+		if s.ID == id && (s.Title != "Conversa antiga" || s.Workspace != "/project" || s.UnavailableReason != "" ||
+			s.Automation || s.Account != "b@example.test" || s.Profile != "b") {
+			t.Fatalf("compressed conversation: %+v", s)
+		}
 	}
 }
 
-func TestUnifiedResumePrefersOriginalAndRejectsAmbiguousOrigins(t *testing.T) {
-	original := resumeCandidate{UnifiedResumeSession: UnifiedResumeSession{
-		ID: "thread", SourcePath: "/original", Profile: "owner", AccountID: "account-one", Account: "one@example.test",
-	}, active: true}
-	imported := resumeCandidate{UnifiedResumeSession: UnifiedResumeSession{
-		ID: "thread", SourcePath: "/imported", Profile: "other", AccountID: "account-two", Account: "two@example.test",
-	}, imported: true, active: true}
-	got := chooseResumeCandidate([]resumeCandidate{imported, original}, nil, "")
-	if got.SourcePath != original.SourcePath || got.Profile != "owner" || got.UnavailableReason != "" {
-		t.Fatalf("original not preferred: %+v", got)
-	}
-	imported.imported = false
-	got = chooseResumeCandidate([]resumeCandidate{imported, original}, nil, "")
-	if got.Account != "Desconhecida" || got.Profile != "" || got.UnavailableReason == "" {
-		t.Fatalf("conflicting origins were attributed: %+v", got)
-	}
-	original.active = false
-	got = chooseResumeCandidate([]resumeCandidate{original}, nil, "")
-	if got.UnavailableReason == "" || got.Profile != "" {
-		t.Fatalf("unavailable account was selectable: %+v", got)
-	}
-}
-
-func TestPrepareUnifiedResumeRejectsChangedCredentials(t *testing.T) {
-	data, host := t.TempDir(), t.TempDir()
-	t.Setenv("NEXUS_DATA_DIR", data)
-	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
-	t.Setenv("NEXUS_REAL_HOME", host)
-	root := filepath.Join(data, "profiles", "codex", "active")
-	if err := os.MkdirAll(root, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "profile.json"), []byte(`{"provider":"codex","name":"active"}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	home := filepath.Join(root, "home")
-	writeAuth(t, filepath.Join(home, "auth.json"), "account-one", "one@example.test")
+func TestUnifiedResumeMergesCopiesIntoTheMostCompleteOne(t *testing.T) {
+	homes := newAccounts(t, "a", "b")
 	id := "aaaaaaaa-1111-4111-8111-111111111111"
-	writeDiscoveryRollout(t, filepath.Join(home, "sessions"), "rollout-2020-01-01T00-00-00-"+id+".jsonl", "/project", time.Now())
+	head := `{"type":"session_meta","payload":{"cwd":"/project","source":"cli","creator_account_id":"account-a"}}` + "\n"
+	writeFile(t, rolloutFile(homes["a"], id), head, time.Unix(200, 0))
+	writeFile(t, rolloutFile(homes["b"], id), head+"{}\n", time.Unix(100, 0))
 	list, err := ListUnifiedResumeSessions(context.Background())
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	writeAuth(t, filepath.Join(home, "auth.json"), "account-two", "two@example.test")
-	if err := PrepareUnifiedResume(context.Background(), list[0]); err == nil {
-		t.Fatal("changed credentials must block resume")
+	if got := list[0]; got.SourceHome != homes["b"] || got.Account != "a@example.test" || got.Profile != "a" || got.Diverged {
+		t.Fatalf("continued copy: %+v", got)
+	}
+	writeFile(t, rolloutFile(homes["a"], id), head+"[]\n", time.Unix(200, 0))
+	list, err = ListUnifiedResumeSessions(context.Background())
+	if err != nil || len(list) != 1 || !list[0].Diverged || list[0].Profile != "a" {
+		t.Fatalf("diverging copies: %+v %v", list, err)
+	}
+}
+
+func TestUnifiedResumeKeepsUnknownOriginAvailable(t *testing.T) {
+	homes := newAccounts(t, "a")
+	if err := os.Remove(filepath.Join(homes["a"], "auth.json")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, rolloutFile(homes["a"], "aaaaaaaa-1111-4111-8111-111111111111"), "{}\n", time.Now())
+	list, err := ListUnifiedResumeSessions(context.Background())
+	if err != nil || len(list) != 1 || list[0].Account != unknownOrigin || list[0].UnavailableReason != "" {
+		t.Fatalf("list: %+v %v", list, err)
 	}
 }

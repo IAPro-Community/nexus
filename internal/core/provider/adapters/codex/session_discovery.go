@@ -47,6 +47,11 @@ func FindActiveSessionID(home string, since time.Time, workspace string) (string
 		return "", errSessionDiscoveryHomeRequired
 	}
 
+	if usesSharedStore(home) {
+		// The newest file there may belong to another account. Only the proof
+		// bound to the process can name this runtime's conversation.
+		return "", nil
+	}
 	roots := profileSessionRoots(home)
 	if len(roots) == 0 {
 		return "", nil

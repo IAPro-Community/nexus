@@ -136,6 +136,9 @@ func (d *CodexDriver) BuildCommand(ctx context.Context, p model.Profile, extraAr
 	if err != nil {
 		return "", nil, nil, err
 	}
+	if err := codex.CarrySession(p.Name, codex.ResumeSessionID(extraArgs)); err != nil {
+		return "", nil, nil, err
+	}
 	env := s.OverlayEnv(os.Environ(), home, filepath.Dir(bin), p.Name)
 	extraArgs = spec.CodexInteractiveArgs(home, extraArgs)
 

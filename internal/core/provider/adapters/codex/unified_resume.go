@@ -1,19 +1,18 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
-	"github.com/IAPro-Community/nexus/internal/core/security"
 )
 
 // UnifiedResumeSession is a read-only description of one local Codex thread.
@@ -29,6 +28,11 @@ type UnifiedResumeSession struct {
 	SourcePath        string
 	SourceHome        string
 	AccountID         string
+	// Automation marks scripted runs and subagent threads.
+	Automation bool
+	// Diverged means accounts continued this conversation separately; only
+	// Profile holds the latest version.
+	Diverged bool
 }
 
 type resumeSource struct {
@@ -44,52 +48,35 @@ type resumeCandidate struct {
 	UnifiedResumeSession
 	imported bool
 	active   bool
+	creator  string
 }
 
 // ListUnifiedResumeSessions reads all profile and legacy stores without
 // creating profiles, copying sessions, or changing authentication state.
 func ListUnifiedResumeSessions(ctx context.Context) ([]UnifiedResumeSession, error) {
-	data, err := config.DataDir()
-	if err != nil {
-		return nil, err
-	}
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		return nil, err
 	}
-	profileRoot := filepath.Join(data, "profiles", "codex")
-	entries, err := os.ReadDir(profileRoot)
-	if err != nil && !os.IsNotExist(err) {
+	homes, err := codexHomes()
+	if err != nil {
 		return nil, err
 	}
 	var sources []resumeSource
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		root := filepath.Join(profileRoot, entry.Name())
-		var p model.Profile
-		if raw, readErr := os.ReadFile(filepath.Join(root, "profile.json")); readErr == nil {
-			_ = json.Unmarshal(raw, &p)
-		}
-		active := p.Provider == "codex" && p.Name == entry.Name() && config.ValidateProfileName(p.Name) == nil && !p.Disabled && !cfg.Disabled["codex"][entry.Name()]
-		home := filepath.Join(root, "home")
-		sources = append(sources, makeResumeSource(home, entry.Name(), active, false))
-		// Some older installations kept Codex files at the profile root.
-		sources = append(sources, makeResumeSource(root, "", false, false))
-	}
-	if host := security.FindHostHome(); host != "" {
-		sources = append(sources, makeResumeSource(filepath.Join(host, ".codex"), "", false, true))
-		legacyRoot := filepath.Join(host, ".codex-accounts")
-		legacy, _ := os.ReadDir(legacyRoot)
-		for _, entry := range legacy {
-			if entry.IsDir() {
-				sources = append(sources, makeResumeSource(filepath.Join(legacyRoot, entry.Name()), "", false, false))
+	for _, home := range homes {
+		active := false
+		if home.profile != "" {
+			var p model.Profile
+			if raw, readErr := os.ReadFile(filepath.Join(filepath.Dir(home.path), "profile.json")); readErr == nil {
+				_ = json.Unmarshal(raw, &p)
 			}
+			active = p.Provider == "codex" && p.Name == home.profile && config.ValidateProfileName(p.Name) == nil && !p.Disabled && !cfg.Disabled["codex"][home.profile]
 		}
+		sources = append(sources, makeResumeSource(home.path, home.profile, active, home.host))
 	}
 
 	candidates := make(map[string][]resumeCandidate)
+	joined, _ := readSharedStoreState()
 	for _, source := range sources {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -97,7 +84,10 @@ func ListUnifiedResumeSessions(ctx context.Context) ([]UnifiedResumeSession, err
 		collectResumeSource(ctx, source, candidates)
 	}
 	result := make([]UnifiedResumeSession, 0, len(candidates))
-	for _, group := range candidates {
+	for id, group := range candidates {
+		if group[0].creator == "" {
+			group[0].creator = joined.Origins[id]
+		}
 		result = append(result, chooseResumeCandidate(group, sources, cfg.Defaults["codex"]))
 	}
 	sort.SliceStable(result, func(i, j int) bool {
@@ -128,14 +118,19 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 	for _, path := range []string{filepath.Join(source.home, "session_index.jsonl"), filepath.Join(source.home, ".codex", "session_index.jsonl")} {
 		entries, _ := readSessionIndexEntries(path)
 		for _, entry := range entries {
-			if previous, ok := index[entry.ID]; !ok || indexEntryNewer(entry, previous) {
-				index[entry.ID] = entry
+			previous, ok := index[entry.ID]
+			if !ok || indexEntryNewer(entry, previous.sessionIndexEntry) {
+				if entry.CWD == "" {
+					entry.CWD = previous.CWD
+				}
+				previous.sessionIndexEntry = entry
+				index[entry.ID] = previous
 			}
 		}
 	}
 	markers := readCrossAccountSessionIDs(source.home)
 	seen := make(map[string]bool)
-	for _, root := range []string{filepath.Join(source.home, "sessions"), filepath.Join(source.home, ".codex", "sessions"), filepath.Join(source.home, "archived_sessions"), filepath.Join(source.home, ".codex", "archived_sessions")} {
+	for _, root := range sessionRoots(source.home) {
 		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -143,10 +138,10 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 			if walkErr != nil || entry == nil || entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 				return nil
 			}
-			if !strings.HasPrefix(entry.Name(), "rollout-") || !strings.HasSuffix(entry.Name(), ".jsonl") {
+			if !isRolloutName(entry.Name()) {
 				return nil
 			}
-			id := extractSessionIDFromRolloutName(entry.Name())
+			id := rolloutSessionID(entry.Name())
 			if id == "" {
 				return nil
 			}
@@ -154,12 +149,19 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 			if statErr != nil {
 				return nil
 			}
-			meta := synthesizeIndexEntry(path, id, info.ModTime())
+			indexed, inIndex := index[id]
+			meta := readRolloutMeta(path)
 			item := resumeCandidate{UnifiedResumeSession: UnifiedResumeSession{
-				ID: id, Title: resumeTitle(path, id), Workspace: meta.CWD, UpdatedAt: info.ModTime(),
+				ID: id, Workspace: meta.CWD, UpdatedAt: info.ModTime(), Automation: meta.Automation || indexed.automation,
 				SourcePath: path, SourceHome: source.home, Profile: source.profile, AccountID: source.accountID, Account: source.email,
-			}, imported: markers[id], active: source.active}
-			if indexed, ok := index[id]; ok {
+			}, imported: markers[id], active: source.active, creator: meta.CreatorID}
+			if item.creator == "" {
+				item.creator = indexed.creatorID
+			}
+			if strings.TrimSpace(indexed.ThreadName) == "" {
+				item.Title = resumeTitle(path, id)
+			}
+			if inIndex {
 				if strings.TrimSpace(indexed.ThreadName) != "" {
 					item.Title = indexed.ThreadName
 				}
@@ -170,7 +172,11 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 					item.UpdatedAt = t
 				}
 			}
-			if account := readRolloutAccountID(path); account != "" {
+			account := item.creator
+			if account == "" {
+				account = readRolloutAccountID(path)
+			}
+			if account != "" {
 				if source.host && !strings.EqualFold(account, item.AccountID) {
 					item.AccountID, item.Account = account, ""
 				} else if item.AccountID != "" && !strings.EqualFold(account, item.AccountID) {
@@ -194,15 +200,21 @@ func collectResumeSource(ctx context.Context, source resumeSource, out map[strin
 		}
 		updated, _ := time.Parse(time.RFC3339Nano, entry.UpdatedAt)
 		out[id] = append(out[id], resumeCandidate{UnifiedResumeSession: UnifiedResumeSession{
-			ID: id, Title: entry.ThreadName, Workspace: entry.CWD, UpdatedAt: updated,
+			ID: id, Title: entry.ThreadName, Workspace: entry.CWD, UpdatedAt: updated, Automation: entry.automation,
 			SourceHome: source.home, Profile: source.profile, AccountID: source.accountID, Account: source.email,
-		}, imported: markers[id], active: source.active})
+		}, imported: markers[id], active: source.active, creator: entry.creatorID})
 	}
 }
 
 func resumeTitle(path, id string) string {
 	title := ""
+	if strings.HasSuffix(path, ".zst") {
+		return "Codex " + shortSessionTitle(id)
+	}
 	_ = forEachJSONLFile(path, 100, func(line []byte) error {
+		if !bytes.Contains(line, []byte(`"user_message"`)) {
+			return nil // Decoding every large line made the list take seconds.
+		}
 		var event struct {
 			Type    string `json:"type"`
 			Payload struct {
@@ -229,263 +241,111 @@ func resumeTitle(path, id string) string {
 	return "Codex " + shortSessionTitle(id)
 }
 
+// chooseResumeCandidate merges the copies of one conversation into a single row:
+// the most complete copy, attributed to the account that created it. Any account
+// may continue it, so an unknown origin does not make it unavailable.
 func chooseResumeCandidate(group []resumeCandidate, sources []resumeSource, defaultProfile string) UnifiedResumeSession {
-	var originals []resumeCandidate
+	byPath := make(map[string]resumeCandidate)
+	var paths []string
 	for _, item := range group {
-		if !item.imported && item.SourcePath != "" {
-			originals = append(originals, item)
+		if item.SourcePath != "" {
+			byPath[item.SourcePath] = item
+			paths = append(paths, item.SourcePath)
 		}
 	}
-	if len(originals) == 0 {
+	origin := originAccountID(group)
+	if len(paths) == 0 {
 		item := group[0].UnifiedResumeSession
-		item.Account, item.Profile, item.AccountID = "Desconhecida", "", ""
+		item.Account, item.Profile, item.AccountID = unknownOrigin, "", ""
 		item.UnavailableReason = "Origem ou arquivo original indisponível"
 		return item
 	}
-	sort.SliceStable(originals, func(i, j int) bool {
-		if originals[i].active != originals[j].active {
-			return originals[i].active
+	best, diverged := mostCompleteCopy(paths)
+	selected := byPath[best].UnifiedResumeSession
+	for _, item := range group {
+		selected.Automation = selected.Automation || item.Automation
+		if selected.Workspace == "" {
+			selected.Workspace = item.Workspace
 		}
-		return originals[i].UpdatedAt.After(originals[j].UpdatedAt)
-	})
-	selected := originals[0].UnifiedResumeSession
-	for _, item := range originals {
-		if item.AccountID == "" || selected.AccountID == "" || !strings.EqualFold(item.AccountID, selected.AccountID) {
-			selected.AccountID = ""
-			break
+		if item.UpdatedAt.After(selected.UpdatedAt) {
+			selected.UpdatedAt = item.UpdatedAt
 		}
 	}
-	if selected.AccountID == "" {
-		selected.Account, selected.Profile = "Desconhecida", ""
-		selected.UnavailableReason = "Origem ambígua ou não confirmada"
+	selected.AccountID, selected.Account = origin, accountLabel(origin, sources)
+	selected.Diverged = diverged
+	if diverged {
+		// Only an account holding the latest version, or none, can open it.
+		if selected.Profile == "" {
+			selected.Profile = profileWithoutCopy(group, sources)
+		}
 		return selected
 	}
-	if selected.Account == "" {
-		for _, source := range sources {
-			if source.email != "" && strings.EqualFold(source.accountID, selected.AccountID) {
-				selected.Account = source.email
-				break
-			}
-		}
-		if selected.Account == "" {
-			selected.Account = selected.AccountID
+	for _, item := range group {
+		if item.active && item.Profile != "" && strings.EqualFold(item.AccountID, origin) {
+			selected.Profile = item.Profile
+			return selected
 		}
 	}
-	if originals[0].active && originals[0].Profile != "" {
-		return selected
-	}
-	selected.Profile = ""
-	for _, source := range sources {
-		if !source.active || !strings.EqualFold(source.accountID, selected.AccountID) {
-			continue
-		}
-		if selected.Profile == "" || source.profile == defaultProfile {
-			selected.Profile = source.profile
-		}
-		if source.profile == defaultProfile {
-			break
-		}
-	}
-	if selected.Profile == "" {
-		selected.UnavailableReason = "Nenhum perfil autenticado disponível para esta conta"
-	}
+	selected.Profile = profileForAccount(origin, sources, defaultProfile)
 	return selected
 }
 
-// hostCodexIdentityMatchesRollout reports whether the source home is the
-// host's own .codex directory and the rollout identity already matches the
-// target account, in which case a differing source account ID is not a
-// cross-account takeover.
-func hostCodexIdentityMatchesRollout(selected UnifiedResumeSession, rolloutAccount string) bool {
-	home := security.FindHostHome()
-	if home == "" {
-		return false
-	}
-	return config.FilesystemPathsEquivalent(selected.SourceHome, filepath.Join(home, ".codex")) &&
-		strings.EqualFold(rolloutAccount, selected.AccountID)
-}
+const unknownOrigin = "Desconhecida"
 
-// PrepareUnifiedResume revalidates ownership and recovers only the selected
-// rollout when it exists outside the selected authenticated profile.
-func PrepareUnifiedResume(ctx context.Context, selected UnifiedResumeSession) error {
-	if selected.UnavailableReason != "" || selected.ID == "" || selected.Profile == "" || selected.AccountID == "" || selected.SourcePath == "" {
-		return fmt.Errorf("sessão sem origem ou perfil autenticado confirmado")
-	}
-	sessions, err := ListUnifiedResumeSessions(ctx)
-	if err != nil {
-		return err
-	}
-	verified := false
-	for _, item := range sessions {
-		if item.ID == selected.ID && item.Profile == selected.Profile && item.AccountID == selected.AccountID && item.SourcePath == selected.SourcePath && item.UnavailableReason == "" {
-			verified = true
-			break
+// originAccountID is the account that created the conversation, or "" when the
+// copies do not agree on one.
+func originAccountID(group []resumeCandidate) string {
+	for _, item := range group {
+		if item.creator != "" {
+			return item.creator
 		}
 	}
-	if !verified {
-		return fmt.Errorf("a origem ou a conta da sessão mudou; atualize a lista")
+	origin := ""
+	for _, item := range group {
+		if item.imported || item.SourcePath == "" || item.AccountID == "" {
+			continue
+		}
+		if origin != "" && !strings.EqualFold(origin, item.AccountID) {
+			return ""
+		}
+		origin = item.AccountID
 	}
-	home, err := config.ProfileHome("codex", selected.Profile)
-	if err != nil {
-		return err
-	}
-	if config.FilesystemPathWithin(filepath.Join(home, "sessions"), selected.SourcePath) {
-		return validateUnifiedProfile(selected.Profile, selected.AccountID)
-	}
-	lock, ok, err := TryAcquireMaintenanceLock(home)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("%w: perfil em uso; tente novamente", ErrTUIBusy)
-	}
-	defer func() { _ = lock.Release() }()
-	if err := validateUnifiedProfile(selected.Profile, selected.AccountID); err != nil {
-		return err
-	}
-	if readCrossAccountSessionIDs(selected.SourceHome)[selected.ID] {
-		return fmt.Errorf("a origem foi marcada como cópia de outra conta")
-	}
-	sourceAccount := makeResumeSource(selected.SourceHome, "", false, false).accountID
-	rolloutAccount := readRolloutAccountID(selected.SourcePath)
-	if rolloutAccount != "" && !strings.EqualFold(rolloutAccount, selected.AccountID) {
-		return fmt.Errorf("a identidade da sessão mudou")
-	}
-	if sourceAccount == "" && rolloutAccount == "" {
-		return fmt.Errorf("a identidade da origem não está disponível")
-	}
-	if sourceAccount != "" && !strings.EqualFold(sourceAccount, selected.AccountID) &&
-		!hostCodexIdentityMatchesRollout(selected, rolloutAccount) {
-		return fmt.Errorf("a conta da origem mudou")
-	}
-	destRoot := filepath.Join(home, "sessions")
-	if existing := findRolloutInTree(destRoot, selected.ID); existing != "" {
-		return fmt.Errorf("já existe uma cópia da sessão no perfil; origem requer revisão")
-	}
-	name := filepath.Base(selected.SourcePath)
-	if len(name) < len("rollout-2006-01-02") || !strings.HasPrefix(name, "rollout-") {
-		return fmt.Errorf("nome de sessão sem data reconhecível")
-	}
-	date, err := time.Parse("2006-01-02", name[len("rollout-"):len("rollout-2006-01-02")])
-	if err != nil {
-		return fmt.Errorf("data da sessão inválida: %w", err)
-	}
-	destDir := filepath.Join(destRoot, date.Format("2006"), date.Format("01"), date.Format("02"))
-	if err := os.MkdirAll(destDir, 0700); err != nil {
-		return err
-	}
-	dest := filepath.Join(destDir, name)
-	pathInfo, err := os.Lstat(selected.SourcePath)
-	if err != nil {
-		return err
-	}
-	if !pathInfo.Mode().IsRegular() {
-		return fmt.Errorf("o arquivo original da sessão não é regular")
-	}
-	in, err := os.Open(selected.SourcePath)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	before, err := in.Stat()
-	if err != nil || !os.SameFile(pathInfo, before) {
-		return fmt.Errorf("o arquivo original da sessão mudou")
-	}
-	tmp, err := os.CreateTemp(destDir, ".nexus-resume-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer func() { _ = os.Remove(tmpPath) }()
-	copied, err := io.Copy(tmp, in)
-	if err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	after, err := in.Stat()
-	if err != nil || copied != before.Size() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
-		_ = tmp.Close()
-		return fmt.Errorf("a sessão original foi alterada durante a recuperação; tente novamente")
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	// Link the temporary copy into place without replacing a concurrently
-	// created destination. The source is never hard-linked to the profile.
-	if err = os.Link(tmpPath, dest); err != nil {
-		return err
-	}
-	entry := sessionIndexEntry{ID: selected.ID, ThreadName: selected.Title, CWD: selected.Workspace, UpdatedAt: selected.UpdatedAt.UTC().Format(time.RFC3339Nano)}
-	if err = appendUnifiedResumeIndex(home, entry); err != nil {
-		_ = os.Remove(dest)
-		return err
-	}
-	return nil
+	return origin
 }
 
-func validateUnifiedProfile(name, accountID string) error {
-	if err := config.ValidateProfileName(name); err != nil {
-		return err
-	}
-	root, err := config.ProfileRoot("codex", name)
-	if err != nil {
-		return err
-	}
-	raw, err := os.ReadFile(filepath.Join(root, "profile.json"))
-	if err != nil {
-		return fmt.Errorf("perfil autenticado indisponível")
-	}
-	var p model.Profile
-	if json.Unmarshal(raw, &p) != nil || p.Provider != "codex" || p.Name != name || p.Disabled {
-		return fmt.Errorf("perfil autenticado indisponível")
-	}
-	cfg, err := config.LoadConfig()
-	if err != nil {
-		return err
-	}
-	if cfg.Disabled["codex"][name] {
-		return fmt.Errorf("perfil desativado")
-	}
-	auth, exists := profileAuthPath(filepath.Join(root, "home"))
-	if !exists || !strings.EqualFold(readCodexAuthAccountID(auth), accountID) {
-		return fmt.Errorf("a conta autenticada do perfil mudou")
-	}
-	return nil
-}
-
-// ResumeUnified launches under the verified profile without cross-account
-// seeding. The account is checked again after acquiring the TUI lease.
-func (a *Adapter) ResumeUnified(ctx context.Context, selected UnifiedResumeSession) (model.Failure, error) {
-	if err := PrepareUnifiedResume(ctx, selected); err != nil {
-		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
-	}
-	p := model.Profile{Provider: "codex", Name: selected.Profile}
-	return a.runPrepared(ctx, p, []string{"resume", selected.ID}, selected.AccountID)
-}
-
-func appendUnifiedResumeIndex(home string, entry sessionIndexEntry) error {
-	path := filepath.Join(home, "session_index.jsonl")
-	entries, err := readSessionIndexEntries(path)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	for _, existing := range entries {
-		if existing.ID == entry.ID {
-			return nil
+func profileWithoutCopy(group []resumeCandidate, sources []resumeSource) string {
+	for _, source := range sources {
+		if source.active && !slices.ContainsFunc(group, func(item resumeCandidate) bool { return item.SourceHome == source.home }) {
+			return source.profile
 		}
 	}
-	raw, err := json.Marshal(entry)
-	if err != nil {
-		return err
+	return ""
+}
+
+func accountLabel(accountID string, sources []resumeSource) string {
+	if accountID == "" {
+		return unknownOrigin
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
+	for _, source := range sources {
+		if source.email != "" && strings.EqualFold(source.accountID, accountID) {
+			return source.email
+		}
 	}
-	defer f.Close()
-	_, err = f.Write(append(raw, '\n'))
-	return err
+	return accountID
+}
+
+func profileForAccount(accountID string, sources []resumeSource, defaultProfile string) string {
+	found := ""
+	for _, source := range sources {
+		if accountID == "" || !source.active || !strings.EqualFold(source.accountID, accountID) {
+			continue
+		}
+		if source.profile == defaultProfile {
+			return source.profile
+		}
+		if found == "" {
+			found = source.profile
+		}
+	}
+	return found
 }

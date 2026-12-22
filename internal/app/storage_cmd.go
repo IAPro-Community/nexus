@@ -60,8 +60,7 @@ func storageCmd(args []string) error {
 				return errors.New(localization.T("storage.confirmNeedsTTY"))
 			}
 			fmt.Print(localization.T("storage.confirm") + " ")
-			answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "s" && a != "yes" && a != "sim" && a != "sí" {
+			if !confirmed(bufio.NewReader(os.Stdin)) {
 				return nil
 			}
 		}

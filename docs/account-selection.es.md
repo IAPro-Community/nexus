@@ -16,6 +16,12 @@ Con el cambio automático activado, una sesión supervisada de Claude o Codex pa
 
 Los nuevos lanzamientos cuentan las sesiones ya abiertas en cada cuenta y reparten el trabajo.
 
-`nexus resume` lista las conversaciones de todas las cuentas y las reabre en una disponible; `--all` incluye ejecuciones de automatización. El historial de Codex sigue separado por cuenta.
+`nexus resume` lista las conversaciones de todas las cuentas y las reabre en una disponible; `--all` incluye ejecuciones de automatización.
+
+`nexus codex resume` abre esa lista solo con Codex, y `nexus codex resume --last` reabre la conversación más reciente del proyecto, sea de la cuenta que sea. Indica una cuenta (`nexus codex:trabajo resume`) para elegirla tú. Desde Codex 0.168, el `/resume` escrito dentro de Codex oculta las conversaciones creadas por otras cuentas; ahí usa `/resume <nombre o id>`.
+
+Una conversación solo queda ligada a una cuenta mientras está abierta en ella, cuando varias cuentas la continuaron por separado o si Codex exige a quien la creó. Nexus lo avisa.
+
+Cada cuenta mantiene su propia carpeta de Codex hasta que ejecutes `nexus sessions unify`. Muestra la vista previa de unirlas en `~/.codex`; `--apply` lo hace, con todos los Codex cerrados, y `--undo` devuelve las carpetas. Las carpetas anteriores se renombran, nunca se borran. Solo en Linux, y nunca con el preset `strict`.
 
 `nexus storage` muestra el disco usado por cuenta. `nexus storage clean` muestra la vista previa y `--apply` la ejecuta: elimina cachés de herramientas de una lista fija, omite cuentas en uso y une con enlaces duros los binarios idénticos de Claude.

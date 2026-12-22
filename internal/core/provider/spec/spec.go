@@ -88,6 +88,11 @@ func adaptSDKSpec(source sdkprovider.Spec) Spec {
 			env["PATH"] = runtime.EnhancedPATH(binDir)
 		}
 		if source.ID == "codex" {
+			// Always set: a value inherited from another Codex would mix databases.
+			env[EnvCodexSQLiteHome] = profileHome
+			if store := CodexSharedHome(profileHome); store != "" {
+				env[EnvCodexSQLiteHome] = store
+			}
 			env[runtime.EnvCodexDisableKeyboardEnhancement] = "1"
 		}
 		return env

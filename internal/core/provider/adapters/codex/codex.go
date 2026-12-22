@@ -137,9 +137,15 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 	}
 	_ = ensureConfigFile(configFile)
 
-	// Isolate session history per profile so quota attribution is deterministic.
+	// History stays per profile until the user joins the accounts' histories.
 	// Rules/skills/customizations remain shared from the host.
-	migrateAwayFromSharedSessions(home)
+	shared, err := joinSharedStore(home)
+	if err != nil {
+		return err
+	}
+	if !shared {
+		migrateAwayFromSharedSessions(home)
+	}
 	hostHome := security.FindHostHome()
 	if hostHome != "" {
 		hostCodex := filepath.Join(hostHome, ".codex")
@@ -150,6 +156,9 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		if id := readCodexAuthAccountID(filepath.Join(hostCodex, "auth.json")); id != "" {
 			recordHostAuthObservation(id)
 		}
+	}
+	if shared {
+		return nil
 	}
 	_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)
 	// CrossAccountResume: import sibling/host conversation artifacts so the
@@ -171,10 +180,9 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err := a.Prepare(ctx, p); err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
-	return a.runPrepared(ctx, p, args, "")
-}
-
-func (a *Adapter) runPrepared(ctx context.Context, p model.Profile, args []string, expectedAccountID string) (model.Failure, error) {
+	if err := CarrySession(p.Name, ResumeSessionID(args)); err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	bin, err := spec.MustGet("codex").ResolveBinary()
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "codex binary not found"}, err
@@ -196,11 +204,6 @@ func (a *Adapter) runPrepared(ctx context.Context, p model.Profile, args []strin
 		}
 	}
 	defer func() { _ = lock.Release() }()
-	if expectedAccountID != "" {
-		if err := validateUnifiedProfile(p.Name, expectedAccountID); err != nil {
-			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
-		}
-	}
 
 	cwd, _ := os.Getwd()
 	envOverrides := map[string]string{
@@ -215,6 +218,10 @@ func (a *Adapter) runPrepared(ctx context.Context, p model.Profile, args []strin
 		"XDG_DATA_HOME":                            filepath.Join(home, ".local", "share"),
 		"XDG_STATE_HOME":                           filepath.Join(home, ".local", "state"),
 		"PATH":                                     runtime.EnhancedPATH(filepath.Dir(bin)),
+	}
+	envOverrides[spec.EnvCodexSQLiteHome] = home
+	if store := spec.CodexSharedHome(home); store != "" {
+		envOverrides[spec.EnvCodexSQLiteHome] = store
 	}
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides))
 	args = spec.CodexInteractiveArgs(home, args)
@@ -496,6 +503,17 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	var rolloutFiles []fileInfo
 	cutoff := time.Now().Add(-rolloutMaxAge)
 
+	heldSince := map[string]time.Time{}
+	_, joined := readSharedStoreState()
+	if joined {
+		for _, held := range heldRollouts(profileAccountID) {
+			seen[held.path] = true
+			heldSince[held.path] = held.since
+			rolloutFiles = append(rolloutFiles, fileInfo{path: held.path, modTime: modTime(held.path)})
+		}
+		hostSessions = "" // Its files no longer tell whose quota they measured.
+	}
+
 	collect := func(dir string, sharedHost bool) {
 		realDir, err := filepath.EvalSymlinks(dir)
 		if err != nil {
@@ -551,12 +569,16 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	var bestAt time.Time
 	found := false
 	for _, rf := range rolloutFiles[:maxCheck] {
-		belongs := rolloutBelongsToProfile(rf.path, rf.modTime, rf.sharedHost, profileHome, profileSessionRoots, profileAccountID, hostAccountID)
+		since, held := heldSince[rf.path]
+		belongs := held || rolloutBelongsToProfile(rf.path, rf.modTime, rf.sharedHost, profileHome, profileSessionRoots, profileAccountID, hostAccountID)
 		if !belongs {
 			continue
 		}
 		hit, ok := readLatestRateLimitsFromEnd(rf.path)
 		if !ok {
+			continue
+		}
+		if held && hit.fetchedAt.Before(since) {
 			continue
 		}
 		windows := buildWindowsFromRateLimits(hit.limits)
@@ -1018,10 +1040,6 @@ func (a *Adapter) Resume(ctx context.Context, p model.Profile, sessionID string,
 	if err := a.Prepare(ctx, p); err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
-	if err := adoptSessionIntoProfile(p.Name, sessionID); err != nil {
-		// Best-effort: still attempt resume; Codex may find the session via host index.
-		_ = err
-	}
 	resumeArgs := []string{"resume", sessionID}
 	resumeArgs = append(resumeArgs, args...)
 	return a.Run(ctx, p, resumeArgs)
@@ -1125,6 +1143,9 @@ func migrateAwayFromSharedSessions(profileHome string) {
 // profile's chatgpt_account_id into the isolated sessions store. Returns true
 // when a file was adopted (caller should re-scan).
 func (a *Adapter) tryAdoptLatestHostRollout(ctx context.Context, p model.Profile) bool {
+	if _, joined := readSharedStoreState(); joined {
+		return false
+	}
 	info := a.InspectAuth(ctx, p)
 	profileAccountID := strings.TrimSpace(info.ExternalAccountID)
 	if profileAccountID == "" {
