@@ -42,7 +42,23 @@ func (h *NexusHandler) handleManagerSubscriptions(w http.ResponseWriter, r *http
 			writeError(w, http.StatusInternalServerError, "subscription history unavailable")
 			return
 		}
-		writeJSON(w, http.StatusOK, rows)
+		audit, err := st.ListManagerAuditEntries(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "subscription history provenance unavailable")
+			return
+		}
+		out := make([]managerSubscriptionHistoryResponse, 0, len(rows))
+		for _, entry := range rows {
+			row := managerSubscriptionHistoryResponse{ManualSubscription: entry}
+			if provenance := findManagerAuditProvenance(audit, entry.ID, entry.Revision, "manager.subscription."); provenance != nil {
+				row.AuditActor = provenance.Actor
+				row.AuditAction = provenance.Action
+				row.AuditSequence = provenance.Sequence
+				row.AuditEntryHash = provenance.EntryHash
+			}
+			out = append(out, row)
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	if r.URL.Path == "/api/v1/manager/subscriptions/link" {
@@ -68,7 +84,7 @@ func (h *NexusHandler) handleManagerSubscriptions(w http.ResponseWriter, r *http
 			writeError(w, http.StatusServiceUnavailable, "account registry unavailable")
 			return
 		}
-		accounts, err := h.resources.List(r.Context())
+		accounts, err := h.listManagerResources(r.Context())
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "account registry unavailable")
 			return

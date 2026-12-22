@@ -142,17 +142,7 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/manager/subscriptions/link", s.authMiddleware(h.handleManagerSubscriptions))
 	mux.HandleFunc("/api/v1/manager/subscriptions/history", s.authMiddleware(h.handleManagerSubscriptions))
 	mux.HandleFunc("/api/v1/manager/report", s.authMiddleware(h.handleManagerReport))
-	mux.HandleFunc("/api/v1/manager/access", s.authMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		mode := "authenticated"
-		if s.managerInternal {
-			mode = "internal-network"
-		}
-		writeJSON(w, http.StatusOK, map[string]string{"access_mode": mode})
-	}))
+	mux.HandleFunc("/api/v1/manager/access", s.authMiddleware(s.handleManagerAccess))
 	mux.HandleFunc("/api/v1/capacity/history", s.authMiddleware(h.handleCapacityHistory))
 	mux.HandleFunc("/api/v1/capacity/pace.csv", s.authMiddleware(h.handleCapacityPaceCSV))
 	mux.HandleFunc("/api/v1/providers/public-status", s.authMiddleware(h.handlePublicServiceStatus))
@@ -208,4 +198,37 @@ func registerBrowserRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/browser/mcp", s.handleBrowserMCP)
 	mux.HandleFunc("/api/v1/browser/sessions", s.authMiddleware(s.handleBrowserSessions))
 	mux.HandleFunc("/api/v1/browser/sessions/", s.authMiddleware(browserAdvancedFeatureGate(s.handleBrowserSession)))
+}
+
+// registerManagerInternalRoutes composes the deny-by-default surface served
+// when --manager-internal is enabled. Only the Manager page, its static
+// assets and the Manager session/report/assignment endpoints are mounted;
+// bootstrap, pairing, desktop bootstrap, shared observations, Browser MCP,
+// health and every Workspace route stay unmounted (404).
+func registerManagerInternalRoutes(mux *http.ServeMux, deps routeDependencies) {
+	s, api, h := deps.server, deps.api, deps.nexusHandler
+	mux.HandleFunc("/api/v1/session", s.managerSessionHandler(api.handleSession))
+	mux.HandleFunc("/api/v1/session/rotate", s.authMiddleware(s.handleSessionRotate))
+	mux.HandleFunc("/api/v1/session/logout", s.authMiddleware(s.handleSessionLogout))
+	mux.HandleFunc("/api/v1/manager/assignments", s.authMiddleware(h.handleManagerAssignments))
+	mux.HandleFunc("/api/v1/manager/metrics", s.authMiddleware(h.handleManagerMetrics))
+	mux.HandleFunc("/api/v1/manager/history", s.authMiddleware(h.handleManagerHistory))
+	mux.HandleFunc("/api/v1/manager/subscriptions", s.authMiddleware(h.handleManagerSubscriptions))
+	mux.HandleFunc("/api/v1/manager/subscriptions/link", s.authMiddleware(h.handleManagerSubscriptions))
+	mux.HandleFunc("/api/v1/manager/subscriptions/history", s.authMiddleware(h.handleManagerSubscriptions))
+	mux.HandleFunc("/api/v1/manager/report", s.authMiddleware(h.handleManagerReport))
+	mux.HandleFunc("/api/v1/manager/access", s.authMiddleware(s.handleManagerAccess))
+	mux.HandleFunc("/api/v1/resources", s.authMiddleware(h.handleManagerResourcesList))
+}
+
+func (s *Server) handleManagerAccess(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	mode := "authenticated"
+	if s.managerInternal {
+		mode = "internal-network"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"access_mode": mode})
 }

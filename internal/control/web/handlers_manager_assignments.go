@@ -55,7 +55,7 @@ func (h *NexusHandler) handleManagerAssignments(w http.ResponseWriter, r *http.R
 			writeError(w, http.StatusServiceUnavailable, "account registry unavailable")
 			return
 		}
-		accounts, err := h.resources.List(r.Context())
+		accounts, err := h.listManagerResources(r.Context())
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "account registry unavailable")
 			return

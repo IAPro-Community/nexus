@@ -70,8 +70,10 @@ func NewCore(cfg CoreConfig) (*Core, error) {
 
 // Start launches the Nexus Control API server and signals Ready() when listening.
 func (c *Core) Start(ctx context.Context) error {
-	nexus.Default().StartQuotaMonitor(ctx)
-	nexus.Default().StartCapacityMonitor(ctx)
+	if !c.cfg.ManagerInternal {
+		nexus.Default().StartQuotaMonitor(ctx)
+		nexus.Default().StartCapacityMonitor(ctx)
+	}
 	c.mu.Lock()
 	presence := c.cfg.RemotePresence
 	if !c.cfg.ManagerInternal && presence == nil && c.cfg.RemoteConnect == nil {
@@ -106,7 +108,7 @@ func (c *Core) Start(ctx context.Context) error {
 		composeRemoteConnectForStartup(ctx, c.server, nexus.Default().Store())
 	}
 
-	if os.Getenv("NEXUS_DISABLE_ORPHAN_REAP") != "1" {
+	if !c.cfg.ManagerInternal && os.Getenv("NEXUS_DISABLE_ORPHAN_REAP") != "1" {
 		go func() {
 			if reg := nexus.Default().RuntimeRegistry(); reg != nil {
 				_ = launcher.ReapOrphanHosts(reg.List())

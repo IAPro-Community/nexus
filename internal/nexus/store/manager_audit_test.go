@@ -130,7 +130,7 @@ func TestManualSubscriptionWritesProduceAuditEntries(t *testing.T) {
 			t.Fatalf("actor = %q", entry.Actor)
 		}
 	}
-	want := []string{"manager.subscription.created", "manager.assignment.created", "manager.subscription.link"}
+	want := []string{"manager.subscription.created", "manager.assignment.created", "manager.assignment.updated", "manager.subscription.link"}
 	if len(actions) != len(want) {
 		t.Fatalf("actions = %v, want %v", actions, want)
 	}

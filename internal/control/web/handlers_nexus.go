@@ -43,6 +43,8 @@ type NexusHandler struct {
 	// machine (active tunnel or configured remote origin). A loopback bind
 	// behind a tunnel is still remote for host-wide filesystem actions.
 	remoteExposure        func() bool
+	managerInternal       bool
+	managerResourceCache  managerResourceCache
 	systemUpdatesMu       sync.Mutex
 	systemUpdatesCachedAt time.Time
 	systemUpdatesCache    map[string]any

@@ -66,6 +66,7 @@ type CostObservationFilter struct {
 	// must be reported as such instead of being prorated silently.
 	UnattributedOnly bool
 	Since            time.Time
+	Until            time.Time
 	Limit            int
 }
 
@@ -522,6 +523,9 @@ func costFilterClause(filter CostObservationFilter) (string, []any) {
 	}
 	if !filter.Since.IsZero() {
 		add("observed_at >= ?", formatStoreTime(filter.Since))
+	}
+	if !filter.Until.IsZero() {
+		add("observed_at < ?", formatStoreTime(filter.Until))
 	}
 	if len(conditions) == 0 {
 		return "", args

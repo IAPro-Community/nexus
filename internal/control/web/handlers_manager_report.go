@@ -14,6 +14,8 @@ import (
 type managerReportAccount struct {
 	Provider     string                      `json:"provider"`
 	Name         string                      `json:"name"`
+	Connected    *bool                       `json:"connected,omitempty"`
+	ObservedAt   string                      `json:"observed_at,omitempty"`
 	Person       string                      `json:"person"`
 	Team         string                      `json:"team"`
 	Plan         string                      `json:"plan"`
@@ -47,6 +49,18 @@ type managerCostEvidence struct {
 	InferredObservations     int64    `json:"inferred_observations"`
 	UnknownObservations      int64    `json:"unknown_observations"`
 	Sources                  []string `json:"sources"`
+}
+
+func addManagerCostTotals(dst *store.CostAnalyticsTotals, src store.CostAnalyticsTotals) {
+	dst.ObservationCount += src.ObservationCount
+	dst.ProviderReportedMicroUSD += src.ProviderReportedMicroUSD
+	dst.APIEquivalentMicroUSD += src.APIEquivalentMicroUSD
+	dst.InferredMicroUSD += src.InferredMicroUSD
+	dst.UnclassifiedMicroUSD += src.UnclassifiedMicroUSD
+	dst.ReportedCostObservations += src.ReportedCostObservations
+	dst.EquivalentCostObservations += src.EquivalentCostObservations
+	dst.InferredCostObservations += src.InferredCostObservations
+	dst.UnknownCostObservations += src.UnknownCostObservations
 }
 
 func managerCostEvidenceFrom(totals store.CostAnalyticsTotals, sources []string) *managerCostEvidence {
@@ -138,7 +152,7 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 	for _, a := range assignments {
 		byScope[a.ScopeKey] = a
 	}
-	accounts, err := h.resources.List(ctx)
+	accounts, err := h.listManagerResources(ctx)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "report account registry unavailable")
 		return
@@ -147,8 +161,10 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 	reportedScopes := make(map[string]bool)
 	representatives := make(map[string]nexus.ProviderAccount)
 	out := make([]managerReportAccount, 0)
+	preAttributionTotals := store.CostAnalyticsTotals{}
+	preAttributionSources := make(map[string]struct{})
 	for _, account := range accounts {
-		if !account.Authenticated || account.AccountWarning != "" || !account.Scope.Verifiable() ||
+		if !account.Scope.Verifiable() ||
 			account.Scope.ProviderID != account.Provider || account.Scope.ProfileID != account.Profile {
 			continue
 		}
@@ -158,6 +174,13 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 			if managerAccountNewer(account, representatives[key], now) {
 				representatives[key] = account
 				out[index].Provider = account.Provider
+				connected := account.Authenticated
+				out[index].Connected = &connected
+				observedAt := managerReportObservationAt(account, now)
+				out[index].ObservedAt = ""
+				if !observedAt.IsZero() {
+					out[index].ObservedAt = observedAt.Format(time.RFC3339Nano)
+				}
 				out[index].Name = account.DisplayName
 				if out[index].Name == "" {
 					out[index].Name = account.Profile
@@ -168,11 +191,17 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 			}
 			continue
 		}
+		connected := account.Authenticated
+		observedAt := managerReportObservationAt(account, now)
 		row := managerReportAccount{
 			Provider: account.Provider, Name: account.DisplayName, Person: a.AssignedTo,
-			Team: a.Team, Plan: a.PlanLabel, Ownership: a.Ownership, Target: a.TargetPercent,
+			Connected: &connected,
+			Team:      a.Team, Plan: a.PlanLabel, Ownership: a.Ownership, Target: a.TargetPercent,
 			AssignedAt: a.AssignedAt, Subscription: a.Subscription, Windows: []store.ManagerReportWindow{},
 			MeasuredCostStatus: "not_reported",
+		}
+		if !observedAt.IsZero() {
+			row.ObservedAt = observedAt.Format(time.RFC3339Nano)
 		}
 		if row.Name == "" {
 			row.Name = account.Profile
@@ -186,11 +215,28 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 				since = floor
 			}
 			attributionSince = since
-			row.Windows, err = st.ManagerReportWindows(ctx, account.Provider, key, attributionSince, now)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "report history unavailable")
-				return
+			if since.After(floor) {
+				preFilter := store.CostObservationFilter{AccountScope: key, Since: floor, Until: since}
+				preTotals, preErr := st.SummarizeCostEvidence(preFilter)
+				if preErr != nil {
+					writeError(w, http.StatusInternalServerError, "report cost evidence unavailable")
+					return
+				}
+				addManagerCostTotals(&preAttributionTotals, preTotals)
+				preSources, preErr := st.CostSourcesFor(preFilter)
+				if preErr != nil {
+					writeError(w, http.StatusInternalServerError, "report cost evidence unavailable")
+					return
+				}
+				for _, source := range preSources {
+					preAttributionSources[source] = struct{}{}
+				}
 			}
+		}
+		row.Windows, err = st.ManagerReportWindows(ctx, account.Provider, key, attributionSince, now)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "report history unavailable")
+			return
 		}
 		// Cost evidence is read for the same boundary as the allocation: a new
 		// assignee never inherits consumption from before their assignment.
@@ -214,6 +260,15 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	manualOut := manualReportAccounts(manual, byScope, reportedScopes)
+	var preAttributionCost *managerCostEvidence
+	if preAttributionTotals.ObservationCount > 0 {
+		sources := make([]string, 0, len(preAttributionSources))
+		for source := range preAttributionSources {
+			sources = append(sources, source)
+		}
+		sort.Strings(sources)
+		preAttributionCost = managerCostEvidenceFrom(preAttributionTotals, sources)
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Person != out[j].Person {
 			return out[i].Person < out[j].Person
@@ -238,7 +293,8 @@ func (h *NexusHandler) handleManagerReport(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"days": days, "generated_at": now, "accounts": out, "manual_accounts": manualOut,
-		"unattributed_cost": managerCostEvidenceFrom(unattributedTotals, unattributedSources),
+		"unattributed_cost":    managerCostEvidenceFrom(unattributedTotals, unattributedSources),
+		"pre_attribution_cost": preAttributionCost,
 	})
 }
 

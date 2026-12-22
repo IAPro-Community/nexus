@@ -149,6 +149,7 @@ func (s *Store) LinkManualSubscription(ctx context.Context, id string, revision 
 		return err
 	}
 	stamp := formatStoreTime(now)
+	savedAssignment, assignmentDecision := int64(1), "created"
 	if assignmentRevision == 0 {
 		result, insertErr := tx.ExecContext(ctx, `INSERT INTO manager_assignments(scope_key,ownership,assigned_to,team,plan_label,revision,updated_at,assigned_at,monthly_cost_minor,currency,renewal_date) VALUES(?,?,?,?,?,1,?,?,?,?,?) ON CONFLICT(scope_key) DO NOTHING`, scope, m.Ownership, m.AssignedTo, m.Team, m.PlanLabel, stamp, stamp, m.Subscription.MonthlyCostMinor, m.Subscription.Currency, m.Subscription.RenewalDate)
 		err = insertErr
@@ -163,8 +164,8 @@ func (s *Store) LinkManualSubscription(ctx context.Context, id string, revision 
 			return ErrManagerAssignmentConflict
 		}
 	} else {
-		var updated int64
-		err = tx.QueryRowContext(ctx, `UPDATE manager_assignments SET monthly_cost_minor=?,currency=?,renewal_date=?,revision=revision+1,updated_at=? WHERE scope_key=? AND revision=? AND monthly_cost_minor IS NULL AND currency='' AND renewal_date='' RETURNING revision`, m.Subscription.MonthlyCostMinor, m.Subscription.Currency, m.Subscription.RenewalDate, stamp, scope, assignmentRevision).Scan(&updated)
+		assignmentDecision = "updated"
+		err = tx.QueryRowContext(ctx, `UPDATE manager_assignments SET monthly_cost_minor=?,currency=?,renewal_date=?,revision=revision+1,updated_at=? WHERE scope_key=? AND revision=? AND monthly_cost_minor IS NULL AND currency='' AND renewal_date='' RETURNING revision`, m.Subscription.MonthlyCostMinor, m.Subscription.Currency, m.Subscription.RenewalDate, stamp, scope, assignmentRevision).Scan(&savedAssignment)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrManagerAssignmentConflict
 		}
@@ -189,11 +190,20 @@ func (s *Store) LinkManualSubscription(ctx context.Context, id string, revision 
 	if _, err = tx.ExecContext(ctx, `INSERT INTO manager_manual_subscription_history SELECT id,revision,updated_at,name,provider,assigned_to,team,plan_label,ownership,monthly_cost_minor,currency,renewal_date,archived,linked_scope FROM manager_manual_subscriptions WHERE id=?`, id); err != nil {
 		return err
 	}
+	// Linking creates one revision on each side; both need their own record.
+	if _, err = appendAuditTx(ctx, tx, AuditAppendRequest{
+		Action:   "manager.assignment." + assignmentDecision,
+		Subject:  scope,
+		Decision: assignmentDecision,
+		Reason:   fmt.Sprintf("revision %d linked_subscription=%s", savedAssignment, id),
+	}); err != nil {
+		return err
+	}
 	if _, err = appendAuditTx(ctx, tx, AuditAppendRequest{
 		Action:   "manager.subscription.link",
 		Subject:  id,
 		Decision: "linked",
-		Reason:   fmt.Sprintf("scope=%s revision=%d", scope, revision),
+		Reason:   fmt.Sprintf("revision %d scope=%s", revision+1, scope),
 	}); err != nil {
 		return err
 	}

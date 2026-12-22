@@ -217,16 +217,11 @@ func TestManagerInternalMutationRequiresSameOriginAndCSRF(t *testing.T) {
 }
 
 func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T) {
-	srv, err := NewServer(ServerOptions{
-		Host: "127.0.0.1", Port: 0, NoOpen: true,
-		ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
-	})
-	if err != nil {
-		t.Fatalf("NewServer(manager internal): %v", err)
-	}
-	defer srv.Shutdown(context.Background())
+	srv, port := newManagerLANBoundaryServer(t)
+	origin := "http://127.0.0.1:" + port
+	url := func(path string) string { return origin + path }
 
-	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/session", nil)
+	request := httptest.NewRequest(http.MethodGet, url("/api/v1/session"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(recorder, request)
@@ -248,9 +243,9 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("unexpected manager session bootstrap: %+v", session)
 	}
 
-	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/session/rotate", strings.NewReader("{}"))
+	request = httptest.NewRequest(http.MethodPost, url("/api/v1/session/rotate"), strings.NewReader("{}"))
 	request.RemoteAddr = "127.0.0.1:50123"
-	request.Header.Set("Origin", "http://127.0.0.1:13000")
+	request.Header.Set("Origin", origin)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
@@ -260,9 +255,9 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("ephemeral manager session rotate returned %d, cookies=%q body=%s", recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String())
 	}
 
-	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/session/logout", strings.NewReader("{}"))
+	request = httptest.NewRequest(http.MethodPost, url("/api/v1/session/logout"), strings.NewReader("{}"))
 	request.RemoteAddr = "127.0.0.1:50123"
-	request.Header.Set("Origin", "http://127.0.0.1:13000")
+	request.Header.Set("Origin", origin)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(csrfHeaderName, srv.managerLANCSRF)
@@ -272,15 +267,15 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("ephemeral manager logout returned %d and cookie=%q, want empty 204", recorder.Code, recorder.Header().Get("Set-Cookie"))
 	}
 
-	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/api/v1/workspaces", nil)
+	request = httptest.NewRequest(http.MethodGet, url("/api/v1/workspaces"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("network manager access to workspace returned %d, want 401", recorder.Code)
+	if recorder.Code != http.StatusNotFound && recorder.Code != http.StatusForbidden {
+		t.Fatalf("network manager access to workspace returned %d, want 404/403", recorder.Code)
 	}
 
-	request = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:13000/api/v1/tunnel/start", nil)
+	request = httptest.NewRequest(http.MethodPost, url("/api/v1/tunnel/start"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder = httptest.NewRecorder()
 	srv.handleTunnelStart(recorder, request)
@@ -293,7 +288,7 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		pageCalled = true
 		w.WriteHeader(http.StatusOK)
 	}))
-	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/", nil)
+	request = httptest.NewRequest(http.MethodGet, url("/"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder = httptest.NewRecorder()
 	pageGate.ServeHTTP(recorder, request)
@@ -301,7 +296,7 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("workspace SPA root returned %d and next=%v, want 404", recorder.Code, pageCalled)
 	}
 
-	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/index.html", nil)
+	request = httptest.NewRequest(http.MethodGet, url("/index.html"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder = httptest.NewRecorder()
 	pageGate.ServeHTTP(recorder, request)
@@ -309,7 +304,7 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("direct workspace index returned %d and next=%v, want 404", recorder.Code, pageCalled)
 	}
 
-	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/bundle.js", nil)
+	request = httptest.NewRequest(http.MethodGet, url("/bundle.js"), nil)
 	request.RemoteAddr = "192.168.1.45:50123"
 	recorder = httptest.NewRecorder()
 	pageGate.ServeHTTP(recorder, request)
@@ -317,7 +312,7 @@ func TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie(t *testing.T)
 		t.Fatalf("static asset from a peer outside the configured CIDR returned %d and next=%v, want 403", recorder.Code, pageCalled)
 	}
 
-	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:13000/bundle.js", nil)
+	request = httptest.NewRequest(http.MethodGet, url("/bundle.js"), nil)
 	request.RemoteAddr = "127.0.0.1:50123"
 	recorder = httptest.NewRecorder()
 	pageGate.ServeHTTP(recorder, request)

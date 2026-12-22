@@ -68,7 +68,8 @@ func TestManagerReportSeparatesCostEvidenceAndAttribution(t *testing.T) {
 			CostEvidence       *managerCostEvidence `json:"cost_evidence"`
 			MeasuredCostStatus string               `json:"measured_cost_status"`
 		} `json:"accounts"`
-		Unattributed *managerCostEvidence `json:"unattributed_cost"`
+		Unattributed   *managerCostEvidence `json:"unattributed_cost"`
+		PreAttribution *managerCostEvidence `json:"pre_attribution_cost"`
 	}
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode report: %v", err)
@@ -107,6 +108,10 @@ func TestManagerReportSeparatesCostEvidenceAndAttribution(t *testing.T) {
 	}
 	if body.Unattributed.ProviderReportedMicroUSD != 0 {
 		t.Errorf("unattributed bucket must not invent measured cost: %+v", body.Unattributed)
+	}
+	if body.PreAttribution == nil || body.PreAttribution.ObservationCount != 1 ||
+		body.PreAttribution.ProviderReportedMicroUSD != before {
+		t.Errorf("historical pre-attribution cost must be counted separately: %+v", body.PreAttribution)
 	}
 }
 

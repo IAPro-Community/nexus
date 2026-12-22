@@ -252,12 +252,22 @@ func requireExactOrigin(r *http.Request) bool {
 	return originpolicy.Validate(r.Host, origin)
 }
 
+// requireManagerLANOrigin requires the plaintext exact origin matching the
+// validated listener Host. Manager LAN has no TLS proxy in scope, so an https
+// Origin with the same host and port must not pass as same-origin.
+func requireManagerLANOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	return origin != "" && strings.EqualFold(origin, "http://"+strings.TrimSpace(r.Host))
+}
+
 func sameOriginFetch(r *http.Request) bool {
 	site := strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))
 	if site == "" {
+		// Browsers may omit Fetch Metadata for private-IP LAN origins. Only an
+		// explicitly cross-site request is refused.
 		return true
 	}
-	return strings.EqualFold(site, "same-origin")
+	return strings.EqualFold(site, "same-origin") || strings.EqualFold(site, "none")
 }
 
 func (a *AuthManager) CreateSession() (*Session, error) {

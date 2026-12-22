@@ -70,6 +70,8 @@ type Server struct {
 	managerInternal    bool
 	managerLANNetworks []*net.IPNet
 	managerLANCSRF     string
+	managerLANIP       net.IP
+	managerLANPort     string
 	tunnel             *tunnelManager
 	tunnelMu           sync.Mutex
 	push               *pushService
@@ -207,8 +209,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		managerInternal:    opts.ManagerInternal,
 		managerLANNetworks: managerLANNetworks,
 		managerLANCSRF:     hex.EncodeToString(csrfBytes),
+		managerLANIP:       tcpAddr.IP,
+		managerLANPort:     portStr,
 	}
 
+	nexusHandler.managerInternal = s.managerInternal
 	s.remotePresence = opts.RemotePresence
 	s.remoteConnect = opts.RemoteConnect
 	s.remoteConnectOwner = opts.RemoteConnectOwner
@@ -217,7 +222,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	mux := http.NewServeMux()
-	registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	if s.managerInternal {
+		registerManagerInternalRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	} else {
+		registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	}
 
 	// Static Files & SPA Routing
 	distFS, distErr := DistFileSystem()
@@ -242,8 +251,13 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		}
 	}
 
+	handler := withGzip(mux)
+	handler = s.withSecurityHeaders(handler)
+	if s.managerInternal {
+		handler = s.managerInternalBoundary(handler)
+	}
 	s.httpServer = &http.Server{
-		Handler:     s.withSecurityHeaders(withGzip(mux)),
+		Handler:     handler,
 		ReadTimeout: 15 * time.Second,
 		// Composer auto_plan may take up to ~90s (CLI oneshot); keep headroom for JSON write.
 		WriteTimeout: 120 * time.Second,
@@ -695,7 +709,7 @@ func (s *Server) managerInternalMiddleware(next http.HandlerFunc) http.Handler {
 			return
 		}
 		if !isReadOnlyMethod(r.Method) {
-			if !managerWriteAllowed(r.URL.Path) || !requireExactOrigin(r) || !sameOriginFetch(r) {
+			if !managerWriteAllowed(r.URL.Path) || !requireManagerLANOrigin(r) || !sameOriginFetch(r) {
 				writeError(w, http.StatusForbidden, "manager internal mode: same-origin manager write required")
 				return
 			}
@@ -758,6 +772,72 @@ func (s *Server) managerLANAllowed(ip net.IP) bool {
 	return false
 }
 
+// managerHostAllowed enforces the exact listener authority for manager LAN
+// mode. Only the configured listener IP:port (or localhost:port when the
+// listener is loopback) is accepted; X-Forwarded-Host and arbitrary DNS names
+// are never trusted. This blocks DNS-rebinding reads from a browser inside
+// the authorized network.
+func (s *Server) managerHostAllowed(hostHeader string) bool {
+	host := strings.TrimSpace(hostHeader)
+	if host == "" {
+		return false
+	}
+	parsedHost, parsedPort, err := net.SplitHostPort(host)
+	if err != nil {
+		// Browsers omit the default HTTP port from Host.
+		parsedHost, parsedPort = host, "80"
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			parsedHost = host[1 : len(host)-1]
+		} else if strings.Contains(host, ":") {
+			return false
+		}
+	}
+	if parsedPort != s.managerLANPort {
+		return false
+	}
+	if ip := net.ParseIP(parsedHost); ip != nil {
+		return s.managerLANIP != nil && ip.Equal(s.managerLANIP)
+	}
+	if s.loopback && strings.EqualFold(parsedHost, "localhost") {
+		return true
+	}
+	return false
+}
+
+// managerInternalBoundary is the single external gate for manager LAN mode:
+// it validates the direct peer against the configured CIDRs, the exact Host
+// of the listener, and refuses explicitly cross-site Fetch Metadata before
+// any CORS/OPTIONS/handler/SPA/asset processing.
+func (s *Server) managerInternalBoundary(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		if !s.managerHostAllowed(r.Host) {
+			writeError(w, http.StatusForbidden, "manager internal mode: host not allowed")
+			return
+		}
+		if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") && !managerPageNavigation(r) {
+			writeError(w, http.StatusForbidden, "manager internal mode: cross-site request rejected")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// managerPageNavigation reports a top-level browser navigation to the Manager
+// page, such as following a link from another site. The page is static and
+// reads its data through same-origin requests; API calls, subresources and
+// frames stay subject to the cross-site rejection.
+func managerPageNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/manager" || strings.HasPrefix(r.URL.Path, "/manager/")) &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest")), "document")
+}
+
 func requestPeerIP(r *http.Request) (net.IP, bool) {
 	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
 	if err != nil {
@@ -785,6 +865,23 @@ func (s *Server) BootstrapToken() string {
 }
 
 func (s *Server) Start() error {
+	cleanup := s.startBackgroundServices()
+	defer cleanup()
+	err := s.httpServer.Serve(s.listener)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// startBackgroundServices runs the process-wide side effects that only make
+// sense for the full Workspace server. Manager LAN mode is passive: it never
+// reconciles workspace chat runs, starts phone attention push or publishes the
+// loopback browser endpoint.
+func (s *Server) startBackgroundServices() func() {
+	if s.managerInternal {
+		return func() {}
+	}
 	// Close chat runs orphaned by a previous process before serving traffic:
 	// a restart during a delegated turn would otherwise brick the thread
 	// (409 on send, 409 on cancel, no way out).
@@ -802,12 +899,9 @@ func (s *Server) Start() error {
 			slog.Error("publish browser endpoint failed", "port", tcp.Port, "pid", s.pid, "error", err)
 		}
 	}
-	defer browsercontrol.UnpublishBrowserEndpoint(s.pid)
-	err := s.httpServer.Serve(s.listener)
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+	return func() {
+		browsercontrol.UnpublishBrowserEndpoint(s.pid)
 	}
-	return err
 }
 
 func (s *Server) Handler() http.Handler {

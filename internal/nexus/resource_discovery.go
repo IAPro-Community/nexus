@@ -33,6 +33,17 @@ func (n *Nexus) ListResources() ([]ProviderAccount, error) {
 // cancellation context. ListResources remains the backwards-compatible
 // context-free facade used by existing CLI/domain callers.
 func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, error) {
+	return n.listResourcesContext(ctx, true)
+}
+
+// ListManagerResourcesContext builds the standalone Manager's inventory from
+// local profile and quota state. The Manager process is a passive observer, so
+// this path deliberately skips provider detection and capability probes.
+func (n *Nexus) ListManagerResourcesContext(ctx context.Context) ([]ProviderAccount, error) {
+	return n.listResourcesContext(ctx, false)
+}
+
+func (n *Nexus) listResourcesContext(ctx context.Context, detectProviders bool) ([]ProviderAccount, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -60,6 +71,10 @@ func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, er
 		uniqueProviders[p.Provider] = struct{}{}
 	}
 	for prov := range uniqueProviders {
+		if !detectProviders {
+			detectCache[prov] = providerDetect{ok: true, installed: true, caps: map[string]string{}}
+			continue
+		}
 		detectWG.Add(1)
 		go func(provider string) {
 			defer detectWG.Done()
@@ -115,8 +130,10 @@ func (n *Nexus) ListResourcesContext(ctx context.Context) ([]ProviderAccount, er
 				} else if !acc.Authenticated {
 					health = "auth_required"
 				}
-				if d, derr := n.controlDrivers().Get(p.Provider); derr == nil {
-					capabilities = effectiveCapabilityMap(d.EffectiveCaps(ctx, p))
+				if detectProviders {
+					if d, derr := n.controlDrivers().Get(p.Provider); derr == nil {
+						capabilities = effectiveCapabilityMap(d.EffectiveCaps(ctx, p))
+					}
 				}
 			} else {
 				health = "unavailable"

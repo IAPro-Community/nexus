@@ -1,6 +1,31 @@
 package store
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
+
+// ListManagerAuditEntries returns audit provenance for Manager revisions
+// without exposing unrelated governance decisions to the Manager surface.
+func (s *Store) ListManagerAuditEntries(ctx context.Context) ([]AuditEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT sequence, recorded_at, actor, action, subject, decision, reason,
+		previous_hash, entry_hash FROM audit_log
+		WHERE action LIKE 'manager.assignment.%' OR action LIKE 'manager.subscription.%'
+		ORDER BY sequence`)
+	if err != nil {
+		return nil, fmt.Errorf("list manager audit entries: %w", err)
+	}
+	defer rows.Close()
+	entries := make([]AuditEntry, 0)
+	for rows.Next() {
+		entry, scanErr := scanAuditEntry(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
 
 // ListManagerHistory returns recorded revisions, beginning with the state
 // available when history was enabled. It does not infer earlier changes.

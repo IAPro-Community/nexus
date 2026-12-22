@@ -193,8 +193,74 @@ func TestManagerReportDeduplicatesAliasesAndKeepsTeamOnlyHistory(t *testing.T) {
 		t.Fatalf("same verified identity should yield one report account: %+v", report.Accounts)
 	}
 	row := report.Accounts[0]
-	if row.Name != newer.DisplayName || row.Team != "Platform" || len(row.Windows) != 1 || row.MeasuredCostStatus != "not_reported" {
+	if row.Name != newer.DisplayName || row.Team != "Platform" || row.Connected == nil || !*row.Connected ||
+		row.ObservedAt == "" || len(row.Windows) != 1 || row.MeasuredCostStatus != "not_reported" {
 		t.Fatalf("latest alias/team-only report row = %+v", row)
+	}
+}
+
+func TestManagerReportKeepsOfflineAssignmentsAndUnassignedHistoryAcrossNinetyDays(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Minute)
+	offline := managerSyntheticAccount("offline", "acc_offline")
+	offline.Authenticated = false
+	offline.AccountWarning = "provider session unavailable"
+	unassigned := managerSyntheticAccount("unassigned", "acc_unassigned")
+	fixture := newManagerSubscriptionFixture(t, offline, unassigned)
+
+	amount := int64(4900)
+	assignment, err := fixture.store.PutManagerAssignment(context.Background(), store.ManagerAssignment{
+		ScopeKey: offline.Scope.Key(), Ownership: "company", AssignedTo: "Ana", Team: "Platform",
+		Subscription: &store.ManagerSubscription{
+			MonthlyCostMinor: &amount, Currency: "USD", RenewalDate: now.AddDate(0, 0, 10).Format("2006-01-02"),
+		},
+	}, now.Add(-70*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assignment.AssignedTo == "" {
+		t.Fatal("offline account assignment was not stored")
+	}
+
+	cycles := []store.CapacityPaceSample{
+		{
+			Provider: "codex", Profile: offline.Profile, AccountScope: offline.Scope.Key(),
+			QuotaGroup: "primary", WindowKind: "5h", ResetAt: now.Add(-60*24*time.Hour + 5*time.Hour),
+			ObservedAt: now.Add(-60 * 24 * time.Hour), UsedPercent: 65, Source: "OFFICIAL_API",
+		},
+		{
+			Provider: "codex", Profile: unassigned.Profile, AccountScope: unassigned.Scope.Key(),
+			QuotaGroup: "primary", WindowKind: "5h", ResetAt: now.Add(-80*24*time.Hour + 5*time.Hour),
+			ObservedAt: now.Add(-80 * 24 * time.Hour), UsedPercent: 45, Source: "OFFICIAL_API",
+		},
+	}
+	for _, cycle := range cycles {
+		for sampleIndex := 0; sampleIndex < 2; sampleIndex++ {
+			sample := cycle
+			sample.ObservedAt = cycle.ObservedAt.Add(time.Duration(sampleIndex) * time.Hour)
+			if err := fixture.store.RecordCapacityPaceSample(sample); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	report := decodeManagerReport(t, fixture.request(t, http.MethodGet, "/api/v1/manager/report?days=90", ""))
+	if report.Days != 90 || len(report.Accounts) != 2 {
+		t.Fatalf("90-day report omitted scopes: %+v", report)
+	}
+	byName := make(map[string]managerReportAccount, len(report.Accounts))
+	for _, row := range report.Accounts {
+		byName[row.Name] = row
+	}
+	offlineRow, ok := byName[offline.DisplayName]
+	if !ok || offlineRow.Connected == nil || *offlineRow.Connected || offlineRow.Person != "Ana" ||
+		offlineRow.Team != "Platform" || offlineRow.ObservedAt != "" ||
+		offlineRow.Subscription == nil || len(offlineRow.Windows) != 1 {
+		t.Fatalf("offline assignment/history disappeared from report: %+v", offlineRow)
+	}
+	unassignedRow, ok := byName[unassigned.DisplayName]
+	if !ok || unassignedRow.Connected == nil || !*unassignedRow.Connected ||
+		unassignedRow.Person != "" || unassignedRow.ObservedAt != "" || len(unassignedRow.Windows) != 1 {
+		t.Fatalf("unassigned provider history disappeared from report: %+v", unassignedRow)
 	}
 }
 
