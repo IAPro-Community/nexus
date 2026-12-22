@@ -1,3 +1,56 @@
+## Handoff corrente — Usage Manager (2026-12-22T12:07Z)
+
+- Branch `release/v1.0.0`; HEAD e origin em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Árvore dirty preservada; `.grok/` fora do escopo. Sem commit ou push.
+- **Instância local atualizada:** `make install-local` exit 0; `~/.local/bin/nexus{,-desktop,-hud}` em v1.0.1 commit `9d7d0ec5` (SHA-256 do `nexus` `ca06909a…`), ícones sincronizados; backups `*.backup-20261222T120504Z`. Smoke isolado do binário instalado: `/`, `/api/v1/health` e `/bundle.js` 200. Nenhum `nexus web` estava ativo para reiniciar; Manager LAN inativo.
+- **Matriz:** 26/29 aceites; T25/T26 aceitas com sysroot GTK3; T14 e T27 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+- Evidências em `DEV/VERIFY.md`.
+
+## Handoff corrente — Usage Manager (2026-12-22T08:12Z)
+
+- Branch `release/v1.0.0`; HEAD e origin em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Árvore dirty preservada; `.grok/` fora do escopo. Sem commit, push, publicação, instalação, serviço ativo ou homologação de SO.
+- **Estado:** 26/29 aceites originais. T25 e T26 aceitas agora com o sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot` exportado no shell (o bloqueio Wails anterior era ambiente, não código). T14, T27 e T29 permanecem externos/NO_GO.
+- **T25:** lint 0 issues base×local; `make security GO_TAGS=gtk3` exit 0; `make test-go GO_TAGS=gtk3` exit 0 (78 pacotes ok, 3343 PASS, 19 SKIP, 0 FAIL); race 9 pacotes 0 DATA RACE (7 em lote + nexus 837 e store 195 isolados).
+- **T26:** `make web-verify` 10/10 (206/1258), `make quality GO_TAGS=gtk3` exit 0, HUD com `var(--nx-space-2)` e antes/depois preservado, E2E HUD PASS, E2E Manager exit 0 com seis capturas e Axe/console/rede limpos.
+- **Externos restantes:** T14 exige sessão descartável autorizada com esgotamento natural; T27 exige captura/manifesto no SHA candidato publicado (`docs-verify` segue exit 1 para a árvore dirty); T29 NO_GO.
+- Evidências completas, comandos literais e hashes em `DEV/VERIFY.md` — "Usage Manager 25/26 (2026-12-22T08:12Z)".
+
+## Handoff corrente — Usage Manager (2026-12-22T07:32Z)
+
+- Branch `release/v1.0.0`; HEAD e origin em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). A árvore dirty foi preservada; `.grok/` ficou fora do escopo. Sem commit, push, publicação, instalação, serviço ativo ou homologação de SO.
+- Matriz original: **24/29 aceites**. T26 tem Web quality 206/1.258, `make web-verify` 10/10 e E2E Manager com API autenticada, Axe limpo e seis capturas PT-BR/EN/ES inspecionadas; permanece EXTERNO/PARCIAL porque o `make quality GO_TAGS=gtk3` obrigatório para em `lint-go` por dependências nativas Wails ausentes. Capturas/hashes e relatório em `DEV/VERIFY.md` e `DEV/validation/FRONTEND_2026-12-22T07-11-50Z.md`.
+- T25 permanece EXTERNO/PARCIAL: corrida Go ampla terminou exit 143 e não produziu veredito completo; `make test-go` exit 143 e `make quality` (com e sem `GO_TAGS=gtk3`), `make lint-go`/`make security` exit 2 pela falta de GLib, GTK3, WebKitGTK, libsoup e gio-unix no `pkg-config`. Não instalar dependências de sistema nesta etapa.
+- Complemento Go direcionado: `go vet` e `govulncheck` passaram nos nove pacotes de T25, sem vulnerabilidades alcançáveis. Não substitui os gates globais.
+- Corrida serial `internal/nexus` em shell compartilhado desapareceu após ~18 minutos sem exit code/log acessível; não contar como PASS.
+- T14 requer conta descartável com quota confirmada e esgotamento natural autorizado; não consumir quota real. T27 requer evidência no SHA final publicado; E2E local não certifica o candidato dirty. T29 permanece EXTERNO/NO_GO.
+- Reconciliação T29: fila 24/29; `verify-release-docs` e `git diff --check` exit 0; `docs-verify` exit 1 porque o manifesto não cobre as alterações visuais dirty para `c212638e...`. Não atualizar o manifesto sem captura do SHA candidato correspondente.
+- `nexus usage` não foi usado como sonda live: seu caminho também tenta vincular credenciais e deduplicar perfis antes da leitura. Nenhum probe ou prompt foi enviado a provedor.
+- Próxima ação independente: manter gates Web registrados como parciais até `make quality` integral passar; quando um host/toolchain com as libs Wails estiver disponível, rodar a suite Go race integral, `make test-go`, `make lint-go`, `make security` e repetir `make quality`. Depois obter SHA candidato autorizado e gerar/revisar evidência visual nesse SHA. Não alterar branch nem publicar sem nova autorização.
+
+## Handoff corrente — Usage Manager (2026-12-22T06:54Z)
+
+- Branch `release/v1.0.0`; HEAD e `origin/release/v1.0.0` em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Nenhum push, commit, instalação ou ação destrutiva.
+- **Estado:** 24/29 aceites originais. T17 cobre controlador/CSRF/histórico e estados reservado/reativado no navegador; T20 cobre relatórios e custos; T21 cobre previsões, ciclos completos e ociosidade; T22 fecha papéis, tour, contraste e E2E mobile. T13 permanece 77/77 PASS com detach/reattach e recuperação.
+- **Evidências recentes:** T20 Go 74/74; W focado 34 arquivos/208 testes, typecheck/lint/stylelint/format PASS, E2E Manager autenticado com seis capturas PT-BR/EN/ES desktop/mobile. T21 Go store 15/15 e Web 3 arquivos/23 testes; limite 5 ciclos e 30% validado, reset divergente, lacunas e zero/ausente distintos. Logs e hashes em `DEV/VERIFY.md`.
+- T17 grava duas capturas específicas: `/tmp/nexus-t17-usage-states-20261222/accounts-monitoring-reserved.png` e `accounts-monitoring-reactivated.png`. Manager E2E: `/tmp/nexus-manager-link-evidence-Z0WYCr`.
+- **Próximas tarefas prontas:** T25 (qualidade Go/concorrência) e T26 (qualidade Web). T27 e T29 dependem de SHA publicado; T14 depende de prova real segura. T22 passou 49 testes Go race, W 34/209, contraste 32/32 e E2E com Axe/sem overflow. O gate Go global/security continua bloqueado por dependências GTK/WebKit/GLib/libsoup ausentes. `docs-verify` não certifica o manifesto visual dirty. Serviço Manager permanece inativo; sem homologação de SO.
+
+## Handoff corrente — Usage Manager (2026-12-22T06:34Z)
+
+- Branch `release/v1.0.0`; HEAD e `origin/release/v1.0.0` em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Nenhum push, commit ou alteração destrutiva.
+- **Estado:** 20/29 aceites originais. T13 agora tem gate race 77/77 PASS/0 FAIL com detach/reattach, cancelamento, checkpoint/lineage/Agent, limite de saltos e ausência de alvo; T12, T16 e os demais aceites seguem no registro. Arquivos de teste alterados: `handoff_pty_test.go`, `continuity_session_id_test.go`, `nexus/continuity_controller_test.go`.
+- **Próximas tarefas prontas:** T17 (controle autenticado/histórico; incluir navegador com ambos os estados) e T20 (relatórios; revalidação integral/E2E). Depois T21/T22 e gates globais possíveis. T14 segue externo, T27 aguarda candidato publicado, T29 `NO_GO`.
+- Evidência em `DEV/VERIFY.md` — "Usage Manager 13" (06:26Z + complemento 06:34Z).
+
+## Handoff corrente — Usage Manager (2026-12-22T06:26Z)
+
+- Branch `release/v1.0.0`; HEAD e `origin/release/v1.0.0` em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Nenhum push, commit ou alteração destrutiva.
+- **Estado:** 20/29 aceites originais. T12 cobre recuperação durable no startup; T13 cobre PTY/reattach e falha real de checkpoint; T16 cobriu as duas ordens da admissão cross-process em três execuções race. Evidências e hashes estão em `DEV/VERIFY.md`.
+- **Web/Manager:** `npm run quality` 206 arquivos/1.257 testes PASS; `make web-verify` PASS; E2E autenticado PASS com seis capturas PT-BR/EN/ES desktop/mobile e Axe limpo. Relatório: `DEV/validation/FRONTEND_2026-12-22T05-17-15Z.md`; evidências visuais locais: `/tmp/nexus-manager-link-evidence-Rtbmt8`.
+- **Go:** testes completos de `nexus`, `store`, `control/web` e `capacitymonitor` PASS; lint/race Manager escopado PASS. Gate global `make quality GO_TAGS=gtk3` e `make security GO_TAGS=gtk3` bloqueado por GTK3/WebKitGTK/GLib/libsoup ausentes. `docs-verify` continua exit 1 porque o manifesto não certifica o snapshot visual dirty.
+- **Externos:** T14 aguarda sessão descartável e limite naturalmente observado; T27 aguarda evidência no SHA candidato; T29 permanece `NO_GO`. Serviço local Manager inativo.
+- **Próximas tarefas prontas:** T17 (controle autenticado/histórico) e T20 (relatórios). Continuar ambas, depois T21/T22 e os gates globais possíveis. Sem push/publicação/homologação de SO.
+- Rechecagem do parecer de design anterior encontrou as oito correções no snapshot atual; nova opinião Claude não foi possível por falta de login e quota. Os registros estão nos artifacts citados no plano.
+
 ## Continuidade e governança — estado (2026-12-21)
 
 - **B4 parcial: pré-requisito de auditoria entregue.** Migração `0054_audit_log.sql` + `store/audit_log.go` com cadeia append-only (`previous_hash`/`entry_hash`), triggers que recusam UPDATE/DELETE, escrita transacional das mutações do Manager com ator derivado da sessão autenticada, e CLI somente leitura `nexus audit verify|list [--json]`. Testes permanentes provam detecção de linha forjada, recusa de mutação no banco e atomicidade (escrita recusada/conflito não audita). Ver WORKLOG e VERIFY.
@@ -4067,3 +4120,95 @@ CLI local instalada: `/home/desenvolvedor/.local/bin/nexus` v1.0.1, SHA-256 `755
 Por decisão do usuário, `/manager` abre sem login somente no CIDR privado informado pelo operador. O modo fica ativo no host em `http://192.168.30.195:13001/manager` para clientes `192.168.30.0/24`; workspace continua inacessível pelo papel Manager. A instância roda na unidade transitória `nexus-manager-internal.service`, sem autostart; para parar, `systemctl --user stop nexus-manager-internal.service`. A sessão anterior do Control Center na 13000 foi restaurada e validada em `/manager` HTTP 200 após uma interrupção acidental do terminal durante esta execução.
 
 Binário v1.0.1 da árvore `df5127cc` instalado: SHA-256 `4b3bc78c74534756a1d808217eabc8f2ca2d16f3c8e15e82d104df57d29b8adb`; backup do binário anterior em `/tmp/nexus-manager-internal-20261221/nexus.before`. Web gate `npm run quality:full` passou (203 arquivos/1.243 testes, build); E2E Manager local passou com seis capturas sintéticas. Race específico passou nos testes Manager de web/app/store; corrida das suítes completas teve exit 143 externo e não foi considerada aprovada. Para a árvore atual são 26/29 aceites: T14 aguarda a prova real autorizada; T27 volta a `EXTERNO/PARCIAL` até captura no SHA exato; T29 NO_GO. A execução mais recente de `make quality GO_TAGS=gtk3` também encerrou com exit 143 em `lint-go`; a nota antiga de `clientes` já não corresponde ao texto atual (`máquinas`). Sem commit/push.
+
+## 2026-12-22T00:58Z — handoff atual após revisão Claude
+
+Estado corrente substitui o relato histórico acima: `release/v1.0.0` local está em `db872b0e540f50d89946e8170bfb04a430027379`; origin está em `6826c801cc745642c08cc7a90b4c220c27e2a587` (1 commit local à frente, 0 atrás). Working tree tem alterações locais em continuidade, retomada, scheduler e Manager LAN. Não ler nem incluir `.grok/settings.json`. `nexus-manager-internal.service` está `inactive`.
+
+Próxima execução exata: o dirty tree já contém parte de S1–S4; aguardar o processo Claude concorrente terminar testes Go no mesmo cache e rodar `go test -race -count=1 ./internal/control/web -run 'Manager|Monitoring|Bootstrap|Origin'`. A primeira tentativa do root falhou antes da compilação por artefato Go ausente no cache. Corrigir falhas reproduzidas, completar testes faltantes de efeito/OPTIONS/IPv6, e só então avançar aos relatórios T18/T20/T21 e continuidade. Não iniciar serviço.
+
+Contagem final da fila após integrar as duas análises Claude: **11/29**. Reabertas 08,09,10,11,12,13,15,16,17,18,20,21,22,25,26,27. T14 segue externa por falta de sessão descartável autorizada com esgotamento natural e retomada comprovada. Evidência de T27 vale para o SHA publicado, mas o próximo candidato depende da recaptura. Riscos que bloqueiam o LAN: leitura por Host/DNS rebinding, startup que pode cancelar runs Workspace/rodar monitores e defeitos de agregação, custo e risco previsto. Sem push, instalação ou homologação nesta rodada.
+
+## 2026-12-22T01:40Z — S1–S5 aplicados; próxima ação V1/V2
+
+S1–S5 do plano substitutivo foram implementados no dirty tree atual (baseline HEAD `db872b0e`; `origin` em `6826c801`). Testes focados, suíte web e docs-verify passaram. Serviço `nexus-manager-internal.service` permanece **inativo**; não instalar/religar até V1 aprovar.
+
+Próxima ação exata:
+
+1. Em sequência, na árvore congelada, sem builds simultâneos: `go test -race -count=1 -tags gtk3 ./internal/control/web -run 'Manager|Monitoring|Bootstrap|Origin'` (inclui novo teste de boundary), `go test -race -count=1 ./internal/core/scheduler ./internal/nexus ./internal/app ./internal/control/host ./internal/control/driver ./internal/control/handoff ./internal/nexus/store`, `make quality GO_TAGS=gtk3`, `make web-verify`, `make security GO_TAGS=gtk3`.
+2. Repetir `python3 DEV/plans/usage_manager_queue.py` e reaceitar por dependência (V2) somente com evidência do mesmo diff.
+3. Manter T14 EXTERNO e T29 NO_GO até V3/V4; nada de commit, push ou start de serviço sem autorização.
+
+## 2026-12-22T02:35Z — retomar D2, relatórios e gates
+
+Estado atual: `release/v1.0.0` em `9d7d0ec5365620af9c2bbe4420347e49ab52c518`, remoto `6826c801cc745642c08cc7a90b4c220c27e2a587` (3/0). Testes Web focados 4/25, TypeScript e Prettier passaram; `docs-verify` falha apenas porque o manifesto visual não pode certificar os arquivos dirty acima. O serviço Manager permanece parado.
+
+Próxima sequência:
+
+1. Recolher a suite Go em execução `go test -race -count=1 -tags gtk3 ./internal/core/scheduler ./internal/nexus ./internal/app ./internal/control/host ./internal/control/driver ./internal/control/handoff ./internal/nexus/store`; registrar literalmente o exit code. Se expirar, identificar pacote/caso em vez de iniciar outra suite concorrente.
+2. Reexecutar suites Go focadas de continuidade/config/Manager com `GOCACHE=/tmp/nexus-manager-root-gocache-20261222`, corrigindo cada falha reproduzida.
+3. Em janela sem Go ativo, rodar a W completa do plano, `make web-verify`, E2E Manager, e reparar lint/estilos/contratos. Não alterar screenshots/manifesto para mascarar o SHA ainda não publicado.
+4. Recontar tarefas por dependência. T14 segue externa; T26/T27 e T29 ficam NO_GO enquanto não houver SHA publicável autorizado com evidência visual do código exato.
+
+Hash agregado dos 12 arquivos Web de D2/T20: `f5ffcbd2b262a835b5460bbebec0b4936f689f7017b956eaa2d57acd23592145`; evidência em DEV/VERIFY `2026-12-22T02:35Z`. Sem push/publicação, sem homologação de SO e sem ligar o Manager.
+
+## 2026-12-22T02:49Z — recuperar Go race serialmente
+
+A suite Go própria de 11 pacotes saiu com **exit 1**. Config, profilepolicy, scheduler, registry, handoff, host, launcher e app passaram; web falhou por `ENOSPC` no temp dir do TestMain e nexus/store atingiram timeout de 10 min dentro de `store.Open`/migração SQLite. Outra suite race de nexus/store (PID 57191) ainda estava ativa. Não há conclusão de regressão; concorrência/recursos estão contaminando o gate. `/tmp` foi observado após cleanup com 48 GiB livres/62% dos inodes, então a causa exata ainda não está provada.
+
+Próxima ação, sem paralelo até liberar:
+
+1. Esperar o PID 57191 terminar e recolher seu exit code/saída, sem matá-lo.
+2. Criar um diretório temporário próprio sob `/home/desenvolvedor/.cache`; executar `TestInteractiveLeadReservationCanBeReleasedAndReclaimed`, `TestProjectIntelligenceScanNullLeaseOwner` e o pacote `./internal/control/web` serialmente com `-p 1`, `TMPDIR` e `GOCACHE` próprios. Corrigir causas reproduzidas; se os alvos verdes, repetir os pacotes completos que falharam.
+3. Só depois iniciar W/make web-verify/E2E. T14 segue externa; T26/T27/29 NO_GO pelo gate visual não publicado.
+
+Hash agregado do diff Go testado `91692885fdb2793ed0075f1f8d6e1bd1b3d71a029dcdf3ec6148fe3292e7b94e`. A matriz permanece 11/29; sem instalação ou start local até gate confiável.
+
+## 2026-12-22T02:52Z — suíte serial dos pacotes Go falhos
+
+PID 57191 já saiu. Os dois casos SQLite (`TestInteractiveLeadReservationCanBeReleasedAndReclaimed` e `TestProjectIntelligenceScanNullLeaseOwner`) passaram com race, `-p 1`, GOCACHE isolado e `TMPDIR=/home/desenvolvedor/.cache/nexus-manager-go-tmp.BpBVX3`, em 5,043s e 4,409s. Agora está rodando a suite completa de `internal/control/web`, `internal/nexus` e `internal/nexus/store` em sequência (timeout 20m por pacote). A próxima ação é recolher esse resultado, corrigir qualquer repro e então avançar para W/E2E sem Go concorrente.
+
+## 2026-12-22T03:20Z — E2E Manager, i18n e lint corrigidos
+
+Durante a retomada:
+
+- `i18nKeysAudit` acusava `usage.managerReportMeasuredObservations` ausente; chave-base adicionada em `en.ts`, `pt-BR.ts` e `es.ts`. Vitest Usage/i18n: 32 arquivos / 199 testes PASS.
+- `nexus web url`/E2E não descobriam o servidor Manager porque `readListenState` sondava `/api/v1/health`, rota omitida pelo mux deny-by-default. `auth_store.go` agora aceita `ListenState.ManagerInternal` com PID vivo; teste `TestReadListenStateAcceptsLiveManagerServerWithoutHealthRoute` adicionado.
+- `web/scripts/e2e-manager-reports.mjs` ajustado ao contrato Manager (rotas Workspace/monitoramento 401/403/404) e ao snapshot de inventário de 15 s (polling até 20 s na conta offline). E2E PASS em 47,72 s; evidência em `/tmp/nexus-manager-link-evidence-9FZM7u`.
+- `server.go` corrigido para `go vet`/staticcheck (`QF1011`). `make lint-go GO_TAGS=gtk3`: 0 issues; `make security GO_TAGS=gtk3`: 0 vulnerabilidades alcançáveis; `make web-verify`: PASS (relatório 2026-12-22T03-15-33Z); `make format-check`: PASS.
+- Testes focados `-race` de quota/scheduler/nexus/claim/rollback/profilepolicy/launcher/manager: todos exit 0 (detalhes em `DEV/VERIFY.md` 03:20Z). Persistem timeouts `-race` em lote de `internal/nexus`/`internal/nexus/store` (isolados passaram); repetir serialmente após o término do PID 203474.
+
+Estado: fila ainda **11/29** (reaceite V2 só com evidência do diff congelado). Serviço Manager inativo; sem commit/push. Próxima ação: recolher a suíte serial em execução (`PID 203474`), repetir os pacotes que expiraram e então reaceitar por dependência 08, 09, 10, 11, 12, 15, 16, 13, 17, 22, 25, 26, 27; T14 externa e T27/T29 NO_GO sem SHA publicado.
+
+D1 implementado nesta rodada: `input_draft.go` com tracker de bracketed paste fragmentado (`inPaste` + `partial`), CR/Ctrl-C/Ctrl-U dentro do paste tratados como texto, rastreamento também no attach direto (`processAttachedInput`) e limpeza no `CmdSubmitPrompt`. Testes `TestDraftTrackerBracketedPaste` passaram (`go test -count=1 ./internal/control/host` e `-race -run TestDraft`); `gofmt` limpo.
+
+## Retomada atual — Usage Manager, Claude e fechamento dos gates
+
+- HEAD local e remoto confirmados em `9d7d0ec5365620af9c2bbe4420347e49ab52c518`; `git ls-remote` confirmou o remoto. Nenhum push nesta sessão. Dirty tree preservada e `.grok/` fora do escopo.
+- Parecer Claude e plano de resolução completos em `.omx/artifacts/claude-manager-design-review-20261222T034648Z.md` e na seção M30–M38 do plano Superpowers. M30–M34 são os próximos itens funcionais: retenção 90d, contas desconectadas, ciclos sem atribuição, titularidade/período de custo e frescor/estados honestos.
+- W (32 arquivos/199 testes), `make web-verify`, E2E Manager, E2E de balanceamento e race serial de `control/web`, `nexus`, `store` passaram. `make quality` foi até `test-go` e terminou exit 143; não declarar gate geral PASS. `make security` precisa de execução nova.
+- **Próxima ação:** esperar a suíte race de 14 pacotes já em execução concluir e preservar seu log/exit code; não iniciar uma segunda suíte concorrente. Depois rerodar `make quality GO_TAGS=gtk3` com `PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot` e `PKG_CONFIG_PATH` apontando aos `.pc` isolados. Corrigir/repetir qualquer falha. Em seguida implementar e testar M30–M34, rodar quality/security/Web/E2Es novamente, atualizar matriz e só então decidir sobre instalação local. Manager permanece inativo; não fazer push/publicação. T14 continua externa, sem consumo artificial; T27 exige captura de SHA candidato.
+
+## 2026-12-22T09:25Z — triagem issues/processos: #218, vazamento de registry e vínculo HUD-core
+
+Encerrado o processo órfão do smoke anterior (`nexus web --port 39517` + `nexus-hud --linked`). Revisão das issues abertas e dos processos locais produziu três correções:
+
+- **#218 (agent-groups HTTP 400 intermitente)**: `UpdateAgentGroup`/`CreateAgentGroup` agora encapsulam validação em `store.ErrInvalidAgentGroup`; o handler usa `writeAgentGroupError` com 400 para validação, 404 para `ErrNotFound` e 500 para falha de storage. Antes, qualquer erro de store virava 400. Novo teste `TestAgentGroupsAPIErrorClassification`.
+- **Vazamento do `runtimes.json` real por testes**: `var defaultLauncher = NewLauncher()` capturava `registry.DefaultRegistry()` no init do pacote, antes de `TestMain` isolar `NEXUS_DATA_DIR`, e testes de `internal/control/web` gravavam `rt-*`/`runtime_a2_cancel_fixture` no arquivo real. `launcher.Default()` agora reata ao singleton atual e rebinda ao ser resetado (`TestDefaultLauncherRebindsToCurrentRegistrySingleton`). Os testes de handoff passaram a usar registry e serviço injetados (`isolateContinuityFixture`). Entradas sintéticas vazadas foram removidas do arquivo real; registry real mantido apenas com sessões legítimas.
+- **#270 (Desktop Linux maximize)**: o código já está em Wails v3 `beta.25`; `maxWidth=0` não passa por `window_set_geometry_hints`, e na GTK4 o clamp usa `window_set_max_size` com guarda de maximize. O port do PR #271 para Wails v2 não se aplica; a metade CSS (gaveta clicável <1280px) já está integrada em `06-responsive-core.css`/`12-zen-and-flow.css`.
+- **HUD vinculado ao core errado**: `watchLinkedCore` consultava qualquer listen state, então um HUD de um core encerrado sobrevivia se outro core local estivesse ativo. Adicionado `web.ListenStateForURL` (match por URL exata, processo vivo e health) e o HUD agora acompanha o `ServerURL` herdado do core que o lançou (`TestListenStateForURLSelectsTheOwningCoreOnly`).
+
+Validação: `go test -count=1` em `launcher`, `nexus/store`, `handoff`, `control/web` (foco + `-race` nos casos alterados), `runtime` golden; `go vet` limpo; `git diff --check`/`gofmt` limpos; `go build -tags gtk3 ./cmd/nexus-hud` e testes do pacote HUD passaram com `PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot`. Sem commit, push, instalação, start de serviço ou homologação.
+
+## 2026-12-22T12:35Z — processos de teste, registry e maximização v3
+
+Segunda rodada de revisão de issues/processos (sem commit/push):
+
+- **20 processos `gateway.py` órfãos** do teste `TestBwrapSandboxLocksNetworkToLoopback` (de dias 20–22, PPID 1) foram encerrados. Causa: o script lança o gateway com `setsid` dentro do namespace de rede, mas bwrap não cria namespace de PID, e o pid não era registrado. O teste agora grava o PID em `$HOME/gateway.pid` (home do perfil, gravável) e o `t.Cleanup` mata o processo; `TestBwrapSandboxLocksNetworkToLoopback` + suíte `internal/control/sandbox` passam sem sobra.
+- **`runtimes.json` real voltou a receber `rt-*`**: uma execução de testes no HEAD limpo (sem os patches locais de `handoff_test.go`) recriou 5 entradas em 10:00–10:44. As entradas foram removidas com `NEXUS_DATA_DIR` explícito apontando para `~/.local/share/ai-manager`; adicionado `internal/control/handoff/main_test.go` com `TestMain` isolando o registry antes de qualquer teste. Registry real agora tem 13 sessões legítimas, zero `rt-*`/`runtime-*`/`mock-*`/`e2e-*`.
+- **~4.600 diretórios temporários vazados** em `/tmp` (`ai-control-host-test-*`, `ai-control-launcher-test-*`, `ai-control-web-test-*`, `nexus-sandbox-bridge-*`): subprocessos de teste (helpers que chamam `os.Exit` no corpo do teste e `TestMain` antes do cleanup) criavam um diretório novo a cada spawn. `TestMain` de `launcher`, `host`, `web` e `handoff` agora reutilizam `NEXUS_TEST_DATA_DIR` herdado do pai e só removem o diretório quando o criaram. `buildSandboxOptions(SandboxNone)` não cria mais bridge compartilhado, e `CloseSharedHostBridges()` (chamada no `controlHostCmd` e no `TestMain` do launcher) fecha sockets e remove os diretórios. Novos testes `TestBuildSandboxOptionsSkipsSharedBridgeForSandboxNone` e `TestCloseSharedHostBridgesReclaimsSocketDir`; suítes completas de launcher/host/handoff deixam **zero** `ai-control-*`/`nexus-sandbox-bridge-*`.
+- **#270 — parte de maximização no Wails v3**: o estado `Maximized` salvo nunca era restaurado (o código v3 não setava `StartState`) e a geometria nunca era persistida (`WindowStateManager.Save` não era chamado no desktop). `cmd/nexus-desktop/main.go` agora passa `StartState: WindowStateMaximised` quando `windowState.Maximized`, salva tamanho/posição/`IsMaximised()` em resize/move (debounce 400ms), no `WindowClosing` e no `OnShutdown`. A parte CSS da gaveta já estava integrada em `06-responsive-core.css`/`12-zen-and-flow.css`.
+- **#214** (`TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity`): `-race -count=20` passou 20/20 em 9,9s; sem reprodução. **#218** (`TestAgentGroupsAPIUsesDurableProjectScopedMembership`): `-race -count=30` passou 30/30 em 110,6s; a classificação 400/404/500 ficou coberta por `TestAgentGroupsAPIErrorClassification`.
+- **Scaffolds removidos**: `/tmp/nexus-install-smoke-*`, `/tmp/nexus-surface-e2e-*`, `nexus-contained-out-*` com mais de 1h e os temporários `ai-control-*`/`nexus-sandbox-bridge-*`.
+
+Validação desta rodada: `go test -count=1` em `launcher`, `host`, `handoff`, `sandbox`, `control/web` (completa, 113s), `internal/app` (foco); `go vet` limpo; `git diff --check`/`gofmt` limpos; `go build -tags gtk3 ./cmd/nexus-desktop` e `go test -tags gtk3 ./internal/desktop ./cmd/nexus-desktop ./cmd/nexus-hud` passaram com o sysroot GTK3. `go test` sem sysroot em `internal/desktop` falha só por falta de `gio-unix-2.0` no host.

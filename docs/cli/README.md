@@ -194,6 +194,33 @@ nexus usage --json        # Ideal para integrações e dashboards
 nexus usage --refresh     # Força chamada ativa às APIs/CLIs para atualizar cache
 ```
 
+As contas aparecem agrupadas por provedor, com as prontas primeiro. Leituras
+vencidas ficam abaixo de qualquer conta pronta e mostram a causa da falha. Em
+terminais largos, o painel ao lado traz ritmo, previsão, minigráfico, origem e
+próxima ação; em terminais estreitos, cada conta ocupa duas linhas.
+
+| Tecla | Ação |
+|---|---|
+| `espaço` | recolhe ou abre o grupo do provedor |
+| `o` | alterna a ordem das contas |
+| `w` | abre o Manager no navegador |
+| `R` / `r` | atualiza todas as contas / a selecionada |
+| `l` | faz login na conta selecionada |
+
+- **Ritmo:** % usado menos % do tempo decorrido. `+11%` indica consumo acima do
+  sustentável até o reset.
+- **Histórico:** toda leitura real aceita é gravada; nenhuma consulta extra é
+  feita. O Manager (`/manager?view=usage`) mostra os gráficos.
+- **JSON:** cada conta traz o campo adicional `insight`, com o mesmo estado,
+  ritmo e previsão do terminal e do Manager.
+
+### Tokens locais
+Com o servidor aberto, o Nexus conta os tokens dos registros locais do Claude
+Code e do Codex. Vem **ligado por padrão**. São guardados por 90 dias contagens,
+modelo, nome da pasta do projeto, data e identificadores com hash, nunca
+mensagens ou caminhos completos. Para desligar e apagar, use Configurações →
+Inteligência de custos. `NEXUS_LOCAL_USAGE=off` impede a leitura neste processo.
+
 ### `nexus cost summary` e `nexus cost analytics`
 Custo local sobre o ledger canônico de observações (somente leitura; mesmo
 schema de `GET /api/v1/cost/analytics`):
@@ -280,3 +307,30 @@ O transporte segue o ambiente:
 
 O token chega ao `cloudflared` pela variável de ambiente do processo filho e
 nunca aparece na linha de comando.
+
+## Manager LAN (`--manager-internal`)
+
+`nexus web --listen 192.168.1.10 --manager-internal --manager-allow-cidr 192.168.1.0/24`
+abre a página `/manager` sem login apenas para clientes dentro dos CIDRs
+informados. Troque `192.168.1.10` pelo IP privado real do servidor, que também
+precisa pertencer ao CIDR permitido. Sem `--listen`, o bind fica em loopback
+`127.0.0.1` e não atende os outros computadores da rede. Não há bind público
+nem túnel automático. A requisição só passa se o IP direto estiver no CIDR e o
+cabeçalho `Host` coincidir com o IP:porta do listener (`localhost:porta` só
+em bind loopback); `X-Forwarded-Host` não é confiado. Requisições cross-site
+(`Sec-Fetch-Site: cross-site`) e escritas sem `Origin` exato, JSON e CSRF do
+processo são recusadas.
+
+Nesse modo o processo é passivo: não inicia monitores de quota/capacidade,
+limpeza de hosts, reconciliação de runs de chat nem publicação do endpoint
+Browser. Dados históricos continuam visíveis com a idade/frescor exibida na
+interface; sem o monitor de capacidade ativo não há poda das amostras de pace,
+e com ele ativo a retenção fica limitada a 90 dias. Rotas de bootstrap, pairing, desktop bootstrap, observações
+compartilhadas, Browser MCP, Workspace e leituras de capacidade/custo sem
+consumidor não são montadas (404/403).
+
+Confirme o acesso de um peer autorizado com
+`curl -H 'Host: <ip-do-listener>:<porta>' http://<ip-do-listener>:<porta>/api/v1/manager/access`
+→ `{"access_mode":"internal-network"}`. Qualquer dispositivo do CIDR pode ler
+e alterar alocações sem autenticação e o tráfego é HTTP em claro; mantenha o
+modo restrito à rede privada e não o exponha por túnel.

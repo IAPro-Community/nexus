@@ -1,6 +1,8 @@
-## Usage Manager — validação local e instalação (2026-12-21)
+## Usage Manager e Manager LAN — estado corrente (retomada 2026-12-22T07:32Z)
 
-- Matriz atual, testes, bloqueios e próxima ação em [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md), [plano Goal](plans/GOAL_USAGE_MANAGER.md) e [plano Superpowers](../docs/superpowers/plans/2026-12-18-usage-manager.md). CLI/Desktop/HUD 1.0.1 instalados localmente com backup. **27/29 aceites**: T24 aceita (PR #34 do SDK em `main`, pin `v0.0.0-20261221125803-a871489849f4`); **T27 aceita** no SHA publicado `df5127cc` em `origin/release/v1.0.0` (CI recapturou as capturas sintéticas para `source_sha 74eaa63e`; `docs-verify` e E2E Manager exit 0 em clone limpo desse SHA); resta **T14 EXTERNO/PARCIAL** (esgotamento natural + troca/retomada reais), com T29 NO_GO por consequência. `ManagerCostEvidence` fecha a apresentação e o CSV dos três custos rotulados; gate Web 200 arquivos/1.231 testes, `make quality` exit 0, `-race` em 11 pacotes e `make security` sem vulnerabilidades alcançáveis. Evidência de conta e instalação em `validation/current/revisao-geral/USAGE_MANAGER_ACCOUNT_SMOKE_20261221/`; prova real em `validation/current/revisao-geral/USAGE_MANAGER_REAL.md`.
+- Plano/evidências: [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md), [plano Goal](plans/GOAL_USAGE_MANAGER.md) e [plano Superpowers](../docs/superpowers/plans/2026-12-18-usage-manager.md). T01–T29 em 26/29; T17/T20/T21/T22/T25/T26 aceitas; M30–M38 suplementares aceitos.
+- Release local/remota em `9d7d0ec5` (0/0), sem push; dirty worktree preservada. W atual: 206/1.258 e `make web-verify` 10/10. E2E Manager autenticado: seis capturas desktop/mobile PT-BR/EN/ES, Axe sem violações.
+- Externos: T14 precisa prova segura de quota natural; T27 precisa SHA visual certificável (`docs-verify` exit 1); T29 NO_GO. T25/T26 passaram integralmente com o sysroot GTK3 exportado. `verify-release-docs` e `git diff --check` passaram. Manager LAN inativo, sem homologação de SO.
 
 ## Validação operacional Nexus + Calango — 2026-11-30
 

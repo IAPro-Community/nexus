@@ -1,3 +1,8 @@
+## Estado corrente — Usage Manager/Manager LAN (retomada 2026-12-22T08:12Z)
+
+- HEAD local/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0); a árvore dirty foi preservada e `.grok/` ficou fora do escopo.
+- Matriz T01–T29 em **26/29**. T25 e T26 aceitas com o sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot` exportado no shell (`lint-go` 0 issues base×local, `security` 0 alcançáveis, `test-go` 78 pacotes/3343 PASS, race 9 pacotes 0 DATA RACE, `make quality GO_TAGS=gtk3` exit 0, `make web-verify` 10/10, E2E HUD e Manager PASS). T14 depende de prova real autorizada; T27 depende de SHA candidato publicado; T29 segue `EXTERNO/NO_GO`.
+- Sem push, commit, instalação, publicação, serviço ativo ou homologação de sistemas operacionais. `docs-verify` continua exit 1 para a árvore visual dirty; `verify-release-docs` e `git diff --check` exit 0.
 ## Estado mais recente — Remote Connect 2026-12-08
 
 - Nexus em `release/v1.0.0`; SDK HostRuntime composto no startup atrás de `NEXUS_REMOTE_CONNECT_SDK=1` (default OFF), com instalação tardia fail-closed e `remote_connect_sdk` no system info. Painel React vendorizado em `web/vendor/sdk-react/`.

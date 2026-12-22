@@ -23,7 +23,7 @@ enquanto faltar implementação e prova exact-SHA. Não interpretar
 | capacity-monitor | [Monitor de capacidade](../product/providers-and-usage.md) | `core`, `web`, `api`, `hud` | implemented | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
 | pace | [Previsão de consumo de quota](../architecture/quota/pace-intelligence.md) | `core`, `web`, `hud`, `api` | experimental | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
 | cost | [Cost Intelligence](../architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md) | `core`, `web`, `api`, `hud` | implemented | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
-| external-usage | [Importação manual de uso Claude](../architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md) | `core`, `web`, `api` | experimental | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
+| external-usage | [Tokens locais de Claude e Codex](../architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md) | `core`, `web`, `api` | experimental | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
 | public-status | [Status público de serviços](../architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md) | `web`, `api` | experimental | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
 | hud | [HUD compacto e desktop](../product/hud.md) | `core`, `web`, `desktop`, `hud`, `api` | experimental | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |
 | composer | [Composer](../product/composer.md) | `core`, `web`, `api` | implemented | SOURCE_TEST_PRESENT_NOT_RUN | PENDING_EXACT_SHA |

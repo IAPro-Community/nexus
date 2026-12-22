@@ -1,3 +1,11 @@
+## Retomada — Usage Manager e segurança do Manager LAN (2026-12-22T07:32Z)
+
+- **Escopo:** `docs/superpowers/plans/2026-12-18-usage-manager.md` em `release/v1.0.0`; local/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518`, sem commit/push. Preservar dirty worktree.
+- **Estado (2026-12-22T08:12Z):** 26/29 aceites. T25 e T26 aceitas com o sysroot GTK3 exportado: lint 0 issues base×local, `make security GO_TAGS=gtk3` exit 0, `make test-go GO_TAGS=gtk3` exit 0 (78 pacotes/3343 PASS), race 9 pacotes 0 DATA RACE, `make quality GO_TAGS=gtk3` exit 0, `make web-verify` 10/10 (206/1258), E2E HUD e Manager PASS. T14 EXTERNO/PARCIAL, T27 depende de SHA visual candidato publicado, T29 NO_GO.
+- **Manager LAN:** sem senha, com bootstrap efêmero e restrição CIDR; serviço local inativo. As rotas de mutação mantêm CSRF e papéis restritos.
+- **Gates:** T17 Go race 7 PASS + W 34/208 + E2E navegador; T20 Go 74/74 + W 34/208 + E2E autenticado; T21 Go 15/15 + Web 3/23; T22 Go race 49/49 + W 34/209 + contraste 32/32 + E2E Axe/overflow PASS; T25/T26 gates completos com sysroot GTK3 (lint 0, security 0, test-go exit 0, race 0 DATA RACE, quality exit 0, web-verify 10/10, E2E Manager/HUD PASS). `git diff --check` PASS.
+- **Limites:** corrida Go integral terminou sem saída completa; `make quality`, `lint-go` e `security` não carregam Wails pela falta de GTK/WebKit/GLib/gio-unix/libsoup. `go vet` e `govulncheck` nos nove pacotes focados passaram, mas não substituem gates `./...`. `docs-verify` exit 1 enquanto arquivos visuais locais não tiverem SHA publicado correspondente. `verify-release-docs` e `git diff --check` passaram. Sem instalar dependências nativas. Próxima ação: prover toolchain compatível, reexecutar gates integrais e obter SHA exato aprovado para T27. Sem publicar ou homologar SO.
+
 ## 2026-11-30 — NEXT_STEPS operacional: Calango PR #235 e Nexus CLI
 
 - **Escopo:** verificar o estado/merge do PR #235; compilar e instalar o CLI Nexus; atualizar quota AGY e validar os caminhos AGY balanced e Claude explícito sem enviar prompts.

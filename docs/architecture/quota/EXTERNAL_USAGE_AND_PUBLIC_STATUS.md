@@ -1,39 +1,30 @@
-# Uso externo do Claude e status público — Nexus 1.0.0
+# Uso local de tokens e status público — Nexus 1.0.0
 
 Este módulo foi implementado com código próprio do Nexus. O TokenBar é
 referência de arquitetura, sem cópia de código GPL-3.0-or-later.
 
-## Uso externo do Claude Code
+## Tokens locais do Claude Code e do Codex
 
-A fonte de arquivos é fixa: `~/.claude/projects` do **usuário do sistema
-operacional que executa o backend Nexus**, não necessariamente o navegador.
+Desde a migração 0056, a leitura é contínua e **ligada por padrão** enquanto o
+servidor Nexus está aberto. Substitui a importação manual com consentimento a
+cada varredura. As fontes são os registros locais do Claude Code e do Codex do
+usuário do sistema operacional que executa o backend, incluindo os perfis Nexus.
 
-- GET /api/v1/cost/external-claude apenas consulta metadados já persistidos.
-- POST /api/v1/cost/external-claude exige uma sessão autenticada, proteção CSRF
-  e corpo `{"consent":true}` em **cada execução manual**.
-- Não há leitura contínua, processo em background nem watcher.
-- O scanner nunca aceita um caminho de filesystem informado pela requisição.
-- Limites por operação: até 800 arquivos, 8 MiB por arquivo e 48 MiB
-  de leitura total. Somente linhas JSONL terminadas em newline são processadas.
-- Arquivos symlink são ignorados. O scanner não escreve em diretórios do Claude.
-- A migração SQLite 0030 armazena unicamente o hash do caminho, offset da última
-  linha completa, hash do identificador da mensagem, modelo, timestamp e tokens.
-  Não armazena prompts, respostas, credenciais, paths ou e-mails.
-- Mensagens duplicadas atualizam o mesmo registro, sem duplicar contadores.
-- A cada varredura manual, o Nexus remove automaticamente observações com
-  mais de 90 dias e offsets não atualizados por 90 dias; uma remoção manual
-  explícita continua disponível nas preferências de custo.
-- A leitura valida o descritor aberto contra o arquivo verificado na listagem,
-  impedindo a troca por symlink entre a descoberta e o `os.Open`.
-- É impossível atribuir com segurança esses transcripts locais a perfis
-  autenticados do Nexus. Todos ficam em LOCAL_DEFAULT_UNVERIFIED, numa tabela
-  separada; não entram em `cost_observations`, orçamento, custo efetivo ou
-  decisão do Resource Scheduler.
-- Não são estimadas cobranças por tokens da assinatura. São medições de uso,
-  não despesas em dólares.
-
-Uma conciliação atribuída futura depende da verificação de conta, sessão e
-invocação para provar que a observação não está duplicada no ledger.
+- `GET /api/v1/usage/local` devolve resumo e preferência, sem ler registros.
+- `PUT` desliga a partir de qualquer sessão autorizada; **ligar** exige pedido
+  local ao backend. `DELETE` desliga e apaga, pois apagar com a leitura ligada
+  faria tudo ser lido de novo.
+- O leitor nunca aceita um caminho vindo da requisição, ignora symlinks de
+  arquivo e não escreve nos diretórios dos provedores.
+- São guardados: contagens, modelo, nome da pasta do projeto, data e hashes de
+  sessão e mensagem. Não são guardados prompts, respostas, credenciais, caminhos
+  completos ou e-mails. Retenção de 90 dias.
+- Mensagens repetidas, inclusive em sessões bifurcadas, contam uma vez.
+- A conta é derivada na consulta, somente quando uma execução do Nexus era dona
+  da sessão naquele momento. O restante fica não atribuído, sem rateio.
+- Nada entra em `cost_observations`, orçamento ou no Resource Scheduler, e
+  nenhum valor em dólar é estimado.
+- `NEXUS_LOCAL_USAGE=off` impede a leitura no processo (usado pelos testes E2E).
 
 ## Incidentes de serviços públicos
 
@@ -73,11 +64,6 @@ As exportações CSV de custo e capacidade usam o mesmo helper frontend que
 anexa o Bearer token no Desktop/Wails; links HTML diretos não garantem esse
 cabeçalho. Em Web convencional a autenticação da sessão segue pelo cookie.
 
-Ações manuais de importação e exclusão não concorrem: uma operação ativa
-retorna HTTP 409 para a outra, impedindo que dados apagados sejam reinseridos
-por uma importação simultânea. O scanner opera no sistema que hospeda o Nexus,
-não no dispositivo do navegador remoto.
-
 O parser descarta timestamps no futuro distante ou anteriores a 2000 e limita
 rótulos de modelo a 128 bytes para evitar persistir metadados arbitrários.
 
@@ -102,8 +88,6 @@ explícita e novo commit antes de retentar o gate no mesmo SHA.
 
 ## Incremental hardening after initial integration
 
-- External Claude metadata can be purged even when the 7-day displayed summary
-  is empty; the backend DELETE removes the full imported history and offsets.
 - Cost and capacity CSV now use a shared spreadsheet-formula neutralizer,
   including Unicode BOM and zero-width prefixes, with regression tests.
 - Capacity HTTP E2E validates consent, CSRF, exported CSV headers and public
@@ -114,23 +98,6 @@ explícita e novo commit antes de retentar o gate no mesmo SHA.
 
 All of these gates are **specified but not recorded as passed** until run
 against the exact final release SHA. GitHub Actions cancellation is not success.
-
-## Endurecimentos adicionais na homologação
-
-- A ação **POST de leitura de transcripts** exige conexão local ao backend e
-  origem local (`localhost`, `127.0.0.1`, `::1` ou `wails.localhost`).
-  Conexões de LAN e túneis públicos não podem iniciar a leitura do diretório
-  privado do usuário do servidor. GET do resumo e exclusão permanecem sob
-  sessão Nexus autenticada e CSRF para mutações.
-- Offsets incrementais são vinculados a um hash do caminho **e do prefixo
-  estável de 256 bytes do arquivo**. O prefixo só é processado em memória:
-  não fica armazenado. Isso impede o caso de uma substituição por outro JSONL
-  de mesmo tamanho herdar o offset antigo e ocultar novas mensagens.
-- A varredura possui teto de 20.000 entradas de diretório, além dos limites
-  anteriores de arquivos, bytes e tempo. Substituições de arquivo e chamadas
-  de origem remota agora têm testes de regressão.
-- O cálculo externo continua não atribuído; a defesa contra file replacement
-  não prova que as mensagens pertencem a um perfil Nexus.
 
 ## Importação ccusage consentida
 

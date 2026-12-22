@@ -201,19 +201,19 @@
     },
     {
       "id": "external-usage",
-      "name": "Importação manual de uso Claude",
+      "name": "Tokens locais de Claude e Codex",
       "surfaces": [
         "core",
         "web",
         "api"
       ],
       "status": "experimental",
-      "implementation": "internal/nexus/externalusage/claude.go",
+      "implementation": "internal/nexus/externalusage/scan.go",
       "tests": [
-        "internal/nexus/externalusage/claude_test.go"
+        "internal/nexus/externalusage/scan_test.go"
       ],
       "documentation": "docs/architecture/quota/EXTERNAL_USAGE_AND_PUBLIC_STATUS.md",
-      "requires": "Consentimento explícito a cada varredura",
+      "requires": "Ligado por padrão; pode ser desligado e apagado em Configurações",
       "limits": "Dados sem atribuição de conta ficam fora do ledger canônico",
       "evidence": "SOURCE_TEST_PRESENT_NOT_RUN",
       "nativeCertification": "PENDING_EXACT_SHA"

@@ -1,3 +1,193 @@
+## Atualização da instância local — binários 2026-12-22T12:07Z
+
+- Pedido: "atualize a instancia local". Backups preservados em `~/.local/bin/nexus{,-desktop,-hud}.backup-20261222T120504Z`.
+- `make install-local` — **exit 0** (log `/tmp/nexus-install-local-20261222T1205.log`): rebuild Web (bundle budget ok), CLI v1.0.1 `9d7d0ec5`, Desktop e HUD compilados com `production,gtk3` e sincronizados atomicamente em `~/.local/bin`; ícones sincronizados em `~/.local/share/icons/hicolor/256x256/apps/`. Nenhum `nexus web` estava em execução; `scripts/restart-web.sh` reportou "No running 'nexus web' process found — skipping restart." Serviço `nexus-manager-internal.service` permaneceu inativo.
+- Hashes SHA-256 instalados (= artefatos da raiz): `nexus` `ca06909a9454bf7ae8ea85c0504408a16b21d52a30afad1d2e77a428e96859c9`; `nexus-desktop` `1ec890b2374b039e85cf2b59d2c5d958a5f681d26162f229da0186d0a366221d`; `nexus-hud` `84d9130fe1802957a6e2541cad7f72e42876a21bc36a9f3859a8df1ddb8beaf2`. `nexus version` → `1.0.1 (linux/amd64, go1.26.12) commit 9d7d0ec5 built 2026-12-22T12:06:10Z`.
+- Smoke isolado com o binário instalado e diretórios descartáveis: `GET /` **200**, `/api/v1/health` **200** `{"status":"ok","version":"1.0.1"}`, `/bundle.js` **200** 185139 bytes.
+- Sem commit, push, publicação, homologação de SO ou alteração de perfis/credenciais. Matriz do plano inalterada em 26/29.
+
+## Usage Manager 25/26 — Qualidade Go, Web e integração (2026-12-22T08:12Z)
+
+**Ambiente:** branch `release/v1.0.0`; HEAD e `origin/release/v1.0.0` em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0); árvore dirty preservada. Sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot` exportado no shell (`PKG_CONFIG_SYSROOT_DIR`, `PKG_CONFIG_PATH`, `CGO_CFLAGS`, `CGO_LDFLAGS`, `GOFLAGS=-tags=gtk3`): gtk+-3.0 3.24.52, webkit2gtk-4.1 2.52.6, glib-2.0 2.88.0, libsoup-3.0 3.6.6. O exit 2 registrado em 07:16Z/07:32Z era ambiente sem esse sysroot no shell, não dependência ausente no código; nenhuma dependência foi instalada no host.
+
+### T25 — QUALIDADE GO E CONCORRÊNCIA: ACEITO
+
+- **Lint base × local:** `git archive HEAD` em `/tmp/nexus-t25-base-export` e árvore local, ambos com `golangci-lint 2.13.2` e `GOFLAGS=-tags=gtk3` — **0 issues** em cada (`/tmp/nexus-t25-lint-base.txt` e `/tmp/nexus-t25-lint-local.txt`, SHA-256 idêntico `e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47`). Os 26 achados históricos pertenciam ao snapshot `dd2b5910` e não se reproduzem em HEAD nem no diff.
+- **G — race:** `go test -json -race -count=1 -tags gtk3 ./internal/core/scheduler ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web` → 7 pacotes PASS no lote (`1747` eventos PASS, `0` FAIL; `scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `web`); `internal/nexus` e `internal/nexus/store` estouraram 10m no lote paralelo em `store.Open`/migrate (fsync/parse SQLite sob contenção, 0 falhas de asserção) e passaram isoladamente com `-p 1` e `TMPDIR` persistente: `internal/nexus` **exit 0**, `837` PASS (`/tmp/nexus-t25-nexus-race.json`); `internal/nexus/store` **exit 0**, `195` PASS (`/tmp/nexus-t25-store-race.json`). **0 DATA RACE** nos três logs.
+- **G — make test-go:** `make test-go GO_TAGS=gtk3` → **exit 0**; `78` pacotes `ok`, `14` sem testes, `4302` RUN, `3343` PASS, `19` SKIP, `0` FAIL (`/tmp/nexus-t25-test-go.txt`).
+- **G — make lint-go:** `make lint-go GO_TAGS=gtk3` → **exit 0**, `0 issues`.
+- **Segurança:** `make security GO_TAGS=gtk3` → **exit 0**, 0 vulnerabilidades alcançáveis; 10 achados em módulos sem caminho de chamada (`/tmp/nexus-t25-security.txt`).
+- **Discriminação:** os 26 achados anteriores eram de base antiga; não há regressão. Os 19 SKIP são do baseline da suíte (não introduzidos por esta tarefa). Os timeouts em dois pacotes foram contenção de lote paralelo, comprovada por reprovação isolada verde; nenhuma supressão ou alteração de baseline.
+- SHA-256 dos logs: race-lote `b2b215c24fdcd5b74f3f11172140757225422969ba9388c0948f8a27e97fc6e0`; nexus `954d1eeeb516c4e48c24dfc2299fad9ee69e6dd4542b0a1bc371d4414e3c78ba`; store `0a3724548c6e9eaef8382c91cae5ec9da1b31a663361b48cf8dafae3930f1579`; test-go `bb00de02a1837e712e9a00b54691f59c714417ad9a6542db1462840cbd2e6b64`; lint `e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47`; security `4aa68e18356e3fe8bf210cd455eb0f0a0a986975c38ddae9c0e5335b0894c025`.
+
+### T26 — QUALIDADE WEB E INTEGRAÇÃO: ACEITO
+
+- `npm --prefix web run check:styles` — **exit 0**: 6 testes Node, allowlist de CSS, workspace e paridade de tokens (`483` literais aceitos, `0` regressões).
+- W: `./node_modules/.bin/vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts` — **exit 0**, 34 arquivos/209 testes PASS.
+- `npm --prefix web run typecheck`, `lint`, `lint:styles`, `format:check` — **exit 0** cada.
+- `make web-verify` — **exit 0**, 10/10 gates (format, typecheck, lint, Stylelint, null-arrays, Vitest 206 arquivos/1258 testes, i18n, build, embed-sync, UI markers); relatório `DEV/validation/FRONTEND_2026-12-22T07-59-28Z.md` = `FRONTEND_LATEST.md`, SHA-256 `ea3dd3b9802b12a238e0667b1a9449fb03cad2376ed7b19c5f5663e2c08bf931`; `web/dist` e `internal/control/web/embedded` idênticos.
+- `make quality GO_TAGS=gtk3` — **exit 0** (format, lint, stylelint, typecheck, lint-go 0 issues, suite Go completa, Vitest 206/1258, version-check 1.0.1); log `/tmp/nexus-t26-quality.log` SHA-256 `3eb4fdd1ccf1dc35440a0a750544aac5d6e19564cd9694702017bccf4166c9e9`.
+- **HUD:** `web/src/features/hud/HudSizeControls.module.scss` já contém `padding-right: var(--nx-space-2)` (`--nx-space-2: var(--nx-spacing-2)` = 8px em `01-foundation.css`), sem entrada no baseline de tokens; arquivo SHA-256 `a627c409a55f66b917e4984cae2e155ef1b7879e4550e2a1dcc63f6c6af01bff`; baseline `ffccdb711252bf745a13902d4547f6dfcdf4ff15ca657534d832fb0cdf8eed80`. Capturas antes (`/tmp/nexus-t26-hud-before`, do run anterior de 16/12) e depois (`/tmp/nexus-t26-hud-after`, E2E atual): arte NEX equivalente, sem regressão visual; `Nexus HUD Web E2E: PASS`.
+- **E2E Manager:** `node web/scripts/e2e-manager-reports.mjs` — **exit 0**. API autenticada e SQLite descartável; USD 12 → 0 → 12 → 12 sem duplicar custo, conflito/rebase, concorrência de vínculo, conta offline, revisão obsoleta, falha injetada, histórico/DB/CSV consistentes, nenhuma telemetria inventada; Axe, console e rede limpos; seis capturas PT-BR/EN/ES desktop e 390×844 em `/tmp/nexus-t25-tmp/nexus-manager-link-evidence-pzZ0Mt`; capturas inspecionadas (PT-BR desktop e mobile) sem overflow horizontal.
+- SHA-256 das capturas Manager: PT-BR desktop `c751e19548ede52782a1938d124403a1a892533e6ea33a1e84b600829c24db9d`, mobile `40f3161fda45727d438269d58d5916765cd987da5793bfe551492bfa6920bd42`; EN desktop `69e0ddd4f1e5ad12e44b9a8d6a80cd264b90953174d177d3eb77e718e8e6cac7`, mobile `d8ee26d02cf5ed0994ebe81f1efc955415f9c68633ad592bb85518aa7cfa8db3`; ES desktop `65ae10ef3afa61735240606f5084bf8bb176bbe6f73c3c030d1c3dbce5a7a75f`, mobile `3c4da894bb25932e30d28b0d2ccb4374242c694a41ec4db793a0ae8e5a6121e9`. Logs: `node web/scripts/e2e-manager-reports.mjs` SHA-256 `f65e6637ed0c1d95150df9788eec866c31723bfc47430add0b3905ce5a1a2474`; `node web/scripts/e2e-hud.mjs` SHA-256 `b07c194e0556aee8238431d47b55ee6957e71614712ba61d4cba20bef89df393`.
+
+### Estado após T25/T26
+
+- **26/29 aceitos.** Permanecem externos: T14 (sessão descartável autorizada com esgotamento natural), T27 (manifesto/captura no SHA candidato publicado; `docs-verify` segue exit 1 para a árvore dirty) e T29 `EXTERNO/NO_GO`.
+- Sem commit, push, publicação, instalação, serviço ativo ou homologação de SO.
+
+## Usage Manager 29 — reconciliação após T25/T26 (2026-12-22T08:14Z)
+
+- `python3 DEV/plans/usage_manager_queue.py` → **26/29 aceites**. Aceitos os 01–13, 15–26 e 28; externos T14 `EXTERNO/PARCIAL` e T27 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+- `node scripts/verify-release-docs.mjs` → **exit 0** ("release source/documentation manifest checks passed"); `git diff --check` → **exit 0**.
+- `node scripts/docs-verify.mjs` → **exit 1**: o manifesto visual não certifica as alterações locais dirty para `source_sha c212638e...` (mesma recusa de antes; capturas locais novas não equivalem a evidência de SHA publicado). Nenhum manifesto foi alterado para contornar.
+- T14 sem nova prova real: não houve sessão descartável autorizada nem esgotamento natural; `nexus usage` não foi usado como sonda porque vincula credencial/deduplica perfis. T27 aguarda candidato autorizado com captura/recusa correspondente no CI.
+- T29 permanece `EXTERNO/NO_GO`; conclusão integral não declarada. Sem commit, push, publicação, instalação, serviço ativo ou homologação de SO.
+
+
+## Usage Manager — retomada 2026-12-22T06:54Z
+
+- Branch e remotos locais: `release/v1.0.0`, `HEAD == origin/release/v1.0.0 == 9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). A árvore compartilhada permanece dirty. `.grok/` não foi lido, enumerado ou incluído em hash.
+- Estado da fila: `python3 DEV/plans/usage_manager_queue.py` → 24/29 aceites; T08–T13, T15–T18 e T20–T22 estão aceitas com gates registrados. M30–M38 têm aceites suplementares locais, sem alterar a matriz original.
+- Rechecagem do review independente: oito achados antigos não se reproduzem no código atual; evidência relacionada em `managerReportModel.test.ts`, `ManagerAccountsPanel.sync.test.tsx`, `ManagerPanelApp.test.tsx`, `api.test.ts` e `internal/nexus/store/manager_assignments_test.go`. O pacote Web passou em `npm run quality` (206 arquivos/1.257 testes) e `make web-verify`; o E2E Manager passou com seis capturas, Axe limpo e inspeção desktop/mobile. Os pacotes Go `nexus`, `store`, `control/web` e `capacitymonitor` passaram; race focado e lint escopado passaram.
+- `node scripts/docs-verify.mjs` → **exit 1**: o manifesto não certifica alterações visuais dirty de `ManagerPanelApp`, painéis Manager, modelos, locais, API e tipos para o SHA `c212638eb4f705dbc842e71868ae873d4720d37a`. Esta falha não é resolvida sem evidência visual para o candidato exato.
+- Claude direto respondeu `Not logged in`; `nexus claude --print` recusou seleção por `NO DATA` em todos os perfis. Nenhuma nova resposta Claude foi produzida. Parecer anterior e tentativa estão em `.omx/artifacts/claude-manager-design-review-20261222T034648Z.md` e `.omx/artifacts/claude-manager-continuation-20261222T0528Z.md`.
+- O race Go abrangente com seleção de scheduler/continuidade/Manager encerrou sem exit code/output observável e não conta como PASS. Os gates focados listados abaixo têm resultados diretos. `make quality GO_TAGS=gtk3` e `make security GO_TAGS=gtk3` continuam bloqueados por libs nativas Wails ausentes (glib, GTK3, WebKitGTK, libsoup). Não foram instaladas dependências.
+- T14 segue EXTERNO/PARCIAL; T27 segue bloqueada no candidato publicado; T29 NO_GO. Serviço `nexus-manager-internal.service` inativo; sem push, publicação, instalação ou homologação de SO.
+
+## Usage Manager 25/26 — gates Web atuais e bloqueio do gate Go agregado (2026-12-22T07:16Z)
+
+**Base observada:** branch `release/v1.0.0`, `HEAD == origin/release/v1.0.0 == 9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0); worktree dirty compartilhada. Não commitado, publicado, instalado nem iniciado serviço.
+
+### T26 — resultado Web parcial, sem aceite integral
+
+- `cd web && npm run quality` — **exit 0**. `check:styles` e paridade de tokens passaram (6 checks Node de arquitetura/token, allowlist, workspace e paridade); Prettier, ESLint, Stylelint e `tsc --noEmit` passaram; testes Node **14/14**, Vitest **206 arquivos / 1.258 testes**. Evidência do comando: sessão de execução desta retomada, 2026-12-22.
+- `make web-verify` — **exit 0**, **10/10** gates: format, typecheck, lint, Stylelint, null-safe arrays, testes, i18n, build, embed-sync e UI markers. Relatório `DEV/validation/FRONTEND_2026-12-22T07-11-50Z.md`, SHA-256 `bd6275ad1f80e8ff7dcb82d370426f9d1f3d9ceeb8cb050d7f73e109554ecbae`.
+- `NEXUS_E2E_ARTIFACTS_DIR=/tmp/nexus-t26-manager-final-20261222 node web/scripts/e2e-manager-reports.mjs` — **exit 0**. API autenticada e fixture SQLite descartável; conciliação USD 12 → 0 → 12 → 12, conflito/rebase e concorrência de vínculo, conta offline, revisão obsoleta, falha de gravação injetada, histórico/DB/CSV consistentes e nenhuma telemetria inventada. Axe, console e requests sem falhas. Seis capturas foram inspecionadas visualmente, sem overflow horizontal, para PT-BR/EN/ES desktop e 390×844 mobile em `/tmp/nexus-manager-link-evidence-UnbZao`.
+- SHA-256 de `web/scripts/e2e-manager-reports.mjs`: `15f906bd359b59ecd8d6c74be7864eb49130715cd261085dfdc75da62ccf913b`. Capturas: PT-BR desktop `b404f0268f2a5202415b43ecc31c9574705c865f5b9624f77cac4ef0478c23a9`, mobile `40f3161fda45727d438269d58d5916765cd987da5793bfe551492bfa6920bd42`; EN desktop `69e0ddd4f1e5ad12e44b9a8d6a80cd264b90953174d177d3eb77e718e8e6cac7`, mobile `d8ee26d02cf5ed0994ebe81f1efc955415f9c68633ad592bb85518aa7cfa8db3`; ES desktop `65ae10ef3afa61735240606f5084bf8bb176bbe6f73c3c030d1c3dbce5a7a75f`, mobile `3c4da894bb25932e30d28b0d2ccb4374242c694a41ec4db793a0ae8e5a6121e9`.
+- O critério integral T26 inclui `make quality`. Tanto `make quality` quanto `make quality GO_TAGS=gtk3` — **exit 2** em `lint-go`: `pkg-config` não encontra `glib-2.0`, `gobject-2.0`, `gtk+-3.0`, `webkit2gtk-4.1`, `gio-unix-2.0` e `libsoup-3.0` necessários a Wails. O gate agregado não chegou a test-go. Não foram instaladas dependências do sistema. T26 fica **EXTERNO/PARCIAL**, apesar dos gates Web/E2E verdes.
+
+### T25 — Go integral sem resultado aprovado
+
+- Tentativa ampla: `go test -json -race -count=1 -tags=gtk3 ./internal/core/scheduler ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web` — sessão terminou **exit 143**; `/tmp/nexus-t25-go-race-full.json` está incompleto. Scheduler, fallback, profilepolicy, registry, host e handoff têm resultados de pacote PASS; `internal/nexus`, `internal/nexus/store` e `internal/control/web` não têm evento terminal de pacote e o log para no meio de testes. Portanto, esse comando **não** é gate PASS.
+- Foi observada outra execução em shell compartilhado: `go test -json -race -count=1 -p 1 -tags gtk3 -timeout 20m ./internal/nexus`. O processo e o binário de teste desapareceram depois de cerca de 18 minutos sem resultado acessível nesta sessão (sem exit code nem log); ela **não** foi usada como PASS. Nenhum processo Go T25 permanece ativo sob esta sessão.
+- `make test-go GO_TAGS=gtk3` terminou **exit 143**, sem resumo global de sucesso. `make lint-go GO_TAGS=gtk3` e `make security GO_TAGS=gtk3` terminaram **exit 2** ao carregar os imports Wails pela mesma ausência de pacotes pkg-config. O `make quality` acima confirma a falha atual em `lint-go`.
+- Complemento focado (2026-12-22T07:37Z): `go vet -tags=gtk3 ./internal/core/scheduler ./internal/core/fallback ./internal/core/profilepolicy ./internal/control/registry ./internal/control/host ./internal/control/handoff ./internal/nexus ./internal/nexus/store ./internal/control/web` — **exit 0**. `GOTOOLCHAIN=auto go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 -tags=gtk3` nos mesmos nove pacotes — **exit 0**, zero vulnerabilidades alcançáveis; o scanner reportou 10 módulos com achados não alcançáveis pelo código selecionado. Isso não substitui o gate `make security ./...` que não carrega Wails.
+- O trabalho específico aceito para T08–T13, T15–T18 e T20–T22 mantém evidência nos registros correspondentes. Isso não substitui o critério T25 de suite Go integral e security com saída 0. T25 fica **EXTERNO/PARCIAL**; retomada requer ambiente com as dependências Wails disponíveis e execução completa da race suite, test-go, lint-go e security.
+- `node scripts/verify-release-docs.mjs` — **exit 0** (manifesto de fontes/documentação consistente). A consulta live `nexus usage` não foi acionada: `usageCmd` chama `EnsureHostCredential` e `DeduplicateAccounts` antes de exibir dados, mesmo sem `--refresh`; não é uma leitura passiva e poderia alterar vínculo/deduplicar perfis. Nenhum probe ou prompt a provedor foi enviado nesta retomada.
+
+`git diff --check` — **exit 0**. T27 segue sem evidência visual certificável para o candidato dirty; a execução E2E local não equivale a evidência no SHA publicado.
+
+## Usage Manager 29 — reconciliação da rodada (2026-12-22T07:32Z)
+
+- `python3 DEV/plans/usage_manager_queue.py` — **24/29 aceites**. Aceites mantidos somente para IDs com evidência própria; T14, T25, T26 e T27 são EXTERNO/PARCIAL; T29 fica EXTERNO/NO_GO.
+- `node scripts/verify-release-docs.mjs` — **exit 0**. `git diff --check` — **exit 0**.
+- `node scripts/docs-verify.mjs` — **exit 1**: visual manifest não certifica as alterações locais em `ManagerPanelApp`, painéis Manager, modelos, anúncios, locales, API e tipos para `source_sha c212638e...`. A captura E2E local de 07:16Z não é evidência do SHA publicado. Nenhum manifesto foi alterado para contornar a recusa.
+- T14 continua sem execução de provider nesta retomada: `nexus usage` foi inspecionado no código e faz `EnsureHostCredential` e `DeduplicateAccounts` antes da leitura; nenhum probe ou prompt foi enviado e não se fabricou prova de exaustão. Retomar somente com método passivo aprovado ou sessão descartável autorizada e quota naturalmente esgotada.
+- T25/T26: gates Web/E2E locais passaram, porém os critérios integrais não podem receber aceite enquanto o host não fornecer dependências Wails e os comandos Go agregados não retornarem 0. T27 requer SHA candidato autorizado e captura/manifesto correspondente. T29 permanece NO_GO até esses critérios externos e T14 serem resolvidos.
+- Sem commit, push, publicação, instalação, alteração de serviço ou homologação de SO nesta rodada.
+- Complemento 07:37Z: o vet e o `govulncheck` escopados a nove pacotes do T25 passaram; o estado 24/29 e os bloqueios integrais não mudam. Depois, uma corrida serial `internal/nexus` em shell compartilhado desapareceu após ~18 minutos sem saída acessível e não conta como validação.
+
+## Usage Manager 22 — papéis, descoberta e acessibilidade (2026-12-22T06:54Z)
+
+- Go: `go test -json -race -count=1 -tags=gtk3 ./internal/control/web -run 'Manager|Monitoring'` — **exit 0**, 49/49 eventos de teste PASS, 0 FAIL. Incluiu boundary por Host/CIDR/IPv6, bloqueio antes de CORS/preflight, nenhuma chamada ao handler interno em rejeição, matriz de papéis/allowlist, bootstrap Manager interno sem cookie reutilizável, mutações same-origin+CSRF e rotas Monitoring.
+- Web: W `./node_modules/.bin/vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts` — **exit 0**, 34 arquivos/209 testes PASS. Contraste `./node_modules/.bin/vitest run src/design-system/theme/theme.test.ts` — **exit 0**, 32/32; o gate percorre todos os presets registrados, sem contagem fixa.
+- E2E: `node web/scripts/e2e-manager-reports.mjs` — **exit 0**; API autenticada com papel Manager, tentativa de escrita privilegiada negada sem alteração no inventário, tours/localização, Axe limpo e `document.scrollWidth <= window.innerWidth` em mobile de 390px para PT-BR/EN/ES. Sem erros de console/rede. Capturas inspecionadas em `/tmp/nexus-manager-link-evidence-OlsE0P`.
+- Capturas: PT-BR desktop/mobile `521f520be1e85888bf02f5c7de222e933f3975498ce1864f08a482d908cc07c8` / `40f3161fda45727d438269d58d5916765cd987da5793bfe551492bfa6920bd42`; EN desktop/mobile `69e0ddd4f1e5ad12e44b9a8d6a80cd264b90953174d177d3eb77e718e8e6cac7` / `d8ee26d02cf5ed0994ebe81f1efc955415f9c68633ad592bb85518aa7cfa8db3`; ES desktop/mobile `65ae10ef3afa61735240606f5084bf8bb176bbe6f73c3c030d1c3dbce5a7a75f` / `3c4da894bb25932e30d28b0d2ccb4374242c694a41ec4db793a0ae8e5a6121e9`.
+- SHA-256: `manager_role_test.go` `0b0ea860b557769855f97a6cf9a3e0e9b4fe7c2e47e067edb64913a4c5fb6bd6`; `server.go` `8d7f7979ab83e4253cf448014116c8cb857fe09807cd753796bd777f7cd5ab74`; `manager_lan_boundary_test.go` `75a8f97660a27fb54e50a0a2b5ad00b27f4f7e10fc6694945703f905667409e9`; `featureAnnouncements.ts` `1271edd5aa9058253d74777ff3426b5a7fc5dcfb2f5ceb73c09975cebf4d9f74`; `featureAnnouncements.test.ts` `d73184cf30655944e062376857a5bb3075de189d57afa67be68a492da1d28c25`; `featureReveal.test.ts` `548d04e9c38676ccdf97beaa7207e2c96aeff83bf95b12d4d8b13b13b3ca62af`; `tourTargets.test.ts` `f57311e0947ee7419119677242947b5b6efc79946b3f48cc3af33ff5467dab8e`; `locales/pt-BR.ts` `1e26661a87141bfa57b61dd0264c22661833543b6b578d2454a8e9287f59a7aa`; `locales/en.ts` `c2b4d441fc0e5bd349f69a6e052e8d2540544f794f034960ed1c0a9f68ddb823`; `locales/es.ts` `dc08466bf56ec864e76a0b750adc8d55bc94fa26eb2e870390c668327012536c`; E2E `e2e-manager-reports.mjs` `15f906bd359b59ecd8d6c74be7864eb49130715cd261085dfdc75da62ccf913b`.
+
+## Usage Manager 21 — previsão e ociosidade (2026-12-22T06:46Z)
+
+- Gate Go: `go test -json -count=1 -tags=gtk3 ./internal/nexus/store -run 'Manager|Coverage'` — **exit 0**, 15 eventos de teste PASS, 0 FAIL. Log JSON: `/tmp/nexus-t21-coverage-current.json`. `TestManagerCycleCoverage` confirma 4 ciclos sem sinal, 5 a exatamente 30% sem sinal, reset partido e ciclo incompleto sem sinal, 5 ciclos completos a 29% com sinal, e zero observado diferente de ausência; `TestManagerCycleCoverageMergesAliasBuckets` mantém uma célula conservadora por trecho.
+- W focal: `npm exec -- vitest run src/features/usage/managerReportModel.test.ts src/features/usage/ManagerReportsPanel.cost.test.tsx src/features/usage/ManagerOverviewPanel.test.tsx` — **exit 0**, 3 arquivos/23 testes PASS. Testes cobrem média apenas de ciclos completos, sinal de grupo sem somar ciclos de contas distintas, ausência diferente de zero e projeção com confiança identificada. O W de 34 arquivos/208 testes e typecheck/lint/stylelint/format passaram em T20 no mesmo snapshot; E2E Manager atual também cobriu projeção até o reset.
+- Regra conferida: só ciclos concluídos com reset/duração conhecidos e quatro trechos observados contam; troca de reset não combina amostras; sinal exige pelo menos cinco ciclos completos com média estritamente abaixo de 30%. Mapa de calor expõe lacunas e legenda; nenhuma previsão altera plano ou alocação.
+- SHA-256: `store/manager_metrics.go` `c0c8ba4962ae0de76da1023c35cc9004c8305e07fe2b49e65231f974b472f569`; `store/manager_metrics_test.go` `17cb60a7d5039f3ce8f09736564c2d865bb82f9e20820f50a5582fff400c5816`; `store/manager_report.go` `0d1c8a3387fef88455def966ced12780549f9221eec86340af8ef2c5e9d9e94c`; `store/manager_report_test.go` `7c8ec7f6d25adbcefa2ab8472670f966fbcc9d7a238483f717da049a55dc968a`; `managerReportModel.ts` `7168b4d99b5c2d0e0baca85a59353d2f1052ac0b6367724983008d6e59378343`; `managerReportModel.test.ts` `6208d3fd3f29b0954b841de01af0ac8b4deefb0b659f3901de0baecfaa184c30`; `ManagerCycleHeatmap.tsx` `c997e5d3b2dbaa0a2f1491bf46afc9d638cbe0c61d3f6b47d6ddcb633241cb0a`; `ManagerReportsPanel.tsx` `e173a618a73b39c49a02e96b4aac8f240f69fa2312b2735130dcd73ecd69658e`; `ManagerOverviewPanel.tsx` `75780f6d271a9280d39ac129c23bf6405bdc55419fc026110acf2deb9b8cc002`; `ManagerOverviewPanel.test.tsx` `f78d59b07c3478670246ef27b876ae0ada045371539a43ecc1240084554add70`.
+
+## Usage Manager 20 — relatórios de pessoa, equipe e provedor (2026-12-22T06:44Z)
+
+- Gate Go: `go test -json -count=1 -tags=gtk3 ./internal/nexus/store ./internal/control/web -run 'Manager|Manual'` — **exit 0**, 74/74 eventos de teste PASS e 0 FAIL; pacotes `store` e `control/web` passaram. JSON coletado em `/tmp/nexus-t20-manager-current.json`.
+- Casos efetivamente selecionados: `TestManagerReportWindowsSeparatesDimensionsAndDeduplicatesAliases`, `TestManagerReportSeparatesCostEvidenceAndAttribution`, `TestManagerReportWithoutCostEvidenceStaysUnknown`, contas offline e histórico sem atribuição, alias/ciclo, moeda, vínculos e assinaturas manuais, concorrência e falha entre gravações. O modelo/UI cobre custo uma vez por conta/janela, moeda e ausente versus zero.
+- W: `./node_modules/.bin/vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts` — **exit 0**, 34 arquivos/208 testes PASS. `npm run typecheck`, `npm run lint`, `npm run lint:styles` e `npm run format:check` — exit 0.
+- Navegador: `node web/scripts/e2e-manager-reports.mjs` — **exit 0**. API autenticada, banco SQLite descartável e CSV reconciliados; custo USD 12 → 0 → 12 → 12 sem duplicação, conta offline, conflitos/falha de escrita e histórico cobertos. Seis capturas PT-BR/EN/ES desktop/mobile sem erros de console/rede e Axe sem violações: `/tmp/nexus-manager-link-evidence-Z0WYCr`.
+- SHA-256: `handlers_manager_report.go` `685e9e9db305058e15430fe38d64e7cffe98f488398934e90de7d8628ba7c5ab`; `handlers_manager_report_cost_test.go` `abfef20717288874c3c0d09c8b496e3e40712c011dbe6898deff09d8395337ee`; `handlers_manager_subscriptions_test.go` `25f4b7f70b53c453e36eade4af31135657efb962de6046c42d67ce694acdcc3c`; `store/manager_history.go` `d4d971a7216f7c85ad1223034309dfd5529b8cd4d378f03d1c89a54ee2c38e54`; `store/cost.go` `9a5e68c714359ee8d058737e8126cb06d990bd9684defc90bce6cb896f8e04b7`; `ManagerReportsPanel.tsx` `e173a618a73b39c49a02e96b4aac8f240f69fa2312b2735130dcd73ecd69658e`; `ManagerReportsPanel.cost.test.tsx` `aa1a1571239efeeb4ab9814d2f724ba0459a199ea1656a94543c19836b998bc0`; `ManagerReportGroups.tsx` `acbf69c9b9baf2e74f36ad706f50f70099ac0e5b80b3fa33aea65e312e4ffc3c`; `ManagerReportGroups.test.tsx` `a3231f8c0687a379a977c9e5d95e11638b67fc179a5a8477fc3559f901bf1d26`; `managerReportModel.ts` `7168b4d99b5c2d0e0baca85a59353d2f1052ac0b6367724983008d6e59378343`; `managerReportModel.test.ts` `6208d3fd3f29b0954b841de01af0ac8b4deefb0b659f3901de0baecfaa184c30`.
+
+## Usage Manager 17 — controle autenticado e histórico (2026-12-22T06:40Z)
+
+- Separação de execução da correção manual já presente: o handler `handleProfileMonitoring` aceita GET/PUT em `/api/v1/profiles/monitoring`, exige sessão `CanControl()`, CSRF via middleware de auth, valida revisão esperada, persiste revisão/histórico com ator e instante, retorna 409 com estado atual e proíbe Manager/Viewer.
+- Go: `go test -json -race -count=1 -tags=gtk3 ./internal/control/web -run 'Monitoring|ManagerRole'` — **exit 0**, 7 eventos PASS, 0 FAIL. Cobre `TestMonitoringControllerOnlyPersistsRevisionAndHistory` (anônimo 401, sem CSRF 403, controller 200 com revisão/histórico, conflito 409 com estado atual, GET de histórico), `TestMonitoringControllerOnlyRejectsManagerViewerAndUnknownMethods`, `TestAgentConfigApplyRefusesMonitoringOnlyProfile` e três testes de `ManagerRole`/allowlist.
+- Web: `cd web && ./node_modules/.bin/vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts` — **exit 0**, 34 arquivos/208 testes PASS. `npm run typecheck`, `npm run lint`, `npm run lint:styles` e `npm run format:check` — todos exit 0.
+- E2E de navegador: `node web/scripts/e2e-onboarding-accounts.mjs` — **exit 0**, "Accounts balancing + onboarding E2E: PASS"; o fluxo novo reserva o perfil `codex:work`, verifica o badge "Somente monitoramento" e a ausência de "Abrir terminal", confirma "Permitir execução" com aviso de sessão ativa, recarrega a lista e verifica o retorno ao estado executável; requisições PUT conferidas com revisões 0 e 1. Capturas inspecionadas: `/tmp/nexus-t17-usage-states-20261222/accounts-monitoring-reserved.png` e `accounts-monitoring-reactivated.png`; SHA-256 `9a2cb12634e6da35345e1b2a6e4ee8d6e61099b46674386cdeab4b6e92971089` e `15d3deacfef7aa85924116799443b6a235e4eb9ed3ed5cdb844c86e85514cc26`.
+- SHA-256: `e2e-onboarding-accounts.mjs` `e5bdad46a8298d766d0be611fd470f73f0304834fcf530052a00f0653da0c942`; `handlers_profile_monitoring.go` `f9797f1146ef315169af561769ad5d6edfb60e696cdc718a8217d5dd2c42d82e`; `handlers_profile_monitoring_test.go` `49423db62bb4410024db79b09d9ac2c7d56e58087dfaf57bb75707790f4aeb80`; `manager_role_test.go` `0b0ea860b557769855f97a6cf9a3e0e9b4fe7c2e47e067edb64913a4c5fb6bd6`; `handlers_manager_history.go` `4095a0c352b38d9a6ec29312df607b458ec565eb1f225332c68f94804695f740`; `handlers_manager_history_test.go` `5b28657927d7ca42387d5c751561df940518b4cb6f2fdf9ff697b7a5ef098eae`; `UsageAccountCard.tsx` `3344bdc49e81defccdc76dd9677513d76344defc3ed8585ecd7825d45be9b873`; `UsageAccountCard.test.tsx` `7b4d56eebb0407683ef378535c82238baf3637e90ff513f7dc8c8ade11c23896`; `UsageSurface.tsx` `b7a4c2f88a8559fa20200dad539794b202f17e9546a371bbda818969a836339d`.
+
+## Usage Manager 16 — corrida de admissão com lançamento (2026-12-22T06:17Z)
+
+- HEAD base/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518`; árvore compartilhada preservada. O código de admissão já estava implementado no dirty diff; esta rodada revalidou o critério no estado atual sem alterar produto.
+- `go test -json -race -count=3 -tags=gtk3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` — **exit 0**; 339 eventos de teste PASS (incluindo subtestes nas três repetições), 0 FAIL. Pacotes: profile 5.543s, launcher 27.303s, profilepolicy 96.864s; repetição idêntica anterior também PASS.
+- Critérios cobertos: `TestMonitoringAdmissionAcrossProcesses` prova as duas ordens da corrida entre processo de lançamento e ativação (`activation wins` recusa admissão sem iniciar worker; `reserved launch blocks activation` com uma única vitória), que sessão/runtime ativo não é encerrado e que reinício mantém o bloqueio enquanto o holder vive; `TestMonitoringAdmissionReconciliation` e casos de leitura corrompida provam falha fechada (`ErrAdmissionUnavailable`) e reconciliação apenas após morte provada. `TestMonitoringAdmissionSurvivesRename`, `TestMonitoringAdmissionBlocksRecreatedGeneration` e `TestMonitoringRecreatedGenerationBlockedByHandedOffRuntime` cobrem rename/remoção/recriação com geração; `TestMonitoringExecutionProcessCounter` confirma contador de processo de trabalho zero sob marcador.
+- SHA-256: `profilepolicy/admission.go` `e3ce6c154024e26c7234268fcf3be52ec8ff1f1fdaff832dfbdb5a2858e3f224`; `profilepolicy/monitoring.go` `79526b1adb9f9075e368d8d39b61345d540cd30f0a9f187fe9279c5bbd074a5a`; `launcher/launcher.go` `98a5ad56d85ae47555a10c0134b9289c4d0174b7ea4d874cd5c0948df65e7d6e`; `launcher/admission_process_test.go` `3a1fcd2e56afaef15f3f7ae2663e3e5cb9c774c884b3286f0489d6e8801229be`; `profile/admission_generation_test.go` `3f42d4900a5f0f8ebe74bc810cbf306d605c5f47454a35abf00b3b028137b9e7`; `profile/admission_regression_test.go` `8565888e6bc4cf1c7ee2393f45ca6ca330d7532c758b35fa6ba2e8b7e6cad2d8`.
+## Usage Manager 12 — recuperação após interrupção (2026-12-22T06:12Z)
+
+- Causa reavaliada: o código já executava `ReconcilePendingContinuities()` ao construir `RuntimeApplicationService`, usado por `NewAPIHandler` durante a inicialização da API, e `handoff.Service.reserveContinuity()` reconcilia uma operação pendente antes de tentar novamente. A lacuna era a ausência de regressão que cobrisse essa composição; não foi duplicado o mecanismo.
+- Adicionado `TestRuntimeApplicationServiceReconcilesContinuityOnStartup`: prepara journal e claim em arquivo, reabre o registry para simular restart, constrói o serviço de runtime e prova abandono apenas em `PREPARED` com owner/fonte comprovadamente mortos, liberação da reserva, ausência de novo launch e segunda inicialização idempotente.
+- Gate: `go test -json -race -count=1 -tags=gtk3 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Recovery|Continuity|Rollback'` — **exit 0**, 87 testes selecionados (incluindo subtestes), 0 FAIL. Pacotes: registry 1.271s, handoff 1.323s, nexus 38.565s. Cobriu operação durável, recuperação após restart, sucessor vivo adotado uma vez, owner vivo preservado, PID reutilizado, journal inválido, interrupção pré-lançamento e ambiguidade após a fronteira de launch.
+- SHA-256: `internal/nexus/runtime_application.go` `b1f61da756d4f5cf089dc0d80426ca0ce223b16244a3028e45f840b44d2ae2b2`; `internal/nexus/runtime_application_test.go` `0178bf8ac8fb250ebb75955822f67be2fbb360ad5c16818d33a552dc00d93ad9`; `internal/control/registry/continuity_recovery.go` `4f0b3eb8343184919339ae8e7f2f97ee32a457b54aaa66086e448b2c209dbd44`; `internal/control/registry/continuity_recovery_test.go` `e9f8b86d7ff53229493b9a66daba2fea6f915fcef572e861f351a51f544d05a1`; `internal/control/handoff/service.go` `152eb99941fcf4979cb1de73114d1066c96b22b1dc9c8ae6a78dce222bb38665`.
+- Resultado e log JSON sanitizado local: `/tmp/nexus-t12-recovery-startup.json`. `git diff --check` passou depois da alteração.
+
+## Usage Manager 16 — admissão concorrente e mudança de política (2026-12-22T06:17Z)
+
+- A revisão confirmou que `AdmitExecutionWithOptions()` e `updateMonitoringPolicy()` usam `usagegen.WithLock`; a política só é ativada após revalidar registros de sessão, reservas pendentes e estado persistido. Registros opacos não são liberados por tempo ou apenas pelo desaparecimento de um PID filho registrado.
+- Gate literal: `go test -json -race -count=3 -tags=gtk3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` — **exit 0**, 339 eventos de teste PASS e 0 FAIL em três execuções; profilepolicy 96.839s, launcher 27.405s e profile 5.620s. `TestMonitoringAdmissionAcrossProcesses`, `TestMonitoringAdmissionActivation`, rename/recreate e read-failure foram selecionados.
+- Evidência de concorrência: quando o lançamento reserva primeiro, ativação falha e nenhum marker é escrito; quando ativação vence, o launcher não inicia worker. Runtime ativo permanece intacto. Restart mantém a reserva enquanto owner está vivo e reconcilia após morte provada. Estado inválido falha fechado. Descendente opaco continua bloqueado sem atestado de containment, incluindo janela de crash do supervisor.
+- SHA-256: `profilepolicy/admission.go` `e3ce6c154024e26c7234268fcf3be52ec8ff1f1fdaff832dfbdb5a2858e3f224`; `profilepolicy/admission_test.go` `979fd1f870aac0682bfec9278d2e0d420b62672a38555b3e8662b9d71d31870c`; `profilepolicy/monitoring.go` `79526b1adb9f9075e368d8d39b61345d540cd30f0a9f187fe9279c5bbd074a5a`; `launcher/admission_process_test.go` `3a1fcd2e56afaef15f3f7ae2663e3e5cb9c774c884b3286f0489d6e8801229be`; `launcher/launcher.go` `98a5ad56d85ae47555a10c0134b9289c4d0174b7ea4d874cd5c0948df65e7d6e`; `profile/admission_regression_test.go` `8565888e6bc4cf1c7ee2393f45ca6ca330d7532c758b35fa6ba2e8b7e6cad2d8`; `profile/admission_generation_test.go` `3f42d4900a5f0f8ebe74bc810cbf306d605c5f47454a35abf00b3b028137b9e7`.
+- Resultado e log JSON sanitizado local: `/tmp/nexus-t16-admission-race.json`. `git diff --check` passou.
+
+## Usage Manager 13 — PTY integrado e recuperação (2026-12-22T06:26Z)
+
+- Gate integrado: `go test -json -race -count=1 -tags=gtk3 ./internal/control/host ./internal/control/handoff ./internal/control/web ./internal/nexus -run 'Continuity|TerminalHandoff|Discover|Rollback'` — **exit 0**, 72/72 eventos PASS, 0 FAIL. Pacotes: host 1.176s, handoff 1.326s, web 4.661s, nexus 43.423s. `TestContinuityPTYEndToEnd` selecionado: origem PTY encerra antes do sucessor escrever, descoberta tardia conclui, registry reinicia antes de metadados finais, sucessor vivo é adotado idempotentemente, cliente reconecta e entrada volta uma vez; ficam dois runtimes, sem origem viva.
+- Corrigido falso teste de persistência: `TestAccountHandoff_CheckpointFailureAborts` antes enviava para perfil inexistente e falhava em preflight. Agora faz o alvo sintético estar autenticado e cria um arquivo no caminho `checkpoints`, provocando falha verdadeira em `SaveCheckpoint`; confirma erro de persistência, zero launch, origem RUNNING e claim/journal inexistentes/liberados.
+- Complemento: `go test -json -race -count=1 -tags=gtk3 ./internal/control/handoff -run 'CheckpointFailure|Cancellation'` — **exit 0**, 2/2 eventos PASS (`TestAccountHandoff_CheckpointFailureAborts`, `TestWaitForProcessStopHonorsCancellation`). O conjunto integrado também seleciona rollback, revogação, limite de saltos, falta de alvo, descoberta e terminal autenticado.
+- SHA-256: `handoff/handoff_pty_test.go` `378cb9c46c8e37587b3945c23bfd3f89035ad85a65837ecd6a467b5e7d120a5f`; `handoff/handoff_test.go` `be59a0684ae62609a5fc96903492163b646d97f040e81b4dad0290bfa63ca903`; `handoff/process_wait_test.go` `fc53970cd9dfabd7c27a219968150db6aaea02fdb94efa28ab71cfc6120f6bc7`; `handoff/continuity_claim_test.go` `1f08a8eb69f5e4cafb1bf21d9931946ca8cf94382d2eb0ac4b97e440146645c4`; `registry/continuity_recovery_test.go` `e9f8b86d7ff53229493b9a66daba2fea6f915fcef572e861f351a51f544d05a1`; `host/session_discovery_test.go` `29dbc3e432bcfc95a439b5811d3c59bb4e86c62a79e8edb712b29b1107c50804`; `web/terminal_handoff_authenticated_test.go` `4065ddcad15c3df09e17aab4c851ccfa2e32370a768deecdad1978386605b507`; `nexus/continuity_controller_test.go` `49d1d4b4b0e7862e3d852f96980bf27ca26d8232dac4bbdeb5cc5b32113a25af`.
+- Complemento de cobertura T13 (2026-12-22T06:34Z): novos casos `TestContinuityCancellationPreservesOriginBeforeTargetStart`, `TestContinuityCancellationPreservesOriginAndLeavesRecoveryExplicit`, `TestContinuityContextHandoffPersistsCheckpointAndAgentIdentity`, `TestContinuityHopLimitRefusesBeforeStop` e `TestContinuityWithoutTargetPreservesOrigin`; `TestContinuityPTYEndToEnd` agora também executa detach/reattach sem matar o PTY e verifica checkpoint, lineage e Agent/projeto. Reexecução do gate `go test -json -race -count=1 -tags=gtk3 ./internal/control/host ./internal/control/handoff ./internal/control/web ./internal/nexus -run 'Continuity|TerminalHandoff|Discover|Rollback'` — **exit 0**, 77 eventos PASS, 0 FAIL; host 1.195s, handoff 1.396s, web 4.588s, nexus 49.372s. `TestAccountHandoff_CheckpointFailureAborts` isolado com `-race` — 1 PASS, 0 FAIL. Logs: `/tmp/nexus-t13-pty-race.json`. Hashes atuais: `handoff_pty_test.go` `b466daf2c6a8a457d3ff10e92cdf0becbdf3fe6fbafce05a2cd1810b90f56c5e`; `continuity_session_id_test.go` `d7570358345ee1c9aee436d7dcc7570706b4efa526f2c233e8f0a255a92ba5c2`; `nexus/continuity_controller_test.go` `aa2789100722709b4c82cd6cd8d69e6739c6ded9252ff253a6f8a7792977ed21`; `registry/continuity_recovery.go` `4f0b3eb8343184919339ae8e7f2f97ee32a457b54aaa66086e448b2c209dbd44`.
+- Logs JSON: `/tmp/nexus-t13-pty-race-final.json`, `/tmp/nexus-t13-handoff-aux-final.json`. `git diff --check` passou.
+
+## Usage Manager 08 — elegibilidade comum (2026-12-22T05:53Z)
+
+- HEAD base/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518`; alterações locais preservadas. Gates específicos reexecutados após encerrar o race amplo que estava ativo, com saída coletada diretamente nesta sessão.
+- `go test -json -race -count=1 -tags=gtk3 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback'` — **exit 0**; 78 testes principais distintos, 108 eventos PASS incluindo subtestes, 0 FAIL. Pacotes: quota 1.055s, scheduler 4.535s, nexus 48.348s.
+- Aceite observado: seleção comum, balanceada e continuidade concordam para Codex semanal elegível/esgotado, AGY 5h e AGY semanal isolada; também recusam fonte desconhecida e preservam o grupo do modelo original. `TestContinuityAndLaunchEligibilityParity`, `TestContinuityAndLaunchEligibilityParityForModel` e gates de elegibilidade/balance/fallback estavam efetivamente selecionados.
+- SHA-256: `quota/eligibility.go` `e3ee8d5b5a1294f058edb693f0df015cabb16185b1e49a045fd6f80d8f11aed7`; `scheduler/rotation.go` `cbaf3b0cabab1deb74abccf36d8a54ca453e3a7356f83215e288243f275b9d90`; `scheduler/scheduler.go` `0cfda9ee205b3433a67408e25a77d0dc8fb746add3b1ad3909637695272d7bb3`; `scheduler/aliases.go` `fd02606da3fb507529b00055236e04b92c02d949fcd604eb7e5ed01a3f94fd9d`; `nexus/continuity_controller.go` `9bbb99410e4c26157bfe133d95fd3d23ce3bedf7bfa11f21c83248227dbfdbd2`; `continuity_eligibility_parity_test.go` `a796aa6902d10a5a9448fa295f02fd898ceb9310a50b86b10639425e7d781038`.
+
+## Usage Manager 15 — política em todas as entradas (2026-12-22T05:53Z)
+
+- `go test -json -race -count=1 -tags=gtk3 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy'` — **exit 0**; 49 testes principais distintos, 103 eventos PASS incluindo subtestes, 0 FAIL. Pacotes: driver 1.389s, app 1.184s, fallback 4.420s, launcher 10.036s, profilepolicy 32.929s, nexus 33.780s.
+- Os casos selecionados cobrem a matriz de entradas, política reservada, leitura de quota permitida, seleção explícita separada, execução recusada e preservação da origem. A corrida de admissão interprocesso continua pertencendo a T16 e não é aceita por este resultado.
+- SHA-256: `profilepolicy/monitoring.go` `79526b1adb9f9075e368d8d39b61345d540cd30f0a9f187fe9279c5bbd074a5a`; `profilepolicy/monitoring_test.go` `3f7ce09a849c2d7508f0a517054416e5a470695d7701b30e2163220dc5270e4e`; `profilepolicy/admission.go` `e3ce6c154024e26c7234268fcf3be52ec8ff1f1fdaff832dfbdb5a2858e3f224`; `fallback/fallback.go` `4a5affa9867c6e5ae188c3070b09c8ac97bdafdd941c6cc7bc45a5cdc844006b`; `driver/driver.go` `58ba1924991a0e8268d6b62b70b802cef39e8f774c4578e1c06c7cb34607cca1`; `launcher/launcher.go` `98a5ad56d85ae47555a10c0134b9289c4d0174b7ea4d874cd5c0948df65e7d6e`; `launcher/sandbox_command.go` `c125bac17e31e70b17f16fa9f27e4ec3611293d203092c44f4a8eb15907ee3df`; `app/control_cmd.go` `bc2d376050ef36425df55b03f84fc9feb7733dcd0900bf39d56221dfa7734796`.
+
+## Usage Manager 18 — inventário, aliases e sincronização (2026-12-22T05:53Z)
+
+- `go test -json -count=1 -tags=gtk3 ./internal/nexus/store -run Manager` — **exit 0**; 15/15 eventos de teste PASS em `internal/nexus/store` (3.958s). `npm --prefix web exec -- vitest run src/features/usage/managerAccountsModel.test.ts src/features/usage/ManagerAccountsPanel.sync.test.tsx` — **exit 0**, 2 arquivos/24 testes PASS em 4.41s.
+- Os casos provam deduplicação de duas aliases para uma cobrança, fusão de janelas complementares sem colapsar resets, preferência pela medição válida mais nova, limites de ciclos/atribuição e edição simultânea de pessoa/equipe com conflito de revisão e preservação do rascunho. `TestManagerObservedPeakSeparatesCyclesAndAssignments`, `TestManagerObservedPeakCollapsesAliasSamplesPerBucket`, `TestManagerCycleCoverageMergesAliasBuckets` e testes Web de `managerSync`/`rebaseManagerDraft` passaram.
+- A evidência W geral deste snapshot também passou: `npm run quality` (206 arquivos/1.257 testes), `make web-verify` (relatório `DEV/validation/FRONTEND_2026-12-22T05-17-15Z.md`) e `node web/scripts/e2e-manager-reports.mjs` (seis capturas PT-BR/EN/ES desktop/mobile, Axe sem violações, sem erro de console/rede). Esses gates não aceitam T20–T22 automaticamente.
+- SHA-256: `managerAccountsModel.ts` `20fd921ea8021e9c824d9c3db143baf6f20f54493de08a471096ee7c270337a7`; `managerAccountsModel.test.ts` `284e6ed95722af86d4b35f7dc9a25b9f4e36a4c7c42a66c72a424a2daec59ecd`; `ManagerAccountsPanel.tsx` `27c81f01408643d5f649e8394e6395734405eacd40444530401b3acdf7c9df85`; `ManagerAccountsPanel.sync.test.tsx` `a88fcc5b9127521b40f5cc604aefcc4f9a7f3d539e08df6d14e6d7179fa6f787`; `store/manager_metrics.go` `c0c8ba4962ae0de76da1023c35cc9004c8305e07fe2b49e65231f974b472f569`; `store/manager_metrics_test.go` `17cb60a7d5039f3ce8f09736564c2d865bb82f9e20820f50a5582fff400c5816`.
+
+## Usage Manager 09 — aliases, exclusão e cooldown (2026-12-22T05:57Z)
+
+- `go test -json -race -count=1 -tags=gtk3 ./internal/core/scheduler ./internal/nexus -run 'Alias|Rotation|Continuity|Balanced'` — **exit 0**; 90 testes principais distintos, 118 eventos PASS incluindo subtestes, 0 FAIL. Pacotes scheduler 4.609s e nexus 35.970s.
+- Revisão do snapshot confirmou agrupamento antes do ranking pela identidade verificada, representante elegível/recente, propagação de exclusão e cooldown por escopo, mudança de representante sem repetir identidade, binding obsoleto sem suplantar observação nova e novos bloqueios finais no salto de continuidade. Nenhum merge por e-mail de identidade não verificada.
+- SHA-256: `scheduler/aliases.go` `fd02606da3fb507529b00055236e04b92c02d949fcd604eb7e5ed01a3f94fd9d`; `scheduler/rotation.go` `cbaf3b0cabab1deb74abccf36d8a54ca453e3a7356f83215e288243f275b9d90`; `scheduler/scheduler.go` `0cfda9ee205b3433a67408e25a77d0dc8fb746add3b1ad3909637695272d7bb3`; `alias_identity_test.go` `3bb95e54383d863990490fd5784debde2f158618d8d8b4e1d28023285c6151fa`; `alias_regression_test.go` `0fe06b3af1073cc00d2e335edadb2b9714bac4300e6f78d8fddb5e8561287616`; `rotation_identity_scope_test.go` `bdf3ede47652b5d46d86fbfeed0b9c75a6c1aca44b6847da4a2112be4136b8b3`; `cooldown/cooldown.go` `479a7e839445907851eb601f3b4d866320dd426a304ce9a4b484b326d07c3187`; `nexus/continuity_controller.go` `9bbb99410e4c26157bfe133d95fd3d23ce3bedf7bfa11f21c83248227dbfdbd2`; `continuity_alias_identity_test.go` `e45ed17ddc5288ed65e94ab1d9fd845a17a95a6dd3f1bd22fed8cf8f86433b93`; `continuity_lineage_cooldown_test.go` `e32836de48711e0e75ec2f1732046f77fc508b8cdb2e71cedf35c9d1111e78eb`; `continuity_final_revalidation_test.go` `f4ffc40eb61812b0bc9deb9b7db5f474c49949bf9a07e0c6cb6435f085085ce2`.
+
+## Usage Manager 10 — distribuição concorrente e reinício (2026-12-22T06:01Z)
+
+- `go test -json -race -count=3 -tags=gtk3 ./internal/core/scheduler -run 'Balanced|Rotation'` — **exit 0**; 23 testes principais distintos, 93 eventos PASS incluindo subtestes, 0 FAIL; pacote scheduler 10.929s.
+- `TestBalancedDistributionAcrossProcesses` sincronizou 30 processos por barreira, cada um com seletor recém-criado e cursor persistido; em cada uma das duas rodadas houve `a:10 b:10 c:10`. O comando repetiu esse cenário três vezes e as seis rodadas ficaram 10/10/10. A mesma seleção cobriu empate com conta ocupada; a suíte filtrada cobriu também prioridade por saldo, cache stale e estado totalmente esgotado/próximo reset.
+- SHA-256: `scheduler/rotation.go` `cbaf3b0cabab1deb74abccf36d8a54ca453e3a7356f83215e288243f275b9d90`; `scheduler/scheduler.go` `0cfda9ee205b3433a67408e25a77d0dc8fb746add3b1ad3909637695272d7bb3`; `rotation_process_test.go` `2abd00b89ced39cbc40d058f33f8726bb8cb70f99712199fe2d7ed889f970100`; `session_load_test.go` `f9abd8ae847d49534d48bda3fc1108fd4a001283d058095e601c0fb7073d5d7d`; `rotation_exhausted_test.go` `f4814d8ab46d3cf676a9194a7c8ff1f8fe6d0df3ae0703f46ca4cf5972cab9ad`; `scheduler_test.go` `f86684e2a8ef374893865620b51dfe491159066f7f4108596e4296a36130b5ed`.
+
+## Usage Manager 11 — titularidade única da troca (2026-12-22T06:05Z)
+
+- `go test -json -race -count=1 -tags=gtk3 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Claim|Handoff|Continuity|QuotaMonitor'` — **exit 0**; 127 testes principais distintos, 171 eventos PASS incluindo subtestes, 0 FAIL. registry 1.376s, handoff 22.044s, nexus 51.822s.
+- `TestManualAndAutomaticHandoffSingleOwner` e `TestManualAndAutomaticHandoffCrossProcess` exercitam atores manual/terminal/monitor na mesma reserva em processos/registros concorrentes; um titular vence. `ClaimContinuity` e `ReleaseContinuity` mantêm token/razão e não deixam token estrangeiro liberar; guardas de revogação, erro de leitura, destino recusado e falha preservam a origem. As fixtures usam launcher que falha caso um provider real seja iniciado.
+- SHA-256: `registry/continuity_claim.go` `e67a6e2f4ba15eb5649b6c8f3faacf17a04e371d087bc985a47faf64f1aa8d55`; `registry/continuity_claim_test.go` `f1aa6a465bc5aa21c143784097f19a5fb1e32328061763923152304b6ef74c6a`; `handoff/continuity.go` `e47205aeb1fc3ab0401481a62875053d12f221aef649f771b52de587bdca9fd9`; `handoff/continuity_claim_test.go` `1f08a8eb69f5e4cafb1bf21d9931946ca8cf94382d2eb0ac4b97e440146645c4`; `handoff/continuity_rollback_test.go` `124b158442b073588cc64fd0f55634619d82c95a9b349dbf95f4048bc1b2153c`; `nexus/continuity_controller.go` `9bbb99410e4c26157bfe133d95fd3d23ce3bedf7bfa11f21c83248227dbfdbd2`; `nexus/continuity_guard_test.go` `c4565f0229c1e8f398ea2c3bb9dee32a5323b2a8e27a6f8485bb143a469cc194`; `nexus/continuity_alias_identity_test.go` `e45ed17ddc5288ed65e94ab1d9fd845a17a95a6dd3f1bd22fed8cf8f86433b93`.
+
 ## B4/D — sessão Manager e gate de continuidade/fuzz (2026-12-21)
 
 - **Reprodução (RED):** `go test -count=1 ./internal/control/web -run TestManagerRoleIsConfinedToManagerAllowlist` falhou com `403 {"error":"manager session: this device cannot change the workspace"}` em `POST /api/v1/session/logout` e `POST /api/v1/session/rotate`. Um dispositivo remoto Manager não conseguia encerrar a própria sessão.
@@ -4246,7 +4436,7 @@ Aceites de 08, 15 e 16 mantidos.
 - **T27 segue EXTERNO:** `docs-verify.mjs` exige manifesto ancorado em SHA publicado; estas capturas são locais e não substituem a certificação no SHA publicado.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-21T22:37:33Z
+## Frontend gate — 2026-12-22T22:09:34Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 
@@ -4422,3 +4612,263 @@ Snapshot: HEAD `df5127cc`, 51 arquivos de código sujos da frente concorrente; h
 ## Sonda T14 após autorização — 2026-12-22T00:35Z
 
 `nexus usage --refresh --json`: todas as identidades autenticadas com quota positiva (ex.: `codex:kivergmail` 5h 100%/semanal 16%, `codex:ia` semanal 45%, `claude:ia1` 5h 41%/semanal 64%, `claude:ia3` 100%/100%, além de AGY). Nenhuma identidade está naturalmente esgotada agora; o usuário autorizou a ação (“faca”), mas o critério proíbe fabricar esgotamento com consumo deliberado. Permanece `EXTERNO/PARCIAL` até ocorrer esgotamento natural observável em sessão descartável autorizada.
+
+## Revisão independente Claude — resolução Manager (2026-12-22T00:58Z)
+
+**Tipo:** revisão estática somente leitura, não é teste nem PoC. Artifact com prompt e saída bruta: `.omx/artifacts/claude-usage-manager-resolution-20261222T0058Z.md`.
+
+- Remoto `release/v1.0.0` consultado com `git ls-remote`: `6826c801cc745642c08cc7a90b4c220c27e2a587`, igual ao HEAD local.
+- `systemctl --user is-active nexus-manager-internal.service` → `inactive`.
+- `node scripts/docs-verify.mjs` → exit 0, 274 Markdown e 33 assets.
+- `node web/scripts/e2e-manager-reports.mjs` → PASS antes da revisão: API local com dados sintéticos, USD 12→0→12→12, seis capturas desktop/mobile PT-BR/EN/ES, Axe e erros de console limpos. Não prova mitigação Host nem comportamento do diff Go.
+- Claude encontrou no código risco alto de leitura por Host/DNS rebinding; não relatou caminho prático de escrita, sem PoC. Identificou também reconciliação global de chats e tarefas de fundo no processo Manager. Esses riscos impedem religar o serviço.
+- Reabertas 08,09,10,11,12,13,15,16,17,18,20,21,22,25,26,27; **11/29 aceitas** para a árvore dirty (16 abertas, T14 externa e T29 NO_GO). A integração da análise de design Claude já arquivada em `.omx/artifacts/claude-manager-design-20261221T204004Z.md` adiciona achados no agrupamento por provedor, cobertura de ociosidade por grupo, custos/CSV, previsão e preservação de rascunho. T27 segue válida no SHA `6826c801`, mas aberta para o próximo candidato. Nenhum gate foi atribuído aos fontes dirty.
+- Plano executável e critérios de aceite atualizados em `docs/superpowers/plans/2026-12-18-usage-manager.md`. Gates Go completos anteriores pertencem a snapshot anterior; nenhum resultado deles é atribuído a este dirty diff. Sem commit/push/start de serviço.
+
+## 2026-12-22 — S1–S5 Manager LAN (boundary, mux, passivo, docs)
+
+**Escopo:** `release/v1.0.0`, working tree dirty (baseline HEAD `db872b0e540f50d89946e8170bfb04a430027379`; origin `6826c801`). Sem commit/push; serviço permanece inativo.
+
+- **S1/S2** — `internal/control/web/manager_lan_boundary_test.go` (novo): Host exato do listener com porta; aceita `127.0.0.1:<porta>` e `localhost:<porta>` em loopback; rejeita Host vazio, `nexus.dev`, domínio externo, porta errada, trailing dot e `localhost.evil`; peer fora do CIDR; `Sec-Fetch-Site: cross-site` em GET/HEAD/OPTIONS; ausência/presença de `Sec-Fetch-Site` permitida; `managerInternalBoundary` nunca invoca o handler interno em recusa (contador). Implementação: `managerLANAllowed`, `managerHostAllowed`, `managerInternalBoundary` em `server.go`, aplicados antes de CORS/OPTIONS/rotas/SPA/assets.
+- **S3** — `registerManagerInternalRoutes` em `routes.go`: mux deny-by-default com sessão Manager efêmera (sem cookie reutilizável), relatórios, atribuição, assinaturas, capacidade, custo e recursos. `/api/v1/health`, bootstrap, pair, desktop bootstrap, shared observations, Browser MCP e Workspace retornam 404/403; token de bootstrap válido não cria sessão Controller (`TestManagerLANBootstrapTokenDoesNotIssueControllerSession`).
+- **S4** — processo passivo: `Core.Start` não inicia monitores de quota/capacidade nem reaper quando `ManagerInternal`; `Server.startBackgroundServices` não reconcilia chat runs, não inicia attention push nem publica endpoint Browser nesse modo (`TestManagerLANStartIsPassive`). `TestManagerInternalSessionBootstrapDoesNotIssueReusableCookie` ajustado para o listener real.
+- **S5** — `docs/architecture/manager-accounts.md` e `docs/cli/README.md` documentam bind/CIDR/Host, ausência de login e risco residual, processo passivo/frescor, superfície de rotas, operação e recuperação.
+
+**Comandos e resultados:**
+
+```
+go test -count=1 -tags gtk3 ./internal/control/web -run 'TestManagerLAN'        → ok 0.188s (exit 0)
+go test -count=1 -tags gtk3 ./internal/control/web -run 'TestManagerLAN|TestManagerInternal|TestManagerRole' → ok 0.178s (exit 0)
+go test -count=1 -tags gtk3 ./internal/control/web                              → ok 106.337s (exit 0)
+go test -race -count=1 -tags gtk3 ./internal/control/web -run 'Manager|Monitoring|Bootstrap|Origin' → ok 37.499s (exit 0)
+go test -count=1 -tags gtk3 ./internal/control/web -run 'TestManagerLAN' (após teste de boundary) → ok 0.188s (exit 0)
+go build -tags gtk3 ./internal/... ./cmd/...                                   → exit 0
+node scripts/docs-verify.mjs                                                   → 274 Markdown, 33 assets, exit 0
+git diff --check                                                               → sem saída
+```
+
+**Observação:** o teste de boundary adicionado depois da execução `-race` foi validado apenas sem race; repetir em V1. Gates completos restantes (Go full race, `make quality`, `make web-verify`, `make security`, E2E, V1) ainda não reexecutados sobre a árvore congelada.
+
+## 2026-12-22T02:35Z — D2 e correções parciais T20
+
+**Árvore:** `release/v1.0.0`, HEAD `9d7d0ec5365620af9c2bbe4420347e49ab52c518`, remoto `6826c801cc745642c08cc7a90b4c220c27e2a587` (3 à frente, 0 atrás). Alterações locais compartilhadas preservadas. Unidade Manager inativa. Hash agregado dos 12 arquivos Web tocados neste registro (sha256sum por arquivo, em ordem listada no comando): `f5ffcbd2b262a835b5460bbebec0b4936f689f7017b956eaa2d57acd23592145`.
+
+- **D2:** `preventive_switching` tem consentimento próprio, padrão desligado, separado de `automatic_fallback`. A interface existente de balanceamento explica o limiar e exige comutação entre turnos; anúncio de recurso e textos PT-BR/EN/ES atualizados. Testes focados: `npm --prefix web exec -- vitest run src/features/usage/managerReportModel.test.ts src/features/usage/ManagerReportGroups.test.tsx src/features/usage/UsageBalancingPanel.test.tsx src/features/work/featureAnnouncements.test.ts` → exit 0, 4 arquivos/25 testes. `npm --prefix web run typecheck` → exit 0. Prettier check dos 12 arquivos acima → exit 0. Estes resultados cobrem apenas os arquivos listados, não o gate Web integral.
+- **T20 parcial:** os grupos de relatório agora agregam evidência de custo reportado uma vez por conta e janela (inclusive USD 0 observado), preservando custos equivalentes/inferidos como classes separadas. A chave de janela já inclui provedor. Os testes acima incluem agregação por conta com múltiplas janelas e a distinção entre zero medido e ausência de observação. T20 segue aberto até os gates W/E2E e revalidação da árvore congelada.
+- **Documentação:** `git diff --check` → exit 0. `node scripts/docs-verify.mjs` → exit 1, corretamente: o manifesto não certifica alterações visuais não publicadas em `ManagerReportGroups.tsx`, `UsageBalancingPanel.tsx`, `managerReportModel.ts`, `featureAnnouncements.ts`, três locales e `nexus/api.ts`. Sem atualizar manifesto ou reutilizar captura antiga; T26/T27 permanecem NO_GO até evidência no candidato permitido.
+- **Efeito relacionado:** a documentação de Manager agora esclarece que mudança de responsável, equipe ou ownership reinicia o limite histórico, enquanto alteração de meta ou rótulo do plano não. `TestManagerTargetPreservesAssignmentBoundary` já cobre mudança de equipe e meta; reexecutar no gate Go da árvore atual.
+
+Uma suite `go test -race -count=1 -tags gtk3 ./internal/core/scheduler ./internal/nexus ./internal/app ./internal/control/host ./internal/control/driver ./internal/control/handoff ./internal/nexus/store` estava ativa ao registrar este ponto; seu resultado não é atribuído nesta seção. A suite própria seguinte está registrada abaixo.
+
+## 2026-12-22T02:49Z — Go race parcial, ambiente concorrente
+
+**Árvore testada:** HEAD `9d7d0ec5365620af9c2bbe4420347e49ab52c518`, alterações locais em arquivos Go. Hash agregado do diff Go de `internal/app`, `internal/control/web`, `internal/core/config` e `internal/nexus`, incluindo hashes dos quatro arquivos Go novos: `91692885fdb2793ed0075f1f8d6e1bd1b3d71a029dcdf3ec6148fe3292e7b94e`.
+
+```
+GOCACHE=/tmp/nexus-manager-root-gocache-20261222 go test -race -count=1 -tags gtk3 ./internal/core/config ./internal/core/profilepolicy ./internal/core/scheduler ./internal/control/registry ./internal/control/handoff ./internal/control/host ./internal/control/launcher ./internal/app ./internal/control/web ./internal/nexus ./internal/nexus/store
+```
+
+**Exit 1, não é gate aprovado.** Passaram config (2.5 s), profilepolicy (34.4 s), scheduler (4.9 s), registry (11.6 s), handoff (29.5 s), host (16.0 s), launcher (22.1 s) e app (141.1 s). `internal/control/web` falhou quando o TestMain não conseguiu gravar arquivos em `/tmp/ai-control-web-test-519960310` (`ENOSPC`); os testes de shared observations retornaram 400/503 em cascata. `internal/nexus` e `internal/nexus/store` excederam o timeout de 10 min durante migrações SQLite (`TestInteractiveLeadReservationCanBeReleasedAndReclaimed` e `TestProjectIntelligenceScanNullLeaseOwner`). A captura ocorreu enquanto outra execução com `-race` (PID 57191, mesmas áreas nexus/store) também usava CPU e temporários. Após a limpeza automática, `/tmp` tinha 48 GiB livres e 62% dos inodes; isso não identifica retrospectivamente se o ENOSPC foi quota ou pressão transitória. Nenhum arquivo foi apagado.
+
+**Recuperação:** esperar a execução concorrente e repetir os dois casos SQLite e o pacote Web sem concorrência, com `-p 1`, `GOCACHE` isolado e `TMPDIR` criado pelo executor em `/home/desenvolvedor/.cache`. Até esses resultados, 08–13/25 permanecem abertos. Ver também o diagnóstico no `DEV/HANDOFF.md`.
+
+## 2026-12-22T02:52Z — SQLite focado e suites completas em série
+
+Após PID 57191 sair, os casos que haviam expirado passaram sem concorrência:
+
+```
+TMPDIR=/home/desenvolvedor/.cache/nexus-manager-go-tmp.BpBVX3 GOCACHE=/tmp/nexus-manager-root-gocache-20261222 go test -p 1 -race -count=1 -tags gtk3 -timeout 5m ./internal/nexus ./internal/nexus/store -run 'TestInteractiveLeadReservationCanBeReleasedAndReclaimed|TestProjectIntelligenceScanNullLeaseOwner'
+```
+
+Exit 0: nexus 5.043s, store 4.409s. A suite completa de `internal/control/web`, `internal/nexus` e `internal/nexus/store` agora roda serialmente com `-p 1`, GOCACHE isolado, TMPDIR persistente e timeout de 20m por pacote. Ainda sem resultado integral.
+
+## 2026-12-22T03:20Z — gates focados, Web/E2E e correções de descoberta/cache
+
+**Escopo:** mesma árvore dirty sobre `9d7d0ec5` (sem commit/push; serviço Manager continua inativo). Nenhum gate acima foi descartado; esta rodada complementa os resultados parciais enquanto outra suíte serial (`go test -p 1 -race ... ./internal/control/web ./internal/nexus ./internal/nexus/store`, PID 203474) estava em execução — nenhum teste pesado foi rodado em paralelo a ela além dos listados que já terminaram.
+
+**Correções desta rodada:**
+
+- `web/src/i18n/locales/{en,es,pt-BR}.ts`: adicionadas as chaves-base `usage.managerReportMeasuredObservations` (o audit estático exige a chave base além de `_one`/`_other`). `vitest` de Usage/i18n voltou a passar.
+- `internal/control/web/auth_store.go`: `readListenState` aceita `ListenState.ManagerInternal` sem sondar `/api/v1/health` (rota intencionalmente ausente no modo Manager; a descoberta continua condicionada a `processAlive`). Corrige `nexus web url` e a inicialização do E2E Manager. Novo teste `TestReadListenStateAcceptsLiveManagerServerWithoutHealthRoute`.
+- `internal/control/web/server.go`: removida anotação de tipo redundante (`QF1011`, staticcheck) em `handler := withGzip(mux)`.
+- `web/scripts/e2e-manager-reports.mjs`: asserções atualizadas para o contrato deny-by-default (`/api/v1/workspaces` e monitoramento 404/403/401) e para o snapshot de inventário de 15s (polling de até 20s ao alternar a conta offline).
+
+**Comandos e resultados:**
+
+```
+go test -race -count=1 -tags gtk3 ./internal/core/quota ./internal/core/scheduler ./internal/nexus -run 'Eligibility|Balanced|Continuity|Fallback' → ok (1.059s / 4.548s / 50.864s) exit 0
+go test -race -count=1 -tags gtk3 ./internal/core/scheduler ./internal/nexus -run 'Alias|Rotation|Continuity|Balanced' → ok (4.811s / 38.166s) exit 0
+go test -race -count=3 -tags gtk3 ./internal/core/scheduler -run 'Balanced|Rotation' → ok 10.227s exit 0
+go test -race -count=1 -tags gtk3 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Claim|Handoff|Continuity|QuotaMonitor' → ok exit 0
+go test -race -count=1 -tags gtk3 ./internal/control/registry ./internal/control/handoff ./internal/nexus -run 'Recovery|Continuity|Rollback' → ok exit 0
+go test -race -count=1 -tags gtk3 ./internal/core/profilepolicy ./internal/core/fallback ./internal/control/driver ./internal/control/launcher ./internal/app ./internal/nexus -run 'Monitoring|ExecutionPolicy' → ok exit 0
+go test -race -count=3 -tags gtk3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated' → ok (96.918s / 27.281s / 5.374s) exit 0
+go test -race -count=1 -tags gtk3 ./internal/control/host ./internal/control/handoff ./internal/control/web ./internal/nexus -run 'Continuity|TerminalHandoff|Discover|Rollback' → ok exit 0
+go test -race -count=1 -tags gtk3 ./internal/control/web -run 'Monitoring|ManagerRole' → ok 5.188s exit 0
+go test -count=1 -tags gtk3 ./internal/nexus/store -run Manager → ok 3.928s exit 0
+go test -count=1 -tags gtk3 ./internal/nexus/store ./internal/control/web -run 'Manager|Manual' → ok exit 0
+go test -count=1 -tags gtk3 ./internal/nexus/store -run 'Manager|Coverage' → ok 3.324s exit 0
+go test -count=1 -tags gtk3 ./internal/control/web -run 'Manager|Monitoring' → ok 1.921s exit 0
+go test -count=1 -tags gtk3 ./internal/control/web -run 'TestReadListenState|TestListenStateRoundTrip' → ok exit 0
+vitest run src/features/usage src/i18n src/features/work/featureAnnouncements.test.ts src/features/work/featureReveal.test.ts src/app/tour/tourTargets.test.ts → 32 files / 199 tests passed, exit 0
+npm run typecheck / lint / lint:styles / check:styles / format:check / build → exit 0
+node web/scripts/e2e-manager-reports.mjs → PASS (47.72s) exit 0; evidência /tmp/nexus-manager-link-evidence-9FZM7u
+make format-check → exit 0
+make lint-go GO_TAGS=gtk3 → 0 issues exit 0
+make security GO_TAGS=gtk3 → 0 vulnerabilidades alcançáveis exit 0
+make web-verify → PASS, relatório DEV/validation/FRONTEND_LATEST.md (2026-12-22T03-15-33Z) exit 0
+go test -race ... ./internal/nexus/store (isolado TestMissionScheduleClaimIsAtomicAcrossWorkers) → ok 4.253s
+go test -race ... ./internal/nexus -run TestStopWaitsForInFlightSafeApplyAndStopsCommittedGeneration → ok 4.367s
+```
+
+**Inconclusivo:** execuções `-race` dos pacotes grandes `internal/nexus`/`internal/nexus/store` em lote timeout (900s/600s) com stack em `store.Open`/migrate; o mesmo binário de teste isolado passou rápido. A causa concorrente confirmada foi outra suíte serial em execução (PID 203474) e, segundo o registro 02:49Z, um episódio de ENOSPC no temp dir do TestMain de web. Repetir os pacotes completos isoladamente após o término do PID 203474. `make quality` completo (test-go + test-frontend) não foi executado nesta rodada.
+
+## 2026-12-22T03:30Z — D1 bracketed paste no draft
+
+**Causa raiz:** `draftState` tratava qualquer entrada iniciada por `ESC` como sequência sem texto e ignorava o conteúdo entre `ESC[200~` e `ESC[201~`; colar texto não marcava rascunho e fragmentos entre chunks podiam perder a detecção. Além disso, `processAttachedInput` não alimentava o rastreador e `CmdSubmitPrompt` não limpava o draft.
+
+**Mudança:** `internal/control/host/input_draft.go` ganhou `draftTracker` com estado de paste (`inPaste` e `partial` para marcadores partidos entre chunks); CR/Ctrl-C/Ctrl-U dentro do paste são texto, não submit/clear; `SessionHost` mantém o tracker; `processAttachedInput` e `CmdInput` rastreiam a entrada; `CmdSubmitPrompt` chama `clearInputDraftLocked`. Testes novos em `input_draft_test.go` cobrem paste completo, com CR embutido, fragmentado byte a byte, marcador parcial isolado e Enter fora do paste.
+
+```
+go test -count=1 -tags gtk3 ./internal/control/host -run 'TestDraft' → ok 0.009s exit 0
+go test -count=1 -tags gtk3 ./internal/control/host → ok 2.196s exit 0
+go test -count=1 -tags gtk3 ./internal/control/host ./internal/nexus -run 'Draft|Continuity|Preventive' → ok exit 0
+```
+*** [DEV/WORKLOG.md#BA0C]
+
+## 2026-12-22T03:30Z — D1 bracketed paste no draft
+
+Implementado o rastreamento stateful de bracketed paste em `internal/control/host/input_draft.go` (`draftTracker` com `inPaste` e `partial` para sequências partidas entre chunks). Entrada dentro de `ESC[200~ ... ESC[201~` é texto: CR/Ctrl-C/Ctrl-U não enviam nem limpam o draft; Enter fora do paste continua limpando. `processAttachedInput` passou a alimentar o rastreador, e `CmdSubmitPrompt` limpa o draft explicitamente. Testes `TestDraftTrackerBracketedPaste` cobrem paste completo, com CR embutido, fragmentado e marcador parcial. Suíte `internal/control/host` completa e recorte `Draft|Continuity|Preventive` de `internal/nexus` passaram (exit 0).
+
+## 2026-12-22T03:32Z — D3/D4/D5 e falso vermelho por ambiente
+
+A execução `go test ./internal/core/scheduler -run 'OpenSessions|Balanced'` falhou porque o shell da sessão exporta `NEXUS_DATA_DIR`, `NEXUS_STATE_DIR`, `NEXUS_CONFIG_DIR` e `AI_MANAGER_DATA_DIR` apontando para um diretório compartilhado (`/tmp/tmp.kGBLq0UFY1`); `t.Setenv("AI_CLI_STATE_DIR", ...)` não sobrepõe `NEXUS_STATE_DIR`, e o cursor `account-rotation.json` e `cooldowns.json` vazaram entre testes (primeiro retorno `account-b`/`account-c`, contagem 12/12 e cooldown falso). Com as variáveis `NEXUS_*`/`AI_*` limpas, `go test -count=1 -tags gtk3 ./internal/core/scheduler -run 'Balanced|OpenSessions'` passou (0.964s). Não foi alterado código de produto por essa falha.
+
+Testes nomeados das frentes D3–D5, com o mesmo ambiente limpo:
+
+```
+go test -count=1 -tags gtk3 ./internal/core/scheduler -run 'TestBalancedDistributionAcrossProcesses|TestRotationCountsVerifiedAccountOnce|TestOpenSessions' → ok 0.552s
+go test -count=1 -tags gtk3 ./internal/control/handoff -run 'TestContinuityPTYEndToEnd' → ok 0.110s
+go test -count=1 -tags gtk3 ./internal/control/launcher -run 'TestMonitoringAdmissionAcrossProcesses' → ok 0.383s
+go test -count=1 -tags gtk3 ./internal/nexus -run 'TestPreventiveSwitchEndToEnd' → ok 0.259s
+go test -count=1 -tags gtk3 ./internal/core/provider/adapters/claude -run 'ListConversations|ProjectDirName' → ok 0.007s
+go test -count=1 -tags gtk3 ./internal/nexus -run 'Preventive|ApproachingLimit' → ok 0.230s
+go test -race -count=1 -tags gtk3 ./internal/control/host -run 'TestDraft' → ok 1.041s
+```
+
+Observação: nos comandos acima é necessário remover `NEXUS_DATA_DIR/NEXUS_STATE_DIR/NEXUS_CONFIG_DIR/AI_MANAGER_*` herdados do shell desta sessão; caso contrário, cursor/cooldowns compartilhados contaminam testes unitários do scheduler.
+
+## 2026-12-22T03:55Z — D2 guard, D3 cursor com sessão aberta, panic nil registry
+
+**D2 (consentimento preventivo no guard):** `continuityGuard` e `wireQuotaContinuity` exigiam `automaticContinuityEnabled()` mesmo para `ContinuityApproachingLimit`, anulando o opt-in separado `preventive_switching`; exigiram `preventiveSwitchingEnabled()` no ramo preventivo. `preventive_continuity_e2e_test.go` agora roda com `AutomaticFallback=false, PreventiveSwitching=true`, prova o bloqueio por `nexus.input_draft=true` antes da troca e depois libera. PASS.
+
+**D3 (cursor ignorado com sessões abertas):** `SelectNextBalancedProfile` desviava para `SelectBestProfile` sempre que `identityLoad` era não vazio, perdendo o cursor persistido em empates; novo `rotateLoadAwareSelection` escolhe entre líderes empatados usando `account-rotation.json` sob lock, preservando a ordem por carga. Teste novo `TestBalancedWithOpenSessionRotatesTiedProfilesByCursor` (um contador permanece ocupado; três seletores novos retornam a→b→a). `go test -count=1 ./internal/core/scheduler` e `-race -run 'OpenSessions|Balanced'` PASS.
+
+**Regressão corrigida:** `processAttachedInput` chamava `trackInputDraftLocked` sem `sh.registry`, causando panic em `TestSessionHostRawAttachByteStreamRecoalescesCSIAndSS3`; `setInputDraftLocked` agora ignora persistência quando `registry == nil`. `go test -count=1 ./internal/control/host` PASS.
+
+```
+go test -count=1 -tags gtk3 ./internal/core/scheduler → ok 1.432s
+go test -race -count=1 -tags gtk3 ./internal/core/scheduler -run 'OpenSessions|Balanced' → ok 4.438s
+go test -count=1 -tags gtk3 ./internal/nexus -run 'PreventiveSwitchEndToEnd|PreventiveSwitchingHasSeparateOptIn|Preventive' → ok 0.416s
+go test -count=1 -tags gtk3 ./internal/control/host → ok 1.986s
+```
+
+**V1 em andamento:** suíte `-race` serial dos 14 pacotes (`/tmp/nexus_v1_race.log`) iniciada antes destas correções; host falhou pelo panic já corrigido; será repetida a suíte afetada após término.
+
+## Retomada — parecer independente Claude e reconciliação do Manager
+
+**Parecer externo:** `nexus claude -p` via conta disponível do Nexus, somente leitura. Prompt e resposta em `.omx/artifacts/claude-manager-design-review-20261222T034648Z.md`. Claude não executou testes nem abriu navegador. Confronto estático no código confirmou os achados a seguir, ainda sem casos de reprodução novos:
+
+- `internal/nexus/capacitymonitor/monitor.go` poda `capacity_pace_samples` após 72h, apesar de `/manager/report` permitir 7/30/90 dias.
+- `internal/control/web/handlers_manager_report.go` descarta contas não autenticadas e omite janelas de contas verificadas sem pessoa/equipe; mensalidade/renovação de uma atribuição online não sobrevivem no relatório se a conta desconecta.
+- `ManagerReportsPanel.tsx` usa `generated_at` como “última observação”; a hora é de geração. O modo LAN é deliberadamente passivo, mas os cartões ainda não mostram idade real nem indisponibilidade de coleta.
+- `ManagerPanelApp.tsx` deixa overview e contas montados; overview e contas consultam atribuições/métricas separadamente mesmo quando uma vista está oculta. O overview corta alertas em seis, não ordena explicitamente por gravidade, não leva pessoa/equipe à decisão, não mostra excedente de renovações, exibe chaves técnicas e usa barra de utilizado enquanto a lista usa restante.
+- `managerReportModel.ts` calcula custos sem separar titularidade `company/personal/unknown`; custos antes do limite corrente da atribuição não entram nem no bucket `unattributed_cost`.
+- `routes.go` mantém endpoints internos de capacidade/custo sem consumidor; `handlers_manager_resources.go` serializa o `ProviderAccount` inteiro. A documentação descreve “leitura padrão”, enquanto o middleware permite escrita de atribuições/assinaturas dentro do CIDR.
+
+O plano M30–M38 acrescenta critérios sem alterar a contagem original T01–T29. A sugestão de Claude para somente leitura por padrão não foi adotada porque conflita com a necessidade do usuário de gerir dados na página; escrita continua restrita à LAN e o risco de confiança por CIDR permanece documentado.
+
+**Validações desta retomada:** `git ls-remote origin refs/heads/release/v1.0.0` retornou `9d7d0ec5365620af9c2bbe4420347e49ab52c518`, igual a HEAD; a atualização remota veio de fora desta sessão. W (32 arquivos/199 testes), typecheck, ESLint, Stylelint, format, check:styles, `make web-verify`, E2E Manager e E2E de balanceamento passaram. Race serial de `internal/control/web`, `internal/nexus`, `internal/nexus/store` passou. Capturas locais sintéticas foram inspecionadas em desktop PT-BR e mobile EN: os cards cabem sem rolagem horizontal aparente, a segunda vista é acessível por rolagem; esses screenshots não certificam SHA publicado. `make quality` com sysroot GTK3 chegou a `test-go` e terminou exit 143, causa não identificada; `make security` ainda não foi repetido nesta árvore. `docs-verify` exit 1 pelas mudanças visuais dirty sem captura no SHA candidato. A matriz permanece 11/29; não há aceite T27/T29 nem prova T14.
+
+## 2026-12-22T05:20Z — Aceite local M30–M38 e gates atuais
+
+**M30–M38 ACEITOS localmente:**
+
+| ID | Entrega | Prova |
+|---|---|---|
+| M30 | Retenção de 90 dias e primeira/última observação por dimensão. | `TestCapacityPaceRetentionKeepsNinetyDaysAndPrunesOlderSamples`; full store/nexus. |
+| M31 | Relatório mantém assinatura/renovação de conta offline. | `TestManagerReportKeepsOfflineAssignmentsAndUnassignedHistoryAcrossNinetyDays`; E2E Manager. |
+| M32 | Histórico sem atribuição não é transferido retroativamente. | O teste acima verifica ciclo sem pessoa/equipe de 80 dias e conta offline de 60 dias. |
+| M33 | Custos separados por titularidade/moeda e período pré-atribuição; CSV com período/geração/filtro. | `TestManagerReportSeparatesCostEvidenceAndAttribution`, modelos/CSV, E2E DB/CSV. |
+| M34 | `observed_at` real, erro explícito e snapshot anterior mantido com aviso stale. | Handler tests e `ManagerReportsPanel.cost.test.tsx`; full Web. |
+| M35 | Requests concorrentes coalescidos e polling só na vista/aba ativa. | `managerReadRequests.test.ts`, `ManagerPanelApp.test.tsx`, sync tests. |
+| M36 | Visão acionável e responsiva, com uso/restante, cobertura e rótulos localizados. | Overview tests; 6 capturas desktop/mobile PT-BR/EN/ES, Axe sem violações. |
+| M37 | Renovações passadas/próximas, URL, tour único e proveniência sem inferir pessoa. | Overview/History/announcement/tour tests e E2E Manager. |
+| M38 | DTO allowlist e 404 para endpoints internos sem consumidor. | Testes DTO, snapshot e mux LAN. |
+
+**Gates:**
+
+```
+npm run quality (web) → PASS, 206 arquivos/1.257 testes; check:styles, format, ESLint, Stylelint e TypeScript
+make web-verify → PASS; DEV/validation/FRONTEND_2026-12-22T05-17-15Z.md
+node web/scripts/e2e-manager-reports.mjs → PASS; seis capturas; Axe limpo; /tmp/nexus-manager-link-evidence-Rtbmt8
+go test -count=1 -tags=gtk3 ./internal/nexus ./internal/nexus/store ./internal/control/web ./internal/nexus/capacitymonitor → PASS (220.830s / 52.831s / 106.247s / 5.555s)
+go test -race -count=1 -tags=gtk3 ./internal/nexus/store ./internal/control/web ./internal/nexus/capacitymonitor -run 'TestCapacityPaceRetentionKeepsNinetyDaysAndPrunesOlderSamples|TestManagerReportKeepsOfflineAssignmentsAndUnassignedHistoryAcrossNinetyDays|TestManagerReportDeduplicatesAliasesAndKeepsTeamOnlyHistory|TestManagerReportSeparatesCostEvidenceAndAttribution|TestManagerReportWithoutCostEvidenceStaysUnknown|TestManagerResourceDTOAllowsOnlyManagerFields|TestManagerResourceInventoryReusesShortLivedSnapshot|TestManagerInternalResourcesRouteUsesSnapshot|TestManagerLANManagerMuxDeniesNonManagerRoutes|TestManagerHistoryCarriesSessionAuditProvenanceWithoutHumanIdentity' → PASS (store 4.485s; web 21.487s; capacitymonitor 1.078s)
+GOFLAGS='-tags=gtk3' golangci-lint run ./internal/control/web ./internal/nexus/store ./internal/nexus/capacitymonitor → PASS, 0 issues
+```
+
+`make quality GO_TAGS=gtk3` parou no `lint-go`: Wails não carrega porque faltam `glib-2.0`, `gobject-2.0`, `gtk+-3.0`, `webkit2gtk-4.1`, `gio-unix-2.0` e `libsoup-3.0` no `pkg-config`. `make security GO_TAGS=gtk3` foi executado e `govulncheck` parou no mesmo carregamento. Assim, gates Go/lint/security globais não são PASS. O primeiro `make web-verify` saiu 143 em lint; a repetição sem concorrência passou integralmente.
+
+M30–M38 não alteram a contagem original: T01–T29 permanece 11/29 até revalidar as dependências reabertas. T14 continua EXTERNO/PARCIAL, T27 espera captura no SHA publicado exato e T29 segue NO_GO. `docs-verify` será executado após esta atualização documental; não usar captura histórica como evidência do candidato.
+
+## 2026-12-22T09:25Z — evidências da triagem de issues/processos
+
+```
+go test -count=1 ./internal/control/web -run 'TestAgentGroupsAPI|TestListenStateForURL' → PASS
+go test -race -count=1 ./internal/control/web -run 'TestAgentGroupsAPI|TestListenStateForURL|TestAuthenticatedAgentCancellationStopsRuntimeWithoutOrphan|TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity' → PASS (23.145s)
+go test -count=1 ./internal/nexus/store -run 'TestAgentGroups' → PASS
+go test -count=1 ./internal/control/launcher ./internal/nexus/store → PASS (6.358s / 50.252s)
+go test -race -count=1 ./internal/control/launcher → PASS (22.420s)
+go test -count=1 ./internal/control/handoff → PASS (27.264s)
+go test -count=1 ./internal/runtime -run 'Golden|Pty196|PTY' → PASS
+go vet ./internal/control/launcher ./internal/control/web ./internal/nexus/store ./internal/control/handoff → PASS
+PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot PKG_CONFIG_PATH=... go build -tags gtk3 ./cmd/nexus-hud → PASS
+go test -tags gtk3 -count=1 ./cmd/nexus-hud → PASS
+```
+
+Após as suítes completas, `~/.local/share/ai-manager/runtimes.json` ficou com 12 sessões legítimas e zero entradas `rt-*`/`runtime_*`/`mock-*`/`e2e-*`; a causa (launcher capturado em init) foi corrigida com rebind e teste. `git diff --check` e `gofmt` limpos. Sem commit, push, instalação ou homologação de SO.
+
+## 2026-12-22T12:35Z — evidências de processos de teste, registry e desktop v3
+
+```
+go test -count=1 ./internal/control/sandbox → PASS; gateway.py órfãos após teste = 0
+go test -count=1 ./internal/control/launcher ./internal/control/host ./internal/control/handoff → PASS (6.3s / 2.0s / 27.3s); /tmp/ai-control-* e nexus-sandbox-bridge-* = 0
+go test -count=1 ./internal/control/web → PASS (113.1s)
+go test -race -count=20 ./internal/control/web -run '^TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity$' → PASS 20/20 (9.9s)
+go test -race -count=30 ./internal/control/web -run '^TestAgentGroupsAPIUsesDurableProjectScopedMembership$' → PASS 30/30 (110.6s)
+go test -count=1 ./internal/control/launcher -run 'TestBuildSandboxOptions|TestCloseSharedHostBridges' → PASS
+PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot PKG_CONFIG_PATH=... go build -tags gtk3 ./cmd/nexus-desktop → PASS
+PKG_CONFIG_SYSROOT_DIR=... go test -count=1 -tags gtk3 ./internal/desktop ./cmd/nexus-desktop ./cmd/nexus-hud → PASS (0.301s; [no test files]; 0.078s)
+go vet ./internal/control/launcher ./internal/control/host ./internal/control/sandbox ./internal/control/handoff ./internal/control/web ./internal/app → PASS
+```
+
+`runtimes.json` real: 13 sessões legítimas, zero entradas `rt-*`/`runtime-*`/`mock-*`/`e2e-*`. `git diff --check` e `gofmt` limpos. Sem commit, push, instalação ou homologação de SO.
+
+## Usage Manager 29 — reconciliação final da rodada (2026-12-22T12:40Z)
+
+**Escopo.** Árvore local `release/v1.0.0` @ `df461df8` (HEAD local; `origin/release/v1.0.0` em `54fcb826`, divergente, sem push desta sessão), 118 arquivos alterados. Sem commit, push, publicação, homologação de SO ou operação destrutiva.
+
+**Revalidação desta rodada (T05/T19/T20/T22/T26/T27):**
+
+- `node web/scripts/e2e-manager-reports.mjs` → **exit 0** (48,6s; build Web + servidor real + banco descartável + API autenticada): USD 12.00 → 0 → 12.00 → 12.00 (nunca 24.00), conflito/rebase do drawer, concorrência de vínculo, preço existente, conta offline, reload, revisão obsoleta, falha injetada entre escritas, concordância histórico/banco/CSV, sem telemetria fabricada, seis capturas PT-BR/EN/ES desktop/mobile, Axe sem violações, sem erros de console/rede. Evidência em `/tmp/nexus-manager-link-evidence-cCKQXk` (6 PNGs, SHA-256 registrados abaixo).
+- `npm --prefix web run typecheck` → **exit 0**.
+- `npm --prefix web run test -- --run src/features/usage` → **29 arquivos / 166 testes PASS** (6,13s).
+- Capturas inspecionadas visualmente: desktop PT-BR (Visão do gestor, cards de uso/previsão/compromissos, banner LAN passivo) e mobile EN 390×844 (layout empilhado, sem overflow horizontal aparente, chips de rede/workspace visíveis).
+- `node scripts/docs-verify.mjs` → falha **apenas** de manifesto visual (`c212638e` não certifica alterações visuais não commitadas: 27 caminhos `cmd/nexus-desktop/main.go`, `web/src/app/ManagerPanelApp.tsx`, painéis/SCSS de Usage, `managerReportModel.ts`, locales e `nexus/api.ts`). Falha esperada para árvore suja; não atualizar manifesto nem reutilizar captura histórica.
+- `git diff --check` → **exit 0**.
+
+**Matriz T01–T29 (estado atual):** 26/29 aceitos; **T14 EXTERNO/PARCIAL** (falta sessão descartável autorizada com esgotamento natural observado e retomada real; forçar consumo é proibido); **T27 EXTERNO/PARCIAL** (evidência E2E/visual local nova validada, mas exige captura certificada no SHA candidato publicado; o SHA publicado atual `54fcb826` não contém as mudanças dirty de Usage/Manager); **T29 EXTERNO/NO_GO** (conclusão integral não declarada). T25/T26 permanecem aceitas com as evidências de 2026-12-22T08:12Z (sysroot GTK3); os gates desta rodada (E2E Manager, typecheck, Vitest Usage e race de `launcher`/`host`/`handoff`/`sandbox`/`web`) não alteram a contagem — apenas confirmam que as correções de processos/registry/desktop não regrediram o candidato.
+
+SHA-256 das capturas novas: `manager-pt-BR-desktop.png c751e19548ede52782a1938d124403a1a892533e6ea33a1e84b600829c24db9d`; `manager-en-desktop.png 69e0ddd4f1e5ad12e44b9a8d6a80cd264b90953174d177d3eb77e718e8e6cac7`; `manager-es-desktop.png 65ae10ef3afa61735240606f5084bf8bb176bbe6f73c3c030d1c3dbce5a7a75f`; `manager-pt-BR-390x844.png 40f3161fda45727d438269d58d5916765cd987da5793bfe551492bfa6920bd42`; `manager-en-390x844.png d8ee26d02cf5ed0994ebe81f1efc955415f9c68633ad592bb85518aa7cfa8db3`; `manager-es-390x844.png 3c4da894bb25932e30d28b0d2ccb4374242c694a41ec4db793a0ae8e5a6121e9`.
+
+**Próxima ação:** permanecer 26/29. T29 só fecha quando T14 tiver prova real autorizada e T27 tiver captura certificada de um candidato publicado; nenhum push/commit deve ser feito sem autorização do owner.
