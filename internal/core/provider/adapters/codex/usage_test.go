@@ -149,6 +149,7 @@ func TestCodexEmailInRolloutTextDoesNotStealAttribution(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	omegaID, gmailID := "acct-omega", "acct-gmail"
@@ -188,6 +189,7 @@ func TestCodexAttributionInvariantAtMostOneProfilePerRollout(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	ids := []string{"a1", "a2", "a3"}
@@ -225,6 +227,7 @@ func TestCodexIsolatedProfileDoesNotSeeOtherProfileSessions(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	omegaHome := filepath.Join(dataDir, "profiles", "codex", "omega", "home")
@@ -337,6 +340,7 @@ func TestCodexSharedSymlinkMigratedAway(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	hostSessions := filepath.Join(hostHome, ".codex", "sessions")
@@ -438,6 +442,7 @@ func TestCodexHostSameAccountAdoptsWhenNoIsolatedRollout(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	gmailID, omegaID := "acct-gmail", "acct-omega"
@@ -780,6 +785,7 @@ func TestCodexHostAdoptsSecondaryOnlyRollout(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	gmailID := "acct-gmail"

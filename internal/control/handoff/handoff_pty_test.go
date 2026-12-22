@@ -4,6 +4,7 @@ package handoff
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,10 +20,17 @@ import (
 
 const continuityPTYReady = "NEXUS_CONTINUITY_PTY_READY"
 
+const (
+	continuityPTYAgentID   = "agent-pty-continuity"
+	continuityPTYProjectID = "project-pty-continuity"
+)
+
 func startContinuityPTYHost(t *testing.T, reg *registry.Registry, runtimeID, workspace string, discoverers ...host.SessionIDDiscovererFunc) (*host.SessionHost, registry.RuntimeSession) {
 	t.Helper()
 	session := registry.RuntimeSession{
 		RuntimeID:    runtimeID,
+		AgentID:      continuityPTYAgentID,
+		ProjectID:    continuityPTYProjectID,
 		ProviderID:   "test",
 		ProfileID:    "synthetic",
 		Workspace:    workspace,
@@ -168,8 +176,16 @@ func TestContinuityPTYEndToEnd(t *testing.T) {
 
 	sourceClient := attachContinuityPTY(t, source.RuntimeID)
 	sendContinuityPTYTextOnce(t, sourceClient, "SOURCE_INPUT_ONCE")
+	if err := sourceClient.Detach(); err != nil {
+		t.Fatalf("detach source PTY terminal: %v", err)
+	}
 	_ = sourceClient.Close()
-
+	if !registry.IsProcessAliveWithGeneration(source.PID, source.ProviderGeneration) {
+		t.Fatalf("detaching the terminal stopped the source PTY process: %+v", source)
+	}
+	reattached := attachContinuityPTY(t, source.RuntimeID)
+	sendContinuityPTYTextOnce(t, reattached, "SOURCE_REATTACHED_ONCE")
+	_ = reattached.Close()
 	if _, err := reg.ClaimContinuity(source.RuntimeID, "pty-claim", "PTY_TEST"); err != nil {
 		t.Fatal(err)
 	}
@@ -277,6 +293,20 @@ func TestContinuityPTYEndToEnd(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "lineage", "pty-lineage.json")); err != nil {
 		t.Fatalf("recovery did not persist the handoff lineage: %v", err)
+	}
+	lineageData, err := os.ReadFile(filepath.Join(dataDir, "lineage", "pty-lineage.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lineage LineageRecord
+	if err := json.Unmarshal(lineageData, &lineage); err != nil {
+		t.Fatalf("decode recovered lineage: %v", err)
+	}
+	if lineage.CheckpointID != operation.CheckpointID || lineage.Type != "CONTEXT_HANDOFF" {
+		t.Fatalf("recovered lineage lost checkpoint or type: %+v", lineage)
+	}
+	if recovered.Successor.AgentID != continuityPTYAgentID || recovered.Successor.ProjectID != continuityPTYProjectID {
+		t.Fatalf("recovery lost Agent/project identity: %+v", recovered.Successor)
 	}
 
 	// The terminal client reconnects through the registered successor and a new

@@ -67,7 +67,10 @@ func launcherEnvValue(env []string, key string) string {
 // buildSandboxOptions assembles the host surface for a sandboxed launch: the
 // provider profile home, Nexus runtime state and (when configured) the local
 // gateway loopback ports.
-func buildSandboxOptions(_ sandbox.SandboxMode, env []string) sandbox.SandboxOptions {
+func buildSandboxOptions(mode sandbox.SandboxMode, env []string) sandbox.SandboxOptions {
+	if mode == sandbox.SandboxNone {
+		return sandbox.SandboxOptions{}
+	}
 	mounts := append(providerHomeMount(env), runtimeStateMounts(env)...)
 	forward := gatewayForward(env)
 	if forward == nil {
@@ -135,6 +138,21 @@ func sharedHostBridge(ports []int) (*sandbox.HostBridge, error) {
 	}
 	sharedHostBridges[key] = bridge
 	return bridge, nil
+}
+
+// CloseSharedHostBridges closes every process-wide loopback bridge and removes
+// the temp dir holding its socket. Call it on process shutdown (detached
+// control hosts and test binaries) so bridges do not outlive their owner.
+func CloseSharedHostBridges() {
+	sharedHostBridgesMu.Lock()
+	defer sharedHostBridgesMu.Unlock()
+	for key, bridge := range sharedHostBridges {
+		if bridge != nil {
+			bridge.Close()
+			_ = os.RemoveAll(filepath.Dir(bridge.SocketPath))
+		}
+		delete(sharedHostBridges, key)
+	}
 }
 
 // ProviderProfileHome returns the isolated home directory of a provider

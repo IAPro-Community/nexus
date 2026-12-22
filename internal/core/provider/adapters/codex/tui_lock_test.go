@@ -169,6 +169,7 @@ func TestPrepareUsesCanonicalHomeOnly(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -193,6 +194,7 @@ func TestPrepareMigratesLegacyConfigBeforeCreatingCanonicalConfig(t *testing.T) 
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -242,6 +244,7 @@ func TestPrepareFailsFastWhenTUILocked(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -268,6 +271,7 @@ func TestPrepareReusesReadyProfileWhileTUILeaseIsActive(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 	home := filepath.Join(data, "profiles", "codex", "ready", "home")

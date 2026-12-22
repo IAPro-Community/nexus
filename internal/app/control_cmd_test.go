@@ -166,12 +166,12 @@ func TestManagerInternalWebOpenUsesStandaloneManagerRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/health" {
+		if r.URL.Path != "/api/v1/manager/access" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintln(w, `{"status":"ok","version":"fixture"}`)
+		fmt.Fprintln(w, `{"access_mode":"internal-network"}`)
 	}))
 	defer health.Close()
 	state := web.ListenState{

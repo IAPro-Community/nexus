@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/browsercontrol"
@@ -59,9 +60,27 @@ type Launcher struct {
 	drivers *driver.Registry
 }
 
-var defaultLauncher = NewLauncher()
+var (
+	defaultLauncherMu      sync.Mutex
+	defaultLauncher        *Launcher
+	defaultLauncherReg     *registry.Registry
+	defaultLauncherDrivers *driver.Registry
+)
 
+// Default returns the process-wide launcher bound to the current registry
+// singletons. Rebinding lazily when ResetDefaultRegistryForTest swaps the
+// registry prevents a package-init capture of the user's real data directory
+// before test isolation env is applied.
 func Default() *Launcher {
+	reg := registry.DefaultRegistry()
+	drivers := driver.DefaultRegistry()
+	defaultLauncherMu.Lock()
+	defer defaultLauncherMu.Unlock()
+	if defaultLauncher == nil || defaultLauncherReg != reg || defaultLauncherDrivers != drivers {
+		defaultLauncher = &Launcher{reg: reg, drivers: drivers}
+		defaultLauncherReg = reg
+		defaultLauncherDrivers = drivers
+	}
 	return defaultLauncher
 }
 

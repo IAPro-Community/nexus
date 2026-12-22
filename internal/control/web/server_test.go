@@ -16,8 +16,16 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testDir, err := os.MkdirTemp("", "ai-control-web-test-*")
-	if err == nil {
+	testDir := os.Getenv("NEXUS_TEST_DATA_DIR")
+	ownedDir := false
+	if testDir == "" {
+		if dir, err := os.MkdirTemp("", "ai-control-web-test-*"); err == nil {
+			testDir = dir
+			ownedDir = true
+			_ = os.Setenv("NEXUS_TEST_DATA_DIR", testDir)
+		}
+	}
+	if testDir != "" {
 		_ = os.Setenv("NEXUS_DATA_DIR", testDir)
 		_ = os.Setenv("AI_MANAGER_DATA_DIR", testDir)
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
@@ -32,7 +40,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	nexus.ResetDefaultForTest()
 	registry.ResetDefaultRegistryForTest()
-	if testDir != "" {
+	if ownedDir {
 		_ = os.RemoveAll(testDir)
 	}
 	os.Exit(code)

@@ -23,6 +23,7 @@ func TestAdoptSessionFromSiblingProfile(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	sessionID := "01a0sibling-1111-2222-3333-444444444444"
@@ -72,6 +73,7 @@ func TestPrepareSeedsSiblingSessionsForPicker(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	sessionID := "01a0seeded-aaaa-bbbb-cccc-ddddeeeeffff"
@@ -115,6 +117,7 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	omegaHome := filepath.Join(data, "profiles", "codex", "omega", "home")
@@ -157,6 +160,7 @@ func TestPrepareEmptyDestWithManyRolloutsRespectsBudget(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	omegaHome := filepath.Join(data, "profiles", "codex", "omega", "home")
@@ -223,6 +227,7 @@ func TestForeignAccountRolloutIgnoredForQuota(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 	t.Setenv("NEXUS_CODEX_APP_SERVER", "0")
 

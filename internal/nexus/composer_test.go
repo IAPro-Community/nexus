@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -505,30 +506,42 @@ func TestResolveComposerUnknown(t *testing.T) {
 
 // hangIntelligenceProvider blocks every model call until the context is canceled.
 // Mirrors a stuck headless CLI (agy/codex) that never returns stdout.
-type hangIntelligenceProvider struct{}
+// longestWait, when set, records how long any single call was kept hanging.
+type hangIntelligenceProvider struct{ longestWait *atomic.Int64 }
+
+func (p hangIntelligenceProvider) hang(ctx context.Context) error {
+	started := time.Now()
+	<-ctx.Done()
+	if p.longestWait != nil {
+		waited := int64(time.Since(started))
+		for previous := p.longestWait.Load(); waited > previous; previous = p.longestWait.Load() {
+			if p.longestWait.CompareAndSwap(previous, waited) {
+				break
+			}
+		}
+	}
+	return ctx.Err()
+}
 
 func (hangIntelligenceProvider) Name() string                   { return "hang" }
 func (hangIntelligenceProvider) Available(context.Context) bool { return true }
-func (hangIntelligenceProvider) AnalyzeIntent(ctx context.Context, _ string, _ map[string]any) (*intelligence.IntentAnalysis, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) AnalyzeIntent(ctx context.Context, _ string, _ map[string]any) (*intelligence.IntentAnalysis, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) EvaluateAmbiguities(ctx context.Context, _ *intelligence.IntentAnalysis) ([]intelligence.AmbiguityItem, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) EvaluateAmbiguities(ctx context.Context, _ *intelligence.IntentAnalysis) ([]intelligence.AmbiguityItem, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) GeneratePlanOutline(ctx context.Context, _ *intelligence.IntentAnalysis, _ map[string]string, _ map[string]any) ([]intelligence.WorkPackageOutline, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) GeneratePlanOutline(ctx context.Context, _ *intelligence.IntentAnalysis, _ map[string]string, _ map[string]any) ([]intelligence.WorkPackageOutline, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) ExtractBrief(ctx context.Context, _ string, _ map[string]any) (*intelligence.BriefExtraction, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) ExtractBrief(ctx context.Context, _ string, _ map[string]any) (*intelligence.BriefExtraction, error) {
+	return nil, p.hang(ctx)
 }
 
 func TestCreateComposerSessionReturnsWhenIntelligenceHangs(t *testing.T) {
 	n := openTestNexus(t)
-	n.intelligenceProviderForTest = hangIntelligenceProvider{}
+	var longestWait atomic.Int64
+	n.intelligenceProviderForTest = hangIntelligenceProvider{longestWait: &longestWait}
 	prev := composerBootstrapTimeout
 	composerBootstrapTimeout = 120 * time.Millisecond
 	t.Cleanup(func() { composerBootstrapTimeout = prev })
@@ -542,25 +555,26 @@ func TestCreateComposerSessionReturnsWhenIntelligenceHangs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	started := time.Now()
 	view, err := n.CreateComposerSessionWithPrompt(
 		context.Background(),
 		project.ID,
 		"Documentar API",
 		"Escreva documentação técnica da API REST com exemplos.",
 	)
-	elapsed := time.Since(started)
 	if err != nil {
 		t.Fatalf("CreateComposerSessionWithPrompt: %v", err)
 	}
 	if view == nil || view.Session.ID == "" {
 		t.Fatal("expected a persisted session even when intelligence hangs")
 	}
-	// The 120ms budget applies to provider intelligence, not to the full
-	// deterministic bootstrap (Git/context/memory/store). Under -race those
-	// local steps are materially slower, so retain a bounded anti-hang guard
-	// without turning this test into an end-to-end latency SLA.
-	if elapsed > 5*time.Second {
-		t.Fatalf("create took %s; hung intelligence did not release within the bounded bootstrap guard", elapsed)
+	// The 120ms budget applies to provider intelligence, not to the local
+	// bootstrap (Git/context/memory/store), whose duration depends on machine
+	// load. Measure the hung call itself, with room for a slow scheduler.
+	waited := time.Duration(longestWait.Load())
+	if waited == 0 {
+		t.Fatal("bootstrap never reached the hung intelligence provider")
+	}
+	if waited > 5*time.Second {
+		t.Fatalf("hung intelligence was released after %s; the bootstrap budget is %s", waited, composerBootstrapTimeout)
 	}
 }

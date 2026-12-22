@@ -114,7 +114,9 @@ func TestContextHandoffCompletedEventCorrelatesByLineage(t *testing.T) {
 }
 
 func TestAccountHandoffValidation(t *testing.T) {
-	reg := registry.DefaultRegistry()
+	isolateContinuityFixture(t)
+	reg := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	service := NewService(Dependencies{Registry: reg, Drivers: driver.NewRegistry()})
 	ctx := context.Background()
 
 	// 1. Test failure when ProviderSessionID is missing
@@ -123,12 +125,14 @@ func TestAccountHandoffValidation(t *testing.T) {
 		ProviderID:        "fake",
 		ProfileID:         "work",
 		ProviderSessionID: "",
-		Workspace:         os.TempDir(),
+		Workspace:         t.TempDir(),
 		State:             registry.StateRunning,
 	}
-	_ = reg.Register(sessNoID)
+	if err := reg.Register(sessNoID); err != nil {
+		t.Fatal(err)
+	}
 
-	_, err := PerformAccountHandoff(ctx, "rt-no-sess-id", "fake:personal")
+	_, err := service.PerformAccountHandoff(ctx, "rt-no-sess-id", "fake:personal")
 	if err == nil || !strings.Contains(err.Error(), "source provider session ID is unknown") {
 		t.Errorf("expected error for empty session ID, got %v", err)
 	}
@@ -139,12 +143,14 @@ func TestAccountHandoffValidation(t *testing.T) {
 		ProviderID:        "codex",
 		ProfileID:         "work",
 		ProviderSessionID: "sess-12345",
-		Workspace:         os.TempDir(),
+		Workspace:         t.TempDir(),
 		State:             registry.StateRunning,
 	}
-	_ = reg.Register(sessValid)
+	if err := reg.Register(sessValid); err != nil {
+		t.Fatal(err)
+	}
 
-	_, err = PerformAccountHandoff(ctx, "rt-with-sess-id", "claude:work")
+	_, err = service.PerformAccountHandoff(ctx, "rt-with-sess-id", "claude:work")
 	if err == nil || !strings.Contains(err.Error(), "matching provider") {
 		t.Errorf("expected error for mismatched provider in account handoff, got %v", err)
 	}
@@ -256,8 +262,9 @@ func TestCheckpointCapturesMaestroContextAndKickoffRequiresRehydration(t *testin
 }
 
 func TestAccountHandoffStateTransitionsAndRollback(t *testing.T) {
-	// Not full E2E due to process complexities, but we can verify state logic
-	reg := registry.DefaultRegistry()
+	isolateContinuityFixture(t)
+	reg := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	service := NewService(Dependencies{Registry: reg, Drivers: driver.NewRegistry()})
 	ctx := context.Background()
 
 	// 1. Setup active source
@@ -267,15 +274,17 @@ func TestAccountHandoffStateTransitionsAndRollback(t *testing.T) {
 		ProviderID:        "fake",
 		ProfileID:         "work",
 		ProviderSessionID: "sess-rollback-test",
-		Workspace:         os.TempDir(),
+		Workspace:         t.TempDir(),
 		State:             registry.StateRunning,
 	}
-	_ = reg.Register(sess)
+	if err := reg.Register(sess); err != nil {
+		t.Fatal(err)
+	}
 
 	// We try to handoff to an unauthenticated profile or something that fails
 	// Wait, we can't easily mock auth here without config changes.
 	// But we can check that it fails safely and we get rollback behavior.
-	_, err := PerformAccountHandoff(ctx, sourceID, "fake:non-existent")
+	_, err := service.PerformAccountHandoff(ctx, sourceID, "fake:non-existent")
 	if err == nil {
 		t.Errorf("expected handoff to fail for unauthenticated or non-existent profile")
 	}
@@ -290,7 +299,9 @@ func TestAccountHandoffStateTransitionsAndRollback(t *testing.T) {
 }
 
 func TestContextHandoffIntegration(t *testing.T) {
-	reg := registry.DefaultRegistry()
+	isolateContinuityFixture(t)
+	reg := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	service := NewService(Dependencies{Registry: reg, Drivers: driver.NewRegistry()})
 	ctx := context.Background()
 
 	sourceID := "rt-ctx-test"
@@ -299,13 +310,15 @@ func TestContextHandoffIntegration(t *testing.T) {
 		ProviderID:        "fake",
 		ProfileID:         "work",
 		ProviderSessionID: "sess-ctx-test",
-		Workspace:         os.TempDir(),
+		Workspace:         t.TempDir(),
 		State:             registry.StateRunning,
 	}
-	_ = reg.Register(sess)
+	if err := reg.Register(sess); err != nil {
+		t.Fatal(err)
+	}
 
 	// Wait, without valid credentials, PerformContextHandoff fails at Authentication check.
-	_, err := PerformContextHandoff(ctx, sourceID, "fake", "default")
+	_, err := service.PerformContextHandoff(ctx, sourceID, "fake", "default")
 	if err == nil {
 		t.Errorf("expected failure if fake:default isn't authenticated, or success if it is")
 	}
@@ -324,30 +337,45 @@ func TestGitBounding(t *testing.T) {
 }
 
 func TestAccountHandoff_CheckpointFailureAborts(t *testing.T) {
-	reg := registry.DefaultRegistry()
-	ctx := context.Background()
+	isolateContinuityFixture(t)
+	t.Setenv("PATH", t.TempDir())
+	checkpointDir := filepath.Join(os.Getenv("NEXUS_DATA_DIR"), "checkpoints")
+	if err := os.WriteFile(checkpointDir, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
+	reg := registry.NewRegistry(filepath.Join(t.TempDir(), "registry.json"))
 	sourceID := "rt-cp-fail-test"
-	sess := registry.RuntimeSession{
+	if err := reg.Register(registry.RuntimeSession{
 		RuntimeID:         sourceID,
-		ProviderID:        "fake",
-		ProfileID:         "work",
+		ProviderID:        "codex",
+		ProfileID:         "source",
 		ProviderSessionID: "sess-cp-fail",
-		Workspace:         os.TempDir(),
+		Workspace:         t.TempDir(),
 		State:             registry.StateRunning,
-	}
-	_ = reg.Register(sess)
-
-	// In normal circumstances, handoff to fake:nonexistent fails early with clear error
-	_, err := PerformAccountHandoff(ctx, sourceID, "fake:nonexistent")
-	if err == nil {
-		t.Fatal("expected handoff to fail on invalid profile")
+		PID:               99999999,
+	}); err != nil {
+		t.Fatal(err)
 	}
 
-	// Source session must not be stuck in StateHandoff
-	st, ok := reg.Get(sourceID)
-	if ok && st.State == registry.StateHandoff {
-		t.Errorf("source session state was not preserved/restored: %+v", st)
+	drivers := driver.NewRegistry()
+	drivers.Register(newContinuityGate(true, ""))
+	launch := &contextHandoffLauncher{}
+	service := NewService(Dependencies{Registry: reg, Drivers: drivers, Launcher: launch})
+	_, err := service.PerformAccountHandoffWithOptions(context.Background(), sourceID, "codex:target", ContinuityOptions{Reason: "TEST"})
+	if err == nil || !strings.Contains(err.Error(), "failed to persist mandatory work checkpoint") {
+		t.Fatalf("handoff must fail at checkpoint persistence, got %v", err)
+	}
+	if launch.calls != 0 {
+		t.Fatalf("checkpoint failure must not launch a successor, calls=%d", launch.calls)
+	}
+	operation, found, opErr := reg.ContinuityOperation(sourceID)
+	if opErr != nil || found {
+		t.Fatalf("checkpoint failure must not begin the external handoff journal: found=%t err=%v operation=%+v", found, opErr, operation)
+	}
+	source, ok := reg.Get(sourceID)
+	if !ok || source.State != registry.StateRunning || source.Labels["nexus.continuity_pending"] != "false" || source.Labels["nexus.continuity_claim"] != "" {
+		t.Fatalf("checkpoint failure changed or reserved the source: %+v", source)
 	}
 }
 

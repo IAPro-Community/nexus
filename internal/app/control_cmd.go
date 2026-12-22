@@ -480,6 +480,7 @@ func controlHostCmd(args []string) error {
 		if wrapErr != nil {
 			return fmt.Errorf("wrap provider with OS sandbox: %w", wrapErr)
 		}
+		defer launcher.CloseSharedHostBridges()
 		if sandboxSpec.Cleanup != nil {
 			defer sandboxSpec.Cleanup()
 		}

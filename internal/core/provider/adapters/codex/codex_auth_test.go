@@ -70,6 +70,7 @@ func TestImportHostAuthCopiesOnlyValidatedCredentialWithoutReplacingIt(t *testin
 	t.Setenv("AI_CLI_DATA_DIR", dataDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 	if err := os.MkdirAll(filepath.Join(hostHome, ".codex"), 0o700); err != nil {

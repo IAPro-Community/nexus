@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -118,11 +119,30 @@ func TestBwrapSandboxLocksNetworkToLoopback(t *testing.T) {
 	if err := os.WriteFile(gateway, []byte("import http.server\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200); self.end_headers(); self.wfile.write(b'pong')\n    def log_message(self,*a): pass\nhttp.server.HTTPServer(('127.0.0.1',48123),H).serve_forever()\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
+	profileHome := t.TempDir()
+	env := []string{"HOME=" + profileHome, "PATH=" + os.Getenv("PATH")}
 	// A compound script (newline-joined) keeps backgrounding semantics explicit;
-	// separate argv entries would each be its own shell command.
+	// separate argv entries would each be its own shell command. The pid file
+	// lives in the writable profile home (the workspace is read-only here) so
+	// the host test can reap the detached gateway after the probe; bwrap does
+	// not unshare the PID namespace.
+	pidFile := filepath.Join(profileHome, "gateway.pid")
+	t.Cleanup(func() {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			return
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil || pid <= 0 {
+			return
+		}
+		if proc, findErr := os.FindProcess(pid); findErr == nil {
+			_ = proc.Kill()
+		}
+	})
 	script := []string{"-c", strings.Join([]string{
 		"setsid python3 " + gateway + " >/dev/null 2>&1 </dev/null &",
+		"echo $! > \"$HOME/gateway.pid\"",
 		"sleep 1",
 		"python3 -c \"import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:48123/', timeout=5).read().decode())\" || echo gateway=fail",
 		"python3 -c \"import socket; s=socket.socket(); s.settimeout(3); s.connect(('1.1.1.1',443))\" 2>/dev/null && echo external=open || echo external=deny",

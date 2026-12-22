@@ -18,6 +18,7 @@ func TestCodexDriverBuildCommandIsolatesHome(t *testing.T) {
 	t.Setenv("AI_CLI_DATA_DIR", data)
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -69,6 +70,7 @@ func TestCodexDriverBuildCommandDisablesDaemonForDeepUnixProfile(t *testing.T) {
 	t.Setenv("AI_CLI_DATA_DIR", data)
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 

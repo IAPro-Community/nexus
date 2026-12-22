@@ -36,6 +36,7 @@ func TestValidZCodeCredentials(t *testing.T) {
 func TestZCodeInspectAuthUnauthenticated(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("AI_CLI_DATA_DIR", tmpDir)
+	t.Setenv("NEXUS_REAL_HOME", tmpDir)
 	t.Setenv("AI_REAL_HOME", tmpDir)
 	t.Setenv("HOME", tmpDir)
 
@@ -51,6 +52,7 @@ func TestZCodeImportHostAuth(t *testing.T) {
 	t.Setenv("AI_CLI_DATA_DIR", dataDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 

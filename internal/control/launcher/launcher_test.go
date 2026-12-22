@@ -22,15 +22,29 @@ func TestMain(m *testing.M) {
 	if ok, args := containment.IsSupervisorInvocation(os.Args[1:]); ok {
 		os.Exit(containment.RunSupervisor(args))
 	}
-	testDir, err := os.MkdirTemp("", "ai-control-launcher-test-*")
-	if err == nil {
-		defer os.RemoveAll(testDir)
+	// Helper subprocesses inherit the parent's isolated data dir through
+	// NEXUS_TEST_DATA_DIR instead of creating a throwaway dir they will never
+	// remove (they exit inside the helper test body before TestMain cleanup).
+	testDir := os.Getenv("NEXUS_TEST_DATA_DIR")
+	ownedDir := false
+	if testDir == "" {
+		if dir, err := os.MkdirTemp("", "ai-control-launcher-test-*"); err == nil {
+			testDir = dir
+			ownedDir = true
+			_ = os.Setenv("NEXUS_TEST_DATA_DIR", testDir)
+		}
+	}
+	if testDir != "" {
 		_ = os.Setenv("AI_MANAGER_DATA_DIR", testDir)
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
 	}
 	registry.ResetDefaultRegistryForTest()
 	code := m.Run()
 	registry.ResetDefaultRegistryForTest()
+	CloseSharedHostBridges()
+	if ownedDir {
+		_ = os.RemoveAll(testDir)
+	}
 	os.Exit(code)
 }
 
@@ -287,5 +301,19 @@ func TestLaunchMissingWorkspaceDirectoryFails(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("expected 'does not exist' error, got: %v", err)
+	}
+}
+
+func TestDefaultLauncherRebindsToCurrentRegistrySingleton(t *testing.T) {
+	previous := registry.DefaultRegistry()
+	t.Cleanup(registry.ResetDefaultRegistryForTest)
+	registry.ResetDefaultRegistryForTest()
+
+	rebound := registry.DefaultRegistry()
+	if rebound == previous {
+		t.Fatal("reset did not replace the default registry")
+	}
+	if got := Default().reg; got != rebound {
+		t.Fatal("launcher.Default() kept a stale registry captured before the reset")
 	}
 }

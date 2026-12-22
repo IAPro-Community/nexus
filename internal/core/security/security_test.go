@@ -171,6 +171,7 @@ func TestRedactSlice(t *testing.T) {
 
 func TestIsolationPolicies(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	// Create host secrets
@@ -218,6 +219,7 @@ func TestIsolationPolicies(t *testing.T) {
 
 func TestApplyIsolationPreservesProfileOwnedConfigDirectory(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	hostConfig := filepath.Join(hostHome, ".config", "opencode")
@@ -297,6 +299,7 @@ func TestApplyIsolationPreservesProfileOwnedConfigDirectory(t *testing.T) {
 
 func TestApplyIsolationSeedsEmptyPreservedConfigDirectoryOnce(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	hostConfig := filepath.Join(hostHome, ".config", "opencode")
 	if err := os.MkdirAll(hostConfig, 0700); err != nil {
@@ -342,6 +345,7 @@ func TestApplyIsolationSeedsEmptyPreservedConfigDirectoryOnce(t *testing.T) {
 
 func TestApplyIsolationSharesMissingConfigDirectory(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	hostConfig := filepath.Join(hostHome, ".config", "opencode")
 	if err := os.MkdirAll(hostConfig, 0700); err != nil {
@@ -367,6 +371,7 @@ func TestApplyIsolationSharesMissingConfigDirectory(t *testing.T) {
 
 func TestApplyIsolationDoesNotCopyHostTreeIntoProfileOwnedConfigDirectory(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	hostCache := filepath.Join(hostHome, ".config", "omega", "Cache", "Cache_Data")
@@ -411,6 +416,7 @@ func TestApplyIsolationDoesNotCopyHostTreeIntoProfileOwnedConfigDirectory(t *tes
 
 func TestApplyIsolationLinksEmptyProfileConfigDirectory(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	hostTool := filepath.Join(hostHome, ".config", "tool")
