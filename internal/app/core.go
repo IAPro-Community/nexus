@@ -73,6 +73,7 @@ func (c *Core) Start(ctx context.Context) error {
 	if !c.cfg.ManagerInternal {
 		nexus.Default().StartQuotaMonitor(ctx)
 		nexus.Default().StartCapacityMonitor(ctx)
+		nexus.Default().StartLocalUsage(ctx)
 	}
 	c.mu.Lock()
 	presence := c.cfg.RemotePresence

@@ -232,14 +232,14 @@ func TestTokenBarUsageSchemaRecoversMissingTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	msg := ExternalClaudeMessage{
-		MessageHash: "preserved-usage",
+	msg := LocalUsageEvent{
+		EventHash:   "preserved-usage",
 		Model:       "claude-test",
 		InputTokens: 42,
 		ObservedAt:  time.Now().UTC(),
 	}
-	if err := st.SaveExternalClaudeBatch(ctx, "LOCAL_DEFAULT_UNVERIFIED", "old-file", 120,
-		[]ExternalClaudeMessage{msg}); err != nil {
+	if err := st.SaveLocalUsage(ctx, "claude", "old-file", LocalUsageCursor{Offset: 120},
+		[]LocalUsageEvent{msg}); err != nil {
 		t.Fatal(err)
 	}
 	baselineVersion, err := st.SchemaVersion()
@@ -275,11 +275,38 @@ func TestTokenBarUsageSchemaRecoversMissingTables(t *testing.T) {
 			t.Fatalf("restored index %s: count=%d err=%v", index, count, err)
 		}
 	}
-	summary, err := st.SummarizeExternalClaude(ctx, 7)
-	if err != nil || summary.Messages != 1 || summary.InputTokens != 42 {
-		t.Fatalf("existing user-consented usage lost during repair: %+v, %v", summary, err)
+	usage, err := st.ListLocalUsage(ctx, time.Now().Add(-time.Hour))
+	if err != nil || len(usage) != 1 || usage[0].InputTokens != 42 {
+		t.Fatalf("existing usage lost during repair: %+v, %v", usage, err)
 	}
-	if err := st.SaveExternalClaudeBatch(ctx, "LOCAL_DEFAULT_UNVERIFIED", "new-file", 10, nil); err != nil {
-		t.Fatalf("restored offsets unusable: %v", err)
+}
+
+// TestManualClaudeImportMovesToLocalUsage covers databases that already hold
+// counters from the former manual import.
+func TestManualClaudeImportMovesToLocalUsage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manual.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO external_claude_messages VALUES('LOCAL_DEFAULT_UNVERIFIED','hash','claude-test',7,3,2,1,'" + formatStoreTime(time.Now().UTC()) + "')",
+		"DROP TABLE local_usage_events", "DROP TABLE local_usage_files", "DROP TABLE local_usage_runs", "DROP TABLE local_usage_preferences",
+		"DELETE FROM schema_migrations WHERE version>=56",
+	} {
+		if _, err := st.DB().Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	usage, err := st.ListLocalUsage(t.Context(), time.Now().Add(-time.Hour))
+	if err != nil || len(usage) != 1 || usage[0].InputTokens != 7 || usage[0].Provider != "claude" {
+		t.Fatalf("manual import lost: %+v, %v", usage, err)
 	}
 }

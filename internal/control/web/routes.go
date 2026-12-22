@@ -156,7 +156,7 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	// session (viewer-only, deny-by-default; see ADR-workspace-sharing-viewer-grants).
 	mux.HandleFunc("/api/v1/shared/observations", h.handleSharedObservations)
 	mux.HandleFunc("/api/v1/cost/observations.csv", s.authMiddleware(h.handleCostCSV))
-	mux.HandleFunc("/api/v1/cost/external-claude", s.authMiddleware(h.handleExternalClaudeUsage))
+	mux.HandleFunc("/api/v1/usage/local", s.authMiddleware(h.handleLocalUsage))
 	mux.HandleFunc("/api/v1/cost/external-ccusage", s.authMiddleware(h.handleExternalCCUsage))
 	mux.HandleFunc("/api/v1/cost/preferences", s.authMiddleware(h.handleCostPreferences))
 	mux.HandleFunc("/api/v1/hud", s.authMiddleware(h.handleHUDState))

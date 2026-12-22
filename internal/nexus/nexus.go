@@ -73,6 +73,8 @@ type Nexus struct {
 	quotaMonitor               *QuotaMonitorService
 	capacityMonitor            *capacitymonitor.Monitor
 	capacityMonitorCancel      context.CancelFunc
+	localUsageOnce             sync.Once
+	localUsageWake             chan struct{}
 	attentionOnce              sync.Once
 	attentionCenter            *runner.AttentionCenter
 	projectIntelligenceMu      sync.Mutex
@@ -168,6 +170,7 @@ func NewWithStoreAndExecutor(st *store.Store, executor runner.PackageExecutor) *
 		}
 	}
 	n := &Nexus{
+		localUsageWake:             make(chan struct{}, 1),
 		st:                         st,
 		launcher:                   &prodLauncher{l: launcher.Default()},
 		drivers:                    driver.DefaultRegistry(),
