@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -250,71 +249,6 @@ func TestUnifiedUsageRestoresSelectionAfterEmptyFilter(t *testing.T) {
 	}
 }
 
-func TestUsageColumnsAdaptiveWidths(t *testing.T) {
-	// The window columns follow the observed durations, so the fixture carries
-	// the canonical 5h + weekly pair and the assertions check the identity
-	// columns plus the width budget.
-	rows := []UsageTableRow{{
-		Provider: "agy", Profile: "work", Group: "Gemini",
-		Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}},
-		Status:  "OK",
-	}}
-	for _, width := range []int{60, 80, 100, 108, 132, 160, 220} {
-		cols := usageColumnsFor(width, rows)
-		specs := usageColumnSpecsFor(width, rows)
-		statusW := 0
-		contaW := 0
-		hasModel := false
-		windowCols := 0
-		for i, c := range cols {
-			switch {
-			case c.Title == "STATUS":
-				statusW = c.Width
-			case c.Title == "CONTA":
-				contaW = c.Width
-			case c.Title == "MODELO" || c.Title == "MODEL":
-				hasModel = true
-			case i < len(specs) && strings.HasPrefix(specs[i].id, "win:"):
-				windowCols++
-			}
-		}
-		if hasModel {
-			t.Fatalf("width %d should not include MODELO column", width)
-		}
-		if statusW < 10 {
-			t.Fatalf("width %d STATUS=%d want >=10 so SEM DADOS fits", width, statusW)
-		}
-		got := renderedTableWidth(cols)
-		if got > width {
-			t.Fatalf("width %d rendered table %d exceeds terminal (padding included)", width, got)
-		}
-		if width >= 160 && width-got > 3 {
-			t.Fatalf("width %d rendered table %d leaves too much unused space", width, got)
-		}
-		switch {
-		case width < 52:
-			if windowCols != 0 {
-				t.Fatalf("width %d should hide every window column, cols=%v", width, cols)
-			}
-		case width < 84:
-			if windowCols != 1 {
-				t.Fatalf("width %d should show exactly one window column, cols=%v", width, cols)
-			}
-		case width < 108:
-			if windowCols != 2 {
-				t.Fatalf("width %d should show 5H and the 7D column, cols=%v", width, cols)
-			}
-		default:
-			if windowCols != 2 {
-				t.Fatalf("width %d should show every observed duration, cols=%v", width, cols)
-			}
-		}
-		if contaW > 72 && windowCols > 0 {
-			t.Fatalf("width %d CONTA=%d should cap so leftover grows the window columns", width, contaW)
-		}
-	}
-}
-
 func TestSessionColumnsAdaptiveWidths(t *testing.T) {
 	for _, width := range []int{60, 80, 100, 132} {
 		cols := sessionColumns(width)
@@ -352,41 +286,6 @@ func TestUsageRowsSortedMostAvailableFirst(t *testing.T) {
 	for i, profile := range want {
 		if m.filteredAccounts[i].Profile != profile {
 			t.Fatalf("index %d got %s:%s want profile %s", i+1, m.filteredAccounts[i].Provider, m.filteredAccounts[i].Profile, profile)
-		}
-	}
-}
-
-func TestUsageTableRendersIndexColumn(t *testing.T) {
-	opts := UnifiedUsageOptions{
-		Rows: []UsageTableRow{
-			{Provider: "codex", Profile: "best", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}},
-			{Provider: "agy", Profile: "low", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}},
-		},
-	}
-	m := newUnifiedUsageModel(opts)
-	res, _ := m.Update(tea.WindowSizeMsg{Width: 132, Height: 24})
-	m = res.(usageTableModel)
-	view := m.View()
-	if !strings.Contains(view, "#") {
-		t.Fatal("missing index header")
-	}
-	if !strings.Contains(view, "1") || !strings.Contains(view, "2") {
-		t.Fatalf("missing row indices: %q", view)
-	}
-	cols := usageColumnsFor(132, m.filteredAccounts)
-	if cols[0].Title != "#" {
-		t.Fatalf("first column=%s", cols[0].Title)
-	}
-	rows := toUsageTableRowsForWidth(m.filteredAccounts, 132)
-	if len(rows) != 2 {
-		t.Fatalf("rows=%d", len(rows))
-	}
-	for i, row := range rows {
-		if len(row) != len(cols) {
-			t.Fatalf("row %d cells=%d cols=%d", i, len(row), len(cols))
-		}
-		if row[0] != strconv.Itoa(i+1) {
-			t.Fatalf("row %d index cell=%q want %d", i, row[0], i+1)
 		}
 	}
 }
@@ -431,26 +330,6 @@ func TestUsageTableCursorStableAcrossResort(t *testing.T) {
 	}
 }
 
-func TestUsageTableRowColumnParityAllWidths(t *testing.T) {
-	rows := []UsageTableRow{{
-		Provider: "agy", Profile: "work", Account: "a@b.com", Group: "Gemini",
-		Windows: []UsageWindowCell{{Kind: "5h", Value: "[████░░░░] 85%", Percent: windowPct(85)}, {Kind: "weekly", Value: "[█░░░░░░░] 10%", Percent: windowPct(10)}}, Status: "OK",
-	}}
-	for _, width := range []int{60, 80, 100, 132} {
-		cols := usageColumnsFor(width, rows)
-		tableRows := toUsageTableRowsForWidth(rows, width)
-		if len(tableRows) != 1 {
-			t.Fatalf("width %d rows=%d", width, len(tableRows))
-		}
-		if len(tableRows[0]) != len(cols) {
-			t.Fatalf("width %d cells=%d cols=%d", width, len(tableRows[0]), len(cols))
-		}
-		if tableRows[0][0] != "1" {
-			t.Fatalf("width %d index=%q", width, tableRows[0][0])
-		}
-	}
-}
-
 func TestUsageTableRendersWithinTerminalWidth(t *testing.T) {
 	opts := UnifiedUsageOptions{
 		Rows: []UsageTableRow{{
@@ -469,50 +348,11 @@ func TestUsageTableRendersWithinTerminalWidth(t *testing.T) {
 				t.Fatalf("width %d line %d is %d cols: %q", width, i, w, line)
 			}
 		}
-		if !strings.Contains(view, "STATUS") {
-			t.Fatalf("width %d clipped STATUS header", width)
-		}
-		if !strings.Contains(view, "#") {
-			t.Fatalf("width %d clipped index header", width)
-		}
-		if width >= 108 && !strings.Contains(view, "7D") {
-			t.Fatalf("width %d clipped the weekly window header", width)
+		if !strings.Contains(view, "85%") || !strings.Contains(view, "7d") {
+			t.Fatalf("width %d lost a window:\n%s", width, view)
 		}
 		if !strings.Contains(view, "q sair") {
 			t.Fatalf("width %d lost help chrome: %q", width, view)
-		}
-	}
-}
-
-func TestUsageTableStatusKeepsColorWithoutOverflow(t *testing.T) {
-	cell := renderTableCell("ESGOTADA", 10, usageStatusStyle("ESGOTADA"))
-	if lipgloss.Width(cell) > 12 {
-		t.Fatalf("STATUS cell visual width %d exceeds 10+padding", lipgloss.Width(cell))
-	}
-	quota := renderTableCell("[░░░░░░░░]  0%", 18, usageQuotaStyle("OK", "[░░░░░░░░]  0%"))
-	if lipgloss.Width(quota) > 20 {
-		t.Fatalf("quota cell visual width %d exceeds column+padding", lipgloss.Width(quota))
-	}
-
-	opts := UnifiedUsageOptions{
-		Rows: []UsageTableRow{
-			{Provider: "agy", Profile: "work", Account: "work@example.com", Windows: []UsageWindowCell{{Kind: "5h", Value: "[████████] 100% · 4h", Percent: windowPct(100)}, {Kind: "weekly", Value: "[░░░░░░░░]  0%", Percent: windowPct(0)}}, Status: "ESGOTADA"},
-			{Provider: "codex", Profile: "ok", Account: "ok@example.com", Windows: []UsageWindowCell{{Kind: "5h", Value: "[██████░░]  80% · 2h", Percent: windowPct(80)}, {Kind: "weekly", Value: "[████░░░░]  40%", Percent: windowPct(40)}}, Status: "OK"},
-		},
-	}
-	m := newUnifiedUsageModel(opts)
-	res, _ := m.Update(tea.WindowSizeMsg{Width: 132, Height: 24})
-	m = res.(usageTableModel)
-	view := m.View()
-	if !strings.Contains(view, "ESGOTADA") || !strings.Contains(view, "OK") {
-		t.Fatalf("status labels missing: %q", view)
-	}
-	if !strings.Contains(view, "q sair") {
-		t.Fatal("help line missing")
-	}
-	for i, line := range strings.Split(view, "\n") {
-		if w := lipgloss.Width(line); w > 132 {
-			t.Fatalf("line %d width %d exceeds 132: %q", i, w, line)
 		}
 	}
 }
@@ -556,7 +396,7 @@ func TestQuotaModalEscRestoresTable(t *testing.T) {
 	if strings.Contains(view, "Limites & Quota") {
 		t.Fatal("table view still showing modal content after esc")
 	}
-	if !strings.Contains(view, "PROV") || !strings.Contains(view, "STATUS") {
+	if !strings.Contains(view, "▾ ") {
 		t.Fatalf("expected restored table headers, got %q", view)
 	}
 	if !strings.Contains(view, "q sair") {
@@ -573,27 +413,6 @@ func TestTruncateRunes(t *testing.T) {
 	}
 	if got := truncateRunes("ab", 4); got != "ab" {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestUsageStatusLabelsFitStatusColumn(t *testing.T) {
-	labels := []string{"OK", "ESGOTADA", "SEM DADOS", "OFF", "ESTIMADA"}
-	for _, width := range []int{80, 132, 160} {
-		cols := usageColumnsFor(width, nil)
-		statusW := 0
-		for _, c := range cols {
-			if c.Title == "STATUS" {
-				statusW = c.Width
-			}
-		}
-		for _, label := range labels {
-			if len([]rune(label)) > statusW {
-				t.Fatalf("label %q len=%d exceeds STATUS width %d at cols=%d", label, len([]rune(label)), statusW, width)
-			}
-			if strings.Contains(label, "…") || strings.Contains(label, "..") {
-				t.Fatalf("status label must not be truncated form: %q", label)
-			}
-		}
 	}
 }
 
@@ -781,28 +600,6 @@ func TestAccountRefreshedReplacesOnlyThatAccount(t *testing.T) {
 	}
 	if !strings.Contains(m.statusMsg, "AO VIVO") {
 		t.Fatalf("status message should report the new freshness, got %q", m.statusMsg)
-	}
-}
-
-func TestUsageTableRowsMatchColumnCount(t *testing.T) {
-	rows := []UsageTableRow{
-		{Provider: "codex", Profile: "a", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "80%", Percent: windowPct(80)}}},
-		{Provider: "agy", Profile: "b", Status: "ESGOTADA", Windows: []UsageWindowCell{{Kind: "5h", Value: "0%", Percent: windowPct(0)}, {Kind: "weekly", Value: "0%", Percent: windowPct(0)}}},
-	}
-	for _, width := range []int{60, 80, 100, 132} {
-		cols := usageColumnsFor(width, rows)
-		tableRows := toUsageTableRowsForWidth(rows, width)
-		if len(tableRows) != 2 {
-			t.Fatalf("width %d rows=%d", width, len(tableRows))
-		}
-		for i, row := range tableRows {
-			if len(row) != len(cols) {
-				t.Fatalf("width %d row %d cells=%d cols=%d", width, i, len(row), len(cols))
-			}
-			if row[0] != strconv.Itoa(i+1) {
-				t.Fatalf("width %d row %d index=%q want %d", width, i, row[0], i+1)
-			}
-		}
 	}
 }
 
@@ -1028,7 +825,7 @@ func TestAccountsRefreshedMergeResults(t *testing.T) {
 	if len(m.allAccounts) != 2 {
 		t.Fatalf("expected 2 accounts, got %d", len(m.allAccounts))
 	}
-	if !strings.Contains(m.statusMsg, "1 atualizada(s) · 1 cache") {
+	if !strings.Contains(m.statusMsg, "1 atualizada · 1 sem leitura nova") {
 		t.Fatalf("status message should distinguish live and cache, got %q", m.statusMsg)
 	}
 }
@@ -1053,98 +850,14 @@ func TestAccountsRefreshedMixedOkAndStale(t *testing.T) {
 	}}
 	res, _ := m.Update(msg)
 	m = res.(usageTableModel)
-	if !strings.Contains(m.statusMsg, "1 atualizada(s)") || !strings.Contains(m.statusMsg, "1 falha(s)") {
+	if !strings.Contains(m.statusMsg, "1 atualizada") || !strings.Contains(m.statusMsg, "1 com falha") {
 		t.Fatalf("status should report 1 ok + 1 stale, got %q", m.statusMsg)
-	}
-}
-
-func TestFormatQuotaCellRateLimitedPreservesReset(t *testing.T) {
-	raw := "[█████████░] 96% \u00b7 12:12"
-	got := formatQuotaCell(raw, 18, "RATE LTD")
-	if !strings.Contains(got, "96%") || !strings.Contains(got, "12:12") {
-		t.Fatalf("RATE LTD should preserve percent + reset, got %q", got)
-	}
-	if strings.Contains(got, "[") {
-		t.Fatalf("RATE LTD should drop the bar, got %q", got)
-	}
-}
-
-func TestFormatQuotaCellRateLimitedFullWidthKeepsBar(t *testing.T) {
-	raw := "[█████████░] 96% \u00b7 12:12"
-	got := formatQuotaCell(raw, 40, "RATE LTD")
-	if got != raw {
-		t.Fatalf("wide column should return raw unchanged, got %q", got)
-	}
-}
-
-func TestFormatQuotaCellNonRateLimitedDropsResetFirst(t *testing.T) {
-	raw := "[██████████] 100% \u00b7 4h 59m"
-	got := formatQuotaCell(raw, 20, "OK")
-	if strings.Contains(got, "\u00b7") {
-		t.Fatalf("non-RATE-LTD should drop reset first, got %q", got)
-	}
-	if !strings.Contains(got, "100%") {
-		t.Fatalf("should keep percent, got %q", got)
-	}
-}
-
-func TestUsageQuotaStyleAmberForLowQuota(t *testing.T) {
-	// Verify the parse path: 15% → amber branch (≤30), 100% → green branch, 0% → red (exhausted)
-	pct15, ok15 := parseQuotaPercent("[████░░░░░░] 15% \u00b7 12:12")
-	if !ok15 || pct15 != 15 {
-		t.Fatalf("parseQuotaPercent for 15%%: %.0f, %v", pct15, ok15)
-	}
-	if pct15 > 30 {
-		t.Fatal("15% should trigger amber (<=30) branch")
-	}
-	pct100, ok100 := parseQuotaPercent("[██████████] 100% \u00b7 12:12")
-	if !ok100 || pct100 != 100 {
-		t.Fatalf("parseQuotaPercent for 100%%: %.0f, %v", pct100, ok100)
-	}
-	if pct100 <= 30 {
-		t.Fatal("100% should NOT trigger amber branch")
-	}
-	// Exhausted: quotaLooksExhausted must fire for 0%
-	if !quotaLooksExhausted("[\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591] 0%") {
-		t.Fatal("0% should be detected as exhausted")
-	}
-	// Non-exhausted: 15% is NOT exhausted
-	if quotaLooksExhausted("[████░░░░░░] 15% \u00b7 12:12") {
-		t.Fatal("15% should NOT be detected as exhausted")
 	}
 }
 
 func TestStaleQuotaAgeConstantValue(t *testing.T) {
 	if staleQuotaAge != 45*time.Minute {
 		t.Fatalf("staleQuotaAge = %v, want 45m", staleQuotaAge)
-	}
-}
-
-func TestRenderAccountCellsStalenessSuffix(t *testing.T) {
-	row := UsageTableRow{
-		Provider: "codex", Profile: "work", Status: "OK",
-		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-2 * time.Hour),
-	}
-	rows := []UsageTableRow{row}
-	cols := usageColumnsFor(120, rows)
-	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecsFor(120, rows)), 1, false)
-	statusCell := cells[len(cells)-1]
-	if !strings.Contains(statusCell, "h\u00e1") {
-		t.Fatalf("stale STATUS should contain age suffix, got %q", statusCell)
-	}
-}
-
-func TestRenderAccountCellsFreshNoSuffix(t *testing.T) {
-	row := UsageTableRow{
-		Provider: "codex", Profile: "work", Status: "OK",
-		SnapshotStatus: string(model.UsageLive), FetchedAt: time.Now().Add(-5 * time.Minute),
-	}
-	rows := []UsageTableRow{row}
-	cols := usageColumnsFor(120, rows)
-	cells := renderAccountCells(row, cols, columnIDs(usageColumnSpecsFor(120, rows)), 1, false)
-	statusCell := cells[len(cells)-1]
-	if strings.Contains(statusCell, "h\u00e1") {
-		t.Fatalf("fresh STATUS should not have age suffix, got %q", statusCell)
 	}
 }
 
@@ -1223,38 +936,14 @@ func TestUsageHealthSummaryBuckets(t *testing.T) {
 		{Provider: "cursor", Profile: "d", Status: "—", IsUnconfigured: true},
 	}
 	got := usageHealthSummary(rows)
-	if !strings.Contains(got, "1/3 lançáveis") {
-		t.Fatalf("expected 1/3 launchable (unconfigured excluded), got %q", got)
+	if !strings.Contains(got, "1 pronta") {
+		t.Fatalf("expected 1 ready (unconfigured excluded), got %q", got)
 	}
-	if !strings.Contains(got, "1 esgotada(s)") || !strings.Contains(got, "1 sem dados") {
+	if !strings.Contains(got, "1 esgotada") || !strings.Contains(got, "1 sem dados") {
 		t.Fatalf("expected exhausted and no-data buckets, got %q", got)
 	}
 	if unconfiguredOnly := usageHealthSummary(rows[3:]); unconfiguredOnly != "" {
 		t.Fatalf("expected empty summary for unconfigured-only, got %q", unconfiguredOnly)
-	}
-}
-
-func TestRenderAccountCellsCompactRepeatsUseGroupOnly(t *testing.T) {
-	row := UsageTableRow{
-		Provider: "agy", Profile: "work", Account: "user@example.com",
-		Group: "Claude & GPT Models", Status: "OK", Windows: []UsageWindowCell{{Kind: "5h", Value: "90%", Percent: windowPct(90)}, {Kind: "weekly", Value: "90%", Percent: windowPct(90)}},
-	}
-	rows := []UsageTableRow{row}
-	cols := usageColumnsFor(120, rows)
-	ids := columnIDs(usageColumnSpecsFor(120, rows))
-	full := renderAccountCells(row, cols, ids, 1, false)
-	repeat := renderAccountCells(row, cols, ids, 2, true)
-
-	fullIdentity := full[2]
-	repeatIdentity := repeat[2]
-	if !strings.Contains(fullIdentity, "user@example.com") {
-		t.Fatalf("first row should carry the full identity, got %q", fullIdentity)
-	}
-	if strings.Contains(repeatIdentity, "user@example.com") {
-		t.Fatalf("repeat row should not repeat the email, got %q", repeatIdentity)
-	}
-	if !strings.Contains(repeatIdentity, "↳") {
-		t.Fatalf("repeat row should be marked as same account, got %q", repeatIdentity)
 	}
 }
 
@@ -1359,7 +1048,9 @@ func TestQuotaModalScrollShowsLastWindowAndStopsAtEnd(t *testing.T) {
 	for i := range 12 {
 		windows = append(windows, quota.Window{Kind: fmt.Sprintf("window_%02dm", i), Remaining: 50})
 	}
-	m.cachedQuotaView["codex:work"] = quotaViewCache{view: quota.QuotaView{ModelGroups: []quota.ModelGroup{{Windows: windows}}}}
+	view := quota.QuotaView{Status: "LIVE", FetchedAt: time.Now(), ModelGroups: []quota.ModelGroup{{Windows: windows}}}
+	m.allAccounts = buildUsageRows("codex", "work", view, model.AccountInfo{Authenticated: true}, nil)
+	m.refreshFilteredAccounts()
 	for range 100 {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
 		m = updated.(usageTableModel)

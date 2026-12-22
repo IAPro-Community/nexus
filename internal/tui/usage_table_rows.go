@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -33,29 +31,6 @@ func filterUsageRows(rows []UsageTableRow, query string) []UsageTableRow {
 		}
 	}
 	return filtered
-}
-
-func sortUsageRows(rows []UsageTableRow) {
-	sort.SliceStable(rows, func(i, j int) bool {
-		ai, aj := rowAvailability(rows[i]), rowAvailability(rows[j])
-		if ai != aj {
-			return ai > aj
-		}
-		if rows[i].Provider != rows[j].Provider {
-			return rows[i].Provider < rows[j].Provider
-		}
-		if rows[i].Profile != rows[j].Profile {
-			return rows[i].Profile < rows[j].Profile
-		}
-		if strings.EqualFold(rows[i].Provider, "agy") {
-			iGemini := strings.Contains(strings.ToLower(rows[i].Group), "gemini")
-			jGemini := strings.Contains(strings.ToLower(rows[j].Group), "gemini")
-			if iGemini != jGemini {
-				return iGemini
-			}
-		}
-		return rows[i].Group < rows[j].Group
-	})
 }
 
 func rowAvailability(row UsageTableRow) float64 {
@@ -102,65 +77,6 @@ func rowAvailability(row UsageTableRow) float64 {
 	default:
 		return -2
 	}
-}
-
-func parseQuotaPercent(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" || s == "—" || strings.Contains(strings.ToUpper(s), "SEM") {
-		return 0, false
-	}
-	idx := strings.Index(s, "%")
-	if idx <= 0 {
-		return 0, false
-	}
-	token := strings.TrimSpace(s[:idx])
-	fields := strings.Fields(token)
-	if len(fields) == 0 {
-		return 0, false
-	}
-	n, err := strconv.ParseFloat(strings.TrimPrefix(fields[len(fields)-1], "~"), 64)
-	if err != nil {
-		return 0, false
-	}
-	return n, true
-}
-
-// usageHealthSummary summarizes account availability for the tabs line.
-// Classification mirrors rowAvailability so the table and the summary agree;
-// unconfigured providers never enter the denominator.
-func usageHealthSummary(rows []UsageTableRow) string {
-	configured, launchable, exhausted, limited, nodata := 0, 0, 0, 0, 0
-	for _, row := range rows {
-		if row.IsUnconfigured {
-			continue
-		}
-		configured++
-		ai := rowAvailability(row)
-		switch {
-		case ai > 0:
-			launchable++
-		case ai == -3:
-			exhausted++
-		case ai == -3.5:
-			limited++
-		case ai == -4:
-			nodata++
-		}
-	}
-	if configured == 0 {
-		return ""
-	}
-	parts := []string{localization.T("tui.usage.launchable", map[string]any{"Ready": launchable, "Total": configured})}
-	if exhausted > 0 {
-		parts = append(parts, localization.T("tui.usage.exhaustedCount", map[string]any{"Count": exhausted}))
-	}
-	if limited > 0 {
-		parts = append(parts, localization.T("tui.usage.limitedCount", map[string]any{"Count": limited}))
-	}
-	if nodata > 0 {
-		parts = append(parts, localization.T("tui.usage.noDataCount", map[string]any{"Count": nodata}))
-	}
-	return strings.Join(parts, " · ")
 }
 
 func filterSessionRows(sess []conversation.Conversation, query string) []conversation.Conversation {

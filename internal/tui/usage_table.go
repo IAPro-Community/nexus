@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -116,6 +115,16 @@ type UsageTableRow struct {
 	HasProjection  bool
 	// ResetsSoon marks quota that still has capacity and renews within the hour.
 	ResetsSoon bool
+	// Insight is the account reading shared with `--json` and the Manager.
+	Insight           quota.AccountInsight
+	DiagnosticCode    string
+	DiagnosticMessage string
+	// Groups holds every model group of the account once rows are arranged for
+	// display; quota reads keep delivering one row per group.
+	Groups []UsageTableRow
+	// Collapsed marks the entry that stands for a folded provider group.
+	Collapsed bool
+	Hidden    []UsageTableRow
 }
 
 // UnifiedUsageOptions holds all context needed to run the unified TUI.
@@ -148,6 +157,7 @@ const (
 	ActionSetDefault
 	ActionLogin
 	ActionAdd
+	ActionOpenManager
 	ActionQuit
 )
 
@@ -172,7 +182,6 @@ type usageTableModel struct {
 	loadingQuotas   bool
 	loadingSessions bool
 	spinFrame       int
-	cachedQuotaView map[string]quotaViewCache
 	// refreshing tracks provider:profile keys with an in-flight on-demand refresh.
 	refreshing map[string]bool
 	// latestReadAt records when the newest read per provider:profile started;
@@ -203,6 +212,8 @@ type usageTableModel struct {
 	allAccounts      []UsageTableRow
 	filteredAccounts []UsageTableRow
 	accountTable     table.Model
+	sortOrder        usageSort
+	collapsed        map[string]bool
 
 	// Sessions table
 	allSessions      []conversation.Conversation
@@ -224,11 +235,6 @@ type usageTableModel struct {
 	quitting     bool
 	width        int
 	height       int
-}
-
-type quotaViewCache struct {
-	view quota.QuotaView
-	acc  model.AccountInfo
 }
 
 type quotasLoadedMsg struct {
@@ -468,7 +474,7 @@ const quotaPollInterval = 60 * time.Second
 
 // staleQuotaAge is the threshold after which a cached quota reading is
 // considered stale and an age suffix is appended to the STATUS column.
-const staleQuotaAge = 45 * time.Minute
+const staleQuotaAge = quota.InsightStaleAfter
 
 // Recover a current quota off the input loop. Avoid hammering the Codex
 // app-server when a CLI session is active or the provider is unavailable.
@@ -602,7 +608,7 @@ func refreshAllCmd(profiles []model.Profile, defaults map[string]string, request
 		}
 		outcomes := profile.RefreshUsageBatchFrom(context.Background(), eligible, generations, sdkproviders.BatchOptions{
 			MaxConcurrency:  4,
-			PerProbeTimeout: 8 * time.Second,
+			PerProbeTimeout: 15 * time.Second,
 		})
 		outcomeByProfile := make(map[string]sdkproviders.ProbeOutcome, len(outcomes))
 		for _, outcome := range outcomes {
@@ -614,6 +620,9 @@ func refreshAllCmd(profiles []model.Profile, defaults map[string]string, request
 			outcome, found := outcomeByProfile[key]
 			acc := profile.GetAccountInfo(p.Provider, p.Name)
 			qv := profile.GetQuotaView(p.Provider, p.Name, acc.Plan, acc.Email)
+			if outcome.Code == sdkproviders.ProbeUnsupported && qv.DiagnosticCode == "" {
+				qv.DiagnosticCode = string(outcome.Code)
+			}
 			results = append(results, accountRefreshedMsg{
 				provider:    p.Provider,
 				profile:     p.Name,
@@ -669,6 +678,15 @@ func BuildUsageRowsForTest(provider, profileName string, qv quota.QuotaView, acc
 func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.AccountInfo, defaults map[string]string) []UsageTableRow {
 	now := time.Now()
 	isDefault := defaults[provider] == profileName
+	var forecasts map[string]quota.WindowForecast
+	var trends map[string][]float64
+	if usageHistory != nil {
+		forecasts = usageHistory.Forecasts(provider, profileName, now)
+		trends = usageHistory.Trend(provider, profileName, now)
+	}
+	insight := quota.BuildInsight(qv, quota.InsightInput{
+		Authenticated: acc.Authenticated, Health: string(acc.Health), Now: now, Forecasts: forecasts,
+	})
 	proj := qv.ProjectionAt(now, quota.DefaultTTL, acc.Authenticated, string(acc.Health))
 	authExpired := qv.AvailReasons.AuthRequired || strings.EqualFold(strings.TrimSpace(qv.DiagnosticCode), "AUTH_REQUIRED")
 	if len(qv.ModelGroups) == 0 {
@@ -685,6 +703,7 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 			Status: status, ModelName: "—",
 			Source: qv.Source, SnapshotStatus: qv.Status, FetchedAt: qv.FetchedAt,
 			IsDefault: isDefault, Projection: proj, HasProjection: true,
+			Insight: insight, DiagnosticCode: qv.DiagnosticCode, DiagnosticMessage: qv.DiagnosticMessage,
 		}}
 	}
 	rows := make([]UsageTableRow, 0, len(qv.ModelGroups))
@@ -699,7 +718,10 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 		}
 		windows := make([]UsageWindowCell, 0, len(group.Windows))
 		for _, window := range group.Windows {
-			windows = append(windows, newWindowCell(window, qv.Status, now))
+			cell := newWindowCell(window, qv.Status, now)
+			cell.applyInsight(group.Key, window.Kind, insight)
+			cell.Trend = trends[quota.ForecastKey(group.Key, window.Kind)]
+			windows = append(windows, cell)
 		}
 		rows = append(rows, UsageTableRow{
 			Provider: provider, Profile: profileName, Account: acc.Email, AccountScope: acc.AccountScope, Plan: acc.Plan,
@@ -708,6 +730,7 @@ func buildUsageRows(provider, profileName string, qv quota.QuotaView, acc model.
 			LastUpdated: lastUpdated, Source: qv.Source, SnapshotStatus: qv.Status,
 			FetchedAt: qv.FetchedAt, IsDefault: isDefault, Projection: proj, HasProjection: true,
 			ResetsSoon: groupResetsSoon(group.Windows, now),
+			Insight:    insight, DiagnosticCode: qv.DiagnosticCode, DiagnosticMessage: qv.DiagnosticMessage,
 		})
 	}
 	if !acc.Authenticated {
@@ -1072,6 +1095,7 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 	}
 	widths = append(widths, 10)
 	headers = append(headers, localization.T("tui.usage.col_status"))
+	now := time.Now()
 	layout := ""
 	for _, w := range widths {
 		layout += fmt.Sprintf("%%-%d.%ds ", w, w)
@@ -1086,6 +1110,9 @@ func printUsageTable(rows []UsageTableRow, unconfigured []InstalledProviderInfo)
 			value := "—"
 			if cell, ok := observedWindowCell(UsageTableRow{Windows: windows}, kind); ok {
 				value = cell.Value
+				if cell.Percent != nil && windowState(cell, now) == windowMeasured && !strings.HasPrefix(value, "~") {
+					value = fmt.Sprintf("%s %2.0f%% · %s", miniQuotaBar(*cell.Percent, 10), *cell.Percent, shortReset(cell, now))
+				}
 			}
 			cells = append(cells, truncateMiddle(value, 30))
 		}
@@ -1209,11 +1236,9 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 	}
 
 	// Accounts table setup (bubbles kept for cursor/keys; View is custom-rendered).
-	sortUsageRows(allRows)
-	filteredAccounts := make([]UsageTableRow, len(allRows))
-	copy(filteredAccounts, allRows)
+	filteredAccounts := arrangeAccounts(allRows, sortByAvailability, nil)
 	accountRows := tableBodyHeight(initH)
-	accTable := table.New(table.WithColumns(usageColumnsFor(initW, filteredAccounts)), table.WithRows(toUsageTableRowsForWidth(filteredAccounts, initW)), table.WithFocused(true), table.WithHeight(accountRows))
+	accTable := table.New(table.WithColumns(accountCursorColumns), table.WithRows(accountCursorRows(filteredAccounts)), table.WithFocused(true), table.WithHeight(accountRows))
 	accTable.SetStyles(styles)
 
 	// Sessions table setup
@@ -1236,7 +1261,6 @@ func newUnifiedUsageModel(opts UnifiedUsageOptions) usageTableModel {
 		loadingQuotas:    len(opts.ProfilesToLoad) > 0,
 		latestLoadAt:     loadRequestAt,
 		loadingSessions:  opts.LoadSessionsAsync,
-		cachedQuotaView:  map[string]quotaViewCache{},
 		refreshing:       map[string]bool{},
 		latestReadAt:     map[string]time.Time{},
 		manualReads:      map[string]time.Time{},
@@ -1478,7 +1502,6 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.options.Accounts[key] = msg.acc
 		// The modal must not serve the pre-refresh view.
-		delete(m.cachedQuotaView, key)
 		m.markAccepted(key)
 		if len(msg.rows) > 0 {
 			m.statusMsg = fmt.Sprintf("%s:%s → %s", msg.provider, msg.profile,
@@ -1542,7 +1565,6 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.options.Accounts = map[string]model.AccountInfo{}
 			}
 			m.options.Accounts[key] = sub.acc
-			delete(m.cachedQuotaView, key)
 			m.markAccepted(key)
 			accepted[key] = true
 			// The summary reports when quota was observed, so it only counts
@@ -1576,18 +1598,7 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			counts[result]++
 		}
-		summaryData := map[string]any{
-			"Updated": counts["updated"], "Cached": counts["cached"], "Limited": counts["limited"],
-			"Auth": counts["auth"], "Unsupported": counts["unsupported"], "Failed": counts["failed"],
-		}
-		if observedAt.IsZero() {
-			// A read that measured nothing has no observation hour; inventing
-			// one would claim evidence the summary never received.
-			m.statusMsg = localization.T("tui.usage.refreshSummaryNoObservation", summaryData)
-		} else {
-			summaryData["Observed"] = observedAt.Local().Format("15:04")
-			m.statusMsg = localization.T("tui.usage.refreshSummary", summaryData)
-		}
+		m.statusMsg = refreshSummary(counts, observedAt)
 		return m, nil
 
 	case spinnerTickMsg:
@@ -1722,8 +1733,35 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		if m.activeTab == TabAccounts && m.selectionCollapsed() {
+			// A folded group is not an account: only opening it makes sense.
+			switch k {
+			case "enter", " ":
+				m.toggleGroup()
+				return m, nil
+			case "r", "x", "X", "l", "L", "d", "D", "s", "S", "a", "A":
+				return m, nil
+			}
+		}
+
 		// Mode switching keys
 		switch k {
+		case " ":
+			if m.activeTab == TabAccounts {
+				m.toggleGroup()
+			}
+			return m, nil
+		case "o", "O":
+			if m.activeTab == TabAccounts {
+				m.sortOrder = (m.sortOrder + 1) % usageSortCount
+				m.refreshFilteredAccounts()
+				m.statusMsg = localization.T("tui.usage.sortChanged", map[string]any{"Order": m.sortOrder.label()})
+			}
+			return m, nil
+		case "w", "W":
+			m.quitting = true
+			m.chosenResult = &SelectionResult{Action: ActionOpenManager}
+			return m, tea.Quit
 		case "1":
 			m.execMode = ModeSafe
 			m.statusMsg = localization.T("tui.usage.modeSafe")
@@ -1756,7 +1794,6 @@ func (m usageTableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.activeTab == TabAccounts && len(m.filteredAccounts) > 0 {
 				m.modalMode = ModalQuotaDetails
 				m.quotaScroll = 0
-				m.ensureQuotaModalCached()
 			}
 			return m, nil
 		case "d", "D":
@@ -1948,7 +1985,7 @@ func (m *usageTableModel) resizeTables() {
 	// Custom account render uses data-row count; bubbles SetHeight includes its header.
 	accountRows := tableBodyHeight(m.height)
 	sessionTotal := accountRows + tableHeaderLines
-	replaceTableContents(&m.accountTable, usageColumnsFor(m.width, m.filteredAccounts), toUsageTableRowsForWidth(m.filteredAccounts, m.width), w, accountRows)
+	replaceTableContents(&m.accountTable, accountCursorColumns, accountCursorRows(m.filteredAccounts), w, accountRows)
 	replaceTableContents(&m.sessionTable, sessionColumns(m.width), toSessionTableRowsForWidth(m.filteredSessions, m.width), w, sessionTotal)
 }
 
@@ -1972,8 +2009,11 @@ func replaceTableContents(t *table.Model, cols []table.Column, rows []table.Row,
 
 func (m *usageTableModel) refreshFilteredAccounts() {
 	selected := m.selectedAccountKey()
-	sortUsageRows(m.allAccounts)
-	m.filteredAccounts = filterUsageRows(m.allAccounts, m.filter.Value())
+	collapsed := m.collapsed
+	if strings.TrimSpace(m.filter.Value()) != "" {
+		collapsed = nil // a match inside a folded group must be visible
+	}
+	m.filteredAccounts = arrangeAccounts(filterUsageRows(m.allAccounts, m.filter.Value()), m.sortOrder, collapsed)
 	m.setAccountRows()
 	m.restoreAccountCursor(selected)
 }
@@ -2002,19 +2042,26 @@ func (m *usageTableModel) restoreAccountCursor(key string) {
 	}
 }
 
-// setAccountRows re-renders the account rows. The window columns are derived
-// from the observed windows, so a refresh that reveals a new duration changes
-// the column set; rows and columns must be replaced together, otherwise
-// bubbles indexes a column that no longer exists and panics.
+// setAccountRows keeps the bubbles table as the owner of the cursor and its
+// keys. The accounts themselves are painted by accountLines.
 func (m *usageTableModel) setAccountRows() {
-	w := m.width
-	if w < 40 {
-		w = 40
+	replaceTableContents(&m.accountTable, accountCursorColumns, accountCursorRows(m.filteredAccounts),
+		max(40, m.width), tableBodyHeight(m.height))
+}
+
+var accountCursorColumns = []table.Column{{Title: "", Width: 1}}
+
+func accountCursorRows(entries []UsageTableRow) []table.Row {
+	rows := make([]table.Row, len(entries))
+	for i := range rows {
+		rows[i] = table.Row{""}
 	}
-	replaceTableContents(&m.accountTable,
-		usageColumnsFor(m.width, m.filteredAccounts),
-		toUsageTableRowsForWidth(m.filteredAccounts, m.width),
-		w, tableBodyHeight(m.height))
+	return rows
+}
+
+func (m usageTableModel) selectionCollapsed() bool {
+	idx := m.accountTable.Cursor()
+	return idx >= 0 && idx < len(m.filteredAccounts) && m.filteredAccounts[idx].Collapsed
 }
 
 // usageChromeLines is the chrome around the accounts/sessions table:
@@ -2038,54 +2085,12 @@ func tableBodyHeight(termHeight int) int {
 type colSpec struct {
 	// id is the stable identity used by fitTableColumns; title is the
 	// localized header shown to the user.
-	id        string
-	title     string
-	min       int
-	pref      int
-	flexible  bool
-	growQuota bool
-	maxFlex   int
-}
-
-// usageColumnsFor fits the identity/status columns plus one column per window
-// duration the rows actually reported. A provider that only exposes a
-// 90-minute window therefore gets a 90-minute column instead of an empty 5h
-// cell, and a provider without any window keeps just the identity columns.
-func usageColumnsFor(width int, rows []UsageTableRow) []table.Column {
-	return fitTableColumns(width, usageColumnSpecsFor(width, rows))
-}
-
-func usageColumnSpecsFor(width int, rows []UsageTableRow) []colSpec {
-	if width < 40 {
-		width = 40
-	}
-	col := func(id, title string, minW, pref int, extra string) colSpec {
-		spec := colSpec{id: id, title: title, min: minW, pref: pref}
-		switch extra {
-		case "flex":
-			spec.flexible = true
-		case "quota":
-			spec.growQuota = true
-		}
-		return spec
-	}
-	specs := []colSpec{
-		col("num", localization.T("tui.usage.colNumber"), 3, 3, ""),
-		col("prov", localization.T("tui.usage.colProv"), 6, 7, ""),
-	}
-	accountPref := 24
-	if width >= 108 {
-		accountPref = 32
-	} else if width >= 84 {
-		accountPref = 28
-	}
-	specs = append(specs, col("account", localization.T("tui.usage.colAccount"), 12, accountPref, "flex"))
-	// One column per observed duration, capped so identity and status survive.
-	for _, kind := range visibleWindowKinds(width, observedWindowKinds(rows)) {
-		specs = append(specs, col("win:"+kind, windowHeaderToken(kind), 14, 22, "quota"))
-	}
-	specs = append(specs, col("status", localization.T("tui.usage.colStatus"), 10, 10, ""))
-	return specs
+	id       string
+	title    string
+	min      int
+	pref     int
+	flexible bool
+	maxFlex  int
 }
 
 func sessionColumns(width int) []table.Column {
@@ -2134,15 +2139,11 @@ func fitTableColumns(termWidth int, specs []colSpec) []table.Column {
 	widths := make([]int, n)
 	used := 0
 	flexIdx := -1
-	quotaIdxs := make([]int, 0, 2)
 	for i, spec := range specs {
 		widths[i] = spec.pref
 		used += spec.pref
 		if spec.flexible {
 			flexIdx = i
-		}
-		if spec.growQuota {
-			quotaIdxs = append(quotaIdxs, i)
 		}
 	}
 	if used > budget {
@@ -2180,29 +2181,11 @@ func fitTableColumns(termWidth int, specs []colSpec) []table.Column {
 				if add > capAdd {
 					add = capAdd
 				}
-			} else if len(quotaIdxs) > 0 && widths[flexIdx]+leftover > 72 {
-				// Keep CONTA readable but hand surplus to bars on very wide terminals.
-				capAdd := 72 - widths[flexIdx]
-				if capAdd < 0 {
-					capAdd = 0
-				}
-				if add > capAdd {
-					add = capAdd
-				}
 			}
 			widths[flexIdx] += add
 			leftover -= add
 		}
-		if leftover > 0 && len(quotaIdxs) > 0 {
-			share := leftover / len(quotaIdxs)
-			for i, idx := range quotaIdxs {
-				extra := share
-				if i == len(quotaIdxs)-1 {
-					extra = leftover - share*(len(quotaIdxs)-1)
-				}
-				widths[idx] += extra
-			}
-		} else if leftover > 0 && flexIdx >= 0 {
+		if leftover > 0 && flexIdx >= 0 {
 			widths[flexIdx] += leftover
 		}
 	}
@@ -2219,81 +2202,6 @@ func renderedTableWidth(cols []table.Column) int {
 		sum += c.Width + tableColPad
 	}
 	return sum
-}
-
-func toUsageTableRowsForWidth(rows []UsageTableRow, width int) []table.Row {
-	// Match columns by stable id and take widths from the fitted layout: the
-	// localized titles ("WEEK"/"SEMANA") must never decide which cells exist.
-	cols := usageColumnsFor(width, rows)
-	specs := usageColumnSpecsFor(width, rows)
-	accountWidth := 24
-	for i, spec := range specs {
-		if spec.id == "account" && i < len(cols) {
-			accountWidth = cols[i].Width
-		}
-	}
-
-	result := make([]table.Row, 0, len(rows))
-	for i, row := range rows {
-		provBadge := formatProviderBadge(row.Provider)
-		star := ""
-		if row.IsDefault {
-			star = "★"
-		}
-
-		identity := formatAccountIdentity(row, accountWidth, star)
-
-		cells := make([]string, 0, len(specs))
-		for _, spec := range specs {
-			switch spec.id {
-			case "num":
-				cells = append(cells, strconv.Itoa(i+1))
-			case "prov":
-				cells = append(cells, provBadge)
-			case "account":
-				cells = append(cells, identity)
-			case "status":
-				cells = append(cells, row.Status)
-			default:
-				// Only the observed kinds have columns; a row that did not
-				// report this duration states its absence instead of showing
-				// a bar for a window it never had.
-				if cell, ok := observedWindowCell(row, windowColumnKind(spec.id)); ok {
-					cells = append(cells, cell.Value)
-				} else {
-					cells = append(cells, "—")
-				}
-			}
-		}
-		result = append(result, table.Row(cells))
-	}
-	return result
-}
-
-func formatAccountIdentity(row UsageTableRow, width int, star string) string {
-	if row.IsUnconfigured {
-		return truncateMiddle(row.Account, width)
-	}
-	profile := row.Profile + star
-	group := shortGroupLabel(row.Group)
-	account := row.Account
-	base := profile
-	if group != "" {
-		base = profile + " · " + group
-	}
-	if account != "" {
-		combined := base + " · " + account
-		if lipgloss.Width(combined) <= width {
-			return combined
-		}
-		// Prefer keeping profile; truncate email.
-		remain := width - lipgloss.Width(base) - 3
-		if remain > 6 {
-			return base + " · " + truncateMiddle(account, remain)
-		}
-		return truncateMiddle(base, width)
-	}
-	return truncateMiddle(base, width)
 }
 
 func shortGroupLabel(group string) string {

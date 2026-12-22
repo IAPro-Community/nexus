@@ -374,7 +374,7 @@ func TestRefreshAllFinalizesFilteredProfiles(t *testing.T) {
 		if got := prov.callsFor("f2"); got != 0 {
 			t.Errorf("the removed profile received %d probe(s), want 0", got)
 		}
-		if !strings.Contains(m.statusMsg, "1 atualizada(s)") {
+		if !strings.Contains(m.statusMsg, "1 atualizada") {
 			t.Errorf("the accepted profile was not counted exactly once: %q", m.statusMsg)
 		}
 		if strings.Contains(m.statusMsg, "2 atualizada") {

@@ -53,6 +53,30 @@ type UsageWindowCell struct {
 	// ResetDesc and ResetTime carry the window rollover for the detail modal.
 	ResetDesc string
 	ResetTime *time.Time
+	// Expired and NotStarted come from the shared insight: a window older than
+	// its own length says nothing about now, and an untouched one has no reset.
+	Expired    bool
+	NotStarted bool
+	Insight    quota.WindowInsight
+	Trend      []float64
+}
+
+func (cell *UsageWindowCell) applyInsight(group, kind string, account quota.AccountInsight) {
+	for _, window := range account.Windows {
+		if window.Group != group || window.Kind != kind {
+			continue
+		}
+		cell.Insight = window
+		switch window.State {
+		case quota.WindowExpired:
+			cell.Expired, cell.Percent = true, nil
+			cell.Value = windowStateLabel(windowExpired)
+		case quota.WindowNotStarted:
+			cell.NotStarted = true
+			cell.Value = strings.TrimSuffix(cell.Value, " · ?") + " · " + localization.T("tui.usage.notStarted")
+		}
+		return
+	}
 }
 
 var windowDurationPattern = regexp.MustCompile(`^(?:window|minutes)_(\d+)m?$`)
@@ -215,7 +239,7 @@ func firstNonEmpty(values ...string) string {
 
 // windowState classifies a window for presentation and ranking.
 func windowState(cell UsageWindowCell, now time.Time) usageWindowState {
-	if cell.ResetTime != nil && !cell.ResetTime.After(now) {
+	if cell.Expired || (cell.ResetTime != nil && !cell.ResetTime.After(now)) {
 		return windowExpired
 	}
 	kind := strings.ToLower(strings.TrimSpace(cell.Kind))
@@ -229,7 +253,7 @@ func windowState(cell UsageWindowCell, now time.Time) usageWindowState {
 			return windowMeasured
 		}
 		return windowLimited
-	case string(model.UsageEstimated), string(model.UsageLive), string(model.UsageCached):
+	case "", string(model.UsageEstimated), string(model.UsageLive), string(model.UsageCached):
 		if cell.Percent != nil {
 			return windowMeasured
 		}
@@ -309,26 +333,6 @@ func windowSortRank(kind string) int {
 	return 60000
 }
 
-// visibleWindowKinds caps the window columns by terminal width: the table is
-// the summary surface, the detail modal always shows every observed window.
-func visibleWindowKinds(width int, kinds []string) []string {
-	max := 0
-	switch {
-	case width < 52:
-		return nil
-	case width < 84:
-		max = 1
-	case width < 108:
-		max = 2
-	default:
-		max = 3
-	}
-	if max > len(kinds) {
-		max = len(kinds)
-	}
-	return kinds[:max]
-}
-
 // observedWindowCell returns the row's cell for kind, when the row observed it.
 func observedWindowCell(row UsageTableRow, kind string) (UsageWindowCell, bool) {
 	for _, cell := range row.Windows {
@@ -337,38 +341,6 @@ func observedWindowCell(row UsageTableRow, kind string) (UsageWindowCell, bool) 
 		}
 	}
 	return UsageWindowCell{}, false
-}
-
-// windowColumnKind extracts the observed kind encoded in a column id.
-func windowColumnKind(id string) string {
-	return strings.TrimPrefix(id, "win:")
-}
-
-// tightestObservedWindow returns the window with the least measured capacity:
-// the actionable one for the preview line. Explicit non-measured states are
-// preferred over nothing because they still describe the account.
-func tightestObservedWindow(windows []UsageWindowCell) (UsageWindowCell, bool) {
-	if len(windows) == 0 {
-		return UsageWindowCell{}, false
-	}
-	now := time.Now()
-	var chosen UsageWindowCell
-	found := false
-	best := 0.0
-	for _, cell := range windows {
-		if windowState(cell, now) != windowMeasured || cell.Percent == nil {
-			continue
-		}
-		remaining := *cell.Percent
-		if !found || remaining < best {
-			chosen, best, found = cell, remaining, true
-		}
-	}
-	if found {
-		return chosen, true
-	}
-	// No measurement: report the first explicit state instead of silence.
-	return windows[0], true
 }
 
 // PlaceholderWindows describes the canonical window pair while a load is in

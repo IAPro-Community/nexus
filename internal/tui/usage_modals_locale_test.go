@@ -19,22 +19,22 @@ func TestQuotaAndAddProfileModalsFollowTheLocale(t *testing.T) {
 	}
 
 	cases := []struct {
-		locale, title, accountLabel, statusLabel, quotaLabel, readingLabel, models string
-		addTitle, addPrompt, addHint, addConfirm                                   string
+		locale, title, state, source             string
+		addTitle, addPrompt, addHint, addConfirm string
 	}{
 		{
-			"pt-BR", "Limites & Quota", "Conta", "Status", "Quota", "Leitura",
-			"MODELOS & CAPACIDADE", "Configurar Provedor", "Informe o nome do novo perfil",
+			"pt-BR", "Limites & Quota", "pronta", "sem fonte",
+			"Configurar Provedor", "Informe o nome do novo perfil",
 			"Enter vazio usa", "confirmar e autenticar",
 		},
 		{
-			"en", "Limits & Quota", "Account", "Status", "Quota", "Reading",
-			"MODELS & CAPACITY", "Configure Provider", "Enter the new profile name",
+			"en", "Limits & Quota", "ready", "no source",
+			"Configure Provider", "Enter the new profile name",
 			"empty Enter uses", "confirm and authenticate",
 		},
 		{
-			"es", "Límites y cuota", "Cuenta", "Estado", "Cuota", "Lectura",
-			"MODELOS Y CAPACIDAD", "Configurar proveedor", "Indica el nombre del nuevo perfil",
+			"es", "Límites y cuota", "lista", "sin fuente",
+			"Configurar proveedor", "Indica el nombre del nuevo perfil",
 			"Enter vacío usa", "confirmar y autenticar",
 		},
 	}
@@ -54,8 +54,7 @@ func TestQuotaAndAddProfileModalsFollowTheLocale(t *testing.T) {
 			}
 			modal := m.View()
 			for _, want := range []string{
-				tc.title, tc.accountLabel + ":", tc.statusLabel + ":", tc.quotaLabel + ":",
-				tc.readingLabel + ":", tc.models,
+				tc.title, tc.state, tc.source,
 			} {
 				if !strings.Contains(modal, want) {
 					t.Fatalf("%s: quota modal missing %q:\n%s", tc.locale, want, modal)

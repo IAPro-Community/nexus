@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/telemetry"
 	"github.com/IAPro-Community/nexus/internal/localization"
+	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/profile"
 	"github.com/IAPro-Community/nexus/internal/tui"
 )
@@ -76,6 +78,13 @@ func usageCmd(args []string) error {
 			initialContinue = true
 		}
 	}
+	history, historyErr := nexus.OpenUsageHistory()
+	if historyErr != nil {
+		slog.Warn("quota history is unavailable", "error", historyErr)
+	}
+	history.Observe()
+	defer func() { _ = history.Close() }()
+
 	var refreshed map[string]model.UsageSnapshot
 	if refresh && isJSON {
 		fmt.Fprintln(os.Stderr, "Atualizando quotas ao vivo em paralelo…")
@@ -88,8 +97,8 @@ func usageCmd(args []string) error {
 		}
 		outcomes := profile.RefreshUsageBatch(context.Background(), quotaTargets, sdkproviders.BatchOptions{
 			MaxConcurrency:  6,
-			PerProbeTimeout: 10 * time.Second,
-			GlobalTimeout:   25 * time.Second,
+			PerProbeTimeout: 15 * time.Second,
+			GlobalTimeout:   40 * time.Second,
 		})
 		refreshed = freshUsageOverlay(outcomes)
 	}
@@ -145,6 +154,7 @@ func usageCmd(args []string) error {
 				QuotaView:       qv,
 				QuotaProjection: &proj,
 				Eligibility:     elig,
+				Insight:         history.Insight(qv, snap, acc, now),
 				Health:          acc.Health,
 				Authenticated:   acc.Authenticated,
 			})
@@ -193,6 +203,8 @@ func usageCmd(args []string) error {
 		ForceLiveRefresh:  refresh,
 	}
 
+	tui.SetUsageHistory(usageHistorySource{history})
+	defer tui.SetUsageHistory(nil)
 	sel, err := tui.RunUnifiedUsage(opts)
 	if err != nil {
 		return err
@@ -208,6 +220,8 @@ func usageCmd(args []string) error {
 		return executeResume(sel.Provider, sel.ProfileName, sel.ConversationID, sel.Args)
 	case tui.ActionLogin:
 		return loginCmd([]string{sel.Provider, sel.ProfileName})
+	case tui.ActionOpenManager:
+		return openManager()
 	case tui.ActionAdd:
 		args := []string{sel.Provider}
 		if sel.ProfileName != "" {
@@ -282,6 +296,7 @@ func unconfiguredUsageRows(clis []tui.InstalledProviderInfo) []usageJSONRow {
 			UsageSnapshot: snap,
 			QuotaView:     qv,
 			Eligibility:   elig,
+			Insight:       quota.BuildInsight(qv, quota.InsightInput{Now: time.Now()}),
 			Health:        model.HealthUnknown,
 			Authenticated: false,
 			Unconfigured:  true,

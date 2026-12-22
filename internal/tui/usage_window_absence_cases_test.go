@@ -89,7 +89,7 @@ func TestUsageRefreshSummaryIsLocalized(t *testing.T) {
 	t.Cleanup(func() { localization.Set(previous) })
 	for _, locale := range localization.Supported {
 		localization.Set(locale)
-		for _, key := range []string{"tui.usage.refreshSummary", "tui.usage.quotaScrollHelp"} {
+		for _, key := range []string{"tui.usage.refreshed.updated", "tui.usage.quotaScrollHelp"} {
 			got := localization.T(key, map[string]any{
 				"Updated": 1, "Cached": 2, "Limited": 3, "Auth": 4,
 				"Unsupported": 5, "Failed": 6,

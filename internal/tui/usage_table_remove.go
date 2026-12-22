@@ -23,7 +23,6 @@ func (m *usageTableModel) removeAccount(row UsageTableRow) {
 		m.removedProfiles = make(map[string]bool)
 	}
 	m.removedProfiles[key] = true
-	delete(m.cachedQuotaView, key)
 	delete(m.refreshing, key)
 	delete(m.options.Accounts, key)
 	delete(m.latestReadAt, key)

@@ -1305,6 +1305,8 @@ type usageJSONRow struct {
 	// Unconfigured marks a provider that is installed but has no profile yet;
 	// it stays visible on purpose so tooling never hides an installed CLI.
 	Unconfigured bool `json:"unconfigured,omitempty"`
+	// Insight is the state, pace and forecast shared with the TUI and the Manager.
+	Insight quota.AccountInsight `json:"insight"`
 }
 
 func sessionsCmd(args []string) error {

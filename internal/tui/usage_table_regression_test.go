@@ -47,59 +47,23 @@ func TestPrintUsageTableNonTTYOutputIsClean(t *testing.T) {
 	}
 }
 
-// A refresh that observes a new duration (zero windows -> 90m) grows the
-// column set. setAccountRows used to swap rows without the matching columns,
-// and bubbles' renderRow indexes cols[i] per row cell, panicking on the
-// extra cell.
-func TestSetAccountRowsGrowsWindowColumnsWithoutPanic(t *testing.T) {
+// A refresh can reveal a window duration the screen has not shown yet.
+func TestUsageViewShowsNewWindowDurationAfterRefresh(t *testing.T) {
 	remaining := 75.0
 	view := quota.BuildQuotaView(model.UsageSnapshot{
 		ProviderID: "codex", ProfileID: "synthetic", Status: model.UsageLive,
 		Source: model.SourceOfficialAPI, FetchedAt: time.Now(),
-		Windows: []model.UsageWindow{{Kind: "window_90m", Group: "claude_gpt", RemainingPercent: &remaining}},
+		Windows: []model.UsageWindow{{Kind: "window_90m", RemainingPercent: &remaining}},
 	}, "", "")
 	fresh := BuildUsageRowsForTest("codex", "synthetic", view, model.AccountInfo{Authenticated: true, Health: model.HealthHealthy}, nil)
-
 	m := newUnifiedUsageModel(UnifiedUsageOptions{
-		Rows: []UsageTableRow{{
-			Provider: "codex", Profile: "synthetic", Status: "SEM DADOS",
-		}},
+		Rows:           []UsageTableRow{{Provider: "codex", Profile: "synthetic", Status: "SEM DADOS"}},
 		ProfilesToLoad: []model.Profile{{Provider: "codex", Name: "synthetic"}},
 	})
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("refresh from zero windows to 90m panicked: %v", r)
-		}
-	}()
 	res, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
-	m = res.(usageTableModel)
-	updated, _ := m.Update(quotasLoadedMsg{
-		rows:        fresh,
-		requestedAt: time.Now(),
-	})
-	m = updated.(usageTableModel)
-
-	cols := usageColumnsFor(120, m.filteredAccounts)
-	hasWindow := false
-	for _, c := range cols {
-		if strings.Contains(c.Title, "90") {
-			hasWindow = true
-		}
-	}
-	if !hasWindow {
-		t.Fatalf("90m window column missing after refresh: %+v", cols)
-	}
-	rows := toUsageTableRowsForWidth(m.filteredAccounts, 120)
-	if len(rows) == 0 {
-		t.Fatal("no rendered rows after refresh")
-	}
-	for i, row := range rows {
-		if len(row) != len(cols) {
-			t.Fatalf("row %d cells=%d cols=%d", i, len(row), len(cols))
-		}
-	}
-	out := m.View()
-	if !strings.Contains(out, "75%") {
-		t.Fatalf("rendered view missing 90m value:\n%s", out)
+	updated, _ := res.(usageTableModel).Update(quotasLoadedMsg{rows: fresh, requestedAt: time.Now()})
+	out := updated.(usageTableModel).View()
+	if !strings.Contains(out, "75%") || !strings.Contains(out, "90m") {
+		t.Fatalf("90-minute window missing:\n%s", out)
 	}
 }

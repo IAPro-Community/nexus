@@ -520,12 +520,12 @@ func TestUsageRefreshCallsPerWave(t *testing.T) {
 			}
 		}
 		for _, want := range []string{
-			"2 atualizada(s)",
-			"1 cache",
-			"1 limitada(s)",
-			"1 login",
+			"2 atualizadas",
+			"1 sem leitura nova",
+			"1 limitada",
+			"1 sem login",
 			"1 sem suporte",
-			"3 falha(s)",
+			"3 com falha",
 		} {
 			if !strings.Contains(m.statusMsg, want) {
 				t.Errorf("summary %q misses %q", m.statusMsg, want)
