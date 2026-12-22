@@ -216,7 +216,7 @@ func (a *Adapter) runPrepared(ctx context.Context, p model.Profile, args []strin
 		"XDG_STATE_HOME":                           filepath.Join(home, ".local", "state"),
 		"PATH":                                     runtime.EnhancedPATH(filepath.Dir(bin)),
 	}
-	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envOverrides))
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides))
 	args = spec.CodexInteractiveArgs(home, args)
 	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }

@@ -184,7 +184,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
 
-	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envMap))
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
 	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
@@ -212,7 +212,7 @@ func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
 
-	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envMap))
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
 	_, runErr := runtime.RunInteractive(bin, spec.MustGet("opencode").LoginCommand(), env, cwd, string(a.ID()))
 	return runErr
 }

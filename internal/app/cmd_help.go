@@ -78,8 +78,13 @@ var commandHelpPages = map[string]commandHelpPage{
 		examples: []string{"{{.P}} plan list"},
 	},
 	"sessions": {
-		usage: []string{"{{.P}} sessions [search <term>] [--json]"},
-		flags: []string{"--json", "--refresh"},
+		usage: []string{"{{.P}} sessions [search <term>] [--all] [--json]"},
+		flags: []string{"--all", "--json", "--refresh"},
+	},
+	"storage": {
+		usage:    []string{"{{.P}} storage [clean [--apply] [--yes]] [--json]"},
+		flags:    []string{"--apply", "--yes", "--json"},
+		examples: []string{"{{.P}} storage", "{{.P}} storage clean", "{{.P}} storage clean --apply"},
 	},
 	"resume": {
 		usage: []string{"{{.P}} resume [session-id] [provider[:profile]]"},
@@ -367,7 +372,7 @@ func completionCommands() []string {
 		"runtime", "start", "stop", "ps", "attach", "handoff", "continue",
 		"sessions", "resume", "current",
 		"projects", "agents", "plan", "run",
-		"cost", "audit", "doctor", "security", "paths", "config",
+		"cost", "audit", "doctor", "security", "storage", "paths", "config",
 		"providers", "profiles", "add", "import", "remove", "rename",
 		"login", "logout", "use", "inspect", "status", "usage",
 		"workspaces", "history", "stats", "export", "issue-report",

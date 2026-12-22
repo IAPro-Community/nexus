@@ -17,3 +17,5 @@ Com a troca automática ligada, uma sessão supervisionada do Claude ou do Codex
 Novas aberturas contam as sessões já abertas em cada conta, distribuindo o trabalho.
 
 `nexus resume` lista as conversas de todas as contas e as reabre em uma disponível; `--all` inclui execuções de automação. O histórico do Codex continua separado por conta.
+
+`nexus storage` mostra o disco usado por conta. `nexus storage clean` mostra a prévia e `--apply` executa: remove caches de ferramentas de uma lista fixa, pula contas em uso e une por hard link os binários idênticos do Claude.

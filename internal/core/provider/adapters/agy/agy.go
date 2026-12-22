@@ -140,7 +140,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		"PYTHON_KEYRING_BACKEND":           "keyring.backends.null.Keyring",
 	}
 
-	env := runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envOverrides), "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides), "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
 
 	wrappedBin, wrappedArgs := bin, args
 	if agySecretServiceEnabled() {
@@ -877,7 +877,7 @@ func (a *Adapter) fetchLiveQuota(ctx context.Context, p model.Profile) (model.Us
 		"BROWSER":                runtime.NoBrowserHelperPath(probeBin),
 		"PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
 	}
-	env := runtime.DisableSessionSecretService(runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(home, envOverrides)))
+	env := runtime.DisableSessionSecretService(runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides)))
 	args := []string{"--output-format", "text", "--print-timeout", "12s", "--print=/quota"}
 	// Quota probes are deliberately non-interactive and must never initialize
 	// Secret Service or open a browser. Interactive re-login is the only path

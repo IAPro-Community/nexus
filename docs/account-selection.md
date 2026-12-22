@@ -75,3 +75,5 @@ With automatic switching enabled, a supervised Claude or Codex session moves to 
 New launches count the sessions already open on each account, so work spreads across accounts.
 
 `nexus resume` lists conversations from every account and reopens them on an available one; `--all` includes automation runs. Codex history is still kept per account.
+
+`nexus storage` shows disk used per account. `nexus storage clean` previews the cleanup, and `--apply` runs it: it removes tool caches from a fixed list, skips accounts in use and hard-links identical Claude binaries.

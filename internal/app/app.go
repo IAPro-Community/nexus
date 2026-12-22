@@ -194,6 +194,8 @@ func runCommand(args []string) error {
 		return auditCmd(args[1:])
 	case "sessions":
 		return sessionsCmd(args[1:])
+	case "storage":
+		return storageCmd(args[1:])
 	case "workspaces":
 		return workspacesCmd(args[1:])
 	case "bind":
