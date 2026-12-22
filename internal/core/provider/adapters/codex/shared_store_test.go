@@ -4,6 +4,7 @@ package codex
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"os/exec"
@@ -239,5 +240,128 @@ func TestSharedStoreAttributesQuotaToTheAccountHoldingTheConversation(t *testing
 	stop()
 	if usage("b") {
 		t.Fatal("a closed conversation no longer says whose quota it was")
+	}
+}
+
+// writeGoals creates a goals database like Codex's. Each goal is id, objective
+// and update time; deferred ones must not continue by themselves.
+func writeGoals(t *testing.T, home string, deferred string, goals ...[3]any) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(home, "goals_1.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`PRAGMA journal_mode = wal`)
+	exec(`CREATE TABLE thread_goals (thread_id TEXT PRIMARY KEY NOT NULL, objective TEXT NOT NULL, updated_at_ms INTEGER NOT NULL)`)
+	exec(`CREATE TABLE thread_goal_continuation_deferrals (thread_id TEXT PRIMARY KEY NOT NULL REFERENCES thread_goals(thread_id) ON DELETE CASCADE)`)
+	for _, goal := range goals {
+		exec(`INSERT INTO thread_goals VALUES (?, ?, ?)`, goal[:]...)
+	}
+	if deferred != "" {
+		exec(`INSERT INTO thread_goal_continuation_deferrals VALUES (?)`, deferred)
+	}
+}
+
+func readGoals(t *testing.T, path string) (goals map[string]string, deferred int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	rows, err := db.Query(`SELECT thread_id, objective FROM thread_goals`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	goals = map[string]string{}
+	for rows.Next() {
+		var id, objective string
+		if err := rows.Scan(&id, &objective); err != nil {
+			t.Fatal(err)
+		}
+		goals[id] = objective
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM thread_goal_continuation_deferrals`).Scan(&deferred); err != nil {
+		t.Fatal(err)
+	}
+	return goals, deferred
+}
+
+func TestUnifyBringsTheLatestGoals(t *testing.T) {
+	homes := unifyFixture(t)
+	store := filepath.Join(homes["host"], "goals_1.sqlite")
+	writeGoals(t, homes["host"], "", [3]any{same, "store, newer", 300}, [3]any{longerB, "store, older", 100})
+	writeGoals(t, homes["a"], onlyA, [3]any{onlyA, "only in a", 100}, [3]any{same, "a, older", 200}, [3]any{longerB, "a, newer", 200})
+	// b already shares the common database, as accounts linked by hand do.
+	if err := os.Symlink(store, filepath.Join(homes["b"], "goals_1.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanUnify()
+	if err != nil || plan.Accounts[0].Goals != 2 || plan.Accounts[1].Goals != 0 {
+		t.Fatalf("plan: %+v %v", plan.Accounts, err)
+	}
+	if goals, _ := readGoals(t, store); len(goals) != 2 {
+		t.Fatalf("the preview changed the goals: %v", goals)
+	}
+	report, err := ApplyUnify()
+	if err != nil || report.Accounts[0].Goals != 2 {
+		t.Fatalf("report: %+v %v", report, err)
+	}
+	goals, deferred := readGoals(t, store)
+	if len(goals) != 3 || goals[onlyA] != "only in a" || goals[same] != "store, newer" || goals[longerB] != "a, newer" || deferred != 1 {
+		t.Fatalf("goals: %v deferred %d", goals, deferred)
+	}
+	saved := false
+	for _, backup := range report.Backups {
+		if filepath.Base(backup) == "goals_1.sqlite" {
+			previous, _ := readGoals(t, backup)
+			saved = len(previous) == 2 && previous[longerB] == "store, older"
+		}
+	}
+	if !saved {
+		t.Fatalf("the replaced goal was lost: %v", report.Backups)
+	}
+	if own, _ := readGoals(t, filepath.Join(homes["a"], "goals_1.sqlite")); len(own) != 3 || own[longerB] != "a, newer" {
+		t.Fatalf("the account's own database changed: %v", own)
+	}
+
+	// Relinking an account must not bring back a goal removed since then.
+	db, err := sql.Open("sqlite", store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM thread_goals WHERE thread_id = ?`, onlyA); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+	if err := os.Remove(filepath.Join(homes["a"], "session_index.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyUnify(); err != nil {
+		t.Fatal(err)
+	}
+	if goals, _ := readGoals(t, store); goals[onlyA] != "" {
+		t.Fatal("a removed goal came back")
+	}
+}
+
+func TestUnifyCreatesTheGoalsDatabaseWhenTheStoreHasNone(t *testing.T) {
+	homes := unifyFixture(t)
+	writeGoals(t, homes["a"], "", [3]any{onlyA, "from a", 100})
+	writeGoals(t, homes["b"], "", [3]any{longerB, "from b", 100})
+	if _, err := ApplyUnify(); err != nil {
+		t.Fatal(err)
+	}
+	goals, _ := readGoals(t, filepath.Join(homes["host"], "goals_1.sqlite"))
+	if goals[onlyA] != "from a" || goals[longerB] != "from b" {
+		t.Fatalf("goals: %v", goals)
 	}
 }

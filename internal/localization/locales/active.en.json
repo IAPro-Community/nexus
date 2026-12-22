@@ -147,6 +147,7 @@
   "storage.cleaned": "Cleanup finished: {{.Size}} reclaimed.",
   "unify.account": "{{.Profile}}: {{.Added}} conversations only in this account, {{.Updated}} more complete, {{.Identical}} already stored",
   "unify.accountLinked": "{{.Profile}}: already uses the common history",
+  "unify.goals": "Goals (/goal) to bring: {{.Count}}",
   "unify.diverged": "Conversations continued separately: {{.Count}}. The latest version goes to the common history and the other stays in the backup.",
   "unify.ignored": "Ignored profiles: {{.Profiles}}",
   "unify.inUse": "Close Codex in these accounts before applying: {{.Homes}}",

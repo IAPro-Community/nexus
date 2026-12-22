@@ -80,6 +80,6 @@ New launches count the sessions already open on each account, so work spreads ac
 
 A conversation continues in one account only while it is open there, when accounts continued it separately, or if Codex requires its creator. Nexus says so.
 
-Each account keeps its own Codex folder until you run `nexus sessions unify`. It previews joining them into `~/.codex`; `--apply` does it with every Codex closed, and `--undo` gives the folders back. Previous folders are renamed, never deleted. Linux only, and never with the `strict` preset.
+Each account keeps its own Codex folder until you run `nexus sessions unify`. It previews joining them, with their `/goal` records, into `~/.codex`; `--apply` does it with every Codex closed, and `--undo` gives the folders back. Previous folders are renamed, never deleted. Linux only, and never with the `strict` preset.
 
 `nexus storage` shows disk used per account. `nexus storage clean` previews the cleanup, and `--apply` runs it: it removes tool caches from a fixed list, skips accounts in use and hard-links identical Claude binaries.

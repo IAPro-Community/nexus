@@ -147,6 +147,7 @@
   "storage.cleaned": "Limpeza concluída: {{.Size}} liberados.",
   "unify.account": "{{.Profile}}: {{.Added}} conversas só desta conta, {{.Updated}} mais completas, {{.Identical}} já guardadas",
   "unify.accountLinked": "{{.Profile}}: já usa o histórico único",
+  "unify.goals": "Objetivos (/goal) a levar: {{.Count}}",
   "unify.diverged": "Conversas continuadas separadamente: {{.Count}}. A versão mais recente vai para o histórico único e a outra fica na cópia de segurança.",
   "unify.ignored": "Perfis ignorados: {{.Profiles}}",
   "unify.inUse": "Feche o Codex nestas contas antes de aplicar: {{.Homes}}",

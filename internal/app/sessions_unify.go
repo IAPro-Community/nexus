@@ -85,6 +85,9 @@ func printUnifyReport(report codex.UnifyReport) {
 		fmt.Println(localization.T(key, map[string]any{
 			"Profile": account.Profile, "Added": account.Added, "Updated": account.Updated, "Identical": account.Identical,
 		}))
+		if account.Goals > 0 {
+			fmt.Println("  " + localization.T("unify.goals", map[string]any{"Count": account.Goals}))
+		}
 	}
 	if len(report.Diverged) > 0 {
 		fmt.Println(localization.T("unify.diverged", map[string]any{"Count": len(report.Diverged)}))

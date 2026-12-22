@@ -114,6 +114,7 @@ type UnifyAccount struct {
 	Added     int  `json:"added"`
 	Updated   int  `json:"updated"`
 	Identical int  `json:"identical"`
+	Goals     int  `json:"goals"` // /goal records only this account has, or has newer
 	Linked    bool `json:"already_linked"`
 }
 
@@ -196,6 +197,11 @@ func PlanUnify() (UnifyReport, error) {
 			return nil
 		}); err != nil {
 			return report, err
+		}
+		if !account.Linked {
+			if account.Goals, err = countGoals(homes[name], report.Store); err != nil {
+				return report, fmt.Errorf("%s: %w", name, err)
+			}
 		}
 		report.Accounts = append(report.Accounts, account)
 	}
@@ -381,6 +387,16 @@ func linkAccount(home, store string, state *sharedStoreState, report *UnifyRepor
 	}
 	if err := mergeIndexIntoStore(home, store); err != nil {
 		return err
+	}
+	// Only on the first join: later, the account's old database would bring back
+	// goals already removed from the store.
+	if !usesSharedStore(home) {
+		goals, backups, err := mergeGoals(home, store, filepath.Join(store, "nexus-replaced-"+stamp))
+		report.Backups = append(report.Backups, backups...)
+		if err != nil {
+			return err
+		}
+		account.Goals = goals
 	}
 	statePath, err := sharedStoreStatePath()
 	if err != nil {

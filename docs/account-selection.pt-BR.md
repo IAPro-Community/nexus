@@ -22,6 +22,6 @@ Novas aberturas contam as sessões já abertas em cada conta, distribuindo o tra
 
 A conversa só fica presa a uma conta enquanto está aberta nela, quando contas a continuaram separadamente ou se o Codex exigir quem a criou. O Nexus avisa.
 
-Cada conta mantém a própria pasta do Codex até você rodar `nexus sessions unify`. Ele mostra a prévia de juntar tudo em `~/.codex`; `--apply` executa, com todos os Codex fechados, e `--undo` devolve as pastas. As pastas anteriores são renomeadas, nunca apagadas. Só no Linux, e nunca com o preset `strict`.
+Cada conta mantém a própria pasta do Codex até você rodar `nexus sessions unify`. Ele mostra a prévia de juntar tudo, inclusive os objetivos (`/goal`), em `~/.codex`; `--apply` executa, com todos os Codex fechados, e `--undo` devolve as pastas. As pastas anteriores são renomeadas, nunca apagadas. Só no Linux, e nunca com o preset `strict`.
 
 `nexus storage` mostra o disco usado por conta. `nexus storage clean` mostra a prévia e `--apply` executa: remove caches de ferramentas de uma lista fixa, pula contas em uso e une por hard link os binários idênticos do Claude.
