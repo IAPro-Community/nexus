@@ -87,6 +87,17 @@ export const RemoteConnectOwnerPanel: React.FC<{ origin: string }> = ({ origin }
           qrLabel: t('settings.remote.persistent.qrLabel'),
           error: t('settings.remote.persistent.error'),
           pendingDecision: t('settings.remote.persistent.pendingDecision'),
+          compare: t('settings.remote.persistent.compare'),
+          approve: t('settings.remote.persistent.approve'),
+          reject: t('settings.remote.persistent.reject'),
+          cancelPair: t('settings.remote.persistent.cancel'),
+          active: t('settings.remote.persistent.authorized'),
+          unknownDevice: t('settings.remote.persistent.unknownDevice'),
+          pairing: t('settings.remote.persistent.pairing'),
+          role: t('settings.remote.persistent.requestedAccess'),
+          devices: t('settings.remote.persistent.devices'),
+          empty: t('settings.remote.persistent.noDevices'),
+          revoke: t('settings.remote.persistent.revoke'),
         }}
       />
       {offer && (

@@ -57,6 +57,12 @@ it('copies the invitation and hides it once a device uses it', async () => {
   ];
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   expect(button('Copiar link')).toBeUndefined();
+  // The approval must not fall back to the English defaults of the SDK.
+  expect(button('Recusar dispositivo')).toBeDefined();
+  expect(button('Cancelar pareamento')).toBeDefined();
+  expect(container.textContent).toContain('Dispositivo desconhecido · Acesso solicitado');
+  expect(container.textContent).toContain('Nenhum dispositivo autorizado');
+  expect(container.textContent).not.toMatch(/device|pairing|authorized/i);
 });
 
 it('hides an expired invitation and reports a refused copy', async () => {

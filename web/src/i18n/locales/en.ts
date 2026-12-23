@@ -697,6 +697,11 @@ export const en = {
         approve: 'Approve device',
         reject: 'Reject device',
         cancel: 'Cancel pairing',
+        pairing: 'Device pairing',
+        requestedAccess: 'Requested access',
+        devices: 'Authorized devices',
+        noDevices: 'No authorized devices',
+        revoke: 'Remove access',
         unknownDevice: 'Unknown device',
       },
       role: {

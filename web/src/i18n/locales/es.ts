@@ -709,6 +709,11 @@ export const es = {
         approve: 'Aprobar dispositivo',
         reject: 'Rechazar dispositivo',
         cancel: 'Cancelar emparejamiento',
+        pairing: 'Emparejamiento del dispositivo',
+        requestedAccess: 'Acceso solicitado',
+        devices: 'Dispositivos autorizados',
+        noDevices: 'Ningún dispositivo autorizado',
+        revoke: 'Quitar acceso',
         unknownDevice: 'Dispositivo desconocido',
       },
       role: {

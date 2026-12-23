@@ -702,6 +702,11 @@ export const ptBR = {
         approve: 'Aprovar dispositivo',
         reject: 'Recusar dispositivo',
         cancel: 'Cancelar pareamento',
+        pairing: 'Pareamento do dispositivo',
+        requestedAccess: 'Acesso solicitado',
+        devices: 'Dispositivos autorizados',
+        noDevices: 'Nenhum dispositivo autorizado',
+        revoke: 'Remover acesso',
         unknownDevice: 'Dispositivo desconhecido',
       },
       role: {
