@@ -209,11 +209,7 @@ func (s *Service) PerformAccountHandoffWithOptions(ctx context.Context, sourceRu
 		tx.State = HandoffFailedSafe
 		return nil, fmt.Errorf("account handoff aborted before source stop: persist stop stage: %w", err)
 	}
-	client, err := protocol.NewClient(sourceRuntimeID)
-	if err == nil {
-		_ = client.Stop()
-		_ = client.Close()
-	}
+	requestSourceStop(ctx, sourceRuntimeID)
 	// Wait up to 2 seconds for source process to stop, while honoring caller
 	// cancellation before starting the target runtime.
 	waitForProcessStop(ctx, source.PID, 2*time.Second)

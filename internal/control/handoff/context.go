@@ -11,7 +11,6 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/ids"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
-	"github.com/IAPro-Community/nexus/internal/control/protocol"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
@@ -235,11 +234,7 @@ func (s *Service) PerformContextHandoffWithOptions(ctx context.Context, sourceRu
 	if err := reservation.advance(registry.ContinuityOperation{Stage: registry.ContinuitySourceStopping}); err != nil {
 		return nil, fmt.Errorf("context handoff aborted before source stop: persist stop stage: %w", err)
 	}
-	client, err := protocol.NewClient(sourceRuntimeID)
-	if err == nil {
-		_ = client.Stop()
-		_ = client.Close()
-	}
+	requestSourceStop(ctx, sourceRuntimeID)
 	stopped := waitForProcessStop(ctx, source.PID, 2*time.Second)
 	if err := ctx.Err(); err != nil {
 		_ = reg.UpdateState(sourceRuntimeID, contextHandoffSourceState(source))
