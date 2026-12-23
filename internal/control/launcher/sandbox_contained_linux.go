@@ -41,6 +41,9 @@ func waitForProviderIdentity(startedPath, nonce string, timeout time.Duration) i
 	}
 }
 
+// awaitProviderIdentity is the live wait for that identity; tests delay it.
+var awaitProviderIdentity = waitForProviderIdentity
+
 // runContainedCapture runs one provider command under a subreaper supervisor
 // whose emptiness attestation is the only proof that releases the reservation.
 //
@@ -106,10 +109,11 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 	// supervisor's own end or the caller's context.
 	identityDone := make(chan int, 1)
 	go func() {
-		identityDone <- waitForProviderIdentity(token.StartedPath, token.Nonce, 5*time.Second)
+		identityDone <- awaitProviderIdentity(token.StartedPath, token.Nonce, 5*time.Second)
 	}()
 	var waitErr error
 	var recordErr error
+	var identitySeen bool
 	var timedOut bool
 	waitForSupervisor := func() {
 		select {
@@ -137,6 +141,7 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 	select {
 	case providerPID := <-identityDone:
 		if providerPID > 0 {
+			identitySeen = true
 			if err := recordContainedProcess(admission, providerPID); err != nil {
 				// A failed identity record must not kill the supervisor: keep
 				// waiting for it to drain and attest, then surface the record
@@ -155,17 +160,14 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 	if ctx.Err() != nil {
 		timedOut = true
 	}
-	// Any provider identity published before the supervisor exited is still
-	// worth recording; failure is surfaced together with the run outcome.
-	if recordErr == nil {
-		select {
-		case providerPID := <-identityDone:
-			if providerPID > 0 && !timedOut {
-				if err := recordContainedProcess(admission, providerPID); err != nil {
-					recordErr = fmt.Errorf("record contained provider process: %w", err)
-				}
+	// A fast provider can finish before the live wait sees its identity. The
+	// supervisor published it before exiting, so read the record once more
+	// instead of dropping the identity and any failure to persist it.
+	if !identitySeen && !timedOut {
+		if providerPID := waitForProviderIdentity(token.StartedPath, token.Nonce, 0); providerPID > 0 {
+			if err := recordContainedProcess(admission, providerPID); err != nil {
+				recordErr = fmt.Errorf("record contained provider process: %w", err)
 			}
-		default:
 		}
 	}
 	output, readErr := os.ReadFile(outPath)

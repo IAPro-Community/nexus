@@ -165,6 +165,50 @@ func TestContainedSandboxRecordFailureStillDrainsAndReleases(t *testing.T) {
 	}
 }
 
+// Regression: a provider that finishes before the live wait sees its identity
+// must still have that identity recorded, and a record failure surfaced.
+func TestContainedSandboxRecordsIdentityOfFastProvider(t *testing.T) {
+	setupContainedTestProfile(t, "fast-provider")
+	dir := t.TempDir()
+	gate := filepath.Join(dir, "gate")
+	if err := os.WriteFile(gate, []byte("go\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	returned := make(chan struct{})
+	originalAwait := awaitProviderIdentity
+	awaitProviderIdentity = func(string, string, time.Duration) int {
+		defer close(returned)
+		<-release
+		return 0
+	}
+	originalRecord := recordContainedProcess
+	recorded := 0
+	recordContainedProcess = func(_ *profilepolicy.Admission, pid int) error {
+		recorded = pid
+		return errors.New("injected record failure")
+	}
+	t.Cleanup(func() {
+		close(release)
+		<-returned
+		awaitProviderIdentity = originalAwait
+		recordContainedProcess = originalRecord
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	builder := containedRecordWorkerBuilder{gate: gate, done: filepath.Join(dir, "done"), ready: filepath.Join(dir, "ready")}
+	_, cleanup, err := RunSandboxedProvider(ctx, builder, model.Profile{Provider: "fake", Name: "fast-provider"}, nil, t.TempDir(), SandboxNone, nil)
+	if cleanup != nil {
+		cleanup()
+	}
+	if err == nil || !strings.Contains(err.Error(), "injected record failure") {
+		t.Fatalf("record failure of a fast provider was dropped: %v", err)
+	}
+	if recorded <= 0 {
+		t.Fatalf("provider identity was not recorded: %d", recorded)
+	}
+}
+
 // Regression: canceling the caller context must ask the supervisor to drain
 // and attest its own subtree instead of killing it and orphaning descendants.
 // The proof is the proof: when the drained attestation verifies empty, the
