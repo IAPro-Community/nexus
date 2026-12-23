@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -90,18 +91,26 @@ func TestMonitoringExecutionProcessCounter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unmarked launch: %v", err)
 	}
-	defer func() { _ = l.Stop(session.RuntimeID) }()
+	defer func() {
+		_ = l.Stop(session.RuntimeID)
+		// The host writes its final state after the process ends; wait for it so
+		// TempDir cleanup does not race with those files.
+		if err := waitForAdmissionSessionEnd(l.reg, session.RuntimeID, 10*time.Second); err != nil {
+			t.Error(err)
+		}
+	}()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		contents, err := os.ReadFile(counter)
-		if err == nil {
+		// The worker creates the file before writing to it; empty means not yet.
+		if err == nil && len(contents) > 0 {
 			if strings.Count(string(contents), "started\n") != 1 {
 				t.Fatalf("unexpected worker starts: %q", contents)
 			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("worker did not start: %v", err)
+			t.Fatalf("worker did not start: contents=%q err=%v", contents, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -127,6 +136,13 @@ func TestMonitoringUnmarkedSandboxNoneRunsWorker(t *testing.T) {
 	result, cleanup, err := RunSandboxedProvider(context.Background(), sandboxNoneTestBuilder{}, model.Profile{Provider: "fake", Name: "plain"}, nil, t.TempDir(), SandboxNone, nil)
 	if cleanup != nil {
 		defer cleanup()
+	}
+	if runtime.GOOS != "linux" {
+		// Without a verified process-tree primitive the run must be refused.
+		if err == nil || !strings.Contains(err.Error(), "containment is unavailable on this platform") {
+			t.Fatalf("uncontained run must be refused: result=%+v err=%v", result, err)
+		}
+		return
 	}
 	if err != nil || result == nil || !strings.Contains(result.Output, "sandbox-none-worker") {
 		t.Fatalf("unwrapped worker: result=%+v err=%v", result, err)

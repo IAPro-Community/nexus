@@ -91,6 +91,9 @@ func readStartedForTest(data string) (struct {
 // `control admission --list --verify`, followed by `control admission --clear
 // <id> --confirm` only when that verdict proves the subtree empty.
 func TestMonitoringSandboxExecutionReservation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("other platforms refuse the run; see TestMonitoringUnmarkedSandboxNoneRunsWorker")
+	}
 	data := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
 	t.Setenv("AI_CLI_DATA_DIR", data)
@@ -186,25 +189,14 @@ func TestMonitoringSandboxExecutionReservation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pending after run: %v", err)
 	}
-	if runtime.GOOS == "linux" {
-		// The run returns only after the supervisor drained and the
-		// reservation was released; the evidence of that run is removed at
-		// the same point, so no later observer can reuse it.
-		assertNoContainmentEvidence(t, data)
-		if pending {
-			t.Fatal("a sandboxed run whose supervisor attested an empty subtree must release the reservation")
-		}
-		if err := profilepolicy.SetMonitoringOnly("fake", "sandboxed", true); err != nil {
-			t.Fatalf("activation must be possible after the verified proof released the sandbox reservation, got %v", err)
-		}
-		return
+	// The run returns only after the supervisor drained and the reservation was
+	// released; the evidence of that run is removed at the same point, so no
+	// later observer can reuse it.
+	assertNoContainmentEvidence(t, data)
+	if pending {
+		t.Fatal("a sandboxed run whose supervisor attested an empty subtree must release the reservation")
 	}
-	// Without an implemented containment primitive the reservation stays
-	// opaque and blocked: the fallback path never claims descendant absence.
-	if !pending {
-		t.Fatal("a sandbox path without containment must keep the opaque reservation blocked")
-	}
-	if err := profilepolicy.SetMonitoringOnly("fake", "sandboxed", true); !errors.Is(err, profilepolicy.ErrProfileBusy) {
-		t.Fatalf("activation must stay refused without containment proof, got %v", err)
+	if err := profilepolicy.SetMonitoringOnly("fake", "sandboxed", true); err != nil {
+		t.Fatalf("activation must be possible after the verified proof released the sandbox reservation, got %v", err)
 	}
 }

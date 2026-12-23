@@ -108,8 +108,10 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 	// when the drained attestation verifies. The wait never blocks past the
 	// supervisor's own end or the caller's context.
 	identityDone := make(chan int, 1)
+	// This goroutine can outlive the run, so read the replaceable hook here.
+	awaitIdentity := awaitProviderIdentity
 	go func() {
-		identityDone <- awaitProviderIdentity(token.StartedPath, token.Nonce, 5*time.Second)
+		identityDone <- awaitIdentity(token.StartedPath, token.Nonce, 5*time.Second)
 	}()
 	var waitErr error
 	var recordErr error
