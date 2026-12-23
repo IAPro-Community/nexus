@@ -424,6 +424,13 @@ jobs:
         with:
           version: v2.12.2
           args: --timeout=5m
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
+      # Lift that on this disposable runner so the sandbox tests really enforce.
+      - name: Allow unprivileged user namespaces for sandbox tests
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - run: go test -v -race -timeout=30m ./...
       - run: go test -race -v -count=1 -timeout=15m ./internal/control/terminal/... ./internal/control/protocol/...
       - run: go test -race -v -count=1 -timeout=15m ./internal/control/host/... ./internal/control/web/...
