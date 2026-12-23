@@ -639,6 +639,9 @@ export const es = {
         presenceStart: 'Activar conexión',
         presenceActive: 'Conexión activa. Los dispositivos aprobados pueden abrir este Nexus.',
         originHint: 'Esta dirección no cambia. Cada dispositivo nuevo debe aprobarse aquí.',
+        presenceStarting:
+          'Preparando la dirección. Cloudflare puede tardar unos minutos, a veces más de 10. Puedes salir de esta pantalla.',
+        presenceCancel: 'Cancelar conexión',
         presenceStop: 'Desactivar conexión',
         autoConnect: 'Conectar automáticamente',
         autoConnectHint:

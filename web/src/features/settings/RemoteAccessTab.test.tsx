@@ -8,6 +8,7 @@ import type { TunnelStatus } from '../../types';
 const mocks = vi.hoisted(() => ({
   getSystemInfo: vi.fn(),
   getTunnelStatus: vi.fn(),
+  startTunnel: vi.fn(),
   stopTunnel: vi.fn(),
   setTunnelPreferences: vi.fn(),
   listRemoteDevices: vi.fn(),
@@ -82,5 +83,23 @@ describe('RemoteAccessTab automatic connection', () => {
     await act(async () => stop.click());
     expect(mocks.stopTunnel).toHaveBeenCalledTimes(1);
     expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('keeps waiting for a slow address, can be canceled and reports a failure', async () => {
+    await render(status());
+    const button = (text: string) =>
+      [...container.querySelectorAll('button')].find((item) => item.textContent?.includes(text));
+    mocks.startTunnel.mockResolvedValue(status({ starting: true }));
+    mocks.getTunnelStatus.mockResolvedValue(status({ starting: true }));
+    await act(async () => button('Ativar conexão')!.click());
+    expect(container.textContent).toContain('Preparando o endereço');
+    expect(button('Cancelar conexão')!.disabled).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(60000));
+    expect(container.textContent).toContain('Preparando o endereço');
+
+    mocks.getTunnelStatus.mockResolvedValue(status({ error: 'address unavailable' }));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(container.textContent).toContain('address unavailable');
+    expect(button('Ativar conexão')).toBeDefined();
   });
 });

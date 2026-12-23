@@ -124,7 +124,7 @@ func tunnelCmd(args []string) error {
 
 	// 4. Wait for tunnel DNS propagation and connectivity (AFTER server is ready)
 	fmt.Fprintf(os.Stderr, "%s\n", localization.T("tunnel.waitingDNS"))
-	readyCtx, readyCancel := context.WithTimeout(ctx, 60*time.Second)
+	readyCtx, readyCancel := context.WithTimeout(ctx, tunnel.ReadinessTimeout())
 	defer readyCancel()
 	if err := tunnel.WaitForTunnel(readyCtx); err != nil {
 		_ = tunnel.Stop()

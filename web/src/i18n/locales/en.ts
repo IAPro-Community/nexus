@@ -628,6 +628,9 @@ export const en = {
         presenceStart: 'Enable connection',
         presenceActive: 'Connection active. Approved devices can open this Nexus.',
         originHint: 'This address never changes. Every new device must be approved here.',
+        presenceStarting:
+          'Preparing the address. Cloudflare can take a few minutes, sometimes more than 10. You can leave this screen.',
+        presenceCancel: 'Cancel connection',
         presenceStop: 'Disable connection',
         autoConnect: 'Connect automatically',
         autoConnectHint:

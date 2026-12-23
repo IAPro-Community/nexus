@@ -343,19 +343,26 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
     void refresh();
   }, [refresh]);
 
-  // An automatic connection comes up in the background; follow it quietly.
-  const awaitingAutoConnect =
-    sdkActive && status?.auto_connect === true && !status.active && !loading;
+  // The connection may come up in the background, automatically or because the
+  // public address takes minutes to publish; follow it quietly.
+  const awaitingConnection =
+    status != null &&
+    !status.active &&
+    !loading &&
+    (status.starting === true || (sdkActive && status.auto_connect === true));
   useEffect(() => {
-    if (!awaitingAutoConnect) return undefined;
+    if (!awaitingConnection) return undefined;
     const timer = window.setInterval(() => {
       nexus
         .getTunnelStatus()
-        .then(setStatus)
+        .then((next) => {
+          setStatus(next);
+          setError(next.error ?? '');
+        })
         .catch(() => undefined);
     }, AUTO_CONNECT_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [awaitingAutoConnect]);
+  }, [awaitingConnection]);
 
   const handleStart = useCallback(async () => {
     const attempt = ++startAttempt.current;
@@ -485,14 +492,23 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
             ) : (
               <>
                 <p className={`nx-muted-copy ${styles.mutedTextSmall}`}>
-                  {t('settings.remote.sdk.presenceOffline')}
-                </p>
-                <Button tone="brand" onClick={handleStart} disabled={loading || starting}>
-                  <Wifi size={14} />
                   {starting
-                    ? t('settings.remote.starting')
-                    : t('settings.remote.sdk.presenceStart')}
-                </Button>
+                    ? t('settings.remote.sdk.presenceStarting')
+                    : t('settings.remote.sdk.presenceOffline')}
+                </p>
+                {starting ? (
+                  <Button tone="danger" onClick={handleStop} disabled={cancelling}>
+                    <WifiOff size={14} />
+                    {cancelling
+                      ? t('settings.remote.stopping')
+                      : t('settings.remote.sdk.presenceCancel')}
+                  </Button>
+                ) : (
+                  <Button tone="brand" onClick={handleStart} disabled={loading}>
+                    <Wifi size={14} />
+                    {t('settings.remote.sdk.presenceStart')}
+                  </Button>
+                )}
               </>
             )}
             <Button

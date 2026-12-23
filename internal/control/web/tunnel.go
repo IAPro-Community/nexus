@@ -79,6 +79,22 @@ func (t *Tunnel) Stop() error {
 	return nil
 }
 
+const (
+	tunnelReadinessTimeout = 60 * time.Second
+	// Since 2026-12-15 Cloudflare has taken 2 to 22 minutes to publish the DNS
+	// name of a new Quick Tunnel (cloudflare/cloudflared#1835). A restarted
+	// tunnel gets another name and starts that wait again, so keep this one.
+	quickTunnelReadinessTimeout = 25 * time.Minute
+)
+
+// ReadinessTimeout is how long to wait for the public URL to answer.
+func (t *Tunnel) ReadinessTimeout() time.Duration {
+	if strings.HasSuffix(extractTunnelHost(t.URL), ".trycloudflare.com") {
+		return quickTunnelReadinessTimeout
+	}
+	return tunnelReadinessTimeout
+}
+
 // WaitForTunnel polls the tunnel URL until it's reachable or context expires.
 // Call this AFTER the local web server is started.
 func (t *Tunnel) WaitForTunnel(ctx context.Context) error {

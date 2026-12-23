@@ -50,6 +50,9 @@ type tunnelManager struct {
 	startCancel context.CancelFunc
 	starting    bool
 	startSeq    uint64
+	// startError is the last failed startup, shown by the status endpoint
+	// because a start may outlive the request that asked for it.
+	startError string
 
 	closed         bool
 	presenceCancel context.CancelFunc
@@ -175,6 +178,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 	tm.mu.Lock()
 	active := !tm.starting && tunnelIsActive(tm.tunnel)
 	starting := tm.starting
+	startError := tm.startError
 	url := ""
 	if active {
 		url = tm.tunnel.URL
@@ -201,6 +205,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 		NamedHostname:        namedHostname,
 		RemoteOrigin:         remoteOrigin,
 		AutoConnect:          remoteAutoConnectEnabled(),
+		Error:                startError,
 	})
 }
 
@@ -218,7 +223,37 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tunnel, startErr := s.startTunnel(r.Context())
+	// The startup belongs to the server, not to this request: publishing the
+	// address can take minutes and must survive a page reload. Stop cancels it.
+	type startResult struct {
+		tunnel *Tunnel
+		err    *tunnelStartError
+	}
+	result := make(chan startResult, 1)
+	go func() {
+		tunnel, err := s.startTunnel(context.WithoutCancel(r.Context()))
+		if err == nil {
+			// An explicit start resumes the owner's automatic connection
+			// preference after a previous explicit stop.
+			s.resumeAutoConnect()
+		}
+		result <- startResult{tunnel, err}
+	}()
+	var tunnel *Tunnel
+	var startErr *tunnelStartError
+	select {
+	case done := <-result:
+		tunnel, startErr = done.tunnel, done.err
+	case <-time.After(tunnelStartResponseWait):
+		installed, version := cloudflaredStatus()
+		writeJSON(w, http.StatusAccepted, TunnelStatusResponse{
+			Starting:             true,
+			CloudflaredInstalled: installed,
+			CloudflaredVersion:   version,
+			AutoConnect:          remoteAutoConnectEnabled(),
+		})
+		return
+	}
 	if startErr != nil {
 		if !startErr.detailed {
 			writeError(w, startErr.status, startErr.message)
@@ -232,10 +267,6 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// An explicit start resumes the owner's automatic connection preference
-	// after a previous explicit stop.
-	s.resumeAutoConnect()
-
 	installed, version := cloudflaredStatus()
 	stableURL, namedHostname := tunnelOriginStability(tunnel.URL)
 	writeJSON(w, http.StatusOK, TunnelStatusResponse{
@@ -249,6 +280,10 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// tunnelStartResponseWait bounds how long the start request itself waits; a
+// variable so tests do not have to.
+var tunnelStartResponseWait = 20 * time.Second
+
 // tunnelStartError carries the HTTP projection of a failed start. detailed
 // failures also report the cloudflared installation state.
 type tunnelStartError struct {
@@ -261,8 +296,8 @@ func (e *tunnelStartError) Error() string { return e.message }
 
 // startTunnel owns the whole tunnel startup sequence for both the explicit
 // Settings action and the automatic connection. The caller authorizes it.
-func (s *Server) startTunnel(parent context.Context) (*Tunnel, *tunnelStartError) {
-	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
+func (s *Server) startTunnel(parent context.Context) (started *Tunnel, startErr *tunnelStartError) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	tm := s.tunnelManager()
 	tm.mu.Lock()
@@ -276,10 +311,15 @@ func (s *Server) startTunnel(parent context.Context) (*Tunnel, *tunnelStartError
 	tm.startSeq++
 	startSeq := tm.startSeq
 	tm.startCancel = cancel
+	tm.startError = ""
 	tm.mu.Unlock()
 
 	defer func() {
 		tm.mu.Lock()
+		// A canceled startup is the owner's choice, not a failure to report.
+		if startErr != nil && ctx.Err() == nil && tm.startSeq == startSeq {
+			tm.startError = startErr.message
+		}
 		// An older handler must never erase a newer generation's cancel
 		// function after its own startup has already unwound.
 		if tm.startSeq == startSeq {
@@ -291,7 +331,9 @@ func (s *Server) startTunnel(parent context.Context) (*Tunnel, *tunnelStartError
 	// A named tunnel keeps the same public hostname across restarts, which is
 	// what an installed PWA and its session cookie depend on. Without explicit
 	// configuration the Quick Tunnel remains the default.
-	tunnel, err := startConfiguredTunnel(ctx, s.port())
+	launchCtx, launchCancel := context.WithTimeout(ctx, 90*time.Second)
+	defer launchCancel()
+	tunnel, err := startConfiguredTunnel(launchCtx, s.port())
 	if err != nil {
 		tm.mu.Lock()
 		tm.starting = false
@@ -320,7 +362,7 @@ func (s *Server) startTunnel(parent context.Context) (*Tunnel, *tunnelStartError
 	tm.mu.Unlock()
 	s.trackTunnelExit(tunnel)
 
-	readyCtx, readyCancel := context.WithTimeout(ctx, 60*time.Second)
+	readyCtx, readyCancel := context.WithTimeout(ctx, tunnel.ReadinessTimeout())
 	defer readyCancel()
 	if err := tunnel.WaitForTunnel(readyCtx); err != nil {
 		tm.mu.Lock()

@@ -30,6 +30,8 @@ Nas próximas vezes, basta tocar em **Abrir**.
 - **O que o Connect faz:** confirma a identidade do computador e do aparelho por
   um canal cifrado e entrega um convite de uso único, válido por 60 segundos e
   somente no endereço atual. O app só abre o endereço assinado pelo computador.
+- **Demora para ativar:** a Cloudflare pode levar vários minutos para publicar
+  um endereço novo. O Nexus espera até 25 minutos com o mesmo túnel.
 - **Tráfego:** depois de aberto, o Nexus trafega pelo Quick Tunnel da
   Cloudflare, com HTTPS, como no acesso por túnel. Não há cifra adicional.
 - **Papel:** a sessão herda o papel aprovado (`viewer` ou `controller`).
