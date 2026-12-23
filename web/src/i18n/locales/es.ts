@@ -15,7 +15,7 @@ export const es = {
     handoffSuccess: 'Contexto de inspección enviado al Agent seleccionado.',
     drawerLabel: 'Consola de inspección y agentes',
     tabInspector: 'Selectores & DOM ({{count}})',
-    tabInput: 'Entrada manual & teclas',
+    tabInput: 'Entrada manual y teclas',
     tabAgents: 'Agentes MCP ({{count}})',
     captureDom: 'Capturar DOM',
     captureDomTitle: 'Inspeccionar elementos y capturar snapshot del DOM',
@@ -106,7 +106,7 @@ export const es = {
     retry: 'Reintentar',
     stop: 'Detener',
 
-    saving: 'Saving…',
+    saving: 'Guardando…',
   },
   hud: {
     assistantReplyPending: 'Nex está preparando una respuesta…',
@@ -163,8 +163,8 @@ export const es = {
       pendingCount_one: '{{count}} elemento pendiente',
       pendingCount_other: '{{count}} elementos pendientes',
 
-      openPendingCount: '{{count}} items need you — open the radar',
-      pendingCount: '{{count}} pending',
+      openPendingCount: '{{count}} elementos te necesitan: abre el radar',
+      pendingCount: '{{count}} pendientes',
     },
     shell: {
       sourceProvider: 'Informado por el proveedor',
@@ -223,7 +223,7 @@ export const es = {
       capacityUnconfirmedShort: 'capacidad sin confirmar',
       remainingSuffix: '{{percent}} restante, {{evidence}}',
       capsuleLabel: '{{action}} Nexus HUD. {{name}}, {{capacity}}',
-      pendingPackages: '{{done}}/{{total}} packages verificados',
+      pendingPackages: '{{done}}/{{total}} paquetes verificados',
       missionNeedsYou: 'La Mission necesita de ti',
       popupLabel: 'Popup independiente: {{state}}',
       noPendingCapacity: 'Ninguna intervención de capacidad pendiente.',
@@ -258,7 +258,7 @@ export const es = {
       dockBottom: 'Abajo',
       contentTitle: 'Contenido',
       contentDescription: 'Elige qué fuentes canónicas pueden aparecer en la proyección.',
-      privacyTitle: 'Privacy Mode',
+      privacyTitle: 'Modo de privacidad',
       privacyDescription:
         'Oculta nombres de Agents y costes en la proyección para compartir pantalla y grabar.',
       privacyEnable: 'Activar Privacy Mode',
@@ -332,7 +332,7 @@ export const es = {
       scheduleReady: 'Programar plan listo',
       noReadyPlans:
         'Ningún plan READY con revisión disponible. Prepara y aprueba un plan en Composer/Flow.',
-      plan: 'Plan',
+      plan: 'Planificar',
       select: 'Selecciona...',
       when: 'Cuándo',
       confirmScheduleHint:
@@ -371,8 +371,8 @@ export const es = {
     navigation: 'Navegación del Projeto',
     openSurfaces: 'Superficies abiertas del espacio de trabajo',
     moreActions: 'Más acciones',
-    projectManagerShortcut: 'Open Project Manager (Ctrl+P)',
-    searchShortcut: 'Search & Commands (Ctrl+K)',
+    projectManagerShortcut: 'Abrir gestor de proyectos (Ctrl+P)',
+    searchShortcut: 'Búsqueda y comandos (Ctrl+K)',
   },
   nav: {
     overview: 'Resumen',
@@ -392,7 +392,7 @@ export const es = {
     ptyCount_one: '{{count}} PTY',
     ptyCount_other: '{{count}} PTYs',
 
-    ptyCount: '{{count}} active terminals',
+    ptyCount: '{{count}} terminales activas',
   },
   settings: {
     localUsage: 'Tokens de Claude Code y Codex',
@@ -747,64 +747,66 @@ export const es = {
         qr: 'No se pudo cargar el código QR',
         consentRequired: 'Confirme el acceso total antes de generar una invitación de control.',
 
-        copy: 'Could not copy the invitation.',
+        copy: 'No se pudo copiar la invitación.',
       },
 
-      cancelStart: 'Cancel pairing',
-      copyInvite: 'Copy invitation',
-      copy: 'Could not copy the invitation.',
-      generateInvite: 'Generate invitation',
-      inviteExpiry: 'Expires in {{minutes}} min',
-      lanHttpsRequired: 'LAN pairing requires HTTPS.',
+      cancelStart: 'Cancelar emparejamiento',
+      copyInvite: 'Copiar invitación',
+      copy: 'No se pudo copiar la invitación.',
+      generateInvite: 'Generar invitación',
+      inviteExpiry: 'Expira en {{minutes}} min',
+      lanHttpsRequired: 'El emparejamiento por LAN requiere HTTPS.',
     },
     capacityExportPace: 'Exportar historial de consumo (CSV)',
-    capacityPrivacy: 'Privacy',
-    capacityStatusFailed: 'Quota data temporarily unavailable. Preferences are still editable.',
-    costAnomalyMinUSD: 'Minimum anomaly cost (USD)',
-    costAnomalyMultiplier: 'Baseline multiplier',
+    capacityPrivacy: 'Privacidad',
+    capacityStatusFailed:
+      'Los datos de cuota no están disponibles temporalmente. Las preferencias siguen siendo editables.',
+    costAnomalyMinUSD: 'Costo mínimo de anomalía (USD)',
+    costAnomalyMultiplier: 'Multiplicador de referencia',
     costAnomalyNote:
-      'Only measured costs with the same provider, profile and cost evidence kind are compared.',
-    costAnomalyPolicy: 'Anomaly detection',
-    costAnomalySamples: 'Minimum historical samples',
+      'Solo se comparan costos medidos con el mismo proveedor, perfil y tipo de evidencia de costo.',
+    costAnomalyPolicy: 'Detección de anomalías',
+    costAnomalySamples: 'Mínimo de muestras históricas',
     costBudgetNote:
-      'Values are USD for the selected window. 0 disables a threshold. Hard and emergency levels require confirmation before new expensive work; they do not kill an in-flight process.',
-    costBudgets: 'Budgets',
-    costEmergencyUSD: 'Emergency limit (USD)',
-    costEnabled: 'Cost Intelligence enabled',
-    costEnabledDescription: 'Keep local execution attribution and evaluate configured cost policy.',
+      'Los valores están en USD para la ventana seleccionada. 0 desactiva un umbral. Los niveles estricto y de emergencia requieren confirmación antes de iniciar trabajo costoso; no detienen un proceso en curso.',
+    costBudgets: 'Presupuestos',
+    costEmergencyUSD: 'Límite de emergencia (USD)',
+    costEnabled: 'Inteligencia de costos activada',
+    costEnabledDescription:
+      'Mantiene la atribución local de ejecuciones y evalúa la política de costos configurada.',
     costExport: 'Exportar hasta 1.000 observaciones (CSV)',
-    costHardUSD: 'Hard limit (USD)',
-    costIntelligence: 'Cost Intelligence',
+    costHardUSD: 'Límite estricto (USD)',
+    costIntelligence: 'Inteligencia de costos',
     costIntelligenceDescription:
-      'Local attribution, budget warnings and anomaly detection. Unknown provider cost remains UNKNOWN, never zero.',
+      'Atribución local, avisos de presupuesto y detección de anomalías. El costo desconocido del proveedor permanece como UNKNOWN, nunca como cero.',
     costInvalidBudgets:
-      'Configured limits must increase from soft to hard to emergency. Use 0 to disable a threshold.',
+      'Los límites configurados deben aumentar de flexible a estricto y a emergencia. Usa 0 para desactivar un umbral.',
     costInvalidPolicy:
-      'Window must be 1–365 days, anomaly multiplier at least 1, and history at least 3 samples.',
-    costSave: 'Save Cost Intelligence',
+      'La ventana debe ser de 1 a 365 días, el multiplicador de anomalía de al menos 1 y el historial de al menos 3 muestras.',
+    costSave: 'Guardar inteligencia de costos',
     costSaved: 'Preferencias de Cost Intelligence guardadas.',
-    costSavedDescription: 'The policy applies to new local budget assessments.',
-    costSaving: 'Saving…',
-    costSoftUSD: 'Soft limit (USD)',
+    costSavedDescription: 'La política se aplica a las nuevas evaluaciones locales de presupuesto.',
+    costSaving: 'Guardando…',
+    costSoftUSD: 'Límite flexible (USD)',
     costUnavailable: 'Preferencias de Cost Intelligence no disponibles.',
-    costWindowDays: 'Window (days)',
+    costWindowDays: 'Ventana (días)',
     fontDefault: 'Predeterminado',
     fontFamily: 'Fuente de la interfaz',
     fontFamilyDescription: 'Independiente del tema; la terminal mantiene su propia tipografía.',
-    fontReadable: 'Leitura',
+    fontReadable: 'Lectura',
     fontSystem: 'Sistema',
     iconBold: 'Marcado',
     iconDefault: 'Predeterminado',
     iconLight: 'Fino',
     iconStyle: 'Trazo de los iconos',
     iconStyleDescription: 'Ajusta el grosor de los iconos Lucide sin cambiar los símbolos.',
-    nexusVersion: 'Nexus version',
+    nexusVersion: 'Versión de Nexus',
     publicStatus: 'Incidentes públicos de los proveedores',
     publicStatusFetchFailed: 'Estado público no disponible. Esto no indica una falla de tu cuota.',
-    publicStatusHealthy: 'Sem incidentes reportados',
+    publicStatusHealthy: 'Sin incidentes reportados',
     publicStatusHint: 'Estado público del servicio; no representa la cuota de tu cuenta.',
     publicStatusUnknown: 'No disponible o desactualizado',
-    themePresets: 'Temas visuais',
+    themePresets: 'Temas visuales',
   },
   projects: {
     releaseDesk: {
@@ -997,7 +999,7 @@ export const es = {
     quotaSource: 'Origen de la cuota',
     quotaRemaining: 'Restante',
     quotaUnknown: 'Desconocida',
-    lineageTitle: 'Lineage',
+    lineageTitle: 'Linaje',
     lineageRelation: 'Relación',
     lineageEmpty: 'Sin lineage de handoff observado para este Agent.',
     process: 'Proceso observado',
@@ -1040,9 +1042,9 @@ export const es = {
       GENERATION_NOT_IN_LIVE_REGISTRY: 'La generación guardada ya no está activa en SessionHost',
       NO_LIVE_RUNTIME_OBSERVED: 'No se observó una generación activa',
 
-      CONFIG: 'From configuration',
-      RUNTIME: 'From runtime probe',
-      HEURISTIC: 'Inferred',
+      CONFIG: 'Desde la configuración',
+      RUNTIME: 'Desde la sonda del runtime',
+      HEURISTIC: 'Inferido',
     },
     actions: {
       INSPECT: 'Inspeccionar',
@@ -1093,7 +1095,7 @@ export const es = {
     roleTemplateArchitect: 'Arquitecto',
     roleTemplateDeveloper: 'Desarrollador',
     roleTemplateReviewer: 'Revisor',
-    roleTemplateTester: 'QA Tester',
+    roleTemplateTester: 'Tester de QA',
     groupsTitle: 'Grupos de agentes',
     groupsCreate: 'Crear grupo',
     groupsName: 'Nombre del grupo',
@@ -1281,7 +1283,7 @@ export const es = {
     targetProbeTemplate: 'Probe de versión en el target (opcional)',
     targetProbeTemplateHint:
       'Se ejecuta de forma segura con {args}=--version para detectar el provider dentro del target antes de Agent Projection nativo.',
-    operationalMode: '4. Modo operacional',
+    operationalMode: '4. Modo operativo',
     modeYolo: '⚡ YOLO (Autonomía continua)',
     modeSafe: '🛡️ Safe (Predeterminado interactivo)',
     finalCommand: 'Comando supervisado final:',
@@ -1289,7 +1291,7 @@ export const es = {
     createAndOpenTerminal: 'Crear y Abrir Terminal',
     confirmRemoveTitle: 'Eliminar Agente',
     controlLabel: 'CONTROL',
-    viewOnlyLabel: 'VIEW ONLY',
+    viewOnlyLabel: 'SOLO LECTURA',
     sendInstruction: 'Enviar instrucción',
     createInProjectTooltip: 'Crear especialista o sesión en este proyecto',
     advancedHint: 'Destino personalizado, plantillas y puente de perfil.',
@@ -1298,7 +1300,7 @@ export const es = {
     advancedTitle: 'Avanzado',
     new: 'Nuevo Agente',
     summaryEmpty: 'Elige una especialidad para empezar.',
-    summaryTitle: 'Resumo',
+    summaryTitle: 'Resumen',
   },
   overview: {
     openChat: 'Abrir Chat',
@@ -1399,8 +1401,8 @@ export const es = {
       errorDemo: 'Fallo simulado para el spike.',
       complete: 'Listo.',
 
-      empty: 'No events yet — send the first message.',
-      stream2: 'Streaming second channel…',
+      empty: 'Aún no hay eventos: envía el primer mensaje.',
+      stream2: 'Transmitiendo el segundo canal…',
     },
   },
   work: {
@@ -1447,7 +1449,7 @@ export const es = {
         CANCELED: 'Cancelado',
       },
 
-      warnings: 'Warnings',
+      warnings: 'Avisos',
     },
 
     gate: {
@@ -1568,7 +1570,7 @@ export const es = {
         criteria: 'Criterios de listo',
         empty: 'Aún no capturado.',
 
-        recommendations: 'AI recommendations (validate before use)',
+        recommendations: 'Recomendaciones de la IA (valídalas antes de usarlas)',
       },
       readinessStats: {
         decisions: 'Decisiones',
@@ -1686,13 +1688,13 @@ export const es = {
       promptReviewMissing: 'Faltante',
       promptReviewContradictions: 'Contradicciones',
 
-      checkingIntelligence: 'Checking Intelligence…',
-      recommendAgent: 'Recommended path: direct Agent',
-      recommendFlow: 'Recommended path: coordinated Flow',
+      checkingIntelligence: 'Comprobando Intelligence…',
+      recommendAgent: 'Ruta recomendada: Agente directo',
+      recommendFlow: 'Ruta recomendada: Flow coordinado',
       routeIsAdvice:
-        'You can pick another path. Execution still depends on approval and validation.',
-      deleteElaborationConfirm: 'Delete this elaboration?',
-      recommendations: 'AI recommendations (validate before use)',
+        'Puedes elegir otra ruta. La ejecución sigue dependiendo de la aprobación y la validación.',
+      deleteElaborationConfirm: '¿Eliminar esta elaboración?',
+      recommendations: 'Recomendaciones de la IA (valídalas antes de usarlas)',
     },
     materializationFailed: 'Falló la materialización del Flow',
     newFlow: 'Nuevo Flow',
@@ -2206,8 +2208,8 @@ export const es = {
     deleteBlocked: 'No se puede eliminar este proyecto mientras haya agentes activos.',
     deleteError: 'No se pudo eliminar el proyecto.',
 
-    needsYouCount: '{{count}} need you',
-    workingAgentsCount: '{{count}} working',
+    needsYouCount: '{{count}} te necesitan',
+    workingAgentsCount: '{{count}} trabajando',
   },
   projectDelete: {
     diskSafeHint:
@@ -2230,9 +2232,9 @@ export const es = {
     summaryStopped_other:
       'Proyecto “{{name}}” eliminado y {{count}} agentes detenidos: {{agents}}.',
 
-    activeAgentsDetected: '{{count}} active agents will be stopped.',
-    summaryDetached: '{{count}} sessions will be detached.',
-    summaryStopped: '{{count}} agents will be stopped.',
+    activeAgentsDetected: 'Se detendrán {{count}} agentes activos.',
+    summaryDetached: 'Se desvincularán {{count}} sesiones.',
+    summaryStopped: 'Se detendrán {{count}} agentes.',
   },
   surfaces: {
     terminalUnavailable: 'Terminal del Agente no disponible',
@@ -2254,9 +2256,9 @@ export const es = {
     unavailable: 'Superficie no disponible',
     unknown: 'Superficie desconocida: {{type}}',
     openOverview: 'Abrir Resumen',
-    experimentalDisabled: 'Composer and Flow are under validation.',
+    experimentalDisabled: 'Composer y Flow están en validación.',
 
-    loginTerminalReady: 'Terminal ready for login.',
+    loginTerminalReady: 'Terminal lista para iniciar sesión.',
   },
   missions: {
     loading: 'Cargando misiones…',
@@ -2790,7 +2792,7 @@ export const es = {
     managerConnected: 'Conectadas',
     managerDisconnected: 'Desconectada',
     managerPeople: 'Personas',
-    managerResetColumn: 'Reset',
+    managerResetColumn: 'Reinicio',
     managerStatus: 'Estado',
     managerStatusOk: 'ok',
     managerStatusWarning: 'atención',
@@ -3042,7 +3044,7 @@ export const es = {
       preventiveEnabled: 'Cambio preventivo activado',
       preventiveDisabled: 'Cambio preventivo desactivado',
 
-      sessions: '{{count}} recent sessions',
+      sessions: '{{count}} sesiones recientes',
     },
     explainSchedulerCta: 'Explicar decisión del scheduler',
     installedCliTitle: 'Proveedores CLI detectados en el sistema',
@@ -3101,14 +3103,14 @@ export const es = {
     useInTerminal: 'Usar en terminal',
     capabilitiesTitle: 'Capacidades soportadas',
     toggleSidebar: 'Alternar panel del scheduler',
-    activeCostLimit: 'Limite ativo',
+    activeCostLimit: 'Límite activo',
     availableProviders: 'Proveedores disponibles',
     claudeIncognitoHint:
       'Consejo multicuenta: si ya tienes una cuenta de Claude conectada en tu navegador predeterminado, abre la página de autorización en una ventana privada para iniciar sesión con la cuenta correcta.',
     claudeMultiAccountHint:
       'Consejo: si agregas una segunda cuenta de Claude, autorízala en una ventana privada u otro perfil del navegador para no volver a vincular la misma cuenta.',
-    costAnomaly: 'Anomalia de custo',
-    costBudget: 'Budget',
+    costAnomaly: 'Anomalía de costo',
+    costBudget: 'Presupuesto',
     costConfirmationRequired: 'una nueva ejecución costosa requiere confirmación',
     hostAccountChanged:
       'El inicio de sesión de la terminal cambió de cuenta. Este perfil sigue usando la cuenta vinculada; vuelve a vincularlo en Uso/Cuentas para cambiarla.',
@@ -3121,7 +3123,7 @@ export const es = {
     registerSuccess: '¡Perfil registrado con éxito!',
     selectProviderRequired: 'Selecciona un proveedor instalado',
 
-    linkedFromHostDescription: 'Credentials inherited from the host CLI login.',
+    linkedFromHostDescription: 'Credenciales heredadas del inicio de sesión de la CLI del host.',
     paceForecast: 'Agotamiento previsto: {{time}} · confianza {{confidence}}',
     capacityResetAt: 'Próximo reinicio: {{time}}',
     capacityProjectedAtReset: 'Consumo previsto al reinicio: {{percent}} · {{window}}',
@@ -3309,7 +3311,7 @@ export const es = {
     comparisonCampaignInstructions: 'Instrucciones del enfoque',
     comparisonCampaignPrepare: 'Preparar alternativas aisladas',
     comparisonCampaignPreviewLabel: 'Preview de ejecución de {{label}}',
-    comparisonCampaignPreviewTitle: 'Preview · {{label}}',
+    comparisonCampaignPreviewTitle: 'Vista previa · {{label}}',
     comparisonCampaignReady: 'Lista',
     comparisonCampaignBlocked: 'Bloqueada',
     comparisonCampaignCostSummary:
@@ -3358,10 +3360,10 @@ export const es = {
       VERIFYING: 'Verificando',
     },
     activeDraft: 'Flow Borrador Activo',
-    autonomyPolicy: 'Autonomy policy:',
+    autonomyPolicy: 'Política de autonomía:',
     blocked: 'Bloqueado',
     checking: 'Verificando…',
-    confirmCostAndRun: 'Confirmar custo e executar',
+    confirmCostAndRun: 'Confirmar costo y ejecutar',
     continueRecent: 'Continuar una solicitud reciente:',
     costConfirmationBadge: 'Confirmación',
     costConfirmationRequired:
@@ -3370,7 +3372,7 @@ export const es = {
       'La política de costo exige confirmación, pero la vista previa no produjo un token válido. Actualiza el plan de ejecución.',
     costPolicy: 'Política de coste',
     createManual: 'Crear manual',
-    creatingDraft: 'Criando…',
+    creatingDraft: 'Creando…',
     deleteDraft: 'Eliminar Flow',
     deleteFlowNamed: 'Eliminar Flow: {{title}}',
     deleted: 'Flow eliminado. Puedes iniciar otra planificación.',
@@ -3379,8 +3381,8 @@ export const es = {
     draftCreatedUseComposer:
       'Borrador creado. Para un desglose rico, usa Composer → Turn into Flow.',
     draftFromGoal:
-      'Draft criado a partir do objetivo. Elabore no Composer para um plano multi-step, ou edite as etapas aqui.',
-    draftTitle: 'Flow Draft',
+      'Borrador creado a partir del objetivo. Elabóralo en Composer para obtener un plan de varias etapas o edita las etapas aquí.',
+    draftTitle: 'Borrador de Flow',
     executionPreview: 'Plan de ejecución',
     executionPreviewAgentUnknown: 'Agent aún no definido',
     executionPreviewApprovalRequired:
@@ -3388,13 +3390,13 @@ export const es = {
     executionPreviewBlocked: 'Execution Preview encontró bloqueos antes del GO.',
     executionPreviewCreateAgent: 'Crear especialista: {{role}}',
     executionPreviewLoading: 'Evaluando la ejecución…',
-    executionPreviewModelAuto: 'modelo por evidência em runtime',
+    executionPreviewModelAuto: 'modelo por evidencia en runtime',
     executionPreviewNoEligibleRoute:
       'No hay ninguna combinación elegible de Agent y recurso disponible para todas las etapas.',
     executionPreviewReady:
       'Execution Preview listo: se evaluaron los especialistas y recursos actuales sin iniciar la ejecución.',
-    executionPreviewReadyBadge: 'Executável',
-    executionPreviewResourceUnknown: 'recurso indisponível',
+    executionPreviewReadyBadge: 'Ejecutable',
+    executionPreviewResourceUnknown: 'recurso no disponible',
     executionPreviewRevision: 'Revisión {{n}} · sin iniciar Agents ni runtimes',
     executionPreviewRevisionMismatch:
       'La revisión cambió durante la preparación. Revisa el plan de ejecución otra vez antes de iniciar.',
@@ -3406,9 +3408,9 @@ export const es = {
     generateCanceled: 'Generación cancelada.',
     goalFallback: 'Objetivo del Flow',
     goalPlaceholderShort: 'Describe el objetivo del Flow…',
-    leaderAuto: 'Sugerir automaticamente',
-    leaderChoose: 'Escolha o líder',
-    leaderExisting: 'Agent cadastrado',
+    leaderAuto: 'Sugerir automáticamente',
+    leaderChoose: 'Elige el líder',
+    leaderExisting: 'Agente registrado',
     leaderHint:
       'Coordina las oleadas del DAG y recibe los recibos. La sugerencia es exclusiva de este Flow.',
     leaderRolePlaceholder: 'Especialidad del líder',
@@ -3420,11 +3422,11 @@ export const es = {
     maestroExecutor: 'Agente ejecutor',
     maestroIsolationHint:
       'Las tareas independientes necesitan worktrees separados. Antigravity y OpenCode no se sustituyen por otro agente automáticamente.',
-    maestroMissingCriteria: 'Critérios de aceite incompletos',
+    maestroMissingCriteria: 'Criterios de aceptación incompletos',
     maestroModel: 'Modelo (opcional)',
     maestroNeedsComposer: 'Origen del Composer obligatorio',
     maestroNeedsComposerText:
-      'Use um Flow derivado de um PromptArtifact finalizado no Composer para validar sua origem.',
+      'Usa un Flow derivado de un PromptArtifact finalizado en Composer para validar su origen.',
     maestroPreview: 'Prevalidar asignaciones',
     maestroPreviewError: 'Maestro no disponible para la prevalidación.',
     maestroPreviewFailed: 'Prevalidación no disponible',
@@ -3432,16 +3434,16 @@ export const es = {
       'Este resultado no autoriza la ejecución. El despacho duradero permanece en el Maestro; no hay respaldo local de Nexus.',
     maestroReviewBlocked: 'Asignaciones bloqueadas',
     maestroReviewReady: 'Listo para revisión — no ejecutado',
-    maestroSandbox: 'Isolamento',
-    maestroSandboxNone: 'Sem sandbox declarado',
+    maestroSandbox: 'Aislamiento',
+    maestroSandboxNone: 'Sin sandbox declarado',
     maestroUnsaved: 'Revisión sin guardar',
-    maestroValidating: 'Validando com Maestro…',
+    maestroValidating: 'Validando con Maestro…',
     maestroWorktree: 'Ruta de la worktree Git',
     manualCreated: 'Flow manual creado. Añade pasos y configura dependencias.',
     manualDraftGoal: 'Nuevo Flow Manual',
-    needsAttention: 'Flow needs attention',
-    policyAutonomous: 'Autonomous',
-    policyGuided: 'Guided',
+    needsAttention: 'Flow requiere atención',
+    policyAutonomous: 'Autónoma',
+    policyGuided: 'Guiada',
     preflight: 'Preflight',
     preflightBlocked: 'Preflight con pendientes: resuelve los bloqueos.',
     preflightChecklist: 'Checklist de Preflight',
@@ -3456,7 +3458,7 @@ export const es = {
     runStarted: 'Flow Run {{id}} iniciado a partir de la revisión {{revision}}.',
     saveLeader: 'Guardar líder',
     selectProvider: 'Selecciona…',
-    stageAssemble: 'Montando o Flow…',
+    stageAssemble: 'Montando el Flow…',
     starting: 'Iniciando…',
     stepDecodeError: 'No se pudo decodificar la revisión anterior.',
     stepExpanded: 'Expandido solo “{{title}}”.',
@@ -3466,27 +3468,28 @@ export const es = {
     stepRemoved: 'Paso “{{title}}” eliminado.',
     stepSplit: 'Paso “{{title}}” dividido localmente.',
     stillWaiting: 'Aún esperando al modelo (no se bloqueó). Puede tardar hasta ~{{budget}}s.',
-    suggestedLeader: 'Agent líder sugerido',
+    suggestedLeader: 'Agente líder sugerido',
     unsavedChanges: 'Cambios sin guardar',
     warning: 'Aviso',
     yourRequest: 'Tu solicitud',
     graph: {
-      hint: 'Drag nodes to arrange. Connect handles to edit dependencies.',
-      label: 'Flow dependency graph',
-      summary: '{{nodes}} nodes · {{edges}} edges',
+      hint: 'Arrastra los nodos para organizarlos. Conecta los puntos para editar dependencias.',
+      label: 'Grafo de dependencias del Flow',
+      summary: '{{nodes}} nodos · {{edges}} conexiones',
     },
     invalid: {
-      title: 'Invalid flow',
+      title: 'Flow no válido',
     },
     node: {
-      after: 'after {{dependencies}}',
-      autoResource: 'Auto resource',
-      connectFrom: 'Connect from {{title}}',
-      connectTo: 'Connect to {{title}}',
-      entry: 'entry node',
+      after: 'después de {{dependencies}}',
+      autoResource: 'Recurso automático',
+      connectFrom: 'Conectar desde {{title}}',
+      connectTo: 'Conectar a {{title}}',
+      entry: 'nodo de entrada',
     },
 
-    deleteDraftConfirm: 'Delete this draft? Its goal, context and history are discarded.',
+    deleteDraftConfirm:
+      '¿Eliminar este borrador? Se descartarán su objetivo, contexto e historial.',
   },
   flowRun: {
     eyebrow: 'FLOW RUN',
@@ -3571,10 +3574,10 @@ export const es = {
     resourcesHint: 'Parece un problema de proveedor o recurso.',
     errorDetails: 'Detalles técnicos',
 
-    capsuleReady: 'Context capsule ready',
-    changedFiles: '{{count}} changed files',
-    dynamicCoordination: 'Dynamic coordination',
-    verifiedCommands: 'Verified commands',
+    capsuleReady: 'Cápsula de contexto lista',
+    changedFiles: '{{count}} archivos modificados',
+    dynamicCoordination: 'Coordinación dinámica',
+    verifiedCommands: 'Comandos verificados',
   },
 
   maestro: {
@@ -3706,7 +3709,7 @@ export const es = {
   status: {
     WORKING: 'Trabajando',
     FAILED: 'Falló',
-    STALE: 'Desatualizado',
+    STALE: 'Desactualizado',
     RECOVERABLE: 'Recuperable',
     RATE_LIMITED: 'Límite alcanzado',
     WAITING: 'Esperando',
@@ -3766,7 +3769,7 @@ export const es = {
     upToDate: 'Todos los sistemas actualizados',
     startTour: 'Iniciar Recorrido Interactivo',
     close: 'Cerrar Guía',
-    updateUnknown: 'Update status unavailable',
+    updateUnknown: 'Estado de actualización no disponible',
   },
   projectManager: {
     title: 'Administrador de Proyectos',
@@ -3861,7 +3864,7 @@ export const es = {
     createButton: 'Crear',
     confirmRemoveTitle: 'Eliminar Proyecto',
 
-    scanFound: 'Found {{count}} candidate projects.',
+    scanFound: 'Se encontraron {{count}} proyectos candidatos.',
   },
   git: {
     switchBranch: 'Cambiar Rama Git',
@@ -3896,7 +3899,7 @@ export const es = {
     worktreePrunable: 'Checkout ausente',
     worktreesUnavailable: 'No se pudieron consultar los worktrees de este proyecto.',
 
-    branchUnknown: 'Unknown branch',
+    branchUnknown: 'Rama desconocida',
   },
   maestroControl: {
     title: 'Orquestador Maestro',
@@ -3935,8 +3938,8 @@ export const es = {
     coreRuntimeTooltip: 'Runtime de Nexus Core',
     intelligenceActiveTooltip: 'Inteligencia Nexus activa: {{provider}}',
 
-    degraded: 'Degraded',
-    working: 'Working',
+    degraded: 'Degradado',
+    working: 'Trabajando',
   },
   auth: {
     sessionExpired: 'Sesión Expirada o No Autorizada',
@@ -3947,14 +3950,14 @@ export const es = {
     accessCodeHint:
       'Escriba el código de acceso mostrado junto al código QR en el Nexus principal.',
     accessCodePlaceholder: 'Código de 8 caracteres',
-    accessCodeSubmit: 'Parear Dispositivo',
-    accessCodeWorking: 'Pareando…',
+    accessCodeSubmit: 'Emparejar dispositivo',
+    accessCodeWorking: 'Emparejando…',
     accessCodeInvalid:
       'Código inválido o caducado. Los códigos son de un solo uso y se revocan tras fallos repetidos: genere una nueva invitación en el Nexus principal.',
 
-    networkHttpsRequired: 'HTTPS required for remote access over the network.',
+    networkHttpsRequired: 'Se requiere HTTPS para el acceso remoto a través de la red.',
     remoteInvitationNotice:
-      'Pairing generates a one-time invitation. Share it only with devices you trust.',
+      'El emparejamiento genera una invitación de un solo uso. Compártela solo con dispositivos de confianza.',
   },
   legacy: {
     truthfulProviders: 'Capacidades Reales de los Proveedores',
@@ -4027,7 +4030,7 @@ export const es = {
     startingContinuedSession: 'Iniciando Sesión Continuada...',
     providers: 'Ningún proveedor detectado',
 
-    eventsRecorded: '{{count}} events recorded',
+    eventsRecorded: '{{count}} eventos registrados',
   },
   attention: {
     approvalRequired: 'Aprobación requerida en {{project}}',
@@ -4089,10 +4092,10 @@ export const es = {
       completedVerified: 'Completada',
       paused: 'Pausada',
     },
-    openTerminalToRespond: 'Open the agent terminal to respond securely.',
+    openTerminalToRespond: 'Abre la terminal del agente para responder de forma segura.',
     responseStale:
-      'The request may have changed or the delivery is uncertain. Open the terminal to verify.',
-    submittedAwaitingProvider: 'Response submitted. Awaiting confirmation from the agent.',
+      'La solicitud puede haber cambiado o la entrega es incierta. Abre la terminal para verificarlo.',
+    submittedAwaitingProvider: 'Respuesta enviada. Esperando confirmación del agente.',
   },
   terminal: {
     skillsCatalog: 'Catálogo de skills',
@@ -4216,9 +4219,9 @@ export const es = {
     selected: 'Seleccionada',
     skillsSelected: 'seleccionadas',
 
-    connectingNotice: 'Connecting to the runtime…',
-    diagnosticDetails: 'Diagnostic details',
-    retry: 'Retry connection',
+    connectingNotice: 'Conectando con el runtime…',
+    diagnosticDetails: 'Detalles de diagnóstico',
+    retry: 'Reintentar conexión',
     runtimeId: 'Runtime {{id}}',
   },
   maestroSurface: {
@@ -4235,8 +4238,8 @@ export const es = {
     timeout: 'Tiempo de espera agotado al consultar Maestro.',
     heroDesc:
       'Motor de orquestación cognitiva, gobernanza de agentes autónomos y catálogo ejecutable de skills dinámicas para Nexus.',
-    connected: 'Conectado & Operacional',
-    degraded: 'Modo Standalone / Degradado',
+    connected: 'Conectado y operativo',
+    degraded: 'Modo independiente / Degradado',
     skillsLoaded: 'skills dinámicas',
     cardGovernanceTitle: 'Gobernanza & Persistencia de Contexto',
     cardGovernanceDesc:
@@ -4264,7 +4267,7 @@ export const es = {
     failed: 'Fallidos',
     empty: 'Ninguna ejecución todavía',
     emptyHint: 'Genere y apruebe un Flow en Composer para ver el historial aquí.',
-    missionTeam: 'Mission Team',
+    missionTeam: 'Equipo de la Mission',
     preset: 'Preset',
     currentPhase: 'Fase actual',
     activeAgent: 'Agente activo',
@@ -4338,7 +4341,7 @@ export const es = {
       failed: 'Fallidas o sin progreso',
     },
 
-    noNotifications: 'Nothing needs your attention right now.',
+    noNotifications: 'Nada requiere tu atención en este momento.',
   },
   agentConfig: {
     loading: 'Cargando configuración del agente…',
@@ -4491,16 +4494,16 @@ export const es = {
     createAgents: 'Crear AGENTS.md',
     objective: 'Objetivo',
     placeholder: 'Describe la tarea…',
-    prepareContext: 'Preparar/atualizar contexto',
+    prepareContext: 'Preparar/actualizar contexto',
     preview: 'Vista previa completa del sobre',
     previewContent: 'Contenido completo del sobre',
     send: 'Enviar tarea',
     sending: 'Enviando…',
     skillsLabel: 'Skills seleccionables',
     skillsReview: 'Skills y revisión',
-    startAndSend: 'Iniciar e enviar tarefa',
+    startAndSend: 'Iniciar y enviar tarea',
     steps: 'Pasos de preparación',
-    title: 'Preparar tarefa',
+    title: 'Preparar tarea',
   },
   nexV2: {
     openWorkspaceChat: 'Abrir en el Chat del Workspace',

@@ -100,12 +100,12 @@ export const ptBR = {
     copyFailed: 'Falha ao copiar',
     delete: 'Excluir',
     deleted: 'Perfil removido com sucesso',
-    error: 'Error',
+    error: 'Erro',
     noResults: 'Nenhuma conta encontrada',
     retry: 'Tentar novamente',
     stop: 'Parar',
 
-    saving: 'Saving…',
+    saving: 'Salvando…',
   },
   hud: {
     assistantReplyPending: 'Nex está preparando uma resposta…',
@@ -256,7 +256,7 @@ export const ptBR = {
       dockBottom: 'Rodapé',
       contentTitle: 'Conteúdo',
       contentDescription: 'Escolha quais fontes canônicas podem aparecer na projeção.',
-      privacyTitle: 'Privacy Mode',
+      privacyTitle: 'Modo de privacidade',
       privacyDescription:
         'Oculta nomes de Agents e custos na projeção para compartilhamento de tela e gravação.',
       privacyEnable: 'Ativar Privacy Mode',
@@ -750,7 +750,7 @@ export const ptBR = {
       lanHttpsRequired: 'O pareamento na rede local exige HTTPS.',
     },
     capacityExportPace: 'Exportar histórico de consumo (CSV)',
-    capacityPrivacy: 'Privacy',
+    capacityPrivacy: 'Privacidade',
     capacityStatusFailed:
       'Dados de cota indisponíveis no momento. As preferências continuam editáveis.',
     costAnomalyMinUSD: 'Custo mínimo de anomalia (USD)',
@@ -761,24 +761,24 @@ export const ptBR = {
     costAnomalySamples: 'Amostras históricas mínimas',
     costBudgetNote:
       'Valores em USD para a janela selecionada. 0 desativa um limite. Os níveis rígido e emergência exigem confirmação antes de novo trabalho caro; eles não encerram um processo em andamento.',
-    costBudgets: 'Budgets',
+    costBudgets: 'Orçamentos',
     costEmergencyUSD: 'Limite de emergência (USD)',
-    costEnabled: 'Cost Intelligence ativado',
+    costEnabled: 'Inteligência de custos ativada',
     costEnabledDescription:
       'Mantém a atribuição local de execução e avalia a política de custo configurada.',
     costExport: 'Exportar até 1.000 observações (CSV)',
     costHardUSD: 'Limite rígido (USD)',
-    costIntelligence: 'Cost Intelligence',
+    costIntelligence: 'Inteligência de custos',
     costIntelligenceDescription:
       'Atribuição local, avisos de orçamento e detecção de anomalias. Custo desconhecido do provedor permanece UNKNOWN, nunca zero.',
     costInvalidBudgets:
       'Os limites configurados devem crescer de suave para rígido e emergência. Use 0 para desativar um limite.',
     costInvalidPolicy:
       'A janela deve ter de 1 a 365 dias, o multiplicador de anomalia pelo menos 1 e o histórico pelo menos 3 amostras.',
-    costSave: 'Salvar Cost Intelligence',
+    costSave: 'Salvar inteligência de custos',
     costSaved: 'Preferências de Cost Intelligence salvas.',
     costSavedDescription: 'A política se aplica a novas avaliações locais de orçamento.',
-    costSaving: 'Saving…',
+    costSaving: 'Salvando…',
     costSoftUSD: 'Limite suave (USD)',
     costUnavailable: 'Preferências de Cost Intelligence indisponíveis.',
     costWindowDays: 'Janela (dias)',
@@ -991,7 +991,7 @@ export const ptBR = {
     quotaSource: 'Origem da quota',
     quotaRemaining: 'Restante',
     quotaUnknown: 'Desconhecida',
-    lineageTitle: 'Lineage',
+    lineageTitle: 'Linhagem',
     lineageRelation: 'Relação',
     lineageEmpty: 'Nenhum lineage de handoff observado para este Agente.',
     process: 'Processo observado',
@@ -1036,7 +1036,7 @@ export const ptBR = {
 
       CONFIG: 'Da configuração',
       RUNTIME: 'Da sonda em tempo de execução',
-      HEURISTIC: 'Inferred',
+      HEURISTIC: 'Inferido',
     },
     actions: {
       INSPECT: 'Inspecionar',
@@ -1395,7 +1395,7 @@ export const ptBR = {
       complete: 'Concluído.',
 
       empty: 'Nenhum evento ainda — envie a primeira mensagem.',
-      stream2: 'Streaming second channel…',
+      stream2: 'Transmitindo o segundo canal…',
     },
   },
   work: {
@@ -1442,7 +1442,7 @@ export const ptBR = {
         CANCELED: 'Cancelado',
       },
 
-      warnings: 'Warnings',
+      warnings: 'Avisos',
     },
 
     gate: {
@@ -1681,9 +1681,9 @@ export const ptBR = {
       promptReviewMissing: 'Faltando',
       promptReviewContradictions: 'Contradições',
 
-      checkingIntelligence: 'Checking Intelligence…',
-      recommendAgent: 'Recommended path: direct Agent',
-      recommendFlow: 'Recommended path: coordinated Flow',
+      checkingIntelligence: 'Verificando Intelligence…',
+      recommendAgent: 'Caminho recomendado: Agent direto',
+      recommendFlow: 'Caminho recomendado: Flow coordenado',
       routeIsAdvice:
         'Você pode escolher outro caminho. A execução ainda depende de aprovação e validação.',
       deleteElaborationConfirm: 'Excluir este desdobramento?',
@@ -2204,7 +2204,7 @@ export const ptBR = {
     deleteError: 'Não foi possível remover o projeto.',
 
     needsYouCount: '{{count}} precisam de você',
-    workingAgentsCount: '{{count}} working',
+    workingAgentsCount: '{{count}} trabalhando',
   },
   projectDelete: {
     diskSafeHint:
@@ -2226,9 +2226,9 @@ export const ptBR = {
     summaryStopped_one: 'Projeto “{{name}}” removido e {{count}} agente encerrado: {{agents}}.',
     summaryStopped_other: 'Projeto “{{name}}” removido e {{count}} agentes encerrados: {{agents}}.',
 
-    activeAgentsDetected: '{{count}} active agents will be stopped.',
-    summaryDetached: '{{count}} sessions will be detached.',
-    summaryStopped: '{{count}} agents will be stopped.',
+    activeAgentsDetected: '{{count}} agentes ativos serão encerrados.',
+    summaryDetached: '{{count}} sessões serão desvinculadas.',
+    summaryStopped: '{{count}} agentes serão encerrados.',
   },
   surfaces: {
     terminalUnavailable: 'Terminal do Agente indisponível',
@@ -3033,7 +3033,7 @@ export const ptBR = {
       preventiveEnabled: 'Troca preventiva ligada',
       preventiveDisabled: 'Troca preventiva desligada',
 
-      sessions: '{{count}} recent sessions',
+      sessions: '{{count}} sessões recentes',
     },
     explainSchedulerCta: 'Explicar decisão do scheduler',
     installedCliTitle: 'Provedores CLI detectados no sistema',
@@ -3100,7 +3100,7 @@ export const ptBR = {
     claudeMultiAccountHint:
       'Dica: Se estiver adicionando uma segunda conta do Claude, lembre-se de autorizar no navegador usando uma janela anônima ou outro perfil do browser para não re-vincular a mesma conta.',
     costAnomaly: 'Anomalia de custo',
-    costBudget: 'Budget',
+    costBudget: 'Orçamento',
     costConfirmationRequired: 'nova execução cara exige confirmação',
     hostAccountChanged:
       'O login do terminal mudou de conta. Este perfil continua usando a conta vinculada; refaça o vínculo em Uso/Contas se quiser trocar.',
@@ -3300,7 +3300,7 @@ export const ptBR = {
     comparisonCampaignInstructions: 'Instruções da abordagem',
     comparisonCampaignPrepare: 'Preparar alternativas isoladas',
     comparisonCampaignPreviewLabel: 'Preview de execução de {{label}}',
-    comparisonCampaignPreviewTitle: 'Preview · {{label}}',
+    comparisonCampaignPreviewTitle: 'Prévia · {{label}}',
     comparisonCampaignReady: 'Pronto',
     comparisonCampaignBlocked: 'Bloqueado',
     comparisonCampaignCostSummary:
@@ -3348,7 +3348,7 @@ export const ptBR = {
       VERIFYING: 'Verificando',
     },
     activeDraft: 'Flow Rascunho Ativo',
-    autonomyPolicy: 'Autonomy policy:',
+    autonomyPolicy: 'Política de autonomia:',
     blocked: 'Bloqueado',
     checking: 'Verificando…',
     confirmCostAndRun: 'Confirmar custo e executar',
@@ -3369,8 +3369,8 @@ export const ptBR = {
     draftCreatedUseComposer:
       'Rascunho criado. Para decomposição rica, use Composer → Turn into Flow.',
     draftFromGoal:
-      'Draft criado a partir do objetivo. Elabore no Composer para um plano multi-step, ou edite as etapas aqui.',
-    draftTitle: 'Flow Draft',
+      'Rascunho criado a partir do objetivo. Elabore no Composer para um plano de várias etapas ou edite as etapas aqui.',
+    draftTitle: 'Rascunho do Flow',
     executionPreview: 'Plano de execução',
     executionPreviewAgentUnknown: 'Agent ainda não definido',
     executionPreviewApprovalRequired:
@@ -3428,9 +3428,9 @@ export const ptBR = {
     maestroWorktree: 'Caminho da worktree Git',
     manualCreated: 'Flow manual criado. Adicione etapas e configure dependências.',
     manualDraftGoal: 'Novo Flow Manual',
-    needsAttention: 'Flow needs attention',
-    policyAutonomous: 'Autonomous',
-    policyGuided: 'Guided',
+    needsAttention: 'O Flow precisa de atenção',
+    policyAutonomous: 'Autônoma',
+    policyGuided: 'Guiada',
     preflight: 'Preflight',
     preflightBlocked: 'Preflight com pendências: resolva os bloqueios.',
     preflightChecklist: 'Checklist de Preflight',
@@ -3460,19 +3460,19 @@ export const ptBR = {
     warning: 'Aviso',
     yourRequest: 'Sua solicitação',
     graph: {
-      hint: 'Drag nodes to arrange. Connect handles to edit dependencies.',
-      label: 'Flow dependency graph',
-      summary: '{{nodes}} nodes · {{edges}} edges',
+      hint: 'Arraste os nós para organizar. Ligue os pontos para editar dependências.',
+      label: 'Grafo de dependências do Flow',
+      summary: '{{nodes}} nós · {{edges}} conexões',
     },
     invalid: {
-      title: 'Invalid flow',
+      title: 'Flow inválido',
     },
     node: {
       after: 'após {{dependencies}}',
-      autoResource: 'Auto resource',
+      autoResource: 'Recurso automático',
       connectFrom: 'Conectar de {{title}}',
-      connectTo: 'Connect to {{title}}',
-      entry: 'entry node',
+      connectTo: 'Conectar a {{title}}',
+      entry: 'nó de entrada',
     },
 
     deleteDraftConfirm:
@@ -3561,10 +3561,10 @@ export const ptBR = {
     resourcesHint: 'Parece um problema de provedor ou recurso.',
     errorDetails: 'Detalhes técnicos',
 
-    capsuleReady: 'Context capsule ready',
-    changedFiles: '{{count}} changed files',
-    dynamicCoordination: 'Dynamic coordination',
-    verifiedCommands: 'Verified commands',
+    capsuleReady: 'Cápsula de contexto pronta',
+    changedFiles: '{{count}} arquivos alterados',
+    dynamicCoordination: 'Coordenação dinâmica',
+    verifiedCommands: 'Comandos verificados',
   },
 
   maestro: {
@@ -3756,7 +3756,7 @@ export const ptBR = {
     upToDate: 'Todos os sistemas atualizados',
     startTour: 'Iniciar Tour Interativo',
     close: 'Fechar Guia',
-    updateUnknown: 'Update status unavailable',
+    updateUnknown: 'Status de atualização indisponível',
   },
   projectManager: {
     title: 'Gerenciador de Projetos',
@@ -3851,7 +3851,7 @@ export const ptBR = {
     createButton: 'Criar',
     confirmRemoveTitle: 'Remover Projeto',
 
-    scanFound: 'Found {{count}} candidate projects.',
+    scanFound: '{{count}} projetos candidatos encontrados.',
   },
   git: {
     switchBranch: 'Alternar Branch Git',
@@ -3925,8 +3925,8 @@ export const ptBR = {
     coreRuntimeTooltip: 'Runtime do Nexus Core',
     intelligenceActiveTooltip: 'Inteligência Nexus ativa: {{provider}}',
 
-    degraded: 'Degraded',
-    working: 'Working',
+    degraded: 'Degradado',
+    working: 'Trabalhando',
   },
   auth: {
     sessionExpired: 'Sessão Expirada ou Não Autenticada',
@@ -4015,7 +4015,7 @@ export const ptBR = {
     startingContinuedSession: 'Iniciando Sessão Continuada...',
     providers: 'Nenhum provedor detectado',
 
-    eventsRecorded: '{{count}} events recorded',
+    eventsRecorded: '{{count}} eventos registrados',
   },
   attention: {
     approvalRequired: 'Aprovação requerida em {{project}}',
@@ -4205,7 +4205,7 @@ export const ptBR = {
     skillsSelected: 'selecionadas',
 
     connectingNotice: 'Conectando ao runtime…',
-    diagnosticDetails: 'Diagnostic details',
+    diagnosticDetails: 'Detalhes do diagnóstico',
     retry: 'Tentar conexão novamente',
     runtimeId: 'Runtime {{id}}',
   },
@@ -4252,7 +4252,7 @@ export const ptBR = {
     failed: 'Falhas',
     empty: 'Nenhuma execução ainda',
     emptyHint: 'Gere e aprove um Flow no Composer para ver o histórico aqui.',
-    missionTeam: 'Mission Team',
+    missionTeam: 'Equipe da Mission',
     preset: 'Preset',
     currentPhase: 'Fase atual',
     activeAgent: 'Agent ativo',
