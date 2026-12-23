@@ -240,7 +240,8 @@ describe('Manager report coverage reveal', () => {
       await Promise.resolve();
     });
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(editButton);
+    // Radix restores focus from a timer after the drawer unmounts.
+    await vi.waitFor(() => expect(document.activeElement).toBe(editButton));
 
     await act(async () => root.unmount());
     container.remove();
