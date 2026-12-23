@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/IAPro-Community/IAPro-SDK v0.0.0-20261221125803-a871489849f4 h1:fSOmrNh5FY5JxkhTK3qBMyYpI6vX3UiQGzDWkJg+0qE=
-github.com/IAPro-Community/IAPro-SDK v0.0.0-20261221125803-a871489849f4/go.mod h1:D2UDDUyLukh6RFL7yr+dkCpfq0WgUGlRxsarC55VJiM=
+github.com/IAPro-Community/IAPro-SDK v0.0.0-20261223124929-8148a0df4219 h1:S9+cX8fS32znEn/cJzIUfog+ztT85f4bld5gMx0sV04=
+github.com/IAPro-Community/IAPro-SDK v0.0.0-20261223124929-8148a0df4219/go.mod h1:D2UDDUyLukh6RFL7yr+dkCpfq0WgUGlRxsarC55VJiM=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/Xuanwo/go-locale v1.1.3 h1:EWZZJJt5rqPHHbqPRH1zFCn5D7xHjjebODctA4aUO3A=

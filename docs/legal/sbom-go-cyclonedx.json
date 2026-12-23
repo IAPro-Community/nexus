@@ -63,8 +63,8 @@
     {
       "type": "library",
       "name": "github.com/IAPro-Community/IAPro-SDK",
-      "version": "v0.0.0-20261221125803-a871489849f4",
-      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.0.0-20261221125803-a871489849f4"
+      "version": "v0.0.0-20261223124929-8148a0df4219",
+      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.0.0-20261223124929-8148a0df4219"
     },
     {
       "type": "library",

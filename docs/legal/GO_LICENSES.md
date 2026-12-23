@@ -11,7 +11,7 @@ Escopo: módulos efetivamente usados pelo build (`go list -deps ./...`), sem o m
 
 | Componente | Versão | Licença | Arquivo | Estado |
 | --- | --- | --- | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261221125803-a871489849f4` | MIT | LICENSE | OK |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261223124929-8148a0df4219` | MIT | LICENSE | OK |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` | Apache-2.0 | LICENSE | OK |
 | `github.com/adrg/xdg` | `v0.5.3` | MIT | LICENSE | OK |
 | `github.com/atotto/clipboard` | `v0.1.4` | BSD-3-Clause | LICENSE | OK |
