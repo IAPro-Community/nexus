@@ -3117,7 +3117,7 @@ export const ptBR = {
     paceForecast: 'Previsão de esgotamento: {{time}} · confiança {{confidence}}',
     capacityResetAt: 'Próximo reset: {{time}}',
     capacityProjectedAtReset: 'Consumo projetado no reset: {{percent}} · {{window}}',
-    quickConnectSuccess: 'Conectado. Você pode fechar esta janela.',
+    quickConnectSuccess: 'Conta de {{provider}} conectada com sucesso!',
   },
   flow: {
     maestroComposeTitle: 'Composição semântica · Maestro',

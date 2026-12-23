@@ -3091,7 +3091,7 @@ export const en = {
     paceForecast: 'Projected exhaustion: {{time}} · confidence {{confidence}}',
     capacityResetAt: 'Next reset: {{time}}',
     capacityProjectedAtReset: 'Projected usage at reset: {{percent}} · {{window}}',
-    quickConnectSuccess: 'Connected. You can close this dialog.',
+    quickConnectSuccess: '{{provider}} account connected successfully!',
   },
   flow: {
     maestroComposeTitle: 'Semantic composition · Maestro',

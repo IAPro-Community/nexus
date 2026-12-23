@@ -3125,7 +3125,7 @@ export const es = {
     paceForecast: 'Agotamiento previsto: {{time}} · confianza {{confidence}}',
     capacityResetAt: 'Próximo reinicio: {{time}}',
     capacityProjectedAtReset: 'Consumo previsto al reinicio: {{percent}} · {{window}}',
-    quickConnectSuccess: 'Connected. You can close this dialog.',
+    quickConnectSuccess: '¡Cuenta de {{provider}} conectada con éxito!',
   },
 
   flow: {

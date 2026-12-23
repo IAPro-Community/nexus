@@ -204,7 +204,7 @@ async function main() {
     const quickConnect = page.getByRole('button', { name: 'Conectar com 1 clique' });
     await quickConnect.waitFor({ state: 'visible', timeout: 5000 });
     await quickConnect.click();
-    await page.getByText('Conectado. Você pode fechar esta janela.').waitFor({
+    await page.getByText('Conta de codex conectada com sucesso!').waitFor({
       state: 'visible',
       timeout: 5000,
     });
