@@ -7,6 +7,8 @@ const client = createRemoteOwnerClient(
   'https://connect.nexus.iapro.club',
 );
 
+// Fixture only: Nexus renders its own screen over the SDK client. This checks
+// that the packaged SDK still works through the authenticated Nexus transport.
 export function NexusPersistentOwnerPanel() {
   const { t } = useTranslation();
   return (
@@ -17,29 +19,29 @@ export function NexusPersistentOwnerPanel() {
         { value: 'controller', label: t('settings.remote.role.controller') },
       ]}
       labels={{
-        title: t('settings.remote.persistent.title'),
-        unavailable: t('settings.remote.persistent.unavailable'),
+        title: 'title',
+        unavailable: 'unavailable',
         refresh: t('settings.remote.refresh'),
         pair: t('settings.remote.connect'),
         scope: t('settings.remote.role.legend'),
-        codeInput: t('settings.remote.persistent.codeInput'),
-        deviceLabel: t('settings.remote.persistent.deviceLabel'),
-        localOnly: t('settings.remote.persistent.localOnly'),
+        codeInput: 'codeInput',
+        deviceLabel: 'deviceLabel',
+        localOnly: 'localOnly',
         qrLabel: t('settings.remote.scan'),
-        offerExpired: t('settings.remote.persistent.expired'),
-        error: t('settings.remote.persistent.error'),
-        pendingDecision: t('settings.remote.persistent.pendingDecision'),
+        offerExpired: 'expired',
+        error: 'error',
+        pendingDecision: 'pendingDecision',
         devices: t('settings.remote.devices.title'),
         empty: t('settings.remote.devices.empty'),
         revoke: t('settings.remote.devices.revoke'),
-        active: t('settings.remote.persistent.authorized'),
+        active: 'authorized',
         pairing: t('settings.remote.connect'),
-        compare: t('settings.remote.persistent.compare'),
-        approve: t('settings.remote.persistent.approve'),
-        reject: t('settings.remote.persistent.reject'),
-        cancelPair: t('settings.remote.persistent.cancel'),
+        compare: 'compare',
+        approve: 'approve',
+        reject: 'reject',
+        cancelPair: 'cancel',
         role: t('settings.remote.role.legend'),
-        unknownDevice: t('settings.remote.persistent.unknownDevice'),
+        unknownDevice: 'unknownDevice',
       }}
     />
   );

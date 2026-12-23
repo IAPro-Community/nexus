@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearDesktopAuth, setCSRFToken, setDesktopAuth } from '../../api';
-import { RemoteAccessTab } from './RemoteAccessTab';
 import { NexusPersistentOwnerPanel } from './NexusPersistentOwnerPanel';
 
 vi.mock('react-i18next', () => ({
@@ -16,15 +14,6 @@ describe('Nexus remote owner SDK package consumer', () => {
     vi.unstubAllGlobals();
     clearDesktopAuth();
     setCSRFToken('');
-  });
-
-  it('reuses Settings without displaying the legacy invitation explanation', () => {
-    const html = renderToStaticMarkup(
-      <RemoteAccessTab persistentOwnerPanel={<NexusPersistentOwnerPanel />} />,
-    );
-    expect(html).toContain('settings.remote.persistent.title');
-    expect(html).not.toContain('settings.remote.intro');
-    expect(html).not.toContain('settings.remote.facts');
   });
 
   it('uses the existing Nexus authenticated transport and explicit offer action', async () => {
