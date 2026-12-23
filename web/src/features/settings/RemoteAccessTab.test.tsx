@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSystemInfo: vi.fn(),
   getTunnelStatus: vi.fn(),
   startTunnel: vi.fn(),
+  createTunnelInvite: vi.fn(),
   stopTunnel: vi.fn(),
   setTunnelPreferences: vi.fn(),
   listRemoteDevices: vi.fn(),
@@ -49,8 +50,12 @@ const render = async (initial: TunnelStatus) => {
 };
 const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"]')!;
 
-describe('RemoteAccessTab automatic connection', () => {
-  it('saves the preference and shows the connection when it comes up', async () => {
+const button = (text: string) =>
+  [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === text);
+const click = (text: string) => act(async () => button(text)!.click());
+
+describe('RemoteAccessTab connection', () => {
+  it('saves the automatic preference and follows the connection until it is on', async () => {
     await render(status());
     expect(toggle().getAttribute('aria-checked')).toBe('false');
     mocks.setTunnelPreferences.mockResolvedValue({ auto_connect: true });
@@ -60,10 +65,15 @@ describe('RemoteAccessTab automatic connection', () => {
 
     mocks.getTunnelStatus.mockResolvedValue(status({ active: true, auto_connect: true }));
     await act(async () => vi.advanceTimersByTimeAsync(5000));
-    expect(container.textContent).toContain('Conexão ativa');
-    const calls = mocks.getTunnelStatus.mock.calls.length;
-    await act(async () => vi.advanceTimersByTimeAsync(20000));
-    expect(mocks.getTunnelStatus).toHaveBeenCalledTimes(calls);
+    expect(container.querySelector('[data-state="on"]')).not.toBeNull();
+  });
+
+  it('notices a connection that dropped later', async () => {
+    await render(status({ active: true }));
+    mocks.getTunnelStatus.mockResolvedValue(status());
+    await act(async () => vi.advanceTimersByTimeAsync(15000));
+    expect(container.querySelector('[data-state="off"]')).not.toBeNull();
+    expect(button('Ativar conexão')).toBeDefined();
   });
 
   it('keeps the saved value when the server refuses the change', async () => {
@@ -74,32 +84,79 @@ describe('RemoteAccessTab automatic connection', () => {
     expect(container.textContent).toContain('only on this computer');
   });
 
-  it('stopping the connection does not turn the preference off', async () => {
+  it('confirms before turning off and keeps the automatic preference', async () => {
     await render(status({ active: true, auto_connect: true }));
     mocks.stopTunnel.mockResolvedValue({ active: false });
-    const stop = [...container.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Desativar conexão'),
-    )!;
-    await act(async () => stop.click());
+    await click('Desativar conexão');
+    expect(mocks.stopTunnel).not.toHaveBeenCalled();
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    await act(async () =>
+      [...dialog.querySelectorAll('button')]
+        .find((item) => item.textContent === 'Desativar conexão')!
+        .click(),
+    );
     expect(mocks.stopTunnel).toHaveBeenCalledTimes(1);
     expect(toggle().getAttribute('aria-checked')).toBe('true');
   });
 
-  it('keeps waiting for a slow address, can be canceled and reports a failure', async () => {
+  it('shows how long the address has been prepared, then a clear failure', async () => {
     await render(status());
-    const button = (text: string) =>
-      [...container.querySelectorAll('button')].find((item) => item.textContent?.includes(text));
-    mocks.startTunnel.mockResolvedValue(status({ starting: true }));
-    mocks.getTunnelStatus.mockResolvedValue(status({ starting: true }));
-    await act(async () => button('Ativar conexão')!.click());
-    expect(container.textContent).toContain('Preparando o endereço');
-    expect(button('Cancelar conexão')!.disabled).toBe(false);
-    await act(async () => vi.advanceTimersByTimeAsync(60000));
-    expect(container.textContent).toContain('Preparando o endereço');
+    const starting = status({ starting: true, starting_since: Math.floor(Date.now() / 1000) });
+    mocks.startTunnel.mockResolvedValue(starting);
+    mocks.getTunnelStatus.mockResolvedValue(starting);
+    await click('Ativar conexão');
+    expect(button('Cancelar')!.disabled).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(125000));
+    expect(container.textContent).toContain('Preparando há 2 min');
 
     mocks.getTunnelStatus.mockResolvedValue(status({ error: 'address unavailable' }));
     await act(async () => vi.advanceTimersByTimeAsync(5000));
-    expect(container.textContent).toContain('address unavailable');
+    expect(container.textContent).toContain('A conexão não foi ativada');
+    expect(container.querySelector('details')!.textContent).toContain('address unavailable');
     expect(button('Ativar conexão')).toBeDefined();
+  });
+
+  it('ignores a start that answers after it was canceled', async () => {
+    await render(status());
+    let answer: (value: TunnelStatus) => void = () => undefined;
+    mocks.startTunnel.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mocks.stopTunnel.mockResolvedValue({ active: false });
+    await click('Ativar conexão');
+    await click('Cancelar');
+    await act(async () => answer(status({ active: true })));
+    expect(container.querySelector('[data-state="off"]')).not.toBeNull();
+  });
+
+  it('offers no owner controls on a paired phone', async () => {
+    mocks.remoteOwnerRequest.mockRejectedValue(
+      Object.assign(new Error('forbidden'), { status: 403 }),
+    );
+    await render(status({ active: true }));
+    expect(container.textContent).toContain('abra esta tela no computador');
+    expect(button('Desativar conexão')).toBeUndefined();
+    expect(container.querySelector('[data-tour="remote-devices-card"]')).toBeNull();
+    expect(container.querySelector('[data-tour="remote-push-card"]')).not.toBeNull();
+  });
+
+  it('shows neither screen before knowing which one applies', async () => {
+    mocks.getSystemInfo.mockReturnValue(new Promise(() => undefined));
+    await render(status());
+    expect(button('Ativar conexão')).toBeUndefined();
+    expect(button('Ativar Acesso Remoto')).toBeUndefined();
+  });
+
+  it('shows the real validity of a direct invitation', async () => {
+    mocks.getSystemInfo.mockResolvedValue({ remote_connect_sdk: false });
+    mocks.createTunnelInvite.mockResolvedValue({
+      url: 'https://a.example.test',
+      bootstrap_url: 'https://a.example.test/#x',
+      access_code: '',
+      role: 'viewer',
+      expires_in_seconds: 900,
+    });
+    await render(status({ active: true, url: 'https://a.example.test' }));
+    await click('QR Code para Mobile');
+    expect(container.textContent).toContain('Expira em 15 min');
+    expect(container.textContent).not.toContain('{{');
   });
 });

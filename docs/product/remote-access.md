@@ -22,9 +22,11 @@ seguido do cadastro no serviço). O celular usa sempre o mesmo endereço,
    conexão** ou ligue **Conectar automaticamente**.
 2. No celular, abra o endereço, adicione à tela inicial e abra o app instalado.
    No iPhone, o app instalado não enxerga um pareamento feito antes no Safari.
-3. No computador, gere o código. No app, escaneie o QR ou cole o link
-   de **Copiar link de pareamento**.
-4. Compare os seis dígitos e aprove no computador. O Nexus abre no celular.
+3. No computador, clique em **Adicionar dispositivo** e escolha **Somente
+   leitura** ou **Controle completo**. No app, toque em **Escanear QR Code**.
+   Sem câmera, use **Copiar link de pareamento** e cole em **Use um link**.
+4. O celular mostra seis dígitos. Digite-os no computador e aprove. O número não
+   aparece no computador: digitá-lo é a conferência. O Nexus abre no celular.
 
 Nas próximas vezes, basta tocar em **Abrir**.
 

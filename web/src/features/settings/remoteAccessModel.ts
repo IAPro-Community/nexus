@@ -46,3 +46,16 @@ export function remoteAccessMode(
   if (remoteOrigin && remoteOrigin.trim() !== '') return 'private';
   return 'none';
 }
+
+const CONNECT_ORIGIN = 'https://connect.nexus.iapro.club';
+
+/** Address the phone opens: the configured private one or Nexus Connect. */
+export const connectOrigin = (configured?: string | null): string => {
+  try {
+    const parsed = new URL(configured?.trim() || CONNECT_ORIGIN);
+    if (parsed.protocol === 'https:') return parsed.origin;
+  } catch {
+    // An unreadable setting falls back to the canonical address.
+  }
+  return CONNECT_ORIGIN;
+};

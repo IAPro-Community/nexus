@@ -19,8 +19,11 @@ import (
 
 // TunnelStatusResponse is the contract returned by tunnel status/start/stop.
 type TunnelStatusResponse struct {
-	Active               bool   `json:"active"`
-	Starting             bool   `json:"starting"`
+	Active   bool `json:"active"`
+	Starting bool `json:"starting"`
+	// StartingSince lets every open page show how long the address has been
+	// in preparation. Unix seconds, present only while starting.
+	StartingSince        int64  `json:"starting_since,omitempty"`
 	URL                  string `json:"url,omitempty"`
 	BootstrapURL         string `json:"bootstrap_url,omitempty"`
 	CloudflaredInstalled bool   `json:"cloudflared_installed"`
@@ -53,6 +56,7 @@ type tunnelManager struct {
 	// startError is the last failed startup, shown by the status endpoint
 	// because a start may outlive the request that asked for it.
 	startError string
+	startedAt  time.Time
 
 	closed         bool
 	presenceCancel context.CancelFunc
@@ -179,6 +183,10 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 	active := !tm.starting && tunnelIsActive(tm.tunnel)
 	starting := tm.starting
 	startError := tm.startError
+	var startingSince int64
+	if starting {
+		startingSince = tm.startedAt.Unix()
+	}
 	url := ""
 	if active {
 		url = tm.tunnel.URL
@@ -205,6 +213,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 		NamedHostname:        namedHostname,
 		RemoteOrigin:         remoteOrigin,
 		AutoConnect:          remoteAutoConnectEnabled(),
+		StartingSince:        startingSince,
 		Error:                startError,
 	})
 }
@@ -312,6 +321,7 @@ func (s *Server) startTunnel(parent context.Context) (started *Tunnel, startErr 
 	startSeq := tm.startSeq
 	tm.startCancel = cancel
 	tm.startError = ""
+	tm.startedAt = time.Now()
 	tm.mu.Unlock()
 
 	defer func() {

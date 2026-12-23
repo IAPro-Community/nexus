@@ -299,6 +299,8 @@ export interface ProjectAgentSummary {
 export interface TunnelStatus {
   active: boolean;
   starting?: boolean;
+  /** Unix seconds of the current startup, while the address is prepared. */
+  starting_since?: number;
   url?: string;
   bootstrap_url?: string;
   cloudflared_installed: boolean;

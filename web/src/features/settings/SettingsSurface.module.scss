@@ -310,7 +310,7 @@
     align-items: stretch;
     gap: var(--nx-space-2);
 
-    :global(.nx-btn) {
+    button {
       justify-content: center;
       width: 100%;
     }
