@@ -16,3 +16,26 @@ func (s *Server) requireLocalTunnelOwner(next http.HandlerFunc) http.HandlerFunc
 		next(w, r)
 	}
 }
+
+// proxyHeaders are added by Cloudflare and by common reverse proxies. Any of
+// them means the client is not necessarily on this computer.
+var proxyHeaders = []string{
+	"Cf-Connecting-Ip", "Cf-Ray", "Cf-Visitor", "Cdn-Loop",
+	"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Forwarded", "Via",
+}
+
+// directLocalRequest reports whether a browser on this computer reached the
+// loopback listener without a proxy or tunnel in between. A configured remote
+// origin may rewrite Host, so it never qualifies.
+func (a *AuthManager) directLocalRequest(r *http.Request) bool {
+	if r == nil || a == nil || !a.isLoopbackListen() || remoteOriginConfigured() ||
+		!clientIsLoopback(r) || !isLoopbackHost(normalizePairingHost(r.Host)) {
+		return false
+	}
+	for _, name := range proxyHeaders {
+		if len(r.Header.Values(name)) > 0 {
+			return false
+		}
+	}
+	return true
+}

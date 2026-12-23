@@ -335,7 +335,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'remote-access-sdk',
-    revision: 1,
+    revision: 2,
     surfaces: ['settings'],
     openSurface: 'settings',
     target: '[data-tour="remote-tunnel-card"]',

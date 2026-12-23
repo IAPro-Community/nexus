@@ -40,6 +40,7 @@ func (tm *tunnelManager) startPresenceLocked(p RemotePresencePublisher, address 
 	tm.presenceDone = done
 	if host, ok := p.(RemoteConnectHost); ok {
 		tm.presenceHost = host
+		tm.connectURL.Store(&address)
 	}
 	go func() {
 		defer close(done)
@@ -61,6 +62,7 @@ func (tm *tunnelManager) startPresenceLocked(p RemotePresencePublisher, address 
 // cancelPresenceLocked must run under tm.mu; never wait while holding it.
 // It is safe to repeat during shutdown, explicit stop or process exit.
 func (tm *tunnelManager) cancelPresenceLocked() {
+	tm.connectURL.Store(nil)
 	if tm.presenceCancel != nil {
 		tm.presenceCancel()
 		tm.presenceCancel = nil

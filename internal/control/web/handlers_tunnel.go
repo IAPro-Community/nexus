@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
@@ -35,7 +36,10 @@ type TunnelStatusResponse struct {
 	// private DNS name) when the operator configured one. It is stable by
 	// construction and needs no Cloudflare tunnel to serve the paired device.
 	RemoteOrigin string `json:"remote_origin,omitempty"`
-	Error        string `json:"error,omitempty"`
+	// AutoConnect is the owner preference to start the connection together
+	// with Nexus.
+	AutoConnect bool   `json:"auto_connect"`
+	Error       string `json:"error,omitempty"`
 }
 
 // tunnelManager holds the runtime state for the Cloudflare Quick Tunnel.
@@ -51,6 +55,11 @@ type tunnelManager struct {
 	presenceCancel context.CancelFunc
 	presenceDone   chan struct{}
 	presenceHost   RemoteConnectHost
+	// connectURL is the public address of the generation that currently
+	// admits Remote Connect devices. It is readable without mu on purpose:
+	// product operations run inside the SDK gate, and stopping a tunnel holds
+	// mu while closing that same gate, so taking mu there would deadlock.
+	connectURL atomic.Pointer[string]
 }
 
 // trackTunnelExit ensures that an old cloudflared process cannot invalidate
@@ -191,6 +200,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 		StableURL:            stableURL,
 		NamedHostname:        namedHostname,
 		RemoteOrigin:         remoteOrigin,
+		AutoConnect:          remoteAutoConnectEnabled(),
 	})
 }
 
@@ -208,14 +218,57 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	tunnel, startErr := s.startTunnel(r.Context())
+	if startErr != nil {
+		if !startErr.detailed {
+			writeError(w, startErr.status, startErr.message)
+			return
+		}
+		installed, version := cloudflaredStatus()
+		writeJSON(w, startErr.status, TunnelStatusResponse{
+			CloudflaredInstalled: installed,
+			CloudflaredVersion:   version,
+			Error:                startErr.message,
+		})
+		return
+	}
+	// An explicit start resumes the owner's automatic connection preference
+	// after a previous explicit stop.
+	s.resumeAutoConnect()
+
+	installed, version := cloudflaredStatus()
+	stableURL, namedHostname := tunnelOriginStability(tunnel.URL)
+	writeJSON(w, http.StatusOK, TunnelStatusResponse{
+		Active:               true,
+		URL:                  tunnel.URL,
+		CloudflaredInstalled: installed,
+		CloudflaredVersion:   version,
+		StableURL:            stableURL,
+		NamedHostname:        namedHostname,
+		AutoConnect:          remoteAutoConnectEnabled(),
+	})
+}
+
+// tunnelStartError carries the HTTP projection of a failed start. detailed
+// failures also report the cloudflared installation state.
+type tunnelStartError struct {
+	status   int
+	message  string
+	detailed bool
+}
+
+func (e *tunnelStartError) Error() string { return e.message }
+
+// startTunnel owns the whole tunnel startup sequence for both the explicit
+// Settings action and the automatic connection. The caller authorizes it.
+func (s *Server) startTunnel(parent context.Context) (*Tunnel, *tunnelStartError) {
+	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
 	tm := s.tunnelManager()
 	tm.mu.Lock()
 	if tm.closed || tunnelIsActive(tm.tunnel) || tm.starting {
 		tm.mu.Unlock()
-		writeError(w, http.StatusConflict, "tunnel already active")
-		return
+		return nil, &tunnelStartError{status: http.StatusConflict, message: "tunnel already active"}
 	}
 	// Install cancellation atomically with the pending-start flag, so a
 	// concurrent Stop can always cancel DNS/download/process startup.
@@ -243,13 +296,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		tm.mu.Lock()
 		tm.starting = false
 		tm.mu.Unlock()
-		installed, version := cloudflaredStatus()
-		writeJSON(w, http.StatusBadGateway, TunnelStatusResponse{
-			CloudflaredInstalled: installed,
-			CloudflaredVersion:   version,
-			Error:                err.Error(),
-		})
-		return
+		return nil, &tunnelStartError{status: http.StatusBadGateway, message: err.Error(), detailed: true}
 	}
 
 	// Stop may have canceled a startup while StartTunnel was fetching or
@@ -259,8 +306,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		tm.starting = false
 		tm.mu.Unlock()
 		_ = tunnel.Stop()
-		writeError(w, http.StatusConflict, "tunnel startup canceled")
-		return
+		return nil, &tunnelStartError{status: http.StatusConflict, message: "tunnel startup canceled"}
 	}
 	// Arm auth fail-closed before readiness. Register the tunnel under the
 	// same manager lock so concurrent Stop sees and terminates it.
@@ -289,13 +335,7 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 		tm.starting = false
 		tm.mu.Unlock()
 		_ = tunnel.Stop()
-		installed, version := cloudflaredStatus()
-		writeJSON(w, http.StatusBadGateway, TunnelStatusResponse{
-			CloudflaredInstalled: installed,
-			CloudflaredVersion:   version,
-			Error:                "tunnel readiness failed: " + err.Error(),
-		})
-		return
+		return nil, &tunnelStartError{status: http.StatusBadGateway, message: "tunnel readiness failed: " + err.Error(), detailed: true}
 	}
 
 	tm.mu.Lock()
@@ -315,20 +355,10 @@ func (s *Server) handleTunnelStart(w http.ResponseWriter, r *http.Request) {
 	tm.mu.Unlock()
 	if !running {
 		_ = tunnel.Stop()
-		writeError(w, http.StatusBadGateway, "tunnel closed during startup")
-		return
+		return nil, &tunnelStartError{status: http.StatusBadGateway, message: "tunnel closed during startup"}
 	}
 
-	installed, version := cloudflaredStatus()
-	stableURL, namedHostname := tunnelOriginStability(tunnel.URL)
-	writeJSON(w, http.StatusOK, TunnelStatusResponse{
-		Active:               true,
-		URL:                  tunnel.URL,
-		CloudflaredInstalled: installed,
-		CloudflaredVersion:   version,
-		StableURL:            stableURL,
-		NamedHostname:        namedHostname,
-	})
+	return tunnel, nil
 }
 
 func (s *Server) handleTunnelStop(w http.ResponseWriter, r *http.Request) {
@@ -336,6 +366,10 @@ func (s *Server) handleTunnelStop(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+
+	// An explicit stop wins over the automatic connection until the owner
+	// starts it again or Nexus restarts.
+	s.pauseAutoConnect()
 
 	tm := s.tunnelManager()
 	tm.mu.Lock()

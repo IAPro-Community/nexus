@@ -29,8 +29,9 @@ func (h *NexusHandler) handleProjectsList(w http.ResponseWriter, r *http.Request
 		// project files endpoint. Behind a tunnel or configured remote origin,
 		// allowing arbitrary path registration would be a remote file-read
 		// primitive (register /etc, then GET files). Apply the same
-		// remote-exposure gate the host-filesystem handlers use.
-		if !h.hostFilesystemAllowed() {
+		// remote-exposure gate the host-filesystem handlers use; only the
+		// owner's direct local browser passes while a tunnel is active.
+		if !h.projectRegistrationAllowed(r) {
 			writeError(w, http.StatusForbidden, "project registration on arbitrary host paths is available only on loopback without remote exposure")
 			return
 		}

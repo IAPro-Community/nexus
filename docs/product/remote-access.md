@@ -12,6 +12,37 @@ O fragmento não é enviado em URLs de requisição; o navegador o remove da bar
 
 **Aviso de segurança:** nesta beta o papel `controller` concede acesso amplo ao workspace, incluindo ferramentas locais e execução de comandos. Um convite `viewer` é restrito a leitura, mas revela o estado do workspace. Compartilhe apenas com pessoas de confiança. O acesso não é automaticamente autorizado ao abrir somente a URL pública.
 
+## Nexus Connect: o Nexus completo no celular
+
+Disponível quando o computador tem identidade Connect (`nexus tunnel provision`,
+seguido do cadastro no serviço). O celular usa sempre o mesmo endereço,
+`https://connect.nexus.iapro.club`, mesmo que o túnel mude.
+
+1. No computador, em **Configurações → Acesso remoto**, clique em **Ativar
+   conexão** ou ligue **Conectar automaticamente**.
+2. No celular, abra o endereço, adicione à tela inicial e abra o app instalado.
+   No iPhone, o app instalado não enxerga um pareamento feito antes no Safari.
+3. No computador, gere o código. No app, escaneie o QR ou cole o link.
+4. Compare os seis dígitos e aprove no computador. O Nexus abre no celular.
+
+Nas próximas vezes, basta tocar em **Abrir**.
+
+- **O que o Connect faz:** confirma a identidade do computador e do aparelho por
+  um canal cifrado e entrega um convite de uso único, válido por 60 segundos e
+  somente no endereço atual. O app só abre o endereço assinado pelo computador.
+- **Tráfego:** depois de aberto, o Nexus trafega pelo Quick Tunnel da
+  Cloudflare, com HTTPS, como no acesso por túnel. Não há cifra adicional.
+- **Papel:** a sessão herda o papel aprovado (`viewer` ou `controller`).
+- **Revogar** o aparelho encerra também as sessões abertas por ele.
+- **Conectar automaticamente** vem desligado, porque torna o computador
+  acessível pela internet. **Desativar conexão** vale até o próximo início.
+- **No próprio computador**, abrir o Nexus com a conexão ativa mantém as
+  permissões do dono, inclusive para adicionar projetos. Pedidos vindos de
+  proxy ou túnel nunca contam como locais, e aparelhos pareados não adicionam
+  projetos nem navegam nas pastas do computador.
+- **Notificações:** a inscrição do Web Push pertence ao endereço do túnel. Ela
+  deixa de valer quando esse endereço muda.
+
 ## URL estável para o app instalável (Named Tunnel)
 
 O Quick Tunnel sorteia um hostname novo a cada início. Isso invalida o app

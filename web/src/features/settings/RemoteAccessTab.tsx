@@ -8,6 +8,7 @@ import type { TunnelStatus } from '../../types';
 import { useTranslation } from 'react-i18next';
 import { asArray } from '../../lib/safeArray';
 import { formatAccessCode, remoteAccessMode, tunnelOriginKind } from './remoteAccessModel';
+import { RemoteAutoConnectSwitch } from './RemoteAutoConnectSwitch';
 import { RemoteOwnerPanel } from '../../../vendor/sdk-react/remote-owner-panel.js';
 import { createRemoteOwnerClient } from '../../../vendor/sdk-react/remote-owner-client.mjs';
 import styles from './SettingsSurface.module.scss';
@@ -29,6 +30,8 @@ const vapidKeyBytes = (base64url: string): Uint8Array<ArrayBuffer> => {
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
   return bytes;
 };
+
+const AUTO_CONNECT_POLL_MS = 5000;
 
 interface RemoteAccessTabProps {
   persistentOwnerPanel?: React.ReactNode;
@@ -340,6 +343,20 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
     void refresh();
   }, [refresh]);
 
+  // An automatic connection comes up in the background; follow it quietly.
+  const awaitingAutoConnect =
+    sdkActive && status?.auto_connect === true && !status.active && !loading;
+  useEffect(() => {
+    if (!awaitingAutoConnect) return undefined;
+    const timer = window.setInterval(() => {
+      nexus
+        .getTunnelStatus()
+        .then(setStatus)
+        .catch(() => undefined);
+    }, AUTO_CONNECT_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [awaitingAutoConnect]);
+
   const handleStart = useCallback(async () => {
     const attempt = ++startAttempt.current;
     setConnecting(true);
@@ -447,12 +464,7 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
             </div>
           </div>
 
-          <InlineAlert tone="info">
-            {t('settings.remote.sdk.managed', {
-              defaultValue:
-                'O endereço remoto é fixo e gerenciado pelo IAPro. Nenhum túnel temporário é gerado.',
-            })}
-          </InlineAlert>
+          <InlineAlert tone="info">{t('settings.remote.sdk.managed')}</InlineAlert>
 
           {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
@@ -467,7 +479,7 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
                 </div>
                 <Button tone="danger" onClick={handleStop} disabled={loading}>
                   <WifiOff size={14} />
-                  {loading ? t('settings.remote.stopping') : t('settings.remote.stop')}
+                  {loading ? t('settings.remote.stopping') : t('settings.remote.sdk.presenceStop')}
                 </Button>
               </>
             ) : (
@@ -483,9 +495,23 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
                 </Button>
               </>
             )}
-            <Button tone="ghost" onClick={refresh} disabled={loading}>
+            <Button
+              tone="ghost"
+              onClick={refresh}
+              disabled={loading}
+              aria-label={t('settings.remote.refresh')}
+            >
               <RefreshCw size={14} />
             </Button>
+            {status && (
+              <RemoteAutoConnectSwitch
+                checked={status.auto_connect === true}
+                onSaved={(enabled) =>
+                  setStatus((prev) => (prev ? { ...prev, auto_connect: enabled } : prev))
+                }
+                onError={setError}
+              />
+            )}
           </div>
 
           <div className={styles.tunnelControls}>

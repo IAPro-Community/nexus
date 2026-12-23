@@ -309,6 +309,8 @@ export interface TunnelStatus {
   named_hostname?: string;
   /** Published private origin (tailnet or private DNS), when configured. */
   remote_origin?: string;
+  /** Owner preference: connect whenever Nexus starts. */
+  auto_connect?: boolean;
   error?: string;
 }
 

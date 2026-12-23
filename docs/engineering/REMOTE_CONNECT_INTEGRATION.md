@@ -512,3 +512,29 @@ origin is the launcher audience. Keep transport parity in the scope of
 The local composition review and tests leave the independent review pending
 on the exact pin. [SDK PR #34](https://github.com/IAPro-Community/IAPro-SDK/pull/34)
 had no APPROVED review, and its current head differs from the pin.
+
+## 2026-12-23 — Connect opens the full Nexus interface
+
+`session.open` (scopes `viewer` and `controller`, payload `null`) returns
+`{"url", "machine"}`. The URL carries an invitation that is single-use, bound to
+the tunnel host and to the device grant, valid for 60 seconds and limited to one
+pending invitation per device. This replaces the earlier rule that Connect never
+mints web sessions. The launcher navigates only when the URL origin equals the
+signed endpoint of the admitted channel.
+
+- Operation handlers run under the SDK gate lock and must never take the tunnel
+  manager lock; the public address is therefore read from an atomic pointer.
+- Owner revocation ends the web sessions and pending invitations of the device,
+  including when the SDK result is ambiguous.
+- `remote_auto_connect` is opt-in. The loop checks every 15 seconds and backs
+  off from 10 seconds to 5 minutes. An explicit stop pauses it until the next
+  start, and a second process never opens a competing tunnel.
+- The process bootstrap keeps local-owner semantics while a tunnel is active
+  only for direct loopback requests without any proxy header.
+
+Evidence: a real Nexus server, the real registry Worker over SQLite and the
+packaged launcher were exercised in Chrome at 390 px. Pairing, reopening,
+`viewer`, `controller` and revocation passed. The Cloudflare edge was simulated
+locally. The launcher and registry Worker were then published from IAPro-SDK
+`8148a0df4219`, and every live asset matched that build. Still pending: a
+pairing through the real Cloudflare edge from a physical phone.

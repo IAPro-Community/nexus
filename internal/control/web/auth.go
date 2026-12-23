@@ -64,6 +64,9 @@ type Session struct {
 	// this session. Empty means the local host session, which is always a
 	// full controller.
 	Role string
+	// ConnectDeviceID links a session opened through Remote Connect to its
+	// durable device grant, so revoking the device also ends the session.
+	ConnectDeviceID string
 }
 
 // managerLANSessionContextKey marks the ephemeral role installed by the
@@ -125,6 +128,9 @@ type remoteInvitation struct {
 	// invitation. It is chosen by the owner when the invitation is issued
 	// and can never be changed by the remote device itself.
 	Role string
+	// ConnectDeviceID is set only for invitations minted for an admitted
+	// Remote Connect device; see Session.ConnectDeviceID.
+	ConnectDeviceID string
 }
 
 type AuthManager struct {
@@ -654,6 +660,8 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 		DeviceLabel:    previous.DeviceLabel,
 		DeviceKind:     previous.DeviceKind,
 		Role:           previous.Role,
+
+		ConnectDeviceID: previous.ConnectDeviceID,
 	}
 	delete(a.sessions, oldSessionID)
 	a.notifySessionRevokedLocked(oldSessionID)
@@ -864,6 +872,7 @@ func (a *AuthManager) ExchangeBootstrapTokenForHost(token, host string) (*Sessio
 	reusable := exposure == ExposureLoopback
 	consumeInvitation := false
 	grantRole := RoleController
+	connectDeviceID := ""
 	if grant, exists := a.remoteInvitations[token]; exists {
 		if !a.now().Before(grant.ExpiresAt) {
 			return nil, false
@@ -876,6 +885,7 @@ func (a *AuthManager) ExchangeBootstrapTokenForHost(token, host string) (*Sessio
 		}
 		consumeInvitation = true
 		reusable = false
+		connectDeviceID = grant.ConnectDeviceID
 		switch grant.Role {
 		case RoleViewer:
 			grantRole = RoleViewer
@@ -909,11 +919,29 @@ func (a *AuthManager) ExchangeBootstrapTokenForHost(token, host string) (*Sessio
 		// viewer for the whole session, regardless of what it asks for later.
 		sess.Role = grantRole
 		sess.Remote = true
+		sess.ConnectDeviceID = connectDeviceID
 		delete(a.remoteInvitations, token)
 	} else if !reusable {
 		a.usedBootstrap = true
 	}
 	return sess, true
+}
+
+// ExchangeLocalBootstrapToken signs in the owner's own browser while a tunnel
+// is active. Without it, a computer that connects automatically would treat
+// its local browser as a remote device and accept the process bootstrap only
+// once. The caller must have proven the request is direct and local.
+func (a *AuthManager) ExchangeLocalBootstrapToken(token string) (*Session, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.isLoopbackListen() || !a.tunnelActive ||
+		subtle.ConstantTimeCompare([]byte(token), []byte(a.bootstrapToken)) != 1 || a.bootstrapToken == "" {
+		return nil, false
+	}
+	if !a.bootstrapCreatedAt.IsZero() && a.now().Sub(a.bootstrapCreatedAt) > loopbackBootstrapTTL {
+		return nil, false
+	}
+	return a.newSessionLocked(a.effectiveExposureLocked())
 }
 
 // newSessionLocked mints and registers a fresh session for a bootstrap or

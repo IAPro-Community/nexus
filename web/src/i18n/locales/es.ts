@@ -630,17 +630,20 @@ export const es = {
       sdk: {
         title: 'Acceso Remoto IAPro',
         description:
-          'Emparejamiento centralizado por IAPro, con dirección fija y aprobación en el dispositivo.',
+          'Abre este Nexus en el móvil desde una dirección fija, con aprobación en esta máquina.',
         managed:
-          'La dirección remota es fija y está gestionada por IAPro. La presencia usa un transporte temporal detrás de esa dirección.',
+          'En el móvil, abre la dirección de abajo, añádela a la pantalla de inicio y vincula desde la app. Después, un toque abre el Nexus completo. El tráfico pasa por Cloudflare.',
         originLabel: 'Dirección remota',
         presenceOffline:
-          'La conexión está desconectada. Actívala para anunciar este Nexus a IAPro y permitir emparejamientos.',
+          'La conexión está desactivada. Actívala para que el móvil encuentre este ordenador.',
         presenceStart: 'Activar conexión',
-        presenceActive:
-          'Conexión activa — el emparejamiento queda disponible cuando IAPro confirme la presencia',
-        originHint:
-          'Los dispositivos se emparejan contra esta dirección fija; cada emparejamiento requiere aprobación en esta máquina.',
+        presenceActive: 'Conexión activa. Los dispositivos aprobados pueden abrir este Nexus.',
+        originHint: 'Esta dirección no cambia. Cada dispositivo nuevo debe aprobarse aquí.',
+        presenceStop: 'Desactivar conexión',
+        autoConnect: 'Conectar automáticamente',
+        autoConnectHint:
+          'Mantiene este ordenador accesible para los dispositivos aprobados siempre que Nexus esté abierto.',
+        autoConnectError: 'No se pudo guardar la preferencia.',
       },
       activate: 'Activar acceso remoto',
       starting: 'Iniciando túnel…',
@@ -1803,9 +1806,9 @@ export const es = {
     updates: 'Novedades de esta área',
     unread: 'No leída',
     helpHint: 'Recorrido interactivo de esta área',
-    remoteSdkTitle: 'Acceso remoto centralizado en IAPro',
+    remoteSdkTitle: 'El Nexus completo en el móvil',
     remoteSdkSummary:
-      'La dirección remota ahora es fija y gestionada por IAPro. El emparejamiento del dispositivo ocurre en el propio panel, con aprobación en esta máquina.',
+      'Vincula el móvil una vez y abre todo Nexus desde una dirección fija. En Configuración puedes hacer que la conexión sea automática.',
     showLocation: 'Mostrar en el componente',
     markAllRead: 'Marcar todas como leídas',
     dismiss: 'Descartar',
@@ -1981,7 +1984,7 @@ export const es = {
       'Las filas se ordenan por severidad y luego por tiempo de espera. Al hacer clic se abre el runtime exacto; las filas respondidas salen de la cola.',
     remoteSdkTitle: 'Acceso remoto IAPro',
     remoteSdkBody:
-      'El acceso remoto usa una dirección fija gestionada por IAPro: sin túnel temporal. Cada emparejamiento requiere aprobación en esta máquina, en el panel de acceso remoto.',
+      'Vincula el móvil en la dirección fija y apruébalo aquí. Después, un toque en la app abre el Nexus completo. Activa "Conectar automáticamente" para no tener que activarla en cada inicio.',
     remoteStableUrlTitle: 'Dirección pública estable o temporal',
     remoteStableUrlBody:
       'Esta tarjeta muestra la dirección pública y si sobrevive a un reinicio. Una dirección temporal rompe la app instalada en el móvil, así que configura un túnel con nombre para tener una dirección estable. Una dirección privada, servida en tu propia red, es estable y no necesita túnel.',

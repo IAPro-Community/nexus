@@ -1,0 +1,158 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
+)
+
+const (
+	// remoteConnectSessionOperation is the name the Connect launcher calls
+	// after admission to open the Nexus web interface.
+	remoteConnectSessionOperation = "session.open"
+	// connectInvitationTTL only has to cover the navigation that follows the
+	// operation response, so it is much shorter than a human pairing link.
+	connectInvitationTTL = time.Minute
+)
+
+// RemoteConnectSession is what an admitted device needs to open Nexus: a
+// single-use address on the current tunnel and the name of this computer.
+type RemoteConnectSession struct {
+	URL     string `json:"url"`
+	Machine string `json:"machine"`
+}
+
+// RemoteConnectSessionOpener mints one web session entry for an admitted
+// device. It runs inside the SDK gate: it must be short and never wait for
+// the tunnel manager.
+type RemoteConnectSessionOpener func(role, connectDeviceID string) (RemoteConnectSession, error)
+
+func remoteSessionOpen(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage, open RemoteConnectSessionOpener) (json.RawMessage, error) {
+	if ctx == nil || ctx.Err() != nil || open == nil ||
+		(grant.Scope != RoleViewer && grant.Scope != RoleController) ||
+		grant.RevokedAt != 0 || grant.DeviceID == "" || string(payload) != "null" {
+		return nil, errors.New("remote session operation denied")
+	}
+	session, err := open(grant.Scope, grant.DeviceID)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(session)
+}
+
+// OpenConnectSession mints a single-use web invitation for a device already
+// authenticated by the SDK gate. The permission is the one the owner approved
+// for that device and the invitation only works on the current tunnel.
+func (s *Server) OpenConnectSession(role, connectDeviceID string) (RemoteConnectSession, error) {
+	address := s.tunnelManager().connectURL.Load()
+	if s.auth == nil || address == nil {
+		return RemoteConnectSession{}, errors.New("remote connection is not active")
+	}
+	token, err := s.auth.IssueConnectInvitation(extractTunnelHost(*address), role, connectDeviceID)
+	if err != nil {
+		return RemoteConnectSession{}, err
+	}
+	return RemoteConnectSession{URL: *address + "/#nexus_bootstrap=" + token, Machine: machineName()}, nil
+}
+
+func machineName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	name = strings.TrimSpace(name)
+	for utf8.RuneCountInString(name) > 64 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return name
+}
+
+// IssueConnectInvitation creates the invitation behind OpenConnectSession. A
+// device holds at most one: asking again replaces the previous one, so a
+// device cannot exhaust the shared invitation limit.
+func (a *AuthManager) IssueConnectInvitation(host, role, connectDeviceID string) (string, error) {
+	if (role != RoleViewer && role != RoleController) || connectDeviceID == "" {
+		return "", errors.New("unsupported remote role")
+	}
+	host = normalizePairingHost(host)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.tunnelActive || host == "" {
+		return "", errors.New("remote connection is not active")
+	}
+	secret := make([]byte, 32)
+	if _, err := io.ReadFull(a.entropyReader(), secret); err != nil {
+		return "", err
+	}
+	now := a.now()
+	for token, grant := range a.remoteInvitations {
+		if grant.ConnectDeviceID == connectDeviceID || !now.Before(grant.ExpiresAt) {
+			delete(a.remoteInvitations, token)
+		}
+	}
+	if a.remoteInvitations == nil {
+		a.remoteInvitations = make(map[string]remoteInvitation)
+	}
+	token := hex.EncodeToString(secret)
+	a.remoteInvitations[token] = remoteInvitation{
+		Host: host, ExpiresAt: now.Add(connectInvitationTTL),
+		Role: role, ConnectDeviceID: connectDeviceID,
+	}
+	return token, nil
+}
+
+// RevokeConnectDevice ends every web session and pending invitation opened by
+// one Remote Connect device.
+func (a *AuthManager) RevokeConnectDevice(connectDeviceID string) {
+	if connectDeviceID == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for token, grant := range a.remoteInvitations {
+		if grant.ConnectDeviceID == connectDeviceID {
+			delete(a.remoteInvitations, token)
+		}
+	}
+	for id, sess := range a.sessions {
+		if sess != nil && sess.ConnectDeviceID == connectDeviceID {
+			delete(a.sessions, id)
+			a.notifySessionRevokedLocked(id)
+		}
+	}
+}
+
+// serveRemoteConnectOwner forwards the owner request to the SDK and makes a
+// device revocation cover the web sessions too. The SDK closes the gate for
+// the device before returning, so no invitation can appear after the cleanup.
+// The cleanup runs even when the SDK reports a failure: an ambiguous
+// revocation must never leave the device connected.
+func (s *Server) serveRemoteConnectOwner(owner http.Handler, w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost || r.URL.Path != remoteConnectOwnerPath+"revoke" {
+		owner.ServeHTTP(w, r)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	var request struct {
+		DeviceID string `json:"device_id"`
+	}
+	_ = json.Unmarshal(body, &request)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	defer s.auth.RevokeConnectDevice(request.DeviceID)
+	owner.ServeHTTP(w, r)
+}

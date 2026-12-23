@@ -619,17 +619,20 @@ export const en = {
       description: 'Access Nexus from another device via a temporary Cloudflare tunnel.',
       sdk: {
         title: 'IAPro Remote Access',
-        description: 'Centralized IAPro pairing with a fixed address and on-device approval.',
+        description:
+          'Open this Nexus on your phone from a fixed address, approved on this machine.',
         managed:
-          'The remote address is fixed and managed by IAPro. Presence runs over a temporary transport behind that address.',
+          'On the phone, open the address below, add it to the home screen and pair inside the app. After that, one tap opens the full Nexus. Traffic goes through Cloudflare.',
         originLabel: 'Remote address',
-        presenceOffline:
-          'The connection is offline. Enable it to announce this Nexus to IAPro and allow pairings.',
+        presenceOffline: 'The connection is off. Enable it so the phone can find this computer.',
         presenceStart: 'Enable connection',
-        presenceActive:
-          'Connection active — pairing becomes available once IAPro confirms presence',
-        originHint:
-          'Devices pair against this fixed address; every pairing requires approval on this machine.',
+        presenceActive: 'Connection active. Approved devices can open this Nexus.',
+        originHint: 'This address never changes. Every new device must be approved here.',
+        presenceStop: 'Disable connection',
+        autoConnect: 'Connect automatically',
+        autoConnectHint:
+          'Keeps this computer reachable by approved devices whenever Nexus is open.',
+        autoConnectError: 'Could not save the preference.',
       },
       activate: 'Enable Remote Access',
       starting: 'Starting tunnel…',
@@ -1785,9 +1788,9 @@ export const en = {
     updates: "What's new here",
     unread: 'Unread',
     helpHint: 'Interactive walkthrough for this area',
-    remoteSdkTitle: 'Remote access centralized on IAPro',
+    remoteSdkTitle: 'The full Nexus on your phone',
     remoteSdkSummary:
-      'The remote address is now fixed and managed by IAPro. Device pairing happens in the panel itself, approved on this machine.',
+      'Pair the phone once and open the whole Nexus from a fixed address. In Settings you can make the connection automatic.',
     showLocation: 'Show in context',
     markAllRead: 'Mark all as read',
     dismiss: 'Dismiss',
@@ -1963,7 +1966,7 @@ export const en = {
       'Rows are ordered by severity, then by wait time. Clicking a row opens that exact runtime; answered rows leave the queue.',
     remoteSdkTitle: 'IAPro remote access',
     remoteSdkBody:
-      'Remote access uses a fixed address managed by IAPro: no temporary tunnel. Every pairing requires approval on this machine, in the remote access panel.',
+      'Pair the phone at the fixed address and approve it here. After that, one tap in the app opens the full Nexus. Turn on "Connect automatically" so you do not have to enable it on every start.',
     remoteStableUrlTitle: 'Stable or temporary public address',
     remoteStableUrlBody:
       'This card shows the public address and whether it survives a restart. A temporary address breaks the app installed on the phone, so configure a named tunnel for a stable one. A private address, served on your own network, is stable and needs no tunnel.',

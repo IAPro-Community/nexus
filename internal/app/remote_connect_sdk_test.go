@@ -10,8 +10,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/IAPro-Community/nexus/internal/control/web"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
+
+func refuseConnectSession(string, string) (web.RemoteConnectSession, error) {
+	return web.RemoteConnectSession{}, errors.New("unexpected remote session")
+}
 
 // The SDK host must never mint an identity during startup: enrollment is an
 // explicit local owner action (`nexus tunnel provision`). This keeps the
@@ -25,7 +30,7 @@ func TestComposeRemoteConnectHostRequiresExplicitEnrollment(t *testing.T) {
 	}
 	defer st.Close()
 
-	host, owner, err := composeRemoteConnectHostWithVault(ctx, &enrollmentTestVault{}, st)
+	host, owner, err := composeRemoteConnectHostWithVault(ctx, &enrollmentTestVault{}, st, refuseConnectSession)
 	if err == nil {
 		t.Fatal("composition accepted a host without an enrolled identity")
 	}
@@ -58,7 +63,7 @@ func TestComposeRemoteConnectHostAfterEnrollment(t *testing.T) {
 		t.Fatalf("explicit enrollment: %v", err)
 	}
 
-	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st)
+	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st, refuseConnectSession)
 	if err != nil {
 		t.Fatalf("composition after enrollment: %v", err)
 	}
@@ -108,7 +113,7 @@ func TestComposeRemoteConnectHostInstallsOwnershipFence(t *testing.T) {
 		return held.Unlock, nil
 	}
 
-	host, owner, err := composeRemoteConnectHostWithLock(ctx, st, vault, lock)
+	host, owner, err := composeRemoteConnectHostWithLock(ctx, st, vault, refuseConnectSession, lock)
 	if err != nil {
 		t.Fatalf("composition with lock: %v", err)
 	}
@@ -151,7 +156,7 @@ func TestComposeRemoteConnectHostWithLockFailsClosedWithoutEnrollment(t *testing
 	defer st.Close()
 
 	lockCalled := false
-	host, owner, err := composeRemoteConnectHostWithLock(ctx, st, &enrollmentTestVault{}, func() (func(), error) {
+	host, owner, err := composeRemoteConnectHostWithLock(ctx, st, &enrollmentTestVault{}, refuseConnectSession, func() (func(), error) {
 		lockCalled = true
 		return func() {}, nil
 	})

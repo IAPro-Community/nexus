@@ -189,6 +189,7 @@ func registerTunnelRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/tunnel/status", s.authMiddleware(s.handleTunnelStatus))
 	mux.HandleFunc("/api/v1/tunnel/start", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelStart)))
 	mux.HandleFunc("/api/v1/tunnel/stop", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelStop)))
+	mux.HandleFunc("/api/v1/tunnel/preferences", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelPreferences)))
 	mux.HandleFunc("/api/v1/tunnel/qr", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelQR)))
 	mux.HandleFunc("/api/v1/tunnel/invite", s.authMiddleware(s.requireLocalTunnelOwner(s.handleTunnelQR)))
 }

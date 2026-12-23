@@ -85,6 +85,7 @@ type Server struct {
 	remoteConnectMu    sync.RWMutex
 	remoteConnect      RemoteConnectHost
 	remoteConnectOwner http.Handler
+	autoConnect        autoConnect
 
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
@@ -300,14 +301,14 @@ func NewServer(opts ServerOptions) (*Server, error) {
 // setAuthenticatedSessionCookie stores a browser session across ordinary
 // browser restarts (up to the session's expiry). Server-side idle/absolute TTL
 // still applies; remote sessions never survive a Nexus server restart.
-func (s *Server) setAuthenticatedSessionCookie(w http.ResponseWriter, sess *Session) {
+func (s *Server) setAuthenticatedSessionCookie(w http.ResponseWriter, r *http.Request, sess *Session) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    sess.ID,
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   s.cookieSecure(),
+		Secure:   s.cookieSecure() && !s.auth.directLocalRequest(r),
 		Expires:  sess.ExpiresAt,
 		MaxAge:   int(sessionTTL.Seconds()),
 	})
@@ -336,7 +337,7 @@ func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to rotate session")
 		return
 	}
-	s.setAuthenticatedSessionCookie(w, next)
+	s.setAuthenticatedSessionCookie(w, r, next)
 	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf_token": next.CSRFToken, "expires_at": next.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds()), "role": sessionRole(next)})
 }
 
@@ -955,14 +956,21 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing bootstrap token")
 		return
 	}
-	sess, ok := s.auth.ExchangeBootstrapTokenForHost(body.Token, r.Host)
-	if !ok || sess == nil {
-		writeError(w, http.StatusUnauthorized, "invalid or expired bootstrap token")
-		return
+	var sess *Session
+	ok := false
+	if s.auth.directLocalRequest(r) {
+		sess, ok = s.auth.ExchangeLocalBootstrapToken(body.Token)
 	}
-	label, kind := DeviceLabelFromUserAgent(r.UserAgent())
-	_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
-	s.setAuthenticatedSessionCookie(w, sess)
+	if !ok {
+		sess, ok = s.auth.ExchangeBootstrapTokenForHost(body.Token, r.Host)
+		if !ok || sess == nil {
+			writeError(w, http.StatusUnauthorized, "invalid or expired bootstrap token")
+			return
+		}
+		label, kind := DeviceLabelFromUserAgent(r.UserAgent())
+		_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
+	}
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	s.setLoopbackDeviceCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
@@ -1015,7 +1023,7 @@ func (s *Server) handleAuthPair(w http.ResponseWriter, r *http.Request) {
 	}
 	label, kind := DeviceLabelFromUserAgent(r.UserAgent())
 	_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
-	s.setAuthenticatedSessionCookie(w, sess)
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrf_token":    sess.CSRFToken,
@@ -1055,7 +1063,7 @@ func (s *Server) handleAuthLoopbackReauth(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnauthorized, "unable to mint loopback session")
 		return
 	}
-	s.setAuthenticatedSessionCookie(w, sess)
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	s.setLoopbackDeviceCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
@@ -1125,7 +1133,7 @@ func (s *Server) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, "desktop session authentication required")
 		return
 	}
-	s.setAuthenticatedSessionCookie(w, sess)
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"serverUrl":     s.url,
 		"sessionToken":  sess.ID,
@@ -1136,6 +1144,7 @@ func (s *Server) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) Shutdown(ctx context.Context) error {
 	browsercontrol.UnpublishBrowserEndpoint(s.pid)
+	s.pauseAutoConnect()
 	s.pushWatchMu.Lock()
 	pushWatchCancel := s.pushWatchCancel
 	s.pushWatchCancel = nil

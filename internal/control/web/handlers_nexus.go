@@ -162,3 +162,18 @@ func (h *NexusHandler) hostFilesystemAllowed() bool {
 	}
 	return h.remoteExposure == nil || !h.remoteExposure()
 }
+
+// projectRegistrationAllowed also admits the owner's own browser while a
+// tunnel is active: a direct loopback request with a local session. Anything
+// proxied or paired remotely keeps the hostFilesystemAllowed restriction, so
+// a phone can never register or browse host paths.
+func (h *NexusHandler) projectRegistrationAllowed(r *http.Request) bool {
+	if h.hostFilesystemAllowed() {
+		return true
+	}
+	if !h.hostFilesystemEnabled || h.auth == nil || !h.auth.directLocalRequest(r) {
+		return false
+	}
+	sess := h.auth.AuthenticateRequest(r)
+	return sess != nil && !sess.Remote
+}

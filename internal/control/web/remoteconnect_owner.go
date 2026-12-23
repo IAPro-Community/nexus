@@ -42,6 +42,7 @@ func (s *Server) InstallRemoteConnect(host RemoteConnectHost, owner http.Handler
 	s.remoteConnect = host
 	s.remoteConnectOwner = owner
 	s.remotePresence = host
+	s.startAutoConnect()
 	if !tm.starting && tunnelIsActive(tm.tunnel) {
 		// The presence lifecycle cancels the prior generation and waits
 		// for its signed withdrawal before starting the replacement.
@@ -73,6 +74,6 @@ func (s *Server) registerRemoteConnectOwnerRoutes(mux *http.ServeMux) {
 			writeError(w, http.StatusServiceUnavailable, "remote connect owner API unavailable")
 			return
 		}
-		owner.ServeHTTP(w, r)
+		s.serveRemoteConnectOwner(owner, w, r)
 	})))
 }

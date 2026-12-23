@@ -624,16 +624,20 @@ export const ptBR = {
       sdk: {
         title: 'Acesso Remoto IAPro',
         description:
-          'Pareamento centralizado pelo IAPro, com endereço fixo e aprovação no dispositivo.',
+          'Abra este Nexus no celular por um endereço fixo, com aprovação nesta máquina.',
         managed:
-          'O endereço remoto é fixo e gerenciado pelo IAPro. A presença usa um transporte temporário por baixo desse endereço.',
+          'No celular, abra o endereço abaixo, adicione à tela inicial e pareie por dentro do app. Depois disso, um toque abre o Nexus completo. O tráfego passa pela Cloudflare.',
         originLabel: 'Endereço remoto',
         presenceOffline:
-          'A conexão está offline. Ative para anunciar este Nexus no IAPro e permitir pareamentos.',
+          'A conexão está desativada. Ative para o celular encontrar este computador.',
         presenceStart: 'Ativar conexão',
-        presenceActive: 'Conexão ativa — pareamento disponível quando o IAPro confirmar a presença',
-        originHint:
-          'Os dispositivos se pareiam contra este endereço fixo; cada pareamento exige aprovação aqui nesta máquina.',
+        presenceActive: 'Conexão ativa. Dispositivos aprovados podem abrir este Nexus.',
+        originHint: 'Este endereço não muda. Cada dispositivo novo precisa ser aprovado aqui.',
+        presenceStop: 'Desativar conexão',
+        autoConnect: 'Conectar automaticamente',
+        autoConnectHint:
+          'Mantém este computador acessível aos dispositivos aprovados sempre que o Nexus estiver aberto.',
+        autoConnectError: 'Não foi possível salvar a preferência.',
       },
       activate: 'Ativar Acesso Remoto',
       starting: 'Iniciando tunnel…',
@@ -1796,9 +1800,9 @@ export const ptBR = {
     updates: 'Novidades desta área',
     unread: 'Não lida',
     helpHint: 'Tour interativo para conhecer os controles desta área',
-    remoteSdkTitle: 'Acesso remoto centralizado no IAPro',
+    remoteSdkTitle: 'Nexus completo no celular',
     remoteSdkSummary:
-      'O endereço remoto agora é fixo e gerenciado pelo IAPro. O pareamento do dispositivo acontece no próprio painel, com aprovação nesta máquina.',
+      'Pareie o celular uma vez e abra o Nexus inteiro por um endereço fixo. Em Configurações, você pode deixar a conexão automática.',
     showLocation: 'Mostrar no componente',
     markAllRead: 'Marcar todas como lidas',
     dismiss: 'Dispensar',
@@ -1976,7 +1980,7 @@ export const ptBR = {
       'As linhas são ordenadas por severidade e depois por tempo de espera. Clicar em uma linha abre o runtime exato; linhas respondidas saem da fila.',
     remoteSdkTitle: 'Acesso remoto IAPro',
     remoteSdkBody:
-      'O acesso remoto usa um endereço fixo gerenciado pelo IAPro: sem túnel temporário. Cada pareamento exige aprovação nesta máquina, no painel de acesso remoto.',
+      'Pareie o celular pelo endereço fixo e aprove aqui. Depois, um toque no app abre o Nexus completo. Ligue "Conectar automaticamente" para não precisar ativar a cada início.',
     remoteStableUrlTitle: 'Endereço público estável ou temporário',
     remoteStableUrlBody:
       'Este cartão mostra o endereço público e se ele sobrevive a um reinício. Um endereço temporário quebra o app instalado no celular, então configure um túnel nomeado para ter um endereço estável. Um endereço privado, servido na sua própria rede, é estável e não precisa de túnel.',

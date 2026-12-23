@@ -81,6 +81,26 @@ func (h *lockedRemoteConnectHost) acquire(ctx context.Context) (func(), error) {
 	}
 }
 
+// Available reports whether this process may publish the installation now.
+// The automatic connection asks before opening a public tunnel, so a second
+// Nexus process does not expose an address that can never admit a device.
+func (h *lockedRemoteConnectHost) Available() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.running {
+		return true
+	}
+	if h.lock == nil {
+		return false
+	}
+	release, err := h.lock()
+	if err != nil {
+		return false
+	}
+	release()
+	return true
+}
+
 func (h *lockedRemoteConnectHost) ownerHandler(owner http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

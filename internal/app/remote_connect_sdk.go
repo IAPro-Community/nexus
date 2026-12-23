@@ -37,7 +37,7 @@ func remoteConnectSDKEnabled() bool {
 // only under the explicit flag and registering its sequence), binds the
 // read-only product operation, the WebSocket upgrade adapter and the owner
 // approval queue. Any failure leaves the legacy flow untouched.
-func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteConnectHost, http.Handler, error) {
+func composeRemoteConnectHost(ctx context.Context, st *store.Store, open web.RemoteConnectSessionOpener) (web.RemoteConnectHost, http.Handler, error) {
 	if st == nil {
 		return nil, nil, errors.New("remote connect project store unavailable")
 	}
@@ -49,7 +49,7 @@ func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteC
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote connect vault: %w", err)
 	}
-	return composeRemoteConnectHostWithLock(ctx, st, vault, func() (func(), error) {
+	return composeRemoteConnectHostWithLock(ctx, st, vault, open, func() (func(), error) {
 		return lockRemoteConnectInstallation(dir)
 	})
 }
@@ -58,8 +58,8 @@ func composeRemoteConnectHost(ctx context.Context, st *store.Store) (web.RemoteC
 // platform vault and the installation lock are injected, so tests prove the
 // ownership wrapper and the offline-owner fence are actually installed instead
 // of only exercising the unwrapped composition.
-func composeRemoteConnectHostWithLock(ctx context.Context, st *store.Store, vault remoteconnect.IdentityVault, lock func() (func(), error)) (web.RemoteConnectHost, http.Handler, error) {
-	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st)
+func composeRemoteConnectHostWithLock(ctx context.Context, st *store.Store, vault remoteconnect.IdentityVault, open web.RemoteConnectSessionOpener, lock func() (func(), error)) (web.RemoteConnectHost, http.Handler, error) {
+	host, owner, err := composeRemoteConnectHostWithVault(ctx, vault, st, open)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -75,7 +75,7 @@ func composeRemoteConnectHostWithLock(ctx context.Context, st *store.Store, vaul
 // composeRemoteConnectHostWithVault is the testable composition boundary: the
 // platform credential store is injected so the durable identity and sequence
 // contract can be exercised without touching the OS keyring.
-func composeRemoteConnectHostWithVault(ctx context.Context, vault remoteconnect.IdentityVault, st *store.Store) (web.RemoteConnectHost, http.Handler, error) {
+func composeRemoteConnectHostWithVault(ctx context.Context, vault remoteconnect.IdentityVault, st *store.Store, open web.RemoteConnectSessionOpener) (web.RemoteConnectHost, http.Handler, error) {
 	if st == nil || vault == nil {
 		return nil, nil, errors.New("remote connect project store unavailable")
 	}
@@ -103,7 +103,7 @@ func composeRemoteConnectHostWithVault(ctx context.Context, vault remoteconnect.
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote connect registry: %w", err)
 	}
-	operations, err := web.RemoteConnectOperations(workspace.DefaultStore())
+	operations, err := web.RemoteConnectOperations(workspace.DefaultStore(), open)
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote connect operations: %w", err)
 	}
@@ -141,7 +141,7 @@ func composeRemoteConnectForStartup(ctx context.Context, srv *web.Server, st *st
 	composeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	go func() {
 		defer cancel()
-		host, owner, err := composeRemoteConnectHost(composeCtx, st)
+		host, owner, err := composeRemoteConnectHost(composeCtx, st, srv.OpenConnectSession)
 		if err != nil {
 			slog.Warn("remote connect SDK composition unavailable; keeping legacy remote access", "error", err)
 			return

@@ -239,7 +239,7 @@ func isBrowsableDirectory(path string) bool {
 
 // handleFSBrowse GET /api/v1/fs/browse?path=...
 func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemAllowed() {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -377,7 +377,7 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 
 // handleFSInspect GET /api/v1/fs/inspect?path=...
 func (h *NexusHandler) handleFSInspect(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemAllowed() {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -440,7 +440,7 @@ func (h *NexusHandler) handleFSInspect(w http.ResponseWriter, r *http.Request) {
 
 // handleFSScan GET /api/v1/fs/scan?root=...
 func (h *NexusHandler) handleFSScan(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemAllowed() {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}

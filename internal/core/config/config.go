@@ -70,9 +70,12 @@ type Config struct {
 	PreventiveSwitching bool                           `json:"preventive_switching"`
 	// BindingMinRemaining is the remaining-quota percentage a workspace-bound
 	// account must keep for the binding to outrank other accounts (0 = default 15).
-	BindingMinRemaining   float64                        `json:"binding_min_remaining,omitempty"`
-	SwitchAtUsedPercent   float64                        `json:"switch_at_used_percent,omitempty"`
-	MaxConcurrency        int                            `json:"max_concurrency"`
+	BindingMinRemaining float64 `json:"binding_min_remaining,omitempty"`
+	SwitchAtUsedPercent float64 `json:"switch_at_used_percent,omitempty"`
+	MaxConcurrency      int     `json:"max_concurrency"`
+	// RemoteAutoConnect starts the Remote Connect tunnel together with Nexus.
+	// It publishes this computer, so it stays off until the owner opts in.
+	RemoteAutoConnect     bool                           `json:"remote_auto_connect,omitempty"`
 	Language              string                         `json:"language,omitempty"`
 	Intelligence          IntelligenceConfig             `json:"intelligence,omitempty"`
 	IntelligenceMemories  []IntelligenceMemory           `json:"intelligence_memories,omitempty"`

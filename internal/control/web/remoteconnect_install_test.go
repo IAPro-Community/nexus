@@ -130,22 +130,28 @@ func TestRemoteWorkspaceListEnforcesGrantAndPayload(t *testing.T) {
 }
 
 func TestRemoteConnectOperationsAreExplicit(t *testing.T) {
-	if _, err := RemoteConnectOperations(nil); err == nil {
+	open := func(string, string) (RemoteConnectSession, error) { return RemoteConnectSession{}, nil }
+	if _, err := RemoteConnectOperations(workspace.NewStore(t.TempDir()+"/workspace.json"), nil); err == nil {
+		t.Fatal("operations accepted a missing session opener")
+	}
+	if _, err := RemoteConnectOperations(nil, open); err == nil {
 		t.Fatal("operations accepted a missing workspace store")
 	}
-	operations, err := RemoteConnectOperations(workspace.NewStore(t.TempDir() + "/workspace.json"))
+	operations, err := RemoteConnectOperations(workspace.NewStore(t.TempDir()+"/workspace.json"), open)
 	if err != nil {
 		t.Fatalf("operations: %v", err)
 	}
-	if len(operations) != 1 || operations[0].Name != "workspace.list" {
+	if len(operations) != 2 || operations[0].Name != "workspace.list" || operations[1].Name != "session.open" {
 		t.Fatalf("unexpected operation surface: %+v", operations)
 	}
-	scopes := map[string]bool{}
-	for _, scope := range operations[0].Scopes {
-		scopes[scope] = true
-	}
-	if !scopes[RoleViewer] || !scopes[RoleController] || len(scopes) != 2 {
-		t.Fatalf("unexpected scopes: %v", operations[0].Scopes)
+	for _, operation := range operations {
+		scopes := map[string]bool{}
+		for _, scope := range operation.Scopes {
+			scopes[scope] = true
+		}
+		if !scopes[RoleViewer] || !scopes[RoleController] || len(scopes) != 2 {
+			t.Fatalf("unexpected scopes for %s: %v", operation.Name, operation.Scopes)
+		}
 	}
 }
 
