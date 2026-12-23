@@ -26,6 +26,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/fallback"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	providerspec "github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
@@ -333,6 +334,11 @@ func executeProviderWithSmartSelectionMode(provName, explicitProfile string, arg
 			return resumeCodex(explicitProfile, req)
 		}
 	}
+	if provName == "claude" {
+		if handled, err := runClaudeSessionCommand(explicitProfile, args); handled {
+			return err
+		}
+	}
 	return launchProvider(provName, explicitProfile, args, fallbackSelectedProfile)
 }
 
@@ -342,6 +348,13 @@ func isCodexResume(provName string, rest []string) bool {
 }
 
 func launchProvider(provName, explicitProfile string, args []string, fallbackSelectedProfile bool) error {
+	if provName == "claude" {
+		launch, err := prepareClaudeLaunch(explicitProfile, args)
+		if err != nil || launch.done {
+			return err
+		}
+		explicitProfile, args = launch.profile, launch.args
+	}
 	explicitProfile, balanced := resolveProfileSelection(explicitProfile)
 	if provName == "omp" {
 		if balanced {
@@ -399,7 +412,7 @@ func launchProvider(provName, explicitProfile string, args []string, fallbackSel
 	qEng := quota.NewEngine(5 * time.Minute)
 	cdTracker := cooldown.NewTracker()
 	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
-	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
+	sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 	exec := fallback.NewExecutor(sel, cdTracker)
 
 	allProfiles, err := profile.List()
@@ -1475,7 +1488,7 @@ func explainCmd(args []string) error {
 	qEng := quota.NewEngine(5 * time.Minute)
 	cdTracker := cooldown.NewTracker()
 	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
-	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
+	sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 
 	ps, _ := profile.List()
 	var candidates []model.Profile

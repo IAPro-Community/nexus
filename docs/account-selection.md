@@ -82,4 +82,6 @@ A conversation continues in one account only while it is open there, when accoun
 
 Each account keeps its own Codex folder until you run `nexus sessions unify`. It previews joining them, with their `/goal` records, into `~/.codex`; `--apply` does it with every Codex closed, and `--undo` gives the folders back. Previous folders are renamed, never deleted. Linux only, and never with the `strict` preset.
 
+Claude keeps background sessions per account. `nexus claude agents` lists them for every account, and `nexus claude attach|logs|stop|rm|respawn <code>` acts on the right one. `nexus claude --continue` reopens a conversation where it is running; if that account is out of quota, or you asked for another one, Nexus asks before stopping it and continuing elsewhere. For Claude's own panel, name the account: `nexus claude <account> agents`.
+
 `nexus storage` shows disk used per account. `nexus storage clean` previews the cleanup, and `--apply` runs it: it removes tool caches from a fixed list, skips accounts in use and hard-links identical Claude binaries.

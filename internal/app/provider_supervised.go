@@ -14,6 +14,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
@@ -137,7 +138,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 	attemptedRefresh := map[string]bool{}
 	refreshLaunchCandidatesTracked(context.Background(), provName, explicitProfile, candidates, accounts, os.Stderr, attemptedRefresh)
 	selector := scheduler.NewSelector(cfg, quotaEngine, cooldown.NewTracker())
-	selector.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
+	selector.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 	workspace := mustWorkingDirectory()
 	// Supervised standalone CLI invocations have no Agent/Project binding yet.
 	// Reuse the project the user already registered for this workspace so lazy
@@ -193,6 +194,11 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 	// O_EXCL lease elects a single collector across processes; the detached
 	// host daemon starts its own monitor too, so continuity survives detach.
 	nexus.Default().StartQuotaMonitor(context.Background())
+	if provName == "claude" {
+		defer func() {
+			noticeClaudeBackground(os.Stderr, claude.BackgroundSessions(), workspace, time.Now())
+		}()
+	}
 
 	if !withLead {
 		fmt.Fprintf(os.Stderr, "⚡ [nexus] supervised %s:%s runtime=%s\n", provName, selected, session.RuntimeID)

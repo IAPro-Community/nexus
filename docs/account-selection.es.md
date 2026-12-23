@@ -24,4 +24,6 @@ Una conversación solo queda ligada a una cuenta mientras está abierta en ella,
 
 Cada cuenta mantiene su propia carpeta de Codex hasta que ejecutes `nexus sessions unify`. Muestra la vista previa de unirlas, con sus objetivos (`/goal`), en `~/.codex`; `--apply` lo hace, con todos los Codex cerrados, y `--undo` devuelve las carpetas. Las carpetas anteriores se renombran, nunca se borran. Solo en Linux, y nunca con el preset `strict`.
 
+Claude guarda las sesiones en segundo plano por cuenta. `nexus claude agents` muestra las de todas las cuentas, y `nexus claude attach|logs|stop|rm|respawn <código>` actúa en la correcta. `nexus claude --continue` reabre la conversación donde se está ejecutando; si esa cuenta no tiene cuota, o si pides otra, Nexus pregunta antes de detenerla y continuar en otro lugar. Para el panel propio de Claude, indica la cuenta: `nexus claude <cuenta> agents`.
+
 `nexus storage` muestra el disco usado por cuenta. `nexus storage clean` muestra la vista previa y `--apply` la ejecuta: elimina cachés de herramientas de una lista fija, omite cuentas en uso y une con enlaces duros los binarios idénticos de Claude.

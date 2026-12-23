@@ -15,6 +15,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 	"github.com/IAPro-Community/nexus/internal/core/security"
@@ -106,7 +107,7 @@ func (s *Service) PerformContextHandoffWithOptions(ctx context.Context, sourceRu
 		qEng := quota.NewEngine(5 * time.Minute)
 		cdTracker := cooldown.NewTracker()
 		sel := scheduler.NewSelector(cfg, qEng, cdTracker)
-		sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
+		sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 
 		allProfiles, listErr := profile.List()
 		if listErr != nil {

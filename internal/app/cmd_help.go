@@ -96,6 +96,8 @@ var commandHelpPages = map[string]commandHelpPage{
 			"{{.P}} resume 7f3c1a2b codex:trabalho",
 			"{{.P}} codex resume",
 			"{{.P}} codex resume --last",
+			"{{.P}} claude agents",
+			"{{.P}} claude attach 4b378624",
 		},
 	},
 	"runtime": {

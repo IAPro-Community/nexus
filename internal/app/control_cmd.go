@@ -34,6 +34,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	providerspec "github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
@@ -578,7 +579,7 @@ func controlStartCmd(args []string) error {
 	cfg, _ := config.LoadConfig()
 	qEng := quota.NewEngine(5 * time.Minute)
 	sel := scheduler.NewSelector(cfg, qEng, cooldown.NewTracker())
-	sel.SetSessionLoad(registry.DefaultRegistry().SessionLoad())
+	sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 	allProfiles, err := profile.List()
 	if err != nil {
 		return err
