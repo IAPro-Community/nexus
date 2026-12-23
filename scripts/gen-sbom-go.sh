@@ -27,7 +27,7 @@ while IFS= read -r line; do
   if [ "$path" = "$line" ]; then continue; fi
   case "$path" in */*) ;; *) continue;; esac
   component=$(jq -cn --arg p "$path" --arg v "$ver" \
-    '{type:"library",name:$p,version:$v,purl:"pkg:golang/" + $p + "@v" + $v}')
+    '{type:"library",name:$p,version:$v,purl:("pkg:golang/" + $p + "@" + $v)}')
   components=$(jq -c --argjson c "$component" '. + [$c]' <<<"$components")
 done < <(go list -m all | tail -n +2)
 
