@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func TestLoopbackSessionsSurviveRestart(t *testing.T) {
@@ -480,6 +482,9 @@ func TestReadListenStateProbesManagerServers(t *testing.T) {
 
 func TestReadListenStateDiscoversARealManagerServer(t *testing.T) {
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	// Close the store before TempDir cleanup: Windows cannot delete an open file.
+	nexus.ResetDefaultForTest()
+	t.Cleanup(nexus.ResetDefaultForTest)
 	srv, err := NewServer(ServerOptions{
 		Host: "127.0.0.1", Port: 0, NoOpen: true, ManagerInternal: true, ManagerAllowCIDRs: []string{"127.0.0.0/8"},
 	})

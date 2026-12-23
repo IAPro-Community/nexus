@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,6 +145,9 @@ func writeFakeProc(t *testing.T, root string, pid int, stat, cmdline string) {
 // A zombie belongs to whoever failed to reap it. Only zombies parented by a
 // Nexus surface are Nexus's problem; the rest must not turn the diagnostic warn.
 func TestInspectProcessesCountsOnlyNexusOwnedZombies(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("process inspection reads the Linux /proc tree")
+	}
 	root := t.TempDir()
 	writeFakeProc(t, root, 1000, fakeStat(1000, "nexus", "S", 1, 2048), "/usr/local/bin/nexus web\x00")
 	writeFakeProc(t, root, 2000, fakeStat(2000, "codex", "S", 1000, 1024), "/usr/local/bin/codex app-server\x00")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,9 @@ func createProjectBody(t *testing.T, client *http.Client, csrf, base, name, path
 // serving them through the project files endpoint would expose credentials and
 // kernel state to every agent and remote viewer with project read access.
 func TestProjectCreationRejectsSensitivePaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the refused system directories are Unix paths")
+	}
 	client, srv, csrf, _ := workspaceChatTestEnv(t)
 	base := srv.URL()
 
