@@ -160,7 +160,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	if err != nil {
 		// "address already in use" is the most common start failure: point at
 		// the two ways out instead of only restating the kernel error.
-		if errors.Is(err, syscall.EADDRINUSE) {
+		if isAddressInUse(err) {
 			return nil, fmt.Errorf("failed to bind to %s: %w. Another process is using this port; start with --port <other> or --port 0 to pick a free one", addr, err)
 		}
 		return nil, fmt.Errorf("failed to bind to %s: %w", addr, err)
@@ -1192,6 +1192,13 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 	}
 	return s.httpServer.Shutdown(ctx)
+}
+
+// isAddressInUse reports an occupied port. Windows returns WSAEADDRINUSE, which
+// Go does not map to syscall.EADDRINUSE.
+func isAddressInUse(err error) bool {
+	const wsaEAddrInUse = syscall.Errno(10048)
+	return errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, wsaEAddrInUse))
 }
 
 func OpenBrowser(url string) error {

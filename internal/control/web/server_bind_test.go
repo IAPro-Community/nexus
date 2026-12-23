@@ -21,7 +21,7 @@ func TestNewServerExplainsPortConflict(t *testing.T) {
 		t.Fatal("NewServer must fail on an occupied port")
 	}
 	message := err.Error()
-	if !strings.Contains(message, "address already in use") {
+	if !isAddressInUse(err) {
 		t.Fatalf("message must keep the underlying cause, got %q", message)
 	}
 	if !strings.Contains(message, "--port") {
