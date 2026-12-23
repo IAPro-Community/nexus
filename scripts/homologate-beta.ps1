@@ -41,9 +41,13 @@ if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
   throw "Windows beta homologation requires native AMD64; got $env:PROCESSOR_ARCHITECTURE"
 }
 
+# go.mod owns the patched toolchain; CI and this gate must use that version.
+$ToolchainLine = Select-String -Path go.mod -Pattern '^toolchain (go\d+\.\d+\.\d+)\s*$' | Select-Object -First 1
+if (-not $ToolchainLine) { throw "go.mod does not declare a toolchain version" }
+$RequiredGo = $ToolchainLine.Matches[0].Groups[1].Value
 $GoVersionText = (go version).Trim()
-if ($GoVersionText -notmatch '\bgo1\.26\.11\b') {
-  throw "Windows beta homologation requires Go 1.26.11 to match canonical CI; got: $GoVersionText"
+if ($GoVersionText -notmatch ('\b' + [regex]::Escape($RequiredGo) + '\b')) {
+  throw "Windows beta homologation requires $RequiredGo to match go.mod and CI; got: $GoVersionText"
 }
 
 $BunVersion = (bun --version).Trim()
@@ -184,7 +188,7 @@ if ($script:LastNativeExit -ne 0) { throw "golangci-lint failed" }
 
 Write-Host "==> Go security (pinned)"
 $SavedGoToolchain = [Environment]::GetEnvironmentVariable('GOTOOLCHAIN', 'Process')
-$env:GOTOOLCHAIN = 'go1.26.11'
+$env:GOTOOLCHAIN = $RequiredGo
 try {
   Invoke-NativeLogged (Join-Path $Out 'govulncheck.log') { go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./... }
   if ($script:LastNativeExit -ne 0) { throw "govulncheck failed" }

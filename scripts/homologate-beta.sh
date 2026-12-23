@@ -39,8 +39,14 @@ case "$ARCH" in
 esac
 
 GO_VERSION_TEXT="$(go version)"
-if [[ "$GO_VERSION_TEXT" != *"go1.26.11"* ]]; then
-  echo "Linux beta homologation requires Go 1.26.11 to match the patched release toolchain; got: $GO_VERSION_TEXT" >&2
+# go.mod owns the patched toolchain; CI and this gate must use that version.
+REQUIRED_GO="$(awk '$1 == "toolchain" { print $2; exit }' go.mod)"
+if [[ -z "$REQUIRED_GO" ]]; then
+  echo "go.mod does not declare a toolchain version" >&2
+  exit 1
+fi
+if [[ "$GO_VERSION_TEXT " != *" $REQUIRED_GO "* ]]; then
+  echo "Linux beta homologation requires $REQUIRED_GO to match go.mod and CI; got: $GO_VERSION_TEXT" >&2
   exit 1
 fi
 BUN_VERSION="$(bun --version)"
@@ -113,7 +119,7 @@ log "Go lint (pinned)"
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run --timeout=5m ./... 2>&1 | tee "$OUT/golangci-lint.log"
 
 log "Go security (pinned)"
-GOTOOLCHAIN=go1.26.11 go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./... 2>&1 | tee "$OUT/govulncheck.log"
+GOTOOLCHAIN="$REQUIRED_GO" go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./... 2>&1 | tee "$OUT/govulncheck.log"
 
 log "Version contract"
 go run ./scripts/verify-version-contract.go . 2>&1 | tee "$OUT/version-contract.log"
