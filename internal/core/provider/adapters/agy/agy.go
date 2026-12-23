@@ -173,6 +173,7 @@ func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
 	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-oauth-token"))
 	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "jetski_state.pbtxt"))
 	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
+	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", agyUnifiedTokenName))
 	_ = os.RemoveAll(filepath.Join(home, ".local", "share", "keyrings"))
 	return nil
 }
@@ -316,12 +317,8 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 		}
 	}
 
-	// 1. Check antigravity-oauth-token in antigravity-cli or .gemini
-	tokenFiles := []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
-		filepath.Join(home, ".gemini", "antigravity-oauth-token"),
-	}
-	for _, tf := range tokenFiles {
+	// 1. Check the unified token first, then the legacy OAuth token names.
+	for _, tf := range oauthTokenPaths(home) {
 		if data, err := os.ReadFile(tf); err == nil && len(data) > 0 {
 			var tok struct {
 				Token struct {
@@ -394,10 +391,7 @@ func resolveEmailFromAccountsFile(home string) string {
 }
 
 func accessTokenExpired(home string) bool {
-	for _, tf := range []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
-		filepath.Join(home, ".gemini", "antigravity-oauth-token"),
-	} {
+	for _, tf := range oauthTokenPaths(home) {
 		data, err := os.ReadFile(tf)
 		if err != nil {
 			continue

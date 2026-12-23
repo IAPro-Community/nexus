@@ -306,6 +306,32 @@ func TestInspectAuthValidTokenWithRefreshToken(t *testing.T) {
 	}
 }
 
+// The AGY CLI writes the unified login to antigravity-oauth-token-unified.
+// InspectAuth must recognize it, otherwise a logged-in profile lists as
+// "Not authenticated".
+func TestInspectAuthReadsUnifiedOAuthToken(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+
+	profileDir := filepath.Join(dataDir, "profiles", "agy", "unified")
+	geminiDir := filepath.Join(profileDir, "home", ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(geminiDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	futureTime := time.Now().Add(1 * time.Hour).UTC().Format(time.RFC3339Nano)
+	tokenContent := `{"token":{"access_token":"ya29.unified","refresh_token":"1//0hUnified","expiry":"` + futureTime + `"},"unified":true}`
+	if err := os.WriteFile(filepath.Join(geminiDir, agyUnifiedTokenName), []byte(tokenContent), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	info := New().InspectAuth(context.Background(), model.Profile{Provider: "agy", Name: "unified"})
+	if !info.Authenticated || info.Health != model.HealthHealthy {
+		t.Fatalf("unified token must authenticate the profile, got authenticated=%v status=%q", info.Authenticated, info.Status)
+	}
+}
+
 func TestFetchLiveQuotaRefusesExpiredAccessToken(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", dataDir)

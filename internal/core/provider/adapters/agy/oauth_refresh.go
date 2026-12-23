@@ -60,8 +60,13 @@ func profileLock(home string) *sync.Mutex {
 	return actual.(*sync.Mutex)
 }
 
+// agyUnifiedTokenName is the OAuth token file the AGY CLI writes after the
+// unified login. It takes precedence over the legacy token names.
+const agyUnifiedTokenName = "antigravity-oauth-token-unified"
+
 func oauthTokenPaths(home string) []string {
 	return []string{
+		filepath.Join(home, ".gemini", "antigravity-cli", agyUnifiedTokenName),
 		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
 		filepath.Join(home, ".gemini", "antigravity-oauth-token"),
 	}
