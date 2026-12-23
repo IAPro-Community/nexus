@@ -1,6 +1,7 @@
 /* Welcome Modal */
 .nx-welcome-modal {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .nx-welcome-subtitle {
@@ -14,9 +15,11 @@
   gap: 4px;
   border-bottom: 1px solid var(--nx-border);
   padding-bottom: 2px;
+  overflow-x: auto;
 }
 .nx-welcome-tab {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   padding: 7px 12px;
@@ -156,6 +159,7 @@
 }
 .nx-welcome-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
