@@ -81,7 +81,8 @@ async function main() {
     // Diagnostics and exports are equally protected before bootstrap.
     for (const endpoint of [
       '/api/v1/providers/public-status',
-      '/api/v1/cost/external-claude',
+      '/api/v1/usage/local',
+      '/api/v1/manager/usage?days=7',
       '/api/v1/capacity/pace.csv',
       '/api/v1/cost/observations.csv',
     ]) {
@@ -259,8 +260,8 @@ async function main() {
       assert.ok(cleared.data.snoozed_until == null, 'cleared snooze reads back null/absent');
     }
 
-    // 8. TokenBar-inspired read-only diagnostics and explicit-consent endpoints.
-    // Never scan local transcripts in this fixture (it must stay opt-in).
+    // 8. Public incident status and the local token counters. The fixture sets
+    // NEXUS_LOCAL_USAGE=off, so host transcripts are never read here.
     {
       const incidents = await api(origin, 'GET', '/api/v1/providers/public-status');
       assert.equal(incidents.status, 200, 'authenticated public incident status must be readable');
@@ -269,24 +270,25 @@ async function main() {
         assert.ok(['none', 'minor', 'major', 'critical', 'UNKNOWN'].includes(incident.indicator));
       }
 
-      const summary = await api(origin, 'GET', '/api/v1/cost/external-claude');
-      assert.equal(summary.status, 200, 'GET reads only previously captured local usage');
-      assert.equal(summary.data.messages, 0, 'GET cannot trigger unconsented transcript scans');
-      assert.equal(summary.data.unattributed, true, 'external usage identity is always unverified');
-      const denied = await api(origin, 'POST', '/api/v1/cost/external-claude', {
-        body: { consent: true },
-      });
-      assert.equal(denied.status, 403, 'manual scan requires CSRF');
-      const noConsent = await api(origin, 'POST', '/api/v1/cost/external-claude', {
-        csrf,
-        body: { consent: false },
-      });
-      assert.equal(noConsent.status, 400, 'manual scan requires per-request consent');
-      const purgeNoCsrf = await api(origin, 'DELETE', '/api/v1/cost/external-claude');
-      assert.equal(purgeNoCsrf.status, 403, 'external metadata deletion requires CSRF');
-      const purge = await api(origin, 'DELETE', '/api/v1/cost/external-claude', { csrf });
+      const local = '/api/v1/usage/local';
+      const summary = await api(origin, 'GET', local);
+      assert.equal(summary.status, 200, 'local token totals must be readable');
+      assert.equal(summary.data.enabled, true, 'local token counting is on by default');
+      assert.equal(summary.data.messages, 0, 'the fixture must never read host transcripts');
+      const denied = await api(origin, 'PUT', local, { body: { enabled: false } });
+      assert.equal(denied.status, 403, 'changing the preference requires CSRF');
+      const invalid = await api(origin, 'PUT', local, { csrf, body: {} });
+      assert.equal(invalid.status, 400, 'the preference must be explicit');
+      const disabled = await api(origin, 'PUT', local, { csrf, body: { enabled: false } });
+      assert.equal(disabled.status, 200, 'counting can be turned off');
+      const reread = await api(origin, 'GET', local);
+      assert.equal(reread.data.enabled, false, 'the preference must persist');
+      const purgeNoCsrf = await api(origin, 'DELETE', local);
+      assert.equal(purgeNoCsrf.status, 403, 'deleting local totals requires CSRF');
+      const purge = await api(origin, 'DELETE', local, { csrf });
       assert.equal(purge.status, 200, 'authenticated purge must succeed');
-      assert.equal(purge.data.cleared, true);
+      assert.equal(purge.data.messages, 0);
+      assert.equal(purge.data.enabled, false, 'purge must not turn counting back on');
     }
 
     // 9. CSV exports remain authenticated, bounded and scope-free.
