@@ -9,8 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { asArray } from '../../lib/safeArray';
 import { formatAccessCode, remoteAccessMode, tunnelOriginKind } from './remoteAccessModel';
 import { RemoteAutoConnectSwitch } from './RemoteAutoConnectSwitch';
-import { RemoteOwnerPanel } from '../../../vendor/sdk-react/remote-owner-panel.js';
-import { createRemoteOwnerClient } from '../../../vendor/sdk-react/remote-owner-client.mjs';
+import { RemoteConnectOwnerPanel } from './RemoteConnectOwnerPanel';
 import styles from './SettingsSurface.module.scss';
 
 const formatDeviceSeen = (value: string): string => {
@@ -92,35 +91,8 @@ export const RemoteAccessTab: React.FC<RemoteAccessTabProps> = ({ persistentOwne
 
   const sdkOwnerPanel = useMemo(() => {
     if (!sdkActive || !sdkRemoteOrigin) return null;
-    const client = createRemoteOwnerClient(
-      (path, init) => nexus.remoteOwnerRequest(path, init),
-      sdkRemoteOrigin,
-    );
-    return (
-      <RemoteOwnerPanel
-        client={client}
-        scopes={[
-          { value: 'viewer', label: t('settings.remote.role.viewer') },
-          { value: 'controller', label: t('settings.remote.role.controller') },
-        ]}
-        labels={{
-          title: t('settings.remote.persistent.title'),
-          unavailable: t('settings.remote.persistent.unavailable'),
-          refresh: t('settings.remote.refresh'),
-          pair: t('settings.remote.connect'),
-          scope: t('settings.remote.persistent.scope'),
-          codeInput: t('settings.remote.persistent.codeInput'),
-          deviceLabel: t('settings.remote.persistent.deviceLabel'),
-          waiting: t('settings.remote.persistent.waiting'),
-          offerExpired: t('settings.remote.persistent.expired'),
-          localOnly: t('settings.remote.persistent.localOnly'),
-          qrLabel: t('settings.remote.persistent.qrLabel'),
-          error: t('settings.remote.persistent.error'),
-          pendingDecision: t('settings.remote.persistent.pendingDecision'),
-        }}
-      />
-    );
-  }, [sdkActive, sdkRemoteOrigin, t]);
+    return <RemoteConnectOwnerPanel origin={sdkRemoteOrigin} />;
+  }, [sdkActive, sdkRemoteOrigin]);
 
   const effectiveOwnerPanel = persistentOwnerPanel ?? sdkOwnerPanel ?? undefined;
   const persistent = effectiveOwnerPanel != null;

@@ -631,6 +631,11 @@ export const en = {
         presenceStarting:
           'Preparing the address. Cloudflare can take a few minutes, sometimes more than 10. You can leave this screen.',
         presenceCancel: 'Cancel connection',
+        copyLink: 'Copy pairing link',
+        linkHint:
+          'No camera? Copy the link and paste it on the other device. It lasts a few minutes; do not share it.',
+        linkCopied: 'Link copied.',
+        linkCopyFailed: 'The link could not be copied.',
         presenceStop: 'Disable connection',
         autoConnect: 'Connect automatically',
         autoConnectHint:
@@ -1793,7 +1798,7 @@ export const en = {
     helpHint: 'Interactive walkthrough for this area',
     remoteSdkTitle: 'The full Nexus on your phone',
     remoteSdkSummary:
-      'Pair the phone once and open the whole Nexus from a fixed address. In Settings you can make the connection automatic.',
+      'Pair the phone once and open the whole Nexus from a fixed address. In Settings you can make the connection automatic. Without a camera, copy the pairing link.',
     showLocation: 'Show in context',
     markAllRead: 'Mark all as read',
     dismiss: 'Dismiss',

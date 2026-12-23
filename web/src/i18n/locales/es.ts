@@ -642,6 +642,11 @@ export const es = {
         presenceStarting:
           'Preparando la dirección. Cloudflare puede tardar unos minutos, a veces más de 10. Puedes salir de esta pantalla.',
         presenceCancel: 'Cancelar conexión',
+        copyLink: 'Copiar enlace de vinculación',
+        linkHint:
+          '¿Sin cámara? Copia el enlace y pégalo en el otro dispositivo. Dura pocos minutos; no lo compartas.',
+        linkCopied: 'Enlace copiado.',
+        linkCopyFailed: 'No se pudo copiar el enlace.',
         presenceStop: 'Desactivar conexión',
         autoConnect: 'Conectar automáticamente',
         autoConnectHint:
@@ -1811,7 +1816,7 @@ export const es = {
     helpHint: 'Recorrido interactivo de esta área',
     remoteSdkTitle: 'El Nexus completo en el móvil',
     remoteSdkSummary:
-      'Vincula el móvil una vez y abre todo Nexus desde una dirección fija. En Configuración puedes hacer que la conexión sea automática.',
+      'Vincula el móvil una vez y abre todo Nexus desde una dirección fija. En Configuración puedes hacer que la conexión sea automática. Sin cámara, copia el enlace de vinculación.',
     showLocation: 'Mostrar en el componente',
     markAllRead: 'Marcar todas como leídas',
     dismiss: 'Descartar',

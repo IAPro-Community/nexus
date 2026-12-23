@@ -636,6 +636,11 @@ export const ptBR = {
         presenceStarting:
           'Preparando o endereço. A Cloudflare pode levar alguns minutos, às vezes mais de 10. Você pode sair desta tela.',
         presenceCancel: 'Cancelar conexão',
+        copyLink: 'Copiar link de pareamento',
+        linkHint:
+          'Sem câmera? Copie o link e cole no outro dispositivo. Ele vale por poucos minutos; não compartilhe.',
+        linkCopied: 'Link copiado.',
+        linkCopyFailed: 'Não foi possível copiar o link.',
         presenceStop: 'Desativar conexão',
         autoConnect: 'Conectar automaticamente',
         autoConnectHint:
@@ -1805,7 +1810,7 @@ export const ptBR = {
     helpHint: 'Tour interativo para conhecer os controles desta área',
     remoteSdkTitle: 'Nexus completo no celular',
     remoteSdkSummary:
-      'Pareie o celular uma vez e abra o Nexus inteiro por um endereço fixo. Em Configurações, você pode deixar a conexão automática.',
+      'Pareie o celular uma vez e abra o Nexus inteiro por um endereço fixo. Em Configurações, você pode deixar a conexão automática. Sem câmera, copie o link de pareamento.',
     showLocation: 'Mostrar no componente',
     markAllRead: 'Marcar todas como lidas',
     dismiss: 'Dispensar',
