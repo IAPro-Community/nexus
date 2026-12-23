@@ -53,7 +53,9 @@ async function main() {
   let monitoringRevision = 0;
 
   try {
-    ({ browser, context, page } = await launchFixtureBrowser(bootstrapUrl));
+    ({ browser, context, page } = await launchFixtureBrowser(bootstrapUrl, {
+      showWelcome: true,
+    }));
     await page.setViewportSize({ width: 1280, height: 900 });
 
     await context.route('**/api/v1/providers**', (route) =>

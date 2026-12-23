@@ -385,6 +385,12 @@ async function main() {
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // This suite owns its context, so it must also mark the first-run guide as seen.
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+    } catch (_) {}
+  });
   const { project, apiOrigin } = await seedFixtureProject(
     context,
     fixture.bootstrapUrl,

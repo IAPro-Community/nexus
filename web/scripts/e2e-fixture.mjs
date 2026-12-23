@@ -306,7 +306,7 @@ export function playwrightExecutablePath() {
 
 export async function launchFixtureBrowser(
   bootstrapUrl,
-  { clearStorage = true, blockServiceWorkers = false } = {},
+  { clearStorage = true, blockServiceWorkers = false, showWelcome = false } = {},
 ) {
   const browser = await chromium.launch({
     executablePath: playwrightExecutablePath(),
@@ -322,6 +322,15 @@ export async function launchFixtureBrowser(
       try {
         window.localStorage.clear();
         window.sessionStorage.clear();
+      } catch (_) {}
+    });
+  }
+  // On a clean installation the first-run guide opens by itself and covers the
+  // workspace. Only scripts that test the guide should ask for it.
+  if (!showWelcome) {
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.setItem('iapro:welcome:v1:seen', '1');
       } catch (_) {}
     });
   }

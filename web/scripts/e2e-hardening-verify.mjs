@@ -163,6 +163,8 @@ async function main() {
       try {
         window.localStorage.clear();
         window.sessionStorage.clear();
+        // The first-run guide opens by itself and would cover the controls under test.
+        window.localStorage.setItem('iapro:welcome:v1:seen', '1');
       } catch (_) {
         /* ignore quota/security errors in headless */
       }
@@ -902,10 +904,7 @@ async function main() {
       itemComf >= itemComp + 3.5,
       'Comfortable segmented item must grow past the Compact touch minimum',
     );
-    assert.ok(
-      itemComp >= 31.5,
-      'Compact segmented item must keep the 32px touch minimum',
-    );
+    assert.ok(itemComp >= 31.5, 'Compact segmented item must keep the 32px touch minimum');
 
     console.log('6.1. Testing system theme follows OS color scheme...');
     await page.emulateMedia({ colorScheme: 'light' });
