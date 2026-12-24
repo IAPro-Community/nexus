@@ -76,7 +76,7 @@ func TestImportMaestroUsageRowsRecordsTerminalUsageOnly(t *testing.T) {
 		}(),
 	}
 
-	result, err := importMaestroUsageRows(st, "project-1", rows, map[string]bool{})
+	result, err := importMaestroUsageRows(st, "project-1", rows)
 	if err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
@@ -149,20 +149,20 @@ func TestImportMaestroUsageRowsIsIdempotentAcrossPasses(t *testing.T) {
 		maestroUsageRow("submission-replay-02", "FAILED", nil, timestamp),
 	}
 
-	first, err := importMaestroUsageRows(st, "project-1", rows, map[string]bool{})
+	first, err := importMaestroUsageRows(st, "project-1", rows)
 	if err != nil || first.Imported != 1 || first.Skipped != 1 {
 		t.Fatalf("unexpected first pass: %+v %v", first, err)
 	}
 
 	// Second pass over the same snapshot (replay/restart): the already
 	// recorded submission is counted as skipped, never imported twice.
-	known := maestroUsageKnownInvocations(st, "project-1")
-	second, err := importMaestroUsageRows(st, "project-1", rows, known)
+	second, err := importMaestroUsageRows(st, "project-1", rows)
 	if err != nil || second.Imported != 0 || second.Skipped != 2 || second.Conflicts != 0 {
 		t.Fatalf("unexpected replay pass: %+v %v", second, err)
 	}
-	if !known["submission-replay-01"] {
-		t.Fatal("known invocation index missing recorded submission")
+	stored, err := st.ListCostObservations(store.CostObservationFilter{ProjectID: "project-1"})
+	if err != nil || len(stored) != 1 || stored[0].InvocationID != "submission-replay-01" {
+		t.Fatalf("replay must leave exactly one original submission, got %+v, %v", stored, err)
 	}
 }
 
@@ -190,7 +190,7 @@ func TestImportMaestroUsageRowsCountsConflictsWithoutAborting(t *testing.T) {
 		conflicting,
 		maestroUsageRow("submission-after-02", "COMPLETED", maestroUsage(t), timestamp),
 	}
-	result, err := importMaestroUsageRows(st, "project-1", rows, nil)
+	result, err := importMaestroUsageRows(st, "project-1", rows)
 	if err != nil {
 		t.Fatalf("conflict must not abort the batch: %v", err)
 	}
@@ -214,7 +214,7 @@ func TestImportMaestroUsageRowsRejectsRowsWithoutTimestamp(t *testing.T) {
 	rows := []handoff.MaestroSubmissionStatus{
 		maestroUsageRow("submission-notime-01", "COMPLETED", maestroUsage(t), ""),
 	}
-	result, err := importMaestroUsageRows(st, "project-1", rows, map[string]bool{})
+	result, err := importMaestroUsageRows(st, "project-1", rows)
 	if err != nil {
 		t.Fatalf("unattributable row must be skipped, not fatal: %v", err)
 	}
@@ -224,5 +224,34 @@ func TestImportMaestroUsageRowsRejectsRowsWithoutTimestamp(t *testing.T) {
 	observations, _ := st.ListCostObservations(store.CostObservationFilter{ProjectID: "project-1"})
 	if len(observations) != 0 {
 		t.Fatalf("no line may exist without an honest observed_at: %+v", observations)
+	}
+}
+
+func TestImportMaestroUsageRowsMixedReplayAndConflict(t *testing.T) {
+	st := maestroUsageTestStore(t)
+	const timestamp = "2026-01-01T12:00:00.123456789Z"
+	original := maestroUsageRow("submission-a", "COMPLETED", maestroUsage(t), timestamp)
+	changed := maestroUsageRow("submission-a", "COMPLETED", maestroUsage(t), timestamp)
+	changed.Usage.TokensInput = ptrInt64(999)
+	fresh := maestroUsageRow("submission-b", "COMPLETED", maestroUsage(t), timestamp)
+	if _, err := importMaestroUsageRows(st, "project-1", []handoff.MaestroSubmissionStatus{original}); err != nil {
+		t.Fatal(err)
+	}
+	// The same submission may occur on multiple pages. Resolve each row
+	// against committed evidence, including the rows recorded in this pass.
+	rows := []handoff.MaestroSubmissionStatus{original, changed, fresh, fresh}
+	got, err := importMaestroUsageRows(st, "project-1", rows)
+	want := MaestroUsageImportResult{Imported: 1, Skipped: 2, Conflicts: 1}
+	if err != nil || got != want {
+		t.Fatalf("mixed pass got %+v, %v, want %+v", got, err, want)
+	}
+	stored, err := st.ListCostObservations(store.CostObservationFilter{ProjectID: "project-1"})
+	if err != nil || len(stored) != 2 {
+		t.Fatalf("got %d stored rows, %v", len(stored), err)
+	}
+	for _, obs := range stored {
+		if obs.InputTokens == nil || *obs.InputTokens != 1200 {
+			t.Fatalf("original evidence was lost for %s", obs.InvocationID)
+		}
 	}
 }

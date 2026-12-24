@@ -38,7 +38,6 @@ var maestroTerminalSubmissionStatus = map[string]bool{
 const (
 	maestroUsageImportPageLimit   = 100
 	maestroUsageImportMaxPages    = 100
-	maestroUsageImportMaxSeen     = 1000
 	maestroUsageImportProviderMax = 64
 )
 
@@ -59,7 +58,7 @@ func (n *Nexus) ImportMaestroUsageObservations(ctx context.Context, project *sto
 	if err != nil {
 		return MaestroUsageImportResult{}, fmt.Errorf("maestro submission snapshot unavailable: %w", err)
 	}
-	return importMaestroUsageRows(st, project.ID, rows, maestroUsageKnownInvocations(st, project.ID))
+	return importMaestroUsageRows(st, project.ID, rows)
 }
 
 // fetchMaestroSubmissionRows pages through the Maestro submission snapshot
@@ -84,42 +83,12 @@ func fetchMaestroSubmissionRows(ctx context.Context, workspace string) ([]handof
 	return rows, nil
 }
 
-// maestroUsageKnownInvocations collects the invocation IDs already recorded
-// for this project under the Maestro submission source so a replay is counted
-// as skipped, not imported. The ledger's unique index remains the hard
-// dedupe guarantee; this map only keeps the counts honest.
-func maestroUsageKnownInvocations(st *store.Store, projectID string) map[string]bool {
-	known := make(map[string]bool)
-	existing, err := st.ListCostObservations(store.CostObservationFilter{
-		ProjectID: projectID,
-		Limit:     maestroUsageImportMaxSeen,
-	})
-	if err != nil {
-		// Counting aid only: on lookup failure fall back to the ledger's own
-		// (source, invocation_id) idempotency instead of aborting the import.
-		return known
-	}
-	for _, obs := range existing {
-		if obs.Source == MaestroUsageImportSource && obs.InvocationID != "" {
-			known[obs.InvocationID] = true
-		}
-	}
-	return known
-}
-
-// importMaestroUsageRows is the pure core of the import. Rows without usage,
-// non-terminal rows and rows with an unparseable observation time are skipped
-// (no line, never a synthetic zero); ErrCostObservationConflict is counted
-// and does not abort the batch; any other store error aborts fail-closed.
-// knownInvocations may be nil, in which case dedupe relies on the ledger.
-func importMaestroUsageRows(st *store.Store, projectID string, rows []handoff.MaestroSubmissionStatus, knownInvocations map[string]bool) (MaestroUsageImportResult, error) {
+// importMaestroUsageRows counts every terminal row against the ledger. An
+// invocation ID alone cannot distinguish an identical replay from a conflict.
+func importMaestroUsageRows(st *store.Store, projectID string, rows []handoff.MaestroSubmissionStatus) (MaestroUsageImportResult, error) {
 	result := MaestroUsageImportResult{}
 	for _, row := range rows {
 		if row.Usage == nil || !maestroTerminalSubmissionStatus[row.Status] {
-			result.Skipped++
-			continue
-		}
-		if knownInvocations[row.SubmissionID] {
 			result.Skipped++
 			continue
 		}
@@ -128,24 +97,17 @@ func importMaestroUsageRows(st *store.Store, projectID string, rows []handoff.Ma
 			result.Skipped++
 			continue
 		}
-		_, err = st.RecordCostObservation(maestroUsageObservation(projectID, row, observedAt))
-		if err != nil {
-			if errors.Is(err, store.ErrCostObservationConflict) {
-				// A conflicting replay means diverging immutable evidence for
-				// the same (source, invocation_id). Never overwrite; count and
-				// keep the batch running.
-				result.Conflicts++
-				if knownInvocations != nil {
-					knownInvocations[row.SubmissionID] = true
-				}
-				continue
-			}
+		_, inserted, err := st.RecordCostObservationWithOutcome(maestroUsageObservation(projectID, row, observedAt))
+		switch {
+		case errors.Is(err, store.ErrCostObservationConflict):
+			result.Conflicts++
+		case err != nil:
 			return result, fmt.Errorf("record Maestro usage observation: %w", err)
+		case inserted:
+			result.Imported++
+		default:
+			result.Skipped++
 		}
-		if knownInvocations != nil {
-			knownInvocations[row.SubmissionID] = true
-		}
-		result.Imported++
 	}
 	return result, nil
 }

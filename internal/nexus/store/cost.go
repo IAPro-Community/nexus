@@ -299,8 +299,15 @@ func costObservationImmutablesEqual(existing, replay CostObservation) bool {
 }
 
 func (s *Store) RecordCostObservation(obs CostObservation) (CostObservation, error) {
+	recorded, _, err := s.RecordCostObservationWithOutcome(obs)
+	return recorded, err
+}
+
+// RecordCostObservationWithOutcome reports whether this transaction inserted
+// the observation. Identical replays return the original row and false.
+func (s *Store) RecordCostObservationWithOutcome(obs CostObservation) (CostObservation, bool, error) {
 	if err := validateCostObservation(obs); err != nil {
-		return CostObservation{}, err
+		return CostObservation{}, false, err
 	}
 	if obs.ID == "" {
 		obs.ID = "cost_" + ids.NewRuntimeID()
@@ -315,51 +322,34 @@ func (s *Store) RecordCostObservation(obs CostObservation) (CostObservation, err
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
+		return CostObservation{}, false, fmt.Errorf("record cost observation: %w", err)
 	}
 	defer tx.Rollback()
 
-	// The partial unique index dedupes (source, invocation_id) replays. Rows
-	// without that logical key stay free-form and are inserted directly.
-	if obs.InvocationID == "" {
-		if _, err := insertCostObservationExec(tx, obs, false); err != nil {
-			return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
-		}
-		if err := tx.Commit(); err != nil {
-			return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
-		}
-		return obs, nil
-	}
-
-	result, err := insertCostObservationExec(tx, obs, true)
+	// Only keyed observations support replay. Unkeyed inserts must still
+	// report constraint errors, including duplicate row IDs.
+	result, err := insertCostObservationExec(tx, obs, obs.InvocationID != "")
 	if err != nil {
-		return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
+		return CostObservation{}, false, fmt.Errorf("record cost observation: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return CostObservation{}, fmt.Errorf("record cost observation rows affected: %w", err)
+		return CostObservation{}, false, fmt.Errorf("record cost observation rows affected: %w", err)
 	}
-	if affected > 0 {
-		if err := tx.Commit(); err != nil {
-			return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
+	if affected == 0 {
+		existing, err := getCostObservationByKey(tx, obs.Source, obs.InvocationID)
+		if err != nil {
+			return CostObservation{}, false, err
 		}
-		return obs, nil
-	}
-
-	// Replay of an already recorded (source, invocation_id) pair. Identical
-	// immutable evidence returns the committed row unchanged; diverging
-	// evidence is a conflict, never an overwrite.
-	existing, getErr := getCostObservationByKey(tx, obs.Source, obs.InvocationID)
-	if getErr != nil {
-		return CostObservation{}, getErr
-	}
-	if costObservationImmutablesEqual(existing, obs) {
-		if err := tx.Commit(); err != nil {
-			return CostObservation{}, fmt.Errorf("record cost observation: %w", err)
+		if !costObservationImmutablesEqual(existing, obs) {
+			return CostObservation{}, false, fmt.Errorf("%w: source=%q invocation=%q", ErrCostObservationConflict, obs.Source, obs.InvocationID)
 		}
-		return existing, nil
+		obs = existing
 	}
-	return CostObservation{}, fmt.Errorf("%w: source=%q invocation=%q", ErrCostObservationConflict, obs.Source, obs.InvocationID)
+	if err := tx.Commit(); err != nil {
+		return CostObservation{}, false, fmt.Errorf("record cost observation: %w", err)
+	}
+	return obs, affected > 0, nil
 }
 
 const costObservationSelectColumns = `id,project_id,mission_run_id,package_id,invocation_id,agent_id,
