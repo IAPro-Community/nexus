@@ -519,8 +519,9 @@ func runFakeAppServer(mode string) {
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var req struct {
-			ID     *int64 `json:"id"`
-			Method string `json:"method"`
+			ID     *int64         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil {
 			continue
@@ -546,8 +547,25 @@ func runFakeAppServer(mode string) {
 			emit(map[string]any{"id": req.ID, "result": initResult})
 		case "initialized":
 			// no response by contract
+		case "account/rateLimitResetCredit/consume":
+			if mode == "reset-credit" && req.Params["creditId"] == "earlier" && req.Params["idempotencyKey"] == "attempt-1" {
+				emit(map[string]any{"id": req.ID, "result": map[string]string{"outcome": "reset"}})
+			}
+			return
 		case appServerRateLimitsMethod:
 			switch mode {
+			case "reset-credit":
+				if req.Params["excludeResetCreditDetails"] != false {
+					return
+				}
+				payload := rateLimitsPayload(fakeAccountID, 94, 33, true, nil)
+				now := time.Now().Unix()
+				payload["rateLimitResetCredits"] = map[string]any{"availableCount": 2, "credits": []map[string]any{
+					{"id": "later", "grantedAt": now - 500, "expiresAt": now + 8000, "status": "available", "resetType": "codexRateLimits"},
+					{"id": "earlier", "grantedAt": now - 500, "expiresAt": now + 1800, "status": "available", "resetType": "codexRateLimits"},
+				}}
+				emit(map[string]any{"id": req.ID, "result": payload})
+				continue
 			case "rpc-error":
 				emit(map[string]any{"id": req.ID, "error": map[string]any{"code": -32601, "message": "method not found"}})
 			case "auth-401":
