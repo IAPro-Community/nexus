@@ -146,6 +146,7 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/system/updates", s.authMiddleware(h.handleSystemUpdates))
 	mux.HandleFunc("/api/v1/telemetry/stats", s.authMiddleware(h.handleTelemetryStats))
 	mux.HandleFunc("/api/v1/telemetry/history", s.authMiddleware(h.handleTelemetryHistory))
+	mux.HandleFunc("/api/v1/capacity/resets", s.authMiddleware(s.resetHandler(h)))
 	mux.HandleFunc("/api/v1/capacity/status", s.authMiddleware(h.handleCapacityStatus))
 	mux.HandleFunc("/api/v1/manager/assignments", s.authMiddleware(h.handleManagerAssignments))
 	mux.HandleFunc("/api/v1/manager/metrics", s.authMiddleware(h.handleManagerMetrics))

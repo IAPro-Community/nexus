@@ -120,6 +120,7 @@ var commandHelpPages = map[string]commandHelpPage{
 		flags:    []string{"--profile <name>", "--with <provider[:profile]>"},
 		examples: []string{"{{.P}} runtime start codex --profile trabalho"},
 	},
+	"resets": {usage: []string{"{{.P}} resets list|history [--json]", "{{.P}} resets refresh <provider:profile>|--all [--json]", "{{.P}} resets redeem <provider:profile>|--all --dry-run [--json]", "{{.P}} resets redeem claude:<profile> [...] --allow-claude-once --dry-run [--json]", "{{.P}} resets redeem --apply TOKEN [--json]", "{{.P}} resets cancel <provider:profile> [--json]"}},
 	"usage": {
 		usage: []string{"{{.P}} usage [--json] [--refresh]"},
 		flags: []string{"--json", "--refresh"},
@@ -389,7 +390,7 @@ func completionCommands() []string {
 		"projects", "agents", "plan", "run",
 		"cost", "audit", "doctor", "security", "storage", "paths", "config",
 		"providers", "profiles", "extensions", "add", "import", "remove", "rename",
-		"login", "logout", "use", "inspect", "status", "usage",
+		"login", "logout", "use", "inspect", "status", "usage", "resets",
 		"workspaces", "history", "stats", "export", "issue-report",
 		"maestro", "update", "completion", "version", "release", "help",
 	}

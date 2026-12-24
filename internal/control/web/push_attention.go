@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus"
@@ -186,6 +187,8 @@ func (s *Server) runAttentionPush(ctx context.Context) {
 	if _, err := s.pushService(); err != nil {
 		return
 	}
+	stream, unsubscribe := events.DefaultBus().Subscribe("*")
+	defer unsubscribe()
 	tracker := newAttentionTracker()
 	ticker := time.NewTicker(pushAttentionInterval)
 	defer ticker.Stop()
@@ -193,6 +196,24 @@ func (s *Server) runAttentionPush(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case event, ok := <-stream:
+			if !ok {
+				return
+			}
+			if event.Type == events.EventQuotaReset && notify.CategoryEnabled(notify.CategoryActionRequired) {
+				if svc, err := s.pushService(); err == nil && svc.Count() > 0 {
+					s.pruneEndedPushDevices(svc)
+					title, _ := event.Data["title"].(string)
+					tag, _ := event.Data["tag"].(string)
+					svc.NotifyEach(func(sub PushSubscription) []byte {
+						if !sub.remote() && notify.ShouldSuppressFallback(notify.CategoryActionRequired) {
+							return nil
+						}
+						return encodePushPayload(title, event.Summary, pushAgentsRoute, tag, "quota")
+					})
+				}
+			}
+			continue
 		case <-ticker.C:
 		}
 		s.pollAttention(ctx, tracker)

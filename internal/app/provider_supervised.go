@@ -137,6 +137,7 @@ func executeProviderSupervised(provName, explicitProfile string, args []string, 
 	// automatic selection use current evidence. Explicit profile launches remain immediate.
 	attemptedRefresh := map[string]bool{}
 	refreshLaunchCandidatesTracked(context.Background(), provName, explicitProfile, candidates, accounts, os.Stderr, attemptedRefresh)
+	resetBeforeLaunch(explicitProfile, candidates, accounts)
 	selector := scheduler.NewSelector(cfg, quotaEngine, cooldown.NewTracker())
 	selector.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 	workspace := mustWorkingDirectory()

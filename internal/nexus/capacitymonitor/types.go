@@ -1,6 +1,7 @@
 package capacitymonitor
 
 import (
+	"context"
 	"time"
 
 	sdkcapacity "github.com/IAPro-Community/IAPro-SDK/capacity"
@@ -82,6 +83,7 @@ type ProbeRegistry interface {
 // behavior); when set, the first loop to claim a condition per cycle wins
 // and the other stays silent, so the bus never carries duplicates.
 type Dependencies struct {
+	ResetTick      func(context.Context, []model.Profile, string) time.Duration
 	Profiles       func() ([]model.Profile, error)
 	ProbeRegistry  ProbeRegistry
 	Store          *store.Store

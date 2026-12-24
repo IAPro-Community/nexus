@@ -7,17 +7,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
 	"github.com/IAPro-Community/nexus/internal/core/extensions"
 )
 
 func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	session := s.auth.AuthenticateRequest(r)
-	desktop := s.auth.GetDesktopSession()
-	trustedDesktop := desktop != nil && session != nil && session.ID == desktop.ID &&
-		originpolicy.IsTrustedDesktopRequest(r.Host, r.Header.Get("Origin"), r.Header.Get("Referer"))
-	if session == nil || session.Remote || !session.CanControl() || s.managerInternal || (!trustedDesktop && !s.auth.directLocalRequest(r)) {
+	if !s.localController(r) {
 		writeError(w, http.StatusForbidden, "local controller required")
 		return
 	}

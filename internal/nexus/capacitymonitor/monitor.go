@@ -184,7 +184,10 @@ tickLoop:
 		}(prof)
 	}
 	wg.Wait()
-
+	var resetInterval time.Duration
+	if m.deps.ResetTick != nil && ctx.Err() == nil {
+		resetInterval = m.deps.ResetTick(ctx, profiles, m.deps.OwnerID)
+	}
 	m.mu.Lock()
 	// Backoff follows fully-failed passes only: one sick account must not pin
 	// healthy accounts to the 15m ladder. Any evaluated account resets it.
@@ -199,6 +202,9 @@ tickLoop:
 	// Tick-only callers (via leaseTTL) observe the same interval, so the
 	// lease always covers the next wait even under backoff.
 	m.refreshIntervalLocked()
+	if resetInterval > 0 && resetInterval < m.lastInterval {
+		m.lastInterval = resetInterval
+	}
 	// Capture the renewed TTL while holding the monitor mutex, but never
 	// perform SQLite I/O under that lock: failure reporting also needs m.mu.
 	renewTTL := m.ttlForInterval(m.lastInterval)

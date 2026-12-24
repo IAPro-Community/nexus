@@ -190,6 +190,8 @@ func runCommand(args []string) error {
 		return currentCmd(args[1:])
 	case "status":
 		return statusCmd(args[1:])
+	case "resets":
+		return resetsCmd(args[1:])
 	case "usage", "quota":
 		return usageCmd(args[1:])
 	case "cost":
@@ -416,6 +418,7 @@ func launchProvider(provName, explicitProfile string, args []string, fallbackSel
 	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
 	sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
 	exec := fallback.NewExecutor(sel, cdTracker)
+	exec.OnQuotaBlocked = resetBlocked
 
 	allProfiles, err := profile.List()
 	if err != nil {
@@ -469,6 +472,7 @@ func launchProvider(provName, explicitProfile string, args []string, fallbackSel
 	// Direct/scripted launches share the same bounded Codex quota freshness
 	// rules as the default supervised TTY route. Explicit profiles skip probe.
 	refreshCodexLaunchQuota(context.Background(), provName, explicitProfile, candidates, accounts)
+	resetBeforeLaunch(explicitProfile, candidates, accounts)
 
 	// Pre-check: warn if ALL accounts are unavailable before launching.
 	allUnavailable := true

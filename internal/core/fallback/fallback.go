@@ -27,8 +27,9 @@ var (
 
 // Executor manages execution with automatic failover between accounts on rate-limit/quota errors.
 type Executor struct {
-	selector *scheduler.Selector
-	cooldown *cooldown.Tracker
+	OnQuotaBlocked func(context.Context, model.AccountScope) bool
+	selector       *scheduler.Selector
+	cooldown       *cooldown.Tracker
 }
 
 // NewExecutor creates a new Fallback Executor.
@@ -195,6 +196,10 @@ func (e *Executor) RunWithFallbackStrategyContext(
 		return nil
 	}
 	if failure.Kind == model.FailureRateLimit || failure.Kind == model.FailureQuota {
+		if failure.Kind == model.FailureQuota && e.OnQuotaBlocked != nil && currentProfile.AccountScope.Verifiable() && e.OnQuotaBlocked(ctx, currentProfile.AccountScope) {
+			// The task may have produced effects. Restore capacity without replaying it.
+			return fmt.Errorf("%w: %w", ErrFallbackUnsafeReplay, typedTerminalError(failure, err))
+		}
 		if currentProfile.AccountScope.Verifiable() {
 			e.cooldown.RecordFailureForScope(currentProfile.AccountScope, failure, failure.Message)
 		} else {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor"
+	"github.com/IAPro-Community/nexus/internal/nexus/resets"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
@@ -38,6 +39,7 @@ func (n *Nexus) StartCapacityMonitor(ctx context.Context) {
 	DefaultQuotaDropMonitor().SetDispatchGate(gate)
 	mon := capacitymonitor.NewMonitor(capacitymonitor.Dependencies{
 		Profiles:      profile.List,
+		ResetTick:     resets.New(st).Tick,
 		ProbeRegistry: profile.NewCapacityProbeRegistry(),
 		Store:         st,
 		Bus:           events.DefaultBus(),

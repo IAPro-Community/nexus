@@ -11,6 +11,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
+	"github.com/IAPro-Community/nexus/internal/nexus/resets"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
@@ -55,7 +56,7 @@ func (n *Nexus) wireQuotaPatternContinuity() {
 // runtime's own provider+profile in the registry, never from event payload
 // trust.
 func (n *Nexus) earlyQuotaContinuity(runtimeID, provider, failureKind string) {
-	if !automaticContinuityEnabled() {
+	if !automaticContinuityEnabled() && (n.st == nil || !resets.New(n.st).Enabled()) {
 		return
 	}
 	// Give the provider a moment to settle its limit state.
@@ -84,6 +85,12 @@ func (n *Nexus) earlyQuotaContinuity(runtimeID, provider, failureKind string) {
 		return
 	}
 
+	if n.st != nil && failureKind == string(model.FailureQuota) && source.AccountScope.Verifiable() && source.State != registry.StateDetached && resets.New(n.st).Blocked(context.Background(), source.AccountScope) {
+		return
+	}
+	if !automaticContinuityEnabled() {
+		return
+	}
 	view := profile.GetQuotaView(providerOr(source.ProviderID, provider), source.ProfileID, "", "")
 	if !quotaMonitorCanContinue(view, time.Now()) {
 		// Pattern without confirming evidence: the scheduled monitor remains
