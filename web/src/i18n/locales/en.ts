@@ -1842,6 +1842,9 @@ export const en = {
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
       'Opens just watching, without touching the computer. Tap Type to write and Done to give control back.',
+    mobileStartTitle: 'Start and review from your phone',
+    mobileStartBody:
+      'Tap New to choose project, account and request. On completed agents, View changes shows each file.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'Whoever is waiting for your answer comes first, and you can answer right there.',
@@ -1972,6 +1975,9 @@ export const en = {
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
       'The terminal shows at the width of the computer. Pinch to enlarge. Type takes control; Done, going back or leaving the app returns it.',
+    mobileStartTitle: 'Start and review from your phone',
+    mobileStartBody:
+      'New starts an agent with the last account you used. When it completes, View changes shows the files and lets you ask for a change.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'Every agent of every project. Answer in the list itself or tap an agent to open its terminal.',
@@ -4074,6 +4080,33 @@ export const en = {
     eventsRecorded: '{{count}} events recorded',
   },
   mobile: {
+    review: {
+      open: 'View changes',
+      title: 'Changes',
+      backToFiles: 'Back to files',
+      previous: 'Previous file',
+      next: 'Next file',
+      noPatch: 'This file has no content to compare (new, binary or too large).',
+      emptyTitle: 'No pending changes',
+      ask: 'Ask the agent for a change',
+      askPlaceholder: 'What needs to change?',
+      commit: 'Commit',
+      confirmTitle: 'Commit {{count}} file(s)?',
+      confirm: 'Commit',
+    },
+    start: {
+      title: 'New agent',
+      project: 'Project',
+      account: 'Account',
+      choose: 'Choose an account',
+      loading: 'Finding accounts…',
+      noAccount: 'No account is available right now. Check More, Accounts.',
+      prompt: 'Request',
+      promptHint: 'It waits in the terminal; you send it once the agent opens.',
+      more: 'Specialty and execution target',
+      submit: 'Start agent',
+      starting: 'Starting…',
+    },
     nav: 'Main navigation',
     terminal: 'Terminal',
     project: 'Project',

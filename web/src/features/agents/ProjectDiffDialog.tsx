@@ -14,29 +14,34 @@ import type {
   GitWorktree,
   Project,
 } from '../../types';
+import { useCompactViewport } from '../../shared/useCompactViewport';
+import { buildDiffCommentPrompt } from './diffCommentPrompt';
+import { PhoneDiffReview } from './PhoneDiffReview';
 import { SideBySideDiff } from './SideBySideDiff';
 import styles from './ProjectDiffDialog.module.scss';
 
-export function buildDiffCommentPrompt(
-  diff: Pick<GitDiffResult, 'branch' | 'dir'>,
-  comment: string,
-  selectedFile?: string,
-): string {
-  const parts = [`[Git Diff Review · ${diff.branch || 'HEAD'}]`, `Workspace: ${diff.dir}`];
-  if (selectedFile) {
-    parts.push(`File: ${selectedFile}`);
-  }
-  parts.push('', comment.trim());
-  return parts.join('\n');
-}
-
-export const ProjectDiffDialog: React.FC<{
+interface ProjectDiffDialogProps {
   open: boolean;
   onClose: () => void;
   project: Project;
   agents: Agent[];
   onSentToAgent?: (agent: Agent) => void;
-}> = ({ open, onClose, project, agents, onSentToAgent }) => {
+}
+
+/** Two columns on a computer; one file at a time on a phone. */
+export const ProjectDiffDialog: React.FC<ProjectDiffDialogProps> = (props) => {
+  const compact = useCompactViewport();
+  if (!compact) return <DesktopDiffDialog {...props} />;
+  return props.open ? <PhoneDiffReview {...props} /> : null;
+};
+
+const DesktopDiffDialog: React.FC<ProjectDiffDialogProps> = ({
+  open,
+  onClose,
+  project,
+  agents,
+  onSentToAgent,
+}) => {
   const { t } = useTranslation();
   const safeAgents = asArray<Agent>(agents);
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);

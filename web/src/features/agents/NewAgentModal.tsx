@@ -31,6 +31,7 @@ import type {
   Project,
   ProviderInfo,
 } from '../../types';
+import { useCompactViewport } from '../../shared/useCompactViewport';
 import styles from './NewAgentModal.module.scss';
 
 type ModePresentation = {
@@ -174,6 +175,7 @@ export const NewAgentModal: React.FC<{
   onCreated: (agent: Agent) => void;
 }> = ({ open, onClose, project, onCreated }) => {
   const { t } = useTranslation();
+  const compact = useCompactViewport();
   const [agentModes, setAgentModes] = useState<AgentMode[]>([]);
   const [selectedType, setSelectedType] = useState<AgentMode | null>(null);
   const [name, setName] = useState('');
@@ -394,7 +396,13 @@ export const NewAgentModal: React.FC<{
   const SelectedIcon = selectedPresentation?.icon ?? Bot;
 
   return (
-    <Dialog open={open} onClose={onClose} title={t('agents.newSpecialistAgent')} wide>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('agents.newSpecialistAgent')}
+      wide
+      full={compact}
+    >
       <div className={styles.modalBody}>
         {error && <Card className="nx-inline-error">{error}</Card>}
 

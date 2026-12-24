@@ -2,7 +2,8 @@
 // Browser E2E of the phone flow over a real server and real terminals. Only
 // the attention state of the runtimes is controlled, so no AI provider runs.
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -59,7 +60,7 @@ async function startShells(context, apiOrigin, project, count) {
 }
 
 /** Presents real shells as agents: terminals stay real, attention is scripted. */
-async function presentAsAgents(context, ids) {
+async function presentAsAgents(context, ids, states = QUESTIONS) {
   await context.route('**/api/v1/runtimes', async (route) => {
     const response = await route.fetch();
     const runtimes = (await response.json()) || [];
@@ -73,7 +74,7 @@ async function presentAsAgents(context, ids) {
         attention_fingerprint: `fixture-${index}`,
         attention_revision: 1,
         attention_generation: 'fixture:1',
-        ...QUESTIONS[index],
+        ...states[index],
       });
     }
     await route.fulfill({ response, body: JSON.stringify(runtimes) });
@@ -312,6 +313,189 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
   }
 }
 
+function git(repo, ...args) {
+  return execFileSync(
+    'git',
+    ['-C', repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args],
+    { encoding: 'utf8' },
+  );
+}
+
+/** Two pending files on top of one commit, so the review reads real Git. */
+function pendingChanges(repo) {
+  if (!existsSync(path.join(repo, '.git'))) git(repo, 'init', '-q');
+  git(repo, 'config', 'user.name', 'Fixture');
+  git(repo, 'config', 'user.email', 'fixture@example.invalid');
+  mkdirSync(path.join(repo, 'src/checkout'), { recursive: true });
+  const total = path.join(repo, 'src/checkout/total.ts');
+  const tax = path.join(repo, 'src/checkout/tax.ts');
+  writeFileSync(total, 'export const total = (items: number[]) => items.length;\n');
+  writeFileSync(tax, 'export const tax = 0.1;\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'chore: base');
+  writeFileSync(
+    total,
+    'export const total = (items: number[]) => items.reduce((sum, value) => sum + value, 0);\n',
+  );
+  writeFileSync(tax, 'export const tax = 0.12;\n');
+}
+
+async function checkReview(browser, storageState, ids, apiOrigin, project, repo, variant) {
+  const { context, page, errors } = await phonePage(browser, storageState, variant);
+  const label = `${variant.width}-${variant.theme}-${variant.language}`;
+  const asked = [];
+  try {
+    await presentAsAgents(context, ids, [
+      { title: 'Revisor de checkout', attention_reason: 'COMPLETED', attention_kind: 'completed' },
+      QUESTIONS[1],
+    ]);
+    await context.route(`**/projects/${project.id}/agents`, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            json: [{ id: 'reviewer', project_id: project.id, name: 'Revisor', status: 'RUNNING' }],
+          })
+        : route.continue(),
+    );
+    await context.route('**/agents/reviewer/ask', async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 202, json: { agent_id: 'reviewer', accepted: true } });
+    });
+    await page.goto(`${apiOrigin}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.locator('li[data-kind="completed"] button').nth(1).tap();
+    const review = page.locator('[data-tour="mobile-diff-review"]');
+    const files = review.locator('ul button');
+    await files.first().waitFor({ timeout: 15000 });
+    assert.equal(await files.count(), 2, label);
+    await page.screenshot({ path: path.join(artifacts, `changes-${label}.png`) });
+    await noSidewaysScroll(page, `changes ${label}`);
+    assert.deepEqual(await smallTargets(page, '[data-tour="mobile-diff-review"]'), [], label);
+    await files.filter({ hasText: 'total.ts' }).tap();
+    await review.getByText('items.reduce').waitFor();
+    await page.screenshot({ path: path.join(artifacts, `change-${label}.png`) });
+    await noSidewaysScroll(page, `change ${label}`);
+    assert.deepEqual(await smallTargets(page, '[data-tour="mobile-diff-review"]'), [], label);
+    if (variant.language !== 'pt-BR') {
+      await page.goBack();
+      await review.waitFor({ state: 'detached' });
+      assert.deepEqual(errors, [], label);
+      return;
+    }
+
+    await page.getByRole('button', { name: 'Voltar aos arquivos' }).tap();
+    await review.getByText('Fazer commit', { exact: true }).tap();
+    await page.getByRole('button', { name: /Adicionar todos/ }).tap();
+    const commit = page.getByRole('button', { name: /^Commit \(/ });
+    await page
+      .getByRole('textbox', { name: /Mensagem do commit/ })
+      .fill('fix(checkout): sum the items');
+    await until(() => commit.isEnabled(), 'files staged');
+    await commit.tap();
+    const confirm = page.getByRole('alertdialog');
+    await confirm.waitFor();
+    assert.match(git(repo, 'log', '-1', '--format=%s'), /^chore: base/, 'no commit before the yes');
+    await page.screenshot({ path: path.join(artifacts, 'commit-confirm.png') });
+    await confirm.getByRole('button', { name: 'Fazer commit' }).tap();
+    await page.getByText('Nenhuma alteração pendente').waitFor();
+    assert.match(git(repo, 'log', '-1', '--format=%s'), /^fix\(checkout\): sum the items/);
+    console.log('PASS a commit happens only after the confirmation');
+
+    writeFileSync(path.join(repo, 'src/checkout/tax.ts'), 'export const tax = 0.15;\n');
+    await page.getByRole('button', { name: 'Atualizar' }).tap();
+    await files.first().tap();
+    await review.getByText('Pedir ajuste ao agente').tap();
+    await review.getByRole('textbox').fill('Leia a taxa da configuração');
+    await page.screenshot({ path: path.join(artifacts, 'change-ask.png') });
+    await review.getByRole('button', { name: 'Enviar comentário ao agente' }).tap();
+    await until(() => asked.length === 1, 'request to the agent');
+    assert.match(asked[0].prompt, /File: src\/checkout\/tax\.ts/);
+    assert.match(asked[0].prompt, /Leia a taxa/);
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    await page.screenshot({ path: path.join(artifacts, 'failure-review.png') }).catch(() => {});
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+/** The form is real; the provider is not, so a shell stands for the new agent. */
+async function checkStart(browser, storageState, ids, apiOrigin, project) {
+  const { context, page, errors } = await phonePage(browser, storageState, {
+    ...VIEWPORTS[0],
+    language: 'pt-BR',
+    theme: 'light',
+  });
+  const calls = [];
+  const agent = { id: 'fresh', project_id: project.id, name: 'Claude', status: 'RUNNING' };
+  const states = [QUESTIONS[0], { ...QUESTIONS[1] }];
+  try {
+    await presentAsAgents(context, ids, states);
+    await context.route('**/api/v1/resources', (route) =>
+      route.fulfill({
+        json: {
+          policy: 'BALANCED',
+          accounts: [
+            {
+              id: 'claude:pessoal',
+              provider: 'claude',
+              profile: 'pessoal',
+              authenticated: true,
+              available: true,
+              health: 'healthy',
+            },
+          ],
+        },
+      }),
+    );
+    await context.route(`**/projects/${project.id}/agents`, async (route) => {
+      if (route.request().method() === 'POST') {
+        calls.push('create');
+        await route.fulfill({ status: 201, json: agent });
+      } else await route.fulfill({ json: calls.length ? [agent] : [] });
+    });
+    await context.route('**/api/v1/resources/select', (route) => {
+      calls.push('select');
+      return route.fulfill({ json: {} });
+    });
+    await context.route('**/api/v1/agents/fresh/**', async (route) => {
+      const action = new URL(route.request().url()).pathname.split('/').pop();
+      if (route.request().method() === 'GET') return route.fulfill({ json: {} });
+      calls.push(action);
+      if (action === 'start') states[1].agent_id = 'fresh';
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+    await page.goto(`${apiOrigin}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Novo', exact: true }).tap();
+    const dialog = page.getByRole('dialog');
+    const account = dialog.getByLabel('Conta');
+    await account.locator('option', { hasText: 'pessoal' }).waitFor({ state: 'attached' });
+    if (!(await account.inputValue())) await account.selectOption('claude:pessoal');
+    await dialog.getByRole('textbox', { name: 'Pedido' }).fill('Corrija o total do carrinho');
+    await page.screenshot({ path: path.join(artifacts, 'start.png') });
+    await noSidewaysScroll(page, 'start');
+    assert.deepEqual(await smallTargets(page, '[role="dialog"] form'), []);
+    await dialog.getByRole('button', { name: 'Iniciar agente' }).tap();
+    const screen = page.locator('[data-tour="mobile-terminal"]');
+    await screen.waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Digitar' }).tap();
+    await until(async () => (await screen.getAttribute('data-status')) === 'typing', 'typing');
+    assert.equal(
+      await page.getByRole('textbox', { name: 'Mensagem para o terminal' }).inputValue(),
+      'Corrija o total do carrinho',
+    );
+    assert.ok(!(await screenText(page)).includes('Corrija o total'), 'nothing is sent by itself');
+    assert.equal(calls.filter((call) => call === 'create').length, 1);
+    assert.equal(calls.filter((call) => call === 'start').length, 1);
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    await page.screenshot({ path: path.join(artifacts, 'failure-start.png') }).catch(() => {});
+    console.error('start calls', calls);
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const started = Date.now();
   const { server, bootstrapUrl, isolatedDataDir, isolatedProjectPath, getOutput } =
@@ -341,6 +525,18 @@ async function main() {
     await checkReply(browser, storageState, ids, apiOrigin);
     console.log('PASS a question is answered once, from the list, under the server guard');
     await checkTerminal(browser, storageState, ids, apiOrigin, project);
+    pendingChanges(isolatedProjectPath);
+    const review = (variant) =>
+      checkReview(browser, storageState, ids, apiOrigin, project, isolatedProjectPath, variant);
+    await Promise.all([
+      review({ ...VIEWPORTS[0], language: 'es', theme: 'light' }),
+      review({ ...VIEWPORTS[2], language: 'en', theme: 'dark' }),
+      review({ ...VIEWPORTS[3], language: 'en', theme: 'light' }),
+    ]);
+    await review({ ...VIEWPORTS[1], language: 'pt-BR', theme: 'dark' });
+    console.log('PASS changes are read file by file and a request reaches the agent');
+    await checkStart(browser, storageState, ids, apiOrigin, project);
+    console.log('PASS a new agent opens with the request waiting in the field');
     console.log(`done in ${Math.round((Date.now() - started) / 1000)}s`);
   } catch (error) {
     console.error(

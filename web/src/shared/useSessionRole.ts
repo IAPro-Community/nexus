@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { request, type BrowserSession } from '../../api';
+import { request, type BrowserSession } from '../api';
 
 let known: Promise<BrowserSession['role']> | null = null;
 

@@ -4,6 +4,12 @@
   max-height: 72vh;
   overflow-y: auto;
   padding-right: 4px;
+
+  // Full screen on a phone: the dialog itself scrolls.
+  [data-full='true'] & {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .sectionLabel {

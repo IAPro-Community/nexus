@@ -7,7 +7,7 @@ import { agentTitle, type AgentInboxSection } from './agentInboxModel';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import { rememberPhoneTerminal, type PhoneTerminalTarget } from './phoneTerminalRoute';
-import { useSessionRole } from './useSessionRole';
+import { useSessionRole } from '../../shared/useSessionRole';
 
 /** The phone's Terminal area: the chosen session, or why there is none. */
 export const PhoneTerminals: React.FC<{

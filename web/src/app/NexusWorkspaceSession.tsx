@@ -63,6 +63,16 @@ const NewAgentModal = React.lazy(() =>
 );
 // The floating HUD lives in its own lazy chunk: it mounts after the workspace
 // paints and never blocks the first render of the project shell.
+const PhoneSessionLauncher = React.lazy(() =>
+  import('../features/work/PhoneSessionLauncher').then((module) => ({
+    default: module.PhoneSessionLauncher,
+  })),
+);
+const PhoneDiffReview = React.lazy(() =>
+  import('../features/agents/PhoneDiffReview').then((module) => ({
+    default: module.PhoneDiffReview,
+  })),
+);
 const NexusHud = React.lazy(() =>
   import('../features/hud/NexusHud').then((m) => ({ default: m.NexusHud })),
 );
@@ -607,6 +617,8 @@ const WorkspaceCoordinator: React.FC<{
   }, [welcomeOpen]);
   const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
+  // The phone starts with a short form; this opens the complete one from it.
+  const [completeAgentForm, setCompleteAgentForm] = useState(false);
 
   // The HUD (another window, possibly another process) asks the Core to open
   // the new agent flow or the persisted chat; the native shell relays it here
@@ -1859,6 +1871,25 @@ const WorkspaceCoordinator: React.FC<{
   const agentSections = compact ? buildAgentInbox(data.runtimes, data.agents) : [];
   const showAgentInbox =
     compact && parsedRoute.kind === 'global' && parsedRoute.surface === 'agents';
+  // Kept in the history entry, so the Back button closes the review.
+  const reviewId = (location.state as { review?: string } | null)?.review;
+  const reviewed =
+    showAgentInbox && reviewId
+      ? agentSections
+          .flatMap((section) => section.items)
+          .find((item) => item.runtime.runtime_id === reviewId)
+      : undefined;
+  const reviewedProject = data.projects.find((entry) => entry.id === reviewed?.projectId);
+  const openStartedPhoneAgent = async (agent: Agent, projectId: string, prompt: string) => {
+    // The terminal opens by its live runtime: a poll that began before the
+    // start does not list it yet.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { runtimes } = await data.refreshGlobal();
+      if (currentRuntimeForAgent(runtimes, agent.id)) break;
+    }
+    if (projectId === project.id) await data.refreshAgents(projectId);
+    openPhoneAgent(agent.id, projectId, prompt);
+  };
   const mobileNav = compact ? (
     <MobileNav
       active={mobileTabForRoute(parsedRoute)}
@@ -1929,6 +1960,9 @@ const WorkspaceCoordinator: React.FC<{
               sections={agentSections}
               onOpen={(item) => openPhoneTerminal(item.runtime.runtime_id, item.projectId)}
               onNewAgent={() => setNewAgentOpen(true)}
+              onReview={(item) =>
+                navigate('/agents', { state: { review: item.runtime.runtime_id } })
+              }
             />
           ) : phoneTerminal ? (
             <PhoneTerminals
@@ -2010,11 +2044,38 @@ const WorkspaceCoordinator: React.FC<{
         </React.Suspense>
       )}
 
-      {newAgentOpen && (
+      {newAgentOpen && compact && !completeAgentForm && (
+        <React.Suspense fallback={null}>
+          <PhoneSessionLauncher
+            project={project}
+            projects={data.projects}
+            onClose={() => setNewAgentOpen(false)}
+            onMoreOptions={() => setCompleteAgentForm(true)}
+            onStarted={openStartedPhoneAgent}
+          />
+        </React.Suspense>
+      )}
+
+      {reviewed && reviewedProject && (
+        <React.Suspense fallback={null}>
+          <PhoneDiffReview
+            project={reviewedProject}
+            agentId={reviewed.runtime.agent_id}
+            workspace={reviewed.runtime.workspace}
+            onClose={() => navigate(-1)}
+            onSentToAgent={(agent) => openPhoneAgent(agent.id, reviewedProject.id)}
+          />
+        </React.Suspense>
+      )}
+
+      {newAgentOpen && (!compact || completeAgentForm) && (
         <React.Suspense fallback={null}>
           <NewAgentModal
             open={newAgentOpen}
-            onClose={() => setNewAgentOpen(false)}
+            onClose={() => {
+              setNewAgentOpen(false);
+              setCompleteAgentForm(false);
+            }}
             project={project}
             onCreated={(created) => {
               data.setAgents((cur) => [created, ...cur]);

@@ -176,6 +176,22 @@
   }
 }
 @media (max-width: 820px) {
+  .nx-dialog[data-full="true"] {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: var(--nx-safe-top) 0 var(--nx-safe-bottom);
+    border: 0;
+    border-radius: 0;
+  }
+  .nx-dialog[data-full="true"] > header button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* A tap leaves the hover state behind. */
+  .nx-button[data-tone="brand"]:hover:not(:disabled) {
+    color: var(--nx-accent-contrast);
+  }
   .nx-topbar__status > .nx-badge,
   .nx-connection {
     display: none;

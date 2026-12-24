@@ -6,7 +6,7 @@ import { FeatureTour } from '../work/FeatureTour';
 import { AgentInboxRow } from './AgentInboxRow';
 import { countNeedsYou, type AgentInboxItem, type AgentInboxSection } from './agentInboxModel';
 import { PushInvite } from './PushInvite';
-import { useSessionRole } from './useSessionRole';
+import { useSessionRole } from '../../shared/useSessionRole';
 import styles from './AgentInbox.module.scss';
 
 /** Phone home: every agent of every project, the ones waiting for you first. */
@@ -15,7 +15,8 @@ export const AgentInbox: React.FC<{
   sections: AgentInboxSection[];
   onOpen: (item: AgentInboxItem) => void;
   onNewAgent: () => void;
-}> = ({ projectId, sections, onOpen, onNewAgent }) => {
+  onReview: (item: AgentInboxItem) => void;
+}> = ({ projectId, sections, onOpen, onNewAgent, onReview }) => {
   const { t } = useTranslation();
   const role = useSessionRole();
   const viewer = role === 'viewer';
@@ -31,7 +32,7 @@ export const AgentInbox: React.FC<{
         </div>
         <FeatureTour projectId={projectId} surface="mobile" compact />
         {viewer ? null : (
-          <Button tone="brand" onClick={onNewAgent}>
+          <Button tone="brand" onClick={onNewAgent} data-tour="mobile-new-agent">
             <Plus size={16} aria-hidden="true" />
             {t('mobile.newAgent')}
           </Button>
@@ -58,6 +59,7 @@ export const AgentInbox: React.FC<{
                 item={item}
                 canReply={role === 'controller'}
                 onOpen={onOpen}
+                onReview={onReview}
               />
             ))}
           </ul>

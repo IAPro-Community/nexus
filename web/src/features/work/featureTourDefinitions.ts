@@ -316,6 +316,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.mobileInboxTitle',
       body: 'tour.mobileInboxBody',
     },
+    {
+      id: 'start-and-review',
+      target: '[data-tour="mobile-new-agent"]',
+      title: 'tour.mobileStartTitle',
+      body: 'tour.mobileStartBody',
+    },
   ],
   'mobile-terminal': [
     {

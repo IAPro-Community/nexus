@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDiffCommentPrompt } from './ProjectDiffDialog';
+import { buildDiffCommentPrompt } from './diffCommentPrompt';
 
 describe('ProjectDiffDialog helpers', () => {
   it('formats a structured comment-to-agent prompt with branch, workspace, and file focus', () => {

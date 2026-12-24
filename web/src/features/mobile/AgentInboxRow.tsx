@@ -1,6 +1,15 @@
 import React from 'react';
-import { ChevronRight, CircleAlert, CircleCheck, CirclePause, Hand, Loader } from 'lucide-react';
+import {
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CirclePause,
+  FileDiff,
+  Hand,
+  Loader,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../design-system';
 import { AttentionReply } from '../../components/AttentionReply';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { AgentInboxItem, AgentInboxSectionKind } from './agentInboxModel';
@@ -18,7 +27,8 @@ export const AgentInboxRow: React.FC<{
   item: AgentInboxItem;
   canReply: boolean;
   onOpen: (item: AgentInboxItem) => void;
-}> = ({ item, canReply, onOpen }) => {
+  onReview: (item: AgentInboxItem) => void;
+}> = ({ item, canReply, onOpen, onReview }) => {
   const { t, i18n } = useTranslation();
   const Icon = ICONS[item.kind];
   const { runtime } = item;
@@ -54,6 +64,13 @@ export const AgentInboxRow: React.FC<{
             runtime={runtime}
             onOpenTerminal={() => onOpen(item)}
           />
+        </div>
+      ) : null}
+      {item.kind === 'completed' && item.projectId ? (
+        <div className={styles.reply}>
+          <Button onClick={() => onReview(item)}>
+            <FileDiff size={16} aria-hidden="true" /> {t('mobile.review.open')}
+          </Button>
         </div>
       ) : null}
     </li>

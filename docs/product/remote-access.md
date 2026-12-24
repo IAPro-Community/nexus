@@ -71,6 +71,16 @@ espera crescente e volta só vendo; o que foi digitado nunca é reenviado. Proce
 encerrado ou acesso revogado encerra as tentativas. Rascunhos ficam no aparelho,
 um por agente.
 
+**Novo** abre um formulário curto: projeto, conta e pedido, com a última escolha
+lembrada no aparelho. O pedido aparece escrito no terminal do agente e só é enviado
+por toque, porque o agente pode abrir com uma confirmação própria. As opções completas
+continuam em **Avançado**.
+
+**Ver alterações**, nos agentes concluídos, abre a pasta em que o agente trabalhou:
+lista de arquivos, depois um arquivo por vez em formato unificado. Dali é possível
+pedir um ajuste ao agente. O commit exige confirmação. Em um aparelho somente leitura,
+as alterações aparecem sem essas ações.
+
 **Avisos** cobrem missões e perguntas ou aprovações dos agentes, com o mesmo critério
 da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
 verificação ocorre a cada 5 s e só quando há aparelho inscrito. A tela bloqueada

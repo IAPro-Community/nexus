@@ -1855,6 +1855,9 @@ export const ptBR = {
     mobileTerminalTitle: 'Terminal feito para o toque',
     mobileTerminalBody:
       'Abre só vendo, sem mexer no computador. Toque em Digitar para escrever e em Concluir para devolver o controle.',
+    mobileStartTitle: 'Iniciar e revisar pelo celular',
+    mobileStartBody:
+      'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody: 'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo.',
     managerUsageTitle: 'Uso das contas em gráficos',
@@ -1985,6 +1988,9 @@ export const ptBR = {
     mobileTerminalTitle: 'Terminal feito para o toque',
     mobileTerminalBody:
       'O terminal aparece com a largura do computador. Use a pinça para ampliar. Digitar assume o controle; Concluir, voltar ou sair do app devolve.',
+    mobileStartTitle: 'Iniciar e revisar pelo celular',
+    mobileStartBody:
+      'Novo inicia um agente com a última conta usada. Quando ele conclui, Ver alterações mostra os arquivos e permite pedir um ajuste.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
       'Todos os agentes, de todos os projetos. Responda na própria lista ou toque em um agente para abrir o terminal.',
@@ -4108,6 +4114,33 @@ export const ptBR = {
     eventsRecorded: '{{count}} eventos registrados',
   },
   mobile: {
+    review: {
+      open: 'Ver alterações',
+      title: 'Alterações',
+      backToFiles: 'Voltar aos arquivos',
+      previous: 'Arquivo anterior',
+      next: 'Próximo arquivo',
+      noPatch: 'Este arquivo não tem conteúdo para comparar (novo, binário ou grande demais).',
+      emptyTitle: 'Nenhuma alteração pendente',
+      ask: 'Pedir ajuste ao agente',
+      askPlaceholder: 'O que precisa mudar?',
+      commit: 'Fazer commit',
+      confirmTitle: 'Fazer commit de {{count}} arquivo(s)?',
+      confirm: 'Fazer commit',
+    },
+    start: {
+      title: 'Novo agente',
+      project: 'Projeto',
+      account: 'Conta',
+      choose: 'Escolha uma conta',
+      loading: 'Buscando contas…',
+      noAccount: 'Nenhuma conta disponível agora. Confira em Mais, Contas.',
+      prompt: 'Pedido',
+      promptHint: 'Fica pronto no terminal; você envia quando o agente abrir.',
+      more: 'Especialidade e destino de execução',
+      submit: 'Iniciar agente',
+      starting: 'Iniciando…',
+    },
     nav: 'Navegação principal',
     terminal: 'Terminal',
     project: 'Projeto',
