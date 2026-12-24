@@ -2,7 +2,6 @@ package resets
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -20,14 +19,26 @@ func (s *Service) automatic(p model.Profile, policy Policy) bool {
 }
 
 // Exclusions apply to the underlying balance as well as the visible alias.
-func (s *Service) excludedIdentity(policy Policy, identity string) bool {
+func (s *Service) excludedIdentity(policy Policy, provider, identity string) bool {
+	if len(policy.Excluded) == 0 {
+		return false
+	}
+	ps, err := s.list()
+	if err != nil {
+		return true
+	}
 	for _, key := range policy.Excluded {
-		var raw string
-		if s.db.QueryRow("SELECT snapshot FROM reset_snapshots WHERE profile=?", key).Scan(&raw) != nil {
+		if !strings.HasPrefix(key, provider+":") {
 			continue
 		}
-		var other reset.Snapshot
-		if json.Unmarshal([]byte(raw), &other) != nil || other.Identity == identity {
+		// Missing evidence cannot prove that an excluded alias has a
+		// different balance. Only trust this profile's current generation.
+		i := slices.IndexFunc(ps, func(p model.Profile) bool { return name(p) == key })
+		if i < 0 {
+			return true
+		}
+		other, _, err := s.cached(ps[i])
+		if err != nil || other.Identity == "" || other.Identity == identity {
 			return true
 		}
 	}
@@ -111,7 +122,7 @@ func planKey(g *reset.Grant, p model.Profile) string {
 func (s *Service) schedule(p model.Profile, snap reset.Snapshot, policy Policy, owner string, ctx context.Context) {
 	now := s.now()
 	g := snap.Next(now)
-	if !s.automatic(p, policy) || g != nil && g.Program == "web" && !policy.Web || !qualifies(g, "expiry", now) || s.excludedIdentity(policy, snap.Identity) {
+	if !s.automatic(p, policy) || g != nil && g.Program == "web" && !policy.Web || !qualifies(g, "expiry", now) || s.excludedIdentity(policy, p.Provider, snap.Identity) {
 		_, _ = s.db.Exec("UPDATE reset_plans SET state='void' WHERE profile=? AND state='planned'", name(p))
 		return
 	}

@@ -249,14 +249,20 @@ func (s *Service) Run(ctx context.Context, req Request) (View, error) {
 		if readErr != nil {
 			return View{}, readErr
 		}
+		if current.Revision != policy.Revision {
+			return View{}, ErrStale
+		}
 		policy.Excluded = nil
 		for _, key := range req.Policy.Excluded {
 			if !slices.ContainsFunc(ps, func(p model.Profile) bool { return name(p) == key }) {
-				// Removing a profile must never prevent disabling automation.
-				if slices.Contains(current.Excluded, key) {
+				if !slices.Contains(current.Excluded, key) {
+					return View{}, ErrInvalid
+				}
+				// Drop obsolete exclusions only when automation is off. An
+				// unrelated settings change must not re-enable an alias.
+				if !policy.Automatic {
 					continue
 				}
-				return View{}, ErrInvalid
 			}
 			if !slices.Contains(policy.Excluded, key) {
 				policy.Excluded = append(policy.Excluded, key)

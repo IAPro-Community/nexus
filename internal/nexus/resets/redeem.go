@@ -128,7 +128,7 @@ func (s *Service) attempt(ctx context.Context, c choice, trigger, owner string) 
 				return "", ""
 			}
 		case "expiry", "blocked":
-			if g.Program == "web" && !policy.Web || !s.automatic(p, policy) || s.excludedIdentity(policy, snap.Identity) || !qualifies(g, trigger, now) {
+			if g.Program == "web" && !policy.Web || !s.automatic(p, policy) || s.excludedIdentity(policy, p.Provider, snap.Identity) || !qualifies(g, trigger, now) {
 				return "", ""
 			}
 			if trigger == "expiry" {
