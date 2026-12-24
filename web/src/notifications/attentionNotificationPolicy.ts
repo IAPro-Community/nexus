@@ -9,6 +9,7 @@ export function notificationCategoryForReason(reason: string): NativePopupCatego
   switch (reason.trim().toUpperCase()) {
     case 'QUESTION':
     case 'APPROVAL':
+    case 'QUOTA_RESET':
     case 'ACTION_REQUIRED':
       return 'action_required';
     case 'AUTHENTICATION':

@@ -29,6 +29,15 @@ export function notificationFromQuotaEvent(
   event: EventRecord,
   copy?: QuotaNotificationCopy,
 ): InAppNotification | null {
+  if (event.type === 'QUOTA_RESET' && typeof event.data?.title === 'string') {
+    return {
+      id: event.id || String(event.data.tag),
+      projectName: String(event.data.account || 'Nexus'),
+      title: event.data.title,
+      message: event.summary || '',
+      tone: event.data.kind === 'used' ? 'success' : 'warning',
+    };
+  }
   if (event.type === 'QUOTA_MONITOR_DEGRADED') {
     const reason =
       (event.data?.reason as string) || event.summary || 'Leitura de quota indisponível.';

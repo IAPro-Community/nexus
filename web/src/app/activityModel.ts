@@ -64,6 +64,7 @@ const timelinePhases: Readonly<Record<string, TimelinePhase>> = {
   TERMINAL_LEASE_REVOKED: 'attach',
   TERMINAL_LEASE_RELEASED: 'attach',
   RATE_LIMITED: 'quota',
+  QUOTA_RESET: 'quota',
   QUOTA_LOW: 'quota',
   QUOTA_EXHAUSTED: 'quota',
   QUOTA_MONITOR_DEGRADED: 'quota',

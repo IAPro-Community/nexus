@@ -115,6 +115,12 @@ describe('contextual tour target resolution', () => {
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
 
+  it('finds the reset monitor only inside the active account surface', () => {
+    const selector = '[data-tour="quota-resets"]';
+    const monitor = target(true);
+    expect(findTourTarget(scope(monitor), selector)).toBe(monitor);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
   it('resolves the manager executive entry only inside the current Manager surface', () => {
     const managerEntry = target(true);
     const selector = '[data-tour="manager-executive-overview"]';

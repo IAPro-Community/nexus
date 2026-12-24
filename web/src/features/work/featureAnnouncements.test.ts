@@ -65,6 +65,15 @@ describe('release-aware contextual feature discovery', () => {
     }
   });
 
+  it('opens account resets in the existing resources tour', () => {
+    expect(featureAnnouncements.find((entry) => entry.id === 'quota-resets')).toMatchObject({
+      revision: 1,
+      openSurface: 'resources',
+      tourStep: 'quota-resets',
+      target: '[data-tour="quota-resets"]',
+    });
+  });
+
   it('does not announce controls absent from a surface', () => {
     const items = announcementsForSurface(
       'flow-editor',

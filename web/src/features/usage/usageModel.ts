@@ -7,7 +7,7 @@ import {
 import { asArray } from '../../lib/safeArray';
 
 // Usage surface areas ("Contas e limites | Consumo | Diagnósticos").
-export const USAGE_AREAS = ['accounts', 'manager', 'consumption', 'diagnostics'] as const;
+export const USAGE_AREAS = ['accounts', 'manager', 'resets', 'consumption', 'diagnostics'] as const;
 export type UsageArea = (typeof USAGE_AREAS)[number];
 export const USAGE_AREA_STORAGE_KEY = 'nexus.usage.area';
 

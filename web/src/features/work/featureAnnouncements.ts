@@ -206,6 +206,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'usage-observed-windows',
   },
   {
+    id: 'quota-resets',
+    revision: 1,
+    surfaces: ['resources'],
+    openSurface: 'resources',
+    target: '[data-tour="quota-resets"]',
+    title: 'discovery.resetsTitle',
+    summary: 'discovery.resetsBody',
+    tourStep: 'quota-resets',
+  },
+  {
     id: 'usage-monitoring-policy',
     revision: 1,
     surfaces: ['resources'],

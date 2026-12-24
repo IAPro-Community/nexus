@@ -211,6 +211,11 @@ describe('global feature announcement handoff', () => {
     vi.restoreAllMocks();
   });
 
+  it('opens the reset monitor only inside its project', () => {
+    expect(requestFeatureReveal('quota-resets', 'project-A', 1000)).toBe(true);
+    expect(peekFeatureReveal('project-B', 'resources', 1001)).toBeNull();
+    expect(peekFeatureReveal('project-A', 'resources', 1001)?.id).toBe('quota-resets');
+  });
   it('recognizes the standalone executive Manager announcement', () => {
     expect(requestFeatureReveal('manager-executive-portal', 'project-A', 1000)).toBe(true);
   });

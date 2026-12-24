@@ -209,6 +209,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.usageMonitoringBody',
     },
     {
+      id: 'quota-resets',
+      target: '[data-tour="quota-resets"]',
+      title: 'tour.resetsTitle',
+      body: 'tour.resetsBody',
+    },
+    {
       id: 'manager-coverage',
       target: '[data-tour="usage-manager-heatmap"]',
       title: 'tour.managerCoverageTitle',

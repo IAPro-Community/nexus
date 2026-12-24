@@ -1529,6 +1529,11 @@ export const nexus = {
     }),
 
   // Capacity Monitor (revival T6)
+  resets: (payload?: import('../typeDefs/resets').ResetRequest) =>
+    request<import('../typeDefs/resets').ResetView>(
+      '/api/v1/capacity/resets',
+      payload ? { method: 'POST', body: JSON.stringify(payload) } : undefined,
+    ),
   getCapacityStatus: () => request<import('../types').CapacityStatus>('/api/v1/capacity/status'),
   getPublicServiceStatus: () =>
     request<import('../types').PublicServiceStatus[]>('/api/v1/providers/public-status'),

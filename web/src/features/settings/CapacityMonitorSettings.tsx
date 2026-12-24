@@ -6,6 +6,7 @@ import type { CapacityPreferences, CapacityStatus, PublicServiceStatus } from '.
 import { asArray } from '../../lib/safeArray';
 import styles from './CapacityMonitorSettings.module.scss';
 import { downloadAuthenticatedCsv } from '../../lib/downloadAuthenticatedCsv';
+import { ResetSettings } from './ResetSettings';
 import { PublicProviderStatus } from './PublicProviderStatus';
 
 const num = (raw: string, fallback: number): number => {
@@ -189,6 +190,7 @@ export const CapacityMonitorSettings: React.FC = () => {
           'Host the monitor loop in the Nexus process.',
         )}
       />
+      <ResetSettings />
       <section
         aria-label={t('settings.capacityThresholds', 'Thresholds')}
         className={styles.section}

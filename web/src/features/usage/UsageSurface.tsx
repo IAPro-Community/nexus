@@ -7,6 +7,7 @@ import {
   PanelRightOpen,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Stethoscope,
   Users,
@@ -38,6 +39,7 @@ import { RegisterProviderModal } from './RegisterProviderModal';
 import { SchedulerExplainModal } from './SchedulerExplainModal';
 import { UsageAccountCard } from './UsageAccountCard';
 import { ManagerAccountsPanel } from './ManagerAccountsPanel';
+import { ResetPanel } from './ResetPanel';
 import { UsageDiagnosticsPanel } from './UsageDiagnosticsPanel';
 import { UsagePolicyPanel } from './UsagePolicyPanel';
 import { UsageRecommendRail } from './UsageRecommendRail';
@@ -82,6 +84,7 @@ const monitorSeverityRank = (state: string): number => {
 const areaTabs: Array<{ id: UsageArea; labelKey: string; Icon: LucideIcon }> = [
   { id: 'accounts', labelKey: 'usage.areaAccounts', Icon: Users },
   { id: 'manager', labelKey: 'usage.areaManager', Icon: Users },
+  { id: 'resets', labelKey: 'resets.title', Icon: RotateCcw },
   { id: 'consumption', labelKey: 'usage.areaConsumption', Icon: Gauge },
   { id: 'diagnostics', labelKey: 'usage.areaDiagnostics', Icon: Stethoscope },
 ];
@@ -155,25 +158,25 @@ export const UsageSurface: React.FC<{
   };
 
   useEffect(() => {
-    const openManagerFor = (itemId: string) => {
+    const revealArea = (itemId: string) => {
+      if (itemId === 'quota-resets') {
+        selectArea('resets');
+        return;
+      }
+      if (!managerRevealItemIds.has(itemId)) return;
       setActiveArea('manager');
       writeStoredUsageArea(window.sessionStorage, 'manager');
       setPendingManagerRevealId(itemId);
     };
     const onFeatureReveal = (event: Event) => {
       const detail = (event as CustomEvent<{ itemId?: unknown; projectId?: unknown }>).detail;
-      if (
-        detail?.projectId !== projectId ||
-        typeof detail.itemId !== 'string' ||
-        !managerRevealItemIds.has(detail.itemId)
-      )
-        return;
-      openManagerFor(detail.itemId);
+      if (detail?.projectId !== projectId || typeof detail.itemId !== 'string') return;
+      revealArea(detail.itemId);
     };
     window.addEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
     // Opened from another area, this surface mounts after the event was sent.
     const waiting = peekFeatureReveal(projectId, 'resources');
-    if (waiting && managerRevealItemIds.has(waiting.id)) openManagerFor(waiting.id);
+    if (waiting) revealArea(waiting.id);
     return () => window.removeEventListener(FEATURE_REVEAL_REQUEST_EVENT, onFeatureReveal);
   }, [projectId]);
 
@@ -742,6 +745,11 @@ export const UsageSurface: React.FC<{
           </>
         ) : null}
 
+        {activeArea === 'resets' ? (
+          <section data-tour="quota-resets">
+            <ResetPanel />
+          </section>
+        ) : null}
         {activeArea === 'manager' && !loading ? (
           <ManagerAccountsPanel
             accounts={accounts}
