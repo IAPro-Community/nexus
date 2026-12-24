@@ -24,7 +24,8 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
   const [usageImported, setUsageImported] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const active = useRef<symbol | null>(null);
-  const imported = useRef<{ project: string; cursor: string } | null>(null);
+  const imported = useRef<string | null>(null);
+  const importing = useRef<symbol | null>(null);
 
   useEffect(() => {
     setSnapshot(null);
@@ -34,6 +35,9 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
     setCancelling(null);
     setUsageImported(0);
     imported.current = null;
+    return () => {
+      importing.current = null;
+    };
   }, [project.id]);
 
   useEffect(() => {
@@ -42,6 +46,24 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
     active.current = scope;
     let pending = false;
     let timer: number | undefined;
+
+    // An import can span several pages. Keep observing the queue while it
+    // runs, but never start a second import for the same mounted project.
+    const importUsage = async (cursor: string) => {
+      if (importing.current || imported.current === cursor) return;
+      const request = Symbol();
+      importing.current = request;
+      try {
+        const usage = await nexusApi.importMaestroSubmissionUsage(project.id);
+        if (importing.current !== request) return;
+        imported.current = cursor;
+        if (usage.imported > 0) setUsageImported((count) => count + usage.imported);
+      } catch {
+        // Retry on the next poll without discarding the observed queue.
+      } finally {
+        if (importing.current === request) importing.current = null;
+      }
+    };
 
     // The Bridge deadline exceeds the refresh interval. Wait for settlement
     // before scheduling again so a slow but valid snapshot can be displayed.
@@ -55,17 +77,7 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
         if (active.current !== scope) return;
         setSnapshot(result);
         setUnavailable(false);
-        const seen = imported.current;
-        if (result.total > 0 && (seen?.project !== project.id || seen.cursor !== result.cursor)) {
-          try {
-            const usage = await nexusApi.importMaestroSubmissionUsage(project.id);
-            if (active.current !== scope) return;
-            imported.current = { project: project.id, cursor: result.cursor };
-            if (usage.imported > 0) setUsageImported((count) => count + usage.imported);
-          } catch {
-            // Retry on the next poll without discarding the observed queue.
-          }
-        }
+        if (result.total > 0) void importUsage(result.cursor);
       } catch {
         if (active.current === scope) {
           setSnapshot(null);

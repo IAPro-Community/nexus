@@ -120,3 +120,25 @@ it('ignores a delayed cancellation after the user switches projects', async () =
   expect(node.textContent).toContain('job-b');
   expect(node.textContent).not.toContain('job-a');
 });
+
+it('keeps the queue live while a slow usage import is pending and retries on failure', async () => {
+  const usage =
+    Promise.withResolvers<Awaited<ReturnType<typeof nexusApi.importMaestroSubmissionUsage>>>();
+  const list = vi.spyOn(nexusApi, 'listMaestroSubmissions').mockResolvedValue(snapshot('a'));
+  const importUsage = vi
+    .mocked(nexusApi.importMaestroSubmissionUsage)
+    .mockReturnValueOnce(usage.promise);
+  await show('a');
+  await expand();
+  list.mockResolvedValue({ ...snapshot('a'), cursor: 'next', total: 0, submissions: [] });
+  await tick(4000);
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(node.textContent).not.toContain('job-a');
+  list.mockResolvedValue(snapshot('a'));
+  await tick(4000);
+  expect(importUsage).toHaveBeenCalledOnce();
+  await act(async () => usage.reject(new Error('busy')));
+  await tick(4000);
+  expect(importUsage).toHaveBeenCalledTimes(2);
+  expect(node.textContent).toContain('job-a');
+});
