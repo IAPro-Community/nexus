@@ -2,6 +2,8 @@
 
 24 de dezembro de 2026 · [Base 8b6eb504](https://github.com/IAPro-Community/nexus/tree/8b6eb504fe1e8b29a00c4bf09071d57d8d7ab59d) · release/v1.0.0 · **REPOSITION**, confiança média na necessidade de foco. **NO_GO** para homologação integral.
 
+**[Integração na release e revisão funcional no código](functional-review/README.md)** · [82 capacidades e testes relacionados](functional-review/mapa.md)
+
 **[Evolução implementada e decisão atual](evolution/README.md)** · [Gates e reprodução](evolution/quality.md) · [Scorecard comparativo](evolution/scorecard.md) · [Estado recuperável](evolution/state.json)
 
 Para a fotografia inicial, comece pelo [resumo executivo](00-executive-summary.md) e pelo [veredito](22-final-verdict.md). Para questionar a recomendação, leia o [anti-pitch](21-anti-pitch.md). O [backlog](backlog/iniciativas.md) registra os critérios propostos antes da implementação.

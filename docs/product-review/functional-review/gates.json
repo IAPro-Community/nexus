@@ -1,0 +1,237 @@
+{
+  "source": "fa961b0ce849b9970b5a88133ed70df1a6fc213d",
+  "binary": "IAPro Nexus 1.0.1 (linux/amd64, go1.26.12) commit fa961b0c built 2026-12-24T16:29:43Z",
+  "quality": {
+    "go_ok_packages": 80,
+    "go_top_level_pass": 3483,
+    "go_top_level_skip": [
+      "TestChromiumDesignInspectOptional",
+      "TestChromiumSmokeOptional",
+      "TestChromiumGoogleSearchAntiBot",
+      "TestLinuxRuntimePreviewBlocksCrossOriginDocumentRedirect",
+      "TestOMPLiveAuthenticatedRPCTwoSessions",
+      "TestOMPLiveRPCNoAuthTwoSessions",
+      "TestOpenCodeReadOnlyReviewFollowsOSSandboxAvailability",
+      "TestContinuityHelperProcess",
+      "TestMaestroInstalledRoutingPreview",
+      "TestDesktopNotificationSmoke",
+      "TestIsHostsEntryPresentReadsFile",
+      "TestEnsureAndRemoveIdempotency",
+      "TestHostsEntryWithCustomHostname",
+      "TestACPAttentionRadarBrowserIntegration",
+      "TestNativePluginDistribution",
+      "TestHoldLock",
+      "TestRemoteIdentityVaultLiveSecretService",
+      "TestUsagegenHelperProcess",
+      "TestWindowsWebviewUserDataPathUsesLocalAppData",
+      "TestBinaryPathForExeFindsSiblingMacOSBundle",
+      "TestMaestroBridgeV1ContractInterop",
+      "TestMaestroDurableBridgeInterop",
+      "TestUsageFixtureChildProcess"
+    ],
+    "vitest_files": 231,
+    "vitest_tests": 1374
+  },
+  "selected_executions": {
+    "finalBuild": {
+      "epoch_utc": 1798129903,
+      "seconds": 12,
+      "exit": 0
+    },
+    "finalQuality": {
+      "epoch_utc": 1798129915,
+      "seconds": 262,
+      "exit": 0
+    },
+    "finalRace": {
+      "epoch_utc": 1798129915,
+      "seconds": 144,
+      "exit": 0
+    },
+    "finalVet": {
+      "epoch_utc": 1798130177,
+      "seconds": 15,
+      "exit": 0
+    },
+    "finalStyle": {
+      "epoch_utc": 1798130193,
+      "seconds": 0,
+      "exit": 0
+    },
+    "finalNative": {
+      "epoch_utc": 1798130183,
+      "seconds": 17,
+      "exit": 0
+    },
+    "finalMod": {
+      "epoch_utc": 1798130200,
+      "seconds": 5,
+      "exit": 0
+    },
+    "finalLock": {
+      "epoch_utc": 1798130205,
+      "seconds": 1,
+      "exit": 0
+    },
+    "acceptLocalBuild": {
+      "epoch_utc": 1798129778,
+      "seconds": 23,
+      "exit": 0
+    },
+    "acceptLocalVersion": {
+      "epoch_utc": 1798129801,
+      "seconds": 0,
+      "exit": 0
+    },
+    "acceptCapture": {
+      "epoch_utc": 1798129684,
+      "seconds": 24,
+      "exit": 0
+    },
+    "acceptDocs": {
+      "epoch_utc": 1798129708,
+      "seconds": 1,
+      "exit": 0
+    },
+    "acceptRestore": {
+      "epoch_utc": 1798129709,
+      "seconds": 9,
+      "exit": 0
+    },
+    "accept-verify-nex-identity-lock": {
+      "epoch_utc": 1798130154,
+      "seconds": 0,
+      "exit": 0
+    },
+    "accept-verify-nex-release-readiness": {
+      "epoch_utc": 1798130154,
+      "seconds": 0,
+      "exit": 0
+    },
+    "accept-verify-nex-visual": {
+      "epoch_utc": 1798130154,
+      "seconds": 1,
+      "exit": 0
+    },
+    "accept-first-run-import": {
+      "epoch_utc": 1798129718,
+      "seconds": 10,
+      "exit": 0
+    },
+    "accept-local-first": {
+      "epoch_utc": 1798129728,
+      "seconds": 21,
+      "exit": 0
+    },
+    "accept-onboarding-accounts": {
+      "epoch_utc": 1798129763,
+      "seconds": 9,
+      "exit": 0
+    },
+    "accept-agent-terminal-follow": {
+      "epoch_utc": 1798129749,
+      "seconds": 8,
+      "exit": 0
+    },
+    "accept-resets": {
+      "epoch_utc": 1798129757,
+      "seconds": 6,
+      "exit": 0
+    },
+    "accept-mobile-flow": {
+      "epoch_utc": 1798129772,
+      "seconds": 43,
+      "exit": 0
+    },
+    "accept-workspace-snapshots": {
+      "epoch_utc": 1798129815,
+      "seconds": 9,
+      "exit": 0
+    },
+    "accept-surface-isolation": {
+      "epoch_utc": 1798129824,
+      "seconds": 12,
+      "exit": 0
+    },
+    "accept-hardening-verify": {
+      "epoch_utc": 1798129836,
+      "seconds": 15,
+      "exit": 0
+    },
+    "accept-composer-workspace": {
+      "epoch_utc": 1798129851,
+      "seconds": 6,
+      "exit": 0
+    },
+    "accept-composer-execution-spine": {
+      "epoch_utc": 1798129857,
+      "seconds": 6,
+      "exit": 0
+    },
+    "accept-maestro-review": {
+      "epoch_utc": 1798129750,
+      "seconds": 12,
+      "exit": 0
+    }
+  },
+  "axe_local_first": {
+    "erro": {
+      "passes": 38,
+      "incomplete": 1,
+      "issues": []
+    },
+    "hub": {
+      "passes": 36,
+      "incomplete": 1,
+      "issues": []
+    },
+    "inicio": {
+      "passes": 37,
+      "incomplete": 2,
+      "issues": []
+    },
+    "mobile": {
+      "passes": 42,
+      "incomplete": 2,
+      "issues": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 1
+        }
+      ]
+    },
+    "projeto": {
+      "passes": 40,
+      "incomplete": 1,
+      "issues": []
+    },
+    "ramo": {
+      "passes": 43,
+      "incomplete": 1,
+      "issues": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 1
+        }
+      ]
+    },
+    "reload": {
+      "passes": 43,
+      "incomplete": 1,
+      "issues": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 1
+        }
+      ]
+    },
+    "sessao": {
+      "passes": 35,
+      "incomplete": 2,
+      "issues": []
+    }
+  }
+}
