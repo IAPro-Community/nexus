@@ -405,40 +405,28 @@ try {
       document.querySelector('.nx-os-shell'),
     { timeout: 60000 },
   );
-  const session = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/session', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`session bootstrap failed: HTTP ${response.status}`);
-    return response.json();
-  });
+  // Landing on /projects can replace the page while the fixture is created.
+  // Share the authenticated browser context without retrying a mutating POST.
+  const apiOrigin = new URL(url).origin;
+  const sessionResponse = await context.request.get(`${apiOrigin}/api/v1/session`);
+  if (!sessionResponse.ok())
+    throw new Error(`session bootstrap failed: HTTP ${sessionResponse.status()}`);
+  const session = await sessionResponse.json();
   if (!session.csrf_token) throw new Error('session bootstrap did not provide CSRF token');
 
-  const createProject = await page.evaluate(
-    async ({ workspace, csrf }) => {
-      const response = await fetch('/api/v1/projects', {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrf,
-        },
-        body: JSON.stringify({ name: 'Nexus Demo Workspace', path: workspace }),
-      });
-      if (!response.ok) throw new Error(`fixture project failed: HTTP ${response.status}`);
-      return response.json();
-    },
-    { workspace: workspaceDir, csrf: session.csrf_token },
-  );
-
-  // Refresh app state so the newly created synthetic project is present in the workspace route resolver.
-  const refreshResponse = await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  const refreshedProjects = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/projects', { headers: { Accept: 'application/json' } });
-    const payload = await response.json().catch(() => null);
-    return {
-      status: response.status,
-      projects: Array.isArray(payload) ? payload : payload?.projects || [],
-    };
+  const created = await context.request.post(`${apiOrigin}/api/v1/projects`, {
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+    data: { name: 'Nexus Demo Workspace', path: workspaceDir },
   });
+  if (created.status() !== 201) throw new Error(`fixture project failed: HTTP ${created.status()}`);
+  const createProject = await created.json();
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  const response = await context.request.get(`${apiOrigin}/api/v1/projects`);
+  const payload = await response.json().catch(() => null);
+  const refreshedProjects = {
+    status: response.status(),
+    projects: Array.isArray(payload) ? payload : payload?.projects || [],
+  };
   if (
     refreshedProjects.status !== 200 ||
     !refreshedProjects.projects.some(
