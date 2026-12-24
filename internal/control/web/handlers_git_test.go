@@ -498,3 +498,90 @@ func TestProjectGitHeadObservation(t *testing.T) {
 	}
 	check(summary, "", false)
 }
+
+func TestHandleProjectGitCheckoutTargetsOnlyBranches(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repo := t.TempDir()
+	initTestGitRepo(t, repo)
+	dir := filepath.Join(repo, "pkg")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("remote", "add", "origin", "../local-fixture")
+	// A stale menu may still show a branch that has since been deleted.
+	// A tracked file of the same name must never become a checkout target.
+	file := filepath.Join(dir, "draft")
+	if err := os.WriteFile(file, []byte("saved"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "pkg/draft")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "draft")
+	git("branch", "draft")
+	git("branch", "-d", "draft")
+	if err := os.WriteFile(file, []byte("unsaved"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	project, err := st.CreateProject(store.Project{CanonicalPath: dir, DefaultBranch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NexusHandler{nexus: nexus.NewWithStoreAndExecutor(st, nil)}
+	checkout := func(body string, status int, branch string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+project.ID+"/git/checkout", strings.NewReader(body))
+		h.handleProjectGitCheckout(rec, req)
+		if got, err := os.ReadFile(file); err != nil || string(got) != "unsaved" {
+			t.Fatalf("checkout modified unrelated draft file: %q, %v", got, err)
+		}
+		if rec.Code != status {
+			t.Fatalf("checkout %s status=%d want %d: %s", body, rec.Code, status, rec.Body.String())
+		}
+		if got := git("branch", "--show-current"); got != branch {
+			t.Fatalf("checkout %s selected %q, want %q", body, got, branch)
+		}
+		if status == http.StatusOK {
+			var result struct {
+				Current string `json:"current_branch"`
+				Success bool   `json:"success"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || !result.Success || result.Current != branch {
+				t.Fatalf("checkout response does not match observed HEAD: %s", rec.Body.String())
+			}
+		}
+	}
+	checkout(`{"branch":"draft"}`, http.StatusBadRequest, "main")
+	checkout(`{"branch":"--detach"}`, http.StatusBadRequest, "main")
+	checkout(`{"branch":"feature/new","create":true}`, http.StatusOK, "feature/new")
+	checkout(`{"branch":"main"}`, http.StatusOK, "main")
+	git("update-ref", "refs/remotes/origin/topic", "HEAD")
+	git("update-ref", "refs/remotes/origin/feature/remote", "HEAD")
+	checkout(`{"branch":"topic"}`, http.StatusOK, "topic")
+	checkout(`{"branch":"origin/feature/remote"}`, http.StatusOK, "feature/remote")
+	if got := git("rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/feature/remote" {
+		t.Fatalf("unexpected tracking branch %q", got)
+	}
+	// A hook can change HEAD even when Git returns success.
+	hooks := t.TempDir()
+	git("config", "core.hooksPath", filepath.ToSlash(hooks))
+	if err := os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\ngit symbolic-ref HEAD refs/heads/main\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	checkout(`{"branch":"topic"}`, http.StatusConflict, "main")
+}

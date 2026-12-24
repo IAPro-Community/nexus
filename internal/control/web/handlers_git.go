@@ -16,7 +16,6 @@ import (
 
 	"github.com/IAPro-Community/IAPro-SDK/gitops"
 	"github.com/IAPro-Community/nexus/internal/executil"
-	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -112,9 +111,8 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 
 	// 1. List local branches
 	var branches []string
-	cmdList := exec.CommandContext(r.Context(), "git", "for-each-ref", "--format=%(refname:strip=2)", "refs/heads/")
+	cmdList := executil.GitCommandContext(r.Context(), "git", "for-each-ref", "--format=%(refname:strip=2)", "refs/heads/")
 	cmdList.Dir = dir
-	executil.HideConsoleWindow(cmdList)
 	if out, err := cmdList.Output(); err == nil {
 		lines := strings.Split(string(out), "\n")
 		for _, l := range lines {
@@ -130,9 +128,8 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 
 	// 2. List remote branches
 	var remoteBranches []string
-	cmdRemote := exec.Command("git", "branch", "-r", "--no-color")
+	cmdRemote := executil.GitCommandContext(r.Context(), "git", "branch", "-r", "--no-color")
 	cmdRemote.Dir = dir
-	executil.HideConsoleWindow(cmdRemote)
 	if out, err := cmdRemote.Output(); err == nil {
 		lines := strings.Split(string(out), "\n")
 		for _, l := range lines {
@@ -207,21 +204,19 @@ func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.R
 	}
 
 	// Safety policy: Check if any agent is actively working in the canonical project tree (A10).
-	agents, _ := st.ListAgents(projectID)
+	agents, err := st.ListAgents(projectID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "project agents unavailable")
+		return
+	}
 	for _, a := range agents {
-		eff, _ := h.nexus.EffectiveAgentState(a.ID)
+		eff, err := h.nexus.EffectiveAgentState(a.ID)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "agent state unavailable")
+			return
+		}
 		if eff == store.AgentWorking || eff == store.AgentStarting || eff == store.AgentRecovering {
-			isDirectCanonical := true
-			if a.CurrentRevisionID != "" {
-				if rev, rerr := st.GetRevision(a.CurrentRevisionID); rerr == nil {
-					if cfg, perr := nexus.ParseAgentConfig(rev.Config); perr == nil {
-						if cfg.Isolation == "worktree" {
-							isDirectCanonical = false
-						}
-					}
-				}
-			}
-			if isDirectCanonical {
+			if !agentIsWorktreeIsolated(st, a) {
 				writeError(w, http.StatusConflict, fmt.Sprintf("cannot checkout branch: agent %q (%s) is actively running in the project workspace (stop agent or migrate to worktree isolation first)", a.Name, a.ID))
 				return
 			}
@@ -229,14 +224,31 @@ func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.R
 	}
 
 	dir := proj.CanonicalPath
-	var cmd *exec.Cmd
-	if body.Create {
-		cmd = exec.Command("git", "checkout", "-b", targetBranch)
-	} else {
-		cmd = exec.Command("git", "checkout", targetBranch)
+	ctx, cancel := context.WithTimeout(r.Context(), gitIndexTimeout)
+	defer cancel()
+	git := func(args ...string) *exec.Cmd {
+		cmd := executil.GitCommandContext(ctx, "git", args...)
+		cmd.Dir = dir
+		return cmd
 	}
-	cmd.Dir = dir
-	executil.HideConsoleWindow(cmd)
+	if git("check-ref-format", "refs/heads/"+targetBranch).Run() != nil {
+		writeError(w, http.StatusBadRequest, "invalid branch name")
+		return
+	}
+
+	// Unlike checkout, switch never treats a missing branch as a path to
+	// restore. Keep Git's normal unique-remote guessing for short names.
+	expected := targetBranch
+	cmd := git("switch", "--", targetBranch)
+	if body.Create {
+		cmd = git("switch", "--create", targetBranch)
+	} else if _, branch, qualified := strings.Cut(targetBranch, "/"); qualified &&
+		git("show-ref", "--verify", "--quiet", "refs/remotes/"+targetBranch).Run() == nil &&
+		git("show-ref", "--verify", "--quiet", "refs/heads/"+targetBranch).Run() != nil {
+		// A qualified remote must produce a tracking branch, not detached HEAD.
+		expected = branch
+		cmd = git("switch", "--track", "--", targetBranch)
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		sanitizedOut := strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", " ")
@@ -244,9 +256,14 @@ func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	ref, err := projectGitClient().Branch(ctx, dir)
+	if err != nil || ref != "refs/heads/"+expected {
+		writeError(w, http.StatusConflict, "could not confirm the checked-out branch; refresh Git status")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":        true,
-		"current_branch": targetBranch,
+		"current_branch": strings.TrimPrefix(ref, "refs/heads/"),
 		"output":         strings.TrimSpace(string(out)),
 	})
 }
@@ -506,9 +523,8 @@ func readGitHead(dir string) (name string, detached bool) {
 		// filesystem boundaries. Keep ordinary project roots process-free.
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir")
+		cmd := executil.GitCommandContext(ctx, "git", "rev-parse", "--absolute-git-dir")
 		cmd.Dir = dir
-		executil.HideConsoleWindow(cmd)
 		out, resolveErr := cmd.Output()
 		if resolveErr != nil {
 			return "", false
