@@ -322,7 +322,10 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			case size := <-resizeRequests:
 				rpcClient, err := protocol.NewClient(runtimeID)
 				if err == nil {
-					_ = rpcClient.Resize(size[0], size[1])
+					// A queued size can outlive the lease while the host connects.
+					if broker.IsWriter(agentID, ws) {
+						_ = rpcClient.Resize(size[0], size[1])
+					}
 					_ = rpcClient.Close()
 				}
 			}
