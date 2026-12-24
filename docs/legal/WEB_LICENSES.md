@@ -6,7 +6,7 @@
 
 Escopo: dependências declaradas em `web/package.json` presentes em `web/node_modules`. Pacotes não instalados aparecem como `NOT INSTALLED` e exigem `bun install` para revisão.
 
-- Componentes: 576
+- Componentes: 559
 - Precisam de revisão: 0
 
 | Componente | Versão | Licença | Arquivo | Estado |
@@ -47,7 +47,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@commitlint/ensure` | `21.2.0` | MIT | package.json | OK |
 | `@commitlint/execute-rule` | `21.0.1` | MIT | package.json | OK |
 | `@commitlint/format` | `21.2.2` | MIT | package.json | OK |
-| `semver` | `7.8.5` | ISC | package.json | OK |
 | `@commitlint/is-ignored` | `21.2.2` | MIT | package.json | OK |
 | `@commitlint/lint` | `21.2.2` | MIT | package.json | OK |
 | `@commitlint/load` | `21.2.2` | MIT | package.json | OK |
@@ -59,7 +58,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@commitlint/to-lines` | `21.0.1` | MIT | package.json | OK |
 | `@commitlint/top-level` | `21.2.0` | MIT | package.json | OK |
 | `@commitlint/types` | `21.2.0` | MIT | package.json | OK |
-| `semver` | `7.8.5` | ISC | package.json | OK |
 | `@conventional-changelog/git-client` | `3.1.2` | MIT | package.json | OK |
 | `@conventional-changelog/template` | `1.4.0` | MIT | package.json | OK |
 | `@csstools/css-calc` | `3.3.0` | MIT | package.json | OK |
@@ -90,7 +88,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@humanfs/types` | `0.15.0` | Apache-2.0 | package.json | OK |
 | `@humanwhocodes/module-importer` | `1.0.1` | Apache-2.0 | package.json | OK |
 | `@humanwhocodes/retry` | `0.4.3` | Apache-2.0 | package.json | OK |
-| `@isaacs/nonrecursive-glob-match` | `1.1.9` | BlueOak-1.0.0 | package.json | OK |
+| `@isaacs/nonrecursive-glob-match` | `1.1.10` | BlueOak-1.0.0 | package.json | OK |
 | `@jridgewell/gen-mapping` | `0.3.13` | MIT | package.json | OK |
 | `@jridgewell/remapping` | `2.3.5` | MIT | package.json | OK |
 | `@jridgewell/resolve-uri` | `3.1.2` | MIT | package.json | OK |
@@ -166,7 +164,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@radix-ui/react-use-size` | `1.1.4` | MIT | package.json | OK |
 | `@radix-ui/react-visually-hidden` | `1.2.11` | MIT | package.json | OK |
 | `@radix-ui/rect` | `1.1.3` | MIT | package.json | OK |
-| `@radix-ui/utils` | `0.0.6` | MIT | package.json | OK |
 | `@rollup/rollup-linux-x64-gnu` | `4.63.1` | MIT | package.json | OK |
 | `@rollup/rollup-linux-x64-musl` | `4.63.1` | MIT | package.json | OK |
 | `@simple-libs/child-process-utils` | `2.0.0` | MIT | package.json | OK |
@@ -178,13 +175,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@tailwindcss/oxide` | `4.3.3` | MIT | package.json | OK |
 | `@tailwindcss/oxide-linux-x64-gnu` | `4.3.3` | MIT | package.json | OK |
 | `@tailwindcss/oxide-linux-x64-musl` | `4.3.3` | MIT | package.json | OK |
-| `@emnapi/core` | `1.11.3` | MIT | package.json | OK |
-| `@emnapi/runtime` | `1.11.3` | MIT | package.json | OK |
-| `@emnapi/wasi-threads` | `1.2.3` | MIT | package.json | OK |
-| `@napi-rs/wasm-runtime` | `1.2.2` | MIT | package.json | OK |
-| `@tybys/wasm-util` | `0.10.3` | MIT | package.json | OK |
-| `tslib` | `2.8.1` | 0BSD | package.json | OK |
-| `@tailwindcss/oxide-wasm32-wasi` | `4.3.5` | MIT | package.json | OK |
 | `@types/chai` | `5.2.3` | MIT | package.json | OK |
 | `@types/d3-color` | `3.1.3` | MIT | package.json | OK |
 | `@types/d3-drag` | `3.0.7` | MIT | package.json | OK |
@@ -200,21 +190,20 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@types/react-dom` | `19.2.5` | MIT | package.json | OK |
 | `@types/trusted-types` | `2.0.7` | MIT | package.json | OK |
 | `ignore` | `7.0.6` | MIT | package.json | OK |
-| `@typescript-eslint/eslint-plugin` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/parser` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/project-service` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/scope-manager` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/tsconfig-utils` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/type-utils` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/types` | `8.68.0` | MIT | package.json | OK |
+| `@typescript-eslint/eslint-plugin` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/parser` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/project-service` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/scope-manager` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/tsconfig-utils` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/type-utils` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/types` | `8.77.0` | MIT | package.json | OK |
 | `balanced-match` | `4.0.4` | MIT | package.json | OK |
-| `brace-expansion` | `5.0.12` | MIT | package.json | OK |
-| `minimatch` | `10.2.6` | BlueOak-1.0.0 | package.json | OK |
-| `semver` | `7.8.5` | ISC | package.json | OK |
-| `@typescript-eslint/typescript-estree` | `8.68.0` | MIT | package.json | OK |
-| `@typescript-eslint/utils` | `8.68.0` | MIT | package.json | OK |
+| `brace-expansion` | `5.1.6` | MIT | package.json | OK |
+| `minimatch` | `11.0.22` | BlueOak-1.0.0 | package.json | OK |
+| `@typescript-eslint/typescript-estree` | `8.77.0` | MIT | package.json | OK |
+| `@typescript-eslint/utils` | `8.77.0` | MIT | package.json | OK |
 | `eslint-visitor-keys` | `5.0.1` | Apache-2.0 | package.json | OK |
-| `@typescript-eslint/visitor-keys` | `8.68.0` | MIT | package.json | OK |
+| `@typescript-eslint/visitor-keys` | `8.77.0` | MIT | package.json | OK |
 | `@vitest/expect` | `4.1.12` | MIT | package.json | OK |
 | `@vitest/mocker` | `4.1.12` | MIT | package.json | OK |
 | `@vitest/pretty-format` | `4.1.12` | MIT | package.json | OK |
@@ -254,7 +243,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `caniuse-lite` | `1.0.30001810` | CC-BY-4.0 | package.json | OK |
 | `chai` | `6.3.0` | MIT | package.json | OK |
 | `chalk` | `4.1.2` | MIT | package.json | OK |
-| `character-entities` | `2.0.2` | MIT | package.json | OK |
 | `chokidar` | `5.0.0` | MIT | package.json | OK |
 | `classcat` | `5.0.5` | MIT | package.json | OK |
 | `cli-cursor` | `5.0.0` | MIT | package.json | OK |
@@ -281,9 +269,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `cosmiconfig-typescript-loader` | `6.3.0` | MIT | package.json | OK |
 | `cross-spawn` | `7.1.2` | MIT | package.json | OK |
 | `css-functions-list` | `3.3.3` | MIT | package.json | OK |
-| `source-map-js` | `1.2.2` | BSD-3-Clause | package.json | OK |
 | `css-tree` | `3.2.1` | MIT | package.json | OK |
-| `cssesc` | `3.0.0` | MIT | package.json | OK |
 | `csstype` | `3.2.3` | MIT | package.json | OK |
 | `d3-color` | `3.1.0` | ISC | package.json | OK |
 | `d3-dispatch` | `3.0.1` | ISC | package.json | OK |
@@ -294,7 +280,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `d3-timer` | `3.0.1` | ISC | package.json | OK |
 | `d3-transition` | `3.0.1` | ISC | package.json | OK |
 | `d3-zoom` | `3.0.0` | ISC | package.json | OK |
-| `whatwg-url` | `17.3.0` | MIT | package.json | OK |
 | `data-urls` | `8.0.0` | MIT | package.json | OK |
 | `debug` | `4.4.3` | MIT | package.json | OK |
 | `decimal.js` | `10.6.0` | MIT | package.json | OK |
@@ -310,7 +295,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `environment` | `1.1.0` | MIT | package.json | OK |
 | `error-ex` | `1.3.4` | MIT | package.json | OK |
 | `es-module-lexer` | `2.3.2` | MIT | package.json | OK |
-| `es-toolkit` | `1.52.0` | MIT | package.json | OK |
+| `es-toolkit` | `1.54.0` | MIT | package.json | OK |
 | `esbuild` | `0.28.2` | MIT | package.json | OK |
 | `escalade` | `3.2.0` | MIT | package.json | OK |
 | `escape-string-regexp` | `4.0.0` | MIT | package.json | OK |
@@ -339,7 +324,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `file-entry-cache` | `8.0.0` | MIT | package.json | OK |
 | `fill-range` | `7.1.1` | MIT | package.json | OK |
 | `find-up` | `5.0.0` | MIT | package.json | OK |
-| `keyv` | `4.5.4` | MIT | package.json | OK |
 | `flat-cache` | `4.0.1` | MIT | package.json | OK |
 | `flatted` | `3.4.4` | ISC | package.json | OK |
 | `gensync` | `1.0.0-beta.2` | MIT | package.json | OK |
@@ -458,7 +442,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `postcss-resolve-nested-selector` | `0.1.6` | MIT | package.json | OK |
 | `postcss-safe-parser` | `7.1.0` | MIT | package.json | OK |
 | `postcss-scss` | `4.0.9` | MIT | package.json | OK |
-| `postcss-selector-parser` | `7.1.6` | MIT | package.json | OK |
+| `postcss-selector-parser` | `7.1.8` | MIT | package.json | OK |
 | `postcss-value-parser` | `4.2.0` | MIT | package.json | OK |
 | `prelude-ls` | `1.2.1` | MIT | package.json | OK |
 | `prettier` | `3.9.6` | MIT | package.json | OK |
@@ -518,7 +502,6 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `stylelint-config-recommended-scss` | `17.0.1` | MIT | package.json | OK |
 | `stylelint-config-standard` | `40.0.0` | MIT | package.json | OK |
 | `stylelint-config-standard-scss` | `17.0.0` | MIT | package.json | OK |
-| `postcss-selector-parser` | `7.1.6` | MIT | package.json | OK |
 | `stylelint-scss` | `7.2.0` | MIT | package.json | OK |
 | `has-flag` | `4.0.0` | MIT | package.json | OK |
 | `supports-color` | `7.2.0` | MIT | package.json | OK |
@@ -546,7 +529,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `tslib` | `2.8.1` | 0BSD | package.json | OK |
 | `type-check` | `0.4.0` | MIT | package.json | OK |
 | `typescript` | `5.9.3` | Apache-2.0 | package.json | OK |
-| `typescript-eslint` | `8.68.0` | MIT | package.json | OK |
+| `typescript-eslint` | `8.77.0` | MIT | package.json | OK |
 | `undici` | `8.13.1` | MIT | package.json | OK |
 | `undici-types` | `8.3.0` | MIT | package.json | OK |
 | `unicorn-magic` | `0.4.0` | MIT | package.json | OK |

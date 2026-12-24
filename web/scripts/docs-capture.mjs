@@ -280,6 +280,11 @@ try {
       ],
     },
   );
+  // This fixture demonstrates a returning operator. The fresh profile
+  // journey including keyboard dismissal lives in e2e-local-first.mjs.
+  await context.addInitScript(() => {
+    window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+  });
   const page = await context.newPage();
   const websocketHandshakeDiagnostics = [];
   const websocketRequestIds = new Set();
