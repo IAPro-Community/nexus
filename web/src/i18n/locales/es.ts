@@ -4463,6 +4463,8 @@ export const es = {
     searchNext: 'Siguiente coincidencia',
     searchPrevious: 'Coincidencia anterior',
     searchCaseSensitive: 'Distinguir mayúsculas',
+    fontSizeGroup: 'Tamaño del texto del terminal',
+    actionsGroup: 'Acciones del terminal',
     pauseFollowing: 'Pausar desplazamiento automático en vivo',
     resumeFollowing: 'Reanudar desplazamiento automático en vivo',
     disconnected: 'Host del terminal desconectado',

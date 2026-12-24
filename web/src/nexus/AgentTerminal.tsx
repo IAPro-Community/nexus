@@ -1123,37 +1123,6 @@ export const AgentTerminal: React.FC<{
 
   const terminalActions = (
     <div className="nx-agent-terminal__controls">
-      {/* Terminal Font Size Zoom Controls */}
-      <div className={styles.zoomGroup} role="group" aria-label="Terminal font size">
-        <button
-          type="button"
-          className={styles.zoomBtn}
-          onClick={handleZoomOut}
-          title={t('terminal.zoomOut')}
-          aria-label={t('terminal.zoomOut')}
-        >
-          <Minus size={11} />
-        </button>
-        <button
-          type="button"
-          className={styles.zoomLabel}
-          onClick={handleResetZoom}
-          title={t('terminal.resetZoom')}
-          aria-label={t('terminal.resetZoom')}
-        >
-          {fontSize}px
-        </button>
-        <button
-          type="button"
-          className={styles.zoomBtn}
-          onClick={handleZoomIn}
-          title={t('terminal.zoomIn')}
-          aria-label={t('terminal.zoomIn')}
-        >
-          <Plus size={11} />
-        </button>
-      </div>
-
       <button
         type="button"
         className={styles.followBtn}
@@ -1165,10 +1134,6 @@ export const AgentTerminal: React.FC<{
       >
         {followsOutput ? <Pause size={12} /> : <Play size={12} />}
       </button>
-      {projectId && (
-        <FeatureTour projectId={projectId} surface="agent-terminal" compact={windowChrome} />
-      )}
-
       {role === 'CONTROL' ? null : (
         <>
           <span className="nx-agent-terminal__lease" data-role="VIEW_ONLY">
@@ -1263,6 +1228,40 @@ export const AgentTerminal: React.FC<{
           </button>
         </Tooltip>
       )}
+      {/* Terminal Font Size Zoom Controls */}
+      <div className={styles.zoomGroup} role="group" aria-label={t('terminal.fontSizeGroup')}>
+        <button
+          type="button"
+          className={styles.zoomBtn}
+          onClick={handleZoomOut}
+          title={t('terminal.zoomOut')}
+          aria-label={t('terminal.zoomOut')}
+        >
+          <Minus size={11} />
+        </button>
+        <button
+          type="button"
+          className={styles.zoomLabel}
+          onClick={handleResetZoom}
+          title={t('terminal.resetZoom')}
+          aria-label={t('terminal.resetZoom')}
+        >
+          {fontSize}px
+        </button>
+        <button
+          type="button"
+          className={styles.zoomBtn}
+          onClick={handleZoomIn}
+          title={t('terminal.zoomIn')}
+          aria-label={t('terminal.zoomIn')}
+        >
+          <Plus size={11} />
+        </button>
+      </div>
+
+      {projectId && (
+        <FeatureTour projectId={projectId} surface="agent-terminal" compact={windowChrome} />
+      )}
     </div>
   );
 
@@ -1310,7 +1309,8 @@ export const AgentTerminal: React.FC<{
       {windowChrome && (
         <div
           className={`nx-agent-terminal__toolbar nx-agent-terminal__toolbar--actions ${styles.compactToolbar}`}
-          aria-label="Terminal actions"
+          role="group"
+          aria-label={t('terminal.actionsGroup')}
         >
           <div className={styles.toolbarLeft}>
             <ExecutionRoleSelector

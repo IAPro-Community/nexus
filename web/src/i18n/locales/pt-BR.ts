@@ -4448,6 +4448,8 @@ export const ptBR = {
     searchNext: 'Próxima ocorrência',
     searchPrevious: 'Ocorrência anterior',
     searchCaseSensitive: 'Diferenciar maiúsculas',
+    fontSizeGroup: 'Tamanho do texto do terminal',
+    actionsGroup: 'Ações do terminal',
     pauseFollowing: 'Pausar rolagem automática ao vivo',
     resumeFollowing: 'Retomar rolagem automática ao vivo',
     disconnected: 'Host do terminal desconectado',

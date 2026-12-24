@@ -152,6 +152,22 @@ async function main() {
     await page.waitForFunction(() =>
       document.querySelector('.xterm-rows')?.textContent?.includes('FOLLOW_E2E_BASE_69'),
     );
+    // Both the live view action and the optional tour must be independently reachable.
+    assert.ok(
+      await follow.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        );
+      }),
+      'follow button must be unobstructed without scrolling the toolbar',
+    );
+    await page.screenshot({ path: path.join(artifacts, 'agent-terminal-live.png') });
+    await follow.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await follow.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('Enter');
+    assert.equal(await follow.getAttribute('aria-pressed'), 'true');
     await follow.click();
     assert.equal(await follow.getAttribute('aria-pressed'), 'false');
     const viewport = page.locator('.xterm-viewport');

@@ -247,7 +247,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'agent-terminal-follow',
-    revision: 1,
+    revision: 2,
     surfaces: ['agent-terminal'],
     openSurface: 'work',
     target: '[data-tour="agent-terminal-follow"]',

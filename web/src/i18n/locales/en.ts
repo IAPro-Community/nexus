@@ -4409,6 +4409,8 @@ export const en = {
     searchNext: 'Next match',
     searchPrevious: 'Previous match',
     searchCaseSensitive: 'Case sensitive',
+    fontSizeGroup: 'Terminal font size',
+    actionsGroup: 'Terminal actions',
     pauseFollowing: 'Pause live auto-scroll',
     resumeFollowing: 'Resume live auto-scroll',
     disconnected: 'Terminal host disconnected',
