@@ -24,7 +24,7 @@ export const MobileNav: React.FC<{
   const { t } = useTranslation();
   const current = (tab: MobileTab) => (active === tab ? ('page' as const) : undefined);
   return (
-    <nav className={styles.nav} aria-label={t('mobile.nav')}>
+    <nav className={styles.nav} data-mobile-nav aria-label={t('mobile.nav')}>
       <button type="button" aria-current={current('agents')} onClick={onAgents}>
         <span className={styles.icon}>
           <Bot size={22} aria-hidden="true" />
@@ -45,7 +45,12 @@ export const MobileNav: React.FC<{
         </span>
         <span>{t('mobile.terminal')}</span>
       </button>
-      <button type="button" aria-current={current('project')} onClick={onProject}>
+      <button
+        type="button"
+        data-tab="project"
+        aria-current={current('project')}
+        onClick={onProject}
+      >
         <span className={styles.icon}>
           <FolderGit2 size={22} aria-hidden="true" />
         </span>
@@ -53,7 +58,7 @@ export const MobileNav: React.FC<{
       </button>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <button type="button" aria-current={current('more')}>
+          <button type="button" data-tab="more" aria-current={current('more')}>
             <span className={styles.icon}>
               <Menu size={22} aria-hidden="true" />
             </span>
@@ -63,7 +68,12 @@ export const MobileNav: React.FC<{
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={styles.menu} side="top" align="end" sideOffset={8}>
             {moreItems.map((item) => (
-              <DropdownMenu.Item key={item.id} className={styles.item} onSelect={item.onSelect}>
+              <DropdownMenu.Item
+                key={item.id}
+                className={styles.item}
+                data-kind={item.id}
+                onSelect={item.onSelect}
+              >
                 {item.icon}
                 {item.label}
               </DropdownMenu.Item>

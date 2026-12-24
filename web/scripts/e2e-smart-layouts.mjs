@@ -87,7 +87,9 @@ function openTerminalsAndDesktop(page) {
 
 async function main() {
   console.log('=== Smart Layouts browser E2E ===');
-  const { server, bootstrapUrl, isolatedProjectPath, getOutput } = await startFixtureServer({ features: ['SMART_LAYOUTS'] });
+  const { server, bootstrapUrl, isolatedProjectPath, getOutput } = await startFixtureServer({
+    features: ['SMART_LAYOUTS'],
+  });
   let browser;
   let context;
   let page;
@@ -165,7 +167,7 @@ async function main() {
     await page.waitForSelector('.nx-command-palette', { state: 'detached', timeout: 10000 });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('.nx-workspace-tab[data-kind="terminals"]').first().focus();
+    await page.locator('[data-mobile-nav] [data-tab="project"]').focus();
     await page.keyboard.press('Control+k');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     const mobilePaletteBounds = await page.evaluate(() => {
@@ -208,8 +210,7 @@ async function main() {
     await page.waitForSelector('.nx-command-palette', { state: 'detached', timeout: 10000 });
     await page.waitForFunction(
       () =>
-        document.activeElement ===
-        document.querySelector('.nx-workspace-tab[data-kind="terminals"]'),
+        document.activeElement === document.querySelector('[data-mobile-nav] [data-tab="project"]'),
       undefined,
       { timeout: 10000 },
     );

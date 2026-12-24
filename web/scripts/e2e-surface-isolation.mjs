@@ -106,7 +106,31 @@ async function activeTabKind(page) {
   );
 }
 
+/** Phones have a bottom bar instead of the tab strip. */
+const isPhone = (page) => page.viewportSize().width <= 820;
+
+async function openOnPhone(page, kind) {
+  const nav = page.locator('[data-mobile-nav]');
+  await nav.waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await page.locator('.nx-workspace-tab').count(), 0, 'phones have no tab strip');
+  if (kind === 'overview') await nav.locator('[data-tab="project"]').click();
+  else {
+    await nav.locator('[data-tab="more"]').click();
+    await page.locator(`[role="menuitem"][data-kind="${kind}"]`).click();
+    await page.locator('[role="menu"]').waitFor({ state: 'detached', timeout: 10000 });
+  }
+  await page.waitForFunction(
+    (expected) =>
+      document
+        .querySelector('.nx-workspace-panel[data-active="true"]:not([hidden])')
+        ?.getAttribute('data-kind') === expected,
+    kind,
+    { timeout: 10000 },
+  );
+}
+
 async function clickProductTab(page, kind) {
+  if (isPhone(page)) return openOnPhone(page, kind);
   const tab = page.locator(`.nx-workspace-tab[data-kind="${kind}"]`).first();
   await tab.waitFor({ state: 'visible', timeout: 10000 });
   await tab.click();
@@ -129,7 +153,12 @@ async function assertIsolation(page, label) {
     const selected = document.querySelector('.nx-workspace-tab[aria-selected="true"]');
     const selectedKind = selected?.getAttribute('data-kind') || '';
     const controlsId = selected?.getAttribute('aria-controls') || '';
-    const controlled = controlsId ? document.getElementById(controlsId) : null;
+    // Without tabs, the visible panel itself must be the active one.
+    const controlled = document.querySelector('[data-mobile-nav]')
+      ? document.querySelector('.nx-workspace-panel[data-active="true"]')
+      : controlsId
+        ? document.getElementById(controlsId)
+        : null;
     const q = (sel) => document.querySelectorAll(sel).length;
     const visibleQ = (sel) =>
       [...document.querySelectorAll(sel)].filter((el) => {

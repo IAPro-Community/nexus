@@ -386,6 +386,7 @@ const WorkspaceStackView: React.FC<{
             id={`nx-panel-${activeProduct.id}`}
             aria-labelledby={`nx-tab-${activeProduct.id}`}
             data-active="true"
+            data-kind={activeProduct.type}
             className="nx-workspace-panel"
           >
             {renderSurface(activeProduct)}
