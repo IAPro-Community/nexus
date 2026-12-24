@@ -1,0 +1,24 @@
+{
+  "passes": 39,
+  "incomplete": 1,
+  "issues": [
+    [
+      "page-has-heading-one",
+      "moderate",
+      1,
+      [
+        "html"
+      ],
+      "Fix all of the following:\n  Page must have a level-one heading"
+    ],
+    [
+      "region",
+      "moderate",
+      1,
+      [
+        "body > div:nth-child(3)"
+      ],
+      "Fix any of the following:\n  Some page content is not contained by landmarks"
+    ]
+  ]
+}

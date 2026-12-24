@@ -3,7 +3,7 @@
 **Ensaio do Store aprovado em Linux amd64. A reversão integral do aplicativo segue pendente.**
 Em 24/12/2026, o ensaio usou o código do Store da [v1.0.1 publicada](../../release-status.md)
 (`7e110c64456309a8a8eb59259165fb8c45a1996c`, esquema 44) e o destino
-`5c50da87e6d63fc706442551f82e024abbbb8f36` (esquema 56).
+`f7d597d6b0b62410a742c503357d73954f00e785` (esquema 56).
 
 ## Como repetir
 
@@ -22,13 +22,15 @@ invariantes antes de aceitar o resultado. O JSON de sucesso identifica ambos os 
 
 ## Resultado observado
 
+[Saída do ensaio](evidence/store.json)
+
 | Etapa | Esquema verificado | Tempo com verificações |
 | --- | --- | ---: |
-| Backup SQLite com a origem aberta e páginas confirmadas no WAL | 44 | 128,94 ms |
-| Aborto ao registrar a migração 56 na cópia | 55 | 301,04 ms |
-| Recuperação em outro diretório com o Store publicado | 44 | 50,86 ms |
-| Nova tentativa na cópia interrompida após remover a falha | 56 | 130,25 ms |
-| Segunda recuperação em diretório novo com o Store publicado | 44 | 49,16 ms |
+| Backup SQLite com a origem aberta e páginas confirmadas no WAL | 44 | 114,61 ms |
+| Aborto ao registrar a migração 56 na cópia | 55 | 102,01 ms |
+| Recuperação em outro diretório com o Store publicado | 44 | 39,57 ms |
+| Nova tentativa na cópia interrompida após remover a falha | 56 | 71,30 ms |
+| Segunda recuperação em diretório novo com o Store publicado | 44 | 40,74 ms |
 
 A API de backup do SQLite incluiu os dados do WAL de 156.592 bytes. O arquivo
 principal, o backup e cada restauração mediram 1.044.480 bytes por arquivo.

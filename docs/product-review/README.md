@@ -2,7 +2,9 @@
 
 24 de dezembro de 2026 · [Base 8b6eb504](https://github.com/IAPro-Community/nexus/tree/8b6eb504fe1e8b29a00c4bf09071d57d8d7ab59d) · release/v1.0.0 · **REPOSITION**, confiança média na necessidade de foco. **NO_GO** para homologação integral.
 
-Comece pelo [resumo executivo](00-executive-summary.md) e pelo [veredito](22-final-verdict.md). Para questionar a recomendação, leia o [anti-pitch](21-anti-pitch.md). Para executar mudanças futuras, use o [backlog](backlog/iniciativas.md). Nenhuma mudança funcional faz parte desta entrega.
+**[Evolução implementada e decisão atual](evolution/README.md)** · [Gates e reprodução](evolution/quality.md) · [Scorecard comparativo](evolution/scorecard.md) · [Estado recuperável](evolution/state.json)
+
+Para a fotografia inicial, comece pelo [resumo executivo](00-executive-summary.md) e pelo [veredito](22-final-verdict.md). Para questionar a recomendação, leia o [anti-pitch](21-anti-pitch.md). O [backlog](backlog/iniciativas.md) registra os critérios propostos antes da implementação.
 
 ## Índice das 18 fases
 
@@ -30,6 +32,6 @@ Os pareceres são 15 perspectivas analíticas distribuídas entre quatro revisor
 
 **Leitura das afirmações.** Resultados observados e documentos datados são fatos no respectivo escopo. Interpretações de causalidade ou impacto são inferências. HIP e propostas ainda não ensaiadas são hipóteses. Notas, prioridades e destino das funções são julgamentos, sem aprovação de release. N/A expressa falta de evidência. Um teste com fixture não prova uma entrega real de IA.
 
-**Controle de versão.** Links relativos para código devem ser lidos no SHA fixado. O histórico contém uma publicação anterior em 7e110c64 e três controles locais posteriores, c22f6c8e, c78c2111 e 2bbbf509, com testes específicos. A versão final deste dossiê é a pasta local completa. O commit concorrente do terminal foi revisado por seu autor para excluir arquivos parciais da auditoria. O índice não contém a entrega no momento da validação. Não houve commit, alteração de índice, push ou publicação pela equipe de auditoria.
+**Controle de versão.** Os links para o produto nos pareceres originais se referem à base indicada ou ao SHA associado a cada controle no [registro de ensaios](evidence/testes.md). O diagnóstico inicial foi separado da etapa posterior de mudanças autorizadas. A [evolução](evolution/README.md) distingue os resultados por versão.
 
-**Integridade local.** Na pasta docs/product-review, executar `sha256sum -c evidence/SHA256SUMS`. O manifesto cobre os demais arquivos da entrega. Os hashes identificam o conjunto local sem certificar a origem ou a release.
+**Integridade local.** Em `docs/product-review`, executar `sha256sum -c evidence/SHA256SUMS` para o dossiê inicial com este índice atualizado. Em `evolution`, executar `sha256sum -c SHA256SUMS` para a execução. Os manifestos identificam conjuntos locais sem certificar autoria ou publicação.

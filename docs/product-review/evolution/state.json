@@ -1,0 +1,200 @@
+{
+  "data": "2026-12-24",
+  "objetivo": "Retomar o trabalho no contexto certo, com controle e consentimento verificáveis",
+  "ramo": "release/v1.0.0",
+  "diagnostico": "8b6eb504",
+  "controle": "d86e39c5",
+  "base_integracao": "d74cba59",
+  "candidato": "f7d597d6b0b62410a742c503357d73954f00e785",
+  "tecnica": "NO-GO",
+  "produto": "NEEDS VALIDATION",
+  "direcao": "REPOSITION",
+  "aceite": "quality.md",
+  "plano": "../backlog/iniciativas.md",
+  "decisao": "ADR-02.md",
+  "evidencia": "evidence/gates.json",
+  "rollback": "restore.md",
+  "revisao": "red-team.md",
+  "alteracoes_paralelas": "Preservar o diretório compartilhado. Conferir mudanças de quotas e migração 57 separadamente. Nenhum merge, deploy ou push autorizado.",
+  "proxima_acao": "Verificar HEAD, estado do Git e hashes. Revalidar diferenças em cópia isolada. Obter autorização para participantes e ensaio externo antes de executar EXP-01 e REV-02.",
+  "descobertas": [
+    {
+      "id": "REV-01",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "148acea6",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-02",
+      "estado": "BLOCKED",
+      "decisao": "FIX",
+      "referencia": "41662217",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-03",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "089224b2",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-04",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "f430210d",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-05",
+      "estado": "VALIDATED",
+      "decisao": "SIMPLIFY",
+      "referencia": "f1858843",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-06",
+      "estado": "BLOCKED",
+      "decisao": "VALIDATE",
+      "referencia": "EXP-01",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-07",
+      "estado": "CLOSED",
+      "decisao": "FIX",
+      "referencia": "e1e24230",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-08",
+      "estado": "VALIDATED",
+      "decisao": "REFACTOR",
+      "referencia": "f016a489",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-09",
+      "estado": "BLOCKED",
+      "decisao": "ADD",
+      "referencia": "99d5cec6",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-10",
+      "estado": "IMPLEMENTED",
+      "decisao": "CONSOLIDATE",
+      "referencia": "22fe679d",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "REV-11",
+      "estado": "DEFERRED",
+      "decisao": "DEFER",
+      "referencia": "EXP-05",
+      "detalhes": "README.md"
+    },
+    {
+      "id": "RT-01",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "ab8af91c",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-02",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "ab8af91c",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-03",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "41662217",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-04",
+      "estado": "IMPLEMENTED",
+      "decisao": "FIX",
+      "referencia": "ab8af91c",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-05",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "ab8af91c",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-06",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "f1858843",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-07",
+      "estado": "CLOSED",
+      "decisao": "FIX",
+      "referencia": "f1858843",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-08",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "8e61a094",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "RT-09",
+      "estado": "VALIDATED",
+      "decisao": "FIX",
+      "referencia": "f7d597d6",
+      "detalhes": "red-team.md"
+    },
+    {
+      "id": "QA-01",
+      "estado": "VERIFIED",
+      "decisao": "VALIDATE",
+      "referencia": "axe region no terminal, verificar com tecnologia assistiva",
+      "detalhes": "quality.md"
+    },
+    {
+      "id": "QA-02",
+      "estado": "BLOCKED",
+      "decisao": "DEFER",
+      "referencia": "Procedência da interface e migração 57 da frente paralela exigem nova homologação em SHA integrado",
+      "detalhes": "quality.md"
+    },
+    {
+      "id": "QA-03",
+      "estado": "CLOSED",
+      "decisao": "FIX",
+      "referencia": "b8dd283b e 12301862, tempo da suíte de corrida e navegação durante captura",
+      "detalhes": "quality.md"
+    },
+    {
+      "id": "QA-04",
+      "estado": "BLOCKED",
+      "decisao": "VALIDATE",
+      "referencia": "Perfil legado do Bridge requer versão sem fila e com projectContext e plansValidate",
+      "detalhes": "quality.md"
+    }
+  ],
+  "gates_locais": {
+    "candidato": "PASS para build, qualidade, vet, dependências, jornadas e Store",
+    "documentacao_candidato": "PASS",
+    "documentacao_com_alteracoes_concorrentes": "FAIL",
+    "interoperabilidade_duravel_previa": "PASS",
+    "interoperabilidade_legada": "FAIL",
+    "recuperacao_completa": "BLOCKED",
+    "acessibilidade_integral": "FAIL",
+    "publicacao": "BLOCKED"
+  }
+}
