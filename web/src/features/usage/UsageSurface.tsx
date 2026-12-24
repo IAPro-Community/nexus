@@ -25,7 +25,7 @@ import type {
   ProviderInfo,
   RecommendationResult,
 } from '../../types';
-import { asArray } from '../../lib/safeArray';
+import { asArray, asStringArray } from '../../lib/safeArray';
 import { useVisibilityInterval } from '../../lib/useVisibilityInterval';
 import {
   summarizeHostSessionImports,
@@ -235,7 +235,7 @@ export const UsageSurface: React.FC<{
       let acknowledged: string[] = [];
       try {
         const raw = window.localStorage.getItem(storageKey);
-        acknowledged = raw ? (JSON.parse(raw) as string[]) : [];
+        acknowledged = raw ? asStringArray(JSON.parse(raw)) : [];
       } catch {
         acknowledged = [];
       }

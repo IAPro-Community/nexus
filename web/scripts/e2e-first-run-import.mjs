@@ -157,6 +157,17 @@ async function main() {
     );
     const importButton = page.getByRole('button', { name: 'Importar sessões existentes' });
     await importButton.waitFor({ state: 'visible', timeout: 10000 });
+    await page.getByRole('button', { name: 'Guia de primeiros passos' }).click();
+    await page.getByRole('button', { name: 'Avançar' }).click();
+    await page.getByRole('button', { name: 'Abrir Contas' }).click();
+    await page.waitForFunction(
+      () => document.activeElement?.hasAttribute('data-hub-account'),
+      null,
+      { timeout: 5000 },
+    );
+    assert.equal(firstRunImportRequests, 0);
+    assert.equal(quickConnectRequests, 0);
+    await page.screenshot({ path: path.join(screenshotDir, 'hub-accounts.png') });
     await importButton.click();
 
     const result = page.getByRole('status').filter({ hasText: 'Importação concluída:' });
@@ -203,6 +214,8 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 800 });
     const quickConnect = page.getByRole('button', { name: 'Conectar com 1 clique' });
     await quickConnect.waitFor({ state: 'visible', timeout: 5000 });
+    // Old or damaged preferences must not hide provider accounts.
+    await page.evaluate(() => localStorage.setItem('nexus.usage.linkedAccounts', '{}'));
     await quickConnect.click();
     await page.getByText('Conta de codex conectada com sucesso!').waitFor({
       state: 'visible',

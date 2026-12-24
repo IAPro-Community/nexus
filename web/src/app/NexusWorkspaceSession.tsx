@@ -467,7 +467,21 @@ const NexusWorkspaceSessionBody: React.FC<{
           navigate(buildProjectRoute(project.id, 'overview'));
         }}
       >
-        <HubWelcomeMount onOpenAccounts={() => navigate('/settings')} />
+        <HubWelcomeMount
+          onOpenAccounts={() => {
+            if (selected) {
+              navigate('/settings');
+              return;
+            }
+            // The settings route returns to the Hub until a project exists.
+            requestAnimationFrame(() => {
+              const action = document.querySelector<HTMLElement>(
+                '[data-hub-account]:not(:disabled)',
+              );
+              (action ?? document.getElementById('nexus-hub-readiness'))?.focus();
+            });
+          }}
+        />
       </ProjectHub>
     );
   }

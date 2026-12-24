@@ -270,7 +270,13 @@ export const ProjectHub: React.FC<{
               {t('projects.readinessVerifyAgain')}
             </Button>
           </div>
-          <div role="status" aria-live="polite" className={styles.readinessMessage}>
+          <div
+            id="nexus-hub-readiness"
+            tabIndex={-1}
+            role="status"
+            aria-live="polite"
+            className={styles.readinessMessage}
+          >
             <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
             <p>{t(readiness.descriptionKey)}</p>
           </div>
@@ -296,7 +302,12 @@ export const ProjectHub: React.FC<{
             </p>
           )}
           {readiness.status === 'needs-account' && readiness.suggestedProvider && (
-            <Button size="sm" tone="brand" onClick={() => setAccountModalOpen(true)}>
+            <Button
+              data-hub-account
+              size="sm"
+              tone="brand"
+              onClick={() => setAccountModalOpen(true)}
+            >
               <Plus size={14} aria-hidden="true" />
               {t('projects.readinessAddAccount', { provider: readiness.suggestedProvider })}
             </Button>
@@ -305,6 +316,7 @@ export const ProjectHub: React.FC<{
             <Button
               size="sm"
               tone="brand"
+              data-hub-account
               disabled={loginBusy}
               onClick={() => void openExistingLogin(readiness.suggestedProvider)}
             >
