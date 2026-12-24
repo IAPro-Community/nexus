@@ -198,7 +198,7 @@ export const ProjectOverviewSurface: React.FC<{
     <div className="nx-surface-scroll">
       <div className="nx-page-header">
         <div>
-          <span className="nx-eyebrow">Workspace OS · Terminais do Projeto</span>
+          <span className="nx-eyebrow">{t('overview.eyebrow')}</span>
           <h1>{project.name}</h1>
           <p>
             {project.canonical_path} ·{' '}
@@ -212,7 +212,8 @@ export const ProjectOverviewSurface: React.FC<{
             onNewAgent={onNewAgent}
             onNewAISession={onNewAISession}
             onProjectShell={onProjectShell}
-            size="sm"
+            size="md"
+            className={styles.createActions}
           />
           {onOpenChat ? (
             <Button tone="brand" onClick={onOpenChat}>
@@ -221,7 +222,7 @@ export const ProjectOverviewSurface: React.FC<{
           ) : null}
           {onOpenResources ? (
             <Button tone="ghost" onClick={onOpenResources}>
-              Contas de IA
+              {t('overview.aiAccounts')}
             </Button>
           ) : null}
           {onOpenComposer ? (
@@ -468,7 +469,7 @@ export const ProjectOverviewSurface: React.FC<{
               <div className={`nx-project-create-actions ${styles.emptyActions}`} data-size="md">
                 {onNewAgent && (
                   <Button tone="brand" onClick={onNewAgent}>
-                    Novo Agente
+                    {t('agents.new')}
                   </Button>
                 )}
                 <Button onClick={onNewAISession}>{t('overview.newAISession')}</Button>

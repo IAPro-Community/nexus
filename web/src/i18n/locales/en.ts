@@ -1367,6 +1367,7 @@ export const en = {
     summaryTitle: 'Summary',
   },
   overview: {
+    aiAccounts: 'AI accounts',
     openChat: 'Open Chat',
     firstQuestionCta: 'Ask your first question',
     eyebrow: 'Terminal organizer',

@@ -13,7 +13,7 @@ import {
   Spinner,
 } from '../../design-system';
 import { nexus } from '../../nexus/api';
-import { OFFICIAL_PROVIDER_INSTALL_GUIDES } from '../projects/firstRunReadiness';
+import { OFFICIAL_PROVIDER_INSTALL_GUIDES } from '../../shared/firstRunReadiness';
 import type { ProviderInfo } from '../../types';
 import styles from './RegisterProviderModal.module.scss';
 import {

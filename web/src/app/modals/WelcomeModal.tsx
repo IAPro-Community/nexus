@@ -12,9 +12,7 @@ import {
 import { Dialog, Button, Badge } from '../../design-system';
 import { OnboardingGuide } from './OnboardingGuide';
 import { nexus } from '../../nexus/api';
-import { deriveFirstRunReadiness } from '../../features/projects/firstRunReadiness';
-import { asArray } from '../../lib/safeArray';
-import type { ProviderInfo } from '../../types';
+import { useProviderReadiness } from '../../shared/useProviderReadiness';
 import styles from './WelcomeModal.module.scss';
 
 const tabs = [
@@ -34,7 +32,7 @@ export const WelcomeModal: React.FC<{
   const { t } = useTranslation();
   const baseId = useId();
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]['id']>('quickstart');
-  const [attempt, setAttempt] = useState(0);
+  const { providers, readiness, refresh } = useProviderReadiness(open);
   const navigate = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const destinations: Record<string, number> = {
       ArrowLeft: (index + tabs.length - 1) % tabs.length,
@@ -48,10 +46,6 @@ export const WelcomeModal: React.FC<{
     setActiveTab(target.id);
     document.getElementById(`${baseId}-tab-${target.id}`)?.focus();
   };
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [detectionState, setDetectionState] = useState<'checking' | 'loaded' | 'unavailable'>(
-    'checking',
-  );
   // A build without a stamped version reports "unknown": show a neutral dash
   // instead of a broken-looking "vunknown" badge.
   const versionBadge = (version?: string) =>
@@ -80,28 +74,6 @@ export const WelcomeModal: React.FC<{
       mounted = false;
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    let mounted = true;
-    setProviders([]);
-    setDetectionState('checking');
-    void nexus.listProviderInstallations().then(
-      (detected) => {
-        if (!mounted) return;
-        setProviders(asArray<ProviderInfo>(detected));
-        setDetectionState('loaded');
-      },
-      () => {
-        if (mounted) setDetectionState('unavailable');
-      },
-    );
-    return () => {
-      mounted = false;
-    };
-  }, [open, attempt]);
-
-  const readiness = deriveFirstRunReadiness(providers, detectionState);
 
   return (
     <Dialog open={open} onClose={onClose} title={t('welcome.title')}>
@@ -164,7 +136,7 @@ export const WelcomeModal: React.FC<{
               <OnboardingGuide
                 providers={providers}
                 readiness={readiness}
-                onRetry={() => setAttempt((previous) => previous + 1)}
+                onRetry={refresh}
                 onOpenAccounts={onOpenAccounts}
                 onStartTour={onStartTour}
                 onClose={onClose}

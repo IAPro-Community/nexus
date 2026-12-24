@@ -1,4 +1,4 @@
-import type { ProviderInfo } from '../../types';
+import type { ProviderInfo } from '../types';
 
 // Installation detection is a hint, NOT proof that a provider is authenticated
 // or that any quota/billing is available. Registration is always opt-in.

@@ -36,6 +36,12 @@
   gap: 8px;
 }
 
+.createActions,
+.emptyActions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .emptyActions {
   margin-top: 4px;
   justify-content: center;

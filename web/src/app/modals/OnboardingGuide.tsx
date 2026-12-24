@@ -7,7 +7,7 @@ import { nexus, type AccountPreferences } from '../../nexus/api';
 import {
   OFFICIAL_PROVIDER_INSTALL_GUIDES,
   type FirstRunReadiness,
-} from '../../features/projects/firstRunReadiness';
+} from '../../shared/firstRunReadiness';
 import { summarizeHostSessionImports } from '../../lib/hostSessionImport';
 import { asArray } from '../../lib/safeArray';
 import type { ProviderInfo } from '../../types';

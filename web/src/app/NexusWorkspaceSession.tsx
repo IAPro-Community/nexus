@@ -458,38 +458,17 @@ const NexusWorkspaceSessionBody: React.FC<{
     return <NexusSplashScreen stage="loading" />;
   }
 
-  // The first-run guide must be reachable before any project exists: the hub
-  // returns early, and the workspace shell that used to mount WelcomeModal was
-  // never reached, so a brand new installation never saw it. The modal is
-  // mounted by this wrapper (which owns the global window event) for the hub
-  // path too.
-  if (initialGlobalSurface === 'projects' || (!selected && data.projects.length === 0)) {
+  if (initialGlobalSurface === 'projects' || !selected) {
     return (
-      <>
-        <ProjectHub
-          onCreated={(project) => {
-            data.setProjects((current) => [project, ...current]);
-            setSelectedId(project.id);
-            navigate(buildProjectRoute(project.id, 'overview'));
-          }}
-        />
+      <ProjectHub
+        onCreated={(project) => {
+          data.setProjects((current) => [project, ...current]);
+          setSelectedId(project.id);
+          navigate(buildProjectRoute(project.id, 'overview'));
+        }}
+      >
         <HubWelcomeMount onOpenAccounts={() => navigate('/settings')} />
-      </>
-    );
-  }
-
-  if (!selected) {
-    return (
-      <>
-        <ProjectHub
-          onCreated={(project) => {
-            data.setProjects((current) => [project, ...current]);
-            setSelectedId(project.id);
-            navigate(buildProjectRoute(project.id, 'overview'));
-          }}
-        />
-        <HubWelcomeMount onOpenAccounts={() => navigate('/settings')} />
-      </>
+      </ProjectHub>
     );
   }
 

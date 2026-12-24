@@ -1,13 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card } from '../../design-system';
-import { nexus } from '../../nexus/api';
-import {
-  deriveFirstRunReadiness,
-  OFFICIAL_PROVIDER_INSTALL_GUIDES,
-} from '../projects/firstRunReadiness';
-import type { ProviderInfo } from '../../types';
+import { OFFICIAL_PROVIDER_INSTALL_GUIDES } from '../../shared/firstRunReadiness';
+import { useProviderReadiness } from '../../shared/useProviderReadiness';
 import styles from './ProviderReadinessBanner.module.scss';
 
 // Discovery only. The HUD is neither mounted nor consulted for provider readiness.
@@ -15,25 +11,7 @@ export const ProviderReadinessBanner: React.FC<{ onOpenAccounts: () => void }> =
   onOpenAccounts,
 }) => {
   const { t } = useTranslation();
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [state, setState] = useState<'checking' | 'loaded' | 'unavailable'>('checking');
-
-  const refresh = useCallback(async () => {
-    setState('checking');
-    try {
-      const detected = await nexus.listProviderInstallations();
-      setProviders(detected || []);
-      setState('loaded');
-    } catch {
-      setState('unavailable');
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const readiness = deriveFirstRunReadiness(providers, state);
+  const { readiness, refresh } = useProviderReadiness();
   if (readiness.status === 'checking' || readiness.status === 'ready') return null;
 
   return (

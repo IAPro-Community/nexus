@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { nexus } from '../../nexus/api';
 import { OnboardingGuide } from './OnboardingGuide';
-import { deriveFirstRunReadiness } from '../../features/projects/firstRunReadiness';
+import { deriveFirstRunReadiness } from '../../shared/firstRunReadiness';
 import { WelcomeModal } from './WelcomeModal';
 import { ProjectHub } from '../../features/projects/ProjectHub';
 import { DirectSessionLauncher } from '../../features/work/DirectSessionLauncher';
@@ -135,6 +135,29 @@ describe('local first run', () => {
     expect(options[1].getAttribute('aria-checked')).toBe('true');
     expect(options[0].tabIndex).toBe(-1);
     expect(imports).toHaveBeenCalledOnce();
+  });
+
+  it('shares a single detection and propagates guide retries to the Hub independently of doctor', async () => {
+    vi.spyOn(nexus, 'getSystemDoctor').mockImplementation(() => new Promise(() => {}));
+    vi.mocked(nexus.listProviderInstallations).mockRejectedValueOnce(new Error('offline'));
+    await act(async () =>
+      root.render(
+        <ProjectHub onCreated={vi.fn()}>
+          <WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} />
+        </ProjectHub>,
+      ),
+    );
+    const hub = container.querySelector('[data-testid="project-hub-readiness"]');
+    expect(nexus.listProviderInstallations).toHaveBeenCalledOnce();
+    expect(hub?.textContent).toContain('Não foi possível verificar os provedores');
+    const retry = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((node) => node.textContent?.includes('Verificar novamente'));
+    if (!retry) throw new Error('Guide retry missing');
+    await act(async () => retry.click());
+    expect(nexus.listProviderInstallations).toHaveBeenCalledTimes(2);
+    expect(hub?.textContent).toContain('Nenhum provedor de IA detectado');
+    expect(nexus.getSystemDoctor).toHaveBeenCalledOnce();
   });
 
   it('retains the invalid folder, announces a localised correction, and lets the user edit', async () => {

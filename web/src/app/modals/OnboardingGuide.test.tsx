@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import '../../i18n';
-import { deriveFirstRunReadiness } from '../../features/projects/firstRunReadiness';
+import { deriveFirstRunReadiness } from '../../shared/firstRunReadiness';
 import type { ProviderInfo } from '../../types';
 import { OnboardingGuide } from './OnboardingGuide';
 import { ONBOARDING_STEPS, type OnboardingStep } from './onboardingGuideModel';

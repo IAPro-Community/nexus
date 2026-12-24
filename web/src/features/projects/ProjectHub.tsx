@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import { Button, Card, Input, IconButton } from '../../design-system';
 import { nexus, type SystemDoctorReport } from '../../nexus/api';
-import type { Project, ProviderAccount, ProviderInfo } from '../../types';
-import { asArray } from '../../lib/safeArray';
+import type { Project, ProviderAccount } from '../../types';
+import { HubReadiness, useProviderReadiness } from '../../shared/useProviderReadiness';
 import { useTranslation } from 'react-i18next';
 import { DirectoryBrowserModal } from './DirectoryBrowserModal';
 import { ProjectScanModal } from './ProjectScanModal';
@@ -24,9 +24,12 @@ import {
   summarizeHostSessionImports,
   type HostSessionImportSummary,
 } from '../../lib/hostSessionImport';
-import { deriveFirstRunReadiness, OFFICIAL_PROVIDER_INSTALL_GUIDES } from './firstRunReadiness';
+import { OFFICIAL_PROVIDER_INSTALL_GUIDES } from '../../shared/firstRunReadiness';
 
-export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = ({ onCreated }) => {
+export const ProjectHub: React.FC<{
+  children?: React.ReactNode;
+  onCreated: (project: Project) => void;
+}> = ({ children, onCreated }) => {
   const { t } = useTranslation();
   const pathPlaceholder = t(
     getRepositoryPathPlaceholderKey(typeof navigator === 'undefined' ? '' : navigator.userAgent),
@@ -50,37 +53,25 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   const [sessionImportSummary, setSessionImportSummary] = useState<HostSessionImportSummary | null>(
     null,
   );
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const detection = useProviderReadiness();
+  const { readiness, refresh } = detection;
   const [doctor, setDoctor] = useState<SystemDoctorReport | null>(null);
   // The Welcome guide also mounts on the hub (see HubWelcomeMount); this entry
   // reopens it on demand through the same window event the workspace uses.
   const openGuide = () => {
     window.dispatchEvent(new CustomEvent('nexus:open-welcome'));
   };
-  const [detectionState, setDetectionState] = useState<'checking' | 'loaded' | 'unavailable'>(
-    'checking',
-  );
-
-  // Read-only detection; never create profiles, install third-party tools,
-  // inspect transcript contents or modify a user's existing authentication.
-  const detectEnvironment = useCallback(async () => {
-    setDetectionState('checking');
-    const [providersResult, doctorResult] = await Promise.allSettled([
-      nexus.listProviderInstallations(),
-      nexus.getSystemDoctor(),
-    ]);
-    if (providersResult.status === 'fulfilled') {
-      setProviders(asArray<ProviderInfo>(providersResult.value));
-      setDetectionState('loaded');
-    } else {
-      setDetectionState('unavailable');
-    }
-    setDoctor(doctorResult.status === 'fulfilled' ? doctorResult.value : null);
+  const checkDesktop = useCallback(async () => {
+    setDoctor(await nexus.getSystemDoctor().catch(() => null));
   }, []);
 
   useEffect(() => {
-    void detectEnvironment();
-  }, [detectEnvironment]);
+    void checkDesktop();
+  }, [checkDesktop]);
+
+  const detectEnvironment = async () => {
+    await Promise.all([refresh(), checkDesktop()]);
+  };
 
   // Do not manufacture account identity from a discovered CLI. Read the backend ledger.
   const openExistingLogin = async (provider?: string, profile?: string) => {
@@ -106,7 +97,6 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
     }
   };
 
-  const readiness = deriveFirstRunReadiness(providers, detectionState);
   const desktopPrerequisite = doctor?.checks?.find(
     (check) =>
       (check.id === 'platform.webview2' || check.id === 'platform.webkitgtk') &&
@@ -269,7 +259,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
             <Button
               size="sm"
               tone="ghost"
-              disabled={detectionState === 'checking' || importingSessions}
+              disabled={readiness.status === 'checking' || importingSessions}
               onClick={() => {
                 setSessionImportSummary(null);
                 setSetupError('');
@@ -290,7 +280,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
               <Button
                 size="sm"
                 tone="brand"
-                disabled={importingSessions || detectionState === 'checking'}
+                disabled={importingSessions || readiness.status === 'checking'}
                 onClick={() => void importHostSessions()}
               >
                 <RefreshCw size={14} aria-hidden="true" />
@@ -346,6 +336,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
           <span>{t('projects.tip')}</span>
         </div>
       </main>
+      <HubReadiness.Provider value={detection}>{children}</HubReadiness.Provider>
 
       <DirectoryBrowserModal
         open={dirPickerOpen}

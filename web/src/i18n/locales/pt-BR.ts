@@ -1378,6 +1378,7 @@ export const ptBR = {
     summaryTitle: 'Resumo',
   },
   overview: {
+    aiAccounts: 'Contas de IA',
     openChat: 'Abrir Chat',
     firstQuestionCta: 'Fazer a primeira pergunta',
     eyebrow: 'Organizador de terminais',

@@ -70,6 +70,23 @@ try {
     await page.locator(selector).filter({ hasText: branch }).first().waitFor();
   }
   await capture('projeto');
+  const shellAction = page.getByTestId('overview-terminal-btn');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await shellAction.waitFor();
+    await page.screenshot({ path: path.join(output, 'projeto-' + width + '.png') });
+    assert(
+      await shellAction.locator('span').isVisible(),
+      'Project terminal must have a visible label',
+    );
+    assert(
+      await shellAction.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return box.left >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+      }),
+    );
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
   await click('Nova Sessão IA');
   await page.getByText(/Para trabalhar localmente/).waitFor();
   await capture('sessao');
