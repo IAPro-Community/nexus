@@ -58,8 +58,9 @@ test-go:
 
 test: test-go test-frontend
 
+# The complete web package can take over 15 minutes under the race detector.
 test-e2e:
-	@if [ -n "$(GO_TAGS)" ]; then go test -tags="$(GO_TAGS)" -race -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/...; else go test -race -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/...; fi
+	@if [ -n "$(GO_TAGS)" ]; then go test -tags="$(GO_TAGS)" -race -v -count=1 -timeout 25m ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/...; else go test -race -v -count=1 -timeout 25m ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/...; fi
 
 e2e: test-e2e
 
