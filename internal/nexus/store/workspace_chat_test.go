@@ -237,3 +237,38 @@ func TestWorkspaceChatRunRecordsRuntimeID(t *testing.T) {
 		t.Fatalf("attribution not persisted: %+v", loaded)
 	}
 }
+
+func TestWorkspaceChatRunLateCallbacksCannotReviveCancellation(t *testing.T) {
+	st := openTestStore(t)
+	project, err := st.CreateProject(Project{Name: "Chat", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateWorkspaceChatSession(WorkspaceChatSession{ProjectID: project.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := st.AppendWorkspaceChatTurn(WorkspaceChatTurn{SessionID: session.ID, Role: WorkspaceChatUser, Content: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := st.CreateWorkspaceChatRun(WorkspaceChatRun{SessionID: session.ID, UserTurnID: user.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkWorkspaceChatRun(run.ID, WorkspaceChatRunRunning, "", "provider", "profile", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetWorkspaceChatRunRuntime(run.ID, "original"); err != nil {
+		t.Fatal(err)
+	}
+	if won, err := st.FinishWorkspaceChatRun(run.ID, WorkspaceChatRunCancelled, "", "provider", "profile", "original", "user canceled"); err != nil || !won {
+		t.Fatal("expected cancellation")
+	}
+	_ = st.MarkWorkspaceChatRun(run.ID, WorkspaceChatRunRunning, "", "late", "late", "")
+	_ = st.SetWorkspaceChatRunRuntime(run.ID, "late")
+	got, err := st.GetWorkspaceChatRun(run.ID)
+	if err != nil || got == nil || got.Status != WorkspaceChatRunCancelled || got.Provider != "provider" || got.RuntimeID != "original" || got.Error != "user canceled" {
+		t.Fatalf("late callback overwrote cancellation: %+v %v", got, err)
+	}
+}

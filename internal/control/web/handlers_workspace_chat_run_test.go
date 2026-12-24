@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -494,5 +497,117 @@ func TestWorkspaceChatSessionListExposesActiveRunForReattach(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("session missing from the list")
+	}
+}
+
+func TestWorkspaceChatAnswerRequiresDurableReply(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	project, err := st.CreateProject(store.Project{Name: "Chat", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, expected string }{
+		{"complete", store.WorkspaceChatRunCompleted},
+		{"cancel first", store.WorkspaceChatRunCancelled},
+		{"empty output", store.WorkspaceChatRunFailed},
+		{"race", ""},
+		{"insert fails", store.WorkspaceChatRunFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{ProjectID: project.ID, Title: tc.name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			user, err := st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{SessionID: session.ID, Role: store.WorkspaceChatUser, Content: "test"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, _, err := st.CreateWorkspaceChatRun(store.WorkspaceChatRun{SessionID: session.ID, UserTurnID: user.ID, Status: store.WorkspaceChatRunRunning})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := &nexus.SingleTurnDelegateResult{Output: "answer", AgentID: "agent", Provider: "fixture", RuntimeID: "rt-1"}
+			cancel := func() error {
+				_, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCancelled, "", "", "", "", "user canceled")
+				return err
+			}
+			var race chan error
+			switch tc.name {
+			case "race":
+				race = make(chan error, 1)
+				go func() { race <- cancel() }()
+			case "cancel first":
+				if err := cancel(); err != nil {
+					t.Fatal(err)
+				}
+			case "empty output":
+				result.Output = " "
+			case "insert fails":
+				if _, err := st.DB().Exec(`CREATE TRIGGER reject_answer BEFORE INSERT ON workspace_chat_turns
+					WHEN NEW.role='ASSISTANT' BEGIN SELECT RAISE(ABORT,'private database error'); END;`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var notifications []string
+			notifyOutcome := func(status, detail string) {
+				if strings.Contains(detail, "private database error") {
+					t.Fatal("notification leaked storage error")
+				}
+				replies, err := st.ListWorkspaceChatTurns(session.ID, 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if status == store.WorkspaceChatRunCompleted && (len(replies) != 2 || replies[1].Role != store.WorkspaceChatAssistant) {
+					t.Fatal("success announced before reply persisted")
+				}
+				notifications = append(notifications, status)
+			}
+			completeWorkspaceChatAnswer(st, run, result, notifyOutcome)
+			if race != nil {
+				if err := <-race; err != nil {
+					t.Fatal(err)
+				}
+			}
+			completeWorkspaceChatAnswer(st, run, result, notifyOutcome)
+			final, err := st.GetWorkspaceChatRun(run.ID)
+			if err != nil || final == nil {
+				t.Fatalf("read final run: %v", err)
+			}
+			if tc.expected != "" && final.Status != tc.expected {
+				t.Fatalf("status=%s, want %s", final.Status, tc.expected)
+			}
+			if tc.name == "race" && final.Status == store.WorkspaceChatRunFailed {
+				t.Fatal("race did not elect a winner")
+			}
+			turns, err := st.ListWorkspaceChatTurns(session.ID, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if final.Status == store.WorkspaceChatRunCancelled {
+				if len(turns) != 1 || len(notifications) != 0 {
+					t.Fatal("late reply after cancellation")
+				}
+				return
+			}
+			if len(notifications) != 1 || notifications[0] != final.Status || len(turns) != 2 {
+				t.Fatal("expected one notification and one terminal turn")
+			}
+			switch final.Status {
+			case store.WorkspaceChatRunCompleted:
+				if turns[1].Role != store.WorkspaceChatAssistant || turns[1].Content != "answer" || final.RuntimeID != "rt-1" || !strings.Contains(turns[1].PayloadJSON, run.ID) {
+					t.Fatal("lost reply or attribution")
+				}
+			case store.WorkspaceChatRunFailed:
+				if turns[1].Role != store.WorkspaceChatSystem || final.Error == "" || strings.Contains(final.Error+turns[1].Content, "private database error") {
+					t.Fatal("missing or unsafe failure state")
+				}
+			default:
+				t.Fatal("expected terminal run")
+			}
+		})
 	}
 }

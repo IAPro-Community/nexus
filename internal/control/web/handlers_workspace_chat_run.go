@@ -152,27 +152,12 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		cancelRun()
 	}()
 
-	// fail writes the honest SYSTEM note and the terminal FAILED state, but
-	// never overwrites a state that already became terminal (cancel wins).
-	fail := func(stage, message string) {
-		won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunFailed, "", "", "", "", message)
-		if err != nil || !won {
-			return
-		}
-		_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-			SessionID: run.SessionID,
-			Role:      store.WorkspaceChatSystem,
-			Content:   stage + ": " + message,
-			Kind:      "error",
-		})
-	}
-
 	// The turn completed (or failed) in a background goroutine: the user may
 	// be in another window. An OS notification closes the async loop — but
 	// only the honest outcome, with the thread name. Never the content.
 	notifyWorkspaceChatCompletion := func(status, detail string) {
 		session, err := st.GetWorkspaceChatSession(run.SessionID)
-		if err != nil {
+		if err != nil || session == nil {
 			return
 		}
 		title := strings.TrimSpace(session.Title)
@@ -192,7 +177,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 	}
 
 	if err := st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", "", "", ""); err != nil {
-		fail("dispatch", "run row vanished: "+err.Error())
+		failWorkspaceChatRun(st, run, "dispatch", "could not start the chat turn")
 		return
 	}
 
@@ -238,7 +223,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 			_ = st.SetWorkspaceChatRunRuntime(run.ID, runtimeID)
 		},
 	})
-	if runErr != nil {
+	if runErr != nil || runCtx.Err() != nil {
 		// A canceled context means the user aborted the turn: report it as a
 		// cancellation, not as a provider failure.
 		if runCtx.Err() != nil {
@@ -257,47 +242,52 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 			}
 			return
 		}
-		fail("delegated turn", runErr.Error())
-		notifyWorkspaceChatCompletion(store.WorkspaceChatRunFailed, runErr.Error())
+		if failWorkspaceChatRun(st, run, "delegated turn", runErr.Error()) {
+			notifyWorkspaceChatCompletion(store.WorkspaceChatRunFailed, "falha na execução")
+		}
 		return
 	}
 
-	// The terminal transition happens before the answer is attached: if the
-	// user canceled while the provider was finishing, the cancel already won
-	// and the answer is not presented as a reply to a canceled turn.
-	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCompleted, result.AgentID, result.Provider, result.Profile, result.RuntimeID, "")
-	if err != nil {
-		fail("persist", "run terminal state storage failed: "+err.Error())
-		return
+	completeWorkspaceChatAnswer(st, run, result, notifyWorkspaceChatCompletion)
+}
+
+// Only the winner of a terminal transition can publish an outcome.
+func failWorkspaceChatRun(st *store.Store, run *store.WorkspaceChatRun, stage, message string) bool {
+	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunFailed, "", "", "", "", message)
+	if err != nil || !won {
+		return false
 	}
-	if !won {
-		return
-	}
-	if _, err := st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
+	_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
 		SessionID: run.SessionID,
-		Role:      store.WorkspaceChatAssistant,
-		Content:   result.Output,
-		PayloadJSON: mustJSON(map[string]any{
-			"agent_id":    result.AgentID,
-			"provider":    result.Provider,
-			"profile":     result.Profile,
-			"model":       result.Model,
-			"duration_ms": result.DurationMS,
-			"runtime_id":  result.RuntimeID,
-			"run_id":      run.ID,
-		}),
-	}); err != nil {
-		// The run is already COMPLETED; record the storage problem in the
-		// thread instead of pretending a reply exists.
-		_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-			SessionID: run.SessionID,
-			Role:      store.WorkspaceChatSystem,
-			Content:   "persist: assistant turn storage failed: " + err.Error(),
-			Kind:      "error",
-		})
+		Role:      store.WorkspaceChatSystem,
+		Content:   stage + ": " + message,
+		Kind:      "error",
+	})
+	return true
+}
+
+func completeWorkspaceChatAnswer(st *store.Store, run *store.WorkspaceChatRun, result *nexus.SingleTurnDelegateResult, notifyOutcome func(string, string)) {
+	if result == nil || strings.TrimSpace(result.Output) == "" {
+		if failWorkspaceChatRun(st, run, "delegated turn", "provider returned an empty answer") {
+			notifyOutcome(store.WorkspaceChatRunFailed, "resposta vazia")
+		}
+		return
 	}
-	// Answer persisted: the async loop can be closed from the OS itself.
-	notifyWorkspaceChatCompletion(store.WorkspaceChatRunCompleted, "resposta pronta")
+	won, err := st.CompleteWorkspaceChatRun(store.WorkspaceChatRun{
+		ID: run.ID, AgentID: result.AgentID, Provider: result.Provider, Profile: result.Profile, RuntimeID: result.RuntimeID,
+	}, result.Output, mustJSON(map[string]any{
+		"agent_id": result.AgentID, "provider": result.Provider, "profile": result.Profile,
+		"model": result.Model, "duration_ms": result.DurationMS, "runtime_id": result.RuntimeID, "run_id": run.ID,
+	}))
+	if err != nil {
+		if failWorkspaceChatRun(st, run, "persist", "could not store the assistant answer") {
+			notifyOutcome(store.WorkspaceChatRunFailed, "falha ao salvar resposta")
+		}
+		return
+	}
+	if won {
+		notifyOutcome(store.WorkspaceChatRunCompleted, "resposta pronta")
+	}
 }
 
 // workspaceChatHistory renders the prior conversation (before the current

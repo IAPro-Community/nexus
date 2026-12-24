@@ -164,14 +164,25 @@ func (s *Store) DeleteWorkspaceChatSession(id string) error {
 
 // AppendWorkspaceChatTurn stores one conversation entry with the next sequence.
 func (s *Store) AppendWorkspaceChatTurn(in WorkspaceChatTurn) (*WorkspaceChatTurn, error) {
-	if in.ID == "" {
-		in.ID = "wturn_" + ids.NewRuntimeID()
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, fmt.Errorf("append workspace chat turn: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	turn, err := appendWorkspaceChatTurnTx(tx, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit workspace chat turn: %w", err)
+	}
+	return turn, nil
+}
+
+func appendWorkspaceChatTurnTx(tx *sql.Tx, in WorkspaceChatTurn) (*WorkspaceChatTurn, error) {
+	if in.ID == "" {
+		in.ID = "wturn_" + ids.NewRuntimeID()
+	}
 	if err := tx.QueryRow(
 		`SELECT COALESCE(MAX(sequence),0)+1 FROM workspace_chat_turns WHERE session_id=?`, in.SessionID,
 	).Scan(&in.Sequence); err != nil {
@@ -190,9 +201,6 @@ func (s *Store) AppendWorkspaceChatTurn(in WorkspaceChatTurn) (*WorkspaceChatTur
 		now.Format(time.RFC3339Nano), in.SessionID,
 	); err != nil {
 		return nil, fmt.Errorf("touch workspace chat session: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit workspace chat turn: %w", err)
 	}
 	return &in, nil
 }
@@ -401,6 +409,39 @@ func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, err
 	return &out, nil
 }
 
+const finishWorkspaceChatRunSQL = `UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,runtime_id=?,error=?,updated_at=? WHERE id=? AND status IN (?,?)`
+
+// CompleteWorkspaceChatRun makes the answer and terminal state visible in a
+// single commit. The conditional update competes with cancellation and yields
+// the authoritative thread ID, so a lost race never appends a late answer.
+func (s *Store) CompleteWorkspaceChatRun(run WorkspaceChatRun, content, payload string) (bool, error) {
+	if strings.TrimSpace(content) == "" {
+		return false, errors.New("workspace chat answer is empty")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, fmt.Errorf("begin chat completion: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var sessionID string
+	err = tx.QueryRow(finishWorkspaceChatRunSQL+" RETURNING session_id",
+		WorkspaceChatRunCompleted, run.AgentID, run.Provider, run.Profile, run.RuntimeID, "", time.Now().UTC().Format(time.RFC3339Nano),
+		run.ID, WorkspaceChatRunQueued, WorkspaceChatRunRunning).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("complete workspace chat run: %w", err)
+	}
+	if _, err := appendWorkspaceChatTurnTx(tx, WorkspaceChatTurn{SessionID: sessionID, Role: WorkspaceChatAssistant, Content: content, PayloadJSON: payload}); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit workspace chat answer: %w", err)
+	}
+	return true, nil
+}
+
 // FinishWorkspaceChatRun moves an in-flight run to a terminal state. The
 // conditional WHERE clause makes the transition first-writer-wins: a cancel
 // that lands before the delegated turn unwinds is not overwritten by the
@@ -408,7 +449,7 @@ func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, err
 // whether this call performed the transition.
 func (s *Store) FinishWorkspaceChatRun(id, status, agentID, provider, profile, runtimeID, runError string) (bool, error) {
 	res, err := s.db.Exec(
-		`UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,runtime_id=?,error=?,updated_at=? WHERE id=? AND status IN (?,?)`,
+		finishWorkspaceChatRunSQL,
 		status, agentID, provider, profile, runtimeID, runError, time.Now().UTC().Format(time.RFC3339Nano), id,
 		WorkspaceChatRunQueued, WorkspaceChatRunRunning,
 	)
@@ -419,11 +460,12 @@ func (s *Store) FinishWorkspaceChatRun(id, status, agentID, provider, profile, r
 	return n > 0, nil
 }
 
-// MarkWorkspaceChatRun transitions one run row between states.
+// MarkWorkspaceChatRun updates an in-flight run. Dispatch and resource
+// callbacks may arrive after an explicit cancellation has already committed.
 func (s *Store) MarkWorkspaceChatRun(id, status, agentID, provider, profile, runError string) error {
 	res, err := s.db.Exec(
-		`UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,error=?,updated_at=? WHERE id=?`,
-		status, agentID, provider, profile, runError, time.Now().UTC().Format(time.RFC3339Nano), id,
+		`UPDATE workspace_chat_runs SET status=?,agent_id=?,provider=?,profile=?,error=?,updated_at=? WHERE id=? AND status IN (?,?)`,
+		status, agentID, provider, profile, runError, time.Now().UTC().Format(time.RFC3339Nano), id, WorkspaceChatRunQueued, WorkspaceChatRunRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("mark workspace chat run: %w", err)
@@ -440,8 +482,8 @@ func (s *Store) MarkWorkspaceChatRun(id, status, agentID, provider, profile, run
 // the executor (this method is only called from OnRuntimeLaunched).
 func (s *Store) SetWorkspaceChatRunRuntime(id, runtimeID string) error {
 	res, err := s.db.Exec(
-		`UPDATE workspace_chat_runs SET runtime_id=?,updated_at=? WHERE id=?`,
-		strings.TrimSpace(runtimeID), time.Now().UTC().Format(time.RFC3339Nano), id,
+		`UPDATE workspace_chat_runs SET runtime_id=?,updated_at=? WHERE id=? AND status=?`,
+		strings.TrimSpace(runtimeID), time.Now().UTC().Format(time.RFC3339Nano), id, WorkspaceChatRunRunning,
 	)
 	if err != nil {
 		return fmt.Errorf("set workspace chat run runtime: %w", err)
