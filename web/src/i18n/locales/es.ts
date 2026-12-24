@@ -3384,8 +3384,7 @@ export const es = {
     maestroSubmitBudgetHint: '0 = las correcciones requieren decisión humana',
     maestroSubmitting: 'Admitiendo en Maestro…',
     maestroSubmit: 'Admitir misión',
-    maestroSubmitError:
-      'Consulta las misiones de Maestro antes de reintentar. Para reenviar, vuelve a validar y aprobar.',
+    maestroSubmitError: 'Revisa el estado del envío en las misiones de Maestro.',
     maestroSubmitFailed: 'Admisión sin confirmar',
     maestroAckReplayed: 'Admisión existente reutilizada (idempotente)',
     maestroAckTitle: 'Misión admitida en la cola de Maestro',
@@ -3419,6 +3418,8 @@ export const es = {
       MANIFEST_WORKSPACE_CHANGED: 'El workspace Git cambió desde la aprobación del manifiesto',
       WORKSPACE_CHANGED_DURING_APPROVAL:
         'El workspace Git cambió mientras se verificaba la aprobación',
+      ADMISSION_UNCONFIRMED:
+        'Envío sin confirmar. El reenvío de este artefacto está bloqueado. Revisa la cola de Maestro.',
       RUN_SUBMISSION_CONFLICT: 'Clave de idempotencia reutilizada para otra solicitud aprobada',
       PROVIDER_NOT_REGISTERED: 'Proveedor no registrado en este runtime de Maestro',
       PROVIDER_UNAVAILABLE: 'Proveedor no instalado o no disponible en este host',

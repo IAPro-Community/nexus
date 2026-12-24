@@ -92,6 +92,7 @@ case "$line" in
  *runs.submit*)
  printf '%s\n' "$line" >> "` + calls + `"
  [ -f "` + calls + `.drop" ] && exit 3
+ if [ -f "` + calls + `.reject" ]; then echo '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"data":{"code":"WORKSPACE_RESERVED"}}}'; exit 0; fi
  echo '{"jsonrpc":"2.0","id":2,"result":{"schemaVersion":1,"submissionId":"submission-test","requestDigest":"` + digest + `","manifestId":"manifest-test","manifestDigest":"` + digest + `","approvalDigest":"` + digest + `","status":"PENDING_WORKER","workspaceFingerprint":"` + digest + `","branch":"main"}}' ;;
  *) exit 4 ;;
 esac
@@ -227,6 +228,30 @@ esac
 		if err := os.Remove(calls + ".drop"); err != nil {
 			t.Fatal(err)
 		}
+		// A fresh review, even under a new controller, cannot settle a
+		// missing acknowledgement. No second outbound call is allowed.
+		operator, err = auth.CreateSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body.ConfirmationToken = preview()
+		conflict := post(operator, operator.CSRFToken, project.ID, "runs", body, 409)
+		if !bytes.Contains(conflict, []byte("ADMISSION_UNCONFIRMED")) {
+			t.Fatal("missing reconciliation notice")
+		}
+		readCalls(2)
+	}
+	if n == 2 {
+		// An explicit rejection is different from a missing response.
+		if err := os.WriteFile(calls+".reject", nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		body.ConfirmationToken = preview()
+		submit(body, 409)
+		readCalls(2)
+		if err := os.Remove(calls + ".reject"); err != nil {
+			t.Fatal(err)
+		}
 		body.ConfirmationToken = preview()
 		submit(body, 200)
 		readCalls(3)
@@ -237,6 +262,8 @@ esac
 	}
 	submit(body, 409)
 	if n == 1 {
+		readCalls(2)
+	} else if n == 2 {
 		readCalls(3)
 	} else {
 		readCalls(1)

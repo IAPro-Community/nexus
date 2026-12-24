@@ -3373,8 +3373,7 @@ export const ptBR = {
     maestroSubmitBudgetHint: '0 = correções exigem decisão humana',
     maestroSubmitting: 'Admitindo no Maestro…',
     maestroSubmit: 'Admitir missão',
-    maestroSubmitError:
-      'Consulte Missões do Maestro antes de tentar novamente. Para reenviar, valide e aprove de novo.',
+    maestroSubmitError: 'Consulte Missões do Maestro e confira a situação do envio.',
     maestroSubmitFailed: 'Admissão não confirmada',
     maestroAckReplayed: 'Submissão existente reutilizada (idempotente)',
     maestroAckTitle: 'Missão admitida na fila do Maestro',
@@ -3408,6 +3407,8 @@ export const ptBR = {
       MANIFEST_WORKSPACE_CHANGED: 'O workspace Git mudou desde a aprovação do manifesto',
       WORKSPACE_CHANGED_DURING_APPROVAL:
         'O workspace Git mudou enquanto a aprovação era verificada',
+      ADMISSION_UNCONFIRMED:
+        'Envio sem confirmação. O reenvio deste artefato está bloqueado. Confira a fila no Maestro.',
       RUN_SUBMISSION_CONFLICT: 'Chave de idempotência reutilizada para outro pedido aprovado',
       PROVIDER_NOT_REGISTERED: 'Provider não registrado neste runtime do Maestro',
       PROVIDER_UNAVAILABLE: 'Provider não instalado ou indisponível neste host',

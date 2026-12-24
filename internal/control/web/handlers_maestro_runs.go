@@ -108,7 +108,11 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 		return
 	}
 	binding := sha256.Sum256(append(terms[:], reviewed[:]...))
-	if err := st.RecordMaestroApproval(r.Context(), operator, plan.ID, body.Revision, binding); err != nil {
+	if err := st.RecordMaestroApproval(r.Context(), operator, plan.ID, artifact.ID, body.Revision, binding); err != nil {
+		if errors.Is(err, store.ErrMaestroUnconfirmed) {
+			unconfirmedAdmission(w, http.StatusConflict)
+			return
+		}
 		writeError(w, http.StatusConflict, "could not record approval of current revision; review again")
 		return
 	}
@@ -125,6 +129,12 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 	})
 	if err != nil {
 		if code := handoff.MaestroDomainCode(err); code != "" {
+			if _, auditErr := st.AppendAuditEntry(store.AuditAppendRequest{
+				Actor: operator, Action: "maestro.rejected", Subject: artifact.ID, Decision: "rejected",
+			}); auditErr != nil {
+				unconfirmedAdmission(w, http.StatusServiceUnavailable)
+				return
+			}
 			writeJSON(w, http.StatusConflict, map[string]string{
 				"error": "Maestro rejected the run submission",
 				"code":  code,
@@ -132,15 +142,22 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 			return
 		}
 		// Do not leak external CLI stderr, local paths or provider diagnostics.
-		writeError(w, http.StatusServiceUnavailable, "Maestro run admission unavailable; verify CLI, capabilities and worker deployment")
+		unconfirmedAdmission(w, http.StatusServiceUnavailable)
 		return
 	}
-	if _, err := st.AppendAuditEntry(store.AuditAppendRequest{Actor: operator, Action: "maestro.receipt", Subject: plan.ID, Decision: "admitted", Reason: fmt.Sprintf("revision=%d review=%x submission=%s request=%s", body.Revision, binding, ack.SubmissionID, ack.RequestDigest)}); err != nil {
+	if _, err := st.AppendAuditEntry(store.AuditAppendRequest{Actor: operator, Action: "maestro.receipt", Subject: artifact.ID, Decision: "admitted", Reason: fmt.Sprintf("plan=%s revision=%d review=%x submission=%s request=%s", plan.ID, body.Revision, binding, ack.SubmissionID, ack.RequestDigest)}); err != nil {
 		// The admission is already real. Always deliver its receipt to the user.
 		w.Header().Set("X-Nexus-Audit", "receipt-unavailable")
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, ack)
+}
+
+func unconfirmedAdmission(w http.ResponseWriter, status int) {
+	writeJSON(w, status, map[string]string{
+		"error": "Maestro admission unconfirmed; check the queue before further action",
+		"code":  "ADMISSION_UNCONFIRMED",
+	})
 }
 
 type maestroSubmissionCancelBody struct {

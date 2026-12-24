@@ -3339,8 +3339,7 @@ export const en = {
     maestroSubmitBudgetHint: '0 = corrections require a human decision',
     maestroSubmitting: 'Admitting into Maestro…',
     maestroSubmit: 'Admit mission',
-    maestroSubmitError:
-      'Check Maestro missions before retrying. Validate and approve again to resubmit.',
+    maestroSubmitError: 'Check the submission status in Maestro missions.',
     maestroSubmitFailed: 'Admission unconfirmed',
     maestroAckReplayed: 'Existing submission reused (idempotent)',
     maestroAckTitle: 'Mission admitted into the Maestro queue',
@@ -3374,6 +3373,8 @@ export const en = {
       MANIFEST_WORKSPACE_CHANGED: 'Git workspace changed since the manifest was approved',
       WORKSPACE_CHANGED_DURING_APPROVAL:
         'Git workspace changed while the approval was being checked',
+      ADMISSION_UNCONFIRMED:
+        'Admission unconfirmed. Resubmission of this artifact is blocked. Check the Maestro queue.',
       RUN_SUBMISSION_CONFLICT: 'Idempotency key reused for a different approved request',
       PROVIDER_NOT_REGISTERED: 'Provider is not registered in this Maestro runtime',
       PROVIDER_UNAVAILABLE: 'Provider is not installed or unavailable on this host',
