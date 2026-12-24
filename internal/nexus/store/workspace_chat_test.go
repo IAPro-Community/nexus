@@ -1,6 +1,8 @@
 package store
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -270,5 +272,88 @@ func TestWorkspaceChatRunLateCallbacksCannotReviveCancellation(t *testing.T) {
 	got, err := st.GetWorkspaceChatRun(run.ID)
 	if err != nil || got == nil || got.Status != WorkspaceChatRunCancelled || got.Provider != "provider" || got.RuntimeID != "original" || got.Error != "user canceled" {
 		t.Fatalf("late callback overwrote cancellation: %+v %v", got, err)
+	}
+}
+
+func TestWorkspaceChatRunAdmissionAcrossConnections(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admit.db")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	project, err := first.CreateProject(Project{Name: "Chat", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, firstKey, secondKey string
+		replay                    bool
+	}{
+		{"same key", " retry ", "retry", true},
+		{"distinct keys", "first", "second", false},
+		{"unkeyed", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, err := first.CreateWorkspaceChatSession(WorkspaceChatSession{ProjectID: project.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			type result struct {
+				run     *WorkspaceChatRun
+				replay  bool
+				err     error
+				content string
+			}
+			results := make(chan result, 2)
+			start := make(chan struct{})
+			admit := func(st *Store, key, content string) {
+				<-start
+				run, replay, err := st.AdmitWorkspaceChatRun(session.ID, key, content)
+				results <- result{run, replay, err, content}
+			}
+			go admit(first, tc.firstKey, "message one")
+			go admit(second, tc.secondKey, "message two")
+			close(start)
+			winner, other := <-results, <-results
+			if winner.err != nil || winner.replay {
+				winner, other = other, winner
+			}
+			if winner.err != nil || winner.replay || winner.run == nil {
+				t.Fatalf("missing winning admission: %+v", winner)
+			}
+			if other.run == nil || other.run.ID != winner.run.ID || other.replay != tc.replay {
+				t.Fatalf("unexpected competing admission: %+v", other)
+			}
+			if tc.replay && other.err != nil || !tc.replay && !errors.Is(other.err, ErrWorkspaceChatRunActive) {
+				t.Fatalf("unexpected outcome: %+v", other)
+			}
+			turns, err := first.ListWorkspaceChatTurns(session.ID, 5)
+			if err != nil || len(turns) != 1 || turns[0].Role != WorkspaceChatUser || turns[0].ID != winner.run.UserTurnID || turns[0].Content != winner.content {
+				t.Fatalf("unexpected user turns: %+v %v", turns, err)
+			}
+			runs, err := second.ListWorkspaceChatRuns(session.ID, 5)
+			if err != nil || len(runs) != 1 || runs[0].ID != winner.run.ID {
+				t.Fatalf("unexpected run rows: %+v %v", runs, err)
+			}
+			if ok, err := second.FinishWorkspaceChatRun(winner.run.ID, WorkspaceChatRunCancelled, "", "", "", "", "cancel"); err != nil || !ok {
+				t.Fatal("could not settle winning run")
+			}
+			next, replay, err := second.AdmitWorkspaceChatRun(session.ID, "new", "next message")
+			if err != nil || replay || next == nil || next.Seq != 2 {
+				t.Fatal("new message after terminal state must be accepted")
+			}
+			if tc.replay {
+				prior, again, err := first.AdmitWorkspaceChatRun(session.ID, "retry", "late retry")
+				if err != nil || !again || prior == nil || prior.ID != winner.run.ID || prior.Status != WorkspaceChatRunCancelled {
+					t.Fatal("prior key must replay even when another run is active")
+				}
+			}
+		})
 	}
 }

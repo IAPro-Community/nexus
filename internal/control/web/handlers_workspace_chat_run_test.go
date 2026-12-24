@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -609,5 +610,117 @@ func TestWorkspaceChatAnswerRequiresDurableReply(t *testing.T) {
 				t.Fatal("expected terminal run")
 			}
 		})
+	}
+}
+
+func TestWorkspaceChatRunInsertFailureRollsBackUserTurn(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "admission.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	project, err := st.CreateProject(store.Project{Name: "Chat", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{ProjectID: project.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`CREATE TRIGGER reject_run BEFORE INSERT ON workspace_chat_runs BEGIN SELECT RAISE(ABORT,'admission error'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	h := NexusHandler{nexus: nexus.NewWithStoreAndExecutor(st, nil)}
+	w := httptest.NewRecorder()
+	h.handleWorkspaceChatRun(w, httptest.NewRequest(http.MethodPost, workspaceChatRunURL("", project.ID, session.ID), strings.NewReader(`{"content":"test","idempotency_key":"retry"}`)))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d, want 500", w.Code)
+	}
+	turns, err := st.ListWorkspaceChatTurns(session.ID, 10)
+	if err != nil || len(turns) != 0 {
+		t.Fatalf("failed admission left %d turns: %v", len(turns), err)
+	}
+	if _, err := st.DB().Exec("DROP TRIGGER reject_run"); err != nil {
+		t.Fatal(err)
+	}
+	accepted, replay, err := st.AdmitWorkspaceChatRun(session.ID, "retry", "test")
+	if err != nil || replay || accepted == nil {
+		t.Fatalf("retry after rollback failed: %v", err)
+	}
+	w = httptest.NewRecorder()
+	h.handleWorkspaceChatRun(w, httptest.NewRequest(http.MethodPost, workspaceChatRunURL("", project.ID, session.ID),
+		strings.NewReader(`{"content":"other","idempotency_key":"different"}`)))
+	var conflict struct {
+		Active store.WorkspaceChatRun `json:"active_run"`
+	}
+	if w.Code != http.StatusConflict || json.Unmarshal(w.Body.Bytes(), &conflict) != nil || conflict.Active.ID != accepted.ID {
+		t.Fatal("a competing key must return 409 with the active run")
+	}
+	turns, err = st.ListWorkspaceChatTurns(session.ID, 10)
+	if err != nil || len(turns) != 1 || turns[0].ID != accepted.UserTurnID {
+		t.Fatal("competing request changed the thread")
+	}
+}
+
+func TestWorkspaceChatRunBurst(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	base := srv.URL()
+	session := createChatSession(t, client, base, csrf, project.ID)
+	url := workspaceChatRunURL(base, project.ID, session.ID)
+	const clients = 8
+	start := make(chan struct{})
+	type outcome struct {
+		status int
+		id     string
+		err    error
+	}
+	results := make(chan outcome, clients)
+	for range clients {
+		go func() {
+			<-start
+			req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(`{"content":"test","idempotency_key":"concurrent-key"}`))
+			if err != nil {
+				results <- outcome{err: err}
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-CSRF-Token", csrf)
+			res, err := client.Do(req)
+			if err != nil {
+				results <- outcome{err: err}
+				return
+			}
+			defer res.Body.Close()
+			var run store.WorkspaceChatRun
+			err = json.NewDecoder(res.Body).Decode(&run)
+			results <- outcome{status: res.StatusCode, id: run.ID, err: err}
+		}()
+	}
+	close(start)
+	accepted := 0
+	var id string
+	for range clients {
+		item := <-results
+		if item.err != nil || item.id == "" || (item.status != http.StatusOK && item.status != http.StatusAccepted) {
+			t.Errorf("expected a run or replay: %+v", item)
+			continue
+		}
+		if id != "" && id != item.id {
+			t.Error("same key returned different runs")
+		}
+		id = item.id
+		if item.status == http.StatusAccepted {
+			accepted++
+		}
+	}
+	turns := fetchTurns(t, client, base+"/api/v1/projects/"+project.ID+"/workspace-chat/sessions/"+session.ID+"/turns")
+	users := 0
+	for _, turn := range turns {
+		if turn.Role == store.WorkspaceChatUser {
+			users++
+		}
+	}
+	if accepted != 1 || users != 1 {
+		t.Fatalf("accepted=%d user turns=%d, want exactly one of each", accepted, users)
 	}
 }

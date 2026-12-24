@@ -81,53 +81,20 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Idempotent retry: same client key on the same thread returns the
-	// original run instead of dispatching a duplicate delegation.
-	if key := strings.TrimSpace(body.IdempotencyKey); key != "" {
-		existing, err := st.GetWorkspaceChatRunByIdempotencyKey(sessionID, key)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if existing != nil {
-			writeJSON(w, http.StatusOK, workspaceRunView(existing))
-			return
-		}
-	}
-
-	// One in-flight execution per thread: a second concurrent request gets a
-	// deterministic 409 instead of interleaved turns.
-	active, err := st.ActiveWorkspaceChatRun(sessionID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if active != nil {
+	run, replay, err := st.AdmitWorkspaceChatRun(sessionID, body.IdempotencyKey, content)
+	if errors.Is(err, store.ErrWorkspaceChatRunActive) {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":      "a turn is already running in this conversation",
-			"active_run": workspaceRunView(active),
+			"error":      store.ErrWorkspaceChatRunActive.Error(),
+			"active_run": workspaceRunView(run),
 		})
 		return
 	}
-
-	userTurn, err := st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-		SessionID: sessionID,
-		Role:      store.WorkspaceChatUser,
-		Content:   content,
-	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, "could not store the chat request")
 		return
 	}
-
-	run, _, err := st.CreateWorkspaceChatRun(store.WorkspaceChatRun{
-		SessionID:      sessionID,
-		UserTurnID:     userTurn.ID,
-		IdempotencyKey: strings.TrimSpace(body.IdempotencyKey),
-		Status:         store.WorkspaceChatRunQueued,
-	})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+	if replay {
+		writeJSON(w, http.StatusOK, workspaceRunView(run))
 		return
 	}
 
@@ -137,7 +104,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// request always finds the live execution.
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	h.workspaceChatCancels.Store(run.ID, cancelRun)
-	go h.executeWorkspaceChatRun(runCtx, cancelRun, st, run, userTurn, content, strings.TrimSpace(body.PreferProvider), executionMode)
+	go h.executeWorkspaceChatRun(runCtx, cancelRun, st, run, content, strings.TrimSpace(body.PreferProvider), executionMode)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -146,7 +113,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun context.CancelFunc, st *store.Store, run *store.WorkspaceChatRun, userTurn *store.WorkspaceChatTurn, content, preferProvider, executionMode string) {
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun context.CancelFunc, st *store.Store, run *store.WorkspaceChatRun, content, preferProvider, executionMode string) {
 	defer func() {
 		h.workspaceChatCancels.Delete(run.ID)
 		cancelRun()
@@ -195,7 +162,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// Multi-turn memory: the delegated turn sees the prior conversation.
 		// Providers get fresh sessions per turn (durable continuity is the
 		// persisted thread + this transcript), so "e depois disso?" works.
-		History: workspaceChatHistory(st, run.SessionID, userTurn.ID),
+		History: workspaceChatHistory(st, run.SessionID, run.UserTurnID),
 		// Cost correlation: the observation carries this chat session id so
 		// per-turn cost can be attributed back to this conversation.
 		ObservationSessionID: run.SessionID,
