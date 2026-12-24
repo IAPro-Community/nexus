@@ -64,6 +64,7 @@ export function ExtensionSettings() {
   const choices = Object.keys(draft?.items ?? {}).length;
   const count = view && draft ? view.targets.filter((p) => participating(draft, p)).length : 0;
   const review = preview?.view;
+  const warnings = view?.warnings ?? [];
   // Refresh external installs only while this library is visible and idle.
   useEffect(() => {
     if (!view || busy || dirty || preview || error) return;
@@ -117,12 +118,12 @@ export function ExtensionSettings() {
                 {t(draft.automatic ? 'extensions.autoOn' : 'extensions.manual')}
               </Badge>
             </div>
-            {view.warnings.length > 0 && (
+            {warnings.length > 0 && (
               <details>
                 <summary>
-                  {t('extensions.skipped', { total: num.format(view.warnings.length) })}
+                  {t('extensions.skipped', { total: num.format(warnings.length) })}
                 </summary>
-                {view.warnings.map((w, index) => (
+                {warnings.map((w, index) => (
                   <p key={w + index}>{w}</p>
                 ))}
               </details>

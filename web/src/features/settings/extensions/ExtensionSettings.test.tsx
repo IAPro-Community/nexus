@@ -33,6 +33,7 @@ it('normalizes nullable responses and respects profile exclusions', async () => 
   const v = await libraryRequest();
   expect(v.targets).toEqual([]);
   expect(v.history).toEqual([]);
+  expect(v.warnings).toEqual([]);
   expect(v.items).toEqual([]);
   expect(participating(policy, target)).toBe(true);
   expect(participating({ ...policy, excluded: toggle([], target.id) }, target)).toBe(false);
