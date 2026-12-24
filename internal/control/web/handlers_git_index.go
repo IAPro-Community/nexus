@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/gitops"
+	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -87,7 +90,9 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 		message = ""
 	}
 
-	targetDir, err := resolveAllowedGitDiffDir(r.Context(), proj.CanonicalPath, body.Directory)
+	ctx, cancel := context.WithTimeout(r.Context(), gitIndexTimeout)
+	defer cancel()
+	targetDir, err := resolveAllowedGitDiffDir(ctx, proj.CanonicalPath, body.Directory)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -98,8 +103,7 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	// The canonical workspace and each registered worktree are separate
 	// ownership domains: a canonical agent must not block a worktree index
 	// operation, and vice versa.
-	if err := h.rejectRunningAgentInWorkspace(st, projectID, targetDir, proj.CanonicalPath); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+	if !h.allowGitWorkspaceMutation(w, ctx, st, proj, targetDir) {
 		return
 	}
 
@@ -121,8 +125,6 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	}
 
 	client := projectGitClient()
-	ctx, cancel := context.WithTimeout(r.Context(), gitIndexTimeout)
-	defer cancel()
 
 	branch, err := client.Branch(ctx, targetDir)
 	if err != nil {
@@ -179,73 +181,113 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-// rejectRunningAgentInWorkspace blocks index mutations while an agent is
-// actively working in this project's canonical workspace. Worktree-isolated
-// agents are unaffected: the mutation targets a different directory.
-func (h *NexusHandler) rejectRunningAgentInWorkspace(st *store.Store, projectID, dir, canonicalPath string) error {
-	agents, err := st.ListAgents(projectID)
-	if err != nil {
-		return nil // agent enumeration failing must not block user work
-	}
-	for _, a := range agents {
-		eff, _ := h.nexus.EffectiveAgentState(a.ID)
-		if eff != store.AgentWorking && eff != store.AgentStarting && eff != store.AgentRecovering {
-			continue
+// Checkout and index changes affect the whole worktree, including agents
+// rooted in subdirectories. A configured isolation mode alone proves nothing.
+func (h *NexusHandler) allowGitWorkspaceMutation(w http.ResponseWriter, ctx context.Context, st *store.Store, project store.Project, dir string) bool {
+	var target os.FileInfo
+	for _, kind := range []string{"", "EPHEMERAL_WORKER"} {
+		agents, err := st.ListAgentsFiltered(project.ID, kind)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "project agents unavailable")
+			return false
 		}
-		if filepath.Clean(dir) != filepath.Clean(canonicalPath) {
-			// Worktree mutation: only an agent working in THIS worktree races it.
-			if agentWorktreePath(st, a) != filepath.Clean(dir) {
+		for _, a := range agents {
+			state, err := h.nexus.EffectiveAgentState(a.ID)
+			if err != nil {
+				writeError(w, http.StatusServiceUnavailable, "agent state unavailable")
+				return false
+			}
+			switch state {
+			case store.AgentWorking, store.AgentStarting, store.AgentRecovering, store.AgentHandoff:
+			default:
 				continue
 			}
-			return fmt.Errorf("agent %q (%s) is actively running in this worktree; stop it or wait for the turn to finish", a.Name, a.ID)
-		}
-		if !agentIsWorktreeIsolated(st, a) {
-			return fmt.Errorf("agent %q (%s) is actively running in this workspace; stop it or wait for the turn to finish", a.Name, a.ID)
+			if target == nil {
+				target = gitWorktreeIdentity(ctx, dir)
+			}
+			workspace := h.agentGitWorkspace(ctx, st, project, a)
+			owner := gitWorktreeIdentity(ctx, workspace)
+			if target == nil || owner == nil {
+				writeError(w, http.StatusConflict, fmt.Sprintf("cannot confirm workspace isolation for agent %q (%s)", a.Name, a.ID))
+				return false
+			}
+			if os.SameFile(target, owner) {
+				writeError(w, http.StatusConflict, fmt.Sprintf("agent %q (%s) is actively running in this workspace; stop it or wait for the turn to finish", a.Name, a.ID))
+				return false
+			}
 		}
 	}
-	return nil
+	return true
 }
 
-// agentWorktreePath resolves the worktree directory of a worktree-isolated
-// agent, or "" when the agent is not worktree-isolated.
-func agentWorktreePath(st *store.Store, a store.Agent) string {
-	if a.CurrentRevisionID == "" {
+// Git's per-worktree directory owns HEAD and the index. Comparing its file
+// identity also handles subfolders, symlinks and case-insensitive filesystems.
+func gitWorktreeIdentity(ctx context.Context, dir string) os.FileInfo {
+	if strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	out, err := executil.GitCommandContext(ctx, "git", "-C", dir, "rev-parse", "--absolute-git-dir").Output()
+	if err != nil {
+		return nil
+	}
+	info, err := os.Stat(strings.TrimRight(string(out), "\r\n"))
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	return info
+}
+
+// Prefer the live execution path over configuration edited after launch.
+// Before registration, mirror resolveExecutionWorkspaceWithMode without
+// provisioning a worktree or changing the repository to check ownership.
+func (h *NexusHandler) agentGitWorkspace(ctx context.Context, st *store.Store, project store.Project, a store.Agent) string {
+	gen, err := st.CurrentGeneration(a.ID)
+	if err == nil {
+		if session, ok := h.nexus.RuntimeRegistry().Get(gen.RuntimeID); ok && session.IsActive() {
+			return session.Workspace
+		}
+		return ""
+	}
+	if err != store.ErrNotFound {
 		return ""
 	}
 	rev, err := st.GetRevision(a.CurrentRevisionID)
-	if err != nil {
+	if err != nil || rev.AgentID != a.ID {
 		return ""
 	}
 	cfg, err := nexus.ParseAgentConfig(rev.Config)
 	if err != nil {
 		return ""
 	}
-	if !strings.EqualFold(strings.TrimSpace(cfg.Isolation), "worktree") {
-		return ""
+	if strings.TrimSpace(cfg.Workspace) != "" {
+		path, err := store.CanonicalPath(cfg.Workspace)
+		if err != nil {
+			return ""
+		}
+		return path
 	}
-	if cfg.Workspace == "" {
-		return ""
+	isolation := strings.TrimSpace(cfg.Isolation)
+	if isolation == "" {
+		isolation = strings.TrimSpace(project.DefaultIsolation)
 	}
-	clean, err := filepath.Abs(cfg.Workspace)
-	if err != nil {
-		return ""
+	switch strings.ToLower(isolation) {
+	case "", "project", "branch", "none", "developer", "strict", "compat":
+		return project.CanonicalPath
+	case "worktree":
+		data, err := config.DataDir()
+		if err != nil {
+			return ""
+		}
+		path := filepath.Join(data, "worktrees", project.ID, a.ID)
+		trees, err := listProjectGitWorktrees(ctx, project.CanonicalPath)
+		if err != nil {
+			return ""
+		}
+		for _, tree := range trees {
+			if !tree.IsPrimary && !tree.Prunable && tree.Path == path {
+				return path
+			}
+		}
 	}
-	return filepath.Clean(clean)
-}
-
-// agentIsWorktreeIsolated reports whether the agent runs in its own worktree
-// (and therefore does not fight the index of the canonical workspace).
-func agentIsWorktreeIsolated(st *store.Store, a store.Agent) bool {
-	if a.CurrentRevisionID == "" {
-		return false
-	}
-	rev, err := st.GetRevision(a.CurrentRevisionID)
-	if err != nil {
-		return false
-	}
-	cfg, err := nexus.ParseAgentConfig(rev.Config)
-	if err != nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(cfg.Isolation), "worktree")
+	return ""
 }

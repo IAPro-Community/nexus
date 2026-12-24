@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 func gitIndexURL(base, projectID string) string {
@@ -145,5 +150,127 @@ func TestGitIndexUnknownProject(t *testing.T) {
 		`{"action":"stage","paths":["a.txt"]}`)
 	if status != http.StatusNotFound {
 		t.Fatalf("unknown project status=%d, want 404", status)
+	}
+}
+
+// Both mutations must use the actual checkout, even when isolation and the
+// explicit workspace disagree. Run Git against distinct real indexes.
+func TestGitMutationsRespectAgentWorkspace(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repo, data := t.TempDir(), t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", data)
+	initTestGitRepo(t, repo)
+	st, err := store.Open(filepath.Join(data, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	project, err := st.CreateProject(store.Project{CanonicalPath: repo, DefaultIsolation: "worktree"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: "worker", Status: store.AgentWorking})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NexusHandler{nexus: nexus.NewWithStoreAndExecutor(st, nil)}
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	tree := filepath.Join(data, "worktrees", project.ID, agent.ID)
+	git(repo, "worktree", "add", "-qb", "worker", tree)
+	git(repo, "branch", "other")
+	for _, dir := range []string{repo, tree} {
+		if err := writeFileInDir(dir, "src/file.txt", "draft"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name, isolation, workspace string
+		blockRepo, blockTree       bool
+	}{
+		{"explicit canonical", "worktree", repo, true, false},
+		{"canonical subfolder", "worktree", filepath.Join(repo, "src"), true, false},
+		{"linked subfolder", "project", filepath.Join(tree, "src"), false, true},
+		{"explicit linked", "worktree", tree, false, true},
+		{"managed worktree", "worktree", "", false, true},
+		{"project default", "", "", false, true},
+		{"project", "project", "", true, false},
+		{"unknown workspace", "worktree", filepath.Join(data, "gone"), true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := nexus.AgentConfig{Workspace: tc.workspace, Isolation: tc.isolation}
+			rev, err := st.AddRevision(agent.ID, cfg.ConfigJSON())
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent.CurrentRevisionID = rev.ID
+			if err := st.UpdateAgent(agent); err != nil {
+				t.Fatal(err)
+			}
+			post := func(action string, handler http.HandlerFunc, body string, blocked bool) {
+				t.Helper()
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+project.ID+"/git/"+action, strings.NewReader(body))
+				rec := httptest.NewRecorder()
+				handler(rec, req)
+				want := http.StatusOK
+				if blocked {
+					want = http.StatusConflict
+				}
+				if rec.Code != want {
+					t.Errorf("%s %s got %d want %d: %s", action, body, rec.Code, want, rec.Body.String())
+				}
+			}
+			post("checkout", h.handleProjectGitCheckout, `{"branch":"other"}`, tc.blockRepo)
+			if got := git(repo, "branch", "--show-current"); tc.blockRepo && got != "main" {
+				t.Errorf("checkout moved HEAD to %s", got)
+			}
+			git(repo, "switch", "main")
+			for dir, blocked := range map[string]bool{repo: tc.blockRepo, tree: tc.blockTree} {
+				body, err := json.Marshal(map[string]any{"action": "stage", "paths": []string{"src/file.txt"}, "worktree": dir})
+				if err != nil {
+					t.Fatal(err)
+				}
+				post("index", h.handleProjectGitIndex, string(body), blocked)
+				want := "src/file.txt"
+				if blocked {
+					want = ""
+				}
+				if got := git(dir, "diff", "--cached", "--name-only"); got != want {
+					t.Errorf("staged %q in %s, blocked=%v", got, dir, blocked)
+				}
+				git(dir, "reset", "-q", "HEAD", "--", "src/file.txt")
+			}
+		})
+	}
+
+	// A managed path that is an unrelated repository must not pass as
+	// isolation. Ephemeral workers also own the workspace while running.
+	git(repo, "worktree", "move", tree, filepath.Join(data, "other-tree"))
+	if err := os.Mkdir(tree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	initTestGitRepo(t, tree)
+	rev, err := st.AddRevision(agent.ID, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent.CurrentRevisionID = rev.ID
+	agent.IdentityKind = "EPHEMERAL_WORKER"
+	if err := st.UpdateAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+project.ID+"/git/checkout", strings.NewReader(`{"branch":"other"}`))
+	h.handleProjectGitCheckout(rec, req)
+	if rec.Code != http.StatusConflict || git(repo, "branch", "--show-current") != "main" {
+		t.Fatalf("unregistered worktree must block checkout: %d %s", rec.Code, rec.Body.String())
 	}
 }

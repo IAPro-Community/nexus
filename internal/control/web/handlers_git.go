@@ -16,7 +16,6 @@ import (
 
 	"github.com/IAPro-Community/IAPro-SDK/gitops"
 	"github.com/IAPro-Community/nexus/internal/executil"
-	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 const maxGitDiffBytes = 256 * 1024
@@ -203,29 +202,12 @@ func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Safety policy: Check if any agent is actively working in the canonical project tree (A10).
-	agents, err := st.ListAgents(projectID)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "project agents unavailable")
-		return
-	}
-	for _, a := range agents {
-		eff, err := h.nexus.EffectiveAgentState(a.ID)
-		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "agent state unavailable")
-			return
-		}
-		if eff == store.AgentWorking || eff == store.AgentStarting || eff == store.AgentRecovering {
-			if !agentIsWorktreeIsolated(st, a) {
-				writeError(w, http.StatusConflict, fmt.Sprintf("cannot checkout branch: agent %q (%s) is actively running in the project workspace (stop agent or migrate to worktree isolation first)", a.Name, a.ID))
-				return
-			}
-		}
-	}
-
 	dir := proj.CanonicalPath
 	ctx, cancel := context.WithTimeout(r.Context(), gitIndexTimeout)
 	defer cancel()
+	if !h.allowGitWorkspaceMutation(w, ctx, st, proj, dir) {
+		return
+	}
 	git := func(args ...string) *exec.Cmd {
 		cmd := executil.GitCommandContext(ctx, "git", args...)
 		cmd.Dir = dir
