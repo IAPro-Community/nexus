@@ -31,6 +31,7 @@ const (
 	EventApproved                       EventType = "APPROVED"
 	EventRejected                       EventType = "REJECTED"
 	EventRateLimited                    EventType = "RATE_LIMITED"
+	EventQuotaReset                     EventType = "QUOTA_RESET"
 	EventQuotaLow                       EventType = "QUOTA_LOW"
 	EventQuotaExhausted                 EventType = "QUOTA_EXHAUSTED"
 	EventQuotaFailoverRequested         EventType = "QUOTA_FAILOVER_REQUESTED"
@@ -103,7 +104,7 @@ func (t EventType) Source() string {
 		return SourceTool
 	case EventApprovalRequired, EventApproved, EventRejected:
 		return SourceApproval
-	case EventRateLimited, EventQuotaLow, EventQuotaExhausted,
+	case EventRateLimited, EventQuotaReset, EventQuotaLow, EventQuotaExhausted,
 		EventQuotaFailoverRequested, EventQuotaFailoverCompleted, EventQuotaFailoverFailed,
 		EventQuotaMonitorDegraded, EventQuotaMonitorRecovered:
 		return SourceQuota
