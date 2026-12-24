@@ -20,6 +20,7 @@ export type FeatureTourSurface =
   | 'projects'
   | 'workspace'
   | 'mobile'
+  | 'mobile-terminal'
   | 'chat'
   | 'settings';
 
@@ -314,6 +315,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="mobile-agent-inbox"]',
       title: 'tour.mobileInboxTitle',
       body: 'tour.mobileInboxBody',
+    },
+  ],
+  'mobile-terminal': [
+    {
+      id: 'watch-and-type',
+      target: '[data-tour="mobile-terminal"]',
+      title: 'tour.mobileTerminalTitle',
+      body: 'tour.mobileTerminalBody',
     },
   ],
   workspace: [

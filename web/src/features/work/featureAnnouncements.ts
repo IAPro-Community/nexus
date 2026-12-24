@@ -396,6 +396,17 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'agent-inbox',
     phoneOnly: true,
   },
+  {
+    id: 'mobile-terminal',
+    revision: 1,
+    surfaces: ['mobile-terminal'],
+    openSurface: 'terminals',
+    target: '[data-tour="mobile-terminal"]',
+    title: 'discovery.mobileTerminalTitle',
+    summary: 'discovery.mobileTerminalBody',
+    tourStep: 'watch-and-type',
+    phoneOnly: true,
+  },
 ] as const;
 
 export const announcementStorageKey = (id: string) => `iapro:nexus:feature-announcement:v1:${id}`;

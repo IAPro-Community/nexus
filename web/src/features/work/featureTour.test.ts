@@ -23,6 +23,7 @@ describe('Contextual feature tours', () => {
       'notifications',
       'projects',
       'mobile',
+      'mobile-terminal',
       'workspace',
       'settings',
       'chat',

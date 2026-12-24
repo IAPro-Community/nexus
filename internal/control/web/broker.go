@@ -36,6 +36,7 @@ type TerminalObserver struct {
 	role      string // "CONTROL" | "VIEW_ONLY"
 	created   time.Time
 	writeMu   *sync.Mutex
+	passive   bool         // never promoted: it writes only after an explicit request
 	onPromote func() error // bind the SessionHost lease before notifying the browser
 }
 
@@ -61,6 +62,17 @@ func DefaultBroker() *AgentTerminalBroker {
 // agent already has a runtime, it receives bounded history replay. Returns
 // the assigned lease role. writeMu must be the sole writer mutex for conn.
 func (b *AgentTerminalBroker) Attach(agentID string, conn *websocket.Conn, hasRuntime bool, writeMu *sync.Mutex) string {
+	return b.attach(agentID, conn, hasRuntime, false, writeMu)
+}
+
+// AttachPassive registers a connection that only watches. It never receives
+// the writer lease on its own, neither now nor when the writer leaves, so a
+// phone looking at a terminal cannot resize or take over the desktop one.
+func (b *AgentTerminalBroker) AttachPassive(agentID string, conn *websocket.Conn, writeMu *sync.Mutex) {
+	b.attach(agentID, conn, false, true, writeMu)
+}
+
+func (b *AgentTerminalBroker) attach(agentID string, conn *websocket.Conn, hasRuntime, passive bool, writeMu *sync.Mutex) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -88,6 +100,7 @@ func (b *AgentTerminalBroker) Attach(agentID string, conn *websocket.Conn, hasRu
 		role:    role,
 		created: time.Now(),
 		writeMu: writeMu,
+		passive: passive,
 	}
 
 	return role
@@ -164,6 +177,9 @@ func (b *AgentTerminalBroker) Detach(agentID string, conn *websocket.Conn) {
 	if state.writerConn == conn {
 		state.writerConn = nil
 		for _, obs := range state.connections {
+			if obs.passive {
+				continue
+			}
 			state.writerConn = obs.conn
 			state.lease = "CONTROL"
 			transfer = obs
@@ -233,7 +249,7 @@ func (b *AgentTerminalBroker) ReleaseControl(agentID string, conn *websocket.Con
 	state.writerConn = nil
 	var transfer TerminalObserver
 	for c, obs := range state.connections {
-		if c == conn {
+		if c == conn || obs.passive {
 			continue
 		}
 		state.writerConn = obs.conn

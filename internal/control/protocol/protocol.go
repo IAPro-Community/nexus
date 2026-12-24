@@ -195,6 +195,8 @@ type StatusData struct {
 	QuotaStatus               string    `json:"quota_status,omitempty"`
 	QuotaPercent              float64   `json:"quota_percent,omitempty"`
 	DroppedOutputChunks       uint64    `json:"dropped_output_chunks,omitempty"`
+	Rows                      int       `json:"rows,omitempty"`
+	Cols                      int       `json:"cols,omitempty"`
 	AttentionReason           string    `json:"attention_reason,omitempty"`
 	AttentionContext          string    `json:"attention_context,omitempty"`
 	AttentionKind             string    `json:"attention_kind,omitempty"`

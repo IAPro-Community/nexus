@@ -1850,6 +1850,9 @@ export const ptBR = {
     emptyTimelineHint: 'Sessões de CLI e intervenções aparecerão aqui conforme forem executadas.',
   },
   discovery: {
+    mobileTerminalTitle: 'Terminal feito para o toque',
+    mobileTerminalBody:
+      'Abre só vendo, sem mexer no computador. Toque em Digitar para escrever e em Concluir para devolver o controle.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody: 'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo.',
     managerUsageTitle: 'Uso das contas em gráficos',
@@ -1977,6 +1980,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    mobileTerminalTitle: 'Terminal feito para o toque',
+    mobileTerminalBody:
+      'O terminal aparece com a largura do computador. Use a pinça para ampliar. Digitar assume o controle; Concluir, voltar ou sair do app devolve.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
       'Todos os agentes, de todos os projetos. Responda na própria lista ou toque em um agente para abrir o terminal.',
@@ -4116,6 +4122,41 @@ export const ptBR = {
       'Este aparelho é somente leitura: dá para acompanhar, mas não responder nem abrir terminais. O dono do computador muda isso em Acesso remoto.',
     emptyTitle: 'Nenhum agente em execução',
     emptyHint: 'Toque em Novo para iniciar um agente neste projeto.',
+    switchSession: 'Trocar de terminal',
+    backToAgents: 'Voltar aos agentes',
+    nextNeedsYou: '{{agent}} precisa de você',
+    type: 'Digitar',
+    done: 'Concluir',
+    restart: 'Retomar o agente',
+    zoomIn: 'Ampliar o texto',
+    zoomOut: 'Ver a largura toda',
+    noTerminalTitle: 'Nenhum terminal aberto',
+    noTerminalHint: 'Inicie um agente ou abra um terminal no projeto.',
+    viewerTerminal: 'Este aparelho é somente leitura e não abre terminais.',
+    status: {
+      connecting: 'Conectando…',
+      watching: 'Só vendo',
+      typing: 'Digitando',
+      reconnecting: 'Sem conexão. Tentando de novo…',
+      ended: 'Este terminal terminou',
+      revoked: 'Este aparelho perdeu o acesso',
+      unavailable: 'Este terminal é de outra versão do Nexus',
+    },
+    keys: {
+      label: 'Teclas do terminal',
+      up: 'Seta para cima',
+      down: 'Seta para baixo',
+      left: 'Seta para a esquerda',
+      right: 'Seta para a direita',
+    },
+    composer: {
+      label: 'Mensagem para o terminal',
+      placeholder: 'Mensagem',
+      ctrl: 'Ctrl + letra',
+      insert: 'Inserir',
+      insertHint: 'Escreve o texto sem apertar Enter',
+      send: 'Enviar',
+    },
     section: {
       needs_user: 'Precisa de você',
       error: 'Com erro',

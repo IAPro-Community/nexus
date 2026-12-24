@@ -42,6 +42,8 @@ import { AgentInbox } from '../features/mobile/AgentInbox';
 import { buildAgentInbox, countNeedsYou } from '../features/mobile/agentInboxModel';
 import { MobileNav } from '../features/mobile/MobileNav';
 import { mobileMoreItems } from '../features/mobile/mobileMoreItems';
+import { PhoneTerminals } from '../features/mobile/PhoneTerminals';
+import { lastPhoneTerminal, phoneTerminalTarget } from '../features/mobile/phoneTerminalRoute';
 import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
 
 const CommandPalette = React.lazy(() =>
@@ -610,6 +612,20 @@ const WorkspaceCoordinator: React.FC<{
   // the new agent flow or the persisted chat; the native shell relays it here
   // as a desktop command. openKind is declared later in the component, so the
   // subscription reads it through a ref (no re-subscribe on every render).
+  const openPhoneTerminal = useCallback(
+    (runtimeId: string, projectId = '', replace = false) => {
+      const known = data.projects.some((entry) => entry.id === projectId);
+      navigate(buildProjectRoute(known ? projectId : project.id, 'terminals', runtimeId), {
+        replace,
+      });
+    },
+    [data.projects, navigate, project.id],
+  );
+  const openPhoneAgent = useCallback(
+    (agentId: string, projectId: string, prompt = '') =>
+      navigate(buildProjectRoute(projectId, 'agents', agentId), { state: { prompt } }),
+    [navigate],
+  );
   const openKindRef = useRef<((kind: string) => void) | null>(null);
   useEffect(
     () =>
@@ -754,6 +770,10 @@ const WorkspaceCoordinator: React.FC<{
   const openNewAISession = useCallback(() => setDirectSession({ mode: 'direct', prompt: '' }), []);
   const terminal = useCallback(
     (agent: Agent, initialPrompt = '', runtimeId = '') => {
+      if (compact) {
+        openPhoneAgent(agent.id, agent.project_id || project.id, initialPrompt);
+        return;
+      }
       const live = runtimeId || currentRuntimeForAgent(data.runtimes, agent.id)?.runtime_id || '';
       const surface = agentTerminalSurface(agent.id, agent.name, initialPrompt, live);
       open(surface);
@@ -772,21 +792,40 @@ const WorkspaceCoordinator: React.FC<{
       }
       openTerminals();
     },
-    [open, openTerminals, data.runtimes, workspace],
+    [compact, open, openPhoneAgent, openTerminals, data.runtimes, project.id, workspace],
   );
   const config = useCallback(
     (agent: Agent) => open(agentConfigSurface(agent.id, agent.name)),
     [open],
   );
 
+  const phoneTerminal = compact
+    ? phoneTerminalTarget(parsedRoute, data.runtimes, [lastPhoneTerminal()])
+    : null;
   const lastSyncedRouteRef = useRef<string>('');
   useEffect(() => {
-    if (!layoutReady) return;
+    // The phone terminal is a screen of its own, never a tab of the layout
+    // that the computer restores.
+    if (!layoutReady || phoneTerminal) return;
     const routeKey = `${parsedRoute.kind}:${parsedRoute.kind === 'project' ? parsedRoute.surface : ''}:${location.pathname}:${location.search}`;
     const routeChanged = lastSyncedRouteRef.current !== routeKey;
 
     if (parsedRoute.kind === 'project' && parsedRoute.projectId === project.id) {
-      const targetSurface = routeToWorkspaceSurface(parsedRoute, { agents: data.agents });
+      // A link to a runtime, such as a notification, opens the agent it runs.
+      const linked =
+        parsedRoute.surface === 'terminals' && parsedRoute.subId
+          ? data.runtimes.find((entry) => entry.runtime_id === parsedRoute.subId)
+          : undefined;
+      const targetSurface = linked?.agent_id
+        ? agentTerminalSurface(
+            linked.agent_id,
+            data.agents.find((agent) => agent.id === linked.agent_id)?.name ||
+              linked.title ||
+              linked.agent_id,
+            '',
+            linked.runtime_id,
+          )
+        : routeToWorkspaceSurface(parsedRoute, { agents: data.agents });
       if (targetSurface && routeChanged) {
         lastSyncedRouteRef.current = routeKey;
         const existing = listSurfaces(workspace.model.root).find((surface) =>
@@ -815,6 +854,8 @@ const WorkspaceCoordinator: React.FC<{
     parsedRoute,
     project.id,
     data.agents,
+    data.runtimes,
+    phoneTerminal,
     location.pathname,
     location.search,
     workspace,
@@ -826,6 +867,11 @@ const WorkspaceCoordinator: React.FC<{
     setShellError('');
     try {
       const result = await nexus.startProjectShell(project.id);
+      if (compact) {
+        openPhoneTerminal(result.runtime.runtime_id, project.id);
+        await data.refreshGlobal().catch(() => undefined);
+        return;
+      }
       workspace.open(
         projectShellSurface(
           project.id,
@@ -840,7 +886,7 @@ const WorkspaceCoordinator: React.FC<{
     } finally {
       shellInFlight.current = false;
     }
-  }, [project.id, workspace, data]);
+  }, [compact, openPhoneTerminal, project.id, workspace, data]);
 
   const activeAgentRuntimeId = useMemo(() => {
     const activeViewId = presentation.state.activePtyViewId;
@@ -1615,6 +1661,10 @@ const WorkspaceCoordinator: React.FC<{
       const runtime = data.runtimes.find((entry) => entry.runtime_id === item.runtimeId);
       const projectId =
         ('projectId' in item && item.projectId ? item.projectId : undefined) || runtime?.project_id;
+      if (compact) {
+        openPhoneTerminal(item.runtimeId, projectId);
+        return;
+      }
       if (projectId && projectId !== project.id) {
         const next = data.projects.find((entry) => entry.id === projectId);
         if (!next) return;
@@ -1625,6 +1675,8 @@ const WorkspaceCoordinator: React.FC<{
       openAttentionInCurrentProject(item);
     },
     [
+      compact,
+      openPhoneTerminal,
       data.projects,
       data.runtimes,
       openAttentionInCurrentProject,
@@ -1827,7 +1879,7 @@ const WorkspaceCoordinator: React.FC<{
     <>
       <NexusShell
         mobileNav={mobileNav}
-        hideChrome={showAgentInbox}
+        hideChrome={showAgentInbox || phoneTerminal?.kind === 'runtime'}
         project={project}
         agents={data.agents}
         runtimes={data.runtimes}
@@ -1875,8 +1927,19 @@ const WorkspaceCoordinator: React.FC<{
             <AgentInbox
               projectId={project.id}
               sections={agentSections}
-              onOpen={(item) => handleFocusRuntime(item.runtime.runtime_id)}
+              onOpen={(item) => openPhoneTerminal(item.runtime.runtime_id, item.projectId)}
               onNewAgent={() => setNewAgentOpen(true)}
+            />
+          ) : phoneTerminal ? (
+            <PhoneTerminals
+              target={phoneTerminal}
+              projectId={project.id}
+              sections={agentSections}
+              runtimes={data.runtimes}
+              initialPrompt={(location.state as { prompt?: string } | null)?.prompt}
+              onBack={() => navigate('/agents')}
+              onOpen={openPhoneTerminal}
+              onOpenAgent={openPhoneAgent}
             />
           ) : (
             renderer
@@ -1970,6 +2033,10 @@ const WorkspaceCoordinator: React.FC<{
             onClose={() => setDirectSession(null)}
             refreshAgents={() => data.refreshAgents(project.id)}
             onStarted={(created, prompt) => {
+              if (compact) {
+                terminal(created, prompt);
+                return;
+              }
               open(agentTerminalSurface(created.id, created.name, prompt));
               openTerminals();
             }}

@@ -71,6 +71,8 @@ type SessionHost struct {
 	cfg               Config
 	cmd               *exec.Cmd
 	termBackend       terminal.Backend
+	termRows          int
+	termCols          int
 	ringBuffer        *RingBuffer
 	fanout            *BoundedFanout
 	listener          net.Listener
@@ -235,6 +237,8 @@ func (sh *SessionHost) Start() error {
 	if cols <= 0 {
 		cols = 80
 	}
+
+	sh.termRows, sh.termCols = rows, cols
 
 	prepareCmd(sh.cmd)
 	setStage(registry.StartupTerminalStarting, "")

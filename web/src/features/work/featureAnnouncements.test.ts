@@ -33,6 +33,7 @@ const sourcePaths = [
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionReply.tsx',
   '../mobile/AgentInbox.tsx',
+  '../mobile/PhoneTerminalScreen.tsx',
   '../browser/BrowserSurface.tsx',
   '../../notifications/FocusQueueSection.tsx',
   '../projects/ProjectManagerSurface.tsx',

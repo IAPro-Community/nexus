@@ -240,7 +240,17 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 
 	broker := DefaultBroker()
 	hasRuntime := runtimeID != ""
-	role := broker.Attach(agentID, ws, hasRuntime, &wsMu)
+	observing := r.URL.Query().Get("mode") == terminalObserveMode
+	sizes := newTerminalSizeKeeper(sess, observing)
+	// Registered before Detach so it runs after it: by then either another
+	// client took the terminal over or the previous size must come back.
+	defer func() { sizes.restore(broker.Writer(agentID) != nil) }()
+	role := "VIEW_ONLY"
+	if observing {
+		broker.AttachPassive(agentID, ws, &wsMu)
+	} else {
+		role = broker.Attach(agentID, ws, hasRuntime, &wsMu)
+	}
 	defer broker.Detach(agentID, ws)
 
 	stopChan := make(chan struct{})
@@ -364,6 +374,12 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	}
 	if nexusruntime.TerminalTraceEnabled() {
 		_ = safeWriteJSON(TerminalMessage{Type: "trace_config", Data: "enabled"})
+	}
+	if observing {
+		// The grid must be known before the replay: drawing another client's
+		// screen at a different width scrambles full-screen interfaces.
+		last := sizes.announce([2]int{}, safeWriteJSON)
+		go sizes.follow(last, safeWriteJSON, stopChan)
 	}
 
 	if ch := DefaultBroker().WatchRuntimeChanged(agentID); ch != nil {
@@ -733,6 +749,9 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		case "lease_acquire":
 			inputMu.Lock()
 			terminalLeaseMu.Lock()
+			if !broker.IsWriter(agentID, ws) {
+				sizes.remember()
+			}
 			acquired := broker.TakeControl(agentID, ws)
 			var leaseErr error
 			if acquired {
@@ -770,6 +789,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 				Role: "VIEW_ONLY",
 			})
 			_ = sendAttachedCommand(rawConn, protocol.CmdLeaseRelease, nil)
+			sizes.restore(broker.Writer(agentID) != nil)
 		}
 	}
 }

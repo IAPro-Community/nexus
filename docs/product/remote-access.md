@@ -61,6 +61,16 @@ para a pergunta exibida e é enviada uma vez. Quando essa proteção não permit
 responder dali, resta abrir o terminal. Um aparelho somente leitura acompanha a
 lista, mas não responde.
 
+**Terminal** abre só vendo: o celular se conecta com `?mode=observe`, não pede o
+controle e nunca o recebe sozinho, nem quando o computador sai. O servidor informa
+o tamanho real (`size`) e o celular reduz o desenho, sem redimensionar o programa.
+A pinça amplia. **Digitar** assume o controle e ajusta o terminal ao celular;
+**Concluir**, trocar de tela, voltar ou deixar o app em segundo plano devolve o
+controle e o tamanho ao computador. Se a conexão cai, o celular tenta de novo com
+espera crescente e volta só vendo; o que foi digitado nunca é reenviado. Processo
+encerrado ou acesso revogado encerra as tentativas. Rascunhos ficam no aparelho,
+um por agente.
+
 Verificação: `npm --prefix web run test:e2e:mobile-flow`.
 
 ## URL estável para o app instalável (Named Tunnel)

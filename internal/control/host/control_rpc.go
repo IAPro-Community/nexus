@@ -249,6 +249,8 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			ProviderBinaryPath:        sh.session.ProviderBinaryPath,
 			ProviderBinaryFingerprint: sh.session.ProviderBinaryFingerprint,
 			State:                     string(sh.session.State),
+			Rows:                      sh.termRows,
+			Cols:                      sh.termCols,
 		}
 		resp, _ = protocol.NewResponse(status)
 		resp.RuntimeID = status.RuntimeID
@@ -330,6 +332,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			var p protocol.ResizePayload
 			if json.Unmarshal(req.Payload, &p) == nil && p.Rows > 0 && p.Cols > 0 {
 				resizeRows, resizeCols = p.Rows, p.Cols
+				sh.termRows, sh.termCols = p.Rows, p.Cols
 			}
 		}
 		resp, _ = protocol.NewResponse("resized")

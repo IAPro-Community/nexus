@@ -1837,6 +1837,9 @@ export const en = {
     emptyTimelineHint: 'CLI sessions and interventions will appear here as they run.',
   },
   discovery: {
+    mobileTerminalTitle: 'A terminal made for touch',
+    mobileTerminalBody:
+      'Opens just watching, without touching the computer. Tap Type to write and Done to give control back.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'Whoever is waiting for your answer comes first, and you can answer right there.',
@@ -1964,6 +1967,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    mobileTerminalTitle: 'A terminal made for touch',
+    mobileTerminalBody:
+      'The terminal shows at the width of the computer. Pinch to enlarge. Type takes control; Done, going back or leaving the app returns it.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'Every agent of every project. Answer in the list itself or tap an agent to open its terminal.',
@@ -4082,6 +4088,41 @@ export const en = {
       'This device is read-only: you can follow along, but not answer or open terminals. The computer owner changes this in Remote access.',
     emptyTitle: 'No agent is running',
     emptyHint: 'Tap New to start an agent in this project.',
+    switchSession: 'Switch terminal',
+    backToAgents: 'Back to agents',
+    nextNeedsYou: '{{agent}} needs you',
+    type: 'Type',
+    done: 'Done',
+    restart: 'Resume the agent',
+    zoomIn: 'Enlarge the text',
+    zoomOut: 'See the full width',
+    noTerminalTitle: 'No open terminal',
+    noTerminalHint: 'Start an agent or open a terminal in the project.',
+    viewerTerminal: 'This device is read-only and cannot open terminals.',
+    status: {
+      connecting: 'Connecting…',
+      watching: 'Just watching',
+      typing: 'Typing',
+      reconnecting: 'No connection. Trying again…',
+      ended: 'This terminal has finished',
+      revoked: 'This device lost its access',
+      unavailable: 'This terminal belongs to another Nexus version',
+    },
+    keys: {
+      label: 'Terminal keys',
+      up: 'Up arrow',
+      down: 'Down arrow',
+      left: 'Left arrow',
+      right: 'Right arrow',
+    },
+    composer: {
+      label: 'Message to the terminal',
+      placeholder: 'Message',
+      ctrl: 'Ctrl + letter',
+      insert: 'Insert',
+      insertHint: 'Types the text without pressing Enter',
+      send: 'Send',
+    },
     section: {
       needs_user: 'Needs you',
       error: 'With errors',

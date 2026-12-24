@@ -28,6 +28,7 @@ const sourceFiles = [
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionReply.tsx',
   '../mobile/AgentInbox.tsx',
+  '../mobile/PhoneTerminalScreen.tsx',
   '../browser/BrowserSurface.tsx',
   '../agents/AgentsSurface.tsx',
   '../../notifications/FocusQueueSection.tsx',
