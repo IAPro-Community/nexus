@@ -524,6 +524,23 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		go waitPromotedMission(h.nexus, sess, prompt, accepted)
 	}
 
+	// Both the confirmation button and the next typed input answer the same
+	// pending prompt. Consume it once, under the same lock used by the shadow.
+	answerPromotion := func(data string) bool {
+		inputMu.Lock()
+		defer inputMu.Unlock()
+		if pendingPromotion == "" {
+			return false
+		}
+		if acceptsTerminalPromotion(data) {
+			startPromotion(pendingPromotion, false)
+		} else {
+			_ = writeAttachedTerminalInput(rawConn, "\r")
+		}
+		pendingPromotion = ""
+		return true
+	}
+
 	// Only the explicitly enabled interactive Lead needs a Web-side input
 	// shadow/sequence coalescer. For direct provider input, do not add a second
 	// stateful filter: SessionHost is the final PTY input authority. Stacking
@@ -677,16 +694,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		switch msg.Type {
 		case "promotion_answer":
 			if broker.IsWriter(agentID, ws) {
-				inputMu.Lock()
-				if pendingPromotion != "" {
-					if strings.EqualFold(strings.TrimSpace(msg.Data), "y") || strings.EqualFold(strings.TrimSpace(msg.Data), "yes") || strings.EqualFold(strings.TrimSpace(msg.Data), "s") || strings.EqualFold(strings.TrimSpace(msg.Data), "sim") {
-						startPromotion(pendingPromotion, false)
-					} else {
-						_ = writeAttachedTerminalInput(rawConn, "\r")
-					}
-					pendingPromotion = ""
-				}
-				inputMu.Unlock()
+				answerPromotion(msg.Data)
 			}
 
 		case "input":
@@ -694,19 +702,9 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			// Ordinary Codex input is forwarded unmodified to the host PTY.
 			if broker.IsWriter(agentID, ws) && msg.Data != "" {
 				nexusruntime.TraceTerminalBytes(runtimeID, "web.websocket.input", []byte(msg.Data))
-				inputMu.Lock()
-				if pendingPromotion != "" {
-					answer := strings.TrimSpace(msg.Data)
-					if strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes") || strings.EqualFold(answer, "s") || strings.EqualFold(answer, "sim") {
-						startPromotion(pendingPromotion, false)
-					} else {
-						_ = writeAttachedTerminalInput(rawConn, "\r")
-					}
-					pendingPromotion = ""
-					inputMu.Unlock()
+				if answerPromotion(msg.Data) {
 					continue
 				}
-				inputMu.Unlock()
 				dispatchWebTerminalInput(msg.Data, shadow.Enabled(),
 					func(raw string) {
 						inputMu.Lock()
@@ -726,25 +724,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			}
 
 		case "resize":
-			// VIEW_ONLY connections may fit their local xterm, but only the
-			// writer can update the shared PTY geometry. Otherwise a background
-			// observer can corrupt the controlling TUI's cursor layout.
-			if validTerminalResizeRequest(broker.IsWriter(agentID, ws), msg.Rows, msg.Cols) {
-				size := [2]int{msg.Rows, msg.Cols}
-				select {
-				case resizeRequests <- size:
-				default:
-					// Keep only the newest dimensions while the RPC worker is busy.
-					select {
-					case <-resizeRequests:
-					default:
-					}
-					select {
-					case resizeRequests <- size:
-					default:
-					}
-				}
-			}
+			queueTerminalResize(resizeRequests, broker.IsWriter(agentID, ws), msg.Rows, msg.Cols)
 
 		case "lease_acquire":
 			inputMu.Lock()
@@ -938,4 +918,10 @@ func scrubProtocolFramesFromOutput(data string) string {
 		out.Write(line)
 	}
 	return out.String()
+}
+
+func acceptsTerminalPromotion(answer string) bool {
+	answer = strings.TrimSpace(answer)
+	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes") ||
+		strings.EqualFold(answer, "s") || strings.EqualFold(answer, "sim")
 }

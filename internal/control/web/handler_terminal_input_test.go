@@ -131,3 +131,16 @@ func TestWebMissionDelegationRequiresGlobalOptIn(t *testing.T) {
 		t.Fatalf("disabled global gate must keep delegation OFF, got %q", got)
 	}
 }
+
+func TestTerminalPromotionRequiresExactAffirmation(t *testing.T) {
+	for _, answer := range []string{"y", "YES\r", " s ", "SiM\n"} {
+		if !acceptsTerminalPromotion(answer) {
+			t.Errorf("declined %q", answer)
+		}
+	}
+	for _, answer := range []string{"", "n", "no", "simples", "yes\nexit", "sí"} {
+		if acceptsTerminalPromotion(answer) {
+			t.Errorf("unexpected approval %q", answer)
+		}
+	}
+}

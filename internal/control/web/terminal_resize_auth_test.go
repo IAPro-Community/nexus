@@ -23,3 +23,19 @@ func TestValidTerminalResizeRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestTerminalResizeKeepsLastValidWriterSize(t *testing.T) {
+	queue := make(chan [2]int, 1)
+	queueTerminalResize(queue, true, 20, 80)
+	queueTerminalResize(queue, true, 24, 120)
+	queueTerminalResize(queue, false, 40, 180)
+	queueTerminalResize(queue, true, 65536, 80)
+	select {
+	case size := <-queue:
+		if size != [2]int{24, 120} {
+			t.Fatalf("shared PTY received %v", size)
+		}
+	default:
+		t.Fatal("lost writer resize")
+	}
+}
