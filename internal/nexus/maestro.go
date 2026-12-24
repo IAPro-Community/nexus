@@ -477,28 +477,12 @@ func findMaestroBin() string {
 }
 
 func findMaestroBins() []string {
-	if explicit := strings.TrimSpace(os.Getenv("NEXUS_MAESTRO_BIN")); explicit != "" {
-		if strings.ContainsRune(explicit, filepath.Separator) {
-			if info, err := os.Stat(explicit); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
-				return []string{explicit}
-			}
-			return nil
-		}
-		if resolved, err := runtime.LookPath(explicit); err == nil && resolved != "" {
-			return []string{resolved}
-		}
-		return nil
-	}
-
 	var candidates []string
-	// Prefer the stable `maestro` alias before versioned Node package shims.
-	// Multiple Node installations may expose stale `orquestrador-maestro`
-	// commands earlier in PATH; every candidate must still pass the explicit
-	// machine-readable contract before Nexus treats Maestro as available.
-	for _, name := range []string{"maestro", "orquestrador-maestro", "orquestrador"} {
-		if path, err := runtime.LookPath(name); err == nil && path != "" {
-			candidates = appendUniqueMaestroPath(candidates, path)
-		}
+	for _, bin := range runtime.MaestroCommands() {
+		candidates = appendUniqueMaestroPath(candidates, bin)
+	}
+	if strings.TrimSpace(os.Getenv("NEXUS_MAESTRO_BIN")) != "" {
+		return candidates
 	}
 
 	// Direct paths if not in PATH

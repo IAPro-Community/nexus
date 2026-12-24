@@ -426,3 +426,28 @@ func TestMaestroUnavailableWithoutExternalExecutable(t *testing.T) {
 		t.Fatal("missing executable must produce an explicit error")
 	}
 }
+
+// This profile advertises a queue. The legacy interoperability test above
+// still requires a validation-only Bridge and rejects runsSubmit.
+func TestMaestroDurableBridgeInterop(t *testing.T) {
+	bin := os.Getenv("NEXUS_MAESTRO_DURABLE_TEST_PATH")
+	if bin == "" {
+		t.Skip("requires an installed durable Maestro Bridge")
+	}
+	t.Setenv("NEXUS_MAESTRO_BIN", bin)
+	t.Chdir(t.TempDir())
+	status := NewMaestroClient().Status()
+	if !status.Available || status.Capabilities == nil || status.Capabilities.Bridge == nil {
+		t.Fatal("durable Bridge unavailable")
+	}
+	b := status.Capabilities.Bridge
+	if b.ProtocolVersion != 1 || !b.ProjectContext || !b.PlansValidate || !b.PlansRoutePreview ||
+		!b.RunsSubmit || !b.SubmissionsPoll || !b.SubmissionsCancel || b.MemoryWrite {
+		t.Fatalf("incomplete or unsupported durable Bridge: %+v", b)
+	}
+	for _, mode := range status.Capabilities.Modes {
+		if mode != "OFF" && mode != "ASSIST" {
+			t.Fatalf("advertised capability must not activate execution: %s", mode)
+		}
+	}
+}

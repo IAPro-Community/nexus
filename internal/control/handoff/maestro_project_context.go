@@ -182,7 +182,7 @@ func maestroBridgeCall(parent context.Context, workspace string, timeout time.Du
 	if strings.TrimSpace(workspace) == "" {
 		return nil, "", errors.New("maestro project workspace is required")
 	}
-	binary, err := runtime.LookPath("orquestrador-maestro")
+	binary, err := runtime.MaestroBridgeExecutable()
 	if err != nil {
 		return nil, "", fmt.Errorf("maestro CLI unavailable: %w", err)
 	}
