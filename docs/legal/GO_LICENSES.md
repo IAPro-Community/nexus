@@ -44,10 +44,10 @@ Escopo: módulos efetivamente usados pelo build (`go list -deps ./...`), sem o m
 | `github.com/wailsapp/wails/v3` | `v3.0.0-beta.25` | MIT | LICENSE | OK |
 | `github.com/xo/terminfo` | `v0.0.0-20220910002029-abceb7e1c41e` | MIT | LICENSE | OK |
 | `golang.org/x/image` | `v0.45.0` | BSD-3-Clause | LICENSE | OK |
-| `golang.org/x/net` | `v0.60.0` | BSD-3-Clause | LICENSE | OK |
-| `golang.org/x/sys` | `v0.48.0` | BSD-3-Clause | LICENSE | OK |
-| `golang.org/x/term` | `v0.46.0` | BSD-3-Clause | LICENSE | OK |
-| `golang.org/x/text` | `v0.42.0` | BSD-3-Clause | LICENSE | OK |
+| `golang.org/x/net` | `v0.64.0` | BSD-3-Clause | LICENSE | OK |
+| `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause | LICENSE | OK |
+| `golang.org/x/term` | `v0.48.0` | BSD-3-Clause | LICENSE | OK |
+| `golang.org/x/text` | `v0.44.0` | BSD-3-Clause | LICENSE | OK |
 | `modernc.org/libc` | `v1.74.4` | BSD-3-Clause | LICENSE | OK |
 | `modernc.org/mathutil` | `v1.7.1` | BSD-3-Clause | LICENSE | OK |
 | `modernc.org/memory` | `v1.11.0` | BSD-3-Clause | LICENSE | OK |
