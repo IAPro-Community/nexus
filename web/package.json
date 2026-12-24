@@ -95,7 +95,7 @@
     "lint-staged": "^16.4.0",
     "playwright": "^1.63.0",
     "postcss": "^8.5.26",
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.1.8",
     "prettier": "^3.9.6",
     "sass": "^1.85.1",
     "stylelint": "^17.15.0",
@@ -103,7 +103,7 @@
     "stylelint-config-standard-scss": "^17.0.0",
     "tailwindcss": "^4.3.3",
     "typescript": "5.9.3",
-    "typescript-eslint": "^8.18.2",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^4.1.11"
   },
   "overrides": {
