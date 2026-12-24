@@ -24,11 +24,13 @@ import {
 import styles from './OnboardingGuide.module.scss';
 
 export type OnboardingGuideProps = {
-  providers: ProviderInfo[];
+  providers: Pick<ProviderInfo, 'id' | 'display_name' | 'installed' | 'registration_state'>[];
   readiness: FirstRunReadiness;
+  onRetry: () => void;
   onOpenAccounts: () => void;
-  onStartTour: () => void;
+  onStartTour?: () => void;
   onClose: () => void;
+  onContinueLocal?: () => void;
   /** Lets tests and deep links start on a specific step. */
   initialStep?: OnboardingStep;
 };
@@ -43,9 +45,11 @@ const MODES: readonly OnboardingMode[] = ['terminal', 'projects'];
 export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
   providers,
   readiness,
+  onRetry,
   onOpenAccounts,
   onStartTour,
   onClose,
+  onContinueLocal,
   initialStep = 'providers',
 }) => {
   const { t } = useTranslation();
@@ -103,37 +107,45 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
   };
 
   const installed = providers.filter((provider) => provider.installed);
+  const local = step === 'providers' && installed.length === 0;
+  const title = local ? t('onboarding.providers.localTitle') : t(`onboarding.${step}.title`);
 
   return (
     <div className={styles.guide} data-tour="onboarding-guide" data-feature-tour-scope="onboarding">
-      <ol className={styles.progress} aria-label={t('onboarding.progressLabel')}>
-        {ONBOARDING_STEPS.map((id, index) => (
-          <li
-            key={id}
-            className={styles.progressItem}
-            data-state={
-              index < stepIndex(step) ? 'done' : index === stepIndex(step) ? 'current' : 'todo'
-            }
-            aria-current={id === step ? 'step' : undefined}
-          >
-            <span className={styles.progressIcon} aria-hidden="true">
-              {index < stepIndex(step) ? (
-                <CheckCircle2 size={14} />
-              ) : (
-                <span className={styles.progressNumber}>{index + 1}</span>
-              )}
-            </span>
-            <span>{t(`onboarding.steps.${id}`)}</span>
-          </li>
-        ))}
-      </ol>
+      {!local && (
+        <ol className={styles.progress} aria-label={t('onboarding.progressLabel')}>
+          {ONBOARDING_STEPS.map((id, index) => (
+            <li
+              key={id}
+              className={styles.progressItem}
+              data-state={
+                index < stepIndex(step) ? 'done' : index === stepIndex(step) ? 'current' : 'todo'
+              }
+              aria-current={id === step ? 'step' : undefined}
+            >
+              <span className={styles.progressIcon} aria-hidden="true">
+                {index < stepIndex(step) ? (
+                  <CheckCircle2 size={14} />
+                ) : (
+                  <span className={styles.progressNumber}>{index + 1}</span>
+                )}
+              </span>
+              <span>{t(`onboarding.steps.${id}`)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
 
-      <div className={styles.body} role="region" aria-live="polite">
-        <span className={styles.kicker}>
-          {t('onboarding.stepOf', { n: stepIndex(step) + 1, total: ONBOARDING_STEPS.length })}
-        </span>
-        <h4 className={styles.heading}>{t(`onboarding.${step}.title`)}</h4>
-        <p className={styles.text}>{t(`onboarding.${step}.body`)}</p>
+      <div className={styles.body} role="region" aria-label={title} aria-live="polite">
+        {!local && (
+          <span className={styles.kicker}>
+            {t('onboarding.stepOf', { n: stepIndex(step) + 1, total: ONBOARDING_STEPS.length })}
+          </span>
+        )}
+        <h3 className={styles.heading}>{title}</h3>
+        <p className={styles.text}>
+          {local ? t('onboarding.providers.localIntro') : t(`onboarding.${step}.body`)}
+        </p>
 
         {step === 'providers' && (
           <>
@@ -151,16 +163,20 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                     >
                       {provider.registration_state === 'REGISTERED_AUTHENTICATED'
                         ? t('onboarding.providers.signedIn')
-                        : t('onboarding.providers.needsLogin')}
+                        : provider.registration_state === 'REGISTRATION_UNKNOWN'
+                          ? t('status.UNKNOWN')
+                          : t('onboarding.providers.needsLogin')}
                     </Badge>
                   </li>
                 ))}
               </ul>
             ) : readiness.status === 'checking' ? (
               <p className={styles.muted}>{t('onboarding.providers.checking')}</p>
+            ) : readiness.status === 'unavailable' ? (
+              <p className={styles.muted}>{t(readiness.titleKey)}</p>
             ) : (
               <div className={styles.installBox}>
-                <p className={styles.text}>{t('onboarding.providers.none')}</p>
+                <p className={styles.text}>{t('onboarding.providers.localEmpty')}</p>
                 <div className={styles.links}>
                   {OFFICIAL_PROVIDER_INSTALL_GUIDES.map((guide) => (
                     <a
@@ -213,6 +229,18 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={mode === option}
+                tabIndex={(mode ?? MODES[0]) === option ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key))
+                    return;
+                  event.preventDefault();
+                  const next = option === 'terminal' ? 'projects' : 'terminal';
+                  chooseMode(next);
+                  event.currentTarget.parentElement
+                    ?.querySelector<HTMLButtonElement>(`[data-mode="${next}"]`)
+                    ?.focus();
+                }}
+                data-mode={option}
                 className={styles.choice}
                 data-selected={mode === option ? 'true' : 'false'}
                 onClick={() => chooseMode(option)}
@@ -262,16 +290,18 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                   <ArrowRight size={13} />
                 </Button>
               ) : (
-                <Button
-                  tone="brand"
-                  onClick={() => {
-                    onClose();
-                    onStartTour();
-                  }}
-                >
-                  <Compass size={14} />
-                  {t('onboarding.done.startTour')}
-                </Button>
+                onStartTour && (
+                  <Button
+                    tone="brand"
+                    onClick={() => {
+                      onClose();
+                      onStartTour();
+                    }}
+                  >
+                    <Compass size={14} />
+                    {t('onboarding.done.startTour')}
+                  </Button>
+                )
               )}
               <Button onClick={onClose}>{t('onboarding.done.close')}</Button>
             </div>
@@ -280,20 +310,39 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
       </div>
 
       <div className={styles.nav}>
-        <Button
-          size="sm"
-          tone="ghost"
-          disabled={step === 'providers'}
-          onClick={() => setStep(previousStep(step))}
-        >
-          <ArrowLeft size={13} />
-          {t('onboarding.back')}
-        </Button>
-        {step !== 'done' && (
-          <Button size="sm" tone="brand" onClick={() => setStep(nextStep(step))}>
-            {t('onboarding.next')}
-            <ArrowRight size={13} />
-          </Button>
+        {local ? (
+          <>
+            <Button size="sm" disabled={readiness.status === 'checking'} onClick={onRetry}>
+              {t('projects.readinessVerifyAgain')}
+            </Button>
+            <Button
+              size="sm"
+              tone="brand"
+              data-tour="onboarding-local"
+              onClick={onContinueLocal ?? onClose}
+            >
+              {t('onboarding.providers.continueLocal')}
+              <ArrowRight size={13} />
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              tone="ghost"
+              disabled={step === 'providers'}
+              onClick={() => setStep(previousStep(step))}
+            >
+              <ArrowLeft size={13} />
+              {t('onboarding.back')}
+            </Button>
+            {step !== 'done' && (
+              <Button size="sm" tone="brand" onClick={() => setStep(nextStep(step))}>
+                {t('onboarding.next')}
+                <ArrowRight size={13} />
+              </Button>
+            )}
+          </>
         )}
       </div>
     </div>

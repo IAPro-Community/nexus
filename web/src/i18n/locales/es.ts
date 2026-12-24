@@ -888,6 +888,9 @@ export const es = {
     themePresets: 'Temas visuales',
   },
   projects: {
+    invalidLocalPath:
+      'No se pudo abrir la carpeta. Comprueba la ruta y tus permisos de acceso o elige otra carpeta.',
+    localPath: 'Ruta de la carpeta del proyecto',
     releaseDesk: {
       title: 'Release Desk',
       refresh: 'Actualizar release desk',
@@ -1787,6 +1790,10 @@ export const es = {
     edgesCount_other: '{{count}} conexiones',
   },
   directSession: {
+    localHint:
+      'Para usar IA, conecta un proveedor en Cuentas y vuelve a intentarlo. Para trabajar en local, cierra esta ventana y abre la terminal del proyecto.',
+    loadFailed:
+      'No se pudieron consultar las cuentas. Comprueba la conexión con Nexus y vuelve a intentarlo.',
     schedulerReasons: 'Por qué se recomendó esta cuenta',
     preferProvider: 'Preferir proveedor (opcional)',
     providerAutomatic: 'Automático (ResourceScheduler)',
@@ -2035,9 +2042,9 @@ export const es = {
     flowComparisonTitle: 'Ejecute y compare alternativas aisladas de Flow',
     flowComparisonBody:
       'Prepare dos enfoques desde una revisión congelada, revise cada ruta y costo y lance ambos explícitamente. Compare las evidencias y elija manualmente; no se integra ningún cambio.',
-    directSessionCancelTitle: 'Cancele la sesión de forma segura',
+    directSessionCancelTitle: 'Sesión de IA o terminal local',
     directSessionCancelBody:
-      'Si la configuración ya comenzó, Nexus espera el resultado, detiene cualquier runtime iniciada y solo elimina el Agent después de confirmar la limpieza.',
+      'Sin cuenta, cierra el diálogo y abre la terminal del proyecto. Si la configuración ya empezó, espera a que termine la cancelación.',
     browserInspectTitle: 'Inspeccione un elemento de la página',
     browserInspectBody:
       'Elija un elemento para revisar DOM, estilos y un recorte con campos y patrones conocidos de secretos ocultos. Las imágenes sensibles arbitrarias pueden seguir visibles.',
@@ -2136,7 +2143,7 @@ export const es = {
       'Seleccione una opción proporcionada por el Agent. La elección se envía a la interacción exacta que está esperando.',
     directSessionCancelTitle: 'Cancele la configuración de forma segura',
     directSessionCancelBody:
-      'Nexus espera a que termine la configuración, detiene cualquier runtime iniciada y solo elimina el Agent después de confirmar la limpieza.',
+      'Sin cuenta, cancela y abre la terminal del proyecto. Si la configuración ya empezó, Nexus espera el cierre antes de eliminar el agente.',
     browserInspectTitle: 'Inspeccione un elemento de la página',
     browserInspectBody:
       'La inspección es de solo lectura. Solo el botón Enviar reenvía el contexto al Agent seleccionado; puede consumir cuota y no inicia uno detenido.',
@@ -2284,6 +2291,12 @@ export const es = {
       done: 'Listo',
     },
     providers: {
+      continueLocal: 'Continuar en local',
+      localTitle: 'Empieza con una carpeta local',
+      localIntro:
+        'Añade una carpeta como proyecto y abre la terminal del proyecto. Puedes trabajar sin una cuenta de IA.',
+      localEmpty:
+        'No se encontró ninguna CLI de proveedor. Para usar IA, instala una de las herramientas siguientes y vuelve a comprobarlo.',
       title: 'Proveedores en esta máquina',
       body: 'Nexus usa las CLI de IA ya instaladas aquí. Instalado no significa con sesión; el siguiente paso conecta las cuentas.',
       signedIn: 'con sesión',
@@ -3918,6 +3931,7 @@ export const es = {
     ESTIMATED: 'Estimado',
   },
   welcome: {
+    updates: 'Actualizaciones',
     title: 'Bienvenido a IAPro Nexus',
     subtitle: 'Workspace OS autónomo web-first para coding agents',
     tabOverview: 'Resumen',

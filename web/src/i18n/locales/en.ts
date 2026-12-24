@@ -872,6 +872,9 @@ export const en = {
     themePresets: 'Visual themes',
   },
   projects: {
+    invalidLocalPath:
+      'Could not open the folder. Check the path and your access permissions or select another folder.',
+    localPath: 'Project folder path',
     releaseDesk: {
       title: 'Release Desk',
       refresh: 'Refresh release desk',
@@ -1768,6 +1771,9 @@ export const en = {
     edgesCount_other: '{{count}} edges',
   },
   directSession: {
+    localHint:
+      'To use AI, connect a provider in Accounts and try again. To work locally, close this window and open the Project Shell.',
+    loadFailed: 'Could not load accounts. Check your connection to Nexus and try again.',
     schedulerReasons: 'Why this account was recommended',
     preferProvider: 'Prefer provider (optional)',
     providerAutomatic: 'Automatic (ResourceScheduler)',
@@ -2014,9 +2020,9 @@ export const en = {
     flowComparisonTitle: 'Run and compare isolated Flow alternatives',
     flowComparisonBody:
       'Prepare two approaches from one frozen plan, inspect each route and cost preview, then explicitly launch both. Compare evidence and choose manually; no merge runs.',
-    directSessionCancelTitle: 'Cancel a session safely',
+    directSessionCancelTitle: 'AI session or local terminal',
     directSessionCancelBody:
-      'If setup is already starting, Nexus waits for its result, stops any runtime it created, and removes the Agent only after cleanup succeeds.',
+      'Without an account, close this dialog and open the Project Shell. If setup has started, wait for cancellation to finish.',
     browserInspectTitle: 'Inspect a selected page element',
     browserInspectBody:
       'Choose an element to review its DOM summary, computed styles and a crop with form fields and recognized secret patterns masked. Arbitrary sensitive imagery may remain visible.',
@@ -2113,7 +2119,7 @@ export const en = {
       'Select one of the options supplied by the Agent. The choice is sent to that exact waiting interaction.',
     directSessionCancelTitle: 'Cancel setup safely',
     directSessionCancelBody:
-      'Nexus waits for setup to settle, stops any runtime it started and removes the Agent only after verified cleanup.',
+      'Without an account, cancel and open the Project Shell. If setup has started, Nexus waits for shutdown before removing the agent.',
     browserInspectTitle: 'Inspect a page element',
     browserInspectBody:
       'Inspecting is read-only. Only a separate Send action forwards the context to the Agent you select; it may use provider quota and never starts a stopped Agent.',
@@ -2261,6 +2267,12 @@ export const en = {
       done: 'Ready',
     },
     providers: {
+      continueLocal: 'Continue locally',
+      localTitle: 'Start with a local folder',
+      localIntro:
+        'Add a folder as a project and open the Project Shell. You can work without an AI account.',
+      localEmpty:
+        'No provider CLI found. To use AI, install one of the tools below and check again.',
       title: 'Providers on this machine',
       body: 'Nexus uses the AI CLIs already installed here. Installed does not mean signed in; the next step connects accounts.',
       signedIn: 'signed in',
@@ -3867,6 +3879,7 @@ export const en = {
     UNAVAILABLE: 'Unavailable',
   },
   welcome: {
+    updates: 'Updates',
     title: 'Welcome to IAPro Nexus',
     subtitle: 'Local-first terminal organizer for AI coding agents',
     tabOverview: 'Overview',

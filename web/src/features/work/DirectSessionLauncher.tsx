@@ -13,6 +13,7 @@ import {
   Spinner,
   Select,
 } from '../../design-system';
+import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
 import type { Agent, Project, RecommendationResult } from '../../types';
 import {
@@ -88,7 +89,9 @@ export const DirectSessionLauncher: React.FC<{
   const manualChoice = useRef(false);
   const submitInFlight = useRef(false);
   const cancellationRequestedRef = useRef(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [starting, setStarting] = useState(false);
   const [cancellationRequested, setCancellationRequested] = useState(false);
   const [error, setError] = useState('');
@@ -111,6 +114,7 @@ export const DirectSessionLauncher: React.FC<{
     if (!open) return;
     let mounted = true;
     setLoading(true);
+    setLoadFailed(false);
     // Preserve a recoverable start error: changing filters must not hide the
     // identity of an Agent whose runtime might already be alive.
     setRecommendation(null);
@@ -131,13 +135,12 @@ export const DirectSessionLauncher: React.FC<{
     ]).then(([resourcesResult, recommendationResult]) => {
       if (!mounted) return;
       if (resourcesResult.status !== 'fulfilled') {
-        setRecommendationError(true);
-        setError(String(resourcesResult.reason));
+        setLoadFailed(true);
         setResources([]);
         setSelectedID('');
       } else {
         const eligible = eligibleDirectResources(
-          (resourcesResult.value.accounts || []) as DirectResource[],
+          asArray<DirectResource>(resourcesResult.value.accounts),
         );
         setResources(eligible);
         const ranked =
@@ -164,7 +167,7 @@ export const DirectSessionLauncher: React.FC<{
     return () => {
       mounted = false;
     };
-  }, [open, request?.prompt, taskKind, preferredProvider, project.resource_policy]);
+  }, [open, request?.prompt, taskKind, preferredProvider, project.resource_policy, attempt]);
 
   const selected = useMemo(
     () => resources.find((resource) => resource.id === selectedID) || null,
@@ -259,96 +262,106 @@ export const DirectSessionLauncher: React.FC<{
       <div data-feature-tour-scope={`direct-session-${project.id}`}>
         {open && <FeatureTour projectId={project.id} surface="direct-session" compact />}
         <div className="nx-form-stack">
-          <Input
-            value={name}
-            onChange={setName}
-            placeholder={t('directSession.namePlaceholder')}
-            aria-label={t('directSession.name')}
-          />
-
-          <div className={contextualStyles.controls}>
-            <label className={contextualStyles.field}>
-              <span>{t('directSession.preferProvider')}</span>
-              <Select
-                value={preferredProvider}
-                onChange={(provider) => {
-                  manualChoice.current = false;
-                  setSelectedID('');
-                  setPreferredProvider(provider);
-                }}
-                options={[
-                  { value: '', label: t('directSession.providerAutomatic') },
-                  ...Array.from(new Set(resources.map((item) => item.provider)))
-                    .sort()
-                    .map((provider) => ({
-                      value: provider,
-                      label: provider,
-                    })),
-                ]}
-              />
-            </label>
-            <label className={contextualStyles.field}>
-              <span>{t('directSession.taskKind')}</span>
-              <Select
-                value={taskKind}
-                onChange={(value) => {
-                  manualChoice.current = false;
-                  setSelectedID('');
-                  setRecommendation(null);
-                  setTaskKind(value as DirectTaskKind);
-                }}
-                options={(['coding', 'planning', 'review', 'security'] as const).map((kind) => ({
-                  value: kind,
-                  label: t(`directSession.task.${kind}`),
-                }))}
-              />
-            </label>
-            <label className={contextualStyles.field}>
-              <span>{t('directSession.modelOverride')}</span>
+          {resources.length > 0 && (
+            <>
               <Input
-                value={modelOverride}
-                onChange={setModelOverride}
-                placeholder={t('directSession.providerDefaultModel')}
-                aria-label={t('directSession.modelOverride')}
+                value={name}
+                onChange={setName}
+                placeholder={t('directSession.namePlaceholder')}
+                aria-label={t('directSession.name')}
               />
-            </label>
-          </div>
-          <p className={contextualStyles.hint}>{t('directSession.modelHint')}</p>
-          {recommendationError && (
-            <InlineAlert tone="warning">{t('directSession.recommendationUnavailable')}</InlineAlert>
-          )}
-          {recommendation && (
-            <p className={contextualStyles.explanation}>
-              {recommendation.recommended
-                ? t('directSession.schedulerExplained', {
-                    policy: recommendation.policy,
-                    provider:
-                      recommendation.recommended.account.display_name ||
-                      recommendation.recommended.account.provider,
-                  })
-                : t('directSession.schedulerNoCandidate')}
-            </p>
-          )}
-          {recommendation?.recommended && recommendation.recommended.pros.length > 0 && (
-            <ul
-              className={contextualStyles.reasons}
-              aria-label={t('directSession.schedulerReasons')}
-            >
-              {recommendation.recommended.pros.slice(0, 2).map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          )}
-          {!modelIdValid(modelOverride.trim()) && (
-            <InlineAlert tone="warning">{t('directSession.invalidModel')}</InlineAlert>
+
+              <div className={contextualStyles.controls}>
+                <label className={contextualStyles.field}>
+                  <span>{t('directSession.preferProvider')}</span>
+                  <Select
+                    value={preferredProvider}
+                    onChange={(provider) => {
+                      manualChoice.current = false;
+                      setSelectedID('');
+                      setPreferredProvider(provider);
+                    }}
+                    options={[
+                      { value: '', label: t('directSession.providerAutomatic') },
+                      ...Array.from(new Set(resources.map((item) => item.provider)))
+                        .sort()
+                        .map((provider) => ({
+                          value: provider,
+                          label: provider,
+                        })),
+                    ]}
+                  />
+                </label>
+                <label className={contextualStyles.field}>
+                  <span>{t('directSession.taskKind')}</span>
+                  <Select
+                    value={taskKind}
+                    onChange={(value) => {
+                      manualChoice.current = false;
+                      setSelectedID('');
+                      setRecommendation(null);
+                      setTaskKind(value as DirectTaskKind);
+                    }}
+                    options={(['coding', 'planning', 'review', 'security'] as const).map(
+                      (kind) => ({
+                        value: kind,
+                        label: t(`directSession.task.${kind}`),
+                      }),
+                    )}
+                  />
+                </label>
+                <label className={contextualStyles.field}>
+                  <span>{t('directSession.modelOverride')}</span>
+                  <Input
+                    value={modelOverride}
+                    onChange={setModelOverride}
+                    placeholder={t('directSession.providerDefaultModel')}
+                    aria-label={t('directSession.modelOverride')}
+                  />
+                </label>
+              </div>
+              <p className={contextualStyles.hint}>{t('directSession.modelHint')}</p>
+              {recommendationError && (
+                <InlineAlert tone="warning">
+                  {t('directSession.recommendationUnavailable')}
+                </InlineAlert>
+              )}
+              {recommendation && (
+                <p className={contextualStyles.explanation}>
+                  {recommendation.recommended
+                    ? t('directSession.schedulerExplained', {
+                        policy: recommendation.policy,
+                        provider:
+                          recommendation.recommended.account.display_name ||
+                          recommendation.recommended.account.provider,
+                      })
+                    : t('directSession.schedulerNoCandidate')}
+                </p>
+              )}
+              {recommendation?.recommended && recommendation.recommended.pros?.length > 0 && (
+                <ul
+                  className={contextualStyles.reasons}
+                  aria-label={t('directSession.schedulerReasons')}
+                >
+                  {recommendation.recommended.pros.slice(0, 2).map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              )}
+              {!modelIdValid(modelOverride.trim()) && (
+                <InlineAlert tone="warning">{t('directSession.invalidModel')}</InlineAlert>
+              )}
+            </>
           )}
           {loading ? (
             <Spinner label={t('directSession.loading')} />
+          ) : loadFailed ? (
+            <InlineAlert tone="warning">{t('directSession.loadFailed')}</InlineAlert>
           ) : resources.length === 0 ? (
             <EmptyState
               icon={<Bot size={22} />}
               title={t('directSession.empty')}
-              hint={t('directSession.emptyHint')}
+              hint={t('directSession.localHint')}
             />
           ) : (
             <ChoiceGroup
@@ -468,20 +481,28 @@ export const DirectSessionLauncher: React.FC<{
             >
               {cancellationRequested ? t('directSession.cancelling') : t('directSession.cancel')}
             </Button>
-            <Button
-              tone="brand"
-              disabled={
-                !selected ||
-                needsAgentRecovery ||
-                starting ||
-                loading ||
-                !name.trim() ||
-                !modelIdValid(modelOverride.trim())
-              }
-              onClick={() => void start()}
-            >
-              <Play size={14} /> {starting ? t('directSession.starting') : t('directSession.start')}
-            </Button>
+            {!loading && resources.length === 0 && !needsAgentRecovery && (
+              <Button onClick={() => setAttempt((previous) => previous + 1)}>
+                {t('projects.readinessVerifyAgain')}
+              </Button>
+            )}
+            {(resources.length > 0 || starting) && (
+              <Button
+                tone="brand"
+                disabled={
+                  !selected ||
+                  needsAgentRecovery ||
+                  starting ||
+                  loading ||
+                  !name.trim() ||
+                  !modelIdValid(modelOverride.trim())
+                }
+                onClick={() => void start()}
+              >
+                <Play size={14} />{' '}
+                {starting ? t('directSession.starting') : t('directSession.start')}
+              </Button>
+            )}
           </div>
         </div>
       </div>

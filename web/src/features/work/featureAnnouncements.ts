@@ -97,7 +97,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'direct-session-safe-cancel',
-    revision: 1,
+    revision: 2,
     surfaces: ['direct-session'],
     openSurface: 'work',
     target: '[data-tour="direct-session-cancel"]',

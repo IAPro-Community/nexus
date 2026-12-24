@@ -291,7 +291,11 @@ const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccou
       <WelcomeModal
         open={open}
         onClose={() => setOpen(false)}
-        onStartTour={() => setOpen(false)}
+        onContinueLocal={() => {
+          setOpen(false);
+          // Let the dialog release its focus trap before focusing the folder.
+          requestAnimationFrame(() => document.getElementById('nexus-hub-project-path')?.focus());
+        }}
         onOpenAccounts={() => {
           setOpen(false);
           onOpenAccounts();

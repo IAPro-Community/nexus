@@ -102,7 +102,7 @@
 
 .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: var(--nx-space-3, 12px);
 }
 
@@ -149,6 +149,7 @@
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--nx-space-2, 8px);
 }

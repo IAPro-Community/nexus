@@ -6,6 +6,7 @@
   overflow-y: auto;
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   align-content: center;
   align-content: safe center;
@@ -38,7 +39,7 @@
 }
 
 .create {
-  width: min(580px, 94vw);
+  width: min(580px, 100%);
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
@@ -71,12 +72,14 @@
 
 .osActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .inputs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--nx-space-2);
   grid-column: 1 / -1;
 }
@@ -98,7 +101,8 @@
 }
 
 .readiness {
-  width: min(580px, 94vw);
+  width: min(580px, 100%);
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 10px;
 }

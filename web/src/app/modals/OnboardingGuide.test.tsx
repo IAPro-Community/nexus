@@ -17,11 +17,16 @@ const providers = [
   { id: 'agy', display_name: 'AGY', installed: true, registration_state: 'PENDING_AUTH' },
 ] as ProviderInfo[];
 
-const render = (initialStep: OnboardingStep, list: ProviderInfo[] = providers) =>
+const render = (
+  initialStep: OnboardingStep,
+  list: ProviderInfo[] = providers,
+  state: 'loaded' | 'checking' | 'unavailable' = 'loaded',
+) =>
   renderToStaticMarkup(
     React.createElement(OnboardingGuide, {
       providers: list,
-      readiness: deriveFirstRunReadiness(list, 'loaded'),
+      readiness: deriveFirstRunReadiness(list, state),
+      onRetry: () => undefined,
       onOpenAccounts: () => undefined,
       onStartTour: () => undefined,
       onClose: () => undefined,
@@ -53,6 +58,22 @@ describe('OnboardingGuide', () => {
     // Portuguese term: "provider" in English was a leak in a pt-BR wizard.
     expect(html).toContain('Nenhuma CLI de provedor encontrada');
     expect(html).toContain('https://github.com/openai/codex');
+    expect(html).toContain('Verificar novamente');
+    expect(html).toContain('Continuar localmente');
+    expect(html).toContain('Terminal do Projeto');
+    expect(html).not.toContain('Avançar');
+    expect(html).not.toContain('Balanceamento');
+  });
+
+  it('distinguishes missing providers from loading and failed detection', () => {
+    const pending = render('providers', [], 'checking');
+    expect(pending).toContain('Verificando provedores');
+    expect(pending).toContain('Continuar localmente');
+    const unavailable = render('providers', [], 'unavailable');
+    expect(unavailable).toContain('Não foi possível verificar os provedores');
+    expect(unavailable).toContain('Verificar novamente');
+    expect(unavailable).not.toContain('Nenhuma CLI');
+    expect(unavailable).not.toContain('https://github.com/openai/codex');
   });
 
   it('offers import and account management without running anything by itself', () => {

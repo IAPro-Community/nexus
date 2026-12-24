@@ -11,6 +11,7 @@ import {
 import { Button, Card, Input, IconButton } from '../../design-system';
 import { nexus, type SystemDoctorReport } from '../../nexus/api';
 import type { Project, ProviderAccount, ProviderInfo } from '../../types';
+import { asArray } from '../../lib/safeArray';
 import { useTranslation } from 'react-i18next';
 import { DirectoryBrowserModal } from './DirectoryBrowserModal';
 import { ProjectScanModal } from './ProjectScanModal';
@@ -34,6 +35,11 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const invalidPath =
+    /^invalid project path:|is a system directory and cannot be registered as a project/i.test(
+      error,
+    );
+  const errorId = React.useId();
   const [dirPickerOpen, setDirPickerOpen] = useState(false);
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -64,7 +70,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
       nexus.getSystemDoctor(),
     ]);
     if (providersResult.status === 'fulfilled') {
-      setProviders(providersResult.value);
+      setProviders(asArray<ProviderInfo>(providersResult.value));
       setDetectionState('loaded');
     } else {
       setDetectionState('unavailable');
@@ -101,7 +107,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   };
 
   const readiness = deriveFirstRunReadiness(providers, detectionState);
-  const desktopPrerequisite = doctor?.checks.find(
+  const desktopPrerequisite = doctor?.checks?.find(
     (check) =>
       (check.id === 'platform.webview2' || check.id === 'platform.webkitgtk') &&
       (check.status === 'WARN' || check.status === 'FAIL'),
@@ -124,7 +130,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   const create = async (customPath?: string, customName?: string) => {
     const targetPath = (customPath || path).trim();
     const targetName = (customName || name).trim();
-    if (!targetPath) return;
+    if (!targetPath || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -140,6 +146,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
   };
 
   const handleDirectorySelected = (selectedPath: string, suggestedName?: string) => {
+    setError('');
     setPath(selectedPath);
     if (suggestedName && !name) {
       setName(suggestedName);
@@ -162,14 +169,18 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
 
   return (
     <>
-      <div className={styles.root} data-testid="project-hub-root">
+      <main className={styles.root} data-testid="project-hub-root">
         <div className={styles.brand}>
           <span className={`nx-brand-mark nx-brand-mark--hero ${styles.brandMark}`}>
             <img src="./nexus-icon.png" alt="Nexus" className="nx-brand-mark__img" />
           </span>
           <span className="nx-eyebrow">{t('projects.brandEyebrow')}</span>
           <h1>{t('projects.headline')}</h1>
-          <p>{t('projects.intro')}</p>
+          <p>
+            {readiness.status === 'needs-provider'
+              ? t('onboarding.providers.localIntro')
+              : t('projects.intro')}
+          </p>
         </div>
 
         {/* A project is chosen from a real local directory; never invent a path. */}
@@ -198,7 +209,14 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
             <div className="nx-input-with-action">
               <Input
                 value={path}
-                onChange={setPath}
+                id="nexus-hub-project-path"
+                aria-label={t('projects.localPath')}
+                aria-invalid={invalidPath || undefined}
+                aria-describedby={invalidPath ? errorId : undefined}
+                onChange={(next) => {
+                  setError('');
+                  setPath(next);
+                }}
                 onEnter={() => create()}
                 placeholder={pathPlaceholder}
                 mono
@@ -212,14 +230,15 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
             </div>
             <Input
               value={name}
+              aria-label={t('rail.namePlaceholder')}
               onChange={setName}
               onEnter={() => create()}
               placeholder={t('rail.namePlaceholder')}
             />
           </div>
           {error && (
-            <p className={`nx-error-copy ${styles.error}`} role="alert">
-              {error}
+            <p id={errorId} className={`nx-error-copy ${styles.error}`} role="alert">
+              {invalidPath ? t('projects.invalidLocalPath') : error}
             </p>
           )}
           <Button
@@ -250,8 +269,10 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
             <Button
               size="sm"
               tone="ghost"
+              disabled={detectionState === 'checking' || importingSessions}
               onClick={() => {
                 setSessionImportSummary(null);
+                setSetupError('');
                 void detectEnvironment();
               }}
             >
@@ -324,7 +345,7 @@ export const ProjectHub: React.FC<{ onCreated: (project: Project) => void }> = (
           <Sparkles size={15} />
           <span>{t('projects.tip')}</span>
         </div>
-      </div>
+      </main>
 
       <DirectoryBrowserModal
         open={dirPickerOpen}
