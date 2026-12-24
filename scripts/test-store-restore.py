@@ -107,14 +107,22 @@ def verify(path, version, expected):
         versions = [row[0] for row in db.execute("SELECT version FROM schema_migrations ORDER BY 1")]
         require(versions == list(range(1, version + 1)), f"{path}: migrations {versions}")
         for table, before in expected.items():
-            after = [] if version == 56 and table.startswith("external_claude_") else before
+            after = [] if version >= 56 and table.startswith("external_claude_") else before
             require(rows(db, table) == after, f"{path}: changed rows in {table}")
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         require(("workspace_chat_runs" in tables) == (version > 44), f"{path}: chat schema")
         if version > 44:
             require(not rows(db, "workspace_chat_runs"), f"{path}: unexpected chat run")
-        require(("local_usage_events" in tables) == (version == 56), f"{path}: usage schema")
-        if version == 56:
+        require(("local_usage_events" in tables) == (version >= 56), f"{path}: usage schema")
+        reset_tables = {"reset_policy", "reset_snapshots", "reset_previews", "reset_attempts",
+                        "reset_events", "reset_plans"}
+        require(tables & reset_tables == (reset_tables if version >= 57 else set()),
+                f"{path}: partial reset migration")
+        if version >= 57:
+            require(rows(db, "reset_policy") == [(1, 0, "{}")], f"{path}: reset defaults")
+            for table in reset_tables - {"reset_policy"}:
+                require(not rows(db, table), f"{path}: unexpected data in {table}")
+        if version >= 56:
             require(rows(db, "local_usage_events") == [
                 ("claude", "msg", "model", "", "", 7, 8, 9, 10, 1767225600)
             ], f"{path}: converted counters")
@@ -167,8 +175,15 @@ def rehearse(root, previous, current):
 
         with closing(sqlite3.connect(candidate)) as copy:
             copy.execute("DROP TRIGGER stop_56")
-        open_store(current, candidate)
+            copy.execute("""CREATE TRIGGER stop_57 BEFORE INSERT ON schema_migrations
+                WHEN NEW.version=57 BEGIN SELECT RAISE(ABORT,'REV09_STOP'); END""")
+        open_store(current, candidate, interrupt=True)
         verify(candidate, 56, expected)
+        interrupted_again = perf_counter()
+        with closing(sqlite3.connect(candidate)) as copy:
+            copy.execute("DROP TRIGGER stop_57")
+        open_store(current, candidate)
+        verify(candidate, 57, expected)
         upgraded = perf_counter()
 
         restore(snapshot, frozen, restored, previous, expected)
@@ -181,7 +196,8 @@ def rehearse(root, previous, current):
                 "backup": round(1000 * (backed_up - start), 2),
                 "interrupt": round(1000 * (interrupted - backed_up), 2),
                 "fallback": round(1000 * (rolled_back - interrupted), 2),
-                "retry": round(1000 * (upgraded - rolled_back), 2),
+                "interrupt_57": round(1000 * (interrupted_again - rolled_back), 2),
+                "retry": round(1000 * (upgraded - interrupted_again), 2),
                 "restore": round(1000 * (recovered - upgraded), 2),
             },
             "rows_before_and_after_restore": {table: len(data) for table, data in expected.items()},
