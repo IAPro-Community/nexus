@@ -118,7 +118,7 @@ func (n *Nexus) CancelMissionSchedule(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return st.UpdateMissionScheduleStatus(id, store.ScheduleCanceled)
+	return st.CancelPendingMissionSchedule(ctx, id)
 }
 
 func (n *Nexus) StartScheduleLoop() {
