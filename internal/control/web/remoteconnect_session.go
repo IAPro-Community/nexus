@@ -51,8 +51,14 @@ func remoteSessionOpen(ctx context.Context, grant remoteconnect.DeviceGrant, pay
 	var request struct {
 		Route string `json:"route"`
 	}
-	if err := decodeOperationPayload(payload, &request); err != nil ||
-		(request.Route != "" && !validPushRoute(request.Route)) {
+	if err := decodeOperationPayload(payload, &request); err != nil {
+		return nil, errors.New("remote session operation denied")
+	}
+	// Notifications about missions lead to the start, like opening without one.
+	if request.Route == "/" {
+		request.Route = ""
+	}
+	if request.Route != "" && !validPushRoute(request.Route) {
 		return nil, errors.New("remote session operation denied")
 	}
 	session, err := open(grant.Scope, grant.DeviceID, request.Route)

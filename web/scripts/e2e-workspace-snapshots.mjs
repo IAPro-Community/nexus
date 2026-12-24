@@ -223,15 +223,21 @@ async function main() {
       mobileBounds.document <= mobileBounds.viewport + 2,
       `snapshot taskbar must not cause horizontal page overflow at 390px: ${JSON.stringify(mobileBounds)}`,
     );
+    assert.equal(
+      await page.locator('[data-tour="workspace-snapshots"]').count(),
+      0,
+      'phones have no window layouts, so no snapshots either',
+    );
+    await page.setViewportSize({ width: 900, height: 844 });
     const secondDialog = await openSnapshots(page);
     await secondDialog
       .getByText(/No named snapshots|Ainda não há snapshots|Todavía no hay snapshots/i)
       .waitFor({ state: 'visible', timeout: 10000 });
     const dialogBounds = await secondDialog.boundingBox();
-    assert.ok(dialogBounds, 'snapshot dialog must be visible at 390px');
+    assert.ok(dialogBounds, 'snapshot dialog must be visible at 900px');
     assert.ok(
-      dialogBounds.x >= 0 && dialogBounds.x + dialogBounds.width <= 390,
-      `snapshot dialog must fit 390px viewport: ${JSON.stringify(dialogBounds)}`,
+      dialogBounds.x >= 0 && dialogBounds.x + dialogBounds.width <= 900,
+      `snapshot dialog must fit 900px viewport: ${JSON.stringify(dialogBounds)}`,
     );
     await page.keyboard.press('Escape');
     await secondDialog.waitFor({ state: 'detached', timeout: 10000 });

@@ -116,7 +116,6 @@ async function phonePage(browser, storageState, { width, height, language, theme
   });
   await context.addInitScript(
     ([lang, mode]) => {
-      localStorage.setItem('iapro:welcome:v1:seen', '1');
       localStorage.setItem('iapro:nexus:language:v1', lang);
       localStorage.setItem(
         'iapro:nexus:theme:v1',

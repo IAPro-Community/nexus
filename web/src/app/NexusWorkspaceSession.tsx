@@ -109,6 +109,7 @@ import { resolveProjectSelection, resolveStaleProjectRoute } from './projectSele
 import { useNexusData } from './useNexusData';
 import type { Agent, AttentionItem, ExecutionRole, MissionRun, Project } from '../types';
 import { currentRuntimeForAgent } from './runtimeAgentMapping';
+import { opensWelcomeByItself, rememberWelcomeSeen } from './welcomeGuide';
 import { useTranslation } from 'react-i18next';
 import { shouldMarkUnread, surfaceTitleFromAgent } from '../workspace/surfaceAttention';
 import { KeyboardShortcutRegistry } from '../keyboard/KeyboardShortcutRegistry';
@@ -274,13 +275,7 @@ export const NexusWorkspaceSession: React.FC<{
  * dismissal, so the guide can be opened once per installation or on demand.
  */
 const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccounts }) => {
-  const [open, setOpen] = useState(() => {
-    try {
-      return window.localStorage?.getItem('iapro:welcome:v1:seen') !== '1';
-    } catch {
-      return false;
-    }
-  });
+  const [open, setOpen] = useState(opensWelcomeByItself);
   useEffect(() => {
     const openGuide = () => setOpen(true);
     window.addEventListener('nexus:open-welcome', openGuide);
@@ -288,11 +283,7 @@ const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccou
   }, []);
   useEffect(() => {
     if (!open) return;
-    try {
-      window.localStorage?.setItem('iapro:welcome:v1:seen', '1');
-    } catch {
-      // storage unavailable: opens again next session (same as the workspace)
-    }
+    rememberWelcomeSeen();
   }, [open]);
   if (!open) return null;
   return (
@@ -586,17 +577,7 @@ const WorkspaceCoordinator: React.FC<{
   const [settingsInitialTab, setSettingsInitialTab] = useState<
     'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud' | 'notifications'
   >('appearance');
-  const [welcomeOpen, setWelcomeOpen] = useState(() => {
-    // First-run discovery: the welcome guide used to require finding a rail
-    // entry or a route, so brand-new users never saw it. Auto-open once per
-    // installation; dismissal is remembered and every entry point still
-    // opens it on demand.
-    try {
-      return window.localStorage?.getItem('iapro:welcome:v1:seen') !== '1';
-    } catch {
-      return false;
-    }
-  });
+  const [welcomeOpen, setWelcomeOpen] = useState(opensWelcomeByItself);
 
   // Surfaces deep in the tree (readiness banner) ask for the first-steps guide
   // with a window event instead of threading a callback through every layer.
@@ -608,12 +589,7 @@ const WorkspaceCoordinator: React.FC<{
 
   useEffect(() => {
     if (!welcomeOpen) return;
-    try {
-      window.localStorage?.setItem('iapro:welcome:v1:seen', '1');
-    } catch {
-      // Storage unavailable (private mode): the guide simply opens every
-      // session until it can persist; not worth blocking on.
-    }
+    rememberWelcomeSeen();
   }, [welcomeOpen]);
   const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);

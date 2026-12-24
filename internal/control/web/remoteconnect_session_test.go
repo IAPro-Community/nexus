@@ -281,3 +281,20 @@ func TestTunnelPreferenceIsPersistedAndOffByDefault(t *testing.T) {
 		t.Fatal("preference was not turned off")
 	}
 }
+
+func TestRemoteSessionOpensTheStartForMissionNotifications(t *testing.T) {
+	var opened []string
+	open := func(_, _, route string) (RemoteConnectSession, error) {
+		opened = append(opened, route)
+		return RemoteConnectSession{}, nil
+	}
+	for _, route := range []string{"/", "/agents"} {
+		payload, _ := json.Marshal(map[string]string{"route": route})
+		if _, err := remoteSessionOpen(context.Background(), remoteconnect.DeviceGrant{Scope: RoleViewer, DeviceID: "d"}, payload, open); err != nil {
+			t.Fatalf("route %q was refused: %v", route, err)
+		}
+	}
+	if len(opened) != 2 || opened[0] != "" || opened[1] != "/agents" {
+		t.Fatalf("unexpected routes %q", opened)
+	}
+}
