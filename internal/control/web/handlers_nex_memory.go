@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -34,14 +35,18 @@ func (h *NexusHandler) handleNexMemory(w http.ResponseWriter, r *http.Request) {
 		}
 		entry, err := h.nexMemory.Upsert(body.Key, body.Value, body.Provenance, time.Now().UTC())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			if errors.Is(err, nexus.ErrInvalidNexPersonalMemory) {
+				writeError(w, http.StatusBadRequest, nexus.ErrInvalidNexPersonalMemory.Error())
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "could not persist personal memory")
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"entry": entry})
 	case http.MethodDelete:
 		if strings.TrimSpace(r.URL.Query().Get("all")) == "1" {
 			if err := h.nexMemory.Clear(); err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
+				writeError(w, http.StatusInternalServerError, "could not persist personal memory")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]string{"status": "cleared"})
@@ -52,11 +57,13 @@ func (h *NexusHandler) handleNexMemory(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "id or all=1 is required")
 			return
 		}
-		deleted := h.nexMemory.Delete(id)
+		deleted, err := h.nexMemory.DeleteWithError(id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not persist personal memory")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
-
-var _ = nexus.NexPersonalMemoryEntry{}

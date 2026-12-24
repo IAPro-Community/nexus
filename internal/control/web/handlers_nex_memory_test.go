@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
@@ -101,5 +103,34 @@ func TestNexMemoryEndpointAuthCSRFAndRedaction(t *testing.T) {
 	_ = delRes.Body.Close()
 	if delRes.StatusCode != http.StatusOK || len(store.List()) != 0 {
 		t.Fatalf("expected DELETE 200 and empty store, got %d", delRes.StatusCode)
+	}
+}
+
+func TestNexMemoryEndpointPersistenceFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private-facts.json")
+	st := nexus.NewNexPersonalMemoryStore(path)
+	entry, err := st.Upsert("lang", "pt-BR", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := NexusHandler{nexMemory: st}
+	for _, tc := range []struct {
+		method, query, body string
+		status              int
+	}{
+		{http.MethodPost, "", `{"key":"lang","value":"new"}`, http.StatusInternalServerError},
+		{http.MethodDelete, "?id=" + entry.ID, "", http.StatusInternalServerError},
+		{http.MethodDelete, "?all=1", "", http.StatusInternalServerError},
+		{http.MethodDelete, "?id=missing", "", http.StatusOK},
+		{http.MethodPost, "", `{"key":"missing-value"}`, http.StatusBadRequest},
+	} {
+		w := httptest.NewRecorder()
+		h.handleNexMemory(w, httptest.NewRequest(tc.method, "/api/v1/nex/memory"+tc.query, strings.NewReader(tc.body)))
+		if w.Code != tc.status || strings.Contains(w.Body.String(), "private-facts.json") {
+			t.Errorf("%s %s status %d, want %d without path exposure", tc.method, tc.query, w.Code, tc.status)
+		}
 	}
 }

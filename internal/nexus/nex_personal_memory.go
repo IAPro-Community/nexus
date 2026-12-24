@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,6 +17,8 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 )
+
+var ErrInvalidNexPersonalMemory = errors.New("memory key and value are required")
 
 const (
 	nexPersonalScope             = "@personal"
@@ -79,14 +83,17 @@ func (s *NexPersonalMemoryStore) loadLocked() {
 	}
 }
 
-func (s *NexPersonalMemoryStore) saveLocked() error {
+// commitLocked publishes a new snapshot only after the file replacement
+// succeeds. Readers and the assistant summary always see the same facts.
+func (s *NexPersonalMemoryStore) commitLocked(next map[string]NexPersonalMemoryEntry) error {
 	if strings.TrimSpace(s.filePath) == "" {
+		s.entries = next
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(s.filePath), 0o755); err != nil {
 		return err
 	}
-	list := s.sortedListLocked()
+	list := sortedPersonalMemory(next)
 	raw, err := json.MarshalIndent(nexPersonalMemoryDisk{Entries: list}, "", "  ")
 	if err != nil {
 		return err
@@ -95,12 +102,16 @@ func (s *NexPersonalMemoryStore) saveLocked() error {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.filePath)
+	if err := os.Rename(tmp, s.filePath); err != nil {
+		return err
+	}
+	s.entries = next
+	return nil
 }
 
-func (s *NexPersonalMemoryStore) sortedListLocked() []NexPersonalMemoryEntry {
-	out := make([]NexPersonalMemoryEntry, 0, len(s.entries))
-	for _, e := range s.entries {
+func sortedPersonalMemory(entries map[string]NexPersonalMemoryEntry) []NexPersonalMemoryEntry {
+	out := make([]NexPersonalMemoryEntry, 0, len(entries))
+	for _, e := range entries {
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -131,14 +142,14 @@ func trimValidUTF8(s string, maxChars int) string {
 func (s *NexPersonalMemoryStore) List() []NexPersonalMemoryEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sortedListLocked()
+	return sortedPersonalMemory(s.entries)
 }
 
 func (s *NexPersonalMemoryStore) Upsert(key, value, provenance string, now time.Time) (NexPersonalMemoryEntry, error) {
 	cleanKey := trimValidUTF8(security.Redact(key), nexPersonalMemoryMaxKeyChars)
 	cleanVal := trimValidUTF8(security.Redact(value), nexPersonalMemoryMaxValChars)
 	if cleanKey == "" || cleanVal == "" {
-		return NexPersonalMemoryEntry{}, fmt.Errorf("memory key and value are required")
+		return NexPersonalMemoryEntry{}, ErrInvalidNexPersonalMemory
 	}
 	if provenance != "assistant_approved" {
 		provenance = "user_explicit"
@@ -152,14 +163,15 @@ func (s *NexPersonalMemoryStore) Upsert(key, value, provenance string, now time.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for id, existing := range s.entries {
+	next := maps.Clone(s.entries)
+	for id, existing := range next {
 		if strings.EqualFold(existing.Key, cleanKey) {
 			existing.Key = cleanKey
 			existing.Value = cleanVal
 			existing.Provenance = provenance
 			existing.UpdatedAt = now
-			s.entries[id] = existing
-			if err := s.saveLocked(); err != nil {
+			next[id] = existing
+			if err := s.commitLocked(next); err != nil {
 				return NexPersonalMemoryEntry{}, err
 			}
 			return existing, nil
@@ -167,9 +179,9 @@ func (s *NexPersonalMemoryStore) Upsert(key, value, provenance string, now time.
 	}
 
 	if len(s.entries) >= nexPersonalMemoryMaxEntries {
-		sorted := s.sortedListLocked()
+		sorted := sortedPersonalMemory(s.entries)
 		oldest := sorted[len(sorted)-1]
-		delete(s.entries, oldest.ID)
+		delete(next, oldest.ID)
 	}
 
 	entry := NexPersonalMemoryEntry{
@@ -181,34 +193,44 @@ func (s *NexPersonalMemoryStore) Upsert(key, value, provenance string, now time.
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	s.entries[entry.ID] = entry
-	if err := s.saveLocked(); err != nil {
+	next[entry.ID] = entry
+	if err := s.commitLocked(next); err != nil {
 		return NexPersonalMemoryEntry{}, err
 	}
 	return entry, nil
 }
 
+// Delete retains the bool API for callers that only need confirmed removal.
 func (s *NexPersonalMemoryStore) Delete(id string) bool {
+	deleted, _ := s.DeleteWithError(id)
+	return deleted
+}
+
+// DeleteWithError distinguishes a missing fact from a failed disk write.
+func (s *NexPersonalMemoryStore) DeleteWithError(id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.entries[strings.TrimSpace(id)]; !ok {
-		return false
+	id = strings.TrimSpace(id)
+	if _, ok := s.entries[id]; !ok {
+		return false, nil
 	}
-	delete(s.entries, strings.TrimSpace(id))
-	_ = s.saveLocked()
-	return true
+	next := maps.Clone(s.entries)
+	delete(next, id)
+	if err := s.commitLocked(next); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *NexPersonalMemoryStore) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entries = make(map[string]NexPersonalMemoryEntry)
-	return s.saveLocked()
+	return s.commitLocked(make(map[string]NexPersonalMemoryEntry))
 }
 
 func (s *NexPersonalMemoryStore) BoundedSummary(maxChars int) string {
 	s.mu.Lock()
-	list := s.sortedListLocked()
+	list := sortedPersonalMemory(s.entries)
 	s.mu.Unlock()
 	if len(list) == 0 || maxChars <= 0 {
 		return ""
