@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export type Tone = 'default' | 'brand' | 'success' | 'warning' | 'danger' | 'info' | 'ghost';
+import { IconButton, type Tone } from './IconButton';
+export { IconButton, type Tone };
 
 export const Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -23,21 +24,6 @@ export const Button: React.FC<
     data-tone={tone}
     data-size={size}
     className={`nx-button ${className}`.trim()}
-    {...props}
-  >
-    {children}
-  </button>
-);
-
-export const IconButton: React.FC<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tone?: Tone }
-> = ({ label, tone = 'ghost', className = '', children, ...props }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={props.title || label}
-    data-tone={tone}
-    className={`nx-icon-button ${className}`.trim()}
     {...props}
   >
     {children}
@@ -542,5 +528,3 @@ export const SearchInput: React.FC<{
     </label>
   );
 };
-
-export * from './ContextDrawer';

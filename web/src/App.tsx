@@ -7,7 +7,7 @@ import { SurfaceLoadingFallback } from './app/SurfaceLoadingFallback';
 import type { WorkspaceSurface } from './workspace/model';
 
 // Secondary surfaces stay out of the boot chunk: the workspace is the only
-// route every session needs, while the demo, the spike page and the native HUD
+// route every session needs, while the demo and the native HUD
 // window are loaded on demand so their chunks are never parsed at startup.
 const NexusWorkspaceApp = React.lazy(() =>
   import('./app/NexusWorkspaceApp').then((m) => ({ default: m.NexusWorkspaceApp })),
@@ -15,9 +15,12 @@ const NexusWorkspaceApp = React.lazy(() =>
 const NexusDemoApp = React.lazy(() =>
   import('./app/NexusDemoApp').then((m) => ({ default: m.NexusDemoApp })),
 );
-const ConversationSpikePage = React.lazy(() =>
-  import('./app/ConversationSpikePage').then((m) => ({ default: m.ConversationSpikePage })),
-);
+const ConversationSpikePage =
+  process.env.NODE_ENV === 'production'
+    ? null
+    : React.lazy(() =>
+        import('./app/ConversationSpikePage').then((m) => ({ default: m.ConversationSpikePage })),
+      );
 const DesktopHudApp = React.lazy(() =>
   import('./app/DesktopHudApp').then((m) => ({ default: m.DesktopHudApp })),
 );
@@ -67,7 +70,9 @@ export const AppRoutes: React.FC = () => {
       <Route path="/manager" element={<ManagerPanelApp />} />
       <Route path="/manager/*" element={<ManagerPanelApp />} />
       <Route path="/demo" element={<NexusDemoApp />} />
-      <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
+      {ConversationSpikePage && (
+        <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
+      )}
       <Route path="/p/:projectId/popout/:surface" element={<NexusWorkspaceApp />} />
       <Route path="/p/:projectId/*" element={<NexusWorkspaceApp />} />
       <Route path="/agents" element={<NexusWorkspaceApp initialGlobalSurface="agents" />} />

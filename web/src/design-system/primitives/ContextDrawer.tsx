@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { IconButton } from './index';
+import { IconButton } from './IconButton';
 import styles from './ContextDrawer.module.scss';
 
 export interface ContextDrawerProps {
