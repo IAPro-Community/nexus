@@ -91,6 +91,9 @@ func TestMerged0021FreshCoversBothHalves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schema version: %v", err)
 	}
+	// Derive the expected version from the embedded migrations instead of
+	// pinning a literal: adding migrations must not edit every version pin
+	// (the same derivation the release branch uses).
 	migrationFiles, globErr := fs.Glob(migrationsFS, "migrations/[0-9][0-9][0-9][0-9]_*.sql")
 	if globErr != nil {
 		t.Fatalf("glob migrations: %v", globErr)
@@ -98,8 +101,7 @@ func TestMerged0021FreshCoversBothHalves(t *testing.T) {
 	latest := 0
 	for _, name := range migrationFiles {
 		base := strings.TrimPrefix(name, "migrations/")
-		versionText := strings.SplitN(base, "_", 2)[0]
-		version, parseErr := strconv.Atoi(versionText)
+		version, parseErr := strconv.Atoi(strings.SplitN(base, "_", 2)[0])
 		if parseErr != nil {
 			t.Fatalf("parse migration version from %q: %v", name, parseErr)
 		}
@@ -108,7 +110,7 @@ func TestMerged0021FreshCoversBothHalves(t *testing.T) {
 		}
 	}
 	if v != latest {
-		t.Fatalf("schema version = %d, want latest embedded migration %d", v, latest)
+		t.Fatalf("schema version = %d,%v, want %d", v, err, latest)
 	}
 }
 

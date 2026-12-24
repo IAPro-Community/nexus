@@ -555,7 +555,7 @@ func TestPublicLicenseMetadataMatchesLicenseFile(t *testing.T) {
 	}
 }
 
-// TestReleaseBuildsStripLocalPaths guards the closed-binary requirement:
+// TestReleaseBuildsStripLocalPaths guards distributed build privacy:
 // every Go build that can reach beta users must pass -trimpath as a BUILD
 // flag (never inside -ldflags, which the linker rejects) so build machine
 // paths never embed in distributed artifacts.

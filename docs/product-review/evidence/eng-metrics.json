@@ -1,0 +1,519 @@
+{
+  "go": {
+    "files": 717,
+    "lines": 161417,
+    "above400": 109,
+    "above1000": 22,
+    "largest": [
+      [
+        "internal/tui/usage_table.go",
+        2317
+      ],
+      [
+        "internal/app/app.go",
+        1985
+      ],
+      [
+        "internal/nexus/runner/runner.go",
+        1584
+      ],
+      [
+        "internal/core/profilepolicy/admission.go",
+        1472
+      ],
+      [
+        "internal/app/control_cmd.go",
+        1470
+      ],
+      [
+        "internal/nexus/nexus.go",
+        1428
+      ],
+      [
+        "internal/nexus/mission_executor.go",
+        1403
+      ],
+      [
+        "internal/core/provider/adapters/codex/codex.go",
+        1299
+      ],
+      [
+        "internal/nexus/continuity_controller.go",
+        1254
+      ],
+      [
+        "internal/control/web/server.go",
+        1238
+      ],
+      [
+        "internal/core/provider/adapters/agy/agy.go",
+        1192
+      ],
+      [
+        "internal/nexus/composer_brief.go",
+        1146
+      ]
+    ],
+    "functions": 5345,
+    "above20": 243,
+    "above200lines": 30,
+    "depth6orMore": 18,
+    "mostBranches": [
+      {
+        "Name": "Update",
+        "Start": 1304,
+        "Lines": 675,
+        "BranchScore": 208,
+        "Depth": 7,
+        "File": "internal/tui/usage_table.go"
+      },
+      {
+        "Name": "HandleWebSocket",
+        "Start": 126,
+        "Lines": 650,
+        "BranchScore": 129,
+        "Depth": 7,
+        "File": "internal/control/web/handler_terminal.go"
+      },
+      {
+        "Name": "Launch",
+        "Start": 143,
+        "Lines": 540,
+        "BranchScore": 125,
+        "Depth": 3,
+        "File": "internal/control/launcher/launcher.go"
+      },
+      {
+        "Name": "loadUsageSnapshotFor",
+        "Start": 227,
+        "Lines": 294,
+        "BranchScore": 96,
+        "Depth": 4,
+        "File": "internal/profile/usage.go"
+      },
+      {
+        "Name": "runCommand",
+        "Start": 66,
+        "Lines": 222,
+        "BranchScore": 88,
+        "Depth": 4,
+        "File": "internal/app/app.go"
+      },
+      {
+        "Name": "ExecuteNextStep",
+        "Start": 202,
+        "Lines": 342,
+        "BranchScore": 83,
+        "Depth": 7,
+        "File": "internal/nexus/runner/runner.go"
+      },
+      {
+        "Name": "handleRPCRequest",
+        "Start": 216,
+        "Lines": 341,
+        "BranchScore": 75,
+        "Depth": 4,
+        "File": "internal/control/host/control_rpc.go"
+      },
+      {
+        "Name": "SelectNextBalancedProfile",
+        "Start": 30,
+        "Lines": 275,
+        "BranchScore": 75,
+        "Depth": 4,
+        "File": "internal/core/scheduler/rotation.go"
+      },
+      {
+        "Name": "evaluateAll",
+        "Start": 269,
+        "Lines": 308,
+        "BranchScore": 66,
+        "Depth": 4,
+        "File": "internal/core/scheduler/scheduler.go"
+      },
+      {
+        "Name": "ProcessChunk",
+        "Start": 246,
+        "Lines": 250,
+        "BranchScore": 65,
+        "Depth": 4,
+        "File": "internal/control/host/attention.go"
+      },
+      {
+        "Name": "routeProject",
+        "Start": 8,
+        "Lines": 145,
+        "BranchScore": 65,
+        "Depth": 2,
+        "File": "internal/control/web/routes_projects_agents.go"
+      },
+      {
+        "Name": "handleBrowserSession",
+        "Start": 70,
+        "Lines": 196,
+        "BranchScore": 64,
+        "Depth": 3,
+        "File": "internal/control/web/handlers_browser.go"
+      }
+    ],
+    "largestFunctions": [
+      {
+        "Name": "Update",
+        "Start": 1304,
+        "Lines": 675,
+        "BranchScore": 208,
+        "Depth": 7,
+        "File": "internal/tui/usage_table.go"
+      },
+      {
+        "Name": "HandleWebSocket",
+        "Start": 126,
+        "Lines": 650,
+        "BranchScore": 129,
+        "Depth": 7,
+        "File": "internal/control/web/handler_terminal.go"
+      },
+      {
+        "Name": "Launch",
+        "Start": 143,
+        "Lines": 540,
+        "BranchScore": 125,
+        "Depth": 3,
+        "File": "internal/control/launcher/launcher.go"
+      },
+      {
+        "Name": "ExecuteNextStep",
+        "Start": 202,
+        "Lines": 342,
+        "BranchScore": 83,
+        "Depth": 7,
+        "File": "internal/nexus/runner/runner.go"
+      },
+      {
+        "Name": "handleRPCRequest",
+        "Start": 216,
+        "Lines": 341,
+        "BranchScore": 75,
+        "Depth": 4,
+        "File": "internal/control/host/control_rpc.go"
+      }
+    ],
+    "packages": 84,
+    "packageHotspots": [
+      [
+        "internal/nexus",
+        116,
+        36623,
+        36,
+        5
+      ],
+      [
+        "internal/control/web",
+        106,
+        23273,
+        37,
+        3
+      ],
+      [
+        "internal/nexus/store",
+        49,
+        10877,
+        5,
+        5
+      ],
+      [
+        "internal/app",
+        41,
+        9660,
+        47,
+        4
+      ],
+      [
+        "internal/core/provider/adapters/codex",
+        19,
+        5108,
+        10,
+        7
+      ],
+      [
+        "internal/tui",
+        12,
+        4641,
+        7,
+        1
+      ],
+      [
+        "internal/nexus/runner",
+        15,
+        4434,
+        3,
+        3
+      ],
+      [
+        "internal/control/host",
+        16,
+        4338,
+        13,
+        3
+      ],
+      [
+        "internal/desktop",
+        29,
+        4153,
+        7,
+        2
+      ],
+      [
+        "internal/control/handoff",
+        18,
+        3773,
+        18,
+        3
+      ],
+      [
+        "internal/browsercontrol",
+        10,
+        2829,
+        2,
+        4
+      ],
+      [
+        "internal/profile",
+        12,
+        2802,
+        17,
+        8
+      ]
+    ],
+    "sdkFiles": 62,
+    "sdkPackages": [
+      "github.com/IAPro-Community/IAPro-SDK/capacity",
+      "github.com/IAPro-Community/IAPro-SDK/classifier",
+      "github.com/IAPro-Community/IAPro-SDK/coordination",
+      "github.com/IAPro-Community/IAPro-SDK/cost",
+      "github.com/IAPro-Community/IAPro-SDK/externalusage",
+      "github.com/IAPro-Community/IAPro-SDK/gitops",
+      "github.com/IAPro-Community/IAPro-SDK/hud",
+      "github.com/IAPro-Community/IAPro-SDK/model",
+      "github.com/IAPro-Community/IAPro-SDK/providers",
+      "github.com/IAPro-Community/IAPro-SDK/providers/claude",
+      "github.com/IAPro-Community/IAPro-SDK/providers/codex",
+      "github.com/IAPro-Community/IAPro-SDK/providers/cursor",
+      "github.com/IAPro-Community/IAPro-SDK/providers/jsonl",
+      "github.com/IAPro-Community/IAPro-SDK/providers/opencode",
+      "github.com/IAPro-Community/IAPro-SDK/providers/parsers/claude",
+      "github.com/IAPro-Community/IAPro-SDK/providers/parsers/codex",
+      "github.com/IAPro-Community/IAPro-SDK/providers/spec",
+      "github.com/IAPro-Community/IAPro-SDK/providers/zcode",
+      "github.com/IAPro-Community/IAPro-SDK/quota",
+      "github.com/IAPro-Community/IAPro-SDK/remoteconnect",
+      "github.com/IAPro-Community/IAPro-SDK/remoteconnect/wsadapter",
+      "github.com/IAPro-Community/IAPro-SDK/routing",
+      "github.com/IAPro-Community/IAPro-SDK/runtime",
+      "github.com/IAPro-Community/IAPro-SDK/runtime/versionprobe"
+    ]
+  },
+  "web": {
+    "compiler": "5.9.3",
+    "files": 411,
+    "lines": 98557,
+    "above400": 56,
+    "above1000": 11,
+    "largest": [
+      [
+        "web/src/i18n/locales/es.ts",
+        4792
+      ],
+      [
+        "web/src/i18n/locales/pt-BR.ts",
+        4778
+      ],
+      [
+        "web/src/i18n/locales/en.ts",
+        4740
+      ],
+      [
+        "web/src/app/NexusWorkspaceSession.tsx",
+        1956
+      ],
+      [
+        "web/src/features/browser/BrowserSurface.tsx",
+        1942
+      ],
+      [
+        "web/src/nexus/api.ts",
+        1673
+      ],
+      [
+        "web/src/workspace/WorkspaceRenderer.tsx",
+        1600
+      ],
+      [
+        "web/src/nexus/AgentTerminal.tsx",
+        1505
+      ],
+      [
+        "web/src/features/hud/NexusHud.tsx",
+        1258
+      ],
+      [
+        "web/src/features/settings/SettingsSurface.tsx",
+        1059
+      ],
+      [
+        "web/src/features/usage/ManagerAccountsPanel.tsx",
+        1047
+      ],
+      [
+        "web/src/workspace/presentation.ts",
+        993
+      ]
+    ],
+    "featureDeepImports": [
+      [
+        "web/src/features/agents/AgentsSurface.tsx",
+        "web/src/features/projects/projectRailRelativeTime.ts",
+        false
+      ],
+      [
+        "web/src/features/agents/AgentsSurface.tsx",
+        "web/src/features/work/FeatureTour.tsx",
+        false
+      ],
+      [
+        "web/src/features/overview/ProjectOverviewSurface.tsx",
+        "web/src/features/projects/ProjectCreateActions.tsx",
+        false
+      ],
+      [
+        "web/src/features/overview/ProjectOverviewSurface.tsx",
+        "web/src/features/agents/ProjectDiffDialog.tsx",
+        false
+      ],
+      [
+        "web/src/features/overview/ProviderReadinessBanner.tsx",
+        "web/src/features/projects/firstRunReadiness.ts",
+        false
+      ],
+      [
+        "web/src/features/projects/ProjectHub.tsx",
+        "web/src/features/usage/RegisterProviderModal.tsx",
+        false
+      ],
+      [
+        "web/src/features/projects/ProjectHub.tsx",
+        "web/src/features/usage/AccountLoginModal.tsx",
+        false
+      ],
+      [
+        "web/src/features/sessions/SessionsSurface.tsx",
+        "web/src/features/projects/projectRailRelativeTime.ts",
+        false
+      ],
+      [
+        "web/src/features/settings/SettingsSurface.tsx",
+        "web/src/features/work/FeatureTour.tsx",
+        false
+      ],
+      [
+        "web/src/features/settings/SettingsSurface.tsx",
+        "web/src/features/hud/HudSettings.tsx",
+        false
+      ],
+      [
+        "web/src/features/settings/SettingsSurface.tsx",
+        "web/src/features/voice/VoiceSettings.tsx",
+        false
+      ],
+      [
+        "web/src/features/settings/intelligenceProfiles.ts",
+        "web/src/features/work/directSessionModel.ts",
+        false
+      ],
+      [
+        "web/src/features/usage/RegisterProviderModal.tsx",
+        "web/src/features/projects/firstRunReadiness.ts",
+        false
+      ],
+      [
+        "web/src/features/usage/UsageSurface.tsx",
+        "web/src/features/work/featureReveal.ts",
+        false
+      ],
+      [
+        "web/src/features/usage/usageModel.ts",
+        "web/src/features/work/directSessionModel.ts",
+        false
+      ],
+      [
+        "web/src/features/work/ComposerDestinations.tsx",
+        "web/src/features/agents/askAgentModel.ts",
+        false
+      ]
+    ],
+    "cyclesAll": [
+      [
+        "web/src/design-system/primitives/ContextDrawer.tsx",
+        "web/src/design-system/primitives/index.tsx"
+      ],
+      [
+        "web/src/features/browser/BrowserSurface.tsx",
+        "web/src/features/browser/designInspectHandoff.ts"
+      ],
+      [
+        "web/src/typeDefs/composer.ts",
+        "web/src/typeDefs/missions.ts"
+      ]
+    ],
+    "cyclesSkipType": [
+      [
+        "web/src/design-system/primitives/ContextDrawer.tsx",
+        "web/src/design-system/primitives/index.tsx"
+      ]
+    ],
+    "unresolved": [
+      [
+        "web/src/features/settings/remote/RemoteDevicesCard.tsx",
+        "../../../../vendor/sdk-react/remote-owner-client.mjs"
+      ],
+      [
+        "web/src/features/settings/remote/RemotePairingApproval.tsx",
+        "../../../../vendor/sdk-react/remote-owner-client.mjs"
+      ],
+      [
+        "web/src/features/settings/remote/RemotePairingInvite.tsx",
+        "../../../../vendor/sdk-react/remote-qr.js"
+      ],
+      [
+        "web/src/features/settings/remote/RemotePairingInvite.tsx",
+        "../../../../vendor/sdk-react/remote-owner-client.mjs"
+      ],
+      [
+        "web/src/features/settings/remote/useRemoteOwner.ts",
+        "../../../../vendor/sdk-react/remote-owner-client.mjs"
+      ],
+      [
+        "web/src/features/settings/remote/useRemoteOwner.ts",
+        "../../../../vendor/sdk-react/remote-owner-client.mjs"
+      ]
+    ],
+    "unreached": [
+      "web/src/app/sessionModel.ts",
+      "web/src/app/workspaceStylesTestUtils.ts",
+      "web/src/components/GlobalAttentionRadar.tsx",
+      "web/src/components/TerminalView.tsx",
+      "web/src/components/terminalViewModel.ts",
+      "web/src/features/browser/terminalResolution.ts",
+      "web/src/features/hud/companionModel.ts",
+      "web/src/features/projects/projectPruneModel.ts",
+      "web/src/features/usage/providerLoginCommand.ts",
+      "web/src/features/work/ComposerBriefRail.tsx",
+      "web/src/features/work/ComposerConversation.tsx",
+      "web/src/features/work/ComposerSessionHeader.tsx",
+      "web/src/features/work/missionAutonomyModel.ts",
+      "web/src/i18n/resources.ts",
+      "web/src/notifications/notificationModel.ts",
+      "web/src/ui/primitives.tsx"
+    ]
+  }
+}

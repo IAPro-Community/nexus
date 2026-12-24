@@ -1,0 +1,16 @@
+# 18 · Refatoração condicionada à paridade
+
+Sequência técnica vinculada ao [backlog](backlog/iniciativas.md), ao [ADR proposto](decisions/ADR-01-continuidade.md) e às [métricas](08-code-quality-audit.md). Executar mudanças futuras na release oficial, em unidades reversíveis. Este documento não autoriza alterar a produção.
+
+| Fatia | Antes de tocar | Alteração mínima e interface | Prova e retorno |
+|---|---|---|---|
+| R1 · REV-02 | Congelar [exemplos 400 e 409](evidence/eng-maestro.md) em testes do estado atual | Separar transformação de MaestroRoutingPreview do envio. Testar JSON real de submitMaestroRun contra o decoder. Conservar prévia independente | Sem chamada externa. Reverter adaptador individual. Não liberar envio intermediário |
+| R2 · REV-02 | Garantir confirmação de custo e propriedade com casos negativos | Lista tipada, igualdade de conjuntos e aprovação da revisão. Serializar só no Bridge. [Especificação](specs/delegacao.md) | ACK único em ponte controlada e zero chamadas na recusa. Se falhar, manter flags desligadas, consultar recibos pendentes |
+| R3 · REV-03/04 | Capturar shell vivo, HEAD e posse em duas janelas | Usar a mesma observação Git já consumida pela tarefa e corrigir disposição da barra. Sem mudar protocolo de terminal | Git real versus topo e rodapé, teste de ponteiro e teclado. Reverter projeção sem trocar processo |
+| R4 · REV-08 | Registrar traço sintético tipado de dois clientes e teste de corrida | Extrair primeiro interpretação e validação de mensagem, depois transições de lease e resize. Manter ciclo de vida, sincronização e fechamento no proprietário original | Comparar ordem de replay, posse única, entrada UTF-8 e cancelamento. Reverter por extração. Não dividir o launcher na mesma alteração |
+| R5 · REV-09 | Snapshot consistente de base anterior com WAL e histórico sintético | Exercitar migração e recuperação fora do perfil. Não introduzir migração nova para facilitar ensaio | Comparar IDs, revisões, recibos, custos, chaves de referência e ausência de redisparo. Preservar cópia anterior |
+| R6 · REV-10 | Relatório de ciclos e bytes por módulo | Remover ciclo de ContextDrawer mantendo exportação pública. Corrigir um grupo de imports por vez. Separar retirada de spike, estilos e lógica em mudanças distintas | Comparar grafo, build, i18n, testes, rotas, temas e screenshots. Restaurar export ou rota caso exista consumidor não coberto |
+
+**Contratos a preservar.** CLI e JSON já consumidos, ordem de eventos, formatos de sessão, separação entre projetos, permissão de escrita, aprovação explícita e persistência do dono de cada execução. Não migrar estado compartilhado para facilitar o frontend. A confirmação adicional de R2 é a única mudança planejada de protocolo que pode exigir coordenação entre versões. Em cliente antigo, recusar efeito e informar atualização necessária.
+
+**Revisão por fatia.** Registrar SHA antes e depois, fixture usada, diferenças aceitáveis, tempo, reversão ensaiada e observações do operador. Rodar [gates da baseline](evidence/testes.md), mais teste dirigido da linha correspondente. Atualizar catálogo localizado das funcionalidades visíveis e seus testes na implementação. Não aprovar refatoração só por reduzir linhas.

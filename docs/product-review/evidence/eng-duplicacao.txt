@@ -1,0 +1,7 @@
+janelas distintas em mais de um arquivo 27
+10 [('internal/control/handoff/maestro_memory.go', 360), ('internal/control/handoff/maestro_project_context.go', 202)]
+6 [('internal/control/driver/agy_driver.go', 27), ('internal/control/driver/claude_driver.go', 28), ('internal/control/driver/zcode_driver.go', 28)]
+4 [('internal/control/driver/codex_driver.go', 32), ('internal/control/driver/opencode_driver.go', 47)]
+4 [('internal/control/web/handlers_maestro_route_preview.go', 37), ('internal/control/web/handlers_maestro_runs.go', 53)]
+2 [('internal/app/interactive_delegation.go', 100), ('internal/control/web/promotion.go', 48)]
+1 [('internal/control/web/handlers_maestro_compose_preview.go', 57), ('internal/control/web/handlers_maestro_runs.go', 60)]

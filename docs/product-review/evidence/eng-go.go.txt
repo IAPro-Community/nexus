@@ -1,0 +1,107 @@
+// Executar a partir do source extraído, após copiar este arquivo como .go para /tmp.
+package main
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type fn struct {
+	Name                             string
+	Start, Lines, BranchScore, Depth int
+}
+type file struct {
+	Path      string
+	Lines     int
+	Imports   []string
+	Functions []fn
+}
+
+func main() {
+	fs := token.NewFileSet()
+	files := []file{}
+	for _, base := range []string{"cmd", "internal"} {
+		err := filepath.Walk(base, func(name string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if info.IsDir() && (info.Name() == "testdata" || info.Name() == "testutil") {
+				return filepath.SkipDir
+			}
+			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			src, err := os.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			n, err := parser.ParseFile(fs, name, src, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			f := file{Path: name, Lines: len(strings.Split(strings.TrimSuffix(string(src), "\n"), "\n"))}
+			for _, i := range n.Imports {
+				s, err := strconv.Unquote(i.Path.Value)
+				if err != nil {
+					return err
+				}
+				f.Imports = append(f.Imports, s)
+			}
+			for _, d := range n.Decls {
+				x, ok := d.(*ast.FuncDecl)
+				if !ok || x.Body == nil {
+					continue
+				}
+				l := fs.Position(x.Pos()).Line
+				h := fn{Name: x.Name.Name, Start: l, Lines: fs.Position(x.End()).Line - l + 1, BranchScore: 1}
+				stack := []int{0}
+				ast.Inspect(x.Body, func(node ast.Node) bool {
+					if node == nil {
+						stack = stack[:len(stack)-1]
+						return false
+					}
+					depth := stack[len(stack)-1]
+					switch c := node.(type) {
+					case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
+						h.BranchScore++
+						depth++
+					case *ast.CaseClause:
+						if c.List != nil {
+							h.BranchScore++
+						}
+						depth++
+					case *ast.CommClause:
+						if c.Comm != nil {
+							h.BranchScore++
+						}
+						depth++
+					case *ast.BinaryExpr:
+						if c.Op == token.LAND || c.Op == token.LOR {
+							h.BranchScore++
+						}
+					}
+					if depth > h.Depth {
+						h.Depth = depth
+					}
+					stack = append(stack, depth)
+					return true
+				})
+				f.Functions = append(f.Functions, h)
+			}
+			files = append(files, f)
+			return nil
+		})
+		if err != nil {
+			panic(err)
+		}
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(files); err != nil {
+		panic(err)
+	}
+}
