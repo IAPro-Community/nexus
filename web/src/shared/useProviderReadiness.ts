@@ -5,20 +5,21 @@ import type { ProviderInfo } from '../types';
 import { deriveFirstRunReadiness, type FirstRunDetectionState } from './firstRunReadiness';
 
 function useDetection(enabled: boolean) {
-  const generation = useRef(0);
+  const active = useRef<symbol | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [state, setState] = useState<FirstRunDetectionState>('checking');
   const refresh = useCallback(async () => {
-    const request = ++generation.current;
+    const request = Symbol();
+    active.current = request;
     setProviders([]);
     setState('checking');
     try {
       const detected = await nexus.listProviderInstallations();
-      if (request !== generation.current) return;
+      if (request !== active.current) return;
       setProviders(asArray<ProviderInfo>(detected));
       setState('loaded');
     } catch {
-      if (request === generation.current) setState('unavailable');
+      if (request === active.current) setState('unavailable');
     }
   }, []);
 
@@ -26,7 +27,7 @@ function useDetection(enabled: boolean) {
     if (!enabled) return;
     void refresh();
     return () => {
-      generation.current++;
+      active.current = null;
     };
   }, [enabled, refresh]);
 
