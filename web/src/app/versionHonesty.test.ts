@@ -50,6 +50,7 @@ describe('Nexus UI version honesty', () => {
 
   it('does not fabricate main as the project branch in the shell', () => {
     expect(shell).not.toContain("project.default_branch || 'main'");
-    expect(shell).toContain("project.default_branch || 'unknown'");
+    expect(shell).not.toContain('project.default_branch');
+    expect(shell).toContain('head.label');
   });
 });

@@ -53,6 +53,17 @@ func TestReadGitBranchFastRepoWorktreeDetachedAndMissing(t *testing.T) {
 		t.Fatalf("readGitBranchFast(repo) = %q, want main", got)
 	}
 
+	subdir := filepath.Join(repo, "packages", "test")
+	if err := os.MkdirAll(subdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := readGitBranchFast(subdir); got != "main" {
+		t.Fatalf("project subdirectory branch = %q", got)
+	}
+	if got := readGitBranchFast(filepath.Join(subdir, "missing")); got != "" {
+		t.Fatalf("removed subdirectory reports branch %q", got)
+	}
+
 	linked := filepath.Join(root, "wt-fast")
 	cmd := exec.Command("git", "-C", repo, "worktree", "add", "-b", "feat/fast-wt", linked)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -444,4 +455,46 @@ func TestSplitGitDiffPerFile(t *testing.T) {
 	if got := splitGitDiffPerFile(""); got != nil {
 		t.Fatalf("empty diff must return nil, got %v", got)
 	}
+}
+
+func TestProjectGitHeadObservation(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	_, handler, proj := openTestWebProjectHarness(t)
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", proj.CanonicalPath}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	check := func(query, want string, detached bool, branches ...string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID+"/git/branches"+query, nil)
+		handler.handleProjectGitBranches(rec, req)
+		var resp ProjectGitBranchesResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("unexpected response %d: %s", rec.Code, rec.Body.String())
+		}
+		if resp.CurrentBranch != want || resp.HeadDetached != detached || strings.Join(resp.Branches, ",") != strings.Join(branches, ",") {
+			t.Errorf("%s: got %+v, want %q, detached=%t, branches=%v", query, resp, want, detached, branches)
+		}
+	}
+	const summary = "?summary=1"
+	check(summary, "", false)
+	git("init", "-q", "-b", "abcdef0")
+	check(summary, "abcdef0", false, "abcdef0")
+	check("", "abcdef0", false, "abcdef0")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "init")
+	git("checkout", "--detach", "HEAD")
+	short := git("rev-parse", "HEAD")[:7]
+	check(summary, short, true)
+	check("", short, true, "abcdef0")
+	if err := os.WriteFile(filepath.Join(proj.CanonicalPath, ".git", "HEAD"), []byte("not valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(summary, "", false)
 }

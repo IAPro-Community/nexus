@@ -137,6 +137,7 @@ export interface GitBranchesResult {
   project_id: string;
   canonical_path: string;
   current_branch: string;
+  head_detached?: boolean;
   default_branch: string;
   branches: string[];
   remote_branches: string[];

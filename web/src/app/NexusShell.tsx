@@ -19,6 +19,7 @@ import { FontScalePicker } from './components/FontScalePicker';
 import { ChromeOverflowMenu } from './components/ChromeOverflowMenu';
 import { WorkspaceTaskbar } from '../workspace/WorkspaceTaskbar';
 import { nexus } from '../nexus/api';
+import { ProjectHeadContext, useProjectHead } from '../nexus/useProjectHead';
 import { AttentionIntermediationBanner } from '../components/AttentionIntermediationBanner';
 import { pushNotifications } from '../notifications/PushNotificationManager';
 import { InAppNotificationCenter } from '../notifications/InAppNotificationCenter';
@@ -88,6 +89,7 @@ export const NexusShell: React.FC<{
 }) => {
   const { COMPOSER_FLOW_ENABLED, VOICE_ACTIONS_ENABLED } = useOptionalFeatures();
   const { t } = useTranslation();
+  const head = useProjectHead(project.id);
   const phone = Boolean(mobileNav);
   const visible = useVisibleViewport(phone);
   const keyboardOpen = Boolean(visible?.keyboardOpen);
@@ -184,7 +186,7 @@ export const NexusShell: React.FC<{
                   </span>
                   <span className="nx-project-info">
                     <strong>{project.name}</strong>
-                    <small>{project.default_branch || 'unknown'}</small>
+                    <small>{head.label}</small>
                   </span>
                   <ChevronDown size={12} className="nx-project-chevron" />
                 </button>
@@ -342,7 +344,8 @@ export const NexusShell: React.FC<{
 
         {/* Workspace Canvas (Tabs inside stacks) */}
         <main id="nexus-workspace" className={`nx-workspace-host ${styles.workspace}`}>
-          {children}
+          {phone && <h1 className="nx-sr-only">{project.name}</h1>}
+          <ProjectHeadContext.Provider value={head}>{children}</ProjectHeadContext.Provider>
         </main>
 
         {/* OS Status Bar with interactive direct agent focus */}
@@ -351,7 +354,12 @@ export const NexusShell: React.FC<{
             mobileNav
           )
         ) : (
-          <WorkspaceTaskbar project={project} agents={agents} onFocusAgent={onFocusAgent} />
+          <WorkspaceTaskbar
+            head={head}
+            project={project}
+            agents={agents}
+            onFocusAgent={onFocusAgent}
+          />
         )}
       </div>
 

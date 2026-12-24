@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -56,6 +57,7 @@ type ProjectGitBranchesResponse struct {
 	ProjectID          string               `json:"project_id"`
 	CanonicalPath      string               `json:"canonical_path"`
 	CurrentBranch      string               `json:"current_branch"`
+	HeadDetached       bool                 `json:"head_detached,omitempty"`
 	DefaultBranch      string               `json:"default_branch"`
 	Branches           []string             `json:"branches"`
 	RemoteBranches     []string             `json:"remote_branches"`
@@ -84,15 +86,11 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 	}
 
 	dir := proj.CanonicalPath
-	current := readGitBranchFast(dir)
-	if current == "" {
-		current = getGitBranch(dir)
-	}
-	if current == "" {
-		current = proj.DefaultBranch
-	}
-	if current == "" {
-		current = "main"
+	current, detached := readGitHead(dir)
+	// A configured default cannot establish what is currently checked out.
+	observed := []string{}
+	if current != "" && !detached {
+		observed = append(observed, current)
 	}
 
 	if r.URL.Query().Get("summary") == "1" {
@@ -100,8 +98,9 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 			ProjectID:          proj.ID,
 			CanonicalPath:      proj.CanonicalPath,
 			CurrentBranch:      current,
+			HeadDetached:       detached,
 			DefaultBranch:      proj.DefaultBranch,
-			Branches:           []string{current},
+			Branches:           observed,
 			RemoteBranches:     []string{},
 			IsClean:            true,
 			ModifiedCount:      0,
@@ -113,20 +112,20 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 
 	// 1. List local branches
 	var branches []string
-	cmdList := exec.Command("git", "branch", "--list", "--no-color")
+	cmdList := exec.CommandContext(r.Context(), "git", "for-each-ref", "--format=%(refname:strip=2)", "refs/heads/")
 	cmdList.Dir = dir
 	executil.HideConsoleWindow(cmdList)
 	if out, err := cmdList.Output(); err == nil {
 		lines := strings.Split(string(out), "\n")
 		for _, l := range lines {
-			name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "*"))
-			if name != "" && !strings.Contains(name, "->") {
+			name := strings.TrimSpace(l)
+			if name != "" {
 				branches = append(branches, name)
 			}
 		}
 	}
 	if len(branches) == 0 {
-		branches = []string{current}
+		branches = observed
 	}
 
 	// 2. List remote branches
@@ -162,6 +161,7 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 		ProjectID:          proj.ID,
 		CanonicalPath:      proj.CanonicalPath,
 		CurrentBranch:      current,
+		HeadDetached:       detached,
 		DefaultBranch:      proj.DefaultBranch,
 		Branches:           branches,
 		RemoteBranches:     remoteBranches,
@@ -494,24 +494,47 @@ func splitGitDiffPerFile(diffText string) []ProjectGitDiffFilePatch {
 // directly from `.git/HEAD` (including linked worktree `gitdir:` files) without
 // spawning a `git` subprocess.
 func readGitBranchFast(dir string) string {
+	name, _ := readGitHead(dir)
+	return name
+}
+
+func readGitHead(dir string) (name string, detached bool) {
 	dotGit := filepath.Join(dir, ".git")
 	info, err := os.Stat(dotGit)
+	if os.IsNotExist(err) && dir != "" {
+		// Ask Git to resolve subfolders using its repository, ownership and
+		// filesystem boundaries. Keep ordinary project roots process-free.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir")
+		cmd.Dir = dir
+		executil.HideConsoleWindow(cmd)
+		out, resolveErr := cmd.Output()
+		if resolveErr != nil {
+			return "", false
+		}
+		dotGit = strings.TrimRight(string(out), "\r\n")
+		if !filepath.IsAbs(dotGit) {
+			return "", false
+		}
+		info, err = os.Stat(dotGit)
+	}
 	if err != nil {
-		return ""
+		return "", false
 	}
 	gitDir := dotGit
 	if !info.IsDir() {
 		raw, err := os.ReadFile(dotGit)
 		if err != nil {
-			return ""
+			return "", false
 		}
 		line := strings.TrimSpace(string(raw))
 		if !strings.HasPrefix(line, "gitdir:") {
-			return ""
+			return "", false
 		}
 		target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
 		if target == "" {
-			return ""
+			return "", false
 		}
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(dir, target)
@@ -520,14 +543,16 @@ func readGitBranchFast(dir string) string {
 	}
 	data, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
-		return ""
+		return "", false
 	}
 	content := strings.TrimSpace(string(data))
 	if strings.HasPrefix(content, "ref: refs/heads/") {
-		return strings.TrimPrefix(content, "ref: refs/heads/")
+		return strings.TrimPrefix(content, "ref: refs/heads/"), false
 	}
-	if len(content) >= 7 {
-		return content[:7]
+	if len(content) == 40 || len(content) == 64 {
+		if _, err := hex.DecodeString(content); err == nil {
+			return content[:7], true
+		}
 	}
-	return content
+	return "", false
 }

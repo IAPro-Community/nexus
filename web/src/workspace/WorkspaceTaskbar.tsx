@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FolderGit2, GitBranch, Wifi, AlertTriangle } from 'lucide-react';
 import { nexus } from '../nexus/api';
+import type { ProjectHead } from '../nexus/useProjectHead';
 import { BranchSwitcherModal } from '../features/projects/BranchSwitcherModal';
 import { FeatureTour } from '../features/work/FeatureTour';
 import { Tooltip } from '../design-system';
@@ -10,13 +11,14 @@ import { WorkspaceSnapshotsControl } from './WorkspaceSnapshotsControl';
 import styles from './WorkspaceTaskbar.module.scss';
 
 export const WorkspaceTaskbar: React.FC<{
-  project?: Project;
+  project: Project;
+  head: ProjectHead;
   agents?: Agent[];
   onFocusAgent?: (agentId: string) => void;
-}> = ({ project, agents = [], onFocusAgent }) => {
+}> = ({ project, head, agents = [], onFocusAgent }) => {
   const { t } = useTranslation();
-  const [branchModalOpen, setBranchModalOpen] = useState(false);
-  const [currentBranch, setCurrentBranch] = useState<string>('');
+  const [branchModalProject, setBranchModalProject] = useState<string | null>(null);
+  const closeBranchModal = React.useCallback(() => setBranchModalProject(null), []);
   const [sysInfo, setSysInfo] = useState<{
     nexus_version: string;
     maestro_version: string;
@@ -40,43 +42,11 @@ export const WorkspaceTaskbar: React.FC<{
   }, [project?.id]);
 
   useEffect(() => {
-    setCurrentBranch('');
-    if (!project?.id) return;
-
-    let cancelled = false;
-    let inFlight = false;
-    const refreshBranch = async () => {
-      if (cancelled || inFlight || document.hidden) return;
-      inFlight = true;
-      try {
-        // default_branch is project configuration, NOT the checked-out Git HEAD.
-        const result = await nexus.getProjectBranches(project.id, { summary: true });
-        if (!cancelled) setCurrentBranch(result.current_branch || '');
-      } catch {
-        if (!cancelled) setCurrentBranch('');
-      } finally {
-        inFlight = false;
-      }
-    };
-    void refreshBranch();
-    // git switch can run inside the PTY or an external IDE. Focus/visibility handlers cover immediate switches.
-    const interval = window.setInterval(() => void refreshBranch(), 30000);
-    const onFocus = () => void refreshBranch();
-    const onVisibility = () => {
-      if (!document.hidden) void refreshBranch();
-    };
-    const onOpenSwitcher = () => setBranchModalOpen(true);
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('nexus:open-branch-switcher', onOpenSwitcher);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('nexus:open-branch-switcher', onOpenSwitcher);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [project?.id]);
+    setBranchModalProject(null);
+    const open = () => setBranchModalProject(project.id);
+    window.addEventListener('nexus:open-branch-switcher', open);
+    return () => window.removeEventListener('nexus:open-branch-switcher', open);
+  }, [project.id]);
 
   const working = agents.filter((a) => a.status === 'WORKING').length;
   // Agent health (FAILED/STALE/…) is not the same as Radar "needs you" waits.
@@ -112,19 +82,16 @@ export const WorkspaceTaskbar: React.FC<{
               <button
                 type="button"
                 className="nx-statusbar-item nx-statusbar-branch nx-statusbar-btn"
-                onClick={() => setBranchModalOpen(true)}
+                onClick={() => setBranchModalProject(project.id)}
               >
                 <GitBranch size={11} />
-                <span>{currentBranch || t('git.branchUnknown', { defaultValue: '—' })}</span>
+                <span>{head.label}</span>
               </button>
             </Tooltip>
 
-            <BranchSwitcherModal
-              open={branchModalOpen}
-              onClose={() => setBranchModalOpen(false)}
-              project={project}
-              onBranchChanged={(b) => setCurrentBranch(b)}
-            />
+            {branchModalProject === project.id && (
+              <BranchSwitcherModal onClose={closeBranchModal} project={project} head={head} />
+            )}
           </>
         )}
         {project?.id && <WorkspaceSnapshotsControl projectId={project.id} />}
