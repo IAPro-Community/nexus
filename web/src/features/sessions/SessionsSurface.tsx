@@ -15,7 +15,7 @@ import { Badge, Card, EmptyState, Input, Spinner } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { Agent, AgentDetail, TelemetryHistoryEvent, TelemetryStats } from '../../types';
 import { useTranslation } from 'react-i18next';
-import { formatOpenedAgo } from '../projects/projectRailRelativeTime';
+import { formatOpenedAgo } from '../../shared/relativeTime';
 import styles from './SessionsSurface.module.scss';
 
 function formatDuration(ms?: number): string {

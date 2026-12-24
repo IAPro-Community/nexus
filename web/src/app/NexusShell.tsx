@@ -28,6 +28,7 @@ import type { RadarRuntimeItem } from './attentionRadarModel';
 import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
 import { useOptionalFeatures } from './composerFlowFlag';
 import { ProductUpdatesCenter } from './components/ProductUpdatesCenter';
+import { useVisibleViewport } from '../shared/useVisibleViewport';
 import styles from './NexusShell.module.scss';
 
 export const NexusShell: React.FC<{
@@ -54,6 +55,10 @@ export const NexusShell: React.FC<{
   onFocusAttention?: (item: RadarRuntimeItem) => void;
   onOpenMissionAttention?: (item: AttentionItem) => void;
   onFocusAgent?: (agentId: string) => void;
+  /** Phone layout: this bar replaces the status bar and the floating cards. */
+  mobileNav?: React.ReactNode;
+  /** Phone screens with their own header, such as the terminal. */
+  hideChrome?: boolean;
 }> = ({
   project,
   agents,
@@ -78,9 +83,14 @@ export const NexusShell: React.FC<{
   onFocusAttention,
   onOpenMissionAttention,
   onFocusAgent,
+  mobileNav,
+  hideChrome = false,
 }) => {
   const { COMPOSER_FLOW_ENABLED, VOICE_ACTIONS_ENABLED } = useOptionalFeatures();
   const { t } = useTranslation();
+  const phone = Boolean(mobileNav);
+  const visible = useVisibleViewport(phone);
+  const keyboardOpen = Boolean(visible?.keyboardOpen);
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
   const [missionNeedsCount, setMissionNeedsCount] = useState(0);
   const [sysInfo, setSysInfo] = useState<{
@@ -126,8 +136,21 @@ export const NexusShell: React.FC<{
 
   return (
     <div
-      className={
-        zenMode ? `nx-os-shell nx-os-shell--zen ${styles.shell}` : `nx-os-shell ${styles.shell}`
+      className={[
+        'nx-os-shell',
+        zenMode && !phone ? 'nx-os-shell--zen' : '',
+        styles.shell,
+        keyboardOpen ? styles.aboveKeyboard : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={
+        keyboardOpen && visible
+          ? ({
+              '--nx-visible-top': `${visible.top}px`,
+              '--nx-visible-height': `${visible.height}px`,
+            } as React.CSSProperties)
+          : undefined
       }
     >
       <a href="#nexus-workspace" className="nx-skip-link">
@@ -135,8 +158,8 @@ export const NexusShell: React.FC<{
       </a>
       {rail}
 
-      <div className={`nx-os-main ${styles.main}`}>
-        <div className="nx-shell-chrome">
+      <div className={`nx-os-main ${styles.main} ${phone ? styles.phoneMain : ''}`.trim()}>
+        <div className="nx-shell-chrome" hidden={hideChrome}>
           {/* Top OS Header */}
           <header className={`nx-topbar ${styles.topbar}`}>
             <div className={`nx-topbar__context ${styles.context}`}>
@@ -301,13 +324,15 @@ export const NexusShell: React.FC<{
           </header>
 
           {/* Attention & Intermediation Alert Banner */}
-          <AttentionIntermediationBanner
-            runtimes={runtimes}
-            focusedProjectId={project.id}
-            onFocusRuntime={(rtId) => {
-              if (onFocusRuntime) onFocusRuntime(rtId);
-            }}
-          />
+          {phone ? null : (
+            <AttentionIntermediationBanner
+              runtimes={runtimes}
+              focusedProjectId={project.id}
+              onFocusRuntime={(rtId) => {
+                if (onFocusRuntime) onFocusRuntime(rtId);
+              }}
+            />
+          )}
         </div>
 
         {/* Workspace Canvas (Tabs inside stacks) */}
@@ -316,7 +341,13 @@ export const NexusShell: React.FC<{
         </main>
 
         {/* OS Status Bar with interactive direct agent focus */}
-        <WorkspaceTaskbar project={project} agents={agents} onFocusAgent={onFocusAgent} />
+        {phone ? (
+          keyboardOpen ? null : (
+            mobileNav
+          )
+        ) : (
+          <WorkspaceTaskbar project={project} agents={agents} onFocusAgent={onFocusAgent} />
+        )}
       </div>
 
       <InAppNotificationCenter

@@ -37,6 +37,12 @@ import type { DirectSessionRequest } from '../features/work/DirectSessionLaunche
 import { NexusShell } from './NexusShell';
 import shellStyles from './NexusShell.module.scss';
 import { WorkspaceSurfaceHost } from './WorkspaceSurfaceHost';
+import { useCompactViewport } from '../shared/useCompactViewport';
+import { AgentInbox } from '../features/mobile/AgentInbox';
+import { buildAgentInbox, countNeedsYou } from '../features/mobile/agentInboxModel';
+import { MobileNav } from '../features/mobile/MobileNav';
+import { mobileMoreItems } from '../features/mobile/mobileMoreItems';
+import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
 
 const CommandPalette = React.lazy(() =>
   import('./commands/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -297,6 +303,7 @@ const NexusWorkspaceSessionBody: React.FC<{
   initialGlobalSurface?: GlobalSurfaceKind;
 }> = ({ popoutSurface: explicitPopout, initialGlobalSurface }) => {
   const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
+  const compact = useCompactViewport();
   const location = useLocation();
   const navigate = useNavigate();
   const [pendingAttentionFocus, setPendingAttentionFocus] =
@@ -426,12 +433,19 @@ const NexusWorkspaceSessionBody: React.FC<{
     if (data.loading) return;
     if (parsedRoute.kind === 'root') {
       if (selected) {
-        navigate(buildProjectRoute(selected.id, 'overview'), { replace: true });
+        navigate(compact ? '/agents' : buildProjectRoute(selected.id, 'overview'), {
+          replace: true,
+        });
       } else if (data.projects.length === 0) {
         navigate('/projects', { replace: true });
       }
+    } else if (parsedRoute.kind === 'global' && parsedRoute.surface === 'agents') {
+      // The agent list is the phone's home; a computer has the workspace.
+      if (selected && !compact) {
+        navigate(buildProjectRoute(selected.id, 'overview'), { replace: true });
+      }
     }
-  }, [data.loading, parsedRoute.kind, selected, data.projects.length, navigate]);
+  }, [compact, data.loading, parsedRoute, selected, data.projects.length, navigate]);
 
   if (data.loading) {
     return <NexusSplashScreen stage="loading" />;
@@ -537,6 +551,7 @@ const WorkspaceCoordinator: React.FC<{
   layoutReady,
 }) => {
   const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED } = useOptionalFeatures();
+  const compact = useCompactViewport();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -703,6 +718,10 @@ const WorkspaceCoordinator: React.FC<{
   const openKind = useCallback(
     (kind: string) => {
       if (!COMPOSER_FLOW_ENABLED && isExperimentalComposerFlowSurface(kind)) return;
+      if (kind === 'mobile-agents') {
+        navigate('/agents');
+        return;
+      }
       if (kind === 'settings-notifications') {
         open({
           ...projectSurface(project.id, 'settings'),
@@ -712,7 +731,7 @@ const WorkspaceCoordinator: React.FC<{
       }
       open(projectSurface(project.id, kind as any));
     },
-    [open, project.id, COMPOSER_FLOW_ENABLED],
+    [open, navigate, project.id, COMPOSER_FLOW_ENABLED],
   );
   // Late binding for the desktop-command subscription created earlier.
   openKindRef.current = openKind;
@@ -1785,9 +1804,30 @@ const WorkspaceCoordinator: React.FC<{
     handleFocusAttention({ runtimeId });
   };
 
+  const agentSections = compact ? buildAgentInbox(data.runtimes, data.agents) : [];
+  const showAgentInbox =
+    compact && parsedRoute.kind === 'global' && parsedRoute.surface === 'agents';
+  const mobileNav = compact ? (
+    <MobileNav
+      active={mobileTabForRoute(parsedRoute)}
+      needsYou={countNeedsYou(agentSections)}
+      onAgents={() => navigate('/agents')}
+      onTerminal={openTerminals}
+      onProject={() => openKind('overview')}
+      moreItems={mobileMoreItems({
+        t,
+        optionalFeatures: COMPOSER_FLOW_ENABLED,
+        onOpen: openKind,
+        onCommands: openPalette,
+      })}
+    />
+  ) : undefined;
+
   return (
     <>
       <NexusShell
+        mobileNav={mobileNav}
+        hideChrome={showAgentInbox}
         project={project}
         agents={data.agents}
         runtimes={data.runtimes}
@@ -1831,7 +1871,16 @@ const WorkspaceCoordinator: React.FC<{
           </div>
         )}
         <div className={shellStyles.workspaceContent} aria-busy={!layoutReady}>
-          {renderer}
+          {showAgentInbox ? (
+            <AgentInbox
+              projectId={project.id}
+              sections={agentSections}
+              onOpen={(item) => handleFocusRuntime(item.runtime.runtime_id)}
+              onNewAgent={() => setNewAgentOpen(true)}
+            />
+          ) : (
+            renderer
+          )}
           {!layoutReady && !popout && (
             <div className={shellStyles.projectSwitchStatus} role="status" aria-live="polite">
               <LoaderCircle

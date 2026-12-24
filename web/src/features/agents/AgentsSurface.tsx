@@ -42,7 +42,7 @@ import { listSurfaces } from '../../workspace/model';
 import { DirectorAgentPanel } from './DirectorAgentPanel';
 import { DirectorFleetPanel } from './DirectorFleetPanel';
 import { ProjectDiffDialog } from './ProjectDiffDialog';
-import { formatOpenedAgo } from '../projects/projectRailRelativeTime';
+import { formatOpenedAgo } from '../../shared/relativeTime';
 import { FeatureTour } from '../work/FeatureTour';
 import {
   filterAgentsByGroup,

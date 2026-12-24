@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, TerminalSquare } from 'lucide
 import { useTranslation } from 'react-i18next';
 import type { Agent, AttentionItem, Project, ProjectAgentSummary } from '../../types';
 import { contextMenuFromEvent, type ContextMenuPoint } from '../../design-system';
-import { formatOpenedAgo } from './projectRailRelativeTime';
+import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { ProjectOutlineAttention } from './useProjectRailOutline';
 import styles from './ProjectTreeItem.module.scss';
 

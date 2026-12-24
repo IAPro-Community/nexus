@@ -1,0 +1,102 @@
+@use '../../styles/mixins';
+
+.nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 0 0 auto;
+  border-top: 1px solid var(--nx-border);
+  background: var(--nx-bg-elevated);
+
+  > button {
+    min-width: 0;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--nx-space-1) 2px;
+    border: 0;
+    background: transparent;
+    color: var(--nx-muted);
+    font-family: inherit;
+    font-size: var(--nx-font-size-xs);
+    cursor: pointer;
+    touch-action: manipulation;
+    @include mixins.focus-visible-ring;
+
+    &[aria-current='page'] {
+      color: var(--nx-accent-text);
+      font-weight: 600;
+
+      .icon {
+        background: var(--nx-accent-soft);
+      }
+    }
+  }
+}
+
+.icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 28px;
+  border-radius: var(--nx-radius-full);
+}
+
+.count {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  min-width: 18px;
+  height: 18px;
+  margin-left: var(--nx-space-1);
+  padding: 0 5px;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-warning);
+  color: var(--nx-warning-contrast);
+  font-size: var(--nx-font-size-2xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.menu {
+  min-width: 240px;
+  max-height: var(--radix-dropdown-menu-content-available-height, 80vh);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface-2);
+  box-shadow: var(--nx-shadow-overlay);
+  z-index: var(--nx-z-popover);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-3);
+  min-height: 48px;
+  padding: 0 var(--nx-space-3);
+  border-radius: var(--nx-radius-md);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-base);
+  cursor: pointer;
+
+  &[data-highlighted] {
+    outline: none;
+    background: var(--nx-accent-soft);
+    color: var(--nx-accent-text);
+  }
+}

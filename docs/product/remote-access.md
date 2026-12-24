@@ -48,6 +48,21 @@ Nas próximas vezes, basta tocar em **Abrir**.
 - **Notificações:** a inscrição do Web Push pertence ao endereço do túnel. Ela
   deixa de valer quando esse endereço muda.
 
+## A interface no celular
+
+Em telas de até 820 px, ou em um celular deitado, o Nexus troca as abas e a barra
+de status por uma barra inferior: **Agentes, Terminal, Projeto e Mais**.
+
+**Agentes** (`/agents`) é a tela inicial do celular. Reúne os agentes de todos os
+projetos em *Precisa de você*, *Com erro*, *Trabalhando*, *Concluídos* e *Parados*;
+quem espera há mais tempo aparece primeiro. Perguntas simples são respondidas na
+própria lista, com a mesma proteção dos avisos do computador: a resposta vale só
+para a pergunta exibida e é enviada uma vez. Quando essa proteção não permite
+responder dali, resta abrir o terminal. Um aparelho somente leitura acompanha a
+lista, mas não responde.
+
+Verificação: `npm --prefix web run test:e2e:mobile-flow`.
+
 ## URL estável para o app instalável (Named Tunnel)
 
 O Quick Tunnel sorteia um hostname novo a cada início. Isso invalida o app

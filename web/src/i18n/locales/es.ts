@@ -1856,6 +1856,8 @@ export const es = {
     emptyTimelineHint: 'Las sesiones de CLI e intervenciones aparecerán aquí según se ejecuten.',
   },
   discovery: {
+    mobileInboxTitle: 'Agentes en el móvil',
+    mobileInboxBody: 'Quien espera tu respuesta aparece primero, y puedes responder ahí mismo.',
     managerUsageTitle: 'Uso de las cuentas en gráficos',
     managerUsageBody:
       'Sigue las cuotas por cuenta, los picos por día y los tokens por modelo. La lectura local de tokens viene activada por defecto y puede desactivarse en Configuración.',
@@ -1979,6 +1981,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    mobileInboxTitle: 'Agentes en el móvil',
+    mobileInboxBody:
+      'Todos los agentes, de todos los proyectos. Responde en la propia lista o toca un agente para abrir su terminal.',
     managerUsageTitle: 'Mira cómo evolucionó el uso',
     managerUsageBody:
       'Los gráficos solo usan lecturas registradas. Los vacíos se muestran como vacíos y el período puede ser de 7, 30 o 90 días.',
@@ -4107,6 +4112,31 @@ export const es = {
     providers: 'Ningún proveedor detectado',
 
     eventsRecorded: '{{count}} eventos registrados',
+  },
+  mobile: {
+    nav: 'Navegación principal',
+    terminal: 'Terminal',
+    project: 'Proyecto',
+    more: 'Más',
+    commands: 'Buscar y comandos',
+    projects: 'Proyectos',
+    waitingForYou: '{{count}} agentes esperan tu respuesta',
+    waitingForYou_one: '1 agente espera tu respuesta',
+    waitingForYou_other: '{{count}} agentes esperan tu respuesta',
+    nobodyWaits: 'Nadie espera tu respuesta',
+    newAgent: 'Nuevo',
+    answered: 'Respuesta enviada, esperando al agente',
+    viewerNotice:
+      'Este dispositivo es de solo lectura: puedes seguir el trabajo, pero no responder ni abrir terminales. El dueño del ordenador lo cambia en Acceso remoto.',
+    emptyTitle: 'Ningún agente en ejecución',
+    emptyHint: 'Toca Nuevo para iniciar un agente en este proyecto.',
+    section: {
+      needs_user: 'Te necesita',
+      error: 'Con error',
+      working: 'Trabajando',
+      completed: 'Completados',
+      idle: 'Parados',
+    },
   },
   attention: {
     approvalRequired: 'Aprobación requerida en {{project}}',

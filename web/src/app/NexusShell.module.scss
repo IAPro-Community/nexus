@@ -23,6 +23,25 @@
   isolation: isolate;
 }
 
+div.phoneMain {
+  display: flex;
+  flex-direction: column;
+
+  > main {
+    flex: 1 1 0;
+    width: 100%;
+  }
+}
+
+/* The on-screen keyboard covers the layout instead of shrinking it. */
+div.aboveKeyboard {
+  position: fixed;
+  inset: var(--nx-visible-top) 0 auto;
+  height: var(--nx-visible-height);
+  min-height: 0;
+  padding-bottom: 0;
+}
+
 .topbar {
   box-shadow: 0 1px 0 color-mix(in srgb, var(--nx-accent) 14%, transparent);
   background: color-mix(in srgb, var(--nx-bg-elevated) 92%, var(--nx-accent) 8%);

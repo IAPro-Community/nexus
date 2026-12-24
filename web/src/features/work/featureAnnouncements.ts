@@ -20,6 +20,8 @@ export interface FeatureAnnouncement {
   summary: string;
   /** Optional tour step id, within the current surface. */
   tourStep?: string;
+  /** Exists only in the phone layout; never offered on a computer. */
+  phoneOnly?: boolean;
 }
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
@@ -382,6 +384,17 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     title: 'discovery.agentsDiffReviewTitle',
     summary: 'discovery.agentsDiffReviewBody',
     tourStep: 'diff-review',
+  },
+  {
+    id: 'mobile-agent-inbox',
+    revision: 1,
+    surfaces: ['mobile'],
+    openSurface: 'mobile-agents',
+    target: '[data-tour="mobile-agent-inbox"]',
+    title: 'discovery.mobileInboxTitle',
+    summary: 'discovery.mobileInboxBody',
+    tourStep: 'agent-inbox',
+    phoneOnly: true,
   },
 ] as const;
 

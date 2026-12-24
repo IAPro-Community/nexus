@@ -1850,6 +1850,8 @@ export const ptBR = {
     emptyTimelineHint: 'Sessões de CLI e intervenções aparecerão aqui conforme forem executadas.',
   },
   discovery: {
+    mobileInboxTitle: 'Agentes no celular',
+    mobileInboxBody: 'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo.',
     managerUsageTitle: 'Uso das contas em gráficos',
     managerUsageBody:
       'Acompanhe cotas por conta, picos por dia e tokens por modelo. A leitura local de tokens vem ligada por padrão e pode ser desligada em Configurações.',
@@ -1975,6 +1977,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    mobileInboxTitle: 'Agentes no celular',
+    mobileInboxBody:
+      'Todos os agentes, de todos os projetos. Responda na própria lista ou toque em um agente para abrir o terminal.',
     managerUsageTitle: 'Veja como o uso evoluiu',
     managerUsageBody:
       'Os gráficos usam só leituras registradas. Lacunas aparecem como lacunas, e o período pode ser de 7, 30 ou 90 dias.',
@@ -4093,6 +4098,31 @@ export const ptBR = {
     providers: 'Nenhum provedor detectado',
 
     eventsRecorded: '{{count}} eventos registrados',
+  },
+  mobile: {
+    nav: 'Navegação principal',
+    terminal: 'Terminal',
+    project: 'Projeto',
+    more: 'Mais',
+    commands: 'Buscar e comandos',
+    projects: 'Projetos',
+    waitingForYou: '{{count}} agentes esperam sua resposta',
+    waitingForYou_one: '1 agente espera sua resposta',
+    waitingForYou_other: '{{count}} agentes esperam sua resposta',
+    nobodyWaits: 'Ninguém espera sua resposta',
+    newAgent: 'Novo',
+    answered: 'Resposta enviada, aguardando o agente',
+    viewerNotice:
+      'Este aparelho é somente leitura: dá para acompanhar, mas não responder nem abrir terminais. O dono do computador muda isso em Acesso remoto.',
+    emptyTitle: 'Nenhum agente em execução',
+    emptyHint: 'Toque em Novo para iniciar um agente neste projeto.',
+    section: {
+      needs_user: 'Precisa de você',
+      error: 'Com erro',
+      working: 'Trabalhando',
+      completed: 'Concluídos',
+      idle: 'Parados',
+    },
   },
   attention: {
     approvalRequired: 'Aprovação requerida em {{project}}',

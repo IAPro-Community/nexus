@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizeAttentionText } from './attentionText';
-import { attentionCardActions, shouldRenderAttentionCard } from './AttentionNotificationCard';
+import { attentionCardActions, shouldRenderAttentionCard } from './attentionActions';
 import { attentionResponseGuardForRuntime } from './attentionResponseGuard';
 import type { RuntimeSession } from '../types';
 

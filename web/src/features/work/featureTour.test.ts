@@ -22,6 +22,7 @@ describe('Contextual feature tours', () => {
       'browser-inspector',
       'notifications',
       'projects',
+      'mobile',
       'workspace',
       'settings',
       'chat',

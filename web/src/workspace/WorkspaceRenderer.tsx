@@ -36,7 +36,9 @@ import {
   type WorkspaceStack,
   type WorkspaceSurface,
 } from './model';
+import { useCompactViewport } from '../shared/useCompactViewport';
 import { useWorkspace } from './WorkspaceProvider';
+import styles from './WorkspaceRenderer.module.scss';
 import { useWorkspacePresentation } from './WorkspacePresentationProvider';
 import { useTranslation } from 'react-i18next';
 import { isWorkspaceWindowSurface } from '../app/surfaces';
@@ -84,17 +86,6 @@ export type WorkspaceCreateActions = {
   onProjectShell?: () => void;
 };
 
-function useCompactViewport(): boolean {
-  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 720px)').matches);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 720px)');
-    const update = () => setCompact(media.matches);
-    media.addEventListener?.('change', update);
-    return () => media.removeEventListener?.('change', update);
-  }, []);
-  return compact;
-}
-
 interface WorkspaceRendererProps {
   renderSurface: (surface: WorkspaceSurface) => React.ReactNode;
   onRequestClose?: (surface: WorkspaceSurface) => void;
@@ -138,6 +129,7 @@ const WorkspaceRendererImpl: React.FC<WorkspaceRendererProps> = ({
       {activeStack && (
         <WorkspaceStackView
           stack={activeStack}
+          compact={compact}
           renderSurface={renderSurface}
           onRequestClose={onRequestClose}
           onActivateSurface={onActivateSurface}
@@ -152,11 +144,12 @@ export const WorkspaceRenderer = React.memo(WorkspaceRendererImpl);
 
 const WorkspaceStackView: React.FC<{
   stack: WorkspaceStack;
+  compact: boolean;
   renderSurface: (surface: WorkspaceSurface) => React.ReactNode;
   onRequestClose?: (surface: WorkspaceSurface) => void;
   onActivateSurface?: (surface: WorkspaceSurface) => void;
   createActions?: WorkspaceCreateActions;
-}> = ({ stack, renderSurface, onRequestClose, onActivateSurface, createActions }) => {
+}> = ({ stack, compact, renderSurface, onRequestClose, onActivateSurface, createActions }) => {
   const { t } = useTranslation();
   const { activate, close, move } = useWorkspace();
   const [draggedSurface, setDraggedSurface] = useState<string | null>(null);
@@ -222,7 +215,7 @@ const WorkspaceStackView: React.FC<{
 
   return (
     <section
-      className="nx-workspace-stack"
+      className={compact ? `nx-workspace-stack ${styles.phoneStack}` : 'nx-workspace-stack'}
       data-stack-id={stack.id}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('application/x-nexus-surface'))
@@ -234,115 +227,117 @@ const WorkspaceStackView: React.FC<{
         setDraggedSurface(null);
       }}
     >
-      <header className="nx-workspace-stack__tabs">
-        <div
-          className="nx-workspace-tabs"
-          role="tablist"
-          aria-label={t('shell.openSurfaces')}
-          onKeyDown={(event) => {
-            // Manual activation: arrows move focus only, Enter/Space activates.
-            if (
-              event.key !== 'ArrowRight' &&
-              event.key !== 'ArrowLeft' &&
-              event.key !== 'Home' &&
-              event.key !== 'End'
-            )
-              return;
-            const tabs = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
-            );
-            const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-            if (current === -1) return;
-            event.preventDefault();
-            const next =
-              event.key === 'Home'
-                ? 0
-                : event.key === 'End'
-                  ? tabs.length - 1
-                  : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-            tabs[next]?.focus();
-          }}
-        >
-          {productTabs.map((surface) => {
-            const TabIcon = PRODUCT_TAB_ICONS[surface.type] || Layers;
-            const pinned = isPinnedProductTab(surface);
-            return (
-              <div
-                key={surface.id}
-                className="nx-workspace-tab__item"
-                data-active={activeId === surface.id ? 'true' : 'false'}
-              >
-                <button
-                  draggable={!pinned}
-                  id={`nx-tab-${surface.id}`}
-                  aria-controls={activeId === surface.id ? `nx-panel-${surface.id}` : undefined}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeId === surface.id}
+      {compact ? null : (
+        <header className="nx-workspace-stack__tabs">
+          <div
+            className="nx-workspace-tabs"
+            role="tablist"
+            aria-label={t('shell.openSurfaces')}
+            onKeyDown={(event) => {
+              // Manual activation: arrows move focus only, Enter/Space activates.
+              if (
+                event.key !== 'ArrowRight' &&
+                event.key !== 'ArrowLeft' &&
+                event.key !== 'Home' &&
+                event.key !== 'End'
+              )
+                return;
+              const tabs = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+              );
+              const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+              if (current === -1) return;
+              event.preventDefault();
+              const next =
+                event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? tabs.length - 1
+                    : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+              tabs[next]?.focus();
+            }}
+          >
+            {productTabs.map((surface) => {
+              const TabIcon = PRODUCT_TAB_ICONS[surface.type] || Layers;
+              const pinned = isPinnedProductTab(surface);
+              return (
+                <div
+                  key={surface.id}
+                  className="nx-workspace-tab__item"
                   data-active={activeId === surface.id ? 'true' : 'false'}
-                  data-pinned={pinned ? 'true' : undefined}
-                  data-kind={surface.type}
-                  data-attention={surface.data?.hasAttention === 'true' ? 'true' : undefined}
-                  data-unread={surface.data?.unreadAttention === 'true' ? 'true' : undefined}
-                  className="nx-workspace-tab"
-                  onDragStart={(event) => {
-                    if (pinned) {
-                      event.preventDefault();
-                      return;
-                    }
-                    setDraggedSurface(surface.id);
-                    event.dataTransfer.setData('application/x-nexus-surface', surface.id);
-                    event.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onClick={() =>
-                    onActivateSurface ? onActivateSurface(surface) : activate(surface.id)
-                  }
-                  onContextMenu={(event) => {
-                    if (surface.closable === false) return;
-                    setTabMenu({ surface, point: contextMenuFromEvent(event) });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Delete' && surface.closable !== false) {
-                      event.preventDefault();
-                      closeSurface(surface);
-                    }
-                  }}
                 >
-                  <span className="nx-workspace-tab__icon" aria-hidden="true">
-                    <TabIcon size={16} strokeWidth={2.25} />
-                  </span>
-                  {(surface.data?.hasAttention === 'true' ||
-                    surface.data?.unreadAttention === 'true') && (
-                    <span
-                      className="nx-workspace-tab__attention-dot"
-                      data-kind={surface.data?.attentionKind || undefined}
-                      data-unread={surface.data?.unreadAttention === 'true' ? 'true' : undefined}
-                      role="img"
-                      aria-label={t('workspace.needsAttention', 'needs attention')}
-                    />
-                  )}
-                  <span className="nx-workspace-tab__label">{displayTitle(surface)}</span>
-                </button>
-                {surface.closable !== false && (
-                  // Decorative close affordance: role=tablist may own only tabs,
-                  // so the × stays out of the accessibility tree. Keyboard users
-                  // close a tab with Delete or the tab context menu.
-                  <span
-                    className="nx-workspace-tab__close"
-                    aria-hidden="true"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      closeSurface(surface);
+                  <button
+                    draggable={!pinned}
+                    id={`nx-tab-${surface.id}`}
+                    aria-controls={activeId === surface.id ? `nx-panel-${surface.id}` : undefined}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeId === surface.id}
+                    data-active={activeId === surface.id ? 'true' : 'false'}
+                    data-pinned={pinned ? 'true' : undefined}
+                    data-kind={surface.type}
+                    data-attention={surface.data?.hasAttention === 'true' ? 'true' : undefined}
+                    data-unread={surface.data?.unreadAttention === 'true' ? 'true' : undefined}
+                    className="nx-workspace-tab"
+                    onDragStart={(event) => {
+                      if (pinned) {
+                        event.preventDefault();
+                        return;
+                      }
+                      setDraggedSurface(surface.id);
+                      event.dataTransfer.setData('application/x-nexus-surface', surface.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onClick={() =>
+                      onActivateSurface ? onActivateSurface(surface) : activate(surface.id)
+                    }
+                    onContextMenu={(event) => {
+                      if (surface.closable === false) return;
+                      setTabMenu({ surface, point: contextMenuFromEvent(event) });
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Delete' && surface.closable !== false) {
+                        event.preventDefault();
+                        closeSurface(surface);
+                      }
                     }}
                   >
-                    <X size={11} />
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </header>
+                    <span className="nx-workspace-tab__icon" aria-hidden="true">
+                      <TabIcon size={16} strokeWidth={2.25} />
+                    </span>
+                    {(surface.data?.hasAttention === 'true' ||
+                      surface.data?.unreadAttention === 'true') && (
+                      <span
+                        className="nx-workspace-tab__attention-dot"
+                        data-kind={surface.data?.attentionKind || undefined}
+                        data-unread={surface.data?.unreadAttention === 'true' ? 'true' : undefined}
+                        role="img"
+                        aria-label={t('workspace.needsAttention', 'needs attention')}
+                      />
+                    )}
+                    <span className="nx-workspace-tab__label">{displayTitle(surface)}</span>
+                  </button>
+                  {surface.closable !== false && (
+                    // Decorative close affordance: role=tablist may own only tabs,
+                    // so the × stays out of the accessibility tree. Keyboard users
+                    // close a tab with Delete or the tab context menu.
+                    <span
+                      className="nx-workspace-tab__close"
+                      aria-hidden="true"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        closeSurface(surface);
+                      }}
+                    >
+                      <X size={11} />
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </header>
+      )}
       <ContextMenu
         open={tabMenu?.point ?? null}
         onClose={() => setTabMenu(null)}
@@ -363,7 +358,9 @@ const WorkspaceStackView: React.FC<{
         }
       />
       <div className="nx-workspace-stack__body">
-        {terminalsSurface && (
+        {/* On a phone a hidden terminal must not stay attached: it would keep
+            the writer lease the computer needs. */}
+        {terminalsSurface && (terminalsActive || !compact) && (
           <div
             role="tabpanel"
             id={`nx-panel-${terminalsSurface.id}`}

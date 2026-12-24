@@ -69,6 +69,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
       <Route path="/p/:projectId/popout/:surface" element={<NexusWorkspaceApp />} />
       <Route path="/p/:projectId/*" element={<NexusWorkspaceApp />} />
+      <Route path="/agents" element={<NexusWorkspaceApp initialGlobalSurface="agents" />} />
       <Route path="/projects" element={<NexusWorkspaceApp initialGlobalSurface="projects" />} />
       <Route path="/settings" element={<NexusWorkspaceApp initialGlobalSurface="settings" />} />
       <Route path="/updates" element={<NexusWorkspaceApp initialGlobalSurface="updates" />} />

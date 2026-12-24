@@ -19,6 +19,7 @@ export type FeatureTourSurface =
   | 'notifications'
   | 'projects'
   | 'workspace'
+  | 'mobile'
   | 'chat'
   | 'settings';
 
@@ -305,6 +306,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="workspace-sharing-card"]',
       title: 'tour.workspaceSharingTitle',
       body: 'tour.workspaceSharingBody',
+    },
+  ],
+  mobile: [
+    {
+      id: 'agent-inbox',
+      target: '[data-tour="mobile-agent-inbox"]',
+      title: 'tour.mobileInboxTitle',
+      body: 'tour.mobileInboxBody',
     },
   ],
   workspace: [

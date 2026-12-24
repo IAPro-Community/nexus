@@ -1837,6 +1837,9 @@ export const en = {
     emptyTimelineHint: 'CLI sessions and interventions will appear here as they run.',
   },
   discovery: {
+    mobileInboxTitle: 'Agents on your phone',
+    mobileInboxBody:
+      'Whoever is waiting for your answer comes first, and you can answer right there.',
     managerUsageTitle: 'Account usage in charts',
     managerUsageBody:
       'Follow quotas per account, daily peaks and tokens per model. Local token reading is on by default and can be turned off in Settings.',
@@ -1961,6 +1964,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    mobileInboxTitle: 'Agents on your phone',
+    mobileInboxBody:
+      'Every agent of every project. Answer in the list itself or tap an agent to open its terminal.',
     managerUsageTitle: 'See how usage evolved',
     managerUsageBody:
       'The charts only use recorded readings. Gaps are shown as gaps, and the period can be 7, 30 or 90 days.',
@@ -4058,6 +4064,31 @@ export const en = {
     providers: 'No provider detected',
 
     eventsRecorded: '{{count}} events recorded',
+  },
+  mobile: {
+    nav: 'Main navigation',
+    terminal: 'Terminal',
+    project: 'Project',
+    more: 'More',
+    commands: 'Search and commands',
+    projects: 'Projects',
+    waitingForYou: '{{count}} agents are waiting for your answer',
+    waitingForYou_one: '1 agent is waiting for your answer',
+    waitingForYou_other: '{{count}} agents are waiting for your answer',
+    nobodyWaits: 'Nobody is waiting for your answer',
+    newAgent: 'New',
+    answered: 'Answer sent, waiting for the agent',
+    viewerNotice:
+      'This device is read-only: you can follow along, but not answer or open terminals. The computer owner changes this in Remote access.',
+    emptyTitle: 'No agent is running',
+    emptyHint: 'Tap New to start an agent in this project.',
+    section: {
+      needs_user: 'Needs you',
+      error: 'With errors',
+      working: 'Working',
+      completed: 'Completed',
+      idle: 'Idle',
+    },
   },
   attention: {
     approvalRequired: 'Approval required in {{project}}',

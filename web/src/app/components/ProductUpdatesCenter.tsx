@@ -8,6 +8,7 @@ import {
   isAnnouncementUnread,
 } from '../../features/work/featureAnnouncements';
 import { requestFeatureReveal } from '../../features/work/featureReveal';
+import { useCompactViewport } from '../../shared/useCompactViewport';
 import styles from './ProductUpdatesCenter.module.scss';
 
 /**
@@ -22,6 +23,7 @@ export const ProductUpdatesCenter: React.FC<{
   const { t } = useTranslation();
   const [, refresh] = useState(0);
   const openingFeature = useRef(false);
+  const compact = useCompactViewport();
   useEffect(() => {
     const update = () => refresh((current) => current + 1);
     window.addEventListener('storage', update);
@@ -33,7 +35,8 @@ export const ProductUpdatesCenter: React.FC<{
   }, []);
   if (!enabled) return null;
 
-  const unread = featureAnnouncements.filter((item) => {
+  const announcements = featureAnnouncements.filter((item) => compact || !item.phoneOnly);
+  const unread = announcements.filter((item) => {
     try {
       return isAnnouncementUnread(
         item,
@@ -45,7 +48,7 @@ export const ProductUpdatesCenter: React.FC<{
   });
 
   const markAllRead = () => {
-    for (const item of featureAnnouncements) {
+    for (const item of announcements) {
       try {
         window.localStorage.setItem(announcementStorageKey(item.id), String(item.revision));
       } catch {
@@ -87,7 +90,7 @@ export const ProductUpdatesCenter: React.FC<{
               {t('discovery.globalDescription', 'Descubra melhorias na própria interface')}
             </small>
           </div>
-          {featureAnnouncements.map((item) => {
+          {announcements.map((item) => {
             const newItem = unread.some((entry) => entry.id === item.id);
             return (
               <DropdownMenu.Item

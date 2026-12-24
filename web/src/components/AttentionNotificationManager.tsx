@@ -4,7 +4,8 @@ import { toast, Toaster } from 'sonner';
 import type { RuntimeSession } from '../types';
 import { useNexHubStatus } from '../notifications/nexHubRouting';
 import { attentionToastKey } from './attentionToastModel';
-import { AttentionNotificationCard, shouldRenderAttentionCard } from './AttentionNotificationCard';
+import { AttentionNotificationCard } from './AttentionNotificationCard';
+import { shouldRenderAttentionCard } from './attentionActions';
 
 export interface AttentionNotificationManagerProps {
   runtimes: RuntimeSession[];
