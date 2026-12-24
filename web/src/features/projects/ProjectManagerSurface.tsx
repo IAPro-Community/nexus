@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   LayoutGrid,
@@ -91,7 +91,9 @@ export const ProjectManagerSurface: React.FC<{
     isClean: boolean;
     count: number;
   } | null>(null);
-  const [_cfgBranchLoading, setCfgBranchLoading] = useState(false);
+  const configRevision = useRef(0);
+  const [observedBranch, setObservedBranch] = useState('');
+  const [cfgBranchLoading, setCfgBranchLoading] = useState(false);
   const [cfgBranchSwitching, setCfgBranchSwitching] = useState(false);
   const [cfgBranchAlert, setCfgBranchAlert] = useState<{
     tone: 'success' | 'danger';
@@ -122,70 +124,83 @@ export const ProjectManagerSurface: React.FC<{
   }, [projects, query, sortBy]);
 
   const handleOpenConfig = async (p: Project) => {
+    const revision = ++configRevision.current;
     setConfigProject(p);
     setCfgName(p.name);
-    setCfgBranch(p.default_branch || 'main');
+    setCfgBranch(p.default_branch || '');
     setCfgIsolation(p.default_isolation || 'project');
     setCfgPolicy(p.resource_policy || 'BALANCED');
     setCfgSuccess(false);
+    setCfgBusy(false);
+    setCfgBranchSwitching(false);
     setCfgBranchAlert(null);
     setCfgBranchLoading(true);
+    setCfgBranchList([]);
+    setCfgBranchStatus(null);
+    setObservedBranch('');
     try {
       const res = await nexus.getProjectBranches(p.id);
-      setCfgBranchList(res.branches || []);
+      if (revision !== configRevision.current || res.project_id !== p.id) return;
+      const branches = res.branches || [];
+      setCfgBranchList(branches.length ? [...new Set([p.default_branch || '', ...branches])] : []);
       setCfgBranchStatus({ isClean: res.is_clean, count: res.modified_count });
-      if (res.current_branch) {
-        setCfgBranch(res.current_branch);
-      }
+      setObservedBranch(res.head_detached ? t('git.detachedHead') : res.current_branch);
     } catch {
-      setCfgBranchList([]);
-      setCfgBranchStatus(null);
+      // A project without Git can still be configured.
     } finally {
-      setCfgBranchLoading(false);
+      if (revision === configRevision.current) setCfgBranchLoading(false);
     }
   };
 
   const handleDirectCheckout = async (targetBranch: string) => {
     if (!configProject || !targetBranch.trim() || cfgBranchSwitching) return;
+    const revision = configRevision.current;
     setCfgBranchSwitching(true);
     setCfgBranchAlert(null);
     try {
       const res = await nexus.checkoutProjectBranch(configProject.id, targetBranch.trim());
-      if (res.success) {
-        setCfgBranch(res.current_branch);
-        setCfgBranchAlert({
-          tone: 'success',
-          message: `✓ Alternado com sucesso para branch ${res.current_branch}`,
-        });
-        const updated = { ...configProject, default_branch: res.current_branch };
-        onProjectUpdated(updated);
-      }
-    } catch (err: any) {
-      setCfgBranchAlert({ tone: 'danger', message: err?.message || 'Falha ao trocar de branch' });
+      if (revision !== configRevision.current) return;
+      if (!res.success) throw new Error(t('git.switchFailed'));
+      setObservedBranch(res.current_branch);
+      setCfgBranchStatus(null);
+      setCfgBranchAlert({
+        tone: 'success',
+        message: t('git.switchedSuccess', { branch: res.current_branch }),
+      });
+    } catch (err) {
+      if (revision !== configRevision.current) return;
+      setCfgBranchAlert({
+        tone: 'danger',
+        message: err instanceof Error ? err.message : t('git.switchFailed'),
+      });
     } finally {
-      setCfgBranchSwitching(false);
+      if (revision === configRevision.current) setCfgBranchSwitching(false);
     }
   };
 
   const handleSaveConfig = async () => {
     if (!configProject) return;
+    const revision = configRevision.current;
     setCfgBusy(true);
     try {
       const updated = await nexus.updateProject(configProject.id, {
         name: cfgName.trim() || configProject.name,
-        default_branch: cfgBranch.trim() || 'main',
+        ...(cfgBranch.trim() && cfgBranch.trim() !== configProject.default_branch
+          ? { default_branch: cfgBranch.trim() }
+          : {}),
         default_isolation: cfgIsolation,
         resource_policy: cfgPolicy,
       });
       onProjectUpdated(updated);
+      if (revision !== configRevision.current) return;
       setCfgSuccess(true);
       setTimeout(() => {
-        setConfigProject(null);
+        if (revision === configRevision.current) setConfigProject(null);
       }, 800);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setCfgBusy(false);
+      if (revision === configRevision.current) setCfgBusy(false);
     }
   };
 
@@ -359,7 +374,7 @@ export const ProjectManagerSurface: React.FC<{
                       <strong>{proj.name || proj.id}</strong>
                       <span className="nx-desktop-branch">
                         <GitBranch size={11} />
-                        {proj.default_branch || 'main'}
+                        {proj.default_branch || t('git.branchUnknown')}
                       </span>
                     </div>
                   </div>
@@ -487,7 +502,7 @@ export const ProjectManagerSurface: React.FC<{
                     </td>
                     <td>
                       <span className="nx-desktop-branch">
-                        <GitBranch size={11} /> {proj.default_branch || 'main'}
+                        <GitBranch size={11} /> {proj.default_branch || t('git.branchUnknown')}
                       </span>
                     </td>
                     <td>
@@ -587,18 +602,21 @@ export const ProjectManagerSurface: React.FC<{
             {/* Git Branch Management & Selector */}
             <div className="nx-config-branch-section">
               <div className={`nx-config-branch-header ${styles.branchSelectRow}`}>
-                <span className={styles.configSectionTitle}>
-                  {t('projectManager.branch', 'Branch Padrão / Galho')}
-                </span>
+                <span className={styles.configSectionTitle}>{t('projectManager.branch')}</span>
                 {cfgBranchStatus && (
                   <Badge tone={cfgBranchStatus.isClean ? 'success' : 'warning'}>
                     {cfgBranchStatus.isClean
                       ? t('git.cleanTree', '● Árvore limpa')
-                      : t('git.dirtyTree', `● ${cfgBranchStatus.count} alterações`)}
+                      : t('git.dirtyTree', { count: cfgBranchStatus.count })}
                   </Badge>
                 )}
               </div>
 
+              {observedBranch && (
+                <p>
+                  {t('git.currentBranch')} · {observedBranch}
+                </p>
+              )}
               {cfgBranchAlert && (
                 <div className={styles.configSectionSpacing}>
                   <InlineAlert tone={cfgBranchAlert.tone}>{cfgBranchAlert.message}</InlineAlert>
@@ -608,16 +626,23 @@ export const ProjectManagerSurface: React.FC<{
               <div className={`nx-config-branch-controls ${styles.branchSelectRow}`}>
                 {cfgBranchList.length > 0 ? (
                   <Select
+                    aria-label={t('projectManager.branch')}
+                    disabled={cfgBranchLoading || cfgBranchSwitching}
                     value={cfgBranch}
                     onChange={setCfgBranch}
-                    options={cfgBranchList.map((b) => ({ value: b, label: b }))}
+                    options={cfgBranchList.map((b) => ({
+                      value: b,
+                      label: b || t('git.branchUnknown'),
+                    }))}
                     className="nx-flex-1"
                   />
                 ) : (
                   <Input
+                    aria-label={t('projectManager.branch')}
+                    disabled={cfgBranchLoading || cfgBranchSwitching}
                     value={cfgBranch}
                     onChange={setCfgBranch}
-                    placeholder="main"
+                    placeholder={t('git.branchUnknown')}
                     mono
                     className="nx-flex-1"
                   />
@@ -625,7 +650,7 @@ export const ProjectManagerSurface: React.FC<{
                 <Button
                   size="sm"
                   tone="brand"
-                  disabled={cfgBranchSwitching || !cfgBranch.trim()}
+                  disabled={cfgBranchLoading || cfgBranchSwitching || !cfgBranch.trim()}
                   onClick={() => handleDirectCheckout(cfgBranch)}
                   title={t('git.checkoutNow', 'Trocar de branch agora no repositório local')}
                 >
@@ -658,7 +683,11 @@ export const ProjectManagerSurface: React.FC<{
 
             <div className="nx-dialog-actions">
               <Button onClick={() => setConfigProject(null)}>{t('common.closeDialog')}</Button>
-              <Button tone="brand" disabled={cfgBusy} onClick={handleSaveConfig}>
+              <Button
+                tone="brand"
+                disabled={cfgBusy || cfgBranchSwitching || cfgSuccess}
+                onClick={handleSaveConfig}
+              >
                 {cfgBusy ? t('projectManager.saving') : t('projectManager.saveChanges')}
               </Button>
             </div>

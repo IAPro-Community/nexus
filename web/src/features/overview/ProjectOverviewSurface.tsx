@@ -295,10 +295,8 @@ export const ProjectOverviewSurface: React.FC<{
                 <div className={styles.resumeActions}>
                   {target || item.lane !== 'recoverable' ? (
                     <Button size="sm" tone="brand" onClick={() => attach(item.runtime, target)}>
-                      {target
-                        ? item.lane === 'recoverable'
-                          ? t('overview.recover')
-                          : t('overview.continue')
+                      {target && item.lane !== 'recoverable'
+                        ? t('overview.continue')
                         : t('overview.openTerminal')}
                     </Button>
                   ) : (

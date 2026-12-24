@@ -128,6 +128,22 @@ try {
   await input.focus();
   await page.keyboard.type('exit');
   await page.keyboard.press('Enter');
+  // An external HEAD change is an observation, never a change of preference.
+  const origin = new URL(bootstrapUrl).origin;
+  const [project] = await (await page.request.get(origin + '/api/v1/projects')).json();
+  git('symbolic-ref', 'HEAD', 'refs/heads/fixture/other');
+  await page.goto(origin + '/p/' + encodeURIComponent(project.id) + '/projects');
+  const read = page.waitForResponse((res) => res.url().endsWith('/git/branches'));
+  await click('Configurações do Projeto');
+  const dialog = page.getByRole('dialog');
+  assert.equal((await (await read).json()).current_branch, 'fixture/other');
+  await dialog.locator('input').first().fill('Renamed');
+  const saved = page.waitForResponse((res) => res.request().method() === 'PATCH');
+  await dialog.getByRole('button', { name: 'Salvar Alterações' }).click();
+  const updated = await (await saved).json();
+  assert.equal(updated.name, 'Renamed');
+  assert.equal(updated.default_branch, project.default_branch);
+  assert.equal(git('branch', '--show-current'), 'fixture/other');
   assert.equal(collectors.pageErrors.length, 0);
   console.log(
     'PASS keyboard setup, invalid path recovery, subfolder HEAD, empty accounts, mobile and live PTY reload',
