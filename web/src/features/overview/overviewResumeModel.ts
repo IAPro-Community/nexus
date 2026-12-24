@@ -16,12 +16,24 @@ export function buildOverviewResume(
   projectId: string,
   runtimes: RuntimeSession[],
   agents: Agent[],
+  projectPath: string,
 ): ResumeItem[] {
   const agentById = new Map(
-    (Array.isArray(agents) ? agents : []).map((agent) => [agent.id, agent]),
+    (Array.isArray(agents) ? agents : [])
+      .filter((agent) => agent.project_id === projectId)
+      .map((agent) => [agent.id, agent]),
   );
   return (Array.isArray(runtimes) ? runtimes : [])
-    .filter((runtime) => !runtime.project_id || runtime.project_id === projectId)
+    .filter((runtime) => {
+      // Project IDs win. For legacy sessions without an ID, a matching title
+      // or a shared directory prefix cannot establish ownership.
+      if (runtime.project_id) return runtime.project_id === projectId;
+      if (runtime.agent_id) return agentById.has(runtime.agent_id);
+      return (
+        runtime.workspace === projectId ||
+        (Boolean(projectPath) && runtime.workspace === projectPath)
+      );
+    })
     .map((runtime) => {
       const agent = runtime.agent_id ? agentById.get(runtime.agent_id) : undefined;
       const lane: ResumeLane =

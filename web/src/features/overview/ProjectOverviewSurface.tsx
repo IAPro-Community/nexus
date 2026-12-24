@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUpCircle, FileDiff, Play, RotateCcw, Square, TerminalSquare } from 'lucide-react';
 import { Badge, Button, Card, Dialog, EmptyState } from '../../design-system';
 import { api } from '../../api';
 import { nexus } from '../../nexus/api';
+import { ProjectHeadContext } from '../../nexus/useProjectHead';
 import { runtimeIdFromRecoverResult } from '../../nexus/agentTerminalModel';
 import { ResourcePicker } from '../../nexus/ResourcePicker';
 import { ProjectCreateActions } from '../projects/ProjectCreateActions';
@@ -64,6 +65,7 @@ export const ProjectOverviewSurface: React.FC<{
   onOpenSettings,
 }) => {
   const { t } = useTranslation();
+  const head = React.useContext(ProjectHeadContext);
   const [busy, setBusy] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [resourceAgent, setResourceAgent] = useState<Agent | null>(null);
@@ -106,7 +108,7 @@ export const ProjectOverviewSurface: React.FC<{
   }, [project.id]);
 
   const agentList = Array.isArray(agents) ? agents : [];
-  const resumeItems = buildOverviewResume(project.id, runtimes, agentList);
+  const resumeItems = buildOverviewResume(project.id, runtimes, agentList, project.canonical_path);
   const needsYou = resumeItems.filter((item) => item.lane === 'needsYou');
   const continueItems = resumeItems.filter(
     (item) => item.lane === 'active' || item.lane === 'recoverable',
@@ -118,16 +120,11 @@ export const ProjectOverviewSurface: React.FC<{
     ['FAILED', 'STALE', 'RECOVERABLE', 'RATE_LIMITED'].includes(agent.status),
   ).length;
 
-  const activeProjectRuntimes = useMemo(() => {
-    const list = Array.isArray(runtimes) ? runtimes : [];
-    return list.filter((r) => {
-      if (r.state === 'STOPPED' || r.state === 'FAILED') return false;
-      const ws = r.workspace || '';
-      const pPath = project.canonical_path || '';
-      const pId = project.id || '';
-      return ws === pPath || (pPath && ws.startsWith(pPath)) || ws === pId || r.project_id === pId;
-    });
-  }, [runtimes, project]);
+  const activeProjectRuntimes = resumeItems.filter(
+    ({ runtime }) => !['STOPPED', 'FAILED', 'STALE'].includes(runtime.state),
+  );
+  const attach = (runtime: RuntimeSession, agent?: Agent) =>
+    attachOverviewRuntime(runtime, agent, { onOpenAgent, onAttachRuntime });
 
   const handleStopRuntime = async (runtimeId: string) => {
     try {
@@ -205,7 +202,9 @@ export const ProjectOverviewSurface: React.FC<{
           <h1>{project.name}</h1>
           <p>
             {project.canonical_path} ·{' '}
-            <code className={styles.branchCode}>{project.default_branch || 'main'}</code>
+            <code className={styles.branchCode}>
+              {head?.projectId === project.id ? head.label : t('git.branchUnknown')}
+            </code>
           </p>
         </div>
         <div className="nx-page-header__actions">
@@ -293,18 +292,19 @@ export const ProjectOverviewSurface: React.FC<{
                   </span>
                 </div>
                 <div className={styles.resumeActions}>
-                  {target ? (
-                    <Button
-                      size="sm"
-                      tone="brand"
-                      onClick={() => onOpenAgent(target, item.runtime.runtime_id)}
-                    >
-                      {item.lane === 'recoverable' ? t('overview.recover') : t('overview.continue')}
+                  {target || item.lane !== 'recoverable' ? (
+                    <Button size="sm" tone="brand" onClick={() => attach(item.runtime, target)}>
+                      {target
+                        ? item.lane === 'recoverable'
+                          ? t('overview.recover')
+                          : t('overview.continue')
+                        : t('overview.openTerminal')}
                     </Button>
-                  ) : null}
-                  <Button size="sm" tone="ghost" onClick={onProjectShell}>
-                    {t('overview.openTerminal')}
-                  </Button>
+                  ) : (
+                    <Button size="sm" tone="ghost" onClick={onProjectShell}>
+                      {t('overview.projectShell')}
+                    </Button>
+                  )}
                 </div>
               </Card>
             );
@@ -363,10 +363,7 @@ export const ProjectOverviewSurface: React.FC<{
 
         {activeProjectRuntimes.length > 0 ? (
           <div className={styles.liveRuntimesGrid}>
-            {activeProjectRuntimes.map((rt) => {
-              const matchedAgent = agentList.find(
-                (a) => a.id === rt.agent_id || a.name === rt.title,
-              );
+            {activeProjectRuntimes.map(({ runtime: rt, agent: matchedAgent }) => {
               return (
                 <div key={rt.runtime_id} className={styles.runtimeCard}>
                   <div className={styles.runtimeHead}>
@@ -387,16 +384,7 @@ export const ProjectOverviewSurface: React.FC<{
                     </span>
                   </div>
                   <div className={styles.runtimeActions}>
-                    <Button
-                      size="sm"
-                      tone="brand"
-                      onClick={() =>
-                        attachOverviewRuntime(rt, matchedAgent, {
-                          onOpenAgent,
-                          onAttachRuntime,
-                        })
-                      }
-                    >
+                    <Button size="sm" tone="brand" onClick={() => attach(rt, matchedAgent)}>
                       <TerminalSquare size={12} /> {t('overview.attachTerminal', 'Anexar Terminal')}
                     </Button>
                     <Button

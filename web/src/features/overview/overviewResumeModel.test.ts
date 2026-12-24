@@ -37,6 +37,7 @@ describe('buildOverviewResume', () => {
         runtime({ runtime_id: 'failed', state: 'FAILED', started_at: '2026-09-07T11:00:00Z' }),
       ],
       [],
+      '/workspace',
     );
     expect(result.map((item) => [item.runtime.runtime_id, item.lane])).toEqual([
       ['recent', 'recent'],
@@ -54,8 +55,27 @@ describe('buildOverviewResume', () => {
         runtime({ runtime_id: 'other', project_id: 'other' }),
       ],
       [agent({ id: 'agent' })],
+      '/workspace',
     );
     expect(result).toHaveLength(1);
     expect(result[0].agent?.name).toBe('Agent');
+  });
+
+  it('resumes only verified legacy work and rejects ambiguous project prefixes', () => {
+    const result = buildOverviewResume(
+      'project',
+      [
+        runtime({ runtime_id: 'local' }),
+        runtime({ runtime_id: 'sibling', workspace: '/workspace-old' }),
+        runtime({ runtime_id: 'different-id', project_id: 'other' }),
+        runtime({ runtime_id: 'same-name', agent_id: 'foreign', title: 'Agent' }),
+        runtime({ runtime_id: 'known', agent_id: 'agent', workspace: '/worktree' }),
+      ],
+      [agent({}), agent({ id: 'foreign', project_id: 'other' })],
+      '/workspace',
+    );
+    expect(result.map((item) => item.runtime.runtime_id)).toEqual(['local', 'known']);
+    expect(result[0].agent).toBeUndefined();
+    expect(result[1].agent?.id).toBe('agent');
   });
 });
