@@ -226,7 +226,7 @@ export function ResetPanel() {
             <div className={styles.actions}>
               {Object.entries(v.month).map(([k, val]) => (
                 <span key={k}>
-                  {t('resets.total_' + k)} <strong>{number.format(val)}</strong>
+                  {t('resets.total.' + k)} <strong>{number.format(val)}</strong>
                 </span>
               ))}
             </div>

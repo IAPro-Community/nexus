@@ -38,6 +38,7 @@ describe('Quota resets', () => {
       ...row,
       account: 'claude:other',
       browser: true,
+      browserState: 'mismatch',
       status: 'surface',
       next: undefined,
       count: 0,
@@ -62,6 +63,8 @@ describe('Quota resets', () => {
       await click('Consultar todas');
       expect(host.textContent).toContain('Verificar no site do Claude');
       expect(host.textContent).toContain('Abrir janela privada');
+      expect(host.textContent).toContain('Conta ou organização diferente');
+      expect(host.textContent).toContain('Uso recuperado (p.p.)');
       await click('Simular todas as elegíveis');
       expect(resets).toHaveBeenLastCalledWith({ operation: 'preview', accounts: ['codex:work'] });
       await click('Confirmar resgate');

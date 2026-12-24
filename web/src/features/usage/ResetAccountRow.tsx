@@ -48,8 +48,8 @@ export function ResetAccountRow({ row: r, busy, selected, toggle, run, policy }:
         </div>
         {r.browserState && r.browser ? (
           <Badge>
-            {t('resets.browser_' + r.browserState, {
-              defaultValue: t('resets.browser_unverified'),
+            {t('resets.browser.' + r.browserState, {
+              defaultValue: t('resets.browser.unverified'),
             })}
           </Badge>
         ) : null}
