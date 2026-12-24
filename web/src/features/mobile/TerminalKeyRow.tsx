@@ -6,10 +6,11 @@ import styles from './PhoneTerminal.module.scss';
 
 /** Keys a phone keyboard does not have. */
 export const TerminalKeyRow: React.FC<{
+  editing: boolean;
   ctrl: boolean;
   onCtrl: (pressed: boolean) => void;
   onKey: (key: TerminalKey) => void;
-}> = ({ ctrl, onCtrl, onKey }) => {
+}> = ({ editing, ctrl, onCtrl, onKey }) => {
   const { t } = useTranslation();
   const key = (id: TerminalKey, label: string, face: React.ReactNode) => (
     <button
@@ -24,12 +25,18 @@ export const TerminalKeyRow: React.FC<{
   );
   return (
     <div className={styles.keys} role="toolbar" aria-label={t('mobile.keys.label')}>
-      {key('esc', 'Esc', 'Esc')}
-      {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
-      {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
-      {key('enter', 'Enter', <CornerDownLeft size={18} aria-hidden="true" />)}
-      {key('tab', 'Tab', 'Tab')}
-      {key('shiftTab', 'Shift + Tab', <span className={styles.shiftTab}>⇧ Tab</span>)}
+      {editing ? (
+        <span className={styles.draftLabel}>{t('mobile.draft')}</span>
+      ) : (
+        <>
+          {' '}
+          {key('tab', 'Tab', 'Tab')}
+          {key('esc', 'Esc', 'Esc')}
+          {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
+          {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
+          {key('enter', 'Enter', <CornerDownLeft size={18} aria-hidden="true" />)}
+        </>
+      )}
       <button
         type="button"
         aria-pressed={ctrl}
@@ -38,9 +45,15 @@ export const TerminalKeyRow: React.FC<{
       >
         Ctrl
       </button>
-      {key('interrupt', 'Ctrl + C', '^C')}
-      {key('left', t('mobile.keys.left'), <ArrowLeft size={18} aria-hidden="true" />)}
-      {key('right', t('mobile.keys.right'), <ArrowRight size={18} aria-hidden="true" />)}
+      {!editing && (
+        <>
+          {' '}
+          {key('shiftTab', 'Shift + Tab', <span className={styles.shiftTab}>⇧ Tab</span>)}
+          {key('interrupt', 'Ctrl + C', '^C')}
+          {key('left', t('mobile.keys.left'), <ArrowLeft size={18} aria-hidden="true" />)}
+          {key('right', t('mobile.keys.right'), <ArrowRight size={18} aria-hidden="true" />)}
+        </>
+      )}
     </div>
   );
 };

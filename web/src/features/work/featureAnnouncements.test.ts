@@ -135,6 +135,17 @@ describe('release-aware contextual feature discovery', () => {
     expect(key).not.toBe(announcementStorageKey(featureAnnouncements[1].id));
   });
 
+  it('invites previous mobile readers to discover direct typing and the optional editor', () => {
+    const item = featureAnnouncements.find((entry) => entry.id === 'mobile-terminal');
+    expect(item).toMatchObject({
+      revision: 2,
+      openSurface: 'terminals',
+      phoneOnly: true,
+      tourStep: 'watch-and-type',
+    });
+    if (item) expect(isAnnouncementUnread(item, '1')).toBe(true);
+  });
+
   it('announces the separately opt-in preventive balancing control', () => {
     const balancing = featureAnnouncements.find((item) => item.id === 'account-balancing-panel');
     expect(balancing?.revision).toBe(2);

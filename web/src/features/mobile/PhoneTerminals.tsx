@@ -84,6 +84,7 @@ export const PhoneTerminals: React.FC<{
       key={runtimeId}
       runtimeId={runtimeId}
       draftKey={agentId || runtimeId}
+      provider={runtime?.provider_id || runtime?.provider}
       initialPrompt={initialPrompt}
       projectId={projectId}
       sessions={sessions}

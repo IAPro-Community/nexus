@@ -1175,6 +1175,7 @@ export const AgentTerminal: React.FC<{
         </span>
       )}
       <VoiceCaptureButton
+        sessionKey={agentId + ':' + boundRuntimeId}
         context="terminal"
         disabled={role !== 'CONTROL' || connection !== 'CONNECTED'}
         onTranscript={handleVoiceTranscript}

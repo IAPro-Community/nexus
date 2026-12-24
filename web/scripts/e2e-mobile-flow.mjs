@@ -147,6 +147,7 @@ async function checkList(browser, storageState, ids, apiOrigin, variant) {
     assert.deepEqual(await smallTargets(page, 'nav'), [], label);
     assert.deepEqual(errors, [], label);
   } finally {
+    await context.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -173,6 +174,7 @@ async function checkReply(browser, storageState, ids, apiOrigin) {
     assert.ok(await page.getByRole('button', { name: 'Sim (y)' }).isDisabled());
     await page.screenshot({ path: path.join(artifacts, 'reply-sent.png') });
   } finally {
+    await context.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -198,6 +200,44 @@ async function sizeFromShell(page, type, marker) {
     return match && { rows: Number(match[1]), cols: Number(match[2]) };
   }, `${marker} answer`);
   return text;
+}
+
+// Browser permission, recorder and provider are fixtures. No device or paid service.
+async function simulateDictation(context) {
+  let uploads = 0;
+  await context.route('**/api/v1/voice/settings', (route) =>
+    route.fulfill({ json: {
+      enabled: true, terminal_enabled: true, language: 'pt-BR', max_capture_seconds: 60,
+      providers: [{ enabled: true, configured: true }],
+    }}),
+  );
+  await context.route('**/api/v1/voice/transcribe', (route) => {
+    uploads++;
+    assert.match(route.request().headers()['content-type'], /multipart\/form-data/);
+    return route.fulfill({ json: { text: 'ditado em revisão', provider: 'fixture', model: 'test' } });
+  });
+  await context.addInitScript(() => {
+    let denied = true;
+    window.stoppedTracks = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (denied) {
+        denied = false;
+        throw new DOMException('denied', 'NotAllowedError');
+      }
+      return { getTracks: () => [{ stop() { window.stoppedTracks++; } }] };
+    };
+    window.MediaRecorder = class extends EventTarget {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        const data = new Blob(['fixture'], { type: 'audio/webm' });
+        this.dispatchEvent(new BlobEvent('dataavailable', { data }));
+        this.dispatchEvent(new Event('stop'));
+      }
+    };
+  });
+  return () => uploads;
 }
 
 async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
@@ -237,6 +277,7 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
       };
     });
     await presentAsAgents(context, ids);
+    const uploads = await simulateDictation(context);
     await page.goto(`${apiOrigin}/agents`, { waitUntil: 'domcontentloaded' });
     await page.locator(`li[data-runtime-id="${runtimeId}"] button`).first().tap();
     const screen = page.locator('[data-tour="mobile-terminal"]');
@@ -255,6 +296,96 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
     await page.getByRole('button', { name: 'Digitar' }).tap();
     await status('typing');
     const field = page.getByRole('textbox', { name: 'Mensagem para o terminal' });
+    const direct = screen.locator('.xterm textarea');
+    assert.equal(await field.count(), 0, 'typing starts in the terminal');
+    await until(() => direct.evaluate((el) => !el.readOnly && el === document.activeElement), 'direct focus');
+    const live = async (command) => {
+      await page.keyboard.type(command);
+      await page.keyboard.press('Enter');
+    };
+    const dimensions = await sizeFromShell(page, live, 'direct');
+    assert.ok(dimensions.cols < 60);
+    await direct.evaluate((el) => el.blur());
+    await screen.locator('.xterm-screen').tap();
+    await until(() => direct.evaluate((el) => el === document.activeElement), 'tap restores keyboard');
+    await page.keyboard.type('echo MOBILE_OKx');
+    await direct.evaluate((el) => {
+      for (const inputType of ['deleteContentBackward','insertLineBreak']) {
+        el.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }));
+      }
+    });
+    await until(async () => (await screenText(page)).split('\n').some((line) => line.trim() === 'MOBILE_OK'), 'software delete and return');
+    await page.keyboard.type('echo ');
+    await page.keyboard.insertText('ação');
+    await page.keyboard.press('Enter');
+    await until(async () => (await screenText(page)).split('\n').some((line) => line.trim() === 'ação'), 'UTF-8 input');
+    await page.keyboard.type('echo nx_compl');
+    await screen.getByRole('button', { name: 'Tab', exact: true }).tap();
+    await until(async () => (await screenText(page)).includes('nx_completion.txt'), 'real bash tab');
+    await page.keyboard.press('Enter');
+    await page.screenshot({ path: path.join(artifacts, 'terminal-direct.png') });
+    await noSidewaysScroll(page, 'direct');
+    await live('sleep 60');
+    await screen.getByRole('button', { name: 'Ctrl', exact: true }).tap();
+    await page.keyboard.type('c');
+    await sizeFromShell(page, live, 'ctrl');
+    const editor = screen.getByRole('button', { name: 'Abrir editor de texto' });
+    await editor.tap();
+    const originalSize = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 400 });
+    await field.fill('git st');
+    await screen.getByRole('button', { name: 'git status', exact: true }).waitFor();
+    await until(
+      () => screen.evaluate((root) => {
+        const terminal = root.querySelector('.xterm-screen');
+        const tools = root.querySelector('footer');
+        return terminal.getBoundingClientRect().bottom <= tools.getBoundingClientRect().top + 1
+          && terminal.innerText.includes('ctrl=');
+      }),
+      'terminal refits above editor',
+    );
+    await noSidewaysScroll(page, 'short editor');
+    assert.deepEqual(await smallTargets(page, '[data-tour="mobile-terminal"]'), []);
+    await page.screenshot({ path: path.join(artifacts, 'terminal-suggestions.png') });
+    await screen.getByRole('button', { name: 'git status', exact: true }).tap();
+    assert.equal(await field.inputValue(), 'git status');
+    assert.ok(!(await screenText(page)).includes('git status'));
+    await page.setViewportSize(originalSize);
+    await field.fill('/st');
+    await screen.getByRole('button', { name: '/status', exact: true }).tap();
+    assert.equal(await field.inputValue(), '/status');
+    await screen.getByRole('button', { name: 'Voltar à digitação direta' }).tap();
+    assert.equal(await field.count(), 0);
+    await editor.tap();
+    assert.equal(await field.inputValue(), '/status');
+    await field.fill('');
+    await screen.getByRole('button', { name: 'Voltar à digitação direta' }).tap();
+    await direct.evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'echo PASTE_ONE\x03\necho PASTE_TWO');
+      el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    });
+    await field.waitFor();
+    assert.equal(await field.inputValue(), 'echo PASTE_ONE\necho PASTE_TWO');
+    assert.ok(!(await screenText(page)).match(/PASTE_ONE|PASTE_TWO/));
+    await screen.getByRole('button', { name: 'Juntar linhas' }).tap();
+    assert.equal(await field.inputValue(), 'echo PASTE_ONE echo PASTE_TWO');
+    await field.fill('');
+    await screen.getByRole('button', { name: 'Voltar à digitação direta' }).tap();
+    const mic = screen.getByRole('button', { name: 'Ditar no terminal' });
+    await mic.tap();
+    await screen.getByText(/Permita o uso do microfone/).waitFor();
+    await mic.tap();
+    await screen.getByRole('button', { name: 'Cancelar gravação' }).tap();
+    assert.equal(uploads(), 0);
+    await mic.tap();
+    await screen.getByRole('button', { name: 'Parar e transcrever' }).tap();
+    await until(async () => (await field.inputValue()) === 'ditado em revisão', 'review voice in draft');
+    assert.ok(!(await screenText(page)).includes('ditado'));
+    assert.equal(uploads(), 1);
+    assert.equal(await page.evaluate(() => window.stoppedTracks), 2);
+    await page.screenshot({ path: path.join(artifacts, 'terminal-dictation.png') });
+    console.log('PASS direct input, real Tab, optional draft, local suggestions, simulated dictation');
     const onPhone = async (command) => {
       await field.fill(command);
       await page.getByRole('button', { name: 'Enviar' }).tap();
@@ -275,6 +406,7 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
     await field.fill('rascunho guardado');
     await page.getByRole('button', { name: 'Concluir' }).tap();
     await status('watching');
+    assert.ok(await direct.evaluate((el) => el.readOnly && el.inputMode === 'none'));
     await until(async () => {
       const after = await sizeFromShell(computer, onComputer, `after${Date.now() % 1000}`);
       return after.cols === before.cols && after.rows === before.rows;
@@ -307,6 +439,7 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
       .catch(() => {});
     throw error;
   } finally {
+    await context.unrouteAll({ behavior: 'wait' });
     await context.close();
     await desktop.close();
   }
@@ -413,6 +546,7 @@ async function checkReview(browser, storageState, ids, apiOrigin, project, repo,
     await page.screenshot({ path: path.join(artifacts, 'failure-review.png') }).catch(() => {});
     throw error;
   } finally {
+    await context.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -491,6 +625,7 @@ async function checkStart(browser, storageState, ids, apiOrigin, project) {
     console.error('start calls', calls);
     throw error;
   } finally {
+    await context.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -498,7 +633,7 @@ async function checkStart(browser, storageState, ids, apiOrigin, project) {
 async function main() {
   const started = Date.now();
   const { server, bootstrapUrl, isolatedDataDir, isolatedProjectPath, getOutput } =
-    await startFixtureServer({ composerFlow: true });
+    await startFixtureServer({ composerFlow: true, features: ['VOICE_ACTIONS'] });
   let browser;
   try {
     const launched = await launchFixtureBrowser(bootstrapUrl, { clearStorage: false });
@@ -513,17 +648,24 @@ async function main() {
     const variants = VIEWPORTS.flatMap((viewport) =>
       LANGUAGES.flatMap((language) => THEMES.map((theme) => ({ ...viewport, language, theme }))),
     );
-    for (let index = 0; index < variants.length; index += 6) {
+    const parallelPages = 3;
+    for (let index = 0; index < variants.length; index += parallelPages) {
       await Promise.all(
         variants
-          .slice(index, index + 6)
+          .slice(index, index + parallelPages)
           .map((variant) => checkList(browser, storageState, ids, apiOrigin, variant)),
       );
     }
     console.log(`PASS agent list in ${variants.length} size, theme and language combinations`);
     await checkReply(browser, storageState, ids, apiOrigin);
     console.log('PASS a question is answered once, from the list, under the server guard');
-    await checkTerminal(browser, storageState, ids, apiOrigin, project);
+    const completion = path.join(isolatedProjectPath, 'nx_completion.txt');
+    writeFileSync(completion, '', { flag: 'wx' });
+    try {
+      await checkTerminal(browser, storageState, ids, apiOrigin, project);
+    } finally {
+      rmSync(completion);
+    }
     pendingChanges(isolatedProjectPath);
     const review = (variant) =>
       checkReview(browser, storageState, ids, apiOrigin, project, isolatedProjectPath, variant);

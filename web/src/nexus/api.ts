@@ -1467,10 +1467,10 @@ export const nexus = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
-  transcribeVoice: (form: FormData) =>
+  transcribeVoice: (form: FormData, signal?: AbortSignal) =>
     request<import('../features/voice/voiceModel').VoiceTranscribeResult>(
       '/api/v1/voice/transcribe',
-      { method: 'POST', body: form },
+      { method: 'POST', body: form, signal },
     ),
 
   // Nexus HUD: read-only projection over canonical Capacity/Resource/Agent/Mission/Cost state.

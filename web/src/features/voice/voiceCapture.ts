@@ -21,7 +21,7 @@ export type VoiceCaptureSession = {
 
 export const chooseVoiceMimeType = (
   supported: (mime: string) => boolean = (mime) =>
-    typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime),
+    typeof MediaRecorder !== 'undefined' && Boolean(MediaRecorder.isTypeSupported?.(mime)),
 ): string => preferredVoiceMimeTypes.find((mime) => supported(mime)) || '';
 
 const supportsWebVoiceCapture = () =>
@@ -84,12 +84,32 @@ const startNativeVoiceCapture = async (): Promise<VoiceCaptureSession> => {
     cancel: () => {
       if (done) return;
       done = true;
-      void bridge.cancelNativeVoiceCapture?.();
+      const release = bridge.cancelNativeVoiceCapture?.() ?? stop.call(bridge);
+      void release.catch(() => undefined);
     },
   };
 };
 
-const startWebVoiceCapture = async (): Promise<VoiceCaptureSession> => {
+// DOMException is not necessarily an Error across windows or WebViews.
+export const isVoicePermissionDenied = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'name' in error &&
+  (error.name === 'NotAllowedError' || error.name === 'SecurityError');
+
+function checkCancellation(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('Recording cancelled', 'AbortError');
+}
+
+type CaptureOptions = {
+  signal?: AbortSignal;
+  onError?: () => void;
+};
+
+const startWebVoiceCapture = async ({
+  signal,
+  onError,
+}: CaptureOptions): Promise<VoiceCaptureSession> => {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       echoCancellation: true,
@@ -97,101 +117,129 @@ const startWebVoiceCapture = async (): Promise<VoiceCaptureSession> => {
       autoGainControl: true,
     },
   });
-  const mimeType = chooseVoiceMimeType();
+  const cleanup = () => stream.getTracks().forEach((track) => track.stop());
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    // A permission prompt can resolve after the terminal has lost control.
+    checkCancellation(signal);
+    const mimeType = chooseVoiceMimeType();
+    try {
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    } catch (error) {
+      // Some WebViews advertise formats they cannot actually construct.
+      if (!mimeType) throw error;
+      recorder = new MediaRecorder(stream);
+    }
   } catch (error) {
-    stream.getTracks().forEach((track) => track.stop());
+    cleanup();
     throw error;
   }
 
-  const chunks: BlobPart[] = [];
+  const chunks: Blob[] = [];
   const startedAt = performance.now();
   let settled = false;
-  let stopPromise: Promise<VoiceRecording> | null = null;
+  let stopPromise: Promise<VoiceRecording> | undefined;
+  let resolveStop: ((recording: VoiceRecording) => void) | undefined;
+  let rejectStop: ((error: Error) => void) | undefined;
+  let stopTimeout: ReturnType<typeof setTimeout> | undefined;
 
+  const close = () => {
+    settled = true;
+    clearTimeout(stopTimeout);
+    cleanup();
+  };
+  const fail = () => {
+    if (settled) return;
+    close();
+    if (rejectStop) rejectStop(new Error('Voice capture failed'));
+    else onError?.();
+  };
   recorder.addEventListener('dataavailable', (event) => {
-    if (event.data.size > 0) chunks.push(event.data);
+    if (!settled && event.data.size > 0) chunks.push(event.data);
   });
-  recorder.start(250);
-
-  const cleanup = () => stream.getTracks().forEach((track) => track.stop());
+  recorder.addEventListener('error', fail, { once: true });
+  recorder.addEventListener(
+    'stop',
+    () => {
+      if (settled) return;
+      if (!resolveStop) {
+        // Disconnect or permission revocation isn't consent to upload.
+        fail();
+        return;
+      }
+      close();
+      const mimeType = chunks[0]?.type || recorder.mimeType || 'application/octet-stream';
+      resolveStop({
+        blob: new Blob(chunks, { type: mimeType }),
+        mimeType,
+        durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      });
+    },
+    { once: true },
+  );
+  try {
+    recorder.start(250);
+  } catch (error) {
+    close();
+    throw error;
+  }
 
   const stop = () => {
     if (stopPromise) return stopPromise;
+    if (settled) return Promise.reject(new Error('Voice capture ended'));
     stopPromise = new Promise<VoiceRecording>((resolve, reject) => {
-      if (settled) {
-        reject(new Error('A captura de voz já foi encerrada.'));
-        return;
-      }
-
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        const actualMime = recorder.mimeType || mimeType || 'application/octet-stream';
-        resolve({
-          blob: new Blob(chunks, { type: actualMime }),
-          mimeType: actualMime,
-          durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-        });
-      };
-
-      recorder.addEventListener('stop', finish, { once: true });
-      recorder.addEventListener(
-        'error',
-        () => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          reject(new Error('Falha durante a captura do microfone.'));
-        },
-        { once: true },
-      );
-
-      if (recorder.state === 'inactive') finish();
-      else recorder.stop();
+      resolveStop = resolve;
+      rejectStop = reject;
     });
+    stopTimeout = setTimeout(fail, 5000);
+    try {
+      if (recorder.state === 'inactive') fail();
+      else recorder.stop();
+    } catch {
+      fail();
+    }
     return stopPromise;
   };
-
   const cancel = () => {
     if (settled) return;
-    settled = true;
+    close();
+    rejectStop?.(new DOMException('Recording cancelled', 'AbortError'));
     try {
       if (recorder.state !== 'inactive') recorder.stop();
     } catch {
-      // best effort
+      // Tracks have already been released.
     }
-    cleanup();
   };
-
   return { stop, cancel };
 };
 
-export async function startVoiceCapture(): Promise<VoiceCaptureSession> {
-  let webError: unknown;
+export async function startVoiceCapture(
+  options: CaptureOptions = {},
+): Promise<VoiceCaptureSession> {
+  checkCancellation(options.signal);
   if (supportsWebVoiceCapture()) {
     try {
-      return await startWebVoiceCapture();
+      return await startWebVoiceCapture(options);
     } catch (error) {
-      webError = error;
+      checkCancellation(options.signal);
+      // Do not route around a denied browser permission via the native bridge.
+      if (isVoicePermissionDenied(error)) throw error;
+      if (!nativeVoiceBridge()) throw error;
     }
   }
-
-  if (nativeVoiceBridge()) {
-    return await startNativeVoiceCapture();
+  if (!nativeVoiceBridge()) throw new Error('Voice capture unavailable');
+  const capture = await startNativeVoiceCapture();
+  if (options.signal?.aborted) {
+    capture.cancel();
+    checkCancellation(options.signal);
   }
-
-  if (webError instanceof Error) throw webError;
-  throw new Error('Captura de microfone não é suportada neste navegador/WebView.');
+  return capture;
 }
 
 export const extensionForVoiceMime = (mime: string) => {
   const normalized = mime.toLowerCase();
   if (normalized.includes('ogg')) return 'ogg';
-  if (normalized.includes('mp4')) return 'm4a';
+  if (normalized.includes('mp4') || normalized.includes('m4a')) return 'm4a';
   if (normalized.includes('mpeg')) return 'mp3';
   if (normalized.includes('wav')) return 'wav';
   return 'webm';

@@ -9,6 +9,7 @@ import {
   type PhoneTerminalStatus,
   type TerminalSize,
 } from './phoneTerminalConnection';
+import { setPhoneInputMode } from './phoneTerminalInput';
 import { PhoneTerminalViewport } from './phoneTerminalViewport';
 import type { TerminalModes } from './terminalKeys';
 
@@ -50,20 +51,14 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
     const host = hostRef.current;
     if (!frame || !stage || !host) return;
     setStatus('connecting');
-    // The text box and the key row are the only way in: xterm's own hidden
-    // field loses characters with the predictive keyboards of phones.
+    // The observer cannot raise the keyboard or send terminal data.
     const bundle = createTerminalBundle({
       container: host,
       fontSize: PHONE_FONT_SIZE,
       disableStdin: true,
     });
     const { term, fit } = bundle;
-    if (term.textarea) {
-      // A tap on the drawing would focus it and raise the keyboard for nothing.
-      term.textarea.inputMode = 'none';
-      term.textarea.readOnly = true;
-      term.textarea.tabIndex = -1;
-    }
+    setPhoneInputMode(term, false);
     const viewport = new PhoneTerminalViewport(term, frame, stage, host, setWhole);
     bundleRef.current = bundle;
     viewportRef.current = viewport;
@@ -97,6 +92,11 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
         ),
       fate: () => fateOf(runtimeId),
       onStatus: (next) => {
+        // Control may be granted after the user has switched apps.
+        if (next === 'typing' && document.hidden) {
+          connection.release();
+          return;
+        }
         const changed = typing !== (next === 'typing');
         typing = next === 'typing';
         setStatus(next);
@@ -162,6 +162,7 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
   }, []);
 
   return {
+    bundleRef,
     frameRef,
     stageRef,
     hostRef,

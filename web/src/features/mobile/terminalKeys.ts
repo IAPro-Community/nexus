@@ -27,14 +27,26 @@ export function controlSequence(character: string): string {
   return code >= 0x40 && code <= 0x5f ? String.fromCharCode(code & 0x1f) : '';
 }
 
-/**
- * Text as a paste. Several lines always travel delimited, otherwise each line
- * break would submit on its own. Escape bytes are removed: they could close
- * the paste early and run the rest.
- */
+/** Keep printable text and line breaks for review, never raw terminal commands. */
+export function reviewText(text: string): string {
+  return Array.from(text.replace(/\r\n?/g, '\n').replace(/\t/g, ' '))
+    .filter((char) => {
+      const code = char.charCodeAt(0);
+      return char === '\n' || (code >= 32 && (code < 127 || code > 159));
+    })
+    .join('');
+}
+
+export function appendReview(current: string, text: string): string {
+  const clean = reviewText(text);
+  if (!clean) return current;
+  const separator = current && !/\s$/.test(current) && !/^\s/.test(clean) ? ' ' : '';
+  return current + separator + clean;
+}
+
+/** Never put newlines on a PTY unless the running program requested bracketed paste. */
 export function pasteSequence(text: string, modes: TerminalModes): string {
-  // eslint-disable-next-line no-control-regex -- strips terminal control bytes
-  const clean = text.replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, '').replace(/\r?\n/g, '\r');
-  if (!clean) return '';
-  return modes.bracketedPasteMode || clean.includes('\r') ? `\x1b[200~${clean}\x1b[201~` : clean;
+  const clean = reviewText(text).replace(/\n/g, '\r');
+  if (!clean || (!modes.bracketedPasteMode && clean.includes('\r'))) return '';
+  return modes.bracketedPasteMode ? `\x1b[200~${clean}\x1b[201~` : clean;
 }

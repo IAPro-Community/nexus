@@ -704,6 +704,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             )}
 
             <VoiceCaptureButton
+              sessionKey={runtimeId}
               context="terminal"
               disabled={role !== 'CONTROL' || disconnected || connecting}
               onTranscript={handleVoiceTranscript}
@@ -802,6 +803,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       {hideHeader && (
         <div className={styles.voiceFloating}>
           <VoiceCaptureButton
+            sessionKey={runtimeId}
             context="terminal"
             disabled={role !== 'CONTROL' || disconnected || connecting}
             onTranscript={handleVoiceTranscript}

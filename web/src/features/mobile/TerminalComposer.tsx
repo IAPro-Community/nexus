@@ -1,19 +1,23 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { SendHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
+import { terminalSuggestions } from './terminalSuggestions';
 import styles from './PhoneTerminal.module.scss';
 
 /** Writes in the phone's own text field, so correction and dictation work. */
 export const TerminalComposer: React.FC<{
   draft: string;
+  provider?: string;
   ctrl: boolean;
   onDraft: (next: string | ((current: string) => string)) => void;
   onControlCharacter: (character: string) => void;
   /** Types the text; with submit, presses Enter after it. */
   onSend: (submit: boolean) => void;
-}> = ({ draft, ctrl, onDraft, onControlCharacter, onSend }) => {
+}> = ({ draft, provider, ctrl, onDraft, onControlCharacter, onSend }) => {
   const { t } = useTranslation();
+  const [atEnd, setAtEnd] = React.useState(true);
+  const [composing, setComposing] = React.useState(false);
+  const suggestions = atEnd && !composing && !ctrl ? terminalSuggestions(draft, provider) : [];
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const field = fieldRef.current;
@@ -29,35 +33,56 @@ export const TerminalComposer: React.FC<{
         onSend(true);
       }}
     >
+      {suggestions.length > 0 && (
+        <div className={styles.suggestions} role="group" aria-label={t('mobile.suggestions')}>
+          {suggestions.map((command) => (
+            <button
+              key={command}
+              type="button"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onDraft(command);
+                fieldRef.current?.focus();
+              }}
+            >
+              {command}
+            </button>
+          ))}
+        </div>
+      )}
       <textarea
         ref={fieldRef}
         rows={1}
         value={draft}
         autoFocus
-        autoCapitalize="sentences"
+        autoCapitalize="off"
+        autoComplete="off"
+        onSelect={(event) => {
+          const field = event.currentTarget;
+          setAtEnd(field.selectionStart === field.value.length);
+        }}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
         aria-label={t('mobile.composer.label')}
         placeholder={ctrl ? t('mobile.composer.ctrl') : t('mobile.composer.placeholder')}
         onChange={(event) => {
-          const typed = (event.nativeEvent as InputEvent).data;
-          if (ctrl && typed) {
-            onControlCharacter(typed.slice(-1));
+          const { data, inputType, isComposing } = event.nativeEvent as InputEvent;
+          if (ctrl && inputType === 'insertText' && !isComposing && data?.length === 1) {
+            onControlCharacter(data);
             return;
           }
           onDraft(event.target.value);
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          if (
+            !event.nativeEvent.isComposing &&
+            event.key === 'Enter' &&
+            (event.ctrlKey || event.metaKey)
+          ) {
             event.preventDefault();
             onSend(true);
           }
         }}
-      />
-      <VoiceCaptureButton
-        context="terminal"
-        className={styles.voice}
-        onTranscript={(text) =>
-          onDraft((current) => (current.trim() ? `${current.trimEnd()} ${text}` : text))
-        }
       />
       <button
         type="button"

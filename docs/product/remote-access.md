@@ -71,6 +71,21 @@ espera crescente e volta só vendo; o que foi digitado nunca é reenviado. Proce
 encerrado ou acesso revogado encerra as tentativas. Rascunhos ficam no aparelho,
 um por agente.
 
+- Ao tocar em **Digitar**, escreva diretamente no terminal. Se o teclado estiver
+  fechado, toque na área do terminal. **Tab** pede ao programa aberto que complete
+  o texto. Deslize a barra lateralmente para ver mais teclas. **Ctrl** modifica a
+  próxima letra, por exemplo **Ctrl** e depois **C** para interromper.
+- **Texto** abre um editor opcional. O botão de teclado volta ao terminal e guarda
+  o rascunho. Digite `git st` ou, em um agente reconhecido, `/` para ver sugestões
+  locais. Tocar em uma delas só substitui o rascunho. **Inserir** escreve no
+  terminal. **Enviar** também pressiona Enter.
+- Colagens com várias linhas vão para revisão. Quando o programa não sinaliza
+  suporte a colagem protegida, edite ou use **Juntar linhas** antes de inserir.
+  Confira o resultado, pois juntar linhas pode mudar o significado do comando.
+- Para ditar, use o teclado do aparelho em **Texto** ou configure o
+  [microfone do Nexus](voice-accessibility.md). Revise a transcrição antes de
+  enviar. Em aparelhos compartilhados, apague rascunhos sensíveis ao terminar.
+
 **Novo** abre um formulário curto: projeto, conta e pedido, com a última escolha
 lembrada no aparelho. O pedido aparece escrito no terminal do agente e só é enviado
 por toque, porque o agente pode abrir com uma confirmação própria. As opções completas
