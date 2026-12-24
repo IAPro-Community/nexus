@@ -1997,7 +1997,7 @@ export const ptBR = {
     flowGraphBody: 'Veja a pipeline e explore dependências no grafo usando o mesmo WorkPlan.',
     flowMaestroRunsTitle: 'Missões duráveis do Maestro',
     flowMaestroRunsBody:
-      'Admita o plano aprovado na fila do Maestro e acompanhe o estado real da submissão. O Nexus observa; o Maestro despacha.',
+      'Crie um Flow para o Maestro no Composer. Valide as atribuições e o limite antes de aprovar. Acompanhe a admissão e o progresso aqui.',
     flowEvidenceTitle: 'Progresso e evidências da Mission',
     flowEvidenceBody:
       'Consulte resultados e estados reais de execução, não apenas previsões da IA.',
@@ -2037,6 +2037,9 @@ export const ptBR = {
     flowComparisonTitle: 'Execute e compare alternativas isoladas do Flow',
     flowComparisonBody:
       'Prepare duas abordagens da mesma revisão do plano, confira rota e custo de cada uma e só então execute ambas explicitamente. Compare as evidências e escolha manualmente; nada é integrado.',
+    maestroPlanTitle: 'Criar Flow para o Maestro',
+    maestroPlanBody:
+      'Cria um plano separado para revisão. Só o Maestro poderá executá-lo após aprovação.',
     directSessionCancelTitle: 'Sessão de IA ou terminal local',
     directSessionCancelBody:
       'Sem conta, feche a sessão e abra o Terminal do Projeto. Se a configuração já começou, aguarde o cancelamento seguro.',
@@ -2136,6 +2139,9 @@ export const ptBR = {
     agentAttentionChoiceTitle: 'Escolha uma resposta do Agent',
     agentAttentionChoiceBody:
       'Selecione uma opção fornecida pelo Agent. A escolha é enviada à interação exata que está aguardando.',
+    maestroPlanTitle: 'Criar Flow para o Maestro',
+    maestroPlanBody:
+      'Cria um plano separado para revisão. Só o Maestro poderá executá-lo após aprovação.',
     directSessionCancelTitle: 'Cancele a configuração com segurança',
     directSessionCancelBody:
       'Sem conta, cancele e abra o Terminal do Projeto. Se a configuração já começou, o Nexus aguarda o encerramento antes de remover o agente.',
@@ -3318,6 +3324,22 @@ export const ptBR = {
     quickConnectSuccess: 'Conta de {{provider}} conectada com sucesso!',
   },
   flow: {
+    maestroSaveRevision: 'Salvar revisão',
+    maestroRevisionSaved: 'Revisão {{n}} salva. Nenhuma tarefa foi iniciada.',
+    maestroSaveFailed: 'Não foi possível salvar. Verifique a revisão atual e tente novamente.',
+    maestroReviewHint:
+      'Salve as alterações e valide as atribuições abaixo. Só o Maestro poderá executar após aprovação.',
+    maestroUnsavedHint: 'Salve a revisão antes de validar as atribuições.',
+    maestroMissingCriteriaHint:
+      'Inclua critérios verificáveis em cada etapa antes de consultar o Maestro.',
+    maestroSubmitUnavailable:
+      'Somente prévia. Verifique o plano pronto do Maestro, orçamento, modelo padrão, branch e revisão das worktrees e se Missões está habilitado.',
+    maestroSandboxAgy: 'Sandbox do AGY',
+    maestroSandboxRead: 'Somente leitura',
+    maestroSandboxWrite: 'Escrita no workspace',
+    maestroCreatePlan: 'Criar Flow para o Maestro',
+    maestroCreatePlanHint:
+      'Cria um plano separado para revisão. Só o Maestro poderá executá-lo após aprovação.',
     maestroComposeTitle: 'Composição semântica · Maestro',
     maestroComposeDescription:
       'Gere uma proposta de etapas a partir do PromptArtifact finalizado. O Codex será usado somente para planejar em modo read-only. Nenhum agente será iniciado.',
@@ -3345,13 +3367,14 @@ export const ptBR = {
     maestroSubmitDescription:
       'Cria uma submissão durável na fila do Maestro. O despacho só acontece com o worker do Maestro em execução (maestro runs worker); o Nexus não executa por conta própria.',
     maestroSubmitConsent:
-      'Aprovei este plano e as atribuições acima; a aprovação ficará registrada no Maestro.',
-    maestroSubmitBudget: 'Orçamento explícito (USD, opcional)',
+      'Autorizo o uso dos modelos para este plano, orçamento e atribuições. O orçamento do Maestro não garante um teto de cobrança do provedor.',
+    maestroSubmitBudget: 'Orçamento do Maestro em USD, de 0 a 100 (obrigatório para envio)',
     maestroSubmitBudgetHint: '0 = correções exigem decisão humana',
     maestroSubmitting: 'Admitindo no Maestro…',
     maestroSubmit: 'Admitir missão',
-    maestroSubmitError: 'Não foi possível admitir a missão no Maestro.',
-    maestroSubmitFailed: 'Submissão não admitida',
+    maestroSubmitError:
+      'Consulte Missões do Maestro antes de tentar novamente. Para reenviar, valide e aprove de novo.',
+    maestroSubmitFailed: 'Admissão não confirmada',
     maestroAckReplayed: 'Submissão existente reutilizada (idempotente)',
     maestroAckTitle: 'Missão admitida na fila do Maestro',
     maestroAckSubmission: 'Submissão',
@@ -3407,7 +3430,7 @@ export const ptBR = {
     },
     maestroDispatchPending: 'Execução Maestro indisponível',
     maestroPlanReviewOnly:
-      'Plano composto pelo Maestro: você pode revisar e salvar o rascunho. O despacho durável permanece bloqueado até a integração com o executor Maestro; nenhuma tarefa será transferida ao MissionRunner do Nexus.',
+      'Esta composição pode ser salva para revisão. Para delegar, crie um Flow para o Maestro no Composer.',
     planErrorTitle: 'Verifique o planejamento do Flow',
     createEmptyDraft: 'Criar Flow a partir do objetivo',
     journeyPlan: '1. Planejar',
@@ -3601,7 +3624,7 @@ export const ptBR = {
     leaderRolePlaceholder: 'Especialidade do líder',
     leaderSaved: 'Líder sugerido salvo nesta revisão do Flow.',
     maestroAgentsDescription:
-      'Escolha os agentes para cada etapa. O Maestro valida as atribuições e as worktrees antes da aprovação. Esta tela não inicia execuções.',
+      'Valide as atribuições e worktrees. Só planos prontos de responsabilidade do Maestro podem ser enviados após aprovação.',
     maestroAgentsTitle: 'Agentes por tarefa · Maestro',
     maestroDefaultModel: 'Padrão do agente',
     maestroExecutor: 'Agente executor',

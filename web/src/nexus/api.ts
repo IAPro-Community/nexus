@@ -602,11 +602,14 @@ export const nexus = {
         body: JSON.stringify({ path, expected_revision: expectedRevision }),
       },
     ),
-  materializePromptArtifact: async (id: string) =>
+  materializePromptArtifact: async (id: string, owner?: 'MAESTRO') =>
     normalizeWorkPlan(
-      await request<import('../types').WorkPlan>(`/api/v1/prompt-artifacts/${id}/flow`, {
-        method: 'POST',
-      }),
+      await request<import('../types').WorkPlan>(
+        `/api/v1/prompt-artifacts/${id}/flow${owner === 'MAESTRO' ? '?execution_owner=MAESTRO' : ''}`,
+        {
+          method: 'POST',
+        },
+      ),
     ),
   saveLayout: (projectId: string, layout: string, revision?: number) =>
     request<{ status: string; revision?: number; layout?: string }>(
@@ -1192,6 +1195,7 @@ export const nexus = {
       }>;
     },
     assignments: import('../types').MaestroWorkAssignmentInput[],
+    review?: { plan_id: string; revision: number; max_cost_usd: number },
   ) =>
     request<import('../types').MaestroRoutePreviewResult>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/maestro/route-preview`,
@@ -1201,6 +1205,7 @@ export const nexus = {
           artifact_id: artifactId,
           proposal,
           assignments,
+          ...review,
         }),
       },
     ),
@@ -1212,13 +1217,29 @@ export const nexus = {
       artifact_id: string;
       plan_id: string;
       assignments: import('../types').MaestroWorkAssignmentInput[];
-      approved_by?: string;
-      max_cost_usd?: number;
+      revision: number;
+      confirmation_token: string;
+      approved_model_use: true;
+      max_cost_usd: number;
     },
   ) =>
     request<import('../types').MaestroRunAck>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/maestro/runs`,
-      { method: 'POST', body: JSON.stringify(body) },
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...body,
+          assignments: body.assignments.map(
+            ({ taskId, providerId, worktreePath, model, sandbox }) => ({
+              task_id: taskId,
+              provider_id: providerId,
+              worktree_path: worktreePath,
+              model,
+              sandbox,
+            }),
+          ),
+        }),
+      },
     ),
   listMaestroSubmissions: (
     projectId: string,

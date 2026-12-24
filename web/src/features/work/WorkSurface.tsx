@@ -123,10 +123,10 @@ export const WorkSurface: React.FC<{
     );
   }
 
-  const materializeFlow = async (artifact: PromptArtifact) => {
+  const materializeFlow = async (artifact: PromptArtifact, owner?: 'MAESTRO') => {
     setFlowError('');
     try {
-      const plan = await nexus.materializePromptArtifact(artifact.id);
+      const plan = await nexus.materializePromptArtifact(artifact.id, owner);
       try {
         window.sessionStorage.setItem(FLOW_DRAFT_KEY(project.id), plan.id);
       } catch {
@@ -197,7 +197,7 @@ export const WorkSurface: React.FC<{
                 Boolean(readiness?.error?.includes('durable project context is missing')),
             )
           }
-          onTransformFlow={(artifact) => void materializeFlow(artifact)}
+          onTransformFlow={(artifact, owner) => void materializeFlow(artifact, owner)}
           onOpenIntelligenceSettings={onOpenIntelligenceSettings}
         />
       </div>

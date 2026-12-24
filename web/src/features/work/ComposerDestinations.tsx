@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { useTranslation } from 'react-i18next';
 import { ClipboardCopy, Layers, RefreshCw, Send } from 'lucide-react';
 import { Button, Select } from '../../design-system';
@@ -30,7 +31,7 @@ export const ComposerDestinations: React.FC<{
   contextRefreshing?: boolean;
   onRefreshContext?: () => void;
   onCopy: () => void;
-  onTransformFlow: () => void;
+  onTransformFlow: (owner?: 'MAESTRO') => void;
   onSendToAgent: (
     prompt: string,
     skills: string[],
@@ -57,6 +58,7 @@ export const ComposerDestinations: React.FC<{
   onSendToAgent,
 }) => {
   const { t } = useTranslation();
+  const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
   const [preparationOpen, setPreparationOpen] = useState(false);
   // Recommend an execution path but never force it: both actions remain
   // available. Runtime admission, rather than this heuristic, authorizes GO.
@@ -127,10 +129,20 @@ export const ComposerDestinations: React.FC<{
               ? t(destinationGate.reasonKey, destinationGate.reason)
               : undefined
           }
-          onClick={onTransformFlow}
+          onClick={() => onTransformFlow()}
         >
           <Layers size={14} /> {t('work.composer.transformFlow', 'Turn into Flow')}
         </Button>
+        {COMPOSER_FLOW_ENABLED && (
+          <Button
+            disabled={busy || !canMaterialize || !artifact}
+            title={t('flow.maestroCreatePlanHint')}
+            onClick={() => onTransformFlow('MAESTRO')}
+            data-tour="composer-maestro-plan"
+          >
+            {t('flow.maestroCreatePlan')}
+          </Button>
+        )}
       </div>
       {showRefresh ? (
         <Button size="sm" disabled={contextRefreshing} onClick={() => onRefreshContext?.()}>

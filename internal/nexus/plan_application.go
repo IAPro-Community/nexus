@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -28,6 +29,10 @@ func (s *PlanApplicationService) store(ctx context.Context) (*store.Store, error
 }
 
 func (s *PlanApplicationService) Create(ctx context.Context, projectID, title, description string, phases []store.PlanPhase, facts map[string]string) (*store.WorkPlan, error) {
+	return s.createOwned(ctx, projectID, title, description, phases, facts, model.ExecutionOwnerNexus)
+}
+
+func (s *PlanApplicationService) createOwned(ctx context.Context, projectID, title, description string, phases []store.PlanPhase, facts map[string]string, owner string) (*store.WorkPlan, error) {
 	st, err := s.store(ctx)
 	if err != nil {
 		return nil, err
@@ -37,11 +42,18 @@ func (s *PlanApplicationService) Create(ctx context.Context, projectID, title, d
 	}
 
 	plan := store.WorkPlan{
+		ExecutionOwner:  owner,
 		ProjectID:       projectID,
 		Title:           title,
 		Description:     description,
 		Phases:          phases,
 		StructuredFacts: s.ensureIntentDecisionFacts(ctx, projectID, title, description, phases, facts),
+	}
+	if owner == model.ExecutionOwnerMaestro {
+		if err := ValidateMaestroHandoff(&plan); err != nil {
+			return nil, err
+		}
+		plan.Status = "READY"
 	}
 	for pi := range plan.Phases {
 		if plan.Phases[pi].ID == "" {

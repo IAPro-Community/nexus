@@ -22,8 +22,8 @@ import styles from './FlowDraftEditor.module.scss';
 
 /**
  * Compact single-goal Flow draft editor: goal bar, leader policy, pipeline/graph
- * canvas and step inspector over the existing WorkPlan/Mission engine. Draft edits
- * never execute work until Approve & Run.
+ * canvas and step inspector over the existing WorkPlan/Mission engine. Maestro revisions
+ * are saved separately. Only a confirmed routing review can submit them.
  */
 export const FlowDraftEditor: React.FC<{
   project: Project;
@@ -80,6 +80,7 @@ export const FlowDraftEditor: React.FC<{
           project={project}
           plan={controller.selectedPlan}
           onApply={(preview) => {
+            if (controller.runBusy) return;
             setFlowDraft((current) =>
               current
                 ? draftFromMaestroComposition(
@@ -99,18 +100,6 @@ export const FlowDraftEditor: React.FC<{
           plan={controller.selectedPlan}
           draft={flowDraft}
           dirty={controller.flowDirty}
-          onProviderChange={(taskId, providerId) =>
-            setFlowDraft((current) =>
-              current
-                ? {
-                    ...current,
-                    steps: current.steps.map((step) =>
-                      step.id === taskId ? { ...step, provider: providerId || undefined } : step,
-                    ),
-                  }
-                : current,
-            )
-          }
         />
       )}
 
@@ -187,7 +176,11 @@ export const FlowDraftEditor: React.FC<{
         </InlineAlert>
       )}
 
-      <div className="nx-composer-flow-body" data-has-draft={flowDraft ? 'true' : 'false'}>
+      <div
+        inert={(controller.maestroReview && controller.runBusy) || undefined}
+        className="nx-composer-flow-body"
+        data-has-draft={flowDraft ? 'true' : 'false'}
+      >
         <div className="nx-composer-flow-canvas-pane" data-tour="flow-canvas">
           {flowDraft ? (
             <div className={styles.studioToolbar} data-tour="flow-views">
@@ -249,28 +242,30 @@ export const FlowDraftEditor: React.FC<{
           )}
           {flowDraft && studioView === 'graph' && (
             <>
-              <div className="nx-flow-editor-toolbar">
-                <div className={styles.autonomyToolbar}>
-                  <span className={styles.autonomyLabel}>
-                    {t('flow.autonomyPolicy', 'Autonomy policy:')}
-                  </span>
-                  <Select
-                    value={flowDraft.policy}
-                    onChange={(val) =>
-                      setFlowDraft({
-                        ...flowDraft,
-                        policy: val as FlowDraftModel['policy'],
-                        policyStored: true,
-                      })
-                    }
-                    options={[
-                      { value: 'GUIDED', label: t('flow.policyGuided', 'Guided') },
-                      { value: 'AUTONOMOUS', label: t('flow.policyAutonomous', 'Autonomous') },
-                    ]}
-                    selectStyle={{ minWidth: 140 }}
-                  />
+              {!controller.maestroReview && (
+                <div className="nx-flow-editor-toolbar">
+                  <div className={styles.autonomyToolbar}>
+                    <span className={styles.autonomyLabel}>
+                      {t('flow.autonomyPolicy', 'Autonomy policy:')}
+                    </span>
+                    <Select
+                      value={flowDraft.policy}
+                      onChange={(val) =>
+                        setFlowDraft({
+                          ...flowDraft,
+                          policy: val as FlowDraftModel['policy'],
+                          policyStored: true,
+                        })
+                      }
+                      options={[
+                        { value: 'GUIDED', label: t('flow.policyGuided', 'Guided') },
+                        { value: 'AUTONOMOUS', label: t('flow.policyAutonomous', 'Autonomous') },
+                      ]}
+                      selectStyle={{ minWidth: 140 }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
               <FlowCanvas
                 flow={flowDraft}
                 selectedId={selectedStepId}

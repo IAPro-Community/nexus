@@ -86,6 +86,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'inspector',
   },
   {
+    id: 'composer-maestro-plan',
+    revision: 1,
+    surfaces: ['composer-session'],
+    openSurface: 'work',
+    target: '[data-tour="composer-maestro-plan"]',
+    title: 'discovery.maestroPlanTitle',
+    summary: 'discovery.maestroPlanBody',
+    tourStep: 'maestro-plan',
+  },
+  {
     id: 'composer-offline-recovery',
     revision: 1,
     surfaces: ['composer-offline'],
@@ -127,7 +137,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'flow-maestro-durable-runs',
-    revision: 1,
+    revision: 2,
     surfaces: ['flow-editor'],
     openSurface: 'missions',
     target: '[data-tour="flow-maestro-missions"]',

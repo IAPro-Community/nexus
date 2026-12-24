@@ -13,6 +13,7 @@ const sourceFiles = [
   'ComposerWorkspaceHeader.tsx',
   'ComposerSurface.tsx',
   'ComposerInspector.tsx',
+  'ComposerDestinations.tsx',
   'DirectSessionLauncher.tsx',
   'ComposerReadOnlyHistory.tsx',
   'FlowRunsHistorySurface.tsx',

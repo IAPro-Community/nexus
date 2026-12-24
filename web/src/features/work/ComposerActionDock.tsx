@@ -27,7 +27,7 @@ export const ComposerActionDock: React.FC<{
   contextRefreshing?: boolean;
   onRefreshContext?: () => void;
   onCopy: () => void;
-  onTransformFlow: () => void;
+  onTransformFlow: (owner?: 'MAESTRO') => void;
   onSendToAgent: (
     prompt: string,
     skills: string[],

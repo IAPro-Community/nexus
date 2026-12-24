@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,11 +14,11 @@ import (
 )
 
 type maestroRunSubmitBody struct {
-	ArtifactID  string                     `json:"artifact_id"`
-	PlanID      string                     `json:"plan_id"`
-	Assignments []maestroRunAssignmentBody `json:"assignments"`
-	ApprovedBy  string                     `json:"approved_by,omitempty"`
-	MaxCostUSD  *float64                   `json:"max_cost_usd,omitempty"`
+	ArtifactID string `json:"artifact_id"`
+	maestroTerms
+	Assignments       []maestroRunAssignmentBody `json:"assignments"`
+	ConfirmationToken string                     `json:"confirmation_token"`
+	ApprovedModelUse  bool                       `json:"approved_model_use"`
 }
 
 type maestroRunAssignmentBody struct {
@@ -77,34 +78,38 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 		writeError(w, http.StatusConflict, "PromptArtifact must belong to a finalized Composer session in this project")
 		return
 	}
-	plan, err := st.GetWorkPlan(body.PlanID)
-	if err != nil || plan.ProjectID != projectID {
-		writeError(w, http.StatusNotFound, "WorkPlan not found in this project")
+	operator := h.maestroController(r)
+	if operator == "" || !body.ApprovedModelUse || body.ConfirmationToken == "" {
+		writeError(w, http.StatusForbidden, "new preview and explicit approval required")
 		return
 	}
-	planTasks, err := maestroPlanTasksFromWorkPlan(plan)
+	assignments := make([]handoff.MaestroWorkAssignment, 0, len(body.Assignments))
+	for _, row := range body.Assignments {
+		assignments = append(assignments, handoff.MaestroWorkAssignment(row))
+	}
+	plan, planTasks, err := body.projection(st, projectID, artifact, assignments)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	assignments := make([]handoff.MaestroWorkAssignment, 0, len(body.Assignments))
-	seen := make(map[string]bool, len(body.Assignments))
-	for _, row := range body.Assignments {
-		if row.TaskID == "" || seen[row.TaskID] {
-			writeError(w, http.StatusBadRequest, "each task requires exactly one assignment")
-			return
-		}
-		seen[row.TaskID] = true
-		assignments = append(assignments, handoff.MaestroWorkAssignment{
-			TaskID:       row.TaskID,
-			ProviderID:   row.ProviderID,
-			Model:        row.Model,
-			Sandbox:      row.Sandbox,
-			WorktreePath: row.WorktreePath,
-		})
+	terms := body.digest(project.CanonicalPath, plan, assignments)
+	reviewed, ok := h.maestroReviews.claim(operator+"/"+plan.ID, body.ConfirmationToken, terms)
+	if !ok {
+		writeError(w, http.StatusConflict, "approval stale or already used; review Maestro submissions before another preview")
+		return
 	}
-	if len(assignments) != len(planTasks) {
-		writeError(w, http.StatusConflict, "every plan task requires exactly one explicit assignment")
+	// A path alone does not identify a checkout. Resolve the same worktrees
+	// through the authority that produced the review, with no model call.
+	current, err := handoff.FetchMaestroRoutePreview(r.Context(), project.CanonicalPath, handoff.MaestroRoutePreviewRequest{
+		ArtifactID: artifact.ID, Version: artifact.Version, Content: artifact.Content, SHA256: artifact.Hash, Proposal: planTasks, Assignments: assignments,
+	})
+	if err != nil || !current.Reviewable() || routeDigest(current.Assignments) != reviewed {
+		writeError(w, http.StatusConflict, "Maestro workspace or route changed or unavailable; review again")
+		return
+	}
+	binding := sha256.Sum256(append(terms[:], reviewed[:]...))
+	if err := st.RecordMaestroApproval(r.Context(), operator, plan.ID, body.Revision, binding); err != nil {
+		writeError(w, http.StatusConflict, "could not record approval of current revision; review again")
 		return
 	}
 	ack, err := handoff.SubmitMaestroRun(r.Context(), project.CanonicalPath, handoff.MaestroRunSubmitRequest{
@@ -112,10 +117,10 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 		Version:          artifact.Version,
 		Content:          artifact.Content,
 		SHA256:           artifact.Hash,
-		ApprovedModelUse: true,
+		ApprovedModelUse: body.ApprovedModelUse,
 		Plan:             planTasks,
 		Assignments:      assignments,
-		ApprovedBy:       body.ApprovedBy,
+		ApprovedBy:       operator,
 		MaxCostUSD:       body.MaxCostUSD,
 	})
 	if err != nil {
@@ -129,6 +134,10 @@ func (h *NexusHandler) handleProjectMaestroRunSubmit(w http.ResponseWriter, r *h
 		// Do not leak external CLI stderr, local paths or provider diagnostics.
 		writeError(w, http.StatusServiceUnavailable, "Maestro run admission unavailable; verify CLI, capabilities and worker deployment")
 		return
+	}
+	if _, err := st.AppendAuditEntry(store.AuditAppendRequest{Actor: operator, Action: "maestro.receipt", Subject: plan.ID, Decision: "admitted", Reason: fmt.Sprintf("revision=%d review=%x submission=%s request=%s", body.Revision, binding, ack.SubmissionID, ack.RequestDigest)}); err != nil {
+		// The admission is already real. Always deliver its receipt to the user.
+		w.Header().Set("X-Nexus-Audit", "receipt-unavailable")
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, ack)
@@ -192,15 +201,16 @@ func (h *NexusHandler) handleProjectMaestroSubmissionCancel(w http.ResponseWrite
 // maestroPlanTasksFromWorkPlan projects the persisted WorkPlan packages into
 // the bounded Maestro submission plan contract. Routing stays out of the
 // plan: provider/model/sandbox/worktree are explicit per-task assignments.
-func maestroPlanTasksFromWorkPlan(plan *store.WorkPlan) (json.RawMessage, error) {
-	type planTask struct {
-		ID                 string   `json:"id"`
-		Title              string   `json:"title"`
-		Objective          string   `json:"objective"`
-		DependsOn          []string `json:"dependsOn"`
-		AcceptanceCriteria []string `json:"acceptanceCriteria"`
-	}
-	tasks := make([]planTask, 0, 32)
+type maestroPlanTask struct {
+	ID                 string   `json:"id"`
+	Title              string   `json:"title"`
+	Objective          string   `json:"objective"`
+	DependsOn          []string `json:"dependsOn"`
+	AcceptanceCriteria []string `json:"acceptanceCriteria"`
+}
+
+func maestroPlanTasksFromWorkPlan(plan *store.WorkPlan) ([]maestroPlanTask, error) {
+	tasks := make([]maestroPlanTask, 0, 32)
 	for _, phase := range plan.Phases {
 		for _, pkg := range phase.Packages {
 			criteria := make([]string, 0, len(pkg.AcceptanceCriteria))
@@ -215,7 +225,7 @@ func maestroPlanTasksFromWorkPlan(plan *store.WorkPlan) (json.RawMessage, error)
 			}
 			dependencies := make([]string, 0, len(pkg.Dependencies))
 			dependencies = append(dependencies, pkg.Dependencies...)
-			tasks = append(tasks, planTask{
+			tasks = append(tasks, maestroPlanTask{
 				ID:                 pkg.ID,
 				Title:              pkg.Title,
 				Objective:          pkg.Goal,
@@ -227,9 +237,5 @@ func maestroPlanTasksFromWorkPlan(plan *store.WorkPlan) (json.RawMessage, error)
 	if len(tasks) == 0 {
 		return nil, fmt.Errorf("plan has no executable tasks")
 	}
-	payload, err := json.Marshal(map[string]any{"tasks": tasks})
-	if err != nil {
-		return nil, fmt.Errorf("plan projection failed")
-	}
-	return payload, nil
+	return tasks, nil
 }

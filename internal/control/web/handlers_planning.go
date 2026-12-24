@@ -375,7 +375,19 @@ func (h *NexusHandler) handlePromptArtifact(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "missing prompt artifact id")
 		return
 	}
-	plan, err := h.nexus.MaterializePromptArtifactAsFlow(r.Context(), id)
+	materialize := h.nexus.MaterializePromptArtifactAsFlow
+	switch r.URL.Query().Get("execution_owner") {
+	case "", "NEXUS":
+	case "MAESTRO":
+		if optionalFeatureMutationBlocked(w, r, featureMissions) {
+			return
+		}
+		materialize = h.nexus.MaterializeMaestroFlow
+	default:
+		writeError(w, http.StatusBadRequest, "invalid execution owner")
+		return
+	}
+	plan, err := materialize(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

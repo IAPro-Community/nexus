@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/handoff"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 // handleProjectMaestroRoutePreview is an authenticated, CSRF-protected read-only
@@ -25,6 +26,7 @@ func (h *NexusHandler) handleProjectMaestroRoutePreview(w http.ResponseWriter, r
 	}
 
 	var body struct {
+		maestroTerms
 		ArtifactID  string                          `json:"artifact_id"`
 		Proposal    json.RawMessage                 `json:"proposal"`
 		Assignments []handoff.MaestroWorkAssignment `json:"assignments"`
@@ -61,6 +63,19 @@ func (h *NexusHandler) handleProjectMaestroRoutePreview(w http.ResponseWriter, r
 		writeError(w, http.StatusNotFound, "PromptArtifact does not belong to project")
 		return
 	}
+	var plan *store.WorkPlan
+	operator := h.maestroController(r)
+	if body.PlanID != "" || body.Revision != 0 || body.MaxCostUSD != nil {
+		if session.State != "FINALIZED" || operator == "" {
+			writeError(w, http.StatusForbidden, "finalized artifact and controller session required")
+			return
+		}
+		plan, body.Proposal, err = body.projection(st, projectID, artifact, body.Assignments)
+		if err != nil {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+	}
 	// Never accept content/hash/version from the browser. The project-bound
 	// persisted artifact is the only source of those immutable fields.
 	preview, err := handoff.FetchMaestroRoutePreview(r.Context(), project.CanonicalPath, handoff.MaestroRoutePreviewRequest{
@@ -74,6 +89,15 @@ func (h *NexusHandler) handleProjectMaestroRoutePreview(w http.ResponseWriter, r
 	if err != nil {
 		// Do not leak external CLI stderr, local paths or model diagnostics.
 		writeError(w, http.StatusServiceUnavailable, "Maestro routing preflight unavailable or rejected; verify CLI/capabilities and task assignments")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if preview.Reviewable() && plan != nil && optionalFeatureEnabled(featureMissions) {
+		token := h.maestroReviews.issue(operator+"/"+plan.ID, body.digest(project.CanonicalPath, plan, body.Assignments), preview.Assignments)
+		writeJSON(w, http.StatusOK, struct {
+			handoff.MaestroRoutePreview
+			ConfirmationToken string `json:"confirmation_token"`
+		}{preview, token})
 		return
 	}
 	writeJSON(w, http.StatusOK, preview)

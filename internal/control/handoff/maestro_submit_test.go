@@ -19,6 +19,10 @@ func TestMaestroSubmitCapabilityFailClosed(t *testing.T) {
 		t.Fatal("missing runsSubmit capability accepted")
 	}
 	init.Capabilities.RunsSubmit = true
+	if _, err := maestroSubmitMethod(init); err == nil {
+		t.Fatal("submit without polling capability accepted")
+	}
+	init.Capabilities.RunsSubmissionsPoll = true
 	if method, err := maestroSubmitMethod(init); err != nil || method != "runs.submit" {
 		t.Fatalf("valid submit capability rejected: %q %v", method, err)
 	}
@@ -127,9 +131,9 @@ func maestroSubmitRequest() MaestroRunSubmitRequest {
 	return MaestroRunSubmitRequest{
 		ArtifactID: "artifact-001", Version: 1,
 		Content: "approved body", SHA256: strings.Repeat("a", 64),
-		ApprovedModelUse: true,
-		Plan:             json.RawMessage(`{"tasks":[]}`),
-		Assignments:      []MaestroWorkAssignment{{TaskID: "task-1", ProviderID: "opencode", Sandbox: "none"}},
+		ApprovedModelUse: true, MaxCostUSD: new(float64),
+		Plan:        json.RawMessage(`{"tasks":[]}`),
+		Assignments: []MaestroWorkAssignment{{TaskID: "task-1", ProviderID: "opencode", Sandbox: "none"}},
 	}
 }
 
@@ -150,7 +154,7 @@ func TestMaestroRunSubmitTransportFailureHasNoDomainCode(t *testing.T) {
 func TestMaestroRunSubmitSurfacesBridgeDomainCode(t *testing.T) {
 	maestroSubmitFixture(t,
 		"IFS= read -r request || exit 12\n"+
-			`printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"capabilities":{"runsSubmit":true}}}'`+"\n"+
+			`printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"capabilities":{"runsSubmit":true,"runsSubmissionsPoll":true}}}'`+"\n"+
 			"IFS= read -r request || exit 13\n"+
 			`printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"data":{"code":"INVALID_SUBMISSION_PARAMS"}}}'`+"\n")
 	ack, err := SubmitMaestroRun(context.Background(), t.TempDir(), maestroSubmitRequest())

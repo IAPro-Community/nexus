@@ -26,6 +26,13 @@ describe('contextual tour target resolution', () => {
     );
   });
 
+  it('only reveals the visible Maestro destination inside its composer', () => {
+    const button = target(true);
+    expect(
+      findTourTarget(scope(target(false), button), '[data-tour="composer-maestro-plan"]'),
+    ).toBe(button);
+  });
+
   it('skips hidden duplicates inside one workspace', () => {
     const hidden = target(false);
     const visible = target(true);

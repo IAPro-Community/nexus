@@ -27,7 +27,7 @@ import styles from './ComposerSurface.module.scss';
  */
 export const ComposerSurface: React.FC<{
   project: Project;
-  onTransformFlow: (artifact: PromptArtifact) => void;
+  onTransformFlow: (artifact: PromptArtifact, owner?: 'MAESTRO') => void;
   destinationGate?: ComposerGate;
   contextState?: ContextReadinessState;
   intelligenceReady?: boolean;
@@ -217,8 +217,8 @@ export const ComposerSurface: React.FC<{
       onAttach={(path) => void composer.attachContext(path)}
       onDetach={(path) => void composer.detachContext(path)}
       onCopy={() => void composer.copy()}
-      onTransformFlow={() => {
-        if (artifact) onTransformFlow(artifact);
+      onTransformFlow={(owner) => {
+        if (artifact) onTransformFlow(artifact, owner);
       }}
       onSendToAgent={composer.sendToAgent}
       onReviewFinalize={() => void composer.finalize()}

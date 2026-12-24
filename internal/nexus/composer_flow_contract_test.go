@@ -92,6 +92,13 @@ func TestMaterializePromptArtifactDecomposesWhenFlowBeneficial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	delegated, err := n.MaterializeMaestroFlow(context.Background(), artifact.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.ExecutionOwner != "NEXUS" || delegated.ExecutionOwner != "MAESTRO" || delegated.ID == plan.ID || delegated.Status != "READY" || delegated.StructuredFacts["nexus.source_artifact_hash"] != artifact.Hash {
+		t.Fatal("explicit Maestro materialization must preserve lineage and never change the default plan")
+	}
 	if plan.Description != "Materialized from Composer PromptArtifact via Flow decomposition" {
 		t.Fatalf("expected flow decomposition path, got description %q", plan.Description)
 	}

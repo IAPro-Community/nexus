@@ -2003,7 +2003,7 @@ export const es = {
     flowGraphBody: 'Examine el pipeline y las dependencias en el grafo del mismo WorkPlan.',
     flowMaestroRunsTitle: 'Misiones duraderas de Maestro',
     flowMaestroRunsBody:
-      'Admita el plan aprobado en la cola de Maestro y siga el estado real de la admisión. Nexus observa; Maestro despacha.',
+      'Crea un Flow para Maestro en Composer. Valida las asignaciones y el límite antes de aprobar. Sigue aquí la admisión y el progreso.',
     flowEvidenceTitle: 'Progreso y evidencias de Mission',
     flowEvidenceBody: 'Consulte estados y resultados reales, no solo previsiones de IA.',
     providerDiscoveryTitle: 'Conecte una sesión existente del proveedor',
@@ -2042,6 +2042,9 @@ export const es = {
     flowComparisonTitle: 'Ejecute y compare alternativas aisladas de Flow',
     flowComparisonBody:
       'Prepare dos enfoques desde una revisión congelada, revise cada ruta y costo y lance ambos explícitamente. Compare las evidencias y elija manualmente; no se integra ningún cambio.',
+    maestroPlanTitle: 'Crear Flow para Maestro',
+    maestroPlanBody:
+      'Crea un plan independiente para revisión. Solo Maestro podrá ejecutarlo tras su aprobación.',
     directSessionCancelTitle: 'Sesión de IA o terminal local',
     directSessionCancelBody:
       'Sin cuenta, cierra el diálogo y abre la terminal del proyecto. Si la configuración ya empezó, espera a que termine la cancelación.',
@@ -2141,6 +2144,9 @@ export const es = {
     agentAttentionChoiceTitle: 'Elija una respuesta del Agent',
     agentAttentionChoiceBody:
       'Seleccione una opción proporcionada por el Agent. La elección se envía a la interacción exacta que está esperando.',
+    maestroPlanTitle: 'Crear Flow para Maestro',
+    maestroPlanBody:
+      'Crea un plan independiente para revisión. Solo Maestro podrá ejecutarlo tras su aprobación.',
     directSessionCancelTitle: 'Cancele la configuración de forma segura',
     directSessionCancelBody:
       'Sin cuenta, cancela y abre la terminal del proyecto. Si la configuración ya empezó, Nexus espera el cierre antes de eliminar el agente.',
@@ -3329,6 +3335,22 @@ export const es = {
   },
 
   flow: {
+    maestroSaveRevision: 'Guardar revisión',
+    maestroRevisionSaved: 'Revisión {{n}} guardada. No se inició ninguna tarea.',
+    maestroSaveFailed: 'No se pudo guardar. Comprueba la revisión actual e inténtalo de nuevo.',
+    maestroReviewHint:
+      'Guarda los cambios y valida las asignaciones. Solo Maestro podrá ejecutar el plan tras su aprobación.',
+    maestroUnsavedHint: 'Guarda la revisión antes de validar las asignaciones.',
+    maestroMissingCriteriaHint:
+      'Incluye criterios verificables en cada paso antes de consultar a Maestro.',
+    maestroSubmitUnavailable:
+      'Solo vista previa. Verifica el plan listo de Maestro, presupuesto, modelo predeterminado, ramas y revisiones de worktrees y que Misiones esté habilitado.',
+    maestroSandboxAgy: 'Entorno aislado de AGY',
+    maestroSandboxRead: 'Solo lectura',
+    maestroSandboxWrite: 'Escritura en el espacio de trabajo',
+    maestroCreatePlan: 'Crear Flow para Maestro',
+    maestroCreatePlanHint:
+      'Crea un plan independiente para revisión. Solo Maestro podrá ejecutarlo tras su aprobación.',
     maestroComposeTitle: 'Composición semántica · Maestro',
     maestroComposeDescription:
       'Genere una propuesta de tareas a partir de un PromptArtifact finalizado. Codex se utiliza solo para planificar en modo de solo lectura. No se iniciará ningún agente.',
@@ -3356,13 +3378,14 @@ export const es = {
     maestroSubmitDescription:
       'Crea una admisión duradera en la cola de Maestro. El despacho ocurre solo con el worker de Maestro en ejecución (maestro runs worker); Nexus no ejecuta por sí mismo.',
     maestroSubmitConsent:
-      'Apruebo este plan y las asignaciones anteriores; la aprobación quedará registrada en Maestro.',
-    maestroSubmitBudget: 'Presupuesto explícito (USD, opcional)',
+      'Autorizo el uso de modelos para este plan, presupuesto y asignaciones. El presupuesto de Maestro no garantiza un límite de facturación del proveedor.',
+    maestroSubmitBudget: 'Presupuesto de Maestro en USD, de 0 a 100 (obligatorio para enviar)',
     maestroSubmitBudgetHint: '0 = las correcciones requieren decisión humana',
     maestroSubmitting: 'Admitiendo en Maestro…',
     maestroSubmit: 'Admitir misión',
-    maestroSubmitError: 'No se pudo admitir la misión en Maestro.',
-    maestroSubmitFailed: 'Admisión no realizada',
+    maestroSubmitError:
+      'Consulta las misiones de Maestro antes de reintentar. Para reenviar, vuelve a validar y aprobar.',
+    maestroSubmitFailed: 'Admisión sin confirmar',
     maestroAckReplayed: 'Admisión existente reutilizada (idempotente)',
     maestroAckTitle: 'Misión admitida en la cola de Maestro',
     maestroAckSubmission: 'Admisión',
@@ -3419,7 +3442,7 @@ export const es = {
     },
     maestroDispatchPending: 'Ejecución Maestro no disponible',
     maestroPlanReviewOnly:
-      'Plan compuesto por Maestro: puede revisar y guardar el borrador. La ejecución delegada sigue bloqueada hasta integrar el ejecutor de Maestro; no se enviará ninguna tarea al MissionRunner de Nexus.',
+      'Puedes guardar esta composición para revisión. Para delegar, crea un Flow para Maestro en Composer.',
     planErrorTitle: 'Revise la planificación del Flow',
     createEmptyDraft: 'Crear Flow desde el objetivo',
     journeyPlan: '1. Planificar',
@@ -3614,7 +3637,7 @@ export const es = {
     leaderRolePlaceholder: 'Especialidad del líder',
     leaderSaved: 'Líder sugerido guardado en esta revisión del Flow.',
     maestroAgentsDescription:
-      'Elige los agentes para cada etapa. El Maestro valida las asignaciones y los worktrees antes de la aprobación. Esta pantalla no inicia ejecuciones.',
+      'Valida las asignaciones y los worktrees. Solo se pueden enviar planes listos a cargo de Maestro tras su aprobación.',
     maestroAgentsTitle: 'Agentes por tarea · Maestro',
     maestroDefaultModel: 'Predeterminado del agente',
     maestroExecutor: 'Agente ejecutor',

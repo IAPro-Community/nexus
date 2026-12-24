@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play, Plus, Route, Sparkles, Trash2 } from 'lucide-react';
+import { Play, Plus, Route, Save, Sparkles, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, ConfirmDialog, Input, Select } from '../../design-system';
 import type { Agent, FlowLeaderPolicy } from '../../types';
 import {
@@ -20,10 +20,10 @@ export const FlowGoalBar: React.FC<{ controller: FlowDraftEditorController; agen
 }) => {
   const { t } = useTranslation();
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const awaitingMaestroExecution = Boolean(
-    controller.flowDraft?.structuredFacts?.['nexus.maestro.composition_artifact_sha256'],
-  );
   const {
+    maestroReview,
+    canSaveMaestroRevision,
+    saveMaestroRevision,
     selectedPlan,
     deletingPlan,
     deleteSelectedFlow,
@@ -140,55 +140,64 @@ export const FlowGoalBar: React.FC<{ controller: FlowDraftEditorController; agen
                 ? t('flow.unsavedChanges', 'Alterações não salvas')
                 : t('flow.revisionN', 'Revisão {{n}}', { n: selectedPlan.current_revision })}
             </Badge>
-            <Button
-              disabled={!selectedPlan || executionPreviewBusy}
-              onClick={() => void runExecutionPreview()}
-            >
-              <Sparkles size={14} />{' '}
-              {executionPreviewBusy
-                ? t('flow.executionPreviewLoading', 'Avaliando execução…')
-                : t('flow.executionPreview', 'Plano de execução')}
-            </Button>
-            <Button disabled={!selectedPlan || preflightBusy} onClick={() => void runPreflight()}>
-              <Route size={14} />{' '}
-              {preflightBusy
-                ? t('flow.checking', 'Verificando…')
-                : t('flow.preflight', 'Preflight')}
-            </Button>
-            <Button
-              tone="brand"
-              disabled={
-                !selectedPlan ||
-                !flowDraft ||
-                runBusy ||
-                flowErrors.length > 0 ||
-                awaitingMaestroExecution
-              }
-              onClick={() => void launchRun()}
-            >
-              <Play size={14} />{' '}
-              {runBusy
-                ? t('flow.starting', 'Iniciando…')
-                : costConfirmationPending
-                  ? t('flow.confirmCostAndRun', 'Confirmar custo e executar')
-                  : awaitingMaestroExecution
-                    ? t('flow.maestroDispatchPending', 'Execução Maestro indisponível')
-                    : t('flow.approveAndRun', 'Approve & Run')}
-            </Button>
+            {maestroReview ? (
+              <Button
+                data-tour="flow-maestro-save"
+                tone="brand"
+                disabled={!canSaveMaestroRevision}
+                onClick={() => void saveMaestroRevision()}
+                aria-busy={runBusy}
+              >
+                <Save size={14} />
+                {t('flow.maestroSaveRevision')}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  disabled={!selectedPlan || executionPreviewBusy}
+                  onClick={() => void runExecutionPreview()}
+                >
+                  <Sparkles size={14} />{' '}
+                  {executionPreviewBusy
+                    ? t('flow.executionPreviewLoading', 'Avaliando execução…')
+                    : t('flow.executionPreview', 'Plano de execução')}
+                </Button>
+                <Button
+                  disabled={!selectedPlan || preflightBusy}
+                  onClick={() => void runPreflight()}
+                >
+                  <Route size={14} />{' '}
+                  {preflightBusy
+                    ? t('flow.checking', 'Verificando…')
+                    : t('flow.preflight', 'Preflight')}
+                </Button>
+                <Button
+                  tone="brand"
+                  disabled={!selectedPlan || !flowDraft || runBusy || flowErrors.length > 0}
+                  onClick={() => void launchRun()}
+                >
+                  <Play size={14} />{' '}
+                  {runBusy
+                    ? t('flow.starting', 'Iniciando…')
+                    : costConfirmationPending
+                      ? t('flow.confirmCostAndRun', 'Confirmar custo e executar')
+                      : t('flow.approveAndRun', 'Approve & Run')}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {awaitingMaestroExecution && (
+      {maestroReview && (
         <p className="nx-muted-copy" role="status">
-          {t(
-            'flow.maestroPlanReviewOnly',
-            'Plano composto pelo Maestro: você pode revisar e salvar o rascunho. O despacho durável permanece bloqueado até a integração com o executor Maestro; nenhuma tarefa será transferida ao MissionRunner do Nexus.',
-          )}
+          {selectedPlan?.execution_owner === 'MAESTRO'
+            ? t('flow.maestroReviewHint')
+            : t('flow.maestroPlanReviewOnly')}
         </p>
       )}
 
-      {executionPreview && (
+      {!maestroReview && executionPreview && (
         <div className={styles.preflightCard}>
           <div className={styles.preflightHeader}>
             <div>
@@ -302,7 +311,7 @@ export const FlowGoalBar: React.FC<{ controller: FlowDraftEditorController; agen
         </div>
       )}
 
-      {preflightReport && (
+      {!maestroReview && preflightReport && (
         <div className={styles.preflightCard}>
           <div className={styles.preflightHeader}>
             <strong>{t('flow.preflightChecklist', 'Checklist de Preflight')}</strong>
@@ -379,7 +388,7 @@ export const FlowGoalBar: React.FC<{ controller: FlowDraftEditorController; agen
         </div>
       )}
 
-      {flowDraft && selectedPlan && (
+      {!maestroReview && flowDraft && selectedPlan && (
         <Card className={styles.leaderCard}>
           <strong>{t('flow.suggestedLeader', 'Agent líder sugerido')}</strong>
           <p className={`nx-muted-copy ${styles.leaderSubtitle}`}>

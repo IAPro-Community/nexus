@@ -330,6 +330,7 @@ func (s *Store) DeleteWorkPlanExpected(id string, expectedRevision int) error {
 		return ErrPlanDeleteProtected
 	}
 	for _, query := range []string{
+		`SELECT EXISTS(SELECT 1 FROM audit_log WHERE action='maestro.approve' AND subject=?)`,
 		`SELECT EXISTS(SELECT 1 FROM mission_runs WHERE plan_id=?)`,
 		`SELECT EXISTS(SELECT 1 FROM execution_snapshots WHERE plan_id=?)`,
 		`SELECT EXISTS(SELECT 1 FROM mission_schedules WHERE plan_id=?)`,

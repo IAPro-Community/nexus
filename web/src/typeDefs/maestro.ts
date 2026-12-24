@@ -238,6 +238,7 @@ export interface MaestroSubmissionSnapshot {
 }
 
 export interface MaestroRoutePreviewResult {
+  confirmation_token?: string;
   schemaVersion: 1;
   authority: 'MAESTRO';
   previewOnly: true;
@@ -253,6 +254,8 @@ export interface MaestroRoutePreviewResult {
     providerId: MaestroRoutingProvider;
     model: string;
     workspaceId?: string;
+    branch?: string;
+    headCommit?: string;
     status: 'READY_FOR_REVIEW' | 'BLOCKED';
     code?: string;
   }>;

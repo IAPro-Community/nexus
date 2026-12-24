@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 
@@ -24,6 +25,24 @@ func (n *Nexus) CreateWorkPlan(ctx context.Context, projectID, title, descriptio
 // facts so later revisions retain durable lineage instead of transporting a
 // prompt through an opaque UI string.
 func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID string) (*store.WorkPlan, error) {
+	return n.materializeArtifactFlow(ctx, artifactID, model.ExecutionOwnerNexus)
+}
+
+// MaterializeMaestroFlow creates a new plan with an immutable external owner.
+// No model use or submission is authorized by this operation.
+func (n *Nexus) MaterializeMaestroFlow(ctx context.Context, artifactID string) (*store.WorkPlan, error) {
+	return n.materializeArtifactFlow(ctx, artifactID, model.ExecutionOwnerMaestro)
+}
+
+// ValidateMaestroHandoff preserves blocking Composer decisions on delegation.
+func ValidateMaestroHandoff(plan *store.WorkPlan) error {
+	if len(composerHandoffExecutionBlockers(plan.StructuredFacts)) != 0 {
+		return fmt.Errorf("resolve blocking Composer decisions before delegation")
+	}
+	return nil
+}
+
+func (n *Nexus) materializeArtifactFlow(ctx context.Context, artifactID, owner string) (*store.WorkPlan, error) {
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, err
@@ -35,6 +54,9 @@ func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID 
 	session, err := st.GetComposerSession(artifact.SessionID)
 	if err != nil {
 		return nil, err
+	}
+	if owner == model.ExecutionOwnerMaestro && session.State != "FINALIZED" {
+		return nil, fmt.Errorf("finalized Composer artifact required")
 	}
 	brief, manifest, err := composerArtifactExecutionContext(*artifact, *session)
 	if err != nil {
@@ -134,7 +156,7 @@ func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID 
 			facts[key] = value
 		}
 	}
-	return n.CreateWorkPlan(ctx, session.ProjectID, title, "Materialized from Composer PromptArtifact via Flow decomposition", flowPlan.Phases, facts)
+	return NewPlanApplicationService(n).createOwned(ctx, session.ProjectID, title, "Materialized from Composer PromptArtifact via Flow decomposition", flowPlan.Phases, facts, owner)
 }
 
 // composerHandoffContract is a versioned, self-contained interpretation of the

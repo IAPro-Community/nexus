@@ -12,6 +12,20 @@ import {
 afterEach(() => cancelFeatureReveal());
 
 describe('global feature announcement handoff', () => {
+  it('waits for the active project to offer Maestro creation in Composer', () => {
+    expect(requestFeatureReveal('composer-maestro-plan', 'project-A', 1000)).toBe(true);
+    expect(consumeFeatureReveal('project-A', 'composer-session', () => false, 1001)).toBeNull();
+    expect(consumeFeatureReveal('project-B', 'composer-session', () => true, 1002)).toBeNull();
+    expect(
+      consumeFeatureReveal(
+        'project-A',
+        'composer-session',
+        (s) => s === '[data-tour="composer-maestro-plan"]',
+        1003,
+      )?.tourStep,
+    ).toBe('maestro-plan');
+  });
+
   it('rejects unknown features and blank projects', () => {
     expect(requestFeatureReveal('nonexistent', 'project-A', 1000)).toBe(false);
     expect(requestFeatureReveal('composer-idea-workspace', '', 1000)).toBe(false);

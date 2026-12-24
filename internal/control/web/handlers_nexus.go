@@ -21,6 +21,7 @@ import (
 // NexusHandler serves the Nexus product API (projects, agents, generations,
 // lineage, layouts) on top of the shared control core.
 type NexusHandler struct {
+	maestroReviews        maestroReviews
 	auth                  *AuthManager
 	nexus                 *nexus.Nexus
 	drivers               *driver.Registry

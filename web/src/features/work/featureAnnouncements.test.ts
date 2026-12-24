@@ -17,6 +17,7 @@ const sourcePaths = [
   'ComposerStart.tsx',
   'ComposerSurface.tsx',
   'ComposerInspector.tsx',
+  'ComposerDestinations.tsx',
   'ComposerReadOnlyHistory.tsx',
   'DirectSessionLauncher.tsx',
   'FlowRunsHistorySurface.tsx',

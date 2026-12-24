@@ -316,6 +316,7 @@ export interface PlanPhase {
 }
 
 export interface WorkPlan {
+  execution_owner?: 'NEXUS' | 'MAESTRO';
   id: string;
   project_id: string;
   mission_id?: string;

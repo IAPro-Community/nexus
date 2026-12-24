@@ -934,7 +934,7 @@ export const en = {
     },
     headline: 'Your AI development workspace starts with a Project.',
     intro:
-      'Projects organize Agent terminals and Project Shells. Composer, Flow and Maestro stay available as optional layers.',
+      'Projects organize Agent terminals and Project Terminals. Composer, Flow and Maestro stay available as optional layers.',
     brandEyebrow: 'IAPro Nexus · Workspace OS',
     addRepo: 'Add a local repository',
     addDescription: 'Nexus canonicalizes the path and creates a stable ProjectID.',
@@ -985,7 +985,7 @@ export const en = {
       'Desktop: a native dependency is not confirmed yet. The terminal and browser may remain available; check system diagnostics.',
     readinessProfileMissing:
       'This profile is not available in Usage / Accounts yet. Check again or use nexus profiles in a terminal.',
-    tip: 'After adding a Project, open New AI Session or Project Shell. The radar notifies you when an Agent waits — even in another Project.',
+    tip: 'After adding a Project, open New AI Session or Project Terminal. The radar notifies you when an Agent waits — even in another Project.',
   },
   commands: {
     searchScopes: 'Search scopes',
@@ -996,7 +996,7 @@ export const en = {
     scopeSurfaces: 'Surfaces',
     chooseAccountModel: 'Choose account and model',
     title: 'Command Palette',
-    placeholder: 'Open Agent terminal, Project Shell, switch Project…',
+    placeholder: 'Open Agent terminal, Project Terminal, switch Project…',
     available: 'Available commands',
     none: 'No matching command.',
     open: 'Open {{name}}',
@@ -1473,7 +1473,7 @@ export const en = {
     eyebrow: 'Composer',
     title: 'What do you want to accomplish?',
     intro:
-      'Plan, refine and optionally turn work into a Flow. Direct Agent work and Project Shell stay available without entering Composer.',
+      'Plan, refine and optionally turn work into a Flow. Direct Agent work and Project Terminal stay available without entering Composer.',
     placeholder: 'Describe the outcome, constraints and anything Nexus must preserve…',
     askMaestro: 'Ask Maestro',
     buildPlan: 'Build Flow',
@@ -1772,7 +1772,7 @@ export const en = {
   },
   directSession: {
     localHint:
-      'To use AI, connect a provider in Accounts and try again. To work locally, close this window and open the Project Shell.',
+      'To use AI, connect a provider in Accounts and try again. To work locally, close this window and open the Project Terminal.',
     loadFailed: 'Could not load accounts. Check your connection to Nexus and try again.',
     schedulerReasons: 'Why this account was recommended',
     preferProvider: 'Prefer provider (optional)',
@@ -1982,7 +1982,7 @@ export const en = {
       'Review the pipeline and inspect dependencies with the graph in the same WorkPlan.',
     flowMaestroRunsTitle: 'Durable Maestro missions',
     flowMaestroRunsBody:
-      'Admit the approved plan into the Maestro queue and follow its real submission state. Nexus observes; Maestro dispatches.',
+      'Create a Flow for Maestro in Composer. Validate assignments and the limit before approval. Track admission and progress here.',
     flowEvidenceTitle: 'Mission progress and evidence',
     flowEvidenceBody: 'See real execution status and evidence, not just an AI prediction.',
     providerDiscoveryTitle: 'Connect an existing provider session',
@@ -2020,9 +2020,12 @@ export const en = {
     flowComparisonTitle: 'Run and compare isolated Flow alternatives',
     flowComparisonBody:
       'Prepare two approaches from one frozen plan, inspect each route and cost preview, then explicitly launch both. Compare evidence and choose manually; no merge runs.',
+    maestroPlanTitle: 'Create Flow for Maestro',
+    maestroPlanBody:
+      'Creates a separate plan for review. Only Maestro can execute it after approval.',
     directSessionCancelTitle: 'AI session or local terminal',
     directSessionCancelBody:
-      'Without an account, close this dialog and open the Project Shell. If setup has started, wait for cancellation to finish.',
+      'Without an account, close this dialog and open the Project Terminal. If setup has started, wait for cancellation to finish.',
     browserInspectTitle: 'Inspect a selected page element',
     browserInspectBody:
       'Choose an element to review its DOM summary, computed styles and a crop with form fields and recognized secret patterns masked. Arbitrary sensitive imagery may remain visible.',
@@ -2117,9 +2120,12 @@ export const en = {
     agentAttentionChoiceTitle: 'Choose an Agent response',
     agentAttentionChoiceBody:
       'Select one of the options supplied by the Agent. The choice is sent to that exact waiting interaction.',
+    maestroPlanTitle: 'Create Flow for Maestro',
+    maestroPlanBody:
+      'Creates a separate plan for review. Only Maestro can execute it after approval.',
     directSessionCancelTitle: 'Cancel setup safely',
     directSessionCancelBody:
-      'Without an account, cancel and open the Project Shell. If setup has started, Nexus waits for shutdown before removing the agent.',
+      'Without an account, cancel and open the Project Terminal. If setup has started, Nexus waits for shutdown before removing the agent.',
     browserInspectTitle: 'Inspect a page element',
     browserInspectBody:
       'Inspecting is read-only. Only a separate Send action forwards the context to the Agent you select; it may use provider quota and never starts a stopped Agent.',
@@ -2230,10 +2236,10 @@ export const en = {
     next: 'Next',
     projectsTitle: 'Projects organize terminals',
     projectsBody:
-      'Each Project owns Agent terminals and Project Shells. Switch desktops without losing live sessions.',
+      'Each Project owns Agent terminals and Project Terminals. Switch desktops without losing live sessions.',
     navTitle: 'Agents and terminals first',
     navBody:
-      'Start with New AI Session or Project Shell. Composer and Flow are optional layers when you need planning.',
+      'Start with New AI Session or Project Terminal. Composer and Flow are optional layers when you need planning.',
     workspaceTitle: 'Workspace OS',
     workspaceBody:
       'Product tabs stay at the top. Agent and shell terminals live under the Terminals tab. Closing a surface does not stop its Agent.',
@@ -2270,7 +2276,7 @@ export const en = {
       continueLocal: 'Continue locally',
       localTitle: 'Start with a local folder',
       localIntro:
-        'Add a folder as a project and open the Project Shell. You can work without an AI account.',
+        'Add a folder as a project and open the Project Terminal. You can work without an AI account.',
       localEmpty:
         'No provider CLI found. To use AI, install one of the tools below and check again.',
       title: 'Providers on this machine',
@@ -3286,6 +3292,21 @@ export const en = {
     quickConnectSuccess: '{{provider}} account connected successfully!',
   },
   flow: {
+    maestroSaveRevision: 'Save revision',
+    maestroRevisionSaved: 'Revision {{n}} saved. No tasks started.',
+    maestroSaveFailed: 'Could not save. Check the current revision and try again.',
+    maestroReviewHint:
+      'Save changes and validate the assignments below. Only Maestro can run the plan after approval.',
+    maestroUnsavedHint: 'Save the revision before validating assignments.',
+    maestroMissingCriteriaHint: 'Add verifiable criteria to each step before consulting Maestro.',
+    maestroSubmitUnavailable:
+      'Preview only. Check the ready Maestro plan, budget, default model, worktree branches and commits, and that Missions is enabled.',
+    maestroSandboxAgy: 'AGY sandbox',
+    maestroSandboxRead: 'Read only',
+    maestroSandboxWrite: 'Workspace write access',
+    maestroCreatePlan: 'Create Flow for Maestro',
+    maestroCreatePlanHint:
+      'Creates a separate plan for review. Only Maestro can execute it after approval.',
     maestroComposeTitle: 'Semantic composition · Maestro',
     maestroComposeDescription:
       'Generate a task proposal from a finalized PromptArtifact. Codex is used only for read-only planning. No agent is started.',
@@ -3312,13 +3333,14 @@ export const en = {
     maestroSubmitDescription:
       'Creates a durable submission in the Maestro queue. Dispatch happens only while the Maestro worker is running (maestro runs worker); Nexus never executes on its own.',
     maestroSubmitConsent:
-      'I approve this plan and the assignments above; the approval will be recorded by Maestro.',
-    maestroSubmitBudget: 'Explicit budget (USD, optional)',
+      'I authorize model use for this plan, budget and assignments. The Maestro budget does not guarantee a provider billing cap.',
+    maestroSubmitBudget: 'Maestro budget in USD, 0 to 100 (required to submit)',
     maestroSubmitBudgetHint: '0 = corrections require a human decision',
     maestroSubmitting: 'Admitting into Maestro…',
     maestroSubmit: 'Admit mission',
-    maestroSubmitError: 'Could not admit the mission into Maestro.',
-    maestroSubmitFailed: 'Submission not admitted',
+    maestroSubmitError:
+      'Check Maestro missions before retrying. Validate and approve again to resubmit.',
+    maestroSubmitFailed: 'Admission unconfirmed',
     maestroAckReplayed: 'Existing submission reused (idempotent)',
     maestroAckTitle: 'Mission admitted into the Maestro queue',
     maestroAckSubmission: 'Submission',
@@ -3372,7 +3394,7 @@ export const en = {
     },
     maestroDispatchPending: 'Maestro execution unavailable',
     maestroPlanReviewOnly:
-      'Maestro-composed plan: you can review and save the draft. Delegated execution remains blocked until the Maestro executor is integrated; no task will be sent to the Nexus MissionRunner.',
+      'You can save this composition for review. To delegate, create a Flow for Maestro in Composer.',
     planErrorTitle: 'Review the Flow plan',
     createEmptyDraft: 'Create empty Flow from goal',
     journeyPlan: '1. Plan',
@@ -3565,7 +3587,7 @@ export const en = {
     leaderRolePlaceholder: 'Leader specialty',
     leaderSaved: 'Suggested leader saved in this Flow revision.',
     maestroAgentsDescription:
-      'Choose the agents for each step. Maestro validates assignments and worktrees before approval. This screen does not start runs.',
+      'Validate assignments and worktrees. Only ready plans owned by Maestro can be submitted after approval.',
     maestroAgentsTitle: 'Agents per task · Maestro',
     maestroDefaultModel: 'Agent default',
     maestroExecutor: 'Executor agent',
@@ -3888,7 +3910,7 @@ export const en = {
     tabSystem: 'System & Versions',
     overviewTitle: 'What is IAPro Nexus?',
     overviewP1:
-      'IAPro Nexus organizes Agent terminals and Project Shells by Project, with a global attention radar when an Agent waits for you.',
+      'IAPro Nexus organizes Agent terminals and Project Terminals by Project, with a global attention radar when an Agent waits for you.',
     overviewP2:
       'Composer and Flow are optional. Maestro remains the engineering method/community layer — not a second product gateway.',
     honestyModel:
@@ -3897,7 +3919,7 @@ export const en = {
     step1Title: '1. Select or Add a Project',
     step1Desc:
       'Each Project anchors your working directory, persistent agents, Git branch, and layout.',
-    step2Title: '2. Open New AI Session or Project Shell',
+    step2Title: '2. Open New AI Session or Project Terminal',
     step2Desc:
       'Terminals are the primary loop. Keep Agents durable across restarts and provider changes.',
     step3Title: '3. Watch the radar and answer when called',
@@ -4371,11 +4393,11 @@ export const en = {
       'Current configuration will be preserved and the Agent will reconnect in {{mode}} mode. The terminal will be temporarily unavailable during restart.',
     applyModeAndRestart: 'Apply {{mode}} and restart',
     applying: 'Applying…',
-    closeShellTitle: 'Close Project Shell',
+    closeShellTitle: 'Close Project Terminal',
     closeTerminalTitle: 'Close terminal',
     shellProcessWillEnd: 'The shell process will be terminated',
     whatDoYouWantToClose: 'What do you want to close?',
-    closeShellDesc: 'Closing this Project Shell terminates the corresponding process.',
+    closeShellDesc: 'Closing this Project Terminal terminates the corresponding process.',
     closeTabDesc: 'Closing the visual tab does not stop the persistent Agent.',
     closeTabOnly: 'Close tab only',
     closeAndEndProcess: 'Close and terminate process',

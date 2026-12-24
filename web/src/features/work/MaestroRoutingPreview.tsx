@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, InlineAlert } from '../../design-system';
+import { asArray } from '../../lib/safeArray';
 import { nexusApi } from '../../nexus/api';
 import type {
   MaestroRoutePreviewResult,
@@ -57,7 +58,7 @@ function workPackageProposal(flow: FlowDraftModel) {
 }
 
 /**
- * User-controlled preview only. Execution stays disabled until Maestro owns a
+ * User-controlled preview and approval. Execution stays disabled until Maestro owns a
  * durable async Run. Do not use Nexus MissionRunner as a hidden fallback.
  */
 export function MaestroRoutingPreview({
@@ -65,13 +66,11 @@ export function MaestroRoutingPreview({
   plan,
   draft,
   dirty,
-  onProviderChange,
 }: {
   project: Project;
   plan: WorkPlan;
   draft: FlowDraftModel;
   dirty: boolean;
-  onProviderChange: (taskId: string, providerId: SelectedProvider) => void;
 }) {
   const { t } = useTranslation();
   const artifactId = plan.structured_facts?.['nexus.source_artifact_id'] || '';
@@ -111,7 +110,16 @@ export function MaestroRoutingPreview({
     setSubmitErrorCode('');
     setSubmitConsent(false);
     setSubmitBudget('');
-  }, [draftFingerprint, plan.current_revision, artifactId]);
+  }, [
+    draftFingerprint,
+    plan.current_revision,
+    artifactId,
+    project.id,
+    plan.id,
+    plan.status,
+    plan.execution_owner,
+    dirty,
+  ]);
 
   useEffect(() => {
     requestVersion.current += 1;
@@ -119,26 +127,16 @@ export function MaestroRoutingPreview({
     setPreview(null);
   }, [project.id, plan.id]);
 
-  const selected = useCallback(
-    (step: FlowStepModel) => {
-      const existing = assignments[step.id];
-      const savedProvider = PROVIDERS.find((id) => id === step.provider) || '';
-      if (existing && savedProvider && existing.providerId !== savedProvider) {
-        return {
-          ...existing,
-          providerId: savedProvider,
-          sandbox: defaultSandbox(savedProvider),
-          model: '',
-        };
-      }
-      return existing || suggested(step);
-    },
-    [assignments],
-  );
+  // Routing choices belong to this approval, never to the local runner's
+  // resource policy. A persisted provider is only an initial suggestion.
+  const selected = (step: FlowStepModel) => assignments[step.id] ?? suggested(step);
   const patchAssignment = (step: FlowStepModel, patch: Partial<AssignmentDraft>) => {
     requestVersion.current += 1;
     setPreview(null);
     setError('');
+    setSubmitConsent(false);
+    setSubmitError('');
+    setAck(null);
     setAssignments((old) => ({
       ...old,
       [step.id]: { ...selected(step), ...patch },
@@ -162,39 +160,46 @@ export function MaestroRoutingPreview({
     !loading &&
     draft.steps.length <= 32;
 
+  const choices = () =>
+    draft.steps.map((step): MaestroWorkAssignmentInput => {
+      const choice = selected(step);
+      // canPreview requires an explicit selection from the operator.
+      return {
+        taskId: step.id,
+        providerId: choice.providerId as MaestroRoutingProvider,
+        model: choice.model.trim() || undefined,
+        sandbox: choice.sandbox,
+        worktreePath: choice.worktreePath.trim(),
+      };
+    });
+  const eligible = plan.execution_owner === 'MAESTRO' && plan.status === 'READY';
+  const budget = Number(submitBudget);
+  const validBudget =
+    submitBudget.trim() !== '' && Number.isFinite(budget) && budget >= 0 && budget <= 100;
+  const review =
+    eligible && validBudget
+      ? { plan_id: plan.id, revision: plan.current_revision, max_cost_usd: budget }
+      : undefined;
   const runPreview = async () => {
-    if (!canPreview) return;
+    if (!canPreview || submitting) return;
+    setSubmitConsent(false);
+    setSubmitError('');
+    setAck(null);
     const version = ++requestVersion.current;
     setError('');
     setPreview(null);
     setLoading(true);
     try {
-      const choices = draft.steps.map((step): MaestroWorkAssignmentInput => {
-        const choice = selected(step);
-        // canPreview requires an explicit selection from the operator.
-        return {
-          taskId: step.id,
-          providerId: choice.providerId as MaestroRoutingProvider,
-          model: choice.model.trim() || undefined,
-          sandbox: choice.sandbox,
-          worktreePath: choice.worktreePath.trim(),
-        };
-      });
       const result = await nexusApi.previewMaestroRouting(
         project.id,
         artifactId,
         workPackageProposal(draft),
-        choices,
+        choices(),
+        review,
       );
       if (version === requestVersion.current) setPreview(result);
-    } catch (reason) {
-      if (version === requestVersion.current) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : t('flow.maestroPreviewError', 'Maestro indisponível para pré-validação.'),
-        );
-      }
+    } catch {
+      if (version === requestVersion.current) setError(t('flow.maestroPreviewError'));
     } finally {
       // Only one preview can run at a time. Edits invalidate its result, but
       // must never leave the submit control stuck in a loading state.
@@ -203,29 +208,18 @@ export function MaestroRoutingPreview({
   };
 
   const submitMission = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || !preview?.confirmation_token || !review || !submitConsent) return;
     const version = ++requestVersion.current;
     setSubmitting(true);
     setSubmitError('');
     setSubmitErrorCode('');
     try {
-      const choices = draft.steps.map((step): MaestroWorkAssignmentInput => {
-        const choice = selected(step);
-        return {
-          taskId: step.id,
-          providerId: choice.providerId as MaestroRoutingProvider,
-          model: choice.model.trim() || undefined,
-          sandbox: choice.sandbox,
-          worktreePath: choice.worktreePath.trim(),
-        };
-      });
-      const budgetValue = Number.parseFloat(submitBudget);
       const result = await nexusApi.submitMaestroRun(project.id, {
         artifact_id: artifactId,
-        plan_id: plan.id,
-        assignments: choices,
-        approved_by: 'nexus-flow-operator',
-        ...(Number.isFinite(budgetValue) && budgetValue > 0 ? { max_cost_usd: budgetValue } : {}),
+        ...review,
+        confirmation_token: preview.confirmation_token,
+        approved_model_use: true,
+        assignments: choices(),
       });
       if (version === requestVersion.current) setAck(result);
     } catch (reason) {
@@ -235,19 +229,22 @@ export function MaestroRoutingPreview({
             ? String((reason as { code?: unknown }).code ?? '')
             : '';
         setSubmitErrorCode(code);
-        setSubmitError(
-          reason instanceof Error
-            ? reason.message
-            : t('flow.maestroSubmitError', 'Não foi possível admitir a missão no Maestro.'),
-        );
+        setSubmitError(t('flow.maestroSubmitError'));
       }
     } finally {
-      if (version === requestVersion.current) setSubmitting(false);
+      if (version === requestVersion.current) setSubmitConsent(false);
+      setSubmitting(false);
     }
   };
 
   const canSubmit =
-    Boolean(preview?.ready) && Boolean(artifactId) && !dirty && !submitting && Boolean(plan.id);
+    Boolean(preview?.ready && preview.confirmation_token && review) &&
+    !ack &&
+    !submitError &&
+    Boolean(artifactId) &&
+    !dirty &&
+    !submitting &&
+    Boolean(plan.id);
 
   return (
     <Card className={styles.panel}>
@@ -255,12 +252,7 @@ export function MaestroRoutingPreview({
         <summary className={styles.summary}>
           {t('flow.maestroAgentsTitle', 'Agentes por tarefa · Maestro')}
         </summary>
-        <p className={styles.description}>
-          {t(
-            'flow.maestroAgentsDescription',
-            'Escolha os agentes para cada etapa. O Maestro valida as atribuições e as worktrees antes da aprovação. Esta tela não inicia execuções.',
-          )}
-        </p>
+        <p className={styles.description}>{t('flow.maestroAgentsDescription')}</p>
         {!artifactId ? (
           <InlineAlert
             tone="warning"
@@ -276,7 +268,7 @@ export function MaestroRoutingPreview({
             {draft.steps.map((step) => {
               const item = selected(step);
               return (
-                <fieldset className={styles.step} key={step.id} disabled={loading}>
+                <fieldset className={styles.step} key={step.id} disabled={loading || submitting}>
                   <legend>{step.title}</legend>
                   <div className={styles.fields}>
                     <label>
@@ -290,7 +282,6 @@ export function MaestroRoutingPreview({
                             sandbox: defaultSandbox(provider),
                             model: '',
                           });
-                          onProviderChange(step.id, provider);
                         }}
                       >
                         <option value="">{t('flow.selectProvider', 'Selecione…')}</option>
@@ -325,12 +316,12 @@ export function MaestroRoutingPreview({
                           {t('flow.maestroSandboxNone', 'Sem sandbox declarado')}
                         </option>
                         {item.providerId === 'agy' && (
-                          <option value="enabled">Sandbox do AGY</option>
+                          <option value="enabled">{t('flow.maestroSandboxAgy')}</option>
                         )}
                         {item.providerId === 'codex' && (
                           <>
-                            <option value="read-only">Somente leitura</option>
-                            <option value="workspace-write">Escrita no workspace</option>
+                            <option value="read-only">{t('flow.maestroSandboxRead')}</option>
+                            <option value="workspace-write">{t('flow.maestroSandboxWrite')}</option>
                           </>
                         )}
                       </select>
@@ -359,7 +350,7 @@ export function MaestroRoutingPreview({
             </p>
             {dirty && (
               <InlineAlert tone="warning" title={t('flow.maestroUnsaved', 'Revisão não salva')}>
-                Salve o Flow antes da pré-validação.
+                {t('flow.maestroUnsavedHint')}
               </InlineAlert>
             )}
             {!hasCriteria && (
@@ -367,10 +358,37 @@ export function MaestroRoutingPreview({
                 tone="warning"
                 title={t('flow.maestroMissingCriteria', 'Critérios de aceite incompletos')}
               >
-                Inclua critérios verificáveis em cada etapa antes de consultar o Maestro.
+                {t('flow.maestroMissingCriteriaHint')}
               </InlineAlert>
             )}
-            <Button disabled={!canPreview} onClick={() => void runPreview()}>
+            {eligible && (
+              <label className={styles.worktree}>
+                {t('flow.maestroSubmitBudget')}
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  disabled={loading || submitting}
+                  value={submitBudget}
+                  aria-invalid={submitBudget !== '' && !validBudget}
+                  placeholder={t('flow.maestroSubmitBudgetHint')}
+                  onChange={(event) => {
+                    setSubmitBudget(event.target.value);
+                    setSubmitConsent(false);
+                    setPreview(null);
+                    setSubmitError('');
+                    setAck(null);
+                  }}
+                />
+              </label>
+            )}
+            <Button
+              disabled={
+                !canPreview || submitting || (eligible && submitBudget !== '' && !validBudget)
+              }
+              onClick={() => void runPreview()}
+            >
               {loading
                 ? t('flow.maestroValidating', 'Validando com Maestro…')
                 : t('flow.maestroPreview', 'Pré-validar atribuições')}
@@ -391,19 +409,29 @@ export function MaestroRoutingPreview({
                     : t('flow.maestroReviewBlocked', 'Atribuições bloqueadas')}
                 </strong>
                 <ul>
-                  {preview.assignments.map((assignment) => (
+                  {asArray<MaestroRoutePreviewResult['assignments'][number]>(
+                    preview.assignments,
+                  ).map((assignment) => (
                     <li key={assignment.taskId}>
                       {assignment.taskId}: {LABELS[assignment.providerId]} — {assignment.status}
+                      {assignment.branch && assignment.headCommit && (
+                        <code>
+                          {' '}
+                          {assignment.branch} · {assignment.headCommit.slice(0, 8)}
+                        </code>
+                      )}
                       {assignment.code ? ` (${assignment.code})` : ''}
                     </li>
                   ))}
-                  {preview.blockers.map((blocker, index) => (
-                    <li key={`${blocker.code}-${blocker.taskId || index}`}>
-                      {blocker.taskId ? `${blocker.taskId}: ` : ''}
-                      {blocker.code}
-                      {blocker.message ? ` — ${blocker.message}` : ''}
-                    </li>
-                  ))}
+                  {asArray<MaestroRoutePreviewResult['blockers'][number]>(preview.blockers).map(
+                    (blocker, index) => (
+                      <li key={`${blocker.code}-${blocker.taskId || index}`}>
+                        {blocker.taskId ? `${blocker.taskId}: ` : ''}
+                        {blocker.code}
+                        {blocker.message ? ` — ${blocker.message}` : ''}
+                      </li>
+                    ),
+                  )}
                 </ul>
                 <p className={styles.hint}>
                   {t(
@@ -413,7 +441,10 @@ export function MaestroRoutingPreview({
                 </p>
               </div>
             )}
-            {preview?.ready && (
+            {preview?.ready && !preview.confirmation_token && (
+              <p className={styles.hint}>{t('flow.maestroSubmitUnavailable')}</p>
+            )}
+            {preview?.ready && preview.confirmation_token && (
               <fieldset className={styles.step} disabled={submitting}>
                 <legend>{t('flow.maestroSubmitTitle', 'Admitir missão durável · Maestro')}</legend>
                 <p className={styles.description}>
@@ -425,28 +456,11 @@ export function MaestroRoutingPreview({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={Boolean(ack || submitError)}
                     checked={submitConsent}
                     onChange={(event) => setSubmitConsent(event.target.checked)}
                   />{' '}
-                  {t(
-                    'flow.maestroSubmitConsent',
-                    'Aprovei este plano e as atribuições acima; a aprovação ficará registrada no Maestro.',
-                  )}
-                </label>
-                <label>
-                  {t('flow.maestroSubmitBudget', 'Orçamento explícito (USD, opcional)')}
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    value={submitBudget}
-                    placeholder={t(
-                      'flow.maestroSubmitBudgetHint',
-                      '0 = correções exigem decisão humana',
-                    )}
-                    onChange={(event) => setSubmitBudget(event.target.value)}
-                  />
+                  {t('flow.maestroSubmitConsent')}
                 </label>
                 <Button
                   disabled={!submitConsent || !canSubmit}
@@ -457,13 +471,9 @@ export function MaestroRoutingPreview({
                     : t('flow.maestroSubmit', 'Admitir missão')}
                 </Button>
                 {submitError && (
-                  <InlineAlert
-                    tone="danger"
-                    title={t('flow.maestroSubmitFailed', 'Submissão não admitida')}
-                  >
-                    {submitErrorCode
-                      ? `${t(`flow.maestroBlocker.${submitErrorCode}`, submitErrorCode)}`
-                      : submitError}
+                  <InlineAlert tone="danger" title={t('flow.maestroSubmitFailed')}>
+                    {submitError}{' '}
+                    {submitErrorCode && t(`flow.maestroBlocker.${submitErrorCode}`, '')}
                   </InlineAlert>
                 )}
                 {ack && (

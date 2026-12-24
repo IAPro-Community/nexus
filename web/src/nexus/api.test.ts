@@ -551,3 +551,40 @@ describe('Mission coordination API', () => {
     expect(String(fetchMock.mock.calls[3][0])).toBe('/api/v1/push/test');
   });
 });
+
+import submitContract from './testdata/maestro-submit.json';
+
+it('keeps preview assignments camelCase and serializes a zero-budget approval for the Go endpoint', async () => {
+  const post = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+  vi.stubGlobal('fetch', post);
+  try {
+    const assignments = [
+      {
+        taskId: 'task-1',
+        providerId: 'codex' as const,
+        model: 'chosen',
+        sandbox: 'read-only' as const,
+        worktreePath: 'fixture',
+      },
+    ];
+    const review = { plan_id: 'plan-test', revision: 1, max_cost_usd: 0 };
+    await nexusApi.previewMaestroRouting(
+      'project',
+      'artifact-test',
+      { tasks: [] },
+      assignments,
+      review,
+    );
+    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({ ...review, assignments });
+    await nexusApi.submitMaestroRun('project', {
+      ...review,
+      artifact_id: 'artifact-test',
+      confirmation_token: 'preview-test',
+      approved_model_use: true,
+      assignments,
+    });
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual(submitContract);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

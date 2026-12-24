@@ -57,7 +57,7 @@ var (
 )
 
 func maestroSubmitMethod(init maestroBridgeInit) (string, error) {
-	if init.ProtocolVersion != maestroBridgeProtocolVersion || !init.Capabilities.RunsSubmit {
+	if init.ProtocolVersion != maestroBridgeProtocolVersion || !init.Capabilities.RunsSubmit || !init.Capabilities.RunsSubmissionsPoll {
 		return "", errors.New("external Maestro does not support durable runs.submit")
 	}
 	return "runs.submit", nil
@@ -138,12 +138,10 @@ func SubmitMaestroRun(parent context.Context, workspace string, request MaestroR
 			}(),
 		},
 	}
-	if request.MaxCostUSD != nil {
-		if *request.MaxCostUSD < 0 || *request.MaxCostUSD > 100 {
-			return MaestroRunAck{}, errors.New("invalid Maestro submission budget")
-		}
-		params["budget"] = map[string]any{"maxCostUSD": *request.MaxCostUSD}
+	if request.MaxCostUSD == nil || *request.MaxCostUSD < 0 || *request.MaxCostUSD > 100 {
+		return MaestroRunAck{}, errors.New("explicit Maestro budget from 0 to 100 required")
 	}
+	params["budget"] = map[string]any{"maxCostUSD": *request.MaxCostUSD}
 	result, method, err := maestroBridgeCall(parent, workspace, 30*time.Second, maestroSubmitMethod, params)
 	if err != nil {
 		return MaestroRunAck{}, fmt.Errorf("maestro run admission unavailable: %w", err)

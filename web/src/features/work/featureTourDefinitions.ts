@@ -76,6 +76,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.composerInspectorTitle',
       body: 'tour.composerInspectorBody',
     },
+    {
+      id: 'maestro-plan',
+      target: '[data-tour="composer-maestro-plan"]',
+      title: 'tour.maestroPlanTitle',
+      body: 'tour.maestroPlanBody',
+    },
   ],
   'composer-offline': [
     {

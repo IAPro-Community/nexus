@@ -40,6 +40,8 @@ type MaestroRouteAssignment struct {
 	ProviderID  string `json:"providerId"`
 	Model       string `json:"model"`
 	WorkspaceID string `json:"workspaceId"`
+	Branch      string `json:"branch,omitempty"`
+	HeadCommit  string `json:"headCommit,omitempty"`
 	Status      string `json:"status"`
 	Code        string `json:"code,omitempty"`
 }
@@ -115,6 +117,20 @@ func decodeMaestroRoutePreview(result json.RawMessage, request MaestroRoutePrevi
 		return MaestroRoutePreview{}, errors.New("maestro preview cannot be ready with blockers")
 	}
 	return preview, nil
+}
+
+// Reviewable requires a concrete Git identity per task and a provider
+// default model. The v1 Bridge permits pinned models only for previews.
+func (p MaestroRoutePreview) Reviewable() bool {
+	if !p.Ready || len(p.Assignments) == 0 {
+		return false
+	}
+	for _, row := range p.Assignments {
+		if row.Model != "default" || row.WorkspaceID == "" || !maestroBranchName.MatchString(row.Branch) || !maestroHeadCommit.MatchString(row.HeadCommit) {
+			return false
+		}
+	}
+	return true
 }
 
 func firstMaestroModel(model string) string {

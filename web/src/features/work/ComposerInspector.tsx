@@ -52,7 +52,7 @@ export const ComposerInspector: React.FC<{
   onAttach: (path: string) => void;
   onDetach: (path: string) => void;
   onCopy: () => void;
-  onTransformFlow: () => void;
+  onTransformFlow: (owner?: 'MAESTRO') => void;
   onSendToAgent: (
     prompt: string,
     skills: string[],

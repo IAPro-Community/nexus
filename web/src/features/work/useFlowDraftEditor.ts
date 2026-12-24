@@ -117,6 +117,10 @@ export function useFlowDraftEditor(options: {
 
   const selectedPlanId = selectedPlan?.id;
   const selectedPlanRevision = selectedPlan?.current_revision;
+  const maestroOwned = selectedPlan?.execution_owner === 'MAESTRO';
+  const maestroReview =
+    maestroOwned ||
+    Boolean(flowDraft?.structuredFacts?.['nexus.maestro.composition_artifact_sha256']);
 
   useEffect(() => {
     setExecutionPreview(null);
@@ -147,7 +151,7 @@ export function useFlowDraftEditor(options: {
   }, [selectedPlanId, selectedPlanRevision]);
 
   useEffect(() => {
-    if (!selectedPlanId) return;
+    if (!selectedPlanId || maestroReview) return;
     let cancelled = false;
     nexusApi
       .getFlowLeader(selectedPlanId)
@@ -177,7 +181,7 @@ export function useFlowDraftEditor(options: {
     return () => {
       cancelled = true;
     };
-  }, [selectedPlanId]);
+  }, [selectedPlanId, maestroReview]);
 
   useEffect(() => {
     if (!selectedPlan) {
@@ -439,9 +443,62 @@ export function useFlowDraftEditor(options: {
     }
   }, [leader, selectedPlan, t]);
 
+  const canSaveMaestroRevision = Boolean(
+    maestroReview &&
+    selectedPlan &&
+    flowDraft &&
+    (selectedPlan.status === 'READY' || selectedPlan.status === 'DRAFT') &&
+    (flowDirty || (maestroOwned && selectedPlan.status === 'DRAFT')) &&
+    !runBusy &&
+    !deletingPlan &&
+    !generating &&
+    !flowErrors.length &&
+    flowDraft.id === selectedPlan.id &&
+    flowDraft.projectId === project.id &&
+    flowDraft.revision === selectedPlan.current_revision,
+  );
+
+  const saveMaestroRevision = async () => {
+    if (!canSaveMaestroRevision || !flowDraft || !selectedPlan) return;
+    setRunBusy(true);
+    setFlowNotice('');
+    setPlanError('');
+    try {
+      // READY makes an externally owned plan eligible for preflight only.
+      // Compositions on local plans stay drafts and cannot start a local run.
+      const next = workPlanFromFlow(
+        { ...flowDraft, status: maestroOwned ? 'READY' : 'DRAFT' },
+        selectedPlan,
+      );
+      // Keep gates and evidence fields the editor does not expose. A new
+      // composition replaces the previous graph, even if it reuses task IDs.
+      const composition = 'nexus.maestro.composition_context_digest';
+      if (next.structured_facts?.[composition] === selectedPlan.structured_facts?.[composition]) {
+        next.phases = next.phases.map((phase) => {
+          const previous = selectedPlan.phases.find((row) => row.id === phase.id);
+          if (!previous) return phase;
+          const original = new Map(previous.packages.map((pkg) => [pkg.id, pkg]));
+          return {
+            ...previous,
+            ...phase,
+            packages: phase.packages.map((pkg) => ({ ...original.get(pkg.id), ...pkg })),
+          };
+        });
+      }
+      const saved = await persistPlan(next, 'Flow revision saved for Maestro review');
+      persistStoredFlowDraft(flowDraftSessionKey(project.id, selectedPlan.id), null);
+      setFlowDraft(flowFromWorkPlan(saved));
+      setFlowNotice(t('flow.maestroRevisionSaved', { n: saved.current_revision }));
+    } catch {
+      setPlanError(t('flow.maestroSaveFailed'));
+    } finally {
+      setRunBusy(false);
+    }
+  };
+
   const launchRun = useCallback(async () => {
     if (!selectedPlan || !flowDraft) return;
-    if (flowDraft.structuredFacts?.['nexus.maestro.composition_artifact_sha256']) {
+    if (maestroReview) {
       setPlanError(
         t(
           'flow.maestroExecutionNotReady',
@@ -569,6 +626,7 @@ export function useFlowDraftEditor(options: {
     }
   }, [
     flowDirty,
+    maestroReview,
     flowDraft,
     onRunCreated,
     pendingCostConfirmationToken,
@@ -761,6 +819,9 @@ export function useFlowDraftEditor(options: {
     createManualPlan,
     saveLeader,
     launchRun,
+    maestroReview,
+    canSaveMaestroRevision,
+    saveMaestroRevision,
     runExecutionPreview,
     runPreflight,
     changeFlowStep,
