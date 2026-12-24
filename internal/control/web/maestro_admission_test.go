@@ -261,11 +261,12 @@ esac
 		t.Fatal(err)
 	}
 	submit(body, 409)
-	if n == 1 {
+	switch n {
+	case 1:
 		readCalls(2)
-	} else if n == 2 {
+	case 2:
 		readCalls(3)
-	} else {
+	default:
 		readCalls(1)
 	}
 }
