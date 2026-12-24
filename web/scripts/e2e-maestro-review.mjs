@@ -158,6 +158,15 @@ async function main() {
   await page.locator('[data-tour="flow-maestro-save"]:disabled').waitFor();
   await save.scrollIntoViewIfNeeded();
   await capture('02-saved');
+  const panel = page.locator('[data-tour="flow-maestro-missions"]');
+  const poll = page.waitForResponse(
+    (r) => r.url().includes('/maestro/submissions?') && r.request().method() === 'GET',
+  );
+  await panel.locator('summary').click();
+  assert.equal((await poll).status(), 200);
+  await panel.getByText(/No durable submissions|Nenhuma submissão durável/i).waitFor();
+  await capture('02-missions');
+  await panel.locator('summary').click();
   const routing = page
     .locator('details')
     .filter({ has: page.locator('input[type="number"][max="100"]') });

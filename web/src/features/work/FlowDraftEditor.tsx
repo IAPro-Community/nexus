@@ -104,7 +104,7 @@ export const FlowDraftEditor: React.FC<{
       )}
 
       <div data-tour="flow-maestro-missions">
-        <MaestroMissionPanel project={project} />
+        <MaestroMissionPanel key={project.id} project={project} />
       </div>
 
       {planError && (

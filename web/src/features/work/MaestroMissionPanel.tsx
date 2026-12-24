@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, InlineAlert } from '../../design-system';
 import { nexusApi } from '../../nexus/api';
@@ -16,88 +16,90 @@ const ACTIVE_STATUSES = new Set(['PENDING_WORKER', 'CLAIMED', 'DISPATCHED', 'CAN
 export function MaestroMissionPanel({ project }: { project: Project }) {
   const { t } = useTranslation();
   const [snapshot, setSnapshot] = useState<MaestroSubmissionSnapshot | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState<string | null>(null);
-  const [cancelError, setCancelError] = useState('');
+  const [cancelFailed, setCancelFailed] = useState(false);
   const [usageImported, setUsageImported] = useState(0);
-  const version = useRef(0);
-
-  // Silent receipt import of measured usage into the cost ledger. Failures
-  // are never surfaced as errors: the observation belongs to the user's own
-  // receipts and the next successful poll retries idempotently.
-  const importUsage = useCallback(async () => {
-    try {
-      const result = await nexusApi.importMaestroSubmissionUsage(project.id);
-      if (result.imported > 0) setUsageImported((count) => count + result.imported);
-    } catch {
-      // Intentionally silent; the ledger dedupe keeps retries safe.
-    }
-  }, [project.id]);
-
-  const load = useCallback(
-    async (quiet = false) => {
-      const current = ++version.current;
-      if (quiet) setRefreshing(true);
-      else setLoading(true);
-      if (!quiet) setError('');
-      try {
-        const result = await nexusApi.listMaestroSubmissions(project.id, { limit: 20 });
-        if (version.current === current) {
-          setSnapshot(result);
-          void importUsage();
-        }
-      } catch (reason) {
-        if (version.current === current) {
-          setSnapshot(null);
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : t('flow.maestroMissionUnavailable', 'Maestro indisponível para observação.'),
-          );
-        }
-      } finally {
-        if (version.current === current) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    },
-    [project.id, importUsage, t],
-  );
+  const [refresh, setRefresh] = useState(0);
+  const active = useRef<symbol | null>(null);
+  const imported = useRef<{ project: string; cursor: string } | null>(null);
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load(true);
-    }, REFRESH_MS);
-    const onVisible = () => {
-      if (!document.hidden) void load(true);
+    setSnapshot(null);
+    setUnavailable(false);
+    setRefreshing(false);
+    setCancelFailed(false);
+    setCancelling(null);
+    setUsageImported(0);
+    imported.current = null;
+  }, [project.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    const scope = Symbol();
+    active.current = scope;
+    let pending = false;
+    let timer: number | undefined;
+
+    // The Bridge deadline exceeds the refresh interval. Wait for settlement
+    // before scheduling again so a slow but valid snapshot can be displayed.
+    const poll = async () => {
+      if (pending || document.hidden || active.current !== scope) return;
+      window.clearTimeout(timer);
+      pending = true;
+      setRefreshing(true);
+      try {
+        const result = await nexusApi.listMaestroSubmissions(project.id, { limit: 20 });
+        if (active.current !== scope) return;
+        setSnapshot(result);
+        setUnavailable(false);
+        const seen = imported.current;
+        if (result.total > 0 && (seen?.project !== project.id || seen.cursor !== result.cursor)) {
+          try {
+            const usage = await nexusApi.importMaestroSubmissionUsage(project.id);
+            if (active.current !== scope) return;
+            imported.current = { project: project.id, cursor: result.cursor };
+            if (usage.imported > 0) setUsageImported((count) => count + usage.imported);
+          } catch {
+            // Retry on the next poll without discarding the observed queue.
+          }
+        }
+      } catch {
+        if (active.current === scope) {
+          setSnapshot(null);
+          setUnavailable(true);
+        }
+      } finally {
+        pending = false;
+        if (active.current === scope) {
+          setRefreshing(false);
+          timer = window.setTimeout(poll, REFRESH_MS);
+        }
+      }
     };
-    document.addEventListener('visibilitychange', onVisible);
+    void poll();
+    document.addEventListener('visibilitychange', poll);
     return () => {
-      version.current += 1;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      active.current = null;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', poll);
     };
-  }, [load]);
+  }, [open, project.id, refresh]);
 
   const cancel = async (row: MaestroSubmissionStatusRow) => {
-    if (!ACTIVE_STATUSES.has(row.status) || cancelling) return;
+    const scope = active.current;
+    if (!scope || !ACTIVE_STATUSES.has(row.status) || cancelling) return;
     setCancelling(row.submissionId);
-    setCancelError('');
+    setCancelFailed(false);
     try {
       await nexusApi.cancelMaestroSubmission(project.id, row.submissionId);
-      await load(true);
-    } catch (reason) {
-      setCancelError(
-        reason instanceof Error
-          ? reason.message
-          : t('flow.maestroMissionCancelFailed', 'Não foi possível solicitar o cancelamento.'),
-      );
+      if (active.current === scope) setRefresh((value) => value + 1);
+    } catch {
+      if (active.current === scope) setCancelFailed(true);
     } finally {
-      setCancelling(null);
+      if (active.current === scope) setCancelling(null);
     }
   };
 
@@ -105,7 +107,16 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
 
   return (
     <Card className={styles.panel}>
-      <details>
+      <details
+        onToggle={(event) => {
+          setOpen(event.currentTarget.open);
+          if (!event.currentTarget.open) {
+            setCancelling(null);
+            setCancelFailed(false);
+            setSnapshot(null);
+          }
+        }}
+      >
         <summary className={styles.summary}>
           {t('flow.maestroMissionTitle', 'Missões do Maestro · fila durável')}
         </summary>
@@ -115,9 +126,9 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
             'Submissões duráveis Maestro-owned deste projeto. O Nexus apenas observa: o despacho e os receipts pertencem ao Maestro.',
           )}
         </p>
-        {loading ? (
+        {!snapshot && !unavailable ? (
           <p className={styles.hint}>{t('flow.maestroMissionLoading', 'Carregando submissões…')}</p>
-        ) : error ? (
+        ) : unavailable ? (
           <InlineAlert
             tone="warning"
             title={t('flow.maestroMissionUnavailableTitle', 'Maestro indisponível')}
@@ -144,12 +155,12 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
                 </div>
                 <small className={styles.meta}>
                   {t('flow.maestroMissionTasks', 'Tarefas')}: {row.taskCount} ·{' '}
-                  {row.providers.join(', ')}
+                  {asArray<string>(row.providers).join(', ')}
                 </small>
                 {ACTIVE_STATUSES.has(row.status) && (
                   <Button
                     className={styles.cancel}
-                    disabled={cancelling === row.submissionId}
+                    disabled={Boolean(cancelling)}
                     onClick={() => void cancel(row)}
                   >
                     {cancelling === row.submissionId
@@ -161,7 +172,7 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
             ))}
           </ul>
         )}
-        {cancelError && (
+        {cancelFailed && (
           <InlineAlert
             tone="danger"
             title={t('flow.maestroMissionCancelFailedTitle', 'Cancelamento não confirmado')}
@@ -172,7 +183,7 @@ export function MaestroMissionPanel({ project }: { project: Project }) {
             )}
           </InlineAlert>
         )}
-        {refreshing && (
+        {refreshing && snapshot && (
           <p className={styles.hint} aria-live="polite">
             {t('flow.maestroMissionRefreshing', 'Atualizando…')}
           </p>
