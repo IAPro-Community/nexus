@@ -38,9 +38,7 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 	switch provider {
 	case "codex":
 		if hostHome != "" {
-			linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), []string{
-				"rules", "skills", "customizations",
-			})
+			linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), codex.SharedCustomizationItems(home))
 		}
 		// Ensure isolated session dirs exist (do not symlink host sessions).
 		_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)

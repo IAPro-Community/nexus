@@ -8,6 +8,7 @@ import {
   MonitorCog,
   Palette,
   PanelsTopLeft,
+  PackageOpen,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -42,6 +43,7 @@ import { RemoteAccessTab } from './RemoteAccessTab';
 import { FeatureTour } from '../work/FeatureTour';
 import { IntelligenceMemoriesPanel } from './IntelligenceMemoriesPanel';
 import { CapacityMonitorSettings } from './CapacityMonitorSettings';
+import { ExtensionSettings } from './extensions/ExtensionSettings';
 import { NotificationCategorySettings } from './NotificationCategorySettings';
 import { CostIntelligenceSettings } from './CostIntelligenceSettings';
 import { HudSettings } from '../hud/HudSettings';
@@ -59,6 +61,7 @@ type SettingsTab =
   | 'intelligence'
   | 'capacity'
   | 'hud'
+  | 'extensions'
   | 'notifications'
   | 'remote';
 const SETTINGS_TABS: SettingsTab[] = [
@@ -68,6 +71,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'intelligence',
   'capacity',
   'hud',
+  'extensions',
   'notifications',
   'remote',
 ];
@@ -444,6 +448,20 @@ export const SettingsSurface: React.FC<{
         >
           <PanelsTopLeft size={15} />
           <span>Nexus HUD</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="settings-tab-extensions"
+          aria-controls="settings-panel"
+          tabIndex={activeTab === 'extensions' ? 0 : -1}
+          aria-selected={activeTab === 'extensions'}
+          onKeyDown={onSettingsTabKeyDown}
+          className={`nx-settings-tab ${activeTab === 'extensions' ? 'nx-settings-tab--active' : ''}`}
+          onClick={() => setActiveTab('extensions')}
+        >
+          <PackageOpen size={15} aria-hidden="true" />
+          <span>{t('extensions.title')}</span>
         </button>
         <button
           type="button"
@@ -1008,7 +1026,9 @@ export const SettingsSurface: React.FC<{
           </Card>
         )}
 
-        {/* Tab 5: Notifications */}
+        {activeTab === 'extensions' && <ExtensionSettings />}
+
+        {/* Notifications */}
         {activeTab === 'notifications' && (
           <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
             <div className="nx-settings-card__title">

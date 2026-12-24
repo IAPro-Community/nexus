@@ -12,7 +12,7 @@ var codexNonInteractiveSubcommands = map[string]struct{}{
 	"agents": {}, "app-server": {}, "apply": {}, "archive": {}, "cloud": {},
 	"completion": {}, "debug": {}, "delete": {}, "doctor": {}, "exec": {},
 	"execpolicy": {}, "features": {}, "login": {}, "logout": {}, "mcp": {},
-	"migrate-rollouts": {}, "queue": {}, "remote-control": {}, "review": {},
+	"plugin": {}, "migrate-rollouts": {}, "queue": {}, "remote-control": {}, "review": {},
 	"sandbox": {}, "stdio-to-uds": {}, "tcp-tunnel": {}, "unarchive": {}, "update": {},
 }
 

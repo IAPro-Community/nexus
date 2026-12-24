@@ -154,6 +154,8 @@ func runCommand(args []string) error {
 		return resumeCmd(args[1:])
 	case "providers":
 		return providersCmd(args[1:])
+	case "extensions":
+		return extensionsCmd(args[1:])
 	case "profiles", "list", "ls":
 		return profilesCmd(args[1:])
 	case "paths":

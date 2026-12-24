@@ -93,10 +93,10 @@ const DemoCoordinator: React.FC = () => {
   const openKind = useCallback(
     (kind: string) => {
       if (!COMPOSER_FLOW_ENABLED && isExperimentalComposerFlowSurface(kind)) return;
-      if (kind === 'settings-notifications') {
+      if (kind === 'settings-notifications' || kind === 'settings-extensions') {
         workspace.open({
           ...projectSurface(project.id, 'settings'),
-          data: { settingsTab: 'notifications' },
+          data: { settingsTab: kind === 'settings-extensions' ? 'extensions' : 'notifications' },
         });
         return;
       }

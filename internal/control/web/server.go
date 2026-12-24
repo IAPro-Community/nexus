@@ -25,6 +25,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/browsercontrol"
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -898,6 +899,8 @@ func (s *Server) startBackgroundServices() func() {
 	}
 	// Notify paired phones only after the attention projection is wired.
 	s.startAttentionPush()
+	extensionsCtx, stopExtensions := context.WithCancel(context.Background())
+	go extensions.Watch(extensionsCtx)
 	// A Nexus CLI process discovers only the loopback broker URL. Browser
 	// grants are separately scoped and cannot authenticate the Nexus UI.
 	if tcp, ok := s.listener.Addr().(*net.TCPAddr); ok {
@@ -908,6 +911,7 @@ func (s *Server) startBackgroundServices() func() {
 		}
 	}
 	return func() {
+		stopExtensions()
 		browsercontrol.UnpublishBrowserEndpoint(s.pid)
 	}
 }

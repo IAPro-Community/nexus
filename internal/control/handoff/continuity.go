@@ -10,6 +10,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
@@ -217,6 +218,7 @@ func (s *Service) revalidateBeforeStop(ctx context.Context, res *continuityReser
 // caller until it is passed to Launch, which adopts and releases it; release it
 // directly on every path where Launch is never called.
 func reserveTargetAdmission(provider, profileName string) (*profilepolicy.Admission, error) {
+	extensions.Prepare(context.Background(), provider, profileName)
 	admission, err := profilepolicy.AdmitExecution(provider, profileName)
 	if err != nil {
 		return nil, err

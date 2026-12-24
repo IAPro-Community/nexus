@@ -1,10 +1,36 @@
 package profile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 )
+
+func TestDeleteDuringExtensionMaintenance(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_REAL_HOME", t.TempDir())
+	if _, err := Create("claude", "maintenance"); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := profilepolicy.AdmitExecutionWithOptions("claude", "maintenance", profilepolicy.AdmissionOptions{Maintenance: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	if err := Delete("claude", "maintenance"); !errors.Is(err, profilepolicy.ErrProfileBusy) || !Exists("claude", "maintenance") {
+		t.Fatal("deletion during maintenance", err)
+	}
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete("claude", "maintenance"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCreateListDefaultDelete(t *testing.T) {
 	data := t.TempDir()

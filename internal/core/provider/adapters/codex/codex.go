@@ -138,7 +138,7 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 	_ = ensureConfigFile(configFile)
 
 	// History stays per profile until the user joins the accounts' histories.
-	// Rules/skills/customizations remain shared from the host.
+	// Managed profiles receive approved skills in their private .agents tree.
 	shared, err := joinSharedStore(home)
 	if err != nil {
 		return err
@@ -1069,16 +1069,26 @@ func ensureConfigFile(path string) error {
 	return nil
 }
 
+// ManagedSkillsMarker lives outside CODEX_HOME, next to the profile metadata.
+func ManagedSkillsMarker(home string) string {
+	return filepath.Join(filepath.Dir(home), "extensions-skills-managed")
+}
+
+// SharedCustomizationItems keeps both launch paths from introducing a new
+// host skills link once a profile has private, approved skills. Existing user
+// links and unselected packages are preserved.
+func SharedCustomizationItems(home string) []string {
+	items := []string{"rules", "customizations"}
+	if _, err := os.Lstat(ManagedSkillsMarker(home)); os.IsNotExist(err) {
+		items = append(items, "skills")
+	}
+	return items
+}
+
 // linkSharedCodexItems shares non-session artifacts only. Session history must
 // stay isolated per profile so quota attribution is deterministic.
 func linkSharedCodexItems(profileHome, hostCodex string) {
-	items := []string{
-		"rules",
-		"skills",
-		"customizations",
-	}
-
-	for _, item := range items {
+	for _, item := range SharedCustomizationItems(profileHome) {
 		src := filepath.Join(hostCodex, item)
 		dst := filepath.Join(profileHome, item)
 

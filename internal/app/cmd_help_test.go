@@ -16,7 +16,7 @@ func TestCommandHelpFlagAnswersBeforeHandlerRuns(t *testing.T) {
 	localization.Set("en")
 
 	commands := []string{
-		"setup", "accounts", "providers", "profiles", "projects", "agents", "plan",
+		"setup", "accounts", "providers", "profiles", "extensions", "projects", "agents", "plan",
 		"sessions", "resume", "runtime", "usage", "status", "doctor", "security",
 		"cost", "config", "update", "completion", "run", "bind", "unbind",
 		"bindings", "explain", "inspect", "add", "remove", "rename", "login",

@@ -16,6 +16,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/launchenv"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
@@ -165,6 +166,7 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 		if err := EnsureProfileExecutable(opts.ProviderID, opts.ProfileID); err != nil {
 			return nil, err
 		}
+		extensions.Prepare(ctx, opts.ProviderID, opts.ProfileID)
 		var admitErr error
 		admission, admitErr = profilepolicy.AdmitExecution(opts.ProviderID, opts.ProfileID)
 		if admitErr != nil {

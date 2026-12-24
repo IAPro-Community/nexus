@@ -10,6 +10,7 @@ import (
 // point Codex/Claude/etc. back at the host home (broken plugins, credential bleed).
 var protectedIsolationKeys = map[string]struct{}{
 	"HOME":              {},
+	"CLAUDE_CONFIG_DIR": {},
 	"CODEX_HOME":        {},
 	"CODEX_SQLITE_HOME": {},
 	"CODEX_CONFIG_DIR":  {},

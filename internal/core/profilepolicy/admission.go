@@ -58,6 +58,7 @@ type admissionProcess struct {
 }
 
 type admissionRecord struct {
+	Maintenance     bool               `json:"maintenance,omitempty"`
 	ID              string             `json:"id"`
 	Provider        string             `json:"provider"`
 	Profile         string             `json:"profile"`
@@ -89,6 +90,8 @@ type admissionState struct {
 }
 
 type AdmissionOptions struct {
+	// Maintenance requires an idle profile and excludes concurrent launches.
+	Maintenance bool
 	// OpaqueChildren is set by execution paths that cannot observe every child
 	// process they start (an opaque callback, a wrapped sandbox command). No
 	// recorded identity and no elapsed time proves such descendants ended, so
@@ -802,10 +805,23 @@ func AdmitExecutionWithOptions(provider, name string, opts AdmissionOptions) (*A
 			if !strings.EqualFold(rec.Provider, provider) || rec.Profile != name {
 				continue
 			}
+			if rec.Maintenance || opts.Maintenance {
+				return ErrProfileBusy
+			}
 			if rec.AccountID == accountID && rec.IdentityVersion == identityVersion {
 				continue
 			}
 			return fmt.Errorf("%w: profile %s:%s has a reservation from a previous generation", ErrProfileBusy, provider, name)
+		}
+		if opts.Maintenance {
+			policy, policyErr := readMonitoringPolicy(provider, name)
+			if policyErr != nil || policy.Enabled {
+				return ErrMonitoringOnly
+			}
+			active, activeErr := activeSessionExists(provider, name)
+			if activeErr != nil || active {
+				return ErrProfileBusy
+			}
 		}
 		conflict, conflictReason, err := activeRuntimeGenerationConflict(provider, name, accountID, identityVersion, found)
 		if err != nil {
@@ -827,6 +843,7 @@ func AdmitExecutionWithOptions(provider, name string, opts AdmissionOptions) (*A
 			IdentityVersion: identityVersion,
 			Owner:           admissionOwner{PID: os.Getpid(), Generation: realProcessGeneration(os.Getpid())},
 			OpaqueChildren:  opts.OpaqueChildren,
+			Maintenance:     opts.Maintenance,
 			Containment:     opts.Containment,
 			CreatedAt:       now,
 			UpdatedAt:       now,
@@ -1359,6 +1376,21 @@ func ReconcileAdmissions() error {
 		cleanupReleasedContainment(released, st.Admissions)
 		return nil
 	})
+}
+
+// DeleteAllowedWithin protects files currently being changed by maintenance.
+// The caller holds the usagegen lock, which also serializes new admissions.
+func DeleteAllowedWithin(provider, name string) error {
+	st, err := readAdmissionState()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrAdmissionUnavailable, err)
+	}
+	for _, rec := range st.Admissions {
+		if rec.Maintenance && strings.EqualFold(rec.Provider, provider) && rec.Profile == name && !recordProvablyGone(rec) {
+			return ErrProfileBusy
+		}
+	}
+	return nil
 }
 
 // RenameAllowedWithin refuses a rename while the profile has an active

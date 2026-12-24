@@ -60,6 +60,14 @@ var commandHelpPages = map[string]commandHelpPage{
 		usage: []string{"{{.P}} profiles [--json]", "{{.P}} profiles dedupe"},
 		flags: []string{"--json"},
 	},
+	"extensions": {
+		usage: []string{
+			"{{.P}} extensions list|status [--json]",
+			"{{.P}} extensions sync|rollback [--dry-run | --apply TOKEN] [--json]",
+		},
+		flags:    []string{"--json", "--dry-run", "--apply TOKEN"},
+		examples: []string{"{{.P}} extensions sync --dry-run"},
+	},
 	"projects": {
 		usage: []string{
 			"{{.P}} projects [list]",
@@ -380,7 +388,7 @@ func completionCommands() []string {
 		"sessions", "resume", "current",
 		"projects", "agents", "plan", "run",
 		"cost", "audit", "doctor", "security", "storage", "paths", "config",
-		"providers", "profiles", "add", "import", "remove", "rename",
+		"providers", "profiles", "extensions", "add", "import", "remove", "rename",
 		"login", "logout", "use", "inspect", "status", "usage",
 		"workspaces", "history", "stats", "export", "issue-report",
 		"maestro", "update", "completion", "version", "release", "help",

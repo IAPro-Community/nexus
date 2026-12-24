@@ -26,6 +26,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'extension-library',
+    revision: 1,
+    surfaces: ['settings'],
+    openSurface: 'settings-extensions',
+    target: '[data-tour="extension-library"]',
+    title: 'discovery.extensionsTitle',
+    summary: 'discovery.extensionsBody',
+    tourStep: 'extension-library',
+  },
+  {
     id: 'manager-usage-history',
     revision: 1,
     surfaces: ['resources'],

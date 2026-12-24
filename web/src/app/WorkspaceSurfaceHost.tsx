@@ -696,6 +696,7 @@ function isSettingsTab(
   | 'capacity'
   | 'hud'
   | 'notifications'
+  | 'extensions'
   | 'remote' {
   return (
     value === 'appearance' ||
@@ -705,6 +706,7 @@ function isSettingsTab(
     value === 'capacity' ||
     value === 'hud' ||
     value === 'notifications' ||
+    value === 'extensions' ||
     value === 'remote'
   );
 }

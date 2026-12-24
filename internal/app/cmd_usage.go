@@ -425,6 +425,7 @@ func usageAll() {
   {{.P}} providers status [--json]    Show installation and registration lifecycle
   {{.P}} providers register <provider> [--profile <name>] [--no-login]
   {{.P}} profiles [--json]            List configured profiles, auth status & priorities
+  {{.P}} extensions <command> [--json] List, check, sync or roll back approved skills and plugins
   {{.P}} paths                        Show Nexus data and configuration paths
   {{.P}} add <provider> [name]        Add a new provider authentication profile
   {{.P}} import                       Discover & import active CLI sessions from this computer

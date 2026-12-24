@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
@@ -172,6 +173,7 @@ func (e *Executor) RunWithFallbackStrategyContext(
 	// Same-generation executions may run concurrently. The durable reservation
 	// fences account-generation changes and monitoring activation, while the
 	// provider remains responsible for its own quota and concurrency limits.
+	extensions.Prepare(ctx, provider, currentProfile.Name)
 	admission, err := profilepolicy.AdmitExecution(provider, currentProfile.Name)
 	if err != nil {
 		return err

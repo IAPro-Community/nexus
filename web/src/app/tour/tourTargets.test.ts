@@ -80,6 +80,13 @@ describe('contextual tour target resolution', () => {
     }
   });
 
+  it('keeps the extension library within the settings instance', () => {
+    const library = target(true);
+    const selector = '[data-tour="extension-library"]';
+    expect(findTourTarget(scope(library), selector)).toBe(library);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
+
   it('keeps notification category discovery inside the Settings surface scope', () => {
     const selector = '[data-tour="notification-category-settings"]';
     const categorySettings = target(true);

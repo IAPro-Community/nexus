@@ -14,6 +14,7 @@ import (
 
 	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
@@ -85,6 +86,7 @@ func Create(provider, name string) (model.Profile, error) {
 	if !strings.EqualFold(provider, "agy") {
 		_, _ = AdoptHostAuth(context.Background(), p)
 	}
+	extensions.Prepare(context.Background(), provider, name)
 	return p, nil
 }
 
@@ -146,6 +148,9 @@ func Delete(provider, name string) error {
 	// revalidating a generation, in this process and in any other Nexus process
 	// sharing the data directory.
 	err = usagegen.WithLock(func() error {
+		if err := profilepolicy.DeleteAllowedWithin(provider, name); err != nil {
+			return err
+		}
 		return os.RemoveAll(root)
 	})
 	if err != nil {

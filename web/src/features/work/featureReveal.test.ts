@@ -137,6 +137,18 @@ describe('global feature announcement handoff', () => {
     expect(item?.id).toBe('remote-access-push-notifications');
   });
 
+  it('reveals distribution only inside the selected project settings', () => {
+    requestFeatureReveal('extension-library', 'project-A', 1000);
+    expect(consumeFeatureReveal('project-B', 'settings', () => true, 1001)).toBeNull();
+    const item = consumeFeatureReveal(
+      'project-A',
+      'settings',
+      (target) => target === '[data-tour="extension-library"]',
+      1002,
+    );
+    expect(item?.openSurface).toBe('settings-extensions');
+  });
+
   it('expires old requests so tours cannot surprise users later', () => {
     requestFeatureReveal('composer-idea-workspace', 'project-A', 1000);
     expect(hasPendingFeatureReveal('project-A', 'composer-start', 32_000)).toBe(false);

@@ -43,6 +43,7 @@ const sourcePaths = [
   '../chat/ChatSurface.tsx',
   '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
+  '../settings/extensions/ExtensionSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
 ];
 const uiSources = sourcePaths.map((path) => readFileSync(join(folder, path), 'utf8')).join('\n');

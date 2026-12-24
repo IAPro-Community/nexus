@@ -341,6 +341,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   settings: [
     {
+      id: 'extension-library',
+      target: '[data-tour="extension-library"]',
+      title: 'tour.extensionsTitle',
+      body: 'tour.extensionsBody',
+    },
+    {
       id: 'remote-stable-url',
       target: '[data-tour="remote-tunnel-card"]',
       title: 'tour.remoteStableUrlTitle',

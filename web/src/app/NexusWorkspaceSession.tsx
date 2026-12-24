@@ -726,10 +726,10 @@ const WorkspaceCoordinator: React.FC<{
         navigate('/agents');
         return;
       }
-      if (kind === 'settings-notifications') {
+      if (kind === 'settings-notifications' || kind === 'settings-extensions') {
         open({
           ...projectSurface(project.id, 'settings'),
-          data: { settingsTab: 'notifications' },
+          data: { settingsTab: kind === 'settings-extensions' ? 'extensions' : 'notifications' },
         });
         return;
       }

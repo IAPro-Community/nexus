@@ -84,6 +84,7 @@
   "help.cmd.accounts": "Contas, cota e saúde dos perfis; adicionar, remover, trocar e explicar uma conta.",
   "help.cmd.providers": "Provedores instalados, estado de registro e criação de perfil isolado.",
   "help.cmd.profiles": "Perfis configurados com autenticação e prioridade.",
+  "help.cmd.extensions": "Consulte e sincronize skills e plugins aprovados entre perfis.",
   "help.cmd.projects": "Cadastrar, listar e limpar projetos.",
   "help.cmd.agents": "Agentes persistentes de um projeto.",
   "help.cmd.plan": "Listar, criar, compilar e executar WorkPlans.",
