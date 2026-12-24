@@ -115,7 +115,8 @@ func (l *library) applyTarget(ctx context.Context, t Target, v *View, automatic,
 		remove := a.Status == "remove"
 		want := v.Policy.Items[item.ID].Digest
 		if item.Provider != "" {
-			status, changed := syncPlugin(ctx, t, item, a.Status, want, before.Digest)
+			pin := l.state.ClaudePins[item.ID+"|"+want]
+			status, changed := syncPlugin(ctx, t, item, a.Status, want, before.Digest, pin)
 			a.Status = status
 			if !changed {
 				continue
@@ -289,12 +290,18 @@ func sharedPluginLink(t Target) bool {
 func restorePluginLink(t Target) bool {
 	parent := filepath.Dir(t.home)
 	backup := filepath.Join(parent, "extensions-legacy-plugins")
+	plugins := filepath.Join(t.home, "plugins")
+	// Failed catalog lookups commonly leave an empty private directory.
+	// Remove it only when empty. Preserve anything the provider created.
+	if ordinaryDir(plugins) && os.Remove(plugins) == nil {
+		return os.Rename(backup, plugins) == nil
+	}
 	dir, err := os.MkdirTemp(parent, "extensions-interrupted-*")
 	if err != nil {
 		return false
 	}
-	plugins := filepath.Join(t.home, "plugins")
 	if os.Rename(plugins, filepath.Join(dir, "plugins")) != nil {
+		_ = os.Remove(dir)
 		return false
 	}
 	return os.Rename(backup, plugins) == nil

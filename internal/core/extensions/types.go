@@ -99,6 +99,7 @@ type journalEntry struct {
 	Remove   bool   `json:"remove"`
 }
 type manifest struct {
+	ClaudePins   map[string]string             `json:"claudePins,omitempty"`
 	Journal      map[string]journalEntry       `json:"journal,omitempty"`
 	Replacements map[string]string             `json:"replacements,omitempty"`
 	Schema       int                           `json:"schema"`
@@ -115,12 +116,13 @@ func defaults() manifest {
 }
 
 type library struct {
-	dir      string
-	state    manifest
-	targets  []Target
-	items    map[string]*Item
-	observed map[string]map[string]string
-	warnings []string
+	claudeCommits map[string]string
+	dir           string
+	state         manifest
+	targets       []Target
+	items         map[string]*Item
+	observed      map[string]map[string]string
+	warnings      []string
 }
 
 func (t Target) destination() string {

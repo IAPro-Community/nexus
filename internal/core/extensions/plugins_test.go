@@ -47,10 +47,25 @@ func TestMissingPluginCLIAndSharedCache(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	outcome, _ := syncPlugin(ctx, v.Targets[1], &v.Items[0], "install", "1.0", "")
+	outcome, _ := syncPlugin(ctx, v.Targets[1], &v.Items[0], "install", "1.0", "", "")
 	if outcome != "unavailable" || !sharedPluginLink(v.Targets[1]) {
 		t.Fatal(outcome)
 	}
+	if dirs, err := filepath.Glob(filepath.Join(filepath.Dir(home), "extensions-interrupted-*")); err != nil || len(dirs) != 0 {
+		t.Fatal("empty lookup left backup directories", dirs, err)
+	}
+	if err := preparePlugins(v.Targets[1]); err != nil {
+		t.Fatal(err)
+	}
+	file(t, filepath.Join(plugins, "partial"), "preserved")
+	if !restorePluginLink(v.Targets[1]) || !sharedPluginLink(v.Targets[1]) {
+		t.Fatal("could not restore original link")
+	}
+	dirs, err := filepath.Glob(filepath.Join(filepath.Dir(home), "extensions-interrupted-*"))
+	if err != nil || len(dirs) != 1 {
+		t.Fatal("missing backup of provider data", dirs, err)
+	}
+	wantFile(t, filepath.Join(dirs[0], "plugins/partial"), "preserved")
 	wantFile(t, filepath.Join(host, ".codex/plugins/data/private"), "private")
 }
 
@@ -81,7 +96,9 @@ func TestNativePluginDistribution(t *testing.T) {
 		t.Run(provider, func(t *testing.T) {
 			sandbox(t)
 			marketplace := t.TempDir()
-			entry := `{"name":"demo","version":"1.0.0","source":"./demo"}`
+			// Claude's official catalog often leaves version in the plugin
+			// manifest rather than repeating it in the marketplace listing.
+			entry := `{"name":"demo","source":"./demo"}`
 			meta := ".claude-plugin"
 			if provider == "codex" {
 				meta = ".agents/plugins"
@@ -98,7 +115,15 @@ func TestNativePluginDistribution(t *testing.T) {
 				if err := os.Remove(filepath.Join(home, "auth.json")); err != nil {
 					t.Fatal(err)
 				}
-				cmd := exec.Command(bin, "plugin", "marketplace", "add", marketplace)
+				registered := marketplace
+				if provider == "claude" {
+					// Match the default location of a locally cached Claude catalog.
+					registered = filepath.Join(home, ".claude/plugins/marketplaces/fixture")
+					if err := os.CopyFS(registered, os.DirFS(marketplace)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command(bin, "plugin", "marketplace", "add", registered)
 				cmd.Dir = home
 				cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "CODEX_HOME=" + home, "CLAUDE_CONFIG_DIR=" + filepath.Join(home, ".claude"), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1"}
 				if err := cmd.Run(); err != nil {

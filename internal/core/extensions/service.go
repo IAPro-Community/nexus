@@ -136,7 +136,7 @@ func (l *library) plan(req Request) (View, error) {
 			v.Actions = append(v.Actions, Action{t.ID, id, status})
 		}
 	}
-	v.Token = hash([]any{req.Operation, l.state.Revision, p, generations, l.observed, v.Actions, v.Warnings, v.Items})
+	v.Token = hash([]any{req.Operation, l.state.Revision, p, generations, l.observed, v.Actions, v.Warnings, v.Items, l.claudeCommits})
 	return v, nil
 }
 
@@ -226,6 +226,9 @@ func reconcile(ctx context.Context, req Request, provider, name string, automati
 		return View{}, err
 	}
 	changed := hash(v.Policy) != hash(l.state.Policy)
+	if !automatic {
+		l.approveClaudePins(v.Policy)
+	}
 	if req.Operation == "save" || req.Operation == "rollback" {
 		l.state.Replacements = map[string]string{}
 		for _, a := range v.Actions {

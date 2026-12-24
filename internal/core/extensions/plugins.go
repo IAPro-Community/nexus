@@ -18,13 +18,15 @@ import (
 func validVersion(v string) bool { return safeName(v) && v != "unknown" }
 
 type registration struct {
-	Scope      string `json:"scope"`
-	Version    string `json:"version"`
-	ID         string `json:"id"`
-	PluginID   string `json:"pluginId"`
-	Enabled    bool   `json:"enabled"`
-	Installed  bool   `json:"installed"`
-	AuthPolicy string `json:"authPolicy"`
+	Source     json.RawMessage `json:"source"`
+	Commit     string          `json:"gitCommitSha"`
+	Scope      string          `json:"scope"`
+	Version    string          `json:"version"`
+	ID         string          `json:"id"`
+	PluginID   string          `json:"pluginId"`
+	Enabled    bool            `json:"enabled"`
+	Installed  bool            `json:"installed"`
+	AuthPolicy string          `json:"authPolicy"`
 }
 
 // Only read installation declarations. A cached download is not evidence of
@@ -74,6 +76,9 @@ func (l *library) plugins(provider, home, id, source string) {
 			for _, e := range entries {
 				if e.Scope == "user" {
 					record(name, e.Version, settings.Enabled[name])
+					if settings.Enabled[name] {
+						l.observeClaudeCommit(name, e.Version, e.Commit)
+					}
 					break
 				}
 			}
@@ -239,7 +244,7 @@ func pluginCommand(provider, name, action string) []string {
 
 // Both CLIs install by marketplace selector, not by version. Decline an
 // unpinned upgrade when the catalog cannot confirm the reviewed version.
-func availableVersion(ctx context.Context, t Target, name, want string) bool {
+func availableVersion(ctx context.Context, t Target, name, want, pin string) bool {
 	args := []string{"list", "--available", "--json"}
 	if t.Provider == "codex" {
 		_, market, _ := strings.Cut(name, "@")
@@ -255,13 +260,16 @@ func availableVersion(ctx context.Context, t Target, name, want string) bool {
 	}
 	for _, entry := range result.Available {
 		if entry.PluginID == name {
+			if entry.Version == "" && t.Provider == "claude" {
+				return claudeSourceMatches(t.home, entry, want, pin)
+			}
 			return entry.Version == want
 		}
 	}
 	return false
 }
 
-func syncPlugin(ctx context.Context, t Target, i *Item, action, want, previous string) (outcome string, modified bool) {
+func syncPlugin(ctx context.Context, t Target, i *Item, action, want, previous, pin string) (outcome string, modified bool) {
 	linked := sharedPluginLink(t)
 	if err := preparePlugins(t); err != nil {
 		return "blocked", false
@@ -295,7 +303,7 @@ func syncPlugin(ctx context.Context, t Target, i *Item, action, want, previous s
 	if exists && action != "remove" {
 		action = "update"
 	}
-	if action != "remove" && !availableVersion(ctx, t, i.Name, want) {
+	if action != "remove" && !availableVersion(ctx, t, i.Name, want, pin) {
 		return "unverified", false
 	}
 	if _, err = runPlugin(ctx, t, pluginCommand(t.Provider, i.Name, action)...); err != nil {
