@@ -1,40 +1,46 @@
 # IAPro Nexus
 
-**A local workstation for operating coding agents.**
+**Return to the right project and verify your work in the terminal.**
 
-Projects, persistent agents, supervised terminal sessions, providers, worktrees and automation in one Web, Desktop and CLI experience.
+Nexus groups local terminals and coding agents by project. Start without an AI account and connect a provider when you need one.
 
 <p align="center"><a href="README.md">Português</a> · <strong>English</strong> · <a href="README.es.md">Español</a></p>
+
+## TL;DR
+
+[**Download v1.0.1 for Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+or follow the [installation guide](docs/getting-started/installation.md) to verify the DEB or CLI archive.
+The December 11, 2026 release (`7e110c64`) shipped under a certification waiver.
+Windows and macOS were excluded. Certification of the 48 Agent Workspace v1 obligations
+remains pending. See [release status](docs/release-status.md).
+
+## Start with a local terminal
+
+1. With the CLI installed, run `nexus web` and open the private local URL it prints.
+2. Add a project folder and open **Project Terminal**.
+3. Check the folder with `pwd`. In a Git repository, run `git status --short --branch`.
+4. Reload the page while the shell is running. Return to the terminal and check its output before repeating a command.
+
+An exited shell requires a new session. **New AI Session** is optional and requires
+a configured provider that may charge for usage. Composer, Flow and Missions are opt-in.
+
+### Build the development branch
+
+Use Go 1.26.12, Node.js 22, Bun 1.3.9, Git and Make. The branch may contain changes
+since the published release. See [build instructions](BUILD.md).
+
+```bash
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
+cd nexus
+bun install --cwd web --frozen-lockfile
+make build
+./nexus version --json
+./nexus web
+```
 
 ![IAPro Nexus workspace](docs/assets/screenshots/workspace-overview.png)
 
 <p align="center"><img src="docs/assets/promo/promo-nexus-hero.png" alt="IAPro Nexus — local workstation for coding agents" width="720"></p>
-
-## TL;DR
-
-IAPro Nexus is a local workstation for working with coding agents. It organizes projects, persistent agents, sessions, supervised terminals, providers, worktrees and usage/quota around one Core. The simplest path is: open a project, create an AI Session, choose a provider and work in the terminal. Composer, Flow, Mission and Maestro are progressive layers, not prerequisites for direct work.
-
-## Start in minutes
-
-The source candidate on `release/v1.0.0` declares **`1.0.1`** as checked on 2026-11-22; this is **not** a certified or published stable 1.0. The source repository is public; history and third-party licensing review remain open release gates. Platform support requires exact-SHA validation. Do not derive binary download URLs from historical tags or source versions.
-
-### Developers (build from source)
-
-Requirements: Go 1.25+ and Bun 1.3.9+.
-
-```bash
-git clone https://github.com/IAPro-Community/nexus.git
-cd nexus
-bun install --cwd web --frozen-lockfile
-make build
-./nexus doctor
-./nexus web
-```
-
-For development from source, platform-specific build paths exist, but source
-integration alone is not a public support or certification claim.
-
-Then follow **+ New → AI Session → provider → terminal**. You do not need Composer, Flow or Mission for direct work.
 
 ## Web, Desktop and CLI
 
@@ -74,5 +80,3 @@ license terms; contributions sent to the project are licensed under Apache-2.0.
 **Community direction:** a fully functional, local Nexus Community with Composer, Flow, agents and Missions, funded voluntarily and eventually through optional managed services and enterprise support—not paywalls on core functionality. External AI providers may charge their own fees.
 
 [Open-source transition plan](docs/legal/OPEN_SOURCE_TRANSITION.md) · [Current licensing terms](docs/legal/LICENSING.md) · [Contributing](CONTRIBUTING.md) · [Forks and upstream](docs/community/FORKS_AND_UPSTREAM.md) · [Trademark/branding](docs/legal/TRADEMARK_POLICY.md) · [Funding](docs/community/FUNDING.md) · [Third-party notices](docs/legal/THIRD_PARTY_NOTICES.md).
-
-Stable release certification remains **NO-GO** pending exact-SHA validation.

@@ -1,104 +1,67 @@
-# Quick Start
+# Primeiro projeto local
 
-## TL;DR
+Abra um terminal, confirme a pasta e volte à mesma sessão depois de recarregar a Web.
+O teste funciona sem conta de IA, Composer, Flow ou Maestro.
 
-Em 5–10 minutos, em um ambiente de desenvolvimento já preparado, você pode
-compilar o candidato, abrir a Web local, adicionar um projeto e iniciar uma AI Session. O exemplo usa o fluxo **Direct**, que não
-exige Composer, Flow ou Mission.
+## 1. Escolha a versão
 
-> Estado em 18/10/2026: `release/v1.0.0` com source `1.0.0-beta.10`.
-> A versão **não equivale a v1 estável, instalador público ou plataforma homologada**.
-> O repositório está público; **isso não significa que existam binários certificados**. Veja [release status](release-status.md).
-> License: [Apache-2.0](../LICENSE) — forks, modificações e uso comercial permitidos nos termos da licença.
-> Confirme providers com `nexus doctor` e `nexus providers status --json`.
+A [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1) (`7e110c64`)
+foi publicada apenas para **Linux amd64** com exceção de certificação (waiver).
+Windows e macOS ficaram de fora. As 48 obrigações do Agent Workspace v1 continuam
+sem certificação. Consulte o [status da release](release-status.md).
 
-## 1. Compile o candidato
+**Para usar a distribuição publicada**, siga a [instalação](getting-started/installation.md)
+e execute `nexus version --json` e `nexus web`.
 
-Para avaliação de desenvolvimento do código público, use a compilação do source. Não presuma que exista binário público certificado:
+**Para testar o desenvolvimento**, use Go 1.26.12, Node.js 22, Bun 1.3.9, Git e Make.
+Confira o commit local porque a branch pode incluir mudanças posteriores à publicação.
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
 bun install --cwd web --frozen-lockfile
 make build
-./nexus doctor
-```
-
-A instalação binária assinada passa a ser recomendada somente quando
-[status de release](release-status.md) registrar uma GitHub Release real.
-
-## 2. Abra a workstation local
-
-```bash
+git rev-parse HEAD
+./nexus version --json
 ./nexus web
 ```
 
-Abra a URL de bootstrap que o comando mostrar. Ela é local e de curta duração;
-não a compartilhe. A Web usa loopback por padrão.
+> License: [Apache-2.0](../LICENSE) — forks, modificações e uso comercial permitidos nos termos da licença.
 
-## 3. Registre um projeto e abra uma sessão
+## 2. Confira o projeto
 
-Na Web:
+Mantenha o servidor Web em execução. Abra o endereço temporário que o comando
+mostrar e mantenha-o em sigilo. O acesso usa loopback por padrão.
 
-1. Abra **Projects** e adicione uma pasta de projeto.
-2. Selecione **+ New → AI Session**.
-3. Escolha um provider que apareça disponível localmente.
-4. Trabalhe no terminal da sessão.
-
-Alternativa de terminal:
+1. Em **Projetos**, selecione uma pasta local em **Procurar** e confirme o cadastro.
+2. Abra **Terminal do Projeto**. Se entrou em **Nova Sessão IA**, feche a janela e volte ao projeto.
+3. No terminal, confira a pasta e o identificador do processo do shell.
 
 ```bash
-cd /caminho/do/projeto
-nexus projects add .
-nexus codex
+pwd
+echo $$
 ```
 
-Substitua `codex` por um provider instalado. Não trate o exemplo como uma
-garantia de autenticação: use `nexus providers status --json` para confirmar o
-seu ambiente.
+Em um repositório Git, `git status --short --branch` mostra o ramo e os arquivos
+alterados. Confirme que o destino é o esperado antes de editar.
 
-## 4. Confirme que funcionou
+## 3. Teste a retomada
 
-```bash
-nexus ps --json
-nexus status
-```
+Recarregue a página mantendo o processo ativo. Volte ao mesmo projeto e ao terminal
+existente. Confira a saída anterior, o caminho e o identificador com os mesmos comandos.
+Se o identificador mudou, confira o estado do projeto antes de repetir uma ação.
+Encerrar o shell ou reiniciar a máquina pode exigir uma sessão nova.
 
-Você deve ver o runtime ou o perfil que acabou de usar. Se não aparecer,
-consulte [troubleshooting](operations/troubleshooting.md).
+Se faltar a sessão, consulte `nexus ps --json` e `nexus doctor --json`.
+Para a compilação local, use `./nexus` na pasta de build. Veja
+[diagnóstico](operations/troubleshooting.md).
 
-## Próximos passos
+## 4. Adicione IA se precisar
 
+Confira `nexus providers status --json`. Selecione um provedor instalado e autenticado
+em **Nova Sessão IA**. Se precisar, conecte uma conta em **Uso/Contas**.
+O provedor pode cobrar pelo uso. Quota e estimativas de custo não indicam saldo disponível.
+
+- [Configurar provedores e quota](product/providers-and-usage.md)
 - [Descobrir funcionalidades](features/index.md)
-- [Entender como o Nexus funciona ponta a ponta](product/how-it-works.md)
-- [Consultar o modelo mental](product/mental-model.md)
-- [Configurar providers e quota](product/providers-and-usage.md)
-- [Referência da CLI](cli/README.md)
-
-## Primeira execução assistida
-
-Ao abrir a interface, o cadastro do primeiro projeto consulta **somente** os
-endpoints locais já existentes de detecção de provedores e diagnóstico do
-sistema. A verificação não cria contas, modifica arquivos de configuração,
-executa login nem instala ferramentas de terceiros.
-
-- Se houver conta autenticada detectada, escolha uma pasta real em
-  **Procurar** ou **Localizar repositórios** e abra uma AI Session.
-- Se uma CLI estiver instalada, mas ainda não tiver conta pronta, escolha
-  **Adicionar conta**, confirme o perfil e conclua a autenticação através
-  da seção **Uso/Contas**. Esse passo exige intervenção do usuário.
-- Se não houver CLI detectada, instale uma CLI de provedor compatível de
-  uma fonte oficial; o Nexus não baixa executáveis nem solicita tokens
-  automaticamente.
-- Se um diagnóstico não puder ser obtido, o cadastro de projeto continua
-  disponível: falha de detecção não deve impedir trabalhar em um projeto.
-
-Os antigos atalhos de projetos com caminhos absolutos fictícios foram
-removidos: cada projeto deve apontar para uma pasta selecionada no computador
-real. Quota, estimativa de custo, assinatura e fatura são conceitos diferentes;
-a primeira execução não os converte em crédito disponível.
-
-No gerenciador de projetos, a pasta escolhida em **Procurar** agora é
-passada diretamente ao modal de cadastro. Atalhos chamados de templates,
-mas que não geravam estrutura de projeto nem selecionavam diretórios reais,
-foram retirados da interface até existir um mecanismo de scaffolding confiável.
+- [Consultar a CLI](cli/README.md)

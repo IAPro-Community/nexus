@@ -1,35 +1,44 @@
 # IAPro Nexus
 
-> **Estado comprobado (22/11/2026):** el source de `release/v1.0.0` declara `1.0.1`. **v1 estable aún no está homologada ni publicada.** No suponga URLs de instaladores a partir de tags antiguas.
+**Retoma el trabajo en el proyecto correcto y comprueba el resultado en la terminal.**
 
-**Una estación de trabajo local para operar coding agents.**
-
-Proyectos, agentes persistentes, sesiones de terminal supervisadas, proveedores, worktrees y automatización en una experiencia integrada de Web, Desktop y CLI.
+Nexus organiza terminales locales y agentes de programación por proyecto. Puedes empezar sin cuenta de IA y conectar un proveedor cuando lo necesites.
 
 <p align="center"><a href="README.md">Português</a> · <a href="README.en.md">English</a> · <strong>Español</strong></p>
 
-![Espacio de trabajo de IAPro Nexus](docs/assets/screenshots/workspace-overview.png)
-
 ## TL;DR
 
-IAPro Nexus es una estación de trabajo local para trabajar con coding agents. Organiza proyectos, agentes persistentes, sesiones, terminales supervisados, proveedores, worktrees y uso/cuota alrededor de un Core común. El camino más sencillo es: abrir un proyecto, crear una AI Session, elegir un proveedor y trabajar en la terminal. Composer, Flow, Mission y Maestro son capas progresivas, no requisitos para el trabajo directo.
+[**Descarga la v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+o consulta la [guía de instalación](docs/getting-started/installation.md) para verificar el DEB o el archivo de la CLI.
+La publicación del 11/12/2026 (`7e110c64`) tuvo una excepción de certificación (waiver).
+Windows y macOS quedaron fuera. Sigue pendiente la certificación de las 48 obligaciones
+de Agent Workspace v1. Consulta el [estado de la versión](docs/release-status.md).
 
-## Empieza en minutos
+## Empieza con una terminal local
 
-El candidato actual `1.0.1` integra plataformas en el código, pero el soporte público depende de pruebas nativas del SHA exacto. El repositorio de source ya es público; la auditoría de historial, licencias y secretos continúa pendiente. No se garantiza un instalador público sin verificar artefactos firmados reales.
+1. Con la CLI instalada, ejecuta `nexus web` y abre la dirección local privada que aparece.
+2. Añade una carpeta de proyecto y abre **Terminal del Proyecto**.
+3. Comprueba la carpeta con `pwd`. En un repositorio Git, ejecuta `git status --short --branch`.
+4. Recarga la página mientras el proceso siga activo. Vuelve a la terminal y revisa la salida antes de repetir un comando.
 
-### Desarrolladores (compilar desde el código)
+Si el proceso terminó, abre otra sesión. **Nueva Sesión IA** es opcional y requiere
+un proveedor configurado que puede cobrar por el uso. Composer, Flow y Missions se activan por separado.
+
+### Compilar la rama de desarrollo
+
+Usa Go 1.26.12, Node.js 22, Bun 1.3.9, Git y Make. La rama puede incluir cambios
+posteriores a la publicación. Consulta la [guía de compilación](BUILD.md).
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
 bun install --cwd web --frozen-lockfile
 make build
-./nexus doctor
+./nexus version --json
 ./nexus web
 ```
 
-Después sigue **+ New → AI Session → proveedor → terminal**. No necesitas abrir Composer, Flow o Mission para trabajar directamente.
+![Espacio de trabajo de IAPro Nexus](docs/assets/screenshots/workspace-overview.png)
 
 ## Web, Desktop y CLI
 
@@ -70,5 +79,3 @@ bajo Apache-2.0.
 **Objetivo comunitario:** Nexus Community completo, local, sin límites artificiales en Composer, Flow, Agents o Missions; financiación futura por donaciones, servicios opcionales y soporte empresarial. Los modelos/proveedores externos pueden tener costes propios.
 
 [Plan de transición open source](docs/legal/OPEN_SOURCE_TRANSITION.md) · [Licenciamiento actual](docs/legal/LICENSING.md) · [Contribuciones](CONTRIBUTING.md) · [Forks y upstream](docs/community/FORKS_AND_UPSTREAM.md) · [Marca](docs/legal/TRADEMARK_POLICY.md) · [Financiación](docs/community/FUNDING.md) · [Avisos de terceros](docs/legal/THIRD_PARTY_NOTICES.md).
-
-La versión estable sigue **NO-GO** hasta la validación del SHA exacto.

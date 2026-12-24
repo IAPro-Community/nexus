@@ -4,11 +4,11 @@
 
 <h1 align="center">IAPro Nexus</h1>
 
-<p align="center"><strong>Uma workstation local e um control plane para coding agents.</strong></p>
+<p align="center"><strong>Retome o trabalho no projeto certo e confira o resultado no terminal.</strong></p>
 
 <p align="center">
-Transforme objetivos em trabalho executável, coordene Agents persistentes, escolha recursos de IA,
-execute com isolamento e só conclua quando houver evidência verificável.
+O Nexus organiza terminais locais e agentes de programação por projeto.
+Você pode começar sem conta de IA e conectar um provedor quando precisar.
 </p>
 
 <p align="center">
@@ -20,76 +20,44 @@ execute com isolamento e só conclua quando houver evidência verificável.
   <a href="README.es.md">Español</a>
 </p>
 
-![Visão geral do Nexus v1](docs/assets/diagrams/nexus-v1-overview.svg)
-
-> **Estado conferido em 22/11/2026:** o source da branch `release/v1.0.0` declara `1.0.1` e mantém histórico de reconciliação técnica registrado em 22/10 (`DEV/validation/current/BETA10_GAP_CLOSURE_20261022.md`).
-> **A v1 estável não está homologada nem publicada.** Não inferir releases ou instaladores a partir da versão do código.
-> Consulte [status da release](docs/release-status.md) e [plataformas](docs/operations/platform-support.md).
-
 ## TL;DR
 
-O Nexus reúne em um único Core:
+[**Baixe a v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+ou siga o [guia de instalação](docs/getting-started/installation.md) para conferir o pacote DEB ou a CLI.
+A publicação de 11/12/2026 (`7e110c64`) teve uma exceção de certificação (waiver).
+Windows e macOS ficaram de fora. A certificação das 48 obrigações do Agent Workspace v1
+continua pendente. Veja o [status da release](docs/release-status.md).
 
-- Projects e workspaces;
-- Agents persistentes;
-- providers, perfis, modelos e quota;
-- terminais e runtimes supervisionados;
-- Composer, WorkPlan e Flow;
-- Missions duráveis;
-- worktrees isolados;
-- Scheduler e políticas de recurso;
-- memória, receipts, artifacts e evidência;
-- recovery, intervenção humana e Definition of Done global.
+## Primeiro projeto sem conta de IA
 
-Para uma tarefa simples, use **Direct**. Para um objetivo complexo, o caminho
-canônico é:
+1. Com a CLI instalada, execute `nexus web` e abra o endereço local exibido.
+2. Adicione a pasta de um projeto e abra **Terminal do Projeto**.
+3. Confira a pasta com `pwd`. Em um repositório Git, execute `git status --short --branch`.
+4. Recarregue a página com o processo ativo. Retome o terminal e confira a saída antes de repetir qualquer comando.
 
-```text
-Objetivo → Composer → WorkPlan → Flow → GO → MissionRunner → Agents → Evidência → COMPLETED_VERIFIED
-```
+Uma sessão encerrada precisa ser aberta de novo. Para usar IA, escolha **Nova Sessão IA**
+com um provedor configurado. O uso pode gerar cobrança. Composer, Flow e Missions
+são recursos opcionais. Veja o [passo a passo](docs/quick-start.md).
 
-→ [Entenda o fluxo ponta a ponta](docs/product/how-it-works.md)
+### Compilar a versão em desenvolvimento
 
-## Comece em 5–10 minutos
-
-O caminho recomendado para primeiro uso é **Direct**:
-
-```text
-Project → + New → AI Session → Provider → Terminal
-```
-
-### Instalação e disponibilidade
-
-O código-fonte está público no GitHub, mas sua exposição histórica e os direitos de terceiros ainda exigem auditoria; **o código público não equivale a instalador certificado**.
-Não há neste documento um download de instalador público verificado para a
-versão candidata. A distribuição depende de artefatos reais, assinatura e
-certificação exact-SHA. Veja [instalação](docs/getting-started/installation.md).
-
-### Compilar do source
-
-Requisitos de desenvolvimento: Go 1.25+, Bun 1.3.9+, Git e Make.
+Use Go 1.26.12, Node.js 22, Bun 1.3.9, Git e Make. A branch de desenvolvimento
+pode conter mudanças posteriores à distribuição publicada. Confira o commit com
+`git rev-parse HEAD` e consulte o [guia de compilação](BUILD.md).
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
 bun install --cwd web --frozen-lockfile
 make build
-./nexus doctor
+./nexus version --json
 ./nexus web
 ```
 
-O comando `nexus web` inicia a interface de workspace em loopback (`127.0.0.1:13000` e `http://nexus.localhost:13000` via resolução local RFC 6761). Modificações em `/etc/hosts` são estritamente opcionais e desativadas por padrão, exigindo `NEXUS_ENABLE_HOSTS_FILE=1`.
+A interface Web usa loopback. Mantenha o endereço de acesso em sigilo.
+A edição de `/etc/hosts` é opcional e desativada por padrão.
 
-Depois:
-
-1. adicione um projeto;
-2. use **+ New → AI Session**;
-3. selecione um provider disponível;
-4. trabalhe no terminal.
-
-Composer, Flow, Mission e Maestro **não são pré-requisitos** para esse caminho.
-
-→ [Quick Start completo](docs/quick-start.md)
+![Visão geral do Nexus v1](docs/assets/diagrams/nexus-v1-overview.svg)
 
 ## Veja o produto
 
@@ -134,7 +102,7 @@ O status efetivo de cada um dos 11 recursos opcionais pode ser auditado na aba *
 
 ### Agent ≠ provider
 
-Um **Agent** é uma identidade persistente. Codex, Claude, Gemini, AGY, OpenCode
+Um **Agent** é uma identidade persistente. Codex, Claude, AGY, OpenCode
 e outros executores são recursos que podem ser selecionados conforme
 capacidade, policy e disponibilidade.
 
@@ -260,9 +228,8 @@ Rollout inicial: feature flag `hud`, desligada por padrão. Consulte
 | **Desktop** | shell nativo quando a plataforma possui evidência correspondente |
 | **CLI** | automação, diagnóstico, scripting, execução headless e terminal |
 
-O candidato v1 integra Linux amd64, Windows amd64 e macOS arm64. O suporte
-público de cada target permanece UNVERIFIED até a certificação nativa
-correspondente. Veja [Suporte de plataformas](docs/operations/platform-support.md).
+A v1.0.1 inclui CLI, desktop Wails e HUD para Linux amd64. A certificação
+nativa nas três plataformas segue pendente. Veja [Suporte de plataformas](docs/operations/platform-support.md).
 
 ## Documentação
 
@@ -295,9 +262,8 @@ Diagramas conceituais ficam em `docs/assets/diagrams/`.
 
 ## Status de release
 
-A documentação de produto descreve **como o source candidato funciona**. A
-autorização para uma release estável exige certificação separada do mesmo SHA,
-incluindo plataformas nativas e demais gates definidos no programa de fechamento.
+As seções técnicas descrevem o código em desenvolvimento. Confira os artefatos
+e as exceções de cada versão antes de escolher o que instalar.
 
 → [Status autoritativo](docs/release-status.md)
 

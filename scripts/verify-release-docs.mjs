@@ -38,5 +38,32 @@ if (sdk && !notices.includes('revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18
 if (!hud.includes('release/v1.0.0')) errors.push('HUD doc must reference canonical release branch');
 if (web.version !== read('VERSION').trim()) errors.push('Web/source VERSION mismatch');
 if (read('README.md').includes('O repositório continua privado')) errors.push('README has stale repository visibility claim');
+// The distribution record and source VERSION can diverge. Check each independently.
+const record = read('docs/release-status.md').split('## Contrato de release')[0];
+const releaseURL = record.match(/https:\/\/github\.com\/IAPro-Community\/nexus\/releases\/tag\/v[\d.]+/)?.[0];
+const sourceSHA = record.match(/commit `([0-9a-f]{40})`/)?.[1];
+const toolchain = go.match(/^toolchain go([\d.]+)$/m)?.[1];
+const obligations = record.match(/Agent Workspace v1 \((\d+) obrigações\)/)?.[1];
+if (!releaseURL || !sourceSHA || !toolchain || !obligations) errors.push('missing published release or toolchain metadata');
+const entryPoints = [
+  'README.md', 'README.en.md', 'README.es.md', 'BUILD.md', 'docs/quick-start.md',
+  'docs/getting-started/installation.md', 'docs/operations/platform-support.md',
+];
+for (const file of entryPoints) {
+  const text = read(file);
+  for (const field of [releaseURL, sourceSHA?.slice(0, 8), 'Linux amd64', 'waiver', obligations, 'Agent Workspace v1', 'Go ' + toolchain]) {
+    if (field && !text.includes(field)) errors.push(file + ' lacks release context: ' + field);
+  }
+  if (file !== 'docs/operations/platform-support.md' &&
+      !text.includes('git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git')) {
+    errors.push(file + ' must select the development branch explicitly');
+  }
+}
+const install = read('docs/getting-started/installation.md');
+const assets = [...record.matchAll(/\| `(nexus[^`]+)` \| `[a-f0-9]{64}`/g)];
+if (!assets.length) errors.push('published digest table missing');
+for (const [, asset] of assets) {
+  if (!install.includes(asset)) errors.push('installation guide lacks published artifact: ' + asset);
+}
 if (errors.length) { errors.forEach((e) => console.error('release docs: ' + e)); process.exitCode = 1; }
 else console.log('release source/documentation manifest checks passed');

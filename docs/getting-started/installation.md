@@ -1,6 +1,11 @@
-# Instalação nativa por release assinada
+# Instalação do Nexus
 
-A release estável Nexus v1 **ainda não foi homologada nem publicada**. O source `release/v1.0.0` declara `1.0.0-beta.10` na linha beta.10. Plataformas e instaladores exigem validação e assinatura no SHA exato; o registro anterior de `v1.0.0-beta.1` é histórico, não confirmação de URL ativa.
+A [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1) foi publicada
+em 11/12/2026 para **Linux amd64** sob exceção de certificação (waiver).
+O [registro de release](../release-status.md) identifica o commit
+`7e110c64456309a8a8eb59259165fb8c45a1996c` e os hashes da CLI e do DEB.
+Windows e macOS ficaram fora desta versão. As 48 obrigações do Agent Workspace v1
+continuam sem certificação.
 
 | Quero… | Documento |
 | --- | --- |
@@ -11,57 +16,47 @@ A release estável Nexus v1 **ainda não foi homologada nem publicada**. O sourc
 
 ## Instalação binária
 
-**Nenhum endereço de download de artefato foi validado nesta revisão.** Antes de seguir um link de instalação, confirme a existência da release, a plataforma, o SHA, o checksum e a assinatura no canal oficial. Não execute um `curl | bash` inventado ou baseado em tag histórica.
+Na [página da versão](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1),
+abra **Assets**. Confira a arquitetura com `uname -m` (`x86_64`). Baixe o arquivo
+adequado e compare o resultado de `sha256sum` com o SHA-256 da publicação e do
+[registro local](../release-status.md). Interrompa se o arquivo ou a referência
+estiver indisponível ou se houver divergência. O checksum verifica os bytes.
+O instalador oficial também autentica o manifesto assinado.
 
-O caminho para quem pretende compilar o source público está em [Desenvolvimento a partir do source](#desenvolvimento-a-partir-do-source). Uma versão binária documentada será disponibilizada somente após os gates exigidos em [Suporte de plataformas](../operations/platform-support.md).
+| Uso no Linux amd64 | Arquivo da v1.0.1 |
+| --- | --- |
+| CLI em distribuição compatível com DEB | `nexus_1.0.1_linux_amd64.deb` |
+| CLI independente com Web local | `nexus_Linux_x86_64.tar.gz` |
+| Aplicativo Wails | `nexus-desktop_Linux_x86_64.tar.gz` |
+| HUD | `nexus-hud_Linux_x86_64.tar.gz` |
+
+Para o DEB, na pasta do download, confira primeiro o resultado de
+`sha256sum nexus_1.0.1_linux_amd64.deb`. Após confirmar a correspondência, use
+o gerenciador de pacotes da sua distribuição. Em um sistema compatível com APT, execute
+`sudo apt install ./nexus_1.0.1_linux_amd64.deb`.
+
+Para a CLI independente, confira `sha256sum nexus_Linux_x86_64.tar.gz`,
+extraia o arquivo em uma pasta vazia e use `./nexus` a partir do diretório do binário.
+Confira `nexus version --json` e inicie `nexus web`. Adicione uma pasta e abra
+**Terminal do Projeto** sem conta de IA. O [guia rápido](../quick-start.md)
+mostra como verificar o destino e retomar uma sessão ativa.
 
 ## Windows e macOS
 
-O trabalho anteriormente planejado para a linha 1.1 foi incorporado à própria
-**v1.0 enquanto ela ainda está em beta**. O candidato candidato da linha v1 inclui
-Linux + Windows + macOS no source. A publicação dos artefatos nativos continua
-bloqueada até o mesmo SHA concluir a certificação correspondente.
+Os requisitos abaixo descrevem a certificação de futuros pacotes nativos.
+A [matriz de suporte](../operations/platform-support.md) registra as pendências.
 
 ### Windows amd64
 
-O caminho de distribuição passa a ser o instalador NSIS assinado:
-
-```text
-nexus-setup-Windows_x86_64.exe
-```
-
-Windows amd64 faz parte do candidato candidato da linha v1. A certificação exige
-Authenticode válido, timestamp, build Wails nativo, ConPTY/Named Pipe E2E e
-smoke completo de install/version/doctor/uninstall. O NSIS instala também o
-`nexus-hud.exe`, certificado e assinado no mesmo SHA. `install.ps1`
-continua disponível para automação, mas o instalador nativo é o bootstrap
-recomendado para usuários Windows.
-
-Para instalações só da CLI, use `install.ps1 -Version vX.Y.Z -NoDesktop -WebShortcut`
-se quiser o atalho **IAPro Nexus Web** na área de trabalho e no Menu Iniciar.
-É opcional e abre o Workspace Web local, sem ativar o acesso remoto ou substituir
-o atalho Desktop. Links já existentes não são sobrescritos. Na desinstalação só
-saem os atalhos registrados e que ainda apontem para o executável e ação originais.
-
+O instalador previsto é `nexus-setup-Windows_x86_64.exe`. A certificação exige
+Authenticode válido, timestamp, build Wails nativo, testes ConPTY/Named Pipe
+e validação da instalação, versão, diagnóstico e desinstalação.
 
 ### macOS arm64
 
-O caminho de distribuição passa a ser o pacote notarizado:
-
-```text
-nexus-installer_Darwin_arm64.pkg
-```
-
-macOS arm64 faz parte do candidato candidato da linha v1. A certificação exige
+O pacote previsto é `nexus-installer_Darwin_arm64.pkg`. A certificação exige
 Developer ID, notarização Apple, stapling, Gatekeeper, build Wails nativo,
-PTY/socket E2E e smoke completo de install/version/doctor/uninstall. O pacote
-instala o CLI em
-`/usr/local/bin/nexus`, o app em `/Applications/IAPro Nexus.app`, o HUD em
-`/Applications/IAPro Nexus HUD.app` e `nexus-uninstall` para remoção
-preservando dados.
-
-Consulte [Suporte de plataformas](../operations/platform-support.md) para os
-runners, secrets e gates exact-SHA.
+testes PTY/socket e validação do ciclo de instalação.
 
 ## O que o instalador verifica
 
@@ -117,12 +112,12 @@ O método depende do pacote que foi efetivamente instalado. Use o desinstalador 
 
 ## Desenvolvimento a partir do source
 
-O source é um caminho de engenharia, não o bootstrap recomendado de cliente.
+A branch de desenvolvimento pode conter mudanças posteriores à publicação.
 
-Requisitos para o fluxo manual abaixo: Go 1.25+, Bun 1.3.9+, Git e Make. No Windows, `install.ps1 -BuildFromSource` compila diretamente com Bun + Go e **não exige GNU Make**.
+Requisitos para o fluxo manual abaixo: Go 1.26.12, Node.js 22, Bun 1.3.9, Git e Make. No Windows, `install.ps1 -BuildFromSource` compila diretamente com Bun + Go e **não exige GNU Make**.
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
 bun install --cwd web --frozen-lockfile
 make build
@@ -143,13 +138,12 @@ No Docker, probes de Desktop e runtimes nativos podem aparecer como N/A.
 
 ## Próximo passo
 
-[Primeiro projeto](first-project.md)
+[Primeiro projeto local](../quick-start.md)
 
 
 ## Homologação do candidato da linha v1
 
-Enquanto o GitHub Actions estiver indisponível por créditos, execute a
-homologação automatizável localmente:
+Para executar as verificações automatizáveis localmente, use o comando abaixo.
 
 ```bash
 ./scripts/homologate-beta.sh

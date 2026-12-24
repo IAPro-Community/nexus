@@ -1,15 +1,27 @@
 # Suporte de plataformas
 
-A linha **Nexus 1.0 ainda está em beta**. O trabalho que estava separado como
-“1.1” foi incorporado à linha de desenvolvimento da v1. A versão-fonte corrente
-é declarada em `VERSION` e `web/package.json`; a situação de homologação
-vigente está em [status da release](../release-status.md). A presença de uma
-versão beta no source não constitui certificação exact-SHA.
+## Distribuição publicada
 
-O registro histórico da última beta anterior menciona `v1.0.0-beta.1` (Linux amd64); a disponibilidade pública atual dos artefatos exige verificação independente.
-O source candidato seguinte integra Linux amd64, Windows amd64 e macOS arm64,
-mas nenhuma dessas plataformas deve ser anunciada como certificada para a nova
-beta antes da evidência exact-SHA correspondente.
+A [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+de 11/12/2026 foi publicada somente para **Linux amd64**, com a exceção de
+certificação (waiver) `NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08`.
+A certificação das 48 obrigações do Agent Workspace v1 permanece pendente.
+O [status da release](../release-status.md) registra os hashes e o escopo
+do commit `7e110c64456309a8a8eb59259165fb8c45a1996c`.
+
+| Plataforma | Distribuição v1.0.1 |
+| --- | --- |
+| Linux amd64 | [CLI, DEB, desktop Wails e HUD](../getting-started/installation.md) |
+| Windows amd64 | Sem artefato publicado |
+| macOS arm64 | Sem artefato publicado |
+
+O [primeiro projeto local](../quick-start.md) pode ser aberto sem conta de IA.
+
+## Matriz de desenvolvimento
+
+A branch `release/v1.0.0` contém código para os três alvos. A tabela mostra
+integrações e requisitos de validação. A certificação exige evidências do SHA
+avaliado em cada plataforma.
 
 | Capacidade | Linux amd64 | Windows amd64 | macOS arm64 |
 | --- | --- | --- | --- |
@@ -26,17 +38,9 @@ beta antes da evidência exact-SHA correspondente.
 
 ## Política de publicação da v1
 
-A presença de código, cross-build ou um merge não caracteriza suporte. A
-publicação continua fail-closed e vinculada ao SHA promovido.
-
-| Release | Plataformas pretendidas | Evidência obrigatória |
-| --- | --- | --- |
-| `v1.0.0-beta.1` | Linux amd64 | evidência histórica já publicada |
-| `v1.0.0-beta.7+` | Linux + Windows + macOS | CI exact-SHA + Windows + macOS + seal |
-| `v1.0.0-rc.*` | Linux + Windows + macOS | CI exact-SHA + Windows + macOS + seal |
-| `v1.0.0` | Linux + Windows + macOS | tudo acima + Stable Certification |
-
-Versões futuras desconhecidas usam a política mais restritiva por padrão.
+O fluxo de publicação exige evidência vinculada ao SHA. A exceção da v1.0.1
+tem o escopo registrado acima. Para uma nova versão, confira a política efetiva
+no [workflow de release](../../.github/workflows/release.yml).
 
 ## Homologação local quando GitHub Actions estiver indisponível
 
@@ -65,7 +69,7 @@ segundo Capacity Monitor.
 | HUD | Linux amd64 | Windows amd64 | macOS arm64 | Web |
 | --- | --- | --- | --- | --- |
 | Projection/Core | integrado | integrado | integrado | integrado |
-| Gadget nativo | build disponível | build disponível | build disponível | N/A |
+| Gadget nativo | integrado | integrado | integrado | N/A |
 | Autostart | adapter Linux | adapter Windows | adapter macOS | N/A |
 | Frameless/always-on-top | compositor/WM dependent | source implementado | source implementado | N/A |
 | Multi-monitor / DPI | UNVERIFIED | UNVERIFIED | UNVERIFIED | viewport |
@@ -86,7 +90,7 @@ certificação até o mesmo SHA passar a matriz nativa exigida.
 | Windows beta.10 (sem signing) | `1.26.12` | `.github/workflows/windows-beta10-homologation.yml` |
 | Certificação nativa assinada | **confirmar runner/workflow efetivamente executado** | `.github/workflows/ci.yml` e `.github/workflows/release.yml` |
 
-`go.mod` exige Go 1.25 como baseline da linguagem, **não** obriga todos os runners a usar o mesmo patch. Uma campanha só certifica o SHA e a toolchain que realmente executou. Divergências entre harness/CI devem ser reconciliadas no relatório antes de marcar PASS.
+O `go.mod` declara `go 1.25.0` para a linguagem e fixa a toolchain Go 1.26.12 para compilação. Uma campanha só certifica o SHA e a toolchain que realmente executou. Divergências entre harness/CI devem ser reconciliadas no relatório antes de marcar PASS.
 
 ## Windows amd64
 
@@ -151,7 +155,7 @@ A certificação produz:
 
 ## Manifesto e updater
 
-A partir de `v1.0.0-beta.7`, o manifesto assinado exige a matriz completa:
+Na v1.0.1, o manifesto sob waiver exige as três chaves Linux e rejeita artefatos Windows e macOS. O fluxo sem a exceção exige a matriz completa.
 
 ```text
 linux_amd64
