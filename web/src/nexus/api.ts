@@ -151,12 +151,18 @@ export interface PushState {
   public_key: string;
   subscriptions: number;
   role?: 'controller' | 'viewer';
+  /** This session came through Nexus Connect. */
+  connect_device?: boolean;
+  /** That phone already gets the notifications at the fixed address. */
+  connect_subscribed?: boolean;
 }
 
 /** A browser push subscription serialized for the Nexus store. */
 export interface PushSubscriptionPayload {
   endpoint: string;
   keys: { p256dh: string; auth: string };
+  language?: string;
+  include_question?: boolean;
 }
 
 export type WorkspaceChatSession = {

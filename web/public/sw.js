@@ -81,16 +81,27 @@ self.addEventListener('push', (event) => {
       data.body = event.data.text();
     }
   }
-  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/';
+  // One slash only: "//host" is another site.
+  const url = typeof data.url === 'string' && /^\/(?![/\\])/.test(data.url) ? data.url : '/';
+  const tag = String(data.tag || 'nexus');
+  const group = typeof data.group === 'string' ? data.group : '';
   event.waitUntil(
-    self.registration.showNotification(String(data.title || 'Nexus'), {
-      body: String(data.body || ''),
-      icon: '/nexus-icon-192.png',
-      badge: '/nexus-icon-96.png',
-      tag: String(data.tag || 'nexus'),
-      data: { url },
-      renotify: Boolean(data.renotify),
-    }),
+    self.registration
+      .showNotification(String(data.title || 'Nexus'), {
+        body: String(data.body || ''),
+        icon: '/nexus-icon-192.png',
+        badge: '/nexus-icon-128.png',
+        tag,
+        data: { url, group },
+      })
+      .then(() => self.registration.getNotifications())
+      // A newer request of the same agent retires the previous one.
+      .then((shown) => {
+        for (const item of shown || []) {
+          if (group && item.data?.group === group && item.tag !== tag) item.close();
+        }
+      })
+      .catch(() => undefined),
   );
 });
 
@@ -102,10 +113,14 @@ self.addEventListener('notificationclick', (event) => {
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then((clients) => {
-        for (const client of clients) {
-          if (client.url === target && 'focus' in client) return client.focus();
+        const open = () => self.clients.openWindow?.(target);
+        const client = clients.find((entry) => entry.url === target) || clients[0];
+        if (!client) return open();
+        // The page navigates itself: a reload would lose what is being typed.
+        if (client.url !== target) {
+          client.postMessage({ type: 'nexus:open-route', url: new URL(target).pathname });
         }
-        return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
+        return client.focus().catch(open);
       })
       .catch(() => undefined),
   );

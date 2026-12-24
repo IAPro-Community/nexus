@@ -115,7 +115,6 @@
 .nx-agent-mini__copy,
 .nx-agent-card__head > div,
 .nx-session-card__head > div,
-.nx-generation-list > div > div,
 .nx-feature-heading > div,
 .nx-settings-card__title > div {
   min-width: 0;
@@ -491,32 +490,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-}
-.nx-generation-list {
-  display: grid;
-  gap: 6px;
-}
-.nx-generation-list > div {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--nx-border);
-  border-radius: 8px;
-  background: var(--nx-bg-elevated);
-  color: var(--nx-accent-text);
-}
-.nx-generation-list strong {
-  font-size: 0.893rem;
-}
-.nx-generation-list small {
-  overflow: hidden;
-  color: var(--nx-muted);
-  font-size: 0.821rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .nx-settings-grid {
   display: grid;

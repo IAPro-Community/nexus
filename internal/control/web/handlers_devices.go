@@ -31,6 +31,7 @@ func (s *Server) handleRemoteDevices(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "unknown device")
 			return
 		}
+		s.forgetPush(func(owner PushOwner) bool { return owner.DeviceID == deviceID })
 		writeJSON(w, http.StatusOK, map[string]any{"revoked": deviceID})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

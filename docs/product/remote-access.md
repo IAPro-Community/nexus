@@ -71,6 +71,22 @@ espera crescente e volta só vendo; o que foi digitado nunca é reenviado. Proce
 encerrado ou acesso revogado encerra as tentativas. Rascunhos ficam no aparelho,
 um por agente.
 
+**Avisos** cobrem missões e perguntas ou aprovações dos agentes, com o mesmo critério
+da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
+verificação ocorre a cada 5 s e só quando há aparelho inscrito. A tela bloqueada
+mostra agente, projeto e tipo do pedido. O texto da pergunta é uma opção de cada
+aparelho, desligada por padrão. Tocar abre `/p/:projeto/terminals/:runtime` na janela
+já aberta. O NEX ativo silencia só os avisos deste computador, não os do celular.
+
+Quem entrou pelo Nexus Connect ativa os avisos no próprio Connect. A inscrição fica no
+endereço fixo e chega ao computador pelo canal cifrado (`push.state`,
+`push.subscribe`, `push.unsubscribe`), por isso sobrevive à troca do link. O
+computador envia o aviso; o Connect não recebe inscrição nem conteúdo. Ao tocar, o
+Connect encontra o link atual e pede a rota ao computador, que só aceita `/agents` ou
+um terminal. Revogar o aparelho apaga a inscrição. Um celular inscrito nos dois
+endereços toca uma vez. Entregas a aparelhos nunca vão para a rede local. No iPhone,
+avisos exigem o Connect instalado na tela inicial.
+
 Verificação: `npm --prefix web run test:e2e:mobile-flow`.
 
 ## URL estável para o app instalável (Named Tunnel)

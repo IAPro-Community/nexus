@@ -787,6 +787,8 @@ export const en = {
         hostOnly: 'Only the main Nexus device can list and revoke paired devices.',
       },
       push: {
+        showQuestion: 'Show the question in the alert',
+        showQuestionHint: 'The text may contain code or data and appears on the lock screen.',
         title: 'Notifications on this device',
         subtitle: 'Nexus alerts even with this page closed. The content is end-to-end encrypted.',
         on: 'This browser receives Nexus alerts.',
@@ -1961,7 +1963,7 @@ export const en = {
       'Remote access now issues a read-only invitation by default. Full control requires an explicit consent, and each paired device can be revoked on its own.',
     remotePushTitle: 'Phone notifications for pending work',
     remotePushBody:
-      'Turn on Web Push and this phone is alerted the moment a run needs your answer, even with Nexus closed. The payload is encrypted for the device that subscribed.',
+      'Agent questions and approvals reach your phone with Nexus closed. Tapping the alert opens the agent.',
     agentsDiffReviewTitle: 'Inline Git diff review to agent',
     agentsDiffReviewBody:
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
@@ -2059,7 +2061,7 @@ export const en = {
       'Read only just observes. Full control runs commands and changes files, and only applies if you choose it. Each device can be removed on its own.',
     remotePushTitle: 'Be alerted when a run needs you',
     remotePushBody:
-      'Enable notifications and this device is woken as soon as a mission reaches a question for you. The alert carries only the question, and the message is encrypted for this device.',
+      'Agent questions and approvals reach your phone with Nexus closed. Tapping the alert opens the agent.',
     composerPurposeTitle: 'What Composer does',
     composerPurposeBody:
       'Composer turns an idea or an existing project into a revisable plan. It does not execute code just by opening a session.',
@@ -4122,6 +4124,14 @@ export const en = {
       insert: 'Insert',
       insertHint: 'Types the text without pressing Enter',
       send: 'Send',
+    },
+    push: {
+      title: 'Know when an agent needs you',
+      hint: 'The alert arrives with Nexus closed and shows only the agent and the project.',
+      connectHint: 'Turn it on in Nexus Connect: alerts keep working when the link changes.',
+      enable: 'Turn on alerts',
+      openConnect: 'Turn on in Nexus Connect',
+      dismiss: 'Not now',
     },
     section: {
       needs_user: 'Needs you',

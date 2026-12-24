@@ -212,11 +212,6 @@
     padding-inline: var(--nx-space-2);
   }
 
-  .nx-rail-item-btn {
-    min-height: 32px;
-    padding-inline: var(--nx-space-2);
-  }
-
   .nx-rail-tool-btn {
     min-height: 32px;
   }

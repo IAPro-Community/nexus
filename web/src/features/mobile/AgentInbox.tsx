@@ -5,6 +5,7 @@ import { Button, EmptyState, InlineAlert } from '../../design-system';
 import { FeatureTour } from '../work/FeatureTour';
 import { AgentInboxRow } from './AgentInboxRow';
 import { countNeedsYou, type AgentInboxItem, type AgentInboxSection } from './agentInboxModel';
+import { PushInvite } from './PushInvite';
 import { useSessionRole } from './useSessionRole';
 import styles from './AgentInbox.module.scss';
 
@@ -37,6 +38,7 @@ export const AgentInbox: React.FC<{
         )}
       </header>
       {viewer ? <InlineAlert tone="info">{t('mobile.viewerNotice')}</InlineAlert> : null}
+      <PushInvite />
       {sections.length === 0 ? (
         <EmptyState
           icon={<Bot size={28} aria-hidden="true" />}

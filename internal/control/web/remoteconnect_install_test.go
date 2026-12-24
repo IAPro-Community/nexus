@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,8 +131,11 @@ func TestRemoteWorkspaceListEnforcesGrantAndPayload(t *testing.T) {
 }
 
 func TestRemoteConnectOperationsAreExplicit(t *testing.T) {
-	open := func(string, string) (RemoteConnectSession, error) { return RemoteConnectSession{}, nil }
-	if _, err := RemoteConnectOperations(workspace.NewStore(t.TempDir()+"/workspace.json"), nil); err == nil {
+	open := RemoteConnectServices{
+		Open: func(string, string, string) (RemoteConnectSession, error) { return RemoteConnectSession{}, nil },
+		Push: &Server{},
+	}
+	if _, err := RemoteConnectOperations(workspace.NewStore(t.TempDir()+"/workspace.json"), RemoteConnectServices{}); err == nil {
 		t.Fatal("operations accepted a missing session opener")
 	}
 	if _, err := RemoteConnectOperations(nil, open); err == nil {
@@ -141,8 +145,12 @@ func TestRemoteConnectOperationsAreExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("operations: %v", err)
 	}
-	if len(operations) != 2 || operations[0].Name != "workspace.list" || operations[1].Name != "session.open" {
-		t.Fatalf("unexpected operation surface: %+v", operations)
+	names := make([]string, 0, len(operations))
+	for _, operation := range operations {
+		names = append(names, operation.Name)
+	}
+	if got := strings.Join(names, " "); got != "workspace.list session.open push.state push.subscribe push.unsubscribe" {
+		t.Fatalf("unexpected operation surface: %s", got)
 	}
 	for _, operation := range operations {
 		scopes := map[string]bool{}

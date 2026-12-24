@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { NotificationRoute } from './app/NotificationRoute';
 import { isDesktopHudApp } from './app/desktopHudDetect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SurfaceLoadingFallback } from './app/SurfaceLoadingFallback';
@@ -102,6 +103,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
+      <NotificationRoute />
       <ErrorBoundary>
         <Suspense fallback={<SurfaceLoadingFallback />}>
           <AppRoutes />

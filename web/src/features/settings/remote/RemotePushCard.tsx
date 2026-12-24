@@ -1,8 +1,8 @@
 import React from 'react';
 import { Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, InlineAlert } from '../../../design-system';
-import { usePushNotifications } from './usePushNotifications';
+import { Button, Card, InlineAlert, Switch } from '../../../design-system';
+import { usePushNotifications } from '../../../shared/usePushNotifications';
 import styles from './RemoteAccess.module.scss';
 
 export const RemotePushCard: React.FC = () => {
@@ -43,6 +43,14 @@ export const RemotePushCard: React.FC = () => {
           </div>
         )}
       </div>
+      {push.supported && push.subscribed && (
+        <Switch
+          checked={push.showQuestion}
+          onChange={(next) => void push.setShowQuestion(next)}
+          label={t('settings.remote.push.showQuestion')}
+          description={t('settings.remote.push.showQuestionHint')}
+        />
+      )}
       {push.message && <InlineAlert tone="info">{push.message}</InlineAlert>}
     </Card>
   );

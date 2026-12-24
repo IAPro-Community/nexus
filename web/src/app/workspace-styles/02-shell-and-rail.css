@@ -173,35 +173,6 @@
 .nx-agents-list-scroll {
   min-height: 0;
 }
-.nx-rail-item-btn {
-  min-height: 30px;
-  height: 30px;
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 7px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--nx-muted);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 0.1s,
-    border-color 0.1s,
-    color 0.1s;
-}
-.nx-rail-item-btn:hover,
-.nx-rail-item-btn[data-active="true"] {
-  border-color: var(--nx-border);
-  background: var(--nx-surface-2);
-  color: var(--nx-text);
-}
-.nx-rail-item-btn[data-active="true"] {
-  border-color: color-mix(in srgb, var(--nx-accent) 35%, var(--nx-border));
-  background: var(--nx-accent-soft);
-}
 .nx-rail-avatar-compact {
   width: 20px;
   height: 20px;
@@ -409,34 +380,4 @@
 }
 .nx-icon-button.nx-mobile-menu {
   display: none;
-}
-.nx-project-nav {
-  display: flex;
-  align-items: end;
-  gap: 4px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--nx-border);
-  background: var(--nx-bg-elevated);
-  overflow-x: auto;
-}
-.nx-project-nav button {
-  height: 100%;
-  padding: 0 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--nx-muted);
-  font-size: 0.893rem;
-  font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    color 0.12s,
-    border-color 0.12s,
-    background 0.12s;
-}
-.nx-project-nav button:hover {
-  color: var(--nx-text);
-  background: var(--nx-surface-2);
-  border-bottom-color: var(--nx-border-strong);
 }

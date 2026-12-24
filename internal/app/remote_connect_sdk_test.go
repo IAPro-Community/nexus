@@ -14,9 +14,9 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-func refuseConnectSession(string, string) (web.RemoteConnectSession, error) {
+var refuseConnectSession = web.RemoteConnectServices{Open: func(string, string, string) (web.RemoteConnectSession, error) {
 	return web.RemoteConnectSession{}, errors.New("unexpected remote session")
-}
+}, Push: &web.Server{}}
 
 // The SDK host must never mint an identity during startup: enrollment is an
 // explicit local owner action (`nexus tunnel provision`). This keeps the

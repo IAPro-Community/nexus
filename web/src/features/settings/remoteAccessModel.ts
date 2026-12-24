@@ -1,3 +1,4 @@
+import { CONNECT_ORIGIN } from '../../shared/nexusConnect';
 /**
  * Formats an 8-character remote access code for display, grouping it as
  * ABCD-EFGH. Input is trimmed and uppercased; unexpected lengths are returned
@@ -46,8 +47,6 @@ export function remoteAccessMode(
   if (remoteOrigin && remoteOrigin.trim() !== '') return 'private';
   return 'none';
 }
-
-const CONNECT_ORIGIN = 'https://connect.nexus.iapro.club';
 
 /** Address the phone opens: the configured private one or Nexus Connect. */
 export const connectOrigin = (configured?: string | null): string => {

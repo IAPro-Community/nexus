@@ -186,9 +186,6 @@
   .nx-topbar__project > span:nth-child(2) {
     display: none;
   }
-  .nx-project-nav {
-    padding-left: var(--nx-space-2);
-  }
   .nx-agent-summary-wrap {
     display: none;
   }
@@ -254,12 +251,6 @@
     border-right: 0;
   }
   .nx-workspace-stack__actions .nx-icon-button:nth-child(-n + 3) {
-    display: none;
-  }
-  .nx-generation-list > div {
-    grid-template-columns: 20px minmax(0, 1fr);
-  }
-  .nx-generation-list .nx-badge {
     display: none;
   }
 }
@@ -377,11 +368,6 @@
     font-size: 16px;
   }
 
-  .nx-composer-deliberative__grid > .nx-card:first-child {
-    min-height: 0;
-    grid-template-rows: auto minmax(140px, auto) auto;
-  }
-
   .nx-composer-turns {
     max-height: none;
     overflow: visible;
@@ -440,48 +426,12 @@
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
   gap: var(--nx-space-3);
 }
-.nx-mission-list {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-1);
-  padding-right: 10px;
-  border-right: 1px solid var(--nx-border);
-}
 .nx-mission-create {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 6px;
   margin-bottom: 6px;
 }
-.nx-mission-list > button {
-  min-width: 0;
-  width: 100%;
-  min-height: 48px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--nx-radius-lg);
-  background: transparent;
-  color: var(--nx-text-soft);
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.12s;
-}
-.nx-mission-list > button:hover,
-.nx-mission-list > button[data-active="true"] {
-  border-color: var(--nx-border);
-  background: var(--nx-surface-2);
-}
-.nx-mission-list > button > span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.nx-mission-list strong,
 .nx-mission-detail__title strong,
 .nx-mission-tasks strong {
   overflow: hidden;
@@ -489,7 +439,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nx-mission-list small,
 .nx-mission-detail__title small,
 .nx-mission-tasks small {
   overflow: hidden;
@@ -550,11 +499,6 @@
 @media (max-width: 720px) {
   .nx-missions-layout {
     grid-template-columns: 1fr;
-  }
-  .nx-mission-list {
-    border-right: 0;
-    border-bottom: 1px solid var(--nx-border);
-    padding: 0 0 10px;
   }
   .nx-mission-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));

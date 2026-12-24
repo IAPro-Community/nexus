@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -35,25 +36,43 @@ type RemoteConnectSession struct {
 // RemoteConnectSessionOpener mints one web session entry for an admitted
 // device. It runs inside the SDK gate: it must be short and never wait for
 // the tunnel manager.
-type RemoteConnectSessionOpener func(role, connectDeviceID string) (RemoteConnectSession, error)
+//
+// route is the screen to open, empty for the start.
+type RemoteConnectSessionOpener func(role, connectDeviceID, route string) (RemoteConnectSession, error)
 
 func remoteSessionOpen(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage, open RemoteConnectSessionOpener) (json.RawMessage, error) {
 	if ctx == nil || ctx.Err() != nil || open == nil ||
 		(grant.Scope != RoleViewer && grant.Scope != RoleController) ||
-		grant.RevokedAt != 0 || grant.DeviceID == "" || string(payload) != "null" {
+		grant.RevokedAt != 0 || grant.DeviceID == "" {
 		return nil, errors.New("remote session operation denied")
 	}
-	session, err := open(grant.Scope, grant.DeviceID)
+	// A tapped notification says which screen it is about. The device sends a
+	// route, never an address, and only the known ones are accepted.
+	var request struct {
+		Route string `json:"route"`
+	}
+	if err := decodeOperationPayload(payload, &request); err != nil ||
+		(request.Route != "" && !validPushRoute(request.Route)) {
+		return nil, errors.New("remote session operation denied")
+	}
+	session, err := open(grant.Scope, grant.DeviceID, request.Route)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(session)
 }
 
+// decodeOperationPayload accepts null or an object with only known fields.
+func decodeOperationPayload(payload json.RawMessage, into any) error {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(into)
+}
+
 // OpenConnectSession mints a single-use web invitation for a device already
 // authenticated by the SDK gate. The permission is the one the owner approved
 // for that device and the invitation only works on the current tunnel.
-func (s *Server) OpenConnectSession(role, connectDeviceID string) (RemoteConnectSession, error) {
+func (s *Server) OpenConnectSession(role, connectDeviceID, route string) (RemoteConnectSession, error) {
 	address := s.tunnelManager().connectURL.Load()
 	if s.auth == nil || address == nil {
 		return RemoteConnectSession{}, errors.New("remote connection is not active")
@@ -62,7 +81,11 @@ func (s *Server) OpenConnectSession(role, connectDeviceID string) (RemoteConnect
 	if err != nil {
 		return RemoteConnectSession{}, err
 	}
-	return RemoteConnectSession{URL: *address + "/#nexus_bootstrap=" + token, Machine: machineName()}, nil
+	link := *address + "/#nexus_bootstrap=" + token
+	if route != "" {
+		link += "&route=" + url.QueryEscape(route)
+	}
+	return RemoteConnectSession{URL: link, Machine: machineName()}, nil
 }
 
 func machineName() string {
@@ -153,6 +176,11 @@ func (s *Server) serveRemoteConnectOwner(owner http.Handler, w http.ResponseWrit
 	}
 	_ = json.Unmarshal(body, &request)
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	defer s.auth.RevokeConnectDevice(request.DeviceID)
+	defer func() {
+		s.auth.RevokeConnectDevice(request.DeviceID)
+		s.forgetPush(func(owner PushOwner) bool {
+			return request.DeviceID != "" && owner.ConnectDeviceID == request.DeviceID
+		})
+	}()
 	owner.ServeHTTP(w, r)
 }

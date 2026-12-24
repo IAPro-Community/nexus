@@ -1,3 +1,4 @@
+import { landingRoute } from './shared/landingRoute';
 import {
   Workspace,
   RuntimeSession,
@@ -114,12 +115,15 @@ function consumeBrowserBootstrapToken(): string {
   const token = params.get('nexus_bootstrap') || '';
   if (!token) return '';
 
+  const route = landingRoute(params.get('route'));
   // Remove the token before navigation or subsequent requests can retain it.
   window.history.replaceState(
     null,
     typeof document === 'undefined' ? '' : document.title,
-    `${window.location.pathname}${window.location.search}`,
+    route || `${window.location.pathname}${window.location.search}`,
   );
+  // The router may already have read the previous address.
+  if (route) window.dispatchEvent(new Event('popstate'));
   return token;
 }
 

@@ -1,0 +1,47 @@
+@use '../../styles/mixins';
+
+.invite {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-accent-soft);
+
+  > svg {
+    flex: 0 0 auto;
+    color: var(--nx-accent);
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  p {
+    margin: 0 0 var(--nx-space-2);
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    line-height: 1.4;
+  }
+
+  button,
+  a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--nx-space-3);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-base);
+    text-decoration: none;
+    @include mixins.focus-visible-ring;
+  }
+}

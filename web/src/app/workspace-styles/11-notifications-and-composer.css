@@ -580,35 +580,6 @@
   border-color: color-mix(in srgb, var(--nx-accent) 40%, var(--nx-border));
   color: var(--nx-accent-text);
 }
-.nx-desktop-tile-splitter {
-  position: absolute;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--nx-subtle);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: col-resize;
-  touch-action: none;
-}
-.nx-desktop-tile-splitter[data-orientation="horizontal"] {
-  cursor: row-resize;
-}
-.nx-desktop-tile-splitter:hover,
-.nx-desktop-tile-splitter:focus-visible {
-  color: var(--nx-accent-text);
-  background: color-mix(in srgb, var(--nx-accent) 18%, transparent);
-  outline: none;
-}
-.nx-desktop-tile-splitter svg {
-  pointer-events: none;
-  opacity: 0.55;
-}
-.nx-desktop-tile-splitter[data-orientation="horizontal"] svg {
-  transform: rotate(90deg);
-}
 .nx-desktop-window__titlebar {
   cursor: grab;
 }
@@ -851,29 +822,4 @@
 .nx-presentation-toggle button[data-active="true"] {
   background: var(--nx-accent-soft);
   color: var(--nx-accent-text);
-}
-.nx-presentation-zen-btn {
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nx-space-1);
-  padding: 0 8px;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-md);
-  background: transparent;
-  color: var(--nx-muted);
-  font-size: 0.75rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.nx-presentation-zen-btn:hover {
-  background: var(--nx-bg-elevated);
-  color: var(--nx-text);
-  border-color: var(--nx-accent);
-}
-.nx-presentation-zen-btn[data-active="true"] {
-  background: var(--nx-accent-soft);
-  color: var(--nx-accent-text);
-  border-color: var(--nx-accent);
 }

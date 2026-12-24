@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { nexus } from '../../../nexus/api';
-import type { PushState } from '../../../nexus/api';
+import { nexus } from '../nexus/api';
+import type { PushState } from '../nexus/api';
 
 // PushManager.applicationServerKey wants raw bytes; the server hands out the
 // uncompressed P-256 VAPID key as base64url.
@@ -13,9 +13,20 @@ const vapidKeyBytes = (base64url: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
+const QUESTION_KEY = 'iapro:nexus:push-question:v1';
+
+function readShowQuestion(): boolean {
+  try {
+    return window.localStorage.getItem(QUESTION_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 /** Notifications of the browser this page is open in. */
 export function usePushNotifications() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [showQuestion, setShowQuestionState] = useState(readShowQuestion);
   const [pushInfo, setPushInfo] = useState<PushState | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -54,6 +65,41 @@ export function usePushNotifications() {
     void loadPush();
   }, [loadPush]);
 
+  const language = i18n.language;
+  const register = useCallback(
+    async (subscription: PushSubscription, includeQuestion: boolean) => {
+      const { p256dh, auth } = subscription.toJSON().keys ?? {};
+      if (!p256dh || !auth) throw new Error('subscription keys missing');
+      await nexus.subscribePush({
+        endpoint: subscription.endpoint,
+        keys: { p256dh, auth },
+        language,
+        include_question: includeQuestion,
+      });
+    },
+    [language],
+  );
+
+  // The lock screen text is written by the computer, so it must know the choice.
+  const setShowQuestion = useCallback(
+    async (next: boolean) => {
+      setPushBusy(true);
+      setPushMessage('');
+      try {
+        const registration = await pushRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) await register(subscription, next);
+        window.localStorage.setItem(QUESTION_KEY, String(next));
+        setShowQuestionState(next);
+      } catch {
+        setPushMessage(t('settings.remote.push.error'));
+      } finally {
+        setPushBusy(false);
+      }
+    },
+    [pushRegistration, register, t],
+  );
+
   const enablePush = useCallback(async () => {
     if (pushBusy) return;
     const publicKey = pushInfo?.public_key;
@@ -80,14 +126,7 @@ export function usePushNotifications() {
           userVisibleOnly: true,
           applicationServerKey: vapidKeyBytes(publicKey),
         }));
-      const serialized = subscription.toJSON();
-      const p256dh = serialized.keys?.p256dh;
-      const auth = serialized.keys?.auth;
-      if (!p256dh || !auth) throw new Error('subscription keys missing');
-      await nexus.subscribePush({
-        endpoint: subscription.endpoint,
-        keys: { p256dh, auth },
-      });
+      await register(subscription, showQuestion);
       setPushSubscribed(true);
       setPushMessage(t('settings.remote.push.enabled'));
       await loadPush();
@@ -96,7 +135,7 @@ export function usePushNotifications() {
     } finally {
       setPushBusy(false);
     }
-  }, [pushBusy, pushInfo, pushRegistration, loadPush, t]);
+  }, [pushBusy, pushInfo, pushRegistration, register, showQuestion, loadPush, t]);
 
   const disablePush = useCallback(async () => {
     if (pushBusy) return;
@@ -140,6 +179,10 @@ export function usePushNotifications() {
   }, [pushBusy, t]);
 
   return {
+    /** Null until the computer answered. */
+    info: pushInfo,
+    showQuestion,
+    setShowQuestion,
     supported: pushSupported,
     subscribed: pushSubscribed,
     busy: pushBusy,

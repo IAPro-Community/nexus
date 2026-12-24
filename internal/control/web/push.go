@@ -14,9 +14,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +26,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -50,7 +53,26 @@ type PushSubscription struct {
 	P256DH    string    `json:"p256dh"`
 	Auth      string    `json:"auth"`
 	CreatedAt time.Time `json:"created_at"`
+	// Language and IncludeQuestion shape the text shown on this device. The
+	// question may hold code or data, so it stays out unless asked for.
+	Language        string `json:"language,omitempty"`
+	IncludeQuestion bool   `json:"include_question,omitempty"`
+	PushOwner
 }
+
+// PushOwner ties a subscription to the access that created it, so losing the
+// access also ends the notifications. The zero value is this computer.
+type PushOwner struct {
+	// DeviceID is the web session handle of a paired phone.
+	DeviceID string `json:"device_id,omitempty"`
+	// ConnectDeviceID is the durable Remote Connect device.
+	ConnectDeviceID string `json:"connect_device_id,omitempty"`
+	// FixedAddress marks a subscription made at the Connect address, which
+	// keeps working when the tunnel link changes.
+	FixedAddress bool `json:"fixed_address,omitempty"`
+}
+
+func (o PushOwner) remote() bool { return o.DeviceID != "" || o.ConnectDeviceID != "" }
 
 type persistedPushStore struct {
 	PrivateKey    string             `json:"private_key"`
@@ -65,7 +87,32 @@ type pushService struct {
 	private  *ecdh.PrivateKey
 	subs     map[string]PushSubscription
 	client   *http.Client
-	now      func() time.Time
+	// remoteClient delivers to addresses supplied by other devices. It never
+	// reaches this computer or its network.
+	remoteClient *http.Client
+	now          func() time.Time
+}
+
+var errPrivatePushAddress = errors.New("push address is not public")
+
+// publicOnlyClient checks the address actually dialed, after name resolution
+// and on every redirect.
+func publicOnlyClient() *http.Client {
+	dialer := &net.Dialer{Timeout: pushSendTimeout, Control: func(_, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+			return errPrivatePushAddress
+		}
+		return nil
+	}}
+	return &http.Client{
+		Timeout:   pushSendTimeout,
+		Transport: &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true},
+	}
 }
 
 func newPushService(storeDir string) (*pushService, error) {
@@ -74,6 +121,8 @@ func newPushService(storeDir string) (*pushService, error) {
 		subs:     map[string]PushSubscription{},
 		client:   &http.Client{Timeout: pushSendTimeout},
 		now:      time.Now,
+
+		remoteClient: publicOnlyClient(),
 	}
 	if err := p.load(); err != nil {
 		return nil, err
@@ -106,14 +155,23 @@ func (p *pushService) Count() int {
 }
 
 func (p *pushService) Subscribe(endpoint, p256dh, auth string) error {
-	endpoint = strings.TrimSpace(endpoint)
-	p256dh = strings.TrimSpace(p256dh)
-	auth = strings.TrimSpace(auth)
+	return p.SubscribeDevice(PushSubscription{Endpoint: endpoint, P256DH: p256dh, Auth: auth})
+}
+
+// SubscribeDevice stores one subscription together with its owner. A device
+// keeps a single subscription at the fixed address.
+func (p *pushService) SubscribeDevice(sub PushSubscription) error {
+	endpoint := strings.TrimSpace(sub.Endpoint)
+	p256dh := strings.TrimSpace(sub.P256DH)
+	auth := strings.TrimSpace(sub.Auth)
 	if endpoint == "" || p256dh == "" || auth == "" {
 		return fmt.Errorf("incomplete push subscription")
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return fmt.Errorf("invalid push endpoint")
+	}
+	if sub.remote() && parsed.Scheme != "https" {
 		return fmt.Errorf("invalid push endpoint")
 	}
 	keyBytes, err := base64.RawURLEncoding.DecodeString(p256dh)
@@ -129,6 +187,13 @@ func (p *pushService) Subscribe(endpoint, p256dh, auth string) error {
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if sub.FixedAddress {
+		for id, known := range p.subs {
+			if known.FixedAddress && known.ConnectDeviceID == sub.ConnectDeviceID {
+				delete(p.subs, id)
+			}
+		}
+	}
 	id := pushSubscriptionID(endpoint)
 	if _, exists := p.subs[id]; !exists && len(p.subs) >= pushMaxSubscribers {
 		return fmt.Errorf("too many push subscriptions")
@@ -139,8 +204,49 @@ func (p *pushService) Subscribe(endpoint, p256dh, auth string) error {
 		P256DH:    p256dh,
 		Auth:      auth,
 		CreatedAt: p.now().UTC(),
+		Language:  pushLanguage(sub.Language),
+		PushOwner: sub.PushOwner,
+
+		IncludeQuestion: sub.IncludeQuestion,
 	}
 	return p.persistLocked()
+}
+
+// removeWhere forgets every subscription whose access ended.
+func (p *pushService) removeWhere(ended func(PushOwner) bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	removed := false
+	for id, sub := range p.subs {
+		if ended(sub.PushOwner) {
+			delete(p.subs, id)
+			removed = true
+		}
+	}
+	if !removed {
+		return nil
+	}
+	return p.persistLocked()
+}
+
+// fixedAddressDevice reports whether a Connect device already receives the
+// notifications at the fixed address.
+func (p *pushService) fixedAddressDevice(connectDeviceID string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.fixedAddressDeviceLocked(connectDeviceID)
+}
+
+func (p *pushService) fixedAddressDeviceLocked(connectDeviceID string) bool {
+	if connectDeviceID == "" {
+		return false
+	}
+	for _, sub := range p.subs {
+		if sub.FixedAddress && sub.ConnectDeviceID == connectDeviceID {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *pushService) Unsubscribe(endpoint string) error {
@@ -160,20 +266,35 @@ type PushResult struct {
 // Notify encrypts payload for every subscription and delivers it. A payload is
 // capped so a single record never needs multiple aes128gcm chunks.
 func (p *pushService) Notify(payload []byte) PushResult {
-	if len(payload) > pushRecordSize-128 {
-		payload = payload[:pushRecordSize-128]
-	}
+	return p.NotifyEach(func(PushSubscription) []byte { return payload })
+}
+
+// NotifyEach lets every device receive its own text; a nil payload skips it.
+func (p *pushService) NotifyEach(build func(PushSubscription) []byte) PushResult {
 	p.mu.Lock()
 	targets := make([]PushSubscription, 0, len(p.subs))
 	for _, sub := range p.subs {
+		// The same phone, once through the link and once through the fixed
+		// address, must ring once.
+		if !sub.FixedAddress && p.fixedAddressDeviceLocked(sub.ConnectDeviceID) {
+			continue
+		}
 		targets = append(targets, sub)
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].CreatedAt.Before(targets[j].CreatedAt) })
 	p.mu.Unlock()
 
-	result := PushResult{Attempted: len(targets)}
+	result := PushResult{}
 	stale := make([]string, 0, 1)
 	for _, sub := range targets {
+		payload := build(sub)
+		if payload == nil {
+			continue
+		}
+		if len(payload) > pushRecordSize-128 {
+			payload = payload[:pushRecordSize-128]
+		}
+		result.Attempted++
 		status, err := p.deliver(sub, payload)
 		switch {
 		case err == nil:
@@ -212,7 +333,11 @@ func (p *pushService) deliver(sub PushSubscription, payload []byte) (int, error)
 	req.Header.Set("TTL", "86400")
 	req.Header.Set("Urgency", "high")
 	req.Header.Set("Authorization", "vapid t="+token+", k="+p.PublicKey())
-	resp, err := p.client.Do(req)
+	client := p.client
+	if sub.remote() {
+		client = p.remoteClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}

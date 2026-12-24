@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -65,19 +64,6 @@ func TestAttentionSnapshotPrefersQuestion(t *testing.T) {
 	}
 	if got := snapshotFromAttention(nil); got.missionID != "" {
 		t.Fatal("nil item must not panic or invent an id")
-	}
-}
-
-func TestAttentionPushPayloadCarriesSummary(t *testing.T) {
-	payload := attentionPushPayload([]attentionSnapshot{{summary: "Qual versão devo publicar?"}})
-	if len(payload) == 0 {
-		t.Fatal("payload must not be empty")
-	}
-	text := string(payload)
-	for _, want := range []string{"nexus-attention", "Qual versão devo publicar?"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("payload missing %q: %s", want, text)
-		}
 	}
 }
 

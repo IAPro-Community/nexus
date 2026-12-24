@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -17,6 +18,18 @@ func (s *Server) pushService() (*pushService, error) {
 		s.push, s.pushErr = newPushService(loopbackAuthStoreDir())
 	})
 	return s.push, s.pushErr
+}
+
+// forgetPush drops the notifications of an access that ended. It never fails
+// the revocation itself; the attention cycle prunes ended sessions again.
+func (s *Server) forgetPush(ended func(PushOwner) bool) {
+	svc, err := s.pushService()
+	if err == nil {
+		err = svc.removeWhere(ended)
+	}
+	if err != nil {
+		slog.Warn("unable to forget push subscriptions of a revoked device", "error", err)
+	}
 }
 
 // handlePushState reports whether a phone can subscribe and the VAPID public
@@ -38,6 +51,10 @@ func (s *Server) handlePushState(w http.ResponseWriter, r *http.Request) {
 		"public_key":    svc.PublicKey(),
 		"subscriptions": svc.Count(),
 		"role":          sessionRole(sess),
+		// The phone came through Connect and may subscribe there, where the
+		// address never changes, or already did.
+		"connect_device":     sess != nil && sess.ConnectDeviceID != "",
+		"connect_subscribed": sess != nil && svc.fixedAddressDevice(sess.ConnectDeviceID),
 	})
 }
 
@@ -47,6 +64,8 @@ type pushSubscriptionPayload struct {
 		P256DH string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`
+	Language        string `json:"language"`
+	IncludeQuestion bool   `json:"include_question"`
 }
 
 // handlePushSubscribe stores one browser subscription. Both the host and a
@@ -67,7 +86,14 @@ func (s *Server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid subscription payload")
 		return
 	}
-	if err := svc.Subscribe(payload.Endpoint, payload.Keys.P256DH, payload.Keys.Auth); err != nil {
+	sub := PushSubscription{
+		Endpoint: payload.Endpoint, P256DH: payload.Keys.P256DH, Auth: payload.Keys.Auth,
+		Language: payload.Language, IncludeQuestion: payload.IncludeQuestion,
+	}
+	if sess := s.auth.AuthenticateRequest(r); sess != nil && sess.Remote {
+		sub.PushOwner = PushOwner{DeviceID: sess.DeviceID, ConnectDeviceID: sess.ConnectDeviceID}
+	}
+	if err := svc.SubscribeDevice(sub); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

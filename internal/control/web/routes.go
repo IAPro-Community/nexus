@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
@@ -25,6 +26,16 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 		h := deps.nexusHandler
 		deps.server.attentionSource = func(ctx context.Context) (*runner.AttentionGroup, error) {
 			return h.runs.AttentionFiltered(ctx, runner.AttentionFilter{})
+		}
+	}
+	if deps.server != nil && deps.api != nil && deps.api.runtimes != nil {
+		runtimes := deps.api.runtimes
+		deps.server.runtimeAttention = func(ctx context.Context) ([]registry.RuntimeSession, error) {
+			all, err := runtimes.ListVisible(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return namedPendingAgents(all), nil
 		}
 	}
 	registerControlRoutes(mux, deps)

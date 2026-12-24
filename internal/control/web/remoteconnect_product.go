@@ -23,19 +23,26 @@ func remoteWorkspaceList(ctx context.Context, grant remoteconnect.DeviceGrant, p
 	return json.Marshal(list())
 }
 
+// RemoteConnectServices is what the product lends to those operations.
+type RemoteConnectServices struct {
+	Open RemoteConnectSessionOpener
+	Push RemoteConnectPush
+}
+
 // RemoteConnectOperations returns the typed product operations exposed to the
-// SDK Remote Connect transport: the read-only workspace listing and the
-// exchange that opens the Nexus web interface for the admitted device. No
+// SDK Remote Connect transport: the read-only workspace listing, the exchange
+// that opens the Nexus web interface for the admitted device and that device's
+// own notifications. No
 // other operation is implicit. The product keeps ownership of the workspace
 // store, the web sessions and the role labels.
-func RemoteConnectOperations(projects *workspace.Store, open RemoteConnectSessionOpener) ([]remoteconnect.Operation, error) {
+func RemoteConnectOperations(projects *workspace.Store, services RemoteConnectServices) ([]remoteconnect.Operation, error) {
 	if projects == nil {
 		return nil, errors.New("remote workspace store unavailable")
 	}
-	if open == nil {
-		return nil, errors.New("remote web session opener unavailable")
+	if services.Open == nil || services.Push == nil {
+		return nil, errors.New("remote web services unavailable")
 	}
-	return []remoteconnect.Operation{{
+	return append([]remoteconnect.Operation{{
 		Name:   "workspace.list",
 		Scopes: []string{RoleViewer, RoleController},
 		Handle: func(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage) (json.RawMessage, error) {
@@ -45,7 +52,7 @@ func RemoteConnectOperations(projects *workspace.Store, open RemoteConnectSessio
 		Name:   remoteConnectSessionOperation,
 		Scopes: []string{RoleViewer, RoleController},
 		Handle: func(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage) (json.RawMessage, error) {
-			return remoteSessionOpen(ctx, grant, payload, open)
+			return remoteSessionOpen(ctx, grant, payload, services.Open)
 		},
-	}}, nil
+	}}, remoteConnectPushOperations(services.Push)...), nil
 }

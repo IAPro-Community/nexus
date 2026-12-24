@@ -40,7 +40,7 @@ func connectToken(t *testing.T, session RemoteConnectSession) string {
 func TestConnectSessionCarriesTheApprovedRole(t *testing.T) {
 	for _, role := range []string{RoleViewer, RoleController} {
 		srv := connectTestServer(t)
-		opened, err := srv.OpenConnectSession(role, "device")
+		opened, err := srv.OpenConnectSession(role, "device", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,12 +62,12 @@ func TestConnectSessionExpiresAndReplacesPendingInvitation(t *testing.T) {
 	srv := connectTestServer(t)
 	now := time.Now()
 	srv.auth.clock = func() time.Time { return now }
-	first, err := srv.OpenConnectSession(RoleViewer, "device")
+	first, err := srv.OpenConnectSession(RoleViewer, "device", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 20 {
-		if _, err := srv.OpenConnectSession(RoleViewer, "device"); err != nil {
+		if _, err := srv.OpenConnectSession(RoleViewer, "device", ""); err != nil {
 			t.Fatalf("a device exhausted its own invitations: %v", err)
 		}
 	}
@@ -77,7 +77,7 @@ func TestConnectSessionExpiresAndReplacesPendingInvitation(t *testing.T) {
 	if _, ok := srv.auth.ExchangeBootstrapTokenForHost(connectToken(t, first), "fixture.trycloudflare.com"); ok {
 		t.Fatal("replaced invitation still works")
 	}
-	last, _ := srv.OpenConnectSession(RoleViewer, "device")
+	last, _ := srv.OpenConnectSession(RoleViewer, "device", "")
 	now = now.Add(connectInvitationTTL)
 	if _, ok := srv.auth.ExchangeBootstrapTokenForHost(connectToken(t, last), "fixture.trycloudflare.com"); ok {
 		t.Fatal("expired invitation still works")
@@ -89,12 +89,12 @@ func TestConnectSessionNeedsAnActiveConnection(t *testing.T) {
 	srv.tunnelManager().mu.Lock()
 	srv.tunnelManager().cancelPresenceLocked()
 	srv.tunnelManager().mu.Unlock()
-	if _, err := srv.OpenConnectSession(RoleViewer, "device"); err == nil {
+	if _, err := srv.OpenConnectSession(RoleViewer, "device", ""); err == nil {
 		t.Fatal("session opened without a connection")
 	}
 	srv = connectTestServer(t)
 	srv.auth.SetTunnelActive(false)
-	if _, err := srv.OpenConnectSession(RoleViewer, "device"); err == nil {
+	if _, err := srv.OpenConnectSession(RoleViewer, "device", ""); err == nil {
 		t.Fatal("session opened after the tunnel stopped")
 	}
 }
@@ -108,7 +108,7 @@ func TestConnectSessionDoesNotWaitForTunnelManager(t *testing.T) {
 	defer tm.mu.Unlock()
 	done := make(chan error, 1)
 	go func() {
-		_, err := srv.OpenConnectSession(RoleViewer, "device")
+		_, err := srv.OpenConnectSession(RoleViewer, "device", "")
 		done <- err
 	}()
 	select {
@@ -127,7 +127,7 @@ func TestRevokingConnectDeviceEndsItsWebSessions(t *testing.T) {
 	for _, status := range []int{http.StatusNoContent, http.StatusConflict} {
 		srv := connectTestServer(t)
 		open := func(device string) *Session {
-			opened, err := srv.OpenConnectSession(RoleController, device)
+			opened, err := srv.OpenConnectSession(RoleController, device, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestRevokingConnectDeviceEndsItsWebSessions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pending, err := srv.OpenConnectSession(RoleController, "lost")
+		pending, err := srv.OpenConnectSession(RoleController, "lost", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +185,7 @@ func TestRevokingConnectDeviceEndsItsWebSessions(t *testing.T) {
 
 func TestRemoteSessionOpenEnforcesGrant(t *testing.T) {
 	calls := 0
-	open := func(role, device string) (RemoteConnectSession, error) {
+	open := func(role, device, _ string) (RemoteConnectSession, error) {
 		calls++
 		return RemoteConnectSession{URL: role + ":" + device, Machine: "pc"}, nil
 	}
@@ -204,6 +204,12 @@ func TestRemoteSessionOpenEnforcesGrant(t *testing.T) {
 	} {
 		if _, err := remoteSessionOpen(context.Background(), tc.grant, json.RawMessage(tc.payload), open); err == nil {
 			t.Fatalf("%s was accepted", name)
+		}
+	}
+	for _, route := range []string{"https://evil.example", "//evil.example", "/p/../terminals/x", "/settings", "/p/a/terminals/b?x=1", "/p/a/terminals/b#c"} {
+		payload, _ := json.Marshal(map[string]string{"route": route})
+		if _, err := remoteSessionOpen(context.Background(), remoteconnect.DeviceGrant{Scope: RoleViewer, DeviceID: "d"}, payload, open); err == nil {
+			t.Fatalf("route %q was accepted", route)
 		}
 	}
 	if calls != 1 {

@@ -2,18 +2,26 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
 const (
-	pushAttentionInterval = 30 * time.Second
+	// A question is worth a few seconds. Without subscribed devices a cycle
+	// only counts them.
+	pushAttentionInterval = 5 * time.Second
 	pushAttentionMaxSeen  = 256
+	// More than this at once becomes a single notification.
+	pushAttentionMaxSingle = 3
+	// Attempts to announce one request while no device can be reached.
+	pushAttentionMaxAttempts = 5
 )
 
 // attentionSnapshot is the minimal projection the watcher needs. Keeping the
@@ -24,9 +32,21 @@ type attentionSnapshot struct {
 	state      string
 	reasonCode string
 	summary    string
+
+	// Agent requests. runtimeID is empty for missions.
+	runtimeID   string
+	fingerprint string
+	revision    uint64
+	approval    bool
+	agent       string
+	project     string
+	projectID   string
 }
 
 func attentionKey(item attentionSnapshot) string {
+	if item.runtimeID != "" {
+		return "runtime|" + item.runtimeID + "|" + item.fingerprint + "|" + strconv.FormatUint(item.revision, 10)
+	}
 	return item.missionID + "|" + item.state + "|" + item.reasonCode
 }
 
@@ -34,12 +54,27 @@ func attentionKey(item attentionSnapshot) string {
 // brand-new episode notifies; a re-poll of the same episode stays silent, so a
 // phone is never woken every 30 seconds for one pending question.
 type attentionTracker struct {
-	mu   sync.Mutex
-	seen map[string]struct{}
+	mu     sync.Mutex
+	seen   map[string]struct{}
+	failed map[string]int
+}
+
+// Retry makes requests that reached no device count as new again, a limited
+// number of times: a phone network is often back seconds later.
+func (t *attentionTracker) Retry(items []attentionSnapshot) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, item := range items {
+		key := attentionKey(item)
+		t.failed[key]++
+		if t.failed[key] < pushAttentionMaxAttempts {
+			delete(t.seen, key)
+		}
+	}
 }
 
 func newAttentionTracker() *attentionTracker {
-	return &attentionTracker{seen: map[string]struct{}{}}
+	return &attentionTracker{seen: map[string]struct{}{}, failed: map[string]int{}}
 }
 
 // Diff records the current pending set and returns the items that were not
@@ -64,7 +99,12 @@ func (t *attentionTracker) Diff(items []attentionSnapshot) []attentionSnapshot {
 		}
 	}
 	t.seen = current
-	sort.Slice(fresh, func(i, j int) bool { return fresh[i].missionID < fresh[j].missionID })
+	for key := range t.failed {
+		if _, pending := current[key]; !pending {
+			delete(t.failed, key)
+		}
+	}
+	sort.Slice(fresh, func(i, j int) bool { return attentionKey(fresh[i]) < attentionKey(fresh[j]) })
 	return fresh
 }
 
@@ -80,29 +120,67 @@ func snapshotFromAttention(item *runner.AttentionItem) attentionSnapshot {
 	}
 }
 
-// attentionPushPayload builds the notification body for the freshly pending
-// items. It stays short: a lock screen truncates aggressively.
-func attentionPushPayload(fresh []attentionSnapshot) []byte {
-	body := "Uma missão precisa de você."
-	if len(fresh) > 0 && fresh[0].summary != "" {
-		body = fresh[0].summary
+// runtimeNeedsUser is the criterion of the web interface (isHonestNeedsUser):
+// a notification must never announce something the screen does not show.
+func runtimeNeedsUser(sess registry.RuntimeSession) bool {
+	if !sess.IsActive() || cleanPushText(sess.AttentionContext, pushQuestionSize) == "" {
+		return false
 	}
-	payload, err := json.Marshal(map[string]any{
-		"title": "Nexus — ação necessária",
-		"body":  body,
-		"url":   "/",
-		"tag":   "nexus-attention",
-	})
-	if err != nil {
-		return nil
+	// Already answered; the agent has not reacted yet.
+	if sess.AttentionRevision > 0 && sess.AttentionSubmittedRevision >= sess.AttentionRevision {
+		return false
 	}
-	return payload
+	switch sess.AttentionKind {
+	case "needs_user":
+		switch sess.PromptKind {
+		case "yn", "choice", "free_text", "native_status":
+			return true
+		}
+		return false
+	case "":
+		return sess.AttentionReason == "QUESTION" || sess.AttentionReason == "APPROVAL"
+	default:
+		return false
+	}
+}
+
+// namedPendingAgents keeps the runtimes that wait for the user, titled with
+// the agent's own name as in the interface.
+func namedPendingAgents(all []registry.RuntimeSession) []registry.RuntimeSession {
+	pending := make([]registry.RuntimeSession, 0, 1)
+	for _, sess := range all {
+		if !runtimeNeedsUser(sess) {
+			continue
+		}
+		if agentID, err := nexus.Default().ResolveAgentByRuntimeID(sess.RuntimeID); err == nil {
+			if st, err := nexus.Default().OpenProject(); err == nil {
+				if agent, err := st.GetAgent(agentID, ""); err == nil && agent.Name != "" {
+					sess.Title = agent.Name
+				}
+			}
+		}
+		pending = append(pending, sess)
+	}
+	return pending
+}
+
+func snapshotFromRuntime(sess registry.RuntimeSession) attentionSnapshot {
+	return attentionSnapshot{
+		runtimeID:   sess.RuntimeID,
+		fingerprint: firstNonEmpty(sess.AttentionFingerprint, sess.PromptKind+"|"+sess.AttentionContext),
+		revision:    sess.AttentionRevision,
+		approval:    sess.AttentionReason == "APPROVAL",
+		agent:       firstNonEmpty(sess.Title, sess.DynamicTitle, sess.ProviderID, "Nexus"),
+		project:     sess.ProjectName,
+		projectID:   sess.ProjectID,
+		summary:     sess.AttentionContext,
+	}
 }
 
 // runAttentionPush polls the attention projection and pushes only new pending
 // items. It exits when ctx is canceled (server shutdown).
 func (s *Server) runAttentionPush(ctx context.Context) {
-	if s.attentionSource == nil {
+	if s.attentionSource == nil && s.runtimeAttention == nil {
 		return
 	}
 	if _, err := s.pushService(); err != nil {
@@ -133,34 +211,90 @@ func (s *Server) pollAttention(ctx context.Context, tracker *attentionTracker) i
 	if svc.Count() == 0 {
 		return 0
 	}
-	source := s.attentionSource
-	if source == nil {
+	pending, ok := s.pendingAttention(ctx)
+	if !ok {
 		return 0
-	}
-	group, err := source(ctx)
-	if err != nil || group == nil {
-		return 0
-	}
-	pending := make([]attentionSnapshot, 0, len(group.NeedsYou))
-	for _, item := range group.NeedsYou {
-		pending = append(pending, snapshotFromAttention(item))
 	}
 	fresh := tracker.Diff(pending)
 	if len(fresh) == 0 {
 		return 0
 	}
-	if notify.ShouldSuppressFallback(notify.CategoryActionRequired) {
-		return 0
+	s.pruneEndedPushDevices(svc)
+	// NEX announces on this computer. It cannot reach someone who is away.
+	nexActive := notify.ShouldSuppressFallback(notify.CategoryActionRequired)
+	reaches := func(sub PushSubscription) bool { return sub.remote() || !nexActive }
+	if len(fresh) > pushAttentionMaxSingle {
+		result := svc.NotifyEach(func(sub PushSubscription) []byte {
+			if !reaches(sub) {
+				return nil
+			}
+			return attentionSummaryPayload(len(fresh), sub)
+		})
+		if result.Attempted > result.Pruned && result.Delivered == 0 {
+			tracker.Retry(fresh)
+		}
+		return result.Delivered
 	}
-	payload := attentionPushPayload(fresh)
-	if payload == nil {
-		return 0
+	delivered := 0
+	for _, item := range fresh {
+		result := svc.NotifyEach(func(sub PushSubscription) []byte {
+			if !reaches(sub) {
+				return nil
+			}
+			return attentionPushPayload(item, sub)
+		})
+		delivered += result.Delivered
+		if result.Attempted > result.Pruned && result.Delivered == 0 {
+			tracker.Retry([]attentionSnapshot{item})
+		}
 	}
-	return svc.Notify(payload).Delivered
+	return delivered
+}
+
+// pendingAttention gathers what waits for the user. A source that fails makes
+// the cycle void: treating it as empty would announce everything again later.
+func (s *Server) pendingAttention(ctx context.Context) ([]attentionSnapshot, bool) {
+	var pending []attentionSnapshot
+	if s.attentionSource != nil {
+		group, err := s.attentionSource(ctx)
+		if err != nil || group == nil {
+			return nil, false
+		}
+		for _, item := range group.NeedsYou {
+			pending = append(pending, snapshotFromAttention(item))
+		}
+	}
+	if s.runtimeAttention != nil {
+		runtimes, err := s.runtimeAttention(ctx)
+		if err != nil {
+			return nil, false
+		}
+		for _, sess := range runtimes {
+			if runtimeNeedsUser(sess) {
+				pending = append(pending, snapshotFromRuntime(sess))
+			}
+		}
+	}
+	return pending, true
+}
+
+// pruneEndedPushDevices forgets phones whose web session ended. Fixed address
+// subscriptions follow the Connect device instead and end with its revocation.
+func (s *Server) pruneEndedPushDevices(svc *pushService) {
+	if s.auth == nil {
+		return
+	}
+	live := map[string]bool{}
+	for _, device := range s.auth.RemoteDevices() {
+		live[device.DeviceID] = true
+	}
+	_ = svc.removeWhere(func(owner PushOwner) bool {
+		return owner.DeviceID != "" && !live[owner.DeviceID]
+	})
 }
 
 func (s *Server) startAttentionPush() {
-	if s.attentionSource == nil {
+	if s.attentionSource == nil && s.runtimeAttention == nil {
 		return
 	}
 	s.pushWatchOnce.Do(func() {

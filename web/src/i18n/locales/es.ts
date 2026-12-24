@@ -800,6 +800,9 @@ export const es = {
           'Solo el dispositivo principal de Nexus puede listar y revocar dispositivos emparejados.',
       },
       push: {
+        showQuestion: 'Mostrar la pregunta en el aviso',
+        showQuestionHint:
+          'El texto puede contener código o datos y aparece en la pantalla bloqueada.',
         title: 'Notificaciones en este dispositivo',
         subtitle:
           'Avisos de Nexus aunque esta página esté cerrada. El contenido va cifrado de extremo a extremo.',
@@ -1978,7 +1981,7 @@ export const es = {
       'El acceso remoto ahora emite por defecto una invitación de solo lectura. El control total exige un consentimiento explícito y cada dispositivo emparejado se revoca por separado.',
     remotePushTitle: 'Notificaciones en el móvil para lo que depende de ti',
     remotePushBody:
-      'Activa las notificaciones y este dispositivo recibe el aviso en el instante en que una ejecución necesita una respuesta, incluso con Nexus cerrado. El payload va cifrado para el dispositivo que se suscribió.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. Al tocar el aviso se abre el agente.',
     agentsDiffReviewTitle: 'Revisión de Diff Git directa al agente',
     agentsDiffReviewBody:
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
@@ -2077,7 +2080,7 @@ export const es = {
       'Solo lectura permite únicamente observar. El control total ejecuta comandos y cambia archivos, y solo se aplica si eliges esa opción. Cada dispositivo puede quitarse por separado.',
     remotePushTitle: 'Recibe un aviso cuando una ejecución te necesite',
     remotePushBody:
-      'Activa las notificaciones y este dispositivo se despierta en cuanto una misión llega a una pregunta para ti. El aviso lleva solo la pregunta, y el mensaje va cifrado para este dispositivo.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. Al tocar el aviso se abre el agente.',
     composerPurposeTitle: 'Para qué sirve Composer',
     composerPurposeBody:
       'Composer convierte una idea o proyecto existente en un plan revisable. Abrir una elaboración no ejecuta código.',
@@ -4170,6 +4173,14 @@ export const es = {
       insert: 'Insertar',
       insertHint: 'Escribe el texto sin pulsar Enter',
       send: 'Enviar',
+    },
+    push: {
+      title: 'Entérate cuando un agente te necesite',
+      hint: 'El aviso llega con Nexus cerrado y muestra solo el agente y el proyecto.',
+      connectHint: 'Actívalo en Nexus Connect: los avisos siguen cuando cambia el enlace.',
+      enable: 'Activar avisos',
+      openConnect: 'Activar en Nexus Connect',
+      dismiss: 'Ahora no',
     },
     section: {
       needs_user: 'Te necesita',

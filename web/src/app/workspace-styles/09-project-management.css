@@ -242,22 +242,6 @@
   display: grid;
   gap: 10px;
 }
-.nx-template-card {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--nx-space-3);
-  padding: var(--nx-space-3);
-  border: 1px solid var(--nx-border);
-  border-radius: 9px;
-  background: var(--nx-surface-2);
-  cursor: pointer;
-  transition: all 0.12s;
-}
-.nx-template-card:hover {
-  border-color: var(--nx-accent);
-  background: var(--nx-accent-soft);
-}
 .nx-template-icon {
   width: 36px;
   height: 36px;
@@ -266,15 +250,6 @@
   border-radius: var(--nx-radius-lg);
   background: var(--nx-bg-elevated);
   color: var(--nx-accent-text);
-}
-.nx-template-card strong {
-  font-size: 0.964rem;
-}
-.nx-template-card p {
-  margin: 2px 0 0;
-  color: var(--nx-muted);
-  font-size: var(--nx-font-size-xs);
-  line-height: 1.45;
 }
 
 /* OS Quick Launchers (Desktop Card & List) */
@@ -360,21 +335,6 @@
 }
 
 /* Directory Browser Modal */
-.nx-dir-picker {
-  display: grid;
-  gap: var(--nx-space-3);
-  max-height: 75vh;
-}
-.nx-dir-picker__breadcrumbs {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: 8px 12px;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-lg);
-  background: var(--nx-surface-2);
-  overflow-x: auto;
-}
 .nx-dir-breadcrumbs-list {
   display: flex;
   align-items: center;
@@ -383,33 +343,8 @@
   min-width: 0;
   overflow-x: auto;
 }
-.nx-crumb-btn {
-  padding: 2px 6px;
-  border: none;
-  border-radius: var(--nx-radius-sm);
-  background: transparent;
-  color: var(--nx-text-soft);
-  font-family: var(--nx-font-mono);
-  font-size: var(--nx-font-size-xs);
-  cursor: pointer;
-  transition: all 0.1s;
-}
-.nx-crumb-btn:hover:not(:disabled) {
-  background: var(--nx-bg-elevated);
-  color: var(--nx-text);
-}
-.nx-crumb-btn--active {
-  color: var(--nx-accent-text);
-  font-weight: 700;
-}
 .nx-crumb-sep {
   color: var(--nx-subtle);
-  flex: 0 0 auto;
-}
-.nx-dir-picker__top-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-1);
   flex: 0 0 auto;
 }
 .nx-dir-mkdir-box {
@@ -426,24 +361,6 @@
   align-items: center;
   gap: 6px;
 }
-
-.nx-dir-picker__body {
-  display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: var(--nx-space-3);
-  min-height: 340px;
-  max-height: 420px;
-  overflow: hidden;
-}
-.nx-dir-picker__sidebar {
-  padding: var(--nx-space-2);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-lg);
-  background: var(--nx-surface-2);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 .nx-dir-sidebar-heading {
   font-size: var(--nx-font-size-2xs);
   font-weight: 700;
@@ -457,36 +374,6 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
-}
-.nx-dir-bookmark-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--nx-radius-md);
-  background: transparent;
-  color: var(--nx-text-soft);
-  font-size: var(--nx-font-size-xs);
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.1s;
-}
-.nx-dir-bookmark-btn:hover {
-  background: var(--nx-bg-elevated);
-  color: var(--nx-text);
-}
-.nx-dir-bookmark-btn--active {
-  background: var(--nx-accent-soft);
-  color: var(--nx-accent-text);
-  font-weight: 650;
-}
-
-.nx-dir-picker__main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-2);
-  overflow: hidden;
 }
 .nx-dir-search-bar {
   position: relative;
@@ -509,26 +396,6 @@
   overflow-y: auto;
   padding-right: var(--nx-space-1);
   flex: 1;
-}
-.nx-dir-entry-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-lg);
-  background: var(--nx-bg-elevated);
-  cursor: pointer;
-  transition: all 0.12s;
-}
-.nx-dir-entry-card:focus-visible {
-  outline: 2px solid var(--nx-accent);
-  outline-offset: 2px;
-}
-.nx-dir-entry-card:hover {
-  border-color: var(--nx-accent);
-  background: var(--nx-surface-2);
-  transform: translateY(-1px);
 }
 .nx-dir-entry-icon {
   color: var(--nx-muted);
@@ -565,15 +432,6 @@
   color: var(--nx-subtle);
   font-size: var(--nx-font-size-sm);
   flex: 1;
-}
-
-.nx-dir-picker__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nx-space-3);
-  padding-top: 10px;
-  border-top: 1px solid var(--nx-border);
 }
 .nx-dir-selected-info {
   display: flex;

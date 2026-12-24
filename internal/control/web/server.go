@@ -24,6 +24,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/browser"
 	"github.com/IAPro-Community/nexus/internal/browsercontrol"
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -90,9 +91,11 @@ type Server struct {
 	// attentionSource feeds the Web Push watcher with the current pending
 	// attention items. It is nil until routes are registered.
 	attentionSource func(context.Context) (*runner.AttentionGroup, error)
-	pushWatchOnce   sync.Once
-	pushWatchMu     sync.Mutex
-	pushWatchCancel context.CancelFunc
+	// runtimeAttention lists the agents the interface shows, for the same use.
+	runtimeAttention func(context.Context) ([]registry.RuntimeSession, error)
+	pushWatchOnce    sync.Once
+	pushWatchMu      sync.Mutex
+	pushWatchCancel  context.CancelFunc
 
 	// chatRuns reconciles workspace chat runs orphaned by a previous process;
 	// wired in NewServer and invoked once in Start.
@@ -356,6 +359,9 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auth.RevokeSession(sess.ID)
+	if sess.DeviceID != "" {
+		s.forgetPush(func(owner PushOwner) bool { return owner.DeviceID == sess.DeviceID })
+	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0), Secure: s.cookieSecure()})
 	s.clearLoopbackDeviceCookie(w)
 	w.WriteHeader(http.StatusNoContent)

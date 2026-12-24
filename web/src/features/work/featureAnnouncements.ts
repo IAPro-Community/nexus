@@ -367,7 +367,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'remote-access-push-notifications',
-    revision: 1,
+    revision: 2,
     surfaces: ['settings'],
     openSurface: 'settings',
     target: '[data-tour="remote-push-card"]',
