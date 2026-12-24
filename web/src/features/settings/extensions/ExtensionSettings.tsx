@@ -120,9 +120,7 @@ export function ExtensionSettings() {
             </div>
             {warnings.length > 0 && (
               <details>
-                <summary>
-                  {t('extensions.skipped', { total: num.format(warnings.length) })}
-                </summary>
+                <summary>{t('extensions.skipped', { total: num.format(warnings.length) })}</summary>
                 {warnings.map((w, index) => (
                   <p key={w + index}>{w}</p>
                 ))}
