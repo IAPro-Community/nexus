@@ -1300,3 +1300,43 @@ func TestChatPromotionCancelBeforeClaimDispatchesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestChatPromotionSynthesisCommit(t *testing.T) {
+	st := openPromotionRaceStore(t)
+	project, err := st.CreateProject(store.Project{Name: "Chat", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{ProjectID: project.ID, Title: "Fixture", Provider: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fail := range []bool{false, true} {
+		record := &WorkspaceChatPromotion{ID: fmt.Sprintf("prom-%t", fail), Status: "RUNNING", SessionID: session.ID, ProjectID: project.ID, Steps: []WorkspaceChatPromotionStep{{Status: "DONE", Output: "result"}}}
+		if err := writeChatPromotion(st, record); err != nil {
+			t.Fatal(err)
+		}
+		if fail {
+			if _, err := st.DB().Exec(`CREATE TRIGGER reject_synthesis BEFORE INSERT ON workspace_chat_turns WHEN NEW.kind='team_synthesis' BEGIN SELECT RAISE(ABORT,'write failed'); END`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		finishChatTeam(st, record.ID, session.ID)
+		finishChatTeam(st, record.ID, session.ID)
+		stored, err := readChatPromotion(st, record.ID)
+		if err != nil || stored == nil {
+			t.Fatalf("read result: %v", err)
+		}
+		turns, err := st.ListWorkspaceChatTurns(session.ID, 10)
+		if err != nil || len(turns) != 1 {
+			t.Fatalf("want exactly one committed synthesis, got %d: %v", len(turns), err)
+		}
+		if fail {
+			if stored.Status != "FAILED" || stored.Synthesis != "" || stored.Error == "" {
+				t.Fatalf("false success: %+v", stored)
+			}
+		} else if stored.Status != "COMPLETED" || stored.Synthesis == "" || stored.Synthesis != turns[0].Content {
+			t.Fatalf("missing synthesis: %+v", stored)
+		}
+	}
+}

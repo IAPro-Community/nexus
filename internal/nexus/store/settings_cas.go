@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +17,31 @@ import (
 // A missing or different current value is not an error: it reports false so
 // the caller can re-read and re-evaluate the transition.
 func (s *Store) CompareAndSwapSetting(key, expected, value string) (bool, error) {
+	return compareAndSwapSetting(s.db.Exec, key, expected, value)
+}
+
+// CompleteChatPromotion commits the claimed result and the corresponding
+// conversation entry together. A lost claim must never emit a late reply.
+func (s *Store) CompleteChatPromotion(key, expected, value string, turn WorkspaceChatTurn) (bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	won, err := compareAndSwapSetting(tx.Exec, key, expected, value)
+	if err != nil || !won {
+		return false, err
+	}
+	if _, err := appendWorkspaceChatTurnTx(tx, turn); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func compareAndSwapSetting(exec func(string, ...any) (sql.Result, error), key, expected, value string) (bool, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return false, errors.New("setting key is required")
@@ -24,7 +50,7 @@ func (s *Store) CompareAndSwapSetting(key, expected, value string) (bool, error)
 		return false, errors.New("setting value is required")
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := s.db.Exec(`UPDATE nexus_settings SET value=?, updated_at=? WHERE key=? AND value=?`,
+	result, err := exec(`UPDATE nexus_settings SET value=?, updated_at=? WHERE key=? AND value=?`,
 		value, now, key, expected)
 	if err != nil {
 		return false, fmt.Errorf("compare-and-swap setting %s: %w", key, err)

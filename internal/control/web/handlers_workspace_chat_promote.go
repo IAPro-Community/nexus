@@ -200,6 +200,10 @@ func chatPromotionTerminal(status string) bool {
 // canceled record is therefore never revived by a late approval, and a
 // background chain never overwrites the human's cancel.
 func transitionChatPromotion(st *store.Store, id string, mutate func(*WorkspaceChatPromotion) (bool, error)) (*WorkspaceChatPromotion, bool, error) {
+	return transitionChatPromotionWithTurn(st, id, nil, mutate)
+}
+
+func transitionChatPromotionWithTurn(st *store.Store, id string, turn *store.WorkspaceChatTurn, mutate func(*WorkspaceChatPromotion) (bool, error)) (*WorkspaceChatPromotion, bool, error) {
 	if st == nil {
 		return nil, false, errors.New("workspace chat promotion store unavailable")
 	}
@@ -232,7 +236,12 @@ func transitionChatPromotion(st *store.Store, id string, mutate func(*WorkspaceC
 		if err != nil {
 			return current, false, fmt.Errorf("encode workspace chat promotion %s: %w", id, err)
 		}
-		won, err := st.CompareAndSwapSetting(key, expected, string(encoded))
+		var won bool
+		if turn != nil {
+			won, err = st.CompleteChatPromotion(key, expected, string(encoded), *turn)
+		} else {
+			won, err = st.CompareAndSwapSetting(key, expected, string(encoded))
+		}
 		if err != nil {
 			return current, false, err
 		}
@@ -805,10 +814,14 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 	// The final synthesis is written only if this chain still owns RUNNING.
 	// A cancel that landed while the last step ran wins: the record stays
 	// CANCELED and no synthesis turn claims success.
-	var finalized *WorkspaceChatPromotion
-	_, applied, err := chatTeamPersist(st, promotionID, func(record *WorkspaceChatPromotion) bool {
-		if record.Status != "RUNNING" {
-			return false
+	finishChatTeam(st, promotionID, sessionID)
+}
+
+func finishChatTeam(st *store.Store, promotionID, sessionID string) {
+	turn := store.WorkspaceChatTurn{SessionID: sessionID, Role: store.WorkspaceChatAssistant, Kind: "team_synthesis"}
+	_, _, err := transitionChatPromotionWithTurn(st, promotionID, &turn, func(record *WorkspaceChatPromotion) (bool, error) {
+		if record.Status != "RUNNING" || record.SessionID != sessionID {
+			return false, nil
 		}
 		done, failed, skipped := 0, 0, 0
 		for i := range record.Steps {
@@ -858,22 +871,21 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 			}
 		}
 		record.Synthesis = sb.String()
-		finalized = record
-		return true
+		turn.Content = record.Synthesis
+		turn.PayloadJSON = mustJSON(map[string]any{"promotion_id": record.ID, "status": record.Status})
+		return true, nil
 	})
-	if err != nil || !applied || finalized == nil {
-		return
+	if err != nil {
+		// Do not rerun the team or overwrite a cancellation after a failed write.
+		_, _, _ = transitionChatPromotion(st, promotionID, func(record *WorkspaceChatPromotion) (bool, error) {
+			if record.Status != "RUNNING" || record.SessionID != sessionID {
+				return false, nil
+			}
+			record.Status = "FAILED"
+			record.Error = "could not store the team synthesis"
+			return true, nil
+		})
 	}
-	_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-		SessionID: sessionID,
-		Role:      store.WorkspaceChatAssistant,
-		Content:   finalized.Synthesis,
-		Kind:      "team_synthesis",
-		PayloadJSON: mustJSON(map[string]any{
-			"promotion_id": finalized.ID,
-			"status":       finalized.Status,
-		}),
-	})
 }
 
 // projectStoreFor resolves the Nexus store for the background chain.
