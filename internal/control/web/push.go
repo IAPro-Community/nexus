@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -370,7 +369,13 @@ func (p *pushService) vapidToken(endpoint string) (string, error) {
 	}
 	signingInput := header + "." + base64.RawURLEncoding.EncodeToString(claims)
 	digest := sha256.Sum256([]byte(signingInput))
-	ecdsaKey := ecdsaKeyFromECDH(key)
+	if key == nil {
+		return "", fmt.Errorf("VAPID private key unavailable")
+	}
+	ecdsaKey, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), key.Bytes())
+	if err != nil {
+		return "", fmt.Errorf("load VAPID signing key: %w", err)
+	}
 	r, s, err := ecdsa.Sign(rand.Reader, ecdsaKey, digest[:])
 	if err != nil {
 		return "", err
@@ -379,23 +384,6 @@ func (p *pushService) vapidToken(endpoint string) (string, error) {
 	r.FillBytes(signature[:32])
 	s.FillBytes(signature[32:])
 	return signingInput + "." + base64.RawURLEncoding.EncodeToString(signature), nil
-}
-
-// ecdsaKeyFromECDH converts an ECDH P-256 key into the ECDSA form required by
-// the VAPID JWT signature. The public point is read from the uncompressed
-// encoding produced by crypto/ecdh, so no deprecated low-level curve math is
-// needed.
-func ecdsaKeyFromECDH(key *ecdh.PrivateKey) *ecdsa.PrivateKey {
-	d := new(big.Int).SetBytes(key.Bytes())
-	pub := key.PublicKey().Bytes()
-	return &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{
-			Curve: elliptic.P256(),
-			X:     new(big.Int).SetBytes(pub[1:33]),
-			Y:     new(big.Int).SetBytes(pub[33:65]),
-		},
-		D: d,
-	}
 }
 
 // encryptPushPayload implements RFC 8291 with the aes128gcm content coding of

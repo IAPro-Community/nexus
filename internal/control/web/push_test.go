@@ -4,12 +4,15 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -203,7 +206,16 @@ func TestPushVAPIDTokenShape(t *testing.T) {
 	if claims.Exp <= time.Now().Unix() {
 		t.Fatal("exp must be in the future")
 	}
-	if sig, err := base64.RawURLEncoding.DecodeString(parts[2]); err != nil || len(sig) != 64 {
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || len(sig) != 64 {
 		t.Fatalf("signature must be 64 raw bytes, got %d (err %v)", len(sig), err)
+	}
+	public, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), svc.private.PublicKey().Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if !ecdsa.Verify(public, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+		t.Fatal("VAPID token does not verify with the subscription key")
 	}
 }

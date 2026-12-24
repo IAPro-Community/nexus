@@ -107,16 +107,11 @@ func NewLoopbackBackendHandler(baseURL string, assets fs.FS) (http.Handler, erro
 	}
 
 	buildProxy := func(nextTarget *url.URL) *httputil.ReverseProxy {
-		p := httputil.NewSingleHostReverseProxy(nextTarget)
-		baseDirector := p.Director
-		p.Director = func(req *http.Request) {
-			baseDirector(req)
-			req.Host = nextTarget.Host
-			// Wails sends its own origin (wails://wails). The backend is loopback
-			// and must validate the proxied request against its actual host.
-			req.Header.Set("Origin", nextTarget.Scheme+"://"+nextTarget.Host)
-		}
-		return p
+		return &httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) {
+			req.SetURL(nextTarget)
+			// Validate the Wails request against the actual loopback host.
+			req.Out.Header.Set("Origin", nextTarget.Scheme+"://"+nextTarget.Host)
+		}}
 	}
 
 	var mu sync.RWMutex
