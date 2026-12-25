@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildOverviewResume } from './overviewResumeModel';
-import type { Agent, RuntimeSession } from '../../types';
+import {
+  buildOverviewResume,
+  countOverviewDecisions,
+  folderName,
+  ongoingWork,
+  pendingDecisions,
+} from './overviewResumeModel';
+import type { Agent, MissionRun, Project, RuntimeSession } from '../../types';
 
 const runtime = (overrides: Partial<RuntimeSession>): RuntimeSession => ({
   runtime_id: 'runtime',
@@ -77,5 +83,38 @@ describe('buildOverviewResume', () => {
     expect(result.map((item) => item.runtime.runtime_id)).toEqual(['local', 'known']);
     expect(result[0].agent).toBeUndefined();
     expect(result[1].agent?.id).toBe('agent');
+  });
+});
+
+describe('what waits for the user', () => {
+  const project = { id: 'project', canonical_path: '/workspace' } as Project;
+
+  it('counts open questions and Flow stops of this project only', () => {
+    const waiting = { attention_kind: 'needs_user', project_id: 'project' } as const;
+    const runtimes = [
+      runtime({ runtime_id: 'open', ...waiting, attention_revision: 3 }),
+      runtime({
+        runtime_id: 'answered',
+        ...waiting,
+        attention_revision: 3,
+        attention_submitted_revision: 3,
+      }),
+      runtime({ runtime_id: 'dead', ...waiting, state: 'STOPPED' }),
+      runtime({ runtime_id: 'elsewhere', ...waiting, project_id: 'other' }),
+    ];
+    const run = (id: string, projectId: string, resolved: boolean) =>
+      ({ id, project_id: projectId, needs_human: { resolved } }) as MissionRun;
+    const runs = [run('a', 'project', false), run('b', 'project', true), run('c', 'other', false)];
+    expect(countOverviewDecisions(project, runtimes, [], runs)).toBe(2);
+
+    const items = buildOverviewResume('project', runtimes, [], '/workspace');
+    expect(pendingDecisions(items).map((item) => item.runtime.runtime_id)).toEqual(['open']);
+    expect(ongoingWork(items).map((item) => item.runtime.runtime_id)).toEqual(['answered']);
+  });
+
+  it('names a folder from any path style', () => {
+    expect(folderName('/w/portal-api/')).toBe('portal-api');
+    expect(folderName('C:\\w\\portal')).toBe('portal');
+    expect(folderName('')).toBe('');
   });
 });

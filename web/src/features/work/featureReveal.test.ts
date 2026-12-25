@@ -26,6 +26,20 @@ describe('global feature announcement handoff', () => {
     ).toBe('maestro-plan');
   });
 
+  it('reveals the home decisions only on the home page of the chosen project', () => {
+    requestFeatureReveal('home-decisions-and-side-menu', 'project-A', 1000);
+    expect(consumeFeatureReveal('project-B', 'overview', () => true, 1001)).toBeNull();
+    expect(consumeFeatureReveal('project-A', 'workspace', () => true, 1002)).toBeNull();
+    expect(
+      consumeFeatureReveal(
+        'project-A',
+        'overview',
+        (target) => target === '[data-tour="overview-decisions"]',
+        1003,
+      )?.tourStep,
+    ).toBe('home-decisions');
+  });
+
   it('rejects unknown features and blank projects', () => {
     expect(requestFeatureReveal('nonexistent', 'project-A', 1000)).toBe(false);
     expect(requestFeatureReveal('composer-idea-workspace', '', 1000)).toBe(false);

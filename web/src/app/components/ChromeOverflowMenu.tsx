@@ -31,7 +31,7 @@ export const ChromeOverflowMenu: React.FC<{
   const { t } = useTranslation();
 
   return (
-    <div className={`nx-chrome-compact ${styles.root}`}>
+    <div className={styles.root}>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
           <IconButton className={styles.trigger} label={t('shell.moreActions', 'More actions')}>

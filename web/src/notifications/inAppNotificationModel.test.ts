@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { notificationFromQuotaEvent, notificationFromRuntime } from './inAppNotificationModel';
+import {
+  notificationFromQuotaEvent,
+  isAgentQuestion,
+  notificationFromRuntime,
+} from './inAppNotificationModel';
+import type { RuntimeSession } from '../types';
 
 describe('notificationFromRuntime', () => {
   const runtime = {
@@ -155,5 +160,20 @@ describe('notificationFromQuotaEvent', () => {
       targetDisplayName: 'Codex Work',
       isCrossProvider: true,
     });
+  });
+});
+
+describe('isAgentQuestion', () => {
+  const runtime = (attention_reason: string) =>
+    ({ runtime_id: 'r1', attention_reason, attention_context: 'x' }) as RuntimeSession;
+
+  it.each([
+    ['QUESTION', true],
+    ['APPROVAL', true],
+    ['ERROR', false],
+    ['TASK_COMPLETED', false],
+  ])('%s → %s', (reason, expected) => {
+    const notification = notificationFromRuntime(runtime(reason));
+    expect(notification && isAgentQuestion(notification)).toBe(expected);
   });
 });

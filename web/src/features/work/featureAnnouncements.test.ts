@@ -24,6 +24,7 @@ const sourcePaths = [
   'FlowDraftEditor.tsx',
   'FlowRunSurface.tsx',
   'ComparisonLabPanel.tsx',
+  '../overview/DecisionsCard.tsx',
   '../usage/UsageSurface.tsx',
   '../usage/UsageBalancingPanel.tsx',
   '../usage/UsageAccountCard.tsx',
@@ -63,6 +64,17 @@ describe('release-aware contextual feature discovery', () => {
       expect(item.summary).toMatch(/^discovery\./);
       expect(item.target).toMatch(/^\[data-tour="[a-z0-9-]+"\]$/);
     }
+  });
+
+  it('announces the home page and side menu on the decisions they lead to', () => {
+    expect(
+      featureAnnouncements.find((entry) => entry.id === 'home-decisions-and-side-menu'),
+    ).toMatchObject({
+      openSurface: 'overview',
+      surfaces: ['overview'],
+      target: '[data-tour="overview-decisions"]',
+      tourStep: 'home-decisions',
+    });
   });
 
   it('opens account resets in the existing resources tour', () => {

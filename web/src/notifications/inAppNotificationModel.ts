@@ -20,6 +20,11 @@ export type InAppNotification = {
   action?: InAppNotificationAction;
 };
 
+/** Only an agent's question or approval is a warning tied to a runtime. */
+export function isAgentQuestion(notification: InAppNotification): boolean {
+  return Boolean(notification.runtimeId) && notification.tone === 'warning';
+}
+
 export type QuotaNotificationCopy = {
   degradedTitle: string;
   degradedMessage: (reason: string) => string;

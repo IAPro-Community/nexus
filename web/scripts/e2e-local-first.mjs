@@ -66,7 +66,7 @@ try {
   await folder.fill(sub);
   await folder.press('Enter');
   const branch = git('branch', '--show-current');
-  for (const selector of ['.nx-topbar__project-btn small', '.nx-statusbar-branch span']) {
+  for (const selector of ['.nx-project-rail small', '.nx-statusbar-branch span']) {
     await page.locator(selector).filter({ hasText: branch }).first().waitFor();
   }
   await capture('projeto');
@@ -111,7 +111,10 @@ try {
   const tab = page.getByRole('tab', { name: 'Terminais' }).first();
   await tab.waitFor();
   if ((await tab.getAttribute('aria-selected')) !== 'true') {
-    const resume = page.getByRole('button', { name: 'Terminal', exact: true }).first();
+    const resume = page
+      .locator('section[aria-labelledby="overview-runtimes-title"]')
+      .getByRole('button', { name: /^Abrir / })
+      .first();
     await resume.waitFor();
     await page.screenshot({ path: path.join(output, 'retomada.png') });
     await resume.click();

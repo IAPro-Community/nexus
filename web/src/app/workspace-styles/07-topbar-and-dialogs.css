@@ -58,87 +58,6 @@
   opacity: 0.85;
   box-shadow: 0 0 0 2px var(--nx-accent-soft);
 }
-.nx-topbar-version-pill {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-md);
-  background: var(--nx-surface);
-  color: var(--nx-subtle);
-  font-size: var(--nx-font-size-2xs);
-  font-family: var(--nx-font-mono);
-}
-.nx-ver-nexus {
-  font-weight: 700;
-  color: var(--nx-text-soft);
-}
-
-/* Language Picker */
-.nx-lang-picker {
-  position: relative;
-}
-.nx-lang-btn {
-  height: 30px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  border: 1px solid var(--nx-border);
-  border-radius: 7px;
-  background: var(--nx-surface);
-  color: var(--nx-text-soft);
-  font-size: var(--nx-font-size-xs);
-  cursor: pointer;
-  transition: all 0.12s;
-}
-.nx-lang-btn:hover {
-  border-color: var(--nx-border-strong);
-  background: var(--nx-surface-2);
-}
-.nx-lang-flag {
-  font-size: var(--nx-font-size-sm);
-}
-.nx-lang-short {
-  font-weight: 700;
-  font-size: 0.821rem;
-  color: var(--nx-muted);
-}
-.nx-lang-option {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--nx-radius-md);
-  background: transparent;
-  color: var(--nx-text-soft);
-  font-size: 0.893rem;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.1s;
-}
-.nx-lang-option:hover,
-.nx-lang-option[data-highlighted] {
-  background: var(--nx-surface-2);
-}
-.nx-lang-option:focus-visible {
-  background: var(--nx-surface-2);
-  outline: 2px solid var(--nx-accent);
-  outline-offset: 1px;
-}
-.nx-lang-option--active {
-  background: var(--nx-accent-soft);
-  color: var(--nx-accent-text);
-  font-weight: 600;
-}
-.nx-lang-name {
-  flex: 1;
-}
-.nx-lang-check {
-  color: var(--nx-accent);
-}
 
 /* OS Status Bar */
 .nx-workspace-statusbar {
@@ -215,20 +134,6 @@
 .nx-status-dot[data-status="FAILED"],
 .nx-status-dot[data-status="STALE"] {
   background: var(--nx-danger);
-}
-.nx-project-list--compact {
-  max-height: none;
-  flex: 1 1 auto;
-}
-.nx-agents-list-scroll {
-  min-height: 0;
-}
-.nx-rail-agent-term-icon {
-  color: var(--nx-subtle);
-  margin-left: auto;
-}
-.nx-rail-section-header--tools {
-  border-top: 1px solid var(--nx-border);
 }
 .nx-statusbar-version {
   font-family: var(--nx-font-mono);

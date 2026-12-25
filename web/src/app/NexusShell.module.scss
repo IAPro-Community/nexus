@@ -69,6 +69,37 @@ div.aboveKeyboard {
   }
 }
 
+.title {
+  display: none;
+  margin: 0 var(--nx-space-3) 0 var(--nx-space-2);
+  overflow: hidden;
+  font-size: var(--nx-font-size-lg);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The side menu stays open from this width on, outside focus mode. */
+@media (min-width: 1280px) {
+  .shell .title {
+    display: block;
+  }
+
+  .shell .projectButton[data-with-title='true'] {
+    display: none;
+  }
+
+  .shell[data-zen='true'] {
+    .title {
+      display: none;
+    }
+
+    .projectButton[data-with-title='true'] {
+      display: flex;
+    }
+  }
+}
+
 .commandButton {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--nx-text) 8%, transparent);
 

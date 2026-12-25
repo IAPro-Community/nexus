@@ -49,6 +49,7 @@ import { CostIntelligenceSettings } from './CostIntelligenceSettings';
 import { HudSettings } from '../hud/HudSettings';
 import { VoiceSettings } from '../voice/VoiceSettings';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
+import { LanguageSettings } from './LanguageSettings';
 import { OptionalFeaturesPanel } from './OptionalFeaturesPanel';
 import type { SystemDoctorReport } from '../../nexus/api';
 import styles from './SettingsSurface.module.scss';
@@ -503,6 +504,7 @@ export const SettingsSurface: React.FC<{
         {/* Tab 1: Appearance */}
         {activeTab === 'appearance' && (
           <>
+            <LanguageSettings />
             <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
               <div className="nx-settings-card__title">
                 <Palette size={17} />

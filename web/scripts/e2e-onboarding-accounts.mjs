@@ -310,8 +310,8 @@ async function main() {
     });
 
     // Grouped rail.
-    for (const group of ['Projeto', 'Execução', 'Sistema']) {
-      await page.getByRole('group', { name: group, exact: true }).first().waitFor({
+    for (const group of ['Trabalho do dia', 'Registros', 'Sistema']) {
+      await page.getByRole('list', { name: group, exact: true }).first().waitFor({
         state: 'visible',
         timeout: 5000,
       });

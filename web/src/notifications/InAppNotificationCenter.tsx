@@ -24,6 +24,7 @@ import { FeatureTour } from '../features/work/FeatureTour';
 import {
   capacityAlertFromEvent,
   notificationFromQuotaEvent,
+  isAgentQuestion,
   notificationFromRuntime,
   type InAppNotification,
   type InAppNotificationAction,
@@ -38,6 +39,8 @@ export const InAppNotificationCenter: React.FC<{
   runtimes: RuntimeSession[];
   events?: EventRecord[];
   focusedProjectId?: string;
+  /** The page already lists the questions: keep them in the history, without a toast. */
+  questionsOnPage?: boolean;
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
   onFocusRuntime: (runtimeId: string) => void;
@@ -48,6 +51,7 @@ export const InAppNotificationCenter: React.FC<{
   runtimes,
   events,
   focusedProjectId,
+  questionsOnPage = false,
   drawerOpen = false,
   onCloseDrawer,
   onFocusRuntime,
@@ -207,20 +211,23 @@ export const InAppNotificationCenter: React.FC<{
   const dismiss = (id: string) =>
     setNotifications((current) => current.filter((notification) => notification.id !== id));
 
+  const toasts = questionsOnPage
+    ? notifications.filter((notification) => !isAgentQuestion(notification))
+    : notifications;
   const radarGroups = buildAttentionRadar(runtimes);
   const totalNeeds = radarGroups.reduce((sum, group) => sum + group.needsUserCount, 0);
 
   return (
     <>
       {/* Transient Toasts */}
-      {notifications.length > 0 &&
+      {toasts.length > 0 &&
         createPortal(
           <section
             className="nx-notification-center"
             aria-label={t('notifications.recent', 'Notificações recentes')}
             aria-live="polite"
           >
-            {notifications.map((notification) => (
+            {toasts.map((notification) => (
               <article
                 className="nx-notification-toast"
                 data-tone={notification.tone}

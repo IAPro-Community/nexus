@@ -58,11 +58,7 @@ try {
   await page.goto(bootstrap, { waitUntil: 'domcontentloaded', timeout: 15000 });
   await page.waitForSelector('.nx-os-shell', { timeout: 10000 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  const tools = page.getByRole('button', { name: 'Ferramentas' });
-  if ((await tools.count()) > 0 && (await tools.getAttribute('aria-expanded')) !== 'true') {
-    await tools.click({ force: true });
-  }
-  await page.locator('.nx-rail-tool-btn[title="Maestro"]').click({ force: true });
+  await page.locator('.nx-project-rail button[data-surface="maestro"]').click();
   await page.getByTestId('maestro-surface').waitFor({ state: 'visible', timeout: 10000 });
 
   for (const viewport of [

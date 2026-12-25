@@ -1,48 +1,86 @@
-// Groups the rail tools by what the user is doing, instead of one flat list.
-export type RailToolGroupId = 'project' | 'run' | 'system';
+import {
+  Bot,
+  Gauge,
+  History,
+  Home,
+  Images,
+  LayoutGrid,
+  MessageSquare,
+  PenLine,
+  Settings,
+  Sparkles,
+  TerminalSquare,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
 
-type RailToolGroupDefinition = {
+export type RailSurface =
+  | 'overview'
+  | 'agents'
+  | 'terminals'
+  | 'chat'
+  | 'work'
+  | 'missions'
+  | 'outputs'
+  | 'sessions'
+  | 'maestro'
+  | 'resources'
+  | 'projects'
+  | 'settings';
+
+export type RailTool = { id: RailSurface; labelKey: string; icon: LucideIcon };
+
+export type RailToolGroupId = 'work' | 'history' | 'system';
+
+export type RailToolGroup = {
   id: RailToolGroupId;
   titleKey: string;
-  toolIds: readonly string[];
+  items: readonly RailTool[];
 };
 
-export const RAIL_TOOL_GROUPS: readonly RailToolGroupDefinition[] = [
+/** The one ordered list of places in Nexus: daily work, its records, the system. */
+export const RAIL_TOOL_GROUPS: readonly RailToolGroup[] = [
   {
-    id: 'project',
-    titleKey: 'rail.group.project',
-    toolIds: ['overview', 'work', 'missions', 'agents', 'outputs'],
+    id: 'work',
+    titleKey: 'rail.group.work',
+    items: [
+      { id: 'overview', labelKey: 'nav.overview', icon: Home },
+      { id: 'agents', labelKey: 'nav.agents', icon: Bot },
+      { id: 'terminals', labelKey: 'nav.terminals', icon: TerminalSquare },
+      { id: 'chat', labelKey: 'nav.chat', icon: MessageSquare },
+      { id: 'work', labelKey: 'nav.work', icon: PenLine },
+      { id: 'missions', labelKey: 'nav.missions', icon: Workflow },
+    ],
   },
   {
-    id: 'run',
-    titleKey: 'rail.group.run',
-    toolIds: ['terminals', 'chat', 'resources', 'sessions', 'maestro'],
+    id: 'history',
+    titleKey: 'rail.group.history',
+    items: [
+      { id: 'outputs', labelKey: 'nav.outputs', icon: Images },
+      { id: 'sessions', labelKey: 'nav.sessions', icon: History },
+      { id: 'maestro', labelKey: 'nav.maestro', icon: Sparkles },
+    ],
   },
-  { id: 'system', titleKey: 'rail.group.system', toolIds: ['projects', 'settings'] },
+  {
+    id: 'system',
+    titleKey: 'rail.group.system',
+    items: [
+      { id: 'resources', labelKey: 'nav.resources', icon: Gauge },
+      { id: 'projects', labelKey: 'rail.projects', icon: LayoutGrid },
+      { id: 'settings', labelKey: 'nav.settings', icon: Settings },
+    ],
+  },
 ];
 
-export type RailToolGroup<T extends { id: string }> = {
-  id: RailToolGroupId;
-  titleKey: string;
-  items: T[];
-};
+/** Drops the places hidden by feature flags, and any group they leave empty. */
+export function visibleRailGroups(isVisible: (id: RailSurface) => boolean): RailToolGroup[] {
+  return RAIL_TOOL_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => isVisible(item.id)),
+  })).filter((group) => group.items.length > 0);
+}
 
-/**
- * Splits tools into the ordered groups above. Tools hidden by feature flags are
- * simply absent, empty groups are dropped, and a tool this list does not know
- * yet lands in the system group so it never disappears from the rail.
- */
-export function groupRailTools<T extends { id: string }>(tools: readonly T[]): RailToolGroup<T>[] {
-  const known = new Set(RAIL_TOOL_GROUPS.flatMap((group) => group.toolIds));
-  const groups: RailToolGroup<T>[] = RAIL_TOOL_GROUPS.map((group) => ({
-    id: group.id,
-    titleKey: group.titleKey,
-    items: group.toolIds
-      .map((id) => tools.find((tool) => tool.id === id))
-      .filter((tool): tool is T => tool !== undefined),
-  }));
-  const unknown = tools.filter((tool) => !known.has(tool.id));
-  const system = groups.find((group) => group.id === 'system');
-  if (system) system.items.push(...unknown);
-  return groups.filter((group) => group.items.length > 0);
+/** The menu entry of a surface, or undefined for one that has no entry. */
+export function railToolFor(surface: string | undefined): RailTool | undefined {
+  return RAIL_TOOL_GROUPS.flatMap((group) => group.items).find((item) => item.id === surface);
 }

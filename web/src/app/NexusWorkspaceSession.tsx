@@ -29,7 +29,9 @@ import {
   type WorkspaceSurface,
 } from '../workspace/model';
 import { serializeWorkspace } from '../workspace/state';
+import { countOverviewDecisions } from '../features/overview/overviewResumeModel';
 import { ProjectRail } from '../features/projects/ProjectRail';
+import { railToolFor } from '../features/projects/railTools';
 import { ProjectHub } from '../features/projects/ProjectHub';
 import { subscribeDesktopCommand } from '../platform/desktopEvents';
 import type { NexusCommand } from './commands/registry';
@@ -102,6 +104,7 @@ import {
   validProjectSurfaces,
   type GlobalSurfaceKind,
   type ParsedRoute,
+  railSurfaceForRoute,
 } from './routes';
 import { buildDocumentTitle, isHonestNeedsUser } from './documentTitle';
 import { planFocusAttention, type RadarRuntimeItem } from './attentionRadarModel';
@@ -1797,10 +1800,19 @@ const WorkspaceCoordinator: React.FC<{
 
   if (popout) return <div className="nx-popout-shell">{renderer}</div>;
 
+  const activeSurface = railSurfaceForRoute(parsedRoute);
+  const activeTool = railToolFor(activeSurface);
   const rail = (
     <ProjectRail
       projects={data.projects}
       selected={project}
+      activeSurface={activeSurface}
+      decisions={countOverviewDecisions(
+        project,
+        data.runtimes,
+        data.agents,
+        COMPOSER_FLOW_ENABLED ? flowRuns : [],
+      )}
       open={railOpen}
       onClose={() => setRailOpen(false)}
       onSelect={setProject}
@@ -1825,15 +1837,7 @@ const WorkspaceCoordinator: React.FC<{
               navigate(buildProjectRoute(targetProject.id, 'missions', item.mission_id))
           : undefined
       }
-      onNewAgent={() => setNewAgentOpen(true)}
-      onNewAISession={openNewAISession}
-      onProjectShell={() => {
-        void shell();
-      }}
-      onOpenGlobal={(kind) => {
-        if (kind === 'overview') openKind('overview');
-        else openKind(kind);
-      }}
+      onOpenGlobal={openKind}
     />
   );
 
@@ -1889,6 +1893,8 @@ const WorkspaceCoordinator: React.FC<{
         runtimes={data.runtimes}
         events={data.events}
         rail={rail}
+        title={activeTool ? t(activeTool.labelKey) : undefined}
+        questionsOnPage={activeSurface === 'overview'}
         zenMode={presentation.state.zenMode}
         onToggleZenMode={presentation.toggleZenMode}
         onOpenRail={() => setRailOpen(true)}

@@ -324,7 +324,7 @@ async function main() {
     );
     const overviewSurfaceCommand = page
       .locator('.nx-command-list button', {
-        hasText: /Abrir Visão Geral|Abrir Visão geral|Open Overview/,
+        hasText: /Abrir Início|Open Home/,
       })
       .first();
     await overviewSurfaceCommand.click();

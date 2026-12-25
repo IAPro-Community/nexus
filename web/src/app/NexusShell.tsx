@@ -1,21 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowUpCircle,
-  Bell,
-  BellRing,
-  ChevronDown,
-  CircleHelp,
-  Command,
-  Globe,
-  Maximize2,
-  Menu,
-  Minimize2,
-  MoonStar,
-} from 'lucide-react';
+import { ArrowUpCircle, Bell, BellRing, ChevronDown, Command, Menu, Minimize2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../design-system';
-import { LanguagePicker } from './components/LanguagePicker';
-import { FontScalePicker } from './components/FontScalePicker';
 import { ChromeOverflowMenu } from './components/ChromeOverflowMenu';
 import { WorkspaceTaskbar } from '../workspace/WorkspaceTaskbar';
 import { nexus } from '../nexus/api';
@@ -38,6 +24,10 @@ export const NexusShell: React.FC<{
   runtimes?: RuntimeSession[];
   events?: EventRecord[];
   rail: React.ReactNode;
+  /** Name of the surface on screen, shown where the side menu has the project. */
+  title?: string;
+  /** The page already lists this project's questions, so no card floats over it. */
+  questionsOnPage?: boolean;
   children: React.ReactNode;
   zenMode?: boolean;
   onToggleZenMode?: () => void;
@@ -66,6 +56,8 @@ export const NexusShell: React.FC<{
   runtimes = [],
   events,
   rail,
+  title,
+  questionsOnPage = false,
   children,
   zenMode = false,
   onToggleZenMode,
@@ -146,6 +138,7 @@ export const NexusShell: React.FC<{
       ]
         .filter(Boolean)
         .join(' ')}
+      data-zen={zenMode && !phone ? 'true' : undefined}
       style={
         keyboardOpen && visible
           ? ({
@@ -158,7 +151,7 @@ export const NexusShell: React.FC<{
       <a href="#nexus-workspace" className="nx-skip-link">
         {t('shell.skip')}
       </a>
-      {rail}
+      <ProjectHeadContext.Provider value={head}>{rail}</ProjectHeadContext.Provider>
 
       <div className={`nx-os-main ${styles.main} ${phone ? styles.phoneMain : ''}`.trim()}>
         {hideChrome ? null : (
@@ -174,10 +167,13 @@ export const NexusShell: React.FC<{
                   <Menu size={16} />
                 </IconButton>
 
-                {/* Clickable Project Switcher */}
+                {title ? <p className={styles.title}>{title}</p> : null}
+
+                {/* The side menu shows the project; this is for when it is a drawer. */}
                 <button
                   type="button"
                   className={`nx-topbar__project-btn ${styles.projectButton}`}
+                  data-with-title={title ? 'true' : undefined}
                   onClick={onOpenProjectManager}
                   title={t('shell.projectManagerShortcut', 'Open Project Manager (Ctrl+P)')}
                 >
@@ -203,19 +199,6 @@ export const NexusShell: React.FC<{
               {/* Right Status Controls */}
               <div className={`nx-topbar__status ${styles.status}`} data-tour="status">
                 <div className="nx-chrome-wide">
-                  <div
-                    className="nx-topbar-version-pill"
-                    title={t('settings.nexusVersion', 'Nexus version')}
-                  >
-                    {/* The server reports "unknown" before the build stamps a
-                      version: never render "Nexus vunknown". */}
-                    <span className="nx-ver-nexus">
-                      {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
-                        ? `Nexus v${sysInfo.nexus_version}`
-                        : 'Nexus'}
-                    </span>
-                  </div>
-
                   {hasAvailableUpdates && (
                     <button
                       type="button"
@@ -229,8 +212,6 @@ export const NexusShell: React.FC<{
                     </button>
                   )}
 
-                  <LanguagePicker />
-                  <FontScalePicker />
                   {VOICE_ACTIONS_ENABLED && onVoiceTranscript && (
                     <VoiceCaptureButton
                       context="nexus"
@@ -238,17 +219,6 @@ export const NexusShell: React.FC<{
                       onTranscript={(text) => onVoiceTranscript(text)}
                     />
                   )}
-                  <IconButton
-                    label={t('settings.remote.title', 'Acesso remoto')}
-                    onClick={() => onSettings('remote')}
-                    title={t(
-                      'settings.remote.description',
-                      'Acesso Nexus de outro dispositivo via túnel Cloudflare',
-                    )}
-                  >
-                    <Globe size={15} aria-hidden="true" />
-                  </IconButton>
-
                   <button
                     type="button"
                     className={`nx-command-trigger ${styles.commandButton}`}
@@ -282,41 +252,21 @@ export const NexusShell: React.FC<{
                   {hasAttentionAlerts && <span className={styles.attentionIndicator} />}
                 </div>
 
-                <div className="nx-chrome-wide">
-                  <IconButton
-                    className="nx-topbar-tour-btn"
-                    label={t('shell.tour')}
-                    onClick={onOpenWelcome}
-                  >
-                    <CircleHelp size={15} />
-                  </IconButton>
-
-                  {onToggleZenMode && (
+                {zenMode && onToggleZenMode ? (
+                  <div className="nx-chrome-wide">
                     <button
                       type="button"
                       className={styles.focusToggleBtn}
-                      data-active={zenMode ? 'true' : 'false'}
+                      data-active="true"
                       onClick={onToggleZenMode}
-                      title={zenMode ? t('workspace.exitFocusMode') : t('workspace.focusMode')}
-                      aria-label={zenMode ? t('workspace.exitFocusMode') : t('workspace.focusMode')}
+                      title={t('workspace.exitFocusMode')}
                     >
-                      {zenMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                      <span className={styles.focusBtnText}>
-                        {zenMode
-                          ? t('workspace.exitFocus')
-                          : t('workspace.focusModeShort', 'Modo Foco')}
-                      </span>
+                      <Minimize2 size={13} aria-hidden="true" />
+                      <span className={styles.focusBtnText}>{t('workspace.exitFocus')}</span>
                       <kbd>Ctrl+Shift+F</kbd>
                     </button>
-                  )}
-
-                  <IconButton
-                    label={t('shell.appearance')}
-                    onClick={() => onSettings('appearance')}
-                  >
-                    <MoonStar size={15} />
-                  </IconButton>
-                </div>
+                  </div>
+                ) : null}
 
                 <ChromeOverflowMenu
                   zenMode={zenMode}
@@ -332,7 +282,11 @@ export const NexusShell: React.FC<{
             {/* Attention & Intermediation Alert Banner */}
             {phone ? null : (
               <AttentionIntermediationBanner
-                runtimes={runtimes}
+                runtimes={
+                  questionsOnPage
+                    ? runtimes.filter((runtime) => runtime.project_id !== project.id)
+                    : runtimes
+                }
                 focusedProjectId={project.id}
                 onFocusRuntime={(rtId) => {
                   if (onFocusRuntime) onFocusRuntime(rtId);
@@ -367,6 +321,7 @@ export const NexusShell: React.FC<{
         runtimes={runtimes}
         events={events}
         focusedProjectId={project.id}
+        questionsOnPage={questionsOnPage}
         drawerOpen={notificationDrawerOpen}
         onCloseDrawer={() => setNotificationDrawerOpen(false)}
         onFocusRuntime={(runtimeId) => onFocusRuntime?.(runtimeId)}

@@ -19,6 +19,7 @@ export type FeatureTourSurface =
   | 'notifications'
   | 'projects'
   | 'workspace'
+  | 'overview'
   | 'mobile'
   | 'mobile-terminal'
   | 'chat'
@@ -341,6 +342,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="mobile-terminal"]',
       title: 'tour.mobileTerminalTitle',
       body: 'tour.mobileTerminalBody',
+    },
+  ],
+  overview: [
+    {
+      id: 'home-decisions',
+      target: '[data-tour="overview-decisions"]',
+      title: 'tour.homeDecisionsTitle',
+      body: 'tour.homeDecisionsBody',
     },
   ],
   workspace: [

@@ -204,18 +204,6 @@
     padding-inline: 10px;
   }
 
-  .nx-project-rail__brand {
-    padding-inline: 10px;
-  }
-
-  .nx-rail-section-header {
-    padding-inline: var(--nx-space-2);
-  }
-
-  .nx-rail-tool-btn {
-    min-height: 32px;
-  }
-
   .nx-workspace-stack {
     grid-template-rows: 32px minmax(0, 1fr);
   }

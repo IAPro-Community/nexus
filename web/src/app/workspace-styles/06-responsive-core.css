@@ -119,14 +119,11 @@
     flex: 0 0 var(--nx-rail, 260px);
     transform: translateX(-102%);
     transition: transform 0.18s ease-in-out;
-    box-shadow: 20px 0 60px var(--nx-scrim-subtle);
     z-index: var(--nx-z-drawer);
   }
   .nx-project-rail[data-open="true"] {
+    box-shadow: 20px 0 60px var(--nx-scrim-subtle);
     transform: translateX(0);
-  }
-  .nx-project-rail__mobile-close {
-    display: inline-flex;
   }
   .nx-project-rail-overlay {
     position: fixed;
@@ -217,9 +214,6 @@
     padding: 0 8px;
     gap: 6px;
   }
-  .nx-lang-short {
-    display: none;
-  }
 }
 @media (max-width: 720px) {
   .nx-os-main,
@@ -283,10 +277,6 @@
 
   .nx-chrome-wide {
     display: none;
-  }
-
-  .nx-chrome-compact {
-    display: inline-flex;
   }
 
   .nx-icon-button.nx-mobile-menu {

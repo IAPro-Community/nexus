@@ -1,5 +1,6 @@
 import { buildAttentionRadar, type RadarBadge } from '../../app/attentionRadarModel';
 import { buildFocusQueue } from '../../app/focusQueueModel';
+import { wasAttentionAnswered } from '../../shared/attentionAnswered';
 import type { Agent, RuntimeSession } from '../../types';
 
 export type AgentInboxSectionKind = RadarBadge;
@@ -33,11 +34,6 @@ function isShell(runtime: RuntimeSession): boolean {
   return (runtime.provider_id || runtime.provider || '').toLowerCase() === 'shell';
 }
 
-function wasAnswered(runtime: RuntimeSession): boolean {
-  const revision = runtime.attention_revision ?? 0;
-  return revision > 0 && (runtime.attention_submitted_revision ?? 0) >= revision;
-}
-
 function changedAt(runtime: RuntimeSession): number {
   return Date.parse(runtime.updated_at || runtime.started_at || '') || 0;
 }
@@ -68,7 +64,7 @@ export function buildAgentInbox(
     for (const entry of group.items) {
       const runtime = byId.get(entry.runtimeId);
       if (!runtime) continue;
-      const answered = entry.badge === 'needs_user' && wasAnswered(runtime);
+      const answered = entry.badge === 'needs_user' && wasAttentionAnswered(runtime);
       items.push({
         runtime,
         kind: answered ? 'working' : entry.badge,

@@ -26,6 +26,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'home-decisions-and-side-menu',
+    revision: 1,
+    surfaces: ['overview'],
+    openSurface: 'overview',
+    target: '[data-tour="overview-decisions"]',
+    title: 'discovery.homeTitle',
+    summary: 'discovery.homeBody',
+    tourStep: 'home-decisions',
+  },
+  {
     id: 'extension-library',
     revision: 1,
     surfaces: ['settings'],

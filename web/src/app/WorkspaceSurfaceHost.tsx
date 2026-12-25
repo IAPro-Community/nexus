@@ -245,11 +245,14 @@ export const WorkspaceSurfaceHost: React.FC<{
           onConfigureAgent={config}
           onNewAISession={() => window.dispatchEvent(new CustomEvent('nexus:new-ai-session'))}
           onProjectShell={() => window.dispatchEvent(new CustomEvent('nexus:project-shell'))}
-          onOpenComposer={COMPOSER_FLOW_ENABLED ? () => open('work') : undefined}
-          onOpenFlow={COMPOSER_FLOW_ENABLED ? () => open('missions') : undefined}
+          onOpenAgents={() => open('agents')}
+          onOpenRun={
+            COMPOSER_FLOW_ENABLED
+              ? (run) =>
+                  openSurface(flowRunSurface(run.id, `Flow Run · ${(run.id || '').slice(-6)}`))
+              : undefined
+          }
           onOpenResources={() => open('resources')}
-          onOpenChat={() => open('chat')}
-          onOpenSettings={() => open('settings')}
         />
       );
     }

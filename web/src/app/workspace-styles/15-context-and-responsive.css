@@ -317,9 +317,6 @@
 }
 
 @media (max-width: 600px) {
-  .nx-lang-picker {
-    display: none;
-  }
   .nx-command-trigger {
     display: none;
   }
@@ -349,15 +346,6 @@
   .nx-topbar__project-btn .nx-project-info small {
     display: none;
   }
-  .nx-font-scale-picker {
-    display: none;
-  }
-  .nx-topbar-tour-btn {
-    display: none;
-  }
-  .nx-topbar__status > [class*="focusToggleBtn"] {
-    display: none;
-  }
 }
 
 @media (max-width: 360px) {
@@ -379,10 +367,6 @@
 @media (max-width: 820px) {
   .nx-chrome-wide {
     display: none;
-  }
-
-  .nx-chrome-compact {
-    display: inline-flex;
   }
 
   .nx-icon-button.nx-mobile-menu {

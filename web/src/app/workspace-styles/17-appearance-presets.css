@@ -1,6 +1,5 @@
 /* Flat finish: shared semantic treatment independent of the chosen color preset.
    High-contrast mode remains unmodified; keep terminal pixels and focus rings intact. */
-:root[data-finish="flat"] .nx-project-rail,
 :root[data-finish="flat"] .nx-workspace-host,
 :root[data-finish="flat"] .nx-desktop-workspace {
   background: var(--nx-bg);
@@ -70,10 +69,6 @@
 
 /* Nexus-inspired soft dark depth. The gradient is localized to surfaces and chrome,
    never to xterm cells, focus rings, syntax highlighting or operational badges. */
-:root[data-finish="subtle-gradient"] .nx-project-rail {
-  background: linear-gradient(180deg, var(--nx-surface), var(--nx-bg-elevated));
-}
-
 :root[data-finish="subtle-gradient"] .nx-workspace-host,
 :root[data-finish="subtle-gradient"] .nx-desktop-workspace {
   background:
@@ -183,13 +178,11 @@
 /* Flat workspace: surface hierarchy is communicated by tone and spacing,
    not card-on-card shadows, glows or repeated borders. Keep transient dialogs
    and operational status semantics unchanged. */
-:root[data-finish="flat"] .nx-topbar,
-:root[data-finish="flat"] .nx-project-rail {
+:root[data-finish="flat"] .nx-topbar {
   background: var(--nx-bg-elevated);
   box-shadow: none;
 }
 
-:root[data-finish="flat"] .nx-project-rail__brand,
 :root[data-finish="flat"] .nx-desktop-dock,
 :root[data-finish="flat"] .nx-workspace-stack,
 :root[data-finish="flat"] .nx-desktop-window,

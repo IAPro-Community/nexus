@@ -1,0 +1,113 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--nx-border);
+  }
+}
+
+.row,
+.stack,
+.note {
+  padding: var(--nx-space-4) var(--nx-space-5);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2) var(--nx-space-3);
+}
+
+.stack {
+  display: grid;
+  gap: var(--nx-space-2);
+}
+
+.copy {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--nx-space-2);
+}
+
+.muted,
+.note {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
+.note {
+  margin: 0;
+}
+
+.question {
+  margin: 0;
+  font-size: var(--nx-font-size-md);
+  line-height: var(--nx-line-height-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.folder {
+  flex: 0 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nx-muted);
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  flex: 0 0 104px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+/* The shared reply is compact; on a phone it needs the full touch size. */
+.reply {
+  button,
+  input {
+    min-height: var(--nx-touch-min);
+  }
+
+  button[type='submit'] {
+    min-width: var(--nx-touch-min);
+  }
+}
+
+.added {
+  color: var(--nx-success);
+}
+
+.removed {
+  color: var(--nx-danger);
+}
+
+@media (max-width: 600px) {
+  .row,
+  .stack,
+  .note {
+    padding-inline: var(--nx-space-4);
+  }
+
+  .status {
+    flex-basis: auto;
+  }
+}

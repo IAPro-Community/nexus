@@ -20,6 +20,7 @@ const sourceFiles = [
   'FlowDraftEditor.tsx',
   'FlowRunSurface.tsx',
   'ComparisonLabPanel.tsx',
+  '../overview/DecisionsCard.tsx',
   '../usage/UsageSurface.tsx',
   '../usage/UsageAccountCard.tsx',
   '../usage/ManagerAccountsPanel.tsx',

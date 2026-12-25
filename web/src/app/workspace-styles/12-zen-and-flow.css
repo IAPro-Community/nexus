@@ -2,9 +2,6 @@
 .nx-os-shell--zen .nx-workspace-statusbar {
   display: none;
 }
-.nx-os-shell--zen .nx-topbar__status .nx-topbar-version-pill,
-.nx-os-shell--zen .nx-topbar__status .nx-lang-picker,
-.nx-os-shell--zen .nx-topbar__status [data-testid="font-scale-picker"],
 .nx-os-shell--zen .nx-topbar__status .nx-command-trigger span,
 .nx-os-shell--zen .nx-topbar__status .nx-command-trigger kbd,
 .nx-os-shell--zen .nx-topbar__status .nx-update-badge {

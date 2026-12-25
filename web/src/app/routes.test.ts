@@ -5,6 +5,7 @@ import {
   parseRouteLocation,
   routeToWorkspaceSurface,
   globalSurfaceToProjectSurface,
+  railSurfaceForRoute,
 } from './routes';
 import { projectSurface } from './surfaces';
 
@@ -163,5 +164,19 @@ describe('Semantic Route Parsing and Building', () => {
     const surf5 = routeToWorkspaceSurface(route5);
     expect(surf5?.type).toBe('project-shell');
     expect(surf5?.data?.runtimeId).toBe('rt-999');
+  });
+});
+
+describe('side menu position', () => {
+  it.each([
+    ['/p/x/overview', 'overview'],
+    ['/p/x/agents/a1/config', 'agents'],
+    ['/p/x/missions/run-1', 'missions'],
+    ['/settings', 'settings'],
+    ['/updates', 'settings'],
+    ['/projects', 'projects'],
+    ['/', undefined],
+  ])('%s marks %s', (path, surface) => {
+    expect(railSurfaceForRoute(parseRouteLocation(path))).toBe(surface);
   });
 });

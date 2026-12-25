@@ -77,7 +77,7 @@
   --nx-topbar: 46px;
   --nx-project-nav: 38px;
   --nx-taskbar: 38px;
-  --nx-rail: 260px;
+  --nx-rail: 224px;
   --nx-touch-min: 32px;
   --nx-safe-top: env(safe-area-inset-top, 0px);
   --nx-safe-right: env(safe-area-inset-right, 0px);
@@ -190,7 +190,7 @@
   --nx-topbar: 42px;
   --nx-project-nav: 36px;
   --nx-taskbar: 36px;
-  --nx-rail: 240px;
+  --nx-rail: 216px;
   --nx-density-pad-card: 8px 12px;
   --nx-density-pad-btn: 3px 8px;
   --nx-density-btn-h: 28px;
@@ -203,7 +203,7 @@
   --nx-topbar: 52px;
   --nx-project-nav: 44px;
   --nx-taskbar: 44px;
-  --nx-rail: 280px;
+  --nx-rail: 248px;
   --nx-density-pad-card: 16px 20px;
   --nx-density-pad-btn: 7px 14px;
   --nx-density-btn-h: 36px;

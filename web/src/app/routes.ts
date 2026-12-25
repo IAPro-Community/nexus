@@ -167,3 +167,10 @@ export function routeToWorkspaceSurface(
 
   return projectSurface(projectId, surface);
 }
+
+/** The place the side menu marks as current; phone home and root have none. */
+export function railSurfaceForRoute(route: ParsedRoute): string | undefined {
+  if (route.kind === 'project' || route.kind === 'popout') return route.surface;
+  if (route.kind !== 'global') return undefined;
+  return globalSurfaceToProjectSurface(route.surface) ?? route.surface;
+}
