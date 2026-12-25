@@ -26,8 +26,11 @@ export const NexusShell: React.FC<{
   rail: React.ReactNode;
   /** Name of the surface on screen, shown where the side menu has the project. */
   title?: string;
-  /** The page already lists this project's questions, so no card floats over it. */
-  questionsOnPage?: boolean;
+  /**
+   * Questions the page already lists, so no card floats over them: every one of
+   * this project, or only those asked by its agents.
+   */
+  questionsOnPage?: 'project' | 'agents';
   children: React.ReactNode;
   zenMode?: boolean;
   onToggleZenMode?: () => void;
@@ -57,7 +60,7 @@ export const NexusShell: React.FC<{
   events,
   rail,
   title,
-  questionsOnPage = false,
+  questionsOnPage,
   children,
   zenMode = false,
   onToggleZenMode,
@@ -127,6 +130,11 @@ export const NexusShell: React.FC<{
         rt.attention_reason === 'ERROR' ||
         rt.state === 'FAILED',
     );
+
+  const isOnPage = (runtime: RuntimeSession) =>
+    Boolean(questionsOnPage) &&
+    runtime.project_id === project.id &&
+    (questionsOnPage === 'project' || Boolean(runtime.agent_id));
 
   return (
     <div
@@ -282,11 +290,7 @@ export const NexusShell: React.FC<{
             {/* Attention & Intermediation Alert Banner */}
             {phone ? null : (
               <AttentionIntermediationBanner
-                runtimes={
-                  questionsOnPage
-                    ? runtimes.filter((runtime) => runtime.project_id !== project.id)
-                    : runtimes
-                }
+                runtimes={runtimes.filter((runtime) => !isOnPage(runtime))}
                 focusedProjectId={project.id}
                 onFocusRuntime={(rtId) => {
                   if (onFocusRuntime) onFocusRuntime(rtId);
@@ -321,7 +325,9 @@ export const NexusShell: React.FC<{
         runtimes={runtimes}
         events={events}
         focusedProjectId={project.id}
-        questionsOnPage={questionsOnPage}
+        isQuestionOnPage={(runtimeId) =>
+          runtimes.some((runtime) => runtime.runtime_id === runtimeId && isOnPage(runtime))
+        }
         drawerOpen={notificationDrawerOpen}
         onCloseDrawer={() => setNotificationDrawerOpen(false)}
         onFocusRuntime={(runtimeId) => onFocusRuntime?.(runtimeId)}

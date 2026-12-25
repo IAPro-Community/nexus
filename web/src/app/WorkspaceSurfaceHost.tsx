@@ -309,9 +309,11 @@ export const WorkspaceSurfaceHost: React.FC<{
         <AgentsSurface
           project={project}
           agents={agents}
+          runtimes={runtimes}
           refresh={refreshAgents}
           onTerminal={terminal}
           onConfigure={config}
+          onNewAgent={() => window.dispatchEvent(new CustomEvent('nexus:new-agent'))}
           onRemoved={(agentId) => closeSurface(`agent:${agentId}:terminal`)}
         />
       );

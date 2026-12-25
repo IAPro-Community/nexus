@@ -101,7 +101,8 @@ try {
   });
 
   await page.goto(new URL(`/p/${project.id}/agents`, bootstrap).toString(), { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Preparar tarefa/i }).click();
+  await page.getByRole('button', { name: /Mais ações de/i }).first().click();
+  await page.getByRole('menuitem', { name: /Preparar tarefa/i }).click();
   await page.getByRole('heading', { name: /Preparar tarefa/i }).waitFor({ state: 'visible' });
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').first().fill('Revisar o fluxo de preparação de tarefa.');

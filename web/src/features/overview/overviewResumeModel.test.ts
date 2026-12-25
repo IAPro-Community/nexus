@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOverviewResume,
   countOverviewDecisions,
-  folderName,
   ongoingWork,
   pendingDecisions,
 } from './overviewResumeModel';
@@ -110,11 +109,5 @@ describe('what waits for the user', () => {
     const items = buildOverviewResume('project', runtimes, [], '/workspace');
     expect(pendingDecisions(items).map((item) => item.runtime.runtime_id)).toEqual(['open']);
     expect(ongoingWork(items).map((item) => item.runtime.runtime_id)).toEqual(['answered']);
-  });
-
-  it('names a folder from any path style', () => {
-    expect(folderName('/w/portal-api/')).toBe('portal-api');
-    expect(folderName('C:\\w\\portal')).toBe('portal');
-    expect(folderName('')).toBe('');
   });
 });

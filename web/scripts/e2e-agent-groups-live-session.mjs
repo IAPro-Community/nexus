@@ -200,7 +200,7 @@ async function main() {
       waitUntil: 'domcontentloaded',
       timeout: 20000,
     });
-    await page.getByRole('heading', { name: /Agent fleet|Frota de Agentes|Flota de Agentes/i }).waitFor();
+    await page.locator('[data-tour="agent-roster"]').waitFor();
 
     const createGroupButton = page.getByRole('button', { name: /Create group|Criar grupo/i });
     await createGroupButton.click();
@@ -219,36 +219,41 @@ async function main() {
     const groupFilter = page.getByLabel(/Filter by group|Filtrar por grupo/i);
     await groupFilter.selectOption('all');
     for (const agent of createdAgents) {
-      const card = page.locator(`article[data-agent-id="${agent.id}"]`);
+      const card = page.locator(`tr[data-agent-id="${agent.id}"]`);
       await card.waitFor({ state: 'visible' });
-      await card
-        .getByRole('combobox', { name: new RegExp(agent.name, 'i') })
-        .selectOption(createdGroup.id);
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() !== 'GET' && response.url().includes('/agent-groups/'),
+      );
+      await card.getByRole('button', { name: /More actions|Mais ações|Más acciones/i }).click();
+      await page.getByRole('menuitemradio', { name: 'Release E2E' }).click();
+      await saved;
     }
 
     await groupFilter.selectOption('');
     await page.waitForFunction(
-      () => document.querySelectorAll('article[data-agent-id]').length === 0,
+      () => document.querySelectorAll('tr[data-agent-id]').length === 0,
       null,
       { timeout: 10000 },
     );
     await groupFilter.selectOption(createdGroup.id);
     await page.waitForFunction(
-      () => document.querySelectorAll('article[data-agent-id]').length === 2,
+      () => document.querySelectorAll('tr[data-agent-id]').length === 2,
       null,
       { timeout: 10000 },
     );
-    const beforeOrder = await page.locator('article[data-agent-id]').evaluateAll((cards) =>
+    const beforeOrder = await page.locator('tr[data-agent-id]').evaluateAll((cards) =>
       cards.map((card) => card.getAttribute('data-agent-id')),
     );
     assert.equal(beforeOrder.length, 2, 'group filter must show both persistent Agents');
     assert.deepEqual(beforeOrder, createdAgents.map((agent) => agent.id));
 
-    const betaCard = page.locator(`article[data-agent-id="${createdAgents[1].id}"]`);
-    await betaCard.getByRole('button', { name: /Move agent up|Mover agente para cima/i }).click();
+    const betaCard = page.locator(`tr[data-agent-id="${createdAgents[1].id}"]`);
+    await betaCard.getByRole('button', { name: /More actions|Mais ações|Más acciones/i }).click();
+    await page.getByRole('menuitem', { name: /Move agent up|Mover agente para cima/i }).click();
     await page.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('article[data-agent-id]')]
+        [...document.querySelectorAll('tr[data-agent-id]')]
           .map((element) => element.getAttribute('data-agent-id'))
           .join('|') === expected.join('|'),
       [createdAgents[1].id, createdAgents[0].id],
@@ -265,7 +270,7 @@ async function main() {
       [createdAgents[1].id, createdAgents[0].id],
       'manual reorder must persist the stable Agent IDs in the new order',
     );
-    const afterOrder = await page.locator('article[data-agent-id]').evaluateAll((cards) =>
+    const afterOrder = await page.locator('tr[data-agent-id]').evaluateAll((cards) =>
       cards.map((card) => card.getAttribute('data-agent-id')),
     );
     assert.deepEqual(afterOrder, [createdAgents[1].id, createdAgents[0].id], 'visible list follows persisted order');
@@ -297,7 +302,7 @@ async function main() {
     const mobileDimensions = viewportEvidence.at(-1).dimensions;
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    const terminalButton = betaCard.getByRole('button', { name: /^Terminal$/i });
+    const terminalButton = betaCard.getByRole('button', { name: createdAgents[1].name, exact: true });
     const terminalSocketPromise = page.waitForEvent('websocket', {
       predicate: (socket) => socket.url().includes(`/agents/${createdAgents[1].id}/terminal`),
       timeout: 15000,

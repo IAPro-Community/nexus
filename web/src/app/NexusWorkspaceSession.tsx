@@ -1894,7 +1894,13 @@ const WorkspaceCoordinator: React.FC<{
         events={data.events}
         rail={rail}
         title={activeTool ? t(activeTool.labelKey) : undefined}
-        questionsOnPage={activeSurface === 'overview'}
+        questionsOnPage={
+          activeSurface === 'overview'
+            ? 'project'
+            : activeSurface === 'agents'
+              ? 'agents'
+              : undefined
+        }
         zenMode={presentation.state.zenMode}
         onToggleZenMode={presentation.toggleZenMode}
         onOpenRail={() => setRailOpen(true)}

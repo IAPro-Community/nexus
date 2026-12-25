@@ -4,7 +4,7 @@ import { Badge, Button } from '../../design-system';
 import { translateStatus } from '../../i18n';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { Agent } from '../../types';
-import { agentStatusTone } from './agentStatusTone';
+import { agentStatusTone } from '../../shared/agentStatusTone';
 import { OverviewCard } from './OverviewCard';
 import rows from './OverviewRows.module.scss';
 

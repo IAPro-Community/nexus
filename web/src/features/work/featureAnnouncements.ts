@@ -36,6 +36,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'home-decisions',
   },
   {
+    id: 'agent-roster',
+    revision: 1,
+    surfaces: ['agents'],
+    openSurface: 'agents',
+    target: '[data-tour="agent-roster"]',
+    title: 'discovery.agentRosterTitle',
+    summary: 'discovery.agentRosterBody',
+    tourStep: 'roster',
+  },
+  {
     id: 'extension-library',
     revision: 1,
     surfaces: ['settings'],

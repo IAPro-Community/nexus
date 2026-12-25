@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileWarning, RefreshCw } from 'lucide-react';
-import { Badge, Button, Card, IconButton } from '../../design-system';
+import { TriangleAlert } from 'lucide-react';
+import { Badge, Button } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { ChangeCollisionsReport } from '../../types';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +19,12 @@ import styles from './ChangeCollisionsCard.module.scss';
  * uncertainty explicit: same-file candidates are never presented as
  * confirmed conflicts, and the card never blocks merges by itself.
  */
-export const ChangeCollisionsCard: React.FC<{ projectId: string }> = ({ projectId }) => {
+export const ChangeCollisionsCard: React.FC<{
+  projectId: string;
+  /** Changes when the person asks for a fresh scan. */
+  revision?: number;
+  onCompare: () => void;
+}> = ({ projectId, revision = 0, onCompare }) => {
   const { t } = useTranslation();
   const [report, setReport] = useState<ChangeCollisionsReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -39,52 +44,46 @@ export const ChangeCollisionsCard: React.FC<{ projectId: string }> = ({ projectI
 
   useEffect(() => {
     void scan();
-  }, [scan]);
+  }, [scan, revision]);
 
-  const summary = report ? summarizeCollisions(report) : null;
   const collisions = report ? sortCollisions(report.collisions || []) : [];
+  const partial = report ? hasPartialCoverage(report) : false;
+  // Nothing found and everything scanned: the page stays quiet.
+  if (!error && collisions.length === 0 && !partial) return null;
 
+  const likely = report ? summarizeCollisions(report).hunkOverlaps > 0 : false;
   return (
-    <Card className={styles.card} data-testid="change-collisions-card">
+    <section
+      className={styles.card}
+      data-tone={likely ? 'danger' : 'warning'}
+      data-testid="change-collisions-card"
+      aria-label={t('agents.collisions.title')}
+    >
       <div className={styles.header}>
-        <span className={styles.titleGroup}>
-          <FileWarning size={16} aria-hidden="true" />
-          <span className={styles.title}>{t('agents.collisions.title')}</span>
-          {summary && summary.total > 0 ? (
-            <Badge tone={summary.hunkOverlaps > 0 ? 'danger' : 'warning'}>{summary.total}</Badge>
+        <TriangleAlert size={16} aria-hidden="true" className={styles.icon} />
+        <div className={styles.copy} role="status">
+          {error ? <strong>{t('agents.collisions.error', { message: error })}</strong> : null}
+          {!error && collisions.length > 0 ? (
+            <strong>{t('agents.collisions.found', { count: collisions.length })}</strong>
           ) : null}
-        </span>
-        <IconButton
-          label={t('agents.collisions.refresh')}
-          onClick={() => void scan()}
-          disabled={loading}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-        </IconButton>
+          {!error && partial ? (
+            <span>
+              {t('agents.collisions.partial', { count: (report?.scan_errors || []).length })}
+            </span>
+          ) : null}
+        </div>
+        {error || collisions.length === 0 ? (
+          <Button disabled={loading} onClick={() => void scan()}>
+            {t('agents.collisions.retry')}
+          </Button>
+        ) : (
+          <Button onClick={onCompare}>{t('agents.collisions.compare')}</Button>
+        )}
       </div>
 
-      <p className={styles.status} aria-live="polite">
-        {loading
-          ? t('agents.collisions.scanning')
-          : error
-            ? t('agents.collisions.error', { message: error })
-            : summary
-              ? t('agents.collisions.scanned', { count: summary.scannedWorktrees })
-              : ''}
-      </p>
-
-      {error ? (
-        <Button tone="default" onClick={() => void scan()}>
-          {t('agents.collisions.retry')}
-        </Button>
-      ) : null}
-
-      {!error && summary && summary.total === 0 ? (
-        <p className={styles.status}>{t('agents.collisions.none')}</p>
-      ) : null}
-
-      {collisions.length > 0 ? (
-        <>
+      {!error && collisions.length > 0 ? (
+        <details>
+          <summary className={styles.summary}>{t('agents.collisions.details')}</summary>
           <ul className={styles.list}>
             {collisions.map((collision) => (
               <li
@@ -97,26 +96,19 @@ export const ChangeCollisionsCard: React.FC<{ projectId: string }> = ({ projectI
                     {t(confidenceLabelKey(collision))}
                   </Badge>
                 </span>
-                <p className={styles.reason}>{collision.reason}</p>
                 <span className={styles.worktrees}>
-                  {collision.worktrees.map((path) => (
-                    <Badge key={path} tone="default">
-                      {worktreeLabel(path, report?.worktrees.find((w) => w.path === path)?.branch)}
-                    </Badge>
-                  ))}
+                  {collision.worktrees
+                    .map((path) =>
+                      worktreeLabel(path, report?.worktrees.find((w) => w.path === path)?.branch),
+                    )
+                    .join(', ')}
                 </span>
               </li>
             ))}
           </ul>
-          <p className={styles.reviewHint}>{t('agents.collisions.reviewHint')}</p>
-        </>
+          <p className={styles.hint}>{t('agents.collisions.reviewHint')}</p>
+        </details>
       ) : null}
-
-      {report && hasPartialCoverage(report) ? (
-        <p className={styles.partial}>
-          {t('agents.collisions.partial', { count: (report.scan_errors || []).length })}
-        </p>
-      ) : null}
-    </Card>
+    </section>
   );
 };

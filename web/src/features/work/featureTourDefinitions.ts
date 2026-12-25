@@ -260,6 +260,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   agents: [
     {
+      id: 'roster',
+      target: '[data-tour="agent-roster"]',
+      title: 'tour.agentRosterTitle',
+      body: 'tour.agentRosterBody',
+    },
+    {
       id: 'timeline',
       target: '[data-tour="agent-timeline-entry"]',
       title: 'tour.agentTimelineTitle',

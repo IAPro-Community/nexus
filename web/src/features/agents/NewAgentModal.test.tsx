@@ -44,6 +44,14 @@ describe('Agent Mode presentation', () => {
     expect(opencode?.alias).toBe('nexus opencode');
     expect(opencode?.label).toContain('OpenCode');
   });
+  it('omits the folder for an isolated worktree, or the server would ignore the isolation', () => {
+    const mode = { id: 'developer', agent_spec: { role: 'developer' } } as AgentMode;
+    const config = buildNewAgentConfig(mode, 'codex', '/workspace', {}, 'worktree');
+    expect(config.isolation).toBe('worktree');
+    expect(config.workspace).toBeUndefined();
+    expect(buildNewAgentConfig(mode, 'codex', '/workspace', {}).isolation).toBe('project');
+  });
+
   it('defers concrete provider binding while preserving provider preference', () => {
     const mode = {
       id: 'developer',

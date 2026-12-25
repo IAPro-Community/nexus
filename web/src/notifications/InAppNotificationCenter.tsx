@@ -39,8 +39,8 @@ export const InAppNotificationCenter: React.FC<{
   runtimes: RuntimeSession[];
   events?: EventRecord[];
   focusedProjectId?: string;
-  /** The page already lists the questions: keep them in the history, without a toast. */
-  questionsOnPage?: boolean;
+  /** The page already lists this question: keep it in the history, without a toast. */
+  isQuestionOnPage?: (runtimeId: string) => boolean;
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
   onFocusRuntime: (runtimeId: string) => void;
@@ -51,7 +51,7 @@ export const InAppNotificationCenter: React.FC<{
   runtimes,
   events,
   focusedProjectId,
-  questionsOnPage = false,
+  isQuestionOnPage,
   drawerOpen = false,
   onCloseDrawer,
   onFocusRuntime,
@@ -211,9 +211,10 @@ export const InAppNotificationCenter: React.FC<{
   const dismiss = (id: string) =>
     setNotifications((current) => current.filter((notification) => notification.id !== id));
 
-  const toasts = questionsOnPage
-    ? notifications.filter((notification) => !isAgentQuestion(notification))
-    : notifications;
+  const toasts = notifications.filter(
+    (notification) =>
+      !(isAgentQuestion(notification) && isQuestionOnPage?.(notification.runtimeId ?? '')),
+  );
   const radarGroups = buildAttentionRadar(runtimes);
   const totalNeeds = radarGroups.reduce((sum, group) => sum + group.needsUserCount, 0);
 

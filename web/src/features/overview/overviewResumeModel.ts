@@ -1,4 +1,5 @@
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
+import { asksSomething } from '../../shared/runtimeStatus';
 import type { Agent, MissionRun, Project, RuntimeSession } from '../../types';
 
 export type ResumeLane = 'needsYou' | 'active' | 'recoverable' | 'recent';
@@ -9,7 +10,6 @@ export interface ResumeItem {
   agent?: Agent;
 }
 
-const attentionStates = new Set(['APPROVAL', 'WAITING']);
 const activeStates = new Set(['STARTING', 'RUNNING', 'HANDOFF']);
 const recoverableStates = new Set(['FAILED', 'STALE', 'STOPPED']);
 
@@ -37,14 +37,13 @@ export function buildOverviewResume(
     })
     .map((runtime) => {
       const agent = runtime.agent_id ? agentById.get(runtime.agent_id) : undefined;
-      const lane: ResumeLane =
-        runtime.attention_kind === 'needs_user' || attentionStates.has(runtime.state)
-          ? 'needsYou'
-          : activeStates.has(runtime.state)
-            ? 'active'
-            : recoverableStates.has(runtime.state) || agent?.status === 'RECOVERABLE'
-              ? 'recoverable'
-              : 'recent';
+      const lane: ResumeLane = asksSomething(runtime)
+        ? 'needsYou'
+        : activeStates.has(runtime.state)
+          ? 'active'
+          : recoverableStates.has(runtime.state) || agent?.status === 'RECOVERABLE'
+            ? 'recoverable'
+            : 'recent';
       return { lane, runtime, agent };
     })
     .sort(
@@ -85,30 +84,7 @@ export function countOverviewDecisions(
   return pendingDecisions(items).length + runsNeedingYou(project.id, runs).length;
 }
 
-/**
- * What the row says about a session. A running process alone does not prove
- * that the agent is working, so without that evidence it is only "active".
- */
-export function runtimeStatus(runtime: RuntimeSession): string {
-  switch (runtime.attention_kind) {
-    case 'working':
-      return 'WORKING';
-    case 'completed':
-      return 'COMPLETED';
-    case 'error':
-      return 'FAILED';
-    case 'idle':
-      return 'IDLE';
-    default:
-      return runtime.state === 'RUNNING' ? 'ACTIVE' : runtime.state;
-  }
-}
-
 /** Short name of a session, without falling back to an internal id. */
 export function resumeTitle({ agent, runtime }: ResumeItem): string {
   return agent?.name || runtime.title || runtime.dynamic_title || runtime.provider_id || '';
-}
-
-export function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? '';
 }

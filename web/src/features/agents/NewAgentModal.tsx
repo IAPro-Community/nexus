@@ -156,12 +156,15 @@ export function buildNewAgentConfig(
   preferredProvider: string,
   workspace: string | undefined,
   options: Record<string, unknown>,
+  isolation: 'project' | 'worktree' = 'project',
 ): AgentConfig {
   return {
     provider: '',
     profile: '',
-    isolation: 'project',
-    workspace,
+    isolation,
+    // An explicit folder wins over isolation on the server: sending both would
+    // silently put the agent back in the project folder.
+    workspace: isolation === 'worktree' ? undefined : workspace,
     allocation: preferredProvider ? { prefer_provider: preferredProvider } : undefined,
     agent_spec: selectedType.agent_spec,
     options,
@@ -186,6 +189,7 @@ export const NewAgentModal: React.FC<{
   const [structuredProfile, setStructuredProfile] = useState('');
   const [agentProtocol, setAgentProtocol] = useState<StructuredHarnessProtocol>('');
   const [mode, setMode] = useState<'Safe' | 'YOLO'>('Safe');
+  const [isolation, setIsolation] = useState<'project' | 'worktree'>('project');
   const [targetKind, setTargetKind] = useState('docker');
   const [targetWorkspace, setTargetWorkspace] = useState('');
   const [targetProfileHome, setTargetProfileHome] = useState('');
@@ -224,6 +228,7 @@ export const NewAgentModal: React.FC<{
     let alive = true;
     setLoadingModes(true);
     setError('');
+    setIsolation('project');
     setAgentProtocol('');
     setProviderDiscovery([]);
     setAvailableProfiles([]);
@@ -363,6 +368,7 @@ export const NewAgentModal: React.FC<{
         provider,
         project.canonical_path || undefined,
         configOptions,
+        origin === 'native' ? isolation : 'project',
       );
       const finalConfig = agentProtocol
         ? bindStructuredHarnessProfile(config, provider, structuredProfile)
@@ -556,6 +562,34 @@ export const NewAgentModal: React.FC<{
               </div>
             </div>
           </div>
+
+          {origin === 'native' ? (
+            <div className={styles.summaryChoice}>
+              <span className={styles.summaryChoiceLabel}>{t('agents.isolation.label')}</span>
+              <div
+                className={styles.buttonRow}
+                role="group"
+                aria-label={t('agents.isolation.label')}
+              >
+                {(['project', 'worktree'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="nx-button"
+                    data-tone={isolation === option ? 'brand' : 'default'}
+                    data-size="sm"
+                    aria-pressed={isolation === option}
+                    onClick={() => setIsolation(option)}
+                  >
+                    {t(`agents.isolation.${option}`)}
+                  </button>
+                ))}
+              </div>
+              {isolation === 'worktree' ? (
+                <small className={styles.hintText}>{t('agents.isolation.hint')}</small>
+              ) : null}
+            </div>
+          ) : null}
 
           {selectedType?.read_only_by_default && (
             <small className={styles.hintText}>{t('agents.agentModeReadOnlyHint')}</small>

@@ -5,8 +5,9 @@ import { translateStatus } from '../../i18n';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
 import type { RuntimeSession } from '../../types';
 import { OverviewCard } from './OverviewCard';
-import { agentStatusTone } from './agentStatusTone';
-import { folderName, resumeTitle, runtimeStatus, type ResumeItem } from './overviewResumeModel';
+import { agentStatusTone } from '../../shared/agentStatusTone';
+import { folderName, runtimeStatus } from '../../shared/runtimeStatus';
+import { resumeTitle, type ResumeItem } from './overviewResumeModel';
 import rows from './OverviewRows.module.scss';
 
 export const OngoingWorkCard: React.FC<{
