@@ -1,0 +1,30 @@
+.meter {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-1);
+  min-width: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  &[data-low='true'] [role='progressbar'] > span {
+    background: var(--nx-warning);
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--nx-space-2);
+}
+
+.percent {
+  color: var(--nx-text);
+  font-variant-numeric: tabular-nums;
+}

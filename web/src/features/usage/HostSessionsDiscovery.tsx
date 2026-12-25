@@ -36,38 +36,30 @@ export const HostSessionsDiscovery: React.FC<HostSessionsDiscoveryProps> = ({
           <strong>
             {t('usage.discoveryTitle', {
               provider: prov.id,
-              defaultValue: 'Sessão de {{provider}} encontrada neste computador',
             })}
           </strong>
           <span>
             {prov.host_session?.email
               ? t('usage.discoveryEmailDesc', {
                   email: prov.host_session.email,
-                  defaultValue: 'Conta ativa ({{email}}) pronta para ser conectada.',
                 })
-              : t('usage.discoveryReadyDesc', { defaultValue: 'Autenticação pronta para uso.' })}
+              : t('usage.discoveryReadyDesc')}
           </span>
         </div>
         <Button tone="brand" size="sm" disabled={busy} onClick={() => onConnect(prov.id)}>
           <Plus size={14} />
-          {busy
-            ? t('usage.connecting', 'Conectando…')
-            : t('usage.quickConnect', 'Conectar com 1 clique')}
+          {busy ? t('usage.connecting') : t('usage.quickConnect')}
         </Button>
       </div>
     );
   }
 
   return (
-    <section
-      className={styles.group}
-      aria-label={t('usage.discoveryGroupLabel', 'Sessões encontradas')}
-    >
+    <section className={styles.group} aria-label={t('usage.discoveryGroupLabel')}>
       <div className={styles.content}>
         <strong>
           {t('usage.discoveryGroupTitle', {
             count: providers.length,
-            defaultValue: '{{count}} sessões de CLI encontradas neste computador',
           })}
         </strong>
         <ul className={styles.chips}>
@@ -80,7 +72,6 @@ export const HostSessionsDiscovery: React.FC<HostSessionsDiscoveryProps> = ({
                 title={prov.host_session?.email || undefined}
                 aria-label={t('usage.connectProvider', {
                   provider: prov.id,
-                  defaultValue: 'Conectar {{provider}}',
                 })}
                 onClick={() => onConnect(prov.id)}
               >
@@ -92,7 +83,7 @@ export const HostSessionsDiscovery: React.FC<HostSessionsDiscoveryProps> = ({
       </div>
       <Button tone="brand" size="sm" disabled={busy} onClick={onConnectAll}>
         <Plus size={14} />
-        {busy ? t('usage.connecting', 'Conectando…') : t('usage.connectAll', 'Conectar todas')}
+        {busy ? t('usage.connecting') : t('usage.connectAll')}
       </Button>
     </section>
   );

@@ -25,7 +25,8 @@ vi.mock('sonner', () => ({
   },
 }));
 
-import { UsageAccountCard } from './UsageAccountCard';
+import { AccountLimitRow } from './AccountLimitRow';
+import { buildAccountRows } from './accountRowModel';
 
 const account = (overrides: Partial<ProviderAccount> = {}): ProviderAccount =>
   ({
@@ -57,12 +58,13 @@ const mount = async (
   const root = createRoot(container);
   await act(async () => {
     root.render(
-      <UsageAccountCard
-        account={currentAccount}
+      <AccountLimitRow
+        row={buildAccountRows([currentAccount], undefined, Date.now())[0]}
+        now={Date.now()}
         canControl={canControl}
         onRefreshNeeded={onRefreshNeeded}
         onRequestLogin={() => undefined}
-        onRequestExplain={() => undefined}
+        onAddProfile={() => undefined}
       />,
     );
   });
@@ -94,7 +96,7 @@ const settlePolicyAction = async () =>
     await Promise.resolve();
   });
 
-describe('UsageAccountCard monitoring policy', () => {
+describe('AccountLimitRow monitoring policy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.setPolicy.mockResolvedValue(undefined);

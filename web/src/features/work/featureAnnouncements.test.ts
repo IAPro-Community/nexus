@@ -27,7 +27,10 @@ const sourcePaths = [
   '../overview/DecisionsCard.tsx',
   '../usage/UsageSurface.tsx',
   '../usage/UsageBalancingPanel.tsx',
-  '../usage/UsageAccountCard.tsx',
+  '../usage/AccountsArea.tsx',
+  '../usage/AccountRowMenu.tsx',
+  '../usage/HostAccountsSection.tsx',
+  '../usage/UsageAreaTabs.tsx',
   '../usage/ManagerAccountsPanel.tsx',
   '../usage/ManagerOverviewPanel.tsx',
   '../usage/ManagerReportsPanel.tsx',
@@ -163,7 +166,7 @@ describe('release-aware contextual feature discovery', () => {
 
   it('announces the separately opt-in preventive balancing control', () => {
     const balancing = featureAnnouncements.find((item) => item.id === 'account-balancing-panel');
-    expect(balancing?.revision).toBe(2);
+    expect(balancing?.revision).toBe(3);
     expect(en.usage.balancing.preventiveDescription).toContain('off by default');
     expect(es.usage.balancing.preventiveDescription).toContain('desactivada por defecto');
     expect(ptBR.usage.balancing.preventiveDescription).toContain('desligada por padrão');

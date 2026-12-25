@@ -2132,15 +2132,15 @@ export const ptBR = {
     usageMonitoringTitle: 'Reserve um perfil para monitoramento',
     usageMonitoringBody:
       'A reserva impede novas tarefas sem interromper sessões existentes. A execução só volta após confirmação explícita.',
-    accountBalancingTitle: 'Balanceamento de contas',
+    accountBalancingTitle: 'Troca de conta com regras separadas',
     accountBalancingBody:
-      'Veja quais contas as sessões de terminal estão usando agora e controle a troca automática de conta.',
+      'Ligue ou desligue a troca quando uma conta falha. A troca preventiva tem autorização própria e começa desligada.',
     usageDiagnosticsTitle: 'Diagnóstico de uso num relance',
     usageDiagnosticsBody:
       'Veja a saúde da coleta por conta, evidências stale e problemas de integração com o Maestro, com uma ação direta para cada um.',
-    usageObservedWindowsTitle: 'Janelas de cota observadas',
+    usageObservedWindowsTitle: 'Todas as contas e seus limites em uma lista',
     usageObservedWindowsBody:
-      'Veja as durações informadas pelo provedor e distinga cota medida, indisponível ou desatualizada.',
+      'Veja o que resta em cada janela, quando renova e qual conta está em uso. As ações ficam no menu da linha.',
     agentTerminalFollowTitle: 'Acompanhe o terminal do Agent no seu ritmo',
     agentTerminalFollowBody:
       'Pause a rolagem automática enquanto a saída continua chegando e retome o acompanhamento ao vivo quando quiser.',
@@ -2243,15 +2243,15 @@ export const ptBR = {
     usageMonitoringTitle: 'Monitoramento sem interromper sessões',
     usageMonitoringBody:
       'A reserva impede novas tarefas e mantém as sessões atuais. Reative a execução somente após confirmar a mudança.',
-    accountBalancingTitle: 'Contas em uso e troca automática',
+    accountBalancingTitle: 'Troca de conta com regras separadas',
     accountBalancingBody:
-      'Este painel mostra as contas em uso e separa a troca por falha da troca preventiva, que exige autorização própria e começa desligada.',
+      'Ligue ou desligue a troca quando uma conta falha. A troca preventiva tem autorização própria e começa desligada.',
     usageDiagnosticsTitle: 'Diagnóstico de uso',
     usageDiagnosticsBody:
       'Saúde da coleta, evidências stale e problemas de integração com o Maestro, cada um com uma ação direta.',
-    usageObservedWindowsTitle: 'Janelas de cota observadas',
+    usageObservedWindowsTitle: 'Todas as contas e seus limites em uma lista',
     usageObservedWindowsBody:
-      'Cada conta mostra as janelas e durações observadas. Valores ausentes não são tratados como zero.',
+      'Veja o que resta em cada janela, quando renova e qual conta está em uso. As ações ficam no menu da linha.',
     agentTerminalFollowTitle: 'Acompanhe o terminal do Agent no seu ritmo',
     agentTerminalFollowBody:
       'Pause a rolagem automática enquanto a saída continua chegando e retome o acompanhamento ao vivo quando quiser.',
@@ -2554,11 +2554,6 @@ export const ptBR = {
   },
   surfaces: {
     terminalUnavailable: 'Terminal do Agente indisponível',
-    resourcesEyebrow: 'Inteligência de recursos',
-    resourcesTitle: 'Contas e quota',
-    resourcesIntro:
-      'O Nexus explica a seleção sem fingir que a maior quota é sempre o melhor recurso.',
-    allocation: 'Política de alocação',
     allocationBody:
       'Capacidades, saúde, quota, continuidade, preferência do Projeto e custo de troca contribuem para a alocação. Cota não exposta permanece desconhecida.',
     maestroEyebrow: 'Inteligência de engenharia',
@@ -2913,6 +2908,65 @@ export const ptBR = {
   },
 
   usage: {
+    areaResets: 'Renovações',
+    readAt: 'Lido às {{time}}',
+    readNow: 'Ler limite',
+    accountActions: 'Ações de {{name}}',
+    defaultAccount: 'Padrão',
+    signInHint: 'Entre nesta conta para o Nexus ler os limites e usá-la.',
+    noReading: 'Ainda não há leitura de limite desta conta.',
+    lastReading: {
+      seconds: 'Última leitura há {{count}} s, sem percentual informado.',
+      minutes: 'Última leitura há {{count}} min. Leia de novo para ver o limite atual.',
+      hours: 'Última leitura há {{count}} h. Leia de novo para ver o limite atual.',
+    },
+    registeredUnverified:
+      'A conta foi registrada, mas não foi possível verificar o login. Atualize a lista para continuar.',
+    best: {
+      title: 'Melhor escolha agora: {{name}}',
+      reading: '{{window}}: {{percent}}% livre.',
+      unread: 'Sem percentual de limite lido agora.',
+      none: 'Nenhuma conta recomendada agora',
+      failed: 'Não foi possível avaliar as contas agora',
+    },
+    rowStatus: {
+      available: 'Disponível',
+      nearLimit: 'Perto do limite',
+      unavailable: 'Indisponível',
+      limited: 'Limite atingido',
+      unknown: 'Sem leitura atual',
+      reserved: 'Somente monitoramento',
+      signIn: 'Precisa de login',
+    },
+    filterLabel: 'Filtrar contas',
+    filter: {
+      all: 'Todas',
+      usable: 'Disponíveis',
+      limited: 'Sem limite livre',
+      unknown: 'Sem leitura',
+      signIn: 'Precisam de login',
+      other: 'Outras',
+    },
+    emptyFilter: 'Nenhuma conta com esses filtros',
+    clearFilters: 'Limpar filtros',
+    details: {
+      toggle: 'Detalhes',
+      plan: 'Plano',
+      email: 'Conta do provedor',
+      reading: 'Leitura',
+      allocation: 'Uso automático',
+      origin: 'Origem do login',
+      pool: 'Limite em uso',
+      cooldown: 'Em espera até',
+      monitor: 'Alerta de limite',
+      projection: 'Consumo previsto na renovação',
+      diagnostic: 'Diagnóstico',
+      capabilities: 'Recursos',
+    },
+    host: {
+      title: 'Neste computador',
+      withoutAccount: 'Instalados e ainda sem conta: {{names}}.',
+    },
     capacity: {
       free: '{{percent}}% livre',
       renews: 'renova {{when}}',
@@ -2921,9 +2975,9 @@ export const ptBR = {
       failed: 'Não foi possível ler as contas agora.',
       more: 'E mais {{count}} em Contas.',
     },
-    resetsSoon: 'Reseta em menos de 1 h',
+    resetsSoon: 'Renova em menos de 1 h',
     areasLabel: 'Áreas de uso',
-    areaManager: 'Manager',
+    areaManager: 'Gestão',
     managerTarget: 'Meta por janela (%)',
     managerTargetHint: 'Meta orientativa; não bloqueia o consumo.',
     managerUsed: '{{percent}} consumido',
@@ -3156,9 +3210,9 @@ export const ptBR = {
     managerFilteredAccount: 'Conta filtrada pelo painel executivo: {{account}}.',
     managerUnallocatedFilter: 'Somente sem alocação',
     managerAccount: 'Conta',
-    areaAccounts: 'Contas e limites',
+    areaAccounts: 'Limites',
     areaConsumption: 'Consumo',
-    areaDiagnostics: 'Diagnósticos',
+    areaDiagnostics: 'Diagnóstico',
     diagnostics: {
       title: 'Diagnósticos de coleta',
       subtitle:
@@ -3220,16 +3274,11 @@ export const ptBR = {
         register: 'Registrar perfil',
       },
     },
-    summary: 'Resumo da frota',
-    usable: 'Utilizáveis',
-    exhausted: 'Esgotadas',
     unknown: 'Desconhecidas',
-    blocked: 'Limite atingido',
     bestChoice: 'Melhor escolha',
-    refresh: 'Atualizar cota',
+    refresh: 'Atualizar',
     refreshing: 'Atualizando…',
-    loadedAt: 'Atualizado',
-    importHostSessions: 'Importar sessões das CLIs',
+    importHostSessions: 'Importar logins',
     importHostSessionsLoading: 'Importando sessões…',
     importHostSessionsDescription:
       'O Nexus copia credenciais reconhecidas das CLIs instaladas para perfis isolados. As sessões originais permanecem intactas; só será necessário fazer novo login nos provedores sem sessão importável.',
@@ -3246,17 +3295,15 @@ export const ptBR = {
     observationDuration: 'Tempo observado',
     unmeasuredExecutions: 'Sem custo medido',
     notZeroCost: 'DESCONHECIDO ≠ zero',
-    recommendTitle: 'Recomendação do scheduler',
+    recommendTitle: 'Por que esta conta',
     recommendLoading: 'Avaliando contas…',
-    recommendEmpty: 'Sem recomendação',
-    recommendEmptyHint: 'Nenhuma conta elegível para a política atual.',
-    otherCandidates: 'Outros candidatos',
+    recommendEmptyHint: 'Nenhuma conta atende à política atual. Faça login ou atualize os limites.',
+    otherCandidates: 'Outras contas avaliadas',
     eligible: 'Elegível',
     ineligible: 'Inelegível',
     activePolicy: 'Política ativa',
     groupAvailable: 'Disponível',
     groupUnavailable: 'Indisponível',
-    cooldown: 'Espera',
     resetToday: 'renova às {{time}}',
     resetOn: 'renova às {{time}} em {{date}}',
     resetAvailable: 'Cota disponível',
@@ -3301,14 +3348,7 @@ export const ptBR = {
       headless: 'Sem interface',
       slash_control: 'Controle slash',
     },
-    authRequiredCount: 'Requer login',
     searchPlaceholder: 'Buscar conta, email ou provedor…',
-    filterAll: 'Todas',
-    filterUsable: 'Utilizáveis',
-    filterAuthRequired: 'Requer Login',
-    filterRateLimited: 'Rate Limit',
-    filterExhausted: 'Esgotadas',
-    filterProviderAll: 'Todos provedores',
     addAccount: 'Adicionar conta',
     addAccountDesc: 'Conecte ou registre um perfil para os provedores CLI detectados.',
     agyNewAccountHint:
@@ -3329,9 +3369,7 @@ export const ptBR = {
       'Esta conta ({{email}}) será conectada automaticamente sem necessidade de novo login.',
     addAnotherProfileCta: 'Adicionar outro perfil',
     auxiliaryFallbackBadge: 'Fallback auxiliar',
-    tierPrimary: 'Principal',
-    tierAuxiliary: 'Auxiliar',
-    loginCta: 'Fazer login',
+    loginCta: 'Entrar',
     openTerminalCta: 'Abrir terminal',
     refreshAccountCta: 'Atualizar esta cota',
     makeDefaultCta: 'Tornar padrão',
@@ -3345,10 +3383,8 @@ export const ptBR = {
     removeAccountConfirmDesc:
       'As configurações e o diretório de dados desta conta serão removidos.',
     balancing: {
-      inUseTitle: 'Em uso agora',
-      inUseHint:
-        'Sessões abertas pelo terminal (nexus <provider>) e que estão usando cada conta agora. Elas não aparecem nos projetos.',
-      inUseEmpty: 'Nenhuma sessão de terminal usando contas agora.',
+      title: 'Troca de conta',
+      unavailable: 'Não foi possível carregar estas opções agora.',
       sessions_one: '{{count}} sessão ativa',
       sessions_other: '{{count}} sessões ativas',
       needsUser: 'aguardando você ({{count}})',
@@ -3365,9 +3401,7 @@ export const ptBR = {
 
       sessions: '{{count}} sessões recentes',
     },
-    explainSchedulerCta: 'Explicar decisão do scheduler',
-    installedCliTitle: 'Provedores CLI detectados no sistema',
-    installedCliSubtitle: 'CLIs instalados que podem ser registrados com novas contas.',
+    explainSchedulerCta: 'Entenda a escolha',
     registerProvider: 'Registrar',
     registeredBadge: 'Registrado',
     unregisteredBadge: 'Não registrado',
@@ -3411,18 +3445,21 @@ export const ptBR = {
     opencodeTerminalButton: 'Abrir Provedores',
     opencodeCliAction: 'Comando para gerenciar provedores no seu terminal:',
     opencodeUseLocalCta: 'Usar Modo Local',
-    schedulerExplainTitle: 'Explicabilidade do Scheduler',
-    schedulerExplainSubtitle:
-      'Critérios e pesos aplicados para selecionar este recurso no seu projeto.',
-    scoringFactorsTitle: 'Fatores de pontuação',
+    schedulerExplainTitle: 'Como o Nexus escolhe a conta',
+    schedulerExplainSubtitle: 'O que pesa quando uma conta é sugerida para trabalho novo.',
     factorFallbackPriority: 'Prioridade de fallback do provedor',
+    factorFallbackPriorityHint:
+      'Cada provedor tem uma prioridade configurada. Os primeiros da ordem são preferidos quando estão saudáveis.',
     factorQuotaRemaining: 'Capacidade e quota restante estimada',
+    factorQuotaRemainingHint:
+      'O que resta nas janelas de 5 horas e semanal pesa direto na escolha.',
     factorHealth: 'Saúde da operação e taxa de erros recentes',
+    factorHealthHint:
+      'Erros recentes, limite atingido e tempo de espera derrubam a posição da conta.',
     factorSwitchCost: 'Custo de troca e afinidade do projeto',
+    factorSwitchCostHint: 'Continuar no mesmo provedor evita perder contexto e ferramentas locais.',
     factorContinuity: 'Continuidade de sessões ativas',
-    useInTerminal: 'Usar no terminal',
-    capabilitiesTitle: 'Capacidades suportadas',
-    toggleSidebar: 'Alternar painel do scheduler',
+    factorContinuityHint: 'Uma tarefa em andamento tende a ficar na conta que já a conhece.',
     activeCostLimit: 'Limite ativo',
     availableProviders: 'Provedores disponíveis',
     claudeIncognitoHint:
@@ -3434,7 +3471,6 @@ export const ptBR = {
     costConfirmationRequired: 'nova execução cara exige confirmação',
     hostAccountChanged:
       'O login do terminal mudou de conta. Este perfil continua usando a conta vinculada; refaça o vínculo em Uso/Contas se quiser trocar.',
-    linkedFromHost: 'conta do terminal',
     linkedFromHostHint:
       'Esta conta usa o login do terminal (Codex CLI) já autenticado neste computador.',
     linkedFromHostTitle: 'Conta vinculada do terminal',
@@ -3445,8 +3481,6 @@ export const ptBR = {
 
     linkedFromHostDescription: 'Credenciais herdadas do login da CLI no terminal.',
     paceForecast: 'Previsão de esgotamento: {{time}} · confiança {{confidence}}',
-    capacityResetAt: 'Próximo reset: {{time}}',
-    capacityProjectedAtReset: 'Consumo projetado no reset: {{percent}} · {{window}}',
     quickConnectSuccess: 'Conta de {{provider}} conectada com sucesso!',
   },
   flow: {

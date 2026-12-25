@@ -217,14 +217,13 @@ async function main() {
       timeout: 15000,
     });
 
-    // Balancing panel: accounts in use by terminal sessions + switching toggle.
+    // The row shows who is using the account; the panel only switches accounts.
     const panel = page.locator('[data-tour="usage-balancing"]');
     await panel.waitFor({ state: 'visible', timeout: 15000 });
-    await panel.getByText('Em uso agora').waitFor({ state: 'visible', timeout: 5000 });
-    await panel.getByText('codex · work').waitFor({ state: 'visible', timeout: 5000 });
-    await panel.getByText('2 sessões ativas').waitFor({ state: 'visible', timeout: 5000 });
-    await panel.getByText('aguardando você (1)').waitFor({ state: 'visible', timeout: 5000 });
-    assert.ok(allRuntimeReads >= 1, 'the panel must ask for provider-scoped runtimes');
+    const usedRow = page.locator('article').filter({ hasText: 'Codex work' }).first();
+    await usedRow.getByText('2 sessões ativas').waitFor({ state: 'visible', timeout: 5000 });
+    await usedRow.getByText('aguardando você (1)').waitFor({ state: 'visible', timeout: 5000 });
+    assert.ok(allRuntimeReads >= 1, 'the list must ask for the sessions of every scope');
 
     const toggle = panel.getByRole('switch', { name: /Troca automática de conta/ });
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
@@ -249,18 +248,13 @@ async function main() {
       fullPage: true,
     });
 
-    // Remove button is visible on the card without opening a menu.
-    await page.getByRole('button', { name: 'Remover conta' }).first().waitFor({
-      state: 'visible',
-      timeout: 5000,
-    });
-
     // Monitoring policy: the authorized controller reserves the profile, sees
     // the reserved badge without a terminal action, then reactivates it after
     // the explicit confirmation.
     const card = page.locator('article').filter({ hasText: 'Codex work' }).first();
     await card.waitFor({ state: 'visible', timeout: 5000 });
     await card.getByRole('button', { name: 'Ações' }).click();
+    await page.getByRole('menuitem', { name: 'Remover conta' }).waitFor({ timeout: 5000 });
     await page.getByRole('menuitem', { name: 'Reservar para monitoramento' }).click();
     await page
       .getByText('Perfil reservado para monitoramento.')

@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { DropdownMenu, IconButton } from '../../design-system';
 import type { Agent, AgentGroup } from '../../types';
 import { parkingHintKey } from './agentParkingModel';
-import styles from './AgentRowMenu.module.scss';
+import styles from '../../shared/rowMenu.module.scss';
 
 export interface AgentRowActions {
   onStop: (agent: Agent) => void;

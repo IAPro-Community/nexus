@@ -217,7 +217,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'usage-observed-windows',
-    revision: 1,
+    revision: 2,
     surfaces: ['resources'],
     openSurface: 'resources',
     target: '[data-tour="usage-observed-windows"]',
@@ -277,7 +277,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'account-balancing-panel',
-    revision: 2,
+    revision: 3,
     surfaces: ['resources'],
     openSurface: 'resources',
     target: '[data-tour="usage-balancing"]',

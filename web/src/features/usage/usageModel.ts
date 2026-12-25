@@ -65,15 +65,6 @@ export function installedProvidersWithoutAccounts(
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export type UsageSummary = {
-  total: number;
-  usable: number;
-  exhausted: number;
-  unknown: number;
-  blocked: number;
-  authRequired: number;
-};
-
 export function isAccountAuthRequired(account: ProviderAccount): boolean {
   if (account.provider?.toLowerCase() === 'opencode' && account.authenticated) {
     return false;
@@ -112,56 +103,6 @@ export function quotaObservationAgeMs(fetchedAt: string | undefined, now: number
 export function isQuotaObservationCurrent(fetchedAt: string | undefined, now: number): boolean {
   const age = quotaObservationAgeMs(fetchedAt, now);
   return age != null && age >= -QUOTA_CLOCK_SKEW_MS && age <= QUOTA_OBSERVATION_TTL_MS;
-}
-
-export type FleetFilterStatus = 'all' | 'usable' | 'auth_required' | 'rate_limited' | 'exhausted';
-
-export function filterAccounts(
-  accounts: ProviderAccount[],
-  options: {
-    search?: string;
-    provider?: string;
-    status?: FleetFilterStatus;
-  },
-): ProviderAccount[] {
-  const query = (options.search || '').trim().toLowerCase();
-  const provider = (options.provider || '').trim().toLowerCase();
-  const status = options.status || 'all';
-
-  return accounts.filter((account) => {
-    if (provider && provider !== 'all' && account.provider?.toLowerCase() !== provider) {
-      return false;
-    }
-
-    if (query) {
-      const matchProvider = account.provider?.toLowerCase().includes(query);
-      const matchProfile = account.profile?.toLowerCase().includes(query);
-      const matchDisplayName = account.display_name?.toLowerCase().includes(query);
-      const matchAccount = account.quota_view?.account?.toLowerCase().includes(query);
-      const matchPlan = account.quota_view?.plan?.toLowerCase().includes(query);
-      if (!matchProvider && !matchProfile && !matchDisplayName && !matchAccount && !matchPlan) {
-        return false;
-      }
-    }
-
-    if (status === 'all') return true;
-    const state = accountQuotaState(account);
-    const authReq = isAccountAuthRequired(account);
-
-    if (status === 'usable') {
-      return account.available && !authReq && state !== 'exhausted' && state !== 'blocked';
-    }
-    if (status === 'auth_required') {
-      return authReq;
-    }
-    if (status === 'rate_limited') {
-      return state === 'blocked' || account.rate_limited;
-    }
-    if (status === 'exhausted') {
-      return state === 'exhausted';
-    }
-    return true;
-  });
 }
 
 /**
@@ -363,29 +304,6 @@ export function groupHasCapacity(
   });
 }
 
-export function summarizeAccounts(accounts: ProviderAccount[]): UsageSummary {
-  const summary: UsageSummary = {
-    total: accounts.length,
-    usable: 0,
-    exhausted: 0,
-    unknown: 0,
-    blocked: 0,
-    authRequired: 0,
-  };
-  for (const account of accounts) {
-    if (isAccountAuthRequired(account)) {
-      summary.authRequired += 1;
-    }
-    const state = accountQuotaState(account);
-    if (state === 'blocked' || state === 'unauthenticated') summary.blocked += 1;
-    else if (state === 'exhausted') summary.exhausted += 1;
-    else if (state === 'unknown') summary.unknown += 1;
-    else if (account.available) summary.usable += 1;
-    else summary.unknown += 1;
-  }
-  return summary;
-}
-
 export type RelativeAge = {
   unit: 'seconds' | 'minutes' | 'hours';
   count: number;
@@ -510,29 +428,6 @@ export function formatResetDescription(
     new Date(2000, parsed.monthIndex, parsed.day),
   );
   return translate('usage.resetOn', { time: parsed.time, date });
-}
-
-export function groupAccountsByProvider(
-  accounts: ProviderAccount[],
-): Array<{ provider: string; accounts: ProviderAccount[] }> {
-  const map = new Map<string, ProviderAccount[]>();
-  for (const account of accounts) {
-    const key = account.provider || 'unknown';
-    const list = map.get(key) || [];
-    list.push(account);
-    map.set(key, list);
-  }
-  return [...map.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([provider, items]) => ({
-      provider,
-      accounts: [...items].sort((left, right) => {
-        const leftScore = left.quota_projection?.rank_score ?? (left.quota_remaining || 0) * 100;
-        const rightScore = right.quota_projection?.rank_score ?? (right.quota_remaining || 0) * 100;
-        if (leftScore !== rightScore) return rightScore - leftScore;
-        return (left.profile || '').localeCompare(right.profile || '');
-      }),
-    }));
 }
 
 // A window whose quota resets within this time is worth spending before the

@@ -80,3 +80,19 @@
   justify-content: flex-end;
   padding-top: 8px;
 }
+
+.candidates {
+  display: grid;
+  gap: var(--nx-space-2);
+  margin: var(--nx-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nx-space-2);
+  }
+}

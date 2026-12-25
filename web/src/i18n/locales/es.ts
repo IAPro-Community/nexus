@@ -2137,15 +2137,15 @@ export const es = {
     usageMonitoringTitle: 'Reserve un perfil para monitorización',
     usageMonitoringBody:
       'La reserva impide nuevas tareas sin interrumpir las sesiones existentes. La ejecución solo vuelve tras una confirmación explícita.',
-    accountBalancingTitle: 'Balanceo de cuentas',
+    accountBalancingTitle: 'Cambio de cuenta con reglas separadas',
     accountBalancingBody:
-      'Mira qué cuentas están en uso y controla por separado el cambio tras un fallo y el cambio preventivo, desactivado al inicio.',
+      'Activa o desactiva el cambio cuando una cuenta falla. El cambio preventivo tiene su propia autorización y empieza desactivado.',
     usageDiagnosticsTitle: 'Diagnóstico de uso de un vistazo',
     usageDiagnosticsBody:
       'Vea la salud de recolección por cuenta, evidencias stale y problemas de integración con Maestro, con una acción directa para cada uno.',
-    usageObservedWindowsTitle: 'Ventanas de cuota observadas',
+    usageObservedWindowsTitle: 'Todas las cuentas y sus límites en una lista',
     usageObservedWindowsBody:
-      'Consulta las duraciones del proveedor y distingue cuotas medidas, no disponibles o caducadas.',
+      'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -2248,15 +2248,15 @@ export const es = {
     usageMonitoringTitle: 'Monitorización sin interrumpir sesiones',
     usageMonitoringBody:
       'La reserva bloquea nuevas tareas y mantiene las sesiones actuales. Permita la ejecución de nuevo solo tras confirmar el cambio.',
-    accountBalancingTitle: 'Cuentas en uso y cambio automático',
+    accountBalancingTitle: 'Cambio de cuenta con reglas separadas',
     accountBalancingBody:
-      'Este panel muestra las cuentas que usa la terminal y activa o desactiva el cambio automático cuando una cuenta está ocupada o sin cuota.',
+      'Activa o desactiva el cambio cuando una cuenta falla. El cambio preventivo tiene su propia autorización y empieza desactivado.',
     usageDiagnosticsTitle: 'Diagnóstico de uso',
     usageDiagnosticsBody:
       'Salud de recolección, evidencias stale y problemas de integración con Maestro, cada uno con una acción directa.',
-    usageObservedWindowsTitle: 'Ventanas de cuota observadas',
+    usageObservedWindowsTitle: 'Todas las cuentas y sus límites en una lista',
     usageObservedWindowsBody:
-      'Cada cuenta muestra sus ventanas y duraciones observadas. Los valores ausentes no se tratan como cero.',
+      'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -2560,11 +2560,6 @@ export const es = {
   },
   surfaces: {
     terminalUnavailable: 'Terminal del Agente no disponible',
-    resourcesEyebrow: 'Inteligencia de recursos',
-    resourcesTitle: 'Cuentas y cuota',
-    resourcesIntro:
-      'Nexus explica la selección sin fingir que la mayor cuota siempre es el mejor recurso.',
-    allocation: 'Política de asignación',
     allocationBody:
       'Capacidades, salud, cuota, continuidad, preferencia del Proyecto y costo de cambio contribuyen a la asignación. La cuota no expuesta sigue desconocida.',
     maestroEyebrow: 'Inteligencia de ingeniería',
@@ -2922,6 +2917,65 @@ export const es = {
   },
 
   usage: {
+    areaResets: 'Renovaciones',
+    readAt: 'Leído a las {{time}}',
+    readNow: 'Leer límite',
+    accountActions: 'Acciones de {{name}}',
+    defaultAccount: 'Predeterminada',
+    signInHint: 'Inicia sesión en esta cuenta para que Nexus lea sus límites y la use.',
+    noReading: 'Aún no hay lectura de límite de esta cuenta.',
+    lastReading: {
+      seconds: 'Última lectura hace {{count}} s, sin porcentaje informado.',
+      minutes: 'Última lectura hace {{count}} min. Lee de nuevo para ver el límite actual.',
+      hours: 'Última lectura hace {{count}} h. Lee de nuevo para ver el límite actual.',
+    },
+    registeredUnverified:
+      'La cuenta se registró, pero no se pudo comprobar la sesión. Actualiza la lista para continuar.',
+    best: {
+      title: 'Mejor opción ahora: {{name}}',
+      reading: '{{window}}: {{percent}}% libre.',
+      unread: 'Sin porcentaje de límite leído ahora.',
+      none: 'Ninguna cuenta recomendada ahora',
+      failed: 'No se pudieron evaluar las cuentas ahora',
+    },
+    rowStatus: {
+      available: 'Disponible',
+      nearLimit: 'Cerca del límite',
+      unavailable: 'No disponible',
+      limited: 'Límite alcanzado',
+      unknown: 'Sin lectura actual',
+      reserved: 'Solo supervisión',
+      signIn: 'Requiere inicio de sesión',
+    },
+    filterLabel: 'Filtrar cuentas',
+    filter: {
+      all: 'Todas',
+      usable: 'Disponibles',
+      limited: 'Límite alcanzado',
+      unknown: 'Sin lectura',
+      signIn: 'Requieren sesión',
+      other: 'Otras',
+    },
+    emptyFilter: 'Ninguna cuenta con esos filtros',
+    clearFilters: 'Limpiar filtros',
+    details: {
+      toggle: 'Detalles',
+      plan: 'Plan',
+      email: 'Cuenta del proveedor',
+      reading: 'Lectura',
+      allocation: 'Uso automático',
+      origin: 'Origen de la sesión',
+      pool: 'Límite en uso',
+      cooldown: 'En espera hasta',
+      monitor: 'Alerta de límite',
+      projection: 'Consumo previsto al renovar',
+      diagnostic: 'Diagnóstico',
+      capabilities: 'Capacidades',
+    },
+    host: {
+      title: 'En este equipo',
+      withoutAccount: 'Instalados y aún sin cuenta: {{names}}.',
+    },
     capacity: {
       free: '{{percent}}% libre',
       renews: 'se renueva {{when}}',
@@ -2932,7 +2986,7 @@ export const es = {
     },
     resetsSoon: 'Se restablece en menos de 1 h',
     areasLabel: 'Áreas de uso',
-    areaManager: 'Manager',
+    areaManager: 'Gestión',
     managerTarget: 'Meta por ventana (%)',
     managerTargetHint: 'Meta orientativa; no bloquea el consumo.',
     managerUsed: '{{percent}} consumido',
@@ -3166,9 +3220,9 @@ export const es = {
     managerFilteredAccount: 'Cuenta filtrada por el panel ejecutivo: {{account}}.',
     managerUnallocatedFilter: 'Solo sin asignar',
     managerAccount: 'Cuenta',
-    areaAccounts: 'Cuentas y límites',
+    areaAccounts: 'Límites',
     areaConsumption: 'Consumo',
-    areaDiagnostics: 'Diagnósticos',
+    areaDiagnostics: 'Diagnóstico',
     diagnostics: {
       title: 'Diagnósticos de recolección',
       subtitle:
@@ -3230,16 +3284,11 @@ export const es = {
         register: 'Registrar perfil',
       },
     },
-    summary: 'Resumen de la flota',
-    usable: 'Utilizables',
-    exhausted: 'Agotadas',
     unknown: 'Desconocidas',
-    blocked: 'Límite alcanzado',
     bestChoice: 'Mejor elección',
-    refresh: 'Actualizar cuota',
+    refresh: 'Actualizar',
     refreshing: 'Actualizando…',
-    loadedAt: 'Actualizado',
-    importHostSessions: 'Importar sesiones de CLI',
+    importHostSessions: 'Importar sesiones',
     importHostSessionsLoading: 'Importando sesiones…',
     importHostSessionsDescription:
       'Nexus copia credenciales reconocidas de las CLI instaladas a perfiles aislados. Las sesiones originales permanecen intactas; solo se requiere un nuevo inicio de sesión en los proveedores sin una sesión importable.',
@@ -3256,17 +3305,16 @@ export const es = {
     observationDuration: 'Tiempo observado',
     unmeasuredExecutions: 'Sin costo medido',
     notZeroCost: 'UNKNOWN ≠ cero',
-    recommendTitle: 'Recomendación del scheduler',
+    recommendTitle: 'Por qué esta cuenta',
     recommendLoading: 'Evaluando cuentas…',
-    recommendEmpty: 'Sin recomendación',
-    recommendEmptyHint: 'Ninguna cuenta elegible para la política actual.',
-    otherCandidates: 'Otros candidatos',
+    recommendEmptyHint:
+      'Ninguna cuenta cumple la política actual. Inicia sesión o actualiza los límites.',
+    otherCandidates: 'Otras cuentas evaluadas',
     eligible: 'Elegible',
     ineligible: 'No elegible',
     activePolicy: 'Política activa',
     groupAvailable: 'Disponible',
     groupUnavailable: 'No disponible',
-    cooldown: 'Espera',
     resetToday: 'se reinicia a las {{time}}',
     resetOn: 'se reinicia a las {{time}} el {{date}}',
     resetAvailable: 'Cuota disponible',
@@ -3311,14 +3359,7 @@ export const es = {
       headless: 'Sin interfaz',
       slash_control: 'Control slash',
     },
-    authRequiredCount: 'Requiere inicio de sesión',
     searchPlaceholder: 'Buscar cuenta, correo o proveedor…',
-    filterAll: 'Todas',
-    filterUsable: 'Utilizables',
-    filterAuthRequired: 'Requiere Login',
-    filterRateLimited: 'Límite de tasa',
-    filterExhausted: 'Agotadas',
-    filterProviderAll: 'Todos los proveedores',
     addAccount: 'Agregar cuenta',
     addAccountDesc: 'Conecte o registre un perfil para los proveedores CLI detectados.',
     agyNewAccountHint:
@@ -3339,8 +3380,6 @@ export const es = {
       'Esta cuenta ({{email}}) se conectará automáticamente sin necesidad de iniciar sesión nuevamente.',
     addAnotherProfileCta: 'Agregar otro perfil',
     auxiliaryFallbackBadge: 'Respaldo auxiliar',
-    tierPrimary: 'Principal',
-    tierAuxiliary: 'Auxiliar',
     loginCta: 'Iniciar sesión',
     openTerminalCta: 'Abrir terminal',
     refreshAccountCta: 'Actualizar esta cuota',
@@ -3356,10 +3395,8 @@ export const es = {
     removeAccountConfirmDesc:
       'Las configuraciones y el directorio de datos de esta cuenta se eliminarán.',
     balancing: {
-      inUseTitle: 'En uso ahora',
-      inUseHint:
-        'Sesiones abiertas desde la terminal (nexus <provider>) que están usando cada cuenta ahora. No aparecen en los proyectos.',
-      inUseEmpty: 'Ninguna sesión de terminal usa cuentas ahora.',
+      title: 'Cambio de cuenta',
+      unavailable: 'No se pudieron cargar estas opciones ahora.',
       sessions_one: '{{count}} sesión activa',
       sessions_other: '{{count}} sesiones activas',
       needsUser: 'esperándote ({{count}})',
@@ -3376,9 +3413,7 @@ export const es = {
 
       sessions: '{{count}} sesiones recientes',
     },
-    explainSchedulerCta: 'Explicar decisión del scheduler',
-    installedCliTitle: 'Proveedores CLI detectados en el sistema',
-    installedCliSubtitle: 'CLIs instalados disponibles para registrar con nuevos perfiles.',
+    explainSchedulerCta: 'Entender la elección',
     registerProvider: 'Registrar',
     registeredBadge: 'Registrado',
     unregisteredBadge: 'No registrado',
@@ -3422,17 +3457,22 @@ export const es = {
     opencodeTerminalButton: 'Abrir Proveedores',
     opencodeCliAction: 'Comando para gestionar proveedores en su terminal:',
     opencodeUseLocalCta: 'Usar Modo Local',
-    schedulerExplainTitle: 'Explicabilidad del Scheduler',
-    schedulerExplainSubtitle: 'Criterios y ponderaciones aplicados para seleccionar este recurso.',
-    scoringFactorsTitle: 'Factores de puntuación',
+    schedulerExplainTitle: 'Cómo elige Nexus la cuenta',
+    schedulerExplainSubtitle: 'Qué cuenta cuando se sugiere una cuenta para trabajo nuevo.',
     factorFallbackPriority: 'Prioridad de fallback del proveedor',
+    factorFallbackPriorityHint:
+      'Cada proveedor tiene una prioridad configurada. Los primeros del orden se prefieren cuando están sanos.',
     factorQuotaRemaining: 'Capacidad y cuota restante estimada',
+    factorQuotaRemainingHint:
+      'Lo que queda en las ventanas de 5 horas y semanal pesa directamente en la elección.',
     factorHealth: 'Salud de operación y tasa de errores recientes',
+    factorHealthHint:
+      'Los errores recientes, el límite alcanzado y la espera bajan la posición de la cuenta.',
     factorSwitchCost: 'Costo de cambio y afinidad del proyecto',
+    factorSwitchCostHint:
+      'Seguir con el mismo proveedor evita perder contexto y herramientas locales.',
     factorContinuity: 'Continuidad de sesiones activas',
-    useInTerminal: 'Usar en terminal',
-    capabilitiesTitle: 'Capacidades soportadas',
-    toggleSidebar: 'Alternar panel del scheduler',
+    factorContinuityHint: 'Una tarea en curso tiende a quedarse en la cuenta que ya la conoce.',
     activeCostLimit: 'Límite activo',
     availableProviders: 'Proveedores disponibles',
     claudeIncognitoHint:
@@ -3444,7 +3484,6 @@ export const es = {
     costConfirmationRequired: 'una nueva ejecución costosa requiere confirmación',
     hostAccountChanged:
       'El inicio de sesión de la terminal cambió de cuenta. Este perfil sigue usando la cuenta vinculada; vuelve a vincularlo en Uso/Cuentas para cambiarla.',
-    linkedFromHost: 'cuenta del terminal',
     linkedFromHostHint:
       'Esta cuenta usa el inicio de sesión de la terminal (Codex CLI) ya autenticado en este equipo.',
     linkedFromHostTitle: 'Cuenta vinculada desde el terminal',
@@ -3455,8 +3494,6 @@ export const es = {
 
     linkedFromHostDescription: 'Credenciales heredadas del inicio de sesión de la CLI del host.',
     paceForecast: 'Agotamiento previsto: {{time}} · confianza {{confidence}}',
-    capacityResetAt: 'Próximo reinicio: {{time}}',
-    capacityProjectedAtReset: 'Consumo previsto al reinicio: {{percent}} · {{window}}',
     quickConnectSuccess: '¡Cuenta de {{provider}} conectada con éxito!',
   },
 
