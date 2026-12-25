@@ -2908,7 +2908,7 @@ export const ptBR = {
   },
 
   usage: {
-    areaResets: 'Renovações',
+    areaResets: 'Resets',
     readAt: 'Lido às {{time}}',
     readNow: 'Ler limite',
     accountActions: 'Ações de {{name}}',
@@ -3227,8 +3227,8 @@ export const ptBR = {
       noObservationTime: 'Sem horário de observação',
       noReason: 'Sem motivo declarado',
       refreshObservation: 'Atualizar {{provider}}/{{profile}}',
-      statesTitle: 'Estados stale e críticos',
-      statesEmpty: 'Nenhum estado stale ou crítico nas evidências atuais.',
+      statesTitle: 'Leituras antigas e estados críticos',
+      statesEmpty: 'Nenhuma leitura antiga nem estado crítico agora.',
       maestroTitle: 'Integração Maestro',
       maestroChecking: 'Verificando status do Maestro…',
       maestroAvailable: 'Maestro disponível',
@@ -3258,9 +3258,9 @@ export const ptBR = {
         authRequired:
           '{{provider}}/{{profile}} precisa de autenticação antes de coletar evidências de quota.',
         noLiveObservation:
-          'Nenhuma observação LIVE para {{provider}}/{{profile}} (estado: {{state}}). Atualize para coletar evidências.',
+          'Sem leitura ao vivo de {{provider}}/{{profile}} (estado: {{state}}). Atualize para ler de novo.',
         staleObservation:
-          'A observação em cache de {{provider}}/{{profile}} ultrapassou o limite de frescor. Atualize antes de confiar nela.',
+          'A leitura guardada de {{provider}}/{{profile}} está antiga. Atualize antes de confiar nela.',
         monitorCritical:
           'O monitor de capacidade reporta {{state}} para {{provider}}/{{profile}}. Motivo: {{reason}}',
         maestroUnavailable: 'Endpoint de status do Maestro indisponível. {{error}}',

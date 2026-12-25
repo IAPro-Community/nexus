@@ -76,6 +76,7 @@
   color: var(--nx-muted);
   border: 0;
   border-radius: var(--nx-radius-sm);
+  min-height: max(var(--nx-touch-min), 29px);
   padding: 6px 10px;
   cursor: pointer;
   font-size: 11px;

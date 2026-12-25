@@ -167,7 +167,6 @@ export const UsageSurface: React.FC<{
             <ManagerAccountsPanel
               accounts={accounts}
               now={now}
-              onRegister={() => setRegistering('')}
               executivePortalHref="/manager"
               pendingFeatureRevealId={pendingManagerRevealId}
               onFeatureRevealHandled={() => setPendingManagerRevealId(undefined)}

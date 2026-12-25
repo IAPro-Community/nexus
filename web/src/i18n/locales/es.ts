@@ -2917,7 +2917,7 @@ export const es = {
   },
 
   usage: {
-    areaResets: 'Renovaciones',
+    areaResets: 'Restablecimientos',
     readAt: 'Leído a las {{time}}',
     readNow: 'Leer límite',
     accountActions: 'Acciones de {{name}}',
@@ -3237,8 +3237,8 @@ export const es = {
       noObservationTime: 'Sin hora de observación',
       noReason: 'Sin motivo declarado',
       refreshObservation: 'Actualizar {{provider}}/{{profile}}',
-      statesTitle: 'Estados obsoletos y críticos',
-      statesEmpty: 'Ningún estado obsoleto o crítico en las evidencias actuales.',
+      statesTitle: 'Lecturas antiguas y estados críticos',
+      statesEmpty: 'Ninguna lectura antigua ni estado crítico ahora.',
       maestroTitle: 'Integración Maestro',
       maestroChecking: 'Verificando el estado de Maestro…',
       maestroAvailable: 'Maestro disponible',
@@ -3268,7 +3268,7 @@ export const es = {
         authRequired:
           '{{provider}}/{{profile}} requiere autenticación antes de recolectar evidencias de cuota.',
         noLiveObservation:
-          'Ninguna observación LIVE para {{provider}}/{{profile}} (estado: {{state}}). Actualiza para recolectar evidencias.',
+          'Sin lectura en vivo de {{provider}}/{{profile}} (estado: {{state}}). Actualiza para recolectar evidencias.',
         staleObservation:
           'La observación en caché de {{provider}}/{{profile}} superó el límite de frescura. Actualiza antes de confiar en ella.',
         monitorCritical:

@@ -34,10 +34,11 @@ const stateTone = (state: ObservationState) =>
 const severityTone = (severity: DiagnosticProblem['severity']) =>
   severity === 'critical' ? 'danger' : severity === 'warning' ? 'warning' : 'info';
 
-function observationAgeKey(ageSeconds: number): string {
-  if (ageSeconds < 60) return 'usage.diagnostics.age.seconds';
-  if (ageSeconds < 3600) return 'usage.diagnostics.age.minutes';
-  return 'usage.diagnostics.age.hours';
+/** The text and the number share one unit: 66 seconds reads as 1 minute. */
+function observationAge(ageSeconds: number): [key: string, count: number] {
+  if (ageSeconds < 60) return ['usage.diagnostics.age.seconds', ageSeconds];
+  if (ageSeconds < 3600) return ['usage.diagnostics.age.minutes', Math.floor(ageSeconds / 60)];
+  return ['usage.diagnostics.age.hours', Math.floor(ageSeconds / 3600)];
 }
 
 export interface UsageDiagnosticsPanelProps {
@@ -204,6 +205,7 @@ export function UsageDiagnosticsPanel({
           <ul className={styles.observations}>
             {observations.map((observation) => {
               const stale = isObservationStale(observation, at);
+              const [ageKey, ageCount] = observationAge(observation.ageSeconds ?? 0);
               return (
                 <li
                   key={observation.accountId}
@@ -224,9 +226,7 @@ export function UsageDiagnosticsPanel({
                   </Badge>
                   {observation.ageSeconds !== null ? (
                     <span className={styles.observationAge} data-stale={stale ? 'true' : 'false'}>
-                      {t(observationAgeKey(observation.ageSeconds), {
-                        count: observation.ageSeconds,
-                      })}
+                      {t(ageKey, { count: ageCount })}
                     </span>
                   ) : (
                     <span className={styles.observationAge} data-absent="true">

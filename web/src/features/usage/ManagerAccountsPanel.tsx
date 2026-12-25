@@ -23,7 +23,8 @@ import {
   managerWindows,
   type ManagerObservedWindow,
 } from './managerAccountsModel';
-import { isRateLimitedStatus, windowDurationMinutes } from './usageModel';
+import { isRateLimitedStatus } from './usageModel';
+import { useWindowKindLabel } from './useWindowKindLabel';
 import { managerReadOnce } from './managerReadRequests';
 import styles from './ManagerAccountsPanel.module.scss';
 
@@ -441,6 +442,7 @@ export function ManagerAccountsPanel({
     }
   };
 
+  const kindLabel = useWindowKindLabel();
   const windowLabel = (window: { kind: string; label: string }) => {
     if (window.kind.toLowerCase() === 'unknown') {
       return window.label === window.kind ? '' : window.label.replace(/ · unknown$/i, '');
@@ -448,9 +450,9 @@ export function ManagerAccountsPanel({
     if (window.kind.toLowerCase() === 'unlimited') {
       return window.label === window.kind ? '' : window.label.replace(/ · unlimited$/i, '');
     }
-    const minutes = windowDurationMinutes(window.kind);
-    if (minutes == null || !window.label.endsWith(window.kind)) return window.label;
-    return `${window.label.slice(0, -window.kind.length)}${t('usage.window.minutes', { count: minutes })}`;
+    // A provider's own label is kept; only the raw code gets a readable name.
+    if (!window.label.endsWith(window.kind)) return window.label;
+    return `${window.label.slice(0, -window.kind.length)}${kindLabel(window.kind)}`;
   };
 
   const unmeasuredLabel = (window: { unlimited: boolean; limited: boolean }) => {

@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import '../../i18n';
+import type { ProviderAccount } from '../../types';
 import { UsageDiagnosticsPanel } from './UsageDiagnosticsPanel';
 
 const baseProps = {
@@ -48,5 +49,31 @@ describe('UsageDiagnosticsPanel', () => {
     expect(html).toContain('id="usage-diagnostics-states"');
     expect(html).toContain('id="usage-diagnostics-maestro"');
     expect(html).toContain('id="usage-diagnostics-problems"');
+  });
+
+  it('counts the age in the unit it names', () => {
+    const now = Date.parse('2026-12-25T12:00:00Z');
+    const seen = (seconds: number) =>
+      renderToStaticMarkup(
+        React.createElement(UsageDiagnosticsPanel, {
+          ...baseProps,
+          now,
+          accounts: [
+            {
+              id: 'codex',
+              provider: 'codex',
+              profile: 'work',
+              authenticated: true,
+              quota_view: {
+                status: 'LIVE',
+                fetched_at: new Date(now - seconds * 1000).toISOString(),
+              },
+            } as ProviderAccount,
+          ],
+        }),
+      );
+    expect(seen(45)).toContain('45s atrás');
+    expect(seen(66)).toContain('1min atrás');
+    expect(seen(2 * 3600 + 60)).toContain('2h atrás');
   });
 });
