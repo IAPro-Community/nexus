@@ -38,7 +38,9 @@ export const PushInvite: React.FC = () => {
   };
   return (
     <aside className={styles.invite} aria-label={t('mobile.push.title')}>
-      <Bell size={18} aria-hidden="true" />
+      <span className={styles.badge} aria-hidden="true">
+        <Bell size={18} strokeWidth={1.8} />
+      </span>
       <div>
         <strong>{t('mobile.push.title')}</strong>
         <p>{push.message || t(throughConnect ? 'mobile.push.connectHint' : 'mobile.push.hint')}</p>
@@ -51,7 +53,7 @@ export const PushInvite: React.FC = () => {
         )}
       </div>
       <IconButton label={t('mobile.push.dismiss')} onClick={dismiss}>
-        <X size={18} aria-hidden="true" />
+        <X size={18} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
     </aside>
   );

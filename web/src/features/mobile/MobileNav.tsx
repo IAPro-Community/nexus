@@ -23,11 +23,12 @@ export const MobileNav: React.FC<{
 }> = ({ active, needsYou, moreItems, onAgents, onTerminal, onProject }) => {
   const { t } = useTranslation();
   const current = (tab: MobileTab) => (active === tab ? ('page' as const) : undefined);
+  const stroke = (tab: MobileTab) => (active === tab ? 2.15 : 1.75);
   return (
     <nav className={styles.nav} data-mobile-nav aria-label={t('mobile.nav')}>
       <button type="button" aria-current={current('agents')} onClick={onAgents}>
         <span className={styles.icon}>
-          <Bot size={22} aria-hidden="true" />
+          <Bot size={20} strokeWidth={stroke('agents')} aria-hidden="true" />
           {needsYou > 0 ? (
             <span className={styles.count} aria-hidden="true">
               {needsYou > 99 ? '99+' : needsYou}
@@ -41,7 +42,7 @@ export const MobileNav: React.FC<{
       </button>
       <button type="button" aria-current={current('terminal')} onClick={onTerminal}>
         <span className={styles.icon}>
-          <TerminalSquare size={22} aria-hidden="true" />
+          <TerminalSquare size={20} strokeWidth={stroke('terminal')} aria-hidden="true" />
         </span>
         <span>{t('mobile.terminal')}</span>
       </button>
@@ -52,7 +53,7 @@ export const MobileNav: React.FC<{
         onClick={onProject}
       >
         <span className={styles.icon}>
-          <FolderGit2 size={22} aria-hidden="true" />
+          <FolderGit2 size={20} strokeWidth={stroke('project')} aria-hidden="true" />
         </span>
         <span>{t('mobile.project')}</span>
       </button>
@@ -60,7 +61,7 @@ export const MobileNav: React.FC<{
         <DropdownMenu.Trigger asChild>
           <button type="button" data-tab="more" aria-current={current('more')}>
             <span className={styles.icon}>
-              <Menu size={22} aria-hidden="true" />
+              <Menu size={20} strokeWidth={stroke('more')} aria-hidden="true" />
             </span>
             <span>{t('mobile.more')}</span>
           </button>

@@ -38,7 +38,9 @@ export const InstallAppInvite: React.FC = () => {
       aria-label={t('mobile.install.title')}
       data-install-mode={mode}
     >
-      <Smartphone size={18} aria-hidden="true" />
+      <span className={styles.badge} aria-hidden="true">
+        <Smartphone size={18} strokeWidth={1.8} />
+      </span>
       <div>
         <strong>{t('mobile.install.title')}</strong>
         <p>{t(mode === 'prompt' ? 'mobile.install.promptHint' : 'mobile.install.iosHint')}</p>
@@ -49,7 +51,7 @@ export const InstallAppInvite: React.FC = () => {
         ) : null}
       </div>
       <IconButton label={t('mobile.install.dismiss')} onClick={dismiss}>
-        <X size={18} aria-hidden="true" />
+        <X size={18} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
     </aside>
   );

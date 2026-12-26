@@ -366,16 +366,18 @@ export const PhoneTerminalScreen: React.FC<{
     >
       <header className={styles.header}>
         <IconButton label={t('mobile.backToAgents')} onClick={onBack} disabled={busy}>
-          <ArrowLeft size={20} aria-hidden="true" />
+          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
         <PhoneTerminalSwitcher
           current={current}
           sessions={sessions}
+          harnessName={profile.name}
+          status={status}
           onSelect={onSelect}
           disabled={busy}
         />
         <IconButton label={t('mobile.copyTerminal')} onClick={() => setReaderOpen(true)}>
-          <Copy size={20} aria-hidden="true" />
+          <Copy size={19} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
         {typing ? (
           <Button onClick={terminal.release} disabled={busy}>
@@ -389,9 +391,9 @@ export const PhoneTerminalScreen: React.FC<{
               onClick={() => terminal.toggleWhole(!terminal.whole)}
             >
               {terminal.whole ? (
-                <ZoomIn size={20} aria-hidden="true" />
+                <ZoomIn size={19} strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <ZoomOut size={20} aria-hidden="true" />
+                <ZoomOut size={19} strokeWidth={1.75} aria-hidden="true" />
               )}
             </IconButton>
           </>

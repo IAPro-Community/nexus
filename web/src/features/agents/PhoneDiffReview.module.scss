@@ -45,6 +45,8 @@
   overflow: hidden;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  box-shadow: var(--nx-shadow-sm);
   list-style: none;
 
   li + li {
@@ -79,6 +81,9 @@
 }
 
 .counts {
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 
   ins,

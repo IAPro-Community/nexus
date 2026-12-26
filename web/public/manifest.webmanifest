@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#080a0f",
-  "theme_color": "#080a0f",
+  "background_color": "#080c17",
+  "theme_color": "#080c17",
   "categories": ["productivity", "developer"],
   "prefer_related_applications": false,
   "icons": [
@@ -24,6 +24,12 @@
       "src": "./nexus-icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "./nexus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     },
     {
       "src": "./nexus-icon.png",

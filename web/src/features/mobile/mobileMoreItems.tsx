@@ -28,7 +28,7 @@ export function mobileMoreItems({
   const surface = (id: string, label: string, Icon: React.ElementType): MobileMoreItem => ({
     id,
     label,
-    icon: <Icon size={20} aria-hidden="true" />,
+    icon: <Icon size={18} strokeWidth={1.75} aria-hidden="true" />,
     onSelect: () => onOpen(id),
   });
   return [
@@ -46,7 +46,7 @@ export function mobileMoreItems({
     {
       id: 'commands',
       label: t('mobile.commands'),
-      icon: <Command size={20} aria-hidden="true" />,
+      icon: <Command size={18} strokeWidth={1.75} aria-hidden="true" />,
       onSelect: onCommands,
     },
     surface('settings', t('nav.settings'), Settings),

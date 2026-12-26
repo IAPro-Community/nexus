@@ -4,25 +4,30 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   flex: 0 0 auto;
-  border-top: 1px solid var(--nx-border);
-  background: var(--nx-bg-elevated);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  border-top: 1px solid color-mix(in srgb, var(--nx-border-strong) 75%, transparent);
+  background: color-mix(in srgb, var(--nx-bg-elevated) 92%, transparent);
+  backdrop-filter: blur(12px);
 
   > button {
     min-width: 0;
-    min-height: 56px;
+    min-height: 58px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 3px;
     padding: var(--nx-space-1) 2px;
     border: 0;
     background: transparent;
     color: var(--nx-muted);
     font-family: inherit;
     font-size: var(--nx-font-size-xs);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     cursor: pointer;
     touch-action: manipulation;
+    transition: color 140ms ease;
     @include mixins.focus-visible-ring;
 
     &[aria-current='page'] {
@@ -30,6 +35,7 @@
       font-weight: 600;
 
       .icon {
+        border-color: color-mix(in srgb, var(--nx-accent) 28%, transparent);
         background: var(--nx-accent-soft);
       }
     }
@@ -42,7 +48,11 @@
   place-items: center;
   width: 52px;
   height: 28px;
+  border: 1px solid transparent;
   border-radius: var(--nx-radius-full);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .count {
@@ -56,10 +66,19 @@
   border-radius: var(--nx-radius-full);
   background: var(--nx-warning);
   color: var(--nx-warning-contrast);
+  box-shadow: 0 0 0 2px var(--nx-bg-elevated);
   font-size: var(--nx-font-size-2xs);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 18px;
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav > button,
+  .icon {
+    transition: none;
+  }
 }
 
 .srOnly {

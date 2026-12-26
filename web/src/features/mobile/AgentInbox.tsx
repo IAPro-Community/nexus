@@ -27,14 +27,19 @@ export const AgentInbox: React.FC<{
       <header className={styles.header}>
         <div>
           <h1>{t('nav.agents')}</h1>
-          <p role="status">
-            {waiting > 0 ? t('mobile.waitingForYou', { count: waiting }) : t('mobile.nobodyWaits')}
+          <p className={styles.statusLine} role="status">
+            <span className={styles.statusDot} data-waiting={waiting > 0} aria-hidden="true" />
+            <span>
+              {waiting > 0
+                ? t('mobile.waitingForYou', { count: waiting })
+                : t('mobile.nobodyWaits')}
+            </span>
           </p>
         </div>
         <FeatureTour projectId={projectId} surface="mobile" compact />
         {viewer ? null : (
           <Button tone="brand" onClick={onNewAgent} data-tour="mobile-new-agent">
-            <Plus size={16} aria-hidden="true" />
+            <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
             {t('mobile.newAgent')}
           </Button>
         )}

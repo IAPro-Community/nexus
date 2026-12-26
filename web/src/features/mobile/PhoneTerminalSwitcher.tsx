@@ -17,9 +17,11 @@ export interface PhoneTerminalSession {
 export const PhoneTerminalSwitcher: React.FC<{
   current?: PhoneTerminalSession;
   sessions: PhoneTerminalSession[];
+  harnessName?: string;
+  status?: string;
   onSelect: (session: PhoneTerminalSession) => void;
   disabled?: boolean;
-}> = ({ current, sessions, onSelect, disabled = false }) => {
+}> = ({ current, sessions, harnessName, status, onSelect, disabled = false }) => {
   const { t } = useTranslation();
   return (
     <DropdownMenu.Root>
@@ -32,9 +34,15 @@ export const PhoneTerminalSwitcher: React.FC<{
         >
           <span>
             <strong>{current?.title ?? t('mobile.terminal')}</strong>
-            <small>{current?.projectName}</small>
+            <small className={styles.switcherMeta}>
+              {status ? (
+                <span className={styles.liveDot} data-status={status} aria-hidden="true" />
+              ) : null}
+              <span className={styles.switcherProject}>{current?.projectName}</span>
+              {harnessName ? <span className={styles.harnessPill}>{harnessName}</span> : null}
+            </small>
           </span>
-          <ChevronDown size={16} aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

@@ -72,12 +72,12 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-md);
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--nx-radius-lg);
   background: var(--nx-terminal-bg, var(--nx-bg));
   font-family: var(--nx-font-mono);
   font-size: var(--nx-font-size-xs);
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -112,8 +112,9 @@
 }
 
 .lineNo {
-  flex: 0 0 3ch;
+  flex: 0 0 3.5ch;
   color: var(--nx-muted);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   user-select: none;
 }

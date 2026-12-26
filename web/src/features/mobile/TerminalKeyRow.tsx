@@ -107,7 +107,7 @@ export const TerminalKeyRow: React.FC<{
                 onPointerDown={preventBlur}
                 onClick={() => setExpanded((open) => !open)}
               >
-                <Move size={18} aria-hidden="true" />
+                <Move size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             </>
           )}
@@ -121,7 +121,7 @@ export const TerminalKeyRow: React.FC<{
                   onPointerDown={preventBlur}
                   onClick={onOpenCommands}
                 >
-                  <Zap size={18} aria-hidden="true" />
+                  <Zap size={18} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               ) : null}
               {key('esc', 'Esc', 'Esc')}
@@ -149,7 +149,7 @@ export const TerminalKeyRow: React.FC<{
                   onPointerDown={preventBlur}
                   onClick={onOpenCommands}
                 >
-                  <Zap size={18} aria-hidden="true" />
+                  <Zap size={18} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               ) : null}
               {onAlt ? (
@@ -172,7 +172,7 @@ export const TerminalKeyRow: React.FC<{
                   onPointerDown={preventBlur}
                   onClick={onHideKeyboard}
                 >
-                  <ArrowDownToLine size={18} aria-hidden="true" />
+                  <ArrowDownToLine size={18} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               ) : null}
             </>
@@ -186,7 +186,7 @@ export const TerminalKeyRow: React.FC<{
             onPointerDown={preventBlur}
             onClick={() => onKey('enter')}
           >
-            <CornerDownLeft size={18} aria-hidden="true" />
+            <CornerDownLeft size={18} strokeWidth={2} aria-hidden="true" />
             <span className={styles.keyPrimaryLabel}>Enter</span>
           </button>
         )}
