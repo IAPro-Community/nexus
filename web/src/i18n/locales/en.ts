@@ -2202,7 +2202,7 @@ export const en = {
       'Describe a complete idea in a multiline editor, then decide how deeply to explore it.',
     composerInspectorTitle: 'Next step of the plan',
     composerInspectorBody:
-      'Inspect project context, assumptions, decisions and the reviewed artifact in one place.',
+      'One column shows what is undecided, where to take the plan and the context the AI used.',
     composerOfflineTitle: 'AI connection diagnostics',
     composerOfflineBody:
       'You can check the provider and still access saved planning history while Intelligence is unavailable.',
@@ -2335,7 +2335,7 @@ export const en = {
       'Indicators keep observed data, forecasts, and declared monthly costs separate. Missing samples do not mean zero.',
     chatComposerTitle: 'Write your first question',
     chatComposerBody:
-      'The message field starts focused. Simple questions stay in the direct chat; asking for a team opens a proposal you approve.',
+      'Each conversation gets a name and keeps its own progress. Choose the agent and the mode next to Send.',
     chatTeamProposalTitle: 'Invite a team through the chat',
     chatTeamProposalBody:
       'Ask different agents to analyze and review: the chat shows roles, dependencies, limits and cost before you approve the run.',
@@ -2429,7 +2429,7 @@ export const en = {
     composerModeBody: 'Start from an idea or paste a ready prompt. Both paths produce a plan.',
     composerDepthTitle: 'Choose how much to ask',
     composerDepthBody:
-      'Quick asks less; Standard adapts to complexity; Deep scrutinizes assumptions and trade-offs. You can continue the conversation afterward.',
+      'With few questions the plan comes sooner. With many, the AI questions assumptions and alternatives.',
     composerHistoryTitle: 'Resume saved work',
     composerHistoryBody:
       'Open a saved plan. Deleting asks for confirmation and is not allowed if a Flow uses the plan.',
@@ -2441,7 +2441,7 @@ export const en = {
       'When a decision is missing, it appears above the message field. Use the field to ask for changes.',
     composerInspectorTitle: 'Next step and context',
     composerInspectorBody:
-      'The inspector contains the brief, context, assumptions, risks and the approved artifact. You can send it to an Agent or create a Flow draft without automatically running it.',
+      'Here you finish the plan, choose where it goes and see what the AI read.',
     composerOfflineTitle: 'Configure your AI provider',
     composerOfflineBody:
       'Composer needs an AI that answers. Without it you can still read saved plans and use the terminals.',

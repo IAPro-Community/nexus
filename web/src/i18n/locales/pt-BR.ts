@@ -2213,7 +2213,7 @@ export const ptBR = {
       'Descreva a ideia em várias linhas e escolha quanto deseja aprofundar o planejamento.',
     composerInspectorTitle: 'Próximo passo do plano',
     composerInspectorBody:
-      'Revise contexto, hipóteses, decisões e o artefato aprovado no mesmo espaço.',
+      'Uma coluna mostra o que falta decidir, para onde levar o plano e o contexto que a IA usou.',
     composerOfflineTitle: 'Diagnóstico de conexão com IA',
     composerOfflineBody:
       'Confira o provedor e continue acessando planejamentos salvos mesmo sem Nexus Intelligence.',
@@ -2349,7 +2349,7 @@ export const ptBR = {
       'Os indicadores separam dados observados, projeções e mensalidades declaradas. Sem amostras não significa zero.',
     chatComposerTitle: 'Escreva a primeira pergunta',
     chatComposerBody:
-      'O campo de mensagem já vem focado. Perguntas simples ficam no chat direto; pedir uma equipe abre uma proposta para você aprovar.',
+      'Cada conversa ganha nome e guarda o próprio andamento. Escolha o agente e o modo ao lado de Enviar.',
     chatTeamProposalTitle: 'Convide uma equipe pelo chat',
     chatTeamProposalBody:
       'Peça análise e revisão a agentes diferentes: o chat mostra papéis, dependências, limites e custo antes de você aprovar a execução.',
@@ -2437,7 +2437,7 @@ export const ptBR = {
       'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. Tocar no aviso abre o agente.',
     composerPurposeTitle: 'Para que serve o Composer',
     composerPurposeBody:
-      'O Composer transforma uma ideia ou projeto existente em um planejamento revisável. Abrir uma elaboração não executa código.',
+      'O Composer transforma uma ideia em um plano que você revisa. Nada é executado aqui.',
     composerGoalTitle: 'Descreva seu objetivo',
     composerGoalBody:
       'Conte o que deseja e por quê. Não precisa conhecer a tecnologia nem todos os requisitos.',
@@ -2446,7 +2446,7 @@ export const ptBR = {
       'Comece de uma ideia ou cole um prompt pronto. Os dois caminhos geram um plano.',
     composerDepthTitle: 'Escolha quanto perguntar',
     composerDepthBody:
-      'Rápido faz menos perguntas; Padrão se adapta; Profundo analisa hipóteses e alternativas. Você pode continuar conversando depois.',
+      'Com poucas perguntas o plano sai antes. Com muitas, a IA questiona hipóteses e alternativas.',
     composerHistoryTitle: 'Continue trabalhos anteriores',
     composerHistoryBody:
       'Abra um planejamento salvo. Excluir pede confirmação e não é permitido se um Flow usa o plano.',
@@ -2458,7 +2458,7 @@ export const ptBR = {
       'Quando falta uma decisão, ela aparece acima do campo de mensagem. Use o campo para pedir ajustes.',
     composerInspectorTitle: 'Próximo passo e contexto',
     composerInspectorBody:
-      'O painel reúne briefing, contexto, hipóteses, riscos e o artefato aprovado. Você pode encaminhá-lo a um Agent ou criar um Flow sem iniciar execução automática.',
+      'Aqui você finaliza o plano, escolhe para onde ele vai e vê o que a IA leu.',
     composerOfflineTitle: 'Configure a IA',
     composerOfflineBody:
       'O Composer precisa de uma IA que responda. Sem ela, você ainda lê os planos salvos e usa os terminais.',

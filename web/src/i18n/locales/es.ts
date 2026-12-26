@@ -2218,7 +2218,7 @@ export const es = {
     composerWorkspaceBody: 'Describa la idea en varias líneas y elija cuánto desea investigar.',
     composerInspectorTitle: 'Próximo paso del plan',
     composerInspectorBody:
-      'Revise contexto, hipótesis, decisiones y el artefacto aprobado en un mismo lugar.',
+      'Una columna muestra lo que falta decidir, adónde llevar el plan y el contexto que usó la IA.',
     composerOfflineTitle: 'Diagnóstico de conexión de IA',
     composerOfflineBody:
       'Compruebe el proveedor y acceda a los planes guardados aunque Intelligence no esté disponible.',
@@ -2354,7 +2354,7 @@ export const es = {
       'Los indicadores separan datos observados, previsiones y costos declarados. La falta de muestras no significa cero.',
     chatComposerTitle: 'Escribe tu primera pregunta',
     chatComposerBody:
-      'El campo de mensaje ya viene enfocado. Las preguntas simples quedan en el chat directo; pedir un equipo abre una propuesta para aprobar.',
+      'Cada conversación recibe un nombre y guarda su propio avance. Elige el agente y el modo junto a Enviar.',
     chatTeamProposalTitle: 'Invita a un equipo por el chat',
     chatTeamProposalBody:
       'Pide a agentes distintos analizar y revisar: el chat muestra roles, dependencias, límites y costo antes de aprobar la ejecución.',
@@ -2442,7 +2442,7 @@ export const es = {
       'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. Al tocar el aviso se abre el agente.',
     composerPurposeTitle: 'Para qué sirve Composer',
     composerPurposeBody:
-      'Composer convierte una idea o proyecto existente en un plan revisable. Abrir una elaboración no ejecuta código.',
+      'Composer convierte una idea en un plan que tú revisas. Aquí no se ejecuta nada.',
     composerGoalTitle: 'Describa su objetivo',
     composerGoalBody:
       'Explique qué desea y por qué. No necesita conocer la tecnología ni todos los requisitos.',
@@ -2450,7 +2450,7 @@ export const es = {
     composerModeBody: 'Empieza con una idea o pega un prompt listo. Ambos caminos generan un plan.',
     composerDepthTitle: 'Elige cuánto preguntar',
     composerDepthBody:
-      'Rápido pregunta menos; Estándar se adapta; Profundo examina hipótesis y alternativas. Puede seguir conversando después.',
+      'Con pocas preguntas el plan sale antes. Con muchas, la IA cuestiona hipótesis y alternativas.',
     composerHistoryTitle: 'Continuar el trabajo',
     composerHistoryBody:
       'Abre un plan guardado. Eliminar pide confirmación y no se permite si un Flow usa el plan.',
