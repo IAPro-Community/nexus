@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { EyeOff, PanelsTopLeft, ShieldCheck } from 'lucide-react';
-import { Badge, Card, Segmented, Switch } from '../../design-system';
+import { useTranslation } from 'react-i18next';
+import { Badge, Segmented, Select, Switch } from '../../design-system';
+import { SettingsCard } from '../../shared/SettingsCard';
+import { SettingsRow } from '../../shared/SettingsRow';
 import {
   loadHudPreferences,
   saveHudPreferences,
@@ -8,7 +10,25 @@ import {
   type HudPresentationPreferences,
 } from './hudModel';
 
+const MODES: readonly HudMode[] = [
+  'AUTO',
+  'CAPACITY',
+  'RESOURCE',
+  'AGENT',
+  'MISSION',
+  'ALERT',
+  'MINIMAL',
+];
+const CONTENT = [
+  'showCapacity',
+  'showRecommendation',
+  'showAgents',
+  'showMissions',
+  'showCost',
+] as const;
+
 export const HudSettings: React.FC = () => {
+  const { t } = useTranslation();
   const [prefs, setPrefs] = useState<HudPresentationPreferences>(() => loadHudPreferences());
 
   useEffect(() => {
@@ -25,122 +45,75 @@ export const HudSettings: React.FC = () => {
 
   return (
     <>
-      <Card className="nx-settings-card">
-        <div className="nx-settings-card__title">
-          <PanelsTopLeft size={17} />
-          <div>
-            <strong>Nexus HUD</strong>
-            <small>
-              Projeção operacional compacta. Não altera Capacity Monitor, ResourceScheduler, Agents,
-              Missions ou Cost Intelligence.
-            </small>
-          </div>
-          <Badge tone="warning">Experimental</Badge>
-        </div>
+      <SettingsCard
+        title="Nexus HUD"
+        hint={t('hud.settings.intro')}
+        badge={<Badge tone="warning">{t('hud.settings.experimental')}</Badge>}
+      >
         <Switch
           checked={prefs.enabled}
           onChange={(enabled) => patch({ enabled })}
-          label="Exibir HUD"
-          description="Mostra o HUD persistente no Nexus Web quando o rollout experimental estiver habilitado."
+          label={t('hud.settings.enable')}
+          description={t('hud.settings.enableDescription')}
         />
-        <Segmented
-          ariaLabel="Modo do Nexus HUD"
-          value={prefs.mode}
-          onChange={(value) => patch({ mode: value as HudMode })}
-          options={[
-            { value: 'AUTO', label: 'Auto' },
-            { value: 'CAPACITY', label: 'Capacity' },
-            { value: 'RESOURCE', label: 'Resource' },
-            { value: 'AGENT', label: 'Agent' },
-            { value: 'MISSION', label: 'Mission' },
-            { value: 'ALERT', label: 'Alert' },
-            { value: 'MINIMAL', label: 'Minimal' },
-          ]}
-        />
-      </Card>
-
-      <Card className="nx-settings-card">
-        <div className="nx-settings-card__title">
-          <PanelsTopLeft size={17} />
-          <div>
-            <strong>Posição no Web OS</strong>
-            <small>Dock persistente ou widget flutuante dentro da viewport.</small>
-          </div>
-        </div>
-        <Segmented
-          ariaLabel="Superfície do Nexus HUD"
-          value={prefs.surfaceMode}
-          onChange={(value) => patch({ surfaceMode: value === 'floating' ? 'floating' : 'docked' })}
-          options={[
-            { value: 'docked', label: 'Dock' },
-            { value: 'floating', label: 'Floating' },
-          ]}
-        />
-        {prefs.surfaceMode === 'docked' ? (
+        <SettingsRow label={t('hud.settings.modeLabel')}>
+          <Select
+            aria-label={t('hud.settings.modeLabel')}
+            value={prefs.mode}
+            onChange={(value) => patch({ mode: value as HudMode })}
+            options={MODES.map((mode) => ({ value: mode, label: t(`hud.settings.mode.${mode}`) }))}
+          />
+        </SettingsRow>
+        <SettingsRow label={t('hud.settings.surfaceLabel')}>
           <Segmented
-            ariaLabel="Posição do dock"
-            value={prefs.dock}
-            onChange={(value) => patch({ dock: value === 'top' ? 'top' : 'bottom' })}
+            ariaLabel={t('hud.settings.surfaceLabel')}
+            value={prefs.surfaceMode}
+            onChange={(value) =>
+              patch({ surfaceMode: value === 'floating' ? 'floating' : 'docked' })
+            }
             options={[
-              { value: 'top', label: 'Topo' },
-              { value: 'bottom', label: 'Rodapé' },
+              { value: 'docked', label: t('hud.settings.docked') },
+              { value: 'floating', label: t('hud.settings.floating') },
             ]}
           />
+        </SettingsRow>
+        {prefs.surfaceMode === 'docked' ? (
+          <SettingsRow label={t('hud.settings.dockLabel')}>
+            <Segmented
+              ariaLabel={t('hud.settings.dockLabel')}
+              value={prefs.dock}
+              onChange={(value) => patch({ dock: value === 'top' ? 'top' : 'bottom' })}
+              options={[
+                { value: 'top', label: t('hud.settings.dockTop') },
+                { value: 'bottom', label: t('hud.settings.dockBottom') },
+              ]}
+            />
+          </SettingsRow>
         ) : null}
-      </Card>
+      </SettingsCard>
 
-      <Card className="nx-settings-card">
-        <div className="nx-settings-card__title">
-          <ShieldCheck size={17} />
-          <div>
-            <strong>Conteúdo</strong>
-            <small>Escolha quais fontes canônicas podem aparecer na projeção.</small>
-          </div>
-        </div>
+      <SettingsCard title={t('hud.settings.contentTitle')}>
+        {CONTENT.map((key) => (
+          <Switch
+            key={key}
+            checked={prefs[key]}
+            onChange={(checked) => patch({ [key]: checked })}
+            label={t(`hud.settings.show.${key}`)}
+          />
+        ))}
         <Switch
-          checked={prefs.showCapacity}
-          onChange={(showCapacity) => patch({ showCapacity })}
-          label="Capacity"
+          checked={prefs.mascotMotion}
+          onChange={(mascotMotion) => patch({ mascotMotion })}
+          label={t('hud.mascot.motion')}
+          description={t('hud.mascot.motionDescription')}
         />
-        <Switch
-          checked={prefs.showRecommendation}
-          onChange={(showRecommendation) => patch({ showRecommendation })}
-          label="ResourceScheduler"
-        />
-        <Switch
-          checked={prefs.showAgents}
-          onChange={(showAgents) => patch({ showAgents })}
-          label="Agents"
-        />
-        <Switch
-          checked={prefs.showMissions}
-          onChange={(showMissions) => patch({ showMissions })}
-          label="Missions"
-        />
-        <Switch
-          checked={prefs.showCost}
-          onChange={(showCost) => patch({ showCost })}
-          label="Cost Intelligence"
-        />
-      </Card>
-
-      <Card className="nx-settings-card">
-        <div className="nx-settings-card__title">
-          <EyeOff size={17} />
-          <div>
-            <strong>Privacy Mode</strong>
-            <small>
-              Oculta nomes de Agents e custos na projeção para compartilhamento de tela e gravação.
-            </small>
-          </div>
-        </div>
         <Switch
           checked={prefs.privacyMode}
           onChange={(privacyMode) => patch({ privacyMode })}
-          label="Ativar Privacy Mode"
-          description="Provider, capacidade e estado geral continuam visíveis."
+          label={t('hud.settings.privacyEnable')}
+          description={t('hud.settings.privacyHint')}
         />
-      </Card>
+      </SettingsCard>
     </>
   );
 };

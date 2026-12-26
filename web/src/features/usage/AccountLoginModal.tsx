@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy, Cpu, Globe, KeyRound, RefreshCw, Sparkles, Terminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Dialog } from '../../design-system';
+import { providerLoginCommand } from '../../lib/providerLoginCommand';
 import { nexus } from '../../nexus/api';
 import type { ProviderAccount } from '../../types';
+import { isProviderLoginVerified } from './providerLoginVerification';
+import { providerProfileLabel } from './loginCommand';
 import styles from './AccountLoginModal.module.scss';
 
 export interface AccountLoginModalProps {
@@ -31,9 +34,7 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
   const provider = account.provider || 'codex';
   const profile = account.profile || 'default';
   const isOpencode = provider.toLowerCase() === 'opencode';
-  const cliCommand = isOpencode
-    ? `nexus login ${provider} ${profile}`
-    : `nexus login ${provider} ${profile}`;
+  const cliCommand = providerLoginCommand(provider, profile);
 
   const activeProvider =
     account.quota_view?.account ||
@@ -60,8 +61,6 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
         return t('usage.loginInstAgy');
       case 'claude':
         return t('usage.loginInstClaude');
-      case 'gemini':
-        return t('usage.loginInstGemini');
       case 'opencode':
         return t('usage.loginInstOpencode');
       case 'cursor':
@@ -74,9 +73,17 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
   const handleVerify = async () => {
     setVerifying(true);
     try {
-      await nexus.refreshResources(provider, profile);
+      const updated = await nexus.refreshResources(provider, profile);
+      if (!isProviderLoginVerified(updated.accounts || [], provider, profile)) {
+        toast.error(
+          'Login ainda não confirmado para esta conta. Conclua o login oficial e tente novamente.',
+        );
+        return;
+      }
       await onLoginSuccess();
-      toast.success(t('usage.refreshSuccess', 'Cota e autenticação verificadas com sucesso!'));
+      toast.success(
+        'Autenticação confirmada. A disponibilidade de cota é verificada separadamente.',
+      );
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -86,17 +93,11 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
   };
 
   const handleTerminalLogin = () => {
-    if (onStartTerminalLogin) {
-      onStartTerminalLogin(provider, profile);
-      onClose();
-    } else {
-      window.dispatchEvent(
-        new CustomEvent('nexus:terminal-launch', {
-          detail: { provider, profile, args: ['login'], title: `Login · ${provider}:${profile}` },
-        }),
-      );
-      onClose();
-    }
+    if (!onStartTerminalLogin) return;
+    // The project shell opens separately; the user controls the official login.
+    void navigator.clipboard?.writeText(cliCommand).catch(() => undefined);
+    onStartTerminalLogin(provider, profile);
+    onClose();
   };
 
   const dialogTitle = isOpencode
@@ -104,7 +105,9 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
         profile,
         defaultValue: `Configuração de Provedor · opencode (${profile})`,
       })
-    : t('usage.loginDialogTitle', { provider: `${provider} (${profile})` });
+    : t('usage.loginDialogTitle', {
+        provider: providerProfileLabel(provider, profile),
+      });
 
   const dialogSubtitle = isOpencode
     ? t(
@@ -182,50 +185,68 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
               <div>
                 <strong>{t('usage.loginInstructionsTitle')}</strong>
                 <span>{getInstructions()}</span>
+                {provider.toLowerCase() === 'claude' && (
+                  <p className={styles.claudeMultiHint}>
+                    {t(
+                      'usage.claudeIncognitoHint',
+                      'Dica multi-contas: Se você já tem uma conta Claude conectada no seu navegador padrão, abra a página de autorização em uma janela anônima para fazer login com a conta correta.',
+                    )}
+                  </p>
+                )}
               </div>
             </>
           )}
         </div>
 
         <div className={styles.actionsCard}>
-          <div className={styles.terminalOption}>
-            <div className={styles.optionCopy}>
-              <strong>
+          {onStartTerminalLogin && (
+            <div className={styles.terminalOption}>
+              <div className={styles.optionCopy}>
+                <strong>
+                  {isOpencode
+                    ? t('usage.opencodeTerminalAction', 'Gerenciar Provedores no Terminal')
+                    : t('usage.loginTerminalAction')}
+                </strong>
+                <small>
+                  {isOpencode
+                    ? t(
+                        'usage.opencodeTerminalDesc',
+                        'Abre o terminal interativo para configurar ou alternar provedores e chaves.',
+                      )
+                    : t('usage.loginTerminalDesc')}
+                </small>
+              </div>
+              <Button tone="brand" size="sm" onClick={handleTerminalLogin}>
+                <Terminal size={14} />
                 {isOpencode
-                  ? t('usage.opencodeTerminalAction', 'Gerenciar Provedores no Terminal')
+                  ? t('usage.opencodeTerminalButton', 'Abrir Provedores')
                   : t('usage.loginTerminalAction')}
-              </strong>
-              <small>
-                {isOpencode
-                  ? t(
-                      'usage.opencodeTerminalDesc',
-                      'Abre o terminal interativo para configurar ou alternar provedores e chaves.',
-                    )
-                  : t('usage.loginTerminalDesc')}
-              </small>
-            </div>
-            <Button tone="brand" size="sm" onClick={handleTerminalLogin}>
-              <Terminal size={14} />
-              {isOpencode
-                ? t('usage.opencodeTerminalButton', 'Abrir Provedores')
-                : t('usage.loginTerminalAction')}
-            </Button>
-          </div>
-
-          <div className={styles.cliOption}>
-            <span className={styles.cliLabel}>
-              {isOpencode
-                ? t('usage.opencodeCliAction', 'Comando para gerenciar provedores no seu terminal:')
-                : t('usage.loginCliAction')}
-            </span>
-            <div className={styles.cliCommand}>
-              <code>{cliCommand}</code>
-              <Button size="sm" onClick={() => void copyCommand()}>
-                {copied ? <Check size={13} /> : <Copy size={13} />}
-                {copied ? t('common.copied', 'Copiado') : t('common.copy', 'Copiar')}
               </Button>
             </div>
-          </div>
+          )}
+
+          <details className={styles.cliDetails} open={!onStartTerminalLogin}>
+            <summary className={styles.cliSummary}>
+              {t('usage.loginCliAlternative', 'Prefere colar um comando no terminal?')}
+            </summary>
+            <div className={styles.cliOption}>
+              <span className={styles.cliLabel}>
+                {isOpencode
+                  ? t(
+                      'usage.opencodeCliAction',
+                      'Comando para gerenciar provedores no seu terminal:',
+                    )
+                  : t('usage.loginCliAction')}
+              </span>
+              <div className={styles.cliCommand}>
+                <code>{cliCommand}</code>
+                <Button size="sm" onClick={() => void copyCommand()}>
+                  {copied ? <Check size={13} /> : <Copy size={13} />}
+                  {copied ? t('common.copied', 'Copiado') : t('common.copy', 'Copiar')}
+                </Button>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div className={styles.footerActions}>

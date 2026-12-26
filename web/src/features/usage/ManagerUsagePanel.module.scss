@@ -1,0 +1,153 @@
+.root {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-4);
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  padding-bottom: var(--nx-space-4);
+  container: manager-usage / inline-size;
+
+  &[aria-busy='true'] figure {
+    opacity: 0.7;
+  }
+
+  h1,
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    font-size: var(--nx-font-size-2xl);
+  }
+
+  h2 {
+    font-size: var(--nx-font-size-md);
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+}
+
+.hint {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+
+  > * {
+    flex: 0 1 220px;
+  }
+
+  > :first-child {
+    flex: 0 0 auto;
+  }
+}
+
+.notice,
+.collection {
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+  font-size: var(--nx-font-size-sm);
+}
+
+.collection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-3);
+  min-width: 0;
+  padding: var(--nx-space-4);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--nx-space-4);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-1) var(--nx-space-4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--nx-font-size-2xs);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--nx-space-2);
+  }
+
+  li::before {
+    width: 18px;
+    border-top: 2px solid var(--nx-accent);
+    content: '';
+  }
+
+  li[data-mark='pace']::before {
+    border-top: 2px dashed var(--nx-muted);
+  }
+
+  li[data-mark='reset']::before {
+    width: 1px;
+    height: 12px;
+    border: 0;
+    background: var(--nx-muted);
+  }
+}
+
+.fleet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--nx-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    gap: var(--nx-space-1);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  small {
+    color: var(--nx-muted);
+  }
+}
+
+@container manager-usage (width <= 480px) {
+  .filters > *,
+  .filters > :first-child {
+    flex: 1 1 100%;
+  }
+
+  .card {
+    padding: var(--nx-space-3);
+  }
+}

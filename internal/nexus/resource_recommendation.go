@@ -7,36 +7,40 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
-	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 )
 
 // TaskRequirements specifies what an intelligence or execution task demands (§Gate 5, Phase B).
 type TaskRequirements struct {
-	TaskKind              string                          `json:"task_kind"` // "coding" | "planning" | "review" | "verify" | "refactor" | "security"
-	Role                  string                          `json:"role"`      // "implementer" | "reviewer" | "architect" | "tester"
-	PreferredRoles        []string                        `json:"preferred_roles,omitempty"`
-	AcceptableRoles       []string                        `json:"acceptable_roles,omitempty"`
-	Domains               []string                        `json:"domains,omitempty"`
-	RequiredCapabilities  []string                        `json:"required_capabilities,omitempty"`
-	PreferredCapabilities []string                        `json:"preferred_capabilities,omitempty"`
-	DesiredStrengths      []string                        `json:"desired_strengths,omitempty"`
-	Constraints           []string                        `json:"constraints,omitempty"`
-	EstimatedComplexity   string                          `json:"estimated_complexity,omitempty"`
-	EstimatedTokens       int                             `json:"estimated_tokens,omitempty"`
-	RequiresDecomposition bool                            `json:"requires_decomposition,omitempty"`
-	Confidence            string                          `json:"confidence,omitempty"`
-	Source                string                          `json:"source,omitempty"`
-	CurrentProvider       string                          `json:"current_provider,omitempty"`
-	CurrentProfile        string                          `json:"current_profile,omitempty"`
-	PreferProvider        string                          `json:"prefer_provider,omitempty"`
-	ProjectPolicy         string                          `json:"project_policy,omitempty"`
-	AgentPreference       string                          `json:"agent_preference,omitempty"`
-	ProviderPriorities    map[string]int                  `json:"provider_priorities,omitempty"`
-	RuntimeAffinity       *RuntimeAffinityPolicy          `json:"runtime_affinity,omitempty"`
-	ModelCandidates       []ModelCandidate                `json:"model_candidates,omitempty"`
-	EscalationLevel       int                             `json:"escalation_level,omitempty"`
-	Guidance              *intelligence.ExecutionGuidance `json:"guidance,omitempty"`
+	TaskKind              string   `json:"task_kind"` // "coding" | "planning" | "review" | "verify" | "refactor" | "security"
+	Role                  string   `json:"role"`      // "implementer" | "reviewer" | "architect" | "tester"
+	PreferredRoles        []string `json:"preferred_roles,omitempty"`
+	AcceptableRoles       []string `json:"acceptable_roles,omitempty"`
+	Domains               []string `json:"domains,omitempty"`
+	RequiredCapabilities  []string `json:"required_capabilities,omitempty"`
+	PreferredCapabilities []string `json:"preferred_capabilities,omitempty"`
+	DesiredStrengths      []string `json:"desired_strengths,omitempty"`
+	Constraints           []string `json:"constraints,omitempty"`
+	EstimatedComplexity   string   `json:"estimated_complexity,omitempty"`
+	EstimatedTokens       int      `json:"estimated_tokens,omitempty"`
+	RequiresDecomposition bool     `json:"requires_decomposition,omitempty"`
+	Confidence            string   `json:"confidence,omitempty"`
+	Source                string   `json:"source,omitempty"`
+	CurrentProvider       string   `json:"current_provider,omitempty"`
+	CurrentProfile        string   `json:"current_profile,omitempty"`
+	PreferProvider        string   `json:"prefer_provider,omitempty"`
+	// ExplicitSelection marks a provider chosen directly by the user in a
+	// surface selector. The shared eligibility gate only relaxes quota
+	// evidence (UNKNOWN/UNSUPPORTED) for an explicit choice; auth, health,
+	// capabilities and rate limits remain hard gates.
+	ExplicitSelection  bool                            `json:"explicit_selection,omitempty"`
+	ProjectPolicy      string                          `json:"project_policy,omitempty"`
+	AgentPreference    string                          `json:"agent_preference,omitempty"`
+	ProviderPriorities map[string]int                  `json:"provider_priorities,omitempty"`
+	RuntimeAffinity    *RuntimeAffinityPolicy          `json:"runtime_affinity,omitempty"`
+	ModelCandidates    []ModelCandidate                `json:"model_candidates,omitempty"`
+	EscalationLevel    int                             `json:"escalation_level,omitempty"`
+	Guidance           *intelligence.ExecutionGuidance `json:"guidance,omitempty"`
 }
 
 // ResourceCandidate represents an evaluated provider account scored for a specific task.
@@ -44,7 +48,7 @@ type ResourceCandidate struct {
 	Account          ProviderAccount    `json:"account"`
 	Rank             int                `json:"rank"`
 	TotalScore       float64            `json:"total_score"`
-	Confidence       string             `json:"confidence"` // "LIVE" | "CACHED" | "ESTIMATED" | "UNKNOWN"
+	Confidence       string             `json:"confidence"` // "LIVE" | "CACHED" | "ESTIMATED" | "UNSUPPORTED" | "UNKNOWN"
 	ScoreBreakdown   map[string]float64 `json:"score_breakdown"`
 	Pros             []string           `json:"pros"`
 	Cons             []string           `json:"cons"`
@@ -60,6 +64,25 @@ type RecommendationResult struct {
 	Recommended  *ResourceCandidate  `json:"recommended,omitempty"`
 	Candidates   []ResourceCandidate `json:"candidates"`
 	Explanation  string              `json:"explanation"`
+}
+
+// providerResourceRequirements keeps task/Agent specializations out of the
+// provider control-capability hard gate. TaskRequirements.RequiredCapabilities
+// historically carries both kinds of requirements (for example "security"
+// and "code_review" alongside "headless" and "submit_prompt"). Only the
+// capabilities actually advertised by a provider driver can constrain runtime
+// selection; task specializations remain available to the Agent matcher.
+func providerResourceRequirements(req TaskRequirements) TaskRequirements {
+	filtered := make([]string, 0, len(req.RequiredCapabilities))
+	for _, capability := range req.RequiredCapabilities {
+		switch normalizeCapabilityName(capability) {
+		case "process", "terminal", "attach", "structured_events", "sessions", "resume", "fork",
+			"submit_prompt", "cancel_turn", "approvals", "native_ui_attach", "headless", "slash_control", "read_only_review":
+			filtered = append(filtered, capability)
+		}
+	}
+	req.RequiredCapabilities = filtered
+	return req
 }
 
 // RecommendResources evaluates available accounts against task requirements under the chosen policy.
@@ -116,10 +139,50 @@ func RecommendResources(accounts []ProviderAccount, req TaskRequirements, policy
 		result.Explanation = fmt.Sprintf("Recomendado %s (%s) com score %.1f baseado na política %s.",
 			result.Recommended.Account.DisplayName, result.Recommended.Account.Provider, result.Recommended.TotalScore, policy)
 	} else {
-		result.Explanation = "Nenhum provedor elegível atende aos requisitos da tarefa (todos indisponíveis ou sem autenticação)."
+		result.Explanation = explainResourceRejections(result.Candidates)
 	}
 
 	return result
+}
+
+func explainResourceRejections(candidates []ResourceCandidate) string {
+	if len(candidates) == 0 {
+		return "Nenhum recurso registrado está disponível para a tarefa."
+	}
+	details := make([]string, 0, len(candidates))
+	seen := make(map[string]struct{}, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Eligible {
+			continue
+		}
+		reason := strings.TrimSpace(candidate.RejectionReason)
+		if reason == "" {
+			reason = "recurso indisponível"
+		}
+		label := strings.TrimSpace(candidate.Account.Provider)
+		if profile := strings.TrimSpace(candidate.Account.Profile); profile != "" {
+			label += ":" + profile
+		}
+		detail := label + " — " + reason
+		if _, exists := seen[detail]; exists {
+			continue
+		}
+		seen[detail] = struct{}{}
+		details = append(details, detail)
+	}
+	if len(details) == 0 {
+		return "Nenhum recurso registrado atende aos requisitos da tarefa."
+	}
+	const maxDetails = 3
+	shown := details
+	if len(shown) > maxDetails {
+		shown = shown[:maxDetails]
+	}
+	explanation := "Nenhum recurso elegível: " + strings.Join(shown, "; ") + "."
+	if remaining := len(details) - len(shown); remaining > 0 {
+		explanation += fmt.Sprintf(" E mais %d recurso(s) rejeitado(s).", remaining)
+	}
+	return explanation
 }
 
 func evaluateCandidate(acc ProviderAccount, req TaskRequirements, policy SchedulerPolicy) ResourceCandidate {
@@ -135,7 +198,7 @@ func evaluateCandidate(acc ProviderAccount, req TaskRequirements, policy Schedul
 		c.ProviderPriority = req.ProviderPriorities[acc.Provider]
 	}
 
-	elig := quota.EvaluateEligibility(accountEligibilityInput(acc, false))
+	elig := accountEligibility(acc, req.ExplicitSelection)
 	c.Confidence = elig.Confidence
 	if !elig.Eligible {
 		c.Eligible = false
@@ -143,6 +206,16 @@ func evaluateCandidate(acc ProviderAccount, req TaskRequirements, policy Schedul
 		if elig.Message != "" {
 			c.Cons = append(c.Cons, elig.Message)
 		}
+		return c
+	}
+
+	// Hard Gate: an explicit PIN is the maestro's runtime choice and never
+	// drifts silently. A pinned provider/profile removes every other account
+	// from the recommendation instead of ranking it by score.
+	if reason := pinnedAffinityRejection(acc, req); reason != "" {
+		c.Eligible = false
+		c.RejectionReason = reason
+		c.Cons = append(c.Cons, reason)
 		return c
 	}
 
@@ -181,10 +254,16 @@ func evaluateCandidate(acc ProviderAccount, req TaskRequirements, policy Schedul
 	case "ESTIMATED":
 		quotaScore = acc.QuotaRemaining * 15.0
 		c.Pros = append(c.Pros, fmt.Sprintf("Quota estimada (%.0f%% restante)", acc.QuotaRemaining*100))
+	case "UNSUPPORTED":
+		// Provider is operationally usable but exposes no trustworthy capacity
+		// metric. Keep it below measured resources without inventing a percent.
+		quotaScore = 5.0
+		c.Cons = append(c.Cons, "Quota não exposta pelo provedor; capacidade opaca")
 	case "UNKNOWN":
-		// Unknown quota is NOT treated as best (§Phase B: Unknown quota must not be treated as magically best)
-		quotaScore = 10.0
-		c.Cons = append(c.Cons, "Quota não aferida em tempo real")
+		// UNKNOWN is normally rejected by EvaluateEligibility; keep this branch
+		// defensive for legacy/in-memory callers and never score it as capacity.
+		quotaScore = 0.0
+		c.Cons = append(c.Cons, "Quota sem evidência suficiente")
 	}
 	c.ScoreBreakdown["quota"] = quotaScore
 	score += quotaScore
@@ -302,6 +381,8 @@ func quotaConfidence(acc ProviderAccount) string {
 			return "CACHED"
 		case "ESTIMATED":
 			return "ESTIMATED"
+		case "UNSUPPORTED":
+			return "UNSUPPORTED"
 		case "OK":
 			// Compatibility with pre-UsageStatus providers. These snapshots
 			// carried measured aggregate quota, so preserve them as bounded
@@ -319,6 +400,24 @@ func quotaConfidence(acc ProviderAccount) string {
 
 func normalizeCapabilityName(value string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(value)), "-", "_")
+}
+
+// pinnedAffinityRejection reports why an account is excluded by an explicit
+// PIN in the request affinity. Only PIN excludes accounts: AUTO and PREFER
+// keep the whole pool eligible and are handled by scoring.
+func pinnedAffinityRejection(acc ProviderAccount, req TaskRequirements) string {
+	if req.RuntimeAffinity == nil {
+		return ""
+	}
+	provider := strings.TrimSpace(req.RuntimeAffinity.Provider.Value)
+	if req.RuntimeAffinity.Provider.Mode == AffinityPin && provider != "" && !strings.EqualFold(strings.TrimSpace(acc.Provider), provider) {
+		return fmt.Sprintf("PIN do maestro: provider %s é obrigatório", provider)
+	}
+	profile := strings.TrimSpace(req.RuntimeAffinity.Profile.Value)
+	if req.RuntimeAffinity.Profile.Mode == AffinityPin && profile != "" && !strings.EqualFold(strings.TrimSpace(acc.Profile), profile) {
+		return fmt.Sprintf("PIN do maestro: profile %s é obrigatório", profile)
+	}
+	return ""
 }
 
 func capabilityStatusLabel(status string) string {

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
@@ -75,7 +76,7 @@ func (s *Store) ListMissionSchedules(projectID string) ([]MissionSchedule, error
 		return nil, err
 	}
 	defer rows.Close()
-	var out []MissionSchedule
+	out := make([]MissionSchedule, 0)
 	for rows.Next() {
 		item, err := scanMissionSchedule(rows)
 		if err != nil {
@@ -124,6 +125,27 @@ func (s *Store) UpdateMissionScheduleStatus(id, status string) error {
 	return nil
 }
 
+// CancelPendingMissionSchedule competes with ClaimMissionSchedule in one
+// statement. A retry can confirm a cancellation but cannot cancel a live run.
+func (s *Store) CancelPendingMissionSchedule(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE mission_schedules
+		SET status=?, updated_at=CASE WHEN status=? THEN ? ELSE updated_at END
+		WHERE id=? AND status IN (?,?) AND run_id IS NULL`,
+		ScheduleCanceled, SchedulePending, time.Now().UTC().Format(time.RFC3339Nano),
+		id, SchedulePending, ScheduleCanceled)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("mission schedule is no longer pending")
+	}
+	return nil
+}
+
 // ClaimMissionSchedule atomically transitions a pending schedule to running.
 // The conditional update is the concurrency boundary: only one scheduler
 // worker can observe a successful claim for a given schedule.
@@ -140,7 +162,9 @@ func (s *Store) ClaimMissionSchedule(id string) (bool, error) {
 // FailMissionSchedule records the durable reason an admitted schedule could not
 // start or its bound Mission terminated unsuccessfully.
 func (s *Store) FailMissionSchedule(id, reason string) error {
-	res, err := s.db.Exec(`UPDATE mission_schedules SET status=?,last_error=?,updated_at=? WHERE id=?`, ScheduleFailed, reason, time.Now().UTC().Format(time.RFC3339Nano), id)
+	// Dependency checks can finish after the user has canceled a pending item.
+	res, err := s.db.Exec(`UPDATE mission_schedules SET status=?,last_error=?,updated_at=?
+		WHERE id=? AND status IN (?,?)`, ScheduleFailed, reason, time.Now().UTC().Format(time.RFC3339Nano), id, SchedulePending, ScheduleRunning)
 	if err != nil {
 		return err
 	}

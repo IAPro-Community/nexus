@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   commitMosaicMove,
   createPresentationState,
-  focusDesktopWindow,
+  normalizeTerminalSplitRatio,
+  resolveTerminalSplitViews,
+  setTerminalSplitOrientation,
+  setTerminalSplitRatio,
+  setTerminalSplitSecondary,
+  setTerminalSplitPrimary,
+  setActivePtyView,
   migratePresentationState,
+  focusDesktopWindow,
   mosaicDropTargetViewId,
-  MOSAIC_MINIMIZED_SHELF_H,
   moveDesktopWindow,
   patchDesktopWindowChrome,
   rearrangeSmart,
@@ -188,7 +194,7 @@ describe('workspace presentation', () => {
     state = toggleDesktopMinimize(state, 'view:b');
     expect(state.windows['view:b'].minimized).toBe(true);
     expect(state.windows['view:a'].width).toBeGreaterThan(beforeA.width);
-    expect(state.windows['view:a'].height).toBe(state.canvas.height - MOSAIC_MINIMIZED_SHELF_H);
+    expect(state.windows['view:a'].height).toBe(state.canvas.height);
     state = toggleDesktopMinimize(state, 'view:b');
     expect(state.windows['view:b'].minimized).toBe(false);
     expect(state.windows['view:a'].y + state.windows['view:a'].height).toBeLessThanOrEqual(
@@ -332,6 +338,7 @@ describe('workspace presentation', () => {
           minimized: false,
           maximized: false,
           customTitle: 'Ops',
+          allowAiTitle: false,
           accent: '#38bdf8',
           icon: '⚡',
         },
@@ -341,6 +348,7 @@ describe('workspace presentation', () => {
       tiled: true,
     });
     expect(migrated.windows['view:a'].customTitle).toBe('Ops');
+    expect(migrated.windows['view:a'].allowAiTitle).toBe(false);
     expect(migrated.windows['view:a'].accent).toBe('#38bdf8');
     expect(migrated.windows['view:a'].icon).toBe('⚡');
   });
@@ -393,15 +401,22 @@ describe('workspace presentation', () => {
     let state = syncDesktopWindows(createPresentationState('TABS'), [surface('a')]);
     state = patchDesktopWindowChrome(state, 'view:a', {
       customTitle: 'Ops',
+      allowAiTitle: false,
       accent: '#38bdf8',
       icon: '⚡',
     });
     expect(state.windows['view:a'].customTitle).toBe('Ops');
+    expect(state.windows['view:a'].allowAiTitle).toBe(false);
     state = setPresentationMode(state, 'DESKTOP');
     expect(state.windows['view:a'].customTitle).toBe('Ops');
     expect(state.windows['view:a'].icon).toBe('⚡');
+    expect(state.windows['view:a'].allowAiTitle).toBe(false);
     state = setPresentationMode(state, 'MOSAIC');
     expect(state.windows['view:a'].customTitle).toBe('Ops');
+    expect(state.windows['view:a'].allowAiTitle).toBe(false);
+    state = patchDesktopWindowChrome(state, 'view:a', { allowAiTitle: true });
+    expect(state.windows['view:a'].customTitle).toBe('Ops');
+    expect(state.windows['view:a'].allowAiTitle).toBe(true);
   });
 
   it('supports toggling and persisting zenMode (Focus Mode)', () => {
@@ -419,5 +434,51 @@ describe('workspace presentation', () => {
 
     const migrated = migratePresentationState({ ...state, zenMode: true });
     expect(migrated.zenMode).toBe(true);
+  });
+});
+
+describe('persistent PTY split mode', () => {
+  it('migrates older layouts without losing terminal modes', () => {
+    const old = createPresentationState('TABS');
+    const migrated = migratePresentationState({
+      ...old,
+      splitRatio: undefined,
+      splitOrientation: undefined,
+    });
+    expect(migrated.mode).toBe('TABS');
+    expect(migrated.splitRatio).toBe(0.5);
+    expect(migrated.splitOrientation).toBe('vertical');
+  });
+  it('persists orientation, secondary identity and bounded ratio', () => {
+    let state = syncDesktopWindows(createPresentationState('SPLIT'), [surface('a'), surface('b')]);
+    state = setTerminalSplitOrientation(state, 'horizontal');
+    state = setTerminalSplitRatio(state, 0.72);
+    state = setTerminalSplitPrimary(state, 'view:b');
+    state = setTerminalSplitSecondary(state, 'view:a');
+    state = setActivePtyView(state, 'view:a');
+    const restored = migratePresentationState(JSON.parse(JSON.stringify(state)));
+    expect(restored.splitOrientation).toBe('horizontal');
+    expect(restored.splitRatio).toBe(0.72);
+    expect(restored.splitPrimaryViewId).toBe('view:b');
+    expect(resolveTerminalSplitViews(restored, ['view:a', 'view:b'])).toEqual({
+      primary: 'view:b',
+      secondary: 'view:a',
+    });
+    expect(normalizeTerminalSplitRatio(9)).toBe(0.8);
+    expect(normalizeTerminalSplitRatio(Number.NaN)).toBe(0.5);
+  });
+  it('never displays missing or duplicate PTY view IDs', () => {
+    const state = {
+      ...createPresentationState('SPLIT'),
+      activePtyViewId: 'b',
+      splitSecondaryViewId: 'b',
+    };
+    expect(resolveTerminalSplitViews(state, ['a', 'b'])).toEqual({ primary: 'b', secondary: 'a' });
+    expect(resolveTerminalSplitViews(state, ['a'])).toEqual({ primary: 'a', secondary: '' });
+    const stable = { ...state, splitPrimaryViewId: 'a', splitSecondaryViewId: 'b' };
+    expect(resolveTerminalSplitViews({ ...stable, activePtyViewId: 'b' }, ['a', 'b'])).toEqual({
+      primary: 'a',
+      secondary: 'b',
+    });
   });
 });

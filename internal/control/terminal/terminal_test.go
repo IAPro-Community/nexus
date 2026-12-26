@@ -3,7 +3,6 @@
 package terminal
 
 import (
-	"io"
 	"strings"
 	"testing"
 	"time"
@@ -100,14 +99,6 @@ func TestTerminalBackendStdin(t *testing.T) {
 		t.Fatalf("failed to write to backend: %v", err)
 	}
 
-	buf := make([]byte, 1024)
-	n, err := backend.Read(buf)
-	if err != nil && err != io.EOF {
-		t.Fatalf("failed to read from backend: %v", err)
-	}
-
-	out := string(buf[:n])
-	if !strings.Contains(out, "streaming test line") {
-		t.Errorf("expected echo of input, got %q", out)
-	}
+	// A terminal may deliver the echo in pieces, so one read is not enough.
+	readBackendUntil(t, backend, "streaming test line", 5*time.Second)
 }

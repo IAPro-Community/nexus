@@ -1,0 +1,46 @@
+bun audit v1.3.9 (cf6cdbbb)
+minimatch  >=7.0.0 <11.0.1
+  eslint › @eslint/eslintrc › minimatch
+  typescript-eslint › @typescript-eslint/utils › @typescript-eslint/typescript-estree › minimatch
+  moderate: minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+  moderate: minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
+
+postcss-selector-parser  >=7.0.0 <7.1.8
+  (direct dependency)
+  stylelint › @csstools/selector-specificity › postcss-selector-parser
+  stylelint-config-standard-scss › stylelint-config-recommended-scss › stylelint-scss › postcss-selector-parser
+  moderate: postcss-selector-parser: Quadratic complexity in selector parsing allows CPU exhaustion - https://github.com/advisories/GHSA-67xj-gfww-g738
+
+es-toolkit  >=1.26.0 <1.53.1
+  @commitlint/cli › @commitlint/load › es-toolkit
+  high: es-toolkit `compat` `template` compiles attacker-controlled options into executable source (three injection sites) - https://github.com/advisories/GHSA-mc5p-3gj7-h877
+
+4 vulnerabilities (1 high, 3 moderate)
+
+To update all dependencies to the latest compatible versions:
+  bun update
+
+To update all dependencies to the latest versions (including breaking changes):
+  bun update --latest
+
+=== Symbol Results ===
+
+No vulnerabilities found.
+
+Your code is affected by 0 vulnerabilities.
+This scan also found 0 vulnerabilities in packages you import and 10
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+Use '-show verbose' for more details.
+all modules verified
+bun audit v1.3.9 (cf6cdbbb)
+No vulnerabilities found
+=== Symbol Results ===
+
+No vulnerabilities found.
+
+Your code is affected by 0 vulnerabilities.
+This scan also found 0 vulnerabilities in packages you import and 10
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+Use '-show verbose' for more details.

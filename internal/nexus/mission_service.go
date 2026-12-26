@@ -3,7 +3,9 @@ package nexus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -99,7 +101,7 @@ func planToRunnerSpec(plan *store.WorkPlan, snapshotID string) (runner.PlanSpec,
 	if plan == nil || plan.ID == "" || plan.ProjectID == "" {
 		return runner.PlanSpec{}, fmt.Errorf("valid work plan is required")
 	}
-	spec := runner.PlanSpec{ID: plan.ID, ProjectID: plan.ProjectID, Revision: plan.CurrentRevision, ExecutionSnapshotID: snapshotID}
+	spec := runner.PlanSpec{ID: plan.ID, ProjectID: plan.ProjectID, Revision: plan.CurrentRevision, ExecutionSnapshotID: snapshotID, ExecutionOwner: runner.NormalizeExecutionOwner(plan.ExecutionOwner)}
 	if decision, err := ReadDelegationDecisionFacts(plan.StructuredFacts); err == nil {
 		spec.LeadAgentID = decision.LeadAgentID
 	}
@@ -201,6 +203,9 @@ func validateFlowExecutionContract(plan store.WorkPlan) error {
 // StartMissionRun binds an immutable plan revision/snapshot and starts the
 // durable state machine. autonomous=true starts a background worker immediately.
 func (n *Nexus) StartMissionRun(ctx context.Context, planID, defaultAgentID string, contract runner.AutonomyContract, autonomous bool) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
 	if err := n.RequireCapability(ctx, entitlement.CapMissionsRun); err != nil {
 		return nil, missionAdmissionError("entitlement", fmt.Sprintf("mission entitlement denied: %v", err))
 	}
@@ -211,6 +216,9 @@ func (n *Nexus) StartMissionRun(ctx context.Context, planID, defaultAgentID stri
 	plan, err := st.GetWorkPlan(planID)
 	if err != nil {
 		return nil, missionPreparationError("plan", err)
+	}
+	if blockers := composerHandoffExecutionBlockers(plan.StructuredFacts); len(blockers) > 0 {
+		return nil, missionAdmissionError("composer_handoff", strings.Join(blockers, "; "))
 	}
 	if err := ensureDelegationApproved(plan); err != nil {
 		return nil, missionAdmissionError("delegation", err.Error())
@@ -318,6 +326,9 @@ func (n *Nexus) StartMissionRunApproved(ctx context.Context, planID string, appr
 }
 
 func (n *Nexus) StartMissionRunApprovedWithOptions(ctx context.Context, planID string, approvedRevision int, defaultAgentID string, contract runner.AutonomyContract, autonomous bool, options MissionAdmissionOptions) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
 	if err := n.RequireCapability(ctx, entitlement.CapMissionsRun); err != nil {
 		return nil, missionAdmissionError("entitlement", fmt.Sprintf("mission entitlement denied: %v", err))
 	}
@@ -328,6 +339,9 @@ func (n *Nexus) StartMissionRunApprovedWithOptions(ctx context.Context, planID s
 	plan, err := st.GetWorkPlan(planID)
 	if err != nil {
 		return nil, missionPreparationError("plan", err)
+	}
+	if blockers := composerHandoffExecutionBlockers(plan.StructuredFacts); len(blockers) > 0 {
+		return nil, missionAdmissionError("composer_handoff", strings.Join(blockers, "; "))
 	}
 	if err := ensureDelegationApproved(plan); err != nil {
 		return nil, missionAdmissionError("delegation", err.Error())
@@ -416,6 +430,9 @@ func validateCostBudgetAdmission(ctx context.Context, st *store.Store, plan *sto
 }
 
 func (n *Nexus) startMissionRunAtRevisionWithAdmission(ctx context.Context, plan *store.WorkPlan, revision int, defaultAgentID string, contract runner.AutonomyContract, autonomous bool, preflight *FlowPreflightReport, preview *PlanExecutionPreview) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, missionPreparationError("store", err)
@@ -678,11 +695,22 @@ func (n *Nexus) restartMissionWorker(runID string) {
 }
 
 func (n *Nexus) startMissionWorker(runID string, replace bool) *missionWorker {
+	return n.startMissionWorkerWithHandoffTimeout(runID, replace, 15*time.Second)
+}
+
+func (n *Nexus) startMissionWorkerWithHandoffTimeout(runID string, replace bool, handoffTimeout time.Duration) *missionWorker {
+	if !AdvancedFeatureEnabled(FeatureMissions) {
+		return nil
+	}
 	if strings.TrimSpace(runID) == "" {
 		return nil
 	}
 	for {
 		n.workersMu.Lock()
+		if n.workersStopped {
+			n.workersMu.Unlock()
+			return nil
+		}
 		if n.workers == nil {
 			n.workers = map[string]*missionWorker{}
 		}
@@ -703,8 +731,15 @@ func (n *Nexus) startMissionWorker(runID string, replace bool) *missionWorker {
 		n.workersMu.Unlock()
 		select {
 		case <-existing.done:
-		case <-time.After(15 * time.Second):
-			return nil
+		case <-time.After(handoffTimeout):
+			// Keep the durable resume request observable and retry the handoff
+			// once the canceled worker actually exits. Starting a second worker
+			// before then could race a late save from the old generation.
+			go func() {
+				<-existing.done
+				n.startMissionWorker(runID, false)
+			}()
+			return existing
 		}
 		n.workersMu.Lock()
 		current := n.workers[runID]
@@ -724,10 +759,105 @@ func runnerID() string {
 func (n *Nexus) runMissionWorker(runID string, ctx context.Context, worker *missionWorker) {
 	go func() {
 		defer func() {
+			if _, err := n.Runner().GetRun(context.Background(), runID); err == nil {
+				runs, listErr := n.Runner().ListRuns(context.Background())
+				if listErr == nil {
+					if _, cleanupErr := n.reconcileEphemeralMissionAgents(runs, runID); cleanupErr != nil {
+						slog.Warn("mission ephemeral Agent cleanup deferred", "error", cleanupErr)
+					}
+				} else {
+					slog.Warn("mission ephemeral Agent cleanup deferred", "error", listErr)
+				}
+			} else {
+				slog.Warn("mission ephemeral Agent cleanup deferred", "error", err)
+			}
 			n.releaseMissionWorker(runID, worker)
 		}()
-		_, worker.err = n.Runner().RunToTerminal(ctx, runID)
+		leaseWait := 100 * time.Millisecond
+		for {
+			_, worker.err = n.Runner().RunToTerminal(ctx, runID)
+			if !errors.Is(worker.err, runner.ErrLeaseHeld) {
+				return
+			}
+
+			timer := time.NewTimer(leaseWait)
+			select {
+			case <-ctx.Done():
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				worker.err = ctx.Err()
+				return
+			case <-timer.C:
+			}
+			if leaseWait < 2*time.Second {
+				leaseWait *= 2
+				if leaseWait > 2*time.Second {
+					leaseWait = 2 * time.Second
+				}
+			}
+		}
 	}()
+}
+
+// reconcileEphemeralMissionAgents deletes only stopped ephemeral workers that
+// no nonterminal MissionRun still references. The exitingRunID exception lets
+// the worker reconcile while still holding its worker slot.
+func (n *Nexus) reconcileEphemeralMissionAgents(runs []*runner.MissionRun, exitingRunID string) (int, error) {
+	if n == nil || n.st == nil {
+		return 0, fmt.Errorf("nexus store unavailable")
+	}
+	n.workersMu.Lock()
+	defer n.workersMu.Unlock()
+	for activeRunID := range n.workers {
+		if activeRunID != exitingRunID {
+			return 0, nil
+		}
+	}
+
+	activeAgents := make(map[string]struct{})
+	for _, run := range runs {
+		if run == nil || runner.IsTerminalState(run.State) {
+			continue
+		}
+		for _, pkg := range run.PackageRuns {
+			if agentID := strings.TrimSpace(pkg.AssignedAgent); agentID != "" {
+				activeAgents[agentID] = struct{}{}
+			}
+			if agentID := strings.TrimSpace(pkg.ResumeAgentID); agentID != "" {
+				activeAgents[agentID] = struct{}{}
+			}
+		}
+	}
+
+	projects, err := n.st.ListProjects()
+	if err != nil {
+		return 0, fmt.Errorf("list projects for ephemeral Agent cleanup: %w", err)
+	}
+	removed := 0
+	for _, project := range projects {
+		workers, listErr := n.st.ListAgentsFiltered(project.ID, string(runner.ExecutionIdentityEphemeralWorker))
+		if listErr != nil {
+			return removed, fmt.Errorf("list ephemeral Agents for project %s: %w", project.ID, listErr)
+		}
+		for _, agent := range workers {
+			if _, active := activeAgents[agent.ID]; active {
+				continue
+			}
+			status := strings.ToUpper(strings.TrimSpace(agent.Status))
+			if status != store.AgentStopped && status != store.AgentFailed {
+				continue
+			}
+			if deleteErr := n.st.DeleteAgent(agent.ID, project.ID); deleteErr != nil {
+				return removed, fmt.Errorf("delete terminal ephemeral Agent %s: %w", agent.ID, deleteErr)
+			}
+			removed++
+		}
+	}
+	return removed, nil
 }
 
 func (n *Nexus) releaseMissionWorker(runID string, worker *missionWorker) {
@@ -743,6 +873,10 @@ func (n *Nexus) releaseMissionWorker(runID string, worker *missionWorker) {
 // provider/verification step to acknowledge it. This prevents a late worker
 // save from overwriting PAUSED/CANCELED state.
 func (n *Nexus) stopMissionWorker(runID string) error {
+	return n.stopMissionWorkerWithin(runID, 15*time.Second)
+}
+
+func (n *Nexus) stopMissionWorkerWithin(runID string, timeout time.Duration) error {
 	n.workersMu.Lock()
 	worker := n.workers[runID]
 	n.workersMu.Unlock()
@@ -750,12 +884,45 @@ func (n *Nexus) stopMissionWorker(runID string) error {
 		return nil
 	}
 	worker.cancel()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case <-worker.done:
 		return nil
-	case <-time.After(15 * time.Second):
-		return fmt.Errorf("mission worker did not stop within 15s")
+	case <-timer.C:
+		return fmt.Errorf("mission worker did not stop within %s", timeout)
 	}
+}
+
+// StopMissionWorkers prevents new in-process Mission workers from starting,
+// cancels current workers, and waits for each one to release its durable lease.
+// The caller must keep the store open until this method returns nil.
+func (n *Nexus) StopMissionWorkers(ctx context.Context) error {
+	if n == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	n.workersMu.Lock()
+	n.workersStopped = true
+	workers := make([]*missionWorker, 0, len(n.workers))
+	for _, worker := range n.workers {
+		workers = append(workers, worker)
+	}
+	n.workersMu.Unlock()
+
+	for _, worker := range workers {
+		worker.cancel()
+	}
+	for _, worker := range workers {
+		select {
+		case <-worker.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // RecoverMissionRuns resumes durable non-terminal runs after Nexus restart.
@@ -765,6 +932,9 @@ func (n *Nexus) RecoverMissionRuns(ctx context.Context) error {
 }
 
 func (n *Nexus) recoverMissionRuns(ctx context.Context) ([]*missionWorker, error) {
+	if !AdvancedFeatureEnabled(FeatureMissions) {
+		return nil, nil
+	}
 	runs, err := n.Runner().ListRuns(ctx)
 	if err != nil {
 		return nil, err
@@ -802,6 +972,9 @@ func (n *Nexus) PauseMissionRun(ctx context.Context, runID, reason string) (*run
 }
 
 func (n *Nexus) ResumeMissionRun(ctx context.Context, runID string) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
 	run, err := n.Runner().ResumeRun(ctx, runID)
 	if err != nil {
 		return nil, err
@@ -810,10 +983,37 @@ func (n *Nexus) ResumeMissionRun(ctx context.Context, runID string) (*runner.Mis
 	return run, nil
 }
 
+// requireLocalMissionControlOwner refuses manual takeover and return for runs
+// whose durable execution owner is not the local Nexus runtime. The check must
+// happen before any worker or Agent lifecycle mutation.
+func requireLocalMissionControlOwner(run *runner.MissionRun) error {
+	if run == nil {
+		return fmt.Errorf("mission run is required")
+	}
+	owner, err := runner.CanonicalExecutionOwner(run.ExecutionOwner)
+	if err != nil {
+		return fmt.Errorf("%w: run %s", err, run.ID)
+	}
+	if owner != runner.ExecutionOwnerNexus {
+		return fmt.Errorf("%w: run %s is owned by %s", runner.ErrExecutionOwnerNotLocal, run.ID, owner)
+	}
+	return nil
+}
+
 // TakeControlMissionRun pauses autonomous execution and starts an interactive
 // supervised runtime for the package's persistent implementer Agent on the same
 // isolated worktree. Mission state remains PAUSED until ReturnMissionRun.
 func (n *Nexus) TakeControlMissionRun(ctx context.Context, runID, reason string) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
+	current, err := n.Runner().GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalMissionControlOwner(current); err != nil {
+		return nil, err
+	}
 	run, err := n.PauseMissionRun(ctx, runID, reason)
 	if err != nil {
 		return nil, err
@@ -847,8 +1047,14 @@ func (n *Nexus) TakeControlMissionRun(ctx context.Context, runID, reason string)
 // autonomous worker. This prevents the headless executor from racing a live
 // human-controlled provider process on the same Agent/worktree.
 func (n *Nexus) ReturnMissionRun(ctx context.Context, runID string) (*runner.MissionRun, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, err
+	}
 	run, err := n.Runner().GetRun(ctx, runID)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalMissionControlOwner(run); err != nil {
 		return nil, err
 	}
 	agentID := runner.ManualControlAgentID(run)
@@ -882,8 +1088,20 @@ func (n *Nexus) ReturnMissionRun(ctx context.Context, runID string) (*runner.Mis
 }
 
 func (n *Nexus) CancelMissionRun(ctx context.Context, runID, reason string) (*runner.MissionRun, error) {
-	if err := n.stopMissionWorker(runID); err != nil {
+	// Cancellation may need to wait for a provider call to unwind. Give the
+	// worker more time than pause/restart paths, then persist the terminal state
+	// with a fresh bounded context after the worker has stopped.
+	if err := n.stopMissionWorkerWithin(runID, 30*time.Second); err != nil {
 		return nil, err
 	}
-	return n.Runner().CancelRun(ctx, runID, reason)
+	// Persist the terminal run state after the provider worker has stopped even
+	// when the request context expired while waiting for that stop. Reusing the
+	// expired context here can leave a canceled worker with a nonterminal run.
+	parent := context.Background()
+	if ctx != nil {
+		parent = context.WithoutCancel(ctx)
+	}
+	persistCtx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	return n.Runner().CancelRun(persistCtx, runID, reason)
 }

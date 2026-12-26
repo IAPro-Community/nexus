@@ -1,0 +1,71 @@
+@use '../../styles/mixins';
+
+.form {
+  display: grid;
+  gap: var(--nx-space-4);
+  max-width: 560px;
+  margin: 0 auto;
+
+  label {
+    display: grid;
+    gap: var(--nx-space-1);
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  select,
+  input,
+  textarea {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  button,
+  summary {
+    min-height: 44px;
+  }
+
+  > button {
+    min-height: 48px;
+  }
+
+  summary {
+    padding: var(--nx-space-3) 0;
+    color: var(--nx-text-soft);
+    cursor: pointer;
+    @include mixins.focus-visible-ring;
+  }
+
+  details button {
+    margin-top: var(--nx-space-3);
+  }
+}
+
+.prompt {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--nx-space-1);
+
+  textarea,
+  small {
+    grid-column: 1 / -1;
+  }
+
+  textarea {
+    padding: var(--nx-space-3);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+    font-family: inherit;
+    line-height: 1.4;
+    resize: vertical;
+    @include mixins.focus-visible-ring;
+  }
+
+  small {
+    color: var(--nx-muted);
+  }
+}

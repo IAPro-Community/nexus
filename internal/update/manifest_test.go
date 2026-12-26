@@ -80,6 +80,35 @@ func TestUpdaterRollbackKeepsCurrentBinaryWhenRestoreFails(t *testing.T) {
 	}
 }
 
+func TestUpdaterApplyManifestRejectsSameVersion(t *testing.T) {
+	dir := t.TempDir()
+	updater := NewUpdater(filepath.Join(dir, "nexus"), dir)
+	content := []byte("same-version-payload")
+	manifest := Manifest{
+		SchemaVersion: 1,
+		Channel:       "beta",
+		Version:       "1.0.0-beta.10",
+		Artifacts: map[string]Artifact{
+			"linux_amd64": {
+				URL:    "https://example.invalid/cli",
+				Size:   int64(len(content)),
+				SHA256: sha256Hex(content),
+			},
+		},
+	}
+	_, err := updater.ApplyManifest(manifest, ManifestPolicy{
+		Channel:        "beta",
+		CurrentVersion: "1.0.0-beta.10",
+		Target:         "linux_amd64",
+	}, content)
+	if err != ErrNoUpdateAvailable {
+		t.Fatalf("same-version update must fail closed, got %v", err)
+	}
+	if _, err := os.Stat(updater.BinaryPath); !os.IsNotExist(err) {
+		t.Fatalf("same-version release must not replace executable: %v", err)
+	}
+}
+
 func TestUpdaterApplyManifestBindsTargetChecksum(t *testing.T) {
 	tempDir := t.TempDir()
 	binPath := filepath.Join(tempDir, "nexus")
@@ -357,5 +386,42 @@ func TestCompareVersionsDowngradeRejection(t *testing.T) {
 	manifest.Channel = "stable"
 	if err := manifest.Validate(ManifestPolicy{Channel: "stable", CurrentVersion: "0.5.0-beta.24", Target: "linux_amd64"}); err != nil {
 		t.Fatalf("expected beta->stable upgrade to pass: %v", err)
+	}
+}
+
+func TestManifestValidationRejectsMalformedSourceSHA(t *testing.T) {
+	manifest := Manifest{
+		SchemaVersion: 1,
+		Channel:       "beta",
+		Version:       "1.0.0-beta.4",
+		SourceSHA:     "not-a-source-sha",
+		ReleaseDate:   time.Now().UTC().Format(time.RFC3339),
+		KeyID:         "test",
+	}
+	if err := manifest.Validate(ManifestPolicy{}); err == nil || !strings.Contains(err.Error(), "source_sha") {
+		t.Fatalf("expected malformed source_sha rejection, got %v", err)
+	}
+}
+
+func TestManifestPreservesSourceSHA(t *testing.T) {
+	const sourceSHA = "0123456789abcdef0123456789abcdef01234567"
+	original := Manifest{
+		SchemaVersion: 1,
+		Channel:       "beta",
+		Version:       "1.0.0-beta.4",
+		SourceSHA:     sourceSHA,
+		ReleaseDate:   time.Now().UTC().Format(time.RFC3339),
+		KeyID:         "test",
+	}
+	raw, err := json.Marshal(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Manifest
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.SourceSHA != sourceSHA {
+		t.Fatalf("source_sha=%q want=%q", decoded.SourceSHA, sourceSHA)
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	"github.com/IAPro-Community/nexus/internal/profile"
@@ -48,6 +49,61 @@ func captureStdout(f func() error) (string, error) {
 	return buf.String(), copyErr
 }
 
+func TestRunTreatsColonInTaskGoalAsGoalNotProvider(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	useLocale(t, "pt-BR")
+
+	err := runCmd([]string{"Create NEXUS_RUNTIME_HOMOLOGATION.txt with exactly one line: NEXUS_CODEX_RUNTIME_OK"})
+	if err == nil || !strings.Contains(err.Error(), "nenhum projeto ativo") {
+		t.Fatalf("task goal containing a colon must enter the Nexus task pipeline, got %v", err)
+	}
+}
+
+func TestRunGoalCommandReleasesStoreHandle(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	useLocale(t, "pt-BR")
+
+	st := nexus.Default().Store()
+	if st == nil {
+		t.Fatal("project store unavailable")
+	}
+	err := runCmd([]string{"Create a file: verify its contents"})
+	if err == nil || !strings.Contains(err.Error(), "nenhum projeto ativo") {
+		t.Fatalf("task goal must enter the Nexus task pipeline, got %v", err)
+	}
+	if pingErr := st.DB().Ping(); pingErr == nil {
+		t.Fatal("CLI task command must release the SQLite store handle")
+	}
+}
+
+func TestRunProviderInvocationRecognizesOnlyProviderForms(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "provider", args: []string{"codex"}, want: true},
+		{name: "provider profile", args: []string{"codex:work"}, want: true},
+		{name: "task punctuation", args: []string{"Create a file: verify its contents"}},
+		{name: "provider word in task", args: []string{"codex: explain this error"}},
+		{name: "unknown provider prefix", args: []string{"unknown:profile"}},
+		{name: "empty arguments"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := isRunProviderInvocation(test.args); got != test.want {
+				t.Fatalf("isRunProviderInvocation(%#v) = %v, want %v", test.args, got, test.want)
+			}
+		})
+	}
+}
+
 func TestUpdateCheckFailsClosedWhenRegistryUnavailable(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "registry unavailable", http.StatusInternalServerError)
@@ -60,6 +116,29 @@ func TestUpdateCheckFailsClosedWhenRegistryUnavailable(t *testing.T) {
 	_, err := captureStdout(func() error { return updateCmd([]string{"check"}) })
 	if err == nil || !strings.Contains(err.Error(), "update check failed") {
 		t.Fatalf("update check must fail closed when registry is unavailable, got %v", err)
+	}
+}
+
+func TestUpdateCheckHandlesUnpublishedChannelCleanlyWhileApplyFailsClosed(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.NotFound(w, nil)
+	}))
+	defer ts.Close()
+
+	t.Setenv("NEXUS_UPDATE_REGISTRY_URL", ts.URL+"/update-manifest.json")
+	t.Setenv("NEXUS_INSTALL_METHOD", "STANDALONE")
+
+	out, err := captureStdout(func() error { return updateCmd([]string{"check", "--json"}) })
+	if err != nil {
+		t.Fatalf("update check on unpublished channel should succeed cleanly, got %v", err)
+	}
+	if !strings.Contains(out, `"status": "channel_not_published"`) {
+		t.Fatalf("expected channel_not_published status in JSON output, got %s", out)
+	}
+
+	_, applyErr := captureStdout(func() error { return updateCmd(nil) })
+	if applyErr == nil || !strings.Contains(applyErr.Error(), "update could not be applied") {
+		t.Fatalf("update apply must fail closed on 404, got %v", applyErr)
 	}
 }
 
@@ -136,7 +215,7 @@ func TestTopLevelCommandDispatchContracts(t *testing.T) {
 
 func TestHelpDocumentsDispatchedCommandFamilies(t *testing.T) {
 	setupTestEnvironment(t)
-	out, err := captureStdout(func() error { return Run([]string{"help"}) })
+	out, err := captureStdout(func() error { return Run([]string{"help", "all"}) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +228,50 @@ func TestHelpDocumentsDispatchedCommandFamilies(t *testing.T) {
 		if !strings.Contains(out, " "+command) {
 			t.Errorf("help does not document dispatched command %q", command)
 		}
+	}
+}
+
+func TestResolveLoginTargetDefaultsProfileToProvider(t *testing.T) {
+	cases := []struct {
+		name         string
+		args         []string
+		wantProvider string
+		wantProfile  string
+		wantError    bool
+	}{
+		{name: "provider default", args: []string{"codex"}, wantProvider: "codex", wantProfile: "codex"},
+		{name: "explicit profile", args: []string{"codex", "work"}, wantProvider: "codex", wantProfile: "work"},
+		{name: "missing provider", wantError: true},
+		{name: "too many arguments", args: []string{"codex", "work", "extra"}, wantError: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			provider, profile, err := resolveLoginTarget(tc.args)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("resolveLoginTarget(%v) error = %v, wantError=%t", tc.args, err, tc.wantError)
+			}
+			if err == nil && (provider != tc.wantProvider || profile != tc.wantProfile) {
+				t.Fatalf("resolveLoginTarget(%v) = %q:%q, want %q:%q", tc.args, provider, profile, tc.wantProvider, tc.wantProfile)
+			}
+		})
+	}
+}
+
+func TestLoginCommandAcceptsOmittedDefaultProfileName(t *testing.T) {
+	_, testOut := setupTestEnvironment(t)
+	if _, err := profile.Create("codex", "codex"); err != nil {
+		t.Fatalf("create provider-named default profile: %v", err)
+	}
+	if err := Run([]string{"login", "codex"}); err != nil {
+		t.Fatalf("login command with provider only: %v", err)
+	}
+	output, err := os.ReadFile(testOut)
+	if err != nil {
+		t.Fatalf("read fake provider invocation: %v", err)
+	}
+	if !strings.Contains(string(output), "provider=codex") || !strings.Contains(string(output), "arg=login") {
+		t.Fatalf("provider login invocation = %q, want Codex official login", output)
 	}
 }
 
@@ -198,6 +321,9 @@ func setupTestEnvironment(t *testing.T) (binDir, testOut string) {
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_STATE_DIR", state)
 	t.Setenv("AI_TEST_OUT", testOut)
+	// Profile creation must not adopt this host's real CLI sessions; otherwise
+	// launcher selection below depends on whatever happens to be logged in.
+	t.Setenv("NEXUS_REAL_HOME", t.TempDir())
 
 	writeExe := func(name, body string) {
 		testutil.WriteFakeBinaryWithScript(t, binDir, name, body)
@@ -276,7 +402,7 @@ func TestControlPlaneCLICommands(t *testing.T) {
 	out, err = captureStdout(func() error {
 		return Run([]string{"help"})
 	})
-	if err != nil || !strings.Contains(out, "Usage:") {
+	if err != nil || (!strings.Contains(out, "Usage:") && !strings.Contains(out, "Uso:")) {
 		t.Fatalf("help failed: %s, %v", out, err)
 	}
 
@@ -341,7 +467,7 @@ func TestControlPlaneCLICommands(t *testing.T) {
 	out, err = captureStdout(func() error {
 		return Run([]string{"explain", "codex"})
 	})
-	if err != nil || !strings.Contains(out, "Smart Account Selection") {
+	if err != nil || !strings.Contains(out, "CODEX") {
 		t.Fatalf("explain failed: %s, %v", out, err)
 	}
 
@@ -483,4 +609,35 @@ func TestQuotaUnknownLabelReturnsStatusAwarePlaceholder(t *testing.T) {
 			t.Errorf("quotaUnknownLabel(%q) = %q, want %q", tt.status, got, tt.want)
 		}
 	}
+}
+
+func TestGoalModeCanBeTurnedOff(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+
+	// The refusal is localized: assert the actionable content in both
+	// languages instead of one hardcoded word.
+	previous := localization.Current()
+	t.Cleanup(func() { localization.Set(previous) })
+	for _, tc := range []struct{ locale, want string }{
+		{"pt-BR", "desligada"},
+		{"en", "is off"},
+	} {
+		localization.Set(tc.locale)
+		err := runGoalCmd([]string{"test goal"})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: expected disabled goal mode, got %v", tc.locale, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "Missions") {
+			t.Fatalf("%s: refusal must name what to turn on, got %v", tc.locale, err)
+		}
+	}
+}
+
+// useLocale pins the catalog for one test and restores it afterwards.
+func useLocale(t *testing.T, locale string) {
+	t.Helper()
+	previous := localization.Current()
+	localization.Set(locale)
+	t.Cleanup(func() { localization.Set(previous) })
 }

@@ -105,6 +105,26 @@
   color: var(--nx-muted);
 }
 
+.cliDetails {
+  border-top: 1px solid var(--nx-border);
+  padding-top: 10px;
+}
+
+.cliSummary {
+  cursor: pointer;
+  color: var(--nx-muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+.cliSummary:hover {
+  color: var(--nx-text);
+}
+
+.cliDetails[open] .cliSummary {
+  margin-bottom: 8px;
+}
+
 .cliOption {
   display: grid;
   gap: 8px;
@@ -132,6 +152,17 @@
   color: var(--nx-accent-text);
   user-select: all;
   word-break: break-all;
+}
+
+.claudeMultiHint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--nx-text-soft);
+  padding: 6px 8px;
+  background: var(--nx-surface-3, var(--nx-surface));
+  border-radius: var(--nx-radius-sm);
+  border: 1px solid var(--nx-border);
 }
 
 .footerActions {

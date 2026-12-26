@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 func TestStartMissionRunApprovedRejectsStalePlanRevision(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -33,6 +34,8 @@ func TestStartMissionRunApprovedRejectsStalePlanRevision(t *testing.T) {
 }
 
 func TestScheduleMissionFreezesApprovedPlanRevision(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -81,6 +84,8 @@ func TestScheduleMissionFreezesApprovedPlanRevision(t *testing.T) {
 }
 
 func TestScheduleMissionRejectsUnknownPlanRevision(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -142,6 +147,31 @@ func TestCostBudgetAdmissionRequiresFreshExplicitConfirmation(t *testing.T) {
 		t.Fatalf("fresh confirmation rejected: %v", err)
 	}
 
+	// API-equivalent pricing may exceed a configured hard threshold while
+	// the provider reports no charge. It must not be presented as billed spend.
+	estimatedCost := int64(2_000_000)
+	if _, err := st.RecordCostObservation(store.CostObservation{
+		ProjectID: project.ID, Provider: "opencode", Profile: "default",
+		CostMicroUSD: &estimatedCost, CostKind: store.CostKindAPIEquivalentEstimate,
+		Source: "public_api_equivalent", Status: "COMPLETED",
+		ObservedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	estimatedSummary, err := NewCostApplicationService(st).Summary(context.Background(), project.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if estimatedSummary.Budget.Level != CostBudgetUnknown ||
+		!estimatedSummary.Budget.RequiresConfirmation ||
+		estimatedSummary.Budget.ReportedCostMicroUSD != 0 ||
+		estimatedSummary.Budget.APIEquivalentMicroUSD != estimatedCost {
+		t.Fatalf("API equivalent must not be mistaken for reported spending: %+v", estimatedSummary.Budget)
+	}
+	if err := validateCostBudgetAdmission(context.Background(), st, plan, token); err == nil {
+		t.Fatal("estimated-cost change must invalidate the old confirmation token")
+	}
+
 	knownCost := int64(250_000)
 	if _, err := st.RecordCostObservation(store.CostObservation{
 		ProjectID: project.ID, Provider: "codex", Profile: "work",
@@ -157,6 +187,8 @@ func TestCostBudgetAdmissionRequiresFreshExplicitConfirmation(t *testing.T) {
 }
 
 func TestScheduleMissionWithOptionsPersistsBudgetConfirmation(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -196,6 +228,8 @@ func TestScheduleMissionWithOptionsPersistsBudgetConfirmation(t *testing.T) {
 }
 
 func TestScheduleAdmissionFailureIsDurableAndDoesNotRetrySilently(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -230,6 +264,8 @@ func TestScheduleAdmissionFailureIsDurableAndDoesNotRetrySilently(t *testing.T) 
 }
 
 func TestWhenResourcesDoesNotClaimWithoutEligibleResource(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, _ := n.OpenProject()
 	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
@@ -263,23 +299,24 @@ func TestWhenResourcesDoesNotClaimWithoutEligibleResource(t *testing.T) {
 }
 
 func TestAutonomousResourceReadinessHonorsIsolationContract(t *testing.T) {
-	live := &quota.QuotaView{Status: "LIVE"}
 	base := ProviderAccount{
 		Profile: "default", Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: live, QuotaRemaining: 0.8,
-		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
+		QuotaRemaining: 0.8,
+		Capabilities:   map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}
 
-	gemini := base
-	gemini.ID = "gemini-default"
-	gemini.Provider = "gemini"
-	if hasAutonomousResourceForContract([]ProviderAccount{gemini}, runner.DefaultAutonomyContract()) {
+	cursor := base
+	cursor.ID = "cursor-default"
+	cursor.Provider = "cursor"
+	cursor.QuotaView = quotaTestView("cursor", "default", 0.8)
+	if hasAutonomousResourceForContract([]ProviderAccount{cursor}, runner.DefaultAutonomyContract()) {
 		t.Fatal("WHEN_RESOURCES must not claim for an unverified isolation provider")
 	}
 
 	codex := base
 	codex.ID = "codex-default"
 	codex.Provider = "codex"
+	codex.QuotaView = quotaTestView("codex", "default", 0.8)
 	if !hasAutonomousResourceForContract([]ProviderAccount{codex}, runner.DefaultAutonomyContract()) {
 		t.Fatal("verified Codex isolation should satisfy the default autonomous contract")
 	}
@@ -291,12 +328,14 @@ func TestAutonomousResourceReadinessHonorsIsolationContract(t *testing.T) {
 	unrestricted.AllowExternalNetwork = true
 	unrestricted.AllowSecretAccess = true
 	unrestricted.AllowPaidServices = true
-	if !hasAutonomousResourceForContract([]ProviderAccount{gemini}, unrestricted) {
+	if !hasAutonomousResourceForContract([]ProviderAccount{cursor}, unrestricted) {
 		t.Fatal("explicit unrestricted contract should not require verified containment")
 	}
 }
 
 func TestStartMissionRunFreezesGoalContractInExecutionSnapshot(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, err := n.OpenProject()
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
@@ -42,6 +43,9 @@ type Report struct {
 	Checks      []Check                           `json:"checks"`
 	Providers   map[string]model.DetectionResult  `json:"providers"`
 	Credentials nexusruntime.CredentialCapability `json:"credentials"`
+	// Processes reports local Nexus/WebKit RSS and reaped-vs-zombie state.
+	// Read-only; absent only when the platform cannot inspect processes.
+	Processes *ProcessReport `json:"processes,omitempty"`
 }
 
 // BuildReport is read-only. It inspects existing state and never creates a
@@ -58,6 +62,18 @@ func BuildReport(version string, detections map[string]model.DetectionResult, ca
 	}
 	report.Checks = append(report.Checks, checkDirectory("data_directory", config.DataDir), checkDirectory("config_directory", config.ConfigDir), checkDirectory("state_directory", config.StateDir))
 	report.Checks = append(report.Checks, Check{ID: "credentials.capability", Status: capabilityStatus(capability.Status), Summary: string(capability.Status) + " — " + capability.Mechanism, Remediation: capability.Reason})
+
+	processes := InspectProcesses()
+	report.Processes = &processes
+	if processes.Supported {
+		status := Pass
+		summary := fmt.Sprintf("%d process(es), %s RSS", len(processes.Processes), formatMiB(processes.TotalRSSBytes))
+		if processes.DefunctCount > 0 {
+			status = Warn
+			summary += fmt.Sprintf(", %d unreaped child process(es) of Nexus surfaces: %s", processes.DefunctCount, strings.Join(processes.DefunctNames, ", "))
+		}
+		report.Checks = append(report.Checks, Check{ID: "process.memory", Status: status, Summary: summary, Remediation: "Restart the affected Nexus surface and run 'nexus doctor --json' again to confirm the child is reaped."})
+	}
 
 	inContainer := runningInContainer()
 	if inContainer {
@@ -162,11 +178,39 @@ func probeWindowsWebView2() Check {
 	if _, err := exec.LookPath("reg.exe"); err != nil {
 		return Check{ID: "platform.webview2", Status: Warn, Summary: "WebView2 registry probe is unavailable", Remediation: "install the Microsoft WebView2 Runtime or run doctor on Windows"}
 	}
-	out, err := exec.Command("reg.exe", "query", `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients`, "/s", "/f", "pv").CombinedOutput()
-	if err == nil && strings.Contains(strings.ToLower(string(out)), "webview") {
+	out, err := executil.Command("reg.exe", "query", `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients`, "/s").CombinedOutput()
+	if err == nil && hasWebView2Registration(string(out)) {
 		return Check{ID: "platform.webview2", Status: Pass, Summary: "Microsoft WebView2 Runtime registration detected"}
 	}
 	return Check{ID: "platform.webview2", Status: Warn, Summary: "Microsoft WebView2 Runtime was not detected", Remediation: "install the Microsoft WebView2 Runtime before launching Desktop"}
+}
+
+func hasWebView2Registration(output string) bool {
+	const runtimeName = "microsoft edge webview2 runtime"
+	nameFound, versionFound := false, false
+	flush := func() bool { return nameFound && versionFound }
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(strings.ToUpper(line), "HKEY_") {
+			if flush() {
+				return true
+			}
+			nameFound, versionFound = false, false
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 3 || !strings.EqualFold(fields[1], "REG_SZ") {
+			continue
+		}
+		value := strings.TrimSpace(strings.Join(fields[2:], " "))
+		switch strings.ToLower(fields[0]) {
+		case "name":
+			nameFound = strings.EqualFold(value, runtimeName)
+		case "pv":
+			versionFound = value != ""
+		}
+	}
+	return flush()
 }
 
 func probeLinuxWebKitGTK() Check {
@@ -174,7 +218,7 @@ func probeLinuxWebKitGTK() Check {
 		return Check{ID: "platform.webkitgtk", Status: Warn, Summary: "pkg-config is unavailable; WebKitGTK cannot be probed", Remediation: "install GTK/WebKitGTK development/runtime packages or run doctor on the target desktop host"}
 	}
 	for _, pkg := range []string{"webkit2gtk-4.1", "webkit2gtk-4.0"} {
-		if out, err := exec.Command("pkg-config", "--modversion", pkg).Output(); err == nil {
+		if out, err := executil.Command("pkg-config", "--modversion", pkg).Output(); err == nil {
 			version := strings.TrimSpace(string(out))
 			return Check{ID: "platform.webkitgtk", Status: Pass, Summary: "WebKitGTK detected: " + pkg + " " + version}
 		}

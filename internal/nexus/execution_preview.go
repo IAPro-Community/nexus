@@ -132,6 +132,13 @@ func (n *Nexus) previewPlanExecutionWithContract(ctx context.Context, st *store.
 		Steps:       []StepExecutionPreview{},
 		GeneratedAt: time.Now().UTC(),
 	}
+	// A confirmed-gap prompt can be saved as a draft, but cannot be treated as
+	// verified safe to execute. Keep the existing Mission admission gate as
+	// authority; this check only contributes truthful preview blockers.
+	for _, blocker := range composerHandoffExecutionBlockers(plan.StructuredFacts) {
+		preview.Ready = false
+		preview.Blockers = append(preview.Blockers, blocker)
+	}
 	costSummary, costErr := NewCostApplicationService(st).Summary(ctx, plan.ProjectID, 0)
 	if costErr != nil {
 		prefs, prefsErr := st.GetCostPreferences()
@@ -335,16 +342,23 @@ func (n *Nexus) previewWorkPackageExecution(st *store.Store, project store.Proje
 		step.Resource.Reason = candidateErr.Error()
 		return step
 	}
+	var isolationFallbackReason string
 	if autonomous {
 		var isolationRejected []string
-		candidateAccounts, isolationRejected = filterAccountsByAutonomyIsolation(candidateAccounts, contract, false)
+		var isolationFallback bool
+		candidateAccounts, isolationRejected, isolationFallback = missionIsolationCandidates(accounts, candidateAccounts, contract, preferenceMode)
 		if len(candidateAccounts) == 0 && len(isolationRejected) > 0 {
 			step.Ready = false
 			step.Blockers = append(step.Blockers, "no provider satisfies the approved Mission isolation contract: "+strings.Join(isolationRejected, "; "))
 			step.Resource.Reason = "Provider isolation contract is not verified"
 			return step
 		}
+		if isolationFallback {
+			isolationFallbackReason = "Desired provider rejected by the approved isolation contract (" + strings.Join(isolationRejected, "; ") + "); mission will route to a verified provider"
+			step.Resource.Reason = isolationFallbackReason
+		}
 	}
+	isolationFallbackNote := isolationFallbackReason
 	if len(candidateAccounts) == 0 {
 		step.Ready = false
 		step.Blockers = append(step.Blockers, "no eligible provider account for this step")
@@ -356,12 +370,12 @@ func (n *Nexus) previewWorkPackageExecution(st *store.Store, project store.Proje
 	var selectedCandidate *ResourceCandidate
 	var keepCurrent bool
 	if selectedAgent.ID != "" {
-		selected, keepCurrent = selectCurrentResource(candidateAccounts, agentCfg, req, policy)
+		selected, keepCurrent = selectCurrentResource(candidateAccounts, agentCfg, providerResourceRequirements(req), policy)
 	}
 	if keepCurrent {
 		step.Resource = previewResourceFromAccount(selected, policy, "Keep current healthy compatible resource", len(candidateAccounts), nil)
 	} else {
-		recommendation := RecommendResources(candidateAccounts, req, policy)
+		recommendation := RecommendResources(candidateAccounts, providerResourceRequirements(req), policy)
 		if recommendation.Recommended == nil {
 			step.Ready = false
 			step.Blockers = append(step.Blockers, firstNonEmpty(recommendation.Explanation, "no eligible provider account for this step"))
@@ -372,6 +386,9 @@ func (n *Nexus) previewWorkPackageExecution(st *store.Store, project store.Proje
 		selectedCandidate = recommendation.Recommended
 		selected = selectedCandidate.Account
 		step.Resource = previewResourceFromAccount(selected, policy, recommendation.Explanation, len(recommendation.Candidates), selectedCandidate)
+	}
+	if isolationFallbackNote != "" {
+		step.Resource.Reason = isolationFallbackNote + " | " + step.Resource.Reason
 	}
 
 	modelPreference := AffinityPreference{Mode: AffinityAuto}

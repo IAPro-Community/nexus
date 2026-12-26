@@ -54,6 +54,7 @@ type Manifest struct {
 	SchemaVersion     int                 `json:"schema_version"`
 	Channel           string              `json:"channel"`
 	Version           string              `json:"version"`
+	SourceSHA         string              `json:"source_sha,omitempty"`
 	ReleaseDate       string              `json:"release_date"`
 	ExpiresAt         string              `json:"expires_at,omitempty"`
 	MinNexusVersion   string              `json:"min_nexus_version,omitempty"`
@@ -76,10 +77,13 @@ var (
 	ErrManifestExpired       = errors.New("update manifest has expired")
 	ErrManifestChannel       = errors.New("update manifest channel is not allowed")
 	ErrManifestDowngrade     = errors.New("update manifest would downgrade the installed version")
+	ErrNoUpdateAvailable     = errors.New("no newer signed Nexus release is available")
 	ErrManifestCompatibility = errors.New("installed version is incompatible with update manifest")
 	ErrManifestTarget        = errors.New("update manifest has no artifact for target")
 	ErrManifestArtifact      = errors.New("update manifest artifact is invalid")
 	ErrManifestUnsigned      = errors.New("update manifest signature is missing")
+	ErrManifestNotPublished  = errors.New("no update manifest published for channel")
+	ErrManifestTooLarge      = errors.New("update manifest or signature exceeds the accepted size")
 )
 
 // Validate applies local policy before an artifact can be downloaded or installed.
@@ -91,6 +95,14 @@ func (m Manifest) Validate(policy ManifestPolicy) error {
 	}
 	if strings.TrimSpace(m.Channel) == "" || strings.TrimSpace(m.Version) == "" {
 		return errors.New("manifest channel and version are required")
+	}
+	if sourceSHA := strings.TrimSpace(m.SourceSHA); sourceSHA != "" {
+		if len(sourceSHA) != 40 && len(sourceSHA) != 64 {
+			return errors.New("manifest source_sha must be a full Git object id")
+		}
+		if _, err := hex.DecodeString(sourceSHA); err != nil {
+			return fmt.Errorf("manifest source_sha must be hexadecimal: %w", err)
+		}
 	}
 	if policy.Channel != "" && !strings.EqualFold(policy.Channel, m.Channel) {
 		return fmt.Errorf("%w: expected %s, got %s", ErrManifestChannel, policy.Channel, m.Channel)
@@ -134,6 +146,10 @@ func (m Manifest) Validate(policy ManifestPolicy) error {
 	}
 	return nil
 }
+
+// CompareVersions orders two semantic versions: -1 when a < b, 0 when
+// equal, 1 when a > b. Callers must validate both inputs first.
+func CompareVersions(a, b string) int { return compareVersions(a, b) }
 
 func compareVersions(a, b string) int {
 	type semver struct {

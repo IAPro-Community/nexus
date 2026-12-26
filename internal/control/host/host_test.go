@@ -15,7 +15,20 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/control/terminal"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
+
+type resizeRecordingBackend struct {
+	terminal.Backend
+	resizes chan [2]int
+}
+
+func (b *resizeRecordingBackend) Resize(rows, cols int) error {
+	b.resizes <- [2]int{rows, cols}
+	return b.Backend.Resize(rows, cols)
+}
 
 func waitForHostEndpoint(t *testing.T, runtimeID string) {
 	t.Helper()
@@ -61,16 +74,32 @@ func TestMain(m *testing.M) {
 			_, _ = io.Copy(os.Stdout, os.Stdin)
 			os.Exit(0)
 		}
+		if arg == "-nexus-env-helper" {
+			_, _ = os.Stdout.WriteString("NEXUS_TEST_READY\n")
+			_, _ = os.Stdout.WriteString("NEXUS_CODEX_KEYBOARD_ENV=" + os.Getenv(nexusruntime.EnvCodexDisableKeyboardEnhancement) + "\n")
+			_, _ = io.Copy(os.Stdout, os.Stdin)
+			os.Exit(0)
+		}
 	}
-	testDir, err := os.MkdirTemp("", "ai-control-host-test-*")
-	if err == nil {
-		defer os.RemoveAll(testDir)
+	testDir := os.Getenv("NEXUS_TEST_DATA_DIR")
+	ownedDir := false
+	if testDir == "" {
+		if dir, err := os.MkdirTemp("", "ai-control-host-test-*"); err == nil {
+			testDir = dir
+			ownedDir = true
+			_ = os.Setenv("NEXUS_TEST_DATA_DIR", testDir)
+		}
+	}
+	if testDir != "" {
 		_ = os.Setenv("AI_MANAGER_DATA_DIR", testDir)
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
 	}
 	registry.ResetDefaultRegistryForTest()
 	code := m.Run()
 	registry.ResetDefaultRegistryForTest()
+	if ownedDir {
+		_ = os.RemoveAll(testDir)
+	}
 	os.Exit(code)
 }
 
@@ -199,6 +228,47 @@ func TestSessionHostLifecycle(t *testing.T) {
 	}
 }
 
+func TestSessionHostTerminateWaitsForProcessFinalization(t *testing.T) {
+	runtimeID := "rt-host-terminate-finalize"
+	sess := registry.RuntimeSession{
+		RuntimeID:    runtimeID,
+		ProviderID:   "test",
+		ProfileID:    "default",
+		Workspace:    os.TempDir(),
+		State:        registry.StateStarting,
+		ControlLevel: registry.ControlLevelTerminal,
+	}
+	sh, err := NewSessionHost(Config{
+		Session: sess,
+		Binary:  testTerminalBinary,
+		Args:    testTerminalArgs(),
+		Env:     os.Environ(),
+		Cwd:     os.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("failed to create SessionHost: %v", err)
+	}
+	if err := sh.Start(); err != nil {
+		t.Fatalf("failed to start SessionHost: %v", err)
+	}
+	pid := sh.termBackend.PID()
+
+	if err := sh.Terminate(); err != nil {
+		t.Fatalf("Terminate returned before completing process cleanup: %v", err)
+	}
+	select {
+	case <-sh.doneChan:
+	default:
+		t.Fatal("Terminate returned before host finalization completed")
+	}
+	if sh.session.State != registry.StateStopped {
+		t.Fatalf("explicit termination state = %s, want %s", sh.session.State, registry.StateStopped)
+	}
+	if pid > 0 && registry.IsProcessAlive(pid) {
+		t.Fatalf("terminated provider process %d is still alive", pid)
+	}
+}
+
 func TestSessionHostUsesConfiguredRegistryOwnership(t *testing.T) {
 	runtimeID := "rt-host-owned-registry"
 	owned := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
@@ -305,6 +375,73 @@ func TestSessionHost_CmdInputNoDeadlock(t *testing.T) {
 	}
 }
 
+func TestSessionHostRawAttachByteStreamRecoalescesCSIAndSS3(t *testing.T) {
+	var out bytes.Buffer
+	sh := &SessionHost{
+		terminalInput: nexusruntime.NewTerminalInputScrubber(&out),
+	}
+	serverConn, clientConn := net.Pipe()
+	defer serverConn.Close()
+	defer clientConn.Close()
+
+	for _, part := range [][]byte{{0x1b}, {'['}, {'A'}} {
+		sh.processAttachedInput(serverConn, part)
+	}
+	if got := out.String(); got != "\x1b[A" {
+		t.Fatalf("raw attach CSI was not re-coalesced: %q", got)
+	}
+
+	out.Reset()
+	sh.activeWriter = nil
+	for _, part := range [][]byte{{0x1b}, {'O'}, {'C'}} {
+		sh.processAttachedInput(serverConn, part)
+	}
+	if got := out.String(); got != "\x1bOC" {
+		t.Fatalf("raw attach SS3 was not re-coalesced: %q", got)
+	}
+}
+
+func TestSessionHostFinalInputBoundaryRecoalescesSplitCSI(t *testing.T) {
+	var out bytes.Buffer
+	sh := &SessionHost{
+		terminalInput: nexusruntime.NewTerminalInputScrubber(&out),
+	}
+
+	if err := sh.writeTerminalInput([]byte{0x1b}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "" {
+		t.Fatalf("partial ESC leaked before completion: %q", got)
+	}
+	if err := sh.writeTerminalInput([]byte{'['}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "" {
+		t.Fatalf("partial CSI leaked before completion: %q", got)
+	}
+	if err := sh.writeTerminalInput([]byte{'A'}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "\x1b[A" {
+		t.Fatalf("final PTY boundary failed to recoalesce arrow: %q", got)
+	}
+}
+
+func TestSessionHostFinalInputBoundaryDropsSplitTerminalMetadata(t *testing.T) {
+	var out bytes.Buffer
+	sh := &SessionHost{
+		terminalInput: nexusruntime.NewTerminalInputScrubber(&out),
+	}
+	for _, part := range [][]byte{{0x1b}, {'['}, {'<', '3', '5', ';'}, {'1', '0', ';', '2', '0', 'M'}} {
+		if err := sh.writeTerminalInput(part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := out.String(); got != "" {
+		t.Fatalf("split SGR mouse metadata reached provider PTY: %q", got)
+	}
+}
+
 func TestSessionHost_CmdInputForwardsTerminalBytesVerbatim(t *testing.T) {
 	sh := &SessionHost{
 		clients:      make(map[net.Conn]bool),
@@ -320,7 +457,7 @@ func TestSessionHost_CmdInputForwardsTerminalBytesVerbatim(t *testing.T) {
 		"/e[31m literal text", `\e[31m literal text`, "\x1b]0;title\x07",
 	}
 	for _, input := range cases {
-		got := sh.collectAttachedInputLocked(writer, []byte(input))
+		got, _ := sh.collectAttachedInputLocked(writer, []byte(input))
 		if !bytes.Equal(got, []byte(input)) {
 			t.Fatalf("input %q was transformed to %q", input, got)
 		}
@@ -334,7 +471,7 @@ func TestSessionHost_CmdInputNeverRoutesSlashCommands(t *testing.T) {
 	defer peer.Close()
 
 	input := []byte("/nexus stop\r")
-	got := sh.collectAttachedInputLocked(writer, input)
+	got, _ := sh.collectAttachedInputLocked(writer, input)
 	if !bytes.Equal(got, input) {
 		t.Fatalf("slash command input was intercepted: got %q", got)
 	}
@@ -520,6 +657,234 @@ func TestSessionHost_ExplicitLeaseAcquireRelease(t *testing.T) {
 	}
 }
 
+func TestSessionHost_TwoClientLeaseHandoffIsAuditedAndSingleWriter(t *testing.T) {
+	runtimeID := "rt-device-handoff-audit"
+	projectID, agentID := "prj-device-handoff", "agt-device-handoff"
+	dataDir := t.TempDir()
+	auditStore, err := store.Open(filepath.Join(dataDir, "audit.db"))
+	if err != nil {
+		t.Fatalf("open audit store: %v", err)
+	}
+	defer auditStore.Close()
+	if _, err := auditStore.CreateProject(store.Project{
+		ID: projectID, Name: "Device Handoff", Slug: "device-handoff", CanonicalPath: dataDir,
+	}); err != nil {
+		t.Fatalf("create audit project: %v", err)
+	}
+	if _, err := auditStore.CreateAgent(store.Agent{
+		ID: agentID, ProjectID: projectID, Name: "Handoff Agent", Role: "test",
+	}); err != nil {
+		t.Fatalf("create audit agent: %v", err)
+	}
+
+	auditBus := events.NewBus(100)
+	auditBus.SetRecorder(func(event events.Event) {
+		project, _ := event.Data["project_id"].(string)
+		agent, _ := event.Data["agent_id"].(string)
+		if _, recordErr := auditStore.RecordEventMetadata(store.EventMetadata{
+			ID: event.ID, ProjectID: project, AgentID: agent,
+			CorrelationID: event.CorrelationID, Kind: string(event.Type),
+			Timestamp: event.Timestamp, Summary: event.Summary,
+		}); recordErr != nil {
+			t.Errorf("persist audit event %s: %v", event.Type, recordErr)
+		}
+	})
+
+	sess := registry.RuntimeSession{
+		RuntimeID: runtimeID, ProviderID: "test", ProfileID: "default",
+		ProjectID: projectID, AgentID: agentID, Workspace: dataDir,
+		State: registry.StateStarting, ControlLevel: registry.ControlLevelTerminal,
+	}
+	sh, err := NewSessionHost(Config{
+		Session: sess, Binary: interactiveTestTerminalBinary, Args: interactiveTestTerminalArgs(),
+		Env: os.Environ(), Cwd: dataDir, auditBus: auditBus,
+	})
+	if err != nil {
+		t.Fatalf("create SessionHost: %v", err)
+	}
+	if err := sh.Start(); err != nil {
+		t.Fatalf("start SessionHost: %v", err)
+	}
+	defer sh.Stop()
+	waitForHostEndpoint(t, runtimeID)
+
+	connect := func(name string) *protocol.Client {
+		t.Helper()
+		client, err := protocol.NewClient(runtimeID)
+		if err != nil {
+			t.Fatalf("connect %s: %v", name, err)
+		}
+		response, err := client.Send(protocol.CmdAttach, nil)
+		if err != nil {
+			client.Close()
+			t.Fatalf("attach %s: %v", name, err)
+		}
+		waitForTerminalReady(t, client, response.Data)
+		return client
+	}
+	alpha := connect("alpha")
+	defer alpha.Close()
+	beta := connect("beta")
+	defer beta.Close()
+
+	// Alpha acquired the initial lease. Beta's explicit handoff revokes Alpha
+	// and grants Beta under the same supervised process generation.
+	if response, err := beta.Send(protocol.CmdLeaseAcquire, nil); err != nil || !response.OK {
+		t.Fatalf("beta takeover: response=%+v err=%v", response, err)
+	}
+	if response, err := beta.Send(protocol.CmdLeaseRelease, nil); err != nil || !response.OK {
+		t.Fatalf("beta lease release: response=%+v err=%v", response, err)
+	}
+	if response, err := beta.Send(protocol.CmdLeaseAcquire, nil); err != nil || !response.OK {
+		t.Fatalf("beta reacquire: response=%+v err=%v", response, err)
+	}
+	if response, err := alpha.Send(protocol.CmdInput, protocol.InputPayload{Data: "REVOKED_ALPHA_INPUT\n"}); err == nil || response.OK || response.Code != "LEASE_NOT_HELD" {
+		t.Fatalf("revoked client input request: response=%+v err=%v, want LEASE_NOT_HELD", response, err)
+	}
+	if _, err := beta.RawConn().Write([]byte("ONLY_BETA_INPUT\n")); err != nil {
+		t.Fatalf("write from controlling client: %v", err)
+	}
+
+	_ = alpha.RawConn().SetReadDeadline(time.Now().Add(3 * time.Second))
+	var alphaOutput strings.Builder
+	for !strings.Contains(alphaOutput.String(), "ONLY_BETA_INPUT") {
+		line, readErr := alpha.Reader().ReadString('\n')
+		if readErr != nil {
+			t.Fatalf("read echoed handoff input: %v; output=%q", readErr, alphaOutput.String())
+		}
+		alphaOutput.WriteString(line)
+	}
+	if strings.Contains(alphaOutput.String(), "REVOKED_ALPHA_INPUT") || strings.Count(alphaOutput.String(), "ONLY_BETA_INPUT") != 1 {
+		t.Fatalf("two-client handoff violated single-writer input: %q", alphaOutput.String())
+	}
+	_ = beta.RawConn().SetReadDeadline(time.Now().Add(3 * time.Second))
+	var betaOutput strings.Builder
+	for !strings.Contains(betaOutput.String(), "ONLY_BETA_INPUT") {
+		line, readErr := beta.Reader().ReadString('\n')
+		if readErr != nil {
+			t.Fatalf("read controlling client's echoed handoff input: %v; output=%q", readErr, betaOutput.String())
+		}
+		betaOutput.WriteString(line)
+	}
+	if strings.Count(betaOutput.String(), "ONLY_BETA_INPUT") != 1 {
+		t.Fatalf("controlling client did not observe exactly one provider execution: %q", betaOutput.String())
+	}
+	stored, err := auditStore.ListEventsMetadata(projectID, agentID, 20)
+	if err != nil {
+		t.Fatalf("list persisted lease events: %v", err)
+	}
+	counts := map[string]int{}
+	grantedClients := map[string]bool{}
+	revokedClients := map[string]bool{}
+	releasedClients := map[string]bool{}
+	for _, event := range stored {
+		counts[event.Kind]++
+		if marker := "client="; strings.Contains(event.Summary, marker) {
+			clientID := strings.Fields(strings.SplitN(event.Summary, marker, 2)[1])[0]
+			switch event.Kind {
+			case string(events.EventTerminalLeaseGranted):
+				grantedClients[clientID] = true
+			case string(events.EventTerminalLeaseRevoked):
+				revokedClients[clientID] = true
+			case string(events.EventTerminalLeaseReleased):
+				releasedClients[clientID] = true
+			}
+		}
+	}
+	if counts[string(events.EventTerminalLeaseGranted)] != 3 || counts[string(events.EventTerminalLeaseRevoked)] != 1 || counts[string(events.EventTerminalLeaseReleased)] != 1 {
+		t.Fatalf("persisted lease handoff trail incomplete: counts=%v events=%+v", counts, stored)
+	}
+	if len(grantedClients) != 2 || len(revokedClients) != 1 || len(releasedClients) != 1 {
+		t.Fatalf("persisted lease trail lacks distinct client identities: granted=%v revoked=%v released=%v", grantedClients, revokedClients, releasedClients)
+	}
+	for clientID := range revokedClients {
+		if !grantedClients[clientID] || releasedClients[clientID] {
+			t.Fatalf("revoked client identity does not match prior grant: granted=%v revoked=%v released=%v", grantedClients, revokedClients, releasedClients)
+		}
+	}
+	for clientID := range releasedClients {
+		if !grantedClients[clientID] || revokedClients[clientID] {
+			t.Fatalf("released client identity does not match active grant: granted=%v revoked=%v released=%v", grantedClients, revokedClients, releasedClients)
+		}
+	}
+	if stored[0].ProjectID != projectID || stored[0].AgentID != agentID {
+		t.Fatalf("lease event lost project/agent scope: %+v", stored[0])
+	}
+}
+
+func TestSessionHostResizeFromSecondAttachedClientReachesPTY(t *testing.T) {
+	runtimeID := "rt-resize-second-client"
+	backend := &resizeRecordingBackend{
+		Backend: terminal.NewBackendForProvider("test"),
+		resizes: make(chan [2]int, 1),
+	}
+	sess := registry.RuntimeSession{
+		RuntimeID:    runtimeID,
+		ProviderID:   "test",
+		ProfileID:    "default",
+		Workspace:    os.TempDir(),
+		State:        registry.StateStarting,
+		ControlLevel: registry.ControlLevelTerminal,
+	}
+	sh, err := NewSessionHost(Config{
+		Session:         sess,
+		Binary:          interactiveTestTerminalBinary,
+		Args:            interactiveTestTerminalArgs(),
+		Env:             os.Environ(),
+		Cwd:             os.TempDir(),
+		terminalBackend: backend,
+	})
+	if err != nil {
+		t.Fatalf("create SessionHost: %v", err)
+	}
+	if err := sh.Start(); err != nil {
+		t.Fatalf("start SessionHost: %v", err)
+	}
+	defer sh.Stop()
+	waitForHostEndpoint(t, runtimeID)
+
+	first, err := protocol.NewClient(runtimeID)
+	if err != nil {
+		t.Fatalf("connect first client: %v", err)
+	}
+	defer first.Close()
+	firstAttach, err := first.Send(protocol.CmdAttach, nil)
+	if err != nil {
+		t.Fatalf("attach first client: %v", err)
+	}
+	waitForTerminalReady(t, first, firstAttach.Data)
+
+	second, err := protocol.NewClient(runtimeID)
+	if err != nil {
+		t.Fatalf("connect second client: %v", err)
+	}
+	defer second.Close()
+	if _, err := second.Send(protocol.CmdAttach, nil); err != nil {
+		t.Fatalf("attach second client: %v", err)
+	}
+
+	request, err := protocol.NewRequest(protocol.CmdResize, protocol.ResizePayload{Rows: 41, Cols: 137})
+	if err != nil {
+		t.Fatalf("build resize request: %v", err)
+	}
+	payload, err := json.Marshal(request)
+	if err != nil {
+		t.Fatalf("marshal resize request: %v", err)
+	}
+	if _, err := second.RawConn().Write(append(payload, '\n')); err != nil {
+		t.Fatalf("send resize from second client: %v", err)
+	}
+
+	select {
+	case size := <-backend.resizes:
+		if size != [2]int{41, 137} {
+			t.Fatalf("PTY resize = %v, want [41 137]", size)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resize request from the second attached client did not reach the PTY backend")
+	}
+}
+
 func TestSessionHost_RejectsIncompatibleProtocolVersion(t *testing.T) {
 	runtimeID := "rt-version-test"
 	sess := registry.RuntimeSession{
@@ -629,6 +994,77 @@ func TestSessionHost_SubmitPromptBypassesSlashRouterWithoutStealingWriterLease(t
 	}
 }
 
+func TestSessionHost_InjectsEmbeddedTerminalCompatEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		id   string
+		env  []string
+		want string
+	}{
+		{name: "default", id: "rt-env-compat-default", env: []string{"PATH=" + os.Getenv("PATH")}, want: "1"},
+		{name: "explicit-value-preserved", id: "rt-env-compat-explicit", env: []string{"PATH=" + os.Getenv("PATH"), nexusruntime.EnvCodexDisableKeyboardEnhancement + "=0"}, want: "0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sess := registry.RuntimeSession{
+				RuntimeID:    tc.id,
+				ProviderID:   "shell",
+				ProfileID:    "local",
+				Workspace:    os.TempDir(),
+				State:        registry.StateStarting,
+				ControlLevel: registry.ControlLevelTerminal,
+			}
+			sh, err := NewSessionHost(Config{Session: sess, Binary: interactiveTestTerminalBinary, Args: []string{"-nexus-env-helper"}, Env: tc.env, Cwd: os.TempDir()})
+			if err != nil {
+				t.Fatalf("create SessionHost: %v", err)
+			}
+			if err := sh.Start(); err != nil {
+				t.Fatalf("start SessionHost: %v", err)
+			}
+			defer sh.Stop()
+			waitForHostEndpoint(t, tc.id)
+
+			client, err := protocol.NewClient(tc.id)
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			defer client.Close()
+			attachResponse, err := client.Send(protocol.CmdAttach, nil)
+			if err != nil {
+				t.Fatalf("attach: %v", err)
+			}
+			waitForTerminalReady(t, client, attachResponse.Data)
+
+			_ = client.RawConn().SetReadDeadline(time.Now().Add(5 * time.Second))
+			defer client.ClearDeadline()
+			const marker = "NEXUS_CODEX_KEYBOARD_ENV="
+			var output strings.Builder
+			// Attach may replay both helper lines before the client starts
+			// reading, so inspect the attach payload before waiting for more.
+			output.Write(attachResponse.Data)
+			for {
+				if idx := strings.Index(output.String(), marker); idx >= 0 {
+					value := output.String()[idx+len(marker):]
+					// The attach payload may be a JSON-quoted history string
+					// (escaped \r\n) or plain PTY bytes; stop at either form.
+					if end := strings.IndexAny(value, "\\\"\r\n"); end >= 0 {
+						value = value[:end]
+					}
+					if value != tc.want {
+						t.Fatalf("%s=%q, want %q; output=%q", nexusruntime.EnvCodexDisableKeyboardEnhancement, value, tc.want, output.String())
+					}
+					return
+				}
+				line, readErr := client.Reader().ReadString('\n')
+				output.WriteString(line)
+				if readErr != nil {
+					t.Fatalf("compat env marker not observed: %v; output=%q", readErr, output.String())
+				}
+			}
+		})
+	}
+}
+
 func TestSessionHost_AttachedLeaseAcquireDoesNotLeakToPTY(t *testing.T) {
 	runtimeID := "rt-lease-no-pty-leak"
 	sess := registry.RuntimeSession{
@@ -688,6 +1124,11 @@ func TestSessionHost_AttachedLeaseAcquireDoesNotLeakToPTY(t *testing.T) {
 		// May have multiple lines; find the JSON response.
 		for _, line := range strings.Split(got, "\n") {
 			line = strings.TrimSpace(line)
+			// ConPTY output has no trailing newline, so the response can
+			// share a line with escape sequences emitted just before it.
+			if i := strings.Index(line, `{"version"`); i > 0 {
+				line = line[i:]
+			}
 			if line == "" {
 				continue
 			}

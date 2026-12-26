@@ -44,6 +44,9 @@ type Monitor struct {
 	lastInterval time.Duration
 }
 
+// PaceRetention bounds the quota history kept for charts and forecasts.
+const PaceRetention = 90 * 24 * time.Hour
+
 // NewMonitor fills sane defaults for nil dependencies.
 func NewMonitor(d Dependencies) *Monitor {
 	if d.Clock == nil {
@@ -139,6 +142,8 @@ func (m *Monitor) Tick(ctx context.Context) error {
 	if !held {
 		return nil
 	}
+	// Leader-only bounded retention. Failure here never suppresses canonical quota collection.
+	_, _ = m.deps.Store.PruneCapacityPaceSamples(now.Add(-PaceRetention))
 
 	workers := m.deps.MaxConcurrency
 	if workers <= 0 {
@@ -179,7 +184,10 @@ tickLoop:
 		}(prof)
 	}
 	wg.Wait()
-
+	var resetInterval time.Duration
+	if m.deps.ResetTick != nil && ctx.Err() == nil {
+		resetInterval = m.deps.ResetTick(ctx, profiles, m.deps.OwnerID)
+	}
 	m.mu.Lock()
 	// Backoff follows fully-failed passes only: one sick account must not pin
 	// healthy accounts to the 15m ladder. Any evaluated account resets it.
@@ -194,15 +202,25 @@ tickLoop:
 	// Tick-only callers (via leaseTTL) observe the same interval, so the
 	// lease always covers the next wait even under backoff.
 	m.refreshIntervalLocked()
-	// Extend our just-acquired lease to the NEW interval: the acquire above
-	// covered the previous cadence, and a shallow-backoff→healthy recovery
-	// would otherwise leave a short TTL over a long sleep, inviting a steal.
+	if resetInterval > 0 && resetInterval < m.lastInterval {
+		m.lastInterval = resetInterval
+	}
+	// Capture the renewed TTL while holding the monitor mutex, but never
+	// perform SQLite I/O under that lock: failure reporting also needs m.mu.
+	renewTTL := m.ttlForInterval(m.lastInterval)
+	m.mu.Unlock()
+	// Extend our just-acquired lease to the NEW interval: a recovered interval
+	// must not let another monitor steal ownership during the next sleep.
 	if held {
-		if err := m.deps.Store.RenewCapacityLease(m.deps.OwnerID, now, m.ttlForInterval(m.lastInterval)); err != nil {
-			m.noteFailure()
+		if err := m.deps.Store.RenewCapacityLease(m.deps.OwnerID, now, renewTTL); err != nil {
+			m.mu.Lock()
+			m.isLeader = false
+			m.failures++
+			m.refreshIntervalLocked()
+			m.mu.Unlock()
+			return fmt.Errorf("renew capacity lease: %w", err)
 		}
 	}
-	m.mu.Unlock()
 	// The pass completed: report cancellation only if it actually landed.
 	if err := ctx.Err(); err != nil {
 		return err
@@ -271,9 +289,22 @@ func (m *Monitor) Status() Status {
 			LastObservedAt: s.UpdatedAt,
 		}
 		if o, ok := byKey[s.Key]; ok {
-			rs.RemainingPercent = o.RemainingPercent
-			rs.ResetDescription = o.ResetDescription
-			rs.LastObservedAt = o.FetchedAt
+			// Keep the in-process monitor projection consistent with the API
+			// for legacy state rows that missed their dimension columns.
+			if rs.QuotaGroup == "" {
+				rs.QuotaGroup = o.QuotaGroup
+			}
+			if rs.WindowKind == "" {
+				rs.WindowKind = o.WindowKind
+			}
+			if s.AccountScope == o.AccountScope && o.FreshAt(m.deps.Clock.Now()) {
+				rs.RemainingPercent = o.RemainingPercent
+				rs.ResetDescription = o.ResetDescription
+				rs.LastObservedAt = o.FetchedAt
+			} else {
+				// A new login must not inherit the previous account's state.
+				rs.State = StateUnknown
+			}
 		}
 		st.Resources = append(st.Resources, rs)
 	}
@@ -394,14 +425,23 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 
 	worst := StateUnknown
 	failed := false
+	snap.ProviderID, snap.ProfileID = prof.Provider, prof.Name
+	if err := RecordPace(m.deps.Store, snap, now); err != nil {
+		failed = true
+	}
 	for _, w := range snap.Windows {
+		expiry := store.CapacityObservationExpiry(snap.FetchedAt, snap.ExpiresAt, w.ResetTime)
+		var resetAt *time.Time
+		if trusted && w.ResetTime != nil && w.ResetTime.After(snap.FetchedAt) && !snap.FetchedAt.IsZero() {
+			resetAt = w.ResetTime
+		}
 		if err := m.deps.Store.UpsertCapacityObservation(store.ObservationRecord{
 			Provider: prof.Provider, Profile: prof.Name,
 			QuotaGroup: w.Group, WindowKind: w.Kind,
 			Status: string(snap.Status), Source: string(snap.Source),
 			UsedPercent: w.UsedPercent, RemainingPercent: w.RemainingPercent,
-			FetchedAt: snap.FetchedAt, ExpiresAt: expiresOrZero(snap.ExpiresAt),
-			ResetDescription: w.ResetDescription, AccountScope: scope,
+			FetchedAt: snap.FetchedAt, ExpiresAt: expiry,
+			ResetDescription: w.ResetDescription, AccountScope: scope, ResetAt: resetAt,
 		}); err != nil {
 			failed = true
 			continue
@@ -419,8 +459,8 @@ func (m *Monitor) evaluateProfile(ctx context.Context, prof model.Profile, thres
 			prev = State(rec.State)
 			prevScope = rec.AccountScope
 		}
-		if trusted {
-			state, reason = EvaluateTransition(prev, w.RemainingPercent, rateLimited, snap.FetchedAt, expiresOrZero(snap.ExpiresAt), now, thresholds)
+		if trusted && !snap.FetchedAt.IsZero() {
+			state, reason = EvaluateTransition(prev, w.RemainingPercent, rateLimited, snap.FetchedAt, expiry, now, thresholds)
 		}
 		// Scope drift persists too: re-auth under a new identity refreshes
 		// attribution even when the state itself did not move — in place, with
@@ -475,7 +515,7 @@ func (m *Monitor) persistTransition(ctx context.Context, provider, profile, grou
 	if err := m.deps.Store.UpsertCapacityState(store.CapacityStateRecord{
 		Key:      stateKey(provider, profile, group, window),
 		Provider: provider, Profile: profile,
-		QuotaGroup: "", WindowKind: "",
+		QuotaGroup: group, WindowKind: window,
 		State: string(state), Reason: reason,
 		TransitionedAt: now, UpdatedAt: now,
 		AccountScope: scopeKey(scope),
@@ -543,7 +583,7 @@ func (m *Monitor) persistTransition(ctx context.Context, provider, profile, grou
 		ID: eventID, Fingerprint: fingerprint,
 		EventType: string(eventTypeFor(state)),
 		Provider:  provider, Profile: profile,
-		QuotaGroup: "", WindowKind: "",
+		QuotaGroup: group, WindowKind: window,
 		Severity: string(state), PayloadJSON: string(payload),
 		EmittedAt: now,
 	}); err != nil {

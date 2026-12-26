@@ -3,6 +3,7 @@ package nexus
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -49,10 +50,7 @@ func (s *ProjectApplicationService) Create(ctx context.Context, name, path strin
 	if err != nil {
 		return store.Project{}, err
 	}
-	if strings.TrimSpace(path) == "" {
-		return store.Project{}, fmt.Errorf("path is required")
-	}
-	canonical, err := store.CanonicalPath(path)
+	canonical, err := ValidateProjectDirectory(path)
 	if err != nil {
 		return store.Project{}, err
 	}
@@ -111,6 +109,13 @@ func (s *ProjectApplicationService) Delete(ctx context.Context, id string) error
 	return s.nexus.DeleteProject(id)
 }
 
+func (s *ProjectApplicationService) DeleteWithOptions(ctx context.Context, id string, opts ProjectDeleteOptions) (ProjectDeleteResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ProjectDeleteResult{}, err
+	}
+	return s.nexus.DeleteProjectWithOptions(ctx, id, opts)
+}
+
 func (s *ProjectApplicationService) Events(ctx context.Context, id, agentID string, limit int) ([]store.EventMetadata, error) {
 	st, err := s.store(ctx)
 	if err != nil {
@@ -133,4 +138,29 @@ func (s *ProjectApplicationService) SaveLayout(ctx context.Context, id, layout s
 		return store.ProjectLayoutRecord{}, err
 	}
 	return st.SaveLayoutWithRevision(id, layout, revision)
+}
+
+// PruneCandidates lists projects without usage evidence and performs no write.
+func (s *ProjectApplicationService) PruneCandidates(ctx context.Context) ([]store.ProjectPruneCandidate, error) {
+	return s.ListProjectsToPrune(ctx)
+}
+
+// ValidateProjectDirectory is shared by Web, CLI and Desktop project creation.
+// It rejects missing paths and regular files before writing project state.
+func ValidateProjectDirectory(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("path is required")
+	}
+	canonical, err := store.CanonicalPath(path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(canonical)
+	if err != nil {
+		return "", fmt.Errorf("project directory unavailable: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("project path is not a directory: %s", canonical)
+	}
+	return canonical, nil
 }

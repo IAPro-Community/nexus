@@ -7,8 +7,10 @@ export type ProjectSurfaceKind =
   | 'missions'
   | 'terminals'
   | 'agents'
+  | 'outputs'
   | 'maestro'
   | 'sessions'
+  | 'chat'
   | 'settings'
   | 'resources'
   | 'legacy-runtimes'
@@ -22,8 +24,10 @@ const labels: Record<ProjectSurfaceKind, string> = {
   missions: 'Flow',
   terminals: 'Terminals',
   agents: 'Agents',
+  outputs: 'Outputs',
   maestro: 'Maestro',
   sessions: 'Sessions',
+  chat: 'Chat',
   settings: 'Settings',
   resources: 'Resources',
   'legacy-runtimes': 'Runtime Control',
@@ -69,10 +73,15 @@ export function agentTerminalSurface(
   agentName: string,
   initialPrompt = '',
   runtimeId = '',
+  projectId = '',
 ): WorkspaceSurface {
   const data: Record<string, string> = { agentId };
-  if (initialPrompt) data.initialPrompt = initialPrompt;
+  if (initialPrompt) {
+    data.initialPrompt = initialPrompt;
+    data.initialPromptId = createInitialPromptId();
+  }
   if (runtimeId) data.runtimeId = runtimeId;
+  if (projectId) data.projectId = projectId;
   const logicalKey = `agent:${agentId}:terminal`;
   return {
     id: logicalKey,
@@ -84,6 +93,22 @@ export function agentTerminalSurface(
     data,
     closable: true,
   };
+}
+
+let initialPromptSequence = 0;
+
+function createInitialPromptId(): string {
+  const randomId = globalThis.crypto?.randomUUID?.();
+  if (randomId) return randomId;
+  initialPromptSequence += 1;
+  return `initial-prompt-${Date.now().toString(36)}-${initialPromptSequence.toString(36)}`;
+}
+
+export function withoutInitialPrompt(data: Record<string, string>): Record<string, string> {
+  const next = { ...data };
+  delete next.initialPrompt;
+  delete next.initialPromptId;
+  return next;
 }
 
 export function agentConfigSurface(agentId: string, agentName: string): WorkspaceSurface {
@@ -131,4 +156,24 @@ export function flowRunSurface(runId: string, title = 'Flow Run'): WorkspaceSurf
     data: { runId },
     closable: true,
   };
+}
+
+/** Browser lives in the same window manager as terminals, with its own session identity. */
+export function browserSurface(projectId: string): WorkspaceSurface {
+  const browserId = crypto.randomUUID();
+  const logicalKey = `browser:${projectId}:${browserId}`;
+  return {
+    id: logicalKey,
+    viewId: `view:${logicalKey}`,
+    logicalKey,
+    type: 'browser',
+    title: 'Browser',
+    data: { projectId, initialUrl: 'http://localhost:3000' },
+    closable: true,
+  };
+}
+
+/** Presentation-only predicate; a browser is never a PTY runtime. */
+export function isWorkspaceWindowSurface(surface: WorkspaceSurface): boolean {
+  return isPtySurface(surface) || surface.type === 'browser';
 }

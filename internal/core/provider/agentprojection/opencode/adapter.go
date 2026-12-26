@@ -164,7 +164,6 @@ func isPermissionDenial(value string) bool {
 	return false
 }
 
-
 func EffectivePermissionProbeArgs(providerVersion, agentName string) ([]string, error) {
 	major, ok := parseMajor(providerVersion)
 	if !ok {
@@ -225,18 +224,18 @@ func (a *Adapter) Capabilities(_ context.Context, providerVersion string) projec
 			ToolPermissions: unknown,
 			ModelOverride:   unknown,
 			ProjectScope: projection.CapabilityEvidence{
-				Status: projection.CapabilityUnsupported,
-				Tested: true,
+				Status:   projection.CapabilityUnsupported,
+				Tested:   true,
 				Evidence: "this milestone intentionally permits NEXUS_PROFILE scope only",
 			},
 			UserScope: projection.CapabilityEvidence{
-				Status: projection.CapabilityUnsupported,
-				Tested: true,
+				Status:   projection.CapabilityUnsupported,
+				Tested:   true,
 				Evidence: "this milestone intentionally permits NEXUS_PROFILE scope only",
 			},
 			RemoteProtocol: projection.CapabilityEvidence{
-				Status: projection.CapabilityUnsupported,
-				Tested: true,
+				Status:   projection.CapabilityUnsupported,
+				Tested:   true,
 				Evidence: "remote/A2A projection is outside the OpenCode adapter milestone",
 			},
 		}
@@ -394,8 +393,8 @@ func (a *Adapter) Plan(ctx context.Context, req projection.Request) (*projection
 				kind = projection.ConflictUnmanaged
 			}
 			plan.Conflicts = append(plan.Conflicts, projection.Conflict{
-				Path: artifact.Path,
-				Kind: kind,
+				Path:   artifact.Path,
+				Kind:   kind,
 				Detail: fmt.Sprintf("ownership state %s; Nexus will not overwrite this file", state),
 			})
 		}
@@ -797,9 +796,7 @@ func parseMajor(version string) (int, bool) {
 	version = strings.TrimSpace(strings.ToLower(version))
 	version = strings.TrimPrefix(version, "opencode")
 	version = strings.TrimSpace(version)
-	if strings.HasPrefix(version, "v") {
-		version = strings.TrimPrefix(version, "v")
-	}
+	version = strings.TrimPrefix(version, "v")
 	if version == "" {
 		return 0, false
 	}

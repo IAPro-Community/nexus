@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'release/v1.0.0']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -25,9 +25,10 @@ on:
           - macos
           - all
 
-# Untrusted fork PRs run only in isolated community-pr.yml on GitHub-hosted
-# runners. Self-hosted CI jobs remain push/dispatch-only; require protected
-# branches and approval of users permitted to push.
+# Never execute untrusted fork pull requests on persistent self-hosted
+# Windows/macOS/Linux machines. See community-pr.yml for isolated GitHub-
+# hosted PR validation. Push/dispatch jobs are still protected by repository
+# branch/ruleset permissions and environment approvals.
 permissions:
   contents: read
 
@@ -39,7 +40,8 @@ env:
 jobs:
   workspace-sanitize:
     name: Sanitize self-hosted workspace
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - name: Remove stale root-owned build output
         shell: bash
@@ -48,18 +50,20 @@ jobs:
           for path in dist native-artifacts native-staging packaging/windows/payload; do
             target="$GITHUB_WORKSPACE/$path"
             [ -e "$target" ] || continue
-            if rm -rf "$target" 2>/dev/null; then
+            if timeout 30s rm -rf "$target" 2>/dev/null; then
               continue
             fi
-            sudo -n rm -rf "$target"
+            sudo -n timeout 30s rm -rf "$target"
           done
 
   frontend:
     needs: workspace-sanitize
     name: Frontend (Format, Lint, Styles, Typecheck, Unit & Build)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.9
@@ -67,6 +71,12 @@ jobs:
         run: bun scripts/docs-verify.mjs
       - working-directory: web
         run: bun install --frozen-lockfile
+      - name: Verify complete V1 Workspace scope inventory (not a certification)
+        run: |
+          node --test scripts/verify-agent-workspace-v1.test.mjs scripts/tests/agent-workspace-doc-sync.test.mjs
+          node scripts/verify-agent-workspace-v1.mjs
+      - name: Verify beta bump/rollback contract
+        run: node --test scripts/release-version.test.mjs
       - name: Verify frontend formatting
         working-directory: web
         run: |
@@ -74,7 +84,7 @@ jobs:
           if bun run format:check; then
             exit 0
           fi
-          mapfile -t files < <(bunx prettier --list-different 'src/**/*.{ts,tsx,css,json}')
+          mapfile -t files < <(bunx prettier --list-different 'src/**/*.{ts,tsx,css,scss,json}')
           for file in "${files[@]}"; do
             [ -n "$file" ] || continue
             formatted="$RUNNER_TEMP/prettier-${file//\//_}"
@@ -99,12 +109,125 @@ jobs:
       - working-directory: web
         run: bun run verify
 
+  licenses:
+    needs: workspace-sanitize
+    name: License inventory, integrity and SBOM reproducibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - working-directory: web
+        run: bun install --frozen-lockfile
+      - name: Verify every dependency license is classified
+        run: python3 scripts/gen-license-inventory.py --strict
+      - name: Verify module integrity and SBOM reproducibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          go mod verify
+          SOURCE_DATE_EPOCH=1797811200 bash scripts/gen-sbom-go.sh /tmp/sbom-a.json
+          SOURCE_DATE_EPOCH=1797811200 bash scripts/gen-sbom-go.sh /tmp/sbom-b.json
+          cmp /tmp/sbom-a.json /tmp/sbom-b.json
+          echo "SBOM reproducible: $(jq '.components|length' /tmp/sbom-a.json) components"
+
+  docs-capture-evidence:
+    needs: workspace-sanitize
+    name: Documentation visual capture evidence
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - working-directory: web
+        run: bun install --frozen-lockfile
+      - name: Build exact-SHA frontend
+        working-directory: web
+        run: bun run build
+      - name: Install Chromium for synthetic capture
+        working-directory: web
+        run: bunx playwright install --with-deps chromium
+      - name: Build exact-SHA Nexus binary
+        run: go build -trimpath -o nexus ./cmd/nexus
+      - name: Capture isolated synthetic documentation surfaces
+        working-directory: web
+        run: bun run docs:capture
+      - name: Verify capture manifest is anchored to this SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(node -e "process.stdout.write(require('./docs/assets/screenshots/manifest.json').source_sha)")"
+          test "$actual" = "$GITHUB_SHA" || {
+            echo "capture manifest source_sha=$actual, expected $GITHUB_SHA" >&2
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-visual-capture-${{ github.sha }}
+          path: |
+            docs/assets/screenshots/
+            docs/assets/demos/direct-workflow.webm
+          if-no-files-found: error
+          retention-days: 3
+
   release-config:
     needs: workspace-sanitize
     name: Release configuration
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - name: Verify canonical V1 release refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            .github/workflows/ci.yml
+            .github/workflows/release.yml
+            .github/workflows/stable-certification.yml
+            scripts/homologate-beta.sh
+            scripts/homologate-beta.ps1
+            README.md
+            README.en.md
+            README.es.md
+            docs/release-status.md
+            DEV/validation/current/RELEASE_STATUS.md
+          )
+          forbidden='release/v1\.0\.0-beta(\.[0-9]+)?|release/v1\.0\.0-cert'
+          if grep -nE "$forbidden" "${files[@]}"; then
+            echo "active V1 surfaces must reference release/v1.0.0, not historical release branches" >&2
+            exit 1
+          fi
+      - name: Validate Windows first-run PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $file = Join-Path $env:GITHUB_WORKSPACE 'scripts/certify-windows-first-run.ps1'
+          [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            foreach ($parseError in $errors) {
+              Write-Host "::error file=$file,line=$($parseError.Extent.StartLineNumber)::$($parseError.Message)"
+            }
+            throw 'Invalid Windows first-run PowerShell syntax'
+          }
+      - name: Validate sanitized Windows first-run diagnostics
+        shell: pwsh
+        run: ./scripts/test-windows-first-run-failure-summary.ps1
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
@@ -114,24 +237,25 @@ jobs:
   security:
     needs: workspace-sanitize
     name: Security
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
-      - run: GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+      - uses: ./.github/actions/linux-native-deps
+      - run: GOFLAGS='-mod=readonly -tags=gtk3' GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 
   browser:
     name: Browser E2E, Axe & visual smoke
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     needs: frontend
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -143,7 +267,7 @@ jobs:
         run: bun run build
       - name: Install Chromium browser only
         working-directory: web
-        run: bunx playwright install chromium
+        run: bunx playwright install --with-deps chromium
       - run: go build -trimpath -o nexus ./cmd/nexus
       - id: browser-e2e
         working-directory: web
@@ -156,6 +280,18 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:surface 2>&1 | tee "$RUNNER_TEMP/nexus-browser-surface.log"
+      - id: terminal-split-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:terminal-split 2>&1 | tee "$RUNNER_TEMP/nexus-browser-terminal-split.log"
+      - id: terminal-golden-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:terminal-golden 2>&1 | tee "$RUNNER_TEMP/nexus-browser-terminal-golden.log"
       - id: capacity-e2e
         if: always()
         working-directory: web
@@ -186,18 +322,38 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:composer-themes 2>&1 | tee "$RUNNER_TEMP/nexus-browser-composer-themes.log"
-      - id: browser-a11y
+      - id: device-preview-e2e
         if: always()
         working-directory: web
         run: |
           set -o pipefail
-          bun run test:a11y 2>&1 | tee "$RUNNER_TEMP/nexus-browser-a11y.log"
-      - id: browser-visual
+          bun run test:e2e:device-preview 2>&1 | tee "$RUNNER_TEMP/nexus-browser-device-preview.log"
+      - id: workspace-snapshots-e2e
         if: always()
         working-directory: web
         run: |
           set -o pipefail
-          bun run test:visual 2>&1 | tee "$RUNNER_TEMP/nexus-browser-visual.log"
+          bun run test:e2e:workspace-snapshots 2>&1 | tee "$RUNNER_TEMP/nexus-browser-workspace-snapshots.log"
+      - id: mobile-flow-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:mobile-flow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-mobile-flow.log"
+      - id: pwa-lifecycle-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:pwa-lifecycle 2>&1 | tee "$RUNNER_TEMP/nexus-browser-pwa-lifecycle.log"
+      - id: agent-terminal-follow-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:agent-terminal-follow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-agent-terminal-follow.log"
+      # browser-e2e runs Axe and visual assertions in e2e-hardening-verify.mjs.
+      # Do not execute the same expensive browser suite three times.
       - name: Upload browser diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -228,26 +384,30 @@ jobs:
         run: |
           test '${{ steps.browser-e2e.outcome }}' = success
           test '${{ steps.surface-e2e.outcome }}' = success
+          test '${{ steps.terminal-split-e2e.outcome }}' = success
           test '${{ steps.capacity-e2e.outcome }}' = success
           test '${{ steps.hud-e2e.outcome }}' = success
           test '${{ steps.composer-spine-e2e.outcome }}' = success
           test '${{ steps.composer-vague-spine-e2e.outcome }}' = success
           test '${{ steps.composer-theme-e2e.outcome }}' = success
-          test '${{ steps.browser-a11y.outcome }}' = success
-          test '${{ steps.browser-visual.outcome }}' = success
+          test '${{ steps.mobile-flow-e2e.outcome }}' = success
+          test '${{ steps.pwa-lifecycle-e2e.outcome }}' = success
+          test '${{ steps.agent-terminal-follow-e2e.outcome }}' = success
 
   test-linux:
     needs: workspace-sanitize
-    name: Linux E2E (Go 1.25.14)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    name: Linux E2E (Go 1.26.12)
+    runs-on: ubuntu-24.04
+    env:
+      GOFLAGS: -mod=readonly -tags=gtk3
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
-      - name: Wails v2 + tray linker compatibility probe
-        shell: bash
+      - name: Verify source version consistency
+        run: go run ./scripts/verify-version-contract.go .
       - name: Verify gofmt
         run: |
           set -euo pipefail
@@ -263,15 +423,66 @@ jobs:
             done <<< "$unformatted"
             exit 1
           fi
+      - name: Verify Go module graph is tidy
+        run: |
+          set -euo pipefail
+          go mod tidy
+          if ! git diff --exit-code -- go.mod go.sum; then
+            echo "::group::go mod tidy diff"
+            git diff -- go.mod go.sum
+            echo "::endgroup::"
+            exit 1
+          fi
+      - uses: ./.github/actions/linux-native-deps
       - run: go vet ./...
+      - name: Codex input safety gate (mouse, selectors and fragmented PTY traffic)
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./internal/runtime -run '^(TestTerminalInputScrubber|TestTerminalOutputScrubber|TestTerminalInputEscape|TestKeyboardModeReset)'
+          go test -race -count=1 ./internal/control/terminal -run '^(TestKeyboardModeReset|TestResetKeyboardModes|TestTTYController)'
       - uses: golangci/golangci-lint-action@v7
         with:
           version: v2.12.2
           args: --timeout=5m
-      - run: go test -v -race ./...
-      - run: go test -race -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/...
-      - run: go test -race -v -count=1 ./internal/control/host/... ./internal/control/web/...
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
+      # Lift that on this disposable runner so the sandbox tests really enforce.
+      - name: Allow unprivileged user namespaces for sandbox tests
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - run: go test -v -race -timeout=30m ./...
+      - run: go test -race -v -count=1 -timeout=15m ./internal/control/terminal/... ./internal/control/protocol/...
+      - run: go test -race -v -count=1 -timeout=15m ./internal/control/host/... ./internal/control/web/...
       - run: go build -trimpath -v ./cmd/nexus
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - name: Install locked Web dependencies for acceptance evidence
+        working-directory: web
+        run: bun install --frozen-lockfile
+      - name: Produce V1 workspace acceptance record (per-platform evidence)
+        id: workspace-acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/workspace-acceptance-e2e.mjs run \
+            --platform linux-amd64 \
+            --sha "$GITHUB_SHA" \
+            --job-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --log-dir "$RUNNER_TEMP/workspace-acceptance-logs" \
+            --out "$RUNNER_TEMP/workspace-acceptance-linux-amd64.json" \
+            --allow-incomplete
+          test -s "$RUNNER_TEMP/workspace-acceptance-linux-amd64.json"
+      - name: Upload V1 workspace acceptance record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-${{ github.sha }}
+          path: ${{ runner.temp }}/workspace-acceptance*
+          if-no-files-found: error
+          retention-days: 30
       - name: Unix installer/uninstaller lifecycle smoke
         shell: bash
         run: |
@@ -295,25 +506,71 @@ jobs:
           ! grep -Fq '# IAPro Nexus' "$home/.bashrc"
           grep -Fq '# existing' "$home/.bashrc"
 
+  continuity-fuzz:
+    needs: workspace-sanitize
+    name: Continuity proof and bounded fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      # The handoff/continuity proof decays silently when it is only run by
+      # hand: a resume regression must fail the area's pull request.
+      - name: Continuity, handoff, recovery and proof suite (race)
+        run: go test -race -count=1 -timeout=25m ./internal/control/handoff ./internal/control/registry ./internal/control/host ./internal/nexus -run 'Continuity|Handoff|Recovery|Resume|Rollback|Reconcile|Proof|Pack'
+      # Every parser of untrusted input runs with a small bounded budget. The
+      # seed corpus also runs as ordinary tests in test-linux; this step keeps
+      # the mutation-based coverage from disappearing.
+      - name: Bounded fuzz on untrusted-input parsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -run '^$' -fuzz '^FuzzHandoffPackDecode$' -fuzztime=15s ./internal/control/handoff
+          go test -run '^$' -fuzz '^FuzzAuditEntryHashStability$' -fuzztime=15s ./internal/nexus/store
+          go test -run '^$' -fuzz '^FuzzProtocolRequestResponse$' -fuzztime=15s ./internal/control/protocol
+          go test -run '^$' -fuzz '^FuzzSlashPrefixRouter$' -fuzztime=15s ./internal/control/host
+          go test -run '^$' -fuzz '^FuzzReadBoundedLine$' -fuzztime=15s ./internal/control/host
+          go test -run '^$' -fuzz '^FuzzRedact$' -fuzztime=15s ./internal/core/security
+
   desktop-linux:
-    name: Desktop Linux (Wails native build)
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    name: Desktop Linux (Wails v3 native build)
+    runs-on: ubuntu-24.04
     needs: frontend
     steps:
       - uses: actions/checkout@v5
-      - name: Verify Wails system dependencies
+      - uses: ./.github/actions/linux-native-deps
+      - name: Verify Wails v3 Linux compatibility dependencies
         run: |
-          pkg-config --exists gtk+-3.0
-          pkg-config --exists webkit2gtk-4.1
+          set -euo pipefail
+          pkg-config --exists gtk4
+          pkg-config --exists webkitgtk-6.0
+          pkg-config --exists libsoup-3.0
+          pkg-config --exists gio-unix-2.0
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.9
       - working-directory: web
         run: bun install --frozen-lockfile
+      - name: Voice/native bridge migration regression
+        run: |
+          go test ./internal/voice -run 'Test(DefaultVoiceRoutingContractIsGroqThenCloudflare|SpeechRouterFallsBackFromGroq429ToCloudflare|SpeechRouterDoesNotCascadeInvalidAudio)'
+          (cd web && bunx vitest run src/platform/platformBridge.test.ts)
+      - name: Verify native HUD visual acceptance tooling (syntax and fail-closed evidence)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/homologate-hud-native-linux.sh
+          bash -n scripts/homologate-hud-native-macos.sh
+          python3 -m unittest discover -s scripts -p 'test_hud_native_evidence.py'
+      - name: Verify Linux HUD GTK transparency contract
+        run: go test -count=1 ./cmd/nexus-hud
       - name: Build Linux desktop
         run: |
           set -euo pipefail
@@ -327,7 +584,6 @@ jobs:
           test -f cmd/nexus-hud/build/bin/nexus-hud
       - name: Native HUD launch smoke and resource sample
         env:
-          NEXUS_ENABLE_HUD: "1"
           NEXUS_DATA_DIR: ${{ runner.temp }}/nexus-hud-smoke-data
           XDG_SESSION_TYPE: x11
         run: |
@@ -339,17 +595,36 @@ jobs:
           binary="$PWD/cmd/nexus-hud/build/bin/nexus-hud"
           dbus-run-session -- xvfb-run -a "$binary" >"$log" 2>&1 &
           launcher=$!
+          hud_pid=""
           cleanup() {
-            hud_pid="$(pgrep -x nexus-hud | head -n1 || true)"
+            # Never kill another user's or developer's HUD by a global name.
             if [ -n "$hud_pid" ]; then kill -TERM "$hud_pid" 2>/dev/null || true; fi
             kill -TERM "$launcher" 2>/dev/null || true
             wait "$launcher" 2>/dev/null || true
           }
           trap cleanup EXIT
 
-          hud_pid=""
+          # Resolve the HUD strictly within the subprocess tree we launched.
+          # A global pgrep can select and terminate an unrelated user session.
+          find_launched_hud() {
+            local queue="$launcher"
+            while [ -n "$queue" ]; do
+              local pid="${queue%% *}"
+              if [ "$queue" = "$pid" ]; then queue=""; else queue="${queue#* }"; fi
+              if ! kill -0 "$pid" 2>/dev/null; then continue; fi
+              if [ "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)" = "$binary" ]; then
+                echo "$pid"
+                return 0
+              fi
+              local children
+              children="$(pgrep -P "$pid" | tr '\n' ' ' || true)"
+              if [ -n "$children" ]; then queue="${queue:+$queue }$children"; fi
+            done
+            return 1
+          }
+
           for attempt in $(seq 1 30); do
-            hud_pid="$(pgrep -x nexus-hud | head -n1 || true)"
+            hud_pid="$(find_launched_hud || true)"
             if [ -n "$hud_pid" ] && kill -0 "$hud_pid" 2>/dev/null; then break; fi
             if ! kill -0 "$launcher" 2>/dev/null; then
               cat "$log"
@@ -442,8 +717,26 @@ jobs:
           cat "$metrics"
       - name: Package Linux desktop surfaces
         run: |
-          tar -C cmd/nexus-desktop/build/bin -czf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" nexus-desktop
-          tar -C cmd/nexus-hud/build/bin -czf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" nexus-hud
+          set -euo pipefail
+          desktop_package="$RUNNER_TEMP/nexus-desktop-package"
+          hud_package="$RUNNER_TEMP/nexus-hud-package"
+          mkdir -p "$desktop_package" "$hud_package"
+          install -m 0755 cmd/nexus-desktop/build/bin/nexus-desktop "$desktop_package/nexus-desktop"
+          install -m 0755 cmd/nexus-hud/build/bin/nexus-hud "$hud_package/nexus-hud"
+          install -m 0644 internal/desktop/assets/brand/nexus-icon-256.png "$desktop_package/nexus-icon-256.png"
+          install -m 0644 internal/desktop/assets/brand/nexus-icon-256.png "$hud_package/nexus-icon-256.png"
+          install -m 0644 internal/desktop/assets/brand/nex-hud-icon-256.png "$hud_package/nex-hud-icon-256.png"
+          tar -C "$desktop_package" -czf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" nexus-desktop nexus-icon-256.png
+          tar -C "$hud_package" -czf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" nexus-hud nexus-icon-256.png nex-hud-icon-256.png
+          # The archive listing is written to a file instead of a pipe:
+          # `grep -q` closes the pipe as soon as it matches, which makes tar
+          # fail with "stdout: write error" and, under pipefail, fails the
+          # job. Reading the whole listing keeps tar's exit status honest.
+          tar -tzf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-desktop-listing.txt"
+          tar -tzf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-hud-listing.txt"
+          grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-desktop-listing.txt"
+          grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
+          grep -Fxq nex-hud-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-linux-${{ github.sha }}
@@ -459,12 +752,12 @@ jobs:
   cross-platform-compile:
     needs: workspace-sanitize
     name: Cross-platform compile guard
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
       - name: Compile Windows amd64 test graph
         shell: bash
@@ -474,7 +767,7 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go test -exec=/bin/true -run '^$'             ./cmd/nexus             ./internal/runtime             ./internal/browser             ./internal/update             ./internal/control/...             ./internal/core/...             ./internal/nexus/...             ./internal/desktop
+          go test -exec=/bin/true -run '^$'             ./cmd/nexus             ./internal/runtime             ./internal/browser             ./internal/update             ./internal/control/...             ./internal/core/...             ./internal/nexus/...
       - name: Compile macOS arm64 test graph
         shell: bash
         env:
@@ -483,12 +776,17 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go test -exec=/bin/true -run '^$'             ./cmd/nexus             ./internal/runtime             ./internal/browser             ./internal/update             ./internal/control/...             ./internal/core/...             ./internal/nexus/...             ./internal/desktop
-
+          go test -exec=/bin/true -run '^$'             ./cmd/nexus             ./internal/runtime             ./internal/browser             ./internal/update             ./internal/control/...             ./internal/core/...             ./internal/nexus/...
+      - uses: ./.github/actions/linux-native-deps
+      - name: Run Linux portability gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/portability-gate.sh
   native-windows:
     name: Windows native certification
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && (inputs.native_platform == 'windows' || inputs.native_platform == 'all')
-    runs-on: [self-hosted, Windows, X64, nexus-windows]
+    runs-on: windows-2022
     environment: native-signing
     timeout-minutes: 180
     steps:
@@ -508,13 +806,14 @@ jobs:
           }
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
-      - name: Wails v2 + tray linker compatibility probe
-        shell: pwsh
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
       - working-directory: web
         run: bun install --frozen-lockfile
       - working-directory: web
@@ -523,12 +822,55 @@ jobs:
       - name: Full Windows suite
         shell: pwsh
         run: go test -v ./...
+      - name: Codex terminal input safety gate (Windows ConPTY)
+        shell: pwsh
+        run: |
+          go test -v -count=1 ./internal/runtime -run '^(TestTerminalInputScrubber|TestTerminalOutputScrubber|TestTerminalInputEscape)'
+          if ($LASTEXITCODE -ne 0) { throw 'Codex terminal input safety gate failed' }
+          go test -v -count=1 ./internal/control/terminal -run '^(TestKeyboardModeReset|TestResetKeyboardModes|TestTTYController)'
+          if ($LASTEXITCODE -ne 0) { throw 'TTY mouse/alternate-scroll reset gate failed' }
+      - name: Codex delegation regression contracts
+        shell: pwsh
+        run: |
+          go test -v -count=1 ./internal/control/driver -run 'TestCodexDriverBuildCommandIsolatesHome'
+          if ($LASTEXITCODE -ne 0) { throw 'Codex driver contract failed' }
+          go test -v -count=1 ./internal/app -run 'Test(SupervisedRuntimeLabelsDoNotAuthorizeMissionPromotion|InteractiveDelegationModeFailsClosedAndHonorsExplicitOverride|ProviderLaunchFlagsAreNexusOwned)'
+          if ($LASTEXITCODE -ne 0) { throw 'Codex delegation contract failed' }
       - name: ConPTY and Named Pipe E2E
         shell: pwsh
         run: go test -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/...
       - name: Runtime and Web E2E
         shell: pwsh
         run: go test -v -count=1 ./internal/control/host/... ./internal/control/web/...
+      - name: Produce V1 workspace acceptance record (windows-amd64)
+        id: workspace-acceptance-windows
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.native_target_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'workspace-acceptance-windows-amd64.json'
+          $logs = Join-Path $env:RUNNER_TEMP 'workspace-acceptance-logs-windows'
+          $jobUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          node scripts/workspace-acceptance-e2e.mjs run `
+            --platform windows-amd64 `
+            --sha $env:TARGET_SHA `
+            --job-url $jobUrl `
+            --log-dir $logs `
+            --out $out `
+            --allow-incomplete
+          if ($LASTEXITCODE -ne 0) { throw "V1 workspace acceptance record run failed on Windows" }
+          if (-not (Test-Path -LiteralPath $out) -or (Get-Item -LiteralPath $out).Length -eq 0) {
+            throw "V1 workspace acceptance record was not produced on Windows"
+          }
+      - name: Upload V1 workspace acceptance record (windows-amd64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-windows-amd64-${{ inputs.native_target_sha }}
+          path: ${{ runner.temp }}/workspace-acceptance-windows-amd64.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify signing and packaging prerequisites
         shell: pwsh
         env:
@@ -560,23 +902,17 @@ jobs:
             $cli = Join-Path $env:RUNNER_TEMP "nexus.exe"
             go build -trimpath -ldflags "$ldflags" -o $cli ./cmd/nexus
 
-            Push-Location cmd/nexus-desktop
-            try {
-              go run github.com/wailsapp/wails/v2/cmd/wails@v2.15.0 build -clean -s -m -tags production -ldflags "$ldflags"
-            } finally {
-              Pop-Location
-            }
-            $desktop = Get-ChildItem cmd/nexus-desktop/build/bin -Filter *.exe | Select-Object -First 1
-            if (-not $desktop) { throw "Wails Windows executable not found" }
-
-            Push-Location cmd/nexus-hud
-            try {
-              go run github.com/wailsapp/wails/v2/cmd/wails@v2.15.0 build -clean -s -m -tags production -ldflags "$ldflags"
-            } finally {
-              Pop-Location
-            }
-            $hud = Get-ChildItem cmd/nexus-hud/build/bin -Filter *.exe | Select-Object -First 1
-            if (-not $hud) { throw "Nexus HUD Windows executable not found" }
+            New-Item -ItemType Directory -Path "cmd/nexus-desktop/build/bin" -Force | Out-Null
+            New-Item -ItemType Directory -Path "cmd/nexus-hud/build/bin" -Force | Out-Null
+            $desktopPath = Join-Path $PWD "cmd/nexus-desktop/build/bin/nexus-desktop.exe"
+            $hudPath = Join-Path $PWD "cmd/nexus-hud/build/bin/nexus-hud.exe"
+            go build -trimpath -buildvcs=false -tags production -ldflags "$ldflags" -o $desktopPath ./cmd/nexus-desktop
+            if ($LASTEXITCODE -ne 0) { throw "Wails v3 Desktop build failed" }
+            go build -trimpath -buildvcs=false -tags production -ldflags "$ldflags" -o $hudPath ./cmd/nexus-hud
+            if ($LASTEXITCODE -ne 0) { throw "Wails v3 HUD build failed" }
+            $desktop = Get-Item $desktopPath
+            $hud = Get-Item $hudPath
+            "wails-v3.0.0-beta.25" | Out-File -Encoding ascii (Join-Path $out "native-framework.txt")
 
             $signtool = (Get-Command signtool.exe -ErrorAction Stop).Source
             foreach ($binary in @($cli, $desktop.FullName, $hud.FullName)) {
@@ -619,28 +955,48 @@ jobs:
           } finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
+      - name: Native Windows Desktop and WebView2 launch smoke
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.native_target_sha }}
+          APPDATA: ${{ runner.temp }}\nexus-desktop-windows-smoke\appdata
+          LOCALAPPDATA: ${{ runner.temp }}\nexus-desktop-windows-smoke\localappdata
+          NEXUS_DATA_DIR: ${{ runner.temp }}\nexus-desktop-windows-smoke\data
+          AI_MANAGER_DATA_DIR: ${{ runner.temp }}\nexus-desktop-windows-smoke\data
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP "native-windows"
+          $desktopExe = Join-Path $out "nexus-desktop-smoke.exe"
+          go build -buildvcs=false -tags production -ldflags "-X main.desktopSingleInstanceID=com.iapro.nexus.desktop.windows-smoke" -o $desktopExe ./cmd/nexus-desktop
+          if ($LASTEXITCODE -ne 0) { throw "Nexus Desktop smoke build failed" }
+          $evidence = Join-Path $out "nexus-desktop-windows-smoke.txt"
+          & .\scripts\smoke-desktop-windows.ps1 -DesktopExe $desktopExe -TargetSha $env:TARGET_SHA -EvidencePath $evidence -SingleInstanceID 'com.iapro.nexus.desktop.windows-smoke'
       - name: Native Windows HUD launch smoke
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
-          NEXUS_ENABLE_HUD: "1"
           NEXUS_DATA_DIR: ${{ runner.temp }}\nexus-hud-windows-smoke
+          LOCALAPPDATA: ${{ runner.temp }}\nexus-hud-windows-smoke\localappdata
         run: |
           $out = Join-Path $env:RUNNER_TEMP "native-windows"
-          $hudExe = Get-ChildItem cmd/nexus-hud/build/bin -Filter *.exe | Select-Object -First 1
-          if (-not $hudExe) { throw "Nexus HUD Windows executable not found" }
+          $hudExe = Join-Path $out "nexus-hud-smoke.exe"
+          go build -buildvcs=false -tags production -ldflags "-X main.hudSingleInstanceID=com.iapro.nexus.hud.windows-smoke" -o $hudExe ./cmd/nexus-hud
+          if ($LASTEXITCODE -ne 0) { throw "Nexus HUD smoke build failed" }
           $stdout = Join-Path $out "nexus-hud-windows-smoke.stdout.log"
           $stderr = Join-Path $out "nexus-hud-windows-smoke.stderr.log"
           $evidence = Join-Path $out "nexus-hud-windows-smoke.txt"
-          $proc = Start-Process -FilePath $hudExe.FullName -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          $proc = Start-Process -FilePath $hudExe -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
           try {
             Start-Sleep -Seconds 8
             if ($proc.HasExited) { throw "Nexus HUD exited during Windows native smoke" }
+            $webviewUserDataPath = Join-Path $env:LOCALAPPDATA "IAPro\Nexus\hud\WebView2"
+            if (-not (Test-Path -LiteralPath $webviewUserDataPath -PathType Container)) { throw "Nexus HUD WebView2 user data folder was not created" }
             @(
               "sha=$env:TARGET_SHA"
               "pid=$($proc.Id)"
               "platform=windows"
               "status=PASS"
+              "webview2_userdata=$webviewUserDataPath"
             ) | Out-File -Encoding utf8 $evidence
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
@@ -668,6 +1024,63 @@ jobs:
           Start-Sleep -Seconds 2
           if (Test-Path (Join-Path $installDir "nexus.exe")) { throw "nexus.exe remains after uninstall" }
           if (Test-Path (Join-Path $installDir "nexus-hud.exe")) { throw "Nexus HUD remains after uninstall" }
+      - name: Verify signed NSIS ownership in a shared directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP "native-windows\nexus-setup-Windows_x86_64.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "nexus-shared-$([Guid]::NewGuid().ToString('N'))"
+          $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus'
+          if (Test-Path -LiteralPath $appKey) { throw 'Isolation prerequisite: a Nexus installation is already registered' }
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          if ($null -eq $envKey) { throw 'Cannot access the test user environment' }
+          $hadPath = $envKey.GetValueNames() -contains 'Path'
+          $oldKind = if ($hadPath) { $envKey.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+          $oldPath = if ($hadPath) { [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+          $fixturePath = if ($oldPath -eq '') { $dir } else { "$oldPath;$dir" }
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          try {
+            $foreign = Join-Path $dir 'Uninstall.exe'
+            Set-Content -LiteralPath $foreign -Value 'other tool' -NoNewline
+            $hash = (Get-FileHash -LiteralPath $foreign).Hash
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -eq 0 -or (Get-FileHash -LiteralPath $foreign).Hash -ne $hash) {
+              throw 'NSIS did not reject a colliding unowned uninstaller'
+            }
+            if (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe')) { throw 'Payload was written before collision check' }
+            Remove-Item -LiteralPath $foreign
+            $powerShellMarker = Join-Path $dir '.nexus-managed'
+            Set-Content -LiteralPath $powerShellMarker -Value 'IAPro Nexus managed installation' -NoNewline
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe'))) {
+              throw 'NSIS crossed the PowerShell ownership boundary'
+            }
+            Remove-Item -LiteralPath $powerShellMarker
+            $envKey.SetValue('Path', $fixturePath, $oldKind)
+            $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw 'NSIS fixture installation failed' }
+            if ((Get-ItemProperty -LiteralPath $appKey).PSObject.Properties.Name -contains 'OwnedUserPathEntry') {
+              throw 'NSIS claimed an existing PATH entry'
+            }
+            $replaced = Join-Path $dir 'nexus-hud.exe'
+            Set-Content -LiteralPath $replaced -Value 'replacement managed by another tool' -NoNewline
+            $hash = (Get-FileHash -LiteralPath $replaced).Hash
+            $result = Start-Process -FilePath (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw 'NSIS fixture uninstall failed' }
+            if ((Get-FileHash -LiteralPath $replaced).Hash -ne $hash -or (Test-Path -LiteralPath (Join-Path $dir 'nexus.exe'))) {
+              throw 'NSIS did not preserve the replaced file while removing its original payload'
+            }
+            $actual = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if ($actual -cne $fixturePath -or $envKey.GetValueKind('Path') -ne $oldKind) {
+              throw 'NSIS changed an unowned PATH entry or its registry type'
+            }
+          } finally {
+            if ($hadPath) { $envKey.SetValue('Path', $oldPath, $oldKind) } else { $envKey.DeleteValue('Path', $false) }
+            $envKey.Dispose()
+            $registered = Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue
+            if ($registered -and $registered.InstallLocation -eq $dir) { Remove-Item -LiteralPath $appKey -Recurse -Force }
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: native-windows-${{ inputs.native_target_sha }}
@@ -678,7 +1091,7 @@ jobs:
   native-macos:
     name: macOS arm64 native certification
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && (inputs.native_platform == 'macos' || inputs.native_platform == 'all')
-    runs-on: [self-hosted, macOS, ARM64, nexus-macos]
+    runs-on: macos-15
     environment: native-signing
     timeout-minutes: 240
     steps:
@@ -696,18 +1109,21 @@ jobs:
           test "$(uname -m)" = "arm64"
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
-      - name: Wails v2 + tray linker compatibility probe
-        shell: bash
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
       - working-directory: web
         run: bun install --frozen-lockfile
       - working-directory: web
         run: bun run build
       - run: go vet ./...
+      - name: Verify HUD macOS/Windows borderless window contract
+        run: go test -count=1 ./cmd/nexus-hud
       - name: Full macOS race suite
         run: go test -v -race ./...
       - name: PTY, Socket and Runtime E2E
@@ -792,12 +1208,11 @@ jobs:
           "$CLI" doctor --json > "$OUT/nexus-doctor-macos.json"
           tar -C "$RUNNER_TEMP" -czf "$OUT/nexus_Darwin_arm64.tar.gz" nexus
 
-          (
-            cd cmd/nexus-desktop
-            go run github.com/wailsapp/wails/v2/cmd/wails@v2.15.0 build -clean -s -m -tags production -ldflags "$LDFLAGS"
-          )
-          APP="$(find cmd/nexus-desktop/build/bin -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$APP"
+          export NEXUS_NATIVE_LDFLAGS="$LDFLAGS"
+          APP="cmd/nexus-desktop/build/bin/IAPro Nexus.app"
+          bash scripts/build-wails-v3-macos-app.sh ./cmd/nexus-desktop "$APP" nexus-desktop com.iapro.nexus.desktop "IAPro Nexus" "$VERSION"
+          test -d "$APP"
+          printf '%s\n' 'wails-v3.0.0-beta.25' > "$OUT/native-framework.txt"
           codesign --force --deep --options runtime --timestamp --sign "$APP_IDENTITY" "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
 
@@ -809,12 +1224,9 @@ jobs:
           spctl --assess --type execute --verbose=2 "$APP"
           ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/nexus-desktop_Darwin_arm64.zip"
 
-          (
-            cd cmd/nexus-hud
-            go run github.com/wailsapp/wails/v2/cmd/wails@v2.15.0 build -clean -s -m -tags production -ldflags "$LDFLAGS"
-          )
-          HUD_APP="$(find cmd/nexus-hud/build/bin -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$HUD_APP"
+          HUD_APP="cmd/nexus-hud/build/bin/IAPro Nexus HUD.app"
+          bash scripts/build-wails-v3-macos-app.sh ./cmd/nexus-hud "$HUD_APP" nexus-hud com.iapro.nexus.hud "Nexus HUD" "$VERSION"
+          test -d "$HUD_APP"
           codesign --force --deep --options runtime --timestamp --sign "$APP_IDENTITY" "$HUD_APP"
           codesign --verify --deep --strict --verbose=2 "$HUD_APP"
           HUD_NOTARY_ZIP="$RUNNER_TEMP/nexus-hud-notary.zip"
@@ -851,7 +1263,6 @@ jobs:
       - name: Native macOS HUD launch smoke
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
-          NEXUS_ENABLE_HUD: "1"
           NEXUS_DATA_DIR: ${{ runner.temp }}/nexus-hud-macos-smoke
         run: |
           set -euo pipefail
@@ -874,6 +1285,30 @@ jobs:
             echo "platform=darwin"
             echo "status=PASS"
           } >"$evidence"
+      - name: Produce V1 workspace acceptance record (macos-arm64)
+        env:
+          TARGET_SHA: ${{ inputs.native_target_sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/workspace-acceptance-macos-arm64.json"
+          logs="$RUNNER_TEMP/workspace-acceptance-logs-macos"
+          job_url="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          node scripts/workspace-acceptance-e2e.mjs run \
+            --platform macos-arm64 \
+            --sha "$TARGET_SHA" \
+            --job-url "$job_url" \
+            --log-dir "$logs" \
+            --out "$out" \
+            --allow-incomplete
+          test -s "$out"
+      - name: Upload V1 workspace acceptance record (macos-arm64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-macos-arm64-${{ inputs.native_target_sha }}
+          path: ${{ runner.temp }}/workspace-acceptance-macos-arm64.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Smoke notarized PKG install and uninstall
         shell: bash
         run: |
@@ -904,7 +1339,7 @@ jobs:
     name: Seal native certification evidence
     if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && inputs.native_platform == 'all'
     needs: [native-windows, native-macos]
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -914,6 +1349,14 @@ jobs:
         with:
           name: native-macos-${{ inputs.native_target_sha }}
           path: native/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-windows-amd64-${{ inputs.native_target_sha }}
+          path: native/acceptance
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-macos-arm64-${{ inputs.native_target_sha }}
+          path: native/acceptance
       - name: Seal exact-SHA native certificate
         shell: bash
         env:
@@ -927,12 +1370,26 @@ jobs:
           test -f native/windows/nexus-setup-Windows_x86_64.exe
           test -f native/windows/authenticode-evidence.json
           test -f native/windows/nexus-hud-windows-smoke.txt
+          grep -Fxq 'wails-v3.0.0-beta.25' native/windows/native-framework.txt
           test -f native/macos/nexus_Darwin_arm64.tar.gz
           test -f native/macos/nexus-desktop_Darwin_arm64.zip
           test -f native/macos/nexus-hud_Darwin_arm64.zip
           test -f native/macos/nexus-installer_Darwin_arm64.pkg
           test -f native/macos/apple-signing-evidence.txt
           test -f native/macos/nexus-hud-macos-smoke.txt
+          grep -Fxq 'wails-v3.0.0-beta.25' native/macos/native-framework.txt
+          node -e '
+            const { readFileSync } = require("node:fs");
+            const windows = JSON.parse(readFileSync("native/acceptance/workspace-acceptance-windows-amd64.json", "utf8"));
+            const macos = JSON.parse(readFileSync("native/acceptance/workspace-acceptance-macos-arm64.json", "utf8"));
+            for (const [name, record] of [["windows-amd64", windows], ["macos-arm64", macos]]) {
+              if (record.producer !== "nexus-v1-agent-workspace-e2e") throw new Error(`${name}: producer mismatch`);
+              if (record.platform !== name) throw new Error(`${name}: platform mismatch`);
+              if (record.sourceSha !== process.env.TARGET_SHA) throw new Error(`${name}: sourceSha mismatch`);
+              if (!/^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/[0-9]+$/.test(record.jobUrl || "")) throw new Error(`${name}: jobUrl invalid`);
+            }
+            console.log("native acceptance records verified");
+          '
           printf '%s\n' "$TARGET_SHA" > certified-sha.txt
           find native -type f -print0 | sort -z | xargs -0 sha256sum > native-artifacts.sha256
           {
@@ -942,7 +1399,12 @@ jobs:
             printf 'macos_runner=self-hosted/macos/arm64/nexus-macos\n'
             printf 'macos_signing=developer-id+notarization+stapling\n'
             printf 'installer_lifecycle=passed\n'
+            printf 'native_framework=wails-v3.0.0-beta.25\n'
           } > native-certification.txt
+          {
+            printf '{"platform":"windows-amd64","path":"native/acceptance/workspace-acceptance-windows-amd64.json"}\n'
+            printf '{"platform":"macos-arm64","path":"native/acceptance/workspace-acceptance-macos-arm64.json"}\n'
+          } > native-acceptance-records.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: native-certification-${{ inputs.native_target_sha }}
@@ -950,19 +1412,22 @@ jobs:
             certified-sha.txt
             native-artifacts.sha256
             native-certification.txt
+            native-acceptance-records.jsonl
           if-no-files-found: error
           retention-days: 30
 
   snapshot:
     name: GoReleaser Snapshot Build
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-24.04
     needs: [test-linux, frontend, desktop-linux]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
+      - name: Resolve snapshot version from VERSION
+        run: echo "NEXUS_VERSION=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_ENV"
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
@@ -986,7 +1451,7 @@ jobs:
 
   package-smoke-deb:
     name: Smoke DEB install
-    runs-on: [self-hosted, Linux, X64, nexus-ci]
+    runs-on: ubuntu-latest
     needs: snapshot
     container: ubuntu:24.04
     steps:

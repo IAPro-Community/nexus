@@ -55,6 +55,42 @@ não encerra automaticamente o processo antigo.
 provider sem relatórios de foco/CPR; `nexus doctor terminal --json` deve mostrar
 o runtime como `current-and-compatible` antes do attach.
 
+
+### Se ainda aparecer `[A`, `[C`, `OA`, `[<...M` ou outro lixo no prompt
+
+Ative temporariamente `NEXUS_TERMINAL_TRACE=1`, recrie o runtime e reproduza
+o problema. O Nexus grava um JSONL por runtime em
+`<NEXUS_DATA_DIR>/terminal-trace/<runtime-id>.jsonl`.
+
+O trace não persiste texto bruto: conteúdo imprimível comum é mascarado, dígitos
+viram `#` e apenas a estrutura necessária para diagnosticar protocolos de
+terminal permanece visível, por exemplo `<1b>[A`, `<03>` e `<0d>`.
+
+Estágios úteis incluem:
+
+- `web.xterm.ondata`: bytes produzidos pelo xterm antes do filtro Web;
+- `web.xterm.filtered`: saída do filtro Web;
+- `web.websocket.input`: payload recebido pelo servidor;
+- `web.scrubber.output`: saída do scrubber Web;
+- `cli.stdin` e `cli.scrubber.output`: caminho equivalente do attach CLI;
+- `host.raw_attach.input`: fragmentos recebidos no stream bruto do SessionHost;
+- `host.cmd_input`: frames de input RPC;
+- `host.scrubber.output`: bytes efetivamente liberados pela última barreira
+  antes do PTY do provider.
+
+Compare os estágios na mesma janela de tempo. Se `host.raw_attach.input` mostrar
+`<1b>`, `[`, `A` separados mas `host.scrubber.output` mostrar
+`<1b>[A`, a fragmentação foi recuperada corretamente. Se o último estágio
+também estiver fragmentado ou faltar `<1b>`, o ponto exato da perda fica
+identificado.
+
+O arquivo tem limite de **8 MiB por runtime**; assinaturas inválidas enviadas pelo
+navegador são descartadas antes da persistência. Ao atingir o limite, novas
+amostras deixam de ser registradas. Remova o JSONL antigo após coletar a
+evidência necessária e reinicie a sessão para uma nova captura.
+
+Desative a variável após a coleta; esse modo é somente diagnóstico.
+
 ## Desktop não inicia
 
 **Causa provável:** o build nativo ou a dependência da plataforma não foi
@@ -117,3 +153,23 @@ novo nó de trabalho, por design.
 
 **Como validar:** requests que exigem trabalho devem ter `ChildPackageID`;
 requests concluídas por child devem apontar para o `ResultReceiptID`.
+
+## Quota desconhecida ou conta errada
+
+Verifique `nexus providers status --json`, `nexus profiles --json` e `nexus usage --json`. Compare escopo de conta, fonte, janela e timestamp. `UNKNOWN` não equivale a limite esgotado ou capacidade plena; `UNSUPPORTED` também não significa falha do provider. Veja [providers e quota](../product/providers-and-usage.md).
+
+## HUD mostra custo ou quota antiga
+
+Confira timestamp, `LIVE/CACHED/ESTIMATED`, origem do custo, monitor e conexão com o Core. O HUD não executa novos probes nem inventa custo. Veja [HUD](../product/hud.md).
+
+## HUD nativo não arrasta ou abre no tamanho errado
+
+Arraste pela alça de grip à esquerda da cápsula, não pelo corpo: o corpo é o botão que abre e fecha o resumo. A alça também aceita setas (16 px; `Shift` + seta = 64 px). Para mudar o tamanho, abra o popover e use **Compacto**, **Confortável** ou **Grande**; o preset é persistido e preserva a âncora inferior direita. Se a janela abrir em 190 × 48, o primeiro show não aplicou a geometria persistida; reinicie o HUD e verifique `hud-window-state.json`. Se o arraste continuar falhando, confirme que o binário é o HUD novo e não uma instância antiga com outro ID de instância.
+
+## Túnel ou convite remoto inválido
+
+Gerar convite novo via **Settings → Acesso remoto**, validar HTTPS e os limites da sessão. Não desabilitar `Secure` dos cookies para contornar HTTP. Veja [acesso remoto](../product/remote-access.md).
+
+## Capturas e documentação
+
+Se `docs-verify` apontar SHA visual antigo, a captura é `STALE`, não PASS; siga [recaptura](visual-evidence.md).

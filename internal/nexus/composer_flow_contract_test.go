@@ -63,11 +63,9 @@ func TestMaterializePromptArtifactDecomposesWhenFlowBeneficial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	artifact, err := n.FinalizeComposerSession(context.Background(), view.Session.ID, nil, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Persist a flow-beneficial brief (multiple in-scope workstreams + review).
+	// Persist a flow-beneficial brief (multiple in-scope workstreams + review)
+	// before finalizing: the artifact freezes the brief, so updating it after
+	// finalization would only affect future sessions, not this materialization.
 	session, err := st.GetComposerSession(view.Session.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -85,10 +83,21 @@ func TestMaterializePromptArtifactDecomposesWhenFlowBeneficial(t *testing.T) {
 	if err := st.UpdateComposerSession(*session); err != nil {
 		t.Fatal(err)
 	}
+	artifact, err := n.FinalizeComposerSession(context.Background(), view.Session.ID, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	plan, err := n.MaterializePromptArtifactAsFlow(context.Background(), artifact.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	delegated, err := n.MaterializeMaestroFlow(context.Background(), artifact.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.ExecutionOwner != "NEXUS" || delegated.ExecutionOwner != "MAESTRO" || delegated.ID == plan.ID || delegated.Status != "READY" || delegated.StructuredFacts["nexus.source_artifact_hash"] != artifact.Hash {
+		t.Fatal("explicit Maestro materialization must preserve lineage and never change the default plan")
 	}
 	if plan.Description != "Materialized from Composer PromptArtifact via Flow decomposition" {
 		t.Fatalf("expected flow decomposition path, got description %q", plan.Description)

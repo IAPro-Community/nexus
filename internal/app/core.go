@@ -4,23 +4,36 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/control/web"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/runner"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 // CoreConfig encapsulates runtime options for the reusable Nexus Core.
 type CoreConfig struct {
-	Host       string
-	Port       int
-	NoOpen     bool
-	Remote     bool
-	Language   string
-	TunnelHost string // Cloudflare Quick Tunnel public hostname
+	Host              string
+	Port              int
+	NoOpen            bool
+	Remote            bool
+	ManagerInternal   bool
+	ManagerAllowCIDRs []string
+	// DisableHostsFile prevents embedded/native surfaces from requiring
+	// administrator privileges just to register the optional nexus.localhost alias.
+	DisableHostsFile   bool
+	Language           string
+	TunnelHost         string // Cloudflare Quick Tunnel public hostname
+	RemotePresence     web.RemotePresencePublisher
+	RemoteConnect      web.RemoteConnectHost
+	RemoteConnectOwner http.Handler
 }
 
 // Core encapsulates the entire Nexus backend and control server lifecycle.
@@ -57,15 +70,28 @@ func NewCore(cfg CoreConfig) (*Core, error) {
 
 // Start launches the Nexus Control API server and signals Ready() when listening.
 func (c *Core) Start(ctx context.Context) error {
-	nexus.Default().StartQuotaMonitor(ctx)
-	nexus.Default().StartCapacityMonitor(ctx)
+	if !c.cfg.ManagerInternal {
+		nexus.Default().StartQuotaMonitor(ctx)
+		nexus.Default().StartCapacityMonitor(ctx)
+		nexus.Default().StartLocalUsage(ctx)
+	}
 	c.mu.Lock()
+	presence := c.cfg.RemotePresence
+	if !c.cfg.ManagerInternal && presence == nil && c.cfg.RemoteConnect == nil {
+		presence = defaultRemotePresence(nexus.Default().Store())
+	}
 	srv, err := web.NewServer(web.ServerOptions{
-		Host:       c.cfg.Host,
-		Port:       c.cfg.Port,
-		NoOpen:     c.cfg.NoOpen,
-		Remote:     c.cfg.Remote,
-		TunnelHost: c.cfg.TunnelHost,
+		Host:               c.cfg.Host,
+		Port:               c.cfg.Port,
+		NoOpen:             c.cfg.NoOpen,
+		Remote:             c.cfg.Remote,
+		ManagerInternal:    c.cfg.ManagerInternal,
+		ManagerAllowCIDRs:  c.cfg.ManagerAllowCIDRs,
+		DisableHostsFile:   c.cfg.DisableHostsFile,
+		TunnelHost:         c.cfg.TunnelHost,
+		RemotePresence:     presence,
+		RemoteConnect:      c.cfg.RemoteConnect,
+		RemoteConnectOwner: c.cfg.RemoteConnectOwner,
 	})
 	if err != nil {
 		c.mu.Unlock()
@@ -74,6 +100,22 @@ func (c *Core) Start(ctx context.Context) error {
 	c.server = srv
 	close(c.readyChan)
 	c.mu.Unlock()
+
+	// The SDK Remote Connect host is composed asynchronously behind the
+	// explicit opt-in flag. The OS credential store can block without a
+	// cancellable deadline, so composition must never delay server readiness:
+	// the legacy remote access flow stays untouched until installation.
+	if !c.cfg.ManagerInternal {
+		composeRemoteConnectForStartup(ctx, c.server, nexus.Default().Store())
+	}
+
+	if !c.cfg.ManagerInternal && os.Getenv("NEXUS_DISABLE_ORPHAN_REAP") != "1" {
+		go func() {
+			if reg := nexus.Default().RuntimeRegistry(); reg != nil {
+				_ = launcher.ReapOrphanHosts(reg.List())
+			}
+		}()
+	}
 
 	// If a context was provided, wait for context cancellation in background
 	go func() {
@@ -132,6 +174,29 @@ func (c *Core) CreateDesktopSession() (*web.Session, error) {
 	return c.server.CreateDesktopSession()
 }
 
+// AttachRemoteTunnel connects a CLI-owned cloudflared process to the shared
+// Web server lifecycle, so Settings can issue fresh invitations for CLI tunnels.
+func (c *Core) AttachRemoteTunnel(tunnel *web.Tunnel) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.server == nil {
+		return fmt.Errorf("nexus core server not initialized")
+	}
+	return c.server.AttachExternalTunnel(tunnel)
+}
+
+// NewRemoteInvitationURL generates a distinct one-time login for the CLI to
+// print, rather than reusing the process-wide bootstrap token.
+func (c *Core) NewRemoteInvitationURL() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.server == nil {
+		return "", fmt.Errorf("nexus core server not initialized")
+	}
+	_, inviteURL, _, err := c.server.NewTunnelInviteURL()
+	return inviteURL, err
+}
+
 // Stop gracefully shuts down the Core server and clears loopback state.
 func (c *Core) Stop(ctx context.Context) error {
 	c.mu.Lock()
@@ -160,5 +225,37 @@ func (c *Core) Stop(ctx context.Context) error {
 
 // HasActiveWork returns true if any agent or mission is actively running.
 func (c *Core) HasActiveWork() (bool, string) {
+	n := nexus.Default()
+	if n == nil {
+		return false, ""
+	}
+	missionsEnabled := nexus.AdvancedFeatureEnabled(nexus.FeatureMissions)
+	var st *store.Store
+	if missionsEnabled {
+		st = n.Store()
+	}
+	return hasActiveWorkIn(n.RuntimeRegistry(), st, missionsEnabled)
+}
+
+func hasActiveWorkIn(reg *registry.Registry, st *store.Store, missionsEnabled bool) (bool, string) {
+	if reg != nil {
+		if active := reg.ListActive(); len(active) > 0 {
+			return true, fmt.Sprintf("%d active agent runtime(s) running", len(active))
+		}
+	}
+	if missionsEnabled && st != nil {
+		if runs, err := st.ListMissionRuns(); err == nil {
+			activeMissions := 0
+			for _, run := range runs {
+				state := runner.State(run.State)
+				if !runner.IsTerminalState(state) && state != runner.StatePaused && state != runner.StateBlockedNeedsUser {
+					activeMissions++
+				}
+			}
+			if activeMissions > 0 {
+				return true, fmt.Sprintf("%d active mission run(s) in progress", activeMissions)
+			}
+		}
+	}
 	return false, ""
 }

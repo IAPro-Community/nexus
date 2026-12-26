@@ -1,0 +1,51 @@
+.card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+
+  > * + * {
+    border-top: 1px solid var(--nx-border);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-4) var(--nx-space-5);
+}
+
+.title,
+.lead {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The title wraps; its actions keep their size beside it. */
+.head > :last-child:not(:first-child) {
+  flex: none;
+}
+
+.title {
+  font-size: var(--nx-font-size-md);
+}
+
+.lead {
+  font-size: 2.143rem;
+  line-height: var(--nx-line-height-tight);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 600px) {
+  .head {
+    padding: var(--nx-space-2) var(--nx-space-4);
+  }
+
+  .lead {
+    font-size: var(--nx-font-size-2xl);
+  }
+}

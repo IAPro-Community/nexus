@@ -1,5 +1,35 @@
 # O que mudou recentemente
 
+## 03/11/2026 — política explícita de roteamento do Lead interativo
+
+- Complexidade da tarefa não cria Mission automaticamente; somente um pedido
+  explícito inicia Mission, inclusive quando a delegação está em OFF.
+- Pedidos explícitos a outro provider registrado podem executar um turno sem
+  Mission. Menções ao provider ativo permanecem na sessão atual.
+- Escritas delegadas exigem sessão YOLO e contrato verificado do provider;
+  revisões exigem isolamento read-only. Rejeições mostram o motivo e pedem ao
+  usuário como prosseguir sem trocar de provider ou executar novamente em
+  silêncio.
+
+Esta alteração corrige o roteamento interno e não cria uma nova superfície de
+produto nem um tour de descoberta.
+
+## 22/10/2026 — reconciliação técnica beta.10
+
+No source da `release/v1.0.0` foram reunidas correções de scroll Web, entrega
+de assets no Desktop, entrada do terminal Windows via stream PTY, exceção
+explícita de revisão `DELEGATE` em STICKY_LEAD com Mission `OFF`, failover
+supervisionado por quota e projeções `ExecutionTarget`/`CapacityDomain`/
+`ModelCatalog`. Os respectivos contratos e testes têm links no
+[catálogo de 36 recursos](reference/feature-matrix.md).
+
+**Estado:** essas alterações são código de um candidato em beta e ainda não
+possuem aprovação integrada/nativa same-SHA. O run Windows executado contra
+o commit `e98c711` falhou em `format:check`; veja
+[status](release-status.md) e
+ledger interno de engenharia (`DEV/validation/current/BETA10_GAP_CLOSURE_20261022.md`).
+
+
 ## Fechamento do Nexus v1 — source candidato
 
 A linha de fechamento da v1 consolidou o fluxo completo:

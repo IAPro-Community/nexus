@@ -5,6 +5,7 @@ import {
   flowRunSurface,
   projectShellSurface,
   projectSurface,
+  withoutInitialPrompt,
 } from './surfaces';
 
 describe('workspace surfaces', () => {
@@ -44,6 +45,23 @@ describe('workspace surfaces', () => {
     expect(shell.logicalKey).toBe('shell:rt_shell_1');
     expect(shell.viewId).toBe('view:shell:rt_shell_1');
     expect(shell.data).toMatchObject({ projectId: 'prj_1', runtimeId: 'rt_shell_1' });
+  });
+
+  it('carries the owning project through a cross-project Agent terminal focus', () => {
+    const surface = agentTerminalSurface('agt_9', 'Backend', '', 'rt-beta', 'project-beta');
+    expect(surface.data).toEqual({
+      agentId: 'agt_9',
+      runtimeId: 'rt-beta',
+      projectId: 'project-beta',
+    });
+  });
+  it('tracks each initial Agent prompt as a one-shot request', () => {
+    const first = agentTerminalSurface('agt_9', 'Backend', 'Fix the failing test');
+    const second = agentTerminalSurface('agt_9', 'Backend', 'Fix the failing test');
+    expect(first.data?.initialPrompt).toBe('Fix the failing test');
+    expect(first.data?.initialPromptId).toBeTruthy();
+    expect(second.data?.initialPromptId).not.toBe(first.data?.initialPromptId);
+    expect(withoutInitialPrompt(first.data || {})).toEqual({ agentId: 'agt_9' });
   });
   it('keys Flow Run views by durable run id', () => {
     const surface = flowRunSurface('run_123', 'Flow Run · 123');

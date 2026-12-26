@@ -1,0 +1,24 @@
+{
+  "passes": 36,
+  "incomplete": 2,
+  "issues": [
+    [
+      "aria-required-children",
+      "critical",
+      1,
+      [
+        ".nx-welcome-tabs"
+      ],
+      "Fix any of the following:\n  Element has children which are not allowed: button"
+    ],
+    [
+      "heading-order",
+      "moderate",
+      1,
+      [
+        "h4"
+      ],
+      "Fix any of the following:\n  Heading order invalid"
+    ]
+  ]
+}

@@ -1,0 +1,185 @@
+// NEX hud-32bit atlas sprite — locked asset NEX-ID-v1 (see nexIdleAtlas.ts).
+// One 128x128 frame of a 1024x1536 grid is shown per state; CSS steps() walks
+// the 8 frames of the selected row via GPU-composited transform: translate3d
+// inside an overflow-clipped viewport. Reduced motion renders a still frame.
+
+$mood-warning: #ff8a45;
+$mood-critical: #ff496c;
+
+.sprite {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.breatheLayer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 800%;
+  height: 1200%;
+  background-image: url('/nex/hud-32bit/nex-idle-atlas-128.png');
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform: translate3d(0, var(--nex-row-y, 0%), 0);
+  will-change: transform;
+  image-rendering: pixelated;
+}
+
+// --- Row offsets (1/12 = 8.333333% of frame height per row) -----------------
+
+.rowHover {
+  --nex-row-y: 0%;
+}
+
+.rowBlink {
+  --nex-row-y: -8.3333%;
+}
+
+.rowGlance {
+  --nex-row-y: -16.6667%;
+}
+
+.rowOrbitBreathe {
+  --nex-row-y: -25%;
+}
+
+.rowHeadTilt {
+  --nex-row-y: -33.3333%;
+}
+
+.rowFinTwitch {
+  --nex-row-y: -41.6667%;
+}
+
+.rowModuleInspect {
+  --nex-row-y: -50%;
+}
+
+.rowOrbitShuffle {
+  --nex-row-y: -58.3333%;
+}
+
+.rowCuriosity {
+  --nex-row-y: -66.6667%;
+}
+
+.rowMicroStretch {
+  --nex-row-y: -75%;
+}
+
+.rowDrowse {
+  --nex-row-y: -83.3333%;
+}
+
+.rowWake {
+  --nex-row-y: -91.6667%;
+}
+
+// --- Frame playback ---------------------------------------------------------
+// from = frame 0, to = one frame past the last one; steps(8, end) therefore
+// displays exactly frames 0..7 (125 ms each, 1000 ms per animation).
+
+.playLoop {
+  animation: nex-atlas-play 1000ms steps(8, end) infinite;
+}
+
+.playOnce {
+  animation: nex-atlas-play 1000ms steps(8, end) 1 normal;
+}
+
+// Drowse holds the sleepy last frame until the director plays wake; wake
+// holds the awake last frame until the director returns to hover.
+.holdLast {
+  animation-fill-mode: forwards;
+}
+
+@keyframes nex-atlas-play {
+  from {
+    transform: translate3d(0, var(--nex-row-y, 0%), 0);
+  }
+
+  to {
+    transform: translate3d(-100%, var(--nex-row-y, 0%), 0);
+  }
+}
+
+// --- Mood treatment ---------------------------------------------------------
+// The locked atlas has no dedicated mood frames; moods are a color treatment
+// over the authentic raster, never a new drawing. Offline stays still and
+// desaturated so no fake activity is signaled.
+
+.sprite[data-nex-mood='warning'] {
+  .frame {
+    filter: saturate(1.12) drop-shadow(0 0 3px $mood-warning);
+  }
+}
+
+.sprite[data-nex-mood='critical'] {
+  .frame {
+    filter: saturate(1.15) drop-shadow(0 0 3px $mood-critical);
+  }
+}
+
+.sprite[data-nex-mood='offline'] {
+  .frame {
+    filter: grayscale(1) opacity(0.55);
+  }
+
+  .playLoop {
+    animation: none;
+  }
+}
+
+// Working keeps the hover motion (the atlas has no dedicated working frames);
+// the breathing layer animates vertically without conflicting with sprite-sheet
+// frame transforms.
+.sprite[data-nex-mood='working'] .breatheLayer {
+  animation: nex-atlas-work-breathe 1.3s ease-in-out infinite;
+}
+
+.sprite[data-nex-motion='off'] .frame,
+.sprite[data-nex-motion='off'] .breatheLayer {
+  animation: none;
+}
+
+@keyframes nex-atlas-work-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+// --- Reduced motion ---------------------------------------------------------
+// No frame playback at all: a single still frame of the active row.
+
+@media (prefers-reduced-motion: reduce) {
+  .playLoop,
+  .playOnce,
+  .sprite[data-nex-mood='working'] .breatheLayer {
+    animation: none;
+  }
+
+  .holdLast {
+    animation: none;
+  }
+}

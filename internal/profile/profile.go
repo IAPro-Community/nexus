@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -11,9 +12,13 @@ import (
 	"strings"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
@@ -42,12 +47,23 @@ func ValidateName(s string) error {
 }
 
 func ValidateProvider(p string) error {
-	switch strings.ToLower(p) {
-	case "codex", "agy", "claude", "opencode", "gemini", "cursor":
-		return nil
-	default:
-		return fmt.Errorf("unsupported provider %q (supported: codex, agy, claude, opencode, gemini, cursor)", p)
+	id := strings.ToLower(strings.TrimSpace(p))
+	if id == "omp" {
+		if os.Getenv("NEXUS_EXPERIMENTAL_HARNESSES") == "1" {
+			return nil
+		}
+		return fmt.Errorf("OMP requires NEXUS_EXPERIMENTAL_HARNESSES=1 while issue #98 remains experimental")
 	}
+	if _, ok := spec.Get(id); ok {
+		return nil
+	}
+	specs := spec.All()
+	supported := make([]string, 0, len(specs))
+	for _, s := range specs {
+		supported = append(supported, s.ID)
+	}
+	sort.Strings(supported)
+	return fmt.Errorf("unsupported provider %q (supported: %s; experimental: omp)", p, strings.Join(supported, ", "))
 }
 
 func Exists(provider, name string) bool {
@@ -60,37 +76,65 @@ func Exists(provider, name string) bool {
 }
 
 func Create(provider, name string) (model.Profile, error) {
+	req := sdkproviders.ProfileRegistration{OwnerID: "local", ProviderID: provider, Label: name}
+	p, err := sdkproviders.RegisterProfile(context.Background(), req, ValidateProvider, ValidateName, createProfileRecord)
+	if err != nil {
+		return p, err
+	}
+	// Compatibility: Nexus still owns its existing host-login adoption policy.
+	// The SDK registration operation never imports or copies credentials.
+	if !strings.EqualFold(provider, "agy") {
+		_, _ = AdoptHostAuth(context.Background(), p)
+	}
+	extensions.Prepare(context.Background(), provider, name)
+	return p, nil
+}
+
+func createProfileRecord(ctx context.Context, req sdkproviders.ProfileRegistration) (model.Profile, error) {
 	var p model.Profile
-	if err := ValidateProvider(provider); err != nil {
+	if err := ctx.Err(); err != nil {
 		return p, err
 	}
-	if err := ValidateName(name); err != nil {
-		return p, err
-	}
+	provider, name := req.ProviderID, req.Label
 	if Exists(provider, name) {
 		return p, fmt.Errorf("profile %s:%s already exists", provider, name)
 	}
+	// Creation is a lifecycle mutation: the shared lock keeps a usage write in
+	// another Nexus process from revalidating a generation while the root is
+	// half-created. ScopeWithin reuses this same section instead of locking
+	// again.
 	root, err := config.ProfileRoot(provider, name)
 	if err != nil {
 		return p, err
 	}
 	home := filepath.Join(root, "home")
-	for _, d := range []string{root, home} {
-		if err := os.MkdirAll(d, 0700); err != nil {
-			return p, err
+	createErr := usagegen.WithLock(func() error {
+		// Re-check under the lock: another process may have created the same
+		// name between the optimistic check above and this critical section.
+		if Exists(provider, name) {
+			return fmt.Errorf("profile %s:%s already exists", provider, name)
 		}
-	}
-	p = model.Profile{Provider: provider, Name: name, CreatedAt: time.Now()}
-	b, _ := json.MarshalIndent(p, "", "  ")
-	if err := os.WriteFile(filepath.Join(root, "profile.json"), append(b, '\n'), 0600); err != nil {
-		return p, err
-	}
-	if scope, scopeErr := AccountScope(provider, name, ""); scopeErr == nil {
-		p.AccountScope = scope
-		b, _ = json.MarshalIndent(p, "", "  ")
+		for _, d := range []string{root, home} {
+			if err := os.MkdirAll(d, 0700); err != nil {
+				return err
+			}
+		}
+		scope, scopeErr := usagegen.ScopeWithin(provider, name, "")
+		if scopeErr != nil {
+			return scopeErr
+		}
+		p = model.Profile{Provider: provider, Name: name, CreatedAt: time.Now(), AccountScope: scope}
+		b, marshalErr := json.MarshalIndent(p, "", "  ")
+		if marshalErr != nil {
+			return marshalErr
+		}
 		if err := os.WriteFile(filepath.Join(root, "profile.json"), append(b, '\n'), 0600); err != nil {
-			return p, err
+			return err
 		}
+		return nil
+	})
+	if createErr != nil {
+		return p, createErr
 	}
 	return p, nil
 }
@@ -100,7 +144,16 @@ func Delete(provider, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(root); err != nil {
+	// Removing the root is a lifecycle mutation: it must exclude usage writes
+	// revalidating a generation, in this process and in any other Nexus process
+	// sharing the data directory.
+	err = usagegen.WithLock(func() error {
+		if err := profilepolicy.DeleteAllowedWithin(provider, name); err != nil {
+			return err
+		}
+		return os.RemoveAll(root)
+	})
+	if err != nil {
 		return err
 	}
 	cfg, err := config.LoadConfig()
@@ -122,13 +175,10 @@ func Rename(provider, oldName, newName string) error {
 	if err := ValidateName(newName); err != nil {
 		return err
 	}
-	if !Exists(provider, oldName) {
-		return fmt.Errorf("profile %s:%s does not exist", provider, oldName)
-	}
-	if Exists(provider, newName) {
-		return fmt.Errorf("profile %s:%s already exists", provider, newName)
-	}
-
+	// Moving the root is a lifecycle mutation: the shared lock keeps a usage
+	// write in another Nexus process from revalidating a generation that is
+	// being moved. Get and the config fix-up below run outside the lock because
+	// they resolve identity scopes themselves.
 	oldRoot, err := config.ProfileRoot(provider, oldName)
 	if err != nil {
 		return err
@@ -137,8 +187,22 @@ func Rename(provider, oldName, newName string) error {
 	if err != nil {
 		return err
 	}
-
-	if err := os.Rename(oldRoot, newRoot); err != nil {
+	err = usagegen.WithLock(func() error {
+		if !Exists(provider, oldName) {
+			return fmt.Errorf("profile %s:%s does not exist", provider, oldName)
+		}
+		if Exists(provider, newName) {
+			return fmt.Errorf("profile %s:%s already exists", provider, newName)
+		}
+		if err := profilepolicy.RenameAllowedWithin(provider, oldName); err != nil {
+			return fmt.Errorf("rename monitoring profile: %w", err)
+		}
+		if err := os.Rename(oldRoot, newRoot); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 
@@ -166,6 +230,69 @@ func Rename(provider, oldName, newName string) error {
 	return nil
 }
 
+// RecoverLegacyProfile rebuilds profile.json for a legacy profile root that
+// was explicitly targeted for recovery. Listing profiles never auto-repairs
+// unverified directories on disk.
+func RecoverLegacyProfile(provider, name string) error {
+	return recoverLegacyProfile(provider, name)
+}
+
+// recoverLegacyProfile rebuilds profile.json for a profile root that was left
+// without metadata, for example when the process stopped between creating the
+// isolated home and writing the profile. The directory only exists because a
+// profile was requested, so restoring its metadata is safer than hiding an
+// account from `profiles`, `usage` and every other listing.
+func recoverLegacyProfile(provider, name string) error {
+	root, err := config.ProfileRoot(provider, name)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("profile %s:%s has no profile root", provider, name)
+	}
+	// Only recover directories that already look like a profile root. An
+	// arbitrary directory must never become a profile by accident.
+	looksLikeProfile := false
+	for _, marker := range []string{"account-scope.json", "home"} {
+		if _, statErr := os.Stat(filepath.Join(root, marker)); statErr == nil {
+			looksLikeProfile = true
+			break
+		}
+	}
+	if !looksLikeProfile {
+		return fmt.Errorf("profile %s:%s is not a profile directory", provider, name)
+	}
+	// Writing profile.json turns a directory back into a registered profile,
+	// which is exactly what a generation revalidation checks; do it under the
+	// shared lock so no in-flight read can adopt a half-recovered profile.
+	var p model.Profile
+	recoverErr := usagegen.WithLock(func() error {
+		p = model.Profile{Provider: provider, Name: name, CreatedAt: info.ModTime()}
+		scope, scopeErr := usagegen.ScopeWithin(provider, name, "")
+		if scopeErr != nil {
+			return scopeErr
+		}
+		p.AccountScope = scope
+		b, marshalErr := json.MarshalIndent(p, "", "  ")
+		if marshalErr != nil {
+			return marshalErr
+		}
+		return os.WriteFile(filepath.Join(root, "profile.json"), append(b, '\n'), 0600)
+	})
+	if recoverErr != nil {
+		return recoverErr
+	}
+	// A recovered root is a profile that never finished being created, so it has
+	// no credential of its own. Adopt the host CLI login exactly like Create
+	// does, recording provenance, instead of surfacing an account that can never
+	// report quota.
+	if !strings.EqualFold(provider, "agy") {
+		_, _ = AdoptHostAuth(context.Background(), p)
+	}
+	return nil
+}
+
 func List() ([]model.Profile, error) {
 	data, err := config.DataDir()
 	if err != nil {
@@ -173,7 +300,20 @@ func List() ([]model.Profile, error) {
 	}
 	base := filepath.Join(data, "profiles")
 	var out []model.Profile
-	providers := []string{"agy", "codex", "claude", "cursor", "opencode", "gemini"}
+	specs := spec.All()
+	providers := make([]string, 0, len(specs)+1)
+	seenProviders := make(map[string]struct{}, len(specs)+1)
+	for _, s := range specs {
+		if _, exists := seenProviders[s.ID]; !exists {
+			providers = append(providers, s.ID)
+			seenProviders[s.ID] = struct{}{}
+		}
+	}
+	if os.Getenv("NEXUS_EXPERIMENTAL_HARNESSES") == "1" {
+		if _, exists := seenProviders["omp"]; !exists {
+			providers = append(providers, "omp")
+		}
+	}
 
 	cfg, _ := config.LoadConfig()
 
@@ -186,31 +326,40 @@ func List() ([]model.Profile, error) {
 			return nil, err
 		}
 		for _, e := range entries {
-			if !e.IsDir() {
+			if !e.IsDir() || config.ValidateProfileName(e.Name()) != nil {
 				continue
 			}
 			raw, err := os.ReadFile(filepath.Join(base, provider, e.Name(), "profile.json"))
 			if err != nil {
+				// Strictly exclude unverified/ghost directories without explicit profile.json.
 				continue
 			}
 			var p model.Profile
-			if json.Unmarshal(raw, &p) == nil {
-				// Backfill the opaque scope for legacy profile.json files. This is
-				// metadata-only and does not attribute any old quota snapshot.
-				if scope, scopeErr := AccountScope(p.Provider, p.Name, ""); scopeErr == nil {
-					p.AccountScope = scope
-				}
-				if cfg.Disabled[p.Provider] != nil && cfg.Disabled[p.Provider][p.Name] {
-					p.Disabled = true
-				}
-				if cfg.Priorities[p.Provider] != nil {
-					p.Priority = cfg.Priorities[p.Provider][p.Name]
-				}
-				if cfg.Labels[p.Provider] != nil {
-					p.Labels = cfg.Labels[p.Provider][p.Name]
-				}
-				out = append(out, p)
+			if json.Unmarshal(raw, &p) != nil {
+				continue
 			}
+			if !strings.EqualFold(strings.TrimSpace(p.Provider), provider) || strings.TrimSpace(p.Name) != e.Name() {
+				continue
+			}
+			p.Provider = provider
+			monitorPolicy, policyErr := profilepolicy.GetMonitoringPolicy(p.Provider, p.Name)
+			p.MonitoringOnly = policyErr != nil || monitorPolicy.Enabled
+			p.MonitoringRevision = monitorPolicy.Revision
+			// Backfill the opaque scope for legacy profile.json files. This is
+			// metadata-only and does not attribute any old quota snapshot.
+			if scope, scopeErr := AccountScope(p.Provider, p.Name, ""); scopeErr == nil {
+				p.AccountScope = scope
+			}
+			if cfg.Disabled[p.Provider] != nil && cfg.Disabled[p.Provider][p.Name] {
+				p.Disabled = true
+			}
+			if cfg.Priorities[p.Provider] != nil {
+				p.Priority = cfg.Priorities[p.Provider][p.Name]
+			}
+			if cfg.Labels[p.Provider] != nil {
+				p.Labels = cfg.Labels[p.Provider][p.Name]
+			}
+			out = append(out, p)
 		}
 	}
 
@@ -242,6 +391,9 @@ func Get(provider, name string) (model.Profile, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return p, err
 	}
+	monitorPolicy, policyErr := profilepolicy.GetMonitoringPolicy(p.Provider, p.Name)
+	p.MonitoringOnly = policyErr != nil || monitorPolicy.Enabled
+	p.MonitoringRevision = monitorPolicy.Revision
 	if scope, scopeErr := AccountScope(p.Provider, p.Name, ""); scopeErr == nil {
 		p.AccountScope = scope
 	}
@@ -368,9 +520,6 @@ func Inspect(provider, name string) (*ProfileInfo, error) {
 	case "opencode":
 		info.IsolationVars["HOME"] = home
 		info.IsolationVars["OPENCODE_CONFIG_DIR"] = filepath.Join(home, ".config", "opencode")
-	case "gemini":
-		info.IsolationVars["HOME"] = home
-		info.IsolationVars["GEMINI_CLI_HOME"] = home
 	}
 
 	return info, nil

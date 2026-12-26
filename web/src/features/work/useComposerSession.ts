@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { getCSRFToken } from '../../api';
+import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
 import type {
   Agent,
@@ -18,12 +20,8 @@ import {
 } from '../conversation';
 import { selectResumableComposerSession } from './composerSessionModel';
 import {
-  buildComposerBriefItems,
   composerNeedsGapConfirmation,
-  composerSessionStateKey,
-  formatComposerSessionTitle,
   latestComposerArtifact,
-  openComposerUnknowns,
   selectComposerNextUnknown,
 } from './composerModel';
 import type { ComposerStartCreateArgs } from './ComposerStart';
@@ -42,21 +40,34 @@ export function useComposerSession(project: Project) {
   const { t } = useTranslation();
   const [sessions, setSessions] = useState<ComposerSession[]>([]);
   const [view, setView] = useState<ComposerSessionView | null>(null);
-  const [message, setMessage] = useState('');
+  /** False until the saved plans were read once: nothing is "empty" before that. */
+  const [loaded, setLoaded] = useState(false);
+  const [sessionsFailed, setSessionsFailed] = useState(false);
   const [artifact, setArtifact] = useState<PromptArtifact | null>(null);
   const [error, setError] = useState('');
   const [confirmGaps, setConfirmGaps] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Only true for chat-shaped work (create/send). Never for resolve/attach — that freezes assistant-ui. */
   const [conversationRunning, setConversationRunning] = useState(false);
-  const [refineText, setRefineText] = useState('');
-  const [showRefineInput, setShowRefineInput] = useState(false);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [skillCatalog, setSkillCatalog] = useState<ComposerSkillCatalogItem[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [bootstrapActivity, setBootstrapActivity] = useState<NexusActivityPayload | null>(null);
   const conversationAbort = useRef<AbortController | null>(null);
   const skillCatalogRequest = useRef(0);
+  /** The plan on screen. An answer about another one must not replace it. */
+  const openId = useRef('');
+  const show = useCallback((next: ComposerSessionView | null) => {
+    openId.current = next?.session.id ?? '';
+    setConfirmGaps(false);
+    setView(next);
+    setArtifact(latestComposerArtifact(next));
+  }, []);
+  const update = useCallback((next: ComposerSessionView) => {
+    if (next.session.id !== openId.current) return;
+    setView(next);
+    setArtifact(latestComposerArtifact(next));
+  }, []);
 
   const selectedSkillIds = useMemo(
     () =>
@@ -72,20 +83,30 @@ export function useComposerSession(project: Project) {
   }, [view]);
 
   const refreshSessions = useCallback(async () => {
-    const next = await nexus.listComposerSessions(project.id);
-    setSessions(next || []);
-    return next || [];
+    try {
+      const next = asArray<ComposerSession>(await nexus.listComposerSessions(project.id));
+      setSessions(next);
+      setSessionsFailed(false);
+      return next;
+    } catch (err) {
+      setSessionsFailed(true);
+      throw err;
+    }
   }, [project.id]);
 
   const runBusy = useCallback(
-    async (fn: () => Promise<void>, opts?: { conversation?: boolean }) => {
+    async (fn: () => Promise<void>, opts?: { conversation?: boolean }): Promise<boolean> => {
+      const origin = openId.current;
       setBusy(true);
       if (opts?.conversation) setConversationRunning(true);
       setError('');
       try {
         await fn();
+        return true;
       } catch (err) {
-        setError(mapNetworkError(err, t));
+        // A plan left behind must not leave its problem on the next screen.
+        if (openId.current === origin) setError(mapNetworkError(err, t));
+        return false;
       } finally {
         if (opts?.conversation) setConversationRunning(false);
         setBusy(false);
@@ -104,18 +125,60 @@ export function useComposerSession(project: Project) {
   useEffect(() => {
     void (async () => {
       try {
-        const next = await refreshSessions();
-        const id = selectResumableComposerSession(next);
+        const next = await refreshSessions().catch((): ComposerSession[] => []);
+        const focusKey = `nexus:composer:focus:${project.id}`;
+        let requestedId = '';
+        try {
+          requestedId = window.sessionStorage.getItem(focusKey) || '';
+          if (requestedId) window.sessionStorage.removeItem(focusKey);
+        } catch {
+          // Browser storage is optional; regular resume remains available.
+        }
+        const id = requestedId || selectResumableComposerSession(next);
         if (id) {
-          const loaded = await nexus.getComposerSession(id);
-          setView(loaded);
-          setArtifact(latestComposerArtifact(loaded));
+          const saved = await nexus.getComposerSession(id);
+          if (saved.session.project_id !== project.id) {
+            throw new Error(t('work.composer.otherProject'));
+          }
+          show(saved);
         }
       } catch (err) {
         setError(mapNetworkError(err, t));
+      } finally {
+        setLoaded(true);
       }
     })();
-  }, [project.id, refreshSessions, t]);
+  }, [project.id, refreshSessions, show, t]);
+
+  // Work surfaces may remain mounted in a hidden workspace tab. The event
+  // complements sessionStorage so a review created by Flow opens immediately
+  // without depending on an unmount/remount cycle.
+  useEffect(() => {
+    const focus = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId: string; sessionId: string }>).detail;
+      if (!detail || detail.projectId !== project.id || !detail.sessionId) return;
+      void nexus
+        .getComposerSession(detail.sessionId)
+        .then((saved) => {
+          if (saved.session.project_id !== project.id) {
+            setError(t('work.composer.otherProject'));
+            return;
+          }
+          show(saved);
+          setError('');
+          try {
+            window.sessionStorage.removeItem(`nexus:composer:focus:${project.id}`);
+          } catch {
+            // Optional browser storage.
+          }
+        })
+        .catch((reason: unknown) => {
+          setError(mapNetworkError(reason, t));
+        });
+    };
+    window.addEventListener('nexus:composer:focus', focus);
+    return () => window.removeEventListener('nexus:composer:focus', focus);
+  }, [project.id, show, t]);
 
   useEffect(() => {
     void nexus
@@ -140,29 +203,27 @@ export function useComposerSession(project: Project) {
       });
   }, [project.id]);
 
-  const briefItems = useMemo(() => (view ? buildComposerBriefItems(view, t) : []), [t, view]);
   const nextUnknown = useMemo(() => selectComposerNextUnknown(view), [view]);
-  const actionableGaps = useMemo(() => openComposerUnknowns(view), [view]);
-  const sessionOptions = useMemo(
-    () =>
-      sessions.map((s) => ({
-        value: s.id,
-        label: `${formatComposerSessionTitle(s.title, s.id, s.created_at)} · ${t(
-          composerSessionStateKey(s.state),
-          s.state,
-        )}`,
-      })),
-    [sessions, t],
-  );
 
   const loadSession = (id: string) =>
     runBusy(async () => {
-      const loaded = await nexus.getComposerSession(id);
-      setView(loaded);
-      setArtifact(latestComposerArtifact(loaded));
+      conversationAbort.current?.abort();
+      const saved = await nexus.getComposerSession(id);
+      show(saved);
     });
 
-  const create = ({ mode, draft, sourcePrompt }: ComposerStartCreateArgs) =>
+  const deleteSession = (sessionId: string, expectedRevision: number) =>
+    runBusy(async () => {
+      await nexus.deleteComposerSession(sessionId, expectedRevision);
+      if (view?.session.id === sessionId) {
+        conversationAbort.current?.abort();
+        show(null);
+        setBootstrapActivity(null);
+      }
+      await refreshSessions().catch(() => undefined);
+    });
+
+  const create = ({ mode, interviewMode, draft, sourcePrompt }: ComposerStartCreateArgs) =>
     runBusy(
       async () => {
         if (!draft.trim()) return;
@@ -171,9 +232,7 @@ export function useComposerSession(project: Project) {
         conversationAbort.current = controller;
         const steps = new Map<string, NexusActivityItem['status']>();
         const refreshActivity = () =>
-          setBootstrapActivity(
-            bootstrapStepsToActivity(steps, t('work.composer.starting', 'Starting…')),
-          );
+          setBootstrapActivity(bootstrapStepsToActivity(steps, t('work.composer.starting'), t));
         refreshActivity();
         try {
           const next = await createComposerSessionWithProgress(
@@ -181,6 +240,7 @@ export function useComposerSession(project: Project) {
             {
               goal: draft.trim(),
               input_mode: mode,
+              interview_mode: interviewMode,
               source_prompt: mode === 'EXISTING_PROMPT' ? sourcePrompt.trim() : '',
             },
             {
@@ -202,10 +262,9 @@ export function useComposerSession(project: Project) {
               },
             },
           );
-          setView(next);
-          setArtifact(null);
+          show(next);
           setBootstrapActivity(null);
-          await refreshSessions();
+          await refreshSessions().catch(() => undefined);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           if (/empty progress stream|unsupported|NDJSON|405|406/i.test(message)) {
@@ -214,17 +273,20 @@ export function useComposerSession(project: Project) {
               draft.trim(),
               mode,
               mode === 'EXISTING_PROMPT' ? sourcePrompt.trim() : undefined,
+              interviewMode,
               controller.signal,
             );
-            setView(next);
-            setArtifact(null);
+            show(next);
             setBootstrapActivity(null);
-            await refreshSessions();
+            await refreshSessions().catch(() => undefined);
             return;
           }
           throw err;
         } finally {
-          if (controller.signal.aborted) setBootstrapActivity(null);
+          // A failed provider probe or an interrupted stream must never leave
+          // the startup activity projected as "pending". This block also
+          // runs when fallback JSON creation fails.
+          setBootstrapActivity(null);
           if (conversationAbort.current === controller) conversationAbort.current = null;
         }
       },
@@ -253,7 +315,7 @@ export function useComposerSession(project: Project) {
         const controller = new AbortController();
         conversationAbort.current = controller;
         try {
-          setView(
+          update(
             await nexus.addComposerTurn(
               view.session.id,
               text.trim(),
@@ -262,16 +324,13 @@ export function useComposerSession(project: Project) {
               controller.signal,
             ),
           );
-          setMessage('');
-          await refreshSessions();
+          await refreshSessions().catch(() => undefined);
         } finally {
           if (conversationAbort.current === controller) conversationAbort.current = null;
         }
       },
       { conversation: true },
     );
-
-  const send = () => sendText(message);
 
   const finalize = async (confirmed = false) => {
     if (!view) return;
@@ -280,36 +339,33 @@ export function useComposerSession(project: Project) {
       setError(t('work.confirmGaps'));
       return;
     }
-    setBusy(true);
-    setError('');
-    try {
-      const res = await nexus.finalizeComposerSession(view.session.id, selectedSkillIds, confirmed);
-      setArtifact(res);
-      setView(await nexus.getComposerSession(view.session.id));
-      await refreshSessions();
-    } catch (err) {
-      const detail = mapNetworkError(err, t);
-      setError(detail);
-      setConfirmGaps(detail.includes('open questions') || detail.includes('gaps'));
-    } finally {
-      setBusy(false);
-    }
+    const { id } = view.session;
+    await runBusy(async () => {
+      try {
+        await nexus.finalizeComposerSession(id, selectedSkillIds, confirmed);
+      } catch (err) {
+        const detail = mapNetworkError(err, t);
+        if (openId.current === id && /open questions|gaps/.test(detail)) setConfirmGaps(true);
+        throw err;
+      }
+      update(await nexus.getComposerSession(id));
+      await refreshSessions().catch(() => undefined);
+    });
   };
 
-  const refine = () =>
+  const refine = (text: string) =>
     runBusy(async () => {
       if (!view) return;
-      setArtifact(await nexus.refineComposerArtifact(view.session.id, refineText.trim()));
-      setShowRefineInput(false);
-      setRefineText('');
-      setView(await nexus.getComposerSession(view.session.id));
-      await refreshSessions();
+      const { id } = view.session;
+      await nexus.refineComposerArtifact(id, text);
+      update(await nexus.getComposerSession(id));
+      await refreshSessions().catch(() => undefined);
     });
 
   const resolveUnknown = (unknownId: string, status: string, answerOverride?: string) =>
     runBusy(async () => {
       if (!view) return;
-      setView(
+      update(
         await nexus.resolveComposerUnknown(
           view.session.id,
           unknownId,
@@ -318,11 +374,11 @@ export function useComposerSession(project: Project) {
           view.session.revision,
         ),
       );
-      await refreshSessions();
+      await refreshSessions().catch(() => undefined);
     });
 
   const rememberUnknown = async (unknown: { id: string; field?: string }, answer: string) => {
-    if (!view) return;
+    if (!(await resolveUnknown(unknown.id, 'ANSWERED', answer))) return;
     try {
       await nexus.upsertIntelligenceMemory({
         scope: 'PROJECT',
@@ -333,15 +389,14 @@ export function useComposerSession(project: Project) {
         force: true,
       });
     } catch (err) {
-      setError(mapNetworkError(err, t));
+      setError(t('work.composer.notRemembered', { reason: mapNetworkError(err, t) }));
     }
-    await resolveUnknown(unknown.id, 'ANSWERED', answer);
   };
 
   const updateSkill = (skillId: string, state: 'ACCEPTED' | 'REJECTED') =>
     runBusy(async () => {
       if (!view) return;
-      setView(await nexus.updateComposerSkillState(view.session.id, skillId, state));
+      update(await nexus.updateComposerSkillState(view.session.id, skillId, state));
     });
 
   const searchSkillCatalog = useCallback(
@@ -360,29 +415,30 @@ export function useComposerSession(project: Project) {
   const selectCatalogSkill = (skillId: string) =>
     runBusy(async () => {
       if (!view) return;
-      setView(await nexus.selectComposerSkill(view.session.id, skillId));
+      update(await nexus.selectComposerSkill(view.session.id, skillId));
     });
 
   const attachContext = (path: string) =>
     runBusy(async () => {
       if (!view) return;
-      setView(await nexus.attachComposerContext(view.session.id, path, view.session.revision));
-      await refreshSessions();
+      update(await nexus.attachComposerContext(view.session.id, path, view.session.revision));
+      await refreshSessions().catch(() => undefined);
     });
 
   const detachContext = (path: string) =>
     runBusy(async () => {
       if (!view) return;
-      setView(await nexus.detachComposerContext(view.session.id, path, view.session.revision));
-      await refreshSessions();
+      update(await nexus.detachComposerContext(view.session.id, path, view.session.revision));
+      await refreshSessions().catch(() => undefined);
     });
 
   const copy = async () => {
     if (!artifact) return;
     try {
       await navigator.clipboard.writeText(artifact.content);
+      toast.success(t('work.composer.copied'));
     } catch {
-      setError(t('work.composer.copyFailed', 'Could not copy the prompt in this browser.'));
+      setError(t('work.composer.copyFailed'));
     }
   };
 
@@ -396,43 +452,37 @@ export function useComposerSession(project: Project) {
       projectId: project.id,
       contextFingerprintId,
     });
-    setMessage(t('work.composer.sentToAgent', 'Task sent to Agent.'));
+    toast.success(t('work.composer.sentToAgent'));
   };
 
   const resetSession = () => {
     cancelConversation();
-    setView(null);
-    setArtifact(null);
+    show(null);
+    setError('');
     setBootstrapActivity(null);
   };
 
   return {
+    loaded,
     sessions,
+    sessionsFailed,
+    retrySessions: () => runBusy(async () => void (await refreshSessions().catch(() => undefined))),
+    setError,
     view,
     artifact,
     error,
     busy,
     conversationRunning,
     confirmGaps,
-    message,
-    refineText,
-    showRefineInput,
     agents,
     skillCatalog,
     selectedAgentId,
-    briefItems,
     nextUnknown,
-    actionableGaps,
-    sessionOptions,
     conversationEvents,
     bootstrapActivity,
-    setMessage,
-    setRefineText,
-    setShowRefineInput,
     setSelectedAgentId,
     create,
     cancelConversation,
-    send,
     sendText,
     finalize,
     refine,
@@ -446,6 +496,7 @@ export function useComposerSession(project: Project) {
     copy,
     sendToAgent,
     loadSession,
+    deleteSession,
     resetSession,
   };
 }

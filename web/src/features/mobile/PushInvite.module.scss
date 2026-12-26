@@ -1,0 +1,65 @@
+@use '../../styles/mixins';
+
+.invite {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-3);
+  margin-top: var(--nx-space-3);
+  padding: var(--nx-space-3);
+  border: 1px solid color-mix(in srgb, var(--nx-accent) 28%, var(--nx-border));
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  box-shadow: var(--nx-shadow-sm);
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-base);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0 0 var(--nx-space-2);
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    line-height: 1.45;
+  }
+
+  button,
+  a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--nx-space-3);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-sm);
+    font-weight: 500;
+    text-decoration: none;
+    @include mixins.focus-visible-ring;
+  }
+}
+
+.badge {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--nx-accent) 26%, transparent);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-text);
+}

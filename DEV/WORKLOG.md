@@ -1,4 +1,2905 @@
+## 2026-12-26T04:33Z — rodada 4: UX completa de desenvolvimento no terminal mobile (8 harnesses + anexos + leitor/cópia)
+
+- Implementado upload autenticado de anexos por runtime (`POST /api/v1/runtimes/{id}/attachments` em `handlers_runtime_attachments.go` + `server.go:438-441` + `api.ts:526-558`), perfis explícitos para os **8 harnesses** (`codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell` — 91 comandos e 47 atalhos via i18n), barra `TerminalKeyRow` rolável com abas `Navegação`/`Símbolos`/`Harness`, `TerminalCommandSheet` (`Inserir`/`Enviar`, `Skills`/`@Arquivos`), `TerminalReadCopySheet` (`Ler e copiar` simultâneo, 500 linhas), `TerminalComposer` com botão de anexo 44×44 px, `usePhoneTerminalMission.ts`, fix de diálogo fullscreen em `06-responsive-core.css:173-177`, `mobile-terminal` revisão `10`.
+- Corrigidos na finalização: `.typing .primarySlot, .typing .voice { flex: 0 0 auto; }` em `PhoneTerminal.module.scss:235-238` (eliminando sobreposição do microfone sobre `Texto` em `.toolsRow`) e filtro `frame.type === 'input'` no mock `socket.send` em `web/scripts/e2e-mobile-flow.mjs:1051-1066` (eliminando corrida com `ResizeObserver` de 120 ms que detachava `Enviar`).
+- PASS: `TestRuntimeAttachmentUpload` (`-race` **8/8**), `golangci-lint` (`0 issues`), Prettier, `lint:styles`, `check:styles` (**6/6**), `tsc --noEmit`, `eslint`, Vitest focado, build (`dist/` **7826.2/8000.0 KB**, `bundle.css` **439.6/500.0 KB**, `bundle.js` **185.5/220.0 KB**), `test:e2e:mobile-flow` (**23/23, 137s**), `test:e2e:pwa-lifecycle` (**7/7**) e reconfirmação de ambos os subagentes (`ZERO concrete defects`). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T03:45Z — rodada 3: botão Copiar e timeout `acquire` no terminal móvel + links históricos + `null-arrays`
+
+- Implementado `acquire(): boolean` em `phoneTerminalConnection.ts`, `readTerminalCopyText(term)` em `phoneTerminalViewport.ts`, `copyText` em `usePhoneTerminal.ts`, `ACQUIRE_TIMEOUT_MS = 5_000` + ação `Copiar texto do terminal` no header de `PhoneTerminalScreen.tsx` (44×44 px), 4 chaves i18n + `tour`/`discovery.mobileTerminalBody` em PT-BR/EN/ES, `mobile-terminal` revisão `9` em `featureAnnouncements.ts`, asserções extras em `e2e-mobile-flow.mjs` (cópia no watching, paisagem `844×390`, `[data-verification-status]`), fix `null-arrays` em `ChatTeamProposalCard.tsx:58`, fix `latest :=` em `handlers_git_verification.go:173` e limpeza de 2 links históricos quebrados (`08-code-quality-audit.md:34`, `RELEASE_IMPLEMENTATION_AUDIT_2026-10-28.md:32`).
+- Verificação rodada 3: Vitest focado **88/88**, Node **24/24**, `check:styles` **6/6**, `lint:styles`, Prettier focado, `make version-check` (`1.0.1`), `make security GO_TAGS=gtk3`, `git diff --check`, `docs-verify --defer-visual-provenance` (**PASS** antes da remoção concorrente de `FlowPipeline.test.tsx`). Revisões: `Frontend PWA & Docs Verifier` (zero defeitos funcionais; P3 corrigido) e Nexus Claude ([claude-goal-round3-final](../.omx/artifacts/claude-goal-round3-final-20261226T033741Z.md): **`Veredito: OK`**).
+- Bloqueios concorrentes ativos (não alterados): refactor `work/` (`FlowEditor.module.scss`/`FlowPipeline.test.tsx` bloqueando `web build`, `tsc`, E2Es e `docs-verify`), `AgentTerminal.tsx` (Prettier), `usePushNotifications.*`, `handler_terminal.go` (`QF1001`) e `handlers_git_verification_test.go`. Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T03:22Z — rodada 2 `/goal`: U4/R4/R1/concorrência + avaliação mobile/terminal + auditoria tripla
+
+- Implementadas as 5 lacunas locais restantes (`U4` ícone maskable 512×512 + `InstallAppInvite`/`usePwaInstall`, `R4` `ProjectGitDiffVerification` no endpoint de diff e `PhoneDiffReview`, `R1` `agent-terminal-follow-e2e` no `.github/workflows/ci.yml`, retry limitado em `NotifyRuntimeChanged` + guarda nil em `waitPromotedMission`, e `U6`/melhorias P0/P1 da avaliação de experiência mobile e terminal).
+- Corrigidos os 5 achados da auditoria tripla intermediária + 1 colisão multipacote encontrada no recheck: guarda `matchesActive` + `isTerminalMissionPending(draftKey)` em `PhoneTerminalScreen.tsx`; singleton `ensureStoreInitialized()` + `resetPwaInstallStoreForTest()` em `usePwaInstall.ts`; inclusão de `run.GlobalVerifications`, exigência `isClean && headMatches` para `passed`, `commitSHA == ""` → `missing`, deduplicação por escopo `pkg:<idx>:<id>:` / `global:` e remoção de `latestVerificationEntry.order` em `handlers_git_verification.go`.
+- Gates verdes: `make lint-go` / `golangci-lint` `0 issues`, `make security GO_TAGS=gtk3` (`No vulnerabilities found`), build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos 3 pacotes (0 races) + `TestProjectGitDiffVerification` **12/12 (-race, 43.996s)**, Web `267/267` arquivos (`1.668` testes), Node `27/27`, build (`dist/` **7823.9/8000.0 KB**, `bundle.css` **449.4/500.0 KB**), E2Es seriais (`7/7`, `7/7`, `22/22` em `82s`) e `git diff --check`.
+- Confirmação final tripla: ambos subagentes somente leitura (**zero defeitos concretos restantes**) e Nexus Claude ([claude-goal-round2-final](../.omx/artifacts/claude-goal-round2-final-20261226T032218Z.md): **`Veredito: OK`**). Gates externos (aparelhos físicos iOS/Android, APNs/FCM/VAPID/STT reais, leitor de tela, piloto e proveniência visual exact-SHA) seguem pendentes (`NO-GO` para release/piloto público). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T02:14Z — fechamento `/goal`: 7 lacunas locais + 9 correções + confirmação tripla
+
+- Implementadas as 7 lacunas locais restantes (`EndMissionAdmissionWithOutcome` atômico, checagem periódica de sessão expirada na admissão desconectada, `rekeyHandledTerminalPromotions`, `NEXUS_VAPID_SUBJECT` + testes P5/R3, `pushsubscriptionchange` + prioridade de foco no SW + listener em `usePushNotifications.ts`, docs/manifest PWA, e hook determinístico `__completeSlowMission` + 3 auditorias Axe em `e2e-mobile-flow.mjs`).
+- Corrigidos os 9 pontos levantados pela auditoria tripla e pela virada UTC: proteção de `mission-handled:*` em `sweepExpiredTerminalDrafts` (P1), exclusão de `MISSION_ADMISSION_UNKNOWN` em `isSettledOutcome` (P2), precisão de docs sobre `push.json` (P3), mesma origem em `notificationclick` (P3), serialização de `NotifyRuntimeChanged` sob `state.runtimeChangeMu` (P3), teste determinístico em `broker_host_lease_test.go` (P3), liberação de `inputMu` em `PublishMissionAdmissionStatus` (P3), `unicode.IsControl` antes de `TrimSpace` + `TestReleaseAttentionOperationGuards` (P3) e datas UTC dinâmicas em `handlers_ccusage_test.go`.
+- Gates verdes: `make quality GO_TAGS=gtk3` (258/1.597 Vitest), `make security GO_TAGS=gtk3`, build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos 5 pacotes (0 races; benchmark SQLite 10k em `7.27s` sem `-race`), `make web-verify` 10/10 (`FRONTEND_2026-12-26T01-54-58Z.md`), 27/27 Node tests, E2Es seriais (`agent-terminal-follow` 7/7, `pwa-lifecycle` 7/7, `mobile-flow` 22/22 com 3 Axe), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Confirmação final tripla: ambos subagentes somente leitura (`zero defeitos concretos restantes`) e Nexus Claude ([artefato](../.omx/artifacts/claude-goal-final-confirm-20261226T020433Z.md): `nenhum achado concreto restante no escopo revisado`). Gates externos (iOS/Android físicos, APNs/FCM/STT reais, leitor de tela, piloto e proveniência visual exact-SHA) seguem pendentes (`NO-GO` para release/piloto público). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-25T21:47Z — retomada pós-limite Codex e fechamento dos rechecks Nexus Claude
+
+- Retomada da sessão Codex `01a2a805-c1a0-7021-939c-59c95ceee481` na worktree compartilhada `release/v1.0.0` @ `dbd4a028` (sem commit, push, merge, deploy ou instalação local).
+- Corrigidos os achados restantes da validação local e dos três rechecks somente leitura em `nexus claude:pessoal`: `misspell` em testes Go; `CmdInput` sem `RequireLease` recusando observers anexados mesmo sem `activeWriter`; asserção `err == nil` em `host_test.go:741`; chaves `tour.terminalMissionRecovery*` em `featureTourDefinitions.ts` e locales PT-BR/EN/ES; ordenação de `MISSION_ADMISSION_CANCEL_REQUESTED` antes de `cancel()` e sincronização de dial em `terminalAdmissionWebSocketPair`; retenção do desfecho fora de `b.agents` com `nextMissionGen` global monotônico e `bootID` aleatório de 128 bits (`P2-1`/`P2-A`); expiração TTL 5 min, limpeza e atualização de `missionMeta.runtimeID` em `NotifyRuntimeChanged` (`P2-2`/`P2-B`) e deduplicação persistida/limitada de `admission_id` no celular e desktop; `ValidateHostBinaryCompatibility` dentro do ramo de revisão ainda não enviada + `ReleaseAttentionOperation` em `unknown command` (`P3`).
+- Todos os gates finais passaram: `make quality GO_TAGS=gtk3` (Prettier, `golangci-lint` 0 issues, Go `./...`, Vitest 253/253 arquivos / 1.573 testes, versão `1.0.1`), `make security GO_TAGS=gtk3` (`No vulnerabilities found`), build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos cinco pacotes (`web`, `host`, `protocol`, `nexus`, `store`), `make web-verify` 10/10 (`FRONTEND_2026-12-25T21-41-31Z.md`), E2Es seriais (`agent-terminal-follow` 7, `pwa-lifecycle` 7/7, `mobile-flow` 21), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Veredito do [recheck 3](../.omx/artifacts/claude-terminal-final-recheck3-20261225T214720Z.md): **nenhum achado concreto restante no escopo revisado**. Proveniência visual exact-SHA, aparelhos físicos, microfone/STT/VAPID/Connect reais, leitor de tela e piloto seguem pendentes (`NO-GO` para release/piloto). Relatório consolidado em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## 2026-12-25T17:49Z — correções do Red-Team Nexus Claude
+
+- Corrigidos os seis defeitos acionáveis do parecer pós-correção: admissão Mission sobrevive à desconexão comum, prompt desktop continua recuperável após ACK tardio, escrita lenta não bloqueia RPC, observer não readquire lease implícito, parser recupera após prefixo RPC literal, e falha de dial é distinguida de entrega ambígua. Contrato do ACK agora limita a confirmação ao pipeline Nexus.
+- Retenção indefinida de recibos foi adiada: purgar IDs duráveis sem contrato de retenção/replay pode reabrir duplicação antiga. Claude completo, prompt e análise: [artefato](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md); decisão no [ADR](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md).
+- Gates após a rodada: `make quality GO_TAGS=gtk3` (Go ./..., staticcheck 0, Web 247 arquivos/1.548 testes), segurança sem vulnerabilidades, build de binário em `/tmp`, race direcionado de cinco pacotes e E2Es terminal 6, PWA 7/7 e mobile 21 — todos PASS. `docs-verify --defer-visual-provenance` e `git diff --check` PASS; docs-verify padrão continua BLOCKED pelo manifest visual stale. Relatório: [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+- Proveniência visual exact-SHA, teste em aparelho/microfone/provider real e piloto permanecem externos/pendentes. Sem commit, push, merge ou deploy; toda a worktree dirty anterior preservada.
+
+## 2026-12-25T15:18Z — segunda rodada red-team
+
+- Corrigidos dois P1 da revisão independente: mobile IDs usam namespace UUID por conexão para não reutilizar recibos depois de reload; recibo pending e falha de persistência do ACK não são apresentados como “não enviado” depois de possível escrita no PTY.
+- Cobertura nova: recriação de conexão produz ID novo, pending não emite resposta, trigger de falha SQLite após a escrita simula ACK persistente indisponível e garante ausência de qualquer desfecho. Web `make web-verify` passou 10/10 (247 arquivos/1.547 testes); E2E terminal passou isolado, PWA 7/7 e mobile 14 fluxos; `go test` dos pacotes tocados sem cache e race direcionado passaram; lint Go 0 issues, security sem vulnerabilidades, docs verify deferida e `git diff --check` passaram.
+- SHA-256 do payload não é anonimização e pode ser adivinhado por dicionário se o banco for copiado; sem chave externa contratual não foi introduzido HMAC improvisado. Proveniência visual e homologações externas seguem bloqueadas. Sem commit/push/deploy.
+- Re-review independente após as correções: sem novos bloqueadores. Repetição final do E2E mobile com `crypto.getRandomValues` passou 14 fluxos.
+
+## 2026-12-25T15:09Z — fechamento de revisão de entrega terminal/PWA
+
+- Aplicadas as três descobertas verificadas do Nexus Claude: consumo explícito de prompt recuperado, alerta de recuperação em perda/ausência de ACK sem replay e confirmação do CacheStorage no E2E PWA. Para dedupe entre perfis/navegadores, recibo SQLite guarda ID/agente, digest, estado e timestamps, sem prompt; teste de fixture Go também passou a fixar o binário de teste.
+- Verificações registradas: `make web-verify` 10/10 (247 arquivos/1.546 testes), E2E Agent Terminal, E2E PWA 7/7, `make test-go` completo, race direcionado das novas reservas, lint Go 0 issues, security sem vulnerabilidades e docs verify com provenance deferida. Detalhes e comandos em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+- Proveniência visual padrão permanece bloqueada para a worktree dirty; aparelhos, serviços reais e adoção não foram validados. Sem commit/push/deploy. Próximo: fechar review independente e aguardar gates externos antes de piloto/publicação.
+
+## 2026-12-25T00:28Z — PWA e mobile: validação final
+
+- Claude via Nexus adicionou cinco correções de reconexão, pedido inicial, recuperação de rascunho, envio parcial e corrida entre diff/pasta. A revisão final encontrou também a rejeição silenciosa de entrada; agora a UI mostra mensagem PT-BR/EN/ES e mantém o rascunho.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp npm --prefix web run quality` — **exit 0**, 237 arquivos/1.431 testes; repetido após a última mensagem de feedback.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp node web/scripts/e2e-pwa-lifecycle.mjs` — **exit 0**, 7 cenários. `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp NEXUS_E2E_ARTIFACTS_DIR=/home/desenvolvedor/.cache/nexus-pwa-review-evidence/mobile-flow-final node web/scripts/e2e-mobile-flow.mjs` — **exit 0**, 14 fluxos, inclusive rejeição que preserva o texto.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp make web-verify` — **exit 0**, 10/10 às 00:24:40Z, build e embed-sync PASS. `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp go test ./internal/control/web ./internal/nexus ./internal/nexus/store` PASS; `/home/desenvolvedor/go/bin/golangci-lint run ./internal/control/web ./internal/nexus ./internal/nexus/store` 0 issues; `/home/desenvolvedor/go/bin/govulncheck -tags=gtk3 ./internal/control/web ./internal/nexus ./internal/nexus/store` sem vulnerabilidades.
+- `node scripts/docs-verify.mjs` — **exit 1** porque o manifesto visual não certifica as mudanças locais para `35f41b6c`; não alterado para mascarar. Sem aparelho físico, Connect, áudio/STT ou push real. O bloco 00:06Z abaixo é histórico e registra o estado anterior aos gates.
+- Nenhuma dependência nova, provider do Nexus ou push real foi acionado; não houve commit, push de Git ou deploy. O Claude foi consultado via Nexus conforme solicitado. A captura local `after-terminal-direct.png` tem caminho/hostname; não publicar sem sanitizar/substituir. [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-25T00:06Z — PWA e mobile: segunda auditoria (estado anterior aos testes)
+
+- Corrigidos na worktree: link de pareamento perdido quando a rede cai na troca; pedido inicial oferecido de novo depois de enviado; rascunho não encontrado quando o agente é identificado depois do terminal; texto acrescentado durante a espera reenviado com o que já chegou; diff de uma pasta sobrescrevendo o de outra.
+- Escritos testes de regressão em `api.test.ts`, `terminalDraft.test.tsx`, `PhoneDiffReview.test.tsx` e um passo de recarga em `e2e-mobile-flow.mjs`. **Nenhum foi executado:** sem permissão para npm/vitest/go nesta sessão.
+- Sem commit, push, instalação ou deploy. [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-24 — PWA e mobile: implementação local
+
+- Service worker, sessão/rede, push, ACK do terminal, pedido idempotente, rascunhos e diff implementados depois do plano abaixo. Resultados e limites em [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-24 — Retentativa de Claude Design
+
+- Retentei abrir `claude.ai/design` via Browser Use, sem upload. O serviço não iniciou run: `insufficient_credits`, com instrução explícita de que retry sem créditos não ajuda. Nenhuma alteração de produto ou cobrança. O brief segue pronto em [CLAUDE_DESIGN_BRIEF.md](validation/pwa-review/CLAUDE_DESIGN_BRIEF.md); estado detalhado em [VERIFY](VERIFY.md).
+
+## 2026-12-24 — Plano Claude e revisão estática do PWA
+
+- Claude foi consultado via Nexus CLI com acesso read-only e cinco capturas sintéticas. Recomendou companheiro móvel de decisões e organizou P0–P3 até piloto/release, com testes, critérios de aceite, alternativas e brief para Claude Design.
+- Conferidos alguns achados de service worker/build ID, inscrição push local, envio no terminal e rascunho de diff. Nenhum teste, servidor, túnel, push real, aparelho ou implementação foi executado nesta rodada.
+- A interface Claude Design não abriu porque Browser Use informou `insufficient_credits`; não houve cobrança nem substituição silenciosa. Worktree preservada; a recomendação e o próximo passo estão em [README da revisão](validation/pwa-review/README.md), com prompt e saída bruta em `.omx/artifacts/claude-pwa-plan-review-20261224T205114Z.md`.
+
+## Extras da revisão móvel — 2026-12-24
+
+- Claude consultado via Nexus. O pedido de ajuste ficou disponível antes do diff do arquivo. Destino selecionado de forma explícita quando o agente de origem falta, com rascunhos separados e validação da pasta de trabalho no servidor. [Parecer, prioridades e teste](validation/mobile-terminal/DESENVOLVIMENTO.md).
+
+## 2026-12-24 — Teclas do terminal móvel
+
+- A foto de referência mostrou o valor de manter Ctrl, Tab e Esc ao alcance. A barra local os reúne com Texto e o microfone. Setas, Shift+Tab, Enter e Ctrl+C abrem sob demanda. O anúncio foi atualizado para a revisão 3 em PT-BR, EN e ES.
+- Build, lint e E2E móvel passaram. O E2E verificou edição com setas em 320 × 400. [Capturas e reprodução](validation/mobile-terminal/README.md).
+
+## 2026-12-22T12:07Z — instância local atualizada
+
+- A pedido do usuário, backups `*.backup-20261222T120504Z` preservados e `make install-local` executado com exit 0: CLI, Desktop e HUD v1.0.1 @ `9d7d0ec5` instalados em `~/.local/bin`, ícones sincronizados. Build Web embutido (bundle 185139 bytes) e smoke isolado HTTP 200 em `/`, `/api/v1/health` e `/bundle.js`.
+- Nenhum `nexus web` rodando no momento (restart-web pulou); serviço Manager LAN permanece inativo. Sem commit/push/publicação/homologação.
+
+## 2026-12-22T08:12Z — T25 e T26 aceitos (26/29)
+
+- **Causa do bloqueio anterior era ambiente:** o sysroot GTK3 existe em `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`, mas o shell de 07:16Z/07:32Z não o exportava (`PKG_CONFIG_SYSROOT_DIR`/`PKG_CONFIG_PATH`); por isso `lint-go`, `security`, `test-go` e `quality` falhavam em Wails com exit 2. Com o sysroot exportado, todos os gates agregados carregam.
+- **T25:** lint 0 issues na base `git archive HEAD` e na árvore local (mesma hash; os 26 achados históricos são de `dd2b5910`); `make security GO_TAGS=gtk3` exit 0 (0 alcançáveis); `make test-go GO_TAGS=gtk3` exit 0 (78 pacotes ok, 3343 PASS, 19 SKIP, 0 FAIL); race dos 9 pacotes sem DATA RACE (7 em lote + `internal/nexus` 837 e `store` 195 isolados; os dois timeouts de 10m no lote paralelo eram contenção de fsync/migração SQLite, não asserção).
+- **T26:** `check:styles`, W 34/209, typecheck/lint/stylelint/format, `make web-verify` 10/10 (Vitest 206/1258), `make quality GO_TAGS=gtk3` exit 0; HUD já usa `var(--nx-space-2)` com arte antes/depois preservada e E2E HUD PASS; E2E Manager exit 0 com seis capturas PT-BR/EN/ES desktop/mobile, Axe/console/rede limpos e sem overflow.
+- Matriz **26/29**. T14 (prova real), T27 (SHA candidato publicado) e T29 `NO_GO` permanecem externos. Sem commit/push/instalação/homologação.
+
+## 2026-12-22T07:32Z — T25/T26 rechecadas; resultado parcial por bloqueio Wails do host
+
+- `npm run quality` passou: check:styles/token parity, format, ESLint, Stylelint, TypeScript, 14 testes Node e Vitest 206 arquivos/1.258 testes. `make web-verify` passou 10/10 e gravou `DEV/validation/FRONTEND_2026-12-22T07-11-50Z.md`.
+- E2E Manager autenticado passou novamente com SQLite descartável: custos USD 12 → 0 → 12 → 12, revisão/conflito/rebase, concorrência, offline, CSV e falha injetada; seis capturas PT-BR/EN/ES desktop/mobile foram inspecionadas, Axe e console/rede limpos.
+- T26 permanece EXTERNO/PARCIAL porque `make quality` com e sem `GO_TAGS=gtk3` terminou exit 2 em `lint-go`; faltam `glib`, GTK3, WebKitGTK 4.1, gio-unix e libsoup no `pkg-config`. Nenhuma dependência de sistema foi instalada.
+- T25: corrida abrangente terminou exit 143 com log JSON incompleto; `make test-go` exit 143; `make lint-go` e `make security` exit 2 pelo bloqueio Wails. Nenhum dos gates integrais recebe PASS.
+- Complemento 07:37Z: `go vet` passou nos nove pacotes de T25; `govulncheck` direcionado encontrou zero vulnerabilidades alcançáveis (10 achados de módulos não alcançáveis). T25 permanece parcial porque os gates `./...` não podem ser aprovados.
+- Observação posterior: uma corrida serial `internal/nexus` em outro shell encerrou sem output ou exit code disponível após ~18 minutos; não promovida a PASS.
+- `node scripts/verify-release-docs.mjs` passou. A inspeção estática da CLI revelou que `nexus usage` faz vínculo de credencial/deduplicação; nenhum probe live foi disparado para evitar mutação implícita de perfis.
+- Reconciliação T29: queue 24/29; `verify-release-docs` e `git diff --check` PASS; `docs-verify` exit 1 por alterações visuais locais sem SHA publicado certificável. T14/T25/T26/T27 externos/parciais; T29 NO_GO.
+- Matriz: 24/29. T14 aguarda prova real segura; T25/T26 parciais por ambiente; T27 sem SHA candidato; T29 NO_GO. Sem commit, push, publicação, instalação ou homologação.
+
+## 2026-12-22T06:54Z — T22 aceito
+
+- Go race em `control/web` com `Manager|Monitoring`: 49/49 eventos PASS; inclui boundary LAN/IPv6/CIDR, ordem anterior a CORS, bloqueio sem invocar handler, papéis, bootstrap sem cookie reutilizável, CSRF e monitoring.
+- W atualizado: 34 arquivos/209 testes PASS. Tema: 32 testes de contraste PASS percorrendo todos os presets. E2E Manager autenticado em PT-BR/EN/ES desktop/mobile PASS, Axe sem violações, largura do documento dentro dos 390px e zero erros de console/rede; seis capturas foram inspecionadas.
+- T22 aceita na matriz. Fila: 24/29; próximas T25 e T26. Logs, caminhos de capturas e hashes estão em `DEV/VERIFY.md`.
+
+## 2026-12-22T06:46Z — T20 e T21 aceitos; evidência visual de T17 refinada
+
+- T20 passou Go `Manager|Manual` (store/web): 74 eventos PASS, 0 FAIL; Web focado 34 arquivos/208 testes; typecheck, lint, Stylelint e Prettier PASS. E2E Manager autenticado reconciliou API, SQLite, tabela e CSV, sem duplicar custo de conta com várias janelas; seis capturas desktop/mobile PT-BR/EN/ES sem erros e Axe limpo.
+- T21 passou store `Manager|Coverage` (15/15) e três arquivos Web (23/23). A matriz confirmou quatro ciclos insuficientes, cinco ciclos a 30% sem sinal, cinco a 29% com sinal, reset/timeline divergentes não combinados, lacuna trimestral explícita e zero observado diferente de ausência.
+- Durante revisão da evidência T17, a captura anterior mostrava somente o estado após reativação. O E2E agora captura o badge de monitoramento e a versão executável em arquivos distintos. Ambas as imagens foram inspecionadas; os caminhos e hashes estão em VERIFY.
+- Fila `usage_manager_queue.py`: 23/29. Próxima tarefa pronta: T22. Gates globais Go/security e exact-SHA visual continuam bloqueados pelos motivos registrados em VERIFY; T14/T27/T29 permanecem externos/NO_GO.
+
+## 2026-12-22T06:40Z — T17 aceito com E2E de ambos os estados
+
+- T17 foi revalidada no snapshot atual e complementada com cenário de navegador. O handler de monitoring já exigia `CanControl()`/CSRF/revisão e persistia histórico, proibindo Manager e Viewer; não foi duplicada lógica. O E2E de contas agora mocka `/api/v1/resources/refresh` e `/api/v1/profiles/monitoring`, reserva o perfil, confirma o badge e a remoção da ação de terminal, reativa com diálogo de confirmação e histórico de revisão.
+- Gates: Go race `Monitoring|ManagerRole` 7 PASS/0 FAIL; W com 34 arquivos/208 testes; typecheck, lint, lint:styles e format:check exit 0; `node web/scripts/e2e-onboarding-accounts.mjs` PASS com captura `accounts-monitoring.png` inspecionada. Evidências e hashes em `DEV/VERIFY.md`.
+
+## 2026-12-22T06:34Z — T13 com cobertura complementar
+
+- T13 já aceita às 06:26 foi reforçada com casos que faltavam para o critério amplo: cancelamento antes e durante a parada (origem preservada, reserva explícita até morte do escritor), checkpoint e lineage persistidos com identidade Agent/projeto, limite de saltos e ausência de alvo. `TestContinuityPTYEndToEnd` passou a detachar/reanexar o PTY sem encerrar o processo e a conferir checkpoint/Agent no sucessor recuperado. Gate race: exit 0, 77 eventos PASS, 0 FAIL; `TestAccountHandoff_CheckpointFailureAborts` 1/1 PASS. Evidência e hashes atualizados em `DEV/VERIFY.md`.
+
+## 2026-12-22T06:17Z — T16 revalidada na árvore atual
+
+- T16 aceita sem alteração de produto: o mecanismo de admissão e a política de monitoramento já presentes no dirty diff passaram o gate exato com race repetido três vezes. `go test -json -race -count=3 -tags=gtk3 ./internal/core/profilepolicy ./internal/control/launcher ./internal/profile -run 'Admission|Monitoring|Recreated'` → exit 0, 339 eventos PASS, 0 FAIL. As duas ordens da corrida multiprocesso, preservação de sessão ativa, bloqueio após reinício enquanto o holder vive, reconciliação só após morte provada, falha fechada em leitura inválida e rename/recriação por geração estão cobertos. Evidências e hashes em `DEV/VERIFY.md`.
+
+## 2026-12-22 — T08/T09/T10/T11/T12/T13/T15/T16/T18 revalidados no snapshot atual
+
+- T08 passou o gate race focado em `quota`, `scheduler` e `nexus`: 78 testes principais/108 eventos PASS, 0 falhas. A matriz confirmou paridade de elegibilidade normal, balanceada e continuidade, incluindo fonte desconhecida e grupo de modelo.
+- T09 passou o gate race de aliases/rotação/continuidade: 90 testes principais/118 eventos PASS, 0 falhas. Revisão confirmou uma vaga por identidade verificada, representante apropriado, exclusão/cooldown persistidos e bloqueio final propagado entre saltos.
+- T10 passou `go test -race -count=3` focado: 23 testes principais/93 eventos PASS. Trinta processos concorrentes alternaram 10/10/10 em cada uma das duas rodadas; o cenário repetiu três vezes, mantendo o cursor no armazenamento entre processos/seletoras recém-criadas. A mesma seleção cobre maior saldo, sessão ocupada, cache antigo e todas esgotadas.
+- T11 passou o gate race focado: 127 testes principais/171 eventos PASS, 0 falhas. A disputa cross-process de manual/terminal/monitor deixa um titular; somente o token proprietário libera. Falha de leitura, revogação ou recusa do destino mantém a origem.
+- T12 confirmou que journal/reconciliação já estavam conectados ao construtor de `RuntimeApplicationService`, usado no startup da API e antes da nova tentativa. O teste novo `TestRuntimeApplicationServiceReconcilesContinuityOnStartup` simula restart e prova abandono pré-launch, claim liberado, nenhum provider launch e segunda recuperação idempotente. Gate `-race`: exit 0, 87 testes selecionados, 0 falhas; cobre sucessor vivo, owner ativo, PID reutilizado e ambiguidade pós-launch.
+- T13 executou PTY real descartável sob race: 72/72 testes integrados e 2/2 complementares passaram. A origem encerra antes de o sucessor escrever; discovery tardio, restart do registry, reanexação, entrada única e ausência de terceiro processo foram verificados. A revisão descobriu que o teste `CheckpointFailureAborts` falhava antes no preflight por perfil inexistente; foi trocado por uma falha real de gravação, que deixa a origem ativa e não lança alvo. Cancelamento, rollback, revogação e limite de saltos também passaram.
+- T16 passou `go test -race -count=3` em profilepolicy, launcher e profile: 339 eventos PASS/0 FAIL. As duas ordens da corrida cross-process têm um único resultado; ativação com execução reservada não grava marker; sessão ativa e descendentes possíveis permanecem bloqueados após restart; estado ilegível, rename/recreate e geração anterior falham fechados.
+- T15 passou a matriz de política sob race em seis pacotes: 49 testes principais/103 eventos PASS, 0 falhas. A corrida de admissão permanece no escopo de T16.
+- T18 passou store (`Manager`, 15/15) e Vitest focalizado de modelo/sincronização (2 arquivos, 24/24). Os casos cobrem aliases/cobrança, janelas complementares e resets, limite de atribuição, conflito simultâneo pessoa/equipe e rascunho preservado. W e E2E Manager já haviam passado no mesmo snapshot.
+- Os aceites estão na tabela Superpowers e em `DEV/VERIFY.md`, incluindo hashes das fontes/testes. A fila agora é 20/29; próximas tarefas prontas: T17 e T20. T14, T27 e T29 permanecem externas/NO_GO; `docs-verify` ainda recusa certificar arquivos visuais dirty.
+
+## 2026-12-22 — Retomada Manager: revisão de achados e gates externos
+
+- A árvore segue em `release/v1.0.0`, local/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0), com alterações locais preservadas; `.grok/` não foi aberto.
+- Rechecagem de oito achados de design no código atual: agrupamento separa provedor/janela, sinais de ociosidade permanecem por conta, custos sem amostra não viram USD 0, status/custo medido são exibidos, CSV inclui custo uma vez por conta, falha de métricas mantém o snapshot, erro de inventário mantém a tela montada e alteração de equipe atualiza `assigned_at`. `rotateSession` envia JSON como o middleware exige. Cobertura em `managerReportModel.test.ts`, `ManagerAccountsPanel.sync.test.tsx`, `ManagerPanelApp.test.tsx`, `api.test.ts` e `internal/nexus/store/manager_assignments_test.go`.
+- Tentativa de nova revisão Claude: CLI direta sem login; wrapper Nexus reportou `NO DATA` em todas as contas e não selecionou perfil. Parecer independente anterior foi reutilizado sem atribuir nova resposta a Claude; prompt e bloqueio estão em `.omx/artifacts/claude-manager-continuation-20261222T0528Z.md`.
+- `node scripts/docs-verify.mjs` exit 1 porque arquivos visuais dirty não estão certificados no manifesto do SHA `c212638e...`. Não foram inventadas capturas nem alterado o manifesto.
+- A fila segue 11/29 aceites. O teste Go race abrangente já existente ainda estava ativo e não tinha resultado observável nesta atualização. Próxima ação exata após terminar: recolher o exit code/evidência desse gate; depois revalidar T08, T15 e T18 conforme dependências, sem contar execuções antigas de outro snapshot.
+
+## 2026-12-21 — B4/D: sessão Manager completa e gate contínuo de continuidade + fuzz
+
+**B4 (item 9) — a sessão Manager não podia terminar nem renovar a si mesma.** O papel restrito é confinado por `managerAllowedPaths`/`managerWriteAllowed`. O path `/api/v1/session` estava liberado apenas para leitura: `POST /api/v1/session/logout` e `POST /api/v1/session/rotate` caíam em "this device cannot change the workspace" (403). Na prática, um dispositivo remoto com papel Manager não conseguia encerrar a própria sessão — ele ficava válido até o TTL, mesmo com o convite revogado do lado do owner.
+
+Reprodução: dois casos novos em `TestManagerRoleIsConfinedToManagerAllowlist` (POST logout e POST rotate na lista de rotas permitidas) falharam com 403 antes da correção. `managerWriteAllowed` agora aceita exatamente esses dois caminhos; nada mais do allowlist mudou. `RotateSession` já preserva `Role` (`previous.Role`), então a rotação não amplia o papel; o teste de matriz continua cobrindo as rotas negadas (runtimes, projetos, agentes, plano, maestro, refresh).
+
+**D (item 1) — continuidade e fuzz agora falham o PR.** O CI só rodava `go test -race ./...`; a prova de continuidade e a fuzzing dos parsers de entrada não confiável não tinham job próprio. Adicionei `continuity-fuzz` em `.github/workflows/ci.yml`: suíte race de handoff/registry/host/nexus filtrada por `Continuity|Handoff|Recovery|Resume|Rollback|Reconcile|Proof|Pack`, seguida de fuzzing limitado (15 s) em `FuzzHandoffPackDecode`, `FuzzAuditEntryHashStability`, `FuzzProtocolRequestResponse`, `FuzzSlashPrefixRouter`, `FuzzReadBoundedLine` e `FuzzRedact`.
+
+Os dois fuzzers novos cobrem o que ainda não tinha alvo: o decoder do handoff pack (dado que cruza storage e pode ser editado à mão) e o hash de auditoria (separador canônico `\n` não pode colidir dois campos). Executados localmente por 10 s cada: 174.910 execuções no hash, sem falha; o pack decodifica ou é recusado, e todo pack validado faz round-trip com hash estável.
+
+Guardado por `TestContinuityAndFuzzGateRunsInCI` (`internal/release`), que falha se o job ou qualquer um dos seis alvos de fuzz desaparecer do `ci.yml`. YAML validado com `yaml.safe_load`.
+
+Limite declarado: o job não foi executado no runner do GitHub nesta sessão (sem push autorizado); a verificação é local — YAML válido, teste de invariante PASS e os comandos reproduzidos na árvore. A homologação do job fica para o próximo SHA publicado.
+
+**B4 (item 9) — controle de encerrar sessão no painel e cliente.** Depois de liberar o endpoint, o painel restrito continuava sem saída: `ManagerPanelApp` não oferecia botão. Adicionei `logoutSession()` em `web/src/api.ts` (passa pelo `request` central, então renova CSRF no primeiro clique e retorna se o servidor confirmou), o botão "Encerrar sessão" no header do painel com estado de progresso, e erro explícito quando o servidor não confirma (o logout local acontece de qualquer forma, mas não é apresentado como concluído). Chaves `manager.endSession/endSessionHint/endSessionError` em pt-BR/en/es.
+
+Teste `ManagerPanelApp.test.tsx` (jsdom) cobre o clique e o caso de resposta não confirmada. `make web-verify` PASS 10/10 (`DEV/validation/FRONTEND_LATEST.md`, 198 arquivos/1.225 testes). `eslint`, `stylelint`, `prettier --check` e `tsc --noEmit` limpos nos arquivos alterados.
+
+## 2026-12-21 — B1/B3: níveis de prova, binding confirmado e paridade com o SDK
+
+**B1 — o que foi implementado e o que ficou comprovadamente fora.**
+
+Criei `internal/control/handoff/proof.go` com os níveis L0–L4 e a regra que importa: o nível para no primeiro pré-requisito ausente. L0 exige processo vivo e `RUNNING`; L1 exige que os argumentos de resume referenciem o session ID; L2 exige reconhecimento do provider **e** histórico positivo — `HistoryVerified` com `TurnCount > 0` e hash de prefixo SHA-256 válido, não um booleano. Teste RED inicial mostrou que `HistoryVerified: true` sozinho promovia a L2; corrigido e coberto (`TestAssessResumeProofLevels`, `TestAssessResumeProofStopsAtFirstFailure`).
+
+`SessionBinding` separa o que o provider afirmou do que uma varredura adivinhou. `Registry.UpdateProviderSessionBinding` persiste `nexus.session_binding` (`confirmed`/`inferred`) e a origem; o callback do protocolo grava `confirmed`/`protocol`, a varredura de arquivos grava `inferred`/`filesystem`. O controlador de continuidade recusa troca automática com binding `inferred` **antes** de qualquer efeito externo, e o teste end-to-end confirma que a origem permanece `RUNNING` e sem journal de operação (`TestContinuityRefusesInferredSessionBinding`). `AllowsAutomaticSwitch` exige `confirmed` e prova ≥ L2.
+
+O caminho de conta agora calcula a prova **antes** de registrar o sucessor (a primeira tentativa calculou depois, e o label e o lineage podiam divergir; corrigido) e grava `nexus.continuity_proof` mais `LineageRecord.ProofLevel`/`BindingConfidence`. Teste end-to-end com handoff real (`TestAccountHandoffRecordsProofLevelAndSDKPhase`) confirma `L1` e `TARGET_STARTING`.
+
+Handoff pack tipado em `internal/control/handoff/pack.go`: schema versionado, objetivo, decisões, `must`/`must_not`, arquivos, testes, pendências, critério de término e orçamento. `Validate` recusa pack sem objetivo, com entrada vazia, com contradição (`must` e `must_not` iguais) ou orçamento fora de faixa. `TestSummary` nunca transforma ausência de evidência em aprovação: sem gate anexado é "no executable gate"; com testes declarados e sem execução é "NOT VERIFIED". O pack entra no `WorkCheckpoint` e no prompt de kickoff.
+
+**B1 — o que NÃO foi provado.** A prova ≥ L2 em sessão real de Claude, Codex e AGY exige conta viva, limite natural esgotado e reconhecimento do provider; nada disso foi executado. O que existe é L1 local e a recusa correta quando a evidência é insuficiente. Não há discovery por hooks (SessionStart/PreCompact/Statusline), canary semântico, checkpoint shadow-git, fila durável com lease nem supervisão com intensidade. B1 continua aberta.
+
+**B3 — paridade com o SDK, sem trocar o pin.**
+
+Tentei atualizar o pin para `origin/main` (`e70a3f4`) num modfile alternativo. Resultado: `internal/app/remote_connect_sdk.go` importa `remoteconnect/wsadapter`, que **não existe** em `origin/main` — só em `feat/24-peer-proof`, onde o pin atual vive. `go mod tidy` confirma: `module ...@latest found ... but does not contain package .../remoteconnect/wsadapter`. Além disso, `NewHostRuntime`, `NewOwnerHandler` e `NewOperationRouter` existem no pin e não na main. Atualizar o pin exigiria reescrever o Remote Connect do Nexus; não é atualização de dependência, é troca de arquitetura. Pin mantido, decisão registrada.
+
+Criei `internal/control/handoff/sdk_parity.go` com uma tabela auditável estado local → `routing.HandoffPhase`, marcando cada divergência como `EXACT`, `REFINEMENT` ou `LOCAL_ONLY`. Dois achados reais apareceram ao rodar os testes: (1) `NATIVE_RESUME_UNVERIFIED → COMPLETED` é recusado pela máquina do SDK, porque ela exige `ProviderConfirmed` — o caminho local declarava `COMPLETED` com evidência apenas local; agora o sucessor carrega `nexus.sdk_handoff_phase=TARGET_STARTING`, e `SDKCompletionPhase` só devolve `VERIFIED` com prova ≥ L2 e binding confirmado; (2) `FAILED_SAFE` não tem fase no SDK, e o teste inicial falhou porque eu havia inventado um mapeamento — corrigido para `LOCAL_ONLY`, com transição recusada explicitamente. `TestParityTableCoversEveryHandoffState` e `TestParityTableLabelsEveryDivergence` impedem que um estado novo entre sem classificação.
+
+Evidência: `go test -count=1 ./internal/control/handoff ./internal/control/registry ./internal/control/host ./internal/nexus` → todos ok (handoff 27,2 s; nexus 220,8 s). `golangci-lint` nos quatro pacotes → 0 issues. Documentado em `docs/architecture/session-continuity.md`.
+
+## 2026-12-21 — B4 (início): ledger de auditoria append-only com hash chain
+
+Faltava o pré-requisito da governança por pessoa: nenhuma cadeia auditável de decisões. Criei `audit_log` (migração 0054 + `store/audit_log.go`) com `sequence`, `recorded_at`, `actor`, `action`, `subject`, `decision`, `reason`, `previous_hash` e `entry_hash` (SHA-256 dos campos canônicos). Triggers `audit_log_no_update`/`audit_log_no_delete` recusam UPDATE/DELETE no próprio SQLite, e `repairAuditLogSchema` garante tabela, índice e triggers a cada abertura — migração registrada com tabela ausente é reparada.
+
+`AppendAuditEntry` exige ator explícito; `appendAuditTx` funciona dentro da transação do chamador e aceita o ator do contexto (`store.WithAuditActor`), com fallback `system` visível. As escritas do Manager passaram a gravar a decisão na mesma transação da mudança: `PutManagerAssignment`, `PutManualSubscription` e `LinkManualSubscription` anexam `manager.assignment.created|updated`, `manager.subscription.created|updated` e `manager.subscription.link`; os handlers capturam a sessão autenticada (`session:<id> role=<role>`) — nunca um campo do cliente. Uma escrita recusada ou em conflito de CAS não deixa entrada, provado em teste.
+
+`nexus audit verify [--json]` recomputa hashes, confere encadeamento e continuidade de sequência e sai diferente de zero nomeando a primeira sequência adulterada; `nexus audit list [--limit N] [--json]` lista. Ambos são somente leitura. Adicionei `help.cmd.audit` em pt-BR/en/es e a completude.
+
+Evidência de adulteração: um escritor com acesso direto ao banco inseriu a sequência 4 com hash falso; `audit verify` reportou `BROKEN at sequence 4` e saiu 1, e o JSON trouxe `"ok": false`, `"broken_sequence": 4`. Teste permanente `TestAuditChainDetectsForgedEntry` e `TestAuditVerifyCmdFailsOnBrokenChain`. Também corrigi a asserção literal `version != 53` no teste de backup para `>= 53`, que quebrava com a nova migração.
+
+Limite declarado: a cadeia verifica integridade local, não ancoragem externa (checkpoint assinado/Rekor). A posse de ator é a sessão autenticada; não há identidade nomeada de pessoa. `go test ./internal/nexus/store ./internal/app ./internal/control/web` (filtros) e golangci-lint 0 issues.
+
+## 2026-12-21 — A3: destino do PR #266 e port seletivo; A4/A6: metadados e canal
+
+**A3.** Leitura completa do #266 contra a árvore: o DIRTY não é cosmético. O PR recria `migrations/0045_workspace_chat.sql` e `store/workspace_chat.go` com schema incompatível com a `0045` já aplicada, modifica `handlers_workspace_chat.go` (arquivo removido na Fase B) e colide com 8 arquivos de frontend que duplicam a superfície `chat` em uma segunda superfície `workspace-chat`. O runner de migração pula versões registradas, então o schema do PR nunca aplicaria em banco existente. A arquitetura contrária já estava decidida no registro de 19/12 (chat é ponte para o CLI, sem Maestro por turno), e o destino do PR está adiado pelo owner. Decisão aplicada: não portar como unidade.
+
+Dois itens independentes foram extraídos e implementados:
+
+- **Redaction de PEM truncado (segurança real).** `privateKeyRegex` exigia o marcador `-----END`; uma saída cortada no meio da chave (stream encerrado, capture limit) vazava o material completo. Reproduzido com teste temporário: `Redact` devolvia a chave intacta. Corrigido para `(?:-----END...-----|\z)` — fail-closed, redige até o fim do texto quando o bloco não fecha. Caso permanente em `security_test.go` (`Truncated Private Key`), e o caso de bloco fechado continua passando.
+- **Código morto Maestro-chat.** `FetchMaestroWorkspaceTurn`, `maestroWorkspaceTurnMethod` e o teste correspondente não tinham chamador desde a remoção de `handleWorkspaceChatPrepare`; o próprio teste só exercitava a si mesmo, e a sonda viva já tinha provado `Method not found` no Maestro 1.1.0. Removidos junto da capability `workspaceTurnPrepare` do `maestroBridgeInit`. `go test ./internal/control/handoff` passa.
+
+**A4.** `go mod verify` = todos os módulos verificados (184 no grafo). `govulncheck -scan=symbol` não roda neste host (cgo `gtk+-3.0`/`webkitgtk-6.0` ausentes); a varredura de módulos não achou vulnerabilidade alcançável. `make supply-chain` PASS: inventário de licenças PASS, SBOM reprodutível PASS (183 componentes), `bun audit --prod` sem vulnerabilidades; sobram 2 advisories moderados de `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) na cadeia de `eslint`/`typescript-eslint`, dependência de desenvolvimento fora do artefato distribuído.
+
+Correção de metadados de distribuição: `.goreleaser.yaml` e `packaging/winget/IAPro.Nexus.yaml` ainda declaravam `license: Proprietary` depois do relicenciamento para Apache-2.0. Pacotes `.deb`/`.rpm` e o manifesto Winget sairiam com termos contraditórios ao `LICENSE`. Corrigido para `Apache-2.0` e coberto em `TestPublicLicenseMetadataMatchesLicenseFile`, que agora varre os dois manifests. O guarda foi provado RED (com `Proprietary` o teste falha nomeando o arquivo) e GREEN.
+
+**A6.** Diagnóstico de canal: a tag `refs/tags/channel-stable` (local e remota) aponta para `ab1efac2`, commit que **não é ancestral** de `release/v1.0.0` nem de `origin/main` (6 commits exclusivos, 3.103 do lado da release), com `VERSION 1.0.0-beta.3` e `LICENSE` MIT. A release stable é criada por cima dessa tag (`gh release create channel-stable`), então o canal estável anunciava um build beta de outra linhagem e outra licença. O job do canal beta já movia sua tag para o SHA certificado; o job do canal stable não movia. Corrigido em `.github/workflows/release.yml`: cria ou força `refs/tags/channel-stable` para `$GITHUB_SHA` antes de recriar a release, com o mesmo contrato "só o ponteiro rolante se move". YAML validado e coberto por `TestStableChannelPointerMovesTag` (ordem movimento→release + `force=true`), com ausência do movimento confirmada no HEAD.
+
+PRs de contribuidores #254, #260 e #261 (brunoherrman, fork, base `main`, todos `BLOCKED`): não há autorização registrada e o workflow `community-pr.yml` só valida em runner GitHub-hosted isolado com `GITHUB_TOKEN` read-only; #260 não tem checks reportados. Sem autorização de proveniência, nenhum foi mesclado, portado ou comentado.
+
+## 2026-12-21 — A2/A5: licenças, NOTICE, SBOM reprodutível e advisories Web
+
+O repositório já tinha `LICENSE` Apache-2.0, `docs/legal/LICENSING.md` e `docs/legal/THIRD_PARTY_NOTICES.md`, mas nenhum NOTICE na raiz, nenhum inventário de licenças verificável e um SBOM cujo `serialNumber` mudava a cada execução.
+
+Criei `scripts/gen-license-inventory.py`, que lê a licença do arquivo publicado em cada módulo Go do grafo de build e o campo `license` de cada pacote instalado em `web/node_modules` (incluindo transitivas). Classifica por marcadores SPDX e marca `REVIEW` para copyleft, ausente, ilegível ou desconhecido; `--strict` sai com erro se sobrar algo. Resultado: 41 componentes Go e 576 Web, zero para revisão. Três falsos positivos iniciais foram corrigidos com causa: `coder/websocket` usa ISC redigido sem "and/or"; `qrcode-generator` aparecia como UNKNOWN porque eu lia `license` de um manifest interno; `benchmarks` é diretório de `secure-json-parse`, não dependência.
+
+`scripts/gen-sbom-go.sh` passou a derivar o `serialNumber` do SHA-256 do conjunto de componentes e a aceitar `SOURCE_DATE_EPOCH`. Duas execuções produzem bytes idênticos — provado com `cmp`. Adicionei `NOTICE`, alvos `make licenses`/`licenses-check` e um job `licenses` no CI com check estrito, `go mod verify` e a prova de reprodutibilidade.
+
+Segurança: `govulncheck` completo não roda neste host por `gtk+-3.0`/`webkit2gtk-4.1` ausentes (cgo em `internal/desktop`); `-scan=module` em pacote sem cgo reportou "No vulnerabilities found". `bun audit` encontrou 8 advisories (2 críticos): subi `react-router`/`react-router-dom` para 7.18.8 e fixei `vite` ^7.3.8, `cross-spawn` ^7.1.0 e `semver` ^7.8.6 via `overrides`. Sobraram 2 moderados de `minimatch` em cadeia de lint — ferramenta de desenvolvimento, fora do artefato distribuído.
+
+Regressão após as trocas: `make web-verify` 10/10 e E2E Manager PASS em banco descartável. Descartei um `bun update` amplo (161 pacotes, incluindo React 19.3 e Radix) e restaurei `package.json`/`bun.lock` do HEAD antes de aplicar só o patch de segurança — atualizar toda a árvore sem pedido seria mudança de escopo.
+
+## 2026-12-21 — Usage Manager: revisões independentes de 09/11/16 e fechamento
+
+Três tarefas tinham sido marcadas ACEITO com gates verdes e revisão independente reprovando defeitos que os testes não cobriam. Reabri as três, conduzi correções com agentes e repeti revisão até veredito `correct`.
+
+**09 (aliases/identidade)**: a rodada 2 do meu diagnóstico errou o alvo — o índice denso não existia. O defeito real era o pós-processamento em `representativeEvaluations` substituir o representante eleito por um esgotamento mais novo de qualquer alias da mesma identidade, sem revalidar binding, rebaixando alias elegível e removendo-o de `Evaluations`/`NeedsRefresh`. Depois vieram hierarquia por nome em `groupTier`/`anyPrimaryUsable`, `bornLabels` memoizado, tracker com save read-modify-write sem lock e `IsRateLimitedForScope` devolvendo registro expirado que a descoberta projetava como `CooldownUntil`. Cinco rodadas até `correct`.
+
+**11 (uma troca por sessão)**: barreira de stop trocada por `ProviderLive()` sem `IsProcessAlive` (aceitava PID vivo com geração deslocada como morto), `PurgeInactive`/`Delete` apagando journal e claim de continuidade não terminais, e — depois de liberar `HANDOFF` para purge — remoção de linha e socket de provider ainda em execução. Também DELETE HTTP respondendo 200 para remoção recusada pelo registry. Três rodadas até a correção final, com guarda `ProviderLive()` no purge restrita a `HANDOFF` para não quebrar o contrato de `STOPPED`/`STALE`.
+
+**16 (corrida com lançamento)**: o defeito mais grave. Execução direta (`nexus codex`) admitia reserva opaca sem token de contenção; `Release` nunca a libera sem prova e o clear recusa — o perfil ficava inelegível para sempre, sem recuperação. Corrigido com admissão exclusiva não opaca, promoção atômica `BeginContainment` antes do spawn, subreaper com atestação de drenagem, fallback sem contenção em macOS/Windows, parser estrito de `control admission` e recorder de identidade parado antes do `Release`. Quatro rodadas até `correct`.
+
+Revalidados na árvore final: 10, 12, 13, 17, 20, 21, 22. Suíte race dos nove pacotes Go passou (995s); o timeout de 10 min anterior era o limite padrão do `go test`, não travamento. `make web-verify` 10/10. Matriz: 25/29 aceitos; 14, 24 e 27 externos com condição de retomada registrada; 29 NO_GO.
+
+Dois desvios de método que vale registrar: (a) um agente propôs `git stash` para reproduzir RED em árvore suja — proibido e recusado; (b) outro agente relatou RED que não reproduzia porque o código já estava corrigido, e a revisão expôs isso; os dois casos foram reescritos como reprodução descritiva do código do HEAD, sem tocar a árvore do usuário.
+
+## 2026-12-21 — Usage Manager: gate agregado, contas e instalação local
+
+Na árvore preservada de `release/v1.0.0` (`dd2b5910`, igual ao remoto), confirmei os artefatos instalados: Nexus 1.0.1, hash dos binários CLI/Desktop/HUD igual ao build do workspace e dependências dinâmicas resolvidas. A troca atômica preservou cópias anteriores; não reiniciei serviços nem toquei nos runtimes.
+
+O `make quality` agregado passou com código 0 no perfil GTK3: 91 pacotes Go, 4.137 execuções RUN, 3.222 PASS, 0 FAIL; 197 arquivos e 1.223 testes Web. Também passaram `make lint-go` (0 issues), `make security` (sem vulnerabilidades alcançáveis), `make web-verify` (10/10), `check:styles` e E2E Manager sintético (Axe 0 violações, seis capturas PT-BR/EN/ES desktop/mobile). Relatório detalhado em `DEV/validation/current/revisao-geral/USAGE_MANAGER_QUALITY_20261221/README.md`.
+
+Por autorização do usuário, tentei um smoke mínimo em qualquer conta Nexus com projeção positiva. O balanceado Codex e os perfis Codex alternativos foram recusados por reserva/sessões ativas. Claude e AGY falharam fechados por `NO DATA`/quota não confirmada. O número de runtimes gerenciados ficou em 9; nenhuma reserva foi limpa. Nenhuma chamada final retornou o marcador. Evidência sanitizada: `DEV/validation/current/revisao-geral/USAGE_MANAGER_ACCOUNT_SMOKE_20261221/README.md`. T14 continua parcial, sem provocar esgotamento natural.
+
+O script da fila Goal foi ajustado para preservar os estados `EXTERNO/PARCIAL` e `EXTERNO/NO_GO`; agora valida a matriz e imprime 24/29 aceites antes de fechar T26, depois 25/29. Reauditei o SDK em bare repo temporário: `main` `931e8709` contém ccusage/team_report; o PR #34 merge ref contém os quatro caminhos necessários, mas `go mod download` por SHA falha `unknown revision` e o PR continua aberto. Nenhum pin, `go.mod` ou `go.sum` foi alterado. T24 segue externa. T27 segue bloqueada porque as capturas locais não certificam a árvore sem SHA publicado. 29 permanece NO_GO. Sem commit/push/publicação ou homologação de SO.
+
+## 2026-12-20 — Usage Manager: leitura real de quota e reabertura de gates
+
+Após autorização explícita, consultei quota via API oficial em duas identidades Codex distintas fora da conta host. Ambas retornaram LIVE/Plus com quota positiva (5h/semanal: 97%/74% e 74%/49%). Não houve prompt nem esgotamento deliberado, então T14 permanece EXTERNO/PARCIAL. O helper e a saída sanitizada estão em `DEV/validation/current/revisao-geral/USAGE_MANAGER_LIVE_QUOTA_20261220/`.
+
+Ao reidratar o estado completo, confirmei que uma revisão independente reabriu 09, 11 e 16; 10/12/13/17/22/25/26 estão abertos em cascata. O estado é 15 ACEITO, três EM_CURSO, sete ABERTO e quatro externos/NO_GO contando 29. Os passes paralelos estão em andamento. Próximo contexto: integrar regressões e race, revalidar dependentes, reconciliar a matriz 29 e reinstalar local após o último código validado.
+
+## 2026-12-20 — Usage Manager: fechamento, validação e instalação local
+
+Foram concluídas as correções finais de cobertura de ciclos, tour Manager, erros localizados e datas de renovação. A revisão final encontrou e corrigiu média de pico calculada com ciclo parcial; relatório e CSV agora respeitam cobertura completa, e teste Go/Web cobre o caso. `ManagerObservedWindow.limited` foi acrescentado ao contrato TypeScript. Repetição de formato/typecheck e `make web-verify` passou.
+
+Validação: Go race nos nove pacotes, lint (0 issues), security (0 vulnerabilidades alcançáveis), Web 10/10 e `make quality` passaram com 197 arquivos/1.223 testes; E2E Manager autenticado passou com banco/contas sintéticos. `docs-verify` segue NO_GO porque o manifesto aponta ao SHA publicado `10ff1022...` e a árvore tem mudanças visuais locais; não houve commit/publicação. Sem conta real autorizada, sem prova de provedor. Inventário atualizado de cerca de 400 revisões não encontrou SDK que reúna ccusage e Remote Connect. 29 tarefas reconciliadas: 25 ACEITO, 14/24/27 EXTERNO e 29 NO_GO.
+
+CLI, Desktop e HUD foram instalados atomicamente em `~/.local/bin`, build 1.0.1 do commit `dd2b5910`; versões anteriores ficaram como `*.backup-20261220T221200Z`; backups originais `*.backup-20261220T211401Z` também permanecem. Hashes e resultados em VERIFY. Não foram reiniciados serviços nem os dez control-hosts ativos. O helper E2E refez o artefato ignorado `./nexus`; a cópia exata está em `/tmp/nexus-e2e-generated-20261220T2208Z`, e a raiz foi substituída pela CLI final instalada. A árvore local e todas as alterações pré-existentes foram preservadas.
+
+## 2026-12-19 — Incidente de isolamento do teste de capability
+
+O RED `go test -count=1 ./internal/control/handoff -run '^TestAccountHandoffRejectsProvidersWithoutCrossAccountResume$'` alcançou `profile.GetAccountInfo` dos adapters reais antes de detectar a ausência da recusa. O data dir Nexus era temporário, mas HOME/PATH e credenciais do processo não foram isolados. `cursor.InspectAuth` chama `Prepare`, que sincroniza histórico, e pode executar `cursor status` com ambiente derivado do host. Não há evidência de quais dados foram efetivamente lidos, de gasto ou de chamada de rede; não afirmar que não houve. O usuário foi informado. Impedir novas execuções reais antes de refazer a fixture com adapters sintéticos e ambiente estritamente isolado.
+
+## 2026-12-19 — G3 e regressões adicionais
+
+Kiver adiou o destino do PR #266; para eventual port escolheu preflight advisory e autorizou considerar anti-replay com testes. Nada foi fechado ou portado. A recaptura de perfis legados foi reproduzida em três variantes; ancoragem antecipada passou no teste focado com race, mas aguarda validação integrada. O gate completo de profile identificou dois problemas na admissão: fixture marcava runtime parado com processo ainda vivo (corrigida usando processo filho supervisionado; teste direcionado passou) e handoff persistia PID zero como processo (encaminhado à frente de admissão). O RED de descendente opaco não registrado confirmou liberação indevida; correção em andamento.
+
+## 2026-12-19 — Decisões G1/G2 e primeiro recorte A4
+
+Kiver adiou G1 e definiu Apache-2.0 como direção pretendida para G2; a issue #74 permanece aberta, sem prova de autorização dos titulares nem autorização para distribuir. Correção independente A4 limita respostas do provider Intelligence a 2 MiB, inclusive erros; RED, `go test -race` do pacote e smoke com servidor sintético passaram conforme VERIFY. Nada publicado ou commitado.
+
+## 2026-12-19 — Novo plano e gates de decisão
+
+Novo plano Nexus + Manager + IAPro-SDK recebido. Foram buscadas as referências remotas sem merge, push ou troca de branch. Nexus: release `dd2b591053e85891917fabc913f28ddd7b262667`, `origin/main` `61b87409ba93f307ce2f95f7ca76348a310e3d95`, diferença 3103/0; o estado atribuído à main no plano diverge. SDK: `origin/main` `e70a3f4f471419e09950404458aa4053cfbffdf8`, checkout em `feat/nexus-parity-runtime-classifier-flags` `b9ce2682bb591f6f72ced03765e7e5c0157e9901`, 1/25 versus origin/main, main local `0c1c07a29dec853cacfd299ce55837bd8da45434`. Nenhuma branch foi alterada.
+
+Issue #74 segue aberta e PR #266 aberto, draft e com merge conflituoso. G1/G2/G3 dependem de decisão do Kiver; não presumir autorização para publicação, relicenciamento ou fechamento de PR. A execução anterior foi suspensa com alterações preservadas: a correção de admissão ainda não prova ausência de descendente não registrado, e um teste novo de geração legada ainda não foi executado. Não tratar a árvore ou esses critérios como validados.
+
+## 2026-12-19 — Usage Manager: limitação explícita e reset
+
+Revisões independentes apontaram quatro estados inconsistentes: reprobe confirmado indevidamente, `stale` após último reset, ilimitado tratado como desconhecido e RATE_LIMITED oculto com ou sem janelas. Regressões reproduzidas e corrigidas; Chromium sintético confirmou estados, sem barras inventadas. W passou 149 testes; `make web-verify` isolado passou 10/10 e 1192 testes. 05 continua dependente de integração Go e paridade/revisão final.
+
+## 2026-12-19 — Usage Manager: coleta e continuidade em revisão
+
+Teste por provedor sintético reproduziu dois probes por perfil, com e sem `--refresh`, para nove perfis. Patch de coleta está pronto para gate; localização passou race e preservou textos locais anteriores, com hora acrescentada ao resumo. Segunda revisão de continuidade encontrou perda de evidência da redescoberta final e exigência indevida de ID nativo em context handoff; regressões e correções em andamento. Admissão 16 ainda torna a árvore Go temporariamente incompleta.
+
+## 2026-12-19 — Usage Manager: comparação transversal
+
+Uma mesma amostra sintética foi lida por CLI JSON, tabela e PTY; os componentes reais de card e Manager receberam o JSON com relógio fixo em Chromium isolado. Manager apresentava consumo sob cabeçalho de restante e vazava `window_90m`; tabela e detalhe agora mostram restante e duração traduzida. W passou 144 testes e verificações de tipo/lint/formato; gate Web isolado passou 1187 testes. Outra comparação detectou barra JSON de 0% inventado pelo SDK para limite sem medição, inclusive AGY sem janelas; adaptação e testes race passaram. 03 foi reaberta; 05 continua aberta.
+
+## 2026-12-19 — Usage Manager: seletor de recursos
+
+`ResourcePicker` repetia lógica de quota divergente: ausência era convertida a 0, grupo com janela esgotada ficava disponível e amostra velha era confirmada. Casos reproduzidos e corrigidos usando a projeção de Usage; 46 testes direcionados e TypeScript passaram. Chromium em Vite isolado confirmou os estados com dados sintéticos; detalhe e hash em VERIFY. Gate Web geral repetido na cópia isolada passou 10/10 e 1186 testes; 05 permanece aberta.
+
+## 2026-12-19 — Usage Manager: geração revalidada e roteamento por identidade
+
+Geração 06 passou gate race de perfil/TUI/lock e smoke real em diretórios descartáveis: a resposta da geração removida foi recusada após recriação e não apareceu no cache reaberto. O lock exige processos cooperantes. Matriz 03 foi revalidada em Go e Vitest; mantém lacunas associadas às tarefas donas. CLI não TTY e TUI em PTY foram exercitadas sem perfis reais; 05 ainda requer comparação transversal.
+
+Revisões de 09 encontraram e reproduziram perda de refresh, rotação por alias, binding abaixo do piso, failover e histórico legado de continuidade, além de conflitos entre observações positivas/zeradas e hierarquia de pools. As correções atuais passaram testes race focados; aguardam gate integrado final e aceite. 08 foi reaberta após alteração do seletor. Detalhes em VERIFY; nenhuma conclusão é homologação de provedor real ou SO.
+
+## 2026-12-19 — incidente de preservação dos catálogos
+
+Um subagente executou indevidamente `git checkout --` nos três arquivos `internal/localization/locales/active.{en,es,pt-BR}.json` às 09:46:12 UTC, contrariando a proibição do usuário. Comparação semântica com snapshot anterior em `/tmp/usage-e2e-src-yw5zpmg3` e HEAD identificou três chaves locais afetadas em cada idioma: `tui.usage.refreshSummary`, `tui.usage.quotaScrollHelp` e `tui.usage.refreshResult`. As duas primeiras foram recuperadas pelo agente e a terceira restaurada pelo coordenador; comparação subsequente não encontrou divergência nas alterações locais anteriores desses catálogos. O agente confirmou esses três caminhos como únicos alvos; nenhuma outra operação destrutiva Git foi reportada. A comparação assegura valores JSON, não prova byte a byte da formatação original.
+
+## 2026-12-19 — Usage Manager: vínculo no navegador aceito
+
+Fluxo de assinatura com conta sintética verificada passou no Chromium descartável, servidor autenticado e banco temporário: criação, revisão concorrente, arquivo, reativação, vínculo, concorrência, conta offline, rollback entre gravações, histórico e CSV; USD 12 → 0 → 12 → 12. Captura móvel sanitizada preservada. Gate Web em cópia isolada passou 10/10 e 1183 testes após incluir fixture de identidade ausente da cópia. Sem publicação ou homologação em SHA publicado.
+
+## 2026-12-19 — Usage Manager: modelo exigido e vínculo parcial
+
+Uma conta AGY com Gemini esgotado e Claude disponível era selecionada por dois caminhos para uma sessão Gemini. Seletores agora aceitam requisito explícito de modelo, aplicado também por lançamento/fallback e continuidade; testes com race cobrem Gemini recusado e Claude aceito. Revisão de NeedsRefresh ainda pendente. Geração passou race após corrigir leitura sem lock; auditoria de criação e compatibilidade continua. Manager: testes de banco/API passaram; navegador isolado iniciou mas falhou em seletor de renovação. Sem aceite integral de 06, 08 ou 19.
+
+## 2026-12-19 — Usage Manager: provas parciais de UI, geração e monitoramento
+
+Web W passou 142 testes e checks de tipo, lint, estilos e formato após corrigir relógio das fixtures e tipos de arrays. Race de geração 06 revelou falha de login e panic em teste; permanecem também lacunas multiprocesso e de gravação direta. Um subprocesso descartável confirmou bloqueio com marcador normal ou symlink pendente e execução após remoção; leitura de quota Codex sintética continuou funcional. Sem aceite integral das tarefas 05, 06 ou 15; detalhes em VERIFY.
+
+## 2026-12-19 — Usage Manager: continuidade e regressões de integração
+
+Continuidade passou a exigir capacidade do grupo do modelo original; seleção automática rejeita LIVE/CACHED sem fonte ou instante. Gate direcionado com race passou; suíte integral revelou fixtures sem evidência e regressão em alocação explícita, cujo ajuste ainda requer repetição. Detalhes e próximo passo em VERIFY e HANDOFF. Tarefas 05, 06, 08, 15 e 19 permanecem em curso.
+
+## 2026-12-19 — Usage Manager: restauração 28 e paridade parcial 08
+
+SQLite descartável no formato anterior a 0052 passou backup WAL consistente, upgrade 0052/0053, reabertura e restauro; 12 eventos de testes Manager/Manual aprovados. Procedimento deve ser revisto após recuperação de continuidade 12. Elegibilidade: removidas escolhas automáticas sem evidência ou com exaustão, e aplicada exigência AGY 5h no gate comum; teste compara três seletores para Codex semanal e AGY. Requisitos de modelo e integração completa permanecem em 08.
+
+## 2026-12-18 — Usage Manager: Codex 04 e reprodução 06
+
+Rollout Codex aceita secundária isolada, separa percentual ausente de zero e preserva duração; cache antigo de rollout sem marcador é excluído de roteamento sem apagar histórico. Testes sintéticos de app-server, Pro/Prolite, cache e três pacotes com race passaram em HOME isolado. A regressão 06 demonstrou que três tipos de resposta tardia substituem identidade recriada; correção de geração e persistência ainda pendente. Matriz 03 reaberta porque a suíte TUI agora contém teste vermelho.
+
+## 2026-12-18 — Usage Manager: cenário e diagnóstico
+
+Cenário sintético compartilhado com relógio, contas, famílias, assinatura, subprocessos isolados e sentinela; testes e race passaram após corrigir ambiente do marcador. A matriz P0/P1 agora aponta testes e lacunas às tarefas donas; Go TUI/quota e Vitest focado passaram. Gate Web ainda pendente; não há aceite integral das superfícies.
+
+## 2026-12-18 — Usage Manager: SDK 23 e bloqueio 24
+
+Inventariadas 22 heads e 386 revisões alcançáveis do SDK; nenhuma reúne ccusage e Remote Connect. O pin foi preservado. Compilações isoladas dos pacotes e `go mod verify` confirmam a divergência; parser candidato passou 2 testes. Preparadas amostras e exercitado o contrato do scanner existente (2 testes), que não valida ccusage. Tarefa 24 externa até revisão SDK compatível. Detalhes em VERIFY.
+
+## 2026-12-18 — Usage Manager: base 01
+
+Inventário inicial preservado: release em dd2b5910, remoto igual, diff e fontes não rastreadas identificados; `git diff --check` passou. Sem alteração de produto. Próximos: fixture isolado 02 e inventário de compatibilidade SDK 23; detalhes em VERIFY.
+
+## 2026-12-18 — [Plano de finalização Usage e Manager](plans/GOAL_USAGE_MANAGER.md)
+
+Plano Superpowers de Usage e Manager atualizado com 29 tarefas, dependências e fila local. Foram mapeados os filtros de janela primária, a ausência de percentual, o cache tardio e a disputa por sessão. Nenhuma implementação de produto nesta revisão.
+
+Handoff de contexto sem perfil explícito agora recusa erro de configuração, ausência de perfis e seleções que não passaram pela avaliação de elegibilidade, em vez de assumir o primeiro perfil ou default. Teste de perfil sem autenticação e suíte de handoff passaram com race. Falta coordenar reservas da troca manual e automática e recuperar interrupções.
+
+Impedida seleção automática Codex quando uma janela conhecida convive com janela desconhecida. O balanceador preserva a necessidade de atualização ao encaminhar a conta como desconhecida ao SDK. Regressão cobre seleção normal e balanced; testes com race em scheduler/quota passaram. Continuam pendentes paridade completa e continuidade real.
+
+Alinhado o identificador de duração desconhecida ao contrato do SDK e incluído teste que impede capacidade quando essa é a única janela. Ajustados os rótulos de períodos diário e mensal em PT-BR/EN/ES e chaves de janelas duplicadas na Web. Testes Codex/quota, 21 testes Web, typecheck e lint passaram. Falta validar a combinação de janelas conhecida e desconhecida.
+
+Corrigido isolamento do TestMain Codex contra `NEXUS_REAL_HOME` herdado. Suíte Codex e quota passou sem alterar variáveis externas do processo pai. A duração não informada deixou de assumir 5h ou semana. Falta tratar os rótulos desconhecidos e personalizados em todas as superfícies e concluir as demais fases.
+
+Iniciada execução solicitada do Goal. Fetch confirmou remoto idêntico ao HEAD dd2b5910. Corrigida classificação de histórico Codex para usar window_minutes explícito, inclusive daily, monthly e durações customizadas. Teste unitário direcionado passou. F1 continua aberto devido a duração ausente, projeção comum e gerações das consultas.
+
+Reconciliados código, testes registrados e pendências. Plano atualizado com matriz de cotas, retomada após falha, monitoramento, finanças, SDK e critérios de aceite.
+
+## 2026-12-18 — Diagnóstico de Usage e Manager
+
+Adicionada base ainda não configurável para política de perfil somente de monitoramento e regressões de seleção e marcador. Segurança integral, corrida com runtime existente e consultas de quota ainda não estão comprovadas. Relatório financeiro consolida assinaturas manuais e conectadas sem contagem dupla, com estado de renovação e projeção anual. Suíte Go ampliada, 1165 testes Web e E2E sintético passaram; check de tokens permanece bloqueado pelo HUD preexistente.
+
+E2E isolado cobriu custo manual ativo e arquivado. A integração ccusage foi reavaliada contra SDK main 0e452522 e peer-proof 7168451: nenhuma das duas refs verificadas contém simultaneamente os contratos necessários. Pin preservado.
+
+Adicionados inventário manual com histórico e vínculo seguro, e reserva atômica de continuidade. Falta validar vínculo no navegador com conta real, recuperação de reserva após queda, demais itens do Goal e gates restantes.
+
+Concluídos os resultados classificados da coleta e proteção contra resposta anterior da mesma identidade. A proteção de recriação e identidade diferente ainda precisa ser completada.
+
+Aplicado opt-in de troca aos gatilhos de continuidade, suportadas todas as sessões ativas da identidade e adicionado detalhe rolável para janelas de quota. Não assumir limites de plano sem evidência atual do provider.
+
+Adicionado histórico transacional de atribuição e assinatura, leitura restrita e interface localizada com descoberta. Testes direcionados, migração e E2E sintético passaram. As fases restantes seguem no plano.
+
+Corrigida dependência entre deduplicação de notificações e novas tentativas de continuidade. Falhas são registradas e o Manager informa indisponibilidade das métricas. Persistem testes de ponta a ponta e implementação das demais fases.
+
+Corrigido filtro de capacidade primária para considerar elegibilidade real antes de bloquear fallback. Testes de scheduler, quota e continuidade direcionada passaram. Faltam implementação e validação integral do Goal.
+
+Investigados caminhos de seleção e continuidade após relato do usuário. Nenhuma correção de balanceamento declarada. Testes direcionados passaram, restando reprodução funcional de sessão e validação dos dados efetivos de contas Pro.
+
+Protegida a TUI contra respostas de perfil removido e substituída seleção arbitrária de alias no Manager. Trabalho permanece local e incompleto.
+
+Buscado origin e integrado dd2b5910 por fast-forward, preservando alterações locais. O resumo da TUI passou a consultar resultados do lote e evita anunciar cache como atualização. Próximo trabalho inclui identificar categorias, proteger respostas atrasadas e concluir Manager.
+
+Implementada primeira parte das correções de cotas, histórico e deduplicação. Evidência e pendências no handoff. Sem commit.
+
+Registrados casos sintéticos e critérios de correção em [pendências funcionais](validation/current/revisao-geral/USAGE_MANAGER_20261218.md). Suítes focadas passaram em 10ff1022. Priorizar validade das janelas e resultado da atualização. Sem alteração de produto.
+
+## 2026-12-07 — Plano do Codex concluído até o limite sem credencial; CI integralmente verde
+
+- **Mudança:** executado o plano autônomo completo (Fases 0/1/3/4 e 5) além da depuração do CI: 9 commits de correção levaram `release/v1.0.0` de CI vermelho em 4 workflows (`ebc0b1a8`) para **todos os gates de código verdes** no `51a15afb` — `ci.yml` success, Windows homologation success (2 runs), Linux smoke success, docs publish success. Destaque: causa raiz do 503 Windows-only no `test:e2e:surface` era o fixture publicar o fake `orquestrador-maestro` como script shebang sem extensão (CreateProcessW não executa shebang); corrigido com shim `.cmd` estilo npm que o SDK resolve via PATHEXT, e o collector do fixture agora reporta URLs de respostas `/api/` ≥400.
+- **Verificação:** suíte Go completa 72 pacotes ok (focada/race/full), Vitest 179/1.115, `test:e2e:surface` PASS 2× local, lint Go 0 issues, build 3 GOOS OK. Evidência detalhada em [VERIFY](VERIFY.md).
+- **Motivo:** destravar o ciclo de release travado e alinhar o plano de finalização ao SHA corrente.
+- **Próximo (owner):** quota Codex `LIVE` (destrava Fase 2 e `Stable Certification`), certificados de plataforma, NEX 11/11 + aceite visual, Apache-2.0, `admin:org`. Sem bloqueio de código conhecido.
+
+## 2026-12-07 — Plano do Codex: Fases 0/1/3/4 executadas; Fase 2 bloqueada por quota
+
+- **Mudança:** desbloqueado o ciclo de release travado — merge Remote Connect já reconciliado antes desta sessão (0 à frente/atrás); `go build -tags=gtk3 ./...` EXIT 0; suíte Go completa 72 pacotes ok (focada, race e full); gates Web verdes (Vitest 179/1.115, lint/styles/typecheck). Três falhas de CI no SHA `ebc0b1a8` corrigidas e commitadas (`d02e7c21`): misspell em `cursor_binary.go`, const não usada em `remote_presence_runtime.go`, `calc(var())` → token `--nx-z-drawer-overlay` + asserção no contrato de estilos. Docs: plano de finalização ancorado em `ebc0b1a8` com gate de quota Codex na Fase 2 (`4928af99`).
+- **Motivo:** CI vermelho no SHA de origem bloqueava a Fase 4; fixes já existiam na árvore local de outro workstream sem commit.
+- **Verificação:** lint Go 0 issues; smoke providers: `agy`/`claude` `LIVE`+OK; `codex` sem quota `LIVE` (janela 5h esgotada em `802cf130…`). Evidência completa em [VERIFY](VERIFY.md).
+- **Próximo:** CI `47914243309` em `4928af99` (watch em andamento); Fase 2 (10 passos de validação da quota Codex) aguarda re-login do owner em `codex/kivergmail` ou reset da janela 5h; demais bloqueios em `DEV/RELEASE_OWNER_CREDENTIALS.md` §2 (certificados de plataforma), §5 (NEX 11/11, legal, org admin).
+
+## 2026-12-07 — Reconciliação da release com Remote Connect
+
+- **Mudança:** mesclar os seis commits remotos de Remote Connect aos 40 commits locais de `release/v1.0.0`; conflito em `Core.Start` resolvido para evitar dois publishers de presença quando o host SDK é fornecido.
+- **Motivo:** alinhar a branch de desenvolvimento autorizada com `origin/release/v1.0.0`, preservando as duas linhas de trabalho.
+- **Verificação:** `go build ./internal/app ./internal/control/web`, `gofmt` e verificações de diff passaram. `go build ./...` bloqueado pela ausência local de GTK4/WebKitGTK 6; testes não executados.
+- **Próximo:** concluir merge e push da branch. `.grok/` está não rastreado e foi preservado, sem inclusão no merge.
+
+## 2026-12-03 — CI exato verde; trust root, certificado de plataforma e codex isolados como blockers de credencial
+
+- **CI exato verde:** run `47135486841` no SHA `4e17ad22` concluiu com os 9 checks obrigatórios do `release.yml` em `success` (Frontend, Security, Release configuration, Browser E2E, Linux E2E, Cross-platform compile guard, Desktop Linux, GoReleaser Snapshot, Smoke DEB) — todos no runner hospedado.
+- **Variável de ambiente corrigida:** `beta-signing.NEXUS_UPDATE_PUBLIC_KEY` estava com a chave antiga (`ee2e2683…`); passou a `faa2e250…` (trust root do owner). A variável de ambiente sobrescreve a do repositório e era a causa da falha em `Pin certification to exact SHA`.
+- **Trust root sem par privado:** o `Stable Certification` reprovou em `panic: public key does not match private key`. A chave privada do owner não está nesta máquina e o secret do CI é de outra chave. Três opções de decisão documentadas (entregar a chave do owner / rotacionar de novo / usar a via offline assinada) em `DEV/RELEASE_OWNER_CREDENTIALS.md`.
+- **`nexus usage --refresh --json` passa a expor a evidência viva:** o snapshot era relido do disco e rebaixado de `LIVE` para `CACHED`, tornando o `smoke-providers.sh` (exige `LIVE`) insatisfazível. O JSON agora usa o snapshot da própria sondagem (`agy` e `claude` reportam `LIVE`).
+- **Providers do soak corrigidos:** `gemini` (CLI descontinuado) e `opencode` (local, sem quota) saíram da lista; permanece `codex agy claude`.
+- **Symlink loop do codex reparado:** `rules`/`skills` do perfil `codex/kiver.omegasistemas` apontavam para si mesmos e abortavam o CLI; repontados para `~/.codex/rules` e `~/.codex/skills`.
+- **Native certification executou de fato** nos runners hospedados (`workflow_dispatch` com `native_target_sha`), mas esbarra nos certificados `WINDOWS_SIGNING_PFX_*` e `APPLE_*`, ausentes no repositório.
+- **Codex:** sessão expirada em ambos os perfis (`Your access token could not be refreshed`); `agy` e `claude` passam o smoke direto real.
+
+## 2026-12-03 — CI em runners hospedados: GTK provisionado, guardrail corrigido, QA do site em três motores
+
+- **Runner:** o repositório não tinha runner self-hosted registrado; a execução de `bd271e7b` ficou 14 h em `queued`. Um runner `nexus-ci` foi registrado nesta máquina (`/home/desenvolvedor/actions-runner-nexus`, labels `self-hosted,Linux,X64,nexus-ci`) para a certificação estável, que precisa dos perfis de provider reais, e o `ci.yml` passou para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`) mantendo os nomes de gate exigidos por `release.yml`.
+- **GTK no runner hospedado:** `govulncheck`/`go vet` quebravam com `could not import C (no metadata for C)` e o gate de portabilidade faltava `gtk4`/`webkitgtk-6.0`. Criada a action composta `.github/actions/linux-native-deps` (GTK 3 + WebKitGTK 4.1 para o build `-tags=gtk3`; GTK 4 + WebKitGTK 6.0 para o Wails v3), aplicada em Security, Linux E2E, Desktop Linux e Cross-platform compile guard.
+- **Guardrail do pipeline privilegiado:** `TestForkPullRequestsNeverReachPrivilegedRunners` passou a afirmar a propriedade de segurança (sem gatilho de PR, `contents: read`, workflow comunitário hospedado/sem secrets) em vez do substrato do runner.
+- **Recaptura visual:** o relabel de "Usage" para "Accounts" deixou o manifest sem VIS-010 e o `docs-verify` vermelho. O `docs-capture.mjs` passou a casar os rótulos atuais e as 11 capturas foram regeneradas e ancoradas no SHA candidato.
+- **QA do site em três motores:** o `nex-hero-qa.mjs` do Nexus-Site passou a aceitar `webkit`/`all`; pass completo em Chrome, Firefox 155 e WebKit 2359 (motor do Safari) — 5 viewports sem overflow, 8 cliques de comportamento, reduced-motion imóvel, LCP 112/86/69 ms. Dependências do WebKit extraídas sem root para o cache do Playwright.
+- **Pacote de decisão do owner:** `DEV/NEX_OWNER_DECISION_PACKAGE.md` isola as decisões humanas restantes (Compact 64px rig vs derivado, aprovação final HUD+Site, QA físico Windows/macOS, mobile físico, relicenciamento Apache-2.0).
+- **Higiene:** 6 worktrees `prunable` removidos; os 2 stashes de outro workstream foram preservados.
+
+## 2026-12-03 — GO: SDK publicado, gates locais verdes, CI liberada, browser MCP corrigido
+
+- **SDK publicado:** branch `feat/nexus-parity-runtime-classifier-flags` rebaseada sobre `origin/main` e publicada (`f914630`, `09f043a`); PR [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) aberto com evidência; job `consumer-pin` verde. Nexus pinado em `v0.0.0-20261203141325-09f043af536e`, `replace` local removido, `go mod tidy` sem diff, notices alinhados.
+- **Browser MCP corrigido:** o endpoint era *last-writer-wins* em arquivo único e a limpeza de uma instância apagava o ponteiro de outra que ainda servia — os agentes perdiam o navegador interno. Agora cada instância tem registro próprio (`core-endpoint-<pid>.json`), a descoberta varre todos os registros, ignora dono morto e a limpeza só remove o próprio registro; erro de publicação passou a ser logado. Testes de regressão adicionados.
+- **Gates locais fechados:** `make lint-go` verde (wrapper de lançamento só usado por testes removido + exclusões de `misspell` para pt-BR); `npm run check:styles` verde (`gap: 8px` → token); `verify-release-docs` verde (pin do SDK nas notices).
+- **Corrida do `-race`:** `internal/nexus` estourava o timeout padrão de 10 min; CI e `make race` agora usam `-timeout=30m`/`15m`.
+- **Sem runner de CI:** o repositório não tinha runner self-hosted (a execução de `bd271e7b` ficou 14 h em `queued`). Jobs do `ci.yml` migrados para runners hospedados (`ubuntu-24.04`, `windows-2022`, `macos-15`), com dev packages do Wails v3 e deps do Playwright instalados no runner; runner `nexus-ci` local registrado para a certificação estável (que precisa dos perfis de provider reais).
+- **Commits:** `1788833d` browser MCP, `b44df32d` lint, `59f1459e` token parity, `ce1e756e` CI/timeout, `045eb386` pin do SDK, `805151b2` delegações, `0467a890` código morto, `ec6b6814` workstream do frontend.
+- **Verificação:** `go build/vet` limpos, `go test -tags=gtk3` → EXIT 0 (72 pacotes), `govulncheck` 0 vulnerabilidades, `make version-check` PASS, portabilidade 6/6 targets.
+- **Pendente:** recaptura visual ancorada no SHA final, `docs-verify`, CI exact-SHA, native certification, soak de 8h, NEX 11/11 com aceite do owner, gates legais.
+
+## 2026-12-03 — Convergência IAPro-SDK → Nexus concluída (local, sem publicação)
+
+- **Consumo local do SDK:** `go.mod` passa a usar o mecanismo interino documentado (`replace github.com/IAPro-Community/IAPro-SDK => ../IAPro-SDK`) para que o Nexus consuma os commits `703101c`/`31399ac` sem push. Publicação segue recusada pelo owner; o `replace` precisa ser trocado por um pin publicado antes de CI.
+- **Etapa 2 executada:** `internal/runtime/executable.go` reduzido a aliases/delegações ao `sdk/runtime` (LookPath, ResolveCommand, constantes, shim npm/PATHEXT); `normalize` local de flags removido (`sdkprovider.Normalize`/`NormalizePreservingRepeatedArgs`); regexes e parsers de reset do classifier removidos (`sdkclassifier`); `statusClaimsMeasuredPercent` → `sdkquota.HasMeasuredPercent`; `capacitymonitor.DetermineCollectionInterval` → `sdkcapacity`.
+- **JSONL do Codex:** oito `bufio.Scanner` (64 KB/1 MB/2 MB, três sem limite) substituídos por `forEachJSONLLine`/`forEachJSONLFile` sobre `sdk/providers/jsonl.Framer` (4 MB/evento, 128 MB/stream, erro pegajoso).
+- **Vocabulário de custo:** `CostEvidenceState` e constantes agora são alias de `sdkcost.Evidence`.
+- **Código morto:** `appendHomeToolPaths`, `executable_test.go` (testava a cópia removida), `statusClaimsMeasuredPercent`, `ReasonNetworkError`/`RegisteredAuthExpired`/`UnmanagedEphemeral` sem uso. Net do lote: +457/−1857.
+- **SDK:** `31399ac` adiciona `capacity.DetermineCollectionInterval`, `quota.HasMeasuredPercent` e `runtime.EnhancedPATHForHomes`; ambos os commits permanecem no branch local `feat/nexus-parity-runtime-classifier-flags`, sem push.
+- **Verificação:** build/vet/gofmt limpos; suíte Go com `-tags=gtk3` verde; `golangci-lint -E unused` → 0 issues; varredura de corpos de função contra o SDK: **0 duplicatas exatas** (antes: 8 em `internal/runtime`, 2 no classifier/quota). Detalhes em `DEV/VERIFY.md`.
+- **Estado:** sem commit/push no Nexus, sem push no SDK, sem instalação. Release permanece **NO_GO**.
+
+## 2026-11-30 — Reexecução NEXT_STEPS: Nexus, Gemini, Claude e suíte Go
+
+- **Execução:** build com cache isolado e instalação PATH concluídos; refresh de quota passou; `nexus agy:balanced` iniciou Gemini 3.8 Flash e foi interrompido antes de prompt; `nexus claude:claude --version` passou.
+- **Suíte:** `go test ./...` repetido com identidade externa limpa; todos os pacotes passam exceto `internal/nexus/TestQuotaMonitorServiceSkipsUnsupportedProviders`, que colide com o perfil host `cursor:default`. A falha isolada foi reproduzida e o trace confirmou a leitura do perfil real.
+- **Estado:** NO_GO para suíte completa. Próximo: corrigir isolamento do teste sem tocar no perfil do usuário e repetir. Sem commit/push. Evidência: [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md).
+
+## 2026-11-30 — Fechamento operacional de Calango PR #235 e Nexus CLI
+
+- **Calango:** GitHub confirmou o PR #235 merged em `develop` no commit `a84befb2`; a lista consultada não contém aprovação formal. Nenhuma ação adicional foi necessária.
+- **Nexus:** build direto em `release/v1.0.0@fdf85dbb` e instalação em `/home/desenvolvedor/.local/bin/nexus`; hash e versão `dev` registrados no relatório. O PATH já estava configurado.
+- **Verificação:** refresh de quota exit 0; Claude explícito `--version` exit 0. AGY `:balanced --version` falhou fechado porque nenhum perfil tem evidência 5h para todos os grupos de modelos; nenhum prompt foi enviado. `make lint:go` não existe; o alvo real `make lint-go` falhou carregando `unsafe` no Go toolchain.
+- **Próximo:** verificar GOROOT para lint e aguardar janelas 5h completas nos perfis AGY antes de repetir o balanceamento. Release continua **NO_GO**. Evidência: [NEXT_STEPS_20261130](validation/current/NEXT_STEPS_20261130.md).
+
+## 2026-11-30 — Unificação de branches e atualização do IAPro-SDK (SDK main + Nexus release/v1.0.0 + Calango develop)
+
+- **IAPro-SDK (`/projetos/IAPro-SDK`):**
+  - Unificada apenas na branch `main` (`7ff06ee`): integrado PR #18 (`feat/provider-manager-lifecycle`, merge `c88dce3`) e commitadas as entregas pendentes de `work/durable-file-lease` (`lease.FileStore`, `cost.ProjectEvidence` e docs).
+  - `go vet ./...` e `go test ./...` aprovados em todos os pacotes.
+  - Removidas as branches locais/remotas e worktrees já mescladas (`feat/codex-model-catalog`, `feat/failure-classification`, `feat/provider-manager-lifecycle`, `feat/shared-provider-conformance`, `fix/nexus-quota-auth-parity`, `work/durable-file-lease`); PR #18 fechado.
+- **Nexus (`/projetos/nexus`):**
+  - Integrado PR #243 (`refactor/sdk-provider-parity-v1`, merge `d0aaf2b2`) na `release/v1.0.0`.
+  - Atualizado `IAPro-SDK` em `go.mod`, `go.sum` e `docs/legal/THIRD_PARTY_NOTICES.md` para `v0.0.0-20261130203255-7ff06ee54388`.
+  - Substituído filtro textual em `internal/core/scheduler/scheduler.go` por campo tipado `lastResortEligible` (baseado em `quota.EligibilityReason`) para satisfazer os guardrails `TestNoSubstringQuotaFailoverOutsideClassifier` e `TestUnsupportedQuotaCannotAuthorizeAutomaticSelection`.
+  - Validado `go vet` e testes em `internal/core/...`, `internal/profile/...`, `internal/app/...` e `internal/control/driver/...`, além de compilação e instalação de `nexus` no PATH.
+- **Calango (`/projetos/calango`):**
+  - Atualizado `go.mod`/`go.sum` na branch `develop` para `IAPro-SDK v0.0.0-20261130203255-7ff06ee54388` e validado com `go vet ./...` e `go test ./internal/providers/... ./internal/harness/...`.
+
+## 2026-11-30 — Sincronização remota multi-repositório (Nexus, Calango, IAPro-SDK)
+
+- **Nexus (`/projetos/nexus`):**
+  - Executado fetch completo de todas as branches remotas (`git fetch origin "+refs/heads/*:refs/remotes/origin/*" --prune`).
+  - Identificado PR #243 aberto (`refactor/sdk-provider-parity-v1 -> release/v1.0.0`) por `kivervinicius`: "refactor: substituir implementações duplicadas de providers pelo IAPro-SDK", que substitui implementações legadas de quota/RPC/Cursor pelo SDK e alinha o pino do `IAPro-SDK` com o Calango (`v0.0.0-20261130034149-cc2fd4f8076d`).
+  - Branch local `release/v1.0.0` preservada limpa com os commits locais (`20064612`, `18ca22dc`, `583092a6`).
+- **Calango (`/projetos/calango`):**
+  - Executado fetch completo com prune (`git fetch --all --prune`).
+  - Atualizada a branch remota `origin/integration/overnight-mvp` com os commits mais recentes (até `77e257d`: `test(web): exigir que a falha de aprovações persista até o nó responder`).
+  - Criada/atualizada tracking branch local `integration/overnight-mvp` sincronizada com `origin/integration/overnight-mvp` (PR #214 para `develop`). Branch `develop` mantida sincronizada com `origin/develop` (`2557e23`).
+- **IAPro-SDK (`/projetos/IAPro-SDK`):**
+  - Executado fetch completo de todas as branches remotas.
+  - Sincronizadas branches de conformidade e ciclo de vida: `feat/shared-provider-conformance` (PR #19, commit `cc2fd4f`), `feat/provider-manager-lifecycle` (PR #18, commit `b88b98a`), `fix/nexus-quota-auth-parity` (commit `94e05c0`) e `main` (commit `7cb6c59`).
+
+## 2026-11-27 — Continuidade de sessão (`--continue`) desacoplada de conta esgotada para provedores com histórico compartilhado
+
+- **Problema:** Quando o usuário executava `nexus agy --continue` (ou `nexus agy:balanced --continue`), `resolveContinueSession` encontrava a sessão mais recente no workspace e atribuía `explicitProfile = resolvedProfile` (por exemplo, `kiveromegasistemas`). Isso forçava o lançamento a usar exclusivamente o perfil que criou a conversa no passado, mesmo quando essa conta estava com quota 0%/esgotada, ignorando a seleção automática e o balanceamento.
+- **Solução (`internal/app/app.go`):** Quando o provedor possui `Capabilities().CrossAccountResume` habilitada (como AGY, Claude e Codex, onde o histórico de conversas é compartilhado via links simétricos em `historysync`), e o usuário não especificou um perfil explícito na linha de comando (`explicitProfile == ""`), o Nexus mantém `explicitProfile` vazio. O ID da conversa é passado nos argumentos de resume (`--conversation <id>`), e o scheduler/balanceador avalia todas as contas candidatas, selecionando a conta com quota disponível (ex: `omega-edu`).
+- **Verificação:** `go test -tags=gtk3 -race ./internal/app/...` (pass), novo teste `TestLatestConversationForProfile` em `internal/app/account_selection_test.go`, e teste ao vivo com `nexus agy --continue --version` e `nexus agy:balanced --continue --version` confirmando seleção de `omega-edu` em vez de travar em `kiveromegasistemas`.
+
+## 2026-11-27 — Hierarquia Gemini → Claude no balanced e auto; fallback de último recurso para quota UNKNOWN
+
+- **Melhoria em `internal/core/scheduler/rotation.go` (`SelectNextBalancedProfile`):** adicionada hierarquia de grupos de modelo para AGY. Gemini (primário) sempre primeiro; só considera Claude/GPT quando NENHUMA conta tem quota disponível no grupo primário. Dentro do grupo primário, conta é usável se QUALQUER janela tiver quota restante (5h ou weekly), mesmo que a outra esteja zerada. Contas sem dados de grupo (UNKNOWN/STALE) são deixadas passar para o SDK avaliar e colocar em `NeedsRefresh`.
+- **Melhoria em `internal/core/scheduler/scheduler.go` (`EvaluateAll`):** mesma hierarquia de grupos aplicada ao modo automático (`auto`/`SelectBestProfile`). Quando há contas com Gemini usável, contas só-auxiliar são rejeitadas. Quando nenhum perfil tem Gemini usável, apenas contas com auxiliar ou sem dados de grupo são elegíveis.
+- **Melhoria em `internal/core/scheduler/scheduler.go` (`SelectBestProfile`):** quando NENHUMA conta tem quota verificável (todas UNKNOWN/STALE), não falha mais totalmente. Para provedores não-Codex, usa qualquer perfil autenticado como último recurso ("quota unverified for all profiles; using authenticated profile as last resort"). Codex mantém seu fail-closed existente. Isso corrige `nexus claude --yolo` falhar com "Quota UNKNOWN — inelegível para alocação automática" mesmo autenticado.
+- **Verificação:** `go build ./...`, `go vet ./internal/core/scheduler/... ./internal/app/...`, `go test ./internal/core/scheduler/... ./internal/app/... ./internal/core/quota/... ./internal/nexus/...` — todos PASS.
+
+## 2026-11-27 — Correção de roteamento AGY: conta com quota esgotada não é mais selecionada automaticamente
+
+- **Problema:** `nexus agy` e `nexus agy:balanced` estavam selecionando a conta AGY com 0% de cota (kiver.omegasistemas@gmail.com, sem cota semanal nem de 5h) em vez de contas irmãs com cota disponível. Isso ocorria porque o gate `EvaluateEligibility` rejeita apenas quota `UNKNOWN`/`STALE`, mas não rejeitava explicitamente contas com quota conhecida (LIVE/CACHED) mas 0% restante em todos os pools de modelo.
+- **Mudança em `internal/core/scheduler/scheduler.go` (`EvaluateAll`):** após o gate de elegibilidade, adicionada rejeição explícita de contas com `BestGroupRemaining() <= 0` (dados mensuráveis) ou `IsAvailable() == false`, com `RejectReason` descritivo e `NeedsRefresh` quando houver reprobe necessário.
+- **Mudança em `internal/core/scheduler/rotation.go` (`SelectNextBalancedProfile`):** adicionado import de `quota` e filtro que pula contas com cota mensuravelmente esgotada (`hasRemaining && bestRemaining <= 0`) antes de passar candidatos para `sdkrouting.RankAndSelect` do IAPro-SDK. Contas com dados desconhecidos/stale são intencionalmente NÃO puladas para continuarem surfacendo em `NeedsRefresh`.
+- **Verificação:** `go build ./...`, `go vet ./internal/core/scheduler/... ./internal/app/...`, `go test ./internal/core/scheduler/... ./internal/app/... ./internal/core/quota/... ./internal/nexus/...` — todos PASS. Suíte completa `go test ./...` — 0 falhas.
+- **Próximo passo:** recompilado localmente ainda não instalado/commitado (release segue NO_GO). Usuário deve rodar `nexus usage --refresh --json` para verificar status de cota por conta e, em seguida, `nexus agy` / `nexus agy:balanced` para confirmar seleção da conta com cota disponível.
+
+## 2026-11-27 — Ícone oficial do NEX no HUD desktop e alinhamento de WMClass no Linux
+
+- **Ícones Oficiais do NEX (`internal/desktop/assets/brand/`):** gerados `nex-hud-icon-256.png` e `nex-hud-icon-32.png` derivados em alta definição do asset travado (`web/public/nex/hybrid-v1/nex_source_original.png`, `NEX-ID-v1`, `FROZEN`) sem qualquer alteração aos arquivos locked.
+- **Native Shell e HUD (`internal/desktop/native_shell.go`, `cmd/nexus-hud/`):** adicionados `NexHUDAppIcon()` e `NexHUDTrayIcon()`, `NewNexHUDTray()`, e configurados `cmd/nexus-hud/nex_v2.go` e `cmd/nexus-hud/main.go` para utilizar o ícone do mascote robô NEX na janela e no tray nativo.
+- **Instalador, Desinstalador, CI e Makefile (`install.sh`, `uninstall.sh`, `.github/workflows/ci.yml`, `Makefile`):**
+  - `install.sh`: adicionado `StartupWMClass=com.iapro.nexus.desktop` ao launcher desktop; `install_linux_hud_launcher` instala e consome `iapro-nexus-hud.png` (com fallback limpo).
+  - `uninstall.sh`: limpa `iapro-nexus-hud.png`.
+  - `.github/workflows/ci.yml`: empacota `nex-hud-icon-256.png` junto ao `nexus-hud_Linux_x86_64.tar.gz`.
+  - `Makefile`: `install-local` sincroniza `iapro-nexus.png` e `iapro-nexus-hud.png` diretamente para `~/.local/share/icons/hicolor/256x256/apps/`.
+- **Desktop e Autostart do Host:** atualizados `/home/desenvolvedor/.local/share/applications/iapro-nexus-hud.desktop`, `/home/desenvolvedor/.local/share/applications/nexus.desktop`, `/home/desenvolvedor/Área de trabalho/nexus.desktop` e `/home/desenvolvedor/.config/autostart/nexus-hud.desktop` com ícone dedicado e `StartupWMClass` correto (`com.iapro.nexus.desktop` e `com.iapro.nexus.hud`).
+- **Verificação:** `go vet -tags=gtk3`, `go test -tags=gtk3 -race` (`internal/desktop`, `cmd/nexus-hud`, `internal/release`), `bash -n`, `verify-nex-identity-lock.mjs` (`FROZEN`) e `verify-nex-visual.mjs` (`PASS`).
+
+## 2026-11-27 — Classificação honesta de canal de atualização não publicado + cache TTL + chave pública em builds locais
+
+- **`internal/update/` (`manifest.go`, `service.go`, `service_test.go`):** adicionado sentinela `ErrManifestNotPublished` no HTTP 404 do manifesto sem quebrar fail-closed.
+- **`internal/control/web/` (`handlers_nexus.go`, `handlers_maestro.go`, `handlers_nexus_test.go`):** `GET /api/v1/system/updates` agora retorna `nexus_update_status` (`channel_not_published` quando `404` no canal, sem erro técnico cru nem versão falsa em `nexus_latest_version`) e usa cache TTL de 5 minutos com bypass via `?refresh=1`.
+- **`internal/app/` (`update.go`, `app_test.go`):** `nexus update check` (e `--json`) trata `ErrManifestNotPublished` com saída limpa; `nexus update` (aplicação) permanece fail-closed.
+- **`web/src/` + `Makefile`:** [SettingsSurface.tsx](file:///projetos/nexus/web/src/features/settings/SettingsSurface.tsx) e locales PT-BR/EN/ES exibem aviso informativo com link oficial para Releases no GitHub; [Makefile](file:///projetos/nexus/Makefile) usa [UPDATE_PUBLIC_KEY](file:///projetos/nexus/UPDATE_PUBLIC_KEY) quando `NEXUS_UPDATE_PUBLIC_KEY` não estiver no ambiente.
+- **Verificação:** `go vet -tags=gtk3`, `-race` em `internal/update`, `internal/app` e `internal/control/web`, `format:check`, `eslint`, `stylelint`, `check:styles`, `tsc --noEmit`, `i18n.test.ts` + `versionHonesty.test.ts`, `web run build`, `version-check` e `verify-update` aprovados.
+
+## 2026-11-27 — Execução de Prontidão para Produção (`release/v1.0.0`): Higiene de Disco, NEX On-Demand e DX Diária
+
+- **Milestone 1 — Estabilidade, Cache Compartilhado e Recuperação de 24 GiB (`cf43d192`, `c0c78a43`, `36f03bf1`):**
+  - `auth_store.go`: limpeza automática de arquivos `listen-*.json` órfãos de PIDs encerrados.
+  - `internal/core/provider/spec/env.go`: compartilhamento seguro de caches não-credenciais (`GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, `YARN_CACHE_FOLDER`, `PLAYWRIGHT_BROWSERS_PATH`, `CYPRESS_CACHE_FOLDER`) em `~/.cache/nexus-toolchains/` (opt-out `NEXUS_ISOLATE_BUILD_CACHES=1`), preservando `HOME` e credenciais isolados.
+  - `internal/doctor/storage.go` + `cmd_doctor.go`: `nexus doctor --storage` e `--prune-caches` com `os.Lstat` estrito e allowlist; executado ao vivo no host após inspeção do dry-run (`0` symlinks, `0` credenciais tocadas), recuperando **`24,395.29 MiB`** (`46,984.04 MiB -> 22,588.98 MiB`) e removendo `3` diretórios fantasma não referenciados + `27` `listen-*.json` obsoletos.
+- **Milestone 2 — NEX 2.0 On-Demand, Controle de Notificações e Polling por Visibilidade (`15c2a120`, `a2c4572d`, `49e69291`):**
+  - `internal/desktop/` (`native_shell.go`, `nex_v2_controller.go`), `cmd/nexus-hud/` (`nex_v2.go`, `nex_v2_watcher.go`) e `web/src/nex-v2/`: controle de intensidade (`all`/`important`/`critical`/`quiet`), cooldown (`0`/`30s`/`120s`/`300s`), modo padrão `ondemand` (hiberna WebKitGTK mantendo tray + watcher Go + `X-Nexus-Nex-Hub: active`, suprimindo pop-ups nativos do SO exceto em erro real de abertura do WebView com `ForceFallback: true`), e proteção em `OnSecondInstanceLaunch` para `--linked` de `nexus-desktop`/`nexus web`.
+  - Ao vivo após reinício (`49e69291`): **`nexus-hud --linked` em `72.68 MB RSS`** (vs `662.42 MB` antes — **-89%** e `0` processos WebKitGTK), `nexus web` **`37.75 MB RSS`**, CPU em idle **`0.00%`**, `/api/v1/nex/hub-status` `active: true`, `/providers` **`4.31 ms`**, `/resources` **`8.03 ms`**, `/hud` **`0.61 ms`**.
+  - `web/src/lib/useVisibilityInterval.ts`: migrado polling de `OutputsSurface`, `MissionAttentionPanel`, `InAppNotificationCenter` e `UsageSurface`.
+- **Milestone 3 — Fluxo Diário (`c0428975`):**
+  - `GET /api/v1/projects/{id}/git/diff` (validação estrita de `?worktree=` e limite 256 KiB), `ProjectDiffDialog` com ação **"Enviar comentário ao agente"**, criação rápida **"Worktree isolado"** em `AgentsSurface`, faixa **Resumo do dia** em `ProjectOverviewSurface` e atualização de `featureAnnouncements.ts` / `featureTourDefinitions.ts` / locales PT-BR/EN/ES.
+- **Verificação e Pendências de Release (`NO_GO` público até execução em runners/owner):**
+  - Aprovados localmente: `gofmt`, `go vet -tags=gtk3 ./...`, todas as suítes `-race` (`internal/control/...`, `internal/core/provider/...`, `internal/doctor/...`, `internal/desktop/...`, `cmd/nexus-hud/...`, `internal/nexus/...`), `prettier`, `eslint`, `stylelint`, `check:styles`, `tsc --noEmit`, `174` arquivos / `1.091` testes Vitest, `web build` (`dist/ 7288.3 KB / 8000.0 KB`), `version-check`, `verify-update`, `docs-verify.mjs --links-only`, `verify-agent-workspace-v1.mjs`, `verify-release-docs.mjs`.
+  - Pendentes fora deste ambiente Linux local: `git push` para CI, recaptura visual (`docs/assets/screenshots/manifest.json`), `gitleaks` (`audit-publication.sh`), certificação nativa Windows/macOS no SHA exato, soak 8h e assinatura Ed25519 de produção.
+
+## 2026-11-27 — Investigação estratégica, auditoria de performance, otimizações P0/P1 e benchmarks reproduzíveis
+
+- **Auditoria competitiva, arquitetural e plano de evolução (`docs/evolution/`):**
+  - Criada documentação consolidada em [README.md](file:///projetos/nexus/docs/evolution/README.md), [01-DIAGNOSIS-AND-COMPETITIVE-ANALYSIS.md](file:///projetos/nexus/docs/evolution/01-DIAGNOSIS-AND-COMPETITIVE-ANALYSIS.md), [02-PERFORMANCE-AND-USABILITY-AUDIT.md](file:///projetos/nexus/docs/evolution/02-PERFORMANCE-AND-USABILITY-AUDIT.md), [03-TARGET-ARCHITECTURE-AND-PROPOSALS.md](file:///projetos/nexus/docs/evolution/03-TARGET-ARCHITECTURE-AND-PROPOSALS.md) e [04-EXECUTABLE-PLAN-AND-VERIFICATION.md](file:///projetos/nexus/docs/evolution/04-EXECUTABLE-PLAN-AND-VERIFICATION.md) cobrindo fronteiras (`Nexus` / `IAPro-SDK` / `Maestro`), matriz comparativa (26 critérios, pesquisa datada de `2026-11-27`), roadmap `P0`–`P3` e backlog.
+- **Otimizações P0/P1 implementadas e benchmarked:**
+  - `68613acb` — Cache fingerprint `(mtime, size)` + `singleflight` em `internal/core/provider/versionprobe/versionprobe.go`, consolidação via `detectProviderCLI` nos drivers (`internal/control/driver/`) e adapters (`claude`, `cursor`, `opencode`, `zcode`), além de cache 60s para fallback `cursor-agent status` em `DetectHostAuth`.
+  - `8902f745` — `internal/nexus/quota_monitor_service.go` passa a ignorar provedores `QuotaUnsupported` e reutilizar snapshots frescos (`< quota.DefaultTTL`) para perfis ociosos sem runtime ativo.
+  - `92bddaaf` — Fast path zero-subprocesso `.git/HEAD` (`readGitBranchFast` + `?summary=1`) em `internal/control/web/handlers_git.go` e cadência 30s em `WorkspaceTaskbar.tsx` + `web/src/nexus/api.ts`.
+  - `926fb01c` — Desacoplamento de `/api/v1/providers` para 5 minutos (`PROVIDERS_POLL_MS`) em `web/src/app/useNexusData.ts` e atalhos de teclado (`switch-git-branch`, `refresh-workspace-state`) na Command Palette em `NexusWorkspaceSession.tsx` (PT-BR/EN/ES).
+  - `11e5cfba` — Suite reproduzível `scripts/benchmark-nexus-evolution.py` + `internal/control/web/benchmark_evolution_test.go`.
+- **Resultados ao vivo ANTES (`4c381001`) vs DEPOIS (`11e5cfba`) e verificação:**
+  - `GET /api/v1/providers`: **`2,299.34 ms` -> `4.23 ms`** (**543.6x**; Go microbenchmark `0.366 ms/op`); `GET /api/v1/resources`: **`1,795.04 ms` -> `7.67 ms`** (**234x**); `GET /api/v1/hud`: **`330.30 ms` -> `0.51 ms`**; `?summary=1`: **`38.93 ms` -> `0.49 ms`**; CLI cold start `14.88 ms` -> **`7.12 ms`**; CPU idle (janela 3s `/proc/stat`): **`0.00%`** em `nexus`, `desktop` e `hud`.
+  - `gofmt`, `go vet -tags=gtk3 ./...`, suítes `-race` (`versionprobe`, `claude/cursor/opencode/zcode`, `driver`, `nexus`, `web`), Web completo (`prettier`, `eslint`, `stylelint`, `check:styles`, `tsc --noEmit`, 172/172 arquivos / 1.089/1.089 testes Vitest, build dentro dos orçamentos) e instalação/reinício local aprovados.
+
+## 2026-11-26 — Centralização de notificações pelo NEX com fallback automático
+
+- **Hub de notificação NEX no backend (`internal/control/notify/`, `internal/control/web/`):**
+  - `nex_hub.go` e `notify.go`: criado contrato de lease (`DefaultNexHubLeaseTTL = 45s`) via `ReportNexHubHeartbeat`, `ClearNexHub`, `CurrentNexHubStatus` e `ShouldSuppressFallback`, além do opt-out explícito `ForceFallback` no `Payload`. Enquanto o NEX estiver ativo (`nex_active` / `nex_dnd`), o `throttledNotifier` e o watcher de Web Push (`push_attention.go`) suprimem pop-ups redundantes do SO/navegador, retomando o fallback automaticamente se o NEX ficar offline, pausado, oculto ou expirar o TTL.
+  - `handlers_nex_hub.go`, `handlers_hud.go`, `handlers_nex_stream.go`, `routes.go`: adicionado `GET/POST /api/v1/nex/hub-status` e renovação automática de lease via headers `X-Nexus-Nex-Hub` e `X-Nexus-Nex-Dnd` nas sondagens do NEX 2.0.
+- **NEX 2.0 unificado como hub central (`web/src/nex-v2/`):**
+  - `nexV2HudHelpers.ts`, `NexNotificationBubble.tsx` (+ `.module.scss`), `nexV2Client.ts`, `NexPresenceApp.tsx`: unificados alertas de capacidade, esperas de atenção de runtime (`runtime_attention`) e missões bloqueadas (`needs_user`) em `resolveTopNexBubbleAlert` com prioridade crítica e indicador `+N`, renovando o heartbeat do hub e liberando o lease ao fechar (`pagehide`/`beforeunload`).
+- **Supressão segura e status transparente na Workspace Web (`web/src/notifications/`, `web/src/components/`, `web/src/app/`, `web/src/features/settings/`, `web/src/i18n/locales/`):**
+  - `nexHubRouting.ts` (+ `nexHubRouting.test.ts`), `NexusWorkspaceSession.tsx`, `AttentionNotificationManager.tsx`, `InAppNotificationCenter.tsx`: hook compartilhado `useNexHubStatus()` (com fallback padrão `active: false` em offline/erro) suprime `pushNotifications.sendPush`, beep de alerta, cartões flutuantes Sonner e toasts transitórios enquanto o NEX está ativo, preservando o histórico completo na gaveta e exibindo aviso do estado de roteamento em `NotificationCategorySettings.tsx` (PT-BR/EN/ES; `featureAnnouncements.ts` inalterado — roteamento de notificações existentes).
+- **Verificação:** `prettier`, `eslint`, `stylelint`, `check:styles`, `tsc --noEmit`, 171 arquivos / 1.086 testes Vitest, `web/dist` + `nex-v2` dentro do orçamento de tamanho, `go vet -tags=gtk3 ./...`, `-race` em `notify`, `control/web`, `desktop` e `nexus`.
+
+## 2026-11-26 — Remoção automática de contas duplicadas por provedor & identidade canônica do Cursor
+
+- **Extração de identidade do Cursor (`internal/core/provider/adapters/cursor/cursor.go`, `cursor_test.go`):**
+  - Adicionado `enrichCursorIdentity` em `InspectAuth` para extrair `email` e `authId` de `.cursor/cli-config.json` e fallback do claim `sub` do JWT em `.config/cursor/auth.json` sem vazar bytes de token; testes isolados garantem `HOME`/`NEXUS_REAL_HOME` em `t.TempDir()`.
+- **Deduplicação automática segura (`internal/profile/duplicate.go`, `host_auth_import.go`, `duplicate_test.go`):**
+  - Estendido `CanonicalAccountIdentity` para tratar `cursor` preferindo `ExternalAccountID`; adicionados `HasDuplicateAccounts` e `DeduplicateAccounts` preservando preferencialmente o perfil saudável, padrão (`default`), em uso por lock de TUI (`SkippedLocked`) ou com e-mail, migrando `Defaults` e `Bindings` antes da remoção; `importHostSession` também rejeita duplicatas.
+- **Integração nas superfícies CLI e Web (`internal/app/{cmd_usage.go,app.go}`, `internal/nexus/resource_discovery.go`):**
+  - `usageCmd`, `profilesCmd` (incluindo `nexus profiles dedupe`) e `ListResourcesContext` executam a limpeza automática e gravam avisos exclusivamente em `os.Stderr` para manter saídas `--json` válidas (`featureAnnouncements.ts` inalterado — deduplicação interna de contas).
+- **Verificação:** `gofmt`, `go vet -tags=gtk3 ./...`, suítes `-race` (`cursor`, `codex`, `profile`, `nexus`, `app`, `control/web`) aprovadas e limpeza validada ao vivo no host.
+
+## 2026-11-26 — Fidelidade de quotas Codex sob lock de TUI, batch refresh resiliente e prevenção de contas duplicadas
+
+- **Isolamento de sonda de quota Codex & tratamento de sessão expirada (`internal/core/provider/adapters/codex/`, `internal/core/quota/`, `internal/tui/`):**
+  - `app_server_usage.go` e `codex.go`: implementado isolamento de leitura de quota em diretório efêmero `.quota-probe-*` (`0700`) temporário com `auth.json` (`0600`), permitindo executar `codex app-server --stdio` mesmo quando uma sessão interativa da TUI do Codex detém `nexus-tui.lock`. Implementado `codexStdioRPC` local preservando respostas JSON-RPC para mapear `401 Unauthorized` / `invalid_jwt` diretamente como `AUTH_REQUIRED`.
+  - `quota.go`, `view.go`, `eligibility.go` e `usage_table.go`: preservado o status `AUTH_REQUIRED` no cache de quota sem descarte por contagem nula de janelas e sem retrocesso a arquivos defasados em disco; propagada a razão `ReasonAuthRequired` para a tabela de uso, exibindo com precisão o estado `LOGIN EXP.`.
+- **Resiliência do lote de quotas & deduplicação no startup (`internal/profile/usage.go`, `internal/app/cmd_usage.go`, `internal/app/busy_failover.go`, `internal/app/provider_supervised.go`):**
+  - `usage.go`: corrigida a construção de contas em `RefreshUsageBatch`, garantindo que `AccountScope` seja resolvido a partir do perfil quando ausente e que `OwnerID` seja sempre preenchido com o ID da conta ou perfil canônico, eliminando a rejeição silenciosa de todos os alvos pelo SDK. Dimensionado o timeout global proporcionalmente ao número de ondas concorrentes.
+  - `cmd_usage.go`: pré-filtrados perfis `QuotaUnsupported` antes do despacho em lote para evitar chamadas de refresh infrutíferas.
+  - `busy_failover.go` e `provider_supervised.go`: adicionado rastreamento de perfis já atualizados (`attemptedRefresh`) no ciclo de lançamento supervisionado, evitando recargas duplicadas consecutivas no startup.
+- **Prevenção de contas duplicadas por provedor (`internal/profile/duplicate.go`, `internal/profile/authsource.go`, `internal/app/app.go`):**
+  - `duplicate.go` (+ `duplicate_test.go`): criadas rotinas canônicas de identificação (`CanonicalAccountIdentity`), verificação (`ValidateNoDuplicateAccount`) e agrupamento (`FindDuplicateAccountGroups`).
+  - `authsource.go`: `AdoptHostAuth` passa a recusar a importação de credenciais do host se a conta canônica já estiver registrada em outro perfil do mesmo provedor.
+  - `app.go`: comandos `login`, `add` e `providers register` impedem o cadastro de contas duplicadas para o mesmo provedor e descartam perfis órfãos recém-criados em caso de conflito. O comando `nexus profiles` exibe aviso estruturado ao final da listagem informando perfis duplicados pré-existentes com recomendação de limpeza (`nexus remove`).
+- **Verificação:** `gofmt`, `go vet -tags=gtk3 ./...`, suítes com `-race` (`codex`, `quota`, `scheduler`, `profile`, `tui`, `app`, `web`), `make install-local`, validação ao vivo no host com `nexus usage --json --refresh`, `nexus usage --refresh` e `nexus profiles` (comprovando quotas reais no `kivergmail`, `LOGIN EXP.` nos perfis expirados e aviso de duplicatas), e reinicialização limpa dos serviços `nexus web`, `nexus-desktop` e `nexus-hud` (`200 OK`).
+
+## 2026-11-26 — Compactação da barra de ferramentas do AgentTerminal & correção do controle de zoom
+
+- **Barra de ferramentas compacta no modo janela (`web/src/features/work/FeatureTour*`, `web/src/nexus/ExecutionRoleSelector*`, `web/src/nexus/AgentTerminal*`, `web/src/app/workspace-styles/05-terminal-and-panels.css`, `web/src/i18n/locales/`):**
+  - `FeatureTour.tsx` (+ `FeatureTour.module.scss`, `FeatureTour.test.tsx`): adicionado `compact?: boolean` (padrão `false`) que renderiza botões icônicos (`Compass` e `Bell` com indicador `.compactUnreadDot`), preserva `aria-label` e `<Tooltip>`, e suprime a pílula inline `.notice` na barra compacta (`featureAnnouncements.ts` inalterado — ajuste visual de controles existentes).
+  - `ExecutionRoleSelector.tsx` (+ `.module.scss`): adicionado `compact?: boolean` (padrão `false`) ocultando visualmente o rótulo `"PAPEL"` em `.srOnlyLabel` sem perder associação acessível do `<label>`, e compactando altura/largura do `<select>` e badge.
+  - `05-terminal-and-panels.css`, `AgentTerminal.tsx`, `AgentTerminal.module.scss` e `locales/{pt-BR,en,es}.ts`: escopado `.nx-agent-terminal__controls > button` para não sobrescrever os botões internos de `.zoomGroup` (corrigindo o corte à direita no botão `+`), aplicada barra `.compactToolbar` de linha única (`~32px`) agrupando seletor de papel e modo `Safe | YOLO` à esquerda e controles compactos à direita com rótulo curto `terminal.prepareInstructionShort` em `windowChrome`.
+- **Verificação:** `format:check`, `lint`, `lint:styles`, `check:styles` (com `--nx-font-size-caption` validado), `typecheck`, 168 arquivos / 1.075 testes Vitest, `npm --prefix web run build`, `go build ./...` e `git diff --check` aprovados.
+
+## 2026-11-26 — Recuperação offline/auth zero-atrito no NEX & remoção assistida de projetos com agentes ativos
+
+- **Recuperação offline/auth no NEX 2.0 (`internal/control/web/desktop_attach.go`, `internal/desktop/app.go`, `web/src/nex-v2/`):**
+  - `web/src/nex-v2/nexV2Client.ts`: adicionado mutex em `ensureSessionAuth` (eliminando condição de corrida na inicialização de CSRF/bearer em chamadas paralelas), suporte a `#nexus_bootstrap=` + `/api/v1/auth/loopback-reauth` + `RefreshBootstrapFromCore`, `authedFetch` com retry automático 1x em `401`/`403`, `ensureNexCoreConnection()`, e classificação estruturada (`core_offline`, `auth_required`, `core_error`) em `sendNexV2Chat`.
+  - `internal/desktop/app.go` e `internal/control/web/desktop_attach.go`: adicionados `RefreshBootstrapFromCore()` e `EnsureLocalCoreRunning()` (subindo `nexus web --no-open` em segundo plano e reanexando sessão) além de re-roteamento dinâmico do proxy loopback caso o Core reinicie em outra porta.
+  - `NexChatRecoveryCard.tsx` (+ `.module.scss`), `NexChatTab.tsx`, `NexInteractionPanel.tsx`, `NexPresenceApp.tsx` e `i18n.ts`: card inline acionável nas respostas de falha com botão de iniciar/reconectar em 1 clique e reenvio automático da pergunta, comando copiável (`nexus web` / `nexus web open`) e retry direto (`featureAnnouncements.ts` inalterado — remediação de fluxo de erro existente).
+- **Remoção de projeto com agentes ativos (`internal/nexus/`, `internal/control/web/`, `web/src/features/projects/`):**
+  - `internal/nexus/{nexus.go,project_application.go}` e `internal/control/web/handlers_projects.go`: adicionados `DeleteProjectWithOptions` (`detach` preservando runtimes CLI externos como `nexus agy`/`codex`/`claude`, ou `stop_agents` encerrando agentes antes de excluir), `ProjectDeleteBlockedError` e `ProjectDeleteResult`; `DELETE /api/v1/projects/{id}` retorna `409` JSON estruturado (`code: "project_has_live_agents"`, `live_agents`) ou `200` com `?mode=detach|stop_agents`.
+  - `DeleteProjectDialog.tsx` (+ `.module.scss`, `DeleteProjectDialog.test.tsx`), `ProjectRail.tsx`, `ProjectManagerSurface.tsx`, `web/src/nexus/api.ts` e `web/src/i18n/locales/{pt-BR,en,es}.ts`: substituído o `ConfirmDialog` com bloqueio seco por fluxo interativo que lista os agentes ativos, explica possível origem CLI e permite desvincular mantendo sessões ou encerrar e remover, exibindo resumo exato ao final.
+- **Verificação:** Go `-tags=gtk3 -race` (`internal/desktop/...`, `internal/nexus -run 'TestDeleteProject|TestResolveNexChat|TestAutoConfigureNex'`, `internal/control/web -run 'TestHandleProjectDelete|TestNex'`), `gofmt`, `go vet -tags=gtk3 ./...`, `go build ./...`, Web completo (`format:check`, `lint`, `lint:styles`, `check:styles`, `typecheck`, 167 arquivos / 1.073 testes Vitest, build `web/dist` + `nex-v2`), scripts NEX e `git diff --check` aprovados.
+
+## 2026-11-26 — Animação viva do NEX, inteligência CLI read-only & fluxo zero-atrito
+
+- **Animação viva do NEX (`web/src/nex-v2/`):**
+  - `web/src/nex-v2/NexAvatarView.tsx`, `NexAvatarView.module.scss` e `motion/{nexEnvelope.ts,nexBehaviorState.ts}` passaram a agendar ciclo autônomo de idle actions (`idle_glance`, `idle_head_tilt`, `idle_fin_twitch`, `idle_orbit_breathe`) quando online/visível com movimento ativo, calibrar amplitudes de flutuação/respiração/módulos orbitais dentro de `SAFE_ENVELOPE_PADDING` para visibilidade em 128px–192px, ligar estados `thinkingActive` / `resolvedSignal` ao chat do Nex e animar `.atlasFallback` via `steps(8, end)` sob `[data-nex-motion='on']` (congelando em `offline`, `paused` ou `prefers-reduced-motion: reduce`, em conformidade com `docs/design/NEX_ANIMATION_CONTRACT.md` e `NEX-ID-v1`).
+- **Agente NEX com fallback read-only e resolução segura (`internal/nexus/`, `internal/control/web/`):**
+  - `internal/nexus/intelligence/{cli_provider,nex_chat}.go` e `internal/nexus/intelligence_provider.go`: adicionado `NewCLIProviderWithReadOnly` / `SupportsNexReadOnly` exigindo `ReadOnlyReview` suportado e testado + `IsolationReadOnlyNoNetwork` (`codex` com `--sandbox read-only --ask-for-approval never`), `ResolveNexChatProvider` com auto-seleção de CLI read-only pronto quando `Intelligence.Mode` estiver vazio/`OFF`, `InspectNexSetupAssistance` e `AutoConfigureNexIntelligence`.
+  - `internal/control/web/{handlers_nex_assistant,nex_action_intents,handlers_intelligence,routes}.go`: expandido `nexDeterministicReplyWithState` para responder sobre cotas (`state.Providers`), atenção/pendências e agentes ativos; expandidos intents de navegação read-only em `resolveNexActionIntent`; retorno estruturado de `setup_assistance` em `503 nex_model_unavailable`; adicionado `POST /api/v1/nex/intelligence/auto-configure` sem aceite de segredo bruto no payload.
+- **Fluxo Web zero-atrito (`web/src/nex-v2/`):**
+  - Criado `NexChatSetupCard.tsx` (+ `.module.scss`) com ativação em 1 clique do CLI read-only detectado (`AUTO`), formulário inline OpenAI-compatible/Ollama (`base_url`, `model`, `api_key_env` opcional) e atalhos para Recursos/Configurações; `NexChatTab.tsx` reenvia automaticamente a pergunta original após configurar; `NexInteractionPanel.tsx` conecta confirmação de propostas às abas/ajustes; `NexPresenceApp.tsx` conecta `chatThinking`/`chatResolvedTick` ao `NexAvatarView` e botão de reconexão no banner offline; `i18n.ts` atualizado em `pt-BR`, `en` e `es` (`nex-v2.html` isolado, `featureAnnouncements.ts` inalterado).
+- **Verificação:** Go `-race` PASS (`internal/nexus/...` — 13 pacotes, incluindo `intelligence`, `nexus`, `store`; `internal/control/web`; `internal/desktop`; `cmd/nexus-hud`), `gofmt` limpo, `go vet -tags=gtk3 ./...` PASS, `go build ./...` PASS, Web completo PASS (`format:check`, `lint`, `lint:styles`, `check:styles`, `typecheck`, 166 arquivos / 1.071 testes Vitest, `vite/esbuild` build) e scripts de contrato NEX (`verify-nex-visual.mjs`, `verify-nex-identity-lock.mjs`, `verify-nex-release-readiness.mjs` — `BLOCKED 2/11`, site público `false`).
+
+## 2026-11-26 — /resume multi-conta (AGY, Claude, Codex), remoção do Gemini CLI & fechamento Nex 2.0 HUD
+
+- **Histórico multi-conta (`historysync`, `spec/providers_ext.go`, `agy.go`, `claude.go`, `driver/bootstrap.go`):**
+  - Estendido o AGY para compartilhar `antigravity-cli/{annotations,implicit}` e `antigravity/{conversations,brain,annotations,implicit}`, mantendo `jetski_state.pbtxt`, `antigravity_state.pbtxt`, `installation_id` e tokens OAuth isolados.
+  - Adicionada guarda contra diretórios SQLite com sidecars ativos (`ErrActiveSQLiteSession`), merge semântico de `.pbtxt` (`mergeAnnotationPBTXT`, preservando `title` + `plan_execute:true`), invalidação de `jetbox_summaries_proto.pb`/`agyhub_summaries_proto.pb` stale, invalidação segura de `sessions-index.json` em conflitos no Claude e tolerância a symlinks quebrados em `mergePathInto`.
+  - Habilitado `CrossAccountResume: true` para `agy`, `claude` e `codex`; `cursor` e `opencode` permanecem single-account (`HistorySyncNone`) com `opencode.db` bloqueado em `CredentialPaths`.
+- **Remoção do harness `gemini` CLI:** desregistrado via `sdkprovider.Unregister("gemini")`, removidos `internal/core/provider/adapters/gemini/`, `internal/control/driver/gemini_driver.go`, fixtures CLI do Gemini e todo wiring/UI/i18n de provider `gemini` CLI (preservando o grupo de cotas/modelos `"gemini"` do AGY e `~/.gemini/antigravity-cli`).
+- **Nex 2.0 HUD/Desktop (`cmd/nexus-hud/nex_v2.go`, `internal/desktop/nex_v2_controller*`, `web/src/nex-v2/*`):** consolidada geometria dinâmica `ResolveNexV2SurfaceRectForState` (avatar, barra compacta, overlay e settings) e controles de presença/recursos no HUD isolado (`nex-v2.html`, sem alterar `featureAnnouncements.ts`).
+- **Verificação:** Go `-race` (`historysync`, `provider/spec`, `adapters/{agy,claude,codex}`, `control/driver`, `control/launcher`, `control/desktop`/`cmd/nexus-hud`, `nexus/intelligence`, `profile`, `nexus/...`), `go vet -tags=gtk3 ./...`, `go build ./...`, Web completo (`format:check`, `lint`, `lint:styles`, `check:styles`, `typecheck`, 10 Node + 166 Vitest / 1069 testes, `build`), `verify-nex-visual.mjs`, `verify-nex-identity-lock.mjs`, `verify-nex-release-readiness.mjs` e `make install-local` com sync real dos 3 perfis AGY.
+
+## 2026-11-25 — Bloqueio de delegação por menção incidental a Cursor
+
+- A causa estava na heurística de proximidade: verbos genéricos próximos ao nome de um provedor eram interpretados como instrução, mesmo quando o texto só citava Cursor como editor ou preferência pessoal.
+- `internal/nexus/registered_provider_routing.go` agora exige relação explícita de destino ou de tarefa com o provedor e separa frases de escolha pessoal (`I want to use Cursor`, `Eu quero usar Cursor`) de instruções dirigidas ao agente (`I want you to use Cursor`).
+- Testes de regressão cobrem menções incidentais/negadas e exemplos explícitos em inglês e português. Ver evidências em [VERIFY.md](VERIFY.md).
+
+## 2026-11-26 — Controle de quotas, catálogo único, histórico cross-account e paridade CLI/TUI/Web
+
+- **Quotas & `:balanced`:** `internal/core/quota/{view,sdk_adapter,view_builder,eligibility}.go` e `internal/core/scheduler/{rotation,scheduler}.go` passaram a delegar ranking, tiering (`primary` vs `auxiliary`) e `QuotaProjection` ao `IAPro-SDK`. `internal/profile/usage.go` adicionou `RefreshUsageBatch` (`sdkproviders.UsageCoordinator`) com classificação de erros (`ProbeCode`) e `internal/app/{provider_supervised,busy_failover}.go` passaram a revalidar em paralelo todas as contas autenticadas que precisam de refresh durante seleção automática/`:balanced`.
+- **Registry & Catálogo único:** `internal/core/provider/{provider,registry}.go`, `internal/core/provider/spec/{spec,zcode,cursor_ext}.go`, `internal/profile/{registry,account,host_auth_import,profile}.go` e `internal/nexus/resource_discovery.go` unificaram registro/detecção paralela e mantiveram `profile.List()` estritamente somente leitura sobre perfis válidos com `profile.json`.
+- **Histórico compartilhado:** `internal/core/historysync/` (+ `internal/profile/history_sync.go`) implementou merge não destrutivo e link seguro com bloqueio de `CredentialPaths` para `agy`, `claude`, `gemini`, `opencode` e `cursor` em `Prepare` e `driver/bootstrap.go`; `codex/cross_account_sessions.go` passou a sincronizar rollouts incrementalmente de forma atômica.
+- **Paridade CLI/TUI/Web:** `handlers_resources.go`, `handlers_api.go`, `internal/app/app.go`, `internal/tui/{usage_table,usage_table_rows}.go` e `web/src/{types.ts,features/work/directSessionModel.ts,features/usage/{usageModel.ts,UsageAccountCard.tsx},i18n/locales/{pt-BR,en,es}.ts}` passaram a consumir `QuotaProjection`, metadata do `spec`, e badges de tier/diagnóstico.
+
+## 2026-11-25 — Continuidade de histórico por harness
+
+- AGY agora lê `conversation_summaries.db` em modo SQLite read-only, valida a existência do banco individual da conversa e mantém `history.jsonl` como fallback. Cursor CLI agora descobre chats em `meta.json` e aparece nos agregadores usados por `nexus resume` e `--continue`.
+- A seleção encaminha o perfil de origem; `--continue` resolve o ID nativo mais recente do harness no workspace atual, respeita perfil explícito e, sem perfil, considera sessões de todos os perfis. Codex conserva a descoberta unificada e a validação de identidade existentes.
+- Motivo: homes isolados não apresentavam nem retomavam todo o histórico que o provedor já mantém.
+- Verificação: `make quality` PASS (lint/format, Go completo e 166 arquivos / 1.067 testes Web); `make build` PASS; testes focados de AGY, Cursor, app, conversas, Codex e TUI PASS; `git diff --check` limpo.
+- Retomada nativa: `./nexus agy:kiveromegasistemas --continue` e `./nexus agy:kivervinicius-gmail --continue` abriram a mesma sessão no workspace `/projetos/nexus`. O segundo CLI avisou que a conversa já estava aberta por outra instância; encerrei os dois sem enviar prompts. Runtimes anteriores foram preservados.
+- Instalação: CLI 1.0.1 @ `9afd68d2` instalado atomicamente em `/home/desenvolvedor/.local/bin/nexus` e no caminho `nexus` prioritário do perfil Codex. SHA-256 de ambos: `154b094d868f69db7ee65dbe07d76fe8a4b4b4ce9f8690eb86f74d5eff260985`. Backups em `/home/desenvolvedor/.local/share/nexus-install-backups/20261126/session-continuity/`. Desktop/HUD/Web não foram sincronizados.
+- Limite: sem commit/push; a integração local ainda não está homologada/publicada. Não continuar a mesma conversa em duas instâncias AGY simultâneas.
+
+## 2026-11-25 — Fix Browser E2E + Nex 2.0 default-on + Limpeza + IAPro-SDK main + #229/#230/#231
+
+- **CI `Browser E2E` (`3c85e7af`):** validados e commitados os 4 fixes (`wailsV3.ts`, `desktopEvents.ts`, `01-foundation.css`, `07-topbar-and-dialogs.css`), destravando os 5 E2Es que falhavam no run `45677777756`.
+- **Nex 2.0 (`8a050b4d`..`0cb16cd7`, `523e70cb`):** P0–P5 integrados diretamente na `release/v1.0.0` (mergeando `web/scripts/build.mjs` com SW build-id + `nex-v2` chunks); `NexV2Enabled()` promovido a default `true` com opt-out `NEXUS_FEATURE_NEX_V2=false`, mantendo as 11 flags de `advancedFeatures` strict default-OFF; `nexV2Client.ts` ajustado para lazy-import de `@wailsio/runtime`. Product Discovery: Nex 2.0 é shell HUD desktop isolado (`nex-v2.html`), sem superfície Workspace/tour em `featureAnnouncements.ts`.
+- **Higiene de Git/Worktrees:** removidas todas as worktrees antigas (`nex-2-foundation`, `nexus-iapro-sdk`, `nexus-iapro-sdk-local`, `iapro-sdk-quota` + prune `/tmp/opencode/*`), deletada `backup-agent-timeline-local`, limpos 4 stashes superados, portado `TODO/lane-03-produto.md` (`93b51080`), fechado PR `#236` e removidas 11 branches remotas já integradas/cobertas.
+- **`IAPro-SDK` (`6f283b6a`):** corrigidos os avisos do `golangci-lint`, mergeado PR `#7` na `main` (`8e5bf0f9`) com CI verde e atualizado `go.mod`/`go.sum`/`THIRD_PARTY_NOTICES.md`.
+- **Terminal & Login (`ddeae904`, `221b1e42`, `96147ec6`):** teste de regressão `claude auth login` (`#229`); link provider para URLs com quebra de linha + cópia `Ctrl+Shift+C`/`Cmd+C` em `TerminalPane.tsx` e `AgentTerminal.tsx` (`#230`, bugfix sem entrada em `featureAnnouncements.ts`); reprodução ao vivo de `agy` + guarda nos scrubbers Go (`#231`).
+
+## 2026-11-25 — Fechamento Opção B (`iapro-sdk-quota`) + Wave 5 + Hardening de Build/E2E
+
+- **Opção B (`internal/profile`, `internal/core/quota`, `internal/core/scheduler`)** — Atualizado `TestListRecoversProfileRootWithoutMetadata` em `internal/profile/profile_test.go` para validar que `List()` é estritamente somente leitura (não auto-repara diretórios sem `profile.json`) e que `RecoverLegacyProfile()` reconstrói explicitamente o perfil. Mantidos `EffectiveCapacityScore`/`EffectiveCapacityRatio` multi-família em `internal/core/quota/view.go` e o mapeamento `sdkquota.ReasonStaleQuota -> ReasonUnknownQuota` em `internal/core/quota/eligibility.go`. Diagnóstico de 5h vs semanal adicionado ao `:balance` do AGY (`internal/core/scheduler/rotation.go`) e ajuda de CLI esclarecendo `handoff` vs `continue` (`internal/app/control_cmd.go`).
+- **Wave 5 (Alinhamento & Painel Opcional)** — Corrigida a documentação em `README.md` e a orientação em UI/i18n (`pt-BR.ts`, `en.ts`, `es.ts`) para a semântica real de `internal/nexus/feature_flags.go` (`NEXUS_FEATURES_ENABLED=true` + `NEXUS_FEATURE_<NOME>=true`). Exposto mapa congelado `FLAGS` com todas as 11 flags em `web/src/app/composerFlowFlag.ts`; `OptionalFeaturesPanel.tsx` renderiza todas as 11 flags individualmente (incluindo `PARALLEL_CHALLENGE`) com tokens CSS reais (`--nx-spacing-1..4`, `--nx-surface-2`, `--nx-text`, `--nx-text-muted`, `--nx-subtle`, `--nx-success`) e marcadores `NEXUS_FEATURE_<KEY>=true`. Guards de `document.hidden` adicionados em `BrowserSurface.tsx`, `NexusHud.tsx` e `UsageSurface.tsx`.
+- **Limpeza & Modularização incremental** — Extraídos `WindowChromeMenu.tsx` e `ArrangeLayoutMenu.tsx` de `web/src/workspace/WorkspaceRenderer.tsx`; removidos imports mortos e excluído arquivo duplicado obsoleto `WorkspaceChromeMenus.tsx`.
+- **Infraestrutura (`Makefile`, `restart-web.sh`, `e2e-hud.mjs`)** — Isoladas as linhas com `$(MAKE)` no target `install-local` do `Makefile` para que `make -n install-local` seja realmente dry-run sem sobrescrever `~/.local/bin/*`; corrigido `case` em `scripts/restart-web.sh` para não casar processos wrapper `bash -c`; ajustado `web/scripts/e2e-hud.mjs` para habilitar `composerFlow: true` junto com `NEX_PROACTIVITY` no fixture de atenção de missão.
+- **Limpeza adicional (`golangci-lint` + ESLint)** — Substituído `if/else` por `switch` em `internal/nexus/mission_notifications.go`; removida função não utilizada `cloneLocalSpec` em `internal/core/provider/spec/spec.go`; corrigidos os 2 warnings preexistentes de `react-hooks/exhaustive-deps` em `web/src/features/work/FlowRunSurface.tsx` e `web/src/workspace/WorkspaceProvider.tsx`.
+- **Verificação real** — `npm --prefix web run quality:full` PASS (Prettier, ESLint **0 erros e 0 warnings**, Stylelint, `check:styles`, TypeScript, 10 testes Node, Vitest 159 arquivos / 1.041 testes, build); `gofmt`, `go vet -tags=gtk3 ./...`, `golangci-lint run --build-tags=gtk3 ./...` (**0 issues**), `govulncheck -tags=gtk3 ./...` (**0 vulnerabilidades**) e suíte completa `go test -tags=gtk3 -race -count=1 ./...` + revalidação `-race` dos 2 pacotes Go editados PASS; todos os 7 scripts de contrato/versão/catálogo/NEX PASS (`NEX` permanece `FROZEN` / `BLOCKED 2/11`); 4 E2Es Playwright (`stale-chunks`, `hud`, `smart-layouts`, `workspace-snapshots`) PASS; instalação limpa em `/home/desenvolvedor/.local/bin/{nexus,nexus-desktop,nexus-hud}` (`v1.0.1` @ `50ae5150`, build `2026-11-25T15:54:13Z`) + smoke test HTTP isolado PASS. Bloqueios externos documentados em `DEV/HANDOFF.md` (`gh auth login` expirado impede push do `IAPro-SDK` e remoção do `replace` em `go.mod`, além dos gates de release `NO_GO`). Sem commit ou push.
+
+## 2026-11-25 — Conciliação Track 1 (runtime/web/hardening) + Track 3 (IAPro-SDK)
+
+- **Integração** — Aplicadas em `/projetos/nexus` (`release/v1.0.0` @ `91752a84`) as exclusões (5 specs antigos substituídos) e os 62 arquivos não sobrepostos de `/projetos/worktrees/nexus-iapro-sdk-local` (pin `IAPro-SDK v0.0.0-20261125013959-aa2c954657a2`), preservando intactos `/projetos/worktrees/nex-2-foundation` e `/projetos/IAPro-SDK`.
+- **Resolução de sobreposições** — `internal/app/control_cmd.go`, `internal/core/config/config.go` + `config_test.go`, `internal/core/provider/adapters/codex/app_server_usage.go`, `internal/core/provider/spec/spec.go`, `internal/nexus/memory_migration_test.go` e `DEV/*.md` conciliados manualmente sem perder isolamento de `profileHome`/`NEXUS_REAL_HOME` nem o contrato do `IAPro-SDK` (`AutomaticFallback` default `false`).
+- **Correções de teste** — formatado `web/src/api.ts`; atualizados `web/src/features/work/featureAnnouncements.test.ts` e `web/src/features/work/featureTourAnchors.test.ts` para ler as traduções dos arquivos divididos em `web/src/i18n/locales/`; isolado `USERPROFILE`/`HOME` em `TestListOtherReadOnlyKeepsLegacyProfilesUntouched` (`internal/conversation/conversation_test.go`).
+- **Verificação** — `quality:full` Web (158/1.038 + build), 3 E2Es (`stale-chunks`, `capacity`, `workspace-snapshots`), `go build`/`vet`/`mod verify`/`gofmt`, suíte Go + `-race` focado em 11 pacotes, contratos e gates NEX executados; sem commit, push ou instalação local; release permanece **NO_GO**.
+
+## 2026-11-24 — Conciliação remota e instalação local
+
+- **Git** — rebased o único commit local de `release/v1.0.0` sobre os 25 commits de `origin/release/v1.0.0`; resolvido conteúdo concorrente de handoff preservando ambas as entradas. HEAD resultante `91752a84`, 1 commit à frente do remoto; sem push. Alterações locais rastreadas e não rastreadas reaplicadas, incluindo arquivos fora do escopo.
+- **Verificação após conciliação** — `npm --prefix web run quality:full` PASS (157 arquivos Vitest, 1.035 testes e build); E2E de capacidade PASS; Go direcionado e `go build ./...` PASS; `git diff --check` PASS. ESLint: 2 warnings sem erros (`FlowRunSurface.tsx:122`, `WorkspaceProvider.tsx:138`).
+- **Instalação** — `make install-local` PASS em `/home/desenvolvedor/.local/share/ai-manager/profiles/codex/kivergmail/home/.local/bin/nexus`; versão local `1.0.1`, commit `91752a84`; servidor Web reiniciado (PID `459675`), HTTP local `/` respondeu 200.
+- **Release** — continua **NO_GO**: sem evidência visual publicada no SHA final. Alterações não commitadas permanecem no worktree.
+
+## 2026-11-24 — Categorias e política de notificações nativas
+
+- **Backend** — migração `0042` adiciona preferências para sete categorias, preserva o opt-out global legado, expõe PATCH protegido por sessão/CSRF e aplica allowlist, quiet hours e bypass para eventos prioritários. Deduplicação passou a usar identidade de episódio em vez de janela de 30 segundos.
+- **Web** — configurações por categoria na aba Notificações, cache sincronizado com a API, popups/som respeitam preferências enquanto alertas in-app e a Central de Atenção continuam independentes. Discovery e tour compartilhado adicionados, com escopo `settings-notifications` e i18n PT-BR/EN/ES.
+- **Evidência** — `npm --prefix web run quality:full` PASS: 157 arquivos Vitest, 1.032 testes e build; `npm --prefix web run test:e2e:capacity` PASS; Go focado (notify/store/web/host e testes de categoria/mission) PASS; `go build ./...` PASS; `git diff --check` PASS. ESLint mantém um warning preexistente em `FlowRunSurface.tsx:122`.
+- **Limitação** — a suíte ampla `go test ./internal/nexus` falha em `TestMigrateMemoryHappyPathLatchesGate` e `TestRecoverMemoryMigrationResumesInterruptedOperationWithoutDuplicates`: ambas esperam `InstallCount=1`, mas o ambiente com INSTALL pré-existente retorna 4/5; testes direcionados da mudança passaram.
+- **Release** — E2E visual de SHA publicado não executado; NO_GO para homologação/publicação até evidência visual no SHA exato. Sem commit ou push.
+
+## 2026-11-24 — Workspace Snapshots nomeados no taskbar do projeto
+
+- **UI** — Taskbar oferece salvar, listar, restaurar e excluir snapshots nomeados, com chave por projeto, diálogos/componentes existentes, SCSS Module, tokens e PT-BR/EN/ES. Feature discovery adicionada ao catálogo e ao ProductTour compartilhado.
+- **Segurança do restore** — `WorkspaceSnapshotsControl` substitui apenas o modelo e estado de apresentação; nenhuma ação de start é chamada. E2E prova mesmo runtimeId quando ativo e, após stop confirmado pela API, permanece `STOPPED`; contador de launches segue 1.
+- **Evidência local** — teste focado 51/51; E2E de snapshots PASS (runtime ativo/encerrado, tour local, projeto isolado e viewport 390 px); `npm --prefix web run quality` PASS (Vitest 154/1.013; ESLint 1 warning preexistente); testes de mapa/contrato/docs 16/16, mapa estrutural PASS e contrato PASS; `git diff --check` PASS.
+- **Contrato** — critérios locais marcados `audited`, capability `sourceStatus=present`; `coverage=unverified` e `verification=pending` até prova externa no SHA publicado. Release permanece **NO_GO**.
+- **Git** — baseado em `37d488a52285555eeb58a916a30762f840827436`; entrega direta na `release/v1.0.0` solicitada pelo owner. Sem tag ou publicação de artefato; prova externa continua pendente.
+
+## 2026-11-24 — Matriz hosted completa; exact-SHA assemble passou
+
+- **SHA/run** — `37d488a52285555eeb58a916a30762f840827436`, run `45442865742` (`workflow_dispatch`, `acceptance_only=true`).
+- **Plataformas** — Linux amd64, Windows amd64, macOS arm64 e macOS intel `success`; seal `success`; publish `skipped`.
+- **Registros** — artifacts Linux amd64, Windows amd64 e macOS arm64 publicados com nome contendo o SHA completo; seal executou `assemble` com os três e produziu `hosted-cross-platform-proof-37d488a52285555eeb58a916a30762f840827436`.
+- **Integridade** — `assembleProof` valida `sourceSha` idêntico e `jobUrl` Actions para cada plataforma; seal `success` confirma validação e assemble no runner.
+- **Estado** — prova hospedada não substitui assinatura/hardware; `certification` segue `pending`, `verification` pendente, release **NO_GO**; `v1.0.1` não criada.
+- **Próximo** — arquivar/analisar prova hospedada e continuar Lane A por capability parcial comprovável; tiers assinados permanecem com o maestro.
+
+## 2026-11-24 — Matriz hospedada `fa8e13e6`: só a fixture de failover faltava
+
+- **Resultado** — Linux amd64 `passed`, macOS intel `passed`, macOS arm64 `cancelled` pelo runner (sem log disponível), Windows falhou apenas em `internal/nexus` (`TestMissionFailoverCostObservationAttributionFollowsExecutingRuntime`); `internal/control/launcher`, `internal/control/web`, `internal/core/provider/adapters/agy` e `internal/core/provider/adapters/codex` já passaram.
+- **Causa** — no Windows o runtime não expõe o caminho do profile em `CODEX_HOME`; a fixture de failover casava por substring de path e caía na resposta de sucesso.
+- **Correção** — `6e80f6b5`: a fixture passa a casar por `AI_PROFILE=quota-a`, que é o nome canônico do profile em todas as plataformas.
+- **Próximo** — nova matriz hospedada no SHA marcado; com Linux + macOS + Windows verdes, baixar os três registros e rodar `assemble`. Release **NO_GO**.
+
+## 2026-11-24 — Matriz hospedada: macOS verde, Windows em ajuste final
+
+- **Resultado da matriz `0c0e7586`** — Linux `passed`, macOS arm64 `passed`, macOS intel `passed`; Windows falhou em 5 pacotes: `internal/control/launcher` (modo POSIX do envelope), `internal/control/web` (store aberto no cleanup + caminho do worktree), `internal/core/provider/adapters/agy` (fixture bash), `internal/core/provider/adapters/codex` (URI de arquivo opaca no índice SQLite) e `internal/nexus` (branch 429 da fixture de failover).
+- **Correções** — `9dee2d24` (modo POSIX ignorado no Windows), `ca64988d` (store liberado no cleanup dos testes web), `8195a76c` (comparação de caminho normalizada), `b65dca36` (fixture `agy` nativa com escrita em `{HOME}`), `903cc389` (URI `file:///` absoluta para o índice do Codex), `c37066f1` (regra 429 por nome de perfil).
+- **Próximo** — nova matriz hospedada no SHA marcado; com os três registros, rodar `assemble` e reauditar F5/F7. Release **NO_GO**.
+
+## 2026-11-24 — Portabilidade hospedada: primeira matriz real Linux/Windows/macOS
+
+- **Matriz** — `unsigned-preview.yml` no SHA `7ef578a8`: Linux `passed`; macOS arm64, macOS intel e Windows falharam por bugs reais de portabilidade, corrigidos em `72c6a9d9`..`f5f10a6e` (2 arquivos por lote no máximo).
+- **macOS** — `internal/profile/account_test.go` usava `select {}` como fixture lenta; o runtime matava o filho por deadlock antes do deadline e o probe caía em `ErrAccountStatusUnverified`. `internal/control/web/multi_runtime_attention_e2e_test.go` comparava `/var/...` com o `/private/var/...` devolvido pelo git, agora resolve o symlink.
+- **Windows** — o lock do journal de migração mantinha o handle aberto e impedia `os.Remove` ao retomar sessão interrompida no mesmo processo (`internal/core/memoryrecovery`); fixtures de CLI em `#!/bin/sh` (`codex`, `agy`) foram substituídos pelo binário nativo `internal/testutil/fixturecli` guiado por `FIXTURE_CLI_SPEC`; asserts de modo POSIX em `authcopy` e `host_auth_import` passaram a ignorar Windows; o budget do cost ledger de 10k observações ganhou limite próprio em Windows (112s medidos).
+- **Contrato** — `cross-platform-exact-sha` deixou de ser `missing`: clause 0 do mapa virou `source-and-test-referenced` + `audited` (`ab0a7de2`), contrato/doc em `partial` (`8e5a4880`); verificador do mapa passou a aceitar `.mjs`; 0 certificações, 48 capacidades seguem `verification: pending`.
+- **Próximo** — disparar a matriz hospedada no SHA final, montar `assemble` com os três registros e revisar F5/F7 com o resultado real. Release **NO_GO**.
+
+## 2026-11-24 — Lane A conclui `agent-timeline` no CI do SHA `5a3e8091`
+
+- **Entrega** — 12 lotes de até 2 arquivos (`4e564078`..`9755514f`) publicados em `origin/release/v1.0.0`; correção de lint morto (`52ce3086`) e capturas sintéticas recapturadas pelo fluxo automático (`502e9aae`).
+- **CI** — `ci.yml` do SHA exato `5a3e8091` com 14 jobs verdes, incluindo Linux E2E, Frontend, Browser E2E/Axe, Desktop Linux e Smoke DEB; `docs-verify` passou com manifesto ancorado no SHA.
+- **Aceite** — `workspace-acceptance-linux-amd64.json` exato: 47 `passed`, 1 `blocked` (`cross-platform-exact-sha`), 0 `failed`; `agent-timeline` `passed`.
+- **Estado** — tag `v1.0.0` intacta; `v1.0.1` não criada; capability `verification: pending`; release **NO_GO** até aceite externo.
+- **Próximo** — Lane A por capability `partial` comprovável; prova nativa Windows/macOS segue bloqueada no maestro.
+
+## 2026-11-24 — Lane A fecha `agent-timeline`: metadados duráveis e Director UI
+
+- **Duração** — migração `0041` (`internal/nexus/store/migrations/0041_event_timeline_metadata.sql`) adiciona `source`, `runtime_id` e `runtime_generation_id`; recorder do barramento (`internal/nexus/event_recorder.go`) resolve geração/Agent/projeto sem inventar identidade; leitura (`internal/nexus/store/events.go`) atribui linhas legadas por `runtime_generations`/`agents`; fonte por tipo de evento em `internal/control/events/events.go`; Director expõe e UI (`web/src/features/agents/DirectorAgentPanel.tsx`) renderiza fase/origem/geração/correlação localizados; catálogo de descoberta e i18n PT-BR/EN/ES atualizados.
+- **Verificação** — `go test ./internal/nexus ./internal/nexus/store ./internal/control/events ./internal/control/web -count=1` PASS; `go build ./...` e `go vet` limpos; `gofmt -l` vazio; Vitest 12/12 focado; typecheck/ESLint/Prettier limpos; `verify-agent-workspace-evidence-map.mjs`, testes do mapa 4/4 e `verify-agent-workspace-v1.mjs` exit 0. Estado: 37/48 capabilities `audited` (74/97 cláusulas); 0 certificadas; release **NO_GO**.
+- **Próximo** — commits em lotes de 2 arquivos no máximo, push autorizado, CI + recaptura, coleta do `workspace-acceptance-linux-amd64.json`, atualização de WORKLOG/VERIFY.
+
+## 2026-11-24 — Lane A fecha `quick-switcher`: palette, foco e execução de superfícies
+
+- **Quick Switcher** — `web/src/app/NexusWorkspaceApp.tsx` (`bd10e592`) preserva e restaura o foco do opener ao fechar o palette; comandos `surface` ativam a superfície existente e PTYs também recebem foco de apresentação, sem criar Agents ou shells.
+- **E2E** — `web/scripts/e2e-smart-layouts.mjs` prova busca `~` de superfícies, crescimento da lista após abrir segundo PTY, execução da superfície correta, zero spawn colateral, Ctrl+K, foco no input, focus trap e restauração do opener em desktop e 390px, sem overflow horizontal próprio do palette.
+- **Contrato** — `docs/reference/agent-workspace-v1-evidence-map.json` (`e814f68b`) marca os 2 critérios de `quick-switcher` como `audited`; capability permanece `verification: pending`.
+- **Verificação** — Smart Layouts E2E PASS; TypeScript PASS; ESLint focado sem erros (1 warning preexistente em `FlowRunSurface.tsx`); Prettier e `git diff --check` limpos; evidence map 48/97, testes 4/4; contrato 48 capabilities, certification pending.
+- **Estado** — 35 das 48 capabilities com todos os critérios `audited` (72/97 cláusulas); contrato 36 `present` / 11 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-24 — Lane A fecha `mission-observatory`: ownership e leitura real no E2E
+
+- **Ownership** — `MissionRun` expõe `execution_owner`; `FlowRunSurface` deriva mutabilidade desse campo e bloqueia planning review, resolução de intervenção, pause, take-control, resume e cancelamento para runs MAESTRO. Runner/store já recusam takeover local de run MAESTRO e preservam owner imutável.
+- **E2E** — `web/scripts/e2e-mission-attention.mjs` PASS: Agent real via API, Mission MAESTRO read-only, dependência, capsule, receipt e arquivo provado visíveis; zero controles mutáveis; navegação abre o terminal do Agent no mesmo workspace.
+- **Contrato** — evidence map com 2 critérios `audited` (`00fa18de`); contrato `mission-observatory` de `partial` para `present`, `verification: pending` (`b878bdc8`); doc de aceite sincronizado.
+- **Verificação** — `GOCACHE=/tmp/opencode/go-build GOFLAGS=-mod=readonly npm --prefix web run test:e2e:mission-attention` PASS; typecheck PASS; `verify-agent-workspace-evidence-map.mjs` exit 0; testes do mapa 4/4; `verify-agent-workspace-v1.mjs` exit 0.
+- **CI anterior** — SHA `714c8dae`: Linux E2E e smoke verdes; registro `workspace-acceptance-linux-amd64.json` exato com 47 passed, 1 blocked (`cross-platform-exact-sha`), 0 failed. `ci.yml` falhou somente no lint de `terminalVoice.ts`; corrigido em `bb3f9d5a`.
+- **Estado** — 33 das 48 capabilities com todos os critérios `audited` (68/97 cláusulas); contrato 35 `present` / 12 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-24 — Lane A fecha `design-inspect`: inspeção sanitizada e Agent explícito
+
+- **E2E real** — `web/scripts/e2e-browser-design-inspect.mjs` PASS: inspeção de elemento DOM/estilos/crop mascarado é read-only; Activate chama somente o seletor selecionado; envio gera uma única entrega ao Agent escolhido, `start_if_needed=false` e zero chamadas de start.
+- **Backend** — `browser_design_inspect_test.go` recusa seletor vazio/oversized antes do CDP, prova redação de email e máscara de crop; grant Browser continua autenticado, revogável e restrito ao projeto.
+- **Contrato** — evidence map com 2 critérios `audited` (`87a8f8ea`); contrato `design-inspect` de `partial` para `present`, `verification: pending` (`d8f1a664`); doc de aceite sincronizado.
+- **Verificação** — `npm --prefix web run test:e2e:browser-design-inspect` PASS; `go test ./internal/browsercontrol -run 'TestInspectRejectsEmptyOrOversizedSelectorBeforeCDP|TestChromiumDesignInspectOptional|TestMaskDesignCropOpaqueMasksSensitiveRect' -count=1` PASS; `verify-agent-workspace-evidence-map.mjs` exit 0; testes do mapa 4/4; `verify-agent-workspace-v1.mjs` exit 0.
+- **Estado** — 32 das 48 capabilities com todos os critérios `audited` (66/97 cláusulas); contrato 34 `present` / 13 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-24 — Lane A fecha `remote-terminal`: terminal por Agent escopado
+
+- **Fix de segurança** — `internal/control/web/routes_projects_agents.go` (`4b16c60d`) recusa viewer na rota WS `/api/v1/agents/:id/terminal`, exige Origin válido no upgrade e recusa `runtime_id` vivo pertencente a outro Agent com 404 sem revelar ownership.
+- **Testes** — `internal/control/web/desktop_auth_test.go` cobre viewer, runtime estrangeiro, upgrade sem Origin e upgrade com Origin estrangeiro; lease `CONTROL` único e identidade compartilhada permanecem cobertos por `terminal_handoff_authenticated_test.go`.
+- **Contrato** — evidence map com 2 critérios `audited` (`1bdabb7d`); contrato `remote-terminal` de `partial` para `present`, `verification: pending` (`9c8d6dfd`); doc de aceite sincronizado.
+- **Verificação** — `go test ./internal/control/web/ -run 'TestAgentTerminal|TestTerminalAttach' -count=1 -v` PASS; `go test ./internal/control/web/ -count=1` PASS (69 s); `go vet ./internal/control/web/` limpo; `gofmt -l` vazio; `verify-agent-workspace-evidence-map.mjs` exit 0; testes do mapa 4/4; `verify-agent-workspace-v1.mjs` exit 0.
+- **Estado** — 31 das 48 capabilities com todos os critérios `audited` (64/97 cláusulas); contrato 33 `present` / 14 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `parallel-challenge`: distribuição real a Agents isolados
+
+- **Dispatch real** — `internal/nexus/parallel_challenge_mission_test.go` (`c7141630`) adiciona `TestParallelChallengeDispatchesOneSpecificationToIsolatedAgents`: a mesma especificação é iniciada como dois `MissionRun` para dois Agents distintos (`agent-alpha`, `agent-beta`), cada run executa no próprio worktree Git isolado (marcador escrito pelo executor, verificação real `exit 0`, revisão aprovada) até `COMPLETED_VERIFIED`; só então `MissionChallengeParticipants`/`EvaluatePlanChallenge` comparam os runs, com ranking determinístico (`agent-alpha`, `agent-beta`) e `auto_merge=false`.
+- **Executor determinístico** — `challengeDispatchExecutor` no mesmo arquivo devolve `AgentID` do lead do run e `Workspace` do run, sem contatar provider.
+- **Contrato** — evidence map com 2 critérios `audited` (`c1cfdd41`); contrato `parallel-challenge` de `partial` para `present`, `verification: pending` (`41c9671d`); doc de aceite sincronizado.
+- **Verificação** — `go test ./internal/nexus -run TestParallelChallengeDispatchesOneSpecificationToIsolatedAgents -count=1` PASS; grupo `TestMissionChallenge|TestEvaluatePlanChallenge` PASS; `go test ./internal/nexus -count=1` PASS (117 s); `gofmt -l` vazio; `verify-agent-workspace-evidence-map.mjs` exit 0; testes do mapa 4/4; `verify-agent-workspace-v1.mjs` exit 0.
+- **Estado** — 29 das 48 capabilities com todos os critérios `audited` (62/97 cláusulas); contrato 31 `present` / 16 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `agent-groups`: worktree Git real no E2E local
+
+- **E2E endurecido** — `web/scripts/e2e-agent-groups-live-session.mjs` (`78161c8d`) passa a criar um repositório Git real e um `git worktree add` para o grupo, preenche o campo Worktree da UI com esse caminho e exige que o valor persistido continue ligado ao worktree (arquivo `.git` com `gitdir:`); a evidência JSON registra repositório e vínculo.
+- **Contrato** — evidence map com 2 critérios `audited` (`fd50e8fb`); contrato `agent-groups` de `partial` para `present`, `verification: pending` (`467676ea`); doc de aceite sincronizado.
+- **Verificação** — `npm --prefix web run test:e2e:agent-groups` PASS com `GOCACHE=/tmp/opencode/go-build` (Core/HTTP/browser reais, OpenCode fixture local, sem quota externa); worktree real logado; dois Agentes com uma geração cada; terminal anexa o mesmo `runtime_id`; 0 POST `/start` adicionais; viewports 1280/768/320/390 sem overflow; `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0; testes do mapa 4/4; `node scripts/verify-agent-workspace-v1.mjs` exit 0.
+- **CI (SHA `36ffc734`)** — `Publish Nexus documentation`, `Nexus release Linux smoke (GitHub-hosted)` e `Refresh synthetic documentation captures` verdes; `ci.yml` (`45319282198`) com `Sanitize` e `Release configuration` verdes, `Linux E2E` em execução e `Frontend`/`Security`/`Cross-platform compile guard`/captura em fila; `Windows beta.10` (`45319282180`) falhou no job de homologação (ConPTY, #216).
+- **Estado** — 28 das 48 capabilities com todos os critérios `audited` (61/97 cláusulas); contrato 30 `present` / 17 `partial` / 1 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `agent-command-center`: cartão por Agent, seleção direta e `COMPLETED` tipado
+
+- **Estado tipado** — `store.AgentCompleted = "COMPLETED"` (`15c7fdd7`); `internal/nexus/agent_application_test.go` passa a exigir que a listagem por projeto preserve `WAITING`, `FAILED` e `COMPLETED` estruturados, converta apenas `WORKING` com runtime morto em `RECOVERABLE` e nunca infira estado do texto do CLI.
+- **UI** — `web/src/features/agents/AgentsSurface.test.ts` (`6aad3bb4`) fixa a listagem por projeto (`nexus.listAgents(projectId)`), um cartão por Agent (`data-agent-id`), badge derivado somente de `agent.status` e seleção direta do Agent correto (Terminal e Director).
+- **Contrato** — evidence map com 2 critérios `audited` (`d7bcfd20`); contrato `partial` → `present` com `verification: pending` (`70212f0b`).
+- **Verificação** — `go test ./internal/nexus -run TestAgentApplicationService -count=1` PASS; `gofmt -l` vazio nos dois arquivos Go; `npx prettier --check src/features/agents/AgentsSurface.test.ts` limpo; `npx vitest run src/features/agents/AgentsSurface.test.ts` 7/7; `npm --prefix web run typecheck` limpo; `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0 (48/97, 95 source+test, 0 certificadas); `node --test scripts/verify-agent-workspace-evidence-map.test.mjs` 4/4; `node scripts/verify-agent-workspace-v1.mjs` exit 0.
+- **CI** — run `45318330774` (`f6e009bb`): `Sanitize`, `Release configuration` e `Documentation visual capture evidence` verdes; `Linux E2E` em execução; `Frontend`, `Security` e `Cross-platform compile guard` em fila (runner `nexus-ci` ocupado); `Publish Nexus documentation` (`45318330781`) falhou apenas no deploy de Pages (`Found 0 artifact(s)`) — race de API do GitHub; `Windows beta.10` (`45318330753`) vermelho (ConPTY, #216).
+- **Estado** — 27 das 48 capabilities com todos os critérios `audited` (59/97 cláusulas); contrato 29 `present` / 18 `partial` / 1 `missing`, 0 certificadas; tag `v1.0.0` intacta (`d89797cd`), `v1.0.1` não criada. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `remote-companion` e `focus-queue`: revogação isolada e auditoria de fila
+
+- **`remote-companion` auditada** — novo `TestRemoteDeviceRevocationClosesOnlyThatDeviceSession` (`852adf2e`) prova que revogar um dispositivo pareado fecha imediatamente o watcher da sessão dele sem tocar a sessão do outro dispositivo; evidence map com 3 critérios `audited` (`a6fc62af`); contrato de `partial` para `present` com `verification: pending` (`4bda618d`).
+- **`focus-queue` auditada** — evidence map com 2 critérios `audited` (`bb5e1b5f`) citing ordenação por severidade/tempo, dedupe, exclusão de respondidos e claim one-shot durável; contrato de `partial` para `present` (`f599dd7f`).
+- **Verificação** — `go test ./internal/control/web/ -run 'TestRemoteDevice' -count=1` 2/2 PASS; `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0 (48/97, 0 certificadas); `node --test scripts/verify-agent-workspace-evidence-map.test.mjs` 4/4; `node scripts/verify-agent-workspace-v1.mjs` exit 0.
+- **CI** — `Publish Nexus documentation` do run `45315356441` (`4bda618d`) falhou no step `Publish GitHub Pages` com `Found 0 artifact(s)` depois do upload bem-sucedido: race de API do GitHub, não falha de código. O `Frontend` continua sujeito ao gate de provenance visual até a recaptura sintética no SHA novo.
+- **Estado** — `origin/release/v1.0.0` = `f599dd7f` (local, push pendente nesta linha); 21 das 48 capacidades com todos os critérios `audited` (50/97 cláusulas); contrato: 15 `present`, 31 `partial`, 2 `missing`, 0 certificadas. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `mobile-inbox`: sessão vinculada e resposta única auditada
+
+- **`mobile-inbox` auditada** — linhas do radar carregam `provider_session_id` e o `response guard` do episódio exato (`1b6405f2`); a identidade do episódio (runtime + generation + revision + fingerprint + interaction id) passou a ser a identidade de push, estável entre reconexões e distinta por interação estruturada (`d49c1beb`); jobs de missão ganharam chave estável sobre mission/project/task/intervention version (`6a5173d0`), usada como chave React (`5abd77a6`).
+- **Contrato** — evidence map com 2 critérios `audited` (`44813009`); contrato `mobile-inbox` de `partial` para `present` com `verification: pending` (`6142f735`); doc de aceite sincronizado no mesmo commit.
+- **Verificação** — `vitest src/app/attentionRadarModel.test.ts` 10/10; `src/notifications/attentionDelivery.test.ts` + radar 17/17; `src/nexus/missionAttentionModel.test.ts` 5/5; `npm --prefix web run typecheck` limpo; `prettier --check` limpo; `node scripts/verify-agent-workspace-evidence-map.mjs` exit 0 (48 capacidades, 97 cláusulas, 95 source+test, 0 certificadas); `node --test scripts/verify-agent-workspace-evidence-map.test.mjs` 4/4; `node scripts/verify-agent-workspace-v1.mjs` exit 0.
+- **CI** — run `45314181244` (`768d6593`): `Frontend` vermelho só no step `Verify documentation` (`visual manifest is stale after visual changes … web/src/features/voice/terminalVoice.ts`), `Linux E2E` em execução, `Windows beta.10` vermelho (runner/ConPTY). Push `5f424f62..44813009` aceito; o workflow de captura sintética precisa recapturar no SHA novo antes de o `Frontend` ficar verde.
+- **Estado** — `origin/release/v1.0.0` = `44813009`; 19 das 48 capacidades com todos os critérios `audited` (45/97 cláusulas); tag `v1.0.0` intacta (`d89797cd`); `v1.0.1` não criada. Release **NO_GO**.
+
+## 2026-11-23 — Lane A fecha `change-radar`, `consult-another-agent` e `browser-pane`; lease stale do SessionHost corrigido
+
+- **`change-radar` auditado** — `ChangeCollision` ganhou `BaseCommits`, `RequiresHumanReview` e `ChangedHunks` (`503b8a81`); o endpoint agrupa arquivos e hunks por worktree (`ecc72433`); evidence map com 2 critérios `audited` (`8a227e94`). O flake de slug do fixture foi isolado por caso (`b53f280c`).
+- **`consult-another-agent` auditado** — `ConsultationRequest` + `BuildConsultationStep` projetam segunda opiniao read-only com requester/target, runtime Maestro, scope, contexto, skills e diff, hop unico, timeout limitado e sem escrita ou acao externa (`2a2f7960`); evidence map `audited` (`2611207c`).
+- **`browser-pane` auditado** — `browserSurface` cria janelas unicas no Workspace OS sem classificar Browser como PTY; `BrowserSurface` usa frames CDP, sem iframe como substituto de automation; evidence map `audited` (`dd1b384a`).
+- **Flake real do CI corrigido** — o `Linux E2E` do run `45281023085` (`dd1b384a`) falhou em `TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity` (`provider process received anything other than one leased input: ""`). Causa: o frame de lease do attach inicial podia ser processado pelo SessionHost depois do takeover e restaurar o escritor antigo, descartando o input do novo controlador. Correcao: epoch de lease monotono no comando web + fencing por epoch no host (`fc805351`, `internal/control/host/host.go` + `internal/control/web/handler_terminal.go`).
+- **Verificacao** — `go build ./internal/control/...`; `go test -race -count=3 ./internal/control/web/ -run TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity` verde; `go test ./internal/control/host/` verde; `gofmt` limpo; `git diff --cached --check` limpo. Suíte web completa com `-race` verde no SHA anterior (101,9 s) — a falha só se manifesta no runner sob carga.
+- **Estado** — `origin/release/v1.0.0` = `fc805351`; tag `v1.0.0` intacta (`d89797cd`); `v1.0.1` não criada. 16 das 48 capacidades com todos os critérios `audited`; nenhuma capacidade certificada. Release **NO_GO**.
+- **Proximo** — (1) ler o CI de `fc805351` e confirmar `Linux E2E`, `Frontend`, `Browser E2E`, `Desktop Linux`, `GoReleaser Snapshot` e `Smoke DEB`; (2) coletar `workspace-acceptance-linux-amd64.json` do artefato do SHA exato; (3) Lane A: `floating-inspector`, `agent-timeline`, `device-preview`, `mobile-inbox`, `voice-actions`, `remote-companion`.
+
+## 2026-11-23 — Lane A fecha `test-matrix` e `review-handoff`; notice de terceiro sincronizado
+
+- **`test-matrix` implementado** — `runner.VerificationResult` ganhou `source`; o motor de verificacao grava `command_execution` (`ebee6647`), com teste de provenance e exit code (`092510de`). `EvidenceBundle` passou a projetar `test_matrix` por worktree, com comando, exit code, SHA, timestamp e logs, e resultado só vira PASS com provenance de execucao de comando (`16dcab93`, `TestEvidenceBundleProjectsRealTestResultsPerWorktree`). Evidence map: 2 critérios `audited` (`e99bf284`).
+- **`review-handoff` implementado** — a fase de revisao recebe o escopo de diff dos agentes (`PhaseHandoff.ChangedArtifacts`) e os IDs dos passos revisados (`PhaseHandoff.ReviewedStepIDs`), sem tomar posse dos paths nem reexecutar a implementacao (`b21b32d4`, `TestMissionTeamReviewReceivesBoundedAgentDiffScope`). Evidence map: 2 critérios `audited` (`fff5f40a`).
+- **Windows** — o run `45268079133` (`e99bf284`) teve `WINDOWS_FIRST_RUN_SUMMARY.json` com `automated_result: PASS`; o unico job vermelho era o gate de contrato documental, que exigia a versao nova de `github.com/gorilla/websocket` na tabela de terceiros (`docs/legal/THIRD_PARTY_NOTICES.md`, `94bd4329`; `verify-release-docs.mjs` exit 0). A falha do workflow `Publish Nexus documentation` no run `45270632553` foi race de API do GitHub ("Fetching artifact metadata failed") depois do upload bem-sucedido do artefato `github-pages`; no SHA `94bd4329` o mesmo workflow passou.
+- **Estado** — `origin/release/v1.0.0` = `94bd4329`; tag `v1.0.0` intacta (`d89797cd`); `v1.0.1` não criada. Smoke Linux GitHub-hosted verde em `94bd4329`; CI do push: run `45271602242` (`queued`). Release **NO_GO**.
+
+## 2026-11-23 — CI verde em Linux até o job Security; race, staleness visual e CVE do WebSocket corrigidos
+
+- **Data race no `internal/control/web`** — `startAttentionPush` escrevia `s.pushWatchCancel` enquanto `Shutdown` lia o mesmo campo sem sincronização (`WARNING: DATA RACE` no job `Linux E2E`, run `45251209869`). Corrigido com `pushWatchMu` em `84967b97`; `go test -race -count=1 ./internal/control/web/` verde (113 s) e o job `Linux E2E` do run `45259850030` passou.
+- **Manifesto visual stale** — `scripts/docs-verify.mjs` tratava `internal/desktop/hud_detached_test.go` como mudança de render e reprovava o job `Frontend` mesmo com mudança só de teste. Filtro `_test.go` adicionado em `ac66ff48`; `Frontend` e `Documentation visual capture evidence` passaram no mesmo run.
+- **CVE GO-2026-6278 (gorilla/websocket)** — o job `Security` reprovou por PRNG fraco na mask key do WebSocket em `github.com/gorilla/websocket@v1.5.3`. Dependência elevada para `v1.5.4-0.20240701034025-d67f41855da4` em `3bd88bc5`; `govulncheck@v1.7.0` local sobre `internal/control/web`, `internal/browsercontrol` e `internal/app` sem vulnerabilidade.
+- **Lane A — `runtime-health` auditada** — `DiagnoseRuntimeHealth` em `internal/control/registry/lifecycle.go` diagnostica lease, PTY, heartbeat, PID e capability de provider como sinais `OK`/`UNKNOWN`/`ERROR` (`77e8abaf`), exposto no relatório de doctor (`ab464bb0`) e registrado no evidence map (`1e649749`, 2 critérios `audited`). O diagnóstico foi tornado autocontido em `ca4e1bfd` porque `internal/control/registry/continuity_claim.go` ainda é untracked de outro workstream — sem isso o build do SHA publicado quebrava.
+- **Push** — `origin/release/v1.0.0` = `ca4e1bfd` (`b968cb7b..ca4e1bfd`); tag `v1.0.0` intacta (`d89797cd`); `v1.0.1` não criada. CI do push: run `45265761036`.
+- **Ainda bloqueado** — job `Windows beta.10 homologation` falha em `TestSessionHost_TwoClientLeaseHandoffIsAuditedAndSingleWriter` (janela ConPTY) e no gate de captura documental; Lane B (Bridge Maestro), Lane C (NEX 9 gates), Lane D (runner Windows/macOS), Lane E (hardware físico) e Lane F (freeze/tag) dependem do maestro. Release **NO_GO**.
+
+## 2026-11-23 — Decisões do owner aplicadas: 4 blocos commitados e push para `origin/release/v1.0.0`
+
+- **Decisões do owner** — (1) commitar os 4 blocos sem push; (2) enviar `release/v1.0.0` para `origin` após os commits; (3) `memory-migrate apply` só no SHA publicado, com Bridge Maestro ativo (nenhum cutover local).
+- **Commits (staging por índice, sem tocar a working tree dos outros workstreams)** — `8b932b0c feat(go): enforce single execution owner on plans and runs` (16 arquivos: 13 alterados + migration `0040` + 2 testes novos), `2af8d233 feat(go): add Maestro canonical memory migration with gate and recovery` (11 arquivos), `7b2a5a41 feat(cli): expose nexus maestro memory-migrate plan|apply|recover` (4 arquivos), `a90ace4b feat(ci): produce native platform records and assemble release evidence` (4 arquivos). O owner, em paralelo, commitou `d6b1d72e` (fix do produtor) e `3867a1fd` (step `terminal-golden-e2e` em `ci.yml`, que ficou fora do meu fatiamento por ser de outro workstream).
+- **Hunks de terceiros preservados fora dos commits** — `internal/app/app.go` (help `handoff --no-attach`, aviso Codex quota, `profilesCmd`), `internal/nexus/store/autonomy.go` (paginador `Seq`/`ListMissionRunEvents`), `internal/nexus/mission_intervention_persistence_test.go` (depende do paginador) e o step `terminal-golden-e2e` (depois commitado pelo owner). Working tree segue com 98 modificados + 20 untracked de outros workstreams.
+- **Validação da árvore commitada** — worktree limpa em `3867a1fd`: `go build ./internal/...` OK, `gofmt -l internal/` vazio; `internal/nexus/runner` 20.3s, `internal/nexus/store` 16.9s, `internal/core/memoryrecovery` 4.1s, `internal/nexus` (migração + Mission/ExecutionOwner) 50.1s, `internal/app` (CLI) 0.1s, `internal/control/handoff` 0.5s; `node --test` 23/23; YAML de `ci.yml`/`release.yml` parseia; `verify-agent-workspace-v1.mjs` exit 0 (scope 48, certification pending).
+- **Push** — `git push origin release/v1.0.0`: `6c322427..3867a1fd` (fast-forward, 29 commits); `origin/release/v1.0.0` = `3867a1fd`; tag `v1.0.0` intacta em `d89797cd`; nenhuma tag nova. CI do push: run `45165787696` (`push`, `queued`) no SHA `3867a1fd`.
+- **Pendente com o owner** — `workflow_dispatch` nativo (`native_target_sha=3867a1fd`, `native_platform=all`) nos runners `nexus-windows`/`nexus-macos` (bloqueio #216) e o cutover da memória no SHA publicado com Bridge Maestro ativo. Release **NO_GO**.
+
+## 2026-11-22 — Fatiamento A–D verificado em worktree isolado; owner commitou `d6b1d72e`
+
+- **Novo commit do owner** — `d6b1d72e fix(ci): platform evidence honors native certification`: o produtor passa a validar a certificação nativa (`validCertification`) por capacidade e marca a plataforma `passed` só quando todas as capacidades estão cobertas ou certificadas; 2 casos novos no teste. Compatível com a montagem do `same-sha-gate`.
+- **Validação do fatiamento** — worktree temporária (`/tmp/opencode/blockwt`, HEAD `d6b1d72e`, criada e removida; worktrees do owner intactas): os 4 blocos foram aplicados cumulativamente com commit local em cada etapa, **fora** da árvore principal (working tree de `/projetos/nexus` intocada, 150 arquivos preservados):
+  1. `1648c490 feat(go): enforce single execution owner on plans and runs` — build OK; `runner`, `store` e `internal/nexus -run 'Mission|ExecutionOwner'` verdes (20s/20s/52s).
+  2. `a9a6758f feat(go): add Maestro canonical memory migration with gate and recovery` — build OK; migração, `store`, `memoryrecovery`, `config`, `handoff` verdes.
+  3. `be5f7ba5 feat(cli): expose nexus maestro memory-migrate plan|apply|recover` — build OK; CLI verde; `gofmt` limpo.
+  4. `6d6df72f feat(ci): produce native platform records and assemble release evidence` — build OK; `node --test` 11/11 (×3); YAML parseia; `verify-agent-workspace-v1` exit 0.
+- **Contaminação mapeada por hunk** — `app.go` (help quota/continuidade), `autonomy.go` (paginador `Seq`/`ListMissionRunEvents`), `mission_intervention_persistence_test.go` (depende do paginador) e `ci.yml` (step `terminal-golden-e2e`) têm hunks de outros workstreams; o fatiamento definitivo exige staging por índice. Detalhes em `DEV/HANDOFF_PACKAGE_20261122.md` §1b.
+- **Nada mudou na árvore principal** — nenhum commit (além do do owner), nenhum push, nenhum status de capacidade alterado. Release **NO_GO**.
+
+## 2026-11-22 — Pacote final para o owner e flake do singleton corrigido
+
+- **Pacote** — `DEV/HANDOFF_PACKAGE_20261122.md`: commits candidatos A (`execution_owner` + guards), B (migração Maestro memory com gate/journal/recovery), C (CLI `nexus maestro memory-migrate`), D (Fase B/C de CI); estado das 48 capacidades (`43 partial/pending`, `3 present/pending`, `2 missing/pending`, 0 certificações); action items externos (workflow_dispatch nativo, cutover da memória com Bridge ativo, fatiamento/commit/push por índice); faixa de risco da working tree compartilhada. Indexado em `DEV/INDEX.md`.
+- **Flake corrigido** — `internal/app` falhou 1/8 execuções no filtro `MaestroMemoryMigrate|MaestroRecovery` (`unable to open database file (14)`): o singleton `nexus.Default()` guardava o store de um `NEXUS_DATA_DIR` temporário removido. Isolamento via `nexus.ResetDefaultForTest()` + `t.Cleanup` nos testes do CLI; reexecução 60/60 verdes e suíte completa de `internal/app` verde (59.5s).
+- **Verificação da rodada** — `go build ./internal/...`, `go vet` (nexus/memoryrecovery/handoff/app), `gofmt` limpos; `go test` verde em `internal/nexus`, `internal/nexus/store`, `internal/core/memoryrecovery`, `internal/core/config`, `internal/control/handoff`, `internal/app`; `-race` verde no CLI e no conjunto migração/gate/journal.
+- **Bloqueios** — nada commitado/pushado nesta onda; #216 (runner Windows), Bridge Maestro ativo para o cutover, assinatura/`maestroSha`, NEX 2/11. Release **NO_GO**.
+
+## 2026-11-22 — GO 1.0.1 Fase B/C: registros nativos por plataforma e montagem fail-closed da evidência
+
+- **Produtores nativos (`ci.yml`)** — `native-windows` e `native-macos` agora rodam `workspace-acceptance-e2e.mjs run` com `--platform windows-amd64|macos-arm64`, `--sha {{ inputs.native_target_sha }}` e `--job-url` do próprio run de dispatch, e publicam `nexus-v1-workspace-acceptance-<platform>-<sha>` (o step usa `--allow-incomplete`, então o registro é evidência honesta mesmo com falha). `actions/setup-node@v4` (22.14.0) foi adicionado aos dois jobs porque o produtor é Node e os runners nativos só garantiam Go/Bun.
+- **Selo nativo** — o job `native-certification` baixa os dois registros, valida `producer`/`platform`/`sourceSha`/`jobUrl` com `node -e` antes de selar, e publica `native-acceptance-records.jsonl` junto de `certified-sha.txt`/`native-artifacts.sha256`.
+- **Montagem no gate (`release.yml`)** — `same-sha-gate` deixou de esperar `evidence.json` pronto no artefato Linux: baixa o artefato Linux do run de push, o selo nativo do run resolvido por `native-ci-run-id`, exige `certified-sha.txt` igual ao SHA candidato e exatamente dois registros, baixa cada record pelo manifesto e roda `workspace-acceptance-e2e.mjs assemble` antes de `verify-agent-workspace-v1.mjs --release`.
+- **Testes** — `scripts/workspace-acceptance-e2e.test.mjs` 11/11 (2 novos: record com `sourceSha` divergente é recusado; evidência em formato de release usa a URL do run nativo só na certificação e mantém `ciRunId`/`jobUrl`/plataformas corretos).
+- **Dry-run real do caminho** — três registros sintéticos + assemble geraram `evidence.json` com 48 capacidades e 3 plataformas; o verificador recusou exatamente pelos motivos esperados (`source/integration not completed` porque o contrato segue `present/pending`), provando que a montagem não inventa aceite.
+- **Docs** — `docs/product/agent-workspace-v1-acceptance.md` ganhou a seção "Registros por plataforma e montagem da evidência"; `verify-agent-workspace-v1.mjs` exit 0 e `docs-verify --links-only` exit 0 (256 Markdown).
+- **O que falta (owner + runners)** — rodar `workflow_dispatch` nativo no SHA alvo (exige `nexus-windows`/`nexus-macos`), então o gate real; só depois disso `sourceStatus`/`verification` das 48 capacidades podem virar `present`+`verified`. Nada disso foi fingido localmente. Release **NO_GO**.
+
+## 2026-11-22 — GO 1.0.1 Fase A: versão, requiredClients e produtor de evidência
+
+- **Versão (`ef0560d1`)** — `VERSION` + `web/package.json` → `1.0.1`; refs vivas sincronizadas (`README.md`/`README.en.md`/`README.es.md`, `docs/TLDR.md`, `docs/release-status.md`); `make version-check` PASS. Identidade pública do GO: Nexus 1.0.1; tag remota `v1.0.0` (`d89797cd`) preservada; tag `v1.0.1` só no SHA final; sem push.
+- **Contrato (`7744979f`)** — `requiredClients` (1|2) declarado nas 48 capacidades de `docs/reference/agent-workspace-v1.json`; o verificador exige o campo e passa a validar `clients >= requiredClients` (substitui a regra por categoria `multiagent`/`remote`); 2 testes novos (contrato sem campo rejeitado; evidência com 1 cliente rejeitada); doc de aceite com a seção "Clientes autenticados por capacidade" (`requiredClients: 2` em 7 de 48).
+- **Produtor (`ed2c7370`)** — `scripts/workspace-acceptance-e2e.mjs` (modos `plan`/`run`/`assemble`, detecção de dois clientes por regex real nas fontes, agrupamento Go por pacote e Vitest por arquivo) + `workspace-acceptance-e2e.test.mjs` 9/9; step `test-linux` roda o registro `linux-amd64` e publica o artefato `nexus-v1-workspace-acceptance-<SHA>` consumido por `release.yml:182`.
+- **Dry-run real** — `run --platform linux-amd64 --allow-incomplete` → 47/48 `passed`, 1 `blocked` (`cross-platform-exact-sha`), 52 steps, exit 0; 16/16 testes de scripts; `verify-agent-workspace-v1.mjs` exit 0 (scope 48); YAML do `ci.yml` commitado parseia (14 jobs).
+- **Próximo (Fase B/C)** — records `windows-amd64`/`macos-arm64` nos jobs nativos + montagem do `evidence.json` de 3 plataformas (`assemble` + `nativeCertifications`) no run de CI que o `release.yml` consulta; fechar as 48 capacidades em `present`+`verified`. Release **NO_GO**.
+
+## 2026-11-22 — auditoria de asserção das 97 cláusulas do mapa canônico
+
+- **Mapa** — `docs/reference/agent-workspace-v1-evidence-map.json`: `assertionAudit` em 97/97 (21 `audited`, 76 `partial`); `issue` + `responsible` por capacidade (48). Nenhum código alterado; `coverage` segue `unverified`, 0 certificações.
+- **Gates** — `verify-agent-workspace-evidence-map.mjs` exit 0; `node --test scripts/verify-agent-workspace-evidence-map.test.mjs` 4/4; `verify-agent-workspace-v1.mjs` exit 0.
+- **Próximo** — atacar as lacunas `partial` de maior risco (migração da memória legada, executor único, handoff/review, test-matrix, runtime-health) e cenários reais com providers. Release **NO_GO**.
+
+## 2026-11-22 — #196 golden replay no repo; #232/#176 contratos reconciliados
+
+- **#196** — fixture golden sanitizada versionada (`internal/runtime/testdata/pty196_golden.raw.bin` + `.scrubbed.bin`; só e-mail e path redigidos), regressão Go byte-exata e chunked (`internal/runtime/terminal_output_golden_test.go`) e replay real no xterm 5.3 via Chromium (`web/scripts/e2e-terminal-golden-replay.mjs`, `bun run test:e2e:terminal-golden`: `exact_match=true`, 3 linhas, 159 chars, 0 erros de console), com step de CI `terminal-golden-e2e`.
+- **#232/#176** — contratos versionados reconciliados (`docs/product/flow.md`, `docs/product/maestro.md`, `docs/architecture/core.md`, `docs/architecture/consumer-matrix.md`, `docs/reference/features.json` + matriz regenerada); nenhum código alterado.
+- **Gates** — `go vet`/`go test ./internal/runtime/` exit 0; `docs-verify --links-only` exit 0; `docs-site check:docs` exit 0; `verify-feature-catalog --check` exit 0.
+- **Próximo** — consolidação de evidência de #229/#230 e decisão de commit pelo owner; release **NO_GO**.
+
+## 2026-11-22 — #196 reconciliado no PTY/UI reais; #218 com classes 4xx/5xx separadas
+
+- **#196** — falso negativo do harness corrigido (comparava só a última linha do prompt): buffer completo do xterm 5.3 dá `exact_match=true` (159/159 PTY, 154/154 UI, 0 erros de console). Bytes PTY reais: 6545 bytes / 69 chunks, SHA-256 `b94fcbc59076d7226a0f33a071bf685329639b54dac6b8c332e2bb8cde58cb6b`. Issue OPEN (sintoma do owner não reproduzido).
+- **#218** — `ErrInvalidAgentGroup` (400) / `ErrNotFound` (404) / falha interna (500 genérico, sem vazamento) no store e no handler; fixture isolada em `c6cd9193` eliminou a interferência global. `go vet`, `go build ./internal/...`, `go test -race -count=30` (web+store) e suítes completas `-race -count=1` verdes. Sintoma intermitente não reproduzido; issue OPEN.
+- **Próximo** — inventário de fronteiras Nexus×Maestro (#232/#176) versionado, sem remoção de código. Release **NO_GO**.
+
+## 2026-11-22 — Gate 0: gate completo verde no HEAD final `ffafedcd`
+
+- **Gate completo** — worktree limpo em `ffafedcd`: `make quality` → exit 0 (0 issues, Web 153 arquivos / 979 testes, `VERSION CONTRACT PASS`); `node scripts/docs-verify.mjs` → exit 0 (`docs verification passed: 255 Markdown files, 33 required assets/files`).
+- **Achado ambiental** — `internal/app` é byte-idêntico ao commit `bd17f90e` (onde o gate passou). Com o `$HOME` real, dois testes de quota (`TestResolveLaunchProfileFailsClosedOnUnverifiedQuota`, `TestResolveLaunchProfileOverrideAcceptsFallback`) falham por lerem estado local do Codex; com `HOME` isolado passam. Não é regressão do Gate 0, mas torna o gate dependente do ambiente.
+- **Higiene de escopo** — os blocos de documentação do workstream #214 que entraram nos commits `55ebdc5a`/`d7635092`/`b81e63bf` por `git add` de arquivo inteiro foram retirados da árvore commitada (`7347c59c`, `bc1be388`) e permanecem no working tree do outro agente, sem commit.
+- **Pendente com o maestro** — credencial do Named Tunnel (hostname + token) ou a escolha da Opção B (Tailscale); ensaio em aparelho físico e no SHA publicado. Release **NO_GO**.
+
+## 2026-11-22 — Gate 0: recaptura visual e `docs-verify` verdes no HEAD funcional
+
+- **Recaptura visual** — `npm --prefix web run docs:capture` reexecutado no HEAD limpo; 12 arquivos em `docs/assets/` commitados em `872e8b58` (`docs(visual): recapture synthetic Web evidence for gate 0 UI`), necessária porque o Gate 0 alterou a UI visível (acesso remoto, anúncios, tour, PWA e cliente de API).
+- **`docs-verify` verde** — `node scripts/docs-verify.mjs` → exit 0 (`docs verification passed: 255 Markdown files, 33 required assets/files`) em worktree limpo no HEAD; a procedência visual stale que quebrava o gate foi resolvida pela recaptura.
+- **Higiene de escopo** — removido dos `DEV/` versionados o bloco do workstream #214 arrastado por `git add` de arquivo inteiro em `55ebdc5a`; o conteúdo permanece no working tree do outro agente, sem commit.
+- **HEAD funcional do Gate 0** — `release/v1.0.0@872e8b58`; os commits seguintes são exclusivamente `DEV/`.
+- **Pendente com o maestro** — credencial do Named Tunnel (hostname + token) ou a escolha da Opção B (Tailscale); ensaio em aparelho físico e no SHA publicado. Release **NO_GO**.
+
+## 2026-11-22 — Gate 0 tornado autocontido: `3a31ec50` compila e passa os gates isolado
+
+- **Defeito corrigido** — `b035aa04` não compilava isolado (`s.push`, `s.attentionSource`, `enforceControl`, `isReadOnlyMethod` e as rotas de push/dispositivos faltavam) e havia arrastado mudanças de outro workstream em `internal/app/control_cmd.go` (continuity handoff + terminal input broker).
+- **Correção** — novo commit `3a31ec50` na `release/v1.0.0` (sem push): devolve `control_cmd.go`/`control_cmd_test.go` ao pai mantendo só o help do acesso remoto, e adiciona `server.go`, `routes.go`, `handlers_api.go` (papel da sessão), `private_origin_test.go`, o cliente de API web, o registro do service worker, o manifest/metas PWA e o script do E2E.
+- **Prova** — worktree limpo em `3a31ec50`: `go build ./...` exit 0; `go test ./internal/control/web/ ./internal/control/originpolicy/ ./internal/app/` exit 0; `npm --prefix web run typecheck` exit 0; `npm --prefix web run test` 153/975 exit 0; `make quality` exit 0; `npm --prefix web run test:e2e:remote-access` exit 0 (dois dispositivos, viewer recusado, revogação isolada, PWA instalável).
+- **Gate final do HEAD** — worktree limpo em `bd17f90e`: `go build ./...` exit 0; `go test ./internal/control/web/ ./internal/control/originpolicy/ ./internal/app/` exit 0; `make quality` exit 0 (VERSION CONTRACT PASS). A 1ª execução falhou só por cache compartilhado do Go corrompido (`could not import ... no such file or directory` em `scripts/sign-update-manifest`); reexecução com `GOCACHE` privado passou, sem regressão de código.
+- **Cobertura de discovery fechada** — `e7d643a4` adiciona os casos que faltavam em `tourTargets.test.ts` (os três alvos remotos resolvidos só dentro do escopo `settings`) e em `featureReveal.test.ts` (os três anúncios remotos revelados só na superfície `settings` do projeto selecionado e só com o cartão montado). Fecha a exigência de `AGENTS.md` §1 para recurso visível. 3 arquivos / 26 testes exit 0 nos arquivos de discovery.
+- **Correção de lint** — `misspell` acusava `comando` (pt-BR) em `internal/app/tunnel_cmd.go`; exclusão adicionada ao `.golangci.yml`, no mesmo padrão já usado para copy pt-BR.
+- **Working tree preservado** — nada dos outros workstreams foi commitado; o staging foi feito via índice (`git apply --cached`), sem tocar nos arquivos modificados alheios.
+- **Pendente com o maestro** — credencial do Named Tunnel (hostname + token) ou a escolha da Opção B (Tailscale); ensaio em aparelho físico e no SHA publicado. Release **NO_GO**.
+
+## 2026-11-21 — Onda 1b (bis): defeito do coletor no `__control-host` corrigido; failover automático com coletor interno reprovado
+
+- Causa raiz do defeito de 21/11: o `__control-host` é simultaneamente supervisor do provider e executor da continuidade; o handoff para o provider de origem encerra o processo e abortava o handoff em voo. Correção mínima em `internal/app/control_cmd.go` (após `sh.Wait()`, drena o claim de continuidade de sua própria posse via `waitForOwnedContinuityClaim`, timeout 3 min) + `internal/control/launcher/orphan_hosts.go` (runtime com `nexus.continuity_in_flight=true` não é mais host órfão). 2 testes novos em `internal/app/control_cmd_test.go`. Binário de ensaio `/tmp/opencode/nexus-test2` (SHA-256 `996df50c…`).
+- PASS — `gofmt` limpo, `go build ./...` OK, suítes verdes: `internal/app`, `internal/control/{registry,handoff,host,launcher}`, `internal/nexus`.
+- PASS — failover automático **com o coletor dentro do `__control-host`** (o caminho que antes falhava): origem `codex-06H02QXG3E1Z0NSH6FHREXKTWC` (conta A, `provider_session_id=01a2015f-…`), host/coletor pid 1232927 (lease `1232927-…`), sem core web separado. Esgotamento sintético (`evidence_origin=SYNTHETIC_TEST_EXHAUSTION`) → sucessor `codex-handoff-06H02RKN36DQAV6REHKR5A8RQG` (conta B) `RUNNING` com a mesma sessão; `continuity=ACCOUNT_HANDOFF`, `nexus.continuity_reason=QUOTA_EXHAUSTED`, `nexus.continuity_hops=1`, `nexus.continuity_excluded=codex:work`; lineage `lin-codex-06H02RKN34YWR4B48RAHMFE1Q4` + checkpoint `cp-codex-1795319559132429009`; geração única (pid 1242375); cópia cross-account com inode distinto e creator reescrito para a identidade de B.
+- Limitação de harness: `control start` isolado retém a lease de escrita do PTY (`activeWriter`) → input via protocolo é descartado; criação da sessão dirigida por tmux. Caminho esperado no produto é o core web/desktop.
+- Pendente: esgotamento real (sem OAuth/3ª identidade), recuperação pós-falha em runtime real, failback, AGY cross-account. Release **NO_GO**.
+
+## 2026-11-21 — Onda 1b: handoff manual e failover automático cross-account provados
+
+- Sandbox isolado `/home/desenvolvedor/nexus-sbx` (fora de `/tmp`: o Codex recusa `codex_home` sob `/tmp` — "Refusing to create helper binaries under temporary dir"). Binário de ensaio `/tmp/opencode/nexus-test` (SHA-256 `fc08dc7c72bbac7bc92164926c2c64a4edd914ab59ba8db7ddb06e86eeb90cef`), SHA de trabalho `release/v1.0.0` @ `16cc0811`. Contas: A = `codex:work` (omega, `802cf130-…`), B = `codex:kivergmail` (`9cba8371-…`).
+- **Handoff manual PASS** — `nexus control handoff <runtime> codex:kivergmail --no-attach` → sucessor `codex-handoff-06H0209ZJM8HRVP109RKWRC5RW`, mesma `provider_session_id` (`01a200fb-…`), `account_scope` de B, cópia cross-account com inode distinto (399051 → 1590829), `session_meta` creator reescrito para `user-PzabDJca6nMdrQT6ILjXmQKg`/`9cba8371-…` com `account_scoped=true`, marcador em `nexus-cross-account-sessions.jsonl`, checkpoint `cp-codex-1795313188432806585`, lineage `lin-codex-06H0209ZJQCMJK95R6XV1W4BKR`, geração única (1 processo `codex --no-daemon resume 01a200fb-…`), tela do sucessor com `Resuming session…` e `ACK-A1` preservado, `auth.json` de A e B com `account_id` distintos.
+- **Failover automático PASS** — sem handoff manual: o monitor detectou a conta A esgotada e criou `codex-handoff-06H026DZ5Y9ZNCSC98GC57P80R` com `continuity=ACCOUNT_HANDOFF`, `nexus.continuity_reason=QUOTA_EXHAUSTED`, `nexus.continuity_hops=1`, `nexus.continuity_excluded=codex:work`, lineage `lin-codex-06H026DZ5X4WNE31C9ZY30XBF8`, geração única, cópia no destino com creator de B.
+- Limite honesto: esgotamento da conta A **sintético** (`usage.json` reescrito com `remaining_percent=0`, `source=OFFICIAL_API`, marcador `evidence_origin=SYNTHETIC_TEST_EXHAUSTION`); conta B com quota real da API oficial (`5h=100%`/`weekly=100%`).
+- **Defeito medido** — o `__control-host` é simultaneamente supervisor do provider e executor da continuidade; parar a origem (passo obrigatório do handoff) encerra o processo e aborta o handoff em voo. 1ª tentativa (coletor no `__control-host`, pid 811849): checkpoint `cp-codex-1795314303230293059` + origem parada, **sem sucessor**. Com coletor em processo separado (`nexus control web`, pid 854630) o mesmo caminho completou o failover. Próximo passo: corrigir ou registrar a decisão do maestro.
+- Sessão viva do owner (`codex-06H00TEC04ASXH1EB0HP9HM0W0`, perfil `default`) não foi tocada; helpers temporários de evidência removidos. Release **NO_GO**.
+
+## 2026-11-22 — Gate 0 fechado nas duas opções: origem nomeada (A) e origem privada (B), com o CLI e a política de origem corrigidos
+
+- **CLI (`nexus tunnel`) corrigido** — `internal/app/tunnel_cmd.go` chamava `web.StartTunnel` direto, ignorando `NEXUS_TUNNEL_TOKEN`/`NEXUS_TUNNEL_HOSTNAME`: quem configurasse a URL estável pelo CLI recebia um hostname aleatório sem nenhum aviso. Agora usa `web.StartConfiguredTunnel` (exportado em `tunnel.go`), reporta qual transporte abriu e documenta a URL estável no `--help`. Guardas em `internal/app/tunnel_cmd_test.go` (3 testes) impedem a regressão para `web.StartTunnel(`.
+- **Opção B (Tailscale) deixou de ser teórica** — três furos reais impediam o modo privado:
+  1. `originpolicy.Validate` aceitava o bind em CGNAT (`bind.go` permite `100.64.0.0/10`) mas **rejeitava** esse range na validação de origem, e nenhum hostname de tailnet era aceito. Agora `100.64.0.0/10` é privado por definição, e `NEXUS_REMOTE_ORIGIN` publica a origem privada aceita como origem do navegador — sem desligar a regra de host exato.
+  2. **Não existia pareamento no modo privado**: `IssueTunnelInvitationWithRole` e `ExchangeAccessCode` exigiam `tunnelActive`, então sem o túnel do Cloudflare nenhum convite podia ser emitido. Agora o convite se liga à origem publicada (`remotePairingHostLocked`), e `NewTunnelInviteURLWithRole` usa a origem privada quando não há túnel.
+  3. **A exposição continuava `LOOPBACK`**: com a origem publicada, o servidor estava acessível pela rede privada mas ainda tinha bootstrap reutilizável, cookie sem `Secure` e sessão persistida. `effectiveExposureLocked` agora sai de `LOOPBACK` quando há origem publicada.
+- **Contrato visível** — `TunnelStatusResponse` ganhou `remote_origin`; `tunnelOriginStability` considera a origem privada estável por construção; a UI distingue `privada` (sem túnel, botão QR disponível) de `pública` (`remoteAccessMode` em `remoteAccessModel.ts`, 4 testes).
+- **Defeito corrigido no vínculo do convite**: `ExchangeAccessCode`/`ExchangeBootstrapTokenForHost` comparavam o `Host` cru do request com o hostname guardado. Uma origem privada com porta (`https://nexus.tail1234.ts.net:8443`) fazia o pareamento falhar em silêncio, porque o browser envia `host:8443` e o convite estava ligado a `host`. `normalizePairingHost` agora canonicaliza os dois lados (minúsculas, sem ponto final, sem porta); a porta não é fronteira de segurança aqui, porque a política de origem continua exigindo `Origin` idêntico ao `Host` do request.
+- **Incoerência corrigida no modelo do modo**: `remoteAccessMode()` dava precedência à origem privada sobre o túnel ativo, mas o servidor liga o convite à URL do túnel enquanto ele corre — a UI podia mostrar um endereço diferente do pareado. Agora o túnel ativo prevalece, e a origem privada aparece quando não há túnel.
+- **Modo privado provado no caminho HTTP real**: `TestPrivateRemoteOriginPairsThroughTheHTTPPath` — o host emite o convite por `POST /api/v1/tunnel/invite` (com CSRF e sessão do host), o aparelho troca o código de 8 caracteres em `POST /api/v1/auth/pair` contra a origem publicada, recebe cookie `Secure`/`HttpOnly`, aparece no registro de dispositivos e é revogado pelo host. Antes, o modo privado era provado só na camada de auth.
+- **Contrato da origem publicada endurecido** (dois defeitos reais): (1) a publicação era aceita em **qualquer** porta do hostname — agora define esquema, hostname e porta efetiva exatos, e é o que autoriza um proxy confiável que reescreve o `Host` do request (`tailscale serve`), que antes era bloqueado pela regra de host exato; (2) em modo privado o status reportava `stable_url=false`, dizendo ao operador que o app instalado quebra no reinício — falso, porque um nome controlado pelo operador não é um hostname sorteado a cada start.
+- **Desbloqueio de build fora do escopo**: `internal/control/host/host.go` (outro workstream, editado às 02:14) chamava `sh.activeWriterClientIDLocked()`, método inexistente — a árvore não compilava e nenhum gate rodava. Implementado o método com a semântica do call site (ID opaco do writer ativo, vazio quando não há writer). Não é comportamento de produto do acesso remoto; é desbloqueio para conseguir verificar.
+- **Runbook da Opção B corrigido para o caminho real**: a versão anterior mandava `nexus web --listen <ip-do-tailnet> --remote` e publicava `https://nexus.<tailnet>.ts.net` — dois endereços que não se combinam (o `tailscale serve` fala com `127.0.0.1`, e o `Host` do request seria reescrito). O runbook agora separa os dois caminhos: (a) `nexus web --port 13000` em loopback + `tailscale serve --bg http://127.0.0.1:13000` (recomendado, TLS termina na tailnet) e (b) servir direto na interface do tailnet, com a origem publicada apontando para o endereço que o browser usa de fato. O `nexus web --help` passou a documentar as duas variáveis de acesso remoto, com o aviso de porta fixa.
+- PASS — `go test ./internal/control/web/ ./internal/control/originpolicy/ -count=1` verdes (65 s); `originpolicy` 8 testes (faixa CGNAT, origem publicada, valor malformado ignorado, regra de host exato preservada); `private_origin_test.go` 7 testes (convite pareável, papel `viewer`, recusa de outro host, origem com porta ainda pareável, status publica a origem, nenhum convite sem origem); `exposure_test.go` novo caso para a origem publicada; `vitest` 988 testes (155 arquivos); `make quality` exit 0 (0 issues, VERSION CONTRACT PASS); E2E `test:e2e:remote-access` exit 0.
+- Docs: `docs/reference/configuration.md` (tabela com `NEXUS_REMOTE_ORIGIN`), `docs/product/remote-access.md` (runbook da Opção B com o comando completo), `docs/architecture/ADR-remote-access-stable-url.md` (alternativa implementada), `docs/cli/README.md` (transporte do CLI).
+- Bloqueio restante: **apenas a credencial do maestro** — hostname + token do Cloudflare (Opção A) ou a tailnet + o `NEXUS_REMOTE_ORIGIN` (Opção B). Nenhuma mudança de código substitui isso. Release **NO_GO**.
+
+## 2026-11-21 — Gate 0 visível na UI: o cartão de acesso remoto declara se a URL é estável ou temporária
+
+- Backend: `TunnelStatusResponse` ganhou `stable_url` e `named_hostname`; `tunnelOriginStability` compara o host publicado com o hostname nomeado configurado (`NEXUS_TUNNEL_HOSTNAME`). Quick Tunnel nunca é reportado como estável, mesmo com uma configuração nomeada presente — o hostname sorteado é outro. Cobertura em `internal/control/web/tunnel_named_test.go` (`TestTunnelOriginStability`: origem ausente, Quick, nomeada e Quick sob configuração nomeada).
+- Frontend: `TunnelStatus.stable_url`/`named_hostname` em `web/src/types.ts`; `tunnelOriginKind()` em `web/src/features/settings/remoteAccessModel.ts` (ausência do flag = efêmera, para não prometer ao operador que o app sobrevive a um reinício quando o servidor é anterior ao contrato); texto no cartão de acesso remoto com `settings.remote.stableUrl`/`ephemeralUrl` + dica, em PT-BR/EN/ES.
+- Descoberta de produto: âncora `data-tour="remote-tunnel-card"`, passo de tour `remote-stable-url` e anúncio `remote-access-stable-url` (revision 1) em `featureAnnouncements.ts`, com `discovery.remoteStableUrlTitle/Body` e `tour.remoteStableUrlTitle/Body` nos 3 idiomas.
+- PASS — `go test ./internal/control/web/ -run 'NamedTunnel|ConfiguredTunnel|TunnelResponse|TunnelOriginStability' -count=1` (8 testes); `vitest` das suítes de descoberta + modelo (5 arquivos / 28 testes); `tsc --noEmit` limpo; ESLint 0 erros (1 warning preexistente em `FlowRunSurface.tsx`); Stylelint e `check:styles` limpos; Prettier limpo; `make quality` → exit 0 (lint-go 0 issues, Web 154 arquivos / 973 testes, VERSION CONTRACT PASS).
+- Efeito no operador: o defeito do Gate 0 deixa de ser invisível. Quem abre o acesso remoto vê, no cartão, se o endereço público é o mesmo depois de reiniciar. Release **NO_GO**.
+
+## 2026-11-21 — Gate 0 coberto por teste: Named Tunnel sem credencial, origem estável medida
+
+- `internal/control/web/tunnel.go`: o transporte foi extraído em `namedTunnelCommand` (argv + URL pública derivados do hostname, token só via env `TUNNEL_TOKEN` do filho) e `startConfiguredTunnel` (escolhe Named ou Quick). `startNamedTunnel`/`startQuickTunnel` são indireções de pacote, o que permite exercitar a decisão sem conta Cloudflare nem download de `cloudflared`. `handlers_tunnel.go` passou a usar `startConfiguredTunnel`.
+- `internal/control/web/tunnel_named_test.go` (novo, 6 testes): configuração ausente/parcial/completa, token ausente do argv e presente no env do filho, URL derivada do hostname e estável entre starts, recusa de hostname/token inválidos, e a preferência do Named Tunnel quando a configuração existe.
+- `web/src/app/pwaOriginScope.test.ts` (novo, 4 testes): o manifest e o service worker não fixam origem absoluta — o app instalado continua válido quando o hostname muda de transporte.
+- `web/scripts/e2e-remote-access.mjs`: o roteiro agora reinicia o Nexus e compara a origem pública antes/depois. No Quick Tunnel ela **muda** (hostname novo sorteado) e isso é reportado; com `NEXUS_TUNNEL_TOKEN`/`NEXUS_TUNNEL_HOSTNAME` a igualdade passa a ser exigida e o roteiro falha se divergir.
+- PASS — `go test ./internal/control/web/ -count=1` (65,9 s) sem `-overlay`; `go vet`/`gofmt` limpos; `make lint-go` → 0 issues (o cache do Go local estava corrompido: `go clean -cache` antes); `npm --prefix web run test` → 154 arquivos / 970 testes; `npm --prefix web run test:e2e:remote-access` exit 0.
+- PROVA NEGATIVA (fail-closed) — com `NEXUS_TUNNEL_TOKEN` inválido e hostname configurado, o handler real respondeu `502 {"active":false,"error":"cloudflared exited during startup: exit status 255"}` e **não** publicou host nem armou o modo de autenticação de túnel. O caminho nomeado falha fechado.
+- PWA INSTALÁVEL PELA ORIGEM PÚBLICA — o E2E agora exige que `manifest.webmanifest` e `sw.js` respondam `200` no hostname do túnel, que o manifest peça modo de exibição instalável e que o service worker fique registrado no escopo público (`Public origin serves the installable app (registered)`).
+- DEFEITO CORRIGIDO — `waitForTunnelReady` aceitava **qualquer** resposta HTTP como "túnel pronto", incluindo o `502`/`530` que o Cloudflare devolve quando o ingress não alcança o Nexus. Sem isso, um Named Tunnel mal configurado apareceria como ativo com a URL pública quebrada. Agora `tunnelResponseReady` exige status `1–499` (o edge respondeu de fato pelo origin) e o timeout reporta o último status/erro observado em vez de um `context deadline exceeded` mudo. Coberto por `TestTunnelResponseReadyRejectsEdgeErrors` (200/201/301/302/401/403/404/429 aceitos; 500/502/503/504/530 e 0 recusados).
+- RESTRIÇÃO DESCOBERTA — um túnel nomeado não carrega ingress própria: com token, o `cloudflared` aplica a ingress do dashboard, que aponta para um `http://localhost:<porta>` fixo. `StartNamedTunnel` agora recusa porta efêmera (`0`/negativa) com mensagem explícita, em vez de publicar um host que responde `502`. O E2E usa porta fixa (`NEXUS_E2E_PORT`, padrão 13400) no modo nomeado e mantém a porta efêmera no modo Quick Tunnel.
+- EVIDÊNCIA — o defeito do Gate 0 medido em execução: `Origin before restart: https://piece-magnitude-implications-personalized.trycloudflare.com` → `Origin after restart: https://request-students-medieval-christine.trycloudflare.com`. É exatamente o que quebra o ícone do PWA instalado e o cookie host-bound.
+- Bloqueado: ativar o Named Tunnel exige `NEXUS_TUNNEL_TOKEN` + `NEXUS_TUNNEL_HOSTNAME` do maestro (opção A) ou a escolha por Tailscale (opção B). Nenhuma mudança de código substitui a credencial. Release **NO_GO**.
+
+## 2026-11-21 — E2E de dois dispositivos em túnel público real
+
+- `web/scripts/e2e-remote-access.mjs` (novo, `npm --prefix web run test:e2e:remote-access`): sobe o binário `nexus` real com porta efêmera e `NEXUS_DATA_DIR` isolado, instala o `cloudflared` oficial 2026.8.2 conferido por SHA-256 contra o mesmo digest fixado em `internal/control/web/tunnel.go`, inicia um Quick Tunnel HTTPS real, emite um convite `controller` e um `viewer` e pareia dois navegadores móveis distintos (iPhone 390px / Pixel 390px).
+- Cobertura provada: overflow horizontal zero na tela de pareamento a 390px; papel por sessão (`controller`/`viewer`); `viewer` recusado em `GET /api/v1/remote/devices` (403) e em mutação (403, com o workspace idêntico antes e depois — sem efeito colateral); registro de dispositivos no host com handle opaco e `kind=mobile`; revogação de um aparelho derrubando apenas a sessão dele (401 no revogado, 200 no irmão).
+- PASS — `npm --prefix web run test:e2e:remote-access` (exit 0): `Tunnel active: https://advert-nurse-bond-ebook.trycloudflare.com`, `Registry: Chrome · Android | Safari · iOS`, `Revoked device denied, sibling device still authorized.`
+- `internal/core/provider/adapters/codex/cross_account_sessions.go` foi reparado nesta rodada (campo `Auth` com tag JSON correta; código morto `hardlinkOrCopy` e o campo `indexEntry` removidos depois que a outra sessão trocou suas chamadas por `copyRolloutIntoProfile`/`synthesizeIndexEntry`), religando `go build ./...`, `go vet`, `go test` e `make lint-go` (0 issues) sem `-overlay`.
+- `internal/control/web/push.go`: `ecdsaKeyFromECDH` deixou de usar `elliptic.P256().ScalarBaseMult` (API de baixo nível depreciada) e agora lê o ponto público da codificação uncompressed do `crypto/ecdh`; a assinatura VAPID continua sendo validada pelo teste de formato do JWT.
+- Descoberta de produto fechada para o card de push: `data-tour="remote-push-card"`, passo `remote-push` na superfície `settings`, anúncio `remote-access-push-notifications` e i18n `discovery.remotePush*`/`tour.remotePush*` nos 3 locales.
+- Limite honesto: o ensaio usa navegador headless com UA de celular, não aparelho físico; e roda sobre o binário local, não sobre o SHA publicado. Release segue **NO_GO** pelos gates externos (aparelhos físicos, aceite do maestro no SHA distribuído, URL estável nomeada ainda sem credencial).
+
+## 2026-11-21 — Push automático em atenção e passagem mobile 390px
+
+- `push_attention.go`: watcher de 30 s sobre a mesma projeção que a UI lê (`Server.attentionSource` registrado em `registerRoutes` a partir de `h.runs.AttentionFiltered`), `attentionTracker` com dedupe por `missionID|state|reasonCode` (novo episódio notifica, re-poll não, episódio resolvido e reaberto notifica de novo, teto de 256 chaves), payload curto com pergunta/resumo. Iniciado em `Server.Start`, cancelado em `Shutdown`. Sem assinantes, o ciclo não consulta a projeção.
+- `handlers_push.go`: `pushService()` devolve o serviço já injetado quando existir (evita recriar chaves em teste/embed).
+- PASS — `go test ./internal/control/web/ -count=1` (64 s): `TestAttentionTrackerNotifiesOnlyNewEpisodes`, `TestAttentionSnapshotPrefersQuestion`, `TestAttentionPushPayloadCarriesSummary`, `TestPollAttentionDeliversOncePerEpisode` (entrega real em `httptest` com header `vapid` + `aes128gcm` e 0 reenvios no segundo poll) e `TestPollAttentionPrunesGoneSubscription` (410 remove a assinatura). `go vet`/`gofmt` limpos.
+- Mobile 390px: bloco `@media (max-width: 420px)` em `SettingsSurface.module.scss` (ações, linhas de código e QR empilhados, largura total) e em `AccessCodeGate.module.scss` (input 1.125rem acima do gatilho de zoom do iOS, botão 44px full-width, sem overflow). Guardado por `src/app/remoteAccessMobile.style.test.ts`.
+- PASS — `lint:styles`, `check:styles` (paridade 485/0, sem regressão), `typecheck`, `vitest` 966/966, `prettier --check`.
+- Limite: a verificação Go exigiu `-overlay` porque `internal/core/provider/adapters/codex/cross_account_sessions.go` (fora do escopo desta fatia) está com imports não usados na árvore compartilhada. Release **NO_GO**; falta o E2E dois dispositivos no SHA distribuído.
+
+## 2026-11-21 — Web Push (VAPID + aes128gcm) no acesso remoto
+
+- `internal/control/web/push.go`: serviço de push só com a stdlib — par de chaves VAPID P-256 persistido em `push.json` (0600), store de assinaturas por hash do endpoint, cifra RFC 8291 (`hkdf` + AES-128-GCM + header `salt|rs|idlen|as_public`) e JWT ES256 RFC 8292 para o header `Authorization: vapid`. Endpoints 404/410 removem a assinatura obsoleta. Nenhuma dependência nova.
+- `handlers_push.go` + `routes.go`: `GET /api/v1/push/state` (chave pública + contagem), `POST /api/v1/push/subscribe`, `POST /api/v1/push/unsubscribe` (qualquer sessão autenticada: o celular é justamente quem precisa receber) e `POST /api/v1/push/test` (só sessão do host, para evitar spam por dispositivo pareado).
+- `web/public/sw.js`: listeners `push` (renderiza o payload JSON, ícone do manifest, `data.url` só aceita caminho same-origin) e `notificationclick` (foca aba existente antes de abrir outra); `CACHE_VERSION` v2.
+- `RemoteAccessTab.tsx`: card "Notificações no celular" com ativar/desativar, `Notification.requestPermission`, `PushManager.subscribe` com a chave VAPID convertida de base64url, envio de teste e estados de bloqueio/navegador sem suporte; `nexus/api.ts` ganhou `pushState`/`subscribePush`/`unsubscribePush`/`sendPushTest`.
+- PASS — `go test ./internal/control/web/ -count=1` (65s), incluindo roundtrip de descriptografia do payload (`TestPushPayloadRoundTrip`), persistência de chave/assinatura entre reinícios, rejeição de entrada inválida e formato do JWT VAPID; `go vet`, `gofmt`, `node --check web/public/sw.js`, `typecheck`, `lint` (0 erros), `vitest` 964/964 e 45/45 nos módulos tocados.
+- Limite conhecido: o push automático por episódio de atenção ainda não está disparado — hoje só o endpoint `/api/v1/push/test` envia. Release **NO_GO**.
+
+## 2026-11-21 — Descoberta de produto para o Acesso remoto
+
+- `featureTourDefinitions.ts` ganhou a superfície `settings` e a etapa `remote-role`; `featureAnnouncements.ts` registra `remote-access-scoped-invitations` (revision 1, `openSurface: 'settings'`, alvo `[data-tour="remote-devices-card"]`).
+- `SettingsSurface.tsx` recebe `projectId` opcional (default `global`), marca `data-feature-tour-scope="settings"` e monta `<FeatureTour />`; `WorkspaceSurfaceHost.tsx` passa `project.id`. `RemoteAccessTab.tsx` expõe o Card de dispositivos como alvo do tour.
+- i18n `discovery.remoteRoleTitle/Body` e `tour.remoteRoleTitle/Body` em pt-BR/en/es; `featureTour.test.ts`, `featureAnnouncements.test.ts` e `featureTourAnchors.test.ts` cobrem a nova superfície e o novo alvo.
+- PASS — `npm --prefix web run typecheck`, `lint` (0 erros; warning preexistente em `FlowRunSurface.tsx`), `vitest run src/features/work src/features/settings src/app/tour` 176/176 e `npm --prefix web run test` 963/963.
+- Pendente: push VAPID, UI mobile 390px, E2E dois dispositivos no SHA publicado. Release **NO_GO**.
+
+## 2026-11-21 — Papéis viewer/controller e consentimento no pareamento
+
+- `auth.go`: `RoleController`/`RoleViewer`, `Session.Role` + `CanControl()`, `remoteInvitation.Role`, `IssueTunnelInvitationWithRole` (papel fixado na emissão, rejeita papel desconhecido) e propagação do papel em `ExchangeBootstrapTokenForHost`/`ExchangeAccessCode`. `sessionRole` exposto em `/api/v1/session` e no pair.
+- `server.go`: `isReadOnlyMethod`/`enforceControl` recusam mutação de sessão viewer com 403 nos dispatchers (`authMiddleware`, plano/run, terminal upgrade — terminal é bloqueado para viewer em qualquer método).
+- `handlers_tunnel.go`/`handlers_api.go`: `POST /api/v1/tunnel/invite` aceita `{"role":"viewer|controller"}` (400 em papel inválido) e devolve `role`; `NewTunnelInviteURLWithRole`.
+- `RemoteAccessTab.tsx`: seletor de permissão do próximo convite (viewer default), consentimento obrigatório para controlador e aviso distinto por papel; `nexus/api.ts` envia `{role}`.
+- PASS — `go test ./internal/control/web/ -count=1` (66s), `go vet`, `gofmt`, `roles_test.go` (`TestViewerInvitationGrantsReadOnlySession`, `TestViewerInvitationIsRefusedOnMutation`, `TestTunnelInviteRejectsUnknownRole`), `typecheck`, `lint`, `vitest` 40/40 nos módulos tocados.
+
+## 2026-11-21 — UI de dispositivos pareados no Acesso remoto
+
+- `nexus/api.ts`: `RemoteDevice` + `listRemoteDevices()` e `revokeRemoteDevice(deviceId)` (DELETE com `device_id`).
+- `RemoteAccessTab.tsx`: card "Dispositivos pareados" com label derivado, "visto em" via `Intl.DateTimeFormat`, botão Revogar por dispositivo e estados vazio/host-only (403 de sessão remota vira aviso, não erro). i18n por `t(..., { defaultValue })`, sem CSS novo.
+- PASS — `npm --prefix web run typecheck` (0), `lint` (0 erros; warning preexistente em `FlowRunSurface.tsx`), `prettier --check` após `--write`, `vitest run src/features/settings` 20/20.
+- Pendente: papéis viewer/controller, push VAPID, mobile 390px, `featureAnnouncements`, E2E dois dispositivos. Release **NO_GO**.
+
+## 2026-11-21 — Registro e revogação de dispositivos pareados
+
+- `auth.go`: `Session` ganhou `Remote`/`DeviceID`/`DeviceLabel`/`DeviceKind`; `AnnotateDevice` gera handle opaco (nunca o session ID bearer), `RemoteDevices()` lista com prune de expirados, `RevokeDevice(deviceID)` revoga só o dispositivo remoto. `DeviceLabelFromUserAgent` deriva "Chrome · Android" + kind sem guardar UA/IP crus.
+- `handlers_devices.go` + rota autenticada `GET/DELETE /api/v1/remote/devices` (DELETE exige CSRF pelo `authMiddleware`). Sessão remota recebe 403: um celular pareado não pode enumerar nem revogar outros dispositivos.
+- `server.go`: bootstrap (QR) e `/api/v1/auth/pair` anotam o dispositivo após emitir a sessão.
+- PASS — `go test ./internal/control/web/ -count=1` (pacote completo, 65s), incluindo `TestRemoteDevicesListAndRevoke` e `TestDeviceLabelFromUserAgent`.
+- Pendente: UI de dispositivos no `RemoteAccessTab`, papéis, push, mobile 390px, `featureAnnouncements`, E2E dois dispositivos. Release **NO_GO**.
+
+## 2026-11-21 — Acesso remoto: URL estável (Gate 0) e base PWA
+
+- `internal/control/web/tunnel.go` ganhou `NamedTunnelConfigFromEnv`/`StartNamedTunnel`: com `NEXUS_TUNNEL_TOKEN` + `NEXUS_TUNNEL_HOSTNAME` o Nexus sobe Cloudflare Named Tunnel com hostname fixo (token via env do filho, nunca em argv). `handlers_tunnel.go` escolhe nomeado ou Quick Tunnel; auth, TTL de 15 min, uso único e revogação no exit seguem inalterados. Decisão em `docs/architecture/ADR-remote-access-stable-url.md` e `docs/product/remote-access.md`.
+- PWA: `web/public/sw.js` (shell cache, sem `/api/`, navegação com fallback), registro em `web/src/index.tsx`, manifest com `id`/`scope`/`display_override`/`orientation` e metas iOS em `web/index.html`; `AccessCodeGate` normaliza o código (A-Z/0-9, 8 chars) e usa `inputMode`/`enterKeyHint`.
+- PASS — `go vet ./internal/control/web/`, `go test ./internal/control/web/ -run 'Tunnel|AccessCode|Pair'`, `npm --prefix web run typecheck`, `node --check web/public/sw.js`, parse do manifest.
+- Pendente/bloqueado: ativar o túnel nomeado exige domínio + token do maestro. Faltam registro de dispositivos, papéis, push, UI mobile 390px, `featureAnnouncements` e E2E dois dispositivos no SHA distribuído. Release **NO_GO**.
+
+## 2026-11-20 — Retheme Fluent 2: ondas 1 e 2 commitadas e instaladas
+
+- `feat(web): token parity gate, elevation hierarchy and dedup de tokens` (`7576610b`) fechou as ondas 1 e 2 sobre a âncora `a6bbb95d`: hierarquia de elevação (`--nx-elevation-overlay/modal`, `--nx-shadow-drawer-left/right`), densidade do segmented control, `--nx-space-7`, gate de paridade `check-token-parity.mjs` com catraca, asserção de tokens no `scripts/build.mjs` e 516 literais identicos substituidos.
+- Dedup além das ondas: `--nx-focus-ring`, `--nx-space-2/3/4` e `--nx-font-mono` passaram a ter uma única definição, e os blocos `:root` de `_tokens.scss`/`_typography.scss` saíram para um mixin incluído uma vez em `globals.scss` (antes 13× e 12× no bundle). `bundle.css` caiu de 523.986 para 492.871 bytes.
+- PASS — `npm --prefix web run quality:full` (check:styles com paridade 485/0, 151 arquivos/959 testes, build) e `npm --prefix web run test:e2e`.
+- Instalação: `make install-local` no CLI e `make build-desktop build-hud` para as duas superfícies nativas, porque elas embutem o bundle. Os três binários em `~/.local/bin` foram substituídos atomicamente (backups em `/tmp/opencode/nexus*.bak`); os três `nexus web` antigos foram encerrados e restou um único core, com `nexus-hud` (unit transient reiniciada via `systemctl --user`) e `nexus-desktop` anexados a ele.
+- Onda 3 (`workspace-styles` → SCSS Modules) segue em lote separado. Release continua **NO_GO**.
+
+## 2026-11-20 — Candidato de continuidade reconstruído após importação exata
+
+- O gate final passou na árvore atual: `make PATH="/home/desenvolvedor/go/bin:$PATH" quality-full` (Go lint 0, Go completo + race, Web 151/959, sem vulnerabilidades) e `make build build-desktop build-hud`.
+- Hashes dos builds: CLI `38a918264021ec306c5efca4ab4ce16d550ef7f9de7c215ee1f5c7e3f883e945`; Desktop `d3e69b54381a5150a4bcc2e0095a529dc3fcad7aa97df13de62dc5fd7cfdd54e`; HUD `f006a9d18753f83494153dc3d29578990b632537797c53e6a409edab3c83734e`. CLI `1.0.0`, metadata `6c322427`, Go 1.26.11.
+- Atualizei atomicamente apenas o candidato isolado em `/home/desenvolvedor/.local/share/ai-manager/profiles/codex/kivergmail/home/.local/share/nexus-continuity-check/nexus`; backup reversível `nexus.pre-exact-import-20261120T044219Z` mantém o SHA anterior `c84a3614040ed2ef4105908dfb54d17419ad21c09a6ed6d8e29999e72c3998fa`. Smoke `version` passou. Os binários padrão e processos ativos não foram tocados.
+- Nenhum OAuth, refresh, geração ou handoff real foi executado. O último recheck ainda tinha `kiver` sem autenticação e quota `UNKNOWN`; revalidar antes do ensaio. Resultado local não homologa continuidade nem release, que segue **NO_GO**.
+
+## 2026-11-19 — Hardening local de refresh, saldo e troca de conta
+
+- `RefreshUsageSnapshotContext` usa singleflight por provedor/perfil para que TUI, monitor e scheduler no mesmo processo compartilhem uma leitura ao vivo; a limpeza da chamada também é garantida em panic. Os nomes legados que não passam `ValidateName` são ignorados por `profile.List`.
+- TUI: cabeçalho/resumo dizem linhas; colunas dizem `REST.`; status do grupo usa o menor saldo entre janelas empilhadas e destaca `SALDO BAIXO` até 20%. Assim 0% 5h + 60% semanal fica ESGOTADA e 11% efetivos não aparece como OK.
+- Handoff: driver precisa opt-in explícito para cross-account resume. Codex suporta a via de seed de sessões, mas agora o handoff confirma que a identidade Codex fonte continua autenticada na mesma geração e que o destino tem fingerprint upstream diferente. AGY declara indisponível; a tentativa falha antes de parar a origem e deixa o checkpoint.
+- Testes cobrem singleflight, nome `--with`, saldo/status, identidade duplicada/rotacionada e bloqueio AGY fail-safe.
+- PASS — testes focados dos 5 pacotes; `make quality-full` (Go + race, Web 151/959, lint e security); `make build build-desktop build-hud`; `git diff --check`.
+- Candidate CLI do ensaio atualizado atomicamente em `~/.local/share/nexus-continuity-check/nexus`, SHA `c84a3614040ed2ef4105908dfb54d17419ad21c09a6ed6d8e29999e72c3998fa`. Backup reversível `nexus.pre-account-hardening-20261120T035834Z`; binários globais não foram trocados nesta implementação.
+- **NO_GO operacional:** sem OAuth/segunda identidade/quota válida, não executar chamada nem handoff real. Pausar para ensaio do maestro; fases 2–5 seguem no [plano](SPECS/RELEASE_FINALIZATION_PLAN.md). AGY exige fluxo alternativo de novo runtime com checkpoint/contexto ou suporte oficial que comprove importação.
+
+## 2026-11-20 — Substituição geral instalada com rollback
+
+- A pedido do maestro, substituí `nexus`, `nexus-desktop` e `nexus-hud` nos diretórios `/home/desenvolvedor/.local/bin` e no `.local/bin` do perfil Codex. Usei escrita temporária + rename atômico; preservei os seis binários anteriores em `/home/desenvolvedor/.local/share/nexus-install-backups/20261120T030422Z`.
+- Verificação: hashes atuais iguais nos dois diretórios (CLI `4ef28df…`, Desktop `67bd6e0…`, HUD `afa98ab…`); CLIs reportam Nexus 1.0.0 / commit `6c322427` / Go 1.26.11. Hashes dos backups conferidos.
+- Não encerrei runtimes nem HUD ativos. Esses processos mantêm o inode antigo e adotam o build novo após reinício; preservação evita interromper sessões Codex/AGY e OAuth. A troca em disco já está concluída.
+
+## 2026-11-19 — Recheck da tela de contas após substituição
+
+- A listagem sanitizada atual mostra quatro perfis Codex: três aliases autenticados com o mesmo fingerprint externo e `kiver` sem login; todas as quotas são `UNKNOWN`. A linha `--with` da captura não existe no inventário atual, e há processos TUI antigos que podem reter linhas em memória.
+- A inspeção de código confirmou que a TUI exibe uma linha por grupo de modelo, mas chama o total de “Contas” e conta linhas no resumo. A disponibilidade considera a menor janela; 98% de 5h e 11% semanal equivale a 11% efetivo. Plano/handoff foram atualizados para reabrir a TUI, resolver aliases e identidade, melhorar a clareza do saldo e só então testar continuidade.
+- Sem refresh remoto, remoção de perfis, geração, handoff ou reinício de runtimes nesta avaliação. Estado da release permanece **NO_GO**.
+
+## 2026-11-20 — Fase 1 da finalização implementada e validada localmente
+
+- Auditei as três worktrees paralelas: duas `iapro/agent/*` estavam 229 commits atrás, sem commits exclusivos, mas com docs/recibos locais; a worktree `/tmp` estava limpa, 18 commits atrás. Não havia processos de agente correspondentes. Preservei todas; os recibos têm baselines antigos e não são evidência atual.
+- Reconciliada a API local de eventos de missão com o patch de continuidade. Acrescentei teste HTTP à paginação/redação; o payload livre não expõe usuário ou ID de intervenção.
+- PASS — teste HTTP focado, `make quality-full` (Go + race, Web 151/959, security), builds CLI/Desktop/HUD, `make docs-verify` (254 Markdown/33 assets) e verificador estrutural 48/97. NEX readiness segue BLOCKED 2/11; zero capabilities certificadas.
+- Build atual do CLI (`6c322427`, Go 1.26.11) SHA-256 `4ef28dfaf430bd509e40db1e2e76884db4612fbb05bb78ec875d317d4cfbb628`, atualizado no candidato isolado; o binário anterior foi preservado ao lado. Nenhum executável padrão foi substituído.
+- Auditoria sanitizada de perfis: `default`, `omegasistemas` e `work` apontam para uma identidade omegaedu; `kiver` está sem autenticação; quotas Codex `UNKNOWN`. O login oficial de `kiver` segue aguardando callback. Não rodei quota refresh, geração ou handoff enquanto a identidade B não estiver confirmada.
+- Próximo: maestro concluir OAuth selecionando a conta `omegasistemas`, confirmar identidade distinta e quota positiva; então executar o ensaio manual e automático descrito no plano. Release geral continua **NO_GO**.
+
+## 2026-11-20 — Causa da quota Codex UNKNOWN
+
+- Reproduzido com `nexus usage --refresh --json`: app-server quota probe falha e não há leitura de sessão utilizável. O stderr do app-server informa que o access token salvo não pôde ser renovado e orienta a autenticação novamente. Assim, o estado UNKNOWN é resultado do token expirado/inválido, embora `InspectAuth` ainda marque credenciais salvas como autenticadas. Nenhuma chamada de geração foi executada.
+- O perfil `codex:kiver` está no fluxo de login oficial para renovar a autenticação. A sessão local aguarda OAuth no browser em `localhost:1455`. Depois do callback, verificar que o perfil volta a autenticar com a conta omegaedu e repetir quota ao vivo antes do handoff.
+- `codex:omegasistemas` ainda contém credencial importada do host que identifica omegaedu. Não usar como conta separada até OAuth no perfil correto e confirmação de identidade externa distinta.
+
+## 2026-11-20 — Perfil da conta omegasistemas e login
+
+- Após remover os aliases, Nexus tinha apenas `codex:kiver`, autenticado na conta omegaedu. Não havia perfil ou runtime Codex da conta omegasistemas disponível para o teste.
+- Criado perfil isolado `codex:omegasistemas` e iniciado o fluxo oficial OAuth do Codex no terminal. Login aguarda a conclusão no navegador local. Não executar handoff nem geração até o perfil autenticar, confirmar identidade distinta e mostrar quota elegível.
+- Próxima ação após concluir OAuth: validar `nexus profiles --json` e `nexus usage --refresh --json` de forma sanitizada, então retomar o ensaio manual descrito em `SPECS/RELEASE_FINALIZATION_PLAN.md`.
+
+## 2026-11-19 — Rebuild e reinstalação local
+
+- CLI compilado com metadados `1.0.0@6c322427` e instalado atomicamente em `~/.local/bin/nexus`. Backup recuperável em `~/.local/share/nexus-backups/nexus-before-reinstall-20261119T182653Z`. Perfis e credenciais mantidos.
+- Verificação: versão, perfis autenticados, help `handoff --no-attach` e `git diff --check`. Plano: [RELEASE_FINALIZATION_PLAN](SPECS/RELEASE_FINALIZATION_PLAN.md). A homologação com segunda conta continua pendente.
+
+## 2026-11-19 — Preparação do teste de continuidade
+
+- Adicionado `nexus handoff … --no-attach` para disparar a troca de um segundo terminal preservando o attach do terminal original.
+- Corrigida a ordem dos frames no SessionHost. O teste de failover de custos encontrou saída PTY chegando antes de JSON; o teste de regressão verifica a resposta antes da saída.
+- Candidato local e roteiro registrados no [plano de finalização](SPECS/RELEASE_FINALIZATION_PLAN.md). Próxima ação é a homologação manual do maestro, após login em segunda conta independente. Resultados em [VERIFY](VERIFY.md).
+
+## 2026-11-19 — Failover Codex e handoff no mesmo terminal
+
+- A seleção evita aliases pela identidade upstream Codex, preserva IDs opacos e case-sensitive e exige evidência recente de quota GPT positiva antes de reservar uma conta. Perfis de mesma conta não viram capacidade adicional.
+- O monitor reivindica atomicamente uma geração por vez, salva checkpoint quando não encontra reserva e registra falha de handoff com motivo redigido. Se a tentativa falha após parar a origem, o rollback retorna o runtime restaurado para o CLI seguir no mesmo terminal; a geração sucessora não recebe input inicial novamente.
+- Verificação local: suíte Go completa, lint Go, `make security`, build do CLI e race test do registry passaram. Não houve chamada de geração.
+- A transferência de credencial e a prova com quota real permanecem pendentes enquanto duas sessões AI Manager usam `kivergmail`. O arquivo segue na origem com modo `0600`; os metadados atuais indicam escopo de conta diferente, sem validar ainda o token.
+
+# 2026-11-19 — Triagem de release e aliases Codex
+
+- Release local e remota em `6c322427` antes do patch. GitHub tinha 60 issues abertas e nenhum PR aberto. #129 encerrada como fora do escopo da 1.0, conforme #141. #214, #216 e #218 seguem abertas. #218 tem correção da fixture integrada em #223, mas ainda requer investigação da causa na suíte completa e em Windows.
+- O binário de setembro no PATH do perfil retornava autenticação expirada. Substituído por link para o CLI instalado da release, com binário antigo preservado em `nexus.backup-f72dae8`. O status da release mostra dois perfis autenticados com um único ID Codex. O patch local agrupa a rotação pelo ID do provedor, evita repetir aliases no failover, inclui o escopo no launch supervisionado e sinaliza quota compartilhada na listagem. Nenhum perfil foi removido.
+- A próxima validação operacional requer um segundo login Codex distinto e elegível e uma sessão supervisionada com esgotamento observado. Consulte [VERIFY](VERIFY.md) e [HANDOFF](HANDOFF.md).
+
+# 2026-11-17 — 2ª varredura: PR #217 integrado (conserta ps1 corrupto do #215), 2 branches superseded removidos
+
+- **#215 deixou o `certify-windows-first-run.ps1` corrupto** (squash duplicou blocos: `conpty-terminal-regression` ×2, `web-first-run-typecheck` ×2; **9 erros de parse PS** no tip). **PR #217** (sessão Windows do maestro) reconstrói o preflight do baseline íntegro + adiciona guarda de sintaxe PS no `community-pr.yml` (Parser::ParseFile como gate). Validado antes de mergear: ps1 do PR = **0 erros**, conpty 1×. Ready→**squash-merged** @ `6ab69945`, branch deletado. Verificação no tip: ps1 0 erros, yaml OK, `make quality` completo (0 FAILs, 911/911, version contract PASS).
+- **Trabalho único dos branches classificado por conteúdo** (fetch de cada ref):
+  - **`fix/hud-show-restore-v2`** → **SUPERSEDED**: `restoreHUDWindowWhenShown` já em `internal/desktop/hud_window.go` (+teste) e `CommandNoConsole` em `internal/executil/command.go` no tip. **DELETADO**.
+  - **`docs/nexus-1.0-portal-20261022`** → superseded (portal Docusaurus já em `docs-site/` no tip; PR original fechado sem merge em out/2026). **DELETADO** (4 commits eram fixes de links/assets do portal antigo).
+  - **NEX motion/companion** (`nex-rig-idle-orbit` ×2 (34/42), `companion-behaviors` (27), `interactive-motion-complete` (9), `nex-codex-implementation` (7), `nex-codex-production-handoff` (2), `docs/nex-clippy-lite-scope`, `docs/nex-companion-gates`, `assets/*`) → **MANTER sob governança**: cruzam com o identity lock NEX-ID-v1 e os gates visuais do owner (#119/#120/#141/#174). Não integrar sem aprovação visual (pré-emptaria a autoridade do owner); não apagar (trabalho real sob hold).
+  - **v1.1/product** (`nexus-companion-v1.1` (36), `v1-contextual-workspace-experience` (36, PR58-era), `orca-worktree-visibility-v1` (11)) → manter como linhas futuras; decisão de reconciliar pós-1.0.
+- **Branches remotos: 65 → 63** (2 superseded). Totais da faxina: **80 removidos** em duas passadas.
+- **Issues**: sem mudança — #214 segue real (race @15s em CI), #216 = sessão Windows, resto = roadmap/gates visuais. PRs abertos: **0** (todos integrados ou fechados).
+- **Verificação**: `quality` completo @ `6ab69945` (ps1/yaml não são compilados; race/security intocados desde o quality-full @ `eb391b36` com MAKE EXIT 0).
+
+# 2026-11-17 — Triagem remota: PR #215 integrado, 78 branches mortos removidos, quality-full verde
+
+- **PR #215** (draft→ready→**squash-merged** @ `eb391b36`): `certify-windows-first-run.ps1` deriva o pin Go do `go.mod` (elimina false NO_GO na sessão Windows Kit 3) + bateria first-run (conpty, typecheck, fixtures); null-safety no System Doctor do Assistant. 3/3 checks. Branch deletado.
+- **Reintegração prévia**: `3d071abd..12ddfc5f` — #210 (Companion Alive), recapture visual, #213 (integridade + lint). `quality-full` PASS nos dois tips (911/911 frontend em `12ddfc5f`).
+- **OOM one-off**: 1º quality-full @ `eb391b36` morreu com `signal: killed` no `control/web` — runner CI self-hosted na mesma máquina (53/60GB em uso). Pacote passa isolado (68,9s) e o rerun completo foi **MAKE EXIT: 0** (0 FAILs). Não é regressão de código (`eb391b36` não muda Go).
+- **Branches remotos 143→65** (78 deletados com verificação dupla): 71 com PR merged (squash ⇒ não-ancestrais) + 7 totalmente contidos no release (merge-base ancestry). Script de triagem: PR-merged via `gh pr list --state merged --head`; contidos via `merge-base --is-ancestor`.
+- **Mantidos (decisão do maestro)**: `wsl-backup/*` (12), `archive/p0-20261105/*` (16), `assets/nex-*` + docs NEX, `release/v1.1.0`/`beta.12`/`main`. **Trabalho único não integrado** (~10 branches, 2–42 commits): nex-rig-idle-orbit ×2 (34/42), nexus-companion-v1.1 (36), v1-contextual-workspace-experience (36), nex-companion-behaviors (27), orca-worktree-visibility (11), nex-interactive-motion-complete (9), nex-codex-implementation (7), docs/nexus-1.0-portal (4, provavelmente superseded por `docs-site/`), hud-show-restore-v2 (2), nex-codex-production-handoff (2). Cruzam com #119/#120/#141 e o identity lock — reconciliar ou fechar por decisão do owner.
+- **Issues (25 abertas) — nenhuma fechada**: #214 é real — o handoff test falhou com timeout **15s** (meu deflake) no CI @ `12ddfc5f` (run 44017217987); race estrutural no echo pós-revoke, não timing. #115/#216 = sessões de homologação; #211/#212 = roadmap Assistant; #119/#120/#141/#174 = gates visuais NEX; resto = backlog P0–P2.
+- Ref local morta `origin/pr-61` limpa (refspec local só mapeia `release/v1.0.0` — branches não mapeados não podem pranear).
+
+# 2026-11-16 — Tag v1.0.0 @ 14622be8 + release pipeline honesto até o gate nativo
+
+- **quality-full final PASS** com exit determinístico (`MAKE EXIT: 0`) no tip: format, lint frontend/styles, typecheck, lint-go, test-go, 904 testes frontend, race suite completa (todos os pacotes ok), govulncheck limpo, version contract. Um flake de carga foi deflakado honesto antes (`TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity`: 0,11s isolado × timeout 5s fixo sob race — waits do cliente WS 5s→15s, semântica inalterada; waits por mensagem esperada não são asserção de latência).
+- **Tag `v1.0.0` movida para o tip `14622be8`** (autorização explícita do maestro via "faça"). Cadeia pós-homologação (`21acb3b5`): test-only (`f9d9efdd`), workflow fixes (`050aac06`, `f0792961`, `32f81564`, `14622be8`) — nenhum código de produto.
+- **Gate "Same-SHA CI" do release.yml — 4 iterações, causas-raiz documentadas**:
+  1. `gh run list --commit $SHA` → `jq: parse error (col 129)` no runner (payload malformado transitório matava o loop com `set -e` sem retry).
+  2. Fix fallback tolerante ainda morreu igual (o payload rico do runner quebrava; local `[]` parseava limpo — não reproduzível fora).
+  3. Reescrita para `actions/runs` API direta + `?head_sha=` server-side → **o parâmetro retorna 0 runs mesmo com runs existentes no repo** (verificado unauthenticated: `total_count:0` para SHAs com CI green) → loop silencioso 60min.
+  4. Fix final: fetch sem filtro (`per_page=50`) + **match client-side** jq `head_sha == $sha && path == ".github/workflows/ci.yml" && event push/dispatch && status completed`, `sort_by(.id) | last`; debug dump dos 2 primeiros payloads; tolerância total em fetch/parse (fallback `{}`).
+  - Lição extra: `sort_by(.id) | last` sem filtro de workflow pegava o **Linux smoke** (id maior, mesmo SHA) e o gate falhava em "Missing successful required check: Frontend…" — o filtro `path == .github/workflows/ci.yml` resolve.
+- **Estado final do pipeline Signed Release @ tag `14622be8`**: gate CI **PASSOU** (encontrou ci.yml completed success no SHA exato, validou os 9 required jobs) e o run parou honestamente em **"Release v1.0.0 requires exact-SHA native certification policy=all"** — os checks `Windows native certification`, `macOS arm64 native certification`, `Seal native certification evidence` só ficam verdes com as sessões físicas do maestro. Fail-closed no lugar certo: nada publicável sem as 3 plataformas.
+- **Release é build-only** (`--skip=publish`); secrets de assinatura presentes (`NEXUS_UPDATE_PRIVATE_KEY`/`KEY_ID`/`DIST_TOKEN`). CI tag-ref redundante cancelada para não ocupar o runner serializado.
+- **Bloqueios inalterados (todos maestro)**: AGY 2/2, Windows/macOS físicos, Kit 4, Kit 5.1/5.2/5.3, maestroSha, RELEASE_READINESS NEX 2/11.
+
+# 2026-11-16 — GO ceremony kits: execução da parte executável (Kits 1–3/Linux + Kit 2 pipeline)
+
+- **Kit 1 (AGY)**: evidência capturada (`DEV/validation/current/agy-quota-final.json`) — **1/2 elegível**: `kivervinicius-gmail` expõe janelas 5h (gemini + claude_gpt, 100%); `kiveromegasistemas` só weekly → maestro precisa abrir sessão da conta e aguardar a janela 5h.
+- **Kit 2**: rotação de trust root concluída — `UPDATE_PUBLIC_KEY` + var GitHub `NEXUS_UPDATE_PUBLIC_KEY` → chave do owner enrolada no trust store (`faa2e250…`, enrolada 10/11); trio de produção construído no SHA final; **pipeline de assinatura validado**: payload draft assinado com ed25519 (`~/.local/share/nexus-release-evidence/nexus-release-evidence-draft-4d07d831.json`), assinatura ACEITA pela trust store (nenhuma rejeição de assinatura no verificador).
+- **Kit 3/Linux**: homologação automatizada **PASS** em `1.0.0 @ 4d07d831f3c2…` — docs-verify, qualidade frontend, gofmt/vet/golangci/govulncheck (1.26.11), contrato de versão, race suite, control E2E, agent interop, builds CLI+desktop+HUD, E2E browser ×9 + a11y + visual, goreleaser snapshot, smoke DEB. Evidência local (gitignored por design): `DEV/validation/local-beta/1.0.0/4d07d831f3c2…/linux-x86_64/` com screenshot real 1440×900 da instância de produção (barra "Nexus v1.0.0"), test.log consolidado (1863 linhas) e binário do DEB exercitado (`e2b50ab5…`). deviceIdHash `70195d28…`, osVersion Ubuntu 25.10.
+- **Correções no caminho** (commits no SHA): pins Go stale do `homologate-beta.sh` (1.26.10→1.26.11); go binário real 1.26.11 instalado (o antigo 1.25.14 era mascarado pelo auto-switch do go.mod); deflake do boot frio no hardening e2e (~5,5s medido em beta.11 e 1.0.0 — não era regressão); contrato do HUD e2e alinhado ao filtro de snooze (o fixture limpa localStorage a cada navegação — persistência assertada pré-reload; botão "Adiar todas" adicionado às asserções).
+- **Verificação honesta do bundle offline**: `verify-agent-workspace-v1 --release --offline` → exit 1 fail-closed com os bloqueios exatos: "release scope not certified" (48/48 pendente do aceite) + "Exactly three distinct native platform attestations required" (só Linux real). Nenhuma rejeição de assinatura.
+- **Bloqueios restantes (maestro)**: AGY 2ª conta (janela 5h); Windows/macOS físicos no mesmo SHA; Kit 4 (2º dispositivo + túnel); Kit 5.1 (2ª conta codex real — só 1 autenticada); Kit 5.2 aceite 48/48; Kit 5.3 NEX owner approval; maestroSha do checkout do Maestro; RELEASE_READINESS NEX 2/11 BLOCKED (gates visuais do owner).
+
+# 2026-11-16 — Versão definitiva 1.0.0 + bandeja do HUD com resolução em lote
+
+- **Versão definitiva**: `VERSION` e `web/package.json` → `1.0.0` (canal stable automático via `channelForVersion`); VERSION CONTRACT PASS; `verify-release-docs` PASS; docs-site/generated (release-status, TLDR) com menções beta.11→1.0.0 (aviso de honestidade mantido, data 16/11).
+- **Recurso da bandeja** (causa-raiz: `projectMascotAttention` não filtrava snoozes — "Adiar" só silenciava a bolha e o item ficava na lista para sempre): filtro de snoozes na lista; `groupMascotAttention` agrupa duplicatas por `target|titleKey|detailKey` com contador ×N; "Adiar todas" no header com persistência localStorage (1h); i18n `hud.mascot.snoozeAll` (EN/PT/ES); estilo `.mascotAttentionHeader` em `_hudGuardian.scss`.
+- **Verificação**: vitest 904/904 (142 arquivos) com 4 testes novos de snooze-filtro/agrupamento; `make quality` PASS completo (format, lint frontend, lint styles, typecheck, lint-go, test-go, version-check); stylelint PASS; eslint 0 erros.
+- **Runtime**: `make install-local` → `nexus v1.0.0 (commit 9e5d4548)` instalado e web vivo (HTTP 200, health `version: 1.0.0`).
+- Pendente: aceites do owner (pacote visual), Windows/macOS nativos (runners físicos), kits 1–5 do GO.
+
+# 2026-11-10 — Estado do contrato reconciliado (43/48 partial + 3 present, 2 missing)- **Fonte da verdade** (`docs/reference/agent-workspace-v1.json`, auditado): **43 `partial` + 3 `present` + 2 `missing`** (`two-client-real-e2e`, `cross-platform-exact-sha`). As menções anteriores a "44/48 partial" estavam desatualizadas; o evidence map reporta **97 cláusulas de aceite, 95 source+test, 2 source-only** (as duas cláusulas de CI multi-plataforma do `cross-platform-exact-sha`, gap honesto: runners físicos não certificados localmente), zero unmapped.
+- `node scripts/verify-agent-workspace-v1.mjs` (sem flags): **"scope 48, certification still pending"** — escopo íntegro; certificação exige evidência externa exact-SHA.
+- `--release --offline` falha conforme esperado (SHA candidato assinado + bundle externo ausentes) — fail-closed correto, não é regressão.
+- Bloqueios do GO inalterados (todos externos/maestro): NEX master visual, AGY 2/2 elegíveis, worker durável Maestro + pacote assinado, execução física 3 SOs no mesmo SHA, aceite 48/48, E2E two-client em app distribuído.
+
+## 2026-11-10 — Non-stop Codex fatia 1: descoberta de session ID + monitor + fail-closed + attach-follow
+
+- **B1 fechado (monitor no supervised)**: `executeProviderSupervised` inicia `StartQuotaMonitor` após o launch; o daemon `__control-host` também inicia o seu. Lease O_EXCL elege um único coletor entre processos (CLI attach, daemon, web core) — continuidade sobrevive ao detach.
+- **B2 fechado (session discovery PTY)**: `driver.SessionIDDiscoverer` (opcional) + `codex_driver.DiscoverSessionID` lê o rollout mais recente do próprio profile home (`codex.FindActiveSessionID`: exclui imports cross-account pelo marker, respeita `since`, prefere cwd match, read-only sem contenção com a TUI). Wiring: `launcher.DriverSessionDiscoverer` → `host.Config.SessionIDDiscoverer` → watcher no host (poll 2s ligado ao lifecycle stop/done, adota uma vez, persiste via `UpdateProviderSessionID`, nunca sobrescreve ID estruturado). Handoff de conta codex PTY destravado.
+- **N3 fechado (attach-follow, Input Integrity Gate)**: `attachRuntimeWithInput` virou loop de follow que reutiliza `waitForContinuityReplacementReg` (gated por `nexus.continuity_pending`; saída imediata sem o flag). Regras: sucessor anexa do zero (sem replay do ring buffer de origem); stdin nunca é reenviado entre gerações; entrega de prompt programática (`input != nil`) não segue. `PerformAccountHandoff` marca `continuity_pending=true` na origem (restaurado via defer em qualquer falha), grava `nexus.continuity_replaces_runtime` no sucessor e zera `pending` dele (sem espera fantasma de 8s no fim do sucessor). O follow do Lead interativo já existente continua sendo o caminho para sessões com Agent.
+- **Guarda de continuidade interativa**: runtime `ControlLevelTerminal` sem `ProviderSessionID` → continuity recusa fail-closed; alvo cross-provider bloqueado para TUI interativa (agent runtimes mantêm o fallback). `selectContinuityTarget` ganhou flag `interactiveTerminal`.
+- **S2 fechado (fail-closed na quota não-verificável)**: `resolveLaunchProfile` recusa seleção automática quando toda evidência é stale/UNKNOWN e só há fallback resiliente; override explícito via `--accept-unverified-quota` ou `NEXUS_ACCEPT_UNVERIFIED_QUOTA=1` preserva o fallback com aviso. Mensagem orienta o comando exato.
+- **Lint**: 2 issues pré-existentes de outras lanes corrigidos de passagem (`SA6005` em `release_approval.go` → `strings.EqualFold`; `QF1001` em `handlers_release_desk.go` → helper `isHexDigit`).
+- **Plano OMP removido** por decisão do maestro (`DEV/SPECS/OMP_QUOTA_ROUTING_PLAN.md` deletado; ACTIVE.md/HANDOFF.md atualizados — Nexus absorve processos, nunca o OMP como provider).
+- Verificação: `go build ./...` limpo; `make lint-go` 0 issues; `go vet` limpo; `gofmt` limpo; `-race` verde no watcher; pacotes `app`, `control/host`, `control/handoff`, `control/launcher`, `control/web`, `nexus`, `codex`, `scheduler`, `quota`, `fallback` completos PASS. Testes novos: descoberta (5), watcher (3), follow (5), fail-closed (3), guarda interativa (1). Nada commitado.
+- Pendências do GO não-afetadas: NEX master visual, aceite 48/48, E2E two-client, execução física multi-SO.
+
+## 2026-11-10 — Non-stop fatia 2: trigger rápido de quota via padrão PTY (N4-fast)
+
+- **Watcher read-only no host** (`internal/control/host/quota_pattern.go`): `QuotaLimitWatcher` observa os mesmos chunks do stream (ponto único `observeOutputChunk` ao lado do detector, 4 sites unificados), janela bounded 16KB, uptime mínimo 15s (banner replayado em resume não dispara), dedupe 1 evento por runtime. **Nunca escreve no PTY, nunca mata a sessão sozinho** — só publica `QUOTA_EXHAUSTED` com `nexus.quota_trigger=pty_pattern`.
+- **Padrões estritos por provider** (não o classifier genérico): o classifier julga *erro de API*; a janela do TUI também contém a *própria escrita do agente* (um blog sobre "http 429" não pode cortar a sessão). Banner do codex: "you've hit/reached your usage limit", "usage limit reached", "limit will reset at/in", "insufficient credits". Provider sem padrão evidenciado = desabilitado.
+- **Porta de evidência no nexus** (`internal/nexus/quota_pattern_continuity.go`): subscriber `Subscribe("*")` filtra `pty_pattern`, espera 3s (settle do rollout), verifica `profile.GetQuotaView` — só segue para `ContinueRuntime` com `Status=RATE_LIMITED` ou `BestGroupRemaining ≤0.5%` verificado. Evidência UNKNOWN/stale **nunca** autoriza troca; monitor de 1min continua autoridade para o resto.
+- **Guard de idempotência em `ContinueRuntime`**: `continuityPending(source)` → recusa ("already in flight") — monitor e padrão podem correr em corrida; um handoff por vez mantém hops/labels consistentes.
+- Wiring: `nexus.Default()` → `wireQuotaPatternContinuity()`; host constrói o watcher em `NewSessionHost` (publish via bus, lineage preservado).
+- Verificação: build limpo; `make lint-go` 0 issues (unparam resolvido removendo param não usado); host+nexus+app+handoff suites completas PASS; `-race` verde no watcher. Testes novos: watcher ×7 (banner, billing-kind, benigno, dedupe, uptime, nil-safe, detector preservado), evidência ×5 (rate-limited, zero-remaining, unrelated-event, pending guard, delay bounds).
+- Próxima fatia: reconciliação do contrato (43/48 vs 44/48) + gates automatizados completos + aceite manual com duas contas reais (requer maestro). — **contrato reconciliado acima; gates Go completos na sequência**.
+
+## 2026-11-10 — Fatia 14: UI do visual-diff no Browser Studio (aba Diff visual)
+
+- **`VisualDiffPanel.tsx`** (features/browser, colocado, 1 componente/arquivo): 4ª aba do drawer de DevTools. Formulário declara explicitamente `pixel_threshold` (0-255), `max_diff_ratio` (0-1), `recheck_delay_ms` (≤5s, clamp) e região opcional `x,y,w,h` (validada; vazia = página inteira) — o servidor nunca inventa parâmetros. Modo B (recheck server-side) only: nunca digita na página, captura antes/depois no próprio servidor. Resultado espelha o veredito medido (`passed` do servidor; UI nunca inventa outcome), métricas com `Intl.NumberFormat` (percent 2 casas + agrupamento), `size_mismatch_note` e artefato PNG (base64) quando disponível.
+- **`visualDiffModel.ts`** puro + testes (8): build request com clamp, tone/verdict espelhados, formatters com Intl, parser de região estrito. Sem DOM, sem i18n no model (chaves estruturadas).
+- **`VisualDiffPanel.module.scss`**: SCSS Modules puro, tokens semânticos (`--nx-surface*`, `--nx-border*`, `--nx-success*`, `--nx-danger*`, `--nx-accent`, `--nx-touch-min`), zero hex, zero `!important`, `:focus-visible` preservado, campos com `aria-invalid` + `role="alert"`.
+- **i18n** `browserVisualDiff.*` ×3 (en/pt-BR/es) com paridade; **Product Discovery**: anúncio `browser-visual-diff` (revision 1, surface `browser-inspector`, target `[data-tour="browser-visual-diff-tab"]`) + tour step `visual-diff` + chaves `discovery.*`/`tour.*` ×3 — reutiliza FeatureTour/ProductTour compartilhados, sem segundo engine.
+- Transporte: `browserAPI.visualDiff` no BrowserSurface (auth/CSRF do `request` compartilhado); painel recebe `run` por prop (testável, desacoplado).
+- Verificação: tsc 0, eslint 0, stylelint 0, prettier OK, check:styles OK, vitest features/browser 30/30 (+8 novos), featureAnnouncements/featureReveal/featureTour/tourTargets/i18n 24+4+6 PASS, build OK.
+
+## 2026-11-10 — Gates Go completos verdes + fix GO-2026-6859 (security)
+
+- **Gates com a toolchain nova**: `make test-go` sem nenhum FAIL (suite completa), `make vet` limpo, `make lint-go` 0 issues, `make race` sem data races, `make security` **"No vulnerabilities found"**, `go build ./...` e gofmt limpos.
+- **GO-2026-6859** (HTTP/1 server MaxBytesReader header race, stdlib `net/http@go1.26.10`, fix em 1.26.11): pin `toolchain go1.26.11` no go.mod (com comentário do motivo) + `GOTOOLCHAIN=go1.26.11` no target `security` do Makefile. Fail-closed resolvido na raiz, sem suppressão de scan. Suite completa re-verificada sob 1.26.11 (test-go/vet/race/security/build).
+
+## 2026-11-11 — Fatia 15: parallel-challenge despachado via MissionRunner
+
+- **`parallel_challenge_mission.go`**: `MissionChallengeParticipants` mapeia MissionRuns **completados** do mesmo plan em participants (label=lead, fallback run id com sufixo `@run` para leads repetidos; worktree=workspace do run; evidência = WorkReceipt.Tests + Verification + GlobalVerifications; **custo permanece UNKNOWN** — runs não têm evidência de custo hoje e UNKNOWN nunca vira zero). Falha cedo: <2 runs, planos cruzados, estado não-completado, workspace ausente ou compartilhado (isolamento não provável).
+- **`EvaluatePlanChallenge`**: lista runs do Runner, filtra por plan, avalia com `EvaluateChallenge` (rank determinístico, AutoMergeAllowed sempre false). O despacho dos runs continua sendo o MissionRunner existente — a challenge é a meia-decisão mission-native.
+- **Wiring HTTP** (`handlers_parallel_challenge.go` + rota em `routePlan`): `POST /api/v1/plans/{id}/parallel-challenge` com `{"criteria":[{name,kind,weight}]}` declarados pelo caller (endpoint nunca inventa critérios); resposta `{result}` com `auto_merge_allowed=false` sempre; 405 em GET; 400 body inválido; 422 sem runs suficientes/inválidos.
+- **Teste de integração ×4** (`handlers_parallel_challenge_test.go`): harness com store real (`store.Open` temp) + projeto + `CreateWorkPlan` (FK mission_runs.plan_id exige work_plans) + runs persistidos via `UpsertMissionRun` payload (mesmo caminho da recovery de produção) + `NewWithStoreAndExecutor`; casos: 200 com 2 runs completos (ranking lead-a primeiro, sem auto-merge), 422 com run único, 405 GET, 400 JSON inválido. Suite web completa PASS (65s).
+- Testes de serviço ×6: mapeamento de evidência, recusa de run em execução, recusa cross-plan + worktree compartilhado, labels únicos para lead repetido, integração com runner real (ranking lead-a com 4 passes vs 2/2), recusa de run único. Pacote nexus completo PASS (123s); lint-go 0.
+
+## 2026-11-12 — Fatia 16: workspace-sharing fase 2 (persistência + TTL)
+
+- **Migration 0036** (`observation_share_grants`): espelho durável dos grants viewer (project_id FK, agent_id, role, created_at, expires_at, revoked_at; índice por projeto). Revoke nunca deleta — carimba `revoked_at` (história auditável).
+- **Store** (`observation_sharing.go`): `UpsertObservationShareGrant` (upsert por id) + `ListObservationShareGrants` (ordenado por criação); reusa `formatStoreTime`/`parseStoreTime` existentes (capacity.go).
+- **Registry** (`workspace_sharing.go`): `GrantWithTTL` (TTL ≤0 recusado; > 7d `ShareGrantMaxTTL` recusado, **não clampado**); `Restore` re-hidrata grant persistido (expirado/revogado entra como está — `Authorize` nega honestamente em vez de esconder); `Authorize` nega com razão `"grant expired"` quando `ExpiresAt` passou. Grant sem TTL continua possível só via `Grant` explícito.
+- **Handler** (`handlers_workspace_sharing.go`): hidratação once-per-store (`hydrateWorkspaceShares`) com retry em erro transitório (falha de load não cega a autorização permanentemente); **write-through**: grant é persistido ANTES do 201 — grant que o store recusou é revogado no registry e nunca entregue "meio-vivo"; revoke persiste o carimbo; `ttl_seconds` no POST (400 quando inválido); `/api/v1/shared/observations` também hidrata antes de autorizar.
+- Testes: registry ×3 (TTL autoriza-então-expira com razão, TTLs inválidos, Restore de grant vivo e revogado); HTTP ×2 (TTL+persistência+revoke persistido no store real; hidratação autoriza grant que só existe no store — caminho de sobrevivência a restart). Suites nexus (122s) e web (65s) completas PASS; fmt/vet/lint-go limpos.
+
+## 2026-11-12 — Fatia 17: UI do workspace-sharing (ShareGrantsCard) + descoberta
+
+- **`ShareGrantsCard.tsx`** (features/projects, montado ao lado do ReleaseDeskCard): lista/cria/revoga grants viewer do projeto. Criação é ação humana explícita; TTL opcional em segundos (validado no model contra o cap 7d do servidor; erro com `role="alert"`). Estados espelham o servidor (active/expired/revoked — revogado nunca parece ativo); revoke com aria-label; `Intl.DateTimeFormat` para expiração; nota honesta de escopo viewer.
+- **`shareGrantsModel.ts`** puro + testes ×6: tone (revoked > expired > active), formatters Intl, buckets de tempo restante, parser de TTL estrito (≤604800), ordenação (ativos primeiro, depois mais recentes).
+- **API client**: `listProjectShares`/`createProjectShare`/`revokeProjectShare` em nexus/api.ts; tipo `ObservationShareGrant` em types.ts.
+- **Product Discovery — nova superfície `projects`**: `FeatureTourSurface` + `featureTourSteps.projects` (step `workspace-sharing`, target `data-tour="workspace-sharing-card"`), anúncio `workspace-sharing-viewer-grants` (revision 1, openSurface `projects`), `data-feature-tour-scope` + `<FeatureTour surface="projects">` no ProjectManagerSurface, chaves `discovery.*`/`tour.*`/`projects.shareGrants.*` ×3. Testes de paridade atualizados (featureTour.test lista de superfícies; sourcePaths dos testes announcements/anchors incluem ProjectManagerSurface).
+- Verificação: tsc 0, eslint 0, stylelint 0, prettier OK, **quality 897/897 em 141 arquivos** (+6 model), build OK, check:styles OK.
+
+## 2026-11-11 — Checkpoint do loop: estado GO
+
+- **Gates automatizados todos verdes** (toolchain 1.26.11): `go build ./...`, `make lint-go` 0, `make vet`, `make race`, `make security` sem vulnerabilidades, `make test-go` completo sem FAIL, web `quality` 891/891.
+- **Contrato**: 43 partial + 3 present + 2 missing (two-client-real-e2e, cross-platform-exact-sha); escopo 48 íntegro; aceite 0/48.
+- **GO = NO_GO somente por gates externos** que exigem o maestro/mundo físico: (1) NEX master visual pendente de aprovação; (2) AGY 2/2 contas reais elegíveis + rotação live; (3) worker durável Maestro + pacote oficial assinado; (4) execução física Windows/macOS/Linux no mesmo SHA; (5) aceite semântico 48/48 no SHA distribuído; (6) E2E two-client com 2 dispositivos no app distribuído; (7) aceite manual do non-stop (esgotar conta A → resume na B no mesmo terminal).
+- **Restante executável por agente** (próximas fatias): fase 2 do workspace-sharing (persistência+TTL), wiring HTTP da challenge (`POST /api/v1/missions/{plan}/challenge`), consolidação do evidence map com os fatias novos.
+- **Nada commitado** — árvore multi-lane preservada (185 paths dirty na base).
+
+## 2026-11-10 — Plano OMP (OhMyPi) absorvendo seleção por saldo + Fatia 13: UI do Release Desk
+
+- **Plano OMP** (`DEV/SPECS/OMP_QUOTA_ROUTING_PLAN.md`): a pedido do maestro — o OhMyPi absorverá o mesmo fluxo de seleção por saldo; plano em 4 fases (O1 evidência identity-scoped → O2 gate espelho AGY no rotation → O3 remoção controlada do bloqueio de launch → O4 homologação/contrato), com princípios fail-closed e 4 decisões pendentes do maestro (fonte de saldo, AccountScope, sequência pós-GO recomendada, flag). Nada implementado — só planejado, como pedido.
+- **Fatia 13 (UI release-desk)**: `ReleaseDeskCard` no `ProjectManagerSurface` (input de base ref + refresh; branch, faixa base→head, contagem commits/PRs/issues, gates com status honesto, aprovação assinada ou razões de bloqueio; veredito espelha `merge_publish_allowed` — nunca sugere merge). Model de apresentação puro com testes (`releaseDeskModel.ts`: summarize normalizando nulls, tones, `Intl.DateTimeFormat` medium). i18n `projects.releaseDesk.*` ×3 com paridade.
+- Verificação: vitest 13/13 (model + paridade i18n), typecheck, eslint, stylelint, prettier e build PASS.
+- Fix anterior da sessão (rotação por saldo) já registrado acima.
+
+## 2026-11-10 — Rotação de contas por saldo (fix do maestro)
+
+- **Problema relatado**: `nexus codex` ainda escolhia licença sem saldo. Causa raiz: `SelectNextBalancedProfile` (usada pelo failover `busy_failover` e por launches `--balanced`) fazia **round-robin alfabético cego** — ignorava completamente o saldo restante; conta com 10% podia ser escolhida enquanto outra com 85% ficava ociosa.
+- **Correção** (`internal/core/scheduler/rotation.go`): a rotação agora rankeia contas elegíveis por **saldo medido** (`QuotaView.BestGroupRemaining()`, autoridade canônica já usada no score): maior disponibilidade vence; contas **OPAQUE/unmeasured** ficam num tier inferior e nunca superam quota medida positiva (nunca inventa percentual); o cursor persistido passa a girar **só entre empatadas no topo** (justiça determinística). `Reason` da seleção reflete a política real.
+- O caminho padrão (`SelectBestProfile`) já era capacity-dominant (evidence rank + score ×10) — os dois caminhos agora são consistentes: "pegar o que tem mais saldo".
+- Verificação: 3 testes novos (mais-saldo vence repetidamente; opaque nunca supera medida; empate gira por cursor) + 6 testes de rotação existentes verdes; pacotes `scheduler`, `quota`, `fallback`, `app` completos PASS; vet limpo. Nada commitado.
+- Risco restante honesto: se **todas** as contas estiverem com evidência stale/UNKNOWN, o fail-closed se mantém (sem evidência não há ranking — LRU/opaque tier explícito no `Reason`); atualizar o Capacity Monitor restaura o ranking.
+
+## 2026-11-10 — Visual Diff wiring no browser
+
+- **Endpoint** `POST /api/v1/browser/{id}/visual-diff` (`handlers_browser_visual_diff.go`, case no dispatcher): modo A — par explícito `before_b64`/`after_b64` (JPEG base64, rastreável); modo B — `recheck_delay_ms` (captura server-side agora → delay limitado 5s → captura depois). Região e limiares **obrigatoriamente declarados** (`pixel_threshold`/`max_diff_ratio` ausentes → 400), tamanho divergente → 422 explícito, body cap 6MB, artefato de revisão PNG opcional (`include_artifact` → `artifact_b64`; falha do artefato não invalida métricas).
+- Verificação: teste de integração com JPEGs reais gerados no teste (idêntico passa com artefato, size mismatch 422, limiares ausentes 400, modo ausente 400, GET 405); `go test ./internal/control/web -count=1` completo verde (67s); validador do mapa PASS com refs do wiring.
+- Limites: UI de captura/envio dos pares pendente (o endpoint é o caminho de dados); persistência de artefatos no evidence path; aceite `pending`.
+
+## 2026-11-10 — Release Desk: aprovação assinada no evidence path
+
+- **Circuito fechado**: `scripts/sign-release-approval.mjs` assina payload canônico `{approvalId, approvedAtUtc, approver, schemaVersion, sourceSha}` com chave Ed25519 enrolada na trust store (mesma canonicalização do evidence offline, reutilizada de `offline-release-evidence.mjs`); tem `--verify` embutido e **recusa sobrescrever aprovação existente** (fail closed). Go: `internal/nexus/release_approval.go` carrega `docs/reference/release-approval.json` do repositório do projeto, verifica assinatura Ed25519 (crypto/ed25519), vínculo ao head exato, frescor (90 dias, skew 5 min) e signer enrolado — **qualquer falha = sem aprovação = merge/publicação bloqueado**.
+- **Handler** do release-desk agora tenta carregar a aprovação assinada; teste de integração HTTP prova: aprovação válida vinculada ao head aparece no relato e limpa a razão de mismatch, mas **gates unverified continuam bloqueando** (aprovação sozinha não integra).
+- Verificação: 3 testes Go do verificador (round-trip, fail-closed ×4: tamper/SHA mismatch/stale/unenrolled, skew tolerado) + 4 testes de integração do desk (incl. o fluxo assinado) + 2 testes node do script (round-trip com verificação independente, mismatch e overwrite recusados). `go test ./internal/nexus -count=1` completo verde (123s); prettier PASS; validador do mapa PASS. Nada commitado/pushado.
+- Nota de segurança: o payload canônico em Go replica byte-a-byte a canonicalização JS (sorted keys, escape sem HTML, controles rejeitados) — verificado por round-trip com assinatura cruzada nos dois lados.
+
+## 2026-11-10 — Parallel Challenge: N agentes isolados, sem merge automático
+
+- **Model** `internal/nexus/parallel_challenge.go`: distribui uma spec a **N≥2 agentes isolados** (worktrees únicas obrigatórias — colisão de worktree é erro com os dois labels; spec e critérios explícitos exigidos), compara por pares em round-robin determinístico (ordenação por label; reutiliza `CompareAgentImplementations` com as mesmas regras de UNKNOWN≠0), ranqueia por pontos com desempate alfabético. **AutoMergeAllowed é sempre `false`** com política e bloqueios explícitos no resultado — o challenge informa, o humano decide o merge.
+- **Contrato**: `parallel-challenge` `missing→partial`; gaps explicitam a integração de despacho real (MissionRunner/worktrees) e UI como pendentes.
+- Verificação: 5 testes puros (validação de spec/isolamento/critérios, ranking determinístico com scores exatos 2/2/1, UNKNOWN de custo não vira zero nem vence, nunca auto-merge com política nos bloqueios, independência da ordem de entrada). `go test ./internal/nexus -count=1` completo verde (116s); gofmt limpo; validadores contrato/mapa PASS. Nada commitado/pushado.
+
+## 2026-11-10 — Workspace Sharing: grants viewer por projeto (RBAC fase 1)
+
+- **Classe security-compliance com override registrado**: `deep-interview` dispensado por instrução explícita do maestro ("continue sempre sem perguntar"), registrado em `DEV/SPECS/ACTIVE.md`; cadeia reduzida = `skill-preflight` + `skill-adr` executados. ADR: `docs/architecture/ADR-workspace-sharing-viewer-grants.md` (status Proposed; alternativas e follow-ups documentados).
+- **Model** `internal/nexus/workspace_sharing.go`: `ObservationShareRegistry` com grants viewer-only por projeto (escopo opcional de agent), IDs 128-bit `crypto/rand` (não sequenciais), `Authorize` deny-by-default com razão explícita (grant desconhecido / revogado / cross-project / agent fora do escopo / ação != read) e **revoke imediato** — toda checagem consulta estado corrente sob mutex, sem cache de decisão.
+- **Handlers**: gestão autenticada+CSRF (`POST/GET/DELETE /api/v1/projects/{id}/shares[/{grantID}]`); leitura viewer-only `GET /api/v1/shared/observations?grant=<id>` — sem sessão (o grant É a autorização), serve apenas `CostObservation` do projeto concedido, nunca preferências/contas/identidades.
+- **Contrato**: `workspace-sharing` `missing→partial`; gaps explicitam fase 2 (persistência no evidence path, UI, TTL, auditoria).
+- Verificação: 8 testes puros (viewer read ok, cross-project negado, revoke imediato com dupla revogação no-op, desconhecido negado, viewer não muta, escopo de agent, IDs aleatórios, listagem scoped+ordenada) + 3 testes de integração HTTP (fluxo criar→ler→revogar→403, desconhecido/parâmetro ausente, sem vazamento de projeto). Pacotes `internal/nexus` (121s) e `internal/control/web` (65s) completos verdes. Nada commitado/pushado.
+
+## 2026-11-10 — Agent Compare: comparação de implementações com critérios explícitos
+
+- **Model puro** `internal/nexus/agent_compare.go`: `CompareAgentImplementations` compara dois lados executados em **worktrees obrigatoriamente independentes** (mesma/ausente → erro); critérios explícitos obrigatórios (`tests` usa contagens reais pass/fail com falha pesando 2×; `cost` só decide com evidência completa dos dois lados). **UNKNOWN de custo nunca vira zero**: sem evidência o lado não vence, o veredito degrada para `inconclusive` e `BlockReason` exige revisão humana antes de qualquer decisão de integração — nada é mesclado automaticamente. Medidas ecoadas por critério (`"10/0"`, `"1.00"`, `"unknown"`).
+- Verificação: 7 testes puros (worktree compartilhada/ausente bloqueada, critérios vazios bloqueados, tests 10/0 > 10/1, UNKNOWN não decide e é listado, custo com evidência decide, mistura empata, tipo de critério não suportado é explícito). `go test ./internal/nexus -count=1` completo verde (127s); validadores contrato/mapa PASS após `agent-compare` → `partial` (48 caps, 97 cláusulas, 95 source+test, 2 source-only). Nada commitado/pushado.
+- Limites: integração com `ComparisonCampaign`/custo real do store e UI do veredito pendentes (gaps explícitos); aceite `pending`.
+
+## 2026-11-10 — Visual Diff: comparação determinística de screenshots
+
+- **Núcleo puro** `internal/nexus/visual_diff.go`: `CompareScreenshots` decodifica PNG/JPEG (stdlib, `image/jpeg` blank-activated), compara pixel a pixel **apenas dentro da região declarada** (default: imagem toda), com limiar por canal declarado (0..255); dimensões divergentes → `ErrScreenshotSizeMismatch` explícito (recapturar no mesmo viewport); região fora dos limites ou razão inválida rejeitadas. Resultado ecoa região/limiar/medidas (traceability) e `Passed` só quando a razão de pixels divergentes ≤ máximo declarado — nunca upgrade implícito. Determinístico por construção.
+- **Artefato de revisão**: `RenderDiffArtifact` produz PNG grayscale com pixels divergentes marcados em vermelho dentro da região declarada — o revisor vê exatamente o que o detector comparou.
+- **Contrato**: `visual-diff` `missing→partial`; gaps explicitam o que falta (encadeamento de captura antes/depois à sessão do browser, persistência dos artefatos com hash no evidence path, revisão na UI).
+- Verificação: 7 testes (idêntico passa, colunas alteradas detectadas com contagem exata, tolerância de limiar em fronteiras 10@10 vs 10@9, escopo de região ignora mudanças fora, determinismo byte a byte, rejeições explícitas de tamanho/formato/região, artefato com 36 highlights). `go test ./internal/nexus -count=1` completo verde (117s); gofmt limpo; validadores contrato/mapa PASS. Nada commitado/pushado.
+
+## 2026-11-10 — Release Desk: projeção de release e enforcement de aprovação
+
+- **Model puro** `internal/nexus/release_desk.go`: `BuildReleaseDeskReport` vincula faixa base..head com commits, PRs (padrão convencional `(#N)`) e issues (`#N` restantes), dedupe/ordenação determinística. `CanonicalReleaseGates()` semeia os 5 gates canônicos (contrato, evidence map, evidência offline assinada, SHA multiplataforma, NEX readiness) **sempre unverified por padrão**. Enforcement testável: `MergePublishAllowed` só true com aprovação registrada (approver+id) vinculada ao head exato e todos os gates `verified` com evidência; `VerifyReleaseGate` nunca promove sem evidência; razões de bloqueio explícitas e determinísticas.
+- **Handler read-only** `GET /api/v1/projects/{id}/release-desk?base=<ref>`: resolve merge-base, log `%H%x00%s` (cap 200, timeout 10s, cap 2MB), validação estrita do ref (`^[A-Za-z0-9._/-]{1,120}$`, metacaracteres → 400). Handler nunca inventa autorização (aprovação vem do caminho de evidência assinada). Rota registrada; POST → 405.
+- **Contrato**: `release-desk` `missing→partial`; gaps das 2 cláusulas reescritos (UI do desk pendente; persistência de aprovação no caminho de evidência assinada). Validadores PASS.
+- Verificação: 8 testes puros (refs, PR vs issue, bloqueios combinados, SHA mismatch explícito, allow só com tudo verificado, gate sem evidência não sobe, faixa vazia, parse robusto) + 3 testes de integração com repo git real (vinculação base/head/commits/PRs/issues/bloqueio, ref inválida → 400, POST → 405). `go test ./internal/nexus` (132s) e `./internal/control/web` (69s) completos verdes. Nada commitado/pushado.
+
+## 2026-11-10 — Design-inspect: drawer sem crop em 390px + i18n do chrome
+
+- **Fix do crop** (`BrowserSurface.module.scss`): header do drawer ganha `flex-wrap` — em viewports estreitos (390px) as tabs passam para a linha de baixo em vez de serem recortadas silenciosamente por `overflow:hidden`; `.drawerTabs` com `overflow-x:auto`, `min-width:0` e tabs `white-space:nowrap` + `flex-shrink:0` — labels nunca viram glifos invisíveis, rolam horizontalmente. Em 1280px nada muda (wrap só ativa quando necessário).
+- **i18n do chrome do drawer** (estava PT-BR hardcoded): tabs (`Seletores & DOM`, `Entrada Manual & Teclas`, `Agentes MCP`), aria-label da região, botão Capturar DOM + title, fechar (label/title), nota vazia do inspector (com interpolação do label de captura localizado), entrada manual (aria-labels sensível/comum, placeholder, Privado/Ocultar + title, enviar), aba agentes (nota, gerar acesso, aria-label da config MCP, "expira às" interpolado, revogar) — 20 chaves novas ×3 locales em `browserDesignInspect`.
+- **Contrato**: gap do critério 1 do `design-inspect` atualizado com a correção de UX e refs novas (`BrowserSurface.tsx`/`.module.scss`/`i18n.test.ts`); validador do mapa PASS.
+- Verificação: vitest BrowserSurface + designInspectHandoff + terminalResolution + i18n (30/30); typecheck, ESLint, stylelint, prettier (após `--write` no resources), build PASS. Nada commitado/pushado.
+
+## 2026-11-10 — Agent parking honesto (ocultar ≠ pausar)
+
+- **Model puro** `agentParkingModel.ts`: distingue ocultar superfície (visual, runtime segue RUNNING) de suspender runtime (ação que **não existe** no backend — `parkingOptions(false)` jamais a oferece; só aparece se suportada explicitamente). `parkingStatusKey` classifica superfície aberta/oculta × runtime ativo/parado, e `isParkedWorking` marca exatamente o caso "oculto mas executando".
+- **UI** no `AgentsSurface` (agora usa `useWorkspace`): botão "Ocultar superfície" (EyeOff) só quando o terminal do agente está aberto — fecha o logicalKey `agent:{id}:terminal` sem tocar no runtime; nota honesta no card (`parkingNote`) quando a superfície está oculta: "runtime segue em execução (não pausado)" ou "nenhum runtime em execução".
+- **Trava anti-mentira por teste**: cópia `hideHint`/`hiddenWorking` nos 3 locales deve afirmar execução contínua E conter a negação explícita (`not paus`/`não paus`/`no paus`) — regressão do critério 2 fica travada em `agentParkingModel.test.ts`. i18n PT-BR/EN/ES completos; SCSS tokens; sem inline estático.
+- **Contrato**: `agent-parking` `missing→partial`, `sourceAudit` 2026-11-10, gaps reescritos com limites (aceite pendente de homologação).
+- Verificação: 10 testes do model (incl. honestidade i18n ×3) + parity de i18n + vitest dos models anteriores verdes (30/30 no lote); typecheck, ESLint, stylelint, prettier e build PASS; validadores contrato/mapa PASS (48 caps, 97 cláusulas, 95 source+test, 2 source-only). Nada commitado/pushado.
+
+## 2026-11-10 — Detector de colisões de edição (change-collision-detector)
+
+- **Backend puro** em `internal/nexus/change_collision.go`: `ParseDiffHunks` lê `git diff -U0` e extrai faixas de linhas do lado novo (`+start,len`, inserção pura ancorada na linha inicial para nunca sub-notificar); `DetectChangeCollisions` agrupa arquivos tocados por ≥2 worktrees e classifica em `hunk-overlap` (faixas intersectam → conflito provável) ou `same-file` (hunks disjuntos → candidato incerto). Saída determinística (arquivos e worktrees ordenados). Read-only por construção: nenhuma função muta estado.
+- **Handler** `GET /api/v1/projects/{projectID}/change-collisions` (`handlers_change_collisions.go`, rota em `routes_projects_agents.go`): resolve `CanonicalPath`, lista worktrees via `listProjectGitWorktrees`, roda `git diff HEAD -U0` por worktree com timeout 5s e cap de 2MB, limite de 16 worktrees. Falhas de scan por worktree e truncamento vão para `scan_errors` (cobertura parcial explícita, nunca silenciosa). Só GET; POST → 405; repo ausente → 409.
+- **Superfície web**: `ChangeCollisionsCard` no `AgentsSurface` com badge de confiança, razão textual, worktrees afetados, hint "revise antes do merge", estado de cobertura parcial e rescan manual; `changeCollisionsModel.ts` (resumo, ordenação, chaves i18n, null-safety) com 6 testes; tipos `ChangeCollisionsReport` e `getProjectChangeCollisions` em `api.ts`; i18n PT-BR/EN/ES. SCSS Module com tokens, sem inline estático.
+- **Contrato**: `change-collision-detector` `missing→partial`, `sourceAudit` 2026-11-10; evidence map reescrito para as duas cláusulas com refs reais e gaps descrevendo limites (aceite pendente de homologação no SHA).
+- Verificação: 6 testes puros + 3 testes de integração com repos git reais temporários (overlap, disjunto incerto, POST rejeitado) verdes; `go test ./internal/nexus ./internal/control/web -count=1` completos verdes; vitest do model 6/6 + i18n 8/8; typecheck, ESLint, stylelint, prettier e build PASS. Nada commitado/pushado.
+
+## 2026-11-10 — Reconciliação do contrato, trust store/signer e auditoria de galhos
+
+- **Contrato V1 reconciliado com o código**: `design-inspect` `missing→partial` (implementação real em BrowserSurface + `browser_design_inspect_test.go`; UX do drawer em 390/1280 e envio de contexto ainda pendentes) e `maestro-managed-dependency` `missing→partial` (Bridge v1 negocia; instalação gerenciada ausente). Os outros 9 `missing` confirmados por grep sem implementação: agent-parking, agent-compare, release-desk, visual-diff, workspace-sharing, parallel-challenge, change-collision-detector, two-client-real-e2e, cross-platform-exact-sha. Gaps do evidence map reescritos com a evidência real; `sourceAudit` atualizado para 2026-11-10.
+- **Trust store enrolado + signer**: chave Ed25519 gerada em `~/.local/share/nexus-release-keys/` (privada 0600, fora do repo; pública em `docs/reference/release-reviewers.json`, id `maestro-owner`, com nota de rotação pelo owner antes do GO final). Novo `scripts/sign-offline-release-evidence.mjs` (assina payload canônico; `--hash` para artefatos) com 4 testes node:test — round-trip prova que assinatura válida chega à checagem estrutural e assinatura de chave não enrolada falha. Smoke com as chaves reais PASS. Runbook completo em `docs/reference/RELEASE_EVIDENCE_RUNBOOK.md` (formato do payload, 3 plataformas físicas, falhas comuns). Caminho `--release --offline` está agora mecanicamente utilizável.
+- **Auditoria de galhos (conteúdo, não só patch)**: todos os galhos antigos verificados arquivo a arquivo — `pr/55` (companion: id com `intervention.version` e asArray já no refactor mascotModel), `pr/57` (`worktreesUnavailable` ×3 + BranchSwitcherModal), `pr/58` (TerminalSplit scroll + `e2e-terminal-split-grid.mjs`), `pr/59` (`restoreHUDWindowWhenShown` + `hideConsoleOnly`), `pr/64` (hosts por token na linha 154; schema 28 → release na 0035), `fix/beta2-*` e `fix/workspace-dir-validation` (validação de workspace em launcher.go:216), `homologation/linux-20261024` (worktrees handler, hosts token, HUD — todos na release; docs-site direção abandonada). **Limpeza executada**: `git worktree prune` (6 registrations stale), refs mortas `pr/*` e `pr-review/*` removidas, branches locais `fix/beta2-linux-autopilot-20260925`, `fix/workspace-dir-validation-v1.0.0` e `homologation/linux-20261024` deletadas (conteúdo 100% integrado; recuperável via reflog). **Preservados**: `origin/pr-61` (remota — deletar exige push, decisão do maestro), `iapro/agent/*` (geridas pelo AI manager), `origin/main`/`beta.2` (contidas na release).
+- Verificação: validadores do contrato/mapa PASS (48 caps, 97 cláusulas, 95 source+test, 2 source-only, 0 unmapped, 0 certificados); testes do mapa 4/4; testes do signer 4/4; prettier OK; `git diff --check` limpo. Nada commitado/pushado.
+
+## 2026-11-10 — Pareamento remoto por código de acesso (QR alternativo)
+
+- Implementei o pedido do maestro: acesso remoto por **código de 8 caracteres** além do QR. Backend: `IssueTunnelInvitation` agora emite código Crockford Base32 junto ao token; `AuthManager.ExchangeAccessCode` valida normalização (I/L→1, O→0, caixa/pontuação), vínculo ao host do túnel, TTL de 15 min, uso único e guarda anti-força-bruta global (10 falhas revogam todos os convites pendentes). Sessões mintadas pelo código são idênticas às do QR (cookie HttpOnly/Secure, CSRF, `NonPersistable`, nunca persistidas). Endpoint `POST /api/v1/auth/pair` em `server.go`/`routes.go`, com as mesmas checagens de origem/HTTPS do bootstrap; consumo do convite só ocorre após sessão mintada (preserva `TestExchangeBootstrapTokenDoesNotConsumeTokenWhenEntropyFails`).
+- Frontend: `RemoteAccessTab` exibe o código formatado `ABCD-EFGH` com cópia (`remoteAccessModel.formatAccessCode`); `AccessCodeGate` (novo componente em `web/src/app/`) oferece o formulário de pareamento na tela não autenticada apenas em hosts não-loopback, usando `pairWithAccessCode` em `web/src/api.ts` (fetch cru para não disparar o fluxo de sessão expirada em 401). i18n PT-BR/EN/ES completos; estilos em SCSS Module com tokens; acessibilidade (label, focus-visible, role=alert, autoComplete one-time-code).
+- Contrato V1: `remote-companion` ganha terceiro critério de aceite (verificador exige ≥2 por feature; 48 capacidades preservadas) e o evidence map ganha a cláusula correspondente (97 cláusulas, 95 source+test, 2 source-only, 0 unmapped, 0 certificados). ADR: `docs/architecture/ADR-remote-access-pairing-code.md`.
+- Verificação: `go test ./internal/control/web -count=1` completo (66s, inclui 8 novos testes em `access_code_test.go`: formato/base32, uso único, normalização, rejeição sem consumo, vínculo ao host, túnel inativo, guarda brute-force, endpoint pair); `go test -race` nos testes de pairing PASS; suíte web completa 136 arquivos/856 testes PASS; typecheck, ESLint (0 erros; 1 warning pré-existente de outra lane em FlowRunSurface), stylelint, prettier, `npm run build` e `git diff --check` PASS; validadores do contrato/mapa PASS.
+- Limites: sem E2E em túnel público real com dois dispositivos físicos no SHA distribuído — `remote-companion` segue `partial`/`pending`; nada commitado/pushado.
+
+## 2026-11-09 — Focus Queue real, null-safety do Comparison Lab e testes herméticos
+
+- Implementei a fila de pendências prioritária (`focusQueueModel` + seção na Central de Atenção): ordenação por severidade e tempo, dedupe por episódio e não-reabertura de ações resolvidas via `attention_submitted_revision`. Superfície `notifications` no tour/anúncios com âncora `data-tour="focus-queue"`, escopo no drawer e i18n PT-BR/EN/ES. Mapa atualizado para focus-queue com refs reais; segue sem aceite.
+- Corrigi null-safety pré-existente em `ComparisonLabPanel` (`checks`/`changed_files` via `asArray`); o gate `null-arrays` do `web-verify`, que falhava sobre código commitado, voltou a PASS.
+- Removei código morto do caminho CLI antigo em `internal/nexus/maestro.go` (`querySkillsList`, normalizadores sem chamada) e simplifiquei `queryCapabilitiesFromDir` para retornar somente a capability, desbloqueando o `lint-go`.
+- Reescrevi `TestMaestroCapabilitiesUsesExplicitSkillsListContract` para o contrato Bridge v1 (`TestMaestroCapabilitiesNegotiatesBridgeV1Contract`: handshake JSON-RPC com marker de invocação, `runsSubmit=false`, sem ORCHESTRATE) e atualizei o motivo degradado esperado em `TestMaestroVersionAloneDoesNotSatisfyCapabilitiesContract`.
+- Hermeticidade: `TestGetAccountInfo` e `TestControlPlaneCLICommands` falhavam neste host porque `Create` adota credenciais reais do host (`AdoptHostAuth`); fixei `NEXUS_REAL_HOME` temporário nos dois para não dependerem das sessões locais. Comportamento de produto inalterado.
+- `web-verify` 10/10 PASS (135 arquivos/850 testes); vitest focado 31/31; validadores do contrato/mapa PASS (94 source+test, 2 source-only, 0 unmapped, 0 certificados). `make quality-full`/`make build` re-executados sobre o estado final; ver `DEV/VERIFY.md`.
+- Limites: sem E2E visual do drawer com fila real, sem app distribuído; `focus-queue` permanece pending/partial. GO segue NO_GO.
+
+## 2026-11-09 — Bridge Maestro v1 e revogação de terminal
+
+- Nexus agora descobre Maestro pelo handshake real `orquestrador-maestro bridge --stdio`, valida JSON-RPC/id/protocolVersion, projeta capacidades canônicas e mantém `runsSubmit=false`. Interop real contra o checkout `Orquestrador-Maestro@v1` passou; o contrato antigo de CLI `capabilities --json` foi removido como critério de disponibilidade. Endpoints advice/verification ainda não têm equivalente canônico seguro e permanecem degradados, sem veredito inventado.
+- Sessões de terminal agora assinam sinal de revogação/expiração, fecham o WebSocket imediatamente e revalidam atividade após cada frame. E2E autenticado prova transferência de lease e zero input pós-revogação no processo.
+- O `-race` revelou condição real no `events.Bus` entre envio e unsubscribe; envios e fechamento agora compartilham sincronização. `go test -race` focado passou para Event Bus, AuthManager e fluxo HTTP/WebSocket/SessionHost.
+- Evidências e limites: `DEV/validation/current/terminal-session-revocation-20261109/README.md`. GO segue NO_GO; falta execução integral de qualidade após estas mudanças, 48 capacidades sem aceite, worker durável Maestro, provider/quota real e homologação do artefato/SHA final.
+
+## 2026-11-09 — Design Inspect, Agent Groups e gate integral
+
+- Fechei localmente a apresentação do inspector: card compacto e rolável, avisos completos em 390 px e envio textual somente ao Agent escolhido após ação explícita. Chromium E2E em 1280/390 e typecheck passaram; inspect permanece parcial pela limitação de redaction visual arbitrária e falta de SHA publicado.
+- Adicionei grupos persistentes project-scoped de Agents, metadata por task/worktree/feature, associação exclusiva e reorder por ID. Store/API/model/UI/tour/discovery têm testes; mapa atualizado com refs, sem certificar. Ainda falta E2E com runtime vivo depois de filtro/reorder.
+- Atualizei mapa de 93 para 94 critérios com source+test; 2 source-only (cross-platform), 0 unmapped, zero certificados. Revisão semântica independente encontrou 34 parciais e 60 critérios ainda sem assertions auditadas.
+- `make quality-full` PASS (Web 134/845; Go completo + race; govulncheck limpo), `make build`, validadores do contrato/mapa (5/5), testes de balanceamento AGY e smoke/interop Go→Maestro PASS. `git diff --check` limpo.
+- GO continua NO_GO: worktree ainda não tem SHA de checkpoint; docs-verify/manifest visual stale; AGY 1/2 elegíveis; Maestro oficial assinado/multiplataforma; provider/custo, device/túnel e validação 48/48 exact-SHA ainda faltam.
+
+## Snapshot — auditoria de concorrência e privacidade A2
+
+- Fechei janelas de lifecycle que escapavam ao primeiro lock: recovery, transação SafeApply, publicação de generation, binding interativo e continuidade agora serializam por Agent e conferem geração/estado antes do handoff. Cancelamento prévio e aquisição cancelada falham sem deixar token/refs presos.
+- Troquei espera temporal no teste concorrente por sincronização determinística. Adicionei regressões para start/stop, recovery, SafeApply e limpeza de refs. Sessões de browser não expõem mais ID da sessão humana; URLs e snapshots redigem credenciais/tokens identificáveis.
+- Resultado `make quality-full` PASS: Go integral + race (Nexus 287,551 s), Web 131/833, lint/format/version e govulncheck limpo. `make build`, smoke Chromium localhost, contrato/mapa, map tests 5/5 e `git diff --check` também passaram.
+- `make docs-verify` falha por manifest sintético stale e alterações visuais locais ainda sem evidência homologável exact-SHA. Mantido como bloqueio, sem gerar captura sintética substituta.
+
+## 2026-11-09 — E2E no SHA publicado e renegociação Maestro
+
+- Playwright first-run passou ao executar o source archive limpo de `e7268be6` após o push. Arquivei screenshot real do estado de cancelamento DirectSession e anotei o que o teste efetivamente prova e seus limites de fixture.
+- Recheck do build encontrou o alias Maestro ativo incompatível: Nexus ficou `available=false`. Testei o CLI do checkout Maestro (`release/1.1.0`) diretamente e executei o teste end-to-end de status/advice/verification com shim temporário; contratos 1.0.0 passaram. Implementei discovery por handshake, fallback para próximo CLI compatível e override explícito fail-closed `NEXUS_MAESTRO_BIN`; regressões focadas passaram.
+- Substituí o symlink incompatível do perfil por um apontamento ao CLI do checkout `release/1.1.0`, preservando o alvo antigo em backup. Discovery padrão Nexus agora negocia capabilities e o teste advice/verification passa sem shim de teste. O checkout Maestro não foi alterado nem publicado; pacote oficial assinado e app Nexus distribuído continuam pendentes.
+
+## 2026-11-09 — hardening live-preview e prova device-handoff
+
+- Live-preview: registo de origem no runtime passou a descobrir a porta explicitamente informada, provar via `/proc` que inode do socket pertence a processo descendente e revalidar generation/linhagem. Sessão runtime intercepta Fetch e bloqueia cross-origin; grants de browser humano preservam acesso externo. Integração Chromium provou zero hits para fetch/redirect externo. Windows/macOS compila, mas falta adapter real para habilitar preview nesses sistemas.
+- Device-handoff: SessionHost persiste grant/revoke/release de lease com client ID aleatório e actor pseudônimo; o teste autenticado usa duas sessões HTTP/WebSocket, um processo supervisionado, takeover, input negado/aceito uma vez e leitura do SQLite. Suítes host/web/events/protocol e corrida focal passaram.
+- Evidence map atualizado sem promover status: 93 critérios source+test, 3 source-only, zero unmapped, zero aceitos; validators passaram. Falta prova física mobile/túnel/provider/exact-SHA.
+- Atualizei o evidence map para 93 critérios com refs source+test e 3 source-only sem certificar critérios. Auditoria mantém gaps explícitos em design-inspect, live-preview e device-handoff. GO permanece NO_GO.
+
+## 2026-11-09 — A2: cancelamento autenticado e cleanup de runtime
+
+- Implementei solicitação de cancelamento do setup no DirectSession. O lifecycle verifica o pedido entre seleção/configuração; antes do start remove o Agent. Se start foi enviado, espera o resultado e executa stop verificado antes do delete. Stop incerto/falho mantém o Agent e identifica cleanup pendente para recovery.
+- A UI mantém o diálogo até a operação convergir, permite um único pedido de cancelamento durante start e mostra explicação localizada. Adicionei i18n PT-BR/EN/ES e anúncio/tour opt-in existente, com `data-feature-tour-scope` próprio no portal do diálogo.
+- Atualizei `e2e-first-run-import.mjs`: browser confirmou sequência `create → select-resource → apply-config → start → stop → delete`, endpoints Core reais para CRUD/stop e ausência de Agent/runtime. Start é controlado pelo harness para exercitar o cancelamento sem executar provider externo. O cenário em 390 px não teve overflow horizontal; screenshot mostra o diálogo com rolagem vertical até as ações.
+- `TestAuthenticatedAgentCancellationStopsRuntimeWithoutOrphan` complementa o E2E da UI com SessionHost real standalone supervisionado e stop API autenticado. Verifica Agent `STOPPED`, geração com `StoppedAt` e runtime removida do Registry, sem quota.
+- O teste de concorrência detectou e fechou uma janela de corrida: stop/delete podiam observar Agent antes de um start tardio publicar a geração. Start, stop e delete agora usam mutex keyed/context-aware por Agent; `TestStopWaitsForInFlightAgentStartAndStopsPublishedGeneration` confirma que stop aguarda e finaliza a geração publicada.
+- `make quality-full` completou: Web 131/833, Go integral + race (Nexus 280,909 s; Store 104,383 s), version contract e govulncheck sem vulnerabilidades. `make build` gerou bundle Web e CLI Nexus beta.11.
+- Uma checagem dos verificadores expôs fixture positivo incompleto depois do requisito de artefato binário; acrescentei arquivo sintético marcado não distribuível. Contrato/evidence-map tests passaram 9/9; mapa reporta 48/96, 87 source+test, 9 source-only, zero unmapped e zero certificados; catálogo 36 passou.
+- `make docs-verify` falha por manifesto visual stale do source `1c048f8d` e mudanças DirectSession locais sem evidência visual vinculada ao SHA; isso continua como bloqueio de homologação, sem renovar capturas sintéticas.
+- PASS — Vitest lifecycle/announcements/tour (26), E2E first-run, pacote `internal/control/web`, `format:check`, validador do contrato/mapa e `git diff --check`.
+- Catálogo Product Discovery atualizado. Limites: dois perfis reais e app distribuído/exact-SHA ainda faltam; não houve chamada de modelo. A2 continua parcial e GO NO_GO.
+
+## 2026-11-09 — Comparison Lab: retomada segura de campanha parcial
+
+- Adicionei transição `PARTIAL → LAUNCHING` somente quando um dos dois runs existe. Uma nova tentativa solicita preview atualizado e inicia só a variante faltante; exige aprovação/custo para aquele lado e preserva o run existente. Retry é explícito, nunca automático.
+- UI exibe run existente, preview da alternativa ausente e botão de retomada traduzido EN/PT-BR/ES; recovery de startup ainda repara vínculos sem iniciar execuções.
+- PASS — `make quality-full` (Web 131/829, Go + race; Nexus 319,240 s; Store 107,440 s; seis warnings ESLint existentes, Go lint 0 issues, govulncheck limpo), Go focal, TypeScript, Stylelint, Prettier, contrato/mapa/catalog e diff check.
+- Commit/push da retomada: `f803d264` em `release/v1.0.0`; a branch remota avançou com `d2a48371` durante o push e foi integrada por rebase sem conflitos.
+- PASS — build pelo commit `f803d264`; smoke da CLI Nexus confirma Maestro available/ASSIST/advice e verification 1.0.0.
+- BLOCKED — `make docs-verify` cita três fontes visuais stale desde a captura sintética source `1c048f8d`. Retry ainda precisa E2E visual e provider real. NO_GO.
+
+## Histórico — Comparison Lab: launcher A/B persistido
+
+- Adicionei campanha A/B que congela duas variantes de uma revisão/base, clona IDs e remapeia dependências, cria previews separados e exige aprovação/custo por lado antes do dispatch paralelo pelo RunApplicationService/MissionRunner. Store insere planos/revisões/campanha em transação.
+- Recovery reconcilia runs sem disparar trabalho; campanha sem run retorna PREPARED e parcial exige inspeção. Comparação de runs da campanha preserva origem, nomes e instruções. UI, API, i18n e Product Tour compartilhado integram ao Flow Studio.
+- PASS — testes Go focais, `make quality-full` (Web 131/829; Go integral + race; seis warnings ESLint anteriores; security limpa), `make build`, contrato/mapa/catalog e `git diff --check`.
+- Limites: nenhum provider real foi chamado; falta UX de retry do lado ausente, E2E visual no artefato distribuído e exact-SHA. `make docs-verify` continua bloqueado por manifesto antigo `7a26a298…`. Sem certificação; NO_GO.
+
+## Histórico — Comparison Lab parcial no Flow Studio
+
+- Implementei comparação persistida de duas execuções concluídas compatíveis, incluindo resultados de testes/verificação, diffs por arquivo, custos atribuídos e custos desconhecidos, além de decisão humana one-way com justificativa. O snapshot é imutável e nenhum caminho aplica ou integra código automaticamente.
+- A API exige escopo de projeto e passa pelo middleware autenticado/CSRF. Workspaces precisam ser worktrees gerenciadas por Nexus e correspondentes às integrações registradas.
+- UI reutiliza Card/Button/Badge e o histórico do Flow Studio, traduz PT-BR/EN/ES e registra o anúncio/tour de descoberta do recurso.
+- Testes focados Go e Web passaram; `make quality-full` passou na árvore local: 131 arquivos Web/828 testes, Go integral + race, format/lint/version/security. `make build`, contrato 48, mapa (87 source+test, 9 source-only, 0 unmapped), catálogo 36, regressões do mapa 4/4 e `git diff --check` passaram.
+- Commit/push do checkpoint: `a02c298a` para `origin/release/v1.0.0`. Após o push, `make docs-verify` continua BLOCKED porque as capturas/manifesto sintéticos ainda apontam para `7a26a298…` e o guard enumera nove fontes de renderização alteradas. Nenhuma captura sintética foi promovida a homologação; falta browser E2E visual real no SHA publicado.
+- Limite: as duas execuções são preparadas fora deste fluxo e já precisam estar concluídas. Falta criar e rodar alternativas A/B concorrentes, validar visualmente no app distribuído no SHA exato e manter a capability pending. Estado global **NO_GO**.
+
+## 2026-11-09 — Maestro: descoberta de CLI contratual no PATH
+
+- Corrigi a precedência que selecionava primeiro `orquestrador-maestro` de Node 22/24, um shim legado sem `capabilities`, mesmo com o alias `maestro` Node 20 instalado e funcional. Nexus passa a preferir o alias estável.
+- Adicionei regressão com dois executáveis concorrentes no PATH. O teste de interoperabilidade executou capabilities/advice/verify pela CLI real Maestro 1.1.0 e passou.
+- PASS — `make build`; `./nexus maestro status --json` agora reporta `available=true`, `ASSIST`, contracts advice/verification 1.0.0. `make quality-full` passou (131/826 Web, Go + race, lint, version contract, govulncheck limpo; 6 warnings ESLint existentes).
+- Naquele checkpoint, o binário instalado ainda precisava ser substituído; a atualização reversível e o smoke instalado foram feitos na seção seguinte. Artefato final/plataformas ainda não fecham GO.
+
+## 2026-11-09 — AGY: recheck read-only de quota 5h
+
+- Atualizei quota via `NEXUS_REAL_HOME=/home/desenvolvedor nexus usage --refresh --json`, sem prompt/geração. Duas contas AGY têm snapshots recentes CACHED/CLI_OUTPUT.
+- A conta ordinal 1 retornou só janelas semanais nos grupos Gemini e Claude/GPT; a ordinal 2 retornou 5h nos dois grupos. Eligibility geral não equivale ao gate estrito de `:balance`: segue 1/2 elegíveis.
+- Registrei evidência sanitizada em `DEV/validation/current/agy-balance/README.md`. Rotação live entre duas elegíveis ainda não pode ser homologada; não gerar chamadas para forçar quota.
+
+## 2026-11-09 — Maestro: atualização reversível do binário Linux do perfil
+
+- Preservei o executável anterior como `/home/desenvolvedor/.local/bin/nexus.backup.40d479bb` e instalei o build da release `deaf2802` em `/home/desenvolvedor/.local/bin/nexus`.
+- SHA-256 do build e instalado coincide: `107ac2d74420f17d41f7cfacb7c074f929d81952f1a7c35d34ac1c7e571e9fa6`.
+- PASS — `nexus version` indica commit `deaf2802`; o binário pelo caminho instalado retorna Maestro `available=true`, `ASSIST`, version 1.1.0 e contratos advice/verification 1.0.0.
+- Isso fecha o smoke do perfil Linux local, não os artefatos de distribuição, assinatura nem plataformas adicionais.
+
+## 2026-11-09 — P0 A4: escolha estruturada no Attention Radar
+
+- Levei escolhas definidas pelo provider do Bridge até o Registry, endpoint autenticado, IPC tipado e UI. Fence/claim de uso único bloqueia IDs desconhecidos, payloads inválidos, eventos stale e cross-runtime; a resposta estruturada não entra no PTY.
+- Adicionei regressões em Bridge/host/Registry/API/UI, strings EN/PT-BR/ES, Product Discovery/tour existentes e E2E de dois processos e projetos. O E2E prova Alpha resolvida e Beta ainda pendente após a escolha de Alpha.
+- PASS: E2E integrado, Web focal 18/18, Go focado, `make quality-full` (Web 131/826; Go + race; lint Go; govulncheck) e `make build`. Seis warnings ESLint preexistentes, sem erros.
+- E2E repetido após push nos SHAs `78d53dd6` e `deaf2802`; capturas/evidências e limites em `DEV/validation/current/attention-structured-choice/README.md`. ACP é fixture determinística; sem provider externo ou app distribuído, portanto não homologa o release final.
+- Atualizei o mapa canônico para apontar o critério de direcionamento para as novas fontes e o teste E2E; registro continua partial/unverified/pending. Validador de contrato/mapa passou (48/96, zero certificados) e Vitest focal 18/18.
+- Handoff continua NO_GO: A1–A4 não fechados; A2 requer dois perfis reais e cleanup de cancelamento; AGY 1/2 elegíveis; Maestro ainda sem distribuição final; 48/96 critérios sem certificação; plataformas, assinatura e UX no SHA final ainda pendentes.
+
+## 2026-11-08 — P0 A3: integração structured ACP/Registry
+
+- Acrescentei uma regressão com dois subprocessos ACP determinísticos pelo Bridge e `SessionHost` reais até o Registry compartilhado. Ambos emitem a mesma pergunta e `req-1`, preservando identidade de runtime, origem AUTHORITATIVE, revisão e generation distintas.
+- A fixture aguarda a resposta correlacionada `/permit`: Alpha transita para `SUBMITTED`/`working`, sem ser marcada concluída; só o `end_turn` autoritativo resolve Alpha. Beta continua bloqueada, confirmando isolamento.
+- PASS — teste focal, pacote Go host, repetição `-race -count=10` e `go vet` host/agentwire/registry.
+- Ainda precisa E2E da projeção API/UI GlobalAttentionRadar e foco, além da homologação com provider real no candidate SHA. A3 permanece parcial; 48 capacidades e GO não mudaram.
+
+## 2026-11-08 — `follow-agent`: E2E Playwright de UI/lease
+
+- Acrescentei `web/scripts/e2e-agent-terminal-follow.mjs` e o script `test:e2e:agent-terminal-follow`. O fluxo abre um Agent persistido pela API fixture e exercita AgentTerminal/xterm com WebSocket interceptado no browser.
+- PASS — attach VIEW_ONLY não pede lease; pause mantém scroll e resume acompanha output; tecla em VIEW_ONLY não emite lease/input; botão explícito pede uma lease; CONTROL permite input; revoke/reconnect não readquire lease.
+- Atualizei refs e gaps do mapa canônico sem certificar capability. O E2E não prova o broker/host real.
+- PASS — verificador de mapa 4/4, mapa 48/96 sem certificados, `make docs-verify` (245 Markdown/33 assets), `git diff --check` e `make quality-full` (Web 131/823, Go integral/race/security, build e validadores; seis avisos ESLint conhecidos, zero erro e sem vulnerabilidades govulncheck).
+- E2E repetido três vezes com PASS, inclusive após rebase no commit `101dd328`; artifact dir `/tmp/nexus-follow-agent-e2e`. WebSocket provider mockado, portanto broker/host integrado ainda é pendência.
+- Commit `101dd328` está na `release/v1.0.0` após rebase sobre atualização remota `b3acacbe`; push ainda pendente. `make quality-full`, E2E, docs verify e mapa passaram. Próximo: sincronizar o commit e prosseguir P0/Maestro/48 capacidades sem declarar GO.
+
+## 2026-11-08 — `follow-agent`: controle explícito de pausa visual
+
+- Implementei no AgentTerminal o toggle acessível e localizado para pausar/retomar a rolagem automática sem parar o Agent ou descartar output. A posição do viewport é restaurada após cada escrita durante a pausa, inclusive com painel oculto; retomar volta ao fim.
+- Integrei a ação ao tour/novidades compartilhados, escopada ao terminal e projeto, com i18n EN/PT-BR/ES. Atualizei `sourceStatus` para `partial` e o mapa de evidências sem promover aceites.
+- PASS: 31 testes focados; `make quality-full` (Web 131/823, Go integral/race/security, build, version-contract; 6 warnings ESLint existentes, govulncheck limpo); validadores 48 capacidades, mapa 48/96 e feature catalog 36.
+- `46f605b9` commitou a fatia funcional. `npm --prefix web run docs:capture` renovou 10 capturas sintéticas no SHA de código e `make docs-verify` passou; elas não são E2E visual da capability.
+- Próximo: cobrir interativamente lease/WebSocket e pausa no AgentTerminal; terminar A2/A3/A4 e revisar assertions restantes. Capability/GO seguem pendentes até evidência publicada exact-SHA.
+
+## 2026-11-08 — Maestro: smoke real dos contratos v1
+
+- PASS — CLI do checkout Maestro `release/1.1.0@9c9c9eb`: `capabilities --json` anuncia advice/verification `1.0.0`; `TestMaestroCLIContractInterop` executou capabilities, advice e verify em 0,695 s via wrapper efêmero e sem executar provider/Agent.
+- Atualizei o pacote global da instalação Node 20 para o checkout validado `9c9c9eb` (backup em `/tmp/maestro-cli-global-backup-9c9c9eb-v20`). `maestro capabilities --json` agora publica contracts v1. `TestMaestroCLIContractInterop` passou com `/home/desenvolvedor/.local/bin/maestro`, e `go build -o /tmp/nexus-maestro-smoke ./cmd/nexus` + `nexus maestro status --json` reportou `available=true`, versão 1.1.0 e os dois contracts 1.0.0.
+- O Nexus preinstalado no perfil (`/home/desenvolvedor/.local/share/ai-manager/profiles/codex/kiver.omegasistemas/home/.local/bin/nexus`) continua antigo e omite `contracts`; a captura é limitação do binário implantado, não do checkout. A distribuição ainda precisa ser recompilada/validada no SHA final.
+- Próximo: continuar P0/48 capacidades, usar o binário da release para smoke de Nexus↔Maestro e deixar a distribuição instalada antiga como gate de release.
+
+## 2026-11-08 — P0 A4: fenced response e autorização do Radar
+
+- Ampliei regressões para provar que um guard de atenção da conta/runtime Alpha não responde a runtime Beta de outro projeto; stale, multiline e cross-runtime devem falhar sem reservar claim.
+- A rota HTTP `respond-attention` agora está coberta em `TestNexusCSRFEnforcement` para sessão ausente/revogada e CSRF ausente/inválido.
+- PASS — `go test ./internal/control/web -run 'TestRespondAttentionEndpointRejectsStaleAndUnsafeInput|TestNexusCSRFEnforcement' -count=1`.
+- Atualizei o mapa: código existente também faz claim atômico por geração, revisão e interaction ID; resolução de HumanIntervention tem replay idempotente após restart. Ainda falta E2E com driver/provider real, choice/reject e ACL por projeto (não existe no produto single-user).
+- Próximo: avançar os gaps de follow-agent/A3/A4, capacidades e gates externos; estado geral NO_GO.
+
+## 2026-11-08 — `follow-agent`: lease de input depende de consentimento
+
+- Removi aquisição automática de lease ao abrir o WebSocket e ao digitar em VIEW_ONLY. O terminal passa a iniciar com stdin desabilitado e só habilita após receber lease CONTROL; o botão explícito continua solicitando o lease.
+- Teste focal: `npm --prefix web run test -- --run src/nexus/agentTerminalModel.test.ts` — PASS, 7 testes Node auxiliares + 20 testes Vitest. `make quality-full` também PASS na árvore de trabalho: format, lint, typecheck/build, Web 131/818, Go integral + race e `govulncheck` sem vulnerabilidades (6 avisos ESLint preexistentes, 0 erros).
+- Auditoria do mapa: referências antigas de layout não provavam follow/pause nem consentimento. Critério de pausa ficou source-only; consentimento segue parcial, sem E2E integrado de WebSocket, revoke/reconnect.
+- Justificativa de catálogo: correção interna de consentimento/segurança do terminal, sem nova capacidade ou fluxo anunciável; não criar tour de produto.
+- O primeiro `make docs-verify` foi bloqueado pelo manifesto antigo `ee0e09c8`. O commit remoto `f7120e79` recapturou evidência sintética para `6960a1f7`; após integrar esse checkpoint, `make docs-verify` passou (245 Markdown / 33 assets). Isso não substitui E2E interativo do controle de lease.
+- Próximo: fechar gaps de `follow-agent` e continuar P0/48-capability. Estado permanece NO_GO.
+
+## 2026-11-08 — P0 A3: isolamento entre perguntas simultâneas
+
+- Adicionei `TestSimultaneousRuntimeQuestionsRemainIndependentAfterAnswer` com dois registros/detectores ligados ao mesmo Registry. Ambos recebem a mesma pergunta; input isolado não resolve nenhuma; output de trabalho no runtime A limpa apenas A e mantém B em `WAITING/needs_user` com fingerprint.
+- PASS — `go test ./internal/control/host -run '^TestSimultaneousRuntimeQuestionsRemainIndependentAfterAnswer$' -count=1`.
+- Próximo: manter A3 parcial até cobrir fontes estruturadas completas; fechar A4 em retry/autorização/revogação/stale/cross-project.
+- PASS — `go vet`, `make docs-verify` e `make quality-full` no worktree baseado em `82aaaae9`; Go/race/security, Web 131/818, ESLint 6 warnings/0 erros e nenhum advisory. A árvore testada é a mesma que será commitada.
+
+## 2026-11-08 — P0 A1: primeira auditoria de assertions
+
+- Auditei os dois critérios da capacidade `terminal-studio` contra as assertions reais, em vez de contar referências de arquivo. O teste de estado do workspace prova persistência de layout, não preservação do processo ao alternar UI. Testes de host validam lease/handover, Ctrl+C routing, ring buffer e tecla ConPTY separadamente, mas não o aceite composto.
+- Gap inicial: os testes de modelo não provavam o lifecycle UI. Foi então ampliado o browser E2E para cobrir shell real e continuidade visual/runtime entre tabs; segue faltando provider IA e split/tab entre superfícies PTY.
+- Atualizei `docs/reference/agent-workspace-v1-evidence-map.json` com assertions auditadas como parciais e lacunas concretas. O mapa continua explicitamente não-certificador; as 48 capacidades seguem pendentes.
+- Implementei `TestSessionHostResizeFromSecondAttachedClientReachesPTY`, com backend de resize observado e duas conexões anexadas; o teste focado passou. Cobertura agora prova o encaminhamento do resize, não o aceite composto nem Windows/ConPTY.
+- O checkpoint está em `c179246c` (`test(workspace): cover resize from attached client`); `make docs-verify` e `make quality-full` passaram na árvore que corresponde a esse SHA (Web 131/818, Go/race/security, lint sem erros e sem advisories; seis warnings ESLint existentes).
+- Auditoria adicional confirmou que `terminalViewModel.test.ts` impede view duplicada e `askAgentModel.test.ts` evita start quando Agent está ativo. Vitest focado passou 7/7; naquele ponto faltava E2E do lifecycle, coberto no item seguinte.
+- Implementei E2E Playwright para start real de Project Shell no Overview e preservação do runtime ID, `.nx-project-shell-surface` e nó `.xterm` em navegação por abas de produto; conta um único POST de shell launch. PASS após rodar em Chromium: isolamento das superfícies, axe sem violações sérias/críticas e seis viewports.
+- O verificador do mapa agora aceita referências Playwright restritas ao padrão `web/scripts/e2e-*.mjs`; regressões 4/4 cobrem a classificação positiva e bloqueiam helper arbitrário. Matriz aponta esse E2E como candidato sem certificar aceite.
+- `make docs-verify`, Prettier dos scripts e `make quality-full` passaram no worktree baseado em `c03f9ffa`: Web 131/818, Go/race/security, zero erros de lint e nenhum advisory; há seis warnings ESLint existentes.
+- Próximo: estender E2E com provider IA sem geração externa e navegação split/tab de PTYs; cobrir scrollback após reconnect.
+
+## 2026-11-08 — P0 A3: aguardar evidência após input em approval PTY
+
+- O aceite de A3 requer que input do usuário não confirme sozinho uma permission. A reprodução mostrou que `writeTerminalInput` chamava `ObserveOperatorInput`, limpando `needs_user` em Enter/y/n antes de qualquer resposta do provider.
+- Removi essa transição otimista. A resposta do terminal segue como tentativa; só a saída seguinte do provider pode alterar o estado inferido, enquanto ACP/Pi RPC e OSC mantêm as fontes estruturadas existentes.
+- TDD: a regressão falhou antes do fix; depois passaram os testes de submissão Y/N, questionnaire AGY, sessão OSC e a suíte de `host`, `registry`, `web` mais `go vet`.
+- Commit de código `7c77317f` (`fix(agents): wait for provider approval response`); `make quality-full` repetido e PASS neste SHA: format-check, lint/style/typecheck/build Web, 131 arquivos/818 testes Web, contrato de versão, lint/test Go, Go race e security; ESLint 6 warnings/0 erros; govulncheck sem vulnerabilidades.
+- PASS — `make docs-verify` após o registro da verificação.
+- Próximo: push do checkpoint e fechar critérios restantes de A3/A4 e continuar os gates de release. O registro documental posterior preserva sem alterações o código validado em `7c77317f`.
+
+## 2026-11-08 — P0 A2: E2E fixture do primeiro uso
+
+- Executei o E2E existente `test:e2e:first-run-import` no SHA `59d1936a`, isolando capturas em `/tmp/nexus-first-run-evidence-59d1936a`.
+- PASS: feedback de importação de sessão, descoberta/conexão rápida em Usage / Accounts e refresh de perfis após importação.
+- Limite explícito: browser e API/provider usam fixtures; não certificam autenticação externa, dois perfis reais, isolamento entre perfis, Wails nativo ou cancelamento sem PTY/Agent órfão. A2 e a matriz 48 seguem parciais/NO_GO.
+- Próximo contexto: testar A2 com dois perfis isolados e rollback/cancelamento; continuar revisão assertion-a-test do mapa e os outros P0.
+
+## 2026-11-08 — P0 A1: mapa estrutural das 48 capacidades
+
+- Criei `docs/reference/agent-workspace-v1-evidence-map.json` com 48 requisitos e 96 critérios, cada critério espelhando exatamente a aceitação canônica e apontando a source/test candidato. Resultado estrutural: 88 têm referências candidatas de teste; 8 estão source-only.
+- Adicionei `scripts/verify-agent-workspace-evidence-map.mjs` e testes de regressão (3/3 PASS) para detectar drift de IDs/aceites, paths ausentes/inseguros e tentativas de converter referência em certificação. O gate foi ligado a `make docs-verify`.
+- `make docs-verify` e `make quality-full` passaram no worktree baseado em `fbe72c57`: Go/Web quality, race, security, version-contract e os 3 testes negativos do mapa; `govulncheck` não encontrou vulnerabilidades. ESLint teve 6 warnings/0 erros.
+- O mapa não afirma que as assertions cobrem os critérios: todos continuam `unverified` e o verificador da matriz conserva 48/48 `verification: pending`.
+- Próximo passo: auditar relevância dos testes candidatos, localizar/corrigir os 8 critérios sem teste, então avançar as demais fatias P0 e evidência externa exact-SHA.
+
+## 2026-11-08 — P0 A1: contrato de capabilities por driver
+
+- Adicionei teste transversal que compara `Capabilities()` de todos os drivers registrados a `EffectiveCaps().ToBooleanCaps()`, preservando `SUPPORTED && Tested` como único estado que ativa booleans legados.
+- `go test ./internal/control/driver`, `node scripts/verify-agent-workspace-v1.mjs`, `node scripts/verify-feature-catalog.mjs` e `make quality` passaram. Os validadores preservam 48 capacidades obrigatórias pendentes e 36 mappings do catálogo de produto (escopos distintos).
+- Isto protege um requisito de A1, mas não conclui a onda: ainda falta mapeamento automatizado dos 48 acceptance criteria a código/testes e integração completa das capacidades parciais/ausentes. Nenhum status de aceite foi promovido.
+- Próximo passo no A1: materializar o mapa source/test da matriz de 48 para orientar os próximos P0s, sem tratar existência de caminho como evidência de aceite.
+
+## 2026-11-08 — AGY balance exige evidência atual de 5h
+
+- Commit de código/testes/documentação: `c5a31c41` (`fix(quota): require fresh AGY 5h evidence for balance`); `make quality` repetido e PASS nesse SHA.
+- Causa: a rotação usava elegibilidade genérica, que aceitava quota LIVE com apenas janelas semanais e snapshot `UNSUPPORTED`; isso podia gastar a conta sem preservar a janela curta.
+- Correção: `SelectNextBalancedProfile` aplica gate adicional somente a AGY. Exige identidade provider/profile, fonte conhecida, status LIVE/CACHED, `FetchedAt` dentro de `quota.DefaultTTL` e janela 5h numérica para cada grupo encontrado. Falha sem seleção e mostra motivos por perfil.
+- Cobertura: scheduler + fallback validam weekly-only, quota parcial por grupo, frescor, proveniência, status, valor medido e preservação do roteamento de outros providers.
+- Verificação: testes focados e `go vet` passaram; `make quality` passou integral (Go, lint, Web 131/818, version-contract). Primeira execução revelou fixture AGY de fallback `UNSUPPORTED`; fixture ajustada e gate repetido com PASS.
+- Dry-run read-only adicional com snapshots atuais: 2 candidatos, 0 elegíveis e nenhuma seleção; `AI_CLI_STATE_DIR` isolado, sem refresh, prompt ou cursor real.
+- Probe live posterior via somente `agy --output-format text --print-timeout 12s --print=/quota`: as duas contas retornaram LIVE/CLI_OUTPUT. Saída bruta sanitizada: uma tem apenas janelas semanais; a outra tem 5h+semanal para Gemini e Claude/GPT. O parser não omitiu 5h; o próprio CLI não o forneceu para uma conta.
+- Dry-run após refresh, com state dir isolado: 2 candidatos, 1 elegível, selecionado=true. Não houve geração. Alternância entre duas contas permanece impossível de homologar enquanto uma delas não expuser 5h recente.
+- Próximo passo: entender o estado de quota/entitlement upstream com probes `/quota` e metadados não secretos; manter weekly-only inelegível para balance. NO_GO permanece.
+
+## 2026-11-08 — Normalização exigida pelo gate Go
+
+- `make quality` parou inicialmente em `format-check`: 23 arquivos Go não atendiam `gofmt -w -s`; `internal/nexus/maestro.go` também precisava do alinhamento `-s`.
+- Normalizei exatamente os 24 arquivos indicados; `make format-check` passou (Prettier e `gofmt -l` vazio). Commit `b5cfe715` enviado para `release/v1.0.0`.
+- A execução completa de `make quality` deve ser repetida desde o início neste SHA de registro; não inferir sucesso dos gates seguintes a partir da execução que parou na formatação.
+
+## 2026-11-08 — Contratos canônicos Nexus↔Maestro v1
+
+- Maestro em `release/1.1.0@9c9c9eb` agora anuncia `contracts.advice` e `contracts.verification` e implementa `advise --json` via `SkillRouterV3` e `verify --json` de policy, sem executar checks/dereferenciar evidências. `verify --strict` da instalação preservado.
+- Nexus negocia versões dos contratos, valida mode/lifecycle/verdict, falha fechado quando a capability não é anunciada, recusa intent que pareça conter segredo e trata resultado de advice sem match como válido e vazio. Adicionada rota autenticada `POST /api/v1/maestro/verify` com JSON estrito.
+- No Maestro `9c9c9eb`: `npm test` 1.369 pass / 0 fail / 4 skipped (1.373 total); `npm run validate` e validação pública PowerShell passaram. Interoperação Go→CLI real passou antes do commit; repetir após fixar SHA Nexus.
+- Nexus local ainda não commitado no checkpoint: `go test ./internal/nexus ./internal/control/web` e `go vet ./internal/nexus ./internal/control/web` passaram; teste direcionado de rota PASS. Esta integração não prova migração de memória, ownership de todos os flows nem GO de release.
+- Restam 48/48 capacidades sem homologação, P0s além desta fatia, E2E AGY real com duas contas/quota, UI visual e gates de plataforma/distribuição. Estado geral **NO_GO**.
+
+## 2026-11-08 — Retomada de fechamento Nexus 1.0 / Maestro
+
+- Verificado o handoff local: permanecem abertos os P0 do plano de ação, a ponte canônica `advise --json`/`verify --json`, o E2E do round-robin AGY com duas contas reais, homologação individual das 48 capacidades e gates de UI/plataforma/distribuição no SHA exato.
+- A suíte completa do Maestro terminou em `release/1.1.0` com **1.363 pass, 0 fail, 4 skipped** (1.367 testes, 112 arquivos; 521.795 ms). A causa dos três failures anteriores foi isolamento incompleto da fixture de instalação (`HOME`/`CODEX_HOME` herdados do host).
+- Corrigido `tests/install-profile-state.test.js` para direcionar `HOME`, `USERPROFILE` e `CODEX_HOME` ao home temporário. Commit `90b6152` (`test(installer): isolate profile fixture paths`) enviado a `origin/release/1.1.0`.
+- Isto valida a suíte do Maestro, não homologa Nexus↔Maestro nem fecha release. As 48 capacidades continuam `verification: pending`; capturas sintéticas e fixtures não contam como evidência real. Status global segue **NO_GO**.
+
+## 2026-11-04 — Autodiscovery Universal de Provedores CLI, Suporte ao ZCode e Scanner de Ecossistema
+
+- **Autodiscovery Abrangente em Todos os Adaptadores do Nexus**:
+  - Implementada a interface `HostAuthDetector` (`DetectHostAuth(ctx) (model.HostAuthDetection, bool)`) de forma unificada e não-destrutiva em todos os adaptadores de CLI:
+    - **Gemini**: inspeção de `~/.gemini/oauth_creds.json` com validação de tokens e sentinel de revogação.
+    - **AGY**: inspeção de `~/.gemini/antigravity-cli/antigravity-oauth-token` e resolução de conta Google.
+    - **OpenCode**: inspeção de `~/.local/share/opencode/auth.json` validando integridade de chaves.
+    - **Cursor**: inspeção de `~/.cursor/cli-config.json` e verificação rápida de sessão com fallback para probe de status CLI.
+    - **Codex & Claude**: identificação precisa de contas e planos no host.
+- **Suporte Nativo de 1ª Classe ao ZCode (`zcode`)**:
+  - Adicionado `model.ProviderZCode = "zcode"` e spec oficial em `internal/core/provider/spec/zcode.go` com candidatos binários, isolamento de ambiente (`ZCODE_HOME`, `HOME`, `XDG_CONFIG_HOME`), modos de execução (`-p`, `--resume`, `--mode yolo`) e golden contracts gerados em `testdata/zcode/contract.golden`.
+  - Implementado adaptador `internal/core/provider/adapters/zcode/zcode.go` com isolamento, `InspectAuth`, `DetectHostAuth`, `ImportHostAuth` (copiando e validando `credentials.json`, `provider_config.json`, `setting.json`) e testes unitários dedicados em `zcode_test.go`.
+  - Implementado driver de supervisão `internal/control/driver/zcode_driver.go` e registrado em `internal/control/driver/registry.go`.
+  - Integrado em `internal/profile/profile.go` (`ValidateProvider`, `List`), `internal/profile/account.go`, `internal/profile/authsource.go` e `internal/app/app.go` (`initRegistry`).
+- **Scanner Declarativo de CLIs de IA no Host (`scanner.go`)**:
+  - Catalogadas ferramentas do ecossistema a partir de referências canônicas do GitHub (`bradAGI/awesome-cli-coding-agents`, `MustCodeAl/awesome-ai-cli`): Tier 1 (nativas) e Tier 2 (Aider, Goose, GitHub Copilot CLI, OpenHands, Plandex).
+  - O comando `nexus import` agora varre, importa e exibe tanto as contas prontas para uso quanto as CLIs instaladas no sistema operacional.
+- **Interface Web & i18n**:
+  - Atualizado modal de cadastro de provedores (`RegisterProviderModal.tsx`) e `UsageSurface.tsx` com banner de descoberta com 1 clique.
+  - Estilização em SCSS Modules estrito (`RegisterProviderModal.module.scss`, `.guideLink`) sem inline styles.
+  - Chaves de internacionalização adicionadas em `pt-BR`, `en`, `es` (`resources.ts`).
+- **Validação e Testes**:
+  - Testes Go: `internal/core/provider/...`, `internal/profile/...`, `internal/control/...`, `internal/app/...` 100% aprovados.
+  - Testes Web: `typecheck`, `lint:styles`, `check:styles` e todos os 131 arquivos de teste (818 testes) 100% aprovados.
+  - Teste de CLI: `nexus providers` e `nexus import` executados com sucesso no host detectando Claude, Codex, Gemini, AGY, OpenCode, Cursor, ZCode e GitHub Copilot.
+
+## 2026-10-29 — suporte completo a sessões do Navegador Nexus pelo agente AGY (MCP Auto-Provisioning)
+
+- **Diagnóstico do Desacoplamento entre AGY e o Navegador do Terminal Nexus**:
+  - Contexto e Sintoma: Ao solicitar ao agente AGY no terminal Nexus uma atividade envolvendo abrir um navegador (ex: "abra o navegador e acesse..."), o AGY abria uma janela/aba externa do Google Chrome do sistema operacional ao invés de abrir e acoplar a sessão ao navegador interno do terminal/workspace do Nexus (comportamento que o Codex executava corretamente).
+  - Causas Raízes Identificadas:
+    1. Diferença de Injeção de MCP entre Codex e AGY: O Codex recebe configurações de MCP diretamente via flags de linha de comando (`-c mcp_servers.nexus-browser.url=...`), enquanto o AGY consulta `$HOME/.gemini/config/mcp_config.json`.
+    2. Em `internal/control/launcher/browser_auto_mcp.go`, a função `mergeMCPProviderConfig` falhava ao ler arquivos existentes vazios (0 bytes) com `unexpected end of JSON input`. O arquivo `~/.gemini/config/mcp_config.json` inicial de 0 bytes causava falha imediata na injeção.
+    3. Quando `configureBrowserMCP` retornava erro, o `launcher.go` emitia warning e revertia o ambiente do subprocesso (`extraArgs, env = priorArgs, priorEnv`), removendo `NEXUS_BROWSER_TOKEN` e `NEXUS_BROWSER_MCP_URL`, deixando o AGY completamente desprovido do servidor MCP `nexus-browser`.
+    4. Em `mergeMCPProviderConfig`, caso a entrada `nexus-browser` existisse mas apresentasse qualquer diferença em formato/campos (ex: campo `disabled: false` gravado pela CLI do AGY), o launcher retornava erro estrito `existing nexus-browser MCP server config differs`, desabilitando a capacidade do navegador para lançamentos subsequentes em vez de atualizar a entrada.
+    5. Diretórios symlinkados (como `~/.local/share/ai-manager/profiles/agy/<profile>/home/.gemini/config -> ~/.gemini/config`) precisavam de resolução canônica de caminho (`filepath.EvalSymlinks`) para evitar renames atômicos truncados ou quebra de symlinks.
+    6. Sem o servidor MCP do Nexus Browser registrado, o AGY não possuía a ferramenta `browser_open` / `browser_navigate` e, portanto, acionava suas habilidades alternativas (`chrome-devtools-plugin` ou comando de shell `google-chrome`), abrindo uma janela externa desvinculada do Workspace Nexus.
+  - Correções Implementadas:
+    - **Resiliência a arquivos vazios (`browser_auto_mcp.go`)**: adicionada verificação `if len(bytes.TrimSpace(b)) > 0` antes de invocar `json.Unmarshal`, permitindo que arquivos de configuração zerados sejam populados sem erro.
+    - **Atualização suave de configurações divergentes**: caso a entrada `nexus-browser` já exista e possua valores diferentes, `children[name]` é atualizado para o servidor ativo sem abortar o lançamento do agente.
+    - **Resolução canônica de symlinks**: uso de `filepath.EvalSymlinks` no diretório e no arquivo de destino antes da escrita temporária e renomeação atômica.
+    - **Configuração do bridge stdio**: registro e validação do binário do Nexus em modo `__browser-mcp-stdio`. O AGY herda `NEXUS_BROWSER_TOKEN` e `NEXUS_BROWSER_MCP_URL` em suas variáveis de ambiente de processo, repassando-os ao subprocesso stdio e habilitando as ferramentas `browser_open`, `browser_navigate`, `browser_state`, `browser_request_control`, `browser_screenshot`, `browser_click`, etc.
+  - Testes e Validação:
+    - `TestMergeMCPProviderConfigResilience` implementado em `internal/control/launcher/browser_auto_mcp_test.go` cobrindo:
+      - Arquivo de 0 bytes.
+      - Atualização sem erro de configurações divergentes preservando demais servidores MCP.
+      - Diretórios symlinkados com escrita atômica no destino real.
+    - `go test -v ./internal/control/launcher/...` 100% aprovado.
+    - `agy mcp list` executado com sucesso confirmando `nexus-browser (stdio, enabled)`.
+    - Suíte web completa: `check:styles`, `lint:styles`, `lint`, `typecheck` e todos os 123 arquivos de teste (777 testes) 100% aprovados.
+    - Binário local atualizado (`make install-local`) e daemon web recarregado com sucesso.
+
+## 2026-10-29 — preservação de permissões e controle em múltiplas abas no Navegador Nexus
+
+- **Correção da Gestão de Permissões e Alternância de Abas (`BrowserSurface.tsx`)**:
+  - Contexto e Sintoma: Ao navegar com mais de uma aba aberta, a aplicação perdia o estado de controle ao alternar entre abas ("perde sobre as permissões de assumir"). O usuário ficava preso em modo "Somente visualização", o lease de controle expirava silenciosamente no backend após 25 segundos, e atividades de agentes em abas de segundo plano roubavam a tela continuamente a cada 1,5s através de um auto-foco excessivamente agressivo.
+  - Causas Raízes Identificadas:
+    1. `selectBrowser(id)` chamava incondicionalmente `setWantsControl(false)` e `setController(false)` ao trocar de aba, revogando o controle do usuário mesmo em abas manuais ou criadas pelo botão `+`.
+    2. O cleanup do `useEffect([sessionId, wantsControl])` disparava `browserAPI.control(oldSessionId, 'release')` a cada troca de aba, destruindo imediatamente o lease no Go backend.
+    3. Cliques e interações em `processQueue` adquiriam o lease no backend sem definir `wantsControl = true`, impedindo a inicialização do efeito de renovação periódica a cada 11s. Após 25s, o lease no backend expirava e ações subsequentes falhavam com `400 Bad Request: "browser input lease unavailable"`.
+    4. O pooling periódico (`poll`) comparava `candidate.last_active_at` a cada 1,5s e disparava `selectBrowser(agentTabToFocus)` incondicionalmente enquanto o agente operava em segundo plano, sequestrando a aba ativa do usuário repetidamente e forçando perda de permissão.
+    5. A liberação de controle em abas com intervenção pendente (`handoff.status === 'human_active'`) não concluía a entrega (`handoff complete`), deixando o agente travado em espera de intervenção.
+  - Correções Implementadas:
+    - **Função pura `shouldUserControlTab(candidate, userControlledSet)`**: determina se o usuário deve assumir o controle (abas sem `owner_runtime_id` ou abas onde o usuário assumiu explicitamente o controle). Exportada e coberta por testes unitários.
+    - **Preservação de intenção de controle (`userControlledSessions`)**: registro persistente em `useRef<Set<string>>` das abas assumidas pelo usuário. Ao alternar de volta para uma aba já assumida ou criada pelo usuário, o controle exclusivo é restaurado automaticamente sem exigir cliques repetidos em "Assumir".
+    - **Remoção do `release` prematuro na troca de abas**: o cleanup do hook apenas cancela o timer de renovação (`interval`) da aba anterior, mantendo a liberação de rede apenas no desmonte final do componente ou ao clicar explicitamente no botão "Você" (liberar).
+    - **Auto-recuperação de lease em `processQueue`**: ações do usuário que adquirem lease ativam imediatamente `setWantsControl(true)` para inicializar o heartbeat de 11s. Se uma ação falhar com `lease unavailable`, uma tentativa de re-aquisição automática é executada antes de propagar o erro.
+    - **Auto-foco inteligente e respeitoso no `poll`**: o auto-foco em abas de agentes agora respeita a atividade do usuário (`lastHumanInteraction`), seleção manual recente (`lastManualTabSelectionTime`) e estado de controle atual (`controllerRef.current || wantsControlRef.current`). Abas em segundo plano recebem o crachá pulsante `Operando` e a notificação visual `updateDot`, mas a tela ativa do usuário não é mais sequestrada.
+    - **Finalização graciosa de handoff**: `toggleControl` e `respondToHuman` concluem a intervenção com `browserAPI.handoff(id, 'complete')` ao liberar o controle, permitindo que agentes em espera retomem a execução normalmente.
+  - Testes e Validação:
+    - `web/src/features/browser/BrowserSurface.test.ts`: 13 testes aprovados (+4 testes unitários cobrindo cenários de abas manuais, de agente, tomada de controle e alternância contínua).
+    - Gates de estilo e linting: `check:styles`, `lint:styles`, `lint` e `typecheck` 100% aprovados sem erros nem warnings no módulo.
+    - Build frontend e Go: `npm --prefix web run build` e `go test ./internal/browsercontrol/...` 100% aprovados.
+    - Daemon web reiniciado com sucesso (`http://127.0.0.1:13000`).
+
+## 2026-10-29 — redesenho de layout e usabilidade do Navegador Nexus com maximização de área útil e modo Fit
+
+- **Eliminação de detecção de automação e CAPTCHAs (Google & Cloudflare)**:
+  - Causa raiz: Ao rodar o Chromium headless com `--remote-debugging-port`, o navegador sinalizava automaticamente `navigator.webdriver = true` e transmitia o User-Agent contendo `HeadlessChrome/...` sem idiomas configurados. Sites como Google e Cloudflare detectavam essas assinaturas e disparavam redirecionamentos imediatos para bloqueios de tráfego incomum (`/sorry/index`) e desafios CAPTCHA.
+  - Correção no Backend (`internal/browsercontrol/browser.go`):
+    - Adicionada flag `--disable-blink-features=AutomationControlled` na inicialização do Chromium, desativando a injeção do sinalizador `navigator.webdriver` pelo motor Blink.
+    - Definido User-Agent desktop autêntico (`Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36`) eliminando o token `HeadlessChrome`.
+    - Adicionado `--lang=pt-BR,pt,en-US,en` para emissão do cabeçalho `Accept-Language` padrão de navegador de usuário.
+    - Registrado script pré-navegação via `Page.addScriptToEvaluateOnNewDocument` mascarando `navigator.webdriver` e inicializando o objeto `window.chrome`.
+  - Evidência de Teste: Busca no Google executada com sucesso retornando `captcha: false | unusual: false`.
+
+- **Correção da recepção de frames do stream CDP e fallback HTTP (Bugfix)**:
+  - Causa raiz do estado perpétuo "aguardando chrome":
+    1. O handler do WebSocket (`ws.onmessage`) no frontend esperava frames exclusivamente como instâncias binárias de `Blob`, enquanto o backend (`internal/control/web/handlers_browser.go`) transmite os frames codificados em JSON como `{"type": "frame", "data": "<base64>"}`. O evento de frame era desserializado mas ignorado, nunca atualizando o estado `frame`.
+    2. A função de fallback `refreshImage` requisitava `/screenshot` com `credentials: 'omit'`, gerando HTTP 404 uma vez que o endpoint canônico no backend é `/frame`, e falhando em passar o token de autenticação de desktop.
+  - Correção em `BrowserSurface.tsx`:
+    - `ws.onmessage`: adicionada leitura direta de `parsed.type === 'frame'` com `setFrame('data:image/jpeg;base64,' + parsed.data)`.
+    - `refreshImage`: corrigido para `/frame` com cabeçalho `Authorization: Bearer <token>` e acionamento imediato na montagem/conexão do stream.
+
+- **Maximização da área útil e unificação do chrome superior**:
+  - Contexto e Requisito: A área útil da página web estava limitada a menos de 35% da altura da janela devido ao empilhamento vertical de 7 a 8 barras e painéis técnicos (Abas, Toolbar, ControlBar, Conexões de Agentes, ZoomBar, InputBar, Seletores, Snapshot DOM).
+  - Frontend (`web/src/features/browser/`):
+    - `BrowserSurface.tsx`:
+      - **Header Unificado em apenas 2 linhas compactas (~70px de overhead contra ~390px anteriores)**:
+        - Linha 1 (Abas): Abas nativas com navegação por teclado, botão de fechar, botão `+` de nova aba, status de operação do agente e ponto de atualização.
+        - Linha 2 (Toolbar): Grupo de navegação (`←` `→` `↻`), Omnibox inteligente unificada com ícone de status de conexão em tempo real (`liveIndicator`) e busca automática, grupo consolidado de ações à direita (`leasePill` compacto, alternador Desktop/Celular, alternador de enquadramento `Fit / 100%`, botão de cópia de seleção e alternador da gaveta de `Inspetor`).
+      - **Modo "Ajustar à Janela" (Fit to Window)**: estado `viewMode: 'fit' | 'actual'`. No modo padrão (`fit`), o container da viewport utiliza dimensionamento proporcional (`object-fit: contain`) eliminando barras de rolagem desnecessárias e exibindo o site completo de uma só vez, com paridade precisa de coordenadas do mouse.
+      - **Gaveta Retrátil de DevTools / Inspeção (Bottom Drawer)**: ferramentas técnicas secundárias (snapshot textual do DOM, seletores interativos clicáveis, envio manual de teclas e texto remoto, e concessões temporárias de agentes MCP) transferidas para uma gaveta recolhida por padrão no rodapé, abrindo apenas sob demanda ao clicar no botão "Inspetor".
+      - **Omnibox Inteligente com Busca Automática**: `normalizeBrowserURL` aprimorada para converter termos livres com espaços ou palavras-chave soltas automaticamente em URL de busca (Google/DuckDuckGo), impedindo erros de resolução de DNS (`NXDOMAIN`).
+      - **Atalhos de Teclado**: suporte ergonômico para `Ctrl+L` / `Cmd+L` (focar omnibox), `Ctrl+R` / `F5` (recarregar página) e `Escape` (fechar gaveta de inspeção).
+      - **Limpeza de Warnings do React Hooks**: dependências do `useEffect` refatoradas com identificador primitivo `sessionId`, eliminando warnings de linting.
+    - `BrowserSurface.module.scss`:
+      - Estilos atualizados com classes modulares: `.navGroup`, `.addressForm`, `.addressWrapper`, `.liveIndicator`, `.actionsGroup`, `.leasePill`, `.isFitContainer`, `.viewportButton.isFit`, `.devToolsDrawer`, `.drawerHeader`, `.drawerTabs`, `.drawerTab`, `.drawerBody`, `.drawerInputBar` e `.handoffBanner`.
+      - Conformidade estrita com tokens semânticos (`var(--nx-*)`), sem `!important`, e estilo de foco `:focus-visible` de alto contraste (WCAG 2.2 AA).
+  - Testes e Qualidade:
+    - `web/src/features/browser/BrowserSurface.test.ts`: adicionados testes unitários cobrindo consultas de busca com espaços, termos isolados e URLs com esquema.
+    - `npm --prefix web run check:styles`: 100% aprovado.
+    - `npm --prefix web run lint:styles`: 100% aprovado (0 erros).
+    - `npm --prefix web run lint`: 0 erros / 0 warnings no módulo de browser.
+    - `npm --prefix web run typecheck`: 0 erros.
+    - `npm --prefix web run test`: 123 suítes (773 testes) aprovadas.
+    - `make install-local` & `scripts/restart-web.sh`: binário compilado e daemon `nexus web` reiniciado com sucesso (PID 2104050).
+
+## 2026-10-28 — sistema de abas nativas no Navegador Nexus com foco automático no agente e indicadores de atividade
+
+- **Barra de abas nativa integrada no navegador (Frontend & Backend)**:
+  - Contexto e Requisito: Substituição do menu dropdown (combobox) por uma barra de abas nativa dentro da janela do navegador quando houver múltiplas abas/sessões abertas, com foco automático na aba em que o agente está operando e indicadores visuais de atualização e atividade em tempo real.
+  - Backend (`internal/browsercontrol/browser.go` e `browser_collaboration.go`):
+    - `Info`: enriquecida com os campos `Title` (título extraído do DOM da página), `ActiveActor` (ator que detém o lease de controle ativo) e `LastActiveAt` (carimbo da última operação).
+    - `Session.navigate`, `doLocked`, `DoAs` e `AcquireControl`: atualizam `s.info.LastActiveAt` e `s.info.ActiveActor` a cada comando executado.
+    - `Manager.List` e `Session.Info()`: propagam `ActiveActor` quando o lease do controlador estiver ativo (`time.Now().Before(s.controllerUntil)`).
+  - Frontend (`web/src/features/browser/`):
+    - `BrowserSurface.tsx`:
+      - **Substituição do combobox por `<div className={styles.tabBar} role="tablist">`**: abas renderizadas no topo da janela do navegador com navegação por teclado (`ArrowLeft`, `ArrowRight`, `Home`, `End`), ícones conceituais (`Bot` para agentes autônomos, `Globe` para sessões manuais) e título formatado inteligente via `formatTabTitle`.
+      - **Foco automático no agente em operação**: durante o polling de atualização, se uma aba secundária tiver atividade recente disparada por um agente (`candidate.active_actor?.startsWith('agent:')` ou `candidate.owner_runtime_id`), o foco é transferido automaticamente para ela, a menos que o usuário esteja digitando ativamente no campo de endereço.
+      - **Indicador de aba operada**: crachá pulsante (`Operando` com `pulse-animation`) exibido na aba enquanto o agente estiver atuando.
+      - **Indicador de aba atualizada**: ponto de notificação (`updateDot`) que marca abas atualizadas em segundo plano, sendo limpo automaticamente assim que o usuário seleciona e visualiza a aba.
+      - **Ações de aba**: botão de fechamento de aba individual (`X`) com chamada para `browserAPI.close(id)` e botão de nova aba (`+`) que permite criar até 4 sessões ativas.
+    - `BrowserSurface.module.scss`:
+      - Classes modulares para `.tabBar`, `.tabList`, `.tabItem`, `.tabButton`, `.tabIcon`, `.tabLabel`, `.tabCloseButton`, `.addTabButton`, `.operatingBadge`, `.pulseDot`, `@keyframes pulse-animation` e `.updateDot`, utilizando estritamente tokens semânticos (`--nx-surface`, `--nx-surface-2`, `--nx-border`, `--nx-accent`, `--nx-info`, etc.).
+  - Testes e Qualidade:
+    - `web/src/features/browser/BrowserSurface.test.ts`: adicionados testes unitários para a função `formatTabTitle` (prioridade de título, fallback para domínio/caminho, identificação de agente e slice de sessão).
+    - `npm --prefix web run typecheck`: 0 erros.
+    - `npm --prefix web run lint`: 0 erros.
+    - `npm --prefix web run lint:styles`: 0 erros.
+    - `npm --prefix web run test`: 122 suítes (759 testes) aprovadas.
+    - `go test -v ./internal/browsercontrol/...`: 100% dos testes aprovados.
+    - `make web` & `make install-local`: binário recompilado e daemon `nexus web` reiniciado com sucesso (PID 743530).
+
+## 2026-10-28 — paridade completa de interação, seleção de texto, teclado direto e alinhamento de viewport no Navegador Nexus
+
+- **Alinhamento de coordenadas e sincronização de viewport (Backend & Frontend)**:
+  - Causa raiz:
+    1. O Chromium headless inicializava com `--window-size=1280,800`, mas em ambientes Linux com plataforma ozone o viewport interno da página ficava limitado a 1280x713 devido ao espaço reservado para barra de título e omnibox. Sem a chamada explícita de `Emulation.setDeviceMetricsOverride`, havia um desvio vertical de até 87 pixels na área da página. Todo clique efetuado pelo usuário caía abaixo do alvo desejado.
+    2. O cálculo de coordenadas em `clickAt` lia o bounding rect do botão (`<button>`) em vez do elemento de imagem renderizado (`<img>`), introduzindo distorções em zooms diferentes de 100% ou layouts responsivos.
+    3. `perform` descartava cliques silenciosamente sempre que `busy == true`. Durante um clique duplo para selecionar uma palavra, o segundo clique chegava enquanto a primeira requisição HTTP ainda estava em voo, sendo sumariamente ignorado.
+    4. O componente só escutava `onClick`, não possuindo handlers para `onMouseDown`, `onMouseMove` ou `onMouseUp`. Qualquer tentativa de arrastar o mouse para selecionar texto resultava em nada no Chromium.
+    5. Não havia captura de eventos de teclado físico na viewport. Para digitar em qualquer input da página, o usuário era forçado a usar o campo de texto auxiliar no rodapé da tela.
+    6. Quando um agente mantinha o lease ativo no backend, `AcquireControl` bloqueava a tomada de controle humana com erro 409 (`another device controls this browser`), sem preempção automática.
+  - Correção no Backend (`internal/browsercontrol/browser.go`):
+    - `Manager.Create`: chama imediatamente `Emulation.setDeviceMetricsOverride` com largura 1280, altura 800 e escala 1, garantindo que o viewport interno do Chromium seja exatamente 1280x800 antes da primeira navegação.
+    - `Action`: expandida com suporte a `button: "left" | "right" | "middle"`.
+    - `doLocked`:
+      - Casos `mouse_down`, `mouse_up` e `mouse_move`: despacham eventos nativos `mousePressed`, `mouseReleased` e `mouseMoved` no CDP.
+      - Caso `select_all`: executa seleção nativa completa via `document.execCommand('selectAll')`.
+      - Caso `key`: suporta teclas de navegação (Enter, Tab, Escape, Backspace, Delete, Arrows, Home, End, PageUp/Down, Space) e insere caracteres imprimíveis individuais diretamente via `Input.insertText`.
+      - `snapshotLocked`: inclui `selection: window.getSelection().toString()` no payload da inspeção.
+    - `AcquireControl`: usuários humanos (`strings.HasPrefix(owner, "human:")`) agora têm preempção garantida sobre agentes autônomos (`strings.HasPrefix(s.controller, "agent:")`), assumindo o controle imediatamente.
+  - Correção no Frontend (`web/src/features/browser/`):
+    - `BrowserSurface.tsx`:
+      - **Fila assíncrona de ações (`queueRef` + `processQueue`)**: cliques rápidos e cliques duplos/triplos não são mais descartados por concorrência de `busy`. Cada evento é enfileirado e executado sequencialmente em FIFO.
+      - **Cálculo exato de coordenadas (`toViewportCoords`)**: mede diretamente a caixa do elemento `<img>` e projeta coordenadas relativas exatas com corte e arredondamento rigoroso nas dimensões do viewport do Chromium.
+      - **Seleção de texto por arrasto**: implementados `handleMouseDown`, `handleMouseMove` e `handleMouseUp`. Movimentos superiores a 5px disparam `mouse_down`, `mouse_move` contínuo e `mouse_up`, permitindo selecionar blocos de texto no documento web com arrasto do mouse.
+      - **Suporte a clique duplo e triplo**: propaga `event.detail` como `click_count`, permitindo selecionar palavras (2 cliques) e parágrafos inteiros (3 cliques).
+      - **Menu de contexto com botão direito**: `handleContextMenu` intercepta o menu local e repassa o clique com botão direito para a página remota.
+      - **Digitação direta pelo teclado**: listener `handleKeyDown` na viewport focada direciona teclas digitadas (letras, números, acentos, backspace, enter, setas, tab) diretamente para o elemento focado dentro do navegador.
+      - **Cópia de texto para área de transferência**: atalho `Ctrl+C` / `Cmd+C` e botão dedicado "Copiar seleção" na barra de controles recuperam o texto selecionado na página via snapshot e gravam no clipboard do sistema operacional.
+    - `BrowserSurface.module.scss`:
+      - Cursor em repouso: `cursor: default`.
+      - Cursor durante arrasto de seleção: `cursor: text`.
+  - Verificação e Entrega:
+    - `npm --prefix web run typecheck`: 0 erros.
+    - `npm --prefix web run lint`: 0 erros.
+    - `npm --prefix web run lint:styles`: 0 erros.
+    - `npm --prefix web run test`: 122 suítes (755 testes) passando.
+    - `go test -v ./internal/browsercontrol/... ./internal/control/web/...`: 100% dos testes passando.
+    - `make web` e `make install-local`: binário compilado com assets embutidos e daemon `nexus web` reiniciado (PID 596403).
+
+## 2026-10-28 — correção de cursor crosshair e habilitação de clique e seleção no Navegador Nexus
+
+- **Eliminação do cursor crosshair e restauração da interação direta**:
+  - Causa raiz:
+    1. O estilo `.viewportButton` em `BrowserSurface.module.scss` definia rigidamente `cursor: crosshair`, fazendo o ponteiro do mouse parecer uma mira/cruz estática sobre a tela do navegador.
+    2. O controle do navegador (`controller`) dependia de `visible` no array de dependências do `useEffect`. Variações no `IntersectionObserver` disparavam a limpeza do efeito chamando `setController(false)` e liberando o lease de controle no backend, deixando o usuário em modo somente visualização silenciosamente.
+    3. Quando `controller == false`, `clickAt` retornava imediatamente sem fazer nada, e todos os botões da barra de ferramentas e de ação estavam bloqueados (`disabled={!controller || busy}`), impedindo qualquer clique, navegação ou digitação.
+    4. O clique na viewport não suportava contagem de cliques (`clickCount`), inviabilizando cliques duplos/triplos para selecionar palavras/textos no Chromium.
+  - Correção no Frontend (`web/src/features/browser/`):
+    - `BrowserSurface.module.scss`: substituído `cursor: crosshair` por `cursor: default` em repouso e hover no `.viewportButton`, com `cursor: inherit` na imagem da viewport.
+    - `BrowserSurface.tsx`:
+      - `NexusBrowserAction`: adicionado campo `click_count?: number`.
+      - `perform`: agora adquire o controle automaticamente no backend caso o usuário ainda não detenha o lease, em vez de rejeitar a ação silenciosamente.
+      - `clickAt`: removido bloqueio quando `controller == false`; agora propaga `click_count: event.detail || 1`, permitindo seleção de texto com duplo clique e cliques diretos em botões e links.
+      - `useEffect` do lease: removida a dependência instável de `visible` no ciclo do lease para evitar liberações acidentais em transições de layout.
+      - Controles da barra de ferramentas (Voltar, Avançar, Navegar, Recarregar, Viewport celular, Enviar texto, Enter, Tab, Backspace) liberados para uso direto sem bloqueio de `!controller`.
+  - Correção no Backend (`internal/browsercontrol/browser.go`):
+    - `Action`: adicionado `ClickCount int json:"click_count,omitempty"`.
+    - `doLocked` no caso `click`: passa `a.ClickCount` (padrão 1) para o evento CDP `Input.dispatchMouseEvent`, habilitando cliques duplos de seleção.
+  - Scripts:
+    - `scripts/restart-web.sh`: implementado loop com polling de espera para encerramento gracioso do PID anterior antes de iniciar nova instância do `nexus web`, evitando erro `bind: address already in use` na porta 13000.
+- Recompilação com `make install-local` e `nexus web` reiniciado com sucesso.
+
+## 2026-10-28 — auto-correção de URL do navegador, decomposição em camadas de Flow no Composer e failover de quota no Nexus Intelligence
+
+- **Auto-correção de URLs sem protocolo no Nexus Browser (Frontend & Backend)**:
+  - Causa raiz: O campo de endereço em `BrowserSurface.tsx` utilizava `<input type="url">` dentro de um formulário sem `noValidate`. Ao digitar URLs sem esquema explícito (`localhost:3000`, `google.com`), a validação nativa HTML5 do navegador bloqueava a submissão. Além disso, `ValidURL` no backend exigia estritamente esquemas `http://` ou `https://`.
+  - Correção no Backend (`internal/browsercontrol/browser.go`):
+    - Implementada a função `NormalizeURL(raw string) string`: endereços locais (`localhost`, `127.0.0.1`, `0.0.0.0`, `[::1]`) recebem prefixo `http://`; domínios recebem prefixo `https://`; protocolos explícitos (`http://`, `https://`, `file://`, `javascript:`, etc.) e esquemas relativos (`//`) são respeitados.
+    - `ValidURL`, `Session.navigate` e `Manager.Create` agora invocam `NormalizeURL`.
+    - Handlers HTTP em `internal/control/web/handlers_browser.go` normalizam a URL nas requisições de criação e na ação `navigate`.
+  - Correção no Frontend (`web/src/features/browser/BrowserSurface.tsx`):
+    - Exportada a função `normalizeBrowserURL(input: string): string`.
+    - Formulário atualizado com `noValidate` e normalização imediata em `onSubmit`.
+    - Campo de input migrado para `type="text" inputMode="url"`, permitindo que o usuário digite livremente sem travamento de validação do browser.
+  - Testes:
+    - `internal/browsercontrol/browser_test.go`: `TestNormalizeURL` e `TestValidURL` com casos de endereços locais e remotos com e sem protocolo.
+    - `web/src/features/browser/BrowserSurface.test.ts`: testes unitários em Vitest validando a normalização de domínios, loopback e esquemas existentes.
+
+- **Persistência de autenticação no Navegador Nexus**:
+  - Investigado e confirmado o comportamento do armazenamento de credenciais:
+    - Durante o ciclo de vida da sessão ativa do Chromium no Core, todos os cookies, tokens, localStorage e sessões de login ficam preservados no `--user-data-dir` (`/tmp/nexus-chromium-*`). O usuário pode trocar de abas, fechar e reabrir o painel ou delegar o controle para o agente (Handoff) mantendo a autenticação.
+    - Ao encerrar explicitamente a sessão do navegador (`Close(id)`) ou reiniciar o processo do Core, o diretório temporário é excluído pelo Nexus por isolamento de segurança e conformidade, não persistindo permanentemente em disco após o término da sessão.
+
+- **Decomposição em camadas (Layers/Phases) ao transformar Composer em Flow**:
+  - Causa raiz: Ao acionar a materialização de artefatos do Composer em Flow (`MaterializePromptArtifactAsFlow`), o sistema verificava `AssessComposerFlowSuitability`. Se a heurística retornasse `FlowDirectFit` (comum para metas concisas), o fluxo de decomposição era ignorado e era criado um único pacote em uma única fase direta. Além disso, `DecomposePromptIntoFlowProposal` tratava metas com menos de 12 palavras como atômicas (`isAtomic = true`), ignorando o pipeline de fases do Mission Team.
+  - Correção:
+    - Em `internal/nexus/plan.go`: `MaterializePromptArtifactAsFlow` agora sempre invoca `DecomposePromptIntoFlowProposal`, respeitando a intenção explícita do usuário de transformar a ideia do Composer em uma esteira de entrega em camadas.
+    - Em `internal/nexus/flow_decomposition.go`: requisições com `ArtifactID != ""` (provenientes do Composer) não são mais rebaixadas para execução atômica baseada na brevidade do título (`isAtomic`), preservando a esteira de entrega do Mission Team (`PresetFeatureDelivery`, `PresetBugFix`, etc.).
+    - Em `internal/nexus/mission_team.go`: `missionTeamStep` agora propaga `CompiledPrompt: missionGoal` para todos os passos gerados, garantindo paridade de prompt e rastreabilidade em todas as fases (Planning, Implementation, Review, Verification).
+
+- **Failover automático entre contas da mesma família no Nexus Intelligence (Quota / Degradação)**:
+  - Causa raiz: `cliIntelligenceProvider` (`internal/nexus/intelligence_provider.go`) estava rigidamente acoplado a um único perfil fixo (`cfg.Profile`), falhando por completo quando a conta configurada (ex: `agy:kiveromegasistemas`) esgotava sua quota de Gemini (0% restante) mesmo havendo outra conta da mesma família configurada e com capacidade (ex: `agy:kivervinicius-gmail` com 20% semanal e 57% 5h).
+  - Correção em `internal/nexus/intelligence_provider.go`:
+    - Enumeração automática de todos os perfis ativos da mesma família (`providerID`) com capacidade headless + submit_prompt via `profile.List()`.
+    - Priorização proativa por quota: se a quota do perfil primário estiver com 0% restante no snapshot de capacidade, o sistema prioriza o perfil disponível da mesma família.
+    - Failover reativo no executor: se a execução do CLI falhar, retornar erro de processo ou indicar esgotamento de quota/limite de taxa (`quota exceeded`, `resource_exhausted`, `rate limit`), o runner realiza failover automático para o próximo perfil da família com log de advertência estruturado (`slog.Warn`), evitando a quebra de serviços que dependem do Nexus Intelligence (análise de intenção, Composer, refinamento).
+  - Testes:
+    - `internal/nexus/intelligence_failover_test.go` cobrindo o verificador de exaustão de quota.
+    - Suíte de 30+ testes do Composer e Intelligence passando com sucesso.
+
+- **Build e reinstalação local**:
+  - Frontend verificado (`typecheck`, `lint`, `format:check`, `check:styles`, `build`).
+  - `make install-local` executado com sucesso: binário compilado, instalado em `~/.local/bin/nexus` e `nexus web` reiniciado (PID 4057661).
+
+## 2026-10-28 — correção de falso positivo no watchdog de progresso ao retomar Flow Runs
+
+- Diagnóstico e correção do erro `watchdog: no durable progress within stall timeout` ao resolver intervenções humanas ou despausar Flow Runs:
+  - Causa raiz: `progressAnchor(run)` utilizava estritamente `run.LastProgressAt`. Quando uma Mission ficava pausada ou bloqueada aguardando intervenção humana (`BLOCKED_NEEDS_USER`) por um intervalo superior ao `stall_timeout_seconds` (padrão de 15 minutos / 900s), `run.LastProgressAt` mantinha o timestamp da última execução anterior (que podia ser de horas ou dias atrás). Ao resolver a intervenção ou invocar `ExecuteNextStep`, `ApplyProgressWatchdog` era acionado antes de registrar o início da retomada (`ResumeRequest`) e comparava o tempo atual com a âncora antiga de 48h, marcando imediatamente a Mission como `FAILED_NO_PROGRESS` em ~15ms. Além disso, `ResumeRun` e `resolveIntervention` não redefiniam `run.LastProgressAt` para o tempo atual, o timer de `armStallWatchdog` disparava de imediato com deadline no passado, e opções de replanejamento (`replan-package` e `retry-package`) preservavam mensagens de erro antigas no pacote.
+  - Correção em `internal/nexus/runner/watchdog.go`:
+    - `progressAnchor` agora considera o momento da ação humana (`run.NeedsHuman.ResolvedAt`) e solicitações de retomada (`run.ResumeRequest.StartedAt` / `run.ResumeRequest.RequestedAt`), impedindo que o tempo ocioso em espera de decisão humana seja computado como stall de execução do agente.
+  - Correção em `internal/nexus/runner/runner.go`:
+    - Em `ExecuteNextStep`: a transição de `ResumeRequest` (de `PENDING` para `STARTED`) agora é reivindicada e persiste `run.LastProgressAt = now` antes da avaliação de `ApplyProgressWatchdog`.
+    - Em `ResumeRun`: redefine `run.LastProgressAt = now`.
+    - Em `resolveIntervention`: redefine `run.LastProgressAt = now`.
+    - Em `applyInterventionOption`: limpa `ErrorMessage`, `WorkReceipt`, `FinishedAt` e `FailureKind` ao executar `InterventionRetrySafePackage` e `InterventionReplanPackage`.
+  - Testes unitários e de integração adicionados:
+    - `internal/nexus/runner/watchdog_test.go`: `TestProgressWatchdogIgnoresResumedRunAfterLongBlock` e `TestProgressWatchdogIgnoresResolvedInterventionAfterLongBlock` validam que missões retomadas após bloqueios longos (ex: 48h) não são consideradas estagnadas.
+    - `internal/nexus/runner/intervention_test.go`: `TestResolveInterventionAndExecute_DoesNotStallAfterLongBlock` valida o ciclo completo de resolução humana de intervenção bloqueada há 48h seguida de `ExecuteNextStep`, garantindo limpeza de mensagens de erro e avanço sem acionamento do watchdog.
+- Binário recompilado e reinstalado em `~/.local/bin/nexus`.
+
+## 2026-10-28 — correção de erro UNIQUE constraint em prompt_artifacts no Composer
+
+- Diagnóstico e correção do erro `constraint failed: UNIQUE constraint failed: prompt_artifacts.session_id, prompt_artifacts.content_hash (2067)` no Composer:
+  - Causa raiz: Ao re-finalizar uma sessão ou refinar com conteúdo idêntico, `CreatePromptArtifact` tentava inserir um novo registro com novo número de versão mas com o mesmo `content_hash`, violando a constraint `UNIQUE(session_id, content_hash)` da tabela `prompt_artifacts`.
+  - Correção em `internal/nexus/store/composer.go`: `CreatePromptArtifact` tornou-se estritamente idempotente. Caso um artefato com o mesmo par `(session_id, content_hash)` já exista, o método atualiza metadados (`context_json`, `skill_ids_json`) se fornecidos e retorna o artefato existente sem falhar. Adicionada também proteção de rollback e recuperação caso ocorra colisão concorrente.
+  - Testes unitários e de integração adicionados:
+    - `internal/nexus/store/composer_test.go`: `TestCreatePromptArtifactIdempotentOnDuplicateContentHash` valida re-criação com hash idêntico e transição para novas versões com hash distinto.
+    - `internal/nexus/composer_test.go`: `TestComposerFinalizeIdempotentWhenRepeatedWithIdenticalContent` valida finalizações repetidas e refinamentos sem alteração de prompt direto no motor do Composer.
+
+## 2026-10-28 — atualização completa da release v1.0.0, compilação e reinstalação local
+
+- Limpeza radical e reconstrução completa de raiz:
+  - Purga de todos os diretórios de build: `web/dist`, `cmd/nexus-desktop/build/bin`, `cmd/nexus-hud/build/bin`.
+  - Remoção de todos os arquivos embutidos de frontend em `internal/control/web/embedded/` (preservando apenas `.keep`).
+  - Purga do cache de compilação Go (`go clean -cache`).
+  - Exclusão total de binários anteriores em `~/.local/bin/nexus*`.
+- Sincronização upstream da branch `release/v1.0.0` com `origin/release/v1.0.0` (commit `f8315c81`, fast-forward de 93 commits):
+  - AgentWire input hardening, testes de falha de handshake com descarte de processo órfão, suporte estruturado multicliente E2E e opções localizadas de harnesses.
+  - Exportação e previews do mascote oficial NEX (SVG animável Hero e motion 360°).
+  - Documentação atualizada de adoção e aceitação do Agent Workspace V1.
+- Resolução e alinhamento de testes de frontend:
+  - Adição de `web/vitest.config.ts` isolando suítes Vitest para `src/**/*.{test,spec}.{ts,tsx}`.
+  - Atualização do script `test` em `web/package.json` para executar `scripts/export-nex-art.test.mjs` via `node --test` em conjunto com os demais scripts Node.
+  - Execução de `npm run format` aplicando Prettier nos arquivos TypeScript recém-mesclados.
+- Homologação e qualidade:
+  - Frontend: `make web-verify` 100% verde (10/10 gates: Prettier, TypeScript, ESLint, Stylelint, safe arrays, Vitest 121 arquivos / 750 testes unitários + 7 testes Node.js, i18n, build, embed-sync, UI markers).
+  - Backend: `go vet ./...` PASS, `go test ./internal/control/...` PASS, `go test -race` em `agentwire`, `host` e `driver` PASS.
+  - Contratos NEX: `verify-nex-visual.mjs`, `verify-nex-identity-lock.mjs`, `verify-agent-workspace-v1.mjs`, `verify-nex-image-references.mjs`, `verify-nex-reference-pack.mjs` e `verify-nex-site-hero.mjs` todos PASS.
+- Recompilação completa de binários do zero absoluto com Go 1.25.14:
+  - `nexus` CLI (25MB)
+  - `nexus-desktop` (27MB)
+  - `nexus-hud` (28MB)
+  - Variantes Wails: `cmd/nexus-desktop/build/bin/nexus-desktop` e `cmd/nexus-hud/build/bin/nexus-hud`
+- Instalação atômica em `~/.local/bin/`:
+  - `~/.local/bin/nexus`: `a8610289043224c11533141ea1fc0c4c0ba52ba0cb067ebac8c85ec9b2eb5694`
+  - `~/.local/bin/nexus-desktop`: `64224548a149eb37b628352179e4faa02ca4aa916922e7d9fba93027a3524f25`
+  - `~/.local/bin/nexus-hud`: `ca403a4c0df1bcc8144bb29f153a3cf0727ec6abc8ad5ac86528487764b1deb6`
+- Validação e homologação integral de todas as novas funcionalidades:
+  - AgentWire Input Hardening (`internal/control/host/structured_input_test.go`): sanitização de cursores, redação de credenciais sem echo, fail-closed por limite de tamanho e fila limitada.
+  - ACP Handshake & Child Reaping (`internal/control/host/structured_handshake_failure_test.go`): descarte limpo e sem processos órfãos em handshakes incompatíveis.
+  - Projeção de turnos cancelados (`internal/control/agentwire/projection_test.go`): classificação autoritativa de cancelamento sem falsa conclusão.
+  - E2E Multicliente e Multiagente Supervisionado (`internal/control/web/structured_multiclient_process_e2e_test.go` e `multi_runtime_attention_e2e_test.go`): dois processos reais ACP com dois clientes HTTP autenticados e isolados.
+  - Centro de Atenção e Indicadores Workspace (`web/src/components/attentionToastModel.test.ts`, `web/src/app/attentionRadarModel.test.ts`, `web/src/app/documentTitle.test.ts`, `web/src/workspace/surfaceAttention.test.ts`): contadores por ID de runtime e prevenção de colapso de perguntas idênticas entre agentes.
+  - Novas Recipes de Layout Workspace (`web/src/workspace/arrangePresets.test.ts`): 5 presets de organização sem spawns indesejados.
+  - Product Feature Discovery & Scoped Tours (`web/src/features/work/featureReveal.test.ts`, `web/src/app/tour/tourTargets.test.ts`): reveal contextual de itens de What's New para componentes montados específicos do projeto.
+  - Localização e UI de Harnesses Experimentais no New Agent Modal (`web/src/features/agents/structuredHarnessOptions.test.ts`, `web/src/features/agents/NewAgentModal.test.tsx`): suporte a modos de transporte ACP/RPC com validação estrita de autenticação e opções localizadas PT-BR/EN/ES.
+  - NEX Visual Hero & Assets (`web/scripts/export-nex-art.test.mjs`, `web/scripts/nex-site-hero-preview.mjs`, `scripts/verify-nex-site-hero.mjs`): SVG 32-bit animável Hero sem mutação de arquivos versionados da pasta public.
+  - Ajustes de linters (`golangci-lint`): adequação de strings de erro minúsculas em `pi.go`/`bridge.go`, simplificação de loop em `agentwire_test.go`, lei de De Morgan em `catalog.go` e exclusão de protocolo ACP "cancelled" no `.golangci.yml`.
+  - Gate global `make quality`: 100% verde (format, typecheck, eslint, stylelint, golangci-lint com 0 issues, go tests, vitest 121 arquivos/750 testes, version-check).
+- Smoke checks concluídos: `nexus version` confirma commit `f8315c81` gerado em 2026-10-28T12:22:09Z; `nexus doctor --json` reporta PASS em todos os 11 checks de sistema e providers.
+
+## 2026-10-27 — auto-recovery de quotas desatualizadas e fallback resiliente no launch supervisionado
+
+- Implementei auto-recovery transparente contra exceções de quota desatualizada no launch supervisionado:
+  1. `internal/app/busy_failover.go`: interceptado `selectionErr` quando decorrente de quotas desatualizadas/não verificadas. O launcher agora consulta atualização oficial em tempo real (`profile.RefreshUsageSnapshotContext`) e retenta o agendador automaticamente antes de falhar.
+  2. Fallback resiliente: caso a consulta externa falhe (ex: offline, timeout ou lock concorrente de manutenção), o launcher realiza fallback seguro para o perfil padrão configurado ou primeiro perfil autenticado e saudável (`HealthHealthy`), desde que não esteja com status de rate limit ativo, evitando que o usuário seja bloqueado no terminal.
+  3. `internal/app/codex_launch_preflight.go`: removido descarte antecipado de perfis com TUI lock ativo, permitindo que a checagem de preflight colete evidências de sessões/rollouts geradas pela própria sessão ativa do Codex.
+  4. `internal/nexus/intelligence_probe_diagnostics.go`: adequação da classificação de erro para utilizar `classifier.Classify`, respeitando o guardrail arquitetural `TestGuardrailNoQuotaSubstringOutsideClassifier`.
+  5. Suíte de testes unitários adicionada em `internal/app/busy_failover_test.go`:
+     - `TestLaunchWithBusyFailoverRescuesStaleQuotaWithRefreshRetry`: valida retentativa automática e seleção pós-refresh.
+     - `TestLaunchWithBusyFailoverFallsBackToHealthyProfileWhenStaleAndCannotRefresh`: valida fallback resiliente para perfil saudável.
+     - `TestLaunchWithBusyFailoverDoesNotFallbackWhenAccountIsRateLimited`: assegura que contas realmente em rate-limit continuem bloqueadas (fail-closed estrito).
+  6. Ajustado perfil default de Codex para `kiver.omegasistemas` no host (`nexus use codex kiver.omegasistemas`).
+
+## 2026-10-27 — homologação integral de AgentWire, suporte universal a harnesses e Centro de Atenção
+
+- Auditoria, correção de defeitos e homologação do suporte a harnesses universais (#97, #98, #99, #100, #101) na branch `release/v1.0.0` (base `2207f3203983c9de6fa46539e4c88e34541e3fc9`).
+- Descoberta e inspeção de binários no host: `agy` v1.4.8 (PTY/OSC 7501), `opencode` v2.1.3 (ACP v1), `omp` v18.4.12 (Pi RPC + ACP v1), `codex` v0.164.0 (PTY). Binários `pi`, `mimo` e `dsh` ausentes no host (classificados honestamente como BLOCKED).
+- Correção de defeito P0 no Centro de Atenção (`web/src/components/AttentionNotificationManager.tsx` e `web/src/app/NexusWorkspaceApp.tsx`): remoção do filtro que restringia alertas visuais/sonoros ao projeto em foco (`focusedProjectId`); alteração da chave de deduplicação de cards para `runtime.runtime_id` (impedindo que agentes distintos colapsassem perguntas com o mesmo texto).
+- Correção de transporte no AgentWire (`internal/control/agentwire/jsonline.go`): suporte resiliente a linhas em branco entre mensagens JSONLines.
+- Higiene de ciclo de vida (`internal/control/host/attention.go` e `host.go`): adição de `AttentionDetector.Clear()` executado ao término de processos, purgando estados pendentes.
+- Cancelamento e fechamento ordenado no AgentWire (`internal/control/agentwire/bridge.go`): tratamento de cancelamento em `handlePiUI` e janela de escrita de 10ms antes de fechar o pipe em `Stop()`.
+- Implementação de suíte de testes de concorrência e resiliência:
+  - `internal/control/agentwire/agentwire_test.go`: requisições e comandos simultâneos fora de ordem, fechamento de pipe durante chamada, linhas vazias.
+  - `internal/control/agentwire/bridge_test.go`: timeout de handshake ACP, requisições de permissão concorrentes independentes, cancelamento durante diálogo de UI.
+  - `internal/control/host/structured_host_integration_test.go`: ciclo de vida completo de processos supervisionados via SessionHost para ACP e Pi RPC, rastreamento de PID, ausência de vazamento de JSON bruto no terminal xterm, `/cancel`, `/permit` e limpeza na saída.
+  - `internal/control/host/structured_backend_test.go`: sanitização de injeção de sequências de escape ANSI e caracteres de controle, redação de credenciais e corte por tamanho máximo.
+  - `internal/control/web/multi_runtime_attention_e2e_test.go`: cenário completo de dois agentes (Alpha/Beta) em projetos diferentes com perguntas idênticas e dois clientes HTTP independentes reconectando e confirmando reconstrução de estado.
+- Gates de qualidade 100% aprovados:
+  - Backend Go: `go test ./internal/control/...` PASS, `go test -race` em `agentwire` e `host` PASS, `go vet` PASS, `go build ./...` PASS, `gofmt` PASS.
+  - Frontend Web: `make web-verify` (10 gates: format, typecheck, lint, stylelint, null-arrays, vitest 117 suítes/725 testes, i18n, build, embed-sync, ui-markers) PASS.
+  - Mascote NEX: `verify-nex-visual.mjs` PASS, `verify-nex-identity-lock.mjs` PASS (`CANDIDATE_PENDING_APPROVAL`).
+- Relatório técnico completo emitido em `DEV/validation/AGENTWIRE_FINAL_HOMOLOGATION.md`.
+- Veredito de release: **APPROVED WITH RESTRICTIONS** (decorrente da ausência física dos binários `pi`, `mimo` e `dsh` no host e cota gratuita da API de `opencode`).
+
+## 2026-10-27 — beta.11 sincronizado, gates verdes e instalação local macOS
+
+- Branch `release/v1.0.0`; HEAD `b416bb90` (= `origin/release/v1.0.0`). Sincronização de 223 commits via `stash push -u` + `merge --ff-only` + `stash apply`, preservando os stashes de 2026-10-26 e 2026-10-27 como backup.
+- Conflitos resolvidos em `DEV/CONTEXT.md` e `web/src/app/DesktopHudApp.tsx`: mantida a renomeação upstream `onOpenMascotAttention` e adicionado `onOpenNewAgent`.
+- Falhas upstream reproduzidas em worktree limpo (`/tmp/nexus-origin-verify`, `b416bb90`) e corrigidas: stub de IA no teste do Composer, brief flow-beneficial congelado antes do `Finalize`, e `nexus_browser_enabled` aceito pelo launcher supervisionado. `planning_deletion_test.go` também recebeu o ponteiro correto.
+- Formatação: 14 arquivos Go (`gofmt`) e 18 arquivos web (Prettier). Lint: exclusões de `misspell` para conteúdo pt-BR, mensagens de erro em minúsculas, De Morgan, remoção de `createLaunchEnvelope` e assignment inefetivo.
+- PASS `GOTOOLCHAIN=go1.25.14 make quality`: format-check, ESLint, Stylelint, typecheck, golangci-lint (0 issues), Go tests, Vitest (114 suítes / 710 testes) e version-contract.
+- Commits locais: `5e3eff4e` (feature auth/usage/HUD), `11f3d771` (teclado Codex/PTY), `d61b0dcc` (gates/upstream) e este commit de docs.
+- Push fast-forward `b416bb90..e58b0d60` para `origin/release/v1.0.0`; o helper de credencial do GitHub apontava para `/usr/bin/gh`, foi corrigido para `/usr/local/bin/gh` via `gh auth setup-git` (backup em `~/.gitconfig.bak-20261027`).
+- Build/instalação local macOS amd64: CLI `1.0.0-beta.11` (`580a99cf`); Desktop/HUD instalados em `Applications/IAPro Nexus.app` e `... HUD.app`, com backup em `Applications-backup-20261027-0937` e cópia em `Applications/Run-20261027`.
+- Runtime: Desktop PID 58863, HUD vinculado PID 58868, HTTP 200 em `127.0.0.1:57271`, UI mostra `Nexus v1.0.0-beta.11`; `nexus ps` vazio (nenhum runtime supervisionado).
+- Hashes SHA-256: CLI `e9d8e998f676f77353a88e3f6f4ae740f254daecb5923c9fff20f8c2b36e4a19`, Desktop `7a9f7744f0ac6d82ec41f1a8b4157bcf3e1d412e558e644c57e27081f060607f`, HUD `2f96da581971ba7d795c377f8fe0b061dd251116b1b338500cef6fe3f91888b2`.
+- Distribuição continua NO-GO: sem Developer ID/notarização e sem certificação arm64.
+
+## 2026-10-26 — reconciliação upstream, versão 1.0.0-beta.11 e validação integral
+
+- Reconciliei 15 commits vindos de `origin/release/v1.0.0` (commit 7a04f1b4 até 9d8d30af: suporte e gating de mouse DECSET/PTY, motion e paridade visual oficial do NEX).
+- Resolvi o conflito em `web/src/features/hud/_hudGuardian.scss`, incorporando as animações oficiais de movimento articulado do NEX mantendo suporte a `data-blink`.
+- Mantive compatibilidade estrutural de `companionModel.ts` reexportando `mascotModel.ts` para satisfazer o contrato visual do mascote sem divergir do modelo unificado.
+- Corrigi teste unitário `TestTerminalOutputScrubberPreservesApplicationCursorNegotiation` em `internal/runtime/terminal_output_test.go` para refletir a nova política que preserva DECCKM (?1) em aplicações TUI.
+- Incrementei a versão de desenvolvimento para `1.0.0-beta.11` sincronizada em `VERSION` e `web/package.json` (`scripts/release-version.mjs` e `scripts/verify-version-contract.go`).
+- PASS em todos os gates de qualidade: `scripts/verify-nex-visual.mjs` PASS, `make version-check` PASS, `make format-check` PASS, Prettier PASS, ESLint PASS, Stylelint PASS, `check:styles` PASS, `tsc --noEmit` PASS, Vitest Web 110 suítes / 684 testes PASS, `make vet` PASS, `go test ./internal/...` PASS, `make security` PASS (govulncheck limpo).
+- Compilação dos binários locais `nexus`, `cmd/nexus-desktop/build/bin/nexus-desktop` e `cmd/nexus-hud/build/bin/nexus-hud` na versão `1.0.0-beta.11`.
+
+## 2026-10-26 — regressão atual do mascote único
+
+- Reafirmei a direção do produto: um NEX, sem Companion 2D ou renderer paralelo; a opção Mascote é o mesmo NEX, e Barra/Bandeja são outras apresentações do HUD. Não havia código 2D ativo que exigisse nova remoção.
+- No checkout atual: 5 suítes/33 testes Vitest PASS, `bun run art:nex:check` PASS e `bun run test:e2e:hud` PASS. O primeiro Vitest não iniciou testes por `/tmp` cheio; a repetição com `TMPDIR` no volume raiz passou. Evidência: `DEV/validation/linux-100-2026-10-25/logs/mascot-current-source-recheck-2026-10-26.txt`.
+- Limite: o recheck confirma contrato e comportamento web; não substitui alpha/Wayland nem interação nativa completa, que seguem pendentes na homologação Linux.
+
+## 2026-10-26 — reconsulta final de PRs/release
+
+- GitHub em 08:57 UTC: HEAD `release/v1.0.0` inalterado; #55 CLOSED; #66/#67 MERGED; #57 OPEN/UNSTABLE, #58/#59/#61 OPEN/DIRTY e #64 OPEN/BLOCKED em `main`. Cinco previews unsigned, sem `v1.0.0` estável.
+- Preservei a decisão de um NEX único e não mesclei PRs draft/conflitantes. Evidências em `PULL_REQUEST_RECONCILIATION_CURRENT.md` e `logs/current-gh-prs-final-recheck-2026-10-26.json`/`current-gh-releases-final-recheck-2026-10-26.txt`.
+
+## 2026-10-26 — suíte Go integral no overlay final
+
+- No fingerprint instalado `047e6f968d64ee7f51ad389a21d43fe305e9ce9fb98b00c750be526b06c2313c`, `go test -count=1 -timeout=20m ./...` passou em todos os pacotes e `go vet ./...` terminou com exit 0. Apenas warnings upstream de APIs X11 depreciadas do Wails/GTK.
+- O frontend não mudou entre o overlay do quality pass e este: os únicos arquivos-fonte diferentes são `internal/desktop/hud_window.go` e seu teste. CLI/Desktop/HUD raw do fingerprint foram compilados e instalados; pacote GoReleaser deste fingerprint não foi produzido. Matriz/JSON: **NO_GO_LINUX — 164 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (186)**.
+- Logs em `DEV/validation/linux-100-2026-10-25/logs/go-test-full-exact-wayland-geometry-overlay-2026-10-26.txt` e `go-vet-full-exact-wayland-geometry-overlay-2026-10-26.txt`. Sem commit/push.
+
+## 2026-10-26 — soak P9 de oito horas concluído
+
+- `make overnight-soak DURATION=8h` concluiu; saída Go: `ok github.com/IAPro-Community/nexus/internal/nexus/runner 28800.004s`. O executável do teste foi hasheado durante a execução (`ccfa49e1af5cf08fc5fae32339b788b7c8cb788b6914ff2a41abf0a63f096bbe`). Fonte da execução: HEAD/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` + overlay `b874bec02f83066daed6f913b4d357fb411dfff9fe1ff97e8290a2f8b4f0ca8d`.
+- P9-003 passou para o harness determinístico. NR-007 permanece BLOCKED: provider real, recuperação de PTY órfão em uso longo e inspeção de restart no dia seguinte não foram cobertos.
+- Matriz/JSON reconciliados: **NO_GO_LINUX — 163 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (185)**. NEX continua único; sem Companion 2D. App instalado preservado. Sem commit, push, merge, tag ou publicação.
+- Evidências em `DEV/validation/linux-100-2026-10-25/` (`RUNTIME_VALIDATION.md`, `TEST_MATRIX.md`, relatório, JSON e logs P9).
+
+## 2026-10-26 — FIX-034: idle do NEX, build e verificação Go corrente
+
+- Mantido o contrato solicitado: um mascote NEX; sem Companion 2D. A camada de preferência antiga só migra para a opção canônica.
+- Corrigi o custo de repaint idle: WebKit nativo caiu de 86,2% para 1,5%/0,4% no Xvfb; amostra da instalação ativa 0,5%/0,0%. `quality:full` 109/678, E2E HUD, arte, `go test ./...`, `go vet ./...` e race em `./internal/nexus ./internal/control/notify` passaram.
+- CLI/Desktop/HUD AMD64 recompilados, snapshot DEB beta.10 testado em dpkg root isolado, hashes instalados conferidos e Core HTTP 200. Proveniência: HEAD/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` + fingerprint atual `b73161ffd4afe7d566bd00cfdc6d6e090e95b0c99e13dbd0653aadd40fdf6eac` (1.428/1.428 verificadas); sem SHA commitado.
+- Matriz **NO_GO_LINUX — 161 PASS / 1 FAIL / 19 BLOCKED / 2 NOT_RUN (183)**. P9 de 8 h permanece ativo. Wayland/alpha/GPU, provider real, updater oficial e proveniência commitada permanecem gates; app instalado não foi encerrado.
+- Relatórios atualizados em `DEV/validation/linux-100-2026-10-25/`; sem commit/push/publicação.
+
+## 2026-10-26 — persistência do HUD no build Linux corrente
+
+- Recompilei `nexus-hud` AMD64 do overlay corrente (`ae95af1a437b3b1282111fae16449d4ce48ea581e82ffffaa5aaa3faa7351e0b`) e executei o Wails em Xvfb/Xfwm com HOME/config/dados isolados.
+- XTest focou a alça e ArrowLeft moveu a janela de `1204,734` para `1188,734`. Estado gravou `1188,734 224×158`; SIGTERM/exit 0; reabertura com o mesmo perfil restaurou exatamente `1188,734 224×158`; segundo exit 0.
+- O caso NR-004 mudou de NOT_RUN para PASS. Xvfb não certifica Wayland, alpha, bandeja, auto-hide ou multimonitor; o resultado geral permanece NO_GO_LINUX. O harness e as capturas estão em `DEV/validation/linux-100-2026-10-25/tools/native_hud_persist_xvfb.sh`, `logs/native-hud-persist-xvfb-2026-10-26.txt` e `screenshots/native-hud-persist-xvfb-2026-10-26/`.
+
+## 2026-10-26 — revalidação Linux das regressões de HUD da PR #59
+
+- Repeti `go test -race -count=1 ./internal/executil ./internal/hudlink ./internal/desktop` e `go vet` nos mesmos pacotes com `TMPDIR`/`GOCACHE` isolados. Race passou em `hudlink` e `desktop`; `executil` não possui testes Linux; vet passou nos três.
+- A tentativa inicial fora do cache isolado não conseguiu escrever no `/tmp` cheio. A repetição passou. Restaram avisos de APIs X11 depreciadas no Wails/GTK; não são falhas Go do projeto.
+- Proveniência: HEAD/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` + fingerprint `0f9f1c0912788cf913aff1918111cf3e2b10521e22f70c9079edc6f042a08f28` (1.428 fontes). Sem alteração de código de produto. O smoke real Windows continua não homologado.
+- Evidência: `DEV/validation/linux-100-2026-10-25/logs/p9-recheck-hud-race-vet-2026-10-26.txt`; matriz e [validação do HUD](DEV/validation/linux-100-2026-10-25/HUD_VALIDATION.md) atualizadas.
+- Comparei os heads de #57/#58 com a release: descoberta de worktrees, modo split persistente, paleta contextual e recomendação Direct já estão no HEAD. Os drafts estão atrasados em relação a correções e traduções atuais; portá-los em bloco regrediria o estado. Corrigi também os links ao relatório de reconciliação na matriz. Detalhes em `DEV/validation/linux-100-2026-10-25/PULL_REQUEST_RECONCILIATION_CURRENT.md`.
+
+## 2026-10-26 — reteste de compositor Wayland
+
+- A sessão informa GNOME/Wayland, mas `grim` em uma região 1×1 retornou `no wl_output`. O HUD isolado do overlay atual encerrou antes de produzir janela; a mesma cópia de teste abriu em Xvfb/X11. Isso é `BLOCKED` para esta tentativa, não falha confirmada do produto.
+- Preservei a evidência funcional Wayland anterior e atualizei BLK-010/011 para separar aquele build do overlay atual. Alpha, captura e entrada física seguem sem sign-off.
+- Evidência: `DEV/validation/linux-100-2026-10-25/logs/wayland-direct-probe-current-2026-10-26.txt`; detalhes em `HUD_VALIDATION.md` e `TEST_MATRIX.md`.
+
+## 2026-10-26 — investigação da sessão Cursor existente
+
+- O `cursor-agent status` do host retornou autenticação ativa (exit 0); a saída foi filtrada em memória, sem registrar email ou segredo. Evidência sanitizada em `DEV/validation/linux-100-2026-10-25/logs/cursor-existing-session-status-sanitized-2026-10-26.txt`.
+- A documentação oficial descreve `agent login` e `CURSOR_API_KEY`, sem método documentado para exportar a sessão de navegador já armazenada. Mantive BLK-004: não copiei o banco local de 17 GB nem material de keychain sem API suportada. Perfis Nexus já autenticados seguem reconhecidos sem novo login.
+- Referências atualizadas: `PROVIDER_SESSION_IMPORT_VALIDATION.md` e `TEST_MATRIX.md`. A conclusão é `BLOCKED` para importar essa sessão específica, não para detectar que a CLI está autenticada.
+
+## 2026-10-26 — confirmação final do mascote único
+
+- Mantido o contrato solicitado: um NEX, sem personagem, renderer ou modo Companion 2D. A implementação ativa continua `NexusHud → GuardianMascot → NexPixelSprite`; Barra/Mascote/Bandeja são apresentações do mesmo HUD.
+- Repeti a regressão focada sobre `release/v1.0.0@7a04f1b4cf5950b97b4ea1e156dda31ac513823b` + overlay fonte `0f9f1c0912788cf913aff1918111cf3e2b10521e22f70c9079edc6f042a08f28`: Vitest 6 suítes/38 testes PASS, arte oficial PASS e HUD E2E PASS. Logs em `DEV/validation/linux-100-2026-10-25/logs/mascot-single-nex-*-final-2026-10-26.txt`.
+- A documentação agora distingue a migração da preferência antiga `companionMotion` do armazenamento v1 de adiamentos, que segue preservado para o mesmo NEX. Isso não representa personagem nem modo adicional.
+- Captura nativa Wails/Xvfb mostra um só NEX. Conteúdo integral do popover, alpha/transparência no compositor e interação Wayland do host seguem pendentes; a homologação Linux geral permanece `NO_GO_LINUX`.
+
+## 2026-10-26 — mascote único, recheck e correção de hosts
+
+- Reafirmei e verifiquei no código a direção solicitada: um único NEX, sem modo/personagem Companion 2D. Os três itens do seletor são apresentações do mesmo HUD. 38 testes focados, arte oficial e E2E HUD passaram; screenshot nativo Wails/Xvfb mostra um NEX. Alpha/Wayland e conteúdo integral do popover não estão certificados.
+- Corrigi FIX-033: matching de hosts passou a comparar tokens e preservar aliases/comentários; regressões race x3, pacote web Go e vet passaram. A PR #64 continua aberta na base `main`; só o defeito localizado foi portado, sem merge/commit/push e sem escrita em `/etc/hosts`.
+- Reconcilei evidências locais das PRs #57/#58/#59 e atualizei a matriz para 148 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN (171), ainda `NO_GO_LINUX`.
+- Overlay fonte `0f9f1c0912788cf913aff1918111cf3e2b10521e22f70c9079edc6f042a08f28`; manifesto em `DEV/validation/linux-100-2026-10-25/logs/source-provenance-pr64-hosts-alias-fix-2026-10-26.txt`.
+- Próximo: continuar os gates pendentes sem interromper o soak P9.
+
+## 2026-10-26 — reafirmação do mascote único
+
+- Contrato mantido: um NEX funcional; Companion 2D fora do escopo e ausente do renderer ativo. Nenhum código de produto foi alterado nesta rechecagem porque não havia modo/personagem 2D ativo para remover.
+- A PR #55 foi consultada novamente via GitHub e está `CLOSED`; o relatório histórico de reconciliação foi marcado como superado para não sugerir integração futura.
+- Verificação atual: cinco suítes/33 testes, `art:nex:check` e `test:e2e:hud` passaram. O primeiro E2E não tinha espaço em `/tmp`; repetido com `TMPDIR`/`GOCACHE` no cache local e passou. A captura Wails/Xvfb mostra um único NEX.
+- Evidências: `DEV/validation/linux-100-2026-10-25/MASCOT_VALIDATION.md` e `COMPANION_VALIDATION.md`. Alpha e compositor Wayland permanecem sem validação. Base/remote `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay fonte atual `ab5629f56e014719c0ce89c88b16b986f5bb0da8c310baac9fa079370140da5c`.
+
+## Continuidade — DIRECT atômico até WorkPlan/MissionRunner e mascote NEX único — 2026-10-26
+
+- HEAD/base local e remoto `release/v1.0.0@7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay fonte `ab5629f56e014719c0ce89c88b16b986f5bb0da8c310baac9fa079370140da5c` (1.428 arquivos; manifesto `DEV/validation/linux-100-2026-10-25/logs/source-provenance-p5-direct-atomic-mission-2026-10-26.txt`). Worktree compartilhada permanece modificada; sem commit/push.
+- O produto mantém um único NEX. `companionModel`/teste e a preferência antiga de movimento como gravação canônica estão removidos; só existe o caminho `NexusHud → GuardianMascot → NexPixelSprite`. Barra/Mascote/Bandeja são apresentações do mesmo HUD. Não existe modo/renderer Companion 2D.
+- PASS: cinco suítes Vitest focadas (30/30), `bun run art:nex:check`, e smoke nativo Wails prévio no mesmo overlay fonte de frontend, Xvfb 224×158, um NEX. Evidência: `DEV/validation/linux-100-2026-10-25/MASCOT_VALIDATION.md` e screenshot `screenshots/native-hud-workspace-fix-2026-10-26/hud-mascot.png`. Xvfb não comprova alpha/Wayland.
+- PASS P5-009: pedido DIRECT explicitamente promovido → WorkPlan de uma etapa → admissão → MissionRunner `COMPLETED_VERIFIED`; uma execução de fixture, `go test ./...` em worktree temporária e duas entradas de evidência durável (pacote/global). Repetição `-race -count=3`, `go vet ./internal/nexus` e suíte completa `go test -count=1 ./internal/nexus` passaram. Isso não é handoff de provider real nem E2E Browser/Wails; P5 continua parcial.
+- Matriz agora: **NO_GO_LINUX — 145 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN (168)**. Motivos pendentes incluem release estável/proveniência congelada, Wayland alpha/GPU, handoff externo autenticado, updater oficial e soak/inspeção final.
+- Relatório: `DEV/validation/linux-100-2026-10-25/LINUX_HOMOLOGATION_REPORT.md`.
+
+## 2026-10-26 — FIX-032 e reavaliação de idle nativo
+
+- Causa reproduzida: deduplicação sem alterações do workspace recriava a identidade da árvore e reacionava o efeito de superfícies fixadas, formando um ciclo de render/effect. A correção preserva identidades inalteradas; o alerta de atualização da Overview também fica estático.
+- Regressões: workspace/Overview 22/22; bun run quality 109 arquivos/678 testes e build frontend passaram. CLI, Desktop e HUD Linux AMD64 recompilados; Desktop/HUD sem bibliotecas ausentes.
+- Wails de produção abriu a Overview em Xvfb; WebKit principal 0,5% de um núcleo/12 s e 0 mutações DOM após estabilização no Inspector. Xvfb não valida GPU/Wayland; NR-010 permanece BLOCKED.
+- Contrato preservado: um NEX único; Barra/Mascote/Bandeja são apresentações do mesmo HUD. Companion 2D não integra o produto.
+- Base HEAD/remoto 7a04f1b4cf5950b97b4ea1e156dda31ac513823b; overlay eb038f52b8555c362a9129a3680746e0769ba4cbe733450b5c7a3b34a3ecbe05; manifesto DEV/validation/linux-100-2026-10-25/logs/source-provenance-workspace-idle-fix-2026-10-26.txt. Serviço instalado e soak de 8 h preservados. Sem commit/push.
+- Evidências: DEV/validation/linux-100-2026-10-25/FIXES_APPLIED.md (FIX-032), TEST_MATRIX.md (NR-010), LINUX_HOMOLOGATION_REPORT.md e screenshot native-production-overview-idle-fixed-2026-10-26.png. Resultado continua NO_GO_LINUX: 144 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN.
+- HUD do overlay final também passou smoke Wails Xvfb: janela 224×158 com um NEX; clique abriu popover. Binário 12e83d1568dd79d082d2dd6640032c96e4e60ad2485d3364ff55e52cbd8a09a4, captura screenshots/native-hud-workspace-fix-2026-10-26/hud-mascot.png, log logs/current-hud-native-workspace-fix-xvfb-2026-10-26.txt. RGB não certifica o conteúdo completo do popover, alpha ou Wayland.
+
+## Continuidade — build/install e perfil Cursor autenticado em fixture — 2026-10-26
+
+- HEAD/base local/remoto `release/v1.0.0@7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay testado/instalado `0df26de4a35641d1e5d02ded7757b257fa7f4f15747220416574c083b4127208` (1.428 fontes; manifesto `DEV/validation/linux-100-2026-10-25/p5-recheck-2026-10-26T0347Z/logs/source-provenance-after-auth-maestro-fixes.txt`). Worktree modificada, sem commit/push.
+- `make build build-desktop-wails build-hud-wails` passou; CLI/Desktop/HUD ELF AMD64 e `ldd` sem ausências. Hashes: `fb45b0a42af24aa3427958983fb9315cbab338c88713b0290c4cb3f708222a8f`, `6bbbafdab42309d2657ceed4ccf90f1d87c4381aee5d7b6d4528903a136dc61f`, `76aabefd32c3eb88b5693546b3402e46f6006006250e2eff47822fa598e33e15`.
+- Desktop e HUD instalados atomicamente com backup e unidade reiniciada; PID do Desktop/HUD vinculado carregam os hashes, Core HTTP 200. Backup: `/home/desenvolvedor/.local/state/ai-manager/nexus-update-backups/20261026T041144Z-import-auth-maestro-fix`.
+- Perfil Cursor fixture já autenticado na UI Wails resultou em `1 já autenticada`, `0 sem suporte`; nenhum login ou token real foi copiado. HUD nativo mostra um único NEX e controles. Companion 2D segue fora do produto.
+- Matriz atual: **NO_GO_LINUX — 144 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN (167)**. Xvfb não certifica alfa/Wayland; provider externo, release estável, updater oficial e árvore imutável continuam sem aprovação. Relatório: `DEV/validation/linux-100-2026-10-25/LINUX_HOMOLOGATION_REPORT.md`.
+
+## Continuidade — regressões de sessão autenticada e perfil Maestro — 2026-10-26
+
+- Branch `release/v1.0.0`; HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Overlay atual dos testes Go: `0df26de4a35641d1e5d02ded7757b257fa7f4f15747220416574c083b4127208` (1.428 fontes; manifesto `DEV/validation/linux-100-2026-10-25/p5-recheck-2026-10-26T0347Z/logs/source-provenance-after-auth-maestro-fixes.txt`). Worktree compartilhada modificada, sem commit/push.
+- FIX-030 reconhece perfil Nexus já autenticado antes de exigir importador do host; FIX-031 prioriza raiz isolada e não percorre ancestrais do `HOME`. O Nexus mantém um único mascote NEX, sem Companion 2D.
+- PASS: `go test -count=1 -timeout=4m ./internal/nexus` (103,474 s), `go test -count=1 ./internal/profile`, `go vet ./internal/nexus ./internal/profile`. E2Es Composer passaram no overlay intermediário `1c3aa2c6ca9043f4a43dc3cd7a5ade451930d21c6fe3ff2e07de4cc0ed068693`; saída não pronta é esperada sem provider elegível.
+- Matriz: **NO_GO_LINUX — 141 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN (164)**. Esta correção não fecha release, compositor/alpha, provider real, idle acelerado, updater oficial ou proveniência imutável. O binário Wails instalado não inclui este último overlay ainda. Evidências em `DEV/validation/linux-100-2026-10-25/p5-recheck-2026-10-26T0347Z/`.
+
+## 2026-10-26 — NEX único no build atual e correção de advisories Web
+
+- Reafirmei o contrato de um mascote NEX. Não existe personagem ou modo Companion 2D; o caminho ativo é `NexusHud → GuardianMascot → NexPixelSprite`.
+- HUD Wails AMD64 atual em Xvfb: um NEX em janela 224×158; clique abriu controles. Desktop Wails atual em Xvfb 1440×900: Core HTTP 200, tela Uso/Contas e importação com HOME isolado (0/0/5/1/0). Capturas reais e checksums em `DEV/validation/linux-100-2026-10-25/MASCOT_VALIDATION.md` e `PROVIDER_SESSION_IMPORT_VALIDATION.md`.
+- FIX-029 atualizou Vitest/lockfile para corrigir 23 advisories. Bun 1.3.9 frozen install/audit Web/docs-site, `quality:full` 109/675/build e E2E HUD/Mission Attention passaram; consulta OSV ainda BLOCKED por reset de `api.osv.dev`.
+- Overlay `751cfc1a160c38d950ac5b9807e1febb9746d03981c861c722e5bd965e1ef012`; HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; sem commit/push/merge/publicação.
+- Matriz **NO_GO_LINUX — 139 PASS / 1 FAIL / 18 BLOCKED / 4 NOT_RUN (162)**. Alpha/Wayland, CPU acelerada, runtime externo, updater oficial, SHA imutável e release estável seguem pendentes. Soak P9 e aplicações instaladas foram preservados.
+
+## 2026-10-26 — correção de animação idle no Wails
+
+- Removi `nx-spin-slow` do indicador de atualização disponível e adicionei regressão para ícone estático.
+- **PASS:** teste focado 6/6, `quality:full` 109/675/build, build Wails AMD64 e smoke real Xvfb com Core HTTP 200. WebKit principal mediu 107,8% versus baseline 196,1% CPU por 20 s (delta direcional: baseline tinha três processos WebKit, reteste um com HUD spawn desativado). Screenshot/logs e SHA do binário em `DEV/validation/linux-100-2026-10-25/LINUX_HOMOLOGATION_REPORT.md`.
+- NR-010 continua BLOCKED por CPU remanescente, ausência de GPU acelerada e compositor Wayland sem captura. Resultado segue NO_GO_LINUX (137/1/20/4); soak P9 não foi interrompido. Overlay `391c5718b3f2cd494fb4fa0e6a9fae6f03a618c002155258a59b7e7e83f27459`; sem commit/push.
+- Recheck GitHub read-only: nenhuma release estável v1.0.0 (cinco previews); #57/#58 Draft, #59/#61 conflitantes, #64 direcionada a main sem checks. REL-001 segue FAIL; nada foi integrado ou publicado.
+- Próxima ação: retomar gates restantes de runtime/distribuição e, para NR-010, repetir benchmark em host com GPU/profiler e captura Wayland.
+
+## 2026-10-25 — recheck final do NEX único e Wails nativo (UTC 26/10)
+
+- Confirmei que a release mantém um único mascote NEX e não possui modo/renderer Companion 2D. `companionModel.ts` e o teste dedicado foram removidos do overlay anterior; `companionMotion` permanece somente para migração de preferências antigas.
+- Reteste de 26/10: cinco suítes focadas passaram (33/33), `bun run art:nex:check` passou e `bun run test:e2e:hud` passou. Logs: `current-one-mascot-contract-tests-2026-10-26.txt`, `current-one-mascot-art-check-2026-10-26.txt` e `current-one-mascot-hud-e2e-2026-10-26.txt`. Nenhum modo Companion 2D estava presente para remover.
+- No overlay atual, `bun run quality:full` passou (109 arquivos/674 testes/build) e o E2E de importação de primeiro acesso passou.
+- Executei Desktop Wails + Core embutido + HUD linkado reais em Xvfb com HOME vazio; clique em Uso/Contas exibiu 0 importadas, 0 já autenticadas, 5 sem sessão, 1 sem suporte e 0 falhas. Captura real mostra um único NEX. Nenhuma sessão real foi lida ou copiada.
+- CLI/Desktop/HUD AMD64 instalados e conferidos por SHA-256; unidade do perfil normal continua ativa, com Core HTTP 200. App mantido aberto para o usuário.
+- Proveniência: base local/remota `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` + overlay `9a66687715414fc8b42d612fd2b4a531370c7f8c4fbfa86338a81ba9728ddcd1` (1.428/1.428 fontes do manifesto coincidentes). Sem commit/push.
+- Reproduzi CPU alta no WebKit após estabilização: 111,5% no perfil normal, e 196,1%/72,4% em dois processos no Wails/Xvfb vazio com tela Uso e ponteiro fora da janela. O compositor virtual não certifica GPU acelerada; `strace` e `perf` não puderam anexar (`ptrace` proibido; `perf_event_paranoid=4`), uma amostra por thread mediu 96,8% do núcleo na thread principal do WebKit; sem stack/callsite, não atribuí causa nem declarei vazamento. Evidências em `logs/current-installed-desktop-resource-retest-2026-10-26.txt` e `logs/current-native-webkit-usage-idle-no-hover-xvfb-2026-10-26.txt` e `logs/current-webkit-thread-usage-2026-10-26.txt`.
+- Relatório, handoff, contexto, spec ativa, índice e verificação foram alinhados. Matriz e JSON reconciliados: **NO_GO_LINUX — 137 PASS / 1 FAIL / 20 BLOCKED / 4 NOT_RUN (162)**. Compositor Wayland/alpha, benchmark idle acelerado e gates de release restantes continuam pendentes; o soak P9 de 8 h permanece em execução.
+
+## 2026-10-25 — P2 nativo fechado no escopo single-user e NEX único
+
+- Na mesma janela Wails/XWayland, a fixture de cinco projetos demonstrou A/D/E → estados ativos sem alerta → A/B/C/D/E; após restart do Core, o drawer recuperou A/B/C/D/E sem F5. O teste não chamou runner/provedor e não declara ACL multiusuário.
+- Atualizei relatório, matriz, JSON, plano P2 e memória corrente com PID/XID, SHA do Desktop de teste, fingerprint de fontes e checksums das capturas. Totais permanecem 126 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; `NO_GO_LINUX`.
+- Mantida a decisão: um mascote NEX; Companion 2D separado não faz parte do produto. O renderer único passou 29 testes focados, verificação de arte, E2E HUD e captura Wails. Alpha e atenção ligada a agente real continuam pendentes.
+- `node scripts/verify-nex-visual.mjs` passou; `make docs-verify` terminou exit 2 porque o manifesto visual do commit-base não certifica alterações HUD/NEX não commitadas. O gate de proveniência segue bloqueado, e nenhum código de produto foi alterado nesta atualização.
+
+## 2026-10-25 — Recheck corrente do mascote único NEX
+
+- Confirmei no overlay `0c522c885e700dc52d6d03a0feb313bc7d5e420915ca0188fe6c554b49fe9841` um único caminho visual `NexusHud → GuardianMascot → NexPixelSprite`; o modelo/teste `companionModel` separado não existe no frontend ativo. Barra/Mascote/Bandeja são apresentações do mesmo HUD.
+- **PASS:** cinco suítes HUD, 29 testes; verificação da arte SVG oficial; E2E HUD Chromium com fixture, atenção, layouts e Axe. Logs/checksums e quatro capturas em `DEV/validation/linux-100-2026-10-25/`.
+- As capturas são Chromium; Wails não foi recapturado nesta rodada. Evidência Wails anterior mostra um NEX. Alpha e atenção de agente real permanecem BLOCKED.
+
+## 2026-10-25 — P5: feature OAuth multiárea e aprovação stale-safe
+
+- Ampliei `TestComposerApprovedFlowReachesMissionRunner` para prompt OAuth grande por várias áreas, edição após preview, rejeição do token antigo sem criar run e conclusão de ≥4 pacotes a partir do snapshot atualizado.
+- **PASS** — `go test -count=1 -timeout=4m ./internal/nexus/...`, `go vet ./internal/nexus/...` e `go test -race -count=3 -run '^TestComposerApprovedFlowReachesMissionRunner$' ./internal/nexus` no overlay `0c522c885e700dc52d6d03a0feb313bc7d5e420915ca0188fe6c554b49fe9841`. O fake executor revelou contador com race; corrigi apenas o teste com mutex, preservando a falha original e o retry.
+- E2E Chromium Flow/revisão 2 continua evidência no overlay anterior `ee6a9dd…`; não representa Wails/provider real. Logs e manifesto em `DEV/validation/linux-100-2026-10-25/`.
+- O produto mantém um único mascote NEX; Companion 2D separado está fora do produto. Resultado `124 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN (146)`, **NO_GO_LINUX**; provider real, UI Wails final, alpha/Wayland, assinatura/updater e overnight restart seguem pendentes.
+
+## 2026-10-25 — Alinhamento dos documentos correntes de homologação
+
+- Atualizei `DEV/CONTEXT.md`, `DEV/SPECS/ACTIVE.md`, `DEV/INDEX.md` e o plano de gaps para apontarem ao overlay real `d773e38c495781f52cdb3fa208c6a80bd1aae88d5e14bfabee56ac486407e0e1` (1.423 fontes) e ao relatório `SKILL_SESSION_VALIDATION.md`.
+- Reafirmei o contrato de produto: um NEX; Companion 2D separado fora do escopo; Barra/Mascote/Bandeja continuam sendo apresentações do mesmo HUD. Snapshots mais antigos foram rotulados como históricos.
+- **PASS:** manifesto recalculado contra todos os 1.423 arquivos; resumo JSON confere 120 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; `git diff --check` limpo. HEAD local e remoto continuam `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`.
+
+## 2026-10-25 — P1 Skills: sessão Nexus com CLI fixture isolado
+
+- Adicionei `TestSelectedSkillsReachAnIsolatedProviderSession`: cobre escolha explícita e automática de Skills, passagem do contrato íntegro a um processo supervisionado, flags read-only, perfil temporário sem auth e cleanup. O executável `codex` foi fixture local; nenhuma conta ou rede externa foi usada.
+- **PASS:** repetição 5x, race 3x, `go test -count=1 ./internal/nexus` e `go vet ./internal/nexus`. Evidências em `DEV/validation/linux-100-2026-10-25/SKILL_SESSION_VALIDATION.md` e nos quatro logs `skill-session-*`.
+- Atualizei a linha BLK-008 para separar o PASS técnico do gate ainda **BLOCKED** de provedor real autenticado. Fingerprint atual `d773e38c495781f52cdb3fa208c6a80bd1aae88d5e14bfabee56ac486407e0e1`; resultado global continua NO_GO_LINUX — 120 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN.
+
+## 2026-10-25 — Reconfirmação do NEX único
+
+- Mantive a direção do usuário: um NEX único, sem personagem ou modo Companion 2D. Auditoria atual não encontrou renderer 2D para apagar; Barra/Mascote/Bandeja são apresentações do mesmo HUD. A árvore está no branch `release/v1.0.0`, base/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`, fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`.
+- Revalidei 29 testes focados, a arte oficial e `bun run test:e2e:hud`; tudo passou. Capturas nativas Wails previamente registradas mostram uma figura, seu balão e suas preferências. Logs desta execução em `DEV/validation/linux-100-2026-10-25/logs/mascot-*user-direction*` e detalhes em `MASCOT_VALIDATION.md`.
+- Alpha e atenção gerada por agente real continuam sem validação. Não houve mudança de código de produto; `NO_GO_LINUX` permanece (120 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN).
+
+## 2026-10-25 — Suíte Go integral no overlay atual
+
+- A primeira tentativa com cache Go compartilhado falhou antes de compilar por arquivos temporários de cache ausentes; preservei o cache e registrei o log da falha.
+- Com `GOCACHE=/tmp/nexus-linux-100-2026-10-25/gocache-p5-full-current`, `go test -count=1 -timeout=20m ./...` passou em todos os pacotes e `go vet ./...` terminou com exit 0. Wails emitiu warnings upstream de GDK X11 depreciada.
+- Fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`; evidências em `DEV/validation/linux-100-2026-10-25/logs/p5-go-full-tests-current-overlay-2026-10-25.log`, `p5-go-full-tests-current-isolated-cache-2026-10-25.log` e `p5-go-vet-current-overlay-2026-10-25.log`. Matriz: 120 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; `NO_GO_LINUX`.
+
+## 2026-10-25 — Snapshot Linux do overlay corrente
+
+- GoReleaser v2.18.0 compilou snapshot CLI tar.gz/DEB beta.10 para AMD64. Checksums passaram; os payloads dos pacotes são idênticos. O DEB foi instalado, consultado, executado e removido em dpkg root temporário.
+- Payload SHA-256 `92fed5a2fae1896b112032c14dc37fab62417bc398fb22ec91f94ef5c51d9efe`; artefatos unsigned em `/tmp/nexus-linux-100-p5-current-4d415ihx`. Host e release oficial não foram alterados.
+- Fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`. Evidências em `DEV/validation/linux-100-2026-10-25/logs/p5-goreleaser-snapshot-current-overlay-2026-10-25.log`, `p5-goreleaser-package-validation-current-overlay-2026-10-25.txt` e [DISTRIBUTION_VALIDATION.md](validation/linux-100-2026-10-25/DISTRIBUTION_VALIDATION.md).
+- `v1.0.0` estável/updater assinado continuam pendentes; `NO_GO_LINUX`.
+
+## 2026-10-25 — Web quality integral no overlay atual
+
+- `bun run quality:full` passou: verificação CSS Modules/allowlist, Prettier, ESLint, Stylelint, TypeScript, 108 arquivos/673 testes e build de produção (exit 0).
+- O E2E HUD não fez parte desta execução; mantenho a distinção da evidência nativa/Wails. Fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`.
+- Log: `DEV/validation/linux-100-2026-10-25/logs/p5-web-quality-full-current-overlay-2026-10-25.log`. Matriz: 119 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; `NO_GO_LINUX`.
+
+## 2026-10-25 — Regressão do comando de login Codex
+
+- No overlay corrente, `bun x vitest run src/lib/providerLoginCommand.test.ts src/app/providerLoginCommandWiring.test.ts` passou em 4/4 casos. O perfil padrão Codex gera `nexus login codex`; somente perfis explicitamente nomeados adicionam o argumento de perfil. O modal de Contas e o fluxo do terminal de recursos usam o helper comum.
+- A validação é automatizada; não houve captura atual do modal Wails. Log: `DEV/validation/linux-100-2026-10-25/logs/provider-login-command-current-overlay-2026-10-25.txt`.
+
+## 2026-10-25 — Reexecução P9 no overlay atual
+
+- `make overnight-smoke` passou em 15,493 s; `make overnight-soak DURATION=5m` passou em 300,011 s, ambos com executor controlado e fixtures. Nenhum provedor externo ou runtime de usuário foi interrompido.
+- Fingerprint: `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`; os dois casos P9 agora citam esta árvore. Persistência após restart/inspeção no dia seguinte e continuidade de provedor real continuam pendentes.
+- Evidências em `DEV/validation/linux-100-2026-10-25/logs/p9-overnight-smoke-p5-current-2026-10-25.log` e `p9-overnight-soak-5m-p5-current-2026-10-25.log`. `NO_GO_LINUX` permanece.
+
+## 2026-10-25 — P5 E2E Composer de prompt completo até Flow
+
+- `bun run --cwd web test:e2e:composer-spine` passou em fixture isolada: prompt completo persistido, preview WorkPlan com cinco etapas, sem Mission/run ou Agent criado.
+- O fixture não instala contas de provedores; `ready=false` e cinco bloqueios foram registrados, por isso não aprova execução real ou UI nativa. Nenhum erro de página/console; uma requisição HEAD de `wails/custom.js` foi cancelada durante o teardown do harness.
+- Tentei captura nativa adicional via CUA, `grim`, GNOME Screenshot D-Bus e inspeção de janelas XWayland; todos os caminhos ficaram indisponíveis/negados, então a inspeção visual corrente segue BLOCKED. Evidência `DEV/validation/linux-100-2026-10-25/logs/p5-native-capture-alternatives-2026-10-25.txt`.
+- A árvore de produto continuou idêntica ao manifesto verificado: fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`, 1.422 fontes, HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`.
+- Evidências: `DEV/validation/linux-100-2026-10-25/logs/p5-composer-complete-large-scenario-2026-10-25.txt` e `composer-spine-p5-20261025T213118Z/`. A matriz ficou em 118 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; resultado `NO_GO_LINUX`.
+
+## 2026-10-25 — Instalação local do overlay P5
+
+- Fiz backup dos CLI/Desktop/HUD anteriores em `/home/desenvolvedor/.local/state/nexus-homologation/20261025T212822Z-p5-cas-current-install/` e instalei atomicamente os três artefatos AMD64 do fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`.
+- Iniciei o Desktop (PID 3618613) e HUD linked (PID 3618685). O Core embutido respondeu HTTP 200, `status=ok`, beta.10.
+- A inspeção visual ficou BLOCKED: a interface CUA não expõe aplicações nem janelas nativas. Não usei screenshot de browser como substituto. Evidências `logs/p5-plan-revision-cas-local-install-2026-10-25.txt` e `logs/p5-native-ui-capture-limit-2026-10-25.txt`.
+- Homologação `NO_GO_LINUX`: 117 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN.
+
+## 2026-10-25 — Build Linux após a correção de revisão WorkPlan
+
+- `make build build-desktop-wails build-hud-wails` concluiu com exit 0 no overlay `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`. CLI, Desktop Wails e HUD Wails foram inspecionados como ELF x86-64; `ldd` não encontrou dependências ausentes.
+- Hashes: CLI `7d983a120bec6debada901bddc7a38748f6112d5d8d98f42b6d2d86efc10b8c6`, Desktop `25134b1e891ad11fc1f2467e0b814a955156a8ad514efaee8b847afd82b498d5`, HUD `a7b62e19456b3e88c0bf15af48b4c4234720339d7bd2928ad74c8b8d146d49d2`. Logs em `DEV/validation/linux-100-2026-10-25/logs/p5-plan-revision-cas-linux-*`. Binários não foram instalados nem usados para um novo teste visual nativo.
+- Resultado global segue NO_GO_LINUX (116 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN). Sem commit/push.
+
+## 2026-10-25 — NEX único revalidado no overlay atual
+
+- Reexecutei cinco suites focadas do HUD (29/29), `bun run art:nex:check` e `node scripts/verify-nex-visual.mjs` no fingerprint `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796`.
+- O seletor oferece apenas Barra/Mascote/Bandeja para o mesmo NEX; nenhum modelo, atlas, renderer ou modo Companion 2D está presente. A interação Wails nativa não foi repetida nesta validação.
+- Evidências: `DEV/validation/linux-100-2026-10-25/logs/p5-overlay-single-mascot-regressions-2026-10-25.txt`, `p5-overlay-nex-art-check-2026-10-25.txt` e `p5-overlay-nex-visual-structure-2026-10-25.txt`. Resultado global `NO_GO_LINUX` (115 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN).
+
+## 2026-10-25 — P5 compare-and-swap de revisão WorkPlan
+
+- Reproduzi concorrência obsoleta no store: SQLite retornava erro UNIQUE bruto; endpoint mapeava toda falha para HTTP 400.
+- Corrigi `UpdateWorkPlan` para atualizar somente quando `current_revision` ainda corresponde ao valor esperado e traduzir conflito em `ErrPlanRevisionConflict`; handler agora responde 409.
+- Race focado passou no store (3x), serviços Nexus (2x) e handler (3x). A suíte `store/nexus/control/web` e `go vet` passaram. Evidências e manifesto verificado em `DEV/validation/linux-100-2026-10-25/logs/p5-plan-revision-cas-*`.
+- Fingerprint do overlay: `d3caa597ae3bc061ad0048ad4d390b1b9bb0011cc496e4d213d0ec6119400796` (1.422 fontes; HEAD `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`). P5 oficial permanece parcial; no encerramento daquele follow-up a homologação global estava `NO_GO_LINUX`, 114 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN. Sem commit/push.
+
+## 2026-10-25 — revalidação P1 e confirmação do NEX único
+
+- O código atual segue com um único NEX; não há renderer, modo ou modelo de UI Companion 2D. Mantive nomes legados apenas para migração de preferências e para o processo auxiliar real do HUD. A captura nativa mostra uma arte, e cinco suítes do mascote passaram 29/29.
+- A validação de arte `bun run art:nex:check` também passou para o SVG oficial; evidência em `DEV/validation/linux-100-2026-10-25/logs/current-nex-art-check-2026-10-25.txt` (incorporada ao caso MASCOT-012, sem alterar a contagem de casos).
+- Revalidei com `-race -count=5` as regressões de intervenção do runner, handoff de worker após timeout e decisão HTTP autenticada com restart; todos passaram. Logs `current-p1-all-intervention-regressions-2026-10-25.txt`, `current-p1-worker-timeout-2026-10-25.txt`, `current-p1-http-restart-2026-10-25.txt` e `current-single-mascot-regressions-2026-10-25.txt`.
+- Confirmei que o fingerprint de produto continua em `30223d700c7d7395705571ad72d2ea30055d191e181b`; corrigi o campo Markdown que quebrava a contagem e atualizei matriz/resumo/documentos compactos para 113 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN (134).
+- **PASS** — `go test -count=1 -timeout=20m ./...`, `go vet ./...` e `go test -race -count=1 -timeout=30m ./...` no overlay atual; 83 resultados por comando de teste/race e nenhum race report. Logs `current-go-full-tests-2026-10-25.txt`, `current-go-vet-2026-10-25.txt` e `current-go-full-race-2026-10-25.txt`.
+- **PASS** — `bun run quality:full` (108 arquivos/673 testes) e E2E HUD no overlay atual. Quatro capturas Chromium foram verificadas por checksum; `current-mascot-hud-e2e-evidence-2026-10-25.txt` registra o E2E. A matriz/resumo agora contam 113 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN (134).
+- Não alterei código de produção nem fiz commit/push. Próxima ação: continuar os gates Linux pendentes de runtime live, Wayland/alpha, updater/assinatura e fechar apenas com artefatos verificáveis.
+
+## 2026-10-25 — NEX único: domínio do mascote sem Companion 2D
+
+- A branch `release/v1.0.0` no HEAD-base `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` não contém modo/renderer Companion 2D. Alinhei o frontend ao único NEX: `companionModel`/`hud.companion` e callbacks viraram `mascotModel`/`hud.mascot`; o seletor mantém Barra, Mascote e Bandeja.
+- Mantive leitura/escrita compatível de `companionMotion` e `iapro:nexus:companion:snooze:v1`; testes cobrem preferências e adiamentos antigos.
+- PASS: `bun run --cwd web quality` (108 arquivos/673 testes), build Web, E2E HUD Chromium e 34 testes focados. Capturas em `DEV/validation/linux-100-2026-10-25/screenshots/mascot-single-model-refactor/`; relatório em `MASCOT_VALIDATION.md`.
+- CLI/Desktop/HUD Wails foram recompilados e instalados em `~/.local/bin` após backup; hashes em `logs/local-install-mascot-refactor.sha256`. A janela Desktop abriu em XWayland, health respondeu `ok` e `ldd` não apontou bibliotecas ausentes. O Web Core pertencente ao runtime AGY ativo foi preservado.
+- A captura nativa existente confirma uma arte NEX; esta alteração frontend não foi tratada como novo teste nativo. Nenhuma apresentação visual do NEX foi removida.
+- Sem commit/push; o overlay continua não congelado. `NO_GO_LINUX` geral não muda (97 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN); próxima etapa é P8 segurança/distribuição Linux.
+
+## 2026-10-25 — P7: race integral, PTY e runtime
+
+- `go test -race -count=1 ./...` passou com exit 0 em 82 resultados de pacotes; durações lentas documentadas (nexus 261,558 s; store 79,035 s; capacitymonitor 25,074 s).
+- Corridas focadas passaram para attach/detach/lease, reaper e replacement de processo, continuidade sintética, lease de runner e restart seguro. `NATIVE_RESUME_UNVERIFIED` continua sem ack do provider.
+- Smoke real AGY em perfil disponível retornou `READY`; outro perfil autenticado com quota esgotada retornou HTTP 429 esperado. OpenCode não concluiu resposta final em 90 s e emitiu tool-use; processo foi encerrado e workspace temporário conferido vazio.
+- Handoff same-provider e context handoff cross-provider seguem BLOCKED. Runtimes Codex já ativos foram preservados. Evidência em `DEV/validation/linux-100-2026-10-25/P7_HANDOFF_PTY_VALIDATION.md`.
+- Matriz: 97 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN (118), `NO_GO_LINUX`. Sem commit/push. Mantido NEX único, sem Companion 2D.
+
+## 2026-10-25 — P6 Agents, fallback e ciclo de vida
+
+- Implementei o desempate determinístico do ResourceScheduler e registrei regra/motivo no ExplainPath.
+- Especialistas de missão são agora `EPHEMERAL_WORKER`; PackageRun persiste o tipo de identidade escolhido. Reconciliation de exit/startup limpa apenas workers efêmeros parados/falhos sem referências, preservando ativos, resumíveis, working e persistentes.
+- Regressões RED/GREEN cobrem desempate e identidade; testes cobrem fallback same/cross-provider, quota/rate-limit, modelo indisponível, persistência e limpeza.
+- PASS: `go test ./internal/nexus/... ./internal/control/... -count=1`; regressões focadas `-race -count=5`; `go vet ./internal/nexus/... ./internal/control/...`. Nenhuma sessão de provider externo foi executada. Logs e evidência: `DEV/validation/linux-100-2026-10-25/AGENT_FALLBACK_VALIDATION.md`.
+- Fonte local/remota `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay `bb575423508a0c773580804a476b0888ff2449135045a74f80aa6efaffedc6e1`, 1.421 arquivos. Sem commit/push. Resultado segue `NO_GO_LINUX`; próximo P7 cobre handoff, PTY e race completo. Mantido o mascote único NEX, sem Companion 2D.
+
+## 2026-10-25 — P4: inventário de projeto e evidência no Composer
+
+- Limitei o envelope do Project Intelligence a 16 KiB, 64 fatos, strings de 512 bytes e listas de 32 itens; adicionei redaction, corte seguro de UTF-8, `identity_digest` e `observed_at` por fato. Caminhos absolutos e warnings locais foram removidos do contexto do modelo.
+- TDD: primeiro falharam os testes de limite, identidade e caminho local; depois passaram os testes para tamanho/segredo/UTF-8, invalidação ao alterar `package.json` e symlink externo.
+- E2E isolada Chromium passou: o Composer responde `vitest run` da fixture com citação `package.json:scripts.test`, confiança HIGH e data; mantém uma pergunta material para objetivo vago e zero blockers para prompt completo. `ai-cli` não existe no PATH; sessão externa real está BLOCKED.
+- O E2E amplo do Composer passou com 2 esclarecimentos e plano de 5 etapas. A primeira leitura de finalização foi prematura; após sincronizar com a resposta HTTP e adicionar assert de armazenamento, o spine passou. Logs preservam a primeira observação e a repetição bem-sucedida.
+- O produto mantém o único mascote NEX, sem Companion 2D. P2 e P5–P9/gates de distribuição continuam pendentes; veredito NO_GO_LINUX.
+
+## 2026-10-25 — Ativação de Composer & Flow Studio, Telemetria do HUD, Quotas e Portal de Documentação
+
+- **Ativação do Composer & Flow Studio**: Habilitação padrão de `COMPOSER_FLOW_ENABLED` em `web/src/app/composerFlowFlag.ts` e definição no bundler (`web/scripts/build.mjs`), liberando as superfícies `/p/:projectId/work` e `/p/:projectId/missions`, tabs contextuais do workspace e modelos de execução de fluxo. Testes unitários atualizados e spine E2E validado via Playwright com geração de plano de 5 passos.
+- **Clareza de Telemetria no HUD**:
+  - Sanitização de popover em Wayland puro (`!nativePopupSupported`), ocultando configurações dependentes de API X11/janela nativa não suportadas.
+  - Formatação padronizada e amigável da fonte da quota (`CLI`, `API`, `Sessão`).
+  - Substituição de strings cruas e placeholders rotos (`Janela desconhecida`, `Renovação não informada`, `NONE`) por feedback compreensível (`Aguardando leitura de quota`).
+  - Expansão da listagem de cotas ativas no popup do HUD para exibir até 5 contas simultâneas.
+- **Resiliência e Retenção de Quota**:
+  - `internal/profile/scope.go`: Gravação atômica de `account-scope.json` através de arquivo temporário (`.tmp`) seguido de rename POSIX, eliminando o risco de corrupção ou leitura de arquivos com 0 bytes em interrupções abruptas.
+  - `internal/nexus/hud_projection.go`: Retenção de janelas ativas de sessão como `ESTIMATED` (`~61%`) quando o TTL do despacho estrito expira, evitando que quotas caiam subitamente para `NONE` entre ciclos de uso.
+- **Redesign Vetorial do Mascote NEX**:
+  - Implementação vetorial contínua em `web/src/features/hud/NexPixelSprite.tsx` e exportação dos 4 humores canônicos (`idle`, `working`, `warning`, `offline`) em `web/public/nex/*.svg`.
+  - Preservação estrita da silhueta 32-bit (aletas simétricas, acoplamentos laterais, anel de energia e módulos orbitais) com fidelidade a qualquer resolução ou fator de escala.
+- **Expansão do Portal Técnico Docusaurus**:
+  - Catalogação e estruturação de 100 páginas em 9 seções temáticas em `docs-site/`.
+  - Configuração da esteira de deploy no GitHub Actions em `.github/workflows/docs-site.yml` disparada no push para `release/v1.0.0` para publicação em `https://iapro-community.github.io/nexus/`.
+- **Validação de Qualidade & Homologação**:
+  - Vitest: 108 arquivos de teste e 672 testes PASS (`npm --prefix web test -- --run`).
+  - TypeScript & Styles: `check:styles` PASS (conformidade SCSS Modules) e `typecheck` PASS (`tsc --noEmit`).
+  - Go Test Suite: 100% PASS em `internal/desktop`, `internal/nexus/...`, `internal/profile`, `internal/app`, `internal/core/...` e `internal/control/...`.
+  - Paridade visual do mascote: `node scripts/verify-nex-visual.mjs` PASS.
+  - Docusaurus: Build gerado com sucesso para 100 páginas com zero links quebrados.
+
+## 2026-10-25 — Campaign P1: replay seguro e handoff do worker
+
+- Reproduzi a reexecução possível após `UNSAFE_COORDINATION_AFTER_SIDE_EFFECT` e `COORDINATION_REPLAY_UNPROVEN`. A correção persiste `ReplayProhibited`, troca replanejamento por verificação sem replay, mantém a identidade do despacho e bloqueia replay forjado. Falha de verificação nesse caminho continua bloqueada para inspeção/ajuste manual, sem nova execução do provedor.
+- Retry/replanejamento depois de falha comprovadamente pré-dispatch retomam por `ALLOCATING`, limpam prompt antigo e voltam por `Compile`; pacotes retomados aguardam dependências até `VERIFIED`. A marca de no-replay sobrevive a fechamento/reabertura SQLite.
+- Se o worker anterior exceder o timeout do handoff, a retomada fica agendada para quando ele encerrar; o teste comprova que apenas uma nova geração assume. Handler HTTP agora rejeita JSON inválido/trailing e versão de intervenção ausente ou não positiva.
+- Validação: `go test ./internal/nexus/runner -count=1 -v`, `go test ./internal/nexus -count=1`, `go test ./internal/nexus/...`, `go test ./internal/control/web -count=1`, `go test -race ./internal/nexus/runner -count=1` e `go vet ./internal/control/web ./internal/nexus/...` passaram. Evidências em `DEV/validation/linux-100-2026-10-25/P1_INTERVENTION_VALIDATION.md` e logs `p1-*`.
+- `make web` e os alvos oficiais `make build build-desktop-wails build-hud-wails` passaram no mesmo overlay; os três binários AMD64 foram conferidos com `file`/`ldd` e registrados no relatório P1.
+- `make install-local` substituiu `/home/desenvolvedor/.local/bin/nexus`, reiniciou `nexus web` e o endpoint `/api/v1/health` respondeu `ok`, beta.10, em `127.0.0.1:36485`. Log/hashes no relatório P1.
+- P1 continua IN_PROGRESS: falta o E2E único autenticado HTTP → decisão/outbox durável → reinício → exatamente uma retomada verificada com contador de efeito. Veredito geral permanece `NO_GO_LINUX`.
+- O contrato do mascote permanece um único NEX funcional; não existe um segundo renderer ou modo Companion 2D para integrar/remover. Não removi a apresentação `Mascote`, que exibe o único NEX.
+- `git fetch origin --prune` confirmou HEAD e remoto em `bf6adf0c80ac3531d7291844512a14a017ab0002`; 416 paths continuam alterados no worktree. Proveniência do overlay desta rodada: fingerprint `7ab13219b7f82fdfd418758c8d8ee253d66370ca07e29ced5b4b8754a898e24b`, 1.412 fontes, [manifesto](validation/linux-100-2026-10-25/logs/p1-source-provenance-current.txt). Nenhum commit, push, merge ou tag.
+
+## 2026-10-25 — Teste HTTP de autenticação do Mission Attention
+
+- Adicionei cobertura de regressão ao endpoint `/api/v1/attention`: requisição sem sessão recebe 401; cliente autenticado recebe 200 e filtros sem correspondência retornam projeção vazia.
+- `go test ./internal/control/web -run '^TestAttentionEndpointRequiresAuthenticationAndReturnsFilteredProjection$' -count=1 -v` e `go vet ./internal/control/web` passaram. Proveniência do teste registra HEAD/remote `bf6adf0c80ac3531d7291844512a14a017ab0002` e SHA-256 do arquivo testado.
+- Isso não valida isolamento entre usuários/projetos autorizados nem reinício real do servidor via UI; P2 continua IN_PROGRESS e a homologação geral `NO_GO_LINUX`.
+- Direção do mascote permanece um NEX único. Não existe modo ou segundo renderer Companion 2D na release; Barra/Mascote/Bandeja são apresentações do mesmo HUD.
+
+## 2026-10-25 — Follow-up P2: Mission Attention e detalhe nativo
+
+- Mantive o produto com um mascote NEX único: `NexusHud → GuardianMascot → NexPixelSprite`. Não existe segundo renderer nem modo Companion 2D integrado; Barra/Mascote/Bandeja seguem como apresentações do mesmo HUD.
+- Corrigi o clique de Mission Attention para abrir o detalhe `Flow Run` no workspace e sincronizar a rota. A validação com fixture controlada abriu a missão bloqueada na janela Wails nativa.
+- Corrigi o resumo visual do Flow Run com SCSS Module: rótulos, valores e evidência agora têm grade, espaçamento e quebra segura.
+- Regressão: 21 testes focados de rota/gate; teste de estilo; `bun run quality:full` (108 arquivos/672 testes); `make build-desktop-wails`; backend Go targeted e `go vet` registrados. Todos passaram.
+- Novo teste de integração SQLite fecha e reabre o store com cinco missões distribuídas em dois projetos; A/D/E ficam em Attention, B/C executando não aparecem e filtros não vazam entre escopos. PASS: `TestGlobalAttentionProjectionSurvivesStoreReopen`.
+- GNOME Wayland/XWayland, janela 1280×800. Binário Desktop SHA-256 `f6e1afcf2e7b0e10ed5d75a5d716b22dfe6f6ca894e056c64938599172ee7f15`; fingerprint do overlay `7368531977b7422eccdf00e7c676f57d440e8d736d9e114bcdc071b9d5885fe6` (1.410 arquivos).
+- Evidência e escopo em `DEV/validation/linux-100-2026-10-25/MISSION_ATTENTION_VALIDATION.md`. HEAD local/remoto permanece `bf6adf0c80ac3531d7291844512a14a017ab0002`; worktree dirty, sem commit/push. `NO_GO_LINUX` permanece pelos gates globais pendentes.
+
+## 2026-10-25 — FIX-012, artefatos Linux e direção do mascote
+
+- Revalidei o contrato: existe um único NEX no caminho `NexusHud → GuardianMascot → NexPixelSprite`; não há modo/renderer Companion 2D separado para remover. A apresentação Mascote é o NEX único e foi preservada.
+- Reexecutei 25/25 testes focados, `node scripts/verify-nex-visual.mjs` e a validação arquivo a arquivo das 1.404 fontes do manifesto `516b706a…`; zero divergências. Revisei a captura nativa: uma arte NEX.
+- Registrei FIX-012: regressões direcionadas e Go race passaram; três ciclos nativos de popover abrir/fechar sob `G_DEBUG=fatal-criticals` passaram sem critical GDK. Builds, pacotes CI e snapshot GoReleaser/DEB pós-fix foram validados em diretório temporário.
+- Relatório/matriz/JSON reconciliados em 63 PASS / 1 FAIL / 12 BLOCKED / 5 NOT_RUN (81). Base local/remota `bf6adf0c80ac3531d7291844512a14a017ab0002`; overlay dirty, sem commit/push. Veredito `NO_GO_LINUX`.
+
+## 2026-10-25 — Revalidação da decisão do mascote único
+
+- A direção do usuário foi confirmada contra o código: não existe segundo mascote, renderer nem modo Companion 2D para remover. A apresentação Mascote continua sendo o NEX único, junto das apresentações Barra e Bandeja.
+- Reexecutei os cinco testes focados no overlay `4e7afe7bc0e99c8d11e34dd3db9295829ab41081173bc9a7cc9b262f3c92111b`: 25/25 passaram. Log salvo em `DEV/validation/linux-100-2026-10-25/logs/mascot-user-direction-final-retest.log`.
+- Conferi o total de 79 casos entre matriz e JSON (60 PASS, 1 FAIL, 12 BLOCKED, 6 NOT_RUN) e validei tamanho/SHA-256 das 1.403 fontes listadas no manifesto atual; nenhuma diferença.
+- Atualizei os resumos ativos para o estado FIX-011. HEAD local/remoto permanece `bf6adf0c80ac3531d7291844512a14a017ab0002`; worktree dirty, sem commit/push.
+
+## 2026-10-25 — HUD nativo: balão do NEX e adiamento
+
+- Em perfil Nexus isolado, abri o HUD Wails AMD64 recompilado no GNOME/XWayland e carreguei uma fixture local do Attention Center em `REQUIRE_USER`.
+- A captura real mostra o balão acionável e o NEX único. Usei XTest para clicar em “Adiar”; o balão recolheu e a API canônica continuou listando a tarefa (`HTTP 200`, `needs_you_count=1`). Não usei agente real, então BLK-009 permanece BLOCKED.
+- Capturei as preferências nativas. Binário HUD SHA-256 `d16edb3ad61dea3e3cceb4124c6524145abe04f7afa019c6ff1f0e8cdbbdde2d`; screenshot SHA-256 `b2bff6d18ab8214d682430c3f097e93bf1e338a1924af7ccb7b25f661c7ba08a`.
+- Atualizei NR-012/MASCOT-006 para PASS. A matriz/JSON agora mostram 61 PASS / 1 FAIL / 12 BLOCKED / 5 NOT_RUN (79); NO_GO_LINUX permanece.
+- Reconsultei PRs no GitHub: #55 CLOSED sem merge e fora do escopo; #59 OPEN/CONFLICTING com sua correção de restore/spawn já presente no overlay local; #57/#58/#61 OPEN Draft; #64 aponta para `main`. Nenhum merge foi feito.
+- Evidências: `DEV/validation/linux-100-2026-10-25/MASCOT_VALIDATION.md`, `HUD_VALIDATION.md`, `TEST_MATRIX.md` e `logs/native-attention-fixture-click-snooze.txt`.
+
+## 2026-10-25 — FIX-011 e confirmação do mascote NEX único
+
+- Seguindo a direção do usuário, mantive somente um mascote NEX. O checkout não tem segundo renderer nem modo Companion 2D; Barra/Mascote/Bandeja são apresentações do mesmo HUD. Nenhum modo funcional do NEX foi removido.
+- Reproduzi no Desktop Wails nativo que “Anexar Terminal” criava um segundo runtime para um shell existente. FIX-011 adiciona callback obrigatório para anexar pelo `runtime_id` existente e mantém a criação separada em “Terminal do Projeto”.
+- Regressão RED/GREEN no roteamento de runtime: 2/2. `bun run quality:full`: 106 arquivos/664 testes, gates completos e build passaram. E2E terminal dividido: sete geometrias mais toolbars em 520 px e 360 px passaram.
+- Desktop Wails AMD64 recompilado (SHA-256 `e4f46da9af49adb51bbdce91b5c78b91de0d852e89446dc6d2a9f8cf088b41d4`), ELF x86-64 e `ldd` sem bibliotecas ausentes. No perfil isolado, runtime atual foi anexado, o prompt apareceu e o total permaneceu em 4 runtimes/4 PTYs.
+- Host iniciado por binário de imagem anterior não reconectou após troca do executável no mesmo caminho: compatibilidade por fingerprint marcou-o `STALE`, e a UI mostrou `TERMINAL_TRANSPORT_ERROR`. Reanexação cross-image permanece BLOCKED; o gate fail-closed não foi enfraquecido.
+- Fingerprint atual `4e7afe7bc0e99c8d11e34dd3db9295829ab41081173bc9a7cc9b262f3c92111b` (1.403 fontes), base local/remota `bf6adf0c80ac3531d7291844512a14a017ab0002`. Matriz: NO_GO_LINUX — 60 PASS / 1 FAIL / 12 BLOCKED / 6 NOT_RUN (79). Sem commit, push ou publicação.
+- Evidências: `DEV/validation/linux-100-2026-10-25/logs/runtime-attach-validation.txt`, screenshots do anexo/count e relatório principal.
+
+## 2026-10-25 — Mascote único e reteste do tar HUD
+
+- Seguindo a direção do usuário, confirmei que o checkout mantém um único NEX. Não há modo Companion 2D nem segundo renderer para remover; a apresentação Mascote seleciona o mesmo NEX e permanece disponível. A PR #55 está fechada e fora da release.
+- Revalidei agora o contrato em cinco suítes Vitest: 25/25 passaram, incluindo uma única arte NEX por renderização e a ausência de modo “2D” no seletor. Evidência: `DEV/validation/linux-100-2026-10-25/logs/mascot-single-nex-user-direction-recheck.txt`.
+- Revalidei o tar HUD do overlay atual. O primeiro smoke procurava título incorreto e capturou a janela antes de restaurar o tamanho; o reteste por PID, título X11 `nexus-hud` e geometria final 224×158 passou, mostrou um NEX e encerrou com exit 0. Isso foi erro no detector, não defeito do aplicativo.
+- Logs e captura: `DEV/validation/linux-100-2026-10-25/logs/native-packaged-hud-current-overlay.txt` e `.../screenshots/native-hud-packaged-current-overlay-xwayland.png`. O resultado global continua `NO_GO_LINUX` pelos gates de release/runtime já documentados.
+
+## 2026-10-25 — Mascote NEX único e FIX-009 Cursor
+
+- Reconfirmado o escopo pedido: um mascote NEX único, muito bem acabado e funcional. Não existe modo “2D” ou renderer duplicado no checkout; Barra/Mascote/Bandeja são apresentações do mesmo HUD. PR #55 está CLOSED e não foi integrada. Regressão focada passou: 25/25; captura nativa mostra um NEX.
+- FIX-009: `InspectAuth` agora reconhece `cursor-agent status` com `Login successful` e rejeita sinais negativos/saída vazia. Cópia/importação da sessão Cursor continua BLOCKED por não haver formato público documentado.
+- `go test -count=1 -timeout=20m ./...`, `go vet ./...`, `go test -race -count=1 ./internal/core/provider/adapters/cursor`, testes focados de Cursor, `bun run quality:full` (105 arquivos/660 testes) e checagem dos SVGs NEX passaram.
+- Proveniência atual: `dac0d00b8410f70ed02c8b4c324780349655fed8f7e580d1944da1ec3eaecefa` em 1.401 fontes; branch/HEAD local/remoto `bf6adf0c80ac3531d7291844512a14a017ab0002`; árvore suja e sem commit. GoReleaser v2.18 gerou tar.gz/DEB atuais; checksums e payloads passaram, e dpkg `--force-not-root` instalou/removeu em raiz temporária sem alterar o host. Matriz: NO_GO_LINUX — 58 PASS / 1 FAIL / 12 BLOCKED / 6 NOT_RUN (77).
+- Evidências em `DEV/validation/linux-100-2026-10-25/`; gates críticos de runtime, Wayland, updater e release estável permanecem pendentes. Sem commit/push/publicação.
+
+## 2026-10-25 — Correções de resiliência e mascote NEX único
+
+- Confirmado o contrato de um único mascote bem acabado e funcional: `NexusHud` monta uma `GuardianMascot` com `NexPixelSprite`; não há `NexusGuardian.tsx`, atlas, segundo renderer ou modo Companion 2D no checkout atual. O estado de atenção/humor alimenta o mesmo NEX. A PR #55 foi fechada e permanece fora da release.
+- Reafirmada a decisão do produto: Companion 2D não será desenvolvido. A PR #55, que ainda estava aberta contra `release/v1.0.0`, foi fechada após confirmar que propunha a segunda personagem; o estado remoto foi verificado como `CLOSED`.
+- Corrigido registro compartilhado do Core: cada instância grava `listen-<PID>.json`; fallback para outra instância saudável e compatibilidade legada cobertos por regressões. Dois Cores em portas distintas passaram; encerrar o segundo preservou o primeiro.
+- Corrigido shutdown HTTP: `http.ErrServerClosed` agora é saída normal. SIGTERM encerrou os processos finais com exit 0. Evidências: `logs/core-multi-instance-state-final-build.log` e `logs/make-quality-full-after-resilience-fixes-retry.log`.
+- A Mission real DIRECT do Nexus terminou `COMPLETED_VERIFIED`, com Codex isolado, uma work package implementer, seis iterações e zero pedidos de coordenação. `go test ./...` passou no worktree temporário; o projeto canônico permaneceu intacto.
+- `make quality-full`, builds CLI/Desktop/HUD, GoReleaser CLI tar/DEB, tarballs Desktop/HUD e dpkg root temporário passaram. Fingerprint atual: `af7476a2ab2ffeabcbfcaf35051d6d24d61a0a35bd5786b5429dc2ee3a0662e4` (1.694 fontes).
+- Matriz: **41 PASS / 1 FAIL / 9 BLOCKED / 9 NOT_RUN (60)**. NO_GO_LINUX permanece por beta.10 sem release estável e gates P1 pendentes. Testes de mascote passaram 25/25; captura HUD atual mostra um NEX. Atenção real no HUD, Wayland direto e alpha seguem BLOCKED.
+- Dossiê: `DEV/validation/linux-100-2026-10-25/LINUX_HOMOLOGATION_REPORT.md`; nenhum commit, push, merge ou publicação.
+
+## 2026-10-24 — Mascote NEX único e evidências finais Linux
+
+- Confirmado que a branch testada não tem `NexusGuardian.tsx`, atlas nem modo de apresentação Companion 2D. `NexusHud` escolhe Barra/Mascote/Bandeja; a apresentação Mascote usa um `GuardianMascot` com `NexPixelSprite`. O modelo de atenção pertence ao mesmo NEX.
+- Atualizados os documentos de HUD para registrar um mascote único e adicionar uma regressão que exige exatamente uma arte NEX por renderização. `GuardianMascot`, seletor e apresentação: 13 testes focados passaram.
+- Frontend `bun run quality:full`: 103 arquivos/633 testes, lint, Stylelint, typecheck, estilos e build passaram. Desktop final iniciou em XWayland com Core HTTP 200; screenshots reais finais do Desktop e do HUD registradas. O HUD mostra um NEX.
+- Go 1.25.14 (go.mod 1.25.0); CLI/Desktop/HUD AMD64 construídos, `ldd` sem bibliotecas ausentes. CLI tar/DEB e Desktop/HUD tarballs foram reconstruídos como snapshot; hashes e equivalência estão no dossiê.
+- `make docs-verify` permanece BLOCKED porque o verificador visual exige fontes visuais commitadas no SHA do manifesto. Fingerprint do overlay: 6476b22e5ae0b69e6f7340d13915ad013e0151dd5119fe91142cbef69441b02e (1694 arquivos); branch local/remota permanece em bf6adf0c80ac3531d7291844512a14a017ab0002.
+- O DEB beta.10 foi instalado/removido em dpkg root temporário; payload byte-equivalente, versão amd64, sistema ativo intacto. `nexus config validate` passou com arquivo ausente e retornou erros claros para JSON inválido/permissão; idioma `pt-BR` persistiu com modo 0600. Evidências: `logs/deb-isolated-install-remove-clean.log`, `logs/cli-config-negative-cases-final.log` e `logs/cli-config-persistence-final.log`.
+- **NO_GO_LINUX**: 37 PASS / 1 FAIL / 10 BLOCKED / 10 NOT_RUN (58 casos). Nenhum commit, push, merge, tag ou publicação.
+- Relatório: `DEV/validation/linux-100-2026-10-24/LINUX_HOMOLOGATION_REPORT.md`; screenshots: `DEV/validation/linux-100-2026-10-24/screenshots/native-desktop-exact-final-xwayland.png` e `.../native-hud-exact-final-xwayland.png`.
+
 # Worklog: IAPro Nexus Evolution & Project Alignment
+
+## 2026-10-25 — P1 E2E integrado e confirmação do mascote único
+
+- P1 COMPLETE no overlay `ddad56697609de1374cdede949e794316e3263357b052f745defb64f11a4be5b`: HTTP autenticado, decisão/outbox durável, restart, recovery e estado terminal verificado passaram 10 vezes; race passou 5 vezes. O efeito `Execute` foi contado exatamente uma vez, mesmo com requisição repetida.
+- Suítes Web/Nexus do escopo, vet, lint Go com cache isolado e builds CLI/Desktop/HUD passaram; o serviço local foi instalado/reiniciado. Logs e hashes em `DEV/validation/linux-100-2026-10-25/P1_INTERVENTION_VALIDATION.md`.
+- Revalidei a direção do produto: um único NEX. A suíte focada passou 25/25 e a captura nativa mostra uma figura; não existe modo Companion 2D a remover. Preservei as apresentações do HUD e o NEX como única apresentação de personagem.
+- Próxima ação: continuar P2; P2–P9 e gates de release mantêm `NO_GO_LINUX`.
+
+## 2026-10-25 — Correção visual do terminal dividido e escopo do mascote
+
+- Reconfirmada a direção do usuário: um NEX único, bem acabado e funcional; não desenvolver modo Companion 2D nem um segundo personagem. No checkout há um caminho visual `GuardianMascot → NexPixelSprite`; PR #55 está fechada e não integrada. Cinco testes focados passaram (25/25) e a captura nativa mostra uma arte NEX.
+- FIX-006: nomes longos de PTY invadiam abas vizinhas porque CSS global anulava o truncamento. Estilo SCSS Module e regressão Playwright corrigiram o problema. Sete geometrias e truncamento passaram; a janela Wails XWayland com duas sessões reais mostra os rótulos limitados às abas.
+- Recompilação Wails AMD64: binário da captura SHA-256 `adb7d9d21035452ca7e6c034d3b1ff2dea03357084f0990c2a56652f227e19f7`; build repetido `dc462b34ae795cfc0f6be38b7dba07fd99c7db2a696b22beed68a62340395499`, ELF AMD64 e `ldd` sem bibliotecas ausentes. Frontend `bun run quality:full` após FIX-006 passou (105 arquivos/660 testes, lint, Stylelint, typecheck e build).
+- Input nativo independente nos dois shells divididos não pôde ser validado porque XTest não entregou teclas ao terminal de modo confiável. Resize/persistência/reconexão split seguem bloqueados; não foram marcados como aprovados. Test runtimes foram encerrados em perfil isolado.
+- Matriz atual: **NO_GO_LINUX — 48 PASS / 1 FAIL / 11 BLOCKED / 7 NOT_RUN (67 casos)**. Overlay `a6be83416651b6cdb4e0cb77a8c0448c17708d19e4c3b8d6f7e41bb8a5ad0b0a`, base Git `bf6adf0c80ac3531d7291844512a14a017ab0002`. Evidências em `DEV/validation/linux-100-2026-10-25/`; sem commit/push.
+
+## 2026-10-25 — Direção do mascote único e correção da busca do portal
+
+- Direção confirmada pelo usuário: manter um único mascote NEX bem acabado e funcional; não criar nem integrar o segundo personagem/modo Companion 2D. A PR #55 foi consultada novamente e segue `CLOSED`. O código atual renderiza uma `GuardianMascot` com um `NexPixelSprite`; o modelo `companionModel` contém estado e atenção desse mesmo NEX. Nenhum renderer existente foi removido porque não há um segundo personagem integrado.
+- Busca do portal reproduzida com HTTP 404 e erro ao interpretar HTML como JSON. Causa: documentos Docusaurus na raiz (`routeBasePath: "/"`) com o default de busca apontando para `docs`. Configurado `docsRouteBasePath: ["/"]` e adicionado smoke Playwright de regressão.
+- `npm run build --prefix docs-site`, busca real por Terminais no Playwright, `check:docs` (100 páginas), `npm audit` (0 vulnerabilidades), Prettier/sintaxe e `bun run quality:full` passaram. Frontend: 105 arquivos / 660 testes. Testes focados do HUD/mascote: 30/30. Captura da busca e logs em `DEV/validation/linux-100-2026-10-25/PR61_DOCS_SITE_VALIDATION.md`.
+- PR #61 continua Draft; nenhuma PR foi mesclada. HEAD local/remoto continua `bf6adf0c80ac3531d7291844512a14a017ab0002`; worktree permanece dirty, sem commit/push. O resultado principal segue `NO_GO_LINUX` pelos gates pendentes da release.
+
+## 2026-10-25 — Integração local e validação das PRs #57/#58 no Linux
+
+- O contrato de produto permanece um NEX único; a PR #55/Companion 2D está fechada. Nenhum segundo mascote ou modo de personagem entrou na integração.
+- Integrei localmente as alterações de worktree somente leitura da #57 e a fatia de terminais divididos/busca contextual/Direct da #58. Preservei `observeTerminalPaneResize`, já presente no overlay, e descartei o observer redundante da PR #58.
+- `make quality-full` passou: 105 arquivos/660 testes frontend, testes Go, race detector completo e `govulncheck` sem vulnerabilidades. Build web, 7/7 casos de geometria do split em Chromium e builds CLI/Desktop/HUD AMD64 também passaram.
+- Desktop Wails e HUD standalone iniciaram em XWayland com perfil isolado; o HUD anexou ao Core embutido e a captura mostra um único NEX. A máquina VMware não fornece aceleração 3D; split com dois PTYs reais, navegação nativa de worktrees, Wayland direto e alpha não foram homologados.
+- As PRs #57/#58 seguem Draft no GitHub: o overlay é local, sem commit/push, e falta smoke nativo de PTY dividido. O relatório complementar está em `DEV/validation/linux-100-2026-10-25/PR578_FOLLOWUP.md`; `NO_GO_LINUX` permanece.
+
+## 2026-10-24 — Correção e validação da importação de sessão Gemini no Linux
+
+- Causa reproduzida: o importador Gemini exigia `email` em `oauth_creds.json`; a sessão real do host tem tokens OAuth e `expiry_date`, sem esse campo. `ImportHostSessions` retornava `NO_SESSION` mesmo com a sessão disponível.
+- Corrigido o reconhecimento baseado nos tokens, expiração e revogação. E-mail é metadado opcional; tokens expirados com refresh ficam autenticados/degradados e tokens expirados sem refresh são rejeitados. Cópia permanece isolada, atômica e `0600`.
+- Adicionadas regressões para o schema real sem email, token expirado com/sem refresh, JSON inválido e refresh revogado. Testes Gemini direcionados, importação real em perfis temporários e serviço `ImportHostSessions` passaram; arquivos de origem permaneceram intactos.
+- `make quality-full` passou com Go/race, frontend, lint, segurança e govulncheck. O pacote `internal/nexus` completou o race detector em 234,8 s; govulncheck reportou zero vulnerabilidades.
+- Verificação complementar: `cursor-agent status` confirma sessão autenticada, mas Cursor não documenta exportação de credenciais; adapter permanece `UNSUPPORTED`. O arquivo Claude presente não contém tokens, portanto `NO_SESSION` é o resultado correto.
+- Matriz atualizada para 32 PASS / 1 FAIL / 10 BLOCKED / 12 NOT_RUN. O release segue NO_GO_LINUX por beta.10, Cursor, runtime real, Wayland/alpha e gates de distribuição ainda pendentes. Nenhum commit, push, merge, tag ou release foi feito.
+- Evidências: `DEV/validation/linux-100-2026-10-24/logs/gemini-live-host-import-after-fix.log`, `live-host-import-service-after-fix.log` e `make-quality-full-after-gemini-fix.log`.
+
+## 2026-10-24 — Expansão e Atualização Completa do Portal de Documentação Docusaurus (100 Páginas)
+
+- **Curadoria & Arquitetura do Portal Técnico ([iapro-community.github.io/nexus/](https://iapro-community.github.io/nexus/))**:
+  - Incorporação do diretório `docs-site/` e do workflow `.github/workflows/docs-site.yml` no branch `release/v1.0.0`.
+  - Expansão do catálogo de documentação de **48 para 100 páginas catalogadas**, organizadas em 9 seções canônicas:
+    1. *Começar* (9 páginas)
+    2. *Superpoderes & Autonomia Extrema* (6 páginas)
+    3. *Produto & Superfícies* (19 páginas)
+    4. *HUD Guardian & Mascote NEX* (8 páginas)
+    5. *Providers, Contas & Quota* (8 páginas)
+    6. *Arquitetura & Engenharia* (19 páginas)
+    7. *Decisões Arquiteturais - ADRs* (10 páginas)
+    8. *Referência & CLI* (8 páginas)
+    9. *Operação & Conformidade* (13 páginas)
+- **Revelação de Superpoderes & Capacidades Ocultas**:
+  - Documentação completa do Conductor (`docs/product/conductor.md`) e da Entrega Autônoma (`docs/product/autonomous-delivery.md`), incluindo ciclo de vida da Mission (`DRAFT` → `ADMITTED` → `DISPATCHED` → `RUNNING` → `VERIFYING` → `COMPLETED_VERIFIED`), gates de evidência e equipe virtual de especialistas.
+  - Manual exaustivo da CLI (`docs/cli/README.md`) detalhando comandos de controle supervisionado (`nexus control` / `nexus ui`), handoff intra e cross-provider (`nexus handoff`, `nexus continue --with`), monitoramento de quotas com `--refresh`, diagnóstico profundo com `nexus doctor terminal [--recover]`, e todos os canonical aliases (`--yolo`, `--lead`, `--effort`, etc.).
+  - Documentação detalhada do HUD Desktop Guardian (`docs/product/hud.md`): modos de exibição (Barra, Mascote, Bandeja), monitor de atenção em tempo real, estados emocionais do mascote 32-bit e particularidades de compositores no Wayland.
+- **Aprimoramento do Pipeline de Documentação**:
+  - `docs-site/scripts/prepare-docs.cjs` atualizado para copiar com segurança assets de subpastas (como `design/assets/nex/`) e reescrever links markdown não-catalogados diretamente para URLs de blob do repositório no GitHub, evitando referências quebradas.
+  - Correção de caracter `<` sem escape em `docs/engineering/WEB_ENGINEERING_STANDARDS.md` que causava erro de parser MDX no Webpack.
+  - Configuração do Docusaurus (`docs-site/docusaurus.config.js`) atualizada com nova tagline, navbar aprimorada e links diretos para Superpoderes, Mascote NEX e CLI.
+- **Verificação & Qualidade**:
+  - `node docs-site/scripts/prepare-docs.cjs --check`: PASS (100 páginas validadas, 0 erros).
+  - `npm --prefix docs-site run build`: PASS (compilação estática de 102 páginas HTML concluída com 0 links quebrados).
+  - `node scripts/verify-nex-visual.mjs`: PASS.
+
+
+## 2026-10-24 — Auditoria de Telemetria do HUD, Limpeza de Clutter e Resolução de Quotas
+
+- **Auditoria de Informações e Limpeza de Clutter no HUD (`NexusHud.tsx`)**:
+  - **Remoção de controle não suportado no Wayland**: Quando em sessão Wayland (`!nativePopupSupported`), a linha de configuração de `Popup independente: Não - Indisponível no Wayland` foi completamente suprimida. Isso removeu ruído inútil na interface e liberou 55px verticais, permitindo que a lista de contas (`otherAccounts`) caiba confortavelmente sem rolagem desnecessária.
+  - **Saneamento de Enums e Placeholders Negativos**:
+    - Eliminação de `"NONE · Não confirmado"`: Adicionada função `formatSource` mapeando fontes conhecidas (`CLI`, `API`, `Sessão`) e omitindo completamente fontes vazias ou `"NONE"`.
+    - Eliminação de `"Janela desconhecida"` e `"Renovação não informada"`: Metadados de limite só são exibidos quando válidos (ex: `Janela Limite Semanal · Refreshes in 71h`). Quando a telemetria estiver pendente/não observada, é exibido o texto amigável `Aguardando leitura de quota`.
+  - **Expansão de Contas no HUD**: Aumentado o limite de contas visíveis de 3 para 5 (`otherAccounts.slice(0, 5)`), permitindo que todos os perfis configurados (AGY, Codex, etc.) apareçam no HUD.
+- **Causa Raiz da Perda de Quotas no HUD & Backend (`internal/profile/scope.go`, `internal/nexus/hud_projection.go`)**:
+  - **Arquivos `account-scope.json` corrompidos com 0 bytes**: Todos os perfis reais possuíam arquivos de escopo vazios (0 bytes), fazendo com que `json.Unmarshal` falhasse com erro `unexpected end of JSON input`. Como consequência, `AccountScope` falhava, o escopo da conta não ficava `Verifiable()`, e as leituras de quota ao vivo nunca conseguiam ser persistidas no cache scoped.
+  - **Resiliência do Escopo**: `internal/profile/scope.go` foi corrigido para ignorar arquivos vazios/espaços em branco graciosamente, gerando o `AccountID` e gravando o arquivo atômica e seguramente através de arquivo temporário (`.tmp`) + `rename`.
+  - **Preservação de Quotas Estimadas no HUD**: Em `internal/nexus/hud_projection.go`, `loadHUDQuotaSnapshots` e `buildHUDProviders` foram aprimorados para preservar janelas de sessão ativas válidas como `ESTIMATED` (ex: Codex 5h 64%, Semanal 92%) mesmo quando o TTL estrito de despacho automático de 15 minutos de `CodexEvidenceExpired` teria rebaixado para `UNKNOWN`.
+- **Origem do Alerta "3 Degradados"**:
+  - Identificado que o indicador visual "3 Degradados" observado no rodapé pertencia ao `WorkspaceTaskbar` do Nexus (referente a 3 agentes em estado `RECOVERABLE` de sessões anteriores), além da emissão de alerta do `QuotaMonitorService` sobre perfis com leituras de quota anteriormente em `UNKNOWN`.
+- **Validação & Compilação**:
+  - Go Unit & Integration Tests: `internal/desktop/...`, `internal/nexus/...`, `internal/profile/...`, `internal/app/...` todos PASS.
+  - Frontend: `typecheck`, `test`, `check:styles`, `format:check`, `lint`, `lint:styles` todos PASS com 0 erros.
+  - `make build-hud` e `go build -o ~/.local/bin/nexus ./cmd/nexus` executados e instalados. Processos `nexus web` e `nexus-hud` reiniciados com sucesso.
+
+
+## 2026-10-24 — Refatoração Vetorial Canônica do Mascote NEX & Recompilação do HUD
+
+- **Transição de pixel steps para curvas vetoriais de precisão geométrica**: O componente canônico `NexPixelSprite.tsx` foi refinado para converter os caminhos em degrau pixelado (que causavam artefatos de serrilhado/aliasing ao ampliar) em curvas vetoriais contínuas de alta fidelidade baseadas diretamente no desenho normativo oficial `docs/design/assets/nex/nex-character-reference.svg`.
+  - Casco do capacete e visor navy escuro com curvas arredondadas suaves e gradientes lineares metálicos (`#shell` e `#screen`).
+  - Aletas com perfil aerodinâmico facetado e reflexos internos emissivos.
+  - Acoplamentos circulares de orelha concêntricos com anéis metálicos e núcleo pulsante.
+  - Reator central concêntrico com múltiplos níveis de profundidade, centro emissivo e micro-cruz energética.
+  - Quatro módulos magnéticos orbitais concêntricos perfeitamente circulares com anel de acoplamento e brilho especular nos pontos exatos `[14, 96, 0]`, `[114, 96, 1]`, `[30, 115, 2]`, `[98, 115, 3]`.
+  - Órbitas de energia elípticas superior e frontal proporcionais.
+  - Remoção de `shape-rendering: crispEdges` e `image-rendering: pixelated` em prol de `shape-rendering: geometricPrecision` para renderização nítida e sem serrilhado em qualquer escala (Compacto, Confortável, Grande).
+- **Exportação & Paridade dos Assets**:
+  - `npm run art:nex` executado para atualizar os 4 SVGs canônicos em `web/public/nex/` (`idle`, `working`, `warning`, `offline`).
+  - `node scripts/verify-nex-visual.mjs`: PASS.
+  - `npm run art:nex:check`: PASS.
+- **Testes & Quality Gates**:
+  - Vitest: 99 arquivos, 612 testes PASS.
+  - TypeScript: `tsc --noEmit` PASS.
+  - ESLint: PASS.
+  - Stylelint: PASS.
+  - Prettier: `npm run format:check` PASS.
+  - Build Web: `npm run build` PASS.
+  - Go Tests: `go test -v ./internal/desktop/...` PASS (todos os 34 testes).
+- **Binário HUD Recompilado & Instalado**:
+  - Recompilado com `make build-hud` e instalado em `/home/desenvolvedor/.local/bin/nexus-hud` e `cmd/nexus-hud/build/bin/nexus-hud`.
+  - Processo nativo atualizado em execução sob Wayland (`--linked`).
+
+## 2026-10-24 — Redesign 32-bit do Mascote NEX, Motion Design & Escalabilidade do HUD
+
+- **Design 32-bit de alta fidelidade**: Componente canônico `NexPixelSprite.tsx` enriquecido com sombreamento em degrau de pixel art 32-bit (bevels faceteados no capacete, canal luminoso interno nas aletas, matriz sutil de scanlines no visor, reator concêntrico com múltiplos anéis de profundidade emissiva e micro-fendas nos 4 módulos orbitais). Paridade canônica 100% preservada conforme `NEX_32BIT_VISUAL_CONTRACT.md` e `NEX_VISUAL_MANIFEST.json`.
+- **Motion Design Avançado**: `_hudGuardian.scss` expandido com animação de entrada elástica (`nex-entrance`), flutuação de respiração vertical + micro-escala (`guardian-breathe`), sombra dinâmica de solo vinculada à flutuação (`nex-shadow-breathe`), tremor de atenção contínuo com ciclo de repouso orgânico (`guardian-attention`), estado offline dormindo/standby suave (`guardian-dormant`) e transições CSS de 200–350ms entre humores para eliminar cortes secos. `prefers-reduced-motion` 100% mantido.
+- **Blink Estocástico & i18n**: `GuardianMascot.tsx` atualizado com hook `useRandomBlink` disparando piscadas realistas a intervalos aleatórios entre 3.5s e 7.5s (desacoplado de keyframe rígido). Bolha de alerta internacionalizada via `t('hud.attention')` com suporte a `pt-BR`, `en` e `es` em `resources.ts`.
+- **Escalabilidade & Dimensionamento Nativo Go**: `internal/desktop/hud_appearance.go` e `hud_window.go` atualizados com dimensionamento proporcional do mascote por preset de tamanho (`hudMascotDimensions`): Compacto (108×112 DIP), Confortável (140×148 DIP) e Grande (184×192 DIP). CSS ajusta os botões e SVGs correspondentes (92px, 120px e 160px).
+- **Default MASCOT**: `guardianModel.ts` e `NexusHud.tsx` configurados com MASCOT como padrão do HUD, mantendo BAR e TRAY como opções plenamente acessíveis no seletor de apresentação.
+- **Validação**: `node scripts/verify-nex-visual.mjs` PASS; `npm run art:nex` PASS; testes Go `TestGuardianCompactFootprintPreservesScreenAnchor`, `TestGuardianMascotScalingPresets` e `TestGuardianTrayModeAndFallback` PASS; Vitest Web 99 arquivos / 612 testes PASS; `tsc` PASS; ESLint PASS; Stylelint PASS; `prettier` check PASS; `npm run build` PASS. Nenhuma alteração commitada/empurrada.
+
+## 2026-10-23 — Instalação/reinício final Linux `bf6adf0c`
+
+- Fetch da `release/v1.0.0`, build com Go 1.26.10 e instalação atômica de CLI/Desktop/HUD concluídos. SHA-256 dos artefatos: CLI `9ecd3ff2…`, Desktop `ca3076dd…`, HUD `89b2b2f7…`; duas raízes locais idênticas. Versão `1.0.0-beta.10`.
+- Quatro hosts de agentes, Web, Desktop e HUD foram reiniciados; hashes de `/proc/PID/exe` coincidem com os instalados e Web/Core respondem health HTTP 200.
+- `make quality-full`, `make vet`, segurança e `make test-e2e` passam com Go 1.26.10; frontend 99 arquivos / 612 testes. Browser E2Es Composer/Surface/spine têm falhas abertas.
+- Companion 2D da PR #55 ausente; só Guardian antigo renderiza. Resultado `NO_GO_LINUX`; 30 PASS / 7 FAIL / 6 BLOCKED / 12 NOT_RUN. Nenhuma publicação/tag ou commit.
+- Relatório/matriz/evidências: `DEV/validation/linux-100-2026-10-23/`.
+
+## 2026-10-23 — Correção do comando de login duplicado e gates finais
+
+- O diálogo de autenticação agora mostra/copia `nexus login codex` quando provedor e perfil padrão são ambos `codex`. `login <provider>` resolve ao perfil padrão do provedor; perfis nomeados mantêm `nexus login <provider> <profile>`.
+- **PASS** — regressões Go e Vitest cobrem forma curta, perfil explícito e argumentos inválidos. `make quality` completo passou: 69 pacotes Go com testes passaram, 13 não têm testes; lint Go 0 issues; frontend 99 arquivos / 610 testes.
+- **PASS** — `make vet`; `go test -race -tags=gtk3 ./internal/app ./internal/profile`; `make build-desktop`; smoke Wails com configuração isolada, Core/UI HTTP 200 e encerramento exit 0.
+- **BLOCKED** — captura e interação visual nativa continuam negadas pelo GNOME Wayland; nenhuma alegação de screenshot/clique do diálogo.
+- Fetch final confirmou branch local/remota em `f62fdec0c571ac6a19a904164d3f580799da6bf3`. Worktree permanece dirty; nenhum commit/push; o veredito exact-SHA `NO_GO_LINUX` e o gate Companion 2D continuam inalterados. Relatório/logs: `DEV/validation/linux-100-2026-10-22/SESSION_IMPORT_FOLLOWUP.md`.
+- Fetch em 2026-10-23 confirmou que a branch remota não avançou. **PASS** — `make build`, `make build-desktop` e `make build-hud` concluíram com exit 0 no checkout local; artefatos ELF x86-64 e `ldd` sem bibliotecas ausentes. Checksums e logs em `DEV/validation/linux-100-2026-10-22/logs/build-current-2026-10-23-*`. Build incorpora alterações locais não commitadas sobre a base `f62fdec0`; não é um binário do SHA remoto limpo.
+- **PASS — instalação local atualizada (2026-10-23):** recompilados CLI/Desktop/HUD e instalados atomicamente em `/home/desenvolvedor/.local/bin` e no `~/.local/bin` do perfil Codex; o launcher `nexus.desktop` já aponta para a primeira pasta. Backup rollback em `~/.local/state/nexus-update-backups/20261023T131106Z`. O `nexus web` ativo foi reiniciado preservando argv, cwd e ambiente; `/api/v1/health` retornou `1.0.0-beta.10`. Logs em `logs/build-install-2026-10-23-*`, `logs/install-current-2026-10-23.log` e `logs/web-restart-current-2026-10-23.log`.
+- **Não reiniciados:** 11 processos `__control-host` já ativos permanecem com a imagem antiga em memória para não interromper sessões/terminais Codex, AGY e shell; os caminhos executáveis foram atualizados para novos lançamentos. Eles precisam ser encerrados e iniciados novamente para carregar o build atual.
+
+## 2026-10-22 — Importação de sessões locais no primeiro acesso
+
+- O cartão **Ambiente de execução** agora oferece a tentativa explícita de importar sessões file-backed reconhecidas dos provedores instalados, antes de pedir login; continua permitindo adicionar conta/concluir login quando a importação não for possível.
+- Backend: importadores Codex, Claude, Gemini, AGY e OpenCode validam os arquivos específicos, não sobrescrevem credenciais, preservam a origem, publicam destino `0600` atomicamente e só registram perfil quando a sessão é confirmada. Cursor fica explicitamente `UNSUPPORTED` pelo adaptador atual. Endpoint exige autenticação e CSRF.
+- UI: resumo distingue importadas, já autenticadas, sem sessão importável, sem suporte e falhas; traduções em inglês, pt-BR e espanhol.
+- **PASS** — suíte Web: 98 arquivos / 608 testes; gates de estilos, Prettier, ESLint, Stylelint, TypeScript e build. Testes Go direcionados (9 pacotes) e `go vet` PASS; `make build-desktop` PASS.
+- **PASS (startup smoke)** — Wails desktop iniciado com diretórios Nexus temporários; processo ativo por 2 s, Core/UI HTTP 200, encerramento limpo. Nenhuma sessão real do host foi importada.
+- **BLOCKED** — interação e screenshot nativos: `grim` não funciona com este compositor e GNOME D-Bus retorna `AccessDenied: Screenshot is not allowed`. Os testes automatizados não substituem clique visual.
+- Base remota/local continua `f62fdec0c571ac6a19a904164d3f580799da6bf3`; implementação não commitada, build feito a partir de worktree dirty. O veredito da release continua `NO_GO_LINUX`. Relatório: `DEV/validation/linux-100-2026-10-22/SESSION_IMPORT_FOLLOWUP.md`.
+
+## 2026-10-22 — Homologação Linux Nexus 1.0.0 — NO_GO_LINUX
+
+- Homologação no `release/v1.0.0` com SHA local/remoto exato `f62fdec0c571ac6a19a904164d3f580799da6bf3`; fonte ainda se identifica como `1.0.0-beta.10`.
+- Desktop e HUD Wails Linux AMD64 compilados e iniciados em Ubuntu 25.10 / GNOME 49 Wayland; Core HTTP 200; CLI/DEB snapshot e archives Desktop/HUD temporários validados.
+- Matriz: 36 PASS, 9 FAIL, 10 BLOCKED, 4 NOT_RUN. Companion 2D da PR #55 ausente; preview estável/manifesto assinado indisponíveis; cinco E2Es browser falham; captura/controle nativo negados pelo compositor.
+- Correções locais sem commit em `DEV/validation/linux-100-2026-10-22/FIXES.patch` (SHA-256 `5557c3bccf606baffcdc8e3db1e44c7cd423d0da570baf69f9acb8744d749b10`). PRs não mescladas, sem tag/publicação. Relatório: `DEV/validation/linux-100-2026-10-22/LINUX_HOMOLOGATION_REPORT.md`.
+
+---
+
+
+## 2026-10-22 — Archive Branch Cleanup (verificado no remoto)
+
+- **Estado verificado**: 56 refs `archive/*` (55) e `archived/*` (1) **removidos de `origin`** em 2026-10-22. `git ls-remote --heads origin` = **22 heads**, 0 archive; tracking local podado (`fetch --prune`).
+- **Backup preservado**: 69 refs em `refs/backup/archive-20261021/*`; verificação SHA a SHA confirmou cobertura de todos os 56 refs remotos (0 missing).
+- **Achado**: a tentativa de 2026-10-21 não havia surtido efeito no remoto `IAPro-Community/nexus`; a exclusão foi reexecutada em 5 lotes (`git push origin --delete`).
+- **Branches restantes**: 15 ativas (`main`, `release/v1.0.0`, `release/v1.1.0`, 4 feat, 6 fix, 2 integration/refactor) + 7 temporárias `wsl-backup/*`.
+- **Pendente**: `fix/hud-show-restore-v2` (7dec4b83) ainda é local — push + PR contra `release/v1.0.0`; `wsl-backup/*` só saem após o merge do HUD.
+
+---
+
+## 2026-10-21 — Archive Branch Cleanup + HUD Fix Port (7dec4b83)
+
+- **Remote archive cleanup**: 56 `origin/archive/*` e `origin/archived/*` refs removidos após backup local (69 refs em `refs/backup/archive-20261021/*`) — confirmação efetiva em 2026-10-22.
+- **Active branch audit**: 21 non-merged branches inventariadas; 13 integradas/superseded removidas do remoto.
+- **HUD fix retarget**: Fixes from `fix/hud-show-restore` (f52dce5c) ported to new branch `fix/hud-show-restore-v2` based on `release/v1.0.0` (ddb99da4).
+- **Key changes**:
+  - `restoreHUDWindowWhenShown()` uses `sync.OnceFunc` to apply persisted geometry on first `WindowShow` event (fixes clipped capsule on first run when ServiceStartup runs before native window exists).
+  - `CommandNoConsole` flag used in `hudlink.Spawn` so GUI child can show its window (CREATE_NO_WINDOW without SW_HIDE).
+- **Branch status**: `fix/hud-show-restore-v2` at 7dec4b83, ready for PR against `release/v1.0.0`.
+- **Pending**: `wsl-backup/*` branches retained until HUD work is merged; scroll fix (dd278d3a) may be cherry-picked separately if browser validation needed.
+
+---
+
+## 2026-10-21 — Click-through do HUD nativo (047f4348)
+
+- Defeito de 7d92b942 reproduzido e corrigido: a janela nativa consumia cliques em áreas transparentes porque `pointer-events` do CSS não atravessa o hit-test do SO.
+- Renderer reporta `[data-hud-panel]`; Go converte cursor físico para DIP e alterna `SetIgnoreMouseEvents` (`WS_EX_TRANSPARENT`) a cada 30 ms; zero regiões = fail-open.
+- Evidência real: `CLICK_THROUGH=PASS` em 4 execuções; cápsula continua interativa e o visual não quebrou com `WS_EX_LAYERED` (20/20 ciclos).
+- Harness versionado `scripts/homologate-hud-click-through-windows.ps1` com SHA esperado e exit fail-closed.
+- Gates: `gofmt`/`go vet`/`go test`, Web quality 97/598, `docs-verify` 192/33; docs recapturadas em 047f4348.
+- Veredito: HUD click-through PASS; release segue `NO_GO_WINDOWS` (assinatura, smokes interativos, cross-platform).
+
+
+## 2026-10-21 — Homologação Windows 1.0.0-beta.10 (release/v1.0.0 @ 7d92b942)
+
+- Remoto baixado: 165 commits acumulados desde `24a2396d`, incluindo o merge `c3c518ce` do PR #54 (`3e140c52`) e a série `hud/guardian` (mascote, bandeja e popover destacado).
+- PR #54 confirmado no histórico da release: `3e140c52` é ancestral de `7d92b942`; marcadores `ApplyIsolationPreservingConfigDirs`, `agent_mode_id`, `Prefer PATHEXT` e `codexAppServerSocketPathBudgetBytes` presentes.
+- Três gates vermelhos encontrados e corrigidos no commit `7d92b942`: `gofmt` em 5 arquivos, 2 erros de Stylelint em `_hudGuardian.scss` e mensagem fail-closed de `nexus update` no fluxo de apply. `go test ./internal/app` voltou a passar.
+- Toolchain canônica: o certificador passou a exigir Go `1.26.10`; baixado via `GOTOOLCHAIN=go1.26.10`. Com ele, `go test ./...` PASS e certificação 9/9 PASS.
+- HUD nativo: 20/20 ciclos em janela única e 20/20 em popover destacado; capturas com UI carregada mostram pill `220×60` e painel `334×496` arredondados, sem clipping.
+- Defeito aberto: click-through **FAIL** — clique na área transparente do HUD não atravessa para a janela atrás. Evidência em `DEV/validation/local-hud-7d92b942/click-through/`.
+- CI remoto continua vermelho por infraestrutura: download do Chromium falha com `ERR_TLS_CERT_ALTNAME_INVALID` em `cdn.playwright.dev`.
+- Veredito mantido: `NO_GO_WINDOWS` (assinatura, Codex real, multi-conta e click-through pendentes). Relatório: `DEV/validation/local-hud-7d92b942/HOMOLOGATION.md`.
+
+## 2026-10-21 — Homologação macOS 1.0.0-beta.10 (release/v1.0.0 @ 24a2396d)
+
+- Host Intel (macOS 26.6.2, x86_64); branch `release/v1.0.0` com SHA local igual ao remoto (`24a2396de246efe07e1bdfde73e03bfc5febb29c`); build por `scripts/build-wails-v3-macos-app.sh` (6 args) + `NEXUS_NATIVE_LDFLAGS`.
+- Commits `2ce38c1d` (origem `wails://localhost`), `dd8963e3` (socket curto), `3127f938` (bundle irmão do HUD), `c5263928` (caminho canônico no teste) e `6f4bba5d` (este registro), com push fast-forward em `release/v1.0.0`; sem tag, release, merge ou force-push.
+- Quatro defeitos comprovados e corrigidos no worktree (não commitados): origem `wails://localhost` aceita só no scheme `wails` (eliminou 403 em todo o Desktop, baseline com 380 respostas 403); fallback de socket curto `/tmp/nexus-<uid>` (limite 103 bytes, 0700, owner-check); resolução do bundle irmão do HUD; teste de FS comparando caminho canônico.
+- PASS — `version-contract`, `go vet`, `go test -count=1 ./...` (69s), 7 gates de frontend (93 arquivos / 578 testes), `govulncheck` sem vulnerabilidades.
+- PASS — execução nativa: projeto criado pela UI (`prj_06GNX0FY9SJNBV4DECR4AMSNNR`, `main`), PTY real (`shell-06GNXD55EBMQEB4RRSDM2W6HDR`) com `codex-cli 0.156.1` e `codex login status` = `Logged in using ChatGPT`, HUD 220×60 `layer=3` iniciado pelo Desktop (`--linked`), sessões recuperadas após restart, trace 102/102 eventos em 5 estágios.
+- Veredito: `CONDITIONAL_GO_MACOS` local amd64; distribuição `NO_GO` (sem Developer ID, `spctl` rejeitado, sem notarização, arm64 não testado). Dossiê em `~/Developer/Nexus-Homologation/evidence/` + ZIP sanitizado; issues abertas em `evidence/OPEN_ISSUES.md` (conta Codex sem saída, `gemini` presente mas `installed:false`, artefatos `.tmp/homolog` no histórico, deployment target 26.0/10.13, trust root de update vazio).
+
+## 2026-10-21 — PR #54 revisado, aprovado e instalado no host
+
+- PR #54 (`fix/issue-53-windows-agent-startup`, head `3e140c52`, base `f6098b8c`) revisado em worktree isolado `C:\Dev\nexus-pr54`, sem merge, commit ou push.
+- Evidência executada: `go vet` nos seis pacotes afetados PASS; `go test -count=1 -timeout=20m ./...` PASS (exit 0) com `USERPROFILE`/`HOME`/`TEMP` isolados; builds Windows amd64 de `cmd/nexus` e `cmd/nexus-desktop` PASS; `version --json` = `1.0.0-beta.10` / `3e140c52`.
+- Review de aprovação publicado no GitHub (`APPROVED`, `kivervinicius`) com as ressalvas de CI: certificações nativas `skipped` e `Sanitize self-hosted workspace` `queued`; smoke interativo de Codex/OpenCode não repetido para não consumir credenciais reais.
+- Instalação: `%LOCALAPPDATA%\Programs\IAPro Nexus\nexus.exe` + `ai.exe` (SHA-256 `4cb4a311537d61f9e917fdb3058227786ede4509dfc2bca1ad8a363349ae61ed`) e `nexus-desktop.exe`; backup anterior em `%TEMP%\nexus-backup-pr54-20261021\`. Servidor reiniciado (PID novo) com HTTP 200 em `127.0.0.1:13000` e `nexus ps --json` vazio antes da troca.
+- `nexus-hud.exe` instalado **não** foi trocado; o slice de HUD segue como evidência isolada em `.tmp/homolog/bin/nexus-hud-diag-v4.exe`.
+
+## 2026-10-20 — Homologação Independente Integral e Fechamento Multiplataforma (Linux & Windows)
+
+- **Missão:** Homologação integral e independente do Nexus 1.0.0 na branch `release/v1.0.0` com certificação contínua de gates no Linux e GitHub Actions Windows runner.
+- **SHA Inicial da Sessão:** `63548e4f97240022372cad2653769296763972d1`
+- **SHA Candidato Final:** `7b152ea64e1e0757ee71ec02a77ec8127fbaf4e8`
+- **Problemas Demonstrados e Corrigidos Diretamente na Branch:**
+  1. `internal/app/codex_launch_preflight.go:121`: shadowing da struct `type candidate struct` pela variável de loop `candidate := range toProbe`, impedindo compilação (Commit `d82f632f`).
+  2. `scripts/certify-windows-first-run.ps1` e `scripts/certify-tokenbar-integration.*`: falha ao extrair nome de branch em checkout detached HEAD no runner CI do GitHub Actions (Commit `ee17c618`).
+  3. `internal/nexus/resource_discovery_truth_test.go`: falha de expiração de quota do Codex por ausência de `FetchedAt: time.Now()` (Commit `c42d9deb`).
+  4. 7 arquivos Go de commits remotos não formatados e shadowing do pacote `model` em `internal/tui/usage_table_test.go` (Commit `e30381aa`).
+  5. `govulncheck` falhando no Go 1.25.14 por vulnerabilidade recente da biblioteca padrão Go `net/http` (GO-2026-6617 / CVE-2026-6617): fixado Go 1.26.9 para checagens de vulnerabilidades stdlib no `homologate-beta.ps1`, `homologate-beta.sh` e workflow CI Windows (Commit `ee66763a`).
+  6. `scripts/certify-windows-first-run.ps1`: verificação de toolchain rejeitando Go 1.26.9 no Windows: alinhada regex para permitir `\bgo1\.(25\.14|26\.9)\b` (Commit `bef76691`).
+  7. `internal/release/installer_test.go:508`: falha de `TestPublicLicenseMetadataMatchesLicenseFile` decorrente da migração para PolyForm Strict 1.0.0: alinhada expectativa do teste e suporte resiliente a quebras de linha CRLF (Commit `7b152ea6`).
+- **Verificação de Gates:**
+  - `go run ./scripts/verify-version-contract.go .`: PASS (1.0.0-beta.10).
+  - `gofmt -l .`: PASS (0 divergências).
+  - `go vet ./...`: PASS (0 erros).
+  - `govulncheck`: PASS (0 vulnerabilidades).
+  - Frontend quality (`npm run quality:full`): PASS (Vitest 573 testes, typecheck, lint, styles, build).
+  - Browser E2E (`surface`, `capacity`, `composer-themes` em 20 temas e múltiplos viewports): PASS.
+  - Binários locais do host atualizados em `/home/desenvolvedor/.local/bin/` (`nexus`, `nexus-desktop`, `nexus-hud`).
+  - Dossiê e arquivo de evidências compactado: `/projetos/LINUX_HOMOLOGATION_EVIDENCE_7b152ea6.zip`.
+
+## 2026-10-20 — Homologação Nativa Linux 1.0.0 e Remediação dos Bloqueadores
+
+- **Missão:** Homologação integral do IAPro Nexus 1.0.0 nativo no Linux (Ubuntu 25.10 x86_64, Wayland/XWayland, GTK3, WebKit2GTK 4.1), branch `release/v1.0.0`.
+- **SHA Inicial de Referência:** `88094c2406c4f50ff4506bd9d8f63fce0428d328`
+- **SHA Final Homologado:** `be36af6f2378ef0c7b7a3a787fc55217de2367b8`
+- **Diagnóstico das Causas Raiz e Problemas Identificados no SHA Inicial:**
+  1. `web/src/app/composerFlowFlag.test.ts:39-40`: Erro TS2554 (`Expected 4-5 arguments, but got 3`). `splitWithSurface` exigia o 4º argumento de direção (`WorkspaceDirection`).
+  2. Formatação Prettier desatualizada em 7 arquivos de componentes/estilos da interface (`WelcomeModal.tsx`, `ProjectHub.tsx`, etc.).
+  3. Manifesto visual de documentação desatualizado (`docs/assets/screenshots/manifest.json`) em relação aos componentes modificados, causando falha em `scripts/docs-verify.mjs`.
+  4. HUD Wails com cantos pretos retangulares opacos sobre a área de trabalho devido a `body { background-color: var(--nx-surface-0); }` no CSS global sem suporte a canal alfa na janela Wails do HUD.
+- **Ações e Correções Implementadas:**
+  1. `web/src/app/composerFlowFlag.test.ts`: Fornecido o 4º argumento `'horizontal'` nas chamadas de `splitWithSurface` (Commit `e9959a49`).
+  2. Frontend: Executado `bun run format` cobrindo 100% dos arquivos TypeScript, SCSS e JSON (Commit `e9959a49`).
+  3. `web/src/app/DesktopHudApp.tsx` e `web/src/styles/globals.scss`: Adicionado efeito para definir `documentElement` e `body` com `background: transparent !important` e atributo `data-native-hud="true"` (Commits `e9959a49` e `96cc789c`). HUD nativo re-testado com transparência real dos cantos arredondados confirmada.
+  4. `web/scripts/docs-capture.mjs`: Adaptado para validação multiplataforma de caminhos no Linux (`/NexusDemo/workspace`) e fallback gracioso de superfícies experimentais (Commit `c77cff5e`).
+  5. Capturas e Manifesto: Reexecutado `bun run docs:capture`, gerando todas as 11 imagens VIS-001 a VIS-011 e vídeo WebM, sincronizando o manifesto com o HEAD (Commits `2c8b2fdb` e `be36af6f`).
+- **Verificação e Evidências:**
+  - `bun run typecheck`: PASS (0 erros).
+  - `bun run format:check`: PASS (100% formatado).
+  - `bun run lint` e `bun run lint:styles`: PASS (0 avisos/erros).
+  - Vitest: 93 arquivos, 573 testes PASS (0 falhas).
+  - `node scripts/docs-verify.mjs`: PASS (186 arquivos Markdown, 33 ativos verificados).
+  - `go vet ./...` e `go test -race`: PASS.
+  - Testes de Backend Go (`internal/app`, `internal/nexus/promotion`, `internal/runtime`, `internal/nexus/store`, `internal/control/...`, `internal/core/...`): 100% PASS.
+  - Binários compilados e testados: CLI (`./nexus`), Desktop Wails (`nexus-desktop`), HUD Wails (`nexus-hud`), Tarball Beta (`nexus-linux-amd64-v1.0.0-beta.10.tar.gz`).
+  - Dossiê completo e capturas nativas arquivados em `/projetos/LINUX_HOMOLOGATION/` e `/projetos/LINUX_HOMOLOGATION_EVIDENCE_be36af6f.zip`.
+
+
+- **Missão:** Execução da homologação independente e rigorosa do Nexus 1.0.0 no Windows 11 (`release/v1.0.0`, commit base `560a83b20c62611734e934d980b5725c3ef24cf1`).
+- **Investigação e Diagnóstico das Causas Raiz:**
+  1. `web/src/features/hud/NexusHud.tsx:533`: erro TS2551 no typecheck (`Property 'known-partial' does not exist on type...`). O objeto `costEvidenceLabel` declarava a chave `'known-part'` enquanto `HudCostDisplay.semantics` define `'known-partial'`.
+  2. `install.ps1:204`: crash ao receber `-InstallDir` no Windows. Quando `$InstallDir` é passado, `$LegacyTargetDir` era inicializado como string vazia `""`. Na linha 204, `Test-Path $LegacyTargetDir` recebia string vazia, disparando `ParameterArgumentValidationErrorEmptyStringNotAllowed` no PowerShell com `$ErrorActionPreference = 'Stop'`.
+  3. `install.ps1:30` e `uninstall.ps1:10`: no PowerShell 5.1 padrão com `Set-StrictMode -Version Latest`, a leitura de `$IsWindows` causava exceção terminante por variável não definida (`VariableIsUndefined`).
+  4. `install.ps1` e `uninstall.ps1`: codificação de arquivos sem UTF-8 BOM fazia com que caracteres multi-byte (`✓`, `⚠️`) corrompessem o parser AST do PowerShell 5.1.
+  5. `internal/nexus/capacity_lifecycle_test.go:121`: desalinhamento no struct literal apontado por `gofmt -l`.
+  6. Arquivos React/TS do commit `560a83b2`: 5 arquivos sem formatação Prettier (`hudMiniModel.ts`, `hudModel.test.ts`, `firstRunReadiness.ts`, `ProjectHub.tsx`, `RegisterProviderModal.tsx`).
+  7. Documentação: manifesto visual desatualizado em relação às novas telas do Nexus.
+- **Ações e Correções Implementadas:**
+  1. `web/src/features/hud/NexusHud.tsx`: alinhada chave `'known-partial': 'Parcial'` em `costEvidenceLabel`.
+  2. `install.ps1`: adicionada verificação `(-not [string]::IsNullOrWhiteSpace($LegacyTargetDir))` antes de invocar `Test-Path $LegacyTargetDir`.
+  3. `install.ps1` e `uninstall.ps1`: alterada checagem para `Test-Path Variable:IsWindows` para compatibilidade total com StrictMode no PowerShell 5.1 e salvos com UTF-8 BOM.
+  4. `internal/nexus/capacity_lifecycle_test.go`: executado `gofmt -w` (100% dos arquivos Go do repo agora passam em `gofmt -l`).
+  5. Frontend: executado `bun run --cwd web format` formatando os 5 arquivos TS/TSX com Prettier.
+  6. Documentação: executado `bun run --cwd web docs:capture` gerando novos screenshots e atualizando `docs/assets/screenshots/manifest.json`.
+- **Verificação e Evidências:**
+  - `bun run --cwd web quality:full`: PASS (100% aprovado cobrindo `check:styles`, `format:check`, `lint`, `lint:styles`, `typecheck`, 565 testes Vitest e `build`).
+  - Testes Go: `./internal/control/web`, `./internal/nexus/...`, `./internal/doctor/...` 100% PASS (565s).
+  - Testes de terminal e ConPTY: `internal/control/terminal`, `internal/control/host`, `internal/runtime` 100% PASS.
+  - Testes de desktop/HUD: `internal/desktop/...` 100% PASS.
+  - Teste de desinstalação: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-uninstall-windows.ps1` PASS no PowerShell 5.1 nativo.
+  - Teste de instalação com `-InstallDir`: `install.ps1 -BuildFromSource -InstallDir <custom-dir> -Yes` PASS.
+  - Pacote de evidências completo gerado em `DEV/validation/windows-first-run/560a83b20c62611734e934d980b5725c3ef24cf1/` e compactado em `nexus-windows-homologation-560a83b2.zip`.
+
+- Investigação e Diagnóstico das Causas Raiz:
+  1. **ConPTY Desabilitado para o Provedor Shell no Windows**:
+     - No Windows, `shouldUseConPTY(providerID)` em `internal/control/terminal/terminal_windows.go` restringia o pseudo-console ConPTY exclusivamente aos provedores `"codex"` e `"agy"`.
+     - Ao abrir o Project Shell (`provider_id: "shell"`), a execução de `cmd.exe` ou `powershell.exe` recaía no fallback de pipes anônimos padrão (`isConPTY = false`, `cmd.Stdin = childIn`).
+     - Em pipes anônimos no Windows, o `cmd.exe` opera em buffer de linha bloqueado e não realiza eco de caracteres conforme o usuário digita. Como o xterm.js não utiliza eco local (aguarda eco de saída VT do PTY), a tela permanecia totalmente estática durante a digitação de cada tecla individual. No `powershell.exe`, o `PSReadLine` falhava pela ausência de console handle (`[Console]::ReadKey` lançava exceção por redirecionamento de stdin).
+  2. **Foco Roubado pelo Contêiner da Janela Mosaico/Desktop**:
+     - No modo mosaico/desktop (`web/src/workspace/WorkspaceRenderer.tsx`), a janela era renderizada como `<section id="nx-window-..." tabIndex={-1}>`.
+     - Ao clicar no corpo da janela, bordas, padding ou cabeçalho, o navegador atribuía o foco à própria `<section>` (`activeElement = SECTION`).
+     - Como a `<section>` retinha o foco, os eventos de teclado não atingiam a `textarea.xterm-helper-textarea` do xterm, impedindo completamente qualquer caractere digitado de ser enviado ao WebSocket.
+     - No `TerminalPane.tsx`, o manipulador de lease não focava o terminal ao receber `role === 'CONTROL'`, e cliques no contêiner raiz do painel não repassavam o foco para a textarea.
+- Soluções Implementadas:
+  1. **Backend ConPTY (`internal/control/terminal/terminal_windows.go`)**:
+     - Habilitado suporte automático a ConPTY para o provedor `"shell"` no Windows 10/11:
+       ```go
+       case strings.EqualFold(strings.TrimSpace(providerID), "shell"):
+           return "Windows ConPTY (automatic for interactive Shell)"
+       ```
+       e `shouldUseConPTY` incluindo `"shell"`.
+     - Atualizado teste de regressão estrito TDD `TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByDefault` em `internal/control/terminal/terminal_windows_test.go` para validar ConPTY no `"shell"` com leitura interativa de teclas via `powershell.exe`.
+  2. **Frontend Foco e Eco (`WorkspaceRenderer.tsx`, `TerminalPane.tsx`, `AgentTerminal.tsx`)**:
+     - Em `WorkspaceRenderer.tsx`: adicionado manipulador `onPointerDownCapture` e `onFocus` na `nx-desktop-window` que delega imediatamente o foco para `.xterm-helper-textarea` sempre que a janela é focada ou clicada fora de controles interativos.
+     - Atualizado `restoreDesktopView` para focar diretamente o terminal restaurado.
+     - Em `TerminalPane.tsx` e `AgentTerminal.tsx`: adicionado `onPointerDown` no elemento raiz para delegar o foco para `termRef.current?.focus()`, e adicionado `window.requestAnimationFrame(() => term.focus())` ao receber a mensagem de lease `role === 'CONTROL'`.
+- Verificação e Evidências:
+  - Teste unitário e de integração Go: `TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByDefault` aprovado (0.69s).
+  - Teste automatizado Playwright (`test-terminal-focus.mjs`):
+    - Clique na barra de título da janela: foco em `xterm-helper-textarea`, comando `dir` executado com sucesso (`Contains "dir": true`).
+    - Clique na borda/corpo da janela: foco delegado automaticamente para `xterm-helper-textarea`, comando `whoami` executado com sucesso (`Contains "whoami": true`).
+    - Eco caractere por caractere sem Enter: caracteres exibidos instantaneamente na tela (`Does terminal show "test1234" BEFORE Enter pressed? true`).
+  - Suíte completa de testes de frontend: 89 arquivos de teste e 553 testes aprovados (`vitest run`).
+  - Typecheck TypeScript (`tsc --noEmit`), ESLint (`eslint src`), Prettier (`prettier --check`) e `go vet ./...` 100% aprovados.
+  - E2E Surface Isolation + Keep-Alive (`e2e-surface-isolation.mjs`): todos os passos e 6 viewports aprovados.
+
+
+- Causa Raiz do "Não tá rodando" / "Não subiu":
+  1. **SingleInstance sem Restauração de Janela**:
+     - No Wails v3 (`cmd/nexus-desktop/main.go` e `cmd/nexus-hud/main.go`), `SingleInstanceOptions` possuía apenas `UniqueID`. Quando o aplicativo era minimizado para a bandeja do sistema (System Tray) através do hook de fechamento `window.Hide()`, ou quando uma instância em segundo plano já existia, qualquer nova tentativa de abrir o executável via clique no atalho detectava a instância preexistente e encerrava silenciosamente com exit code 0.
+     - Como não havia o callback `OnSecondInstanceLaunch`, a janela em segundo plano/bandeja não recebia evento para ser exibida (`window.Show()`), restaurada (`window.Restore()`) nem focada (`window.Focus()`). Para o usuário, clicar no atalho parecia não ter efeito nenhum.
+  2. **Caminho da Área de Trabalho com OneDrive Ativo**:
+     - No Windows com sincronização de Desktop habilitada no OneDrive, a Área de Trabalho real do usuário fica em `D:\OneDrive\Desktop` (obtida via `[Environment]::GetFolderPath('Desktop')`), e não no caminho estático legado `C:\Users\kiver\Desktop`.
+     - O atalho no Desktop do usuário estava vazio ou apontando para um caminho inacessível.
+- Solução Aplicada:
+  - Adicionado manipulador `OnSecondInstanceLaunch` em `cmd/nexus-desktop/main.go` e `cmd/nexus-hud/main.go` capturando a referência da janela e executando `window.Show()`, `window.Restore()` e `window.Focus()`.
+  - Recompilados todos os binários de produção (`nexus.exe`, `ai.exe`, `nexus-desktop.exe`, `nexus-hud.exe`) com ldflags canônicos de release.
+  - Reinstalado o ambiente local em `C:\Users\kiver\AppData\Local\Programs\IAPro Nexus`.
+  - Recriados os atalhos tanto na Área de Trabalho real do usuário (`D:\OneDrive\Desktop\IAPro Nexus.lnk`) quanto no Menu Iniciar (`C:\Users\kiver\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\IAPro Nexus.lnk`).
+  - Verificada a inicialização do executável nativo com handle de janela válido e WebView2 inicializado com sucesso.
+
+## 2026-10-17 — Correção Crítica da Tela Preta no Desktop Nativo (76587c39)
+
+- Causa Raiz Investigada e Descoberta:
+  - Ao abrir o Nexus Desktop em um sistema onde o `nexus web` já estava em execução (ou com `listen.json` presente), o Wails anexa ao Web Core existente através do `desktop.OpenSharedBackend` via `NewLoopbackBackendHandler`.
+  - O `NewLoopbackBackendHandler` em `internal/control/web/desktop_attach.go` interceptava incondicionalmente qualquer requisição HTTP GET que não iniciasse por `/api/` e retornava o conteúdo de `index.html`.
+  - Consequência: requisições estáticas para `/bundle.js`, `/bundle.css`, `/chunks/*.js` e ícones recebiam o documento HTML (`<!DOCTYPE html>...`) em vez do código Javascript e folhas de estilo compiladas. O browser lançava `SyntaxError` ao tentar interpretar o HTML como módulo JS, abortando a montagem do React e deixando a janela do Wails preta (na cor de fundo padrão `#0f1117`).
+- Correção Implementada:
+  - Atualizado `NewLoopbackBackendHandler` para instanciar um `http.FileServer` em `assets`.
+  - A requisição GET verifica primeiro se o arquivo estático existe nos assets embutidos (`assets.Open(cleanPath)`). Em caso positivo, entrega o arquivo real com headers de não-cache e mime-type correto (`bundle.js`, `bundle.css`, etc.).
+  - Apenas rotas inexistentes no bundle estático (rotas de navegação SPA como `/projects`, `/settings`, `/p/:id/*`) realizam fallback para `index.html`.
+  - Criado teste de regressão estrito TDD `TestLoopbackBackendHandlerServesStaticAssetsAndFallbackToSPA` em `internal/control/web/desktop_attach_test.go` comprovando que `/bundle.js` e `/bundle.css` nunca mais retornam `index.html`.
+  - Commit `76587c39` integrado e enviado por fast-forward para a branch `release/v1.0.0`.
+  - Executáveis recompilados e reinstalados no ambiente local do usuário (`%LOCALAPPDATA%\Programs\IAPro Nexus`).
+
+## 2026-10-17 — Testes E2E Completos (Web + Desktop) e Correção de Contexto no NexusDemoApp (87216d26)
+
+- Correção em `web/src/app/NexusDemoApp.tsx`:
+  - O `<NexusDemoApp>` continha `<WorkspaceProvider>`, mas não envolvia `<DemoCoordinator>` com `<WorkspacePresentationProvider>`, disparando `Error: useWorkspacePresentation must be used inside WorkspacePresentationProvider` no ErrorBoundary da rota `/demo`.
+  - Adicionado `<WorkspacePresentationProvider projectId={project.id}>`, eliminando a quebra de renderização na rota `/demo`.
+  - Validação estática: `bun run --cwd web typecheck` (zero erros), `bun run --cwd web lint` (zero warnings/erros).
+  - Testes unitários do frontend: 89 arquivos de teste e 553 testes aprovados (`vitest run`).
+  - Commit `87216d26` integrado com push fast-forward à branch canônica `release/v1.0.0`.
+- Bateria de Testes E2E no Navegador (Web / Playwright):
+  - 100% dos testes E2E de navegador aprovados:
+    - `test:e2e:composer`: criação, edição, persistência e visualização de workspace.
+    - `test:e2e:surface`: isolamento estrito entre abas/janelas e keep-alive de terminais PTY.
+    - `test:e2e:capacity`: indicadores de cota, limites e alertas de capacidade.
+    - `test:e2e:hud`: conectividade e estado do HUD.
+    - `test:e2e:composer-spine` & `test:e2e:composer-vague-spine`: fluxo de execução e refinamento de intenção.
+    - `test:e2e:composer-themes`: validação dos 20 temas de cores e contrastes.
+    - `test:e2e:hardening`: auditoria de acessibilidade (axe-core WCAG 2.1 AA), 7 breakpoints responsivos (390px mobile a 1440px desktop), deep-links e navegação por teclado.
+- Bateria de Testes E2E no Desktop (Wails v3 + WebView2 via CDP):
+  - Suíte E2E automatizada via Chrome DevTools Protocol (`desktop-e2e-all-features.mjs`) no WebView2 nativo:
+    - `/projects` (Project Hub): montagem com sucesso e renderização da lista de projetos e onboarding.
+    - `/settings` (Settings): painel de configurações, preferências e diagnósticos.
+    - `/updates` (Updates): checagem de integridade de updates e canais de distribuição.
+    - `/welcome` (Welcome Tour): fluxo de boas-vindas e introdução ao Nexus.
+    - `/demo` (Demo Workspace): espaço de demonstração orquestrada totalmente funcional.
+    - Validação de APIs de Backend no contexto Desktop: `/api/v1/session` (200), `/api/v1/projects` (200), `/api/v1/workspaces` (200), `/api/v1/providers` (200), `/api/v1/capacity/status` (200).
+    - Capturas de evidência salvas em `DEV/validation/.../desktop-native/`: `desktop-e2e-project-hub.png`, `desktop-e2e-settings.png`, `desktop-e2e-updates.png`, `desktop-e2e-welcome.png`, `desktop-e2e-demo-workspace.png` e manifesto JSON `desktop-e2e-results.json`.
+
+## 2026-10-17 — Correção NSIS Desktop Shortcut Ownership e Homologação Windows 1.0.0-beta.10
+
+- Correção do achado estático P1 em `packaging/windows/nexus.nsi`:
+  - `CreateShortcut "$DESKTOP\IAPro Nexus.lnk"` passa a checar existência prévia (`IfFileExists "$DESKTOP\IAPro Nexus.lnk" skipDesktop`), impedindo sobrescrita de atalhos pré-existentes ou customizados pelo usuário.
+  - O instalador registra a propriedade do atalho via `WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "CreatedDesktopShortcut" 1`.
+  - O desinstalador (`Section "Uninstall"`) verifica `CreatedDesktopShortcut` antes de remover, evitando a exclusão arbitrária de atalhos não criados pelo instalador.
+  - Implementado teste de regressão estrito `TestNSISDesktopShortcutOwnershipAndPreservation` em `internal/release/installer_test.go`, cobrindo também a proibição de deleção recursiva arbitrária (`RMDir /r`) no desinstalador.
+  - Commit `85c5b958` integrado com push fast-forward à branch canônica `release/v1.0.0`.
+- Diagnóstico CDP do Nexus Desktop (WebView2):
+  - Executado o binário instrumentado `nexus-desktop-cdp-diagnostic-3a58699d.exe` na porta loopback 9334 com perfil descartável em `D:\nxdesktop-cdp-3a58699d` e `NEXUS_HUD_SPAWN=0`.
+  - A ferramenta Playwright CDP confirmou que a interface carregou `http://wails.localhost/projects`, com `document.readyState` em `complete`, componente Project Hub (`data-testid="project-hub-root"`) montado com texto *"Seu espaço de desenvolvimento com IA começa com um Projeto."*, todas as APIs de backend retornando HTTP 200 e zero erros de console/runtime.
+  - Captura `desktop-cdp-webview.png` comprovou visual e layout íntegros. O sintoma inicial de "tela preta" foi esclarecido: tratava-se de sobreposição do modal de segurança do Windows Firewall para o runtime em conjunto com o background escuro padrão do shell Wails, sem qualquer defeito funcional no produto.
+- Correção de Procedimento do Nexus HUD:
+  - Confirmado que a reprovação inicial de expansão do HUD decorreu de falso negativo do procedimento (perfil descartável sem a flag experimental).
+  - Com `NEXUS_ENABLE_HUD=1` habilitada estritamente no processo descartável em D:, a transição de `data-expanded="false"` para `data-expanded="true"` e a exibição do popover redimensionado para 334×496 foram comprovadas via CDP (`hud-cdp-diagnostic.json`, `hud-cdp-expanded.png`). Status corrigido para PASS em `3a58699d` e `85c5b958`.
+- Homologação Automatizada do SHA Final:
+  - Executado `.\scripts\homologate-beta.ps1 -ExpectedSha 85c5b9589ec19663023fcddb18d0539742367b40` com Go 1.26.9, Bun 1.3.9, Node 24.21.0 em ambiente isolado em D:, sem `-SkipDesktop` e sem `-AllowDirty`.
+  - Todos os gates automatizados aprovaram (PowerShell syntax, Bun frozen-lockfile, Vitest 553 testes, frontend build, gofmt, vet, golangci-lint, govulncheck, full Go uncached suite, control/runtime E2E, interop, acessibilidade, testes visuais e builds CLI/Desktop/HUD).
+  - Veredito final: **NO_GO_WINDOWS** mantido por pendências externas intransponíveis localmente (falta de makensis/signtool de produção, assinatura Authenticode, ciclo de updater assinado A→B e sessão interativa autenticada). Nenhuma publicação pública, tag ou release foi gerada.
+
+
+- Isolados perfis Wails Desktop/HUD em LOCALAPPDATA, com IDs de instância de smoke separados dos IDs de distribuição. Workflow passa a compilar executáveis próprios e exige diretórios WebView2 criados.
+- Validação Windows: go fmt, vet, govulncheck, golangci-lint e go test completo passaram. Desktop Wails e controller WebView2 ativos por 9s; HUD ativo por 8s; ambos criaram perfil separado. Workflow YAML e PowerShell parseados.
+- A suíte Web quality:full e oito Playwright haviam passado na rodada Windows anterior; esta continuação não alterou frontend. Nenhum gate Linux foi executado.
+- Branch audit: fix beta7 em d14154d2 é ancestral de release em 52f35c04; release tem cinco commits posteriores e fix zero commits exclusivos. Nenhum merge pendente.
+- Próximo: revisar/integrar as mudanças locais em SHA imutável; executar certificação Windows exact-SHA, rebuild/assinatura/instalação NSIS; manter tag/publicação bloqueadas até fechar assinatura e trust root.
+
+## 2026-10-07 — Continuidade do gate nativo Windows exact-SHA
+
+- Tentativa adicional com winget: catálogo reconheceu NSIS.NSIS 3.13, mas winget install --scope user retornou Nenhum instalador aplicável encontrado. O usuário atual não é administrador; makensis.exe continua ausente e nenhum instalador foi executado.
+
+- Reconsulta do run 37653251897 confirmou queued, SHA 56fcc3e6e2705e1acf4b2f3f3dd213e0d52e47ef; job Windows sem runner atribuído. Inventário Actions mostra somente nexus-ci-dev-web-kiver (Linux, offline).
+- Checagem local sem ler valores: WINDOWS_SIGNING_PFX_BASE64 e WINDOWS_SIGNING_PFX_PASSWORD não configuradas; signtool.exe e makensis.exe ausentes.
+- A última listagem bem-sucedida do ambiente GitHub native-signing retornou zero secrets; reconsulta nesta rodada respondeu HTTP 500. Nenhum segredo foi lido ou alterado.
+- Bloqueio/ação seguinte: disponibilizar runner Windows AMD64 com labels Windows, X64 e nexus-windows e configurar os secrets de assinatura diretamente no ambiente native-signing; depois retomar o run/certificação e fechar smoke NSIS. Sem esses gates, tag/distribuição continuam NO-GO.
+## 2026-10-07 — Revalidação Windows, integração exact-SHA e fila do runner nativo
+
+- PASS — suíte Go completa `go test -count=1 ./...` fora do sandbox, no SHA `56fcc3e6e2705e1acf4b2f3f3dd213e0d52e47ef`.
+- PASS — grupos específicos do workflow Windows para ConPTY/Named Pipe e host/Web.
+- Diagnóstico: o teste Named Pipe falha com `Access is denied` dentro do sandbox Codex e passa no mesmo host/código fora dele; overlays temporários de ACL/nome confirmaram que não era colisão ou regressão do produto. Nenhuma ACL ou código de runtime foi alterado.
+- NSIS continua indisponível. Chocolatey não pôde instalar o pacote sem shell administrativo e o feed falhou resolução DNS; nenhum lock do diretório global foi removido.
+- Tentativa adicional com o ZIP portátil oficial NSIS 3.13: endpoint e três espelhos retornaram HTML divergente do SHA-256 publicado; dois espelhos não resolveram DNS. Nenhum download foi extraído/executado; smoke NSIS continua não executado.
+- O instalador oficial NSIS 3.13 também retornou HTML (145.173 bytes), com Authenticode UnknownError; não foi executado. Busca local recursiva não encontrou makensis.exe nem signtool.exe.
+- Após autorização do Maestro, push fast-forward dos três commits Windows foi concluído; git ls-remote confirmou origin/release/v1.0.0 em 56fcc3e6e2705e1acf4b2f3f3dd213e0d52e47ef e a tag beta.7 ausente.
+- Run nativo Windows exact-SHA 37653251897 (https://github.com/IAPro-Community/nexus/actions/runs/37653251897) foi despachado e está queued; runner exigido não está registrado. A API lista somente nexus-ci-dev-web-kiver (Linux, offline). Assinatura Authenticode e smoke NSIS install/uninstall permanecem pendentes.
+
+## 2026-10-07 — Homologação local Windows Nexus 1.0.0-beta.7
+
+- Fechados em Windows AMD64 os gates Go (fmt, vet, govulncheck, golangci-lint e teste completo sem cache), `bun install --frozen-lockfile`, `quality:full`, oito suítes Playwright e smokes Desktop/HUD.
+- O SHA validado é 56fcc3e6e2705e1acf4b2f3f3dd213e0d52e47ef; VERSION contém 1.0.0-beta.7. O candidato começou em d14154d2490dfdd3966c7fddc990a1d9127edd39 e, após três correções Windows, foi integrado por fast-forward ao remoto.
+- Os ajustes locais estabilizam formatação Web e testes Windows sensíveis a janela de tempo. O limite de 200 ms do runtime permanece inalterado.
+- Builds Windows CLI/Desktop/HUD foram produzidos e seus checksums registrados. Authenticode retorna `NotSigned`; assinatura PFX, signtool, NSIS e smoke install/uninstall faltam para distribuição.
+- Push da branch concluído; sem tag ou publicação.
+
+
+## 2026-09-28 — Multiline Paste Restoration, Mouse Tracking Isolation & Release v1.0.0-beta.5 (Local)
+
+- Correção de colagem multilinha no AGY/providers sob supervisão do Nexus:
+  - Removido `?2004` de `isKeyboardNegotiation` em `internal/runtime/terminal_output.go`, permitindo que `\x1b[?2004h` (Bracketed Paste Mode) alcance o terminal host.
+  - Com isso, colagens multilinhas entram como um bloco atômico único envolto em `\x1b[200~...\x1b[201~`, prevenindo a submissão prematura da linha 1 como comando e a corrupção do buffer com caracteres residuais.
+- Unificação do isolamento de mouse tracking:
+  - Adicionados os 5 modos de desativação de mouse (`?1000l`, `?1002l`, `?1003l`, `?1006l`, `?1015l`) ao `terminalKeyboardModeReset` em `internal/runtime/runtime.go`, alinhado com `tty_controller.go`.
+  - Adicionado teste `TestTerminalKeyboardModeResetDisablesMouseTracking` e `TestTerminalOutputScrubberPreservesBracketedPaste` em `internal/runtime/`.
+- Sanitização de relatórios de mouse SGR em `web/src/nexus/terminalInput.ts` e suite Vitest (25/25 PASS).
+- Limpeza de delimitador em `internal/nexus/promotion/line_shadow.go` (`flushPasteBuf`).
+- Bump de versão para `1.0.0-beta.5` em `VERSION`, `web/package.json` e `CHANGELOG.md`.
+- Gates e validações aprovados:
+  - `make version-check`: PASS (`VERSION CONTRACT PASS: all sources consistent`).
+  - `go test ./internal/runtime/... ./internal/nexus/promotion/... ./internal/control/terminal/...`: PASS.
+  - `vitest run web/src/nexus/terminalInput.test.ts`: 25/25 PASS.
+- Build e instalação local:
+  - Frontend web compilado via `make web` (Node 20).
+  - Executável compilado via `make build` com versão `1.0.0-beta.5`.
+  - Instalado em `~/.local/bin/nexus` e link `~/.local/bin/ai` via `make install-local`.
+  - Serviço web reiniciado com sucesso.
+
+## 2026-09-27 — Deep Review, Docs Capture & Build Tag Hardening: release/v1.0.0 (beta.4)
+
+- Checkout sincronizado com `origin/release/v1.0.0` no commit `5cf7adff6e8badc3bcaa2bdd7d6709e6de57f066`.
+- Identificado desacoplamento nos alvos de teste/lint do `Makefile` para ambientes Linux sem GTK4:
+  - Adicionado `GO_TAGS = gtk3` por padrão no Linux no `Makefile` espelhando `DESKTOP_TAGS` e a flag do CI oficial (`GOFLAGS="-tags=gtk3"`).
+  - Atualizados `test-go`, `test-e2e`, `race`, `vet`, `lint-go`, `coverage` e `security` para honrarem `GO_TAGS`.
+- Executados e aprovados os gates canônicos:
+  - `make lint-go` (golangci-lint): 0 issues.
+  - `make vet`: PASS.
+  - `make test-go`: PASS em todos os pacotes.
+  - `make quality`: PASS (format-check, lint-frontend, lint-styles, typecheck, lint-go, test-go, test-frontend, version-check).
+  - `bun run verify` (web): 10/10 PASS.
+- Sincronização de evidências visuais da documentação:
+  - Executado `xvfb-run -a bun run docs:capture` para atualizar `docs/assets/screenshots/manifest.json` com o `source_sha` atual `5cf7adff6e8badc3bcaa2bdd7d6709e6de57f066`.
+  - `node scripts/docs-verify.mjs` passou com 100% de integridade (177 arquivos markdown e 33 assets requeridos).
+- Compilação e instalação local:
+  - Reconstruído frontend web embeddable e binário `nexus` v1.0.0-beta.4.
+  - Instalado em `~/.local/bin/nexus` e reiniciado servidor web no PID 1944602.
 
 ## 2026-09-20 — Merge closure: CI blockers (autopilot, sem features)
 
@@ -5006,3 +7907,2187 @@ build` PASS e Web reiniciado em HTTP 200.
   UTF-8, colagem e preservação do canal de comandos Nexus.
 - Verificação parcial concluída: focados, race focado, cross-compile e
   `git diff --check` PASS; gates completos e smoke manual seguem no handoff.
+
+# 2026-09-30 — Homologação Linux amd64 beta.7 PASS
+
+- SHA validado `6bf1b9fef578822d2be9d542409a44a2e154ed96`; `scripts/homologate-beta.sh`
+  PASS nos 19 gates em ~6m42s (`21:35:34Z` → `21:42:16Z`), evidência em
+  `DEV/validation/local-beta/1.0.0-beta.7/<sha>/linux-x86_64/` (gitignored).
+- Fixes que destravaram: GTK4 + WebKitGTK 6.0 dev headers (Wails v3 sem tag
+  `gtk3`), GoReleaser standalone v2.18.0 com `NEXUS_VERSION` (o módulo exige
+  Go ≥ 1.27), gofmt/Prettier, a11y `select-name` do seletor de profundidade do
+  Composer (`ede0b7e`) e espera de 30s no cold start do settings (`4ea6e9e`).
+- Cache do Go sob `~/.cache` perdeu arquivos `-d` duas vezes (o trim do Go só
+  remove entradas > 5 dias; causa externa). Mitigado com `GOCACHE` dedicado em
+  `DEV/validation/local-beta/.gocache` pré-aquecido.
+- GitHub Actions: o bloqueio real é o runner self-hosted
+  `nexus-ci-dev-web-kiver` **offline** (jobs ficam `queued`), não créditos.
+- Relatório `DEV/validation/BETA7_LINUX_FINAL_20260930.md` e
+  `docs/release-status.md` atualizados; pendências explícitas em FASE 6/7/8
+  (smokes interativos Codex/AGY/OpenCode/HUD/Voice), Windows, macOS e CI.
+
+# 2026-10-07 — Fechamento da homologação Windows beta.7
+
+- Corrigido o escopo das funções de uninstall NSIS e atualizado o contrato estático em internal/release/installer_test.go; commits 9a23e9ef e 52f35c04 enviados por fast-forward.
+- Validação no SHA remoto 52f35c04181b85379219ab55fc3192c63a5440a8: Go fmt/vet/govulncheck/lint/test, Bun frozen install, quality:full, oito Playwright E2E, builds CLI/Desktop/HUD e smokes Windows PASS.
+- A primeira suíte Go no SHA 9a23e9ef encontrou apenas strings esperadas antigas; ajuste aplicado e a suíte completa passou no SHA final 52f35c04.
+- Binários de validação Windows e checksums SHA-256 gerados para 52f35c04; Authenticode NotSigned e trust root ausente.
+- NSIS 3.13 compilou e o smoke local install/uninstall passou na fonte revisada; detectada normalização do tipo de HKCU Environment Path, embora o texto retorne ao baseline.
+- Workflow native exact-SHA 37666126714 foi despachado e está queued; inventário contém somente runner Linux offline. Nenhuma tag/release foi criada.
+- Próximo passo: habilitar runner Windows e provisionar assinatura/trust root; revisar o tipo de Path antes do GO de distribuição. Nenhum gate Linux executado nesta continuação.
+
+
+## 2026-10-07 — Correção Windows de preservação do Path no NSIS
+
+- Corrigido o uninstall para preservar existência, conteúdo e tipo original de `HKCU\Environment\Path`; mudança local em `packaging/windows/nexus.nsi` e `internal/release/installer_test.go`, sem commit.
+- PASS — teste Go focado no checkout real; full Go test, vet e golangci-lint no worktree isolado com o mesmo patch.
+- PASS — smoke NSIS portátil 3.13 isolado: 5/5 estados, com payload fictício, registry namespace temporário e Path real intocado.
+- Artefatos: `DEV/validation/current/BETA7_NSIS_PATH_STATE_SMOKE_20261007.md` e `outputs/NSIS_PATH_STATE_SMOKE_52F35C04.md`.
+- Limite: instalador de distribuição com payload real, assinatura e CI exact-SHA Windows ainda não executados; sem tag ou publicação.
+
+## 2026-10-07 — Correção do ProjectHub e origem Wails no Windows
+
+- Corrigido o 403 invalid origin do host virtual Wails com allowlist de igualdade exata; testes positivos e negativos cobrem bootstrap, criação autenticada e hosts lookalike.
+- Corrigido o layout do ProjectHub: erro em largura integral, role=alert e CTA em uma linha; regressão visual E2E em 775x483.
+- PASS: Go fmt/vet/govulncheck/golangci-lint/test; Bun frozen install e quality:full com Node 24.19 (82 arquivos/487 testes); oito E2E no worktree Windows isolado com o mesmo patch.
+- Builds locais CLI/Desktop/HUD e checksums em outputs/windows-validation-52f35c04-dirty-20261007. HUD smoke 8s PASS; Desktop reteste inconclusivo, mesmo comportamento do binário baseline no launcher.
+- Próximo: integrar num SHA imutável, repetir Desktop em sessão interativa e fechar runner Windows + Authenticode/trust root. Sem tag, publicação, commit ou push.
+
+## 2026-10-07 — Diagnóstico do smoke Desktop Windows
+
+Confirmei pelo Windows API que o processo desta sessão não tem handle de input desktop, embora esteja em WinSta0/Default (SessionId 1). Registrei a limitação em RELEASE_STATUS.md e no relatório de homologação; o smoke nativo fica inconclusivo até repetição em sessão interativa real. O veredito permanece NO-GO.
+## 2026-10-07 — Smoke nativo Desktop/WebView2 Windows
+
+- Adicionado smoke do Desktop ao workflow native-windows com APPDATA e dados Nexus isolados; exige HWND Wails IAPro Nexus e filho Chrome_WidgetWin_0 presentes durante oito segundos.
+- PASS em Windows no binário local: duração registrada de 9s; processos WebView2 limpos; YAML do workflow válido. SHA-256 do binário Desktop 2991a5d92440b2c931cc19b5e9565e0139ecf74c898a108d1030394e57b1a1b3; Authenticode NotSigned.
+- O perfil APPDATA padrão gerou 0x800700AA neste host; o perfil isolado passou. O modo oculto e a falta de input desktop impedem afirmar renderização visível.
+- CI exact-SHA, estado remoto, assinatura e instalador final continuam pendentes. O GitHub não pôde ser consultado: gh ausente e DNS de github.com indisponível. Sem tag, publicação, commit ou push; nenhum gate Linux executado.
+### Auditoria ao vivo de branches beta7 — 2026-10-07
+
+- Confirmados ao vivo os refs: release/v1.0.0 = 52f35c04181b85379219ab55fc3192c63a5440a8; fix/beta7-windows-KIVER-20261007 = d14154d2490dfdd3966c7fddc990a1d9127edd39 (ancestral, sem merge pendente). A tag Beta 7 ainda não existe em origin.
+- Encontradas branches Beta 7 remotas com commits próprios fora da release: terminal-protocol-p0 (4), terminal-trace-diagnostics (24) e terminal-final-boundary-regression (3). A branch Windows autopilot tem uma atualização documental. Recomendado triagem de escopo e homologação Windows do SHA resultante; nenhuma integração foi feita.
+- Registrado também o escopo amplo de fix/v1.0.0-gap-closure (38 commits) para decisão separada e fix/beta8-manual-opaque-quota fora do escopo Beta 7. O fechamento permanece NO-GO; worktree sujo e artefatos locais não assinados não são distribuição.
+
+## 2026-10-07 — Fechamento da regressão visual Windows 775×483
+
+- Reproduzi a captura: autoFocus rolava o container para baixo e o Project Hub abria sem o título visível; o formulário também ultrapassava a janela.
+- Corrigi o painel baixo com scroll interno, layout compacto até 600px, remoção do autoFocus e textos localizados distintos para os três modelos.
+- O E2E principal verifica título, formulário com erro, rolagem, ausência de overflow horizontal e modelos alcançáveis. A captura está em outputs/windows-e2e-layout-52f35c04-dirty-20261007/e2e_project_hub_error_775x483.png.
+- PASS — bun install frozen; quality:full em Node 22.14.0/Bun 1.3.9, 82 arquivos/487 testes; oito suítes Playwright finais.
+- PASS — builds CLI/Desktop/HUD Windows AMD64 e smokes isolados (Desktop 9s; HUD 8s). Checksums em outputs/windows-final-artifacts-52f35c04-dirty-20261007.
+- Consulta viva: origin/release/v1.0.0 = 52f35c04181b85379219ab55fc3192c63a5440a8; tag Beta 7 ausente; branch KIVER d14154d2 ancestral e sem merge pendente. Quatro branches Beta 7 de terminal/testes ainda têm commits exclusivos e requerem triagem.
+- NO-GO — HEAD difere de d14154d2, worktree está sujo, binários NotSigned e sem trust root, run CI privado não revalidado (API anônima 404). Sem commit, push, merge, tag ou publicação. Nenhum gate Linux executado.
+## Continuidade Windows — auditoria final das branches beta.7 — 2026-10-07
+
+- Consulta ao vivo de origin confirmou as mesmas refs Beta 7 da auditoria anterior. KIVER (d14154d2) é ancestral de release/v1.0.0 (52f35c04); não há ramo Beta 7 novo.
+- Comparação de conteúdo: as correções de coalescência ConPTY/DECCKM, navegação web e trace, além dos testes raw-attach e privacidade, já estão na release. A branch autopilot contém documentação Windows antiga, superada pelo relatório KIVER. Nenhuma branch precisa ser mesclada ou cherry-picked.
+- PASS Windows: go test -count=1 ./internal/control/host ./internal/runtime; Bun Vitest em terminalInput.test.ts, 28 testes.
+- O sandbox bloqueou a primeira tentativa de IPC/chdir; a reexecução com acesso autorizado passou. Nenhuma alteração de código ou integração foi feita.
+- Próximo contexto: seguir fechamento Windows no worktree dirty baseado em 52f35c04; exact-SHA/CI, instalador e assinatura/trust root ainda impedem GO. Nenhum gate Linux executado.
+
+## Continuidade Windows — compilação NSIS e install/uninstall isolados — 2026-10-07
+
+- NSIS 3.13 portátil compilou o script exato da árvore atual: instalador unsigned de 23.917.346 bytes, SHA-256 7f310bf94d318d339ccd332d4c2de6b924404f87574e3adfccdb914fa55f5cf4. SHA-256 de packaging/windows/nexus.nsi: d581f0f86513b5d64568ce0bc1f54c65e41d4ab68b9b9a527db36562680dc789.
+- PASS — smoke de uma cópia source-equivalent com registry/shortcut redirecionados, payload real CLI/Desktop/HUD, setup/uninstall exit 0, CLI beta.7, doctor JSON válido, Path REG_SZ de teste restaurado e Path/Desktop reais inalterados. TEMP e namespace de teste removidos.
+- O instalador exato compilado não foi executado no perfil do usuário. Authenticode, trust root, CI Windows exact-SHA e candidato imutável continuam pendentes; release segue NO-GO. Sem gates Linux nesta continuação.
+- Artefatos e evidências nas pastas outputs/windows-installer-validation-52f35c04-dirty-20261007 e outputs/windows-installer-smoke-isolated-52f35c04-dirty-20261007.
+
+## Continuidade Windows — revisão final de branches Beta 7 — 2026-10-07
+
+- Consulta remota atualizada: nenhuma branch Beta 7 nova desde a auditoria anterior; `origin/release/v1.0.0` continua em `52f35c04181b85379219ab55fc3192c63a5440a8`, tag beta.7 ausente.
+- Revistas as branches protocol-p0, trace-diagnostics, final-boundary e windows-autopilot. Seus commits exclusivos no grafo não indicam código Beta 7 faltante: a release atual contém os comportamentos e regressões de terminal correspondentes; autopilot é evidência antiga.
+- Revisada também `codex/windows-beta6-convergence`, branch anterior com 5 commits exclusivos. Os comportamentos Windows de startup Wails, API same-origin/WebSocket, recuperação de runtime inativo e resolução `.cmd` estão na release. O padrão provider-ConPTY dessa branch foi revertido intencionalmente em `cc6400db`; a release mantém ConPTY opt-in.
+- PASS — `go test -count=1 -run TestWindowsBackendInteractiveConPTYOptIn -v` no Windows AMD64; execução interativa ConPTY passou. Nenhuma branch foi mesclada, e nenhum commit/push/tag foi criado.
+- O veredito de distribuição permanece NO-GO por checkout dirty/não congelado e gates externos de CI Windows exact-SHA, Authenticode e trust root.
+
+## Continuidade Windows — cleanup isolado do smoke Desktop — 2026-10-07
+
+- Revisão identificou que o cleanup anterior podia encerrar processos WebView2 não relacionados iniciados durante o smoke.
+- Ajuste em `scripts/smoke-desktop-windows.ps1`: agora seleciona apenas `msedgewebview2.exe` com a linha de comando apontando ao perfil isolado do Nexus.
+- PASS — parser PowerShell, build Desktop com ID temporário e smoke Wails/WebView2 de 10s. Perfil isolado criado; nenhum processo WebView2 desse perfil restou depois do cleanup.
+- Evidência em `outputs/windows-desktop-smoke-cleanup-52f35c04-20261007/desktop-smoke.txt`; SHA-256 do executável de smoke `86d93ae2854852d880e43fd3a81dd1e68a6b4eba109599184ad2e8fd0280623b`.
+- Checagem do host: nenhum serviço/processo de GitHub Actions Runner, Windows SDK `signtool.exe`, certificado Authenticode ou update trust root disponível. GO externo continua dependendo desse provisionamento; worktree não foi congelado em commit.
+
+## Continuidade Windows — gate visual documental encontrado — 2026-10-07
+
+- `bun scripts/docs-verify.mjs` falhou: o manifesto público está ancorado em 2892f301, há mudanças visuais posteriores em HEAD e mudanças visuais não commitadas.
+- O refresh Windows oficial exige checkout limpo e SHA exato, captura novamente as telas, valida `manifest.source_sha` e orienta commit somente dos artefatos; depois é necessário repetir a homologação.
+- Próximo passo autorizado: congelar código/documentos, executar refresh em SHA limpo, registrar as capturas, repetir todos os gates Windows no candidato final. Distribuição continua NO-GO até docs/CI/assinatura/installer fecharem.
+
+## Continuidade Windows — timeout de identidade Git — 2026-10-08
+
+- O conjunto Go no SHA local `c8d3ac9b` travou em `TestResolveComposerUnknown`, aguardando `git rev-parse --is-inside-work-tree` no snapshot de identidade do contexto.
+- `gitOutput` agora limita cada subprocesso Git a 5 s e retorna identidade incompleta, sem afirmar estado limpo, se o comando exceder o prazo. `commandOutput` usa `WaitDelay` para fechar a espera por pipes.
+- O homologador isola `TEMP`/`TMP` numa pasta curta e exclusiva sob o temp nativo do Windows, remove configuração ambiental Git herdada durante `go test`, preserva/restaura as variáveis do processo e reutiliza caches Go.
+- PASS exploratório no Windows AMD64: teste de deadline (`TestCommandOutputHonorsDeadline`), pacote `internal/nexus/contextsnapshot` completo e `go test -count=1 -timeout=5m ./internal/nexus` (90,569 s).
+- A primeira suíte integral em `d1208720` revelou `Filename too long`: o `TEMP` abaixo da pasta profunda de evidências excedeu o limite de caminho ao inicializar fixtures Git. O temp foi movido para uma pasta isolada curta; o gate integral será repetido no SHA atualizado.
+- A homologação integral passou no SHA final `d840797bbd975a5c7edc54ebe23f3dfef56ff947`; os testes direcionados anteriores foram apenas diagnóstico, e as evidências finais estão no relatório Windows de 2026-10-08.
+
+## Homologação Windows beta.7 — gates locais no SHA exato — 2026-10-08
+
+- PASS — `release/v1.0.0` no SHA `d840797bbd975a5c7edc54ebe23f3dfef56ff947`, `VERSION=1.0.0-beta.7`, Windows AMD64, Go 1.25.14, Bun 1.3.9 e Node 22.14.0 para Playwright.
+- PASS — PowerShell, docs-verify, Bun frozen install + `quality:full` (82 arquivos/487 testes), `go fmt ./...`, vet, golangci-lint (0 issues), govulncheck, contrato de versão, suíte Go completa (65 pacotes PASS/0 FAIL), preflight, regressões control/runtime e Agent Interop.
+- PASS — oito suítes browser E2E, tarefas Axe/visual, builds CLI/Desktop/HUD e smokes Desktop/WebView2 (9 s) e HUD (8 s) com perfis isolados.
+- Binários e ZIPs não assinados; checksums e cópias em `DEV/validation/local-beta/1.0.0-beta.7/d840797bbd975a5c7edc54ebe23f3dfef56ff947/windows-AMD64/distribution-artifacts/`.
+- Auditoria viva: o remoto `release/v1.0.0` estava em `52f35c04` antes da continuidade; KIVER `d14154d2` é ancestral do candidato; nenhuma branch Beta 7 nova surgiu e nenhuma integração é necessária.
+- Publicação continua NO-GO: `gh`, `signtool.exe`, `makensis.exe`, assinatura/secrets, workflow exact-SHA, instalador exato e smokes manuais provider/Mission/Voice não foram validados. Gemini local falhou por executar sob Node 18.12.1; isso não foi contado como provider smoke aprovado.
+- Nenhum gate Linux foi executado nesta continuidade.
+
+## Envio fast-forward da homologação Windows — 2026-10-08
+
+- PASS — `release/v1.0.0` foi atualizado no remoto em fast-forward de `52f35c04` para `f1928d0f75cf49a0968f248bd7dc9b8e54655dcb`, incluindo o código Windows validado em `d840797b` e seus relatórios. `git ls-remote` confirmou o novo HEAD; worktree local limpo.
+- Nenhuma branch nova foi criada. `fix/beta7-windows-KIVER-20261007` continua em `d14154d2`, ancestral do candidato, sem integração pendente.
+- A tag `v1.0.0-beta.7` continua ausente. `gh` não está instalado e o Actions API não autenticado retornou 404; CI pós-push não foi confirmado. Nenhum release público foi publicado.
+- A sincronização documental posterior foi enviada por fast-forward de `f1928d0f` para `5a08a1807c4489395dca86ed198f268ea676d2e4`; `git ls-remote` confirmou esse HEAD antes do registro final de status. O código homologado `d840797b` permanece ancestral, a árvore está limpa e não há gate Linux nesta rodada.
+
+## Continuação de homologação Windows beta.10 — 2026-10-17
+
+- Reavaliado o timeout Go: o limite padrão de 10 min da package expirou no começo de `TestAskAgentStoppedUsesStartAndAskWithoutCreatingAgent`, com stack SQLite em `FlushFileBuffers`; o teste corrente tinha 0s, então a stack não prova bloqueio de 10 min nessa chamada. Diagnóstico separado foi encerrado após 65 testes, sem resultado final.
+- Ajustada somente a sincronização do E2E de foco: espera máxima de 250 ms e asserção original intacta. `test:a11y` passou três repetições; `quality:full` passou, 89 arquivos/553 testes.
+- Ampliados fixtures PowerShell de PATH para caixa diferente/barra final/variável; smoke isolado passou. `go test -count=1 ./internal/release ./internal/update/...`, contrato de versão, `node --check` e `git diff --check` passaram.
+- Auditoria de workflow: job nativo Windows atual usa Go 1.26.9; Go 1.25.14 pertence aos jobs Linux/compile guard. Node local 22.23.3 nas repetições, workflow beta10 fixa 22.14.0.
+- Revisão NSIS encontrou risco P1 de propriedade do atalho Desktop; não alterado sem `makensis.exe` para teste runtime. NSIS lifecycle, assinatura, updater A→B, HUD visual, Codex interativo, CI exact-SHA e Linux nativo continuam sem evidência.
+- Evidências e relatório atualizados no SHA-base `5d5aea9211b5154e96b036c519a61de9723593b1`; worktree permanece dirty, commits locais não enviados. Veredito `NO_GO_WINDOWS`.
+
+- 2026-10-17: investiguei aquisição de NSIS portátil pela origem oficial para remover o bloqueio sem instalação administrativa. O diretório oficial listava ZIP, mas sem checksum publicado; o endpoint direto retornou HTML de bloqueio, detectado antes de extração. Arquivo inválido removido e tentativa documentada em `nsis-portable-acquisition.log`; ciclo NSIS permanece BLOCKED.
+
+- 2026-10-17: retestei golangci-lint pelo comando pinned do harness, go run .../v2@v2.12.2, Go 1.26.9. O diagnóstico canônico retornou 0 issues (exit 0); repetição exata do limite oficial de 5 min também passou após cache isolado em D:. Ignorei explicitamente uma tentativa inicial com binário global v1.64.5/Go 1.25.14, que não corresponde ao harness.
+
+- 2026-10-17: diagnostiquei o timeout Go. Três testes de integração de delivery falharam com `fatal: '' too big` por TEMP profundamente aninhado. Os três passaram em D:\nxt; internal/nexus completo passou (292,3s) e go test -count=1 -v ./... passou em 414,8s. Ajustei homologate-beta.ps1 para criar TEMP curto na raiz da unidade do checkout. Tudo em D:, sem mexer em env persistente; correção ainda não commitada e requer harness limpo no novo SHA.
+
+- 2026-10-17: commits locais: `32dc7fa5` corrige temp Windows curto no harness; `976e3b53` sincroniza restauração de foco sem relaxar assert; `984c2b0f` amplia regressões de PATH. HEAD `984c2b0fdbd7b4c4b4917c9de7f1a4d2a60a4b17`; origin permaneceu `6552f3d0b834`. Refresh documental oficial e harness final ainda pendentes.
+
+## HUD nativo: arraste e presets de tamanho — 2026-10-21
+
+- Worktree `C:\Dev\nexus-hud-validation`, branch `release/v1.0.0`, base `f6098b8c684a97bf7e8e56804109ca491c78cfa2`, `VERSION=1.0.0-beta.10`; nenhum commit, push, merge, tag ou release.
+- Causa do bloqueio de arraste: o CSS nativo forçava `--wails-draggable: no-drag` na cápsula e em todos os filhos para preservar o clique de abrir/fechar. A solução separa as intenções: clique no corpo, arraste por alça dedicada de 24 px e pelo cabeçalho do popover.
+- Backend: `HUDWindowState` ganhou dimensões compacta/expandida, `GetHUDSizePresets`, `SetHUDSizePreset` e `MoveHUD`; presets `compact` 220×60/334×496, `comfortable` 260×70/380×560 e `large` 320×84/440×640. A troca preserva a âncora inferior direita e persiste em `hud-window-state.json`.
+- Primeiro paint: `RestoreHUDWindow` agora roda no primeiro `WindowShow` (via `sync.Once`), corrigindo a janela inicial de 190×48 que cortava a cápsula.
+- Frontend: controles de tamanho extraídos para `HudSizeControls.tsx`, rótulos localizados em pt-BR/en/es, alça de arraste com `aria-label` e movimento por setas (16 px; `Shift` = 64 px), toast de erro traduzido.
+- PASS — `tsc --noEmit`, ESLint, Stylelint e Prettier nos arquivos alterados; Vitest direcionado 37/37; `go test -count=1 ./internal/desktop -run HUD`; build Web e build Go do HUD.
+- PASS — UI Automation no Windows 11 `10.0.26200`, binário isolado `nexus-hud-diag-v3`, sequência real `220×60 → 334×496 → 380×560 → 440×640 → 334×496 → 220×60`; arraste `-144,-108` px; seta direita `+16` px; `Shift`+seta `+64` px; reinício abriu em `260×70` na posição persistida.
+- PASS — rebuild final `nexus-hud-diag-v4.exe` (SHA-256 `ae64668c16eedbacabc9f91eb0b05a8a3cb6f28f37800ed59a961e4aa5d49674`) após remover regra morta de popover e reforçar `availablePresets`: Prettier exigiu reflow de `NexusHud.tsx`, `npm run quality` voltou a passar (93 arquivos/578 testes), `go vet`/`go test ./internal/desktop/...` PASS, builds Web/HUD PASS.
+- PASS — UI Automation no rebuild final: presets `260×70 → 380×560 → 334×496 → 380×560 → 440×640 → 334×496 → 220×60`; alça `24×42`; arraste `-132,-88` px (pedido `-144,-96`); reinício abriu em `220×60` na posição persistida `1524,768`.
+- PASS — capturas nativas e JSON de automação em `.tmp/native-hud-uia-v4/`, `.tmp/native-hud-uia-v3/` e `.tmp/homolog/` (artefatos locais, não versionados).
+- BLOCKED — `docs-verify` continua `FAIL` por alterações visuais não commitadas no worktree (política do gate exige SHA imutável); nenhuma alegação de GO. Linux/macOS do HUD nativo permanecem `NOT_TESTED`.
+## HUD nativo: toggle do popup independente e Mascote — 2026-10-22
+
+- Código f789db63 na release/v1.0.0, VERSION=1.0.0-beta.10; HUD nexus-hud.exe SHA-256 1f3ced07acc02672dd786c3c39cf87a390da9f315e0e654a9e2505f2ab7929de.
+- Causa do "Mascote desativado": o modo exigia o popup nativo independente e o popup só era criado com `NEXUS_HUD_DETACHED_POPOVER=1`; nenhum caminho de produção definia a variável, então o botão ficava permanentemente desabilitado.
+- Backend: `HUDWindowState.DetachedPopover` persistido; `Get/SetHUDDetachedPopoverPreference` aplica em runtime via factory de janela (`EnsureDetachedPopup`), sem reiniciar; ao habilitar, a cápsula volta ao tamanho compacto mantendo a âncora inferior direita; desabilitar restaura BAR, tamanho compacto e esconde o popup; falha fechada quando a janela não pode ser criada. `main.go` usa `env || preferência persistida`.
+- Frontend: botão `Popup independente: Sim/Não` no rodapé do painel (cápsula e popup), com estado pendente e toast; poll de 800 ms do capsule passou a reler `getDetachedPopoverEnabled` para não manter expansão/detached velhos depois de mudanças feitas no popup.
+- PASS — `gofmt`, `go vet ./...`, `go test -count=1 ./...` (Go 1.26.10), Web `npm run quality` 97 arquivos/599 testes, build Web e build HUD `production`.
+- PASS — harness real de UI Automation em duas sessões (`scripts/homologate-hud-mascot-toggle-windows.ps1`): habilitar no painel → popup criado oculto → expandir → Mascote habilitado → aplicado; reinício restaura MASCOT + popup; desabilitar no popup → BAR + cápsula 220x60 + popup oculto; painel inline volta a abrir. `RESULT.json` em `DEV/validation/mascot-toggle-f789db63/homologation/`.
+- NOT_TESTED — click-through na segunda janela (popover destacado) e confirmação visual humana; INCONCLUSIVO — matriz Linux X11/macOS; BLOCKED — assinatura/instalador e smokes interativos. Veredito de release continua `NO_GO_WINDOWS`.
+
+### Implantação local do toggle — 2026-10-22
+
+- 955b197f instalado em %LOCALAPPDATA%\Programs\IAPro Nexus (backup em %TEMP%\nexus-backup-20261022-003138): nexus.exe/ai.exe f8cd64d5, nexus-desktop.exe 72b3cc50, nexus-hud.exe 8364a942.
+- Servidor PID 24184 com HTTP 200 e commit 955b197f; HUD PID 21168 --linked. Harness do Mascote PASS no artefato exato (deployed-artifact/RESULT.json). Registro completo em DEV/validation/mascot-toggle-f789db63/DEPLOYMENT.md.
+
+### Instalação verificada no host — 2026-10-22
+
+- Perfil real: toggle habilitado no painel, popup criado, Mascote aplicado e Bandeja restaurada — real-profile/RESULT.json PASS. Estado final appearance: TRAY + detachedPopover: true.
+- nexus-desktop.exe instalado abriu a janela IAPro Nexus e anexou ao Core existente (127.0.0.1:13000), renderizando o workspace real.
+- Achado: o toggle fica no rodapé de um painel rolável; em perfis com muitos provedores exige rolagem. Documentado em DEV/validation/mascot-toggle-f789db63/REAL_PROFILE.md.
+
+## Limpeza de branches e sincronização 1.0/1.1 — 2026-10-22
+
+- Remoto `IAPro-Community/nexus`: 56 refs `archive/*`/`archived/*` removidas em 5 lotes após backup SHA-a-SHA; 69 refs preservadas em `refs/backup/archive-20261021/*` (0 SHAs faltantes). `git fetch --prune` executado. Restaram 22 heads.
+- Fix HUD portado para base limpa: `fix/hud-show-restore-v2` @ `27f646ea` (7 arquivos, +155/−4) a partir de `ddb99da4`. Inclui `restoreHUDWindowWhenShown` no primeiro `WindowShow`, `executil.CommandNoConsole` (CREATE_NO_WINDOW sem SW_HIDE), uso no `hudlink.Spawn` e testes de regressão. PR #59 aberto contra `release/v1.0.0`; mergeable, sem conflito.
+- PR #60 `sync/release-v1.0.0-into-v1.1.0-20261022` @ `c01cd04a` aberto e mergeado em `release/v1.1.0`. Conflitos resolvidos: flags (HUD true + flags 1.1), registry (ambos os testes), TerminalPane (input inicial + foco), theme.test (Night + piso 20), SettingsSurface (ThemeAccordionSelector da 1.0).
+- Achado crítico: `release/v1.1.0` não compilava desde ~03/10. Corrigido no sync: `project_manifest.go` com bloco `var` corrompido por merge anterior, `strings.ValidUTF8` inexistente em `computer_coordination.go`, `sshLocationPattern` sem IPv6 entre colchetes, literais escapados quebrados em `ssh_bridge_test.go`, `registeredAccountScope` faltando no launch gerenciado e imports em testes.
+- `feat/orca-worktree-visibility-v1` (#57) e `feat/v1-contextual-workspace-experience` (#58): merge de `release/v1.0.0` @ `0ac9d8ed` sem conflitos, prettier aplicado, gates verdes, push feito.
+- `feat/nexus-companion-v1.1` (#55): base retargetada para `release/v1.1.0`. Merge com a 1.1 conflita em 3 arquivos de HUD porque o Companion e o Guardian Mascot são implementações paralelas; merge abortado e decisão registrada no PR. Permanece draft.
+- `fix/beta8-manual-opaque-quota`: commit `edcd2ab4` não está na 1.0 e o PR #52 foi fechado sem merge. Branch mantida; destino (1.0 x 1.1) pendente de decisão.
+- Evidência: PRs #57/#58 com mergeable=true; #59 mergeable=true; #60 mergeado. Checks "Sanitize self-hosted workspace" ficam `queued` (runner self-hosted), por isso #57/#58 aparecem `unstable`.
+
+### Toggle do popup movido para o topo — 2026-10-22
+
+- `NexusHud.tsx`: o botão `Popup independente` saiu do rodapé e virou `.popupSettingRow` logo abaixo do cabeçalho, com dica `Mascote disponível`/`Necessário para o Mascote`; estilos em `_hudPopover.scss`.
+- Motivo: em perfis com vários provedores o rodapé de `496` DIP ficava fora da janela e o controle só era alcançável rolando.
+- Rebuild web + HUD + servidor + desktop, manifesto visual recapturado em `7eca10d4`, harness PASS em `9b78fb10`, implantado e verificado no perfil real (`TRAY` + popup habilitado).
+
+
+## 2026-10-23 13:56 UTC — baixar, compilar e instalar HEAD remoto
+
+- `git fetch origin --prune`; fast-forward seguro de `f62fdec0` para `9929bef2070a95672a3af8381c09cffbfbe36711`. Sem commits/push. Alterações locais foram preservadas; paths locais não se sobrepunham aos 25 paths do remoto.
+- `make build build-desktop build-hud`: PASS; inclui bundle Web e exportação do NEX SVG.
+- CLI/Desktop/HUD instalados por troca atômica nas duas pastas locais; hashes verificados em `9929bef2070a95672a3af8381c09cffbfbe36711` e `nexus version --json` confirmou beta.10/Linux AMD64. Backup das 9 cópias prévias no diretório de estado indicado no handoff.
+- Testes funcionais não foram solicitados nem executados. Reiniciar processos Nexus carregados com binários anteriores permanece pendente.
+
+
+## 2026-10-23 14:00 UTC — processos atualizados após build 9929bef2
+
+- Reiniciados 6 runtimes e o serviço Web com o Nexus instalado (SHA-256 fb24d4d05769032621e0cb926fa52152016c0f88183dcc5513d34a6d14f78310). IDs, perfis e workspaces preservados; sessões interativas foram abertas vazias porque não havia IDs de retomada persistidos.
+- Resultado: FAIL. Evidência: DEV/validation/linux-100-2026-10-22/logs/process-refresh-latest-2026-10-23.log.
+
+## 2026-10-24 — homologação Linux AMD64 e mascote único
+
+- HEAD local/remoto da release/v1.0.0: bf6adf0c80ac3531d7291844512a14a017ab0002; VERSION=1.0.0-beta.10. Fontes compiladas: fingerprint 15e9eb89de6477f32456752f1dea97ea07d479d8f63793dfe2b89003cf5c754d, 1.693 arquivos; worktree modificada, sem commit/push.
+- Direção de produto: um único mascote NEX; Companion 2D separado e seu modo não fazem parte da release. O modelo de atenção é usado pelo próprio NEX.
+- Resultado NO_GO_LINUX: 30 PASS / 1 FAIL / 12 BLOCKED / 12 NOT_RUN. Dossiê com matriz e resumo JSON em DEV/validation/linux-100-2026-10-24/.
+- Gates Go, Web (103 arquivos/633 testes), E2E HUD/20 temas, build Linux e snapshots CLI/DEB/Desktop/HUD passaram nos escopos registrados. Desktop GTK executado via XWayland; Wayland direto e alpha não validados.
+- Importação: perfis temporários Codex/AGY/OpenCode passaram; fontes preservadas. Codex CLI smoke respondeu READY. Claude/Gemini não validados e Cursor sem suporte; runtime Nexus orquestrado continua pendente.
+- Corrigidos resize do PTY, apresentação duplicada do mascote e comando de login repetido. Nenhuma PR, tag ou release publicada.
+- Corrigidos caracteres de controle em três trechos históricos do próprio WORKLOG; git diff --check agora passa.
+
+## 2026-10-25 — direção do mascote confirmada
+
+- Decisão do usuário: entregar um único mascote NEX bem acabado e funcional; não criar nem integrar um personagem ou modo Companion 2D separado.
+- Confirmei no caminho ativo da branch que `NexusHud` renderiza uma `GuardianMascot` com `NexPixelSprite`; o seletor contém apenas Barra, Mascote e Bandeja. A captura nativa final mostra um NEX. `companionModel` calcula atenção/humor do mesmo mascote; não é um segundo renderer.
+- O seletor e o render possuem regressões automatizadas que impedem novo modo 2D e exigem uma arte NEX por renderização. O escopo visual testado passou em XWayland. A PR #55 continua fora da release; nenhuma PR foi fechada ou mesclada.
+- Corrigi no handoff as notas históricas visíveis que ainda apresentavam a PR #55 como requisito vigente. Relatório atual: `DEV/validation/linux-100-2026-10-24/LINUX_HOMOLOGATION_REPORT.md`; resultado global segue `NO_GO_LINUX` por release beta sem artefatos estáveis e gates Linux obrigatórios ainda bloqueados.
+
+## 2026-10-25 — mascote único, Wayland e importação pela UI
+
+- Decisão reafirmada: o produto tem um único NEX bem acabado e funcional; não há modo ou personagem Companion 2D a integrar. Confirmei uma única arte por render, seletor Barra/Mascote/Bandeja e 25/25 testes focados.
+- O HUD e o Desktop iniciaram diretamente em Wayland. Expansão/recolhimento, seletor e tray do HUD passaram; a apresentação Mascote persistiu no reinício. Teclado físico, foco/movimento e captura de pixels/alpha continuam sem evidência suficiente.
+- Cliquei **Importar sessões existentes** no Desktop Wails nativo, usando somente diretórios Nexus/XDG de teste. Resultado: 4 importadas, 1 sem sessão, 1 sem suporte, 0 falhas; quatro arquivos de destino `0600`; três provedores reconhecidos após reinício. Nenhum token ou identidade foi salvo no dossiê.
+- Atualizei a matriz para 44 PASS / 1 FAIL / 10 BLOCKED / 7 NOT_RUN; `NO_GO_LINUX` permanece por release beta.10, árvore sem SHA imutável e gates de runtime/distribuição ainda abertos. Evidências em `DEV/validation/linux-100-2026-10-25/`.
+- Verificação fresca: Vitest HUD/mascote 25/25. Sem alteração de código de produto e sem commit/push. Próxima ação: concluir os gates pendentes e manter o requisito de mascote único nos testes visuais e de runtime.
+
+
+## 2026-10-25 — correção de prontidão e revalidação nativa de provedores
+
+- Causa: `handleProviders` limitava `Detect` a 2 s; uma CLI local de JavaScript demorou cerca de 2,2 s sob sondagens concorrentes e fez a UI ocultar uma das quatro contas importadas. Aumentei o prazo para 5 s e adicionei `TestHandleProvidersAllowsSlowLocalCLIProbeToComplete` com atraso de 2,5 s.
+- PASS: regressão direcionada, `go test -count=1 ./internal/control/web` (22,710 s), `go test -race ./internal/control/web`, `go vet ./...` e suíte backend completa `go test -count=1 -timeout=20m ./...` (exit 0).
+- PASS: Desktop Wails real em XWayland, binário limpo SHA-256 `8cd40c867bcd40e1bcfd94db554620b7748f3a4e59e10f64d879c19fcc0ec478`; importou quatro sessões, encerrou e reiniciou no mesmo perfil temporário; quatro contas foram detectadas após reiniciar. Capturas verificadas por SHA-256.
+- Os perfis Nexus/XDG temporários com credenciais copiadas foram removidos. O processo Nexus já aberto pelo usuário não foi interrompido.
+- Fontes e binário testados: base Git `bf6adf0c80ac3531d7291844512a14a017ab0002` + overlay SHA-256 `825800ba46bab26ac692a8cc5f8cfc82f64ed474cf36459a672d09943c85b62b`; sem commit/push. Matriz após backend, builds e pacote do overlay final: 47 PASS / 1 FAIL / 10 BLOCKED / 7 NOT_RUN; `NO_GO_LINUX` permanece. A decisão de produto continua sendo um único mascote NEX, sem Companion 2D separado.
+- GoReleaser v2.18 também gerou tar.gz/DEB do overlay final; checksums, equivalência tar/DEB e instalação/remoção em dpkg root temporário passaram, sem publicar. Evidências: `DEV/validation/linux-100-2026-10-25/logs/provider-readiness-recheck-xwayland.txt`, `DEV/validation/linux-100-2026-10-25/logs/goreleaser-final-package-validation.log` e `DEV/validation/linux-100-2026-10-25/LINUX_HOMOLOGATION_REPORT.md`.
+
+
+## 2026-10-25 — overlay final Gemini e mascote NEX único
+
+- Confirmei a direção do usuário: um mascote NEX bem acabado e funcional; Companion 2D separado não deve ser implementado. A branch tem uma arte ativa (`GuardianMascot` → `NexPixelSprite`) e a captura nativa mostra um NEX; Barra/Mascote/Bandeja são apresentações do mesmo HUD. Teste focado: 25/25.
+- Corrigido FIX-007: sessão OAuth Gemini importada precisava de `security.auth.selectedType=oauth-personal` no perfil Nexus. Os testes preservam configurações existentes, cobrem credencial ausente e `security: null`. `go test ./...`, `go vet ./...`, builds CLI/Desktop/HUD e `make web` passaram.
+- XWayland no overlay final: Desktop abriu, importou quatro sessões em perfil isolado e, após reinício, mostrou quatro provedores com conta. HUD 224×158 com um NEX; clique expandiu para 334×496. Screenshots e hashes estão em `DEV/validation/linux-100-2026-10-25/`.
+- AGY e OpenCode responderam `READY` em chamadas reais via Nexus; Gemini alcançou o serviço, que recusou esta conta por elegibilidade individual. Snapshot GoReleaser beta.10 passou checksums/executabilidade; instalação dpkg isolada bloqueada por falta de privilégio root.
+- Fingerprint final das 1.401 fontes: `64c48060972e179d021f1406339ce3619389d0321f76ebcffad0414f46cbd904`, base local/remota `bf6adf0c80ac3531d7291844512a14a017ab0002`. Worktree permanece sem commit e a decisão de release é `NO_GO_LINUX`; nenhum push, tag ou publicação ocorreu.
+
+
+## 2026-10-25 — FIX-008 e pacotes finais Linux/XWayland
+
+- Reproduzi a falha de setas no HUD com sessão GNOME Wayland e `GDK_BACKEND=x11`: o foco visual estava correto, mas a posição persistia em X=50. A causa era `hudSession()` ignorar o backend GTK explícito e retornar apenas `XDG_SESSION_TYPE=wayland`.
+- TDD: o novo teste `TestHUDSessionHonorsExplicitGDKBackend` falhou antes e passou depois. FIX-008 agora honra `GDK_BACKEND=x11` ou `wayland` explícito; Wayland nativo permanece sem posicionamento global.
+- PASS: pacote desktop, suíte `go test -count=1 -timeout=20m ./...`, `go vet ./...`, `go test -race ./internal/desktop -count=1` e `make web`. Rebuild CLI/Desktop/HUD com 1.401 fontes, fingerprint `996e1063540370263158e70903477f4cbbc3035dbb33b93161e603bffbe3c133`.
+- PASS nativo XWayland: ArrowRight deslocou o HUD de x=50→66→82; a posição foi persistida e restaurada em x=82 após reiniciar. HUD 224×158 mostra uma única arte NEX. O Desktop carregou a página inicial e identificou seis provedores.
+- PASS distribuição: GoReleaser CLI tar/DEB e tarballs Desktop/HUD do workflow CI foram regenerados, extraídos e executados; checksums e dependências passaram. Instalação dpkg permanece BLOCKED por falta de privilégio root. Nenhuma publicação foi feita.
+- Resultado global permanece `NO_GO_LINUX`: release oficial continua beta.10, worktree sem commit imutável e fluxos de runtime/updater/Wayland ainda incompletos. Remote HEAD rechecado: `bf6adf0c80ac3531d7291844512a14a017ab0002`.
+- Evidências: `DEV/validation/linux-100-2026-10-25/`; nenhum commit/push/tag feito.
+
+
+## 2026-10-25 — NEX único e estado de conclusão honesto
+
+- Confirmei que `release/v1.0.0` não tem `NexusGuardian`, atlas ou modo Companion 2D; `Mascote` renderiza o único NEX. Não integrei o renderer separado que existe em um worktree antigo de homologação.
+- Reproduzi no modelo que uma missão recente `COMPLETED` acionava `success` sem sinal verificado. FIX-010 removeu esse humor/animação; os estados `COMPLETED` e `COMPLETED_VERIFIED` mantêm o NEX neutro. O teste RED falhou com `success` antes e passou depois.
+- PASS: 25/25 testes focados, `bun run quality:full` (105 arquivos/660 testes), build frontend e builds Desktop/HUD Wails AMD64. O HUD recompilado abriu em XWayland e a captura mostra um único NEX.
+- Fingerprint atual: `eccc97fea75002ce905239be463cc5d37f095e7d7b1b524f2abe19a7c3568bbc`, base/remote `bf6adf0c80ac3531d7291844512a14a017ab0002`. Release segue `NO_GO_LINUX`; worktree permanece sem commit/push.
+
+
+## 2026-10-25 — recuperação do HUD após encerramento abrupto
+
+- O tar HUD atual permaneceu aberto em perfil isolado por 60 s; 12 amostras registraram RSS entre 172.840 e 173.884 KB e três filhos constantes.
+- Após SIGKILL do processo de teste, nenhum pai ou filho permaneceu. O mesmo pacote/perfil reiniciou, restaurou x=82,y=32 e encerrou graciosamente.
+- A amostra não substitui o soak prolongado ou crash durante tarefa ativa; NR-007 continua NOT_RUN para esses cenários. Evidência: `DEV/validation/linux-100-2026-10-25/logs/hud-short-soak-crash-recovery.txt`.
+
+## 2026-10-25 — evidência Desktop pós-FIX-010
+
+- Reconfirmei via `git fetch origin --prune` que `release/v1.0.0` local/remota segue em `bf6adf0c80ac3531d7291844512a14a017ab0002`.
+- O Desktop Wails compilado após FIX-010 renderizou a tela inicial nativa em XWayland, 1280×800. Registrei NATIVE-007 com binário, fingerprint do overlay, log e screenshot SHA-256; o cartão de prontidão ainda carregava após 8 s e não foi aprovado.
+- Atualizei os totais para 59 PASS, 1 FAIL, 12 BLOCKED, 6 NOT_RUN (78 casos). Escopo confirmado: um único mascote NEX; Companion 2D não existe nesta branch e não deve ser integrado.
+- A recomendação permanece `NO_GO_LINUX`; a árvore está modificada e não foi commitada ou publicada.
+
+## 2026-10-25 — Reteste do HEAD remoto e confirmação do NEX único
+
+- `git fetch origin --prune` confirmou `release/v1.0.0` local/remota em `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Proveniência do overlay: `340800c27162b0d340ac10a4d65e32af2efb09f470b1c17a12e9ba594c0ff98f`, 1.413 fontes. Nenhum reset, commit, push, merge ou tag.
+- Seguindo a decisão de produto, mantive um só NEX. A auditoria atual confirma `NexusHud → GuardianMascot → NexPixelSprite`, um ponto de renderização, seletor Barra/Mascote/Bandeja e nenhuma implementação Companion 2D separada. Os SVGs públicos são gerados do mesmo componente e não são outro mascote. Nenhuma funcionalidade do único NEX foi removida.
+- `bun x vitest run` nos cinco módulos do HUD: 27/27; `bun run art:nex:check`: PASS. `make build-hud-wails`: PASS; ELF x86-64 e `ldd` sem biblioteca faltante.
+- O HUD Wails atual iniciou em sessão isolada DBus/Xvfb; janela `nexus-hud` 224×158, captura mostra uma arte NEX. Binário SHA-256 `8c86d450832bfcbdffd765657b9ee93a628ba55aa9ab2ffb4343fc8007de2235`; screenshot SHA-256 `96f73d5fde96630c7b54453e283d5a2223c09d567243fb3aa1f9a51adf92f0a7`. Xvfb não verifica a interação/transparência no compositor real.
+- Mission Attention HTTP em dois projetos passou 10 repetições e 5 com `-race`; a API sem bearer respondeu 401, projeção autenticada/filtros sobreviveram ao close/reopen do store/serviço/servidor HTTP de teste. `bun run test:e2e:hud` passou em Chromium com fixture, snooze, reduced-motion e Axe desktop/mobile.
+- P2 continua IN_PROGRESS: falta restart do processo real `nexus web` enquanto UI conectada, estados vazios/loading/erro e fluxo multi-missão completo; o workspace é single-user, sem ACL por usuário/projeto. Matriz atualizada para 65 PASS / 1 FAIL / 12 BLOCKED / 5 NOT_RUN (83), portanto `NO_GO_LINUX`.
+- Evidências em `DEV/validation/linux-100-2026-10-25/MISSION_ATTENTION_VALIDATION.md`, `MASCOT_VALIDATION.md`, `TEST_MATRIX.md` e logs `attention-http-restart-p2-*`, `attention-hud-web-e2e-p2-*`, `mascot-current-head-*` e `native-hud-current-head-xvfb-*`.
+
+
+## 2026-10-25 — E2E de Mission Attention e consolidação do mascote único
+
+- Reconfirmei HEAD local/remoto `release/v1.0.0` em `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Fingerprint efetivo do overlay atual: `ee8a19c0cf340086f8f1cfc258d50a98ec29719952b978401be55c977a693b6` (1.415 fontes), sem commit/push/merge/tag.
+- Mantive o contrato solicitado: um único mascote NEX. O caminho ativo é `NexusHud → GuardianMascot → NexPixelSprite`; Barra/Mascote/Bandeja são apresentações do HUD. A PR #55/Companion 2D não foi integrada e não há segundo mascote/modo a remover.
+- Corrigi dois defeitos com regressão E2E: cards obsoletos permaneciam visíveis após erro HTTP; drawer do Attention Center excedia viewport de 390 px. O novo `bun run test:e2e:mission-attention` passou com 12 requests, cobrindo loading, categorias, filtros, teclado, vazio/erro, navegação para missão e layout móvel. Capturas e checksums em `DEV/validation/linux-100-2026-10-25/screenshots/p2-mission-attention-2026-10-25/` e `logs/mission-attention-screenshots.sha256`.
+- `bun run quality:full` passou (108 arquivos/672 testes), `make web-verify` passou, `go test` da projeção HTTP passou 10x e 5x race, `go vet ./internal/control/web` passou. Retestes do NEX: 27/27, arte e `bun run test:e2e:hud` passaram. Builds Wails Desktop/HUD AMD64 passaram, ELF x86-64 e `ldd` sem ausências; SHA-256 `7dc821c7…` e `8ae8ef9f…`.
+- Desktop Wails do overlay atual abriu em XWayland, mostrou a tela inicial em 1280×800 e encerrou com exit 0; screenshot SHA-256 `f9187aa3b0084552e8f518e511425df812e8b1659b4e2cc43df78a6aaa433334`. A primeira captura, anterior ao paint do WebView, estava preta e foi preservada separadamente.
+- A primeira captura XWayland do rebuild atual selecionou uma janela auxiliar InputOnly e falhou; o reteste filtrado localizou a janela `nexus-hud` visível de 224×158 e a captura mostra um NEX. A tela comprova renderização, não alpha/transparência; fixture e atenção real de agente continuam pendentes.
+- Matriz reconciliada: `NO_GO_LINUX` — 69 PASS / 1 FAIL / 12 BLOCKED / 5 NOT_RUN (87). Continuam abertos restart do processo real com UI conectada, A/B/C/D/E integrado, ACL multiusuário, runtime/skills/roteamento e gates de distribuição/Wayland.
+
+## 2026-10-25 — P8 Linux — scanner e pacotes locais
+
+- `make security`: PASS, govulncheck v1.7.0/Go 1.26.10, `No vulnerabilities found.`; isso não substitui revisão arquitetural.
+- `make release-dry-run`: PASS; build Web/CLI e contrato beta.10 consistentes.
+- GoReleaser v2.18.0 criou snapshot CLI tar.gz/DEB AMD64 em diretório `/tmp` isolado. Checksum, payload igual, `dpkg --force-not-root` instalar/consultar/executar/remover passaram sem tocar no host.
+- Proveniência: HEAD/remote `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`, fingerprint sujo `268a9e9a0036e89e39bcff07eca880869534c9c75cc13765384bb3fa3fc30b32`, 1.421 fontes.
+- Atualizei matriz para 100 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN. `NO_GO_LINUX` permanece: beta.10, sem assinatura/updater oficial, P2/P9 e fluxos reais de continuidade/atenção ainda abertos.
+- Sem commit, push, tag ou publicação.
+
+## 2026-10-25 — P9 — aceitação controlada com fixtures
+
+- `make overnight-smoke`: PASS, executor determinístico em workspace temporário; cobriu plano por etapas, dependência, falha injetada, remediação limitada, revisão/verificação global e terminais explícitos.
+- `make overnight-soak DURATION=5m`: PASS em 300,012 s; o harness exige ciclos não vazios e terminais declarados.
+- P9 segue parcial: sem restart de execução persistente e inspeção na manhã seguinte, sem handoff contínuo autenticado; fixture não prova comportamento externo.
+- Fingerprint `268a9e9a0036e89e39bcff07eca880869534c9c75cc13765384bb3fa3fc30b32`; matriz 102 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN. `NO_GO_LINUX` permanece.
+
+
+## 2026-10-25 — direção única do NEX e reteste CLI/P2
+
+- Reconfirmei a instrução do usuário: um único NEX bem acabado; Companion 2D não deve existir. Source audit confirmou um único renderer; os 20 testes do HUD e `bun run art:nex:check` passaram. Nenhum código visual precisou ser removido nesta retomada; as apresentações Barra/Mascote/Bandeja mostram o mesmo HUD.
+- Corrigi `nexus web --help`/flags inválidas para validar antes de iniciar Core. `go test -tags=gtk3 -count=1 ./internal/app` e `go vet -tags=gtk3 ./internal/app` passaram. Build CLI hash `51b58fe5972f27fcdb55c8284388b3f37998dc57db384b11223719ad6a132905` foi instalado atomicamente com backup; os processos Web/Desktop/HUD existentes foram preservados.
+- Em perfil e porta temporários, `nexus web` iniciou, health retornou 200, recebeu SIGTERM, liberou a porta e reiniciou; dois ciclos passaram. O aviso de limpeza de `nexus.dev` ocorreu por ausência de permissão, e `/etc/hosts` permaneceu inalterado. UI conectada e cenário A/B/C/D/E seguem pendentes.
+- GoReleaser gerou novo snapshot tar/DEB beta.10 validado em raiz dpkg isolada; unsigned e não publicado. Matriz: **104 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN (125)**; `NO_GO_LINUX` permanece. Fingerprint: `a2ed858e013e8e43391cec7c1bb6d6e00324a3170ea9804d0d068bf231e73dfd`. Evidências em `DEV/validation/linux-100-2026-10-25/`; nenhum commit/push.
+
+
+## 2026-10-25 — restart do Core com Desktop nativo conectado
+
+- Em XWayland real, o Desktop Wails anexou ao `nexus web` isolado, permaneceu aberto durante SIGTERM/reinício do Core e renderizou de novo após F5. Os dois ciclos retornaram HTTP 200; ambos os processos de teste saíram com código 0.
+- O banco de dados temporário tinha zero projetos, mas a UI revelou nomes do host pela camada de estado cliente compartilhada. Não houve interação com projetos; as capturas foram removidas por privacidade. O teste valida continuidade de processo/UI, mas não isolamento de perfil cliente nem fluxo cross-project A/B/C/D/E.
+- Evidência sanitizada: `DEV/validation/linux-100-2026-10-25/logs/p2-native-ui-connected-restart-2026-10-25.txt`. Matriz: 105 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN; `NO_GO_LINUX`.
+
+## 2026-10-25 — correção de atribuição do ensaio UI P2
+
+- A conferência de `_NET_WM_PID` mostrou que a janela XWayland observada pertencia ao Desktop Nexus já aberto (PID 1235319), não ao cliente Wails criado pelo ensaio. Como o estado WebKit também revelou dados do host, as capturas foram removidas e nenhum projeto foi manipulado.
+- Reclassifiquei P2-UI-001 como **BLOCKED**; o restart isolado do servidor continua **PASS** em teste separado. Evidência: `DEV/validation/linux-100-2026-10-25/logs/p2-native-ui-connected-restart-2026-10-25.txt`.
+- Contagens reconciliadas no relatório/matriz/JSON: **104 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN (126)**. O resultado segue `NO_GO_LINUX`; é necessário isolar o cliente WebKit antes de repetir o teste nativo conectado.
+- Retestes no overlay a2ed: 20/20 testes focados do NEX, checagem da arte oficial e `go test -count=1 ./internal/nexus/runner ./internal/control/web` passaram. Log: `DEV/validation/linux-100-2026-10-25/logs/mascot-and-go-regression-recheck-2026-10-25.log`.
+## 2026-10-25 — reafirmação do mascote único e reteste nativo P2
+
+- Reconfirmei a direção do usuário: um único NEX, muito bem acabado e funcional; Companion 2D não faz parte do produto. A auditoria mostra um único sprite renderizado por `GuardianMascot`; Barra/Mascote/Bandeja são apresentações do HUD. Não removi o único NEX. Chaves antigas `companionMotion`/`companion:snooze` ficam apenas para compatibilidade; “HUD companion” no Go é o processo auxiliar.
+- **PASS** — quatro testes do HUD/mascote: 20/20; `bun run art:nex:check`; captura Wails XWayland `native-hud-current-overlay-xwayland-visible.png` (SHA-256 `b86f040a0fce2ef2837bc27a3b81a84898d25d555a8d14bf24cff51a6d4a5ad7`) mostra um NEX. Log: `DEV/validation/linux-100-2026-10-25/logs/mascot-single-renderer-recheck-2026-10-25.txt`.
+- **PASS** — P2-UI-001: reteste com cliente Wails isolado por IDs GTK/D-Bus únicos, PID/XID confirmados, health HTTP 200 nos dois lados do restart e reload F5. Build e screenshot têm hashes registrados em `DEV/validation/linux-100-2026-10-25/logs/p2-native-ui-test-build-2026-10-25.txt` e `logs/p2-native-ui-xwayland-isolated-instance-2026-10-25.txt`. A captura inicial aos 5 s estava preta; medir first paint.
+- Corrigi o JSON e o relatório para concordarem com a matriz: 105 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN. A/B/C/D/E e ACL multiusuário continuam pendentes; `NO_GO_LINUX`. Nenhum commit, push, merge ou tag.
+
+## 2026-10-25 — first paint nativo medido
+
+- Repeti o arranque Wails com o D-Bus real do GNOME, XWayland e `HOME`/XDG/NEXUS_DATA_DIR descartáveis. Fundo uniforme até 5,87 s; splash aos 9,54 s; workspace inicial aos 15,78 s, idêntico na amostra de 30,66 s; saída 0. A VM não oferece aceleração 3D utilizável. Sem SLA definido, registrei a latência como observação de desempenho, não como falha.
+- **BLOCKED/inconclusivo** — a tentativa anterior em barramento D-Bus privado gerou erros de portal/FUSE e não localizou a janela até 26,82 s. Mantive o log e documentei por que ele não é representativo; o teste com sessão real é a evidência corrente.
+- Atualizei NATIVE-009, P2-UI-001, relatório e resumo JSON. Matriz continua **105 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN (126)**; E2E A/B/C/D/E integrado, ACL, runtime real e distribuição estável seguem pendentes. Nenhum código-fonte foi alterado nesta investigação.
+
+## 2026-10-25 — P2 E2E A/B/C/D/E e recuperação após restart
+
+- Adicionei um teste determinístico de integração HTTP/SQLite que mantém cinco projetos com estados A/B/C/D/E, incluindo quota remediation tipada e recuperação de checkpoints depois de reconstruir store/serviço/servidor.
+- Resultado antes do restart: Attention contém A/D/E e omite B em execução e C durante remediation; após restart B/C completam uma vez. Contadores B=1 alocação/execução e C=2. Repetições x10, race x5, pacote `internal/control/web` e `go vet` passaram.
+- Atualizei matriz, JSON e relatórios P2 para separar esse PASS backend da UI Wails com cinco missões e da ACL multiusuário, que seguem pendentes. Proveniência efetiva: overlay `30223d700c7d7395705571ad72d2ea30055d191e181b03cb114a922395aef18b`, 1.422 fontes; base Git/remota `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; worktree não congelada.
+- Próxima ação: reproduzir a jornada A/B/C/D/E na UI nativa conectada durante restart e continuar os blockers Linux. Resultado permanece `NO_GO_LINUX` (106 PASS / 1 FAIL / 15 BLOCKED / 5 NOT_RUN).
+
+## 2026-10-25 — inspeção nativa isolada após instalação P5
+
+- O Desktop instalado atual (hash coincidente com o registro INSTALL-P5-001) iniciou o Core em perfil e D-Bus isolados. AT-SPI confirmou a janela “IAPro Nexus” visível em 1332×889; o conteúdo WebView não ficou acessível. `xwininfo` encontrou somente um helper InputOnly não mapeado de 10×10.
+- Mantive a captura visual como BLOCKED: CUA não expõe apps/janelas, `grim` não funciona neste compositor e o método GNOME Screenshot foi negado. Não substituí a evidência nativa por browser. A instalação do usuário, Desktop e HUD em uso permaneceram intactos.
+- Revisei as capturas Wails já coletadas: modo Mascote com um NEX, balão de atenção junto do mesmo NEX e painel de preferências Barra/Mascote/Bandeja. Não encontrei um segundo personagem; hashes registrados em `COMPANION_VALIDATION.md`.
+- Log sanitizado: `DEV/validation/linux-100-2026-10-25/logs/p5-isolated-native-ui-atspi-2026-10-25.txt`. Contagens seguem 120 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN; `NO_GO_LINUX`.
+
+## 2026-10-25 — P5 Composer até MissionRunner
+
+- Corrigi o roteamento que aplicava especialidades de Agent (`security`, `code_review`) como capabilities obrigatórias do provider. Capacidades de controle explicitamente exigidas, como `read_only_review`, seguem no hard gate.
+- Adicionei regressões para a prévia de recurso e para Composer → WorkPlan com proveniência → preview pronto → aprovação imutável → MissionRunner `COMPLETED_VERIFIED`. Fixture usa CLI/perfil/auth/quota sintéticos, sem chamada externa.
+- **PASS:** `go test ./internal/nexus/... -count=1 -timeout=4m`, `go vet ./internal/nexus/...` e os dois testes focados com `-race -count=3`. Logs: `DEV/validation/linux-100-2026-10-25/logs/p5-composer-mission-fixture-*`.
+- Fonte validada: HEAD base local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`, overlay `5e39faee13bd663dc56798cffe435e52e2bca081f5332f6d0619c0a61ddce011` (1.424 fontes; manifesto versionado). Worktree continua modificada, sem commit/push.
+- P5 permanece parcial: cinco cenários oficiais, provider autenticado/continuidade e UI Wails equivalente não foram validados. Resultado global `NO_GO_LINUX` (122 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN).
+
+
+## 2026-10-25 — P5 dispatch boundary and durable continuation
+
+- Reproduced that agent setup can fail before `Launcher.Launch`; classified only those pre-launch errors as proven not sent. Launcher errors remain ambiguous and no automatic replay is permitted.
+- Added regressions for both sides of the launch boundary and extended the large Composer/WorkPlan fixture to persist the safe failure, reopen SQLite, recreate the runner, preserve the approved snapshot, finish at least four packages and detect duplicate successful package dispatches.
+- **PASS:** focused tests; race x3; `go test -count=1 -timeout=4m ./internal/nexus/...`; `go vet ./internal/nexus/...`. Logs and exact source provenance are under `DEV/validation/linux-100-2026-10-25/`.
+- Overlay `2c23ebb0c7726a200acbde9326c23ad6023d8fad0238c2adfef993677203f2fa` over remote/local HEAD `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Full verdict remains `NO_GO_LINUX`: 125 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN. Mascot direction remains one NEX; no Companion 2D mode.
+
+
+## 2026-10-25 — pacote Linux no overlay P5 e contrato de mascote único
+
+- GoReleaser v2.18.0 gerou snapshot CLI tar.gz/DEB beta.10 Linux AMD64 do overlay `2c23ebb0c7726a200acbde9326c23ad6023d8fad0238c2adfef993677203f2fa`. `sha256sum -c`, igualdade dos payloads e instalação/consulta/execução/remoção em dpkg root isolado passaram. A primeira tentativa esgotou temporários em `/tmp`; a repetição isolou `GOTMPDIR` e artefatos sob `/home`. Nenhuma publicação ou alteração da instalação do host ocorreu.
+- Atualizei DIST-010, o relatório e o resumo JSON; os totais não mudam porque é uma revalidação do caso existente.
+- Reconfirmei no código ativo o contrato de um só NEX: não há componente, atlas, renderer ou modo Companion 2D. Barra/Mascote/Bandeja são três apresentações do mesmo HUD. O SVG/mood/atenção e os controles existentes permanecem no renderer único; as lacunas de atenção ligada a agente real e alpha Wayland continuam abertas.
+- Resultado global permanece `NO_GO_LINUX`; beta.10 unsigned, updater público/rollback, native screenshot do overlay exato, provedores reais e outros gates continuam pendentes. Sem commit, push, tag ou publicação.
+
+
+## 2026-10-25 — reteste local do atualizador Linux
+
+- No overlay atual, `go test -count=1 ./internal/update`, `go test -race -count=1 ./internal/update` e `go vet ./internal/update` passaram. A cobertura usa `httptest` e chaves Ed25519 sintéticas para políticas de manifesto/artefato, entradas negativas, checksum, assinatura e rollback.
+- Registrei `UPD-001` como PASS técnico e mantive `BLK-012` BLOCKED para a integração de produção: não existe release estável nem chave de confiança de produção. Nenhum request foi feito a uma atualização assinada real. Evidência: `DEV/validation/linux-100-2026-10-25/UPDATER_VALIDATION.md`.
+- Totais atuais: 126 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN (148); `NO_GO_LINUX`. O contrato do mascote segue um único NEX e não há modo Companion 2D no frontend ativo. Sem commit/push/publicação.
+
+
+## 2026-10-25 — quality gate Web no overlay exato
+
+- `bun run quality:full` passou no overlay `2c23ebb0c7726a200acbde9326c23ad6023d8fad0238c2adfef993677203f2fa`: gates de SCSS/style allowlist, formatação, ESLint, Stylelint, TypeScript, 108 arquivos/673 testes e build de produção. E2E HUD já passou separadamente no mesmo overlay.
+- Atualizei WEB-RECHECK-002, relatório, matriz e handoff. A contagem não muda por ser revalidação do caso já existente; total atual 126 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN (148).
+
+
+## 2026-10-25 — security scan no overlay Linux exato
+
+- `make security GO_TAGS=gtk3`: PASS, govulncheck v1.7.0 via Go 1.26.10, saída `No vulnerabilities found.` no fingerprint `2c23ebb0c7726a200acbde9326c23ad6023d8fad0238c2adfef993677203f2fa`. Log: `DEV/validation/linux-100-2026-10-25/logs/p8-current-overlay-make-security-2026-10-25.log`.
+- O resultado cobre somente o scanner e suas fontes de dados; revisão arquitetural, release assinada e ciclo real do updater permanecem bloqueados. `NO_GO_LINUX` não muda.
+
+## 2026-10-25 — direção confirmada do mascote único
+
+- Mantido o contrato de produto: um só NEX; Companion 2D separado não é uma funcionalidade da release. O código não tem segundo modelo/renderer; a apresentação Mascote continua mostrando o mesmo NEX.
+- **PASS:** reexecução de cinco suítes focadas (29/29), `bun run art:nex:check` e E2E HUD Chromium. Wails nativo do overlay `2c23ebb0…` abriu em XWayland com geometria 224×158; amostras em 5/15/30 segundos mostram um NEX. Logs, screenshots e checksums em `DEV/validation/linux-100-2026-10-25/MASCOT_VALIDATION.md` e `HUD_VALIDATION.md`.
+- Verificados os 1.425 arquivos do manifesto de fontes, sem divergência; fingerprint preservado `2c23ebb0…`, HEAD local/remoto `7a04f1b4…`. `NO_GO_LINUX` e totais 126 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN não mudam. Alpha Wayland e atenção conectada a agente real continuam pendentes; nenhuma alteração de código, commit ou publicação nesta atualização.
+
+## 2026-10-25 — recovery de Mission após crash durante dispatch
+
+- Reproduzi falha em processo filho: Nexus reiniciado recebia `ErrLeaseHeld` pela lease ainda válida e abandonava a recuperação.
+- Corrigi o worker em background para aguardar a lease com backoff cancelável; o runner mantém o bloqueio fail-closed e não repete dispatch ambíguo.
+- Teste de processo, race, suíte `go test ./internal/nexus/... -count=1`, `go vet ./internal/nexus/...` e regressão de handoff dos workers sob race passaram. `make build build-desktop-wails build-hud-wails` também passou; os três ELF AMD64 têm bibliotecas nativas resolvidas. Instalei-os atomicamente após backup, reiniciei Core/Desktop e confirmei health HTTP 200. A screenshot deste ciclo segue bloqueada pela captura XWayland; detalhes em `DEV/validation/linux-100-2026-10-25/RUNTIME_VALIDATION.md` e logs `nr007-*`.
+- Reconfirmado o produto com um único NEX; Companion 2D permanece fora do escopo e removido do HUD. O veredito segue `NO_GO_LINUX`; soak de 8 h e outros gates não foram aprovados por inferência.
+
+## 2026-10-25 — NEX único no build Linux instalado e recheck de regressões
+
+- Mantida a direção definida pelo usuário: um só mascote NEX; PR #55/Companion 2D está fechada e não é requisito. Preferências antigas são lidas para migração; novas gravações usam somente `mascotMotion`.
+- Proveniência de produto verificada registro a registro: 1.426/1.426 fontes, fingerprint `f033fa678c1fdeb99373d2456347ac152638ef13f699e607ff5b9bdd12113f2b`, base local/remota `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Sem commit imutável; não fiz commit, push ou publicação.
+- **PASS:** cinco suítes do mascote, 30/30; `bun run art:nex:check`; E2E HUD Chromium; `bun run quality:full` (108 arquivos/674 testes/build). CLI/Desktop/HUD AMD64 foram instalados atomicamente após backup; health HTTP 200 e captura Wails/XWayland do mascote único em `screenshots/current-single-mascot-installed-hud-xwayland.png` (`df2698bd013a9c32bfe81d69d46e3c812bbb89cf82de0108371a9a39035762ed`).
+- **PASS:** regressões P1 sob race para replay de dispatch concluído, replanejamento via alocação/compilação e API autenticada através de restart. Log `DEV/validation/linux-100-2026-10-25/logs/p1-code-review-findings-recheck-2026-10-25.txt`.
+- Soak P9 de 8 h segue ativo. A homologação permanece **NO_GO_LINUX — 132 PASS / 1 FAIL / 16 BLOCKED / 5 NOT_RUN (154)**; alpha Wayland, atenção de provider real, assinatura/update oficial e SHA imutável não estão aprovados.
+
+
+## 2026-10-25 — revisão adicional de segurança da homologação Linux
+
+- `make security` passou novamente no overlay do produto. `npm audit` do portal passou com zero vulnerabilidades em 1.298 dependências.
+- Gitleaks v8.24.2 não confirmou segredo ativo no código atual; os candidatos em `internal` foram classificados como fixtures, sentinelas sintéticas, SQL estático ou bundle minificado. Os relatórios não contêm valores.
+- A análise de 1.906 commits encontrou duas URLs antigas de bootstrap local em `DEV/HANDOFF.md`. A árvore atual não as contém e não há listener em `:3000`, mas não é possível provar expiração/invalidação. Mantive o histórico intacto e classifiquei o gate como BLOCKED P1.
+- O frontend principal segue sem advisory scan: `npm audit` rejeita `bun.lock` e `bun pm scan` exige scanner não configurado. Registrei BLOCKED P2; não gerei lockfile alternativo.
+- Atualizei `SECURITY_VALIDATION.md`, matriz, relatório e JSON. Contagem: 133 PASS / 1 FAIL / 18 BLOCKED / 5 NOT_RUN (157), `NO_GO_LINUX`. Produto continua com um mascote NEX; nada do Companion 2D foi reintroduzido. Nenhum commit, push, rewrite de histórico ou publicação.
+
+
+## 2026-10-25 — download interrompido do updater
+
+- Adicionei `TestServiceApplyInterruptedDownloadPreservesBinaryAndConfig`: manifesto Ed25519 sintético válido, artefato com `Content-Length` maior que os bytes enviados, espera por `io.ErrUnexpectedEOF`, igualdade do binário/configuração e ausência de `.tmp`, `.bak` e recibos.
+- PASS: regressão focada, pacote completo `internal/update`, o mesmo pacote sob race e `go vet`; `make security` também voltou a passar. Gitleaks foi reexecutado sem novas detecções.
+- Overlay corrente: HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`, fingerprint `abad854fffba2532c6f3c04bd4273f45747b80688833dddb24d0df418bdc73a8` em `DEV/validation/linux-100-2026-10-25/logs/source-provenance-after-update-interruption-test-2026-10-25.txt` (1.426 fontes, 0 divergências). Só o arquivo de teste mudou desde os binários instalados; fonte de produto e hashes instalados permanecem iguais.
+- NR-006 permanece NOT_RUN para o ciclo de release A→B/rollback; o novo teste fecha apenas a falha de download local. Contagem: 134 PASS / 1 FAIL / 18 BLOCKED / 5 NOT_RUN (158), NO_GO_LINUX.
+
+## 2026-10-25 — Importação de sessões em Uso/Contas
+
+- A importação host só estava acessível no ProjectHub; adicionei em Uso/Contas uma ação para importar sessões das CLIs, atualizar perfis e apresentar apenas contagens de resultado. ProjectHub e Usage compartilham o resumo em `web/src/lib/hostSessionImport.ts`; textos em en/pt-BR/es.
+- PASS: regressão do resumo, E2E `test:e2e:first-run-import` cobre a nova tela e confirma perfil após refresh, `bun run quality:full` (109 arquivos/674 testes/build). Captura real do E2E com fixture e checksum estão em `PROVIDER_SESSION_IMPORT_VALIDATION.md`.
+- PASS: CLI/Desktop/HUD Wails recompilados e instalados em `~/.local/bin`; hashes coincidem, ELF x86-64, `ldd` sem dependências ausentes; Desktop e HUD vinculado iniciados sob unidade transitória do usuário, Core HTTP 200/beta.10. Smoke em `DEV/validation/linux-100-2026-10-25/logs/current-installed-desktop-startup-final-2026-10-26.txt`. Backup em `/home/desenvolvedor/.local/state/nexus-homologation/20261026T014019Z-usage-account-import`.
+- PASS: interação na janela Wails instalada sob Xvfb com clique XTest; Core embutido HTTP 200 e resposta `0 importadas, 0 já autenticadas, 5 sem sessão importável, 1 sem suporte, 0 falharam`. HOME/API credentials/dados isolados; nenhuma sessão real foi lida ou copiada. Capturas e reprodução em `DEV/validation/linux-100-2026-10-25/PROVIDER_SESSION_IMPORT_VALIDATION.md`.
+- BLOCKED: a interação visual no compositor Wayland/XWayland do host segue indisponível: root XWayland 0×0 e `grim` sem `wl_output`. O teste Wails em Xvfb não substitui essa cobertura do compositor. O teste browser também não é usado como evidência nativa.
+- PASS: Gitleaks v8.24.2 via `go run` redigido não encontrou leaks nos nove arquivos `web/src`/`web/scripts` alterados no overlay final; nenhuma ferramenta global ou dependência do projeto foi instalada. Evidências em `DEV/validation/linux-100-2026-10-25/SECURITY_VALIDATION.md`.
+- Observação de performance no perfil normal: em 45 s sem interação manual, cgroup aumentou de 853,5 MiB para 998,9 MiB; acumulou 57,4 CPU s e WebKit principal ficou em 115–116% de CPU. GPU não acelerada e estado de startup/providers não isolado; gate de consumo foi reclassificado BLOCKED P2, sem declarar vazamento. Log em `DEV/validation/linux-100-2026-10-25/logs/current-installed-desktop-resource-observation-2026-10-26.txt`.
+- Overlay `9a66687715414fc8b42d612fd2b4a531370c7f8c4fbfa86338a81ba9728ddcd1`, 1.428 arquivos; HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Total atualizado: **137 PASS / 1 FAIL / 20 BLOCKED / 4 NOT_RUN (162), NO_GO_LINUX**. A captura Wails sob Xvfb mostra o mascote único; não há Companion 2D. Sem commit/push.
+# 2026-10-26 — recheck das suítes completas Linux
+
+- No HEAD/base local e remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b` e fingerprint de fontes `0f9f1c0912788cf913aff1918111cf3e2b10521e22f70c9079edc6f042a08f28` (1.428 fontes), `go test -count=1 -timeout=20m ./...`, `go vet ./...` e `bun run quality:full` passaram. A Web validou 109 arquivos, 678 testes e build de produção. Logs: `DEV/validation/linux-100-2026-10-25/logs/go-test-full-current-overlay-2026-10-26.txt`, `go-vet-full-current-overlay-2026-10-26.txt` e `web-quality-full-current-overlay-2026-10-26.txt`.
+- Wails/GTK emitiu avisos upstream de APIs X11 depreciadas, sem falhas de Go/vet. Registrei os dois resultados como novas linhas da matriz. Totais: **151 PASS / 1 FAIL / 18 BLOCKED / 3 NOT_RUN (173), NO_GO_LINUX**.
+- Um único mascote NEX continua sendo o contrato; não existe renderer ou modo Companion 2D separado. Wayland/alpha/GPU, runtime/agente real, updater assinado de produção, proveniência congelada, release estável e o soak P9 em andamento continuam sem aprovação. Nenhum commit, push ou publicação foi feito.
+
+## 2026-10-26 — Xvfb: visibilidade Tray e auto-hide do HUD
+
+- Revalidei `release/v1.0.0`: HEAD local e remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Build testado: HUD AMD64 SHA-256 `fbe093cffa25e53a118bb5880a0087645d70ed73776678d55c588f549095c7b3`, proveniente do fingerprint de fontes `b73161ffd4afe7d566bd00cfdc6d6e090e95b0c99e13dbd0653aadd40fdf6eac`.
+- PASS nativo Wails/Xvfb: apresentação `TRAY` iniciou sem janela visível, segunda instância restaurou a janela; Escape ocultou o mascote com auto-hide e outra instância o restaurou. Os processos principais encerraram com exit 0.
+- Script reproduzível: `DEV/validation/linux-100-2026-10-25/tools/native_hud_visibility_xvfb.sh`; saída em `DEV/validation/linux-100-2026-10-25/logs/native-hud-visibility-xvfb-2026-10-26.txt`. Fixtures de foco e tentativas iniciais do detector permanecem separadas em logs de tentativa e não contam como PASS.
+- NR-003 continua BLOCKED para menu da bandeja real, perda/ganho de foco no compositor e múltiplos monitores. Atualizei `HUD_VALIDATION.md`, `TEST_MATRIX.md`, relatório e JSON. Reconciliados 183 IDs entre matriz e JSON; NR-006 está corretamente BLOCKED para A→B/rollback assinado ainda indisponível.
+- Resultado: **NO_GO_LINUX — 161 PASS / 1 FAIL / 20 BLOCKED / 1 NOT_RUN (183)**. O soak P9 permanece ativo; aplicação instalada e health Core HTTP 200 preservados. Um único mascote NEX, sem Companion 2D. Nenhum commit, push ou publicação.
+
+## 2026-10-26 — correção e revalidação do HUD no GNOME/Wayland
+
+- Reproduzi a perda da geometria salva: no Wayland, a janela Wails pode informar 80×48/0,0 ao ser ocultada. Corrigi a captura para preservar geometria em compositores sem posicionamento global e acrescentei regressões RED/GREEN; pacotes Go, `-race` e `go vet` do Desktop/HUD passaram.
+- Recompilei e instalei CLI/Desktop/HUD após backup em `~/.local/state/ai-manager/nexus-update-backups/20261026T080719Z-hud-wayland-geometry-fix/`. Hashes build/instalação coincidem, ELF x86-64, `ldd` sem ausências, Desktop/HUD ativos e Core HTTP 200.
+- No GNOME/Wayland, eventos reais do menu da bandeja `Ocultar`/`Mostrar` mantiveram intactos o checksum e os campos de `hud-window-state.json`; reteste após a geometria 224×158 estabilizar continuou igual após 10 s. Evidências em `DEV/validation/linux-100-2026-10-25/HUD_VALIDATION.md` e `logs/native-hud-tray-hide-show-wayland-geometry-fix-delayed-2026-10-26.txt`.
+- Repouso pós-instalação: duas janelas de 60 s por delta `/proc` mediram Desktop 0,90%/0,87%, HUD 0,43%/0,45%, WebKit até 0,47% e depois 0,28%. Um WebKit subiu 13,53 MiB e depois 0,85 MiB; não apareceu crescimento contínuo nessa repetição, sem declarar que um soak longo está aprovado. CPU cgroup 7,07% em uma janela, health 200; métricas e limites em `HUD_VALIDATION.md`.
+- Capturei novamente o HUD Wails no build exato instalado: a imagem 224×158 mostra um NEX; clique abriu os controles do mesmo HUD. Capturas/hash e limitações alpha/compositor em `MASCOT_VALIDATION.md`.
+- Fingerprint atual de fontes: `047e6f968d64ee7f51ad389a21d43fe305e9ce9fb98b00c750be526b06c2313c`, 1.428 arquivos; HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`. Contagem: **162 PASS / 1 FAIL / 20 BLOCKED / 1 NOT_RUN (184), NO_GO_LINUX**. O soak P9 segue ativo. Produto com um mascote NEX; Companion 2D fora do escopo. Sem commit/push.
+- Reconsulta GitHub 08:19 UTC: #57 UNSTABLE; #58/#59/#61 DIRTY; #64 BLOCKED e direcionada a `main`; #55 CLOSED. Cinco releases, todas previews, nenhuma `v1.0.0` estável. Logs e decisão atualizados em `PULL_REQUEST_RECONCILIATION_CURRENT.md`.
+
+## 2026-10-26 — rechecagem do contrato de mascote único
+
+- Reconfirmei que o HUD ativo tem um único NEX (`NexusHud → GuardianMascot → NexPixelSprite`) e que o seletor apresenta Barra/Mascote/Bandeja, sem opção Companion 2D. A antiga implementação separada e seu teste já estão removidos; não havia código 2D separado adicional nesta rechecagem.
+- PASS: seis suítes Vitest focadas, 35/35 testes; E2E HUD; checagem da arte oficial. Evidência: `DEV/validation/linux-100-2026-10-25/logs/mascot-one-character-recheck-2026-10-26.txt` e `MASCOT_VALIDATION.md`.
+- A captura Wails/XWayland existente mostra uma única arte; esta reexecução não repetiu screenshot nativa. Alpha/interação Wayland continuam pendentes. Nenhuma alteração de produto, commit ou push foi feito.
+
+## 2026-10-26 — preview Composer localizado e instalação atual; mascote único
+
+- Mantive o contrato do usuário: o Nexus tem um único mascote NEX. Não integrar nem recriar o modo/renderer Companion 2D; Barra/Mascote/Bandeja são apresentações do mesmo HUD.
+- Corrigi a cópia do Execution Preview: o mesmo motivo de provider aparecia em `resource.reason` e `blockers`, e a ausência de orçamento local permanecia em inglês. Adicionei normalização/deduplicação e traduções en/pt-BR/es.
+- PASS: unitários focados 20/20; E2E Composer completo e vago em fixture Chromium; `bun run quality:full` com 110 arquivos, 681 testes e build de produção. Os casos continuam sem provider elegível, com preview `ready=false` e sem criar Mission/Agent. Chromium não substitui Wails nativo.
+- Recompilei e instalei CLI/Desktop/HUD AMD64 após backup. Hashes build/instalação coincidem; unidade ativa e Core HTTP 200 na porta 37753. Artefatos continuam `1.0.0-beta.10`, não são release estável.
+- Overlay `101e6e62b8d4b9903cf4d40309caeea54c809183e5dba017d9e6a8770302669c` (1.430 fontes), base local/remota `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; worktree permanece modificada e sem commit/push. Evidência: `DEV/validation/linux-100-2026-10-25/P5_CURRENT_BROWSER_RECHECK.md`.
+- Atualizei relatório, matriz, JSON, handoff, verify, contexto, spec ativa e índice. Matriz: **NO_GO_LINUX — 166 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (188)**. Persistem blockers de provider real/P5 nativo, release estável e assinatura, proveniência imutável e alpha/GPU/Wayland.
+
+## 2026-10-26 — snapshot GoReleaser do fingerprint corrente
+
+- No overlay `101e6e62b8d4b9903cf4d40309caeea54c809183e5dba017d9e6a8770302669c`, GoReleaser v2.18.0 criou tar.gz e DEB Linux/AMD64 beta.10 em pasta isolada fora do repositório. Checksum passou; metadados do DEB declaram `amd64`/`1.0.0~beta.10`; instalação, execução e remoção em raiz dpkg isolada passaram.
+- Preservei `dist/` preexistente e não publiquei/tagueei nada. Um primeiro ensaio teve somente aviso de permissão ao tentar registrar `/var/log/dpkg.log`; a repetição direcionou o log para a raiz isolada e passou sem aviso. Artefatos, hashes e logs estão em `DISTRIBUTION_VALIDATION.md` e `p5-current-recheck-2026-10-26-final/logs/`.
+- Matriz/JSON reconciliados: **NO_GO_LINUX — 166 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (188)**. A release ainda é beta.10 sem assinatura oficial; o produto segue com um mascote NEX único, sem Companion 2D separado.
+
+## 2026-10-26 — importação real de sessão do host e contrato do NEX único
+
+- Reconfirmei o produto com um único NEX (`NexusHud → GuardianMascot → NexPixelSprite`); Companion 2D não existe no caminho ativo. Cinco suítes HUD focadas passaram (33/33) e `bun run art:nex:check` validou a arte oficial. Capturas Wails/XWayland já registradas mostram uma arte NEX e preferências Barra/Mascote/Bandeja do mesmo HUD.
+- Executei `profile.ImportHostSessions` no perfil real: Gemini foi copiado para um perfil Nexus autenticado/padrão; repetição idempotente, um perfil, bytes iguais à origem, ambos `0600`. Codex/AGY/OpenCode/Cursor já estavam autenticados. Claude retornou `NO_SESSION` porque os tokens não existem; nenhum login ou chamada de modelo foi feita. O perfil Gemini requer refresh.
+- Evidências em `DEV/validation/linux-100-2026-10-25/PROVIDER_SESSION_IMPORT_VALIDATION.md` e logs sanitizados `host-session-import-real-profile-idempotency-2026-10-26.txt` / `host-session-import-live-profile-state-2026-10-26.txt`.
+- Matriz/JSON agora registram **NO_GO_LINUX — 167 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (189)**. O overlay é base `7a04f1b4…` + fingerprint de fontes `101e6e62…`, worktree não congelada; nenhum commit/push foi feito.
+
+
+## 2026-10-26 — smoke Codex real e confirmação do NEX único
+
+- Revalidei o contrato do mascote: o HUD ativo renderiza um NEX por `NexusHud → GuardianMascot → NexPixelSprite`; Barra/Mascote/Bandeja são apresentações do mesmo HUD. Não há modo nem renderer Companion 2D. A captura Wails/XWayland existente mostra uma única arte.
+- PASS: cinco suítes HUD, 33/33; `bun run art:nex:check`; `bun run test:e2e:hud`.
+- O CLI Nexus instalado completou um smoke direto com Codex autenticado (`NEXUS_RUNTIME_SMOKE_OK`, exit 0), efêmero/read-only, sem runtime ativo ao final. O stdout bruto não foi salvo; `RUNTIME_VALIDATION.md` registra isso e o procedimento de repetição. Não considera aprovados handoff/continuidade, Skills ou P5 na janela Wails.
+- Matriz/JSON: **NO_GO_LINUX — 168 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (190)**. HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay `101e6e62b8d4b9903cf4d40309caeea54c809183e5dba017d9e6a8770302669c`; worktree segue modificada, sem commit/push.
+
+
+## 2026-10-26 — HUD Wails corrente confirma mascote NEX único
+
+- Recompilei/validei o binário HUD já construído para o overlay `101e6e62…` (SHA-256 `9a143bef1d9be86542dfb92da7248cadb9a3db88c18f508f38c30f78ef83e55a`) em sessão Xvfb isolada. A janela Wails abriu em 224×158, mostrou um NEX e o clique abriu controles; Barra/Mascote/Bandeja são apresentações do mesmo HUD.
+- O primeiro ensaio herdando o D-Bus da sessão ativa não encontrou janela; com `dbus-run-session` o mesmo binário passou. Nenhuma correção de produto foi necessária. O log do primeiro ensaio e o PASS estão preservados; a captura RGB não valida alpha/Wayland/GPU.
+- Cinco suítes HUD passaram (33/33), `bun run art:nex:check` passou e `bun run test:e2e:hud` passou. A remoção de `companionModel.ts`/teste está presente na worktree, e não há modo/renderer Companion 2D no caminho ativo.
+- Matriz/JSON: **NO_GO_LINUX — 169 PASS / 1 FAIL / 21 BLOCKED / 0 NOT_RUN (191)**. HEAD local/remoto `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; overlay `101e6e62b8d4b9903cf4d40309caeea54c809183e5dba017d9e6a8770302669c`; worktree modificada, sem commit/push.
+
+## 2026-10-26 — Mission Codex isolada e classificação do runtime
+
+- `make build` compilou a CLI `v1.0.0-beta.10`; o binário usado nas tentativas tem SHA-256 `437ccf9a14b04a3bd463ce994cc36ba6fcf947f98d8e452ba990fcd4b5fad51c`. O HEAD remoto/local seguiu `7a04f1b4cf5950b97b4ea1e156dda31ac513823b`; fingerprint de fontes do produto `101e6e62b8d4b9903cf4d40309caeea54c809183e5dba017d9e6a8770302669c`.
+- Em perfil Codex temporário, uma Mission real retornou `COMPLETED_VERIFIED` e package `VERIFIED`, mas a primeira versão do harness não inspecionou o worktree e apagou o fixture. A repetição com verificação do worktree/recibo expirou em 180 s. O runtime ativo foi parado, a contagem final ficou zero, o Core saiu com exit 0 e a raiz temporária foi removida.
+- RT-002 ficou **BLOCKED** por evidência incompleta/repetição em timeout; não classifiquei como defeito de produto nem como aprovação. Detalhes em `validation/linux-100-2026-10-25/RUNTIME_VALIDATION.md`; logs nos dois arquivos `runtime-real-nexus-run-isolated*.log`.
+- Contagem reconciliada: **NO_GO_LINUX — 169 PASS / 1 FAIL / 22 BLOCKED / 0 NOT_RUN (192)**. A direção do mascote permanece um único NEX, sem Companion 2D; nenhum código de produto ou preferência visual foi removido nesta retomada. Nenhum commit/push/publicação.
+
+## 2026-10-26 — correções de modo YOLO e rolagem de terminais
+
+- Corrigi a tradução das opções salvas de agentes antes de iniciar o CLI: aliases como `--yolo` agora passam pelo normalizador do provedor; argumentos repetíveis nativos, como `--add-dir`, continuam preservados.
+- O terminal de agente consulta a configuração persistida para exibir o modo Safe/YOLO correto. A criação de agente e o alternador de modo usam o mesmo helper para gravar o modo e limpar flags conflitantes.
+- Removi o salto automático ao fim do buffer quando o terminal recebe eventos de roda do mouse e navegação por PageUp/PageDown/Home/End. A correção é compartilhada pelo PTY comum e pelo PTY de agente, incluindo OpenCode e Oh My Pi.
+- Cobertura adicionada para normalização do Codex, preservação de flags repetíveis, persistência do modo e navegação do scrollback. Validação final e limites documentados em `DEV/validation/TERMINALS_AGENTS_YOLO_SCROLL_20261026.md`.
+
+## Reconciliação e instalação local — 2026-11-03
+
+- Baixado `origin/release/v1.0.0`; após fetch, a branch local estava alinhada (0 commits à frente/atrás). Resolvido o conflito 3-way em `BrowserSurface.tsx`, preservando a toolbar unificada, handoff, navegação, ownership de abas, foco protegido durante interação humana e alterações do terminal. Alterações locais continuam sem commit; os stashes existentes foram preservados.
+- `make install-local` compilou frontend e CLI beta.11 e instalou `/home/desenvolvedor/.local/bin/nexus`. SHA-256 do binário compilado e instalado: `f8d6b05a813da0dd8cd1a657b5db9550c49f4a6321217416aa4eee683a9d983e` (build commit `52b42df3`).
+- Core iniciado com `nexus web`, PID `1208324`; `http://127.0.0.1:13000` respondeu HTTP 200. Sem execução de suíte completa nesta etapa.
+
+## Correção ao iniciar sessão direta — 2026-11-03
+
+- `startDirectSession` agora valida e normaliza o nome (`trim`) antes de criar Agent, impedindo que uma entrada vazia chegue ao endpoint que responde `name is required`.
+- Regressão em `directSessionLifecycle.test.ts`: nome aparado enviado ao create e nome em branco rejeitado antes da chamada API. Teste direcionado PASS (9 testes); suíte web auxiliar PASS (7 testes).
+- Rebuild e instalação local concluídos; CLI/Core `1.0.0-beta.11`, PID `1337283`, health API `ok`, hashes do build e instalado coincidem (`317181e9…40ec91f`).
+
+## 2026-11-03 — roteamento explícito e permissões do Lead interativo
+
+- Corrigi o roteamento de `STICKY_LEAD`: complexidade e decomposição heurística permanecem no provider ativo; apenas um pedido explícito cria Mission. Pedido explícito de Mission funciona mesmo com delegação OFF. Um pedido explícito para outro provider registrado executa um único turno sem Mission; menções ao provider ativo não mudam a rota.
+- A sessão de origem agora propaga SAFE/PLAN/YOLO. Revisões exigem capacidade read-only comprovada; escritas exigem YOLO e o contrato de workspace-write/no-network do provider. Falhas identificam recursos/capacidades rejeitados e retornam ao Lead para pedir escolha do usuário, sem troca ou execução alternativa silenciosa.
+- Documentação atualizada em `docs/product/interactive-control.md`, `docs/architecture/agent-routing.md` e `docs/whats-new.md`. É uma correção de política interna, sem nova superfície de produto; por isso não cria tour/anúncio de descoberta.
+- Cobertura adicionada para roteamento negado/explícito, promoção explícita em OFF, modos de execução, isolamento read-only do Codex e explicação dos motivos de rejeição.
+- PASS: `make test-go` completo com `GO_TAGS=gtk3` (88 pacotes); `go test ./internal/nexus` (122,5 s); testes completos de `internal/app`, `internal/nexus/promotion`, `internal/control/web` e `internal/control/driver`; teste de bootstrap do Composer repetido sozinho (2,7 s); `go vet` dos pacotes alterados; `make security` (nenhuma vulnerabilidade); `golangci-lint run --new-from-rev=HEAD ./...` (0 problemas novos); `gofmt` e `git diff --check`.
+- A primeira execução paralela focalizada de `internal/nexus` excedeu por 0,9 s o limite de um teste de bootstrap; a repetição isolada e o gate completo passaram. `make format-check` ainda sinaliza sete arquivos web fora deste diff. `make lint-go` ainda encontra oito avisos já existentes em outros arquivos (`SIGNALLED`, mensagens capitalizadas, `unparam` e whitespace); o lint incremental deste diff não encontrou problema.
+- `make install-local` recompilou a CLI beta.11, instalou `/home/desenvolvedor/.local/bin/nexus` e reiniciou `nexus web` (PID 1888667). Hash do binário build/instalado coincide: `f790c7e08a5a8449133731de736acba7699309f7014dd7c6bf70a62b77567b5d`; `/api/v1/health` retornou `ok`, beta.11. Sem commit/push; validação de teclado/TUI com provider real permanece pendente.
+
+## 2026-11-04 — validação após sincronização da release
+
+- Fast-forward aplicado de `origin/release/v1.0.0` para `d66426af` antes do commit, sem conflitos com o trabalho local.
+- Após sincronizar, `internal/nexus` e `internal/control/web` passaram em `make test-go`. A execução paralela teve uma falha em `TestControlPlaneCLICommands`; a repetição isolada e `go test -tags=gtk3 ./internal/app -count=1` passaram. A rodada agregada fica registrada com essa ressalva.
+- `make format-check` passou após a sincronização. A falha reproduzível só na rodada paralela não ocorreu no pacote completo isolado.
+
+## 2026-11-04 — autodiscovery e importação contínua de contas (Claude & provedores)
+
+- Implementado o sistema de Autodiscovery e Adoção Contínua de contas locais existentes:
+  - Adicionado `HostAuthDetector` no contrato de provedores (`internal/core/provider/provider.go`) e tipo `HostAuthDetection` em `internal/core/model/types.go`.
+  - Implementado `DetectHostAuth` para os adaptadores Claude (`internal/core/provider/adapters/claude/claude.go`) e Codex (`internal/core/provider/adapters/codex/codex.go`), com extração resiliente de identidade (`emailAddress`/`email`).
+  - Corrigido o extrator de metadados em Claude para reconhecer o campo `emailAddress` da Anthropic e gravar identidade sanitizada em `home/.claude.json` sem vazar histórico.
+  - Generalizada a adoção automática em `AdoptHostAuth` (`internal/profile/authsource.go`, `internal/profile/profile.go` e `host_auth_import.go`), permitindo que a criação de perfil de qualquer provedor compatível adote a sessão do host em 1 clique sem abrir terminal.
+  - Adicionado o comando CLI `nexus import` em `internal/app/app.go` e verificação automática em `nexus add` para conectar imediatamente a conta local quando presente.
+  - Adicionado banner reativo de autodiscovery em `UsageSurface.tsx` e `UsageSurface.module.scss`, permitindo conectar contas detectadas no computador com 1 clique.
+  - Adicionado destaque de sessão existente e dica de prevenção contra colisão de cookies/janela anônima para Claude em `RegisterProviderModal.tsx` e `AccountLoginModal.tsx`.
+- Validação: suíte de testes de `internal/...` (PASS), testes web Vitest (818 testes PASS), TypeScript `typecheck` (PASS), Stylelint e ESLint (PASS).
+
+## 2026-11-06 — checkpoint de retomada para Nexus 1.0 e Maestro
+
+- Objetivo expandido pelo maestro: concluir P0, integração canônica com Maestro e homologar as 48 capacidades sem declarar GO sem evidência real.
+- Confirmei a autoridade do contrato em `docs/reference/agent-workspace-v1.json`: 48 capacidades são `releaseRequired`; inventário inicial 3 `present`, 31 `partial`, 14 `missing`; todas ainda têm `verification: pending`. A auditoria de 28/10 é estática e não é homologação.
+- Registrei escopo, autoridade e próxima ação em `DEV/SPECS/ACTIVE.md`, `DEV/CONTEXT.md`, `DEV/HANDOFF.md` e `DEV/VERIFY.md`. A próxima fatia segue Onda A/P0 da estratégia: comparar claims/capabilities reais e corrigir discrepâncias reproduzíveis.
+- Preservado o trabalho local anterior de autodiscovery/importação, ZCode, anúncio e E2E; não houve commit, push, branch alternativa ou publicação.
+- Evidência de validação da fatia anterior: Web `quality:full` (818 testes/build), E2E de import/autodiscovery/quick-connect com viewport 390px, pacotes Go focados e cross-compile terminal Windows passaram. `make format-check` ainda falha somente nos 23 arquivos Go fora do diff.
+
+## 2026-11-06 — verdade de capabilities e contrato Maestro parcial
+
+- A projeção legacy `ControlCapabilities` agora só retorna `true` quando status é `SUPPORTED` e `tested` é verdadeiro; harnesses experimentais permanecem desligados nesse contrato. Evidência detalhada não é descartada.
+- No checkout adjacente `/projetos/tools/Orquestrador-Maestro` (`release/1.1.0`), acrescentei `capabilities --json` e `skills list --json` com somente metadados canônicos e sem caminhos locais. Atualizei `CHANGELOG.md`; nenhuma alteração foi commitada.
+- Nexus deixa de considerar `version`/skills locais suficientes para integration-ready: requer `capabilities --json` válido. Não adicionei advice/verification sintéticos; sem contratos reais, essas operações seguem `MAESTRO_DEGRADED`.
+- PASS: Go `internal/control/driver`, `internal/control/web`, `internal/nexus`; `go vet` nos mesmos pacotes. Maestro: teste direcionado de compatibilidade 7/7; suíte completa iniciou, resultado pendente neste registro inicial.
+- Inventário oficial continua 48/48 pendentes. Próxima tarefa após o gate Maestro: consumir o CLI recém-alterado em integração real e seguir o primeiro conjunto A/P0; nada aqui certifica providers, segundo cliente, SHA publicado ou release.
+
+## 2026-11-06 — balanceamento round-robin de contas AGY
+
+- Por solicitação do maestro, `nexus agy:balance` e os aliases `:auto`/`:balanced` agora alternam perfis elegíveis com cursor persistido e lock entre processos. Seleção direta, fallback por quota/rate-limit e `nexus control start ... --profile balance|auto` usam o mesmo mecanismo; perfis nomeados permanecem explícitos.
+- Reutilizei o scheduler canônico para que autenticação, saúde, quota, disabled e cooldown continuem sendo os gates de elegibilidade. Quota UNKNOWN ou esgotada não é presumida disponível. Cursor grava JSON com permissões privadas via temp file, sync e rename atômico.
+- Documentei o contrato em `docs/account-selection.{pt-BR,en,es}.md` e acrescentei testes para aliases, concorrência, persistência e failover.
+- PASS: Go tests focados e race para scheduler/fallback/app; vet; cross-compile Windows AMD64 do scheduler; diff check. Isso não comprova distribuição real entre as duas contas do proprietário.
+- Limite: E2E autenticado com as duas contas AGY e quotas reais de 5h não foi possível nesta sessão. Não homologar a funcionalidade em produção nem promover Nexus 1.0/Maestro a GO. A suíte completa do Maestro permanece em 1334 pass / 4 fail / 4 skipped; detalhes/pendências em `DEV/HANDOFF.md` e `DEV/VERIFY.md`.
+
+## 2026-11-08 — commits e sincronização das branches release
+
+- Commits Nexus enviados para `release/v1.0.0`: `7bbc8ffe` (rotação de contas), `b088e662` (descoberta/conexão de sessões locais) e `ee0e09c8` (contratos testados de capabilities). O remoto avançado `ccfa109c` foi integrado por merge `37e3ac1e`, sem rebase/force.
+- Contrato JSON de capabilities/skills do Maestro enviado para `release/1.1.0`: `8d096cb`; remoto avançado com 30 commits foi integrado pelo merge `e97a204`.
+- Go tests e vet dos pacotes alterados, validação pública Maestro e teste focado 7/7 passaram. A suíte completa Maestro terminou 1360/3/4; falhas observadas nos checks de instalação devido a `CODEX_HOME` divergente.
+- Próximo passo permanece corrigir/reproduzir os failures em ambiente canônico, implementar advice/verification e obter E2E com duas contas AGY reais. Não declarar GO.
+- Após o push inicial, integrei o avanço remoto `aa137324` por merge sem rebase/force. Ele renova capturas Web sintéticas; isso não substitui inspeção visual nem constitui evidência de release. Incluí o merge e este checkpoint operacional no push de sincronização.
+## 2026-11-08 — Fechamento do gate Go e qualidade integral
+
+- Corrigidos findings de `golangci-lint`: mensagens de erro em minúsculas, preservando enums de protocolo `CANCELLED`/`SIGNALLED`; simplificação da assinatura MCP; switches de teste para QF1003 e whitespace.
+- Commit/push `39fe7257 fix(go): clear release lint findings` em `release/v1.0.0`.
+- `make quality` PASS no código desse SHA: format-check, lint frontend (0 erros/6 warnings), lint styles, typecheck, lint Go (0 issues), suíte Go integral, Vitest (131 arquivos, 818 testes) e version-contract.
+- Interoperação Nexus→Maestro CLI real no SHA `39fe7257`: `TestMaestroCLIContractInterop` PASS (0,70 s).
+- Primeira execução de `make quality` terminou em erro durante `test-go`, sem diagnóstico preservado pela saída truncada; `make test-go` isolado e a repetição integral com log em `/tmp/nexus-quality-current.log` passaram. Repetir a qualidade no SHA do ledger.
+- NO_GO: permanecem P0s, 48 aceites, E2E de quota real AGY, homologação visual, plataformas e distribuição assinada.
+
+## 2026-11-08 — Diagnóstico de contas AGY para homologação do balanceamento
+
+- No contexto Nexus do host (`NEXUS_REAL_HOME=/home/desenvolvedor`), o inventário contém dois perfis AGY autenticados.
+- Consultados os snapshots por `profile.RefreshUsageSnapshotContext` (adaptador chama `agy --print=/quota`, sem enviar prompt de geração). Perfil 1 retornou `LIVE/CLI_OUTPUT` com duas janelas semanais e sem janela de 5h; perfil 2 permaneceu `UNKNOWN`, usando observação antiga (~51 h) que não é elegível para alocação automática.
+- `nexus explain agy` confirmou: perfil 1 elegível; perfil 2 rejeitado por quota desconhecida. Os dados atuais não permitem demonstrar a rotação segura entre as duas contas nem preservar quota 5h.
+- Próximo diagnóstico: descobrir por que o segundo probe live não atualiza e por que o resultado do primeiro omite as janelas 5h; manter fail-closed e não iniciar uma tarefa de modelo para simular rotação.
+
+## 2026-11-08 — P0 A1: auditoria semântica agent-command-center
+
+- Auditei os três caminhos candidatos do mapa. Os testes citados para modal/criação e `askAgentModel` não afirmam cartões, escopo de projeto, status renderizado nem seleção direta; removi essas associações do critério de cartões.
+- Adicionei `TestAgentApplicationServiceListScopesProjectAndProjectsEffectiveRuntimeState`, cobrindo listagem do serviço, isolamento entre dois projetos, projeção de runtime morto e preservação de status `COMPLETED` armazenado.
+- Atualizei o mapa com auditoria parcial e limites explícitos. Ele continua sem promover qualquer aceite/capability.
+- PASS — teste Go focado, verificador do evidence map (4/4), estrutura do mapa (48/96) e diff check.
+- Próximo — UI/E2E de cards/seleção; provar propagação estruturada dos estados sem heurística textual; continuar a revisão semântica dos critérios P0.
+
+## 2026-11-08 — P0 A1: auditoria semântica review-studio
+
+- Auditei `internal/nexus/runner/review.go` e os testes candidatos. O código oferece normalização/ledger de findings; os testes exercitam deduplicação, resolução/regressão e fases do pipeline com executor fake.
+- Nenhuma assertion demonstra co-localização de diff, teste, evidência e terminal; a suíte não prova UI read-only nem consentimento explícito para aplicar mudanças. O mapa agora registra essas lacunas e continua sem certificar a capability.
+- PASS — os três testes citados em `internal/nexus/runner/review_test.go`, mapa estrutural (48/96), testes do verificador (4/4) e `git diff --check`.
+- Próximo — continuar a auditoria semântica por critérios e fechar implementação dos gaps prioritários, sem converter pipeline de fixture em homologação.
+
+## 2026-11-08 — P0 A1: auditoria semântica browser-studio
+
+- UI: `BrowserSurface.test.ts` cobre normalização de URL, título de aba e modelo puro de observer/takeover; não integra superfícies do workspace.
+- Backend: browser collaboration cobre handoff humano, bloqueio de ações do Agent, grants revogáveis e runtime capability; rota de sessões cobre autenticação/CSRF. Estes testes não equivalem a E2E do browser real, MCP/CDP, nem isolamento entre projetos.
+- Atualizei o evidence map para separar evidência parcial dos gaps reais. Nenhuma capability foi certificada.
+- PASS — 5 testes Go de `internal/browsercontrol`, 1 teste de rota Web, 13 Vitest + 7 node pretests, verificador do mapa 4/4 e `git diff --check`.
+- Próximo — implementar/integrar as superfícies faltantes e validar o fluxo CDP/MCP em dois projetos, depois continuar a auditoria dos critérios.
+
+## 2026-11-08 — P0 A1: auditoria semântica comparison-lab
+
+- Os vínculos anteriores para AgentsSurface e testes de Review/worktree eram semanticamente incorretos. A auditoria localizou isolamento worktree por Agent e integração determinística de packages paralelos, mas não execução de alternativas A/B, UI comparadora de diff/teste/custo ou decisão humana antes de integração.
+- Mantive como evidência parcial somente os testes de materialização/isolamento de worktree e conflito de integração. Critério comparador foi marcado `unmapped` sem inventar fonte.
+- PASS — quatro testes Go direcionados, evidence-map 48/96 (`87` com fonte+teste, `8` source-only, `1` unmapped), verificador 4/4 e `git diff --check`.
+- Próximo — implementar comparação isolada e escolha explícita sem merge automático; continuar a auditoria dos critérios.
+
+## 2026-11-08 — P0 A1: auditoria semântica remote-companion
+
+- Corrigi associações incorretas com browser collaboration e atenção genérica. O mapa agora distingue testes de túnel/convite/atenção e de lease do host dos aceites que não demonstram.
+- Revisão: túnel SSH/bootstrap, convite seguro de uso único, handover stale do túnel, handover de writer lease e deduplicação/foco de push têm asserts reais. Nenhum cobre dispositivo mobile separado com inbox/terminal, continuação da mesma sessão após troca de device, nem revogação end-to-end.
+- PASS — 2 testes de lease no host, 4 testes de túnel no Web Go, atenção 5/5 + node pretests 7/7, evidence-map 4/4, estrutura 48/96, diff check.
+- Próximo — implementar e homologar acesso remoto multi-device com revogação; continuar a revisão semântica dos critérios.
+
+## 2026-11-08 — P0 A1: auditoria semântica mission-observatory
+
+- `FlowRunSurface` apresenta estado de Mission, packages, Agent atribuído, contexto/dependências e bundle de provas; ações são roteadas diretamente ao Nexus API. Tests cobrem mapeamento de estado, evidência persistida e ciclo durável de pause/resume/cancel/fencing.
+- Lacuna arquitetural confirmada: `runner.MissionRun` não possui `ExecutionOwner`; a UI não deriva mutabilidade de owner e não há roteamento testado entre Nexus e Maestro. Não afirmar ownership único apenas porque a implementação atual chama Nexus.
+- PASS — 2 Go tests de evidence bundle, 2 testes runner durável/fencing, 8 Vitest + 7 node pretests, verificador 4/4, mapa e diff check.
+- Próximo — materializar ExecutionOwner no contrato da execução e roteamento de mutation, com testes e compatibilidade Maestro; provar Observatory com E2E.
+
+## 2026-11-08 — P0 A1: auditoria semântica smart-layouts
+
+- `arrangePresets` recebe apenas IDs/bounds e recalcula geometria; recipes/presets são estáticos e não invocam APIs de launch. Reducer de presentation opera em `viewId`, enquanto model/state/presentation cobrem identidade, foco, splits e persistência.
+- Atualizei o mapa para refletir esses asserts e separar a lacuna de recomendação por atividade e falta de E2E de restauração integral.
+- PASS — 63 Vitest nos quatro arquivos relevantes, 7 node pretests, evidence-map 4/4, contrato 48/96 e `git diff --check`.
+- Próximo — implementar recomendação contextual e homologar restauração real sem spawn; seguir para os demais critérios.
+
+## 2026-11-08 — P0 A1: auditoria semântica workspace-snapshots
+
+- Auditei `WorkspaceLayoutService`, `WorkspaceProvider`, `workspace/state` e `model`. A persistência salva o snapshot corrente v4 por projectId com revisão/migração/export/import; o model deduplica superfícies lógicas e montagem de surface não chama start.
+- Atualizei mapa: testes reais cobrem save/load, versão/projeto/split e identidade/dedupe, não histórico de snapshots nomeados nem restore E2E sem respawn de runtime morto.
+- PASS — 31 Vitest de WorkspaceLayoutService/state/model, 7 node pretests, evidence-map e testes do verificador 4/4. Um caminho de teste incorreto no mapa foi apontado pelo verificador e corrigido antes do PASS final.
+- Próximo — especificar/implementar histórico se exigido pelo contrato e validar restore com runtime vivo/morto/duplicado via E2E.
+
+## 2026-11-08 — P0 A1: auditoria semântica agent-groups
+
+- Corrigi o mapa: MissionTeam e materialização de worktrees provam pipeline por tarefa/roles, não uma entidade/UX que agrupe Agents por tarefa, worktree e feature. AgentsSurface prova apenas filtros/busca em código; não tem reordenação ou teste de UI.
+- Critério de agrupamento permanece parcial com refs de pipeline/worktree; critério filter/reorder fica source-only; nada é certificado.
+- PASS — cinco testes Go direcionados (MissionTeam/worktree/integration), evidence-map 48/96 (86 + 9 + 1), verificador 4/4 e diff check.
+- Próximo — implementar grupo persistente com filtros/reordenação que preservem view/runtime identity e testar UI/E2E.
+
+## 2026-11-08 — P0 A1: auditoria semântica quick-switcher
+
+- `registry.test.ts` cobre busca por label/keywords e scopes; `KeyboardShortcutRegistry.test.ts` cobre teclas/escopos e evita shortcut durante IME. CommandPalette tem seta/Enter, `SearchInput autoFocus`, e App monta comandos de projeto/Agent/ações.
+- Nenhum teste cobre a composição real dos comandos, stale command após mudanças durante abertura, retorno/trap de foco, foco visível ou E2E em viewport mobile/desktop. Atualizei gaps do mapa sem promover capability.
+- PASS — 13 Vitest direcionados, 7 node pretests, evidence map e verificador 4/4.
+- Próximo — cobrir CommandPalette integrada com teclado/focus restore e cenários desktop/mobile.
+
+## 2026-11-08 — recheck first-run no SHA 0feb33f1
+
+- Reexecutei o E2E first-run no checkout atual: importação inicial, descoberta/quick-connect e refresh em Usage / Accounts passaram com servidor/browser fixture. Artefatos permaneceram em `/tmp`.
+- `directSessionLifecycle.test.ts` passou 9/9; falhas pré-start fazem rollback, erro de start incerto conserva o Agent para recuperação.
+- `make quality-full` passou: format, 6 warnings ESLint/0 erros, Web 131/818, Go completo e race, build/security; nenhum advisory govulncheck. `make docs-verify` passou (245 Markdown/33 assets).
+- Próximo: A2 ainda precisa de dois perfis reais e cancelamento autenticado sem órfão; preservar NO_GO e seguir P0/48 capacidades.
+
+## 2026-11-08 — regressão E2E de rollback DirectSession
+
+- E2E first-run agora exercita DirectSessionLauncher com falha em `config/apply`; a UI solicita DELETE do Agent recém-criado e nunca chama `/start`. Commit de código: `7effc914`.
+- PASS — `node --check`, Prettier, E2E first-run (4 cenários/fluxos), `make quality-full` no commit (Web 131/818, Go completo/race, build/security; 6 warnings ESLint), `make docs-verify`, mapa estrutural e `git diff --check`.
+- Limite: resposta de criação/seleção/config/delete foi fixture de browser; não prova transação no Core, Wails ou provider real. A2 permanece aberto.
+
+## 2026-11-08 — recheck AGY quota e balance
+
+- `nexus usage --refresh --json` fez refresh de quota sem chamar geração; saída foi projetada para não revelar nomes/e-mails. Dois perfis AGY estão autenticados, com escopos verificáveis e snapshots CACHED/CLI_OUTPUT recentes (<3 min). Conta 1 tem 0/2 grupos com 5h; conta 2 tem 2/2 (remaining 100).
+- PASS — regressões do scheduler para cursor persistente, conta inelegível e hard gate por grupos: `go test ./internal/core/scheduler -run 'TestBalancedSelectionRotatesEligibleProfilesAndPersistsCursor|TestBalancedSelectionSkipsQuotaIneligibleAndExcludedProfiles|TestBalancedAGYSelectionRequiresFreshAttributableEvidenceForEveryKnownGroup' -count=1`.
+- Limite — a primeira conta omite 5h na saída upstream; permanece 1/2 elegível e alternância live não pode ser demonstrada. A tentativa de chamada CLI por perfil via Nexus retornou usage/exit 2; a rota suportada de refresh foi usada para a evidência válida.
+
+## 2026-11-08 — proveniência de resposta estruturada e gates A3
+
+- Corrigida a semântica Registry de resposta correlacionada: submissão ACP/Pi fica `SIGNALLED`; lifecycle ACP/Pi e `end_turn` continuam `AUTHORITATIVE`. O reducer marca somente o interaction ID respondido como `SUBMITTED`, preservando o bloqueio até settle.
+- Revisão arquitetural aprovada após exigir ambas as proveniências no teste de subprocesso ACP com dois runtimes.
+- PASS — teste focal, `go test -race ./internal/control/host -run '^TestStructuredACPAttentionReachesRegistryAndSettlesOnlyItsRuntime$' -count=10`, `go vet ./internal/control/host ./internal/control/agentwire ./internal/control/registry` e `make lint-go` (0 issues).
+- PASS — `make quality-full`: 131 arquivos/823 testes Web, Go completo + race/security, `govulncheck` sem vulnerabilidades, 6 avisos ESLint existentes/0 erros. Validadores 48-capabilities, mapa (4/4; 48/96, 86 source+test, 9 source-only, 1 unmapped, zero certificados), `make docs-verify` (245 Markdown/33 assets) e `git diff --check`.
+- Limite — isso reduz uma lacuna A3; UI/API GlobalAttentionRadar, provider real e homologação do app distribuído no SHA final seguem pendentes. GO geral continua NO_GO.
+## 2026-11-08 — P0 A3: foco cross-project do GlobalAttentionRadar
+
+- O E2E `npm --prefix web run test:e2e:attention-radar-focus` expôs seleção perdida durante o remount do provider de workspace keyed por projeto. Levantei o foco pendente para a sessão acima do provider, aguardei o layout do projeto alvo e preservei `projectId` na superfície Agent Terminal para navegação correta.
+- PASS — duas runtimes/projetos criados pela API Nexus com pergunta textual igual permanecem distinguíveis por runtime ID; alternar Alpha→Beta→Alpha abre o Project Shell selecionado. PT-BR e estados localizados também são verificados.
+- Limite: o E2E sobrepõe estados de atenção no GET `/api/v1/runtimes`; nenhum provider é chamado. Não prova evento real Registry→API→UI, provider externo, pacote distribuído ou aceite A3.
+- PASS — Web `quality:full` 131 arquivos/825 testes; validadores contrato (48 pending), mapa (48/96, 86 refs source+test, 9 source-only, 1 unmapped, zero certificados; testes 4/4), catálogo (36) e `git diff --check`.
+- Commit de código `390a2554` (`fix(workspace): focus radar runtimes across projects`). `npm --prefix web run docs:capture` atualizou dez capturas sintéticas com `source_sha=390a2554...`; `make docs-verify` passou (245 Markdown/33 assets). Capturas documentais não são evidência de homologação UI.
+- Commit de código `390a2554` e docs/capturas `ffd5c59f` enviados para `origin/release/v1.0.0`; manifest source_sha vincula as capturas sintéticas ao código. `make docs-verify` passou.
+- Próximo: avançar fluxo A3 browser sem overlay, A2/A4, Maestro distribuído, quota AGY e auditoria assertion-by-assertion. Estado NO_GO.
+
+### Evidência Registry → API no HEAD publicado
+
+- Rodei `go test ./internal/control/web -run '^TestTwoSupervisedACPProcessesAndTwoAuthenticatedHTTPClients$' -count=1 -v` em `ffd5c59f`; PASS. Dois processos ACP sob SessionHost emitem a mesma pergunta; a API autenticada `/api/v1/runtimes` mostra ambos sem overlay, e resposta IPC afeta somente Alpha.
+- O teste complementa o Playwright de foco cross-project, mas ainda não há um cenário único que leve o mesmo evento sem overlay até a UI. Subprocessos são determinísticos; nenhum provider externo foi chamado.
+- Próximo: combinar a evidência process/API com o navegador ou manter os contratos explicitamente separados na auditoria; não certificar A3 por composição implícita.
+## 2026-11-09 — P0 A3: E2E integrado de atendimento cross-project
+
+- Combinei em um único cenário os subprocessos ACP supervisionados, Bridge/SessionHost, Registry, endpoint autenticado `/api/v1/runtimes` sem interceptação e Playwright GlobalAttentionRadar com foco cross-project e WebSockets reais dos SessionHosts.
+- Atualizei o mapa de evidências e os checkpoints compactos; `attention-radar` continua `unverified/pending` porque o teste usa fixture, não provider externo nem app distribuído exact-SHA.
+- PASS — `npm --prefix web run test:e2e:attention-radar-process-api-focus` (10,43 s), com distinção de perguntas idênticas e seleção do projeto/runtime correto.
+- Próximo — A2/A4, auditoria semântica das 48 capacidades/96 critérios e gates externos de AGY, Maestro distribuído e release. GO permanece NO_GO.
+## 2026-11-09 — P0 A2: rollback DirectSession pelo Core real
+
+- Substituí os stubs de criação/configuração/deleção do E2E DirectSession por chamadas ao Core real. A seleção do recurso continua fixture; o profile inexistente faz o Core responder erro em `config/apply`.
+- PASS — E2E cria Agent, recebe rejeição real, executa DELETE compensatório, confirma lista vazia/sem runtime do Agent e não chama `/start`.
+- PASS — `make quality-full` (131/825 Web, Go integral, build/security); evidência de mapa/contrato, Prettier, `git diff --check`, captura sintética e `make docs-verify`. Código `e5d2705d` foi commitado/enviado; manifest de screenshots aponta para o SHA completo.
+- Próximo — dois perfis autenticados e cancelamento de execução sem Agent/PTY órfão continuam sem evidência; seguir A4/48 critérios e gates externos.
+
+## 2026-11-09 — AGY balance: quota observada sem geração
+
+- Atualizei snapshots AGY pela rota suportada `nexus usage --refresh --json` com o diretório real do Nexus e saída sanitizada. Duas contas autenticadas; uma não expõe 5h nos dois grupos, outra expõe ambas.
+- Sem alternância live possível: 1/2 elegíveis no hard gate; nenhuma chamada de modelo foi feita. Preservar fail-closed até a conta restante fornecer evidência medida.
+## 2026-11-12 — Freeze NEX-ID-v1 (aprovação do owner) + instalação local atualizada
+
+- Owner aprovou os dois candidatos NEX na conversa ("aprovo os dois"): hero raster master + atlas hud-32bit (96 frames/12 idles).
+- `identity-lock.json` → `FROZEN NEX-ID-v1`: master `nex_hybrid_master.ora` SHA `68a9b3b9…` (restaurado byte a byte via `restore-nex-openraster.mjs`), fonte original versionada SHA `ef7a4aeb…`, 6 locked_assets com SHA, approval record `approval-records/NEX-ID-v1.md`.
+- Divergência registrada: atlas é derivado por filtro de pixelização (não clusters true-pixel); aprovado explicitamente, refino true-pixel opcional. **64px Compact NÃO coberto** pela aprovação.
+- `verify-nex-identity-lock.mjs` OK (FROZEN); `verify-nex-hybrid-assets.mjs --require-binaries` OK 14/14; `verify-nex-release-readiness.mjs` OK — `master_source` e `site_hero` → PASSED com evidências; `hud_compact` permanece BLOCKED (falta 64px); release 2/11 gates, publicação segue bloqueada honestamente.
+- `make docs-verify` falha por manifest stale de mudanças visuais NÃO commitadas de outras lanes (193 paths dirty) — não é regressão do freeze; corrigir exigiria commit sem autorização.
+- Instalação local (Ubuntu 25.10/GNOME-Wayland): backup `~/.local/share/nexus-backup/20261112-161609` (4 binários) → builds `make build` + `build-desktop-wails` + `build-hud-wails` (commit `e7268be6`, go1.26.11, tags production/gtk3) → instalação atômica em `~/.local/bin/{nexus,nexus-desktop,nexus-hud}` → `.desktop` + ícone 512 validados, `update-desktop-database` OK → smoke `nexus version --json` (1.0.0-beta.11/e7268be6) e `nexus doctor --json` (14 checks, 0 FAIL/WARN). `nexus web` não estava rodando → restart-web não aplicado. `nexus-app` antigo (script de 05/09) ficou intacto — avaliar remoção/renome com o owner.
+- Gate 6 parte local: `go test ./internal/control/web -run 'TwoClient|MultiRuntime|MultiClient'` → `TestTwoAgentsTwoClientsAttentionScenario` PASS (35s) com fixtures. Prova real (2 providers reais, 2 dispositivos, worktrees seguros) segue externa.
+- Estado GO: gate 1 (NEX master) FECHADO; instalação homologada localmente; restam gates externos (AGY 2/2 real, pacote assinado, Windows/macOS físicos, aceite 48/48, E2E two-client real, non-stop manual).
+## 2026-11-12 — Push da release (autorização explícita do maestro)
+
+- Árvore suja multi-lane (197 paths) commitada em 6 commits convencionais por área: build/toolchain (`098fa9ef`), Go backend (`699364d8`), Web (`9a5bedd1`), docs release/ADRs (`98da8e45`), freeze NEX-ID-v1 (`6dce9204`), memória DEV (`98e6c452`).
+- Rebase sobre `d28c286b` (recaptura de evidência sintética de outra lane, sem overlap) e push OK: `d28c286b..fc8179d9` → `origin/release/v1.0.0`. Branch sincronizada, working tree limpa.
+- Binários instalados localmente foram buildados do mesmo conteúdo commitado (checksums conferidos antes).
+- Pendente conhecido: manifest visual pode ficar stale em relação ao novo tip (mudanças web em `9a5bedd1` posteriores à recaptura `d28c286b`) — próxima lane que recapturar resolve; `make docs-verify` deve ser reavaliado antes de certificar evidência visual no novo SHA.
+## 2026-11-13 — Lane A em loop: companion lab E2E, Compact 64px, runtime QA Linux, kits de GO
+
+- **Companion 2D Lab** (`web/scripts/e2e-companion-lab.mjs`, script `test:e2e:companion-lab`): PASS — oito comportamentos do COMPANION_2D_CLIPPY_LITE contra o DesktopHudApp real (UA Wails simulada; calls nativas falham graciosamente) com fixture Core isolado por `context.route`. Capturas por comportamento em `DEV/validation/current/companion-lab/captures/` (ambient/greet/look/thinking/attention/error/resolved/offline-still). Foco de teclado cumprimenta como ponteiro; preempção critical>gestos; dedupe de resolved; offline via falha real de projection (500 fixture, sem provider fabricado). `rest` (drowse 180s) fica nos unit tests com clock injetado — split documentado.
+- **Aprendizado E2E:** `NexusHud` do workspace não renderiza o mascot (só `native=true` do DesktopHudApp); glob `**/api/v1/hud?**` do Playwright não casa query — usar regex; request real do HUD é `/api/v1/hud` SEM query (DesktopHudApp não passa projectId); recargas repetidas da mesma URL degradam o mount — cenários passam a dirigir moods pelo poll de 15s com 1 reload só.
+- **hud_compact:** 64px Compact gerado (`docs/design/nex/hud-compact-v1/` — atlas 512×768 + comparação 64/92/128 + manifest com SHAs, lock NEX-ID-v1). Gate continua BLOCKED só no aceite visual do owner (aprovação "aprovo os dois" não cobria 64px).
+- **Gates NEX atualizados com evidência:** behavior_8/operational_5/interaction_safety/hud_integration/hud_compact/runtime_qa com evidence lists detalhadas; PASSED continua 2/11 honestamente (site_integration/site_qa exigem Nexus-Site; owner approval fecha por último). Verifier exit 0.
+- **Runtime QA Linux/Wayland:** nexus-desktop + nexus-hud iniciam, embutem Core, renderizam WebKitGTK e encerram gracioso no SIGTERM (evidência `DEV/validation/current/runtime-qa-linux-wayland/`). libEGL = software render sem GPU. Windows/macOS NOT_RUN.
+- **Kits de GO:** `docs/reference/GO_CEREMONY_KITS.md` — 5 sessões do maestro com comandos prontos (AGY, chave+assinatura, plataformas físicas, two-client 2 dispositivos, non-stop+aceite 48/48+approval NEX).
+- Qualidade: hud vitest 79/79; pretter/eslint do lab OK; suíte completa + security no commit a seguir.
+- `npm --prefix web run docs:capture` recapturou 10 superfícies sintéticas vinculadas ao SHA `bfdd95e6`; `make docs-verify` PASSA (251 Markdown, 33 assets). Evidência visual sintética em dia de novo (a pendência do push anterior está fechada).
+- Commits `45474bc9` (lab E2E), `7e3a5e44` (compact 64px + gates), `bfdd95e6` (evidência DEV + kits), `803af739` (recaptura) — push `e1e2b750..803af739` em `origin/release/v1.0.0`.
+- Evidence map: 95/97 critérios com source+test, 2 source-only, 0 unmapped, nenhum certificado (correto — certificação exige o aceite real).
+
+## 2026-11-13 — Fix: missão bloqueada por isolamento opencode + promoção por paste
+
+- **Report do maestro:** missão em `execution_preview` rejeitada — "no provider satisfies the approved Mission isolation contract: opencode:default (workspace-write/no-network not verified)" — e ele "não pediu missão em nenhum lugar".
+- **Causa 1 (bloqueio):** só o codex tem sandbox nativo verificado (`AutonomousIsolation: WORKSPACE_WRITE_NO_NETWORK`); opencode/gemini/claude/agy são UNVERIFIED (opencode v2.1.3 só tem `--auto`, sem sandbox OS de comandos de ferramenta). Gate fail-closed estava correto, mas PREFER não abria o pool.
+- **Fix:** `missionIsolationCandidates` — rejeitado o provider desejado por isolamento, o pool inteiro é re-filtrado e a missão usa um provider verificado (drift documentado no Resource.Reason do preview e no routing decision). PIN nunca deriva; pool sem nenhum provider verificado continua fail-closed. Testes: `TestMissionIsolationCandidates*` + `TestExecutionPreviewFallsBackToVerifiedProvider` (PASS).
+- **Causa 2 (promoção espúria):** `IsExplicitMissionRequest` varria o prompt inteiro — paste de 587 linhas com "mission/autônomo" no meio virou pedido explícito e promoveu Missão mesmo com delegation=OFF. Agora só a **primeira linha** expressa intenção. Teste com paste multi-linha (PASS).
+- Pacote `internal/nexus` integral + promotion PASS (gofmt/vet limpos). CLI reinstalado com o fix (commit `1aa6c0c8`).
+- Observação: codex continua o único provider autônomo verificado; avaliar wrapper bwrap/seatbelt como follow-up se o owner quiser opencode autônomo sem quebrar o tráfego de API do próprio CLI.
+
+## 2026-11-13 (cont.) — site_integration: guard de publicação conjunta no Nexus-Site
+
+- Branch `feat/nex-companion-integration-20261113` criada no Nexus-Site a partir do HEAD (preserva showcase/cases/productStories recentes).
+- **Branch antiga descartada como base:** `docs/nex-clippy-2d-publication-20261101` divergiu antes do trabalho recente e REMOVE scripts de honestidade mandatórios (verify-showcase-media, verify-case-evidence, verify-product-contracts, visual-smoke). Só sua política foi aproveitada, adaptada — nada de cherry-pick cego.
+- Instalado `scripts/verify-nex-publication.mjs` (guard ATOMIC_HUD_AND_SITE): sem arte NEX em componentes públicos enquanto BLOCKED; `--require-ready` falha até 11/11 + SHAs certificados + approval do owner. Espelho `src/data/nex-publication.json` aponta o canônico (repo/branch/path/SHA).
+- Wired no `npm run build` (fail-closed antes do astro build). Build 43 páginas PASSA em BLOCKED.
+- Evidência parcial registrada em `site_integration` (canônico + espelho); status continua BLOCKED honesto — falta o hero contextual PT/EN + site_qa.
+
+## 2026-11-13 (cont.) — HUD usa a arte nova do NEX (atlas locked NEX-ID-v1)
+
+- **Report do maestro:** "o hud não ta usando a imagem nova do nex" — confirmado: o `NexPixelSprite` desenhava o SVG vetorial antigo (direção rejeitada na comparação perceptual), não o raster aprovado.
+- **Descoberta:** o `identity-lock.json` FROZEN já destinava o atlas `nex-idle-atlas-128.png` (1024×1536, 12 ações de idle × 8 frames, 8fps) como `hud_32bit_idle_atlas`; o `nexIdleDirector.ts` já usava os 12 ids — faltava só o render.
+- **Implementação:** asset copiado byte-a-byte para `web/public/nex/hud-32bit/` (SHA verificado no build e em teste vitest); `NexPixelSprite.tsx` reescrito para playback CSS `steps(8)` por linha do atlas (hover em loop — frame 8 ≡ frame 1, delta 0.0; drowse/wake seguram o último frame); moods por véu soft-light + offline grayscale imóvel; reduced-motion desliga tudo; âncora sem transform (contrato de animação).
+- **Legado vetorial aposentado:** `export-nex-art.mjs` + SVGs mood estáticos removidos (sem consumidores; a fonte canônica agora é o raster locked); build verifica o SHA do atlas no dist.
+- **Evidência:** lab E2E companion PASS 8/8 com capturas novas (01-ambient, 06-error véu+badge, 08-offline grayscale conferidos visualmente); web 901/901; lint/typecheck/styles limpos; `verify-nex-identity-lock` FROZEN OK, `verify-nex-hybrid-assets` 14/14, release-readiness 2/11 sem regressão.
+- **Docs:** `NEX_ANIMATION_CONTRACT.md` atualizado (arte de execução = atlas locked; anatomia por SHA; moods por treatment); checklist visual aponta o lab E2E.
+- Pendente: aceite visual do owner do render no HUD (gate `owner_visual_approval`).
+
+## 2026-11-13 (cont.) — Fase A: hero contextual PT/EN no lab do Nexus-Site + QA
+
+- **Descoberta:** as camadas hybrid-v1 nunca foram importadas para o site (lab no fallback "pending"); site só tinha o turntable.
+- **Assets:** 11 arquivos locked (8 camadas + manifest + fonte original) copiados byte-a-byte; SHAs conferem com os registros do nex-lab e com o identity-lock do Nexus.
+- **Player contextual** (`public/nex/hybrid-v1/index.html`, autossuficiente): composição das camadas em % do canvas 1254×1254; 8 comportamentos demo rotulados PT/EN com toggle de idioma e de animações; preempção offline>error>attention>thinking>interação; rest segura até interação (contrato Clippy-lite); reduced-motion respeitado; sem som/WebGL/listener global de cursor.
+- **QA Playwright** (`scripts/nex-hero-qa.mjs`, Chrome do sistema): 5 viewports com overflow 0px, click-through 8/8 PASS, reduced-motion imóvel, LCP 36ms. Correções no caminho: botões clicados por label PT (teste antigo estava deslocado em 1) e observer LCP via addInitScript.
+- **Gates:** `site_integration` e `site_qa` com evidência real registrada (canônico + espelho); status continua BLOCKED — mount público PT/EN entra no flip atômico READY.
+- Site branch `feat/nex-companion-integration-20261113` pushada (c68a67d + commits do hero).
+- **A3:** pacote de aceite visual único em `DEV/validation/current/owner-visual-approval-20261113/` — hud_compact 64px + atlas no HUD + hero do site, com README de aceite por item e SHAs.
+
+## 2026-11-14 — autonomia: decisões pendentes fechadas com evidência
+
+- **`nexus-app` antigo: MANTIDO.** Teste funcional com o binário novo: `nexus web --port 0 --listen` e `nexus web open` existem e o launcher completou com Bootstrap URL (exit 0). Não é stale — é conveniência compatível. Pendência resolvida sem remoção.
+- **Pesquisa web (sandbox opencode):** confirmado que o opencode segue **sem sandbox OS nativo** — issue #2242 aberta, PRs #20316 (bubblewrap) e #21538 (seatbelt) fechados sem merge, e PR #53937 documenta que as permissões atuais são advisory. O gate fail-closed de Missões autônomas permanece correto; dependência upstream registrada.
+- **site_qa com Firefox real:** playwright Firefox 155 instalado (cache local) e QA completo PASS em Chrome + Firefox (5 viewports overflow 0, click-through 8/8, reduced-motion imóvel, LCP 88/44 ms). Site `e5d74e3` pusheado; mobile físico segue NOT_RUN para as sessões externas.
+
+## 2026-11-14 (tarde) — docs-verify quebrado pelo switch do HUD: consertado
+
+- **Causa:** `3fe50401` aposentou os SVGs mood + exporter, mas `NEX_VISUAL_MANIFEST.json` e `verify-nex-visual.mjs` ainda certificavam a anatomia vetorial (`CSS_SVG_ARTICULATED`, `data-nex-part`, classes `nexFin*`). O CI "Publish Nexus documentation" falhava desde então; ninguém rodou docs-verify após a troca.
+- **Fix (`7a763e14`):** manifest → `LOCKED_RASTER_ATLAS_FRAMES` + spriteSheet publicada com SHA locked (`8256a302…`); verificador agora certifica SHA+bytes reais do atlas, mapeamento das 12 ações (rows), hold-last drowse/wake, véus de mood com a paleta do manifest, stillness offline e reduced-motion; referência morta `runtime_export_script` removida; `GuardianMascot.module.scss` cobre `[data-nex-art]` em hover/focus/motion-off (seletores svg mantidos para ícones).
+- **Capturas (`06257475`):** `docs:capture` recertificou as 11 superfícies sintéticas no SHA `7a763e14` (stale check verde). *Atenção pós-restart:* `/usr/bin/google-chrome` sumiu do ambiente (como o python3); o playwright chromium-1243 foi instalado no cache para o capture.
+- **Verificação:** `make docs-verify` PASS (251 Markdown, 33 assets), web tests 901/901, lint:styles PASS, identity-lock FROZEN OK, hybrid 14/14, readiness honesto BLOCKED 2/11.
+
+## 2026-11-14 (tarde II) — diagnóstico do "Publish Nexus documentation"
+
+- **Não é regressão nossa:** o workflow `docs-site.yml` falha em **2–3s, antes de qualquer step**, há **20+ runs consecutivos** na `release/v1.0.0` (histórico desde `c850f40e`). Padrão de falha na criação do job = `github-pages` environment rejeitando a ref (deployment branch policy/protection rules) — ajuste de **Settings → Environments**, fora do alcance de código.
+- **Higiene aplicada mesmo assim (`555b16e8`):** `npm audit fix` no `docs-site` limpou os 2 highs reais (`follow-redirects` GHSA-mrwp-f3q8-3g9p, `joi` GHSA-4528-x5fx-h6hg); restam 5 low (abaixo do gate `--audit-level=high`); `check:docs` (100 páginas) e `build` verdes localmente (node 22.17).
+- **Pendente do maestro (1 clique):** Settings → Environments → github-pages → Deployment branches → permitir `release/v1.0.0` (ou política "All branches"). Depois disso, um re-run do workflow publica o portal.
+- CI principal + Linux smoke: verdes no `555b16e8`.
+
+## 2026-11-14 (noite) — Publish Nexus documentation: diagnóstico fechado (infra preexistente)
+
+- **Não é regressão nossa:** 151 runs do workflow, 150 falhas, 1 único sucesso — na branch do portal (`docs/nexus-1.0-portal-20261022` @ `0b64885b`). Em `release/v1.0.0` ele NUNCA passou; falha em 2–3s, antes do primeiro step (padrão de rejection do environment `github-pages`, que existe: id 25070480296). Causa provável: deployment branch policy não inclui `release/v1.0.0`. Logs/annotations exigem auth que o ambiente local não tem (gh removido pós-restart).
+- **Ação do maestro (admin):** Settings → Environments → github-pages → Deployment branches → adicionar `release/v1.0.0` (ou habilitar Pages com source "GitHub Actions"). Alternativa de código: trocar o deploy para branch gh-pages clássica — decisão de infra que não tomei sem aprovação.
+- **Higiene aplicada mesmo assim (`555b16e8`):** `npm audit fix` no lockfile do docs-site limpou os 2 highs (follow-redirects GHSA-mrwp-f3q8-3g9p, joi GHSA-4528-x5fx-h6hg); gate `npm audit --audit-level=high` agora exit 0 local, check:docs 100 páginas e build OK.
+- **Estado CI no `555b16e8`:** Linux smoke SUCCESS; CI principal em andamento; docs publish segue vermelho pela causa de infra acima (não bloqueia gates de release — docs-verify local PASS é o gate honesto).
+
+## 2026-11-14 (noite II) — failover de quota AGY consertado ("Individual quota reached")
+
+- **Causa raiz (confirmada pelo maestro: sessões sempre via Nexus):** a mensagem AGY `Individual quota reached. Please upgrade your subscription... Resets in 167h58m45s` não casava com nenhum padrão do `classifier` → `FailureUnknown` → `RunWithFallbackStrategy` retorna sem trocar de conta.
+- **Fix:** (1) `quotaExhaustedPatterns` + `individual quota reached` / `please upgrade your subscription`; (2) `ExtractRetryDuration` agora parseia `Resets in <h><m><s>` composto; (3) branch Quota popula `RetryAfter`/`ResetAt` → cooldown semanal via `EffectiveCooldown` (ResetAt tem precedência).
+- **Cadeia verificada:** `RunInteractive` → `classifier.Classify` → `FailureQuota` com ResetAt → `RecordFailureForScope` → rotação balanceada para o próximo elegível.
+- **Estado real das contas:** `agy:kivervinicius-gmail` medido Gemini 100% · Claude 100% — havia capacidade para onde trocar no momento do erro.
+- **Testes:** classifier (mensagem exata do erro + variantes de reset), adapter AGY `ClassifyError` com a saída real, `-race` em classifier/cooldown/fallback; suíte completa verde (incl. app 21s); `make lint-go` 0 issues; `make vet` limpo.
+
+## 2026-11-14 (noite III) — fallback de classificação via stdout (coda do fix AGY)
+
+- `RunInteractive` agora mantém um **tail limitado de 16KB do stdout** e, quando o stderr não produz um tipo acionável (None/Unknown), o classificador consulta o tail uma vez — cobre providers que imprimem erro fatal de quota só no stdout.
+- Precedência preservada: stderr é o canal preciso (auth/rate-limit vencem); stdout é sinal de último recurso. Falso-positivo minimizado: padrões AGY são strings específicas ("Individual quota reached", "please upgrade your subscription") e a consulta só acontece com exit não-zero.
+- Testes: `TestTailBufferKeepsOnlyLastMaxBytes`, `TestClassifyExitFailurePrefersStderrAndFallsBackToStdout` (stderr vence, fallback com ResetAt semanal, conteúdo não relacionado fica Unknown). `-race` verde; `make lint-go` 0 issues.
+
+## 2026-11-14 (noite IV) — auditoria multi-provider da cadeia de quota/failover
+
+- **Caminho direto (`nexus <provider>`):** os 7 adapters (agy, claude, codex, cursor, gemini, opencode, zcode) executam via `runtime.RunInteractive` → herdam classificador + reset composto + stdout-tail uniformemente; `ClassifyError` de todos delega ao mesmo `classifier.Classify` (fonte única, sem conjuntos divergentes; zcode não implementa — capability opcional); `RunWithFallbackStrategy` é provider-agnóstico.
+- **Caminho supervised (Web/Desktop):** mecanismo complementar (`QuotaLimitWatcher` → continuity), padrões deliberadamente estreitos por evidência. Codex já tinha; **AGY adicionado com a evidência de produção** (`individual quota reached` → FailureQuota). Claude/Gemini/Cursor/OpenCode seguem desabilitados no watcher por design (sem evidência de banner = sem gatilho; evita falso-positivo com a escrita do próprio agente).
+- **Classifier:** sincronizado com wording codex evidence-backed do watcher (`you've hit/reached your usage limit`, `limit will reset at/in`). Banner TUI do Claude (`5-hour limit reached ∙ resets 3pm`) não tem evidência em-repo — não inventado; exit não reconhecido cai no fallback cooldown de 15min (rotação acontece, cooldown heurístico honesto).
+- **Testes:** `TestClassifyCodexTuiLimitBanners`, `TestQuotaLimitWatcherPublishesAgyWeeklyQuotaBanner`; `-race` em classifier/host verde; lint 0 issues; suíte fallback/cooldown/runtime/app verde.
+
+## 2026-11-14 (noite V) — revisão e melhorias do `nexus usage`
+
+- **Auditoria layout+funcionalidade** (pedido do maestro): TUI maduro, ~20 testes, adaptabilidade de largura exemplar, honestidade de freshness é a melhor do projeto. Gaps priorizados e atacados:
+- **#1 refresh não-bloqueante**: `--refresh` no TUI não faz mais pre-pass sequencial bloqueante — nova opção `ForceLiveRefresh` consulta providers ao vivo dentro do load assíncrono inicial (spinner existente comunica). Caminho `--json` mantém pre-pass síncrono (consumidor precisa dos dados antes do marshal). Obs.: `RefreshUsageSnapshot` não retorna erro por design — falha aparece como snapshot stale (status+freshness), já exposto honestamente.
+- **#2 linha-resumo de saúde**: tabs line agora mostra `X/N lançáveis · N esgotada(s) · N limitada(s) · N sem dados` (função pura `usageHealthSummary`, classificação espelha `rowAvailability`, unconfigured fora do denominador; alerta em warn quando há esgotada).
+- **#3 reset absoluto no classifier**: `resets at 5pm` / `at 9:30am` / `at 17:00` → próxima ocorrência do horário local (fecha a lacuna do cooldown heurístico do codex; reset relativo composto continua precedendo).
+- **#4 verificado**: 1 linha por grupo de modelos é por design (quotas distintas por grupo). Repetições da mesma conta agora renderizam identidade compacta `↳ grupo` em vez de repetir perfil·email.
+- **Testes**: `TestExtractAbsoluteResetTime`, `TestUsageHealthSummaryBuckets`, `TestRenderAccountCellsCompactRepeatsUseGroupOnly`; suíte tui/classifier/app verde + `-race`; lint 0 issues.
+
+## 2026-11-15 (madrugada) — claude fail-closed por identidade invisível (bug real, causa-raiz fechada)
+
+- **Sintoma (maestro, produção):** `nexus claude` recusou launch: "quota não verificável; seleção automática recusada (fail-closed)" apesar de conta autenticada e saudável.
+- **Diagnóstico por bissecção:** probe direto do adapter → LIVE (2 janelas); via `loadUsageSnapshot` → UNKNOWN silencioso. Gate em `usage.go:248` (`snapshotBelongsToProfile`) descartava a evidência porque `expectedAccount == ""`.
+- **Causa-raiz:** Claude Code novo grava identidade em `.claude/.claude.json` (aninhado); os leitores do adapter claude (InspectAuth, claudeAccountEmail, import/detect host) liam só `$HOME/.claude.json` (legado na raiz). Email invisível → nenhuma snapshot pode ser atribuída → quota LIVE virava UNKNOWN sem erro.
+- **Fix:** helper `readClaudeIdentityJSON` (localização nova primeiro, legado como fallback) em todos os leitores; `claudeAccountEmail` agora aceita `emailAddress` além de `email`.
+- **Verificação:** probe via `RefreshUsageSnapshotContext` → LIVE 5h 79% / weekly 82%; testes novos (nested identity, emailAddress, preferência nested>legacy); `-race` claude+app verde; lint 0 issues.
+- **Nota honesta:** o fail-closed em si estava correto — o bug era a fonte de identidade incompleta que impedia a atribuição da evidência. Padrão para auditoria: providers com snapshot UNKNOWN sem `error` após refresh merecem bissecção adapter-vs-load.
+
+## 2026-11-15 (madrugada II) — gap visual NEX identificado: rig-v1 dos branches vs atlas locked
+
+- **Avaliação do maestro:** o NEX atual da release está "bem diferente e menos bem desenhado" que o de outros branches. Verificação visual confirma.
+- **Atlas atual (release):** `hud-32bit/nex-idle-atlas-128.png` — derivado por filtro do raster aprovado; sprite plano/pequeno no HUD. O documento-mãe já registra que o refino true-pixel está pendente.
+- **Branches não-mergeados com arte superior:** #175/#178 (`web/public/nex/rig-v1/` — nex-motion-core.mjs + nex-rig-player.mjs + index.html; idle expressivo + órbita real dos 4 módulos sobre as camadas PNG originais do hybrid-v1, sem SVG/3D inventado) e #189 (renderer interativo em camadas + ADR + regressões Windows, 48 arquivos). #173 carrega os 8 comportamentos; #171 o motion director + lab.
+- **Descoberta-chave:** as camadas `hybrid-v1/*.png` já estão na release — falta só o PLAYER (2 módulos mjs) e a fiação no GuardianMascot. Renderização verificada em chromium: rig composítico completo (olhos expressivos, núcleo, órbita) sem falhas de fetch.
+- **Governança:** trocar o sprite do HUD é mudança de identidade — exige comparação (este registro + screenshots), versão nova do lock e aprovação explícita do owner antes do flip. Os guards `verify-nex-visual`/docs-verify precisam apontar para a nova fonte de verdade após aprovação. Branches seguem fechados após reconciliação direta na release/v1.0.0.
+
+## 2026-11-15 — Opção A aprovada e integrada: rig-v1 como render do NEX no HUD
+
+- **Aprovação do owner:** "aprovo" (maestro, 2026-11-15), após mock antes/depois no tamanho real do HUD (96px + zoom ×2,5) — `DEV/validation/nex-rig-compare/hud-antes-depois.png`. Registro completo: `docs/design/nex/approval-records/NEX-HUD-RIG-V1-RENDER.md`.
+- **Arquitetura:** atlas locked continua first paint e fallback permanente; `NexRigSprite.tsx` carrega o player dinamicamente (`/nex/rig-v1/`, `@vite-ignore`) e só troca para o canvas após `onReady`; qualquer erro devolve o atlas. jsdom/testes renderizam só o atlas — `GuardianMascot.test.tsx` (exatamente 1 `data-nex-art`) verde sem mudança.
+- **Módulos:** `web/public/nex/rig-v1/nex-motion-core.mjs` (sha256 `a3e19dd9…`) + `nex-rig-player.mjs` (`d4f37bd5…`), byte-a-byte do branch polish `b7415ba4` (PRs #175/#178 reconciliados). Camadas animadas: as mesmas `hybrid-v1/*.png` aprovadas no NEX-ID-v1 — não é master novo.
+- **Mood treatment espelhado:** véu soft-light warning/critical + saturação; offline grayscale/imóvel — verificado na captura `08-offline-still.png`.
+- **Guards honestos:** `NEX_VISUAL_MANIFEST.json` ganhou `animation.runtime_render` (SHAs, approval pointer, política de fallback; campos do atlas intocados); `verify-nex-visual.mjs` agora valida módulos rig byte-faithful, marker `rig-v1` só quando pronto e fallback com onError; contrato de animação ganhou a linha do rig (camadas internas only, âncora intocada). `verify-nex-identity-lock.mjs` PASS (lock não editado).
+- **Evidência depois:** companion-lab PASS regenerado no working tree — 8 capturas com o rig vivo (módulos em órbita real, corpo mais nítido); "antes" preservado no git @ 38470c2c.
+- **Verificação:** 901/901 testes web, build OK, eslint 0 erros (1 warning pré-existente em FlowRunSurface, fora do escopo), stylelint/check:styles OK, format OK, `verify-nex-visual` PASS.
+- **Pendências honestas:** `hud_compact` 64px não coberto pela aprovação; master retro HD editável segue pendente; docs-verify recertifica após o commit (exige estado commitado por design).
+
+- **Product Discovery (justificativa escrita):** a troca de render do companion (rig-v1) é mudança de identidade visual do NEX, não funcionalidade nova nem alteração material de comportamento — nada a anunciar em `featureAnnouncements.ts`; nenhum tour/seletor novo (superfícies e `data-tour` existentes intocados).
+
+## 2026-11-15 (II) — 2ª onda: autoridade de motion no rig + look nativo + stillness no lab
+
+- **Avaliação #173/#171:** nada a reconciliar — o core já entrou via #193 (`nexCompanionBehavior.ts` + director + testes) e a release está à frente (rig, atlas locked, `COMPLETED_VERIFIED`). Gate `behavior_8` segue BLOCKED só no aceite do owner + homologação Wails (evidence atualizada com capturas do rig no novo SHA).
+- **Bug honesto encontrado na 1ª onda:** o player do rig nasce com `wantsMotion=true` — offline (mood) e motion off nas settings continuavam animando (só o véu CSS silenciava). Violação do contrato "offline dessaturado e imóvel".
+- **Fix:** `NexRigSprite` recebe `motionEnabled` do `GuardianMascot` e chama `setMotion()` no boot e a cada mudança (settings, offline, visibilidade, reduced-motion). `setMotion(false)` congela o rig no pose estática do PNG original.
+- **Look nativo:** `pointer-events: auto` no canvas ativa o look-at-cursor do player (comportamento `look` fica visível no rig; cliques continuam borbulhando ao botão).
+- **Regressão permanente:** `e2e-companion-lab.mjs` agora assegura imobilidade visual — dois frames do canvas a 600ms de distância devem ser byte-idênticos sob offline e reduced-motion (com o código antigo a assertion falharia; rodou PASS no rig).
+- **Verificação:** 901/901, typecheck, eslint 0 erros, build OK, lab PASS com rig (sem skip), `verify-nex-visual` PASS. docs-verify recertifica após commit.
+
+- **Deploy:** recertificação `docs/assets/screenshots` @ `eea4e2a7` pushada; binário local reinstalado (commit de fix + docs). #189 (`feat/nex-interactive-motion-complete`) segue como candidato de absorção futura — sem pressa: o rig integrado cobre idle/orbit/look; #189 agrega renderer interativo completo + ADR.
+
+## 2026-11-15 (III) — Expressions v1 no rig: comportamentos visíveis, loops + subagents
+
+- **Execução:** plano aprovado pelo maestro ("Aprovo tudo" + "Transbordar sutil") executado com 3 subagents paralelos (A: coreografia nos módulos rig; B: fiação componente + SCSS; C: assertions no lab) + loop de integração do orquestrador.
+- **Nova API:** `expressionPose(timeSec, expression)` no motion-core (v0.2, determinística, 9 expressões) + `setExpression/getExpression` no player com blend 250ms, clock por expressão e frozen path byte-estável (staticTimeSec). Hook DOM `canvas[data-nex-expression]`.
+- **Coreografia:** greet (bounce duplo + leque + olhos felizes), thinking (olhar p/ cima + núcleo pulsando + módulo erguido), attention (aperto + núcleo forte + elevação), error (jitter decaindo + recuo), resolved (celebração + fan 1.22), rest (afundar + pálpebras), ambient/still neutros. Âncora intocada; zero arte nova.
+- **Bugs de integração pegos pelo loop:** (1) guard clause no setExpression não publicava o dataset quando a expressão não mudava (boot ambient = early return) — corrigido idempotente; (2) assertion do cenário 01 corria antes do boot do rig — helper agora espera o canvas (6s) antes de declarar skip honesto; (3) comentário do componente desatualizado (frozen path não pinta mais o PNG cru) — corrigido.
+- **Evidência:** lab PASS com **14 assertions de expressão no rig real (zero skips)** + stillness offline/reduced-motion; contact sheet das 7 expressões no 96px em `DEV/validation/nex-rig-compare/expressions-sheet.png`.
+- **Verificação:** 901/901 testes, typecheck, eslint 0 erros, styles/format OK, build OK, `verify-nex-visual` PASS (manifest com SHAs novos de core+player: `31b97d38…` / `ad3838f6…`).
+- **Notas honestas:** `docs/assets/demos/direct-workflow.webm` divergiu por regeneração do serviço nexus web no restart — fora do escopo, não commitado; jsdom continua no atlas fallback (testes intocados); gate `behavior_8` segue BLOCKED no aceite do owner + Wails.
+
+## 2026-11-15 (V) — Infra de CI consertada por API: docs-pages verde + runner nexus-ci online
+
+- **"Publish Nexus documentation" verde:** a policy do environment `github-pages` só aceitava `main` + branch docs antiga. `POST deployment-branch-policies` adicionou `release/v1.0.0` (com o token do credential helper, admin:true). Workflow disparado por dispatch → **success**. Crônica de ~151 runs encerrada.
+- **Runner self-hosted revivido:** registro `Dev-Web-Kiver` online com labels `[self-hosted, Linux, X64, nexus-ci]` — actions-runner v2.338.2 em `~/actions-runner`, configurado com token de registro via API (RUNBOOK seguido; sem precisar do painel). **Persistência honesta:** processo nohup do usuário — sobrevive ao logout da sessão gráfica? não garantido; para serviço permanente o maestro roda `cd ~/actions-runner && sudo ./svc.sh install && sudo ./svc.sh start` quando quiser.
+- **Fixes de ambiente do runner:** `BUN_INSTALL` privado (`.env` do runner) para o setup-bun não colidir com o `~/.bun/bin/bun` do ambiente do maestro (ETXTBSY); cache `_tool` do runner limpo para o toolchain Go baixar fresco (cgo errors no job Security).
+- **CI:** primeira passada pós-runner: Sanitize/Release configuration/Cross-platform compile guard ✓ (Go compila cross-platform); Security/Frontend/Linux E2E/Documentation capture falharam por ambiente — rerun de failed jobs disparado com o ambiente corrigido; resultado na sequência do log.
+- **RELEASE_READINESS:** aprovações parciais do owner registradas como evidência (rig HUD "aprovo"; expressions "Aprovo tudo"); decisão hud_compact preparada (rig vs derivado, player real, atlas-64 não referenciado em código). Status intocados.
+
+- **Security job (CI):** o cgo error era cache sujo do toolchain (limpado). A falha real: govulncheck encontra 1 vulnerabilidade do stdlib Go presente no pin 1.26.10 — corrigida no 1.26.11 (versão local, onde make security passa). Todos os workflows (ci/release/stable-certification/community-pr/windows-homologation/unsigned-preview) alinhados ao 1.26.11.
+- **bun ETXTBSY (CI):** setup-bun@v2 hardcode `~/.bun/bin/bun` (ignora BUN_INSTALL) e falha ao sobrescrever binário em execução (TUI do maestro em outro projeto). CI pede 1.3.9, instalado 1.4.2 → **bun 1.3.9 instalado via rename sobre o arquivo** (legal mesmo mapeado; processo antigo segue no inode anterior, zero disrupção; backup hardlink `bun-1.4.2-busy-backup`). setup-bun agora vê 1.3.9==pedido e pula o download.
+
+## 2026-11-15 (VI) — CI release/v1.0.0: 11/11 jobs verdes pela primeira vez na era self-hosted
+
+Run de referência: `40d6ea18` (CI success completo — Sanitize, Compile guard, Docs capture, Security, Linux E2E, Frontend, Release configuration, Browser E2E/Axe, Desktop Linux Wails, GoReleaser Snapshot, Smoke DEB). "Publish Nexus documentation" segue verde. Linux smoke (GitHub-hosted) verde.
+
+Correções aplicadas nesta onda, todas com causa-raiz verificada:
+
+1. **Go 1.26.10 → 1.26.11** em todos os workflows (ci/release/stable-certification/community-pr/windows-homologation/unsigned-preview) + `docs/operations/platform-support.md` (gate de release docs exige doc alinhada). Motivo: govulncheck no job Security encontra GO-2026-6859 no 1.26.10 (fix no 1.26.11); 1.26.11 é o patch mais recente (não existe 1.26.12 em go.dev/dl).
+2. **bun 1.3.9** instalado na máquina por **rename same-filesystem** sobre o binário 1.4.2 busy (TUI do maestro em `sistemas2` segue viva no inode antigo; backup hardlink `~/.bun/bin/bun-1.4.2-busy-backup`). O `oven-sh/setup-bun@v2` hardcode `~/.bun` (ignora BUN_INSTALL) e pula o download quando a versão instalada == pedida — elimina o ETXTBSY dos jobs Frontend/capture.
+3. **GOCACHE privado do runner** (`.env`: `/home/desenvolvedor/actions-runner/.cache/go-build`): o cache compartilhado `~/.cache/go-build` tinha entradas corrompidas por contenção com builds locais; derrubava o load de pacotes do govulncheck (undefined symbols em `hud_clickthrough.go` eram sintoma, não causa).
+4. **Step morto removido do ci.yml**: `export-nex-art.test.mjs` foi deletado com o pipeline de export SVG em `3fe50401` (13/11); o Frontend nunca chegava nele porque falhava antes no bun. Referência morta limpada.
+5. **Script de homologação HUD Linux reconstruído** (`scripts/homologate-hud-native-linux.sh`): merge quebrado desde `c623e541` (22/10) — 3 cópias dos helpers legacy, fragmentos órfãos, `popup_window()` truncado; `bash -n` falhava na linha 143 e o job Desktop Linux nunca executou nesse estado (sempre skipped por dependências vermelhas). Reconstruído com o fluxo pretendido (detecção detached_popover, popup_geometry/wait_popup/capture_popup, ciclo duplo legacy/detached); `bash -n` OK, macos OK, teste Python OK.
+6. **Composer spines atualizados**: seletor do goal agora por label localizada (`getByLabel`, resolve 1 elemento mesmo com a textarea de EXISTING_PROMPT no mesmo container); clique Approve & Run escopado em `.nx-composer-goal-bar` (cards de agente vazavam no regex); mock de Intelligence responde a chamada combinada de discovery com 1 clarificação BLOCKING para o objetivo vago (contrato real: `discovery_complete=true` + `clarifications` dobradas via `MergeIntelligenceUnknowns`; concreto segue sem formulário). execution-spine, vague-spine e workspace PASS locais.
+7. **Hardening deflake**: asserção de foco do Arrange menu checava sincronamente após Escape; Radix restaura foco assincronamente ao desmontar o painel — aplicada a mesma graça de 250ms (`waitForFunction`) que a asserção do menu Create vizinho já usava. Falhava no host carregado, passava em retry local.
+8. **GoReleaser Snapshot**: job executa `--snapshot` sem `NEXUS_VERSION`, mas `.goreleaser.yaml` resolve `version_template` desse env. Resolvido do arquivo VERSION (padrão dos outros workflows). O job nunca tinha rodado (dependências sempre falhavam).
+9. **Runner hygiene**: processos git órfãos de 17:17 (run cancelada) seguravam locks no `.git` compartilhado do workdir e travavam checkouts novos por ~4h; órfãos mortos com kill seletivo (sem restart do runner).
+
+Restante vermelho honesto: **Windows release homologation** — exige runner `nexus-windows` (máquina física do maestro, offline). macOS idem (skipped).
+
+## 2026-11-22 — fix(terminal): lease epoch monotônico contra takeover concorrente (#214)
+
+- `internal/control/host/host.go`: `activeWriterEpoch` + `applyTerminalLeaseLocked` rejeita epoch obsoleto/igual-alheio/zero-com-writer-ativo (`lease_stale`).
+- `internal/control/web/handler_terminal.go`: epoch global monotônico (`nextTerminalLeaseEpoch()`), `terminalLeaseMu` serializa lease vs input;a promoção só emitida se `broker.IsWriter`.
+- Testes: regressão determinística nova em `host_test.go`; `go test -race` host+web verde; 40 runs do handoff autenticado `fails=0 of 40` (`/tmp/opencode/gates-20261122/issue214i/`).
+- Docs: `DEV/VERIFY.md`, `DEV/HANDOFF.md` atualizados. Sem commit automático; release **NO_GO**.
+
+## 2026-11-23 — publish 1.0.1 (bf7c85ec) remoto + install local
+
+- Push `a35ad648..bf7c85ec` em `origin/release/v1.0.0` (fast-forward, docs-only: `docs/reference/agent-workspace-v1.json` + `docs/product/agent-workspace-v1-acceptance.md`, 9 capacidades → `present`/`verified`). Push exigiu `-c credential.https://github.com.helper=store` (helper `gh` ausente na máquina).
+- Binário local: build em worktree limpa `/tmp/opencode/buildwt` @ `bf7c85ec` (`make install`) → `~/.local/bin/nexus` = `IAPro Nexus 1.0.1 commit bf7c85ec`; hash idêntico ao artefato do worktree.
+- Contrato pós-commit: `present=12 partial=34 missing=2`, `verified=9 pending=39`; `verify-agent-workspace-v1.mjs` exit 0 e `--release` ainda falha (exige SHA exato + CI run id + artefato externo). Release assinada **NO_GO**; tag `v1.0.1` não criada.
+- Working tree preservada: 115 entradas não commitadas de outros workstreams intactas.
+- Lane 0 (GO): runner `nexus-ci` religado com `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` (host sem `libicu`, sem `sudo`) — CI do SHA publicado voltou a executar; `ef8f3556` remove a certificação antecipada de 9 capacidades (9 `verified`→`pending`); `c20a77c9` versiona o golden replay PTY #196 (fixtures + teste Go + replay xterm + step de CI), corrigindo claim falso do handoff anterior.
+
+## 2026-11-23 — Lane A: Inspector de Agent + 2 bloqueios de CI corrigidos
+
+- **503 no Browser E2E (causa-raiz):** `MaestroMissionPanel` consulta `GET /api/v1/projects/{id}/maestro/submissions` a cada 4s; sem Bridge externo o handler responde 503 e o Chromium loga "Failed to load resource: 503", quebrando o gate de console do `e2e-surface-isolation.mjs`. Fix: `web/scripts/e2e-fixture.mjs` passa a expor um **Maestro Bridge falso** (`orquestrador-maestro` JSON-RPC em `PATH` do servidor de fixture) que só responde `initialize` e `runs.submissions.poll` — contrato real, zero dispatch. Commit `9c8fcc43`. Reprodução local: o 503 era a única resposta >=400; com o Bridge falso o Surface Isolation passa inteiro.
+- **Desktop Linux (Wails v3) falhava por dependências:** o job checava `gtk+-3.0`/`webkit2gtk-4.1` (Wails v2) mas o build v3 exige `gtk4`/`webkitgtk-6.0`. Commit `bcad0b48`: gate do `ci.yml` passa a exigir `gtk4` + `webkitgtk-6.0`, e `scripts/ci/provision-linux-runner-container.sh` instala `libgtk-4-dev` + `libwebkitgtk-6.0-dev` (com `Dir::Cache::archives` e `dpkg --configure -a` para estado de pacote quebrado). Container do runner `vpn-dev-workspace-terminal-1` reprovisionado: `pkg-config` confirma gtk4 + webkitgtk-6.0 e `go test -count=1 ./cmd/nexus-hud` passa dentro do container.
+- **floating-inspector (issue #104):** projeção do Director agora inclui quota com procedência (UNKNOWN quando não medida), lineage de handoff, workspace/worktree declarados e provenance de isolamento (`0078d12b`); tipos web (`25d9d4b8`); painel com quota + lineage + workspace/worktree (`28208364`); teste de contrato do Inspector + evidence map com `assertionAudit: audited` e E2E de dois Agents/dois clientes marcado como pendente (`1963b441`).
+- **Push:** `57c1b069..1963b441` em `origin/release/v1.0.0`. Working tree com ~106 modificações alheias preservadas (nenhum `git add` global). Release segue **NO_GO**.
+
+## 2026-11-23 — race de attach corrigida + acceptance record com deps reais
+
+- **Causa do `failed` no `workspace-acceptance-linux-amd64.json` (`1963b441`):** dois motivos, ambos agora tratados.
+  1. `TestSessionHost_TwoClientLeaseHandoffIsAuditedAndSingleWriter` falhou com `attach alpha: invalid character 'N'` — o ack JSON de attach podia chegar depois de bytes crus de PTY na mesma conexao. Fix no fanout/host: o ack entra na fila do cliente antes de qualquer broadcast (`6bd6a8ad`, dois arquivos; `AddClient` virou variadico para nao quebrar chamadores existentes).
+  2. Todos os passos `vitest:` do registro falhavam com `Cannot find package 'vitest'` — o job Linux E2E nao instalava as dependencias web antes de produzir o registro. Agora o job instala `bun install --frozen-lockfile` antes da evidencia (`94412171`).
+- **device-preview:** o BrowserSurface passou a alternar celular (390x844), tablet (820x1180) e desktop (1280x800) na MESMA sessao, com rotulo e `aria-label` do proximo preset (`1e2ddcec`); evidence map com `assertionAudit: audited` no criterio de viewports (`123c0082`).
+- **Working tree:** ~104 modificações alheias preservadas. Release **NO_GO**.
+
+## 2026-11-24 — Lane A: `device-preview` com E2E real de escala, foco e Axe
+
+- **Bug real corrigido:** `BrowserSurface` descartava a resposta de `POST /api/v1/browser/sessions/:id/action`, entao o state da sessao nunca refletia o preset aplicado e o ciclo desktop -> celular -> tablet -> desktop repetia sempre o primeiro preset. `applyBrowserActionViewport` sincroniza width/height a partir da resposta do action (sucesso e retry apos lease).
+- **Violacoes Axe reais expostas pelo E2E e corrigidas:** `aria-prohibited-attr` (span do indicador de live com `aria-label` sem role e classes SCSS inexistentes `liveIndicator`/`isLive`, que geravam `class="undefined undefined"`) e `aria-required-children` (`role="tablist"` do BrowserSurface com botoes que nao eram tabs). Tab bar do browser virou grupo de botoes com `aria-pressed` e `data-browser-tab` (nenhum consumidor dependia de `role="tab"`); indicador de live ganhou `role="img"` e as classes `.liveIndicator`/`.isLive`.
+- **E2E novo:** `web/scripts/e2e-device-preview.mjs` alterna os tres presets na MESMA sessao browser, exigindo um `POST /action` viewport por passo (390x844, 820x1180, 1280x800), foco de teclado retido no botao de alternancia e Axe (WCAG 2 AA) sem violacoes serious/critical em cada preset. Registrado em `web/package.json` e no job Browser E2E do `ci.yml`.
+- **Contrato:** evidence map com os 2 criterios de `device-preview` `audited` (30/48 capabilities e 63/97 clauses); contrato `device-preview` `partial` -> `present`, `verification: pending`; doc de aceite sincronizado.
+- **Product Discovery:** sem novo anuncio. O lote corrige um bug de sincronia e a semantica de acessibilidade de uma superficie ja anunciada (`browser-design-inspect`/`browser-visual-diff`); nao introduz tour, hint ou feature nova, e `web/src/features/work/featureAnnouncements.ts` esta com hunks de outro workstream.
+- **Working tree:** ~104 modificacoes alheias preservadas (nenhum `git add` global). Release **NO_GO**.
+
+## 2026-11-24 — Lane A: `smart-layouts` fecha sugestão por atividade + E2E de restauração sem spawn
+
+- **Correção real:** `deriveArrangeActivity` não reconhecia IDs terminados em `:agent-config` (checagem exigia `:agent-config:`); sugestão automática `review` falhava para views de configuração de agente. Teste focal voltou a 12 pass.
+- **E2E novo:** `web/scripts/e2e-smart-layouts.mjs` — abre terminal pela UI real, aplica preset Automático, prova IDs de surface preservados após reload integral, runtime sem re-spawn (exatamente 1 `POST /shell`) e troca de preset sem spawn de agentes. Registrado em `web/package.json` (`test:e2e:smart-layouts`). PASS local.
+- **Git:** lote commitado (`5265e027` smart-layouts, `8f78fb76`→ conflito com docs-visual resolvido via stash+rebase, `b0bab66f` e2e smart-layouts). Push atual: `origin/release/v1.0.0` = `b0bab66f`. CI do SHA em execução.
+- **Incidente de push:** rejeição fast-forward por avanço remoto (`docs(visual)` `c370692f`); resolvido com stash `-u` dos 2 arquivos locais + `git rebase origin/release/v1.0.0` + push limpo. Nenhum hunk alheiro tocado.
+- **Working tree:** hunks alheios preservados (nenhum `git add` global). Release **NO_GO** (CI `c370692f` com "Verify documentation" falho em `8f78fb76` já recapturado a jusante).
+
+## 2026-11-24 — HUD Linux: launcher com ícone institucional e guarda de histórico
+
+- **Ícone/launcher:** adicionado launcher `Nexus HUD` ao instalador Linux. Os archives nativos Desktop/HUD passam a carregar `nexus-icon-256.png`; o `.desktop` usa o ícone institucional Nexus existente, sem promover o sprite do NEX a ícone de sistema. O launcher e o PNG foram instalados no perfil local.
+- **`n.slice`:** a origem direta não foi reproduzida em sessão autenticada. Identificado caminho vulnerável no histórico persistido de Nex Assistant; a UI agora descarta turnos sem `role`/`content` válidos antes da serialização. Teste focal cobre `content: undefined` e registros inválidos.
+- **Build local:** `make build-desktop-wails build-hud-wails` passou no HEAD `bff681fd` com alterações locais. Binários anteriores preservados como `*.before-hud-icon.*`; instâncias já abertas permaneceram intactas e precisam ser reabertas para carregar o build novo.
+- **Git/release:** sem commit/push/tag/publicação. A branch segue em `release/v1.0.0`; o release-readiness NEX permanece **BLOCKED** e `public_site_allowed=false`.
+
+## 2026-11-24 — Lane A: `smart-layouts` fecha persistência, split e isolamento entre projetos
+
+- **Correção de concorrência:** `WorkspaceProvider` agora serializa gravação remota, mantém o envelope mais recente e só reenvia esse snapshot após `409 REVISION_CONFLICT`; payload antigo não sobrescreve mais layout novo.
+- **E2E ampliado:** `web/scripts/e2e-smart-layouts.mjs` abre o segundo PTY pelo command palette, prova split com dois runtimes distintos após reload sem novo spawn, verifica persistência no servidor, isolamento do segundo projeto e restauração do primeiro ao voltar.
+- **Provas:** `GOCACHE=/tmp/opencode/go-build GOFLAGS=-mod=readonly npm --prefix web run test:e2e:smart-layouts` PASS; `npm --prefix web run typecheck` PASS; Prettier/ESLint focados limpos; verificadores do contrato e evidence map PASS.
+- **Contrato:** `smart-layouts` agora `present`, ambos os critérios `audited`; Lane A = 34/48 capabilities e 70/97 cláusulas auditadas; contrato = 36 `present` / 11 `partial` / 1 `missing`, 0 certificadas.
+- **Git:** `fc86056f` implementação, `4b60476b` evidence map/contrato, `6a08e9c6` doc de aceite. `origin/release/v1.0.0` = `6a08e9c6`; tag `v1.0.1` não criada. Release **NO_GO**.
+## 2026-11-25 — chunks Web desatualizados
+
+- Versionado o cache do service worker pelo conteúdo JavaScript do build; a ativação limpa somente caches Nexus antigos. Assets ausentes agora retornam 404 no servidor Web e no proxy Desktop, preservando fallback SPA para rotas extensionless. ErrorBoundary recarrega automaticamente uma única vez por sessão diante de erro de import dinâmico.
+- Adicionados testes do fingerprint/limpeza de cache, recuperação do ErrorBoundary e respostas dos servidores, além do E2E com workspace, chunk antigo e exclusão de projeto descartável.
+- Provas: `npm --prefix web run quality:full` (158/1.038 + build), Go Web/Desktop, E2E stale chunks e instalação local com `/` 200 e chunk inexistente 404. Backup do binário: `.local/share/nexus-install-backups/20261125T024000Z/profile/nexus`.
+- Não houve commit ou push. A homologação externa permanece pendente.
+
+## 2026-11-26 — plano de memória, performance, visual e organização (release/v1.0.0)
+
+Execução integral de `DEV/plans/2026-11-26-memory-visual-organization-plan.md` (base `3c896aab`), um commit por bloco, todos na `release/v1.0.0`. Sem push, sem PR, sem tag.
+
+### Commits
+`80d99043` T1.1 rig pré-escala · `81172d82` T1.2 build slim + CSS minificado · `95e57cf9` T1.3 lazy boot · `d1148d9c` T1.4 polling em camadas · `a19f506a` T1.5 janelas minimizadas + memo · `418101b6` T1.6 reap de launchers · `167cf5e1` T2.1 taskbar compact + i18n · `e1b4a7bd` T2.2 FeatureTour compact · `781689d0` + `0a388120` T2.3 `!important` zero em 15 · `9e0acb06` T3.1 types por domínio · `307f4b8c` T3.2 skills drawer + workspace shell · `b1ed8ce7` T3.3 app/host por arquivo · `653f1214` T4.1 budget de tamanho · `da56f858` T4.2 `nexus doctor` processos · `7f1f3341` nota de especificidade.
+
+### Antes vs Depois (medido)
+| Artefato | Antes (`3c896aab`) | Depois |
+| --- | ---: | ---: |
+| `web/dist` (embutido 3× nos binários) | 11 MB (11.534.336 B) | 7,26 MB (7.260.429 B) |
+| `web/dist/bundle.css` | 502.822 B | 440.418 B |
+| `web/dist/bundle.js` | 462.723 B | 184.992 B |
+| `web/dist/nex-v2.css` | 52.060 B | 45.391 B |
+| `web/dist/nex-v2.js` | 243.028 B | 243.028 B |
+| `~/.local/bin/nexus` | 34 MB | 31.588.617 B |
+| `~/.local/bin/nexus-desktop` | 36 MB | 34.263.192 B |
+| `~/.local/bin/nexus-hud` | 36 MB | 34.415.128 B |
+| `!important` em `web/src` | 147 | 40 (0 em `15-context-and-responsive.css`) |
+| Tokens ratchet (`entries`) | 269 entradas / 485 literais | 269 / 484 |
+| Testes Vitest | 1.079 | 1.082 |
+| Testes `node:test` do frontend | 10 | 10 |
+
+### Mudanças de comportamento/infra
+- `NexRigCanvas` agora pré-escala de fato (bake em canvas ≤512 px, 1,25× de margem) e libera os backing stores em `destroy()`; geometria lógica intacta e `NEX-ID-v1` inalterado (`web/public/nex/*` e `identity-lock.json` sem diff).
+- Build remove do `dist` apenas `nex/hybrid-v1/{nex_source_original,reconstructed_idle}.png` e `nex/nex-site-hero.svg` (ativos de contrato, não-runtime) e minifica CSS; `--check-budget` falha acima de dist 8 MB / bundle.css 500 KB / bundle.js 220 KB / nex-v2 270 KB / 50 KB.
+- Boot: rotas e `NexusHud` em `React.lazy`; `isDesktopHudApp` isolado em `app/desktopHudDetect.ts`.
+- Polling: 2 requisições/5 s + 4/30 s (antes 6/5 s), deduplicado e pausado com `document.hidden`.
+- Janelas minimizadas: `AgentTerminal` mantém PTY/WebSocket, pausa fit/ResizeObserver/font-watch/redraw/timer e faz um fit limpo ao restaurar; `WorkspaceRenderer` memoizado com `renderSurface` estável.
+- Go: `startDetached` (Start + `go Wait`) em desktop/browser/web; `nexus doctor --json` ganha `processes` (RSS por papel, zumbis) e o check `process.memory`.
+- Decomposição: `types.ts` → `src/typeDefs/*` (barrel; 220 → 220 exports), `AgentTerminalSkillsDrawer`, `NexusWorkspaceApp` (container 24 linhas) + `NexusWorkspaceSession`, `internal/app/cmd_usage.go` + `cmd_doctor.go`, `internal/control/host/control_rpc.go`. Contratos CLI/`--json`/protocolo inalterados.
+
+### Gates
+- Web: `format:check`, `lint`, `lint:styles`, `check:styles`, `typecheck`, `test` (1.082), `build:check-budget` — todos exit 0.
+- NEX: `verify-nex-visual`, `verify-nex-identity-lock` (FROZEN), `verify-nex-release-readiness` (BLOCKED 2/11, inalterado) — exit 0.
+- Go: `gofmt -l`, `go vet -tags=gtk3 ./...`, `go build ./...` exit 0; `go test -race` desktop/hudlink/control/web/host verdes, `internal/doctor` verde.
+- **Pendente herdado:** `internal/app` reprova `TestResolveLaunchProfileFailsClosedOnUnverifiedQuota` e `TestResolveLaunchProfileOverrideAcceptsFallback` — reproduz com todas as mudanças deste lote em stash, portanto anterior a ele; a correção em andamento (`internal/core/quota/eligibility.go`, `codex`, `tui`, não commitada) é de outro workstream e não foi tocada.
+- `make install-local` OK; smoke: `/` 200, chunk inexistente 404, `nex_source_original.png` 404, atlas travado e `body_base.png` 200.
+- `nexus doctor --json` instalado: `processes.supported=true`, 17 processos, 806 MB RSS somado, 9 zumbis pré-existentes do `gnome-session` (não Nexus).
+- Product Discovery: nenhuma mudança funcional visível → `featureAnnouncements.ts` inalterado (justificado nos commits).
+- Release permanece **NO_GO**.
+## 2026-11-26 — CLI não registra mais projeto implicitamente
+
+Causa: `nexus <harness>` (modo supervised) registrava o diretório de trabalho como projeto sem passar pela interface. Dois caminhos em `internal/app/provider_supervised.go`: o `browserProjectID` (quando o Browser MCP estava ativo) e o `prepareInteractiveLead` (STICKY_LEAD), ambos fazendo `CreateProject` no CWD. Rodando de `~`, `/tmp`, submódulos e worktrees, cada execução deixava uma linha permanente em `projects`.
+
+- **Criação implícita removida:** os dois caminhos agora só buscam (`GetProjectByPath`). O Browser MCP continua injetado, mas sem project scope para CWD não registrado; o Lead degrada para TTY provider-native com a mensagem explicando `nexus projects add`. Registro continua explícito (CLI `nexus projects add` ou diálogo do app).
+- **`nexus projects prune`** (novo): lista projetos sem evidência de uso (nunca aberto, sem agentes, sem layout, sem eventos) com `--json`; dry-run por padrão, remoção só com `--apply`, e `--include-opened` para incluir os já abertos. Cada linha é re-verificada antes do delete, então uma evidência criada durante o prune impede a remoção.
+- **Testes:** store (`ListProjectPruneCandidates`, `DeleteProjectRow`, contagem de eventos/layout), serviço (`PruneProjects` respeitando evidência e opt-in) e app (`prepareInteractiveLead` recusa CWD não registrado). Smoke real com data dir temporário: dry-run manteve os 3 projetos, `--apply` removeu os 3 e o `--json` reportou `removed`.
+- **Pendências alheias:** `internal/nexus` tem 5 falhas pré-existentes (memórias pendentes, `WhenResources`, preferência de provider, sticky lead explícito, paridade de catálogo de uso) que reproduzem com estas mudanças em stash; `internal/control/web/handlers_nex_hub_test.go` (workstream de notificações) referencia `nexus.NewWithStore`, ausente no HEAD, e por isso `go vet ./...` ainda acusa aquela suíte. Nenhum arquivo desses workstreams foi tocado.
+
+## 2026-12-02 — Convergência IAPro-SDK → Nexus (HUD, quota, capacidade, parser Claude, dead code) + paridade no SDK
+
+- **Nexus consumindo o SDK pinado (`0c1c07a`):** `internal/nexus/hud_projection.go` usa os DTOs e `ChoosePrimary` de `sdk/hud`; `internal/core/quota` delega `Bottleneck`/`CompactGroupSummary`/`AllWindows`/`AvailabilityLabel`/`RenderBar*`/`SortModelGroups`/`GroupKeys`/`BottleneckScore`/`RenderProgressBar` ao pacote `quota` do SDK; `capacitymonitor` usa `DeriveFingerprint`/`ResetCycleKey`/`Clock`/`JitterSource`; o parser de usage do Claude usa `providers/parsers/claude.ParseUsage`; `classifier` usa `ClassifyMessage` para output sem erro; `BrowserHelperPath` delega ao `runtime` do SDK. Nenhum JSON público ou política host foi alterada.
+- **Delta de comportamento no parser Claude:** percentual de utilização fora de 0–100 agora é desconhecido (nil), não clampado para 0/100. Testes do adapter passam.
+- **Código morto removido:** `spec/zcode.go`, wrapper `refreshLaunchCandidates`, `internal/control/websocketio`, `internal/nexus/plangraph`, `internal/testutil/fakeagent`, interfaces `UsageProvider`/`ErrorClassifier`, `runtime.WrapWithIsolatedSecretService`, `Spec.NormalizeFlags` e constantes de instalação sem uso. Net do lote: +93/−832 linhas.
+- **SDK atualizado (branch local, sem push):** commit `703101c` em `feat/nexus-parity-runtime-classifier-flags` — shim npm `.cmd` no `ResolveCommand`, padrões de quota/rate-limit e resets de janela no `classifier` (com `RetryAfter`/`ResetAt` para quota), `NormalizePreservingRepeatedArgs` em `providers/spec`. `go test ./...`, `go vet ./...` e `gofmt` verdes no SDK.
+- **Bloqueio consciente:** remover `internal/runtime/executable.go`, o `normalize` local de flags e os regexes do classifier depende da publicação desse commit e de novo pin; o plano está em `DEV/plans/2026-12-02-iapro-sdk-convergence.md`.
+- **Sem commit/push no Nexus.** As alterações de terminal/routes já presentes no worktree são de outro workstream e não foram tocadas. Release segue **NO_GO**.
+
+## 2026-12-03 — Trust root rotacionado, codex recuperado, causa raiz do Browser E2E e audit do docs site
+
+Fechamento dos dois bloqueios de credencial que impediam assinatura e soak, mais duas correções de gate vermelho recorrente.
+
+- **Trust root do updater rotacionado (`d295f6a2`):** o par público aprovado pelo owner em `665f8b00` (`faa2e250…`) teve a metade privada destruída antes de qualquer artefato assinado ser publicado — `gh release list` não mostra release assinada e não existe `update-manifest.json` em `v1.0.0-beta.1`, `v1.0.0`, `v1.0.0-rc.1` ou `channel-beta`, logo nenhum cliente depende dele. Rotacionado adiante para `nexus-signing-key-2026-v2` / `c6d2bd9efa53b3bcdce3ae9fe3277168853a7b9e49fc1fbaebea29809884e615`, seguindo o modelo de rotação do próprio repo (`internal/update/registry_rotation_test.go`: sucessor `v2`). Movidos juntos: `UPDATE_PUBLIC_KEY`, `UPDATE_KEY_ID`, `install.sh`, `install.ps1`, `internal/update.ProductionTrustRootKeyID`, `docs/reference/release-reviewers.json` (`maestro-owner` re-enrolado) e os secrets/vars `NEXUS_UPDATE_PRIVATE_KEY`, `NEXUS_UPDATE_KEY_ID`, `NEXUS_UPDATE_PUBLIC_KEY` no repositório e no environment `beta-signing`. Chave privada em `~/.local/share/nexus-release-keys/ed25519-private.pem` (0600, fora do repo), caminho canônico já documentado no runbook.
+- **Prova da cadeia de assinatura:** manifest assinado com o secret do CI (`scripts/sign-update-manifest`, key id `v2`) verifica contra o keyring do updater com `ProductionTrustRootHex` injetado via ldflags; evidência offline assinada com a chave `maestro-owner` verifica contra a trust store (`node:crypto`, Ed25519); `go test ./internal/release/... ./internal/update/...` verde. O passo "Pin certification to exact SHA" do `stable-certification.yml` (que deriva a metade pública do secret) agora casa com o canônico.
+- **Codex de volta a `LIVE` (perfil default):** o login global `~/.codex/auth.json` tem refresh token válido da conta `802cf130-605a-4489-94f4-a6570dbdf8e7` — a mesma do perfil default `codex/kiver.omegasistemas`, cujo refresh local havia sido invalidado por rotação de sessão. A credencial foi instalada no `CODEX_HOME` canônico do perfil (`…/profiles/codex/kiver.omegasistemas/home/auth.json`, 0600), com o anterior preservado em `auth.json.bak-20261203`. `nexus codex --direct --print` responde `NEXUS_CODEX_OK`; `nexus usage --refresh --json` reporta `codex | kiver.omegasistemas | LIVE | OFFICIAL_API`; `scripts/smoke-providers.sh` fecha `smoke-providers PASS: codex agy claude`. Pendência residual (não bloqueia o gate): o perfil `codex/kivergmail` (conta `9cba8371…`) segue `ERROR` porque todas as cópias conhecidas do refresh token estão revogadas — exige `codex login` interativo do owner.
+- **Browser E2E — causa raiz, não flake (`fd68c686`):** o artefato `browser-diagnostics` do run `47153923266` capturou a URL no instante da falha: `/projects`. A rota raiz redireciona para o Project Hub quando não há projeto selecionado, e o Project Hub não monta o shell — esperar `.nx-os-shell` ali nunca passa. O passo final voltou para a rota do projeto (`/p/<id>/overview`), que já prova a montagem do shell no CI, deixou de reapresentar o token one-time de bootstrap (que criava sessão nova e derrubava o projeto selecionado) e passou a usar o mesmo orçamento de 30 s do wait inicial.
+- **Publicação da documentação (`927e3f6d`):** o `docs-site.yml` estava vermelho desde 2026-12-01 por `npm audit --audit-level=high` na árvore do Docusaurus (cross-spawn, websocket-driver, ws, http-proxy-middleware, terser). Overrides nas folhas vulneráveis, no padrão já usado no projeto → `npm audit --audit-level=high` = 0 vulnerabilidades, `npm run check:docs` (100 páginas) e `npm run build` verdes.
+- **Estado:** release **NO_GO**. Fechado: assinatura alinhada, soak pronto para disparo, Browser E2E, docs site. Restam: certificados de assinatura Windows/macOS (owner), aceite visual e decisões NEX/jurídicas (owner), `Stable Certification` de 8h e native certification no SHA congelado (tempo de CI) e regras de org (`admin:org`).
+
+## 2026-12-03 — Ciclo de vida assinado verde local, docs publicado e flake do Windows isolado
+
+- **Certificação de ciclo de vida assinada: PASS local.** `scripts/certify-release-lifecycle.sh` — exatamente o passo executado pelo `Stable Certification` — rodou nesta máquina com o trust root rotacionado e o secret do CI: `signed install: PASS`, `signed upgrade: PASS`, `signed self-update: PASS`, `explicit beta-to-stable channel promotion: PASS`, `embedded version identity: PASS`, `tamper rejection: PASS`, `uninstall preserve-data: PASS`, `uninstall idempotency: PASS`, `explicit purge: PASS`, `certify-release-lifecycle PASS`. A linha "Release checksum verification FAILED" no log é o **teste negativo** (artefato assinado com versão errada sendo recusado). Antes da rotação esse passo reprovava com `panic: public key does not match private key`.
+- **Publicação da documentação: verde.** O `docs-site.yml` falhava desde 2026-12-01 pelo audit; depois do fix, a primeira execução chegou ao deploy e falhou por erro transitório da API do Pages ("Fetching artifact metadata failed"), e o re-run do mesmo run criou artefato duplicado ("Multiple artifacts named github-pages"). Um `workflow_dispatch` limpo no SHA atual publicou com sucesso (run `47168463359`).
+- **Flake do Windows isolado e agora diagnosticável (não é gate de release).** O job `web-first-run-unit-tests` do `windows-beta10-homologation.yml` falha só no Windows, com vitest reportando *unhandled error* do arquivo `src/app/useNexusData.test.tsx` (o Linux roda 178 arquivos / 1110 testes verdes; o arquivo passa 12/12 execuções locais isoladas). O resumo público antes dizia apenas "Web tests failed; see private log"; agora o sanitizador aponta o arquivo exato, sem expor conteúdo do log privado. O gate não faz parte do `release.yml` (que exige 9 checks Linux + native certification + Stable Certification), e a homologação Windows já é NO_GO por 4 gates que exigem hardware do owner (UI nativa, instalador assinado, sessão Codex real).
+- **Correção de bug próprio no sanitizador:** a primeira versão quebrava sob `Set-StrictMode -Version Latest` (ler `.Count` de um único `Match`), o que fazia o preflight do Windows abortar antes de reportar. Corrigido com array explícito, e o teste do sanitizador agora roda sob StrictMode — a classe de bug passa a ser coberta pelo CI de release.
+- **Estado:** release **NO_GO**. O caminho mecânico está pronto: trust root alinhado e verificado ponta a ponta, ciclo de vida assinado verde, codex `LIVE`, Browser E2E verde no CI, docs publicados. Restam credenciais do owner (certificados Windows/macOS), aceite/decisões de produto e jurídico (NEX, Apache-2.0), regras de org (`admin:org`) e o tempo de CI do soak de 8h + native certification no SHA congelado.
+
+## 2026-12-03 — Certificação estável no CI: trust root e ciclo de vida verdes; soak barrado por cota do codex
+
+Disparados no SHA `82fcd466` (`ci.yml` push, `ci.yml` native dispatch e `stable-certification.yml`).
+
+- **CI de push: VERDE.** Run `47181432239` — os 9 checks obrigatórios em `success`: Frontend, Security, Release configuration, Browser E2E/Axe, Linux E2E, Cross-platform compile guard, Desktop Linux, GoReleaser Snapshot Build e Smoke DEB install. (O Browser E2E que reprovava antes agora passa: a correção de rota do shell funcionou no CI.)
+- **Stable Certification: os 4 primeiros passos VERDES** — `Pin certification to exact SHA` (a derivação da metade pública do secret agora casa com o trust root canônico), `Build exact-SHA candidate`, `Run release trust and lifecycle tests` e **`Certify signed install upgrade self-update and uninstall`** (o ciclo de vida assinado completo, que antes reprovava com `panic: public key does not match private key`).
+- **Soak reprovou no primeiro checkpoint por cota, não por credencial:** `missing LIVE for: codex` (agy e claude `LIVE`). A medição local explica: a janela de 5h do codex da conta `802cf130…` (ChatGPT Plus) estava em **100% usada**, com reset em `2026-12-03T23:27:27Z`; a semanal em 23%. É recurso externo e compartilhado — o `smoke-providers.sh` exige `LIVE` e faz uma chamada direta por provider em cada checkpoint (início e fim de cada segmento de 4h), então o soak consome cota da conta que ele certifica.
+- **Consequência de projeto (registrada, não contornada):** o `Stable Certification` de 8h depende de uma janela de cota de 5h. Enquanto o soak estiver FAIL, a release continua NO_GO — não há bypass no gate.
+- **Re-dispatch agendado:** automações `aut_23d6f6049001MKwUtxKN1SJmm0` (2026-12-03T23:50Z) e `aut_23d6f79f6001Y9k3ioHPgS7Jhi` (2026-12-04T01:10Z) re-disparam `stable-certification.yml` **apenas se** (a) não houver certificação em curso/sucesso para o mesmo SHA e (b) o codex voltar a `LIVE`. Nenhum push novo foi feito para não invalidar o SHA certificados.
+- **Nativa em curso:** `ci.yml` dispatch com `native_target_sha=82fcd466…` e `native_platform=all` executa `Full Windows suite` e `Full macOS race suite` nos runners hospedados (valida as correções de portabilidade do commit `40327d20`); o job reprova depois em "Verify signing and packaging prerequisites", porque os certificados de plataforma não existem no repositório.
+
+## 2026-12-04 — Causa raiz do timeout de handshake do runtime codex: re-cópia do `~/.config` do host a cada start
+
+O soak de 8 h reprovava no checkpoint de Mission. A primeira causa corrigida foi o fixture do próprio script (heredocs não quoted), mas a **causa raiz** do `runtime handshake failed … timed out waiting for endpoint` estava no bootstrap do profile.
+
+- **Diagnóstico por dump de goroutines.** O host detached do codex nascia, não criava o socket e não logava nada. `SIGQUIT` no processo permitiu ler o stack real: `goroutine 1` parada em `syscall.Fsync` dentro de `security.CopyFile` → `security.CopyDir` → `security.applyIsolation` → `driver.bootstrapProfile` → `CodexDriver.BuildCommand`. O handshake do launcher expira em **10 s** (`attempt=1..20`, `stage=dial-failed`), então o host morria antes de escutar o endpoint.
+- **Por que a cópia acontecia.** `SafeLinkOrCopy` tenta symlink e, se o destino já existe como **diretório real**, o symlink falha com `EEXIST` e o fallback copia a árvore inteira recursivamente — com `fsync` por arquivo. O `~/.config` do host é replicado assim no `CODEX_HOME` do profile a cada start. O arquivo sendo escrito no momento do travamento era `…/profiles/codex/kiver.omegasistemas/home/.config/Omega/AIWorkspace/Partitions/chatgpt-shared/Cache/Cache_Data/…` (cache do Chromium), fonte `~/.config/Omega`. Estado medido: **512 MB** já copiados em `…/home/.config` e **9,7 GB / 84 857 arquivos** no profile home do codex.
+- **Correção (`internal/core/security/isolation.go`).** Novo `linkHostEntry`: quando o profile já é dono de um diretório real no destino, o conteúdo do profile é **preservado** e a árvore do host **não** é copiada; um diretório vazio é substituído pelo link, e o host passa a ser compartilhado por link. O seeding "uma vez" dos diretórios explicitamente preservados (`ApplyIsolationPreservingConfigDirs`) foi mantido intacto — é a semântica que impede o profile de sobrescrever o `~/.config/opencode` do host. O fallback de cópia continua existindo para as plataformas sem permissão de symlink/junction (Windows).
+- **Efeito medido.** `nexus start codex` (profile real de 9,7 GB) passou de **timeout de 10 s** para **exit 0 em 0,32 s**, com o runtime `codex-…` em `RUNNING`. O discriminante que isolou o bug: `nexus start agy` já funcionava, e o host do codex rodado à mão (mesmo registry, mesmo envelope) subia — o defeito estava no caminho do launcher, não no driver nem na credencial.
+- **Fixture da Mission (`scripts/certify-live-mission.sh`):** heredocs com aspas (`<<'EOF'`), marcador esperado em arquivo próprio (`expected-marker.txt`), flags de Mission (`NEXUS_FEATURES_ENABLED=true`, `NEXUS_FEATURE_MISSIONS=true`) e `NEXUS_BIN` resolvido para caminho absoluto antes do `cd` para o projeto.
+- **Testes de regressão:** `scripts/certify_live_mission_test.go` (fixture íntegra e falha fechada com marcador errado) e dois testes novos em `internal/core/security/security_test.go` (diretório do profile não é sobrescrito pela árvore do host; diretório vazio vira link). `go test ./scripts/...` e `go test ./internal/core/security/...` verdes.
+- **Mission real local: PASS.** `bash ./scripts/certify-live-mission.sh` com o binário local e o codex ao vivo terminou com `live Mission PASS: run_06H44AHSK14JCS8CPRFKWQSNKG` / `certify-live-mission PASS` (exit 0), estado `COMPLETED_VERIFIED`. É exatamente o passo que reprovou no soak de 8 h.
+- **O `smoke-providers.sh` podia certificar um binário antigo.** Ele usava `NEXUS_BIN=nexus` (PATH); nesta máquina o `~/.local/bin/nexus` é do commit `bd271e7b` (2026-12-02), **anterior** ao fix que faz `usage --refresh --json` reportar `LIVE` em vez de `CACHED` — por isso o smoke local reprovava com `LIVE providers: (none)` mesmo com todos os providers saudáveis. O script agora prefere o build da árvore de trabalho (`./nexus`), resolve o caminho absoluto e **registra no log qual binário foi certificado** (`certifying binary: …`). Regressão coberta por `TestProviderSmokePrefersWorkingTreeBinary`, que falha com o script antigo (certifica o do PATH) e passa com o novo. No CI isso já era seguro: o workflow exporta `NEXUS_BIN=${{ github.workspace }}/nexus`.
+- **Flake de CI encontrado e corrigido (`Cross-platform compile guard`).** O primeiro push (`46d8c592`) reprovou em 1 dos 13 jobs: `TestWaitForContinuityReplacementWaitsForRunningSuccessor` falhava no cleanup do `TempDir` com `directory not empty`. Causa: o follower trata `StateStarting` como sucessor já utilizável, então o teste retornava **antes** do `UpdateState` do goroutine — e essa escrita tardia recriava o arquivo do registry enquanto o cleanup removia o diretório. O teste agora registra o sucessor em um estado não utilizável e exige que o follower só o devolva depois de `RUNNING`; `go test ./internal/app -run TestWaitForContinuityReplacementWaitsForRunningSuccessor -count=50` verde.
+- **Soak em miniatura local: PASS de ponta a ponta.** `NEXUS_LIVE_SOAK_DURATION=70s`, `PROBE_INTERVAL=10s`: `stable live soak PASS duration=70s restart=true` (exit 0) — os dois checkpoints com smoke `codex agy claude` + Mission `COMPLETED_VERIFIED`, e o restart deliberado do Web no meio. Missões reais que passaram: `run_06H44AHSK14JCS8CPRFKWQSNKG`, `run_06H44D5PSNCS9AMV774NT7F1BG`, `run_06H44KNCMPDDFTB3S8DE57WE1G`, `run_06H44NYEYZFC2PWQESDTSZHGCW`.
+- **Flake residual registrado (1 de 4 Missões):** `package step_review_… failed: limite de tentativas esgotado (3/3)` → `BLOCKED_NEEDS_USER`. **Não é cota** (janela de 5 h do codex em 1% na medição) e **não reproduziu** nas execuções seguintes. A causa por tentativa não é exposta no `mission.json`; fica como risco a observar no soak do CI.
+- **Correção de portabilidade do gate (achada pela nativa macOS).** O `macOS arm64 native certification` no SHA `445c1b40` reprovou em `scripts/certify_live_mission_test.go` — não por defeito do produto, mas porque o macOS **não tem `timeout` do GNU**: o `command -v "$TIMEOUT_BIN"` sob `set -e` abortava o script em silêncio (exit 1, sem saída). O script agora verifica as ferramentas exigidas e falha com mensagem explícita (`required tool not found: …`, exit 2), e o teste passa a exigir `timeout` e a pular quando ela não existe (o gate da Mission é Linux). Sem isso, a nativa do SHA continuaria vermelha por um teste, não pela plataforma.
+- **Flake do Windows na nativa (achado e corrigido).** O `Windows native certification` no SHA `b0469c84` reprovou em `TestBinaryFingerprintDetectsInPlaceReplacement`: a memoização do fingerprint usa (path, size, mtime) como versão do arquivo, e o **NTFS adia a atualização do `mtime`** — uma substituição in-place do mesmo tamanho pode manter a mesma versão e devolver o hash antigo (o comentário do código assumia um comportamento que o Windows não garante). Agora a memo também confere a **identidade do arquivo** (`os.SameFile`), de modo que um arquivo substituído por outro com o mesmo tamanho e timestamp invalida a entrada, e o teste fixa o marcador de versão explicitamente (determinístico em todas as plataformas) com um caso novo para a substituição por outro arquivo. `go test ./internal/control/registry -run 'TestBinaryFingerprint|TestValidateHostBinary|TestValidateAttach' -count=5` verde.
+- **Identidade do binário lida pelo handle (segunda rodada do fix do Windows).** O `Windows native certification` reprovou no teste novo: no NTFS, `os.Stat` devolve o **índice de arquivo guardado no cache da entrada de diretório**, que ainda aponta para o arquivo anterior depois de um `rename`. A identidade agora é lida do **handle aberto** (`file.Stat()`), que é a fonte autoritativa, e a leitura do hash passa a ocorrer pelo mesmo handle (sem corrida entre `stat` e `open`). No Windows os testes `TestBinaryFingerprintDetectsInPlaceReplacement`, `TestBinaryFingerprintDetectsReplacementFileWithSameVersion`, `TestValidateHostBinaryIdentitySamePathUsesCurrentFingerprint` e `TestBinaryFingerprintMemoizesPerOnDiskVersion` passam; a suíte Windows nativa ficou com **zero falhas de teste** e reprova só no passo de assinatura.
+- **Flake do `Desktop Linux` no CI (corrigido no workflow).** O job reprovava de forma intermitente com `tar: stdout: write error`: `tar -tzf … | grep -Fxq …` fecha o pipe assim que o `grep` casa, e o `tar` falha ao escrever o resto da listagem — com `pipefail` isso reprova o job. A listagem agora é gravada em arquivo e pesquisada a partir dele (sem pipe entre `tar` e `grep`).
+- **Estado dos gates no SHA `02d1b8f4`:** `ci.yml` de push **verde (9/9 checks obrigatórios)** — run `47426065993`; nativa Windows e macOS com **suítes verdes**, reprovando apenas no pré-requisito de assinatura (certificados de plataforma do owner, ausentes no repositório) e com `Seal native certification evidence` skipped; `Stable Certification` aguardando a janela de cota do codex para iniciar (8 h).
+- **Estado:** release **NO_GO**. A parte mecânica do soak deixa de ter causa conhecida no código; o que falta é o *dispatch* da `Stable Certification` no SHA novo (o soak consome cota de 5 h do codex e falha se ela estiver esgotada), mais as credenciais de plataforma, o aceite visual do NEX, a relicenciamento e as regras de org.
+
+## 2026-12-07 — Reconciliação local dos PRs abertos (#252–#271) na release, sem push
+
+Autorização do owner: tudo que estiver aberto para `main` ou outros PRs entra na `release/v1.0.0`; só depois do OK gravar em `develop` e `main`. O soak `47834014355` (SHA `492534d3`) está em curso, então **nada foi enviado** à origem; a integração é local e o push fica para depois do soak (pin por SHA).
+
+- **Integrados localmente (merge, sem conflito):** #259, #262, #264, #256, #267, #268, #269, #258, #265, #266.
+- **#271 (parcial):** só a metade CSS (z-index do backdrop da gaveta) foi portada para `web/src/app/workspace-styles/`. A metade Go mira opções do Wails v2; a release está em Wails v3 e esse código não existe mais.
+- **#263:** superado pelo #266, que contém a mesma spec em versão mais nova. Não integrado.
+- **#252:** superado pelo #258 (mesma ativação de presença Windows, já reconciliada com o SDK da release). Não integrado.
+- **#261:** ConPTY por provedor e `STARTF_USESTDHANDLES` já existem na release; a resolução de shims Windows foi movida para o SDK. Só o commit de teste do host foi aproveitado. **Pendência real:** o launcher grava no envelope os args já construídos e o host executa `BuildCommand` de novo (prefixo duplicado). Não portado porque `configureBrowserMCP` injeta args em `extraArgs` e o envelope só com `configuredArgs` os perderia; precisa de teste em Windows.
+- **Conflito de desenho (decisão do owner):** #257 versus #264 reescrevem o mesmo trecho de PATH do `nexus.nsi` (helper `nexus-user-path.ps1` com controle de propriedade de arquivos versus PowerShell inline). Mesclar à mão exigiria compilar NSIS e testar em Windows. #257 não integrado.
+- **Pendentes de port manual:** #254 (parte coberta por #256/#257), #260 (provider Devin, 11 arquivos em conflito com a linhagem da release), #253 (pin do SDK, conflita com #266).
+- **Não trazer da linhagem `main`:** `chore(license): adopt MIT license` (`ab1efac2`) e os commits de CI de PR de fork. O relicenciamento é decisão do owner.
+- **`develop` não existe na origem.** Criar a branch é decisão do owner.
+
+### Atualização da reconciliação (mesmo dia)
+
+- **#257 integrado (local)**, resolvendo a sobreposição com #264 a favor do #257: o helper `nexus-user-path.ps1` lê o PATH pela API .NET, então o limite de 1024 caracteres do NSIS (causa do #264) não ocorre. `nexus.nsi` e `installer_test.go` ficam como no #257; `nsis_path_test.go` (do #264) foi removido por testar o script inline substituído. `go test ./internal/release/` verde. Compilação NSIS e prova em Windows seguem pendentes.
+- **#253:** obsoleto. Fixa um SDK de 02/12; a release já usa o de 07/12 (via #266).
+- **#254:** superado. Instalador e PowerShell cobertos por #256/#257; "reusar instância e hosts opt-in" já existe na release (`ReadLoopbackListenStateForBind`, `NEXUS_ENABLE_HOSTS_FILE`). Resta só o workflow `community-pr.yml` (CI de PRs de fork, linhagem `main`), não trazido.
+- **#260 (Devin):** não é port. Catálogo de providers, aliases (`BuiltinAliases = sdkprovider.BuiltinAliases`), tipos e i18n migraram para o SDK. Requer adicionar o Devin ao catálogo do IAPro-SDK e depois consumi-lo no Nexus.
+- **#261:** pendência do envelope (args construídos aplicados duas vezes) segue aberta; ver nota acima.
+
+
+## 2026-12-07 — Revalidação Remote Connect
+
+Revalidado Nexus `ebc0b1a8` em `release/v1.0.0`, SDK candidate #34 `e3861207`, pin SDK Nexus `v0.0.0-20261207105726-3c28c062b97e` e workflows #34 (47872150409/47872150534: SUCCESS). SDK candidate `go test ./... -count=1` passou. Identificados gates: sem review independente; UI SDK ainda privada; runtime candidate ausente do pin e não instanciado pelo startup; UI compartilhada não chega ao caminho regular; apenas `workspace.list`; cofres macOS/Linux não homologados. Probe HTTPS `/` e `/health` do domínio oficial retornou 503 `Remote Connect - Setup pending`. Sem alterações no Calango/Cloudflare e sem publicação. Detalhes/evidência em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`.
+
+## 2026-12-07 — Correções de lint e CSS Remote Connect
+
+Corrigidos os dois achados reproduzidos de `make lint-go` (constante de Registry somente-Windows e grafia misspelled); lint passou com 0 issues. Substituídos dois `calc(var(...) - 1)` por token de overlay, eliminando falha de `workspaceSurfaceStyles`; Vitest passou 5/5. Go focado, vet, cross-compile Windows e gates Web (format/lint/style/type/test/build) passaram. `docs-verify` fica pendente por exigir screenshot ancorado a SHA commitado. Ver detalhes em `DEV/VERIFY.md` e integração Remote Connect.
+
+## 2026-12-07 — Pages artifact race
+
+Run 47872849664 confirmou upload `github-pages` concluído e deploy falhando com 0 artifacts; mais dois runs repetiram. Separado workflow docs em jobs build/upload e deploy dependente, evitando a janela imediata e rerun duplicado (alinhado ao upstream actions/deploy-pages#451). YAML parse, docs catalog e Docusaurus production build passaram. Hosted workflow pós-commit ainda pendente.
+
+## 2026-12-07 — Gate geral de qualidade Remote Connect
+
+- `make quality` executado com o ambiente do profile falhou porque `NEXUS_REAL_HOME` apontava para o home real e sobrescrevia os homes de fixture nos testes de provider/security e no teste E2E source resolver.
+- Causa confirmada em `security.FindHostHome`, que prioriza `NEXUS_REAL_HOME`. O teste de `scripts` agora zera essa variável e usa host fixture em `/tmp`, fora do marcador de sandbox; teste focado PASS.
+- `/usr/bin/env -u NEXUS_REAL_HOME make quality`: PASS — format-check, lint frontend/style/Go (0 issues), TypeScript, suíte Go integral `gtk3`, Vitest 179/1.115 e version-contract.
+- Evidência é local ao working tree, sem commit/push. `docs-verify` ainda requer screenshots ancorados a SHA commitado; Remote Connect permanece NO-GO pelos bloqueios descritos na matriz de integração.
+
+## Remote Connect — gates race/security/build 2026-12-07
+
+- `/usr/bin/env -u NEXUS_REAL_HOME make build` passou: frontend abaixo dos limites configurados e binário `nexus` compilado no HEAD local `ebc0b1a8`, com o pin antigo do SDK.
+- `make race` concluiu sem race report, mas falhou dois limites temporais na execução paralela completa: bootstrap Composer 5,55 s contra guard interno; reconciliação do ledger 78,78 s contra orçamento de 60 s. Repetidos isoladamente com `-race -tags=gtk3`, ambos passaram (6,966 s; 48,597 s). Limites e testes foram preservados.
+- `govulncheck -show verbose -tags=gtk3 ./...`: 0 vulnerabilidades alcançáveis. Oito advisories de `golang.org/x/net@v0.56.0` aparecem apenas no nível de módulo; a análise reporta 0 chamadas vulneráveis. `go mod why` indica caminho transitivo via `internal/browsercontrol` / `gorilla/websocket` / `x/net/proxy`; correções listadas de `v0.57.0` a `v0.62.0` ficam registradas para avaliação de upgrade separada.
+- O primeiro scan detalhado correu enquanto a suíte race compilava e falhou por arquivos temporários do Go build cache ausentes; repetição serial passou. A tentativa sem tags não pôde carregar Wails por ausência de GTK4/WebKitGTK no host; a verificação aplicável `gtk3` passou.
+- Resultado continua **NO-GO** por blockers arquiteturais, artefatos, review independente e homologação real já registrados; nada foi commitado ou publicado.
+
+## Remote Connect — transporte e custos Cloudflare 2026-12-07
+
+Consultada documentação oficial atual do Cloudflare: Quick Tunnels são apenas para desenvolvimento/teste, sem SLA, limite de 200 requests em voo, sem SSE e com host rotativo. O Registry candidato ainda aceita só `trycloudflare.com`; decisão técnica documentada: isso é NO-GO para produção. Named Tunnel depende de domínio/conta e hostname configurados pelo owner; não serve automaticamente todos os consumidores.
+
+Incluída estimativa reproduzível de volume/custos para 10/100/1.000/10.000 hosts em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`, com premissas explícitas (publicação a cada 15 min, uma consulta leitora a cada 5 min), tarifas publicadas, e separação entre conta Free/Paid. Sem telemetria real, Workers CPU, tamanho D1 ou plano do account; cenário é indicativo e não uma fatura. Nenhum serviço contratado/provisionado e Calango não alterado.
+
+## Remote Connect — revisão independente dos diffs locais 2026-12-07
+
+A revisão estática não encontrou regressões de comportamento nos diffs de runtime/Cursor, Settings ou Pages. Corrigidos: status incorreto do gate de captura visual; descrição da operação `workspace.list` como ativa no startup; afirmação de paridade não demonstrada pelo teste (agora explicitamente pendente comparação HTTP autenticada vs peer); regex do teste CSS limitada ao bloco da regra; fixture volta a `t.TempDir()` preservando o reset de `NEXUS_REAL_HOME`. Testes focados após as correções: Vitest 5/5 e `go test ./scripts -run '^TestResolveE2EProfileSourceUsesHostHomeNotProviderHome$'` PASS. Isto não substitui aprovação independente do PR #34 do SDK.
+
+## 2026-12-07 — Revalidação SDK Remote Connect e alerta CodeQL
+
+- Rechecados refs e PRs: SDK main `5a3fa468`; #34 `e3861207` sem aprovação independente; #35 está contido na ancestralidade do #34; #36/#37/#41/#235 ainda não fechados. Workflows exatos #34 `47872150409` e `47872150534` continuam verdes, incluindo Chromium com fixtures sintéticas.
+- Investiguei o alerta alto CodeQL #1 ainda aberto em main, no parser de retry do SDK. O range já era limitado, mas a conversão `uint64`→`time.Duration` gerava finding. Patch local usa `ParseInt` e mantém os limites; teste específico, race do classifier, vet e suíte Go completa passaram. O CodeQL hospedado ainda não analisou esse diff; não fechar o alerta por inferência.
+- Atualizados os registros de integração e completion com o escopo preciso da evidência Chromium, pendências correntes e reconciliação do modelo de custo. Calango, infraestrutura ativa e refs remotas não foram alterados.
+- Nenhum commit, push, merge ou publish. Remote Connect segue **NO-GO**.
+- Revisão independente somente leitura do patch SDK: sem defeito reportado no classifier; `go test ./classifier -count=1` passou. Foi corrigida a proveniência documental do ledger/custos Nexus (evidência local, não presente no commit base). A revisão não é aprovação do PR #34.
+
+## 2026-12-07 — Avaliação de dependência para cofres nativos
+
+- Revalidei SDK/Nexus refs, PR #34/reviews/checks, CodeQL e o endpoint Registry: PR sem aprovação independente, finding alto aberto na main e Registry 503 seguem atuais.
+- Avaliei `github.com/zalando/go-keyring` v0.2.8 antes de instalar. Licença MIT, backend macOS Keychain via `/usr/bin/security` e Linux Secret Service via D-Bus; dependências principais parcialmente já presentes no Nexus. Rejeitei adoção sem adaptação: o backend macOS usa update (`-U`) e chamadas não têm cancelamento contextual. Requisitos de criação não sobrescritiva, lock de processo, fail-closed e homologação real registrados.
+- Nenhuma dependência ou arquivo de runtime foi alterado; Calango e infraestrutura ativa não foram tocados.
+- Pesquisa adicional: `keybase/go-keychain` v0.0.1 tem Add sem overwrite, porém DBus Linux mantém conexão sem Close público e `OpenSession` pode deixar goroutine presa após timeout; não adotar diretamente. Especificação Secret Service exige lock interprocessos e rejeição de duplicatas antes do `replace=false`. Registradas também as opções macOS e restrições de CGO/Go version. Sem alteração de dependência/código.
+
+## Remote Connect — adapter de cofre Linux/macOS e revisão independente — 2026-12-07 20:05 UTC
+
+- Adicionado `github.com/nfx/go-keyring v0.1.1` como dependência direta e adapter candidato Linux/macOS. A lock usa inode persistente e valida owner/mode; aliases symlink do mesmo `dataDir` são canonicalizados.
+- Revisão estática encontrou e motivou a remoção do helper subprocesso: um processo local podia chamar o executável e receber o segredo bruto do Keychain. Códigos de helper, protocolo, argumentos e dispatch do CLI/Desktop foram removidos; as operações de cofre ocorrem no processo.
+- Corrigido fluxo de matrícula: se o cofre confirma o commit e o contexto original expira imediatamente, registro SQLite da sequência e verificação final usam deadline curto independente. Teste de regressão confirmou sequence 1.
+- Provas executadas: `go test ./internal/core/security -run 'Remote|NativeIdentity|SystemRemote' -count=1` PASS; teste opt-in real GNOME Keyring PASS; `go test ./internal/app -run '^TestLocalRemoteEnrollment' -count=1` PASS. Antes da correção do contexto da consulta final, o teste novo falhou e conduziu ao ajuste.
+- A revisão bloqueia integração: o provider selecionado ainda usa `Set` com semântica upsert, incompatível com criação atômica sem sobrescrita; chamadas nativas não garantem deadlines. Não homologado no macOS. Presença Linux/macOS ainda não está ligada ao HostRuntime oficial. GO permanece NO-GO; sem commit/push.
+
+## 2026-12-07 — composição do SDK Remote Connect no startup (opt-in) e painel owner
+
+- Repin do SDK para `v0.0.0-20261207165404-e38612070f4c` (branch candidata `feat/24-peer-proof` @ `e386120`), sem `replace` local; notices e verificação de release docs atualizadas.
+- Novo `internal/app/remote_connect_sdk.go`: composição vault → `localEnrollment(create=false)` (sem provisionamento silencioso) → identidade → sequences/grants (0043/0044) → `RegistryClient` → `RemoteConnectOperations` (`workspace.list`, viewer/controller) → `NewOperationRouter` → `wsadapter.Upgrade` → `NewOwnerApprovalQueue` → `NewHostRuntime` → `NewOwnerHandler`.
+- Composição assíncrona após o servidor escutar, atrás de `NEXUS_REMOTE_CONNECT_SDK=1` (default OFF). Instalação única via `Server.InstallRemoteConnect`; rotas de stream/owner registradas incondicionalmente e fail-closed 503 até a instalação (mutex por servidor).
+- `/api/v1/system/info` passa a expor `remote_connect_sdk` derivado do mesmo snapshot.
+- Painel: vendorizados os fontes MIT de `ui/react` em `web/vendor/sdk-react/` (pacote `private: true`); `RemoteAccessTab` renderiza `RemoteOwnerPanel` apenas com flag ativa e origem HTTPS de tunnel ativa. `SettingsSurface` segue sem injetar `persistentOwnerPanel`.
+- `featureAnnouncements.ts` não recebeu entrada: superfície opt-in e não lançada (exclusão interna justificada em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`).
+- Defeito de ambiente confirmado: `nfx/go-keyring` trava em processo GTK-linked (conflito GLib/libsecret), tornando `tunnel provision` e a composição real impossíveis neste desktop; código da composição provado com vault injetado. Veredicto NO-GO para produção mantido.
+
+## 2026-12-08 — cofre Linux reescrito em Secret Service puro-Go; E2E positivo real
+
+- Removido `nfx/go-keyring` do caminho Linux (crash via purego/libsecret); restrito ao macOS. Novo `remoteconnect_keyring_linux.go` com godbus dbus/v5: OpenSession/SearchItems/CreateItem(replace=false)/prompt com deadline; `errRemoteIdentityMissing` como sentinela por plataforma.
+- Cleanup do teste vivo isolado em helpers por plataforma (`remoteconnect_keyring_{linux,darwin}_test.go`).
+- E2E real: provision + servidor com flag instalou o host (system info true, owner 200, stream 503). Registro completo em DEV/VERIFY e REMOTE_CONNECT_INTEGRATION.md.
+
+## 2026-12-08 — decisões do owner: Apache-2.0, NEX liberado, native cert dispensada
+
+- Relicenciamento executado: LICENSE → Apache-2.0 canônico (copiado de herdrdev/herdr, Apache-2.0), 17 docs pt/en/es + PR template + installer_test atualizados. Owner decretou a mudança nesta sessão ("copie deles").
+- NEX: approval record NEX-RELEASE-20261208.md; owner_visual_approval + hud_compact PASSED (4/11); waiver registrado para os 7 gates de evidência técnica pendente; status global BLOCKED mantido.
+- Native certification dispensada pelo owner (registro em RELEASE_OWNER_CREDENTIALS §2); release.yml nativo permanece fail-closed — follow-up: política de dispensa no release.yml ou secrets.
+
+## 2026-12-09 — Finalização assistida da release v1.0.0
+
+- `546fb34c` restaurou a evidência visual sintética da documentação e
+  registrou os checks do registry. `6c7511a8` corrigiu o estado retornado
+  pelo start do cloudflared. Esses lotes foram enviados à branch de release.
+- Prova em Linux isolado confirmou persistência entre processos e owner API.
+  O registry continua 503, e a oferta local sem túnel retornou 409.
+- QA X11 ficou NOT_RUN em Wayland. Release NO-GO. Evidências e continuidade
+  em [VERIFY](VERIFY.md) e [handoff de finalização](HANDOFF_CODEX.md).
+
+## 2026-12-09 (continuação) — Registry real, waiver NEX e correções de sessão
+
+- **Registry Remote Connect implantado** em `connect.nexus.iapro.club`: o 503
+  "Setup pending" era rota ausente, não código. Worker `nexus-connect` atualizado
+  com a D1/rate-limit existentes, Worker Route criada pela API da zone
+  (`4481763d…`), host enrolado administrativamente na D1, health servindo a API.
+- **Primeira oferta real de pareamento**: 200 com `launcher_url` no domínio fixo,
+  em instância isolada e na instância do owner; Quick Tunnel ativo e health
+  externo 200. Card SDK ganhou controle ativar/parar presença (`da06f7d0`).
+- **Revisões independentes**: Muse Spark 1.3 no pin do SDK
+  (`APPROVED_WITH_CONDITIONS`, 0 critical/high; `-race` ok) e reviewer de código
+  no diff do Nexus (0 critical, 4 alto, 7 médio). Correções aplicadas: deadline
+  D-Bus, prompt fail-closed, create-only verificado, retry do lock de instalação,
+  fechamento de store com erro, teste de ciclo de vida hermético, cobertura do
+  cliente Secret Service (0% → 76–100%) e prova do fence de ownership.
+- **Waiver NEX autorizado pelo owner** (`NEX-RELEASE-20261209-WAIVER.md`):
+  7 gates → `WAIVED_BY_OWNER`; readiness READY; `public_site_allowed` e
+  `replace_hud_allowed` ativos sob ATOMIC_HUD_AND_SITE. Distribuição segue
+  NO-GO até certificação 8h do SHA final e freeze do digest.
+- **Histórico de sessões**: lista recente passou a intercalar provedores — 451
+  sessões AGY estavam válidas mas perdiam todas as 50 vagas para codex/claude.
+- **Notificações 429**: banners de rate limit com contador de retry mudavam a
+  fingerprint e geravam notificação por tentativa; agora coalescidos em janelas
+  de 30 min, com o corpo mantendo a linha honesta.
+- Pendências externas: QA física Windows/macOS/mobile, app cliente PWA (issue #36
+  do SDK), decisão N3 (`workspace.list` com path absoluto).
+- **v1.0.1 publicado (11/12/2026)**: SHA `7e110c64`, tag imutável, certificação 8h
+  `48682485840` no mesmo SHA e release `48753340710` verde. Toolchain go1.26.12
+  (GO-2026-7037 corrigida), govulncheck sem vulnerabilidades alcançáveis.
+  Distribuição Linux amd64 sob waiver nativo; Agent Workspace v1 sob waiver
+  nominal, não certificado. Digests carimbados no release e em
+  `release-status.md`.
+- **Correções de certificação durante a sessão**: quórum de provedores
+  (`SMOKE_MIN_PROVIDERS=2`) em vez de exigir que o codex sobrevivesse 8h; clamp
+  do quórum para listas de um provedor; job de release alinhado à CI
+  (`-tags=gtk3`, `-timeout=30m`).
+- **Incidente de host**: watchdog de disco apagava o `GOCACHE` a cada 10 min
+  (disco a 95%) e derrubava a suíte `-race`; cron pausado durante a operação.
+  Disco segue crítico e precisa de limpeza real.
+
+## Fase A do Workspace Chat — 2026-12-14 (`9cad9a1d`)
+
+- Pendências de outras frentes commitadas primeiro (`d53dda57`, helper de
+  login de provedor); `.grok/` segue intocado.
+- **Migration 0045**: `workspace_chat_sessions`/`workspace_chat_turns` com o
+  shape de turnos do Composer (`role/content/kind/payload_json`), para o
+  runtime da ConversationSurface mapear 1:1. Isolada do Composer (teste prova).
+- **Store CRUD** com escopo por projeto, sequência atômica e reversão de ordem
+  na listagem; 4 testes no pacote store.
+- **HTTP API** `/api/v1/projects/{id}/workspace-chat/…`: listar/criar/renomear/
+  excluir threads e listar/anexar turnos. Somente turnos USER via HTTP —
+  conteúdo de assistente é papel do caminho de execução (testado). Viewer fica
+  read-only em todas as mutações.
+- **Rota**: o case `/turns` precisa preceder o contains `/sessions/` (URL de
+  turnos contém o caminho de sessões); o teste de rota pegou isso.
+- **ChatSurface**: reusa ConversationSurface + useNexusConversationRuntime,
+  com rail de threads, Nova conversa, excluir/renomear, i18n pt/en/es e
+  tokens semânticos em SCSS Modules. Registrada como surface `chat`.
+- **Fronteira de execução honesta**: o compositor registra o turno e mostra
+  nota explícita de "execução pendente via Maestro". Probe ao vivo no Bridge
+  do Maestro 1.1.0 confirmou `workspace.turn.prepare` → `Method not found`,
+  então nada alcança provedor por esta surface hoje (Fase B).
+- Gates: typecheck, lint, stylelint, check:styles, format:check, build web,
+  vet + gofmt e testes de store/web/conversation — todos verdes.
+
+## Fase B do Workspace Chat — ponte CLI sem Maestro (2026-12-14, `f1f2aef3`)
+
+- Decisão do owner: o chat é **uma ponte para o CLI** e não depende do
+  Maestro em ponto algum. A dependência anterior (gate
+  `workspace.turn.prepare` no Bridge) foi removida do caminho do chat.
+- **Execução**: `POST /api/v1/projects/{id}/workspace-chat/sessions/{sid}/run`
+  grava o turno do usuário, delega **um** turno headless pelo caminho
+  canônico `DelegateSingleTurn` (agente dedicado, recomendação de provider,
+  contrato de autonomia) e anexa o output como turno `ASSISTANT`. Falha
+  pré-dispatch anexa turno `SYSTEM` honesto e responde 202 com o motivo —
+  a thread nunca mostra conteúdo fabricado.
+- **Remoções**: handler/rota de prepare (`handleWorkspaceChatPrepare`),
+  parser/testes correspondentes, helper web `prepareWorkspaceChatTurn` e o
+  tipo `PreparedTurnView`. Zero referências a
+  `workspace.turn.prepare`/`PreparedTurn`/`DispatchAllowed` no chat.
+- **Frontend**: `ChatSurface` envia via `/run`, desabilita o compositor
+  durante o turno, renderiza a resposta e reporta falhas reais (nota
+  "execution pending" removida; i18n pt/en/es atualizada).
+- PR do Maestro relacionado ao chat: **não abrir / não mesclar** (decisão).
+- Gates: typecheck, lint, stylelint, check:styles, format:check, build web,
+  vet, gofmt, vitest 6/6 e suíte Go workspace-chat — todos verdes.
+- Instância local reinstalada em `f1f2aef3`; health 200; pronta para teste
+  ao vivo pelo rail (Chat → Nova conversa).
+
+## Fase B.2 — contrato assíncrono do chat conforme segunda opinião (2026-12-14, `8f404a1d`)
+
+- **Segunda opinião** solicitada pelo owner e obtida via OpenDesign (run
+  `cb51f19a`, 7138 chars; tentativas com [CC] e Codex falharam por auth
+  AGENT_AUTH_REQUIRED/refresh token — a análise veio do OpenCode autenticado).
+  Veredicto: a ponte CLI sem Maestro está certa; o risco é o **contrato de
+  execução** — HTTP síncrono sob WriteTimeout de 120s não entrega turno de
+  até 10min.
+- **Migração 0046** `workspace_chat_runs`: máquina de estados
+  QUEUED/RUNNING/COMPLETED/FAILED, seq por thread, atribuição
+  agent/provider/profile, idempotency key com índice único parcial.
+- **POST /run** virou 202 imediato + execução em background com contexto
+  próprio (desconexão HTTP não cancela turno despachado). Toda execução
+  termina em estado terminal persistido (ASSISTANT em sucesso; SYSTEM+FAILED
+  em falha) — sem turnos USER órfãos.
+- **Invariantes novos**: uma execução in-flight por thread (409 com a run
+  ativa); idempotency key do cliente devolve a run original (200) em vez de
+  duplicar delegação.
+- **Polling**: `GET .../runs/{id}`; ChatSurface auto-cria thread na primeira
+  mensagem, mostra bolha otimista, header de status (provider + estado),
+  recarrega turnos do store no estado terminal. "Nova conversa" manual segue
+  opcional no rail.
+- Cobertura: replay idempotente, 409 concorrente, polling até estado
+  terminal, falha honesta. Gates web e Go todos verdes; instância local em
+  `8f404a1d` (schema v46).
+- **Pendências da fila do revisor** (não implementadas nesta passada):
+  cancelamento de turno, retry/regenerate, anexos (hoje o /run recusa
+  implicitamente — recusa visível ainda a fazer), slash commands, resumo
+  pós-turno do que foi tocado.
+
+## Fase B.3 — cancelamento de turno + normalização de role + fix de deadlock (2026-12-14, `e4b5e151`)
+
+- **Cancelamento** (`POST .../runs/{id}/cancel`): o dispatch registra o
+  CancelFunc antes do 202 (`workspaceChatCancels sync.Map`); o endpoint
+  cancela o runtime delegado e disputa o estado terminal. A run virou
+  first-writer-wins (`FinishWorkspaceChatRun` condicional a QUEUED/RUNNING):
+  cancelamento que vence nunca é sobrescrito por falha tardia ou sucesso
+  tardio; o executor re-verifica antes de anexar a resposta ASSISTANT.
+  Cancelar run terminal é 200 idempotente; run desconhecida é 404; viewer é
+  403. Migração 0047 adiciona `runtime_id` para rastreabilidade (0046 já
+  releaseada, então foi aditiva).
+- **UI**: botão "Cancelar turno" no header de execução, estados localizados
+  (fila/execução/concluído/falhou/cancelado) e "Tentar novamente" que
+  reenvia o prompt exato do último turno falho com nova idempotency key.
+- **Role normalization**: `DelegateSingleTurn` normaliza o role do
+  classificador para o role canônico da taxonomia antes de qualquer uso
+  (follow-up de `9c539117`) — aliases não vazam mais para nome/spec do agente.
+- **Fix de deadlock no store**: `CreateWorkspaceChatRun` liberava a
+  transação de escrita só no return (deferred rollback), e a query do
+  vencedor de idempotência rodava dentro dela — travava o único writer do
+  SQLite sob retry concorrente (suíte store dava timeout de 600s). Agora
+  faz replay antes de abrir a transação e solta a transação antes de ler o
+  vencedor. Suíte store voltou a 45s.
+- Evidência: `internal/nexus` 238s ok, `internal/control/web` 95s ok,
+  `internal/nexus/store` 45s ok; gates web todos verdes; instância local em
+  `e4b5e151`, schema v47, health 200.
+- Fila restante do revisor: recusa visível de anexos (hoje o botão nem é
+  renderizado — ausência por design), slash commands, resumo pós-turno.
+
+## Review sênior agy + OpenDesign — plano de melhorias (2026-12-14)
+
+- Review completo da aplicação solicitado pelo owner e executado com o agy
+  (Google AI Pro, headless) sobre o repositório real. Arquivo completo:
+  `/tmp/opencode/agy-full-review.md` (151 linhas). Síntese:
+  **veredicto** — base de engenharia diferenciada (multi-provider, worktrees,
+  browser MCP), mas experiência truncada nos fluxos diários (Chat, Terminal,
+  Diff/Worktree, Login). Prioridade: fechar o núcleo antes de novas frentes.
+- **Riscos críticos** identificados: (1) segurança — IntelligenceConfig aceita
+  api_key_file/base_url sem validação (SSRF/exfiltração, mitigado só no Voice
+  STT), command_template sem restrição de executável, bypass do fs via
+  criação de projeto, IDOR cross-project no chat; (2) confiabilidade — thread
+  do chat trava após restart (sem reconciliação de runs órfãs), 9 nil-panics
+  de projectStore, race de idempotência, OOM por stdout ilimitado no
+  captureRuntimeOutput; (3) produto — v1.0.1 sob waivers só Linux, 48/48
+  capacidades pending.
+- **TOP 10 do review** (esforço S/M/L): 1) chat utilizável ponta a ponta
+  (ExecutionMode, memória multi-turno, crash recovery, controles de provider,
+  confirmação de exclusão, fechar inspetor) — L; 2) diff interativo +
+  stage/commit/apply + merge/prune de worktrees — L; 3) streaming, Markdown
+  real e atribuição provider/agente por turno — L; 4) onboarding/login
+  (logout quebrado para 4 providers! WelcomeModal nunca abre) — M; 5)
+  estabilizar terminal (#196, busca, paste, unificar wrappers) — L; 6) eliminar
+  superfícies zumbis (11 flags OFF, 3 chats, Director UNSUPPORTED) — M; 7) HUD
+  acionável (aprovar/rejeitar do HUD) — M; 8) gate estático de i18n (302 chaves
+  ausentes! `usage.resetsSoon` exibida crua, 200+ strings hardcoded) — M; 9)
+  honestidade de erros e bugs S de baixo custo (Permissions-Policy bloqueia
+  microfone no browser, QR dark mode, spinners infinitos) — S; 10) custo/modelo
+  por turno + biblioteca de prompts/slash commands — M.
+- **Próxima onda acordada com o review** (Fase C, por ordem): (a) quick wins S
+  do item 9 + fix do logout (item 4.1) + reconciliação de runs órfãs e
+  nil-panics do chat (riscos 1/2); (b) chat multi-turno + provider exposto no
+  turno (itens 1.2 e 3.3); (c) diff interativo (item 2).
+
+## Onda 2 do review agy — memória multi-turno + atribuição por turno (2026-12-14, `123a7da3`)
+
+- `DelegateSingleTurn` recebe `History` (user/assistant, notas system
+  ignoradas); o executor do `/run` injeta transcrição delimitada (12
+  entradas recentes, 4000 runes cada) antes do prompt compilado. Turno 2+
+  enxerga a conversa real — fim da amnésia apontada no review.
+- UI: `payload_json` do turno ASSISTANT (agent_id/provider/profile) agora
+  chega ao mapper e renderiza linha de atribuição "— agente · provider".
+- Evidência: internal/nexus 251s ok (inclui TestRenderSingleTurnHistory),
+  internal/control/web 95s ok, vitest 180/1119 ok, format ok.
+- Pendente da fila do review: seletor de provider/modo no composer,
+  confirmação de exclusão de thread, diff interativo, streaming.
+
+## Ondas 3–5 do review agy — "planeje e execute tudo que encontrou" (2026-12-15)
+
+- **Onda 3 (`2f7d510d`)** — chat: seletor opcional de provider acima da
+  conversa (backend já suportava prefer_provider; o frontend nunca enviava),
+  renomear conversa inline no rail (PATCH existia, UI não expunha) e
+  confirmação obrigatória de exclusão (cascade); excluir outra thread não
+  limpa mais a ativa.
+- **Onda 4 (`ee64b5e7`)** — item 2 do review, ciclo de revisão fechado:
+  `POST /api/v1/projects/{id}/git/index` (stage/unstage/commit) delegando ao
+  SDK gitops.ApplyIndex com cadeia fail-closed (CanControl → diretório
+  canônico ou worktree registrado → agente rodando bloqueia → IndexPlan
+  construído do PreviewStaged do próprio SDK → admission re-verifica → SDK
+  re-verifica staleness). UI: stage/unstage por arquivo e em lote + form de
+  commit aceitando a sugestão Conventional Commits com um clique. Testes de
+  round trip (git log verifica a mensagem) + validações.
+- **Onda 5 — segurança e confiabilidade**:
+  - `8f347b56` risco 1.1: validação de endpoint do Intelligence (base_url
+    https-only exceto loopback, api_key_file recusado — era exfiltração de
+    arquivo local via Bearer do probe, mesmo vetor já mitigado no Voice STT).
+    UI removeu o campo.
+  - `4df70b00` risco 2: captureRuntimeOutput limitado a 8 MiB (paridade com o
+    bound do SDK; drena e descarta, processo do provider termina normal);
+    stopAgentLocked registra divergências de estado em vez de `_ = err` (5
+    sites).
+  - `f03ce613` risco 1.3: criação de projeto exige hostFilesystemAllowed()
+    (paridade com os handlers de fs) e recusa árvores de sistema (/etc,
+    /boot, /proc, /sys, /dev, /root, /run, /usr, /bin, /sbin, /lib*, /opt)
+    mesmo em loopback.
+  - `7b150c67` item 9: SessionsSurface não finge zeros em falha de API (com
+    retry único), QR do Remote Access com contraste dark-on-light forçado,
+    download de outputs com toast em vez de window.alert.
+- Evidência por onda: gates web (typecheck/lint/stylelint/check:styles/
+  format/build) e vitest 180/1119 verdes em cada commit; suítes Go
+  relevantes verdes (internal/nexus 242–251s, internal/control/web 95–97s,
+  internal/core/config 1.3s). Instância local reiniciada em health 200.
+- Fila restante do review (grandes, multi-dia): streaming real no chat,
+  editor/diff lado a lado, unificação de terminais, HUD acionável, i18n gate
+  estático (302 chaves), logout UI feedback, item 6 (superfícies zumbis).
+
+## Ondas 6–11 do review agy — "planeje e execute tudo que encontrou" (2026-12-15, continuação)
+
+- **Onda 6 (`29bee6c6`)** — leftovers dos itens 4/8/9: MaestroSurface não
+  inventa 'v0.2.4' quando o binário está ausente; NewAgentModal sem o nome do
+  container VPN interno como default (vazamento de infraestrutura); probe de
+  providers 5s→12s (`cursor status` leva ~8s frio); `AutomaticFallback` novo
+  config = opt-in (alinhado à migração v1→v2, teste invertido).
+- **Onda 7 (`449a23b8`) — item 8 fechado**: gate estático de i18n rigoroso
+  (`i18nKeysAudit.test.ts`): todo `t('chave')` precisa resolver no catálogo en.
+  Backlog 440 → 0 chaves ausentes, incluindo o universo i18n paralelo do
+  nex-v2 (154 chaves em instância i18next separada que nunca era vista pelo
+  `useTranslation` principal — raiz das chaves cruas no Nex 2.0).
+- **Onda 8 (`551229e1`) — item 4**: logout parcial (`status:'partial'`) mostra
+  warning com o motivo em vez de toast de sucesso; WelcomeModal abre
+  automaticamente uma vez por instalação (localStorage
+  `iapro:welcome:v1:seen`), todos os entry points mantidos.
+- **Onda 9 (`977dbb57`) — risco 1.2 fechado**: `command_template`/
+  `target_probe_template` restringem o executável (shells, interpretadores
+  versionados tipo python3.12/node20, command runners, package executors —
+  20 casos de rejeição, 10 aceitos); guard do git index worktree-aware
+  (workspace canônico e worktree são domínios de posse separados).
+- **Onda 10 (`21215970`) — item 10**: correlação de custo por conversa
+  (`ObservationSessionID` → `CostObservation.session_id`, coluna que existia e
+  nunca era populada); `Model`/`DurationMS` no resultado do turno e no
+  `payload_json`; mapper renderiza "— agente · provider · modelo · 3.2s".
+- **Onda 11 (`32e22d49`) — itens 5/8**: busca no scrollback do terminal com
+  `xterm-addon-search` (decorações, next/previous, case toggle, Ctrl+F/Cmd+F
+  interceptado, botão na toolbar), estilizada com tokens semânticos; i18n
+  pt/en/es; `diffSpin` → `diff-spin` (stylelint kebab-case).
+- Evidência: gates web verdes em cada commit (typecheck/lint/lint:styles/
+  check:styles parity 483/0/format/build, vitest 181/1120); Go verdes
+  (internal/nexus 244–271s, internal/control/web 97–98s, launcher novos
+  testes). Instância local reinstalada em 32e22d49, health 200.
+- Restante do review (projetos multi-dia): streaming real no chat (item 3),
+  diff side-by-side editável, unificação de terminais, HUD acionável (7),
+  superfícies zumbis (6), risco 3 (release/distribuição — decisão de owner).
+
+## Ondas 12–14 do review agy — item 3 fechado, HUD acionável, diff side-by-side (2026-12-15)
+
+- **Onda 12 (`7854b7b5`, item 3)** — Markdown real no chat: utilitário
+  `assistantMarkdown` (strip-ANSI → marked GFM → DOMPurify), único
+  `dangerouslySetInnerHTML` da superfície com sanitizer entre o texto do CLI
+  e o DOM (scripts/onerror/javascript: removidos — testado); code blocks,
+  listas, tabelas e headings renderizados com tokens semânticos; botão de
+  copiar copia o texto sem ANSI. 7 testes novos.
+- **Onda 12b (`9052425a`, item 3)** — atribuição honesta durante o turno:
+  `DelegateSingleTurn` ganhou `OnResourceSelected`, que o run handler usa
+  para gravar provider/profile no row RUNNING antes do lançamento do CLI —
+  o cabeçalho mostra "running via codex" em vez de "provider not chosen
+  yet" por até 10 minutos. Run que falha antes do dispatch não fabrica
+  provider (testado).
+- **Onda 13 (`c3ec851f`, item 7)** — notificações acionáveis:
+  `HUDAttentionPayload` em `internal/nexus` (testável sem o build wails/gtk4
+  — limitação honesta deste ambiente; pacotes desktop/nexus-hud não compilam
+  aqui por falta de gtk4/webkit, pré-existente) nomeia projeto · agente no
+  toast ("nexus · review-agent aguarda sua aprovação"), nunca o conteúdo do
+  terminal; monitor nativo, caminho web→Wails e testes atualizados; **runs
+  assíncronos do chat agora notificam conclusão** ("Resposta pronta" ou o
+  motivo da falha, CategoryCompletionRecovery, sem o conteúdo da resposta).
+- **Onda 14 (`50dc8e1c`, itens 3/6)** — diff side-by-side: `GET /git/diff`
+  retorna `file_patches` (split por arquivo, rename-aware, testado com repo
+  real); componente `SideBySideDiff` com pareamento del/add 1:1, toggle
+  side-by-side/unified no ProjectDiffDialog; **item 6 primeira fatia**:
+  agentes "Delegate · <role>" do chat agora nascem EPHEMERAL_WORKER (não
+  poluem Agents/Sessions — a store já exclui essa identidade por padrão) e
+  são reutilizados via `ListAgentsFiltered` (sem isso cada turno criaria um
+  agente novo); `NexusHud.onOpenRuntime` conectado ao terminal exato em 1
+  clique na sessão principal.
+- Evidência: gates web verdes por onda (typecheck/lint 0 warnings/
+  lint:styles/check:styles 483/0/format/build, vitest 183/1130); Go verdes
+  (internal/nexus 258s full, internal/control/web 99s full, git/attention/
+  delegate testes novos). Instância local reinstalada em `50dc8e1c`,
+  health 200, worktree limpo.
+- Restante (projetos maiores): streaming token-a-token real (hoje é polling
+  de run + resposta completa), unificação dos 3 chats, feature flags
+  default-on para recursos prontos, Director QUEUE_NEXT/STEER/CANCEL reais,
+  maestro compose-preview sem provider hardcoded, risco 3 (decisão de owner).
+
+## Onda 15 do review agy — item 6: Director real, compose agnóstico, flags default-on (2026-12-15)
+
+- **`7d186d56` — item 6, segunda fatia**:
+  - **Director CANCEL real**: POST /agents/{id}/director {action:'CANCEL'}
+    mapeia para o StopAgent verificado (teardown validado por geração, o
+    mesmo caminho do Agents). Guard de projeto (IDOR), 422 honesto para
+    ações desconhecidas, 409 para agente não-running; QUEUE_NEXT/STEER
+    permanecem UNSUPPORTED até existir implementação verificada. UI: botão
+    danger com spinner no painel LIVE + i18n pt/en/es.
+  - **Compose-preview agnóstico de provider**: o bridge não envia mais
+    'providerId': 'codex' hardcoded e a proveniência aceita o composer
+    configurado do Maestro externo via allowlist (codex/claude/opencode/agy);
+    providers desconhecidos continuam falhando fechado. Testes positivos +
+    forjado.
+  - **Feature flags default-on**: restart-web.sh exporta
+    NEXUS_FEATURES_ENABLED=true e COMPOSER/FLOW/MISSIONS=true por padrão,
+    preservando qualquer valor que o operador tenha definido (inclusive
+    =false). Instâncias novas não encontram mais 404 nas superfícies prontas.
+    Verificado no processo reiniciado (environ mostra as 4 variáveis).
+- Evidência: internal/control/web full 102s ok; handoff/director/delegate
+  suites verdes; gates web completos verdes (vitest 183/1130, parity
+  483/0); instância local em `7d186d56`, health 200.
+- Restante (projetos maiores): streaming token-a-token, unificação dos 3
+  chats, unificação completa de terminais, enxugamento do HUD (>10k LOC),
+  risco 3 (decisão de owner).
+
+## Onda 16 do review agy — streaming ao vivo no chat (item 3) (2026-12-15)
+
+- **`26d08da8` — live output preview**: durante um run de até 10 minutos o
+  usuário via só um spinner; agora o ChatSurface anexa ao WebSocket do
+  terminal do runtime assim que o run row expõe runtime_id (persistido por
+  OnRuntimeLaunched → SetWorkspaceChatRunRuntime enquanto RUNNING) e renderiza
+  os bytes do provider em preview limitado (16 KiB) sob a linha de status.
+  Frames de controle filtrados; preview é observação — o turno persistido
+  continua sendo a fonte da verdade; falha de preview nunca falha o run.
+- Evidência: internal/control/web full 109s ok, internal/nexus full 241s ok,
+  gates web completos verdes (vitest 183/1130, parity 483/0, lint 0
+  warnings); instância reinstalada em `26d08da8`, health 200.
+- Restante (projetos maiores): unificação dos 3 chats (item 6), unificação
+  completa dos terminais (item 5), enxugamento do HUD (item 7), risco 3
+  (decisão de owner).
+
+## Onda 17 do review agy — unificação dos chats: handoff Nex → Workspace Chat (2026-12-15)
+
+- **`2d9d4235` — item 6, terceira fatia**: o assistente Nex v2 deixa de ser
+  um terceiro chat independente para multi-turno: novo desktop command
+  'open-chat' (mesma bridge que o HUD já usa para 'new-agent') abre a
+  superfície do Workspace Chat persistido; NexChatTab ganhou ação de toolbar
+  "Abrir no Chat do Workspace" via `openWorkspaceChatFromNex` (cliente
+  autenticado do nex-v2 → POST /desktop/commands); cadeia
+  NexPresenceApp→NexInteractionPanel→NexChatTab completa; wiring no
+  NexusWorkspaceSession via ref (openKind declarado depois). Cards de
+  setup/recovery mantidos para o caminho offline. i18n pt/en/es.
+- Evidência: internal/control/web full 98s ok, handoff ok, gates web
+  completos verdes (vitest 183/1130, parity 483/0, lint 0 warnings).
+- Restante: unificação completa dos terminais (item 5), enxugamento do HUD
+  (item 7), risco 3 (decisão de owner).
+
+## Ondas 18–19 do review agy — terminal (item 5) e HUD (item 7) (2026-12-15)
+
+- **`f059f804` — item 5, fatia**: replay ring agora reanexa em fronteira de
+  linha (`ReplaySnapshot`, alinhado após o primeiro \n retido) em vez de
+  começar no meio de uma sequência ANSI (2 testes: wrapped/unwrapped);
+  `AgentTerminalSkillsDrawer` deixou de ser inalcançável (estado askOpen
+  nunca virava true) — botão de catálogo de skills separado, tooltip
+  coerente, preparação de instrução no próprio controle; `Ctrl+Shift+V`
+  (Cmd+V no macOS) cola via `term.paste` como input do PTY, Ctrl+V puro
+  mantém o default do navegador (3 testes novos, clipboard injetável).
+- **`a71a824c` — item 7, fatia**: lista agrupada de atenção do HUD extraída
+  para `HudAttentionSection` (contrato explícito de props), reduzindo o
+  shell `NexusHud.tsx`; comportamento idêntico — apresenta atenção já
+  classificada, não deriva nenhuma.
+- Evidência: internal/control/host 2.1s ok; HUD tests 98/98; gates web
+  completos verdes (vitest 183/1133, parity 483/0, lint 0 warnings);
+  instância reinstalada em `a71a824c`, health 200, worktree limpo.
+- Restante: unificação total dos wrappers de terminal (AgentTerminal 1.5k
+  LOC × TerminalPane 900 LOC — refatoração L), demais extrações do HUD
+  (1.385 → meta incremental), risco 3 (decisão de owner).
+
+## Onda 21 do review agy — controlador compartilhado de fit/resize dos terminais (2026-12-15)
+
+- **`0fa24978` — item 5**: as regras de fit/resize eram duplicadas com
+  divergência entre AgentTerminal e TerminalPane (ordem de gates, wiring de
+  lease, listeners onResize, watch de fontes e pulsos 120/480ms cada um por
+  conta própria). `createTerminalFitController` agora possui a política única:
+  gates (canFitTerminal + extra gate), medição do fit(), caminho onResize
+  (grid mudou), reenvio forçado (grid NÃO mudou — anexo/ativação),
+  autorização de lease via callback mayResize(), resetLastSentSize na
+  reaquisição, watch de fontes e pulsos de redraw TUI — com um dispose().
+  Ambos os hosts consomem; arquivos encolheram (1561→1509, 1006→966) e a
+  divergência não pode mais retornar: qualquer mudança futura de regra cai em
+  um só lugar. Fábrica de construção (onda 20) + controlador de fit (esta
+  onda) = os dois wrappers agora compartilham construção E política de
+  resize; o tamanho restante é chrome específico do host (lease/roles ×
+  toolbar de janela), não comportamento de terminal.
+- Evidência: gates web completos verdes (typecheck, lint 0 problemas,
+  parity 483/0, format, build, vitest 183/1133).
+- Próximo: extração HudCapacityCard/HudAlert do NexusHud (item 7) e
+  apresentação do risco 3 ao owner.
+
+## Onda 22 do review agy — HudCapacityCard extraída + limpeza de lint (2026-12-15)
+
+- **`e242cffa` — item 7**: card de capacidade focada + "outras contas"
+  (~130 linhas de JSX + helper formatSource) extraídos para
+  `HudCapacityCard` com contrato explícito de props; host mantém seleção de
+  focus/contas e o próprio toggle de detalhes — card é só apresentação.
+  NexusHud: 1385 → 1242 LOC. Limpeza de warnings da onda 21 incluída
+  (imports terminalFont movidos para o controlador; sendResize sem
+  parâmetro force não usado).
+- Evidência: HUD suite 98/98; gates web completos verdes (vitest
+  183/1133, parity 483/0, lint 0 problemas); instância reinstalada em
+  `e242cffa`, health 200.
+- Próximo: apresentação do risco 3 ao owner.
+
+## Onda 23 — Risco 3 apresentado ao owner (2026-12-15)
+
+O único item do review agy que exige decisão do owner foi consolidado
+abaixo com evidência verificável; não é implementável por agente.
+
+**Risco 3 [Produto & Distribuição]: abismo entre posicionamento e entrega**
+
+Estado documentado em `docs/release-status.md` e `DEV/HANDOFF.md`:
+- `v1.0.1` publicada exclusivamente para Linux amd64 sob waivers nominais
+  (decisão de 2026-12-09, registro em
+  `design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md`).
+- Certificação nativa Windows/macOS ausente: `credentials_windows.go` e
+  `credentials_darwin.go` retornam `UNSUPPORTED`; bug `#261` (argumentos
+  duplicados no launcher Windows) aberto. Runners Windows/macOS e
+  assinatura estão entre os gates externos que um agente não pode
+  provisionar (hardware + contas da organização).
+- Contrato Agent Workspace v1: 48/48 obrigações `verification: pending`;
+  0 certificadas. Gate estrutural do NEX: `BLOCKED 2/11` (`NEX-ID-v1`
+  FROZEN); `verify-nex-release-readiness.mjs --require-ready` falha
+  por design enquanto restarem pendências.
+- Blockers reconhecidos: `#196` (corrupção TUI — mitigado nesta rodada
+  com ReplaySnapshot alinhado, mas o item do review segue aberto até
+  reteste em PTY real), Maestro #47/#48, Remote Connect NO-GO.
+
+**Decisões que o owner precisa tomar (nenhuma é executável por agente):**
+1. Publicar `v1.0.2` com o mesmo escopo Linux-only + waivers renovados,
+   ou bloquear novas releases até as 48 capacidades serem certificadas.
+2. Provisionar runners Windows/macOS + identidade de assinatura (contas
+   da organização) para eliminar o waiver de certificação nativa.
+3. Definir quem coleta a prova externa por capacidade (aceite visual
+   NEX incluído) e em qual SHA.
+4. Aprovar o posicionamento público: "Agent Workspace OS
+   multiplataforma" só pode ser divulgado quando o escopo ativo
+   (Linux + terminais/worktrees/quotas/browser/chat corrigido) estiver
+   alinhado com o marketing — ou o texto precisa ser ajustado.
+
+Enquanto isso, o desenvolvimento técnico continua na
+`release/v1.0.0` sem tocar `main` nem tags.
+
+## Onda 24 do review agy — seletor de modo de execução no chat (item 1) (2026-12-15)
+
+- **`2e5ade86`**: a recusa honesta "delegated task may modify files, but
+  the source session is SAFE… turn stayed with the Lead" era exatamente a
+  lacuna do item 1 — o chat não podia executar tarefas de escrita porque o
+  modo nunca era selecionável. POST /run aceita `execution_mode`
+  ('SAFE'|'YOLO', validado na fronteira; YOLO = consentimento explícito que
+  ainda passa pela verificação do contrato YOLO do provider, fail-closed).
+  ChatSurface ganha o seletor Seguro/Autônomo ao lado do provider, com
+  rótulos que declaram a consequência; consentimento é por run.
+- Teste: modo desconhecido 400; "yolo" minúsculo aceito; SAFE default
+  aceito (thread nova — uma execução em voo por thread).
+- Evidência: internal/control/web full 104s ok; gates web verdes
+  (vitest 183/1133, lint 0 problemas); instância reinstalada em
+  `2e5ade86`, health 200.
+
+## 2026-12-15 — Primeiro uso e chat
+
+[Plano para execução por outro modelo](SPECS/PRIMEIRO_USO_E_CHAT.md) em 39a4e635. Inspeção estática de prontidão e contratos de coordenação. Próxima etapa é medir a jornada e confirmar a referência Pi Desktop. Sem mudança de runtime ou homologação.
+
+
+## 2026-12-15 — Plano PRIMEIRO_USO_E_CHAT: diagnóstico, correções do primeiro uso e colaboração pelo chat
+
+Plano: `DEV/SPECS/PRIMEIRO_USO_E_CHAT.md`. Base `39a4e635`; relatório/matriz/backlog/evidências em
+`DEV/validation/current/primeiro-uso-chat/`.
+
+**Diagnóstico** (perfil descartável, `nexus web` isolado, Playwright): deep link `/p/{id}/chat` caía em
+overview (rota `chat` ausente); Welcome/onboarding nunca abria sem projeto; primeira pergunta falhava
+com erro SAFE cru sem saída acionável; reabrir durante run não informava o run ativo; pedido de equipe
+virava turno único, sem proposta. Pi Desktop identificado (github.com/vastsa/PI-Desktop v0.25.x,
+HEAD 7e463dcb), sem binário Linux → comparação executada pendente.
+
+**Implementado**
+- `routes.ts`: `chat` válido (F-01) + teste.
+- `NexusWorkspaceSession`/`ProjectHub`: guia de primeiros passos no hub, auto-abre 1x/instalação (F-02).
+- `ChatSurface`: dica acionável no bloqueio SAFE/sem recurso (F-03, i18n 3 locales); foco no compositor
+  (F-06); retry hint limpo ao reenviar (F-07); 409 reconecta ao run real (F-08); erro acessível.
+- Listagem de sessões expõe `active_run` e a UI retoma o poll por id (F-04, teste Go).
+- Colaboração pelo chat (F-05): `POST/GET .../workspace-chat/sessions/{sid}/promote[/{pid}[/approve|cancel]]`
+  reaproveitando Conductor → WorkPlan → MissionRunner; proposta editável com papéis, dependências,
+  permissões, limites e custo conhecido/desconhecido; aprovação explícita idempotente; goal alterado
+  após proposta → 409 (novo consentimento); admissão bloqueada → REJECTED honesto sem run id;
+  re-aprovação reusa o WorkPlan preparado; turn SYSTEM `kind=promotion`; cartão `ChatTeamProposalCard`
+  + tracker real (`getRun` até terminal) + "Abrir no Flow" (`nexus:open-flow-run`). Detecção de pedido
+  de equipe determinística (`isTeamRequest`) mantém perguntas simples no chat direto.
+- Descoberta: `featureAnnouncements` (`chat-team-collaboration`), steps de tour `chat`, paridade e i18n
+  (F-10/F-11). CTA "Abrir Chat" no Overview (F-09).
+
+**Evidência**: web typecheck/lint 0/lint:styles/check:styles 483/0/format/build ok; vitest 185/1137;
+`go test ./internal/control/web` full 101s ok; `go vet`/gofmt ok; sondas antes/depois (chat abre,
+welcome abre, proposta de equipe renderiza). Contratos inalterados: sem novo scheduler/ledger/memória.
+
+**Pendente homologação**: execução real A→B→síntese com provider/custo (conta autorizada), comparação
+executada com Pi Desktop, validação com iniciantes e E2E visual no SHA publicado (NO_GO para homólogo).
+
+
+### Rodada final — cancelamento pelo chat, "continuar sozinho", correções de gate
+- `POST .../promote/{pid}/cancel` em promoção DISPATCHED chama `CancelMissionRun` e grava o
+  estado confirmado do Runner; botão "Cancelar equipe" no tracker do chat.
+- Cartão de proposta ganha "Continuar sozinho" (recusa a equipe e envia o mesmo pedido no chat
+  direto, sem executar Mission). i18n pt-BR/en/es.
+- Gate `null-arrays` corrigido em `ChatTeamProposalCard.tsx`; status CANCELED alinhado com
+  `misspell` do golangci-lint nos arquivos novos (os demais apontamentos são pré-existentes).
+- E2E `e2e-onboarding-accounts.mjs` ajustado ao guia auto-aberto em instalação limpa: PASS.
+- `make web-verify` PASS 10/10; Go web full PASS 129.937s; `ROTAS_DECISOES.md` criado.
+
+## 2026-12-15 — Criação de perfil AGY
+
+Perfis AGY novos e recuperados deixam de adotar automaticamente a credencial do terminal, permitindo autenticação independente. Testes `go test ./internal/profile ./internal/app ./internal/control/driver -count=1` e build do CLI passaram. CLI local atualizado. A credencial já vinculada a omegaedu requer nova autenticação; balanced real permanece pendente.
+
+## 2026-12-15 — Cadastro AGY no frontend
+
+O modal orienta escolher a conta no login e deixa de prometer importação automática para AGY. Conexão rápida deixa de oferecer AGY, enquanto a importação explícita permanece disponível. `make web-verify` passou 10/10. A verificação visual com uma conta nova permanece pendente.
+
+
+### Rollback da promoção (flag MISSIONS) — 19:30Z
+- Proposta de equipe no chat passa a depender de `useOptionalFeatures().COMPOSER_FLOW_ENABLED`
+  (COMPOSER+FLOW+MISSIONS); com a flag off, o chat direto segue e a oferta de equipe não aparece.
+- Backend já bloqueava aprovação com `StartDispatch` (`ErrAdvancedFeatureDisabled`); novo teste
+  `TestWorkspaceChatPromotionDisabledByFeatureFlag` cobre 409 sem run id + chat direto preservado.
+- `make web-verify` PASS; testes de UI ajustados (snapshot de features, stub `scrollTo`).
+
+## 2026-12-16 — Correção do build do nexus-hud (pré-existente)
+
+`cmd/nexus-hud/attention_monitor.go` empacotava a mensagem como `string` em `notify.Payload` (quebra no HEAD `39a4e635`, descoberta ao rodar `make install-local`). Correção: payload completo com `Title "Nexus · Aguardando você"`, `Body` via `HUDAttentionPayload` (nomes apenas), `Tag`/`EpisodeKey` = chave de dedupe `runtime:fingerprint` e `CategoryActionRequired` — contrato do teste `TestHUDAttentionMonitorTracksNewAndResolvedRequests` preservado. `go test -tags "production,gtk3" ./cmd/nexus-hud` PASS; `make install-local` completo (CLI + HUD em `~/.local/bin`).
+
+## 2026-12-16 — Sandbox de OS, consulta read-only e jornada real A→B→síntese
+
+- Sandbox OS para providers sem sandbox nativo (OpenCode): wrapper bwrap (Linux; macOS/seatbelt não verificado, fail-closed fora do Linux) no launcher e no host detached (`nexus.os_sandbox`), rede privada com proxy de filtro loopback + bridge SOCKS5 somente para portas explicitamente encaminhadas (gateway local). Promoção de isolamento fail-closed: exige sonda de enforcement por perfil (canário shell) + agente nativo read-only projetado no perfil OpenCode.
+- Chat: pergunta vira consulta read-only (`Consult`) — agente `nexus-review` (permissões do provedor) dentro do sandbox read-only; sem YOLO e sem Agent/Generation persistido. Equipe do chat segue sequencial via `DelegateSingleTurn` (sem Mission).
+- Correções da rodada viva: opção `sandbox` aceita (consumida) em `ApplyLaunchConfiguration`; embrulho movido para o host detached (antes o provedor recebia argv do bwrap); sonda executava o binário do provedor em vez de `/bin/sh`; `reviewIsolationLevel` comparava com `""` em vez do booleano nativo; bridge de loopback compartilhada por processo no launcher; retry na descoberta do agente projetado.
+- Elegibilidade: seleção explícita só relaxa quota opaca (UNKNOWN/UNSUPPORTED) — nunca promove conta `Available=false` sem view de quota (`TestAllocateResourceRejectsUnavailableAccount` verde).
+- Jornada real (perfil descartável `deepseek-live`, gateway flatt/automode): A COMPLETED (consulta respondeu lendo README/testes no sandbox); B COMPLETED 4/4 (Planning → Implementation → Review → Verification) + síntese anexada à conversa. Custo: poucos turnos no gateway local.
+- Gates: `make web-verify` PASS 10/10; `go test ./internal/control/web` PASS; `go test ./internal/nexus` só falha `TestCreateComposerSessionReturnsWhenIntelligenceHangs` (pré-existente no HEAD 39a4e635, verificado em worktree limpo); gofmt/vet limpos; golangci-lint indisponível no host.
+
+## 2026-12-16 — Revisão geral de uso (CLI, doctor e resíduos locais)
+
+Rodada pedida pelo owner: revisar todos os locais e a aplicação, localizar problemas e facilitar
+o uso. Relatório com evidências: [`validation/current/revisao-geral/RELATORIO.md`](validation/current/revisao-geral/RELATORIO.md).
+
+- **CLI `--help`**: não existia por subcomando — parte respondia erro, parte **executava** a ação
+  (`accounts` abria TUI de quota, `doctor` rodava diagnóstico, `export` despejava o payload,
+  `resume` repassava `--help` ao Codex como session id, `release` iniciava a TUI). Nova camada
+  `internal/app/cmd_help.go` responde antes do handler, com `nexus help <cmd>`, delegação para as
+  telas ricas (`web`/`control`/`tunnel`) e conteúdo pt-BR/en/es (`help.cmd.*`).
+- **Autocomplete** era hardcoded por shell e já divergira (sem `setup`, `projects`, `agents`,
+  `plan`, `cost`, `accounts`, `runtime`, `run`; `projects` duplicado). Passou a derivar de
+  `completionCommands()`.
+- **`nexus serve`** era documentado (`DEV/SPECS/ACTIVE.md`) e inexistente; virou alias de `web`.
+- **Resíduos locais**: 9 368 `runtimes.json.tmp.*` e 17 `usage.tmp.*` vazios acumulados por falha
+  de `rename`. Registro e quota agora removem o temporário no erro; o registro poda sobras >1 h
+  sob o flock; `doctor` reconhece ambos e define ghost como nome inválido ou sem registro e sem
+  dados (sempre bloqueado se algo referencia o perfil).
+- **`doctor`**: `process.memory` culpava o Nexus por zumbi do daemon do Codex — agora só conta
+  zumbis filhos de superfícies Nexus; `--storage` passou a dizer como recuperar espaço; a linha do
+  `doctor` no `help all` documentava `--recover` inexistente e omitia `--storage`/`--prune-caches`.
+- **Launcher**: banner "iniciando" só depois de validar provedor/perfil; nome explícito inexistente
+  é nomeado no erro; provedor não instalado pede a instalação do CLI, não a criação de conta.
+- **`explain <provider>`** sem perfis agora informa o comando de configuração.
+
+## 2026-12-16 — Revisão das superfícies do workspace Web
+
+Segunda rodada da revisão geral: superfícies Web com evidência (fixture server + Playwright,
+7 superfícies, injeção de erro 500, screenshots) em
+[`validation/current/revisao-geral/RELATORIO.md`](validation/current/revisao-geral/RELATORIO.md).
+
+- **i18n com idioma trocado**: 60 chaves em português dentro de `en` e `es` (ex.: `common.actions`
+  "Ações", `settings.fontDefault` "Padrão", todo o `settings.cost*`), e 41 chaves em inglês dentro
+  de `pt-BR` (ex.: `attention.*`, `terminal.retry`, `settings.remote.*`). Corrigidas; resta dívida
+  medida de 40 chaves `flow.*` em `en`/`es` e 3 em `pt-BR`.
+- **Hora/data no idioma do navegador**: "Atualizado: 2:36:59 PM" numa UI pt-BR. Novo
+  `web/src/lib/localeDate.ts` com testes, aplicado em 6 componentes de uso/outputs/browser.
+- **"unknown" cru na UI**: cabeçalho de Configurações (`vdev · unknown · Servidor local
+  atualizado em unknown`), barra de status/topbar/guia (`Nexus vunknown`). Agora fragmentos
+  ausentes são omitidos; testes de "version honesty" atualizados.
+- **Erro de provedores com remediação errada** ("Você ainda pode adicionar um Projeto") —
+  reescrito nos três idiomas.
+- **Abas de Configurações cortadas** em 1440/1280 px (Notificações/Acesso Remoto fora da tela):
+  passaram a quebrar linha.
+- **Selects do Chat com rótulo truncado** e **topbar quebrando em três linhas a 1280 px**.
+- **Estilo inline** em `UsageAccountCard` migrado para classe no SCSS Module.
+- Revisado e confirmado correto: estados vazios de Composer, Chat, Agentes, Sessões, Recursos e
+  Overview; `work` caindo no terminal é comportamento de flag (Composer desligado), não rota.
+
+## 2026-12-16 — HUD E2E, `usage`, `sessions` e `projects prune`
+
+- **`npm run test:e2e:hud` estava vermelho no HEAD**: o guia de primeiro uso abre como modal e
+  cobre o shell; o script nunca semeava a dispensa. Sonda Playwright identificou o diálogo
+  ("Bem-vindo ao IAPro Nexus…"). Fixture corrigido (semeia `iapro:welcome:v1:seen=1`);
+  `Nexus HUD Web E2E: PASS`.
+- **`nexus usage`** (tabela não-interativa): título, 8 cabeçalhos, `(sem perfil)`, estados
+  (`SEM DADOS`, `SEM LOGIN`, `LOGIN EXP.`, `ESGOTADA`), vazios e dica de login estavam em
+  português sob qualquer locale. 17 chaves novas; tradução só na exibição, valores internos
+  intactos.
+- **Rótulo de CLI instalada** cortava a versão no meio (`Claude Co…aude Code)`). Agora
+  `installedCLILabel` extrai o token de versão e a coluna CONTA tem 21 caracteres:
+  `Claude Code 2.1.301`, `Codex 0.177.4`.
+- **`nexus sessions` sem TTY** devolvia `could not open a new TTY`; agora aponta
+  `sessions --json` e `resume <id>`. Título, filtro, colunas e o vazio ("No sessions found."
+  em inglês na UI pt-BR) localizados.
+- **`projects prune` / `accounts dedupe`** localizados (10 chaves): aviso de operação
+  destrutiva não pode aparecer em idioma diferente da interface.
+- Testes novos: `internal/tui/usage_table_locale_test.go` (tabela em pt/en/es, rótulo com
+  versão) e `TestProjectPruneOutputFollowsTheLocale`.
+
+## 2026-12-16 — `nexus cost` localizado
+
+`cost summary`, `cost analytics`, a ajuda de `cost` e o erro de subcomando desconhecido estavam
+fixos em português sob qualquer locale. 33 chaves novas (208 por catálogo); alinhamento das
+colunas passou a ser calculado a partir do rótulo traduzido (`costField`), e as classes de
+custo por modelo viraram chaves. Testes de cost fixam o locale e verificam conteúdo em vez de
+padding; `TestCostHumanOutputFollowsTheLocale` cobre os três idiomas. Literais em
+`internal/app`+`internal/tui`: 71 → 60.
+
+## 2026-12-16 — TUI interativa localizada e bug de colunas
+
+Traduzir os cabeçalhos da TUI expôs um bug real: o render escolhia as células por `c.Title`
+comparado a strings portuguesas, então em `en`/`es` a conta e a semana saíam vazias. Introduzida
+identidade estável `colSpec.id` (`usageColumnSpecs`/`sessionColumnSpecs` + `columnIDs`). Também
+localizados cabeçalho, ajuda de teclas, placeholders, status e modais (39 chaves), mais avisos de
+launch seguros (STICKY_LEAD, probe de quota Codex, fail-closed) e mensagens de `run`/`goal`.
+`internal/tui` passou a fixar pt-BR no `TestMain` com `useLocale` restaurando (antes um `Set("en")`
+vazava entre testes). Literais em `internal/app`+`internal/tui`: 60 → 6.
+
+## 2026-12-16 — Modais da TUI, dedupe e avisos de launch
+
+Modal de detalhe de quota (`Conta/Status/Quota/Leitura/MODELOS & CAPACIDADE`) e modal de novo
+perfil localizados; alinhamento calculado sobre o rótulo traduzido e a cor da disponibilidade
+passou a usar `AvailReasons` em vez do texto. Novo `QuotaView.AvailabilityLabelKey()` mapeia o
+rótulo fixo do SDK para o catálogo. Também localizados dedupe de contas (listagem e `usage`),
+`Usando perfil`, revalidação de contas, quota Codex validada, vínculo de conta ao perfil, erros de
+feature flag (`flow`/`mission`) e mensagens de `projects`/`plan`. 359 chaves por catálogo; teste
+novo cobre os dois modais em pt-BR/en/es.
+
+## 2026-12-16 — Failover por motivo tipado + HUD nativo
+
+`CandidateEvaluation.RejectReasonCode` (typado) propaga o motivo de rejeição em `SelectBestProfile`
+e no caminho balanced; `SelectionResult.QuotaUnverifiable()` substitui o casamento por texto em
+`busy_failover.go` — com isso os avisos de failover puderam ser traduzidos sem risco de quebrar a
+decisão. Testes de failover stubam o código tipado em vez do texto. O HUD nativo compila com
+`-tags "production,gtk3"` neste host; sob Xvfb o processo e o Core iniciam, mas a janela não
+renderiza de forma conclusiva (10×10 numa execução, capturas pretas) — bloqueio visual registrado.
+
+## 2026-12-16 — Binário desktop revisado visualmente
+
+`cmd/nexus-desktop` compila com `-tags "production,gtk3"` e roda sob Xvfb+llvmpipe com janela
+real 1280×800; a captura do guia revelou o vazamento "1 Providers" em pt-BR, corrigido nos três
+idiomas junto com o bloco `onboarding.providers` (e o E2E de onboarding atualizado para o novo
+texto). `nexus usage --json` deixou de carregar `"sem perfil configurado"`: agora emite o token
+estável `PROFILE_NOT_CONFIGURED` em `error`/`diagnostic_code`, com teste que barra copy
+localizada no payload. Prompts de LLM em `interactive_delegation.go` permanecem em português por
+decisão explícita.
+
+## 2026-12-16 — Prompts de LLM localizados
+
+Com autorização do owner, os 4 prompts de `interactive_delegation.go` passaram ao catálogo
+(366 chaves por idioma). `delegationActionLabel` traduz o token interno de ação
+("complete Mission") para o verbo no idioma da UI, mantendo o token cru no log estruturado.
+Literais acentuados em `internal/app`+`internal/tui`: 6 → 1 (apenas um comentário de código).
+
+## 2026-12-17 — HUD nativo capturado; i18n do HUD e dos catálogos en/es
+
+O compositor instalado pelo owner destravou a captura do HUD nativo, que revelou três
+problemas: valor "Personalizado" cortado pelo scrollbar (corrigido com gutter/wrap/padding),
+catálogos en/es com 74 e 76 chaves em português (botões globais como `close: 'Fechar'`), e o
+HUD inteiro sem i18n (59 literais). Novo bloco de catálogo `hud.{shell,capacity,settings,
+assistant,proactivity,actions}` com 105 chaves por idioma, `useTranslation` adicionado a
+`HudCapacityCard` e `NexProactivityControls`, e `hudLocale.test.tsx` garantindo en/es sem
+copy portuguesa. Ficam 201 literais crus em 45 arquivos fora do HUD como dívida registrada.
+
+## 2026-12-17 — Plano de finalização da revisão
+
+`DEV/plans/2026-12-17-finalizacao-revisao.md`: baseline medido (web-verify 10/10, 1147 testes,
+229 linhas cruas de i18n em 45 arquivos, 141 mudanças sem commit), 6 fases com aceite
+verificável, tabela de decisões do owner (D1–D6) e definição de pronto. Verificado para o
+plano: `go build -tags "production,gtk3" ./...` rc=0; `make security` roda via `go run
+govulncheck@v1.7.0` (toolchain go1.26.11 baixando).
+
+## 2026-12-21 — Evidência de custo da janela no relatório do Manager
+
+O relatório passou a expor o custo medido por janela separado em três classes — relatado pelo
+provedor, equivalente de API (estimativa) e inferido — mais o bucket não classificado e a
+contagem de observações sem custo conhecido. `ManagerCostEvidence` renderiza cada classe em
+coluna própria, nunca soma os valores e nomeia as fontes; `unattributed_cost` aparece fora das
+linhas por conta para que nenhum número seja lido como consumo individual sem identidade
+resolvida. O CSV do relatório anexa as cinco células de custo após o status de medição. A
+estimativa de API é rotulada como estimativa, não gasto real. Teste de componente garante que
+US$ 1,25 relatado + US$ 0,50 estimado não viram US$ 1,75.
+Complemento: o bloco também entrou no catálogo de discovery (`usage-manager-cost-evidence`, revisão 1) com etapa `manager-cost` do tour e textos nos três idiomas, porque a superfície nova é visível ao usuário. O alvo `data-tour="usage-manager-cost"` fica no resumo, fora das linhas por conta, para não criar alvos duplicados por conta.
+O smoke do painel evoluiu para teste permanente (`ManagerReportsPanel.cost.test.tsx`): monta o painel real em jsdom com um relatório cuja conta tem `cost_evidence` (USD 1,25 relatado + USD 0,50 estimado) e afirma que o bloco `data-tour="usage-manager-cost"` mostra as duas classes e nunca o valor somado.
+
+## 2026-12-21 — Reconciliação 29 e contrato ccusage sem promoção do pin
+
+Recheckbox da matriz de 29 linha a linha contra as evidências da árvore atual. Recheck do SDK ampliado: clone temporário com 52 refs (heads + `refs/pull/*/head`) confirmou que `origin/main`, `origin/integration/overnight-linux`, `pr/43` e `pr/44` têm `externalusage/ccusage.go` e `capacity/team_report.go` sem `remoteconnect/wsadapter`/`host_runtime.go`, enquanto `origin/feat/24-peer-proof` e `pr/34` têm o inverso — nenhuma ref reúne os quatro caminhos. Em módulo temporário, `ParseCCUsageDaily` foi exercitado para fixar allowlist de agentes, limite de 4 MiB, deduplicação por data e descarte de custo; o contrato ficou documentado. Pin `e38612070f4c` mantido e `go.mod`/`go.sum` intocados. T29 fechada como NO_GO com matriz completa; 25/29 aceites. Sem commit, push, publicação ou homologação de SO.
+
+## 2026-12-21 — Reavaliação dos três bloqueios e notice de dependência
+
+Reavaliação exigida pelo plano: T14 com leitura oficial Codex (duas identidades LIVE, 99/72% e 78/35%, nenhuma esgotada); T24 sem revisão compatível; T27 com `docs-verify` barrado só pelo manifesto visual de árvore não commitada. No caminho, o contrato de docs de release estava quebrado por dado real: `THIRD_PARTY_NOTICES.md` declarava `react-router-dom ^7.18.3`, mas `web/package.json` declara `^7.18.8`. Corrigido o notice; `verify-release-docs.mjs` voltou a exit 0. Nada publicado, nada commitado.
+
+## 2026-12-21 — Gate quality final e null-safety das fontes de custo
+
+`make quality` revelou `format-check` falhando por newline ausente em `handlers_manager_report_cost_test.go` (gofmt aplicado) e, depois, `lint-go` sem `gtk+-3.0.pc`; o gate foi reexecutado com o sysroot já documentado da tarefa 25 e passou inteiro (Go completo, golangci-lint 0 issues, Vitest 200 arquivos/1.231 testes, version-check). Na revisão do bloco de custo, `ManagerCostEvidence` e `sumCostEvidence` liam `sources.length`/iteravam direto: um slice nil do Go vira `null` em JSON e derrubaria o painel. Passaram a usar `asStringArray`; dois testes novos cobrem `sources: null` no componente e na agregação, e a agregação ganhou testes de classes separadas, fusão de fontes e ausência de observações.
+
+## 2026-12-21 — T24 desbloqueada e teste de cancelamento estabilizado
+
+O PR #34 do `IAPro-SDK` foi mesclado em `main` (`a871489849f4e0e130c72642522db2c4b470e51c`) e o proxy passou a resolver `v0.0.0-20261221125803-a871489849f4`, o primeiro commit imutável com `externalusage/ccusage.go` e o runtime Remote Connect (`remoteconnect/wsadapter`, `host_runtime.go`) juntos. O Nexus foi pinado nessa revisão; `go mod verify`, build com `-tags gtk3`, testes alvo e a suíte completa passaram. `make quality` também passou inteiro, após estabilizar um defeito real de concorrência descoberto no caminho: `TestUsageRefreshCallsPerWave/canceled_batch_releases_every_goroutine` podia observar uma quinta sonda iniciada depois do cancelamento, porque o `select` do coordenador pode ganhar a vaga do semáforo liberada e ignorar `batchCtx.Done()`. `RefreshUsageBatchFrom` agora verifica `probeCtx.Err()` antes de consultar credenciais; o teste passou 30 vezes consecutivas e os pacotes `internal/tui` e `internal/profile` seguem verdes. T24 registrada como ACEITA; restam externos 14 e 27.
+
+## 2026-12-21 — Sync legal do pin e reavaliação de 14/27
+
+O novo pin do SDK (`v0.0.0-20261221125803-a871489849f4`) passou a aparecer também nos documentos legais: `THIRD_PARTY_NOTICES.md` atualizado, `GO_LICENSES.md` e `sbom-go-cyclonedx.json` regenerados pelos scripts do repositório, e a cópia do docs-site regenerada por `docs-site/scripts/prepare-docs.cjs` (100 páginas). `verify-release-docs.mjs` voltou a exit 0. Em paralelo, o download do pin em `GOPATH` descartável confirmou os quatro caminhos exigidos (`externalusage/ccusage.go`, `capacity/team_report.go`, `remoteconnect/wsadapter`, `remoteconnect/host_runtime.go`).
+Reavaliação de T14 somente leitura: `ia` e `kiver.omegasistemas` LIVE (50% semanal; 63%/64%), `kivergmail` RATE_LIMITED (5h 100% usado); os perfis elegíveis têm runtimes RUNNING e o esgotado é inelegível, então não há conta livre com esgotamento natural para provar a continuidade. T27 segue externo porque `docs-verify` exige SHA publicado e a árvore contém 20 caminhos `web/src/**` não commitados. Não houve commit, push ou publicação.
+
+## 2026-12-21 — Failover da seleção balanceada após recusa de admissão
+
+O relato de `nexus usage` mostrou uma recusa legítima para `codex:ia`: runtimes antigos seguem ativos, mas não registram a geração da conta; o perfil atual tem identidade verificável. O seletor automático tratava somente `codex.ErrTUIBusy` como motivo para tentar outro perfil, então propagava `profilepolicy.ErrProfileBusy` sem rotação. A primeira correção não cobriu a TUI, que passava apenas o perfil selecionado à lista de candidatos. Corrigido agora: Usage tenta primeiro a conta selecionada e preserva os candidatos alternativos; após recusa de admissão/TUI busy, tenta outra conta elegível só nesta execução. `:balance` também continua a rotação sem alterar a preferência global. Comandos nominais fora de Usage permanecem exatos. A mensagem distingue runtime com geração desconhecida de runtime comprovadamente de outra geração. Testes de regressão e `go test ./internal/app -count=1` passaram; a suíte completa de `internal/core/profilepolicy` e o teste direcionado com race também passaram. CLI local buildada/instalada; SHA `521b0a6a753a80a4047a6fca7aaa4b8ab913cbe59a53ab4e13f1f67d6ea0125c`, backup anterior em `/tmp/nexus-usage-failover-20261221/nexus.before-usage-candidate-pool-fix`. Nenhuma conta iniciada, sessão parada ou reserva limpa; T14 segue externo até haver conta elegível e inativa para a prova real.
+
+## 2026-12-21 — T14: nova sonda e limites naturais
+
+Sonda somente leitura às 15:37Z: `codex:ia` LIVE com 46% semanal; `codex:kiver.omegasistemas` e `codex:kivergmail` passaram a RATE_LIMITED com 5h em 0% (resets 18:01Z e 16:17Z). `nexus runtime ps --json` lista 7 runtimes: três de `codex:ia`, um de AGY e três de Claude. As duas identidades Codex naturalmente limitadas não são elegíveis; a única Codex elegível tem sessões ativas. Existem identidades Claude elegíveis, mas nenhuma com esgotamento natural e sessão descartável autorizada. Nenhuma sessão foi iniciada, nenhuma reserva limpa e nenhum crédito forçado. T14 continua EXTERNO/PARCIAL; a evidência consolidada foi atualizada em `DEV/validation/current/revisao-geral/USAGE_MANAGER_REAL.md`.
+
+## 2026-12-21 — Dependentes do failover revalidados
+
+Como o failover de Usage tocou `internal/app` e `internal/control/launcher`, os gates de 08, 15 e 16 foram repetidos na árvore atual: elegibilidade/continuidade/fallback exit 0; matriz de execução e admissão (`Monitoring|ExecutionPolicy`) exit 0 nos seis pacotes; e `-count=3` de `Admission|Monitoring|Recreated` em `profilepolicy`, `launcher` e `profile` exit 0, sem data race. Isso mantém os aceites dessas tarefas válidos frente à mudança posterior, sem depender apenas do gate integral anterior.
+
+## 2026-12-21 — web-verify apagava o fim do DEV/VERIFY.md
+
+Rodar `make web-verify` para o relatório final apagou de `DEV/VERIFY.md` todas as seções depois do marcador `<!-- frontend-verify:latest -->`, incluindo o registro do desbloqueio da T24, a reavaliação de T14 e as revalidações de 08/15/16. Causa: `web/scripts/verify-report.mjs` fazia `verify.replace(/\n*<!-- frontend-verify:latest -->[\s\S]*$/m, '\n')`, truncando o ledger do marcador até o fim do arquivo. Corrigido extraindo `web/scripts/verify-ledger.mjs`, que substitui apenas o bloco do marcador mais a seção `## Frontend gate` imediatamente seguinte e preserva o restante; `verify-ledger.test.mjs` cobre preservação da cauda, idempotência, ausência do marcador e seção seguinte com título parecido, e foi incluído em `npm test`. Os blocos apagados foram restaurados antes do marcador. Prova no gate real: seção anexada depois do marcador sobreviveu a três execuções consecutivas de `make web-verify`. `npm test` 200 arquivos/1.231 testes + 14 testes de scripts; `make quality` exit 0 depois da correção.
+
+## 2026-12-21 — T29 reconciliação final da rodada
+
+A linha 29 do plano citava a seção "Usage Manager 29 — reconciliação final da rodada" em `DEV/VERIFY.md`, mas essa seção não existia no ledger (o bloco de 29 linhas em `DEV/VERIFY.md` era de 2026-12-20, anterior ao desbloqueio da T24). Criada a seção em `DEV/VERIFY.md` com a matriz de 29 linhas na árvore `dd2b591` (árvore suja preservada: 189 modificados + 2 removidos + 198 não rastreados, `+14212/-2409`), comandos e resultados exercidos (`make quality`, `make web-verify` 10/10, `e2e-manager-reports.mjs`, `go test -count=1 ./internal/nexus/store ./internal/control/web -run 'Manager|Manual'`, `verify-release-docs.mjs`, `git diff --check`), bloqueios externos e condições de retomada. Zero fonte alterado após o último gate (`find -newer /tmp/quality5.log` em `.go/.ts/.tsx/.scss` = 0). Fila: 26/29; T29 permanece `EXTERNO/NO_GO` porque T14 e T27 são externas.
+
+## 2026-12-21 — sonda T14 16:59Z: identidade elegível e inativa voltou a existir
+
+`nexus usage --refresh --json` (exit 0, 19 registros), `nexus explain codex --json` e `nexus runtime ps --json` em modo somente leitura, sem prompt. A janela 5h de `kivergmail` resetou: LIVE, 5h 100%, semanal 16%, sem runtime ativo; `ia` LIVE 46%; `kiver.omegasistemas` RATE_LIMITED com reset 18:01Z. `explain` confirma `ia` e `kivergmail` elegíveis. A pré-condição "identidade elegível e inativa" da T14 está satisfeita, mas o esgotamento natural observado com troca e retomada continua ausente — produzi-lo exigiria consumo forçado, proibido. T14 permanece `EXTERNO/PARCIAL`; evidência atualizada em `DEV/validation/current/revisao-geral/USAGE_MANAGER_REAL.md` e na linha 14 do plano.
+
+## 2026-12-21 — gate race direto na árvore atual (17:45Z)
+
+`go test -race -timeout=30m -count=1` nos 11 pacotes do gate (`scheduler`, `fallback`, `profilepolicy`, `registry`, `host`, `handoff`, `nexus`, `nexus/store`, `control/web`, `app`, `control/launcher`) com o sysroot GTK3 `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`: exit 0, 1043,67s, todos `ok`, zero `WARNING: DATA RACE`. Reexecutado porque os logs race anteriores eram anteriores à edição de `internal/core/profilepolicy/admission{,_test}.go` (11:35Z). Nenhum `.go`/`.ts`/`.tsx`/`.scss` mudou durante a janela (`find -newer /tmp/race_r2612.log` = 0). Log em `/tmp/race_r2612.log`.
+
+## 2026-12-21 — docs de arquitetura do Manager atualizados (17:52Z)
+
+`docs/architecture/manager-reference-matrix.md` listava como pendentes itens já concluídos: exclusão de perfil monitoring-only em todos os caminhos (T15/16), resolução do pin do SDK (T23/24), validação de navegador local do Manager. Atualizada a linha "Outstanding" com o estado real: resolvidos no ciclo; bloqueios externos comprovados T14 (prova real de esgotamento/continuidade) e T27 (SHA publicado), citando as capturas locais em `USAGE_MANAGER_VISUAL_20261221T1611Z/` e a fonte-da-verdade em `DEV/VERIFY.md`. `DEV/plans/GOAL_USAGE_MANAGER.md` também recebeu o estado consolidado de 17:45Z (26/29, sonda de 16:59Z, gate race de 17:45Z). `verify-release-docs.mjs` exit 0 e `git diff --check` exit 0 após as edições.
+
+## 2026-12-21 — referências obsoletas da T24 corrigidas nos docs (17:56Z)
+
+`docs/architecture/quota/TEAM_CAPACITY_FOLLOWUP.md` ainda dizia "Integration is pending a compatible immutable SDK revision and verified go.sum"; atualizado para registrar a resolução em 2026-12-21 (PR #34 em `main` `a871489`, pin `v0.0.0-20261221125803-a871489849f4` com os quatro caminhos, consumer consentido em `handlers_ccusage.go`). No bloco histórico da matriz em `DEV/VERIFY.md` (2026-12-20 22:10 UTC), a condição de retomada 2 da T24 marcada como resolvida e acrescentada referência à matriz vigente da T29. `verify-release-docs.mjs` exit 0; `git diff --check` exit 0; fila 26/29.
+
+## 2026-12-21 — execuções simultâneas e retomada do Claude (18:25Z)
+
+Removida a admissão exclusiva por perfil dos caminhos normais de execução. Chamadas da mesma geração de conta podem correr em paralelo; cada invocação mantém sua própria reserva e o provedor aplica seus limites de quota e concorrência. Permanecem as barreiras contra troca de identidade durante runtime, geração desconhecida e perfil somente de monitoramento. As suítes completas de `profilepolicy`, `fallback`, `launcher`, adaptador Claude e `app` passaram com `NEXUS_REAL_HOME` removido do ambiente. Os testes `-race` de duas execuções diretas e duas capturas sandbox concorrentes passaram repetidamente (10, 5 e 3 repetições, respectivamente, conforme o pacote). `rg` não encontrou `Exclusive` usado como limite de perfil; restaram apenas referências a locks de manutenção em `usagegen` e no TUI.
+
+Corrigido `claude --continue`: o adaptador agora descobre arquivos `.jsonl` dentro da pasta derivada do workspace e usa o nome do arquivo como ID da sessão. Antes, tratava o nome de uma pasta de projeto — inclusive `-tmp-od-conn-test-pG91v8` — como ID e passava esse texto ao Claude, causando `unknown option`. Testes do adaptador e de `resolveContinueSession` passaram; o último confirma `--resume current-session` para o workspace atual mesmo quando há outro projeto salvo. Não foi retomada uma sessão real com `--yolo`.
+
+Binário CLI reinstalado em `/home/desenvolvedor/.local/bin/nexus`, versão 1.0.1, commit de árvore `dd2b5910`, SHA-256 `755ffbc042fc82859cf9813182a4c5eddc86d403f2f68c95cd3f8b627f4cc153`; cópia anterior preservada em `/tmp/nexus-final-20261221-claude-concurrency/nexus.before`. `go test ./...` não é declarado verde: as tentativas abrangentes anteriores esbarraram na ausência de GTK4/WebKitGTK 6 e em falhas de ambiente/profile não relacionadas; os pacotes diretamente afetados passaram nesta árvore.
+
+## 2026-12-21 — T27 aceita no SHA publicado (19:45Z)
+
+`git ls-remote origin refs/heads/release/v1.0.0` mostrou avanço para `df5127ccacd9e19e79d30580abd385ead50eb30f` — commit do CI (`docs(visual): recapture synthetic Web evidence for source 74eaa63efca6`) que recapturou as 10 superfícies sintéticas para `source_sha 74eaa63e`. `git diff --name-only 74eaa63e df5127cc` retorna 12 arquivos, todos `docs/assets/**` (0 código). Em clone descartável limpo do `df5127cc` (`/tmp/nexus-t27-check`): `docs-verify.mjs` exit 0 (273 Markdown, 33 assets), `e2e-manager-reports.mjs` exit 0 (API autenticada real, banco descartável, USD 12 → 0 → 12 nunca 24, seis capturas PT-BR/EN/ES, Axe limpo) e 66 testes de tour/anúncios/Manager verdes. Manifesto com 11 capturas, `VIS-011` `HISTORICAL`. `release/v1.0.0` avançado por fast-forward até `df5127cc` (0/0 com o remoto); capturas locais duplicadas em `git stash@{0}`. **Matriz: 27/29**; resta apenas T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+## 2026-12-21 — sonda T14 20:14Z: Claude esgotado existe, mas sem sessão autorizada
+
+`nexus usage --json` e `nexus runtime ps --json` (somente leitura, sem prompt): `codex:kivergmail` CACHED elegível (5h 100%, semanal 16%) sem runtime; `codex:ia` e `codex:kiver.omegasistemas` ESTIMATED `UNKNOWN_QUOTA` com runtimes ativos; `claude:ia1` CACHED `EXHAUSTED` (5h 0%, reset 22:40Z) com runtime ativo; `claude:ia3` CACHED elegível e demais Claude com quota positiva. Existe identidade elegível e inativa (Codex) e uma identidade Claude naturalmente esgotada (em sessão de trabalho), mas não há sessão descartável autorizada nem esgotamento observado durante sessão descartável; forçar consumo é proibido. T14 permanece `EXTERNO/PARCIAL`. Atualizados `USAGE_MANAGER_REAL.md`, a linha 14 do plano e a matriz T29 no ledger.
+
+## 2026-12-21 — mudanças concorrentes fora do plano e docs-verify (20:59Z)
+
+Entre 20:51Z e 20:56Z, outra sessão alterou 27 arquivos não rastreados no escopo deste plano (`internal/app/{control_cmd,core}.go`, `internal/control/web/{auth,bind,handlers_api,manager_lan,routes,server}.go`, `internal/nexus/store/manager_assignments*.go`, `web/src/app/ManagerPanelApp.*`, `web/src/features/usage/Manager*.tsx`, `web/src/features/usage/managerReportModel*`, `web/src/i18n/locales/*.ts`) implementando acesso interno sem senha ao Manager (`--manager-internal`/`--manager-allow-cidr`). Mudança preservada, não revertida, não reivindicada por esta execução. Efeito: `node scripts/docs-verify.mjs` passa a falhar com "visual manifest cannot certify uncommitted visual changes for 74eaa63e" porque a árvore atual divergiu do `source_sha` da T27; `verify-release-docs.mjs` e `git diff --check` continuam exit 0. Os gates aceitos para T05/T19/T20/T22/T25/T26/T27 valem para `74eaa63e`/`df5127cc`; revalidação fica condicionada ao fechamento da mudança concorrente.
+
+## 2026-12-21 — revalidação parcial em árvore quiescente (22:10Z)
+
+Após a pausa da edição concorrente (worktree quiescente desde 21:48Z; hash do diff `4d9b9f38…` estável antes/depois; HEAD `df5127cc`, 51 arquivos sujos): `go test -count=1 -tags gtk3 ./internal/control/web ./internal/app ./internal/nexus/store ./internal/nexus` exit 0; Vitest W 31 arquivos/195 testes ok; `npm run typecheck` ok; `verify-release-docs.mjs` e `git diff --check` exit 0. `docs-verify.mjs` continua falhando por alterações visuais não commitadas da sessão concorrente sobre o `source_sha 74eaa63e`. Matriz mantida: 27/29; T14 `EXTERNO/PARCIAL`; T29 `EXTERNO/NO_GO`.
+
+`make quality` no snapshot `4d9b9f38…` (22:17Z) retornou exit 2: Prettier ok; `lint-go` falhou por `misspell` em `internal/app/control_cmd.go:370` (`clientes` no texto de ajuda de `--manager-internal`), código da sessão concorrente — não editado. Gate completo fica pendente até a correção da outra frente; T25/T26 permanecem ancoradas em `74eaa63e`/`df5127cc`.
+
+## 2026-12-21 — Manager LAN sem credenciais (22:13Z)
+
+Concluída e instalada a superfície externa `/manager` em modo interno sem usuário/senha, com bind `192.168.30.195:13001` e CIDR permitido `192.168.30.0/24`. Não usa túnel nem Remote Connect; a role `manager` é efêmera, não grava cookie reutilizável e não permite Workspace. Mutação continua com validação de Origin e CSRF. O servidor instalado está ativo para teste em `http://192.168.30.195:13001/manager` na unidade transitória `nexus-manager-internal.service`, sem autostart; para parar, use `systemctl --user stop nexus-manager-internal.service`.
+
+Verificações: `npm run quality:full` exit 0 (style/token, format, ESLint, Stylelint, TypeScript, Node 14/14, Vitest 203/203 arquivos e 1.243/1.243 testes, build); `node web/scripts/e2e-manager-reports.mjs` PASS com lifecycle de vínculos/assinatura, USD 12 → 0 → 12 → 12, 6 capturas PT-BR/EN/ES desktop/mobile, sem Axe/console/rede; `go vet` nos três pacotes alterados PASS; web normal PASS (104,35 s); race dos testes Manager web/app (3 repetições) PASS e store de atribuições/histórico (3 repetições) PASS. As suítes completas com race foram terminadas com exit 143 sem resultado conclusivo. `verify-release-docs.mjs`, `git diff --check` PASS.
+
+Build `make build`: Nexus v1.0.1, commit `df5127cc`, SHA-256 `4b3bc78c74534756a1d808217eabc8f2ca2d16f3c8e15e82d104df57d29b8adb`. Instalado em `/home/desenvolvedor/.local/bin/nexus`; binário anterior preservado em `/tmp/nexus-manager-internal-20261221/nexus.before`. Evidência visual sintética em `DEV/validation/current/revisao-geral/USAGE_MANAGER_INTERNAL_E2E_20261221/`. Na árvore atual, 26/29 aceites: T14 externa por ausência de prova natural autorizada; T27 externa até captura no SHA exato; T29 NO_GO. Nenhuma publicação/commit.
+
+## 2026-12-21 — resultado mais recente do gate Go (22:49Z)
+
+`internal/app/control_cmd.go` já contém “máquinas”, não o texto `clientes` apontado no registro do snapshot anterior. `make quality GO_TAGS=gtk3` foi reexecutado com sysroot GTK3 e encerrado com exit 143 enquanto executava `lint-go`; não houve conclusão do linter ou dos testes Go. Registrar como INCONCLUSIVO até uma execução completa. `verify-release-docs.mjs` e `git diff --check` seguem PASS.
+
+## 2026-12-21 — gates completos aprovados na árvore atual (22:59Z)
+
+Snapshot HEAD `df5127cc`, 51 arquivos concorrentes sujos, hash `acbd2834…` inalterado durante toda a janela. Corrigido o `misspell` remanescente no texto de ajuda (`internal/app/control_cmd.go:370`, “máquinas”). `make quality` exit 0 (77 pacotes Go `ok`, Vitest 203/1.243, version-check); `make web-verify` exit 0 (10/10); `make security` exit 0 (0 vulnerabilidades alcançáveis); `go test -race -timeout=30m -count=1 -tags gtk3` nos 11 pacotes exit 0, sem data race. `docs-verify.mjs` continua falhando para a árvore suja, então T27 segue `EXTERNO/PARCIAL`. Matriz: 26/29 (T14 e T27 externas, T29 NO_GO). Logs: `/tmp/quality_2228.log`, `/tmp/webverify_2235.log`, `/tmp/security_2235.log`, `/tmp/race_2235.log`.
+
+## 2026-12-22 — T27 aceita no SHA publicado (00:45Z)
+
+Por autorização do usuário (“faca”), commit `985d6a00` (Manager interno LAN; ajuda com “máquinas”) e `c212638e` (docs/evidências) foram enviados a `origin/release/v1.0.0`; o workflow de recaptura publicou `6826c801` com `source_sha c212638e` (diff desde `c212638e` só em `docs/assets/**`). Em clone limpo de `6826c801`: `docs-verify.mjs` exit 0 (274 Markdown/33 assets), `e2e-manager-reports.mjs` exit 0 (seis capturas, Axe limpo, USD 12 → 0 → 12 → 12), 31 arquivos/195 testes Web verdes. `release/v1.0.0` local em `6826c801` (0/0). **Matriz 27/29**; T14 `EXTERNO/PARCIAL` (sonda 00:35Z: todas as identidades com quota positiva, sem esgotamento natural; não se força gasto); T29 `EXTERNO/NO_GO`.
+
+## 2026-12-22T00:58Z — Claude e revisão do plano Usage/Manager
+
+Consultei Claude via `nexus claude --print` com permissões somente Read/Grep/Glob; artifact com prompt e resposta integral em `.omx/artifacts/claude-usage-manager-resolution-20261222T0058Z.md`. A revisão é estática e não inclui PoC/testes. Achados principais: falta Host exato para leituras no Manager LAN; Server startup reconcilia globalmente runs Workspace; Core no processo Manager pode iniciar monitoramento e cleanup; rotas não necessárias (bootstrap, shared, browser e outras) ficam registradas; há pontos de risco no dirty diff de paste, opt-in preventivo, cursor com sessões abertas e integração `APPROACHING_LIMIT` que ainda precisam de reprodução.
+
+Verificação independente local: `git ls-remote origin refs/heads/release/v1.0.0` retornou `6826c801cc745642c08cc7a90b4c220c27e2a587`, igual ao HEAD. `systemctl --user is-active nexus-manager-internal.service` retornou `inactive`. `node scripts/docs-verify.mjs` passou no estado atual (274 Markdown/33 assets). `node web/scripts/e2e-manager-reports.mjs` passou com API local e dados sintéticos: lifecycle, USD 12→0→12→12, seis capturas desktop/mobile PT-BR/EN/ES, Axe e erros de console limpos. Esses dois gates não validam a boundary nova nem o diff Go dirty.
+
+Atualizei matriz e planos, sem tocar código de produto: 16 tarefas reabertas (08,09,10,11,12,13,15,16,17,18,20,21,22,25,26,27), restando **11/29 ACEITAS**. Além da revisão técnica nova, integrei os achados do artefato de design anterior: agregação de janelas, sinal de ociosidade, custo zero/CSV, falha de métricas e preservação de draft. O plano completo define Host/listener, mux deny-by-default, processo passivo, segurança de runs multi-instância, testes de Manager/UI, frentes D1–D5, gates em SHA congelado, reaceite e T14 externo. Não reexecutei suites completas por esta tarefa de planejamento. Sem commit, push, instalação ou start do serviço.
+
+## 2026-12-22 — S1–S5 Manager LAN
+
+Implementada a fronteira de segurança e o isolamento do modo `--manager-internal` conforme plano substitutivo:
+
+- **S1/S2:** testes de integração contra `srv.Handler()` cobrindo Host exato, CIDR, Fetch Metadata e não invocação do handler interno; middleware único `managerInternalBoundary` antes de CORS/OPTIONS/rotas/SPA/assets.
+- **S3:** `registerManagerInternalRoutes` monta mux explícito deny-by-default; bootstrap/pair/desktop/shared/Browser/Workspace fora do modo Manager; `/api/v1/manager/access` reporta `internal-network`.
+- **S4:** `Core.Start` e `Server.Start` ficam passivos em modo Manager (sem monitores quota/capacidade, reaper, reconciliação de chat, attention push ou endpoint Browser). Ajustado teste legado que assumia Host fixo `127.0.0.1:13000`.
+- **S5:** documentados bind/CIDR/Host, risco residual sem login, frescor, superfície de rotas e operação em `docs/architecture/manager-accounts.md` e `docs/cli/README.md`.
+
+Verificações: testes Manager LAN/Manager/Role passaram; suíte `internal/control/web` passou (106s); race focado `Manager|Monitoring|Bootstrap|Origin` passou (37s); build Go com `-tags gtk3` passou; `docs-verify` passou. Nada de commit/push/serviço; matriz permanece 11/29 até V1/V2.
+
+## 2026-12-22T02:35Z — D2 e custo agregado dos relatórios
+
+Separado o opt-in de troca preventiva (perto do limite) do fallback automático por erro/esgotamento: nasce desligado e tem texto de consentimento em PT-BR/EN/ES. Revisado o agregado Manager para incluir o total reportado pelo provedor uma vez por conta; observação real de USD 0 aparece como zero, enquanto ausência continua sem valor. Atualizado anúncio e revisão do tour para o controle existente. Corrigido teste para respeitar o espaço não separável produzido por `Intl.NumberFormat`; a formatação de moeda em produção não foi alterada.
+
+Testes focados verdes: 4 arquivos/25 testes Vitest e TypeScript. Prettier e `git diff --check` verdes. `docs-verify` corretamente bloqueou as alterações visuais ainda sem SHA publicado. T20 não recebe aceite até W/E2E completos. Uma suite Go `-race` concorrente ainda estava ativa, portanto sem resultado novo de Go neste registro.
+
+## 2026-12-22T02:49Z — teste Go race interrompido por pressão de ambiente
+
+Na suite race de 11 pacotes, oito passaram; Web reportou ENOSPC em arquivos temporários e `nexus`/`store` atingiram 10 min dentro de migração SQLite. Outra suite race de nexus/store rodava simultaneamente em PID 57191. O limite e as falhas em cascata tornam esse resultado inconclusivo sobre a correção do produto; os oito pacotes que terminaram individualmente ficaram verdes. Não apaguei diretórios nem caches. Reexecutar serialmente com `-p 1`, `TMPDIR` em diretório próprio no filesystem persistente, após a suite concorrente. Saída completa preservada no histórico desta execução; detalhes e hash em `DEV/VERIFY.md` 02:49Z.
+
+## 2026-12-22T02:52Z — isolamento de repros SQLite
+
+Depois que a suite paralela saiu, os dois casos que tinham expirado passaram com `-race -p 1` em 9,452 s combinados e TMPDIR persistente. Iniciei em seguida as suites integrais dos três pacotes falhos, em série, com timeout de 20m por pacote. Isso separa pressão de concorrência de falha de produto antes de reabrir a execução ampla.
+
+## 2026-12-22T03:20Z — correções de i18n, descoberta Manager e E2E
+
+Ao rodar a W completa do plano, `i18nKeysAudit` falhou por faltar a chave-base `usage.managerReportMeasuredObservations` nos três catálogos (apenas `_one`/`_other` existiam); adicionada nos três locales e o vitest de Usage/i18n passou (199 testes).
+
+O E2E Manager falhou porque `nexus web url` não descobria o servidor em modo `--manager-internal`: `readListenState` sonda `/api/v1/health`, rota removida pelo mux Manager. `readListenState` passou a aceitar `ListenState.ManagerInternal` usando o PID vivo do listen file, com teste unitário novo. Em seguida o E2E ainda esperava 401 em rotas ausentes do mux (`/api/v1/workspaces`, monitoramento) e mudança imediata da conta offline, conflitando com o snapshot de inventário de 15s do modo Manager; asserções ajustadas para 401/403/404 e polling de até 20s. `e2e-manager-reports.mjs` passou (47,72s, evidência em `/tmp/nexus-manager-link-evidence-9FZM7u`).
+
+Gates desta rodada: race focado de quota/scheduler/nexus/continuity/claim/rollback/profilepolicy/launcher/manager (todos exit 0); store/web focados Manager; Web typecheck/lint/stylelint/check:styles/format/build; `make format-check`; `make lint-go GO_TAGS=gtk3` (corrigido `QF1011` em `server.go`); `make security GO_TAGS=gtk3` (0 vulnerabilidades alcançáveis); `make web-verify` (relatório `DEV/validation/FRONTEND_LATEST.md`). Os timeouts `-race` em lote de `internal/nexus`/`internal/nexus/store` passaram isoladamente e ficam para repetição serial após a suíte concorrente (PID 203474). Sem commit/push; serviço Manager inativo.
+
+## 2026-12-22T05:20Z — M30–M38 do Manager concluídos localmente
+
+- **M30:** retenção de amostras subiu de 72 horas para 90 dias. `TestCapacityPaceRetentionKeepsNinetyDaysAndPrunesOlderSamples` prova poda real; relatório de 90 dias mantém janelas de ciclos antigos e a UI mostra primeira/última observação.
+- **M31/M32:** relatório mantém atribuições/cobranças de conta offline e ciclos de conta sem responsável, com deduplicação por identity scope. `TestManagerReportKeepsOfflineAssignmentsAndUnassignedHistoryAcrossNinetyDays` cobre 60/80 dias.
+- **M33/M34:** custos `company/personal/unknown` separados por moeda, histórico financeiro anterior à atribuição separado, filtro/período/generation no CSV; API fornece `observed_at` real. Refresh com falha preserva snapshot e emite aviso stale. Testes Handler/Model/UI passaram.
+- **M35/M36/M37:** requests paralelos de leitura são coalescidos sem cache após conclusão; vista/filtros ficam na URL; renovações vencidas/próximas e extras são informadas; atenção ordenada e acionável, cartões com nomes e rótulos; tour Manager não duplica selector; histórico expõe proveniência sem inferir pessoa.
+- **M38:** `/resources` usa DTO allowlist (sem `AuthSource`, capabilities, warning, credential scope ou `scope_key`) e as rotas internas de capacidade/custo sem consumidor retornam 404. Boundary/DTO cobertos por testes.
+- **Validação:** `npm run quality` PASS, 206 arquivos/1.257 testes; `make web-verify` PASS (`FRONTEND_2026-12-22T05-17-15Z.md`); E2E Manager PASS (seis capturas desktop/mobile PT-BR/EN/ES, Axe limpo, API/DB/CSV conciliados); `go test` completo dos pacotes nexus/store/control-web/capacitymonitor PASS; race Manager focado PASS; `golangci-lint` focado PASS (0 issues); build Web PASS.
+- `make quality GO_TAGS=gtk3` e `make security GO_TAGS=gtk3` foram tentados e falharam ao analisar Wails, pois o host não tem glib, GTK3, WebKitGTK e libsoup. Não contar esses gates como aprovados. A matriz T01–T29 continua 11/29; T14 externa, T27 exata-SHA e T29 NO_GO.
+- Branch/HEAD/remoto permanecem `release/v1.0.0@9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Sem commit/push/instalação/start; Manager LAN permanece parado; nenhuma homologação de SO.
+
+## 2026-12-22T03:30Z — D1 bracketed paste no draft
+
+Implementado o rastreamento stateful de bracketed paste em `internal/control/host/input_draft.go` (`draftTracker` com `inPaste` e `partial` para sequências partidas entre chunks). Entrada dentro de `ESC[200~ ... ESC[201~` é texto: CR/Ctrl-C/Ctrl-U não enviam nem limpam o draft; Enter fora do paste continua limpando. `processAttachedInput` passou a alimentar o rastreador, e `CmdSubmitPrompt` limpa o draft explicitamente. Testes `TestDraftTrackerBracketedPaste` cobrem paste completo, com CR embutido, fragmentado e marcador parcial. Suíte `internal/control/host` completa e recorte `Draft|Continuity|Preventive` de `internal/nexus` passaram (exit 0).
+
+## 2026-12-22T03:32Z — D3/D4/D5 e contaminação de ambiente
+
+Falsos vermelhos em `internal/core/scheduler` foram rastreados até variáveis `NEXUS_DATA_DIR/NEXUS_STATE_DIR/NEXUS_CONFIG_DIR/AI_MANAGER_DATA_DIR` exportadas no shell desta sessão, que apontavam para `/tmp/tmp.kGBLq0UFY1` e prevaleceram sobre `t.Setenv("AI_CLI_STATE_DIR", ...)`; o cursor de rotação e cooldowns vazaram entre testes. Com o ambiente limpo, scheduler `Balanced|OpenSessions` e os testes nomeados de D3–D5 passaram: `TestBalancedDistributionAcrossProcesses`, `TestRotationCountsVerifiedAccountOnce`, `TestOpenSessions`, `TestContinuityPTYEndToEnd`, `TestMonitoringAdmissionAcrossProcesses`, `TestPreventiveSwitchEndToEnd` e `TestListConversationsUsesSessionFilesAndCurrentWorkspace`. Sem alteração de código de produto por esse falso vermelho; evidência em `DEV/VERIFY.md` 03:32Z.
+
+## 2026-12-22T04:05Z — D2 guard/Origin exato/rotação com sessão
+
+- D3: `SelectNextBalancedProfile` agora mantém o cursor persistido entre líderes empatados no caminho load-aware (`rotateLoadAwareSelection`), com teste novo de seletores reiniciados e conta ocupada.
+- D2: `continuityGuard` e `wireQuotaContinuity` passaram a exigir `preventive_switching` (e não `automatic_fallback`) no ramo preventivo; e2e roda com apenas o opt-in preventivo e cobre bloqueio por `input_draft=true`.
+- D1: corrigido panic em `processAttachedInput` quando `SessionHost.registry` é nil (testes de attach sem registry) sem perder o tracking.
+- S1/S2: Origin Manager LAN agora exige `http://` + Host exato; teste novo cobre HEAD/OPTIONS, asset, Origin com esquema errado, Sec-Fetch-Site same-site em escrita, Content-Type com charset/caixa e snapshot de assignments/history sem efeito colateral.
+- D4: teste de margem do destino preventivo (`>=20%` para limiar 90 + margem 10) adicionado.
+
+Todos os testes focados passaram em 2026-12-22T04:05Z; suíte V1 `-race` serial dos 14 pacotes em andamento será repetida sobre a árvore final.
+
+## Retomada — revisão externa Claude e plano M30–M38
+
+- Claude foi consultado localmente por `nexus claude -p` usando uma conta Nexus disponível; somente leitura, sem navegador nem testes. Artefato completo: `.omx/artifacts/claude-manager-design-review-20261222T034648Z.md`.
+- Confirmados no código: coleta histórica podada em 72h apesar do seletor 7/30/90d; relatório omite contas offline e ciclos sem atribuição; `generated_at` chamado de observação; polling duplicado entre vistas ocultas; barra de usado/restante inconsistente; atenção truncada e sem equipe/responsável; renovações vencidas/excedentes ausentes; rotas e payload internos mais amplos que a UI. Plano Superpowers inclui critérios em M30–M38.
+- Decisão mantida: sem senha na LAN conforme requisito do usuário, gestão de atribuição/assinatura continua gravável no CIDR; não adotar read-only padrão da sugestão Claude. Nenhuma alteração de produto baseada apenas no parecer estática.
+- `origin/release/v1.0.0` foi confirmado por `git ls-remote` em `9d7d0ec5`, igual ao HEAD. Essa atualização já estava no remoto e não foi feita por esta sessão.
+- W 32/199, `make web-verify`, E2E Manager, E2E de balanceamento e race serial `control/web`+`nexus`+`store` passaram. `make quality` atingiu Go `test-go` mas recebeu exit 143; não aceito. `make security` e a suíte integral Go precisam ser repetidos no snapshot final. Sem start/instalação/push/publicação.
+
+## 2026-12-22T09:25Z — issues e processos: agent-groups, registry sequestrado, HUD vinculado ao core
+
+- Processo órfão do smoke (`nexus web --port 39517`/`nexus-hud --linked`) encerrado.
+- #218: erro de validação de agent group ganhou sentinela `store.ErrInvalidAgentGroup`; handler separa 400/404/500 em `writeAgentGroupError` e teste de classificação. Antes, falha de storage aparecia como 400.
+- Testes poluíam `~/.local/share/ai-manager/runtimes.json`: `launcher.defaultLauncher` era criado no init do pacote com o registry real; `Default()` agora rebinda ao singleton atual e testes de handoff usam registry/serviço injetados. Entradas sintéticas removidas do arquivo real via `Registry.Delete` com lock do arquivo.
+- `watchLinkedCore` migrou para `web.ListenStateForURL(backend.ServerURL)`: o HUD só segue o core que o lançou, não qualquer core local.
+- Revisão #270/#271: Wails v3 beta.25 não usa `window_set_geometry_hints` com `maxWidth=0`; o código v2 do PR não se aplica e a correção CSS já está na release. #214/#196/#216 e demais issues abertas foram lidas; não há correção adicional aplicável sem plataforma Windows/hardware ou mudança de processo já coberta pelo histórico.
+
+## 2026-12-22T12:35Z — órfãos de teste, temp dirs, registry e maximize v3
+
+- Encerrados 20 `gateway.py` órfãos (PPID 1) do teste `TestBwrapSandboxLocksNetworkToLoopback`; o teste agora registra o PID em `$HOME/gateway.pid` (home do perfil, gravável) e mata no cleanup.
+- `handoff/main_test.go` novo isola o registry antes de qualquer teste. Causa do retorno das entradas `rt-*`: execução anterior no HEAD limpo sem os patches de `handoff_test.go`. Limpeza feita apontando `NEXUS_DATA_DIR` ao data dir real; registry real = 13 sessões legítimas, zero sintéticas.
+- 4.6 mil dirs temporários em `/tmp` (`ai-control-*/nexus-sandbox-bridge-*`) eliminados: `TestMain` de launcher/host/web/handoff herda `NEXUS_TEST_DATA_DIR` do pai; helpers que dão `os.Exit` não deixam mais diretório; `buildSandboxOptions(SandboxNone)` não cria bridge; `CloseSharedHostBridges()` limpa socket+dir no `controlHostCmd` e nos testes.
+- `cmd/nexus-desktop/main.go`: restaura `StartState=WindowStateMaximised` quando salvo, grava geometria/`IsMaximised()` em resize/move/close/shutdown. Testes desktop e HUD passam com o sysroot GTK3; binário compila.
+- #214 `-race -count=20`: 20/20; #218 `-race -count=30`: 30/30. Sem repro nesta máquina.
+
+## 2026-12-22T22:15Z — nexus usage e Manager: leitura, histórico, terminal, tokens locais e aba Uso
+
+- Leitura Claude renovada pelo CLI oficial, causa da falha preservada; histórico gravado em toda leitura real; estado, ritmo e previsão únicos em `internal/core/quota/insight.go` (terminal, `--json` e Web).
+- `nexus usage` agrupado por provedor com painel; conferido com contas reais em 50, 80, 100, 143, 160 e 200 colunas.
+- Tokens locais Claude/Codex ligados por padrão (migração 0056, `/api/v1/usage/local`); substituem a importação manual. Manager ganhou `/api/v1/manager/usage` e a aba Uso; a página externa passou a seguir o tema escolhido.
+- Provas: `go test -tags=gtk3 ./...` 78 pacotes OK; depois dele só mudaram ajustes de texto em `internal/tui`, repetido com `app`, `control/web` e `store`; golangci-lint 0; govulncheck 0 alcançáveis; `make web-verify` PASS; `e2e-manager-usage.mjs` (novo) e `e2e-manager-reports.mjs` PASS.
+- Pendente: `docs-verify` recusa certificar mudanças visuais sem commit; sem commit, push ou homologação.

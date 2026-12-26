@@ -1,5 +1,19 @@
-import { surfaceViewId, type WorkspaceModel } from '../workspace/model';
-import { deserializeWorkspace, serializeWorkspace, workspaceStorageKey } from '../workspace/state';
+import {
+  surfaceViewId,
+  listSurfaces,
+  updateSurface,
+  type WorkspaceModel,
+} from '../workspace/model';
+import {
+  isExperimentalComposerFlowSurface,
+  withoutExperimentalComposerFlow,
+} from '../app/composerFlowFlag';
+import {
+  deserializeWorkspace,
+  isValidWorkspaceModel,
+  serializeWorkspace,
+  workspaceStorageKey,
+} from '../workspace/state';
 import {
   createPresentationState,
   migratePresentationState,
@@ -7,6 +21,14 @@ import {
 } from '../workspace/presentation';
 
 export const WORKSPACE_LAYOUT_VERSION = 4;
+
+export type LayoutFeatureProfile = 'core' | 'full';
+
+export interface AlternateFeatureLayout {
+  profile: LayoutFeatureProfile;
+  model: WorkspaceModel;
+  presentation: WorkspacePresentationState;
+}
 
 export interface PersistedWorkbenchLayout {
   version: typeof WORKSPACE_LAYOUT_VERSION;
@@ -17,6 +39,109 @@ export interface PersistedWorkbenchLayout {
   presentation: WorkspacePresentationState;
   activeSurfaceId?: string;
   openSurfaceIds: string[];
+  featureProfile?: LayoutFeatureProfile;
+  alternateFeatureLayout?: AlternateFeatureLayout;
+}
+
+/**
+ * Named visual snapshot. It stores logical workspace state only: no process
+ * handle, no runtime handle, so restoring it can never resurrect a dead
+ * process or duplicate a runtime.
+ */
+export interface WorkspaceNamedSnapshot {
+  id: string;
+  name: string;
+  createdAt: string;
+  revision: number;
+  layout: PersistedWorkbenchLayout;
+}
+
+const NAMED_SNAPSHOT_LIMIT = 20;
+
+function withoutOneShotTerminalPrompts(model: WorkspaceModel): WorkspaceModel {
+  return listSurfaces(model.root).reduce((nextModel, surface) => {
+    if (surface.type !== 'terminal' || !surface.data) return nextModel;
+    if (!surface.data.initialPrompt && !surface.data.initialPromptId) return nextModel;
+    const data = { ...surface.data };
+    delete data.initialPrompt;
+    delete data.initialPromptId;
+    return updateSurface(nextModel, surface.id, { data });
+  }, model);
+}
+
+function withoutInactiveOneShotTerminalPrompts(
+  layout: PersistedWorkbenchLayout,
+): PersistedWorkbenchLayout {
+  const alternate = layout.alternateFeatureLayout;
+  if (!alternate) return layout;
+  return {
+    ...layout,
+    alternateFeatureLayout: {
+      ...alternate,
+      model: withoutOneShotTerminalPrompts(alternate.model),
+    },
+  };
+}
+
+function withoutAllOneShotTerminalPrompts(
+  layout: PersistedWorkbenchLayout,
+): PersistedWorkbenchLayout {
+  const clean = withoutInactiveOneShotTerminalPrompts(layout);
+  return { ...clean, model: withoutOneShotTerminalPrompts(clean.model) };
+}
+
+function validFeatureProfile(value: unknown): value is LayoutFeatureProfile {
+  return value === 'core' || value === 'full';
+}
+
+function normalizeAlternate(value: unknown): AlternateFeatureLayout | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const candidate = value as Partial<AlternateFeatureLayout>;
+  if (!validFeatureProfile(candidate.profile) || !isValidWorkspaceModel(candidate.model)) {
+    return undefined;
+  }
+  return {
+    profile: candidate.profile,
+    model: candidate.model,
+    presentation: migratePresentationState(candidate.presentation),
+  };
+}
+
+/**
+ * Keep two layouts in one versioned envelope. A temporary feature opt-out is
+ * not a close/delete action; both profiles can be restored independently.
+ */
+export function selectFeatureLayout(
+  layout: PersistedWorkbenchLayout,
+  profile: LayoutFeatureProfile,
+  fallback: WorkspaceModel,
+): PersistedWorkbenchLayout {
+  const previous =
+    layout.featureProfile ??
+    (listSurfaces(layout.model.root).some((tab) => isExperimentalComposerFlowSurface(tab.type))
+      ? 'full'
+      : 'core');
+  if (previous === profile) return { ...layout, featureProfile: profile };
+  const other = layout.alternateFeatureLayout;
+  const selected = other?.profile === profile ? other : undefined;
+  const model =
+    selected?.model ??
+    (profile === 'core'
+      ? withoutExperimentalComposerFlow(layout.model, listSurfaces(fallback.root)[0])
+      : layout.model);
+  return {
+    ...layout,
+    featureProfile: profile,
+    model,
+    presentation: selected?.presentation ?? layout.presentation,
+    activeSurfaceId: model.root.kind === 'stack' ? model.root.activeId : undefined,
+    openSurfaceIds: listSurfaces(model.root).map(surfaceViewId),
+    alternateFeatureLayout: {
+      profile: previous,
+      model: layout.model,
+      presentation: layout.presentation,
+    },
+  };
 }
 
 export class WorkspaceLayoutService {
@@ -28,6 +153,11 @@ export class WorkspaceLayoutService {
 
   get storageKey(): string {
     return `iapro:nexus:workbench:${this.projectId}:v4`;
+  }
+
+  /** Last known-good local snapshot; does not contain a running process. */
+  get backupStorageKey(): string {
+    return `${this.storageKey}:last-good`;
   }
 
   get legacyV3StorageKey(): string {
@@ -47,27 +177,31 @@ export class WorkspaceLayoutService {
    * to v3 / legacy model & presentation keys, migrating smoothly into v4 format.
    */
   load(fallbackModel: WorkspaceModel): PersistedWorkbenchLayout {
-    try {
-      if (typeof window !== 'undefined') {
-        const raw = window.localStorage.getItem(this.storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            return this.migrateAndNormalize(parsed, fallbackModel);
+    if (typeof window !== 'undefined') {
+      const read = (key: string): PersistedWorkbenchLayout | null => {
+        try {
+          const raw = window.localStorage.getItem(key);
+          if (!raw) return null;
+          const candidate = JSON.parse(raw) as Partial<PersistedWorkbenchLayout>;
+          if (
+            !candidate ||
+            typeof candidate !== 'object' ||
+            (candidate.workspaceId && candidate.workspaceId !== this.projectId) ||
+            !isValidWorkspaceModel(candidate.model) ||
+            ![1, 2, 3, WORKSPACE_LAYOUT_VERSION].includes(Number(candidate.version))
+          ) {
+            return null;
           }
+          return this.migrateAndNormalize(candidate, fallbackModel);
+        } catch {
+          return null;
         }
-        const rawV3 = window.localStorage.getItem(this.legacyV3StorageKey);
-        if (rawV3) {
-          const parsedV3 = JSON.parse(rawV3);
-          if (parsedV3 && typeof parsedV3 === 'object') {
-            return this.migrateAndNormalize(parsedV3, fallbackModel);
-          }
-        }
-      }
-    } catch {
-      // Fall back to legacy keys
+      };
+      // Corrupt or cross-project current layouts must not shadow the last good state.
+      const restored =
+        read(this.storageKey) ?? read(this.backupStorageKey) ?? read(this.legacyV3StorageKey);
+      if (restored) return restored;
     }
-
     return this.loadLegacy(fallbackModel);
   }
 
@@ -116,8 +250,25 @@ export class WorkspaceLayoutService {
   save(layout: PersistedWorkbenchLayout): void {
     if (typeof window === 'undefined') return;
     try {
-      const normalized = this.normalize(layout);
+      const normalized = this.normalize(withoutInactiveOneShotTerminalPrompts(layout));
       const serialized = JSON.stringify(normalized);
+      // Snapshot the preceding verified layout before overwriting it. If the
+      // current value is corrupt, preserve the earlier recovery copy.
+      const previous = window.localStorage.getItem(this.storageKey);
+      if (previous) {
+        try {
+          const parsed = JSON.parse(previous) as Partial<PersistedWorkbenchLayout>;
+          if (
+            parsed.version === WORKSPACE_LAYOUT_VERSION &&
+            parsed.workspaceId === this.projectId &&
+            isValidWorkspaceModel(parsed.model)
+          ) {
+            window.localStorage.setItem(this.backupStorageKey, previous);
+          }
+        } catch {
+          // Never overwrite last-good backup with corrupt storage contents.
+        }
+      }
       window.localStorage.setItem(this.storageKey, serialized);
       // Also update compatibility keys so older observers don't crash
       window.localStorage.setItem(this.legacyModelKey, serializeWorkspace(normalized.model));
@@ -128,6 +279,129 @@ export class WorkspaceLayoutService {
     } catch {
       // Storage quota or private browsing error — safe ignore
     }
+  }
+
+  /** Named snapshot history for this project. */
+  get namedSnapshotsStorageKey(): string {
+    return `${this.storageKey}:snapshots`;
+  }
+
+  /**
+   * List named snapshots, newest first. Foreign-project or corrupted entries
+   * are ignored instead of shadowing the local history.
+   */
+  listNamedSnapshots(): WorkspaceNamedSnapshot[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(this.namedSnapshotsStorageKey);
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const snapshots = parsed
+        .filter((entry) => this.isNamedSnapshot(entry))
+        .map((snapshot) => ({
+          ...snapshot,
+          layout: withoutAllOneShotTerminalPrompts(snapshot.layout),
+        }));
+      const sanitized = JSON.stringify(snapshots);
+      if (sanitized !== raw) {
+        try {
+          window.localStorage.setItem(this.namedSnapshotsStorageKey, sanitized);
+        } catch {
+          // The returned snapshots are safe to restore even if quota blocks
+          // persisting this one-time prompt cleanup.
+        }
+      }
+      return snapshots;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Store the current layout under a name so a previous visual state can be
+   * restored later. The snapshot keeps logical state only.
+   */
+  saveNamedSnapshot(name: string, layout: PersistedWorkbenchLayout): WorkspaceNamedSnapshot {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error('Snapshot name is required');
+    }
+    const normalized = this.normalize(withoutAllOneShotTerminalPrompts(layout));
+    const snapshot: WorkspaceNamedSnapshot = {
+      id: `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      name: trimmed,
+      createdAt: new Date().toISOString(),
+      revision: normalized.revision,
+      layout: normalized,
+    };
+    if (typeof window !== 'undefined') {
+      const history = [snapshot, ...this.listNamedSnapshots()].slice(0, NAMED_SNAPSHOT_LIMIT);
+      try {
+        window.localStorage.setItem(this.namedSnapshotsStorageKey, JSON.stringify(history));
+      } catch {
+        // Storage quota error — the caller still receives the snapshot.
+      }
+    }
+    return snapshot;
+  }
+
+  /**
+   * Restore a named snapshot as the current layout. Restoring only writes
+   * logical state; the host reattaches existing surfaces by identity and
+   * never starts a process from snapshot data.
+   */
+  restoreNamedSnapshot(id: string, fallbackModel: WorkspaceModel): PersistedWorkbenchLayout {
+    const snapshot = this.listNamedSnapshots().find((entry) => entry.id === id);
+    if (!snapshot) {
+      throw new Error('Unknown workspace snapshot');
+    }
+    const restored = this.normalize(
+      withoutAllOneShotTerminalPrompts({
+        ...snapshot.layout,
+        model: deserializeWorkspace(
+          JSON.stringify(snapshot.layout.model),
+          fallbackModel,
+          this.projectId,
+        ),
+      }),
+    );
+    this.save(restored);
+    return restored;
+  }
+
+  /** Remove a named snapshot. Returns false when the snapshot is unknown. */
+  deleteNamedSnapshot(id: string): boolean {
+    const history = this.listNamedSnapshots();
+    const next = history.filter((entry) => entry.id !== id);
+    if (next.length === history.length) return false;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(this.namedSnapshotsStorageKey, JSON.stringify(next));
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private isNamedSnapshot(entry: unknown): entry is WorkspaceNamedSnapshot {
+    if (!entry || typeof entry !== 'object') return false;
+    const candidate = entry as Partial<WorkspaceNamedSnapshot>;
+    if (
+      typeof candidate.id !== 'string' ||
+      !candidate.id ||
+      typeof candidate.name !== 'string' ||
+      !candidate.name ||
+      typeof candidate.createdAt !== 'string' ||
+      !candidate.layout
+    ) {
+      return false;
+    }
+    return (
+      candidate.layout.workspaceId === this.projectId &&
+      isValidWorkspaceModel(candidate.layout.model)
+    );
   }
 
   /**
@@ -177,6 +451,10 @@ export class WorkspaceLayoutService {
       presentation,
       activeSurfaceId: candidate.activeSurfaceId,
       openSurfaceIds: Array.isArray(candidate.openSurfaceIds) ? candidate.openSurfaceIds : [],
+      featureProfile: validFeatureProfile(candidate.featureProfile)
+        ? candidate.featureProfile
+        : undefined,
+      alternateFeatureLayout: normalizeAlternate(candidate.alternateFeatureLayout),
     });
   }
 
@@ -186,6 +464,7 @@ export class WorkspaceLayoutService {
   normalize(layout: PersistedWorkbenchLayout): PersistedWorkbenchLayout {
     const model = layout.model;
     const presentation = layout.presentation;
+    const alternateFeatureLayout = normalizeAlternate(layout.alternateFeatureLayout);
 
     // Ensure model root is valid and has active tab
     let activeSurfaceId = layout.activeSurfaceId;
@@ -209,6 +488,15 @@ export class WorkspaceLayoutService {
       presentation,
       activeSurfaceId,
       openSurfaceIds,
+      featureProfile: validFeatureProfile(layout.featureProfile)
+        ? layout.featureProfile
+        : undefined,
+      alternateFeatureLayout: alternateFeatureLayout
+        ? {
+            ...alternateFeatureLayout,
+            model: withoutOneShotTerminalPrompts(alternateFeatureLayout.model),
+          }
+        : undefined,
     };
   }
 
@@ -237,7 +525,18 @@ export class WorkspaceLayoutService {
   }
 
   import(json: string, fallbackModel: WorkspaceModel): PersistedWorkbenchLayout {
-    const parsed = JSON.parse(json);
+    const parsed: unknown = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid workspace layout document');
+    }
+    const candidate = parsed as Partial<PersistedWorkbenchLayout>;
+    if (
+      !isValidWorkspaceModel(candidate.model) ||
+      ![1, 2, 3, WORKSPACE_LAYOUT_VERSION].includes(Number(candidate.version)) ||
+      (candidate.workspaceId && candidate.workspaceId !== this.projectId)
+    ) {
+      throw new Error('Layout is invalid or belongs to a different project');
+    }
     const migrated = this.migrateAndNormalize(parsed, fallbackModel);
     this.save(migrated);
     return migrated;

@@ -2,6 +2,7 @@ package agy
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	_ "modernc.org/sqlite"
+
+	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
@@ -31,6 +36,61 @@ func TestEmailFromIDTokenReadsURLSafeClaimsWithoutExposingToken(t *testing.T) {
 	}
 }
 
+func TestListConversationsReadsSharedNativeSummaryDatabase(t *testing.T) {
+	dataDir, hostHome := t.TempDir(), t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_MANAGER_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("HOME", hostHome)
+	t.Setenv("USERPROFILE", hostHome)
+	conversationDir := filepath.Join(hostHome, ".gemini", "antigravity-cli", "conversations")
+	if err := os.MkdirAll(conversationDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	databasePath := filepath.Join(hostHome, ".gemini", "antigravity-cli", "conversation_summaries.db")
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, last_modified_time TEXT, workspace_uris TEXT)`)
+	if err == nil {
+		_, err = db.Exec(`INSERT INTO conversation_summaries VALUES (?, ?, ?, ?)`, "shared-chat-id", "Shared AGY chat", "2026-11-25 10:00:00.000000000+00:00", `["/workspace/shared"]`)
+	}
+	if err == nil {
+		_, err = db.Exec(`INSERT INTO conversation_summaries VALUES (?, ?, ?, ?)`, "../outside", "Invalid path", "2026-11-25 10:00:00.000000000+00:00", `[]`)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Close every handle before the test ends: on Windows an open file cannot
+	// be removed, so the TempDir cleanup would fail on the leaked descriptor.
+	for _, marker := range []string{
+		filepath.Join(conversationDir, "shared-chat-id.db"),
+		filepath.Join(filepath.Dir(conversationDir), "outside.db"),
+	} {
+		f, err := os.Create(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := New().ListConversations(context.Background(), model.Profile{Provider: "agy", Name: "agy2"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "shared-chat-id" || got[0].ProfileID != "agy2" || got[0].Title != "Shared AGY chat" || got[0].Workspace != "/workspace/shared" {
+		t.Fatalf("shared conversation = %+v", got)
+	}
+}
+
 func TestAGYSecretServiceIsOptIn(t *testing.T) {
 	t.Setenv("NEXUS_AGY_ENABLE_SECRET_SERVICE", "")
 	if agySecretServiceEnabled() {
@@ -42,8 +102,55 @@ func TestAGYSecretServiceIsOptIn(t *testing.T) {
 	}
 }
 
+func TestImportHostAuthCopiesOnlyAGYOAuthToken(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("HOME", hostHome)
+	tokenDir := filepath.Join(hostHome, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(tokenDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	token := `{"token":{"access_token":"access","refresh_token":"refresh","expiry":"` +
+		time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano) + `"}}`
+	source := filepath.Join(tokenDir, "antigravity-oauth-token")
+	if err := os.WriteFile(source, []byte(token), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	profile := model.Profile{Provider: "agy", Name: "imported"}
+	adapter := New()
+	copied, err := adapter.ImportHostAuth(t.Context(), profile)
+	if err != nil || !copied {
+		t.Fatalf("import = %v, %v; want true, nil", copied, err)
+	}
+	if !adapter.InspectAuth(t.Context(), profile).Authenticated {
+		t.Fatal("imported AGY profile was not authenticated")
+	}
+	home, err := config.ProfileHome("agy", profile.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	imported, err := os.ReadFile(destination)
+	if err != nil || string(imported) != token {
+		t.Fatalf("destination did not receive host token: err=%v", err)
+	}
+	unchanged, err := os.ReadFile(source)
+	if err != nil || string(unchanged) != token {
+		t.Fatalf("host AGY token changed: err=%v", err)
+	}
+}
+
 func TestLinkSharedAgyItemsDoesNotOverwriteProfileSettings(t *testing.T) {
-	host := t.TempDir()
+	hostHome := t.TempDir()
+	host := filepath.Join(hostHome, ".gemini")
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("HOME", hostHome)
 	profile := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(host, "antigravity-cli"), 0700); err != nil {
 		t.Fatal(err)
@@ -60,7 +167,9 @@ func TestLinkSharedAgyItemsDoesNotOverwriteProfileSettings(t *testing.T) {
 		}
 	}
 
-	linkSharedAgyItems(profile, host)
+	if err := historysync.SyncProviderHistory("agy", "test", profile); err != nil {
+		t.Fatalf("SyncProviderHistory failed: %v", err)
+	}
 
 	if _, err := os.Stat(filepath.Join(profile, ".gemini", "antigravity-cli", "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("profile settings must remain profile-owned, stat error=%v", err)
@@ -197,6 +306,32 @@ func TestInspectAuthValidTokenWithRefreshToken(t *testing.T) {
 	}
 }
 
+// The AGY CLI writes the unified login to antigravity-oauth-token-unified.
+// InspectAuth must recognize it, otherwise a logged-in profile lists as
+// "Not authenticated".
+func TestInspectAuthReadsUnifiedOAuthToken(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+
+	profileDir := filepath.Join(dataDir, "profiles", "agy", "unified")
+	geminiDir := filepath.Join(profileDir, "home", ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(geminiDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	futureTime := time.Now().Add(1 * time.Hour).UTC().Format(time.RFC3339Nano)
+	tokenContent := `{"token":{"access_token":"ya29.unified","refresh_token":"1//0hUnified","expiry":"` + futureTime + `"},"unified":true}`
+	if err := os.WriteFile(filepath.Join(geminiDir, agyUnifiedTokenName), []byte(tokenContent), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	info := New().InspectAuth(context.Background(), model.Profile{Provider: "agy", Name: "unified"})
+	if !info.Authenticated || info.Health != model.HealthHealthy {
+		t.Fatalf("unified token must authenticate the profile, got authenticated=%v status=%q", info.Authenticated, info.Status)
+	}
+}
+
 func TestFetchLiveQuotaRefusesExpiredAccessToken(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", dataDir)
@@ -262,5 +397,23 @@ func TestInspectAuthLoginKeyringAloneIsNotAuthenticated(t *testing.T) {
 	info := New().InspectAuth(context.Background(), model.Profile{Provider: "agy", Name: "keyring-only"})
 	if info.Authenticated {
 		t.Fatal("desktop login.keyring alone must NOT count as AGY authentication")
+	}
+}
+
+// TestClassifyErrorAgyIndividualWeeklyQuota locks the exact production
+// surface (2026-11-14): without recognizing this text the fallback executor
+// treated the failure as Unknown and never rotated to the other account.
+func TestClassifyErrorAgyIndividualWeeklyQuota(t *testing.T) {
+	a := &Adapter{}
+	output := "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 167h58m45s.\nError ID: 9afeb906-c1f0-4b24-8f6e-8382bc642753-353"
+	failure := a.ClassifyError(nil, output)
+	if failure.Kind != model.FailureQuota {
+		t.Fatalf("expected quota failure, got %s", failure.Kind)
+	}
+	if failure.ResetAt == nil {
+		t.Fatal("expected ResetAt parsed from the weekly reset window")
+	}
+	if delta := time.Until(*failure.ResetAt); delta <= 0 || delta > 168*time.Hour {
+		t.Fatalf("expected reset within a weekly window, got %v", delta)
 	}
 }

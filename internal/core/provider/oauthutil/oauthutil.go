@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-const revokedSentinelName = ".oauth-revoked"
-
 var profileMutexes sync.Map
 
 // MutexFor returns the process-local mutex associated with key.
@@ -55,24 +53,6 @@ func AtomicWriteFile(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return nil
-}
-
-// WriteRevokedSentinel records why OAuth credentials in dir were revoked.
-func WriteRevokedSentinel(dir, reason string) error {
-	return AtomicWriteFile(
-		filepath.Join(dir, revokedSentinelName),
-		[]byte(strings.TrimSpace(reason)+"\n"),
-		0600,
-	)
-}
-
-// IsRevoked reports whether dir contains a revoked sentinel and its reason.
-func IsRevoked(dir string) (bool, string) {
-	data, err := os.ReadFile(filepath.Join(dir, revokedSentinelName))
-	if err != nil {
-		return false, ""
-	}
-	return true, strings.TrimSpace(string(data))
 }
 
 // HTTPClient returns an HTTP client configured with timeout.

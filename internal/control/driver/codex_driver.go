@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/control/terminal"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
-	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 type CodexDriver struct{}
@@ -21,24 +23,7 @@ func NewCodexDriver() *CodexDriver { return &CodexDriver{} }
 func (d *CodexDriver) ProviderID() string { return "codex" }
 
 func (d *CodexDriver) Detect(ctx context.Context) (model.DetectionResult, error) {
-	bin, err := spec.MustGet("codex").ResolveBinary()
-	if err != nil {
-		return model.DetectionResult{Installed: false, Error: "codex binary not found in PATH"}, nil
-	}
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	if err != nil || strings.Contains(out, "No such file or directory") {
-		return model.DetectionResult{
-			Installed:  false,
-			BinaryPath: bin,
-			Error:      strings.TrimSpace(out),
-		}, nil
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    lines[0],
-	}, nil
+	return detectProviderCLI(ctx, "codex", "codex binary not found in PATH", "--version")
 }
 
 func (d *CodexDriver) EffectiveCaps(ctx context.Context, p model.Profile) EffectiveCapabilities {
@@ -55,7 +40,7 @@ func (d *CodexDriver) EffectiveCaps(ctx context.Context, p model.Profile) Effect
 		Terminal: CapabilityEvidence{
 			Status:          CapabilitySupported,
 			ProviderVersion: version,
-			Mechanism:       terminal.BackendMechanism(),
+			Mechanism:       terminal.BackendMechanismForProvider(d.ProviderID()),
 			Tested:          true,
 		},
 		Attach: CapabilityEvidence{
@@ -123,6 +108,12 @@ func (d *CodexDriver) EffectiveCaps(ctx context.Context, p model.Profile) Effect
 			Mechanism: "Universal /ai slash command router",
 			Tested:    true,
 		},
+		ReadOnlyReview: CapabilityEvidence{
+			Status:          CapabilitySupported,
+			ProviderVersion: version,
+			Mechanism:       "codex exec with read-only sandbox and approvals disabled",
+			Tested:          true,
+		},
 		ControlLevel: registry.ControlLevelTerminal,
 	}
 }
@@ -132,6 +123,9 @@ func (d *CodexDriver) Capabilities(ctx context.Context, p model.Profile) Control
 }
 
 func (d *CodexDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("codex")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -142,7 +136,11 @@ func (d *CodexDriver) BuildCommand(ctx context.Context, p model.Profile, extraAr
 	if err != nil {
 		return "", nil, nil, err
 	}
+	if err := codex.CarrySession(p.Name, codex.ResumeSessionID(extraArgs)); err != nil {
+		return "", nil, nil, err
+	}
 	env := s.OverlayEnv(os.Environ(), home, filepath.Dir(bin), p.Name)
+	extraArgs = spec.CodexInteractiveArgs(home, extraArgs)
 
 	return bin, extraArgs, env, nil
 }
@@ -155,6 +153,9 @@ func (d *CodexDriver) CanResume(ctx context.Context, p model.Profile, providerSe
 }
 
 func (d *CodexDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume codex session without valid session ID")
 	}
@@ -162,5 +163,20 @@ func (d *CodexDriver) BuildResumeArgs(ctx context.Context, p model.Profile, prov
 }
 
 func (d *CodexDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("codex", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("codex").Kickoff(kickoffPrompt), nil
+}
+
+// DiscoverSessionID implements driver.SessionIDDiscoverer for supervised Codex
+// TUI runtimes. It reads this profile's own rollout store for the rollout the
+// live TUI wrote after `since`; it never writes to the profile or the PTY.
+func (d *CodexDriver) DiscoverSessionID(ctx context.Context, p model.Profile, workspace string, since time.Time) (string, error) {
+	_ = ctx
+	home, err := config.ProfileHome(d.ProviderID(), p.Name)
+	if err != nil {
+		return "", err
+	}
+	return codex.FindActiveSessionID(home, since, workspace)
 }

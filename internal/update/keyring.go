@@ -18,7 +18,7 @@ var (
 
 const (
 	// ProductionTrustRootKeyID is the canonical key ID used for production Nexus releases.
-	ProductionTrustRootKeyID = "nexus-signing-key-2026-v1"
+	ProductionTrustRootKeyID = "nexus-signing-key-2026-v2"
 )
 
 var (

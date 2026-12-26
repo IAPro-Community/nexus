@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,6 +66,9 @@ func openTestNexus(t *testing.T) *Nexus {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("AI_CLI_DATA_DIR", dir)
+	// Keep config/profile reads hermetic even when the developer environment
+	// defines NEXUS_REAL_HOME to a populated Nexus installation.
+	t.Setenv("NEXUS_REAL_HOME", dir)
 	st, err := store.Open(filepath.Join(dir, "nexus.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -187,6 +191,41 @@ func TestAskAgentReusesExistingAgentAndLiveRuntime(t *testing.T) {
 	agents, _ := st.ListAgents(proj.ID)
 	if len(agents) != 1 {
 		t.Fatalf("Ask created another Agent: %d", len(agents))
+	}
+}
+
+func TestAskAgentDistinguishesKnownNotSentFromAmbiguousSubmitFailure(t *testing.T) {
+	n := openTestNexus(t)
+	st, _ := n.OpenProject()
+	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: "Dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.StartAgent(context.Background(), agent.ID, "fake", "default"); err != nil {
+		t.Fatal(err)
+	}
+	n.submitPrompt = func(string, string) error { return ErrPromptNotSent }
+	if _, err := n.AskAgent(context.Background(), agent.ID, "retry safely", false); !errors.Is(err, ErrPromptNotSent) || errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("known pre-connect failure=%v, want ErrPromptNotSent without ErrPromptSubmit", err)
+	}
+	n.submitPrompt = func(string, string) error { return errors.New("write outcome unknown") }
+	if _, err := n.AskAgent(context.Background(), agent.ID, "do not replay", false); !errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("ambiguous submit failure=%v, want ErrPromptSubmit", err)
+	}
+}
+
+func TestSubmitPromptDialFailureIsKnownNotSent(t *testing.T) {
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	err := submitPromptToRuntime("runtime-does-not-exist", "prompt")
+	if !errors.Is(err, ErrPromptNotSent) {
+		t.Fatalf("dial failure=%v, want ErrPromptNotSent", err)
+	}
+	if errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("dial failure was classified as possibly delivered: %v", err)
 	}
 }
 
@@ -385,5 +424,22 @@ func TestStartProjectShellUsesCanonicalPathAndCreatesNoAgent(t *testing.T) {
 	after, _ := st.ListAgents(proj.ID)
 	if len(after) != len(before) {
 		t.Fatalf("Project Shell created Agent: before=%d after=%d", len(before), len(after))
+	}
+}
+
+func TestStartProjectShellMissingDirectoryFails(t *testing.T) {
+	n := openTestNexus(t)
+	st, _ := n.OpenProject()
+	missingPath := filepath.Join(t.TempDir(), "non-existent-folder")
+	proj, err := st.CreateProject(store.Project{Name: "MissingDirProject", CanonicalPath: missingPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = n.StartProjectShell(context.Background(), proj.ID)
+	if err == nil {
+		t.Fatal("expected StartProjectShell to fail when canonical directory does not exist, got nil")
+	}
+	if !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("unexpected error message: %v", err)
 	}
 }

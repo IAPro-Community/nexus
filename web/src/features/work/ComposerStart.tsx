@@ -1,142 +1,185 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, Lightbulb, MessageCircle, Sparkles } from 'lucide-react';
-import { Button, Card, Input, Select } from '../../design-system';
+import { Button, InlineAlert, Select, Textarea } from '../../design-system';
 import type { ComposerSession } from '../../types';
-import { composerSessionStateKey, formatComposerSessionTitle } from './composerModel';
-import styles from './ComposerSurface.module.scss';
+import { AgentActivity, type NexusActivityPayload } from '../conversation';
+import { ComposerAiProblem } from './ComposerAiProblem';
+import { ComposerSessions } from './ComposerSessions';
+import { FeatureHint } from './FeatureHint';
+import styles from './ComposerStart.module.scss';
 
 export type ComposerStartCreateArgs = {
   mode: 'IDEA' | 'EXISTING_PROMPT';
+  interviewMode: 'QUICK' | 'STANDARD' | 'DEEP';
   draft: string;
   sourcePrompt: string;
 };
 
-/**
- * Initial elaboration screen shown while no session is loaded: idea vs.
- * existing-prompt modes, the draft inputs, previous-session picker and the
- * create action. Draft/mode state is local; the orchestrator keeps API + view.
- */
+const DEPTHS = ['QUICK', 'STANDARD', 'DEEP'] as const;
+
+/** One question first; the saved plans right below it. */
 export const ComposerStart: React.FC<{
+  projectId: string;
+  onOpenIntelligenceSettings?: () => void;
   sessions: ComposerSession[];
+  /** The saved plans could not be read, which is not the same as having none. */
+  sessionsFailed: boolean;
+  onRetrySessions: () => void;
   busy: boolean;
   error?: string;
+  /** What the server is doing while the plan is created. */
+  activity: NexusActivityPayload | null;
+  onCancel: () => void;
   onCreate: (args: ComposerStartCreateArgs) => void;
   onResumeSession: (id: string) => void;
-}> = ({ sessions, busy, error, onCreate, onResumeSession }) => {
+  onDeleteSession: (id: string, expectedRevision: number) => void;
+}> = ({
+  projectId,
+  onOpenIntelligenceSettings,
+  sessions,
+  sessionsFailed,
+  onRetrySessions,
+  busy,
+  error,
+  activity,
+  onCancel,
+  onCreate,
+  onResumeSession,
+  onDeleteSession,
+}) => {
   const { t } = useTranslation();
-  const [inputMode, setInputMode] = useState<'IDEA' | 'EXISTING_PROMPT'>('IDEA');
+  const [mode, setMode] = useState<ComposerStartCreateArgs['mode']>('IDEA');
+  const [depth, setDepth] = useState<ComposerStartCreateArgs['interviewMode']>('STANDARD');
   const [draft, setDraft] = useState('');
-  const [sourcePrompt, setSourcePrompt] = useState('');
-
-  const sessionOptions = useMemo(
-    () =>
-      sessions.map((s) => ({
-        value: s.id,
-        label: `${formatComposerSessionTitle(s.title, s.id, s.created_at)} · ${t(
-          composerSessionStateKey(s.state),
-          s.state,
-        )}`,
-      })),
-    [sessions, t],
-  );
-
-  const disabled =
-    !draft.trim() || (inputMode === 'EXISTING_PROMPT' && !sourcePrompt.trim()) || busy;
+  const [source, setSource] = useState('');
+  const goalId = useId();
+  const sourceId = useId();
+  const depthId = useId();
+  const existing = mode === 'EXISTING_PROMPT';
+  const incomplete = !draft.trim() || (existing && !source.trim());
 
   return (
-    <Card className={styles.goalBar}>
-      <div className={`${styles.goalBarLabel} ${styles.flexRowBetween}`}>
-        <div className={styles.flexRowGap6}>
-          <Sparkles size={16} />
-          <span>{t('work.composer.startTitle', 'Start an elaboration')}</span>
-        </div>
-        <div className={styles.flexRowGap4}>
-          <Button
-            size="sm"
-            tone={inputMode === 'IDEA' ? 'brand' : 'default'}
-            onClick={() => setInputMode('IDEA')}
-            disabled={busy}
-          >
-            <Lightbulb size={13} /> {t('work.composer.ideaMode', 'Idea / Explore')}
-          </Button>
-          <Button
-            size="sm"
-            tone={inputMode === 'EXISTING_PROMPT' ? 'brand' : 'default'}
-            onClick={() => setInputMode('EXISTING_PROMPT')}
-            disabled={busy}
-          >
-            <FileText size={13} /> {t('work.composer.existingPromptMode', 'Existing prompt')}
-          </Button>
-        </div>
+    <div className={styles.start}>
+      <div className={styles.intro} data-tour="composer-purpose">
+        <h2>{t('work.composer.welcomeTitle')}</h2>
+        <p>{t('work.composer.welcomeDescription')}</p>
       </div>
-
-      <div className={styles.flexColGap8}>
-        <Input
-          value={draft}
-          onChange={setDraft}
-          placeholder={
-            inputMode === 'IDEA'
-              ? t(
-                  'work.composer.ideaPlaceholder',
-                  'Which idea or goal do you want to turn into a strong prompt?',
-                )
-              : t(
-                  'work.composer.existingGoalPlaceholder',
-                  'What is the main goal of this existing prompt?',
-                )
-          }
-          className={styles.flexGrow}
-          disabled={busy}
-        />
-        {inputMode === 'EXISTING_PROMPT' && (
-          <textarea
-            className={styles.sourceTextarea}
-            value={sourcePrompt}
-            onChange={(e) => setSourcePrompt(e.target.value)}
-            placeholder={t(
-              'work.composer.sourcePlaceholder',
-              'Paste the original prompt for gap analysis, completeness and structure…',
-            )}
+      <form
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (incomplete || busy) return;
+          onCreate({
+            mode,
+            interviewMode: depth,
+            draft: draft.trim(),
+            sourcePrompt: source.trim(),
+          });
+        }}
+      >
+        <div
+          className={styles.modes}
+          role="group"
+          aria-label={t('work.composer.startTitle')}
+          data-tour="composer-mode"
+        >
+          {(['IDEA', 'EXISTING_PROMPT'] as const).map((value) => (
+            <Button
+              key={value}
+              aria-pressed={mode === value}
+              disabled={busy}
+              onClick={() => setMode(value)}
+            >
+              {t(value === 'IDEA' ? 'work.composer.ideaMode' : 'work.composer.existingPromptMode')}
+            </Button>
+          ))}
+        </div>
+        <div className={styles.field} data-tour="composer-goal">
+          <label htmlFor={goalId}>{t('work.composer.goalLabel')}</label>
+          <Textarea
+            id={goalId}
+            value={draft}
+            onChange={setDraft}
             rows={4}
             disabled={busy}
+            placeholder={t(
+              existing ? 'work.composer.existingGoalPlaceholder' : 'work.composer.ideaPlaceholder',
+            )}
           />
-        )}
-        <div className={styles.flexRowEnd}>
-          <Button
-            tone="brand"
-            disabled={disabled}
-            onClick={() =>
-              onCreate({ mode: inputMode, draft: draft.trim(), sourcePrompt: sourcePrompt.trim() })
-            }
-          >
-            <MessageCircle size={14} />{' '}
-            {busy
-              ? t('work.composer.starting', 'Starting…')
-              : inputMode === 'EXISTING_PROMPT'
-                ? t('work.composer.analyzePrompt', 'Analyze prompt')
-                : t('work.composer.converse', 'Converse')}
+        </div>
+        {existing ? (
+          <div className={styles.field}>
+            <label htmlFor={sourceId}>{t('work.composer.sourceLabel')}</label>
+            <Textarea
+              id={sourceId}
+              value={source}
+              onChange={setSource}
+              rows={6}
+              disabled={busy}
+              placeholder={t('work.composer.sourcePlaceholder')}
+            />
+          </div>
+        ) : null}
+        <div className={styles.buttons}>
+          <div className={styles.depth} data-tour="composer-depth">
+            <label htmlFor={depthId}>{t('work.composer.interviewDepth')}</label>
+            <FeatureHint label="discovery.depthHintLabel" content="discovery.depthHintBody" />
+            <Select
+              id={depthId}
+              value={depth}
+              disabled={busy}
+              onChange={(value) => setDepth(DEPTHS.find((item) => item === value) ?? 'STANDARD')}
+              options={DEPTHS.map((value) => ({
+                value,
+                label: t(`work.composer.interview.${value}`),
+              }))}
+            />
+          </div>
+          <Button tone="brand" type="submit" disabled={incomplete || busy}>
+            {t(
+              busy
+                ? 'work.composer.starting'
+                : existing
+                  ? 'work.composer.analyzePrompt'
+                  : 'work.composer.converse',
+            )}
           </Button>
         </div>
-      </div>
-
-      {sessions.length > 0 && (
-        <div className={styles.flexRowWrapGap8}>
-          <small className={styles.mutedLabel}>
-            {t('work.composer.previousSessions', 'Previous elaborations:')}
-          </small>
-          <Select
-            placeholder={t('work.composer.resumeSession', 'Resume a saved session…')}
-            value=""
-            onChange={(id) => {
-              if (id) onResumeSession(id);
-            }}
-            options={sessionOptions}
-            selectClassName={styles.sessionSelect}
+      </form>
+      {activity ? (
+        <div className={styles.problem}>
+          <AgentActivity activity={activity} />
+          <div className={styles.buttons}>
+            <Button onClick={onCancel}>{t('conversation.stop')}</Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <ComposerAiProblem
+          projectId={projectId}
+          error={error}
+          busy={busy}
+          onOpenSettings={onOpenIntelligenceSettings}
+        />
+      ) : null}
+      {sessionsFailed ? (
+        <div className={styles.problem}>
+          <InlineAlert tone="warning">{t('work.composer.sessionsFailed')}</InlineAlert>
+          <div className={styles.buttons}>
+            <Button onClick={onRetrySessions}>{t('work.composer.tryAgain')}</Button>
+          </div>
+        </div>
+      ) : null}
+      {sessions.length > 0 ? (
+        <div data-tour="composer-history">
+          <ComposerSessions
+            sessions={sessions}
+            busy={busy}
+            onOpen={onResumeSession}
+            onDelete={onDeleteSession}
           />
         </div>
-      )}
-      {error && <div className={styles.inlineError}>{error}</div>}
-    </Card>
+      ) : null}
+    </div>
   );
 };

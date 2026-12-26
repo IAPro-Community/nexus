@@ -3,9 +3,14 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 func TestFaultInjectionStoreReopenPreservesIntervention(t *testing.T) {
@@ -100,6 +105,140 @@ func TestFaultInjectionQuotaFailoverIsNotAttention(t *testing.T) {
 	}
 }
 
+// failoverResource is one allocatable provider/profile account for the
+// fault-injection executor. exhausted mirrors the real scheduler semantics
+// after a typed quota/rate-limit failure: the failing resource stops being a
+// candidate (mission_executor.go filterOutFailingResource).
+type failoverResource struct {
+	agentID   string
+	provider  string
+	profile   string
+	workspace string
+	exhausted bool
+}
+
+// failoverAttributionExecutor injects one quota exhaustion at the provider
+// surface and otherwise follows the real routing contract of
+// nexusPackageExecutor.Allocate: after the typed quota failure the runner
+// re-enters StateAllocating, the allocator filters out the exhausted
+// provider/profile and REWRITES pkg.Provider/pkg.Profile to whoever will
+// actually execute the next attempt. There is no hot mid-run model switch in
+// the runner: re-allocation on re-entry is the reassignment mechanism.
+type failoverAttributionExecutor struct {
+	fakeExecutor
+	mu           sync.Mutex
+	providers    []failoverResource
+	allocations  []string
+	executions   []string
+	quotaFailing bool
+}
+
+func (f *failoverAttributionExecutor) Allocate(_ context.Context, _ *MissionRun, pkg *PackageRun) (AllocationResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.providers {
+		res := &f.providers[i]
+		if res.exhausted {
+			continue
+		}
+		pkg.Provider, pkg.Profile = res.provider, res.profile
+		f.allocations = append(f.allocations, pkg.PackageID+"->"+res.provider)
+		return AllocationResult{AgentID: res.agentID, Workspace: res.workspace}, nil
+	}
+	return AllocationResult{}, fmt.Errorf("no eligible runtime account for package %s: every allocated resource exhausted its quota", pkg.PackageID)
+}
+
+func (f *failoverAttributionExecutor) Execute(_ context.Context, _ *MissionRun, pkg *PackageRun, _ string) (ExecutionResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	runtimeID := "rt-" + pkg.Provider
+	f.executions = append(f.executions, pkg.PackageID+"@"+pkg.Provider+":"+runtimeID)
+	if !f.quotaFailing {
+		f.quotaFailing = true
+		for i := range f.providers {
+			if f.providers[i].provider == pkg.Provider {
+				f.providers[i].exhausted = true
+			}
+		}
+		return ExecutionResult{
+			RuntimeID: runtimeID,
+			Failure:   model.Failure{Kind: model.FailureQuota},
+		}, fmt.Errorf("provider status 429: quota exceeded for %s:%s", pkg.Provider, pkg.Profile)
+	}
+	return ExecutionResult{RuntimeID: runtimeID, Output: "implemented under " + pkg.Provider}, nil
+}
+
+func failoverPackageRun(run *MissionRun, packageID string) *PackageRun {
+	for i := range run.PackageRuns {
+		if run.PackageRuns[i].PackageID == packageID {
+			return &run.PackageRuns[i]
+		}
+	}
+	return nil
+}
+
+// TestFaultInjectionQuotaFailureAfterDispatchProhibitsReplay pins the safe
+// behavior when a provider reports quota exhaustion after receiving a task.
+// Without a provider receipt proving that no output or effects occurred, the
+// runner preserves attribution and blocks instead of allocating another account.
+func TestFaultInjectionQuotaFailureAfterDispatchProhibitsReplay(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	root := t.TempDir()
+	workspaceA := filepath.Join(root, "workspace-provider-a")
+	workspaceB := filepath.Join(root, "workspace-provider-b")
+	for _, dir := range []string{workspaceA, workspaceB} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	exec := &failoverAttributionExecutor{
+		fakeExecutor: fakeExecutor{reviewOK: true},
+		providers: []failoverResource{
+			{agentID: "agt-provider-a", provider: "provider-a", profile: "profile-a", workspace: workspaceA},
+			{agentID: "agt-provider-b", provider: "provider-b", profile: "profile-b", workspace: workspaceB},
+		},
+	}
+	r := NewMissionRunner(NewMemoryRunRepository(), exec)
+	contract := DefaultAutonomyContract()
+	contract.VerificationCommands = []string{verificationSuccessCommand()}
+	plan := PlanSpec{ID: "plan-quota-failure", ProjectID: "proj-1", Revision: 1, Packages: []PackageSpec{
+		{ID: "pkg-1", Title: "First", Goal: "first"},
+		{ID: "pkg-2", Title: "Second", Goal: "second", Dependencies: []string{"pkg-1"}},
+	}}
+	run, err := r.StartMissionRun(ctx, plan, root, contract, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for step := 0; step < 12 && run.State != StateBlockedNeedsUser; step++ {
+		run, _, _ = r.ExecuteNextStep(ctx, run.ID)
+		if run == nil {
+			t.Fatalf("step %d returned no run", step)
+		}
+	}
+	if run.State != StateBlockedNeedsUser || run.NeedsHuman == nil {
+		t.Fatalf("post-dispatch quota failure must request reconciliation, got state=%s", run.State)
+	}
+	pkg := failoverPackageRun(run, "pkg-1")
+	if pkg == nil {
+		t.Fatalf("missing failed package: %+v", run.PackageRuns)
+	}
+	if pkg.FailureKind != model.FailureQuota || pkg.DispatchState != DispatchFailed || !pkg.ReplayProhibited {
+		t.Fatalf("expected preserved quota failure with replay prohibited: %+v", pkg)
+	}
+	if pkg.AssignedRuntime != "rt-provider-a" || pkg.Attempt != 1 {
+		t.Fatalf("failed attempt attribution must remain with provider-a: %+v", pkg)
+	}
+	if len(exec.allocations) != 1 || exec.allocations[0] != "pkg-1->provider-a" {
+		t.Fatalf("ambiguous provider failure must not trigger reallocation: %v", exec.allocations)
+	}
+	if len(exec.executions) != 1 || exec.executions[0] != "pkg-1@provider-a:rt-provider-a" {
+		t.Fatalf("ambiguous provider failure must not be replayed: %v", exec.executions)
+	}
+}
+
 func TestOvernightSoakHarnessBounded(t *testing.T) {
 	duration := 15 * time.Second
 	if raw := os.Getenv("OVERNIGHT_SOAK_DURATION"); raw != "" {
@@ -130,8 +269,8 @@ soakLoop:
 		exec := &overnightAcceptanceExecutor{globalRepairExecutor: globalRepairExecutor{fakeExecutor: fakeExecutor{reviewOK: true}}}
 		r := NewMissionRunner(NewMemoryRunRepository(), exec)
 		contract := DefaultAutonomyContract()
-		contract.VerificationCommands = []string{"true"}
-		contract.GlobalVerificationCommands = []string{"true"}
+		contract.VerificationCommands = []string{verificationSuccessCommand()}
+		contract.GlobalVerificationCommands = []string{verificationSuccessCommand()}
 		plan := PlanSpec{ID: "soak", ProjectID: "p", Revision: 1, Packages: []PackageSpec{
 			{ID: "a", Title: "a", Goal: "a", ParallelGroup: "g"},
 			{ID: "b", Title: "b", Goal: "b", Dependencies: []string{"a"}},

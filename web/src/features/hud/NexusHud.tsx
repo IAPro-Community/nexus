@@ -1,46 +1,82 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
+  Activity,
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
-  CircleAlert,
-  Gauge,
+  CircleHelp,
+  Clock3,
+  ExternalLink,
   GripHorizontal,
+  Plus,
+  RefreshCw,
   Settings2,
-  Users,
-  Workflow,
+  ShieldAlert,
   X,
-  Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { nexus } from '../../nexus/api';
+import { hudV3 } from '../../platform';
+import type { HudSizePreset } from '../../platform';
+import type { AttentionGroup, CapacityResourceStatus } from '../../types';
 import {
-  activeMission,
   formatHudCost,
   isWorkingAgent,
   loadHudPreferences,
-  providerCapacityLabel,
+  normalizeAttentionGroup,
+  normalizeHudResponse,
+  resolveNativeHudStatus,
   saveHudPreferences,
-  type HudAlert,
   type HudPresentationPreferences,
   type HudResponse,
-  type HudState,
 } from './hudModel';
+import {
+  hudOtherAccounts,
+  hudPercentageFor,
+  hudQuotaEvidence,
+  hudVisibleMission,
+  selectHudFocus,
+} from './hudMiniModel';
+import { HudSizeControls } from './HudSizeControls';
+import { GuardianModeSelector } from './GuardianModeSelector';
+import { normalizeHudAppearance, type HudAppearance } from './guardianModel';
+import {
+  mascotMood,
+  nextMascotBubble,
+  groupMascotAttention,
+  projectMascotAttention,
+  readMascotSnoozes,
+  snoozeMascotAttention,
+  type MascotAttention,
+} from './mascotModel';
+import { HudAttentionSection } from './HudAttentionSection';
+import { HudCapacityCard } from './HudCapacityCard';
+import { GuardianMascot } from './GuardianMascot';
+import { NexAssistantPanel } from './NexAssistantPanel';
+import { useOptionalFeatures } from '../../app/composerFlowFlag';
+import { consumeNexNewCompletion } from './nexCompanionBehavior';
+import {
+  shouldRenderHudCompactControl,
+  shouldRenderHudMascot,
+  shouldRenderHudPopover,
+} from './hudPresentation';
 import styles from './NexusHud.module.scss';
 
 const MIN_REFRESH_MS = 15_000;
-const FLOATING_MIN_X = 8;
-const FLOATING_MIN_Y = 8;
 const FLOATING_KEYBOARD_STEP = 16;
 
 export interface NexusHudProps {
   projectId?: string;
   native?: boolean;
+  nativeView?: 'capsule' | 'popover';
   onOpenNexus?: () => void;
+  onOpenRuntime?: (attention: import('./hudModel').HudRuntimeAttention) => void;
   onOpenUsage?: () => void;
   onOpenAgents?: () => void;
+  onOpenNewAgent?: () => void;
   onOpenMissions?: () => void;
+  onOpenMascotAttention?: (item: MascotAttention) => void;
   onOpenSettings?: () => void;
   nativeAutoStart?: {
     supported: boolean;
@@ -50,215 +86,509 @@ export interface NexusHudProps {
   };
 }
 
-const clampFloatingPosition = (x: number, y: number) => {
-  if (typeof window === 'undefined') return { x, y };
-  return {
-    x: Math.max(FLOATING_MIN_X, Math.min(x, Math.max(FLOATING_MIN_X, window.innerWidth - 340))),
-    y: Math.max(FLOATING_MIN_Y, Math.min(y, Math.max(FLOATING_MIN_Y, window.innerHeight - 90))),
-  };
-};
-
-const alertCopy = (alert?: HudAlert) => {
-  if (!alert) return null;
-  const remaining =
-    alert.remaining_percent === undefined ? 'UNKNOWN' : `${Math.round(alert.remaining_percent)}%`;
-  return {
-    title: `${alert.provider || 'Provider'} · ${remaining}`,
-    detail: alert.reason || alert.severity,
-  };
-};
-
-const primaryCopy = (
-  state: HudState,
-  requestedMode: HudPresentationPreferences['mode'],
-  privacyMode: boolean,
-) => {
-  const effectiveKind =
-    requestedMode === 'AUTO' || requestedMode === 'MINIMAL' ? state.primary.kind : requestedMode;
-  const alert = state.alerts.find((item) => item.severity === 'CRITICAL') || state.alerts[0];
-  if (effectiveKind === 'ALERT' && alert) {
-    return { kind: 'ALERT', icon: CircleAlert, ...alertCopy(alert)! };
-  }
-  const mission = activeMission(state.missions);
-  if (effectiveKind === 'MISSION' && mission) {
-    return {
-      kind: 'MISSION',
-      icon: Workflow,
-      title: mission.needs_user ? 'Mission aguardando você' : 'Mission em andamento',
-      detail: privacyMode
-        ? mission.needs_user
-          ? 'Intervenção necessária'
-          : `${mission.completed_packages}/${mission.total_packages} packages`
-        : mission.current_task_title ||
-          mission.intervention_reason ||
-          `${mission.completed_packages}/${mission.total_packages} packages`,
-    };
-  }
-  const agent =
-    state.agents.find((item) => item.id === state.primary.id) || state.agents.find(isWorkingAgent);
-  if (effectiveKind === 'AGENT' && agent) {
-    return {
-      kind: 'AGENT',
-      icon: Bot,
-      title: privacyMode ? agent.role || 'Agent' : agent.name,
-      detail: [agent.provider, agent.model, agent.status].filter(Boolean).join(' · '),
-    };
-  }
-  if (effectiveKind === 'RESOURCE' && state.recommendation) {
-    return {
-      kind: 'RESOURCE',
-      icon: Zap,
-      title: `Recurso recomendado: ${
-        privacyMode
-          ? state.recommendation.provider
-          : state.recommendation.display_name || state.recommendation.provider
-      }`,
-      detail: privacyMode
-        ? 'Recomendação canônica do ResourceScheduler'
-        : state.recommendation.explanation || 'Recomendação canônica do ResourceScheduler',
-    };
-  }
-  return {
-    kind: 'CAPACITY',
-    icon: Gauge,
-    title: 'Capacity',
-    detail: state.providers.length
-      ? `${state.providers.length} recursos monitorados`
-      : 'Sem dados de provider',
-  };
-};
+const clampFloatingPosition = (x: number, y: number) => ({
+  x: Math.max(8, Math.min(x, Math.max(8, window.innerWidth - 240))),
+  y: Math.max(8, Math.min(y, Math.max(8, window.innerHeight - 64))),
+});
 
 export const NexusHud: React.FC<NexusHudProps> = ({
   projectId,
   native = false,
+  nativeView = 'capsule',
   onOpenNexus,
+  onOpenRuntime,
   onOpenUsage,
   onOpenAgents,
+  onOpenNewAgent,
   onOpenMissions,
+  onOpenMascotAttention,
   onOpenSettings,
   nativeAutoStart,
 }) => {
+  const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<HudPresentationPreferences>(() => loadHudPreferences());
   const [response, setResponse] = useState<HudResponse | null>(null);
+  const [attentionGroup, setAttentionGroup] = useState<AttentionGroup | undefined>();
+  const [recentCompletionId, setRecentCompletionId] = useState<string | null>(null);
+  const seenCompletions = useRef<{
+    project: string | undefined;
+    initialized: boolean;
+    ids: Set<string>;
+  }>({ project: projectId, initialized: false, ids: new Set() });
+  const [mascotSnoozes, setMascotSnoozes] = useState<Record<string, number>>(() => {
+    try {
+      return readMascotSnoozes(window.localStorage);
+    } catch {
+      return {};
+    }
+  });
+  const [dismissedMascotBubbles, setDismissedMascotBubbles] = useState<Record<string, boolean>>({});
+  const [nativeBubbleReadyId, setNativeBubbleReadyId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [nativeDetached, setNativeDetached] = useState(false);
+  const [nativeAppearance, setNativeAppearance] = useState<HudAppearance>('MASCOT');
+  const [appearanceReady, setAppearanceReady] = useState(false);
+  const [appearancePending, setAppearancePending] = useState(false);
+  const [detachedPending, setDetachedPending] = useState(false);
+  const [nativePopupSupported, setNativePopupSupported] = useState(true);
+  const isDetachedPopup = native && nativeView === 'popover';
+  const showPopoverContent = shouldRenderHudPopover(expanded, native, nativeView, nativeDetached);
   const [offline, setOffline] = useState(false);
   const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
+  const [paceWarning, setPaceWarning] = useState<CapacityResourceStatus | null>(null);
   const [alertActionPending, setAlertActionPending] = useState(false);
   const requestInFlight = useRef<Promise<void> | null>(null);
-  const dragState = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+  const attentionRequestSequence = useRef(0);
+  const dragState = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const nativeExpansionPending = useRef(false);
+  const [nativeExpansionError, setNativeExpansionError] = useState<string | null>(null);
+  const [sizePresets, setSizePresets] = useState<HudSizePreset[]>([]);
+  const [sizePreset, setSizePreset] = useState('');
+  const [sizePending, setSizePending] = useState(false);
 
   const refresh = useCallback(() => {
     if (requestInFlight.current) return requestInFlight.current;
     const task = nexus
       .getHUDState(projectId)
-      .then((next) => {
+      .then((rawNext) => {
+        const next = normalizeHudResponse(rawNext);
         setResponse(next);
+        if (COMPOSER_FLOW_ENABLED) {
+          const attentionRequest = ++attentionRequestSequence.current;
+          void nexus
+            .getAttention()
+            .then((group) => {
+              if (attentionRequest === attentionRequestSequence.current) {
+                setAttentionGroup(normalizeAttentionGroup(group));
+              }
+            })
+            .catch(() => {
+              if (attentionRequest === attentionRequestSequence.current) {
+                setAttentionGroup(undefined);
+              }
+            });
+        } else {
+          attentionRequestSequence.current++;
+          setAttentionGroup(undefined);
+        }
         setOffline(false);
         setLastSuccessAt(Date.now());
+        // Presentation reads existing capacity state; it never probes providers.
+        void nexus
+          .getCapacityStatus()
+          .then((capacity) => {
+            const rising = (capacity.resources || [])
+              .filter((item) => item.pace?.status === 'RISING' && item.pace?.exhausts_at)
+              .sort(
+                (a, b) =>
+                  Date.parse(a.pace?.exhausts_at || '') - Date.parse(b.pace?.exhausts_at || ''),
+              );
+            setPaceWarning(rising[0] || null);
+          })
+          .catch(() => setPaceWarning(null));
       })
-      .catch(() => {
-        setOffline(true);
-      })
+      .catch(() => setOffline(true))
       .finally(() => {
         requestInFlight.current = null;
       });
     requestInFlight.current = task;
     return task;
-  }, [projectId]);
+  }, [projectId, COMPOSER_FLOW_ENABLED]);
 
   useEffect(() => {
     void refresh();
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void refresh();
+    const onVisible = () => {
+      if (native || document.visibilityState === 'visible') void refresh();
     };
     const onFocus = () => void refresh();
-    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
-
-    const ttl = response?.state?.system.cache_ttl_millis || MIN_REFRESH_MS;
     const timer = window.setInterval(
       () => {
-        if (document.visibilityState === 'visible') void refresh();
+        if (native || document.visibilityState === 'visible') void refresh();
       },
-      Math.max(MIN_REFRESH_MS, ttl),
+      Math.max(MIN_REFRESH_MS, response?.state?.system.cache_ttl_millis || MIN_REFRESH_MS),
     );
-
     return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
     };
-  }, [refresh, response?.state?.system.cache_ttl_millis]);
+  }, [refresh, response?.state?.system.cache_ttl_millis, native]);
 
   useEffect(() => {
-    const onPreferences = () => setPrefs(loadHudPreferences());
-    window.addEventListener('nexus:hud-preferences', onPreferences);
-    return () => window.removeEventListener('nexus:hud-preferences', onPreferences);
+    if (!native) return;
+    let active = true;
+    void hudV3
+      .getCapabilities()
+      .then((caps) => {
+        if (active) {
+          setNativePopupSupported(!(caps.platform === 'linux' && caps.session === 'wayland'));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [native]);
+
+  useEffect(() => {
+    const sync = () => setPrefs(loadHudPreferences());
+    window.addEventListener('nexus:hud-preferences', sync);
+    return () => window.removeEventListener('nexus:hud-preferences', sync);
   }, []);
 
   useEffect(() => {
-    if (prefs.surfaceMode !== 'floating') return;
-    const onResize = () => {
-      setPrefs((current) => {
-        const nextPosition = clampFloatingPosition(
-          current.floatingPosition.x,
-          current.floatingPosition.y,
-        );
-        if (
-          nextPosition.x === current.floatingPosition.x &&
-          nextPosition.y === current.floatingPosition.y
-        ) {
-          return current;
-        }
-        const next = { ...current, floatingPosition: nextPosition };
-        saveHudPreferences(next);
-        return next;
-      });
+    if (!native) return;
+    let active = true;
+    let detachedMode = false;
+    const syncState = () => {
+      // Appearance is authoritative in the native controller, not localStorage:
+      // capsule and popup run in distinct WebViews with distinct React trees.
+      void hudV3
+        .getAppearance()
+        .then((value) => {
+          if (active) setNativeAppearance(normalizeHudAppearance(value));
+        })
+        .catch(() => undefined);
+      // The popup opt-in can change from the other WebView, so it is re-read on
+      // every tick. Otherwise the capsule would keep stale expansion semantics.
+      void hudV3
+        .getDetachedPopoverEnabled()
+        .then((enabled) => {
+          if (!active) return;
+          const next = enabled === true;
+          if (next !== detachedMode) {
+            detachedMode = next;
+            setNativeDetached(next);
+            // Leaving the popup mode must never keep a stale open panel inside
+            // the compact capsule.
+            if (!next) setExpanded(false);
+          }
+          // The single-window HUD owns its expansion in React. Polling the
+          // detached-only backend field would incorrectly collapse legacy users.
+          if (!detachedMode) return;
+          void hudV3
+            .getExpanded()
+            .then((value) => {
+              if (active && !nativeExpansionPending.current) setExpanded(value === true);
+            })
+            .catch(() => undefined);
+        })
+        .catch(() => undefined);
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [prefs.surfaceMode]);
+    syncState();
+    // The capsule and popup are independent React trees. Read the controller's
+    // authoritative state to recover after blur, Escape, and native hide.
+    const timer = window.setInterval(() => {
+      if (active && (native || (typeof document !== 'undefined' && !document.hidden))) syncState();
+    }, 800);
+    window.addEventListener('focus', syncState);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncState);
+    };
+  }, [native]);
+
+  useEffect(() => {
+    if (!native) return;
+    let active = true;
+    void Promise.all([hudV3.getSizePresets(), hudV3.getWindowState()])
+      .then(([presets, windowState]) => {
+        if (!active) return;
+        const availablePresets = Array.isArray(presets) ? presets : [];
+        setSizePresets(availablePresets);
+        setNativeAppearance(normalizeHudAppearance(windowState.appearance));
+        setAppearanceReady(true);
+        const compactWidth = windowState.compactWidth ?? windowState.width;
+        const compactHeight = windowState.compactHeight ?? windowState.height;
+        const match = availablePresets.find(
+          (preset) =>
+            preset.compactWidth === compactWidth && preset.compactHeight === compactHeight,
+        );
+        if (match) setSizePreset(match.id);
+      })
+      .catch((error: unknown) => {
+        if (active) setAppearanceReady(true);
+        console.error('Nexus HUD size presets unavailable:', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [native]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (panelRef.current && !panelRef.current.contains(event.target as Node)) {
+        setExpanded(false);
+        if (native) void hudV3.setExpanded(false).catch(() => undefined);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && panelRef.current?.contains(document.activeElement)) {
+        setExpanded(false);
+        if (native) void hudV3.setExpanded(false).catch(() => undefined);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [expanded, native]);
 
   const state = response?.state;
-  const cost = useMemo(() => formatHudCost(state?.cost), [state?.cost]);
-  const primary = useMemo(
-    () => (state ? primaryCopy(state, prefs.mode, prefs.privacyMode) : null),
-    [state, prefs.mode, prefs.privacyMode],
+  const mascotAttention = useMemo(
+    () => projectMascotAttention(state, attentionGroup, Date.now(), mascotSnoozes),
+    [state, attentionGroup, mascotSnoozes],
   );
-  const topAlert = state?.alerts[0];
+  const mascotAttentionGroups = useMemo(
+    () => groupMascotAttention(mascotAttention),
+    [mascotAttention],
+  );
+  // A newly observed verified Mission may trigger a purely visual reaction.
+  // Initial fetch is a baseline; old completions and other projects are ignored.
+  useEffect(() => {
+    const scope = projectId ?? state?.project_id;
+    if (seenCompletions.current.project !== scope) {
+      seenCompletions.current = { project: scope, initialized: false, ids: new Set() };
+      setRecentCompletionId(null);
+    }
+    if (!attentionGroup) return;
+    const completed = (attentionGroup.completed || []).filter(
+      (item) => !scope || item.project_id === scope,
+    );
+    const snapshot = seenCompletions.current;
+    const id = consumeNexNewCompletion(completed, snapshot.ids, snapshot.initialized);
+    snapshot.initialized = true;
+    while (snapshot.ids.size > 128) {
+      const oldest = snapshot.ids.values().next().value;
+      if (oldest === undefined) break;
+      snapshot.ids.delete(oldest);
+    }
+    if (id) setRecentCompletionId(id);
+  }, [attentionGroup, projectId, state?.project_id]);
+
+  const mascotBubble = useMemo(
+    () => nextMascotBubble(mascotAttention, mascotSnoozes, Date.now(), dismissedMascotBubbles),
+    [mascotAttention, mascotSnoozes, dismissedMascotBubbles],
+  );
+  const dismissMascotBubble = useCallback((itemId: string) => {
+    setDismissedMascotBubbles((current) => {
+      const next = { ...current, [itemId]: true };
+      const ids = Object.keys(next);
+      if (ids.length > 80) {
+        for (const id of ids.slice(0, ids.length - 80)) delete next[id];
+      }
+      return next;
+    });
+  }, []);
+  const nativeBubbleRequested = Boolean(
+    native &&
+    nativeView === 'capsule' &&
+    appearanceReady &&
+    nativeAppearance === 'MASCOT' &&
+    !expanded &&
+    mascotBubble,
+  );
+  const mascotBubbleId = mascotBubble?.id;
+
+  useEffect(() => {
+    if (!nativeBubbleRequested || !mascotBubbleId) return;
+    const bubbleId = mascotBubbleId;
+    let active = true;
+    void hudV3
+      .setBubbleVisible(true)
+      .then(() => {
+        if (active) setNativeBubbleReadyId(bubbleId);
+      })
+      .catch((error: unknown) => {
+        if (active) setNativeBubbleReadyId(null);
+        console.error('Nexus HUD Mascot bubble resize failed:', error);
+      });
+    return () => {
+      active = false;
+      setNativeBubbleReadyId((current) => (current === bubbleId ? null : current));
+      void hudV3.setBubbleVisible(false).catch(() => undefined);
+    };
+  }, [nativeBubbleRequested, mascotBubbleId]);
+
+  const visibleMascotBubble =
+    native && nativeView === 'capsule'
+      ? nativeBubbleReadyId === mascotBubble?.id
+        ? mascotBubble
+        : undefined
+      : mascotBubble;
+
+  const visibleMascotBubbleId = visibleMascotBubble?.id;
+  useEffect(() => {
+    if (!visibleMascotBubbleId) return;
+    const timer = window.setTimeout(() => dismissMascotBubble(visibleMascotBubbleId), 8500);
+    return () => window.clearTimeout(timer);
+  }, [visibleMascotBubbleId, dismissMascotBubble]);
+  const focus = useMemo(() => (state ? selectHudFocus(state, offline) : null), [state, offline]);
+  const otherAccounts = useMemo(
+    () => (state ? hudOtherAccounts(state, focus?.provider) : []),
+    [state, focus?.provider],
+  );
+  const cost = useMemo(() => formatHudCost(state?.cost), [state?.cost]);
+  const costEvidenceLabel = {
+    reported: t('hud.shell.sourceProvider'),
+    estimated: t('hud.shell.sourceEstimate'),
+    'known-partial': t('hud.shell.sourcePartial'),
+    unknown: t('hud.shell.sourceUnknown'),
+  } as const;
+  const showDetails = (kind: HudPresentationPreferences['mode']) =>
+    prefs.mode === 'AUTO' || prefs.mode === kind;
+  const alert =
+    state?.alerts.find(
+      (item) =>
+        item.provider?.toLowerCase() === focus?.provider?.provider.toLowerCase() &&
+        (!item.profile || item.profile.toLowerCase() === focus?.provider?.profile.toLowerCase()),
+    ) || state?.alerts[0];
   const activeAgents = state?.agents.filter(isWorkingAgent) || [];
-  const mission = state ? activeMission(state.missions) : undefined;
-  const autoPriorityOverride =
-    prefs.mode === 'AUTO' && (state?.primary.kind === 'ALERT' || state?.primary.kind === 'MISSION');
-  const modeShows = (kind: 'CAPACITY' | 'RESOURCE' | 'AGENT' | 'MISSION' | 'ALERT' | 'COST') => {
-    if (prefs.mode === 'AUTO') {
-      return autoPriorityOverride ? state?.primary.kind === kind : true;
+  const currentMission =
+    COMPOSER_FLOW_ENABLED && state ? hudVisibleMission(state.missions) : undefined;
+  const activeMission = currentMission?.needs_user ? currentMission : undefined;
+  const runtimeAttention = state?.runtime_attention || [];
+  // Terminal waits have already been classified by the canonical runtime
+  // registry. This view only presents them; it never scrapes raw PTY output.
+  const attentionCount = mascotAttention.length;
+  const isAttention = mascotAttention.length > 0;
+  const displayTone = offline
+    ? 'unknown'
+    : activeMission || runtimeAttention.length > 0 || alert?.severity.toUpperCase() === 'WARNING'
+      ? 'warning'
+      : focus?.tone || (alert ? 'warning' : 'unknown');
+  const displayPercent = hudPercentageFor(focus?.provider, offline);
+  const quotaEvidence = hudQuotaEvidence(focus?.provider, offline);
+  const evidenceCopy = {
+    live: t('hud.shell.evidenceLive'),
+    cached: t('hud.shell.evidenceCached'),
+    estimated: t('hud.shell.evidenceEstimated'),
+    'rate-limited': t('hud.shell.evidenceRateLimited'),
+    unknown: t('hud.shell.evidenceUnknown'),
+  }[quotaEvidence];
+  const focusedName = focus?.provider?.provider || 'Nexus';
+  const displayName =
+    focusedName === 'Nexus'
+      ? focusedName
+      : focusedName.charAt(0).toUpperCase() + focusedName.slice(1);
+
+  const setExpandedState = (value: boolean) => {
+    if (!native) {
+      setExpanded(value);
+      return;
     }
-    return (prefs.mode === 'MINIMAL' && kind === 'CAPACITY') || prefs.mode === kind;
+    if (nativeExpansionPending.current) return;
+    nativeExpansionPending.current = true;
+    // The native controller either resizes the legacy window or opens the
+    // independent popup. Only update local state after that operation succeeds.
+    void hudV3
+      .setExpanded(value)
+      .then(() => {
+        setNativeExpansionError(null);
+        setExpanded(value);
+        // The popup setting can change from the other WebView (the detached
+        // popover). Re-read it so this tree never suppresses the inline panel
+        // while the native controller is back on the legacy single window.
+        void hudV3
+          .getDetachedPopoverEnabled()
+          .then(setNativeDetached)
+          .catch(() => undefined);
+      })
+      .catch((error: unknown) => {
+        setNativeExpansionError(t('hud.shell.nativeResizeFailed'));
+        console.error('Nexus HUD native window resize failed:', error);
+        toast.error(t('hud.shell.openPanelFailed'));
+      })
+      .finally(() => {
+        nativeExpansionPending.current = false;
+      });
   };
 
-  const updatePrefs = (patch: Partial<HudPresentationPreferences>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    saveHudPreferences(next);
+  const chooseAppearance = (next: HudAppearance) => {
+    if (!native || appearancePending) return;
+    setAppearancePending(true);
+    void hudV3
+      .setAppearance(next)
+      .then(() => {
+        setNativeAppearance(next);
+        setExpanded(false);
+      })
+      .catch((error: unknown) => {
+        console.error('Nexus HUD Guardian appearance failed:', error);
+        toast.error(t('hud.shell.appearanceFailed'));
+      })
+      .finally(() => setAppearancePending(false));
   };
 
-  const setExpandedState = (next: boolean) => {
-    setExpanded(next);
-    if (native) {
-      void window.go?.desktop?.HUDController?.SetHUDExpanded?.(next);
-    }
+  const toggleDetachedPopover = () => {
+    if (!native || detachedPending || !nativePopupSupported) return;
+    const next = !nativeDetached;
+    setDetachedPending(true);
+    void hudV3
+      .setDetachedPopoverPreference(next)
+      .then(() => {
+        setNativeDetached(next);
+        setExpanded(false);
+        toast.success(next ? t('hud.shell.popupEnabled') : t('hud.shell.popupDisabled'));
+      })
+      .catch((error: unknown) => {
+        console.error('Nexus HUD detached popover toggle failed:', error);
+        toast.error(t('hud.shell.popupFailed'));
+      })
+      .finally(() => setDetachedPending(false));
   };
 
-  const hideHUD = () => updatePrefs({ enabled: false });
+  const applySize = (preset: string) => {
+    if (!native || sizePending) return;
+    setSizePending(true);
+    void hudV3
+      .setSizePreset(preset, expanded)
+      .then(() => {
+        setSizePreset(preset);
+        toast.success(t('hud.sizeUpdated'));
+      })
+      .catch((error: unknown) => {
+        console.error('Nexus HUD size preset failed:', error);
+        toast.error(t('hud.sizeUpdateFailed'));
+      })
+      .finally(() => setSizePending(false));
+  };
 
-  const handleAck = async () => {
-    if (!topAlert?.fingerprint) return;
+  const onNativeDragKeys = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!native) return;
+    const step = event.shiftKey ? 64 : 16;
+    let dx = 0;
+    let dy = 0;
+    if (event.key === 'ArrowLeft') dx = -step;
+    else if (event.key === 'ArrowRight') dx = step;
+    else if (event.key === 'ArrowUp') dy = -step;
+    else if (event.key === 'ArrowDown') dy = step;
+    if (!dx && !dy) return;
+    event.preventDefault();
+    void hudV3.move(dx, dy).catch((error: unknown) => {
+      console.error('Nexus HUD keyboard move failed:', error);
+      toast.error(t('hud.moveFailed'));
+    });
+  };
+
+  const handleAlert = async (action: 'ack' | 'snooze', fingerprint?: string) => {
+    const targetAlert = fingerprint
+      ? state?.alerts.find((item) => item.fingerprint === fingerprint)
+      : alert;
+    if (!targetAlert?.fingerprint || alertActionPending) return;
     setAlertActionPending(true);
     try {
-      await nexus.ackCapacityAlert(topAlert.fingerprint);
-      toast.success(t('settings.capacityAcked', 'Alerta reconhecido'));
+      if (action === 'ack') await nexus.ackCapacityAlert(targetAlert.fingerprint);
+      else await nexus.snoozeCapacityAlert(targetAlert.fingerprint);
+      toast.success(action === 'ack' ? t('hud.shell.alertAcked') : t('hud.shell.alertSnoozed'));
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -267,18 +597,63 @@ export const NexusHud: React.FC<NexusHudProps> = ({
     }
   };
 
-  const handleSnooze = async () => {
-    if (!topAlert?.fingerprint) return;
-    setAlertActionPending(true);
-    try {
-      await nexus.snoozeCapacityAlert(topAlert.fingerprint);
-      toast.success(t('settings.capacitySnoozed', 'Alerta adiado'));
-      await refresh();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setAlertActionPending(false);
+  const openMascotAttention = (item: MascotAttention) => {
+    dismissMascotBubble(item.id);
+    const runtime = runtimeAttention.find((candidate) => candidate.runtime_id === item.recordId);
+    if (runtime && onOpenRuntime) {
+      onOpenRuntime(runtime);
+      return;
     }
+    if (onOpenMascotAttention) {
+      onOpenMascotAttention(item);
+      return;
+    }
+    if (item.target === 'missions') {
+      if (onOpenMissions) onOpenMissions();
+      else onOpenNexus?.();
+    } else if (item.target === 'agents') {
+      if (onOpenAgents) onOpenAgents();
+      else onOpenNexus?.();
+    } else if (item.target === 'usage') {
+      if (onOpenUsage) onOpenUsage();
+      else onOpenNexus?.();
+    } else onOpenNexus?.();
+  };
+
+  const snoozeMascotItem = (item: MascotAttention) => {
+    dismissMascotBubble(item.id);
+    if (item.target === 'usage' && item.recordId) {
+      void handleAlert('snooze', item.recordId);
+      return;
+    }
+    const now = Date.now();
+    const next = { ...mascotSnoozes, [item.id]: now + 60 * 60 * 1000 };
+    setMascotSnoozes(next);
+    try {
+      snoozeMascotAttention(window.localStorage, item.id, now);
+    } catch {
+      // The current window still honors the snooze when browser storage is unavailable.
+    }
+  };
+
+  const snoozeAllMascotItems = () => {
+    const now = Date.now();
+    const until = now + 60 * 60 * 1000;
+    const next = { ...mascotSnoozes };
+    for (const item of mascotAttention) {
+      if (item.target === 'usage' && item.recordId) {
+        void handleAlert('snooze', item.recordId);
+        continue;
+      }
+      dismissMascotBubble(item.id);
+      next[item.id] = until;
+      try {
+        snoozeMascotAttention(window.localStorage, item.id, now);
+      } catch {
+        // The current window still honors the snooze when browser storage is unavailable.
+      }
+    }
+    setMascotSnoozes(next);
   };
 
   const updateFloatingPosition = (x: number, y: number, persist = false) => {
@@ -288,48 +663,82 @@ export const NexusHud: React.FC<NexusHudProps> = ({
     if (persist) saveHudPreferences(next);
   };
 
-  const onDragPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const onDragDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (prefs.surfaceMode !== 'floating') return;
-    const panel = event.currentTarget.closest('[data-hud-panel]')?.getBoundingClientRect();
-    if (!panel) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragState.current = {
       pointerId: event.pointerId,
-      offsetX: event.clientX - panel.left,
-      offsetY: event.clientY - panel.top,
+      x: event.clientX - prefs.floatingPosition.x,
+      y: event.clientY - prefs.floatingPosition.y,
     };
   };
-
-  const onDragPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragState.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    updateFloatingPosition(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+  const onDragMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragState.current?.pointerId !== event.pointerId) return;
+    updateFloatingPosition(
+      event.clientX - dragState.current.x,
+      event.clientY - dragState.current.y,
+    );
   };
-
-  const onDragPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const onDragUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragState.current?.pointerId !== event.pointerId) return;
     const drag = dragState.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
     dragState.current = null;
-    updateFloatingPosition(event.clientX - drag.offsetX, event.clientY - drag.offsetY, true);
+    updateFloatingPosition(event.clientX - drag.x, event.clientY - drag.y, true);
   };
-
-  const onDragKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+  const onDragKeys = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (prefs.surfaceMode !== 'floating') return;
-    let dx = 0;
-    let dy = 0;
-    if (event.key === 'ArrowLeft') dx = -FLOATING_KEYBOARD_STEP;
-    else if (event.key === 'ArrowRight') dx = FLOATING_KEYBOARD_STEP;
-    else if (event.key === 'ArrowUp') dy = -FLOATING_KEYBOARD_STEP;
-    else if (event.key === 'ArrowDown') dy = FLOATING_KEYBOARD_STEP;
-    else return;
+    const vector: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    const delta = vector[event.key];
+    if (!delta) return;
     event.preventDefault();
-    updateFloatingPosition(prefs.floatingPosition.x + dx, prefs.floatingPosition.y + dy, true);
+    updateFloatingPosition(
+      prefs.floatingPosition.x + delta[0] * FLOATING_KEYBOARD_STEP,
+      prefs.floatingPosition.y + delta[1] * FLOATING_KEYBOARD_STEP,
+      true,
+    );
   };
 
-  if ((!prefs.enabled && !native) || !response?.enabled || !state) return null;
+  const nativeStatus = resolveNativeHudStatus(response?.enabled, Boolean(state), offline);
+  if (!native && !prefs.enabled) return null;
+  if (!native && (!response?.enabled || !state)) return null;
+  // Avoid flashing the wide BAR in a restored 108 DIP mascot window.
+  if (native && !isDetachedPopup && !appearanceReady) return null;
 
+  const waiting = native && nativeStatus !== 'ready';
+  const mainLabel = waiting
+    ? nativeStatus === 'loading'
+      ? t('common.loading')
+      : nativeStatus === 'disabled'
+        ? t('common.hudDisabled')
+        : t('common.hudUnavailable')
+    : displayName;
+  const currentPercent = waiting ? '—' : displayPercent;
+  const capsuleCapacityCopy =
+    currentPercent === '—'
+      ? t('hud.shell.capacityUnconfirmedShort')
+      : t('hud.shell.remainingSuffix', { percent: currentPercent, evidence: evidenceCopy });
+  const capsuleAccessibleLabel = t('hud.shell.capsuleLabel', {
+    action: expanded ? t('hud.shell.collapse') : t('hud.shell.expand'),
+    name: mainLabel,
+    capacity: capsuleCapacityCopy,
+  });
+  const nativeTitle = `${mainLabel}: ${currentPercent} · ${focus?.provider?.limiting_window?.reset_description || t('hud.shell.resetUnknown')}`;
+  const tone = waiting ? 'unknown' : displayTone;
+  const guardianState = mascotMood(state, mascotAttention, offline || waiting);
+  const showGuardianMascot = shouldRenderHudMascot(
+    native,
+    nativeView,
+    nativeAppearance,
+    expanded,
+    nativeDetached,
+  );
   const floatingStyle =
-    prefs.surfaceMode === 'floating'
+    !native && prefs.surfaceMode === 'floating'
       ? ({
           '--hud-floating-x': `${prefs.floatingPosition.x}px`,
           '--hud-floating-y': `${prefs.floatingPosition.y}px`,
@@ -342,392 +751,505 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       data-surface={native ? 'native' : prefs.surfaceMode}
       data-dock={prefs.dock}
       data-native={native ? 'true' : 'false'}
+      data-detached-view={isDetachedPopup ? 'popover' : undefined}
       style={floatingStyle}
       aria-label="Nexus HUD"
       aria-live="polite"
     >
-      <section className={styles.panel} data-expanded={expanded ? 'true' : 'false'} data-hud-panel>
-        <div className={styles.compactBar}>
-          <div className={styles.brand}>
-            <Zap size={15} aria-hidden="true" />
-            <span>Nexus HUD</span>
-            <span className={styles.rollout}>{response.rollout}</span>
-          </div>
-
-          <div className={styles.metrics}>
-            {topAlert && modeShows('ALERT') ? (
-              <button
-                type="button"
-                className={styles.metric}
-                data-state={topAlert.severity}
-                onClick={() => setExpandedState(true)}
-                aria-label={`Alerta ${topAlert.severity}: ${topAlert.provider || 'provider'} ${topAlert.remaining_percent === undefined ? 'capacidade desconhecida' : `${Math.round(topAlert.remaining_percent)}% restante`}`}
+      <section
+        ref={panelRef}
+        className={styles.panel}
+        data-hud-panel
+        data-expanded={expanded ? 'true' : 'false'}
+        data-tone={tone}
+        data-size={native ? sizePreset || 'custom' : undefined}
+        data-appearance={native ? nativeAppearance : 'BAR'}
+      >
+        {showPopoverContent && state && !waiting && (
+          <div
+            id="nexus-hud-popover"
+            className={styles.popover}
+            data-hud-hit-area={isDetachedPopup ? undefined : 'true'}
+            role={isDetachedPopup ? 'dialog' : undefined}
+            aria-label={t('hud.shell.summaryLabel')}
+          >
+            <div className={styles.popoverHeader}>
+              <div
+                className={`${styles.brand} ${native ? styles.nativeBrandDrag : ''}`}
+                data-hud-drag-handle={native ? 'true' : undefined}
+                title={native ? t('hud.dragTitle') : undefined}
               >
-                <CircleAlert size={12} aria-hidden="true" />
-                <strong>
-                  {topAlert.provider || 'Provider'}{' '}
-                  {topAlert.remaining_percent === undefined
-                    ? 'UNKNOWN'
-                    : `${Math.round(topAlert.remaining_percent)}%`}
-                </strong>
-              </button>
-            ) : null}
-            {prefs.showCapacity &&
-              modeShows('CAPACITY') &&
-              state.providers.slice(0, 4).map((provider) => (
-                <button
-                  type="button"
-                  className={styles.metric}
-                  data-state={provider.capacity_state}
-                  key={`${provider.provider}:${provider.profile}`}
-                  onClick={onOpenUsage}
-                  aria-label={`${provider.provider}${prefs.privacyMode ? '' : ` ${provider.profile}`}: ${providerCapacityLabel(provider)}, ${provider.capacity_state}`}
-                >
-                  <span>{provider.provider}</span>
-                  <strong>{providerCapacityLabel(provider)}</strong>
-                </button>
-              ))}
-            {prefs.showRecommendation && modeShows('RESOURCE') && state.recommendation ? (
-              <button
-                type="button"
-                className={styles.metric}
-                onClick={onOpenUsage}
-                aria-label={`Recurso recomendado: ${
-                  prefs.privacyMode
-                    ? state.recommendation.provider
-                    : state.recommendation.display_name || state.recommendation.provider
-                }`}
-              >
-                <Zap size={12} aria-hidden="true" />
-                <strong>{state.recommendation.provider}</strong>
-              </button>
-            ) : null}
-            {prefs.showAgents && modeShows('AGENT') && activeAgents.length > 0 ? (
-              <button
-                type="button"
-                className={styles.metric}
-                onClick={onOpenAgents}
-                aria-label={`${activeAgents.length} agentes trabalhando`}
-              >
-                <Users size={12} aria-hidden="true" />
-                <strong>{activeAgents.length}</strong>
-              </button>
-            ) : null}
-            {prefs.showMissions && modeShows('MISSION') && mission ? (
-              <button
-                type="button"
-                className={styles.metric}
-                data-state={mission.needs_user ? 'WARNING' : mission.state}
-                onClick={onOpenMissions}
-                aria-label={
-                  mission.needs_user ? 'Mission aguardando intervenção' : `Mission ${mission.state}`
-                }
-              >
-                <Workflow size={12} aria-hidden="true" />
-                <strong>
-                  {mission.total_packages > 0
-                    ? `${mission.completed_packages}/${mission.total_packages}`
-                    : mission.needs_user
-                      ? 'ação'
-                      : 'ativa'}
-                </strong>
-              </button>
-            ) : null}
-            {prefs.showCost && modeShows('COST') && !prefs.privacyMode ? (
-              <span className={styles.metric} aria-label={`Custo ${cost.semantics}: ${cost.label}`}>
-                <strong>{cost.label}</strong>
-              </span>
-            ) : null}
-          </div>
-
-          <div className={styles.actions}>
-            {offline ? (
-              <span className={styles.offline}>
-                OFFLINE
-                {lastSuccessAt
-                  ? ` · ${Math.max(1, Math.round((Date.now() - lastSuccessAt) / 60_000))}m`
-                  : ''}
-              </span>
-            ) : null}
-            {!native ? (
-              <button
-                type="button"
-                className={styles.dragHandle}
-                aria-label="Mover Nexus HUD. Use as setas do teclado ou arraste."
-                onPointerDown={onDragPointerDown}
-                onPointerMove={onDragPointerMove}
-                onPointerUp={onDragPointerUp}
-                onKeyDown={onDragKeyDown}
-              >
-                <GripHorizontal size={15} aria-hidden="true" />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-expanded={expanded}
-              aria-label={expanded ? 'Recolher Nexus HUD' : 'Expandir Nexus HUD'}
-              onClick={() => setExpandedState(!expanded)}
-            >
-              {expanded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-            </button>
-            {onOpenSettings ? (
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label="Configurações do Nexus HUD"
-                onClick={onOpenSettings}
-              >
-                <Settings2 size={15} />
-              </button>
-            ) : null}
-            {!native ? (
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label="Ocultar Nexus HUD"
-                onClick={hideHUD}
-              >
-                <X size={15} />
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {expanded && (
-          <div className={styles.expanded}>
-            {primary
-              ? (() => {
-                  const PrimaryIcon = primary.icon;
-                  return (
-                    <section className={styles.primary} data-kind={primary.kind}>
-                      <PrimaryIcon size={18} aria-hidden="true" />
-                      <div className={styles.primaryText}>
-                        <strong>{primary.title}</strong>
-                        <span>{primary.detail}</span>
-                      </div>
-                    </section>
-                  );
-                })()
-              : null}
-
-            {onOpenNexus || (native && nativeAutoStart?.supported) ? (
-              <div className={styles.actionRow}>
-                {onOpenNexus ? (
-                  <button type="button" className={styles.textButton} onClick={onOpenNexus}>
-                    Abrir Nexus
-                  </button>
-                ) : null}
-                {native && nativeAutoStart?.supported ? (
+                <img src="/nexus-icon.svg" alt="" width={25} height={25} />
+                <strong>Nexus</strong>
+                {native && (
+                  <GripHorizontal size={14} className={styles.dragGrip} aria-hidden="true" />
+                )}
+              </div>
+              <div className={styles.headerActions}>
+                {native && (
+                  <GuardianModeSelector
+                    appearance={nativeAppearance}
+                    pending={appearancePending}
+                    onSelect={chooseAppearance}
+                  />
+                )}
+                {onOpenSettings && (
                   <button
                     type="button"
-                    className={styles.textButton}
-                    aria-pressed={nativeAutoStart.enabled}
-                    disabled={nativeAutoStart.pending}
-                    onClick={nativeAutoStart.onToggle}
+                    className={styles.iconButton}
+                    aria-label={t('hud.shell.settingsLabel')}
+                    onClick={onOpenSettings}
                   >
-                    Iniciar com o sistema: {nativeAutoStart.enabled ? 'ativado' : 'desativado'}
+                    <Settings2 size={16} />
                   </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {topAlert && modeShows('ALERT') ? (
-              <div className={styles.actionRow}>
+                )}
                 <button
                   type="button"
-                  className={styles.textButton}
-                  disabled={alertActionPending}
-                  onClick={() => void handleAck()}
+                  className={styles.iconButton}
+                  aria-label={t('hud.shell.collapseLabel')}
+                  onClick={() => setExpandedState(false)}
                 >
-                  Reconhecer alerta
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {native && nativePopupSupported && (
+              <div className={styles.popupSettingRow}>
+                <button
+                  type="button"
+                  className={styles.popupToggle}
+                  disabled={detachedPending || !nativePopupSupported}
+                  aria-pressed={nativeDetached}
+                  title={
+                    nativePopupSupported
+                      ? t('hud.shell.popupTitle')
+                      : t('hud.shell.popupWaylandUnavailable')
+                  }
+                  onClick={toggleDetachedPopover}
+                >
+                  {t('hud.shell.popupLabel', {
+                    state: nativeDetached ? t('hud.shell.yes') : t('hud.shell.no'),
+                  })}
+                </button>
+                <span className={styles.popupHint}>
+                  {!nativePopupSupported
+                    ? t('hud.shell.popupUnavailableShort')
+                    : nativeDetached
+                      ? t('hud.shell.popupDetachedHint')
+                      : t('hud.shell.popupInlineHint')}
+                </span>
+              </div>
+            )}
+
+            <HudAttentionSection
+              groups={mascotAttentionGroups}
+              items={mascotAttention}
+              alertActionPending={alertActionPending}
+              onOpen={openMascotAttention}
+              onSnooze={snoozeMascotItem}
+              onSnoozeAll={snoozeAllMascotItems}
+            />
+
+            <HudCapacityCard
+              focus={focus}
+              offline={offline}
+              evidenceCopy={evidenceCopy}
+              tone={tone}
+              quotaEvidence={quotaEvidence}
+              displayName={displayName}
+              privacyMode={prefs.privacyMode}
+              otherAccounts={otherAccounts}
+              showDetails={showDetails}
+            />
+
+            {activeMission?.needs_user ? (
+              <div className={styles.notice} data-tone="warning">
+                <ShieldAlert size={18} aria-hidden="true" />
+                <div>
+                  <strong>{t('hud.shell.missionNeedsYou')}</strong>
+                  <span>
+                    {activeMission.intervention_reason || t('hud.shell.interventionRequired')}
+                  </span>
+                </div>
+                {onOpenMissions && (
+                  <button type="button" className={styles.textLink} onClick={onOpenMissions}>
+                    Abrir
+                  </button>
+                )}
+              </div>
+            ) : alert ? (
+              <div className={styles.notice} data-tone="warning">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <div>
+                  <strong>Capacidade em atenção</strong>
+                  <span>
+                    {alert.provider ? `${alert.provider}: ` : ''}
+                    {alert.reason || alert.severity}
+                  </span>
+                </div>
+              </div>
+            ) : tone === 'unknown' ? (
+              <div className={styles.notice}>
+                <CircleHelp size={18} aria-hidden="true" />
+                <div>
+                  <strong>Quota não confirmada</strong>
+                  <span>Sem medição confiável; não significa quota esgotada.</span>
+                </div>
+              </div>
+            ) : tone === 'critical' || tone === 'warning' ? (
+              <div className={styles.notice} data-tone="warning">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <div>
+                  <strong>{t('hud.shell.capacityRestricted')}</strong>
+                  <span>
+                    {focus?.provider?.rate_limited || quotaEvidence === 'rate-limited'
+                      ? t('hud.shell.rateLimitedWarning')
+                      : t('hud.shell.capacityWarningHint')}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.notice}>
+                <Activity size={18} aria-hidden="true" />
+                <div>
+                  <strong>{t('hud.shell.operationNormal')}</strong>
+                  <span>{t('hud.shell.noPendingCapacity')}</span>
+                </div>
+              </div>
+            )}
+
+            {prefs.showRecommendation && showDetails('RESOURCE') && state.recommendation && (
+              <div className={styles.recommendation}>
+                <strong>{t('hud.shell.recommendationTitle')}</strong>
+                <span>{state.recommendation.display_name || state.recommendation.provider}</span>
+                <small>
+                  {state.recommendation.explanation || t('hud.shell.recommendationFallback')}
+                </small>
+                {(onOpenUsage || onOpenNexus) && (
+                  <button type="button" className={styles.cta} onClick={onOpenUsage || onOpenNexus}>
+                    {t('hud.shell.viewResource')} <ExternalLink size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {prefs.showMissions &&
+              showDetails('MISSION') &&
+              currentMission &&
+              !currentMission.needs_user && (
+                <div className={styles.missionPreview}>
+                  <div>
+                    <strong>Mission · {currentMission.state}</strong>
+                    <span>
+                      {prefs.privacyMode
+                        ? currentMission.current_stage || t('hud.shell.executionInProgress')
+                        : currentMission.current_task_title ||
+                          currentMission.current_stage ||
+                          t('hud.shell.executionInProgress')}
+                    </span>
+                    {currentMission.total_packages > 0 && (
+                      <small>
+                        {t('hud.shell.pendingPackages', {
+                          done: currentMission.completed_packages,
+                          total: currentMission.total_packages,
+                        })}
+                      </small>
+                    )}
+                  </div>
+                  {onOpenMissions && (
+                    <button type="button" className={styles.textLink} onClick={onOpenMissions}>
+                      Abrir
+                    </button>
+                  )}
+                </div>
+              )}
+
+            {prefs.showCapacity && showDetails('CAPACITY') && paceWarning?.pace?.exhausts_at && (
+              <p className={styles.evidence}>
+                Tendência de esgotamento estimada:{' '}
+                {new Intl.DateTimeFormat(undefined, {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                }).format(new Date(paceWarning.pace.exhausts_at))}
+              </p>
+            )}
+            {prefs.showAgents && showDetails('AGENT') && activeAgents.length > 0 && (
+              <button
+                type="button"
+                className={styles.quickLink}
+                onClick={onOpenAgents}
+                disabled={!onOpenAgents}
+              >
+                {activeAgents.length} agente(s) em execução <ChevronDown size={14} />
+              </button>
+            )}
+            {prefs.showCost &&
+              !prefs.privacyMode &&
+              !offline &&
+              prefs.mode === 'AUTO' &&
+              cost.semantics !== 'unknown' && (
+                <span className={styles.evidence}>
+                  Custo: {cost.label} · {costEvidenceLabel[cost.semantics]}
+                </span>
+              )}
+            {alert && (
+              <div className={styles.footerActions}>
+                <button
+                  type="button"
+                  onClick={() => void handleAlert('ack')}
+                  disabled={alertActionPending}
+                >
+                  Reconhecer
                 </button>
                 <button
                   type="button"
-                  className={styles.textButton}
+                  onClick={() => void handleAlert('snooze')}
                   disabled={alertActionPending}
-                  onClick={() => void handleSnooze()}
                 >
                   Adiar
                 </button>
               </div>
-            ) : null}
-
-            {prefs.showCapacity && modeShows('CAPACITY') ? (
-              <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                  <h3>Capacity</h3>
-                  {onOpenUsage ? (
-                    <button type="button" className={styles.textButton} onClick={onOpenUsage}>
-                      Abrir Usage
-                    </button>
-                  ) : null}
-                </div>
-                <div className={styles.providerGrid}>
-                  {state.providers.map((provider) => {
-                    const pct = provider.limiting_window?.remaining_percent;
-                    const width =
-                      pct === undefined ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
-                    return (
-                      <article
-                        className={styles.providerCard}
-                        key={`${provider.provider}:${provider.profile}`}
-                        data-state={provider.capacity_state}
-                      >
-                        <div className={styles.providerTitle}>
-                          <strong>
-                            {prefs.privacyMode
-                              ? provider.provider
-                              : provider.display_name || provider.provider}
-                          </strong>
-                          <span className={styles.capacityValue}>
-                            {providerCapacityLabel(provider)}
-                          </span>
-                        </div>
-                        <div
-                          className={styles.windowTrack}
-                          role="progressbar"
-                          aria-label={`Capacidade limitante de ${provider.provider}`}
-                          aria-valuenow={pct === undefined ? undefined : width}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                        >
-                          <span
-                            className={styles.windowFill}
-                            style={{ '--hud-capacity-width': `${width}%` } as React.CSSProperties}
-                          />
-                        </div>
-                        <div className={styles.providerMeta}>
-                          <span>
-                            {provider.limiting_window?.label ||
-                              provider.limiting_window?.kind ||
-                              'janela desconhecida'}
-                          </span>
-                          <span>
-                            {provider.limiting_window?.reset_description || 'reset desconhecido'}
-                          </span>
-                          <span>{provider.freshness}</span>
-                          <span>{provider.source || 'fonte desconhecida'}</span>
-                        </div>
-                      </article>
-                    );
+            )}
+            {native && (
+              <HudSizeControls
+                presets={sizePresets}
+                active={sizePreset}
+                pending={sizePending}
+                onSelect={applySize}
+              />
+            )}
+            <NexAssistantPanel
+              key={projectId || 'global'}
+              projectId={projectId}
+              revision={state.generated_at}
+              privacyMode={prefs.privacyMode}
+              onOpenMissions={onOpenMissions}
+              onOpenAgents={onOpenAgents}
+              onOpenUsage={onOpenUsage}
+              onOpenNexus={onOpenNexus}
+              onOpenSettings={onOpenSettings}
+              onOpenNewAgent={onOpenNewAgent}
+            />
+            <div className={styles.footerActions}>
+              {onOpenNewAgent && (
+                <button type="button" onClick={onOpenNewAgent}>
+                  <Plus size={13} /> {t('hud.newAgent', 'Novo agente')}
+                </button>
+              )}
+              {(onOpenUsage || onOpenNexus) && (
+                <button type="button" onClick={onOpenUsage || onOpenNexus}>
+                  {t('hud.openNexus', 'Abrir Nexus')} <ExternalLink size={13} />
+                </button>
+              )}
+              {native && nativeAutoStart?.supported && (
+                <button
+                  type="button"
+                  disabled={nativeAutoStart.pending}
+                  aria-pressed={nativeAutoStart.enabled}
+                  onClick={nativeAutoStart.onToggle}
+                >
+                  {t('hud.shell.startWithSystem', {
+                    state: nativeAutoStart.enabled ? t('hud.shell.yes') : t('hud.shell.no'),
                   })}
-                </div>
-              </section>
-            ) : null}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {showPopoverContent && (!state || waiting) && (
+          <div
+            id="nexus-hud-popover"
+            className={styles.popover}
+            data-hud-hit-area={isDetachedPopup ? undefined : 'true'}
+            role={isDetachedPopup ? 'dialog' : undefined}
+            aria-label={t('hud.shell.diagnosticsLabel')}
+          >
+            <div className={styles.popoverHeader}>
+              <div
+                className={`${styles.brand} ${native ? styles.nativeBrandDrag : ''}`}
+                data-hud-drag-handle={native ? 'true' : undefined}
+                title={native ? t('hud.dragTitle') : undefined}
+              >
+                <img src="/nexus-icon.svg" alt="" width={25} height={25} />
+                <strong>Nexus HUD</strong>
+                {native && (
+                  <GripHorizontal size={14} className={styles.dragGrip} aria-hidden="true" />
+                )}
+              </div>
+              {native && (
+                <GuardianModeSelector
+                  appearance={nativeAppearance}
+                  pending={appearancePending}
+                  onSelect={chooseAppearance}
+                />
+              )}
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Recolher Nexus HUD"
+                onClick={() => setExpandedState(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className={styles.notice} data-tone="warning" role="status">
+              <CircleHelp size={18} aria-hidden="true" />
+              <div>
+                <strong>
+                  {nativeStatus === 'disabled'
+                    ? t('hud.shell.projectionDisabled')
+                    : t('hud.shell.dataUnavailable')}
+                </strong>
+                <span>
+                  {nativeStatus === 'disabled'
+                    ? t('hud.shell.projectionDisabledDetail')
+                    : t('hud.shell.projectionPendingDetail')}
+                </span>
+              </div>
+            </div>
+            {native && (
+              <HudSizeControls
+                presets={sizePresets}
+                active={sizePreset}
+                pending={sizePending}
+                onSelect={applySize}
+              />
+            )}
+            <div className={styles.footerActions}>
+              <button type="button" onClick={() => void refresh()}>
+                <RefreshCw size={13} /> Atualizar
+              </button>
+              {onOpenNexus && (
+                <button type="button" onClick={onOpenNexus}>
+                  Abrir Nexus <ExternalLink size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
-            {prefs.showRecommendation && modeShows('RESOURCE') && state.recommendation ? (
-              <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                  <h3>ResourceScheduler</h3>
-                </div>
-                <div className={styles.listRow}>
-                  <div>
-                    <strong>
-                      {prefs.privacyMode
-                        ? state.recommendation.provider
-                        : state.recommendation.display_name || state.recommendation.provider}
-                    </strong>
-                    <div className={styles.meta}>
-                      <span>recomendação {state.recommendation.context.toLowerCase()}</span>
-                      <span>{state.recommendation.confidence}</span>
-                    </div>
-                  </div>
-                  {onOpenUsage ? (
-                    <button type="button" className={styles.textButton} onClick={onOpenUsage}>
-                      Por quê?
-                    </button>
-                  ) : null}
-                </div>
-              </section>
-            ) : null}
+        {showGuardianMascot && (
+          <div className={styles.mascotRow}>
+            <GuardianMascot
+              mood={guardianState}
+              completionEventId={recentCompletionId}
+              count={attentionCount}
+              expanded={expanded}
+              motion={prefs.mascotMotion && !expanded}
+              bubble={visibleMascotBubble}
+              popoverId={nativeDetached ? undefined : 'nexus-hud-popover'}
+              native
+              onExpand={() => {
+                if (visibleMascotBubbleId) dismissMascotBubble(visibleMascotBubbleId);
+                setExpandedState(!expanded);
+              }}
+              onOpenAttention={openMascotAttention}
+              onSnooze={snoozeMascotItem}
+              onMoveKeys={onNativeDragKeys}
+            />
+          </div>
+        )}
 
-            {prefs.showAgents && modeShows('AGENT') && state.agents.length > 0 ? (
-              <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                  <h3>Agents</h3>
-                  {onOpenAgents ? (
-                    <button type="button" className={styles.textButton} onClick={onOpenAgents}>
-                      Abrir Agents
-                    </button>
-                  ) : null}
-                </div>
-                <div className={styles.list}>
-                  {state.agents.slice(0, 5).map((agent) => (
-                    <div className={styles.listRow} key={agent.id}>
-                      <div>
-                        <strong>{prefs.privacyMode ? agent.role || 'Agent' : agent.name}</strong>
-                        <div className={styles.meta}>
-                          <span>{agent.status}</span>
-                          {agent.provider ? <span>{agent.provider}</span> : null}
-                          {agent.model ? <span>{agent.model}</span> : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
+        {shouldRenderHudCompactControl(native, nativeView, expanded, nativeDetached) &&
+          !showGuardianMascot && (
+            <div className={styles.capsuleRow}>
+              {native && (
+                <button
+                  type="button"
+                  className={styles.nativeDragHandle}
+                  data-hud-hit-area="true"
+                  data-hud-drag-handle="true"
+                  aria-label={t('hud.dragLabel')}
+                  title={t('hud.dragTitle')}
+                  onKeyDown={onNativeDragKeys}
+                >
+                  <GripHorizontal size={14} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.capsule}
+                data-hud-hit-area="true"
+                data-tone={tone}
+                data-evidence={quotaEvidence}
+                aria-label={capsuleAccessibleLabel}
+                aria-expanded={expanded}
+                aria-controls={showPopoverContent ? 'nexus-hud-popover' : undefined}
+                aria-haspopup={nativeDetached ? 'dialog' : undefined}
+                title={native ? nativeExpansionError || nativeTitle : undefined}
+                onClick={() => setExpandedState(!expanded)}
+              >
+                <img className={styles.logo} src="/nexus-icon.svg" alt="" width={24} height={24} />
+                <span className={styles.providerName}>{mainLabel}</span>
+                <span className={styles.percent}>{currentPercent}</span>
+                <span className={styles.capacityRing} aria-hidden="true" />
+                {attentionCount > 0 && (
+                  <span className={styles.runtimeAttentionBadge} aria-hidden="true">
+                    {attentionCount > 9 ? '9+' : attentionCount}
+                  </span>
+                )}
+                {expanded ? (
+                  <ChevronDown size={12} className={styles.chevron} aria-hidden="true" />
+                ) : (
+                  <ChevronUp size={12} className={styles.chevron} aria-hidden="true" />
+                )}
+              </button>
+              {!native && prefs.surfaceMode === 'floating' && (
+                <button
+                  type="button"
+                  className={styles.dragHandle}
+                  aria-label={t('hud.shell.moveHint')}
+                  onPointerDown={onDragDown}
+                  onPointerMove={onDragMove}
+                  onPointerUp={onDragUp}
+                  onKeyDown={onDragKeys}
+                >
+                  <GripHorizontal size={14} />
+                </button>
+              )}
+            </div>
+          )}
 
-            {prefs.showMissions && modeShows('MISSION') && mission ? (
-              <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                  <h3>Mission</h3>
-                  {onOpenMissions ? (
-                    <button type="button" className={styles.textButton} onClick={onOpenMissions}>
-                      Abrir Mission
-                    </button>
-                  ) : null}
-                </div>
-                <div className={styles.listRow}>
-                  <div>
-                    <strong>
-                      {mission.needs_user
-                        ? 'Aguardando intervenção'
-                        : prefs.privacyMode
-                          ? 'Mission em andamento'
-                          : mission.current_task_title || mission.current_stage}
-                    </strong>
-                    <div className={styles.meta}>
-                      <span>{mission.state}</span>
-                      {mission.total_packages > 0 ? (
-                        <span>
-                          {mission.completed_packages}/{mission.total_packages} packages
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              </section>
-            ) : null}
-
-            {prefs.showCost && modeShows('COST') && !prefs.privacyMode && state.cost ? (
-              <section className={styles.section}>
-                <div className={styles.sectionHeader}>
-                  <h3>Cost Intelligence</h3>
-                  <strong>{cost.label}</strong>
-                </div>
-                <div className={styles.list}>
-                  {state.cost.by_kind.map((entry) => (
-                    <div className={styles.listRow} key={entry.kind}>
-                      <span>{entry.kind}</span>
-                      <strong>
-                        {new Intl.NumberFormat(undefined, {
-                          style: 'currency',
-                          currency: 'USD',
-                        }).format(entry.microusd / 1_000_000)}
-                      </strong>
-                    </div>
-                  ))}
-                  {state.cost.unknown_observation_count > 0 ? (
-                    <div className={styles.listRow}>
-                      <span>UNKNOWN</span>
-                      <strong>{state.cost.unknown_observation_count} observações</strong>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-            ) : null}
+        {!expanded && !native && (
+          <div className={styles.hoverCard} role="tooltip">
+            <div>
+              <Clock3 size={14} />
+              <span>
+                {focus?.active ? t('hud.shell.activeAccount') : t('hud.shell.featuredResource')}
+              </span>
+              <strong>{displayName}</strong>
+            </div>
+            <div>
+              <Activity size={14} />
+              <span>Janela</span>
+              <strong>
+                {focus?.provider?.limiting_window?.label ||
+                  focus?.provider?.limiting_window?.kind ||
+                  '—'}
+              </strong>
+            </div>
+            <div>
+              <RefreshCw size={14} />
+              <span>Renovação</span>
+              <strong>{focus?.provider?.limiting_window?.reset_description || '—'}</strong>
+            </div>
+            <div className={styles.hoverStatus}>
+              {!offline && <span className={styles.evidenceIndicator}>{evidenceCopy} · </span>}
+              {offline
+                ? lastSuccessAt
+                  ? t('hud.shell.offlineSince', {
+                      minutes: Math.max(1, Math.round((Date.now() - lastSuccessAt) / 60_000)),
+                    })
+                  : t('hud.shell.offlineUnavailable')
+                : isAttention
+                  ? t('hud.shell.attentionNeeded')
+                  : tone === 'unknown'
+                    ? t('hud.shell.quotaUnconfirmed')
+                    : tone === 'critical' || tone === 'warning'
+                      ? t('hud.shell.capacityRestricted')
+                      : t('hud.shell.operationNormal')}
+            </div>
           </div>
         )}
       </section>

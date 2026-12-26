@@ -2,22 +2,32 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/browser"
+	"github.com/IAPro-Community/nexus/internal/browsercontrol"
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
 // DefaultPort is the default TCP port for the Web Control Center when no
@@ -25,27 +35,78 @@ import (
 const DefaultPort = 13000
 
 type ServerOptions struct {
-	Host       string
-	Port       int
-	NoOpen     bool
-	Remote     bool
-	TunnelHost string // public hostname of Cloudflare Quick Tunnel (e.g., xxx.trycloudflare.com)
+	Host   string
+	Port   int
+	NoOpen bool
+	Remote bool
+	// ManagerInternal enables passwordless access to the standalone Manager
+	// surface for clients inside the explicit private CIDR allowlist only.
+	ManagerInternal   bool
+	ManagerAllowCIDRs []string
+	DisableHostsFile  bool   // embedded native surfaces must not require administrator access
+	TunnelHost        string // public hostname of Cloudflare Quick Tunnel (e.g., xxx.trycloudflare.com)
+	// RemotePresence is the publisher of an explicitly enrolled installation.
+	// It is not a feature flag and does not enable remote access by itself.
+	RemotePresence RemotePresencePublisher
+	// RemoteConnect owns the SDK stream and publication lifecycle. Never
+	// configure a second presence publisher for the same installation.
+	RemoteConnect RemoteConnectHost
+	// RemoteConnectOwner is the shared SDK owner handler, protected by
+	// the existing Nexus local-session and CSRF boundary.
+	RemoteConnectOwner http.Handler
 }
 
 type Server struct {
-	httpServer *http.Server
-	listener   net.Listener
-	auth       *AuthManager
-	api        *APIHandler
-	terminal   *TerminalHub
-	bootstrap  string
-	url        string
-	pid        int
-	hostname   string // registered /etc/hosts entry (empty if none)
-	loopback   bool   // true when bound to localhost/127.0.0.1
-	tunnelHost string // Cloudflare Quick Tunnel public hostname
-	tunnel     *tunnelManager
-	tunnelMu   sync.Mutex
+	httpServer         *http.Server
+	listener           net.Listener
+	auth               *AuthManager
+	api                *APIHandler
+	terminal           *TerminalHub
+	browsers           *browsercontrol.Manager
+	bootstrap          string
+	url                string
+	pid                int
+	hostname           string // registered /etc/hosts entry (empty if none)
+	loopback           bool   // true when bound to localhost/127.0.0.1
+	tunnelHost         string // Cloudflare Quick Tunnel public hostname
+	managerInternal    bool
+	managerLANNetworks []*net.IPNet
+	managerLANCSRF     string
+	managerLANIP       net.IP
+	managerLANPort     string
+	tunnel             *tunnelManager
+	tunnelMu           sync.Mutex
+	push               *pushService
+	pushInit           sync.Once
+	pushErr            error
+
+	remotePresence RemotePresencePublisher
+
+	// remoteConnectMu orders the asynchronous SDK host installation with the
+	// readers that project it: the peer stream, the owner API and system info.
+	remoteConnectMu    sync.RWMutex
+	remoteConnect      RemoteConnectHost
+	remoteConnectOwner http.Handler
+	autoConnect        autoConnect
+
+	// attentionSource feeds the Web Push watcher with the current pending
+	// attention items. It is nil until routes are registered.
+	attentionSource func(context.Context) (*runner.AttentionGroup, error)
+	// runtimeAttention lists the agents the interface shows, for the same use.
+	runtimeAttention func(context.Context) ([]registry.RuntimeSession, error)
+	// runtimeFinished lists the agents that ended their work meanwhile.
+	runtimeFinished func(context.Context) ([]nexus.FinishedRuntime, error)
+	// runtimeEnded is the same for the phone summary, which looks further back.
+	runtimeEnded func(context.Context) ([]nexus.FinishedRuntime, error)
+	// accountsInUse lists the measured accounts of the agents opened in Nexus.
+	accountsInUse   func(context.Context) ([]nexus.HUDProvider, error)
+	pushWatchOnce   sync.Once
+	pushWatchMu     sync.Mutex
+	pushWatchCancel context.CancelFunc
+
+	// chatRuns reconciles workspace chat runs orphaned by a previous process;
+	// wired in NewServer and invoked once in Start.
+	chatRuns interface{ ReconcileWorkspaceChatRuns() }
 }
 
 func (s *Server) tunnelManager() *tunnelManager {
@@ -70,8 +131,31 @@ func (s *Server) cookieSecure() bool {
 }
 
 func NewServer(opts ServerOptions) (*Server, error) {
+	if opts.RemoteConnectOwner != nil && opts.RemoteConnect == nil {
+		return nil, errors.New("remote connect owner handler requires its host runtime")
+	}
+	if opts.RemotePresence != nil && opts.RemoteConnect != nil {
+		return nil, errors.New("remote connect requires a single presence owner")
+	}
 	if opts.Host == "" {
 		opts.Host = "127.0.0.1"
+	}
+	var managerLANNetworks []*net.IPNet
+	if opts.ManagerInternal {
+		if opts.RemotePresence != nil || opts.RemoteConnect != nil || opts.RemoteConnectOwner != nil {
+			return nil, errors.New("manager internal mode cannot start remote presence or Remote Connect")
+		}
+		if opts.TunnelHost != "" || remoteOriginConfigured() || os.Getenv("NEXUS_TUNNEL_TOKEN") != "" || os.Getenv("NEXUS_TUNNEL_HOSTNAME") != "" {
+			return nil, errors.New("manager internal mode cannot run with a public tunnel or remote origin")
+		}
+		var err error
+		managerLANNetworks, err = ValidateManagerLAN(opts.Host, opts.ManagerAllowCIDRs)
+		if err != nil {
+			return nil, err
+		}
+		// A private bind is an explicit exposure, even though authorization is
+		// restricted to the manager surface and the configured source networks.
+		opts.Remote = true
 	}
 	if opts.Port < 0 || opts.Port > 65535 {
 		opts.Port = DefaultPort
@@ -85,6 +169,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	addr := net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port))
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
+		// "address already in use" is the most common start failure: point at
+		// the two ways out instead of only restating the kernel error.
+		if isAddressInUse(err) {
+			return nil, fmt.Errorf("failed to bind to %s: %w. Another process is using this port; start with --port <other> or --port 0 to pick a free one", addr, err)
+		}
 		return nil, fmt.Errorf("failed to bind to %s: %w", addr, err)
 	}
 
@@ -106,80 +195,105 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	api := NewAPIHandler(auth)
 	nexusHandler := NewNexusHandler(auth)
 	nexusHandler.setHostFilesystemEnabled(hostFilesystemEnabled(opts.Host))
+	// The probe is evaluated per request: a tunnel can start after boot.
+	nexusHandler.setRemoteExposureProbe(func() bool { return remoteOriginConfigured() || auth.IsTunnelActive() })
 	terminalHub := NewTerminalHub(auth, nexus.Default().RuntimeRegistry())
 	terminalHub.SetNexus(nexus.Default())
 
+	csrfBytes := make([]byte, 32)
+	if _, err := rand.Read(csrfBytes); err != nil {
+		_ = l.Close()
+		return nil, fmt.Errorf("failed to initialize manager internal CSRF token: %w", err)
+	}
 	s := &Server{
-		listener:  l,
-		auth:      auth,
-		api:       api,
-		terminal:  terminalHub,
-		bootstrap: bootstrapToken,
-		url:       fmt.Sprintf("http://%s:%d", opts.Host, tcpAddr.Port),
-		pid:       os.Getpid(),
-		loopback:  loopback,
-		tunnel:    &tunnelManager{},
+		listener:           l,
+		auth:               auth,
+		api:                api,
+		terminal:           terminalHub,
+		chatRuns:           nexusHandler,
+		browsers:           browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
+		bootstrap:          bootstrapToken,
+		url:                "http://" + net.JoinHostPort(opts.Host, portStr),
+		pid:                os.Getpid(),
+		loopback:           loopback,
+		tunnel:             &tunnelManager{},
+		managerInternal:    opts.ManagerInternal,
+		managerLANNetworks: managerLANNetworks,
+		managerLANCSRF:     hex.EncodeToString(csrfBytes),
+		managerLANIP:       tcpAddr.IP,
+		managerLANPort:     portStr,
+	}
+
+	nexusHandler.managerInternal = s.managerInternal
+	s.remotePresence = opts.RemotePresence
+	s.remoteConnect = opts.RemoteConnect
+	s.remoteConnectOwner = opts.RemoteConnectOwner
+	if s.remoteConnect != nil {
+		s.remotePresence = s.remoteConnect
 	}
 
 	mux := http.NewServeMux()
-	registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	if s.managerInternal {
+		registerManagerInternalRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	} else {
+		registerRoutes(mux, routeDependencies{server: s, api: api, nexusHandler: nexusHandler})
+	}
 
 	// Static Files & SPA Routing
 	distFS, distErr := DistFileSystem()
-	var fileServer http.Handler
 	if distErr == nil {
-		fileServer = http.FileServer(distFS)
+		assetHandler := newSPAAssetHandler(distFS)
+		if s.managerInternal {
+			mux.Handle("/", s.managerInternalPageGate(assetHandler))
+		} else {
+			mux.Handle("/", assetHandler)
+		}
+	}
+	if distErr != nil {
+		fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("<h1>IAPro Nexus Workspace OS</h1><p>Web frontend initializing...</p>"))
+		})
+		if s.managerInternal {
+			mux.Handle("/", s.managerInternalPageGate(fallback))
+		} else {
+			mux.Handle("/", fallback)
+		}
 	}
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// 1. Serve static SPA assets
-		if fileServer != nil {
-			// Disable client caching for index.html, bundle.js, bundle.css during development/live use
-			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-			w.Header().Set("Pragma", "no-cache")
-			w.Header().Set("Expires", "0")
-
-			// If file exists serve it, otherwise serve index.html (SPA routing)
-			f, err := distFS.Open(strings.TrimPrefix(r.URL.Path, "/"))
-			if err == nil {
-				_ = f.Close()
-				fileServer.ServeHTTP(w, r)
-				return
-			}
-			// Fallback to index.html
-			r.URL.Path = "/"
-			fileServer.ServeHTTP(w, r)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("<h1>IAPro Nexus Workspace OS</h1><p>Web frontend initializing...</p>"))
-	})
-
+	handler := withGzip(mux)
+	handler = s.withSecurityHeaders(handler)
+	if s.managerInternal {
+		handler = s.managerInternalBoundary(handler)
+	}
 	s.httpServer = &http.Server{
-		Handler:     s.withSecurityHeaders(mux),
+		Handler:     handler,
 		ReadTimeout: 15 * time.Second,
 		// Composer auto_plan may take up to ~90s (CLI oneshot); keep headroom for JSON write.
 		WriteTimeout: 120 * time.Second,
 	}
 
 	if err := writeListenState(ListenState{
-		URL:            s.url,
-		BootstrapURL:   s.BootstrapURL(),
-		BootstrapToken: s.bootstrap,
-		PID:            s.pid,
-		Loopback:       loopback,
+		URL:             s.url,
+		BootstrapURL:    s.BootstrapURL(),
+		BootstrapToken:  s.bootstrap,
+		PID:             s.pid,
+		Loopback:        loopback,
+		ManagerInternal: s.managerInternal,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to write listen state: %v\n", err)
 	}
 
-	// Register nexus.dev in /etc/hosts for local name resolution.
-	// Failure is non-fatal: the server remains usable via IP.
-	if err := EnsureNexusHostsEntry(); err != nil {
-		fmt.Fprintf(os.Stderr, "nexus web: could not register nexus.dev in /etc/hosts: %v\n", err)
-	} else {
-		s.hostname = nexusHostname
+	// Register nexus.localhost in /etc/hosts only when explicitly opted in via
+	// NEXUS_ENABLE_HOSTS_FILE=1. Modern systems resolve *.localhost via RFC 6761
+	// natively without requiring root privileges.
+	if !opts.DisableHostsFile && os.Getenv("NEXUS_ENABLE_HOSTS_FILE") == "1" && os.Getenv("NEXUS_DISABLE_HOSTS_FILE") != "1" {
+		if err := EnsureNexusHostsEntry(); err != nil {
+			fmt.Fprintf(os.Stderr, "nexus web: could not register %s in /etc/hosts: %v\n", nexusHostname, err)
+		} else {
+			s.hostname = nexusHostname
+		}
 	}
 
 	// Register Cloudflare tunnel host for origin validation and arm tunnel
@@ -194,6 +308,22 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	return s, nil
 }
 
+// setAuthenticatedSessionCookie stores a browser session across ordinary
+// browser restarts (up to the session's expiry). Server-side idle/absolute TTL
+// still applies; remote sessions never survive a Nexus server restart.
+func (s *Server) setAuthenticatedSessionCookie(w http.ResponseWriter, r *http.Request, sess *Session) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sess.ID,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   s.cookieSecure() && !s.auth.directLocalRequest(r),
+		Expires:  sess.ExpiresAt,
+		MaxAge:   int(sessionTTL.Seconds()),
+	})
+}
+
 func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -204,13 +334,21 @@ func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
+	if old.NonPersistable && strings.HasPrefix(old.ID, "manager-lan:") {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"authenticated": true, "csrf_token": old.CSRFToken,
+			"expires_at": old.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds()),
+			"role": sessionRole(old),
+		})
+		return
+	}
 	next, err := s.auth.RotateSession(old.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to rotate session")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: next.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.cookieSecure()})
-	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf_token": next.CSRFToken, "expires_at": next.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds())})
+	s.setAuthenticatedSessionCookie(w, r, next)
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf_token": next.CSRFToken, "expires_at": next.ExpiresAt, "idle_timeout": int(sessionIdleTTL.Seconds()), "role": sessionRole(next)})
 }
 
 func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +361,14 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
+	if sess.NonPersistable && strings.HasPrefix(sess.ID, "manager-lan:") {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	s.auth.RevokeSession(sess.ID)
+	if sess.DeviceID != "" {
+		s.forgetPush(func(owner PushOwner) bool { return owner.DeviceID == sess.DeviceID })
+	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0), Secure: s.cookieSecure()})
 	s.clearLoopbackDeviceCookie(w)
 	w.WriteHeader(http.StatusNoContent)
@@ -241,6 +386,8 @@ func projectSubroute(path string) string {
 		return "open-os"
 	case strings.HasSuffix(path, "/git/branches"):
 		return "git-branches"
+	case strings.HasSuffix(path, "/git/diff"):
+		return "git-diff"
 	case strings.HasSuffix(path, "/git/checkout"):
 		return "git-checkout"
 	default:
@@ -269,7 +416,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 			"default-src 'self' wails:; "+
 				"script-src 'self' wails:; "+
 				"style-src 'self' 'unsafe-inline'; "+
-				"img-src 'self' data: wails:; "+
+				"img-src 'self' data: blob: wails:; "+
 				"font-src 'self' data:; "+
 				"connect-src 'self' ws: wss: wails:; "+
 				"base-uri 'self'; "+
@@ -278,7 +425,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 				"object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		// Voice capture (getUserMedia) is a first-class feature: microphone
+		// must stay available to the app's own origin, otherwise every voice
+		// action fails silently in the browser pane. Camera and the rest stay
+		// denied.
+		h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=()")
 		h.Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
@@ -290,17 +441,30 @@ func (s *Server) routeRuntime(h *NexusHandler) http.HandlerFunc {
 			s.authMiddleware(h.handleRuntimeExecutionRole)(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/attachments") {
+			s.authMiddleware(s.api.handleRuntimeAttachment)(w, r)
+			return
+		}
 
 		// Check for WebSocket terminal route: /api/v1/runtimes/:id/terminal
 		if strings.HasSuffix(r.URL.Path, "/terminal") {
 			parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/runtimes/"), "/")
 			if len(parts) == 2 && parts[1] == "terminal" {
 				if !s.auth.ValidateOrigin(r) {
+					logTerminalWSRejection(r, http.StatusForbidden, "invalid origin")
 					writeError(w, http.StatusForbidden, "invalid origin")
 					return
 				}
 				if s.auth.AuthenticateRequest(r) == nil {
+					logTerminalWSRejection(r, http.StatusUnauthorized, "authentication required")
 					writeError(w, http.StatusUnauthorized, "authentication required")
+					return
+				}
+				// A viewer session may observe but never attach an interactive
+				// terminal, which can execute arbitrary commands.
+				if sess := s.auth.AuthenticateRequest(r); sess != nil && !sess.CanControl() {
+					logTerminalWSRejection(r, http.StatusForbidden, "read-only session")
+					writeError(w, http.StatusForbidden, "read-only session: terminal access is not allowed")
 					return
 				}
 				runtimeID := parts[0]
@@ -330,6 +494,9 @@ func (s *Server) routePlan(h *NexusHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
+		if !enforceControl(sess, w, r) {
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			csrf := r.Header.Get(csrfHeaderName)
 			if csrf == "" || csrf != sess.CSRFToken {
@@ -337,12 +504,22 @@ func (s *Server) routePlan(h *NexusHandler) http.HandlerFunc {
 				return
 			}
 		}
+		if optionalFeatureMutationBlocked(w, r, featureFlow) {
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/parallel-challenge") &&
+			optionalFeatureMutationBlocked(w, r, featureParallelChallenge) {
+			return
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/delegation/approve"):
 			h.handlePlanDelegationApprove(w, r)
 		case strings.HasSuffix(r.URL.Path, "/compile"):
 			h.handlePlanCompile(w, r)
 		case strings.HasSuffix(r.URL.Path, "/run"):
+			if optionalFeatureMutationBlocked(w, r, featureMissions) {
+				return
+			}
 			h.handlePlanRun(w, r)
 		case strings.HasSuffix(r.URL.Path, "/restore"):
 			h.handlePlanRestore(w, r)
@@ -356,6 +533,8 @@ func (s *Server) routePlan(h *NexusHandler) http.HandlerFunc {
 			h.handlePlanExecutionPreview(w, r)
 		case strings.HasSuffix(r.URL.Path, "/preflight"):
 			h.handleFlowPreflight(w, r)
+		case strings.HasSuffix(r.URL.Path, "/parallel-challenge"):
+			h.handlePlanParallelChallenge(w, r)
 		default:
 			h.handlePlanDetail(w, r)
 		}
@@ -374,12 +553,18 @@ func (s *Server) routeRun(h *NexusHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
+		if !enforceControl(sess, w, r) {
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			csrf := r.Header.Get(csrfHeaderName)
 			if csrf == "" || csrf != sess.CSRFToken {
 				writeError(w, http.StatusForbidden, "invalid CSRF token")
 				return
 			}
+		}
+		if optionalFeatureMutationBlocked(w, r, featureMissions) {
+			return
 		}
 		path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/runs/"), "/")
 		parts := strings.Split(path, "/")
@@ -399,8 +584,102 @@ func (s *Server) routeRun(h *NexusHandler) http.HandlerFunc {
 	}
 }
 
+// isReadOnlyMethod reports whether an HTTP method cannot change server or
+// workspace state. A viewer session may only use these.
+func isReadOnlyMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	default:
+		return false
+	}
+}
+
+// enforceControl refuses a mutating request from a read-only (viewer) remote
+// session. It must run before any handler side effect.
+// managerAllowedPaths is the exact allowlist for a narrow manager session.
+// A manager device receives the account inventory and declared allocations,
+// never terminals, files, agents, dispatch or administrative settings. Remote
+// authorization is enforced here rather than by hiding UI: an unlisted route
+// is refused before any handler runs. Matching is exact on purpose: a prefix
+// rule would silently grant a future sibling route (for example a new
+// /api/v1/resources/<x>) to a restricted device without review.
+var managerAllowedPaths = map[string]struct{}{
+	"/api/v1/manager/assignments":           {},
+	"/api/v1/manager/metrics":               {},
+	"/api/v1/manager/usage":                 {},
+	"/api/v1/manager/history":               {},
+	"/api/v1/manager/subscriptions":         {},
+	"/api/v1/manager/subscriptions/link":    {},
+	"/api/v1/manager/subscriptions/history": {},
+	"/api/v1/manager/report":                {},
+	"/api/v1/manager/access":                {},
+	// The session endpoints let the restricted SPA render its header and end
+	// or refresh its own session without granting workspace access.
+	"/api/v1/session":        {},
+	"/api/v1/session/logout": {},
+	"/api/v1/session/rotate": {},
+	// Read-only capacity evidence backing the manager projections.
+	"/api/v1/capacity/status":  {},
+	"/api/v1/capacity/history": {},
+	// Cost summary is read-only and already aggregates the same evidence.
+	"/api/v1/cost/summary": {},
+	"/api/v1/resources":    {},
+}
+
+func managerPathAllowed(path string) bool {
+	_, ok := managerAllowedPaths[path]
+	return ok
+}
+
+// managerWriteAllowed is the subset of the allowlist a manager session may
+// mutate. Declaring an allocation is the administrative write in scope, and a
+// restricted device may also end or rotate its own session: neither grants
+// workspace access, and rotation preserves the narrow role.
+func managerWriteAllowed(path string) bool {
+	return path == "/api/v1/manager/assignments" ||
+		strings.HasPrefix(path, "/api/v1/manager/assignments/") ||
+		path == "/api/v1/manager/subscriptions" ||
+		path == "/api/v1/manager/subscriptions/link" ||
+		path == "/api/v1/session/logout" ||
+		path == "/api/v1/session/rotate"
+}
+
+func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool {
+	if sess == nil {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return false
+	}
+	// A narrow manager session is confined to the manager allowlist, whatever
+	// the HTTP method. Read-only routes outside it are refused too: inventory
+	// access must not imply workspace visibility.
+	if sess.IsManagerOnly() {
+		if !managerPathAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager session: this device cannot access the workspace")
+			return false
+		}
+		// Writes are allowed only for the routes that constitute manager
+		// administration (declared allocations). Reading inventory or evidence
+		// stays GET-only, so the role can never mutate workspace state.
+		if !isReadOnlyMethod(r.Method) && !managerWriteAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager session: this device cannot change the workspace")
+			return false
+		}
+		return true
+	}
+	if sess.CanControl() || isReadOnlyMethod(r.Method) {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "read-only session: this device cannot change the workspace")
+	return false
+}
+
 func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.managerInternal && managerPathAllowed(r.URL.Path) {
+			s.managerInternalMiddleware(next).ServeHTTP(w, r)
+			return
+		}
 		if !s.auth.ValidateOrigin(r) {
 			writeError(w, http.StatusForbidden, "invalid origin")
 			return
@@ -410,6 +689,12 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		sess := s.auth.AuthenticateRequest(r)
 		if sess == nil {
 			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+
+		// A viewer session is read-only: mutating requests are refused before
+		// the handler runs, so a viewer device can never mutate the workspace.
+		if !enforceControl(sess, w, r) {
 			return
 		}
 
@@ -424,6 +709,161 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 		next(w, r)
 	}
+}
+
+// managerInternalMiddleware grants a request-scoped Manager role only after
+// checking the direct peer address against the explicitly configured CIDRs.
+// It does not mint a reusable cookie or session. Mutations also require an
+// exact same-origin JSON request and a process-random CSRF token fetched from
+// the Manager session endpoint.
+func (s *Server) managerInternalMiddleware(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !managerPathAllowed(r.URL.Path) {
+			writeError(w, http.StatusForbidden, "manager internal mode: route outside manager scope")
+			return
+		}
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		if !isReadOnlyMethod(r.Method) {
+			if !managerWriteAllowed(r.URL.Path) || !requireManagerLANOrigin(r) || !sameOriginFetch(r) {
+				writeError(w, http.StatusForbidden, "manager internal mode: same-origin manager write required")
+				return
+			}
+			if mediaType := strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]); mediaType != "application/json" {
+				writeError(w, http.StatusUnsupportedMediaType, "manager internal mode: JSON required")
+				return
+			}
+			if r.Header.Get(csrfHeaderName) != s.managerLANCSRF {
+				writeError(w, http.StatusForbidden, "manager internal mode: invalid CSRF token")
+				return
+			}
+		}
+		if !isReadOnlyMethod(r.Method) && r.Method != http.MethodPut && r.Method != http.MethodPost && r.Method != http.MethodDelete {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		now := time.Now().UTC()
+		session := &Session{
+			ID: "manager-lan:" + peerIP.String(), CSRFToken: s.managerLANCSRF,
+			CreatedAt: now, ExpiresAt: now.Add(sessionTTL), LastActiveAt: now,
+			NonPersistable: true, Remote: true, Role: RoleManager,
+		}
+		ctx := context.WithValue(r.Context(), managerLANSessionContextKey{}, session)
+		next(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) managerInternalPageGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		isManagerPage := r.URL.Path == "/manager" || strings.HasPrefix(r.URL.Path, "/manager/")
+		if !isManagerPage && (filepath.Ext(r.URL.Path) == "" || filepath.Base(r.URL.Path) == "index.html") {
+			// In this mode the Workspace shell is not a public surface. Only the
+			// Manager SPA route and its static assets are served to allowed peers;
+			// the shared index document is never exposed as a direct route.
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) managerSessionHandler(next http.HandlerFunc) http.HandlerFunc {
+	if !s.managerInternal {
+		return next
+	}
+	return s.managerInternalMiddleware(next).ServeHTTP
+}
+
+func (s *Server) managerLANAllowed(ip net.IP) bool {
+	for _, network := range s.managerLANNetworks {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// managerHostAllowed enforces the exact listener authority for manager LAN
+// mode. Only the configured listener IP:port (or localhost:port when the
+// listener is loopback) is accepted; X-Forwarded-Host and arbitrary DNS names
+// are never trusted. This blocks DNS-rebinding reads from a browser inside
+// the authorized network.
+func (s *Server) managerHostAllowed(hostHeader string) bool {
+	host := strings.TrimSpace(hostHeader)
+	if host == "" {
+		return false
+	}
+	parsedHost, parsedPort, err := net.SplitHostPort(host)
+	if err != nil {
+		// Browsers omit the default HTTP port from Host.
+		parsedHost, parsedPort = host, "80"
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			parsedHost = host[1 : len(host)-1]
+		} else if strings.Contains(host, ":") {
+			return false
+		}
+	}
+	if parsedPort != s.managerLANPort {
+		return false
+	}
+	if ip := net.ParseIP(parsedHost); ip != nil {
+		return s.managerLANIP != nil && ip.Equal(s.managerLANIP)
+	}
+	if s.loopback && strings.EqualFold(parsedHost, "localhost") {
+		return true
+	}
+	return false
+}
+
+// managerInternalBoundary is the single external gate for manager LAN mode:
+// it validates the direct peer against the configured CIDRs, the exact Host
+// of the listener, and refuses explicitly cross-site Fetch Metadata before
+// any CORS/OPTIONS/handler/SPA/asset processing.
+func (s *Server) managerInternalBoundary(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peerIP, ok := requestPeerIP(r)
+		if !ok || !s.managerLANAllowed(peerIP) {
+			writeError(w, http.StatusForbidden, "manager internal mode: client outside configured network")
+			return
+		}
+		if !s.managerHostAllowed(r.Host) {
+			writeError(w, http.StatusForbidden, "manager internal mode: host not allowed")
+			return
+		}
+		if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") && !managerPageNavigation(r) {
+			writeError(w, http.StatusForbidden, "manager internal mode: cross-site request rejected")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// managerPageNavigation reports a top-level browser navigation to the Manager
+// page, such as following a link from another site. The page is static and
+// reads its data through same-origin requests; API calls, subresources and
+// frames stay subject to the cross-site rejection.
+func managerPageNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/manager" || strings.HasPrefix(r.URL.Path, "/manager/")) &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest")), "document")
+}
+
+func requestPeerIP(r *http.Request) (net.IP, bool) {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		return nil, false
+	}
+	ip := net.ParseIP(host)
+	return ip, ip != nil
 }
 
 func (s *Server) URL() string {
@@ -444,7 +884,46 @@ func (s *Server) BootstrapToken() string {
 }
 
 func (s *Server) Start() error {
-	return s.httpServer.Serve(s.listener)
+	cleanup := s.startBackgroundServices()
+	defer cleanup()
+	err := s.httpServer.Serve(s.listener)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// startBackgroundServices runs the process-wide side effects that only make
+// sense for the full Workspace server. Manager LAN mode is passive: it never
+// reconciles workspace chat runs, starts phone attention push or publishes the
+// loopback browser endpoint.
+func (s *Server) startBackgroundServices() func() {
+	if s.managerInternal {
+		return func() {}
+	}
+	// Close chat runs orphaned by a previous process before serving traffic:
+	// a restart during a delegated turn would otherwise brick the thread
+	// (409 on send, 409 on cancel, no way out).
+	if s.chatRuns != nil {
+		s.chatRuns.ReconcileWorkspaceChatRuns()
+	}
+	// Notify paired phones only after the attention projection is wired.
+	s.startAttentionPush()
+	extensionsCtx, stopExtensions := context.WithCancel(context.Background())
+	go extensions.Watch(extensionsCtx)
+	// A Nexus CLI process discovers only the loopback broker URL. Browser
+	// grants are separately scoped and cannot authenticate the Nexus UI.
+	if tcp, ok := s.listener.Addr().(*net.TCPAddr); ok {
+		if err := browsercontrol.PublishBrowserEndpoint(tcp.Port, s.pid); err != nil {
+			// A broker that cannot be discovered leaves every provider without
+			// browser access, so the failure must be visible, not swallowed.
+			slog.Error("publish browser endpoint failed", "port", tcp.Port, "pid", s.pid, "error", err)
+		}
+	}
+	return func() {
+		stopExtensions()
+		browsercontrol.UnpublishBrowserEndpoint(s.pid)
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -476,6 +955,19 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "invalid origin")
 			return
 		}
+		// HTTP LAN cannot retain Secure cookies. Require a TLS proxy/tunnel,
+		// rather than transmitting bearer cookies in plaintext.
+		requestHost := r.Host
+		if parsedHost, _, err := net.SplitHostPort(requestHost); err == nil {
+			requestHost = parsedHost
+		} else {
+			requestHost = strings.Trim(requestHost, "[]")
+		}
+		if strings.HasPrefix(strings.ToLower(origin), "http://") &&
+			!isLoopbackHost(requestHost) {
+			writeError(w, http.StatusUpgradeRequired, "HTTPS required for network access; use a TLS proxy or HTTPS tunnel")
+			return
+		}
 	}
 	var body struct {
 		Token string `json:"token"`
@@ -484,24 +976,79 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing bootstrap token")
 		return
 	}
-	sess, ok := s.auth.ExchangeBootstrapToken(body.Token)
-	if !ok || sess == nil {
-		writeError(w, http.StatusUnauthorized, "invalid or expired bootstrap token")
-		return
+	var sess *Session
+	ok := false
+	if s.auth.directLocalRequest(r) {
+		sess, ok = s.auth.ExchangeLocalBootstrapToken(body.Token)
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    sess.ID,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Secure:   s.cookieSecure(),
-	})
+	if !ok {
+		sess, ok = s.auth.ExchangeBootstrapTokenForHost(body.Token, r.Host)
+		if !ok || sess == nil {
+			writeError(w, http.StatusUnauthorized, "invalid or expired bootstrap token")
+			return
+		}
+		label, kind := DeviceLabelFromUserAgent(r.UserAgent())
+		_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
+	}
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	s.setLoopbackDeviceCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrf_token":    sess.CSRFToken,
 		"expires_at":    sess.ExpiresAt,
+		"role":          sessionRole(sess),
+	})
+}
+
+// handleAuthPair exchanges a short human-typed pairing code (shown next to the
+// tunnel QR link in Settings) for a session cookie, so a remote device can
+// pair without scanning or pasting the QR bootstrap link. The code inherits
+// the invitation's host binding, TTL, single-use semantics and brute-force
+// guard; it is never accepted from loopback bootstrap or persisted anywhere.
+func (s *Server) handleAuthPair(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if !originpolicy.Validate(r.Host, origin) {
+			writeError(w, http.StatusForbidden, "invalid origin")
+			return
+		}
+		// HTTP LAN cannot retain Secure cookies. Require a TLS proxy/tunnel,
+		// rather than transmitting bearer cookies in plaintext.
+		requestHost := r.Host
+		if parsedHost, _, err := net.SplitHostPort(requestHost); err == nil {
+			requestHost = parsedHost
+		} else {
+			requestHost = strings.Trim(requestHost, "[]")
+		}
+		if strings.HasPrefix(strings.ToLower(origin), "http://") &&
+			!isLoopbackHost(requestHost) {
+			writeError(w, http.StatusUpgradeRequired, "HTTPS required for network access; use a TLS proxy or HTTPS tunnel")
+			return
+		}
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "missing pairing code")
+		return
+	}
+	sess, ok := s.auth.ExchangeAccessCode(body.Code, r.Host)
+	if !ok || sess == nil {
+		writeError(w, http.StatusUnauthorized, "invalid or expired pairing code")
+		return
+	}
+	label, kind := DeviceLabelFromUserAgent(r.UserAgent())
+	_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
+	s.setAuthenticatedSessionCookie(w, r, sess)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authenticated": true,
+		"csrf_token":    sess.CSRFToken,
+		"expires_at":    sess.ExpiresAt,
+		"role":          sessionRole(sess),
 	})
 }
 
@@ -536,14 +1083,7 @@ func (s *Server) handleAuthLoopbackReauth(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnauthorized, "unable to mint loopback session")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    sess.ID,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Secure:   s.cookieSecure(),
-	})
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	s.setLoopbackDeviceCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
@@ -613,14 +1153,7 @@ func (s *Server) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, "desktop session authentication required")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    sess.ID,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Secure:   s.cookieSecure(),
-	})
+	s.setAuthenticatedSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"serverUrl":     s.url,
 		"sessionToken":  sess.ID,
@@ -630,9 +1163,27 @@ func (s *Server) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
+	browsercontrol.UnpublishBrowserEndpoint(s.pid)
+	s.pauseAutoConnect()
+	s.pushWatchMu.Lock()
+	pushWatchCancel := s.pushWatchCancel
+	s.pushWatchCancel = nil
+	s.pushWatchMu.Unlock()
+	if pushWatchCancel != nil {
+		pushWatchCancel()
+	}
+	if s.browsers != nil {
+		s.browsers.Shutdown()
+	}
 	removeListenState(s.pid)
 	if tunnel := s.tunnelManager(); tunnel != nil {
 		tunnel.mu.Lock()
+		tunnel.closed = true
+		tunnel.cancelPresenceLocked()
+		if s.auth != nil {
+			s.auth.SetTunnelActive(false)
+		}
+		presenceDone := tunnel.presenceDone
 		active := tunnel.tunnel
 		tunnel.tunnel = nil
 		tunnel.starting = false
@@ -647,6 +1198,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 				originpolicy.UnregisterTunnelHost(host)
 			}
 			_ = active.Stop()
+		}
+		if presenceDone != nil {
+			select {
+			case <-presenceDone:
+			case <-ctx.Done():
+			}
 		}
 	}
 	if s.hostname != "" {
@@ -666,12 +1223,19 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return s.httpServer.Shutdown(ctx)
 }
 
+// isAddressInUse reports an occupied port. Windows returns WSAEADDRINUSE, which
+// Go does not map to syscall.EADDRINUSE.
+func isAddressInUse(err error) bool {
+	const wsaEAddrInUse = syscall.Errno(10048)
+	return errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, wsaEAddrInUse))
+}
+
 func OpenBrowser(url string) error {
 	switch runtime.GOOS {
 	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+		return startDetached(exec.Command("rundll32", "url.dll", "FileProtocolHandler", url))
 	case "darwin":
-		return exec.Command("open", "-n", "-a", "Google Chrome", "--args", "--app="+url).Start()
+		return startDetached(exec.Command("open", "-n", "-a", "Google Chrome", "--args", "--app="+url))
 	default:
 		// Chromium --app= reuses the existing app window by origin and drops the
 		// URL fragment. Bootstrap tokens live in #nexus_bootstrap=…, so auth
@@ -681,4 +1245,14 @@ func OpenBrowser(url string) error {
 		}
 		return browser.OpenAppWindow(url)
 	}
+}
+
+// startDetached launches a fire-and-forget launcher and reaps it, so the web
+// core never accumulates zombie children from browser handoffs.
+func startDetached(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

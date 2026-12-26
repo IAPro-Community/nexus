@@ -11,25 +11,35 @@ import (
 
 // ProviderAccount represents a provider account/profile that can run agents.
 type ProviderAccount struct {
-	ID             string              `json:"id"`
-	Provider       string              `json:"provider"`
-	Profile        string              `json:"profile"`
-	DisplayName    string              `json:"display_name"`
-	Authenticated  bool                `json:"authenticated"`
-	IsDefault      bool                `json:"is_default"`
-	Available      bool                `json:"available"`
-	AvailReasons   *quota.AvailReasons `json:"avail_reasons,omitempty"`
-	QuotaView      *quota.QuotaView    `json:"quota_view,omitempty"`
-	Eligibility    *quota.Eligibility  `json:"eligibility,omitempty"`
-	Capabilities   map[string]string   `json:"capabilities,omitempty"`
-	QuotaRemaining float64             `json:"quota_remaining"` // 0-1 normalized (bottleneck)
-	QuotaTotal     float64             `json:"quota_total"`
-	RateLimited    bool                `json:"rate_limited"`
-	NetworkError   bool                `json:"network_error,omitempty"`
-	CooldownUntil  *time.Time          `json:"cooldown_until,omitempty"`
-	Health         string              `json:"health"` // "healthy" | "degraded" | "unhealthy" | "unknown"
-	Scope          model.AccountScope  `json:"account_scope,omitempty"`
-	LastChecked    time.Time           `json:"last_checked"`
+	ID               string                       `json:"id"`
+	Provider         string                       `json:"provider"`
+	Profile          string                       `json:"profile"`
+	DisplayName      string                       `json:"display_name"`
+	Authenticated    bool                         `json:"authenticated"`
+	IsDefault        bool                         `json:"is_default"`
+	Available        bool                         `json:"available"`
+	AvailReasons     *quota.AvailReasons          `json:"avail_reasons,omitempty"`
+	QuotaView        *quota.QuotaView             `json:"quota_view,omitempty"`
+	QuotaProjection  *quota.QuotaProjection       `json:"quota_projection,omitempty"`
+	Insight          *quota.AccountInsight        `json:"insight,omitempty"`
+	Eligibility      *quota.Eligibility           `json:"eligibility,omitempty"`
+	Capabilities     map[string]string            `json:"capabilities,omitempty"`
+	ResourceChannels []model.ResourceChannelState `json:"resource_channels,omitempty"`
+	QuotaRemaining   float64                      `json:"quota_remaining"` // 0-1 literal remaining quota of the best usable pool
+	QuotaTotal       float64                      `json:"quota_total"`
+	RateLimited      bool                         `json:"rate_limited"`
+	NetworkError     bool                         `json:"network_error,omitempty"`
+	CooldownUntil    *time.Time                   `json:"cooldown_until,omitempty"`
+	Health           string                       `json:"health"` // "healthy" | "degraded" | "unhealthy" | "unknown"
+	Scope            model.AccountScope           `json:"account_scope,omitempty"`
+	AuthSource       *model.AuthSource            `json:"auth_source,omitempty"`
+	AccountWarning   string                       `json:"account_warning,omitempty"`
+	// MonitoringOnly marks a profile reserved for quota monitoring by the
+	// persisted per-profile policy. It stays visible for quota reads but can
+	// never become an execution target.
+	MonitoringOnly     bool      `json:"monitoring_only,omitempty"`
+	MonitoringRevision int64     `json:"monitoring_revision,omitempty"`
+	LastChecked        time.Time `json:"last_checked"`
 }
 
 // UsageSnapshot captures the current resource usage state.
@@ -101,6 +111,7 @@ func (s *ResourceScheduler) Select(
 
 	candidates := s.filterEligible()
 	decision.ExplainPath = append(decision.ExplainPath, fmt.Sprintf("eligible=%d", len(candidates)))
+	decision.ExplainPath = append(decision.ExplainPath, "sort=score-desc,provider/profile/id/display-name")
 
 	// Manual policy with no explicit preference: reject all.
 	if s.policy == PolicyManual && preferProvider == "" {
@@ -126,15 +137,34 @@ func (s *ResourceScheduler) Select(
 		entries = append(entries, scoredEntry{account: acc, score: score, reason: reason})
 	}
 
-	// Sort by score descending.
+	// Sort by score descending, then stable resource identity. Input order can
+	// vary across provider adapters, so equal-score accounts must not change
+	// selection from one discovery pass to the next.
 	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].score > entries[j].score
+		if entries[i].score != entries[j].score {
+			return entries[i].score > entries[j].score
+		}
+		left, right := entries[i].account, entries[j].account
+		if left.Provider != right.Provider {
+			return left.Provider < right.Provider
+		}
+		if left.Profile != right.Profile {
+			return left.Profile < right.Profile
+		}
+		if left.ID != right.ID {
+			return left.ID < right.ID
+		}
+		return left.DisplayName < right.DisplayName
 	})
 
 	if len(entries) > 0 {
 		decision.Selected = entries[0].account
 		decision.Score = entries[0].score
 		decision.Reason = entries[0].reason
+		if len(entries) > 1 && entries[0].score == entries[1].score {
+			decision.Reason = joinReasons([]string{decision.Reason, "deterministic resource identity tie-break"})
+			decision.ExplainPath = append(decision.ExplainPath, "equal-score tie-break applied")
+		}
 		decision.ExplainPath = append(decision.ExplainPath,
 			fmt.Sprintf("selected=%s score=%.2f", entries[0].account.ID, entries[0].score),
 		)
@@ -152,7 +182,8 @@ func (s *ResourceScheduler) Select(
 }
 
 // filterEligible returns accounts that pass the shared quota.EvaluateEligibility
-// gate (auth, network, health, cooldown, rate-limit, UNKNOWN, exhausted).
+// gate. Auth/network/health/cooldown/rate-limit/exhaustion and UNKNOWN remain
+// hard failures; UNSUPPORTED quota stays eligible as opaque capacity.
 func (s *ResourceScheduler) filterEligible() []ProviderAccount {
 	var out []ProviderAccount
 	for _, acc := range s.accounts {

@@ -1,36 +1,15 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, HelpCircle, Send, Terminal, X, Check } from 'lucide-react';
-import { api } from '../api';
+import { AlertCircle, HelpCircle, X } from 'lucide-react';
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from './attentionText';
-import { isHonestNeedsUser } from '../app/documentTitle';
+import { AttentionReply } from './AttentionReply';
+import { attentionCardActions } from './attentionActions';
 
 export interface AttentionNotificationCardProps {
   runtime: RuntimeSession;
   onFocusRuntime: (runtimeId: string) => void;
   onDismiss: (runtimeId: string) => void;
-}
-
-export function shouldRenderAttentionCard(runtime: RuntimeSession): boolean {
-  return isHonestNeedsUser(runtime);
-}
-
-/** Pure UI contract: Yes/No only for honest yn waits. */
-export function attentionCardActions(runtime: RuntimeSession): {
-  showYesNo: boolean;
-  showTextInput: boolean;
-  showOpenTerminal: boolean;
-} {
-  if (!shouldRenderAttentionCard(runtime)) {
-    return { showYesNo: false, showTextInput: false, showOpenTerminal: false };
-  }
-  const promptKind = runtime.prompt_kind || 'free_text';
-  return {
-    showYesNo: promptKind === 'yn',
-    showTextInput: promptKind === 'yn' || promptKind === 'free_text' || promptKind === 'choice',
-    showOpenTerminal: true,
-  };
 }
 
 export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps> = ({
@@ -39,8 +18,6 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
   onDismiss,
 }) => {
   const { t } = useTranslation();
-  const [inputText, setInputText] = useState('');
-  const [sending, setSending] = useState(false);
 
   const projName = sanitizeAttentionText(runtime.project_name, t('rail.projects', 'Project'));
   const promptKind = runtime.prompt_kind || 'free_text';
@@ -53,20 +30,6 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
   if (!contextText) {
     return null;
   }
-
-  const handleSend = async (text: string) => {
-    if (!text.trim() || sending) return;
-    setSending(true);
-    try {
-      await api.respondRuntime(runtime.runtime_id, text);
-      setInputText('');
-      onDismiss(runtime.runtime_id);
-    } catch (err) {
-      console.error('[AttentionNotification] Falha ao enviar resposta:', err);
-    } finally {
-      setSending(false);
-    }
-  };
 
   const dialogLabel = isApproval
     ? t('attention.approvalRequired', {
@@ -90,9 +53,9 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
           className={`nx-uui-notification__icon-wrap nx-uui-notification__icon-wrap--${isApproval ? 'rose' : 'amber'}`}
         >
           {isApproval ? (
-            <AlertCircle className="nx-uui-notification__icon text-rose-400" size={20} />
+            <AlertCircle className="nx-uui-notification__icon text-[var(--nx-danger)]" size={20} />
           ) : (
-            <HelpCircle className="nx-uui-notification__icon text-amber-400" size={20} />
+            <HelpCircle className="nx-uui-notification__icon text-[var(--nx-warning)]" size={20} />
           )}
         </div>
 
@@ -141,76 +104,12 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
             className="nx-uui-notification__hint"
             style={{ margin: '4px 0 0', fontSize: '0.786rem', color: 'var(--nx-muted)' }}
           >
-            {t('attention.hint', 'Reply here or open the agent terminal.')}
+            {!actions.showTextInput
+              ? t('attention.openTerminalToRespond', 'Open the agent terminal to respond securely.')
+              : t('attention.hint', 'Reply here or open the agent terminal.')}
           </p>
 
-          <div className="nx-uui-notification__footer">
-            <div className="nx-uui-notification__quick-actions">
-              {actions.showYesNo ? (
-                <>
-                  <button
-                    type="button"
-                    className="nx-uui-btn nx-uui-btn--primary"
-                    onClick={() => handleSend('y')}
-                    disabled={sending}
-                  >
-                    <Check size={13} />
-                    <span>{t('attention.yes', 'Yes (y)')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="nx-uui-btn nx-uui-btn--secondary"
-                    onClick={() => handleSend('n')}
-                    disabled={sending}
-                  >
-                    <span>{t('attention.no', 'No (n)')}</span>
-                  </button>
-                </>
-              ) : null}
-              {actions.showOpenTerminal ? (
-                <button
-                  type="button"
-                  className="nx-uui-btn nx-uui-btn--tertiary"
-                  onClick={() => onFocusRuntime(runtime.runtime_id)}
-                >
-                  <Terminal size={13} />
-                  <span>{t('attention.viewTerminal', 'View Terminal')}</span>
-                </button>
-              ) : null}
-            </div>
-
-            {actions.showTextInput ? (
-              <form
-                className="nx-uui-notification__form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSend(inputText);
-                }}
-              >
-                <input
-                  type="text"
-                  className="nx-uui-input"
-                  placeholder={
-                    promptKind === 'choice'
-                      ? t('attention.placeholderChoice', 'Type choice number…')
-                      : t('attention.placeholderText', 'Type response…')
-                  }
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  disabled={sending}
-                />
-                <button
-                  type="submit"
-                  className="nx-uui-btn nx-uui-btn--icon-submit"
-                  disabled={!inputText.trim() || sending}
-                  aria-label={t('attention.sendResponse', 'Send response')}
-                  title={t('attention.sendResponse', 'Send response')}
-                >
-                  <Send size={13} />
-                </button>
-              </form>
-            ) : null}
-          </div>
+          <AttentionReply runtime={runtime} onOpenTerminal={onFocusRuntime} />
         </div>
       </div>
     </article>

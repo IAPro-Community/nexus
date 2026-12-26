@@ -1,19 +1,90 @@
 // Shared semantic aliases used by SCSS modules. Theme values remain owned by
 // workspace-os.css; these aliases keep component styles on the token contract.
-:root {
-  --nx-surface-0: var(--nx-bg);
-  --nx-surface-1: var(--nx-surface);
-  --nx-text-primary: var(--nx-text);
-  --nx-text-muted: var(--nx-muted);
-  --nx-border-subtle: var(--nx-border);
-  --nx-accent-subtle: var(--nx-accent-soft);
-  --nx-danger-border: var(--nx-danger);
-  --nx-danger-subtle: var(--nx-danger-soft);
-  --nx-radius-md: var(--nx-radius);
-  --nx-radius-xl: var(--nx-radius-lg);
-  --nx-radius-full: 999px;
-  --nx-space-2: 0.5rem;
-  --nx-space-3: 0.75rem;
-  --nx-space-4: 1rem;
-  --nx-focus-ring: 0 0 0 2px var(--nx-bg), 0 0 0 4px var(--nx-accent);
+// Emitted once from globals.scss so CSS modules never duplicate the :root block.
+@mixin root {
+  :root {
+    --nx-surface-0: var(--nx-bg);
+    --nx-surface-1: var(--nx-surface);
+    --nx-text-primary: var(--nx-text);
+    --nx-text-muted: var(--nx-muted);
+    --nx-text-bright: var(--nx-text);
+    --nx-border-subtle: var(--nx-border);
+    --nx-accent-subtle: var(--nx-accent-soft);
+    --nx-accent-contrast: #000000;
+    --nx-surface-raised: var(--nx-surface-2);
+    --nx-focus: var(--nx-accent-text, var(--nx-accent));
+    --nx-danger-border: var(--nx-danger);
+    --nx-danger-subtle: var(--nx-danger-soft);
+    --nx-warning-contrast: #000000;
+    --nx-radius-md: var(--nx-radius);
+    --nx-shadow-sm: var(--nx-elevation-1, 0 1px 2px rgb(0 0 0 / 0.24));
+    --nx-shadow-md: var(--nx-elevation-2, 0 4px 8px rgb(0 0 0 / 0.28), 0 2px 4px rgb(0 0 0 / 0.18));
+    --nx-shadow-lg: var(--nx-elevation-3, 0 12px 24px rgb(0 0 0 / 0.3), 0 4px 8px rgb(0 0 0 / 0.2));
+    --nx-shadow-overlay: var(
+      --nx-elevation-overlay,
+      0 16px 40px rgb(0 0 0 / 0.45),
+      0 4px 12px rgb(0 0 0 / 0.28)
+    );
+    --nx-shadow-modal: var(
+      --nx-elevation-modal,
+      0 24px 70px rgb(0 0 0 / 0.45),
+      0 8px 24px rgb(0 0 0 / 0.35)
+    );
+    --nx-shadow-drawer-left: var(--nx-elevation-drawer-left, 8px 0 32px rgb(0 0 0 / 0.35));
+    --nx-shadow-drawer-right: var(--nx-elevation-drawer-right, -8px 0 32px rgb(0 0 0 / 0.35));
+    --nx-overlay-strong: color-mix(in srgb, var(--nx-bg) 88%, transparent);
+
+    // Side menu. Every preset gets it from its own palette; the two Nexus
+    // presets below use the navy of the logo.
+    --nx-rail-bg: var(--nx-bg);
+    --nx-rail-text: var(--nx-muted);
+    --nx-rail-text-strong: var(--nx-text);
+    --nx-rail-hover: var(--nx-surface);
+    --nx-rail-active: var(--nx-surface);
+    --nx-rail-marker: var(--nx-focus);
+    --nx-rail-border: var(--nx-border);
+    --nx-rail-badge: var(--nx-text);
+    --nx-rail-badge-text: var(--nx-bg);
+    --nx-rail-focus: var(--nx-focus);
+
+    // Specialized terminal palette stays stable across UI themes unless a future
+    // terminal theme explicitly overrides these semantic tokens.
+    --nx-terminal-frame: #07090d;
+    --nx-terminal-bg: #090b10;
+    --nx-terminal-pane-bg: #090d16;
+    --nx-terminal-surface: #0f1218;
+    --nx-terminal-border: #202530;
+    --nx-terminal-text: #e6e9ef;
+    --nx-terminal-text-soft: #aeb6c6;
+    --nx-terminal-muted: #8991a2;
+    --nx-terminal-cursor: #38bdf8;
+    --nx-terminal-attention: #f5b942;
+    --nx-terminal-success: #6ed08f;
+    --nx-terminal-danger: #ff8d8d;
+    --nx-terminal-selection: rgba(56, 189, 248, 0.3);
+    --nx-terminal-overlay: color-mix(in srgb, var(--nx-terminal-frame) 82%, transparent);
+  }
+
+  :root:is([data-preset='nexus-dark'], [data-preset='nexus-light']):not(
+      [data-theme='high-contrast']
+    ) {
+    --nx-rail-bg: #0d1826;
+    --nx-rail-text: #b4c4d8;
+    --nx-rail-text-strong: #ffffff;
+    --nx-rail-hover: #182a40;
+    --nx-rail-active: #23405f;
+    --nx-rail-marker: transparent;
+    --nx-rail-border: #2a415c;
+    --nx-rail-badge: #ffd479;
+    --nx-rail-badge-text: #14253a;
+    --nx-rail-focus: #ffffff;
+  }
+
+  :root:is([data-preset='nexus-dark'], [data-preset='nexus-light'])[data-theme='light'] {
+    --nx-rail-bg: #14253a;
+    --nx-rail-text: #c3d1e2;
+    --nx-rail-hover: #1e3650;
+    --nx-rail-active: #29486b;
+    --nx-rail-border: #35506f;
+  }
 }

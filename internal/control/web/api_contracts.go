@@ -21,6 +21,9 @@ type SystemInfoResponse struct {
 	Build         map[string]string                     `json:"build"`
 	Capabilities  map[string]driver.ControlCapabilities `json:"capabilities"`
 	Providers     []string                              `json:"providers"`
+	// RemoteConnectSDK reports whether ordinary startup composed the SDK
+	// Remote Connect host. The legacy tunnel/QR flow remains the default.
+	RemoteConnectSDK bool `json:"remote_connect_sdk"`
 }
 
 // RuntimeDetailResponse keeps runtime identity and capability metadata
@@ -30,12 +33,13 @@ type RuntimeDetailResponse struct {
 	Capabilities *driver.EffectiveCapabilities `json:"capabilities"`
 }
 
-func newSystemInfoResponse(capabilities map[string]driver.ControlCapabilities, providers []string) SystemInfoResponse {
+func newSystemInfoResponse(capabilities map[string]driver.ControlCapabilities, providers []string, remoteConnectSDK bool) SystemInfoResponse {
 	return SystemInfoResponse{
-		APIVersion:    "v1",
-		ServerVersion: buildinfo.Version,
-		Build:         buildinfo.JSON(),
-		Capabilities:  capabilities,
-		Providers:     providers,
+		APIVersion:       "v1",
+		ServerVersion:    buildinfo.Version,
+		Build:            buildinfo.JSON(),
+		Capabilities:     capabilities,
+		Providers:        providers,
+		RemoteConnectSDK: remoteConnectSDK,
 	}
 }

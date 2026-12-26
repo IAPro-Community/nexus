@@ -1,0 +1,133 @@
+/* Flat finish: shared semantic treatment independent of the chosen color preset.
+   High-contrast mode remains unmodified; keep terminal pixels and focus rings intact. */
+:root[data-finish="flat"] .nx-workspace-host,
+:root[data-finish="flat"] .nx-desktop-workspace {
+  background: var(--nx-bg);
+}
+
+:root[data-finish="flat"] .nx-desktop-window[data-active="true"] {
+  box-shadow: var(--nx-shadow-md);
+}
+
+:root[data-finish="flat"] .nx-splash-screen {
+  background: var(--nx-bg);
+}
+
+:root[data-finish="flat"] .nx-splash-card {
+  background: var(--nx-surface);
+  backdrop-filter: none;
+  box-shadow: var(--nx-shadow-md);
+}
+
+:root[data-finish="flat"] .nx-splash-logo-glow {
+  display: none;
+}
+
+:root[data-finish="flat"] .nx-splash-logo,
+:root[data-finish="flat"] .nx-splash-dot {
+  filter: none;
+  box-shadow: none;
+}
+
+:root[data-finish="flat"] .nx-splash-title {
+  background: none;
+  -webkit-text-fill-color: var(--nx-text);
+}
+
+:root[data-finish="flat"] .nx-splash-progress-shimmer {
+  background: var(--nx-accent);
+}
+
+/* Nexus-inspired soft dark depth. The gradient is localized to surfaces and chrome,
+   never to xterm cells, focus rings, syntax highlighting or operational badges. */
+:root[data-finish="subtle-gradient"] .nx-workspace-host,
+:root[data-finish="subtle-gradient"] .nx-desktop-workspace {
+  background:
+    radial-gradient(
+      ellipse at 82% 4%,
+      color-mix(in srgb, var(--nx-accent) 4%, transparent),
+      transparent 50%
+    ),
+    linear-gradient(
+      160deg,
+      var(--nx-bg-elevated) 0%,
+      var(--nx-bg) 52%,
+      color-mix(in srgb, var(--nx-bg) 86%, black) 100%
+    );
+}
+
+:root[data-finish="subtle-gradient"] .nx-desktop-window[data-active="true"] {
+  box-shadow: var(--nx-shadow-md);
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-screen {
+  background: linear-gradient(150deg, var(--nx-bg-elevated), var(--nx-bg));
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-card {
+  background: var(--nx-surface);
+  backdrop-filter: none;
+  box-shadow: var(--nx-shadow-lg);
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-logo-glow {
+  display: none;
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-title {
+  background: none;
+  -webkit-text-fill-color: var(--nx-text);
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-progress-shimmer {
+  background: var(--nx-accent);
+}
+
+:root[data-finish="subtle-gradient"] .nx-splash-dot {
+  box-shadow: none;
+}
+
+/* Independent appearance controls: safe system font stacks and Lucide stroke weights.
+   Defaults keep the existing Nexus typography and icon styles unchanged.
+   Terminal canvas/font metrics remain controlled by xterm, not these selectors. */
+:root[data-font-family="system"] {
+  --nx-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --nx-font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+:root[data-font-family="readable"] {
+  --nx-font: Verdana, "Trebuchet MS", "Segoe UI", Arial, sans-serif;
+  --nx-font-sans: Verdana, "Trebuchet MS", "Segoe UI", Arial, sans-serif;
+}
+
+:root[data-icon-style="light"] svg.lucide {
+  stroke-width: 1.5;
+}
+
+:root[data-icon-style="bold"] svg.lucide {
+  stroke-width: 2.5;
+}
+
+/* Flat workspace: surface hierarchy is communicated by tone and spacing,
+   not card-on-card shadows, glows or repeated borders. Keep transient dialogs
+   and operational status semantics unchanged. */
+:root[data-finish="flat"] .nx-topbar {
+  background: var(--nx-bg-elevated);
+  box-shadow: none;
+}
+
+:root[data-finish="flat"] .nx-workspace-stack,
+:root[data-finish="flat"] .nx-desktop-window,
+:root[data-finish="flat"] .nx-desktop-window[data-active="true"] {
+  box-shadow: none;
+}
+
+:root[data-finish="flat"] .nx-workspace-stack {
+  border-color: var(--nx-border);
+}
+
+:root[data-finish="flat"] .nx-splash-card {
+  box-shadow: none;
+  border: 1px solid var(--nx-border);
+}

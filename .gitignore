@@ -2,6 +2,7 @@
 /ai
 /nexus
 /nexus-desktop
+/nexus-hud
 /dist/
 bin/
 *.exe
@@ -52,6 +53,7 @@ profiles/
 .gemini/
 scratch/
 tmp/
+.tmp/
 .worktrees/
 .tempmediaStorage/
 /.omx/
@@ -72,6 +74,9 @@ web/node_modules/
 web/dist/
 /internal/control/web/embedded/*
 !/internal/control/web/embedded/.keep
+# Local agent settings and runtime history are user state, not project changes.
+.grok/settings.json
+web/.orquestrador/runtime/runs.json
 # Bun is the packageManager (web/package.json); ignore npm lock churn.
 web/package-lock.json
 
@@ -80,6 +85,8 @@ web/package-lock.json
 .e2e-artifacts/
 coverage/
 DEV/validation/current/coverage*.out
+# Local beta homologation evidence (per-SHA, produced by scripts/homologate-beta.sh)
+DEV/validation/local-beta/
 
 # Local Yarn state; dependencies are managed by web/bun.lock.
 .pnp.*
@@ -97,3 +104,4 @@ DEV/validation/baseline/*.status
 
 # RC signing material (private)
 DEV/validation/rc1-secrets/
+DEV/validation/**/isolated-state/

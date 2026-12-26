@@ -51,6 +51,13 @@ const (
 
 type ControlLevel string
 
+// AttentionOption is a provider-owned choice that can be submitted only with
+// its exact interaction ID. Names are display text; IDs are opaque tokens.
+type AttentionOption struct {
+	ID   string `json:"option_id"`
+	Name string `json:"name"`
+}
+
 const (
 	ControlLevelAPI      ControlLevel = "CONTROL_API"
 	ControlLevelEvents   ControlLevel = "EVENTS"
@@ -61,50 +68,58 @@ const (
 // RuntimeSession represents a managed execution session under AI Control.
 // Note: Secrets, OAuth tokens, and API keys are NEVER stored in this struct or persisted.
 type RuntimeSession struct {
-	RuntimeID                 string             `json:"runtime_id"`
-	AgentID                   string             `json:"agent_id,omitempty"`
-	Title                     string             `json:"title,omitempty"`
-	ProviderID                string             `json:"provider_id"`
-	ProfileID                 string             `json:"profile_id"`
-	AccountScope              model.AccountScope `json:"account_scope,omitempty"`
-	ProviderSessionID         string             `json:"provider_session_id,omitempty"`
-	Model                     string             `json:"model,omitempty"`
-	Workspace                 string             `json:"workspace"`
-	PID                       int                `json:"pid"`
-	HostPID                   int                `json:"host_pid,omitempty"`
-	HostGeneration            int64              `json:"host_generation,omitempty"`
-	HostBinaryPath            string             `json:"host_binary_path,omitempty"`
-	HostBinaryFingerprint     string             `json:"host_binary_fingerprint,omitempty"`
-	ProviderBinaryPath        string             `json:"provider_binary_path,omitempty"`
-	ProviderBinaryFingerprint string             `json:"provider_binary_fingerprint,omitempty"`
-	Binary                    string             `json:"-"`
-	Args                      []string           `json:"-"`
-	Env                       []string           `json:"-"`
-	State                     RuntimeState       `json:"state"`
-	StartupStage              StartupStage       `json:"startup_stage,omitempty"`
-	StageChangedAt            time.Time          `json:"stage_changed_at,omitempty"`
-	LastFault                 StartupFault       `json:"last_fault,omitempty"`
-	ControlLevel              ControlLevel       `json:"control_level"`
-	StartedAt                 time.Time          `json:"started_at"`
-	UpdatedAt                 time.Time          `json:"updated_at"`
-	ControlEndpoint           string             `json:"control_endpoint"`
-	ParentRuntimeID           string             `json:"parent_runtime_id,omitempty"`
-	HandoffType               string             `json:"handoff_type,omitempty"`
-	Continuity                string             `json:"continuity,omitempty"`
-	LineageID                 string             `json:"lineage_id,omitempty"`
-	Labels                    map[string]string  `json:"labels,omitempty"`
-	MachineID                 string             `json:"machine_id,omitempty"`
-	Location                  string             `json:"location,omitempty"`
-	Transport                 string             `json:"transport,omitempty"`
-	AttentionReason           string             `json:"attention_reason,omitempty"`
-	AttentionContext          string             `json:"attention_context,omitempty"`
-	PromptKind                string             `json:"prompt_kind,omitempty"`    // yn | choice | free_text | none
-	AttentionKind             string             `json:"attention_kind,omitempty"` // needs_user | working | completed | error | idle
-	AttentionFingerprint      string             `json:"attention_fingerprint,omitempty"`
-	ProjectID                 string             `json:"project_id,omitempty"`
-	ProjectName               string             `json:"project_name,omitempty"`
-	LastTaskSummary           string             `json:"last_task_summary,omitempty"`
-	DynamicTitle              string             `json:"dynamic_title,omitempty"`
+	RuntimeID                  string               `json:"runtime_id"`
+	AgentID                    string               `json:"agent_id,omitempty"`
+	Title                      string               `json:"title,omitempty"`
+	ProviderID                 string               `json:"provider_id"`
+	ProfileID                  string               `json:"profile_id"`
+	AccountScope               model.AccountScope   `json:"account_scope,omitempty"`
+	ProviderSessionID          string               `json:"provider_session_id,omitempty"`
+	Model                      string               `json:"model,omitempty"`
+	Workspace                  string               `json:"workspace"`
+	PID                        int                  `json:"pid"`
+	ProviderGeneration         int64                `json:"provider_generation,omitempty"`
+	HostPID                    int                  `json:"host_pid,omitempty"`
+	HostGeneration             int64                `json:"host_generation,omitempty"`
+	HostBinaryPath             string               `json:"host_binary_path,omitempty"`
+	HostBinaryFingerprint      string               `json:"host_binary_fingerprint,omitempty"`
+	ProviderBinaryPath         string               `json:"provider_binary_path,omitempty"`
+	ProviderBinaryFingerprint  string               `json:"provider_binary_fingerprint,omitempty"`
+	Binary                     string               `json:"-"`
+	Args                       []string             `json:"-"`
+	Env                        []string             `json:"-"`
+	State                      RuntimeState         `json:"state"`
+	StartupStage               StartupStage         `json:"startup_stage,omitempty"`
+	StageChangedAt             time.Time            `json:"stage_changed_at,omitempty"`
+	LastFault                  StartupFault         `json:"last_fault,omitempty"`
+	ControlLevel               ControlLevel         `json:"control_level"`
+	StartedAt                  time.Time            `json:"started_at"`
+	UpdatedAt                  time.Time            `json:"updated_at"`
+	ControlEndpoint            string               `json:"control_endpoint"`
+	ParentRuntimeID            string               `json:"parent_runtime_id,omitempty"`
+	HandoffType                string               `json:"handoff_type,omitempty"`
+	Continuity                 string               `json:"continuity,omitempty"`
+	LineageID                  string               `json:"lineage_id,omitempty"`
+	Labels                     map[string]string    `json:"labels,omitempty"`
+	MachineID                  string               `json:"machine_id,omitempty"`
+	Location                   string               `json:"location,omitempty"`
+	Transport                  string               `json:"transport,omitempty"`
+	AttentionReason            string               `json:"attention_reason,omitempty"`
+	AttentionContext           string               `json:"attention_context,omitempty"`
+	PromptKind                 string               `json:"prompt_kind,omitempty"`    // yn | choice | free_text | none
+	AttentionKind              string               `json:"attention_kind,omitempty"` // needs_user | working | completed | error | idle
+	AttentionFingerprint       string               `json:"attention_fingerprint,omitempty"`
+	AttentionRevision          uint64               `json:"attention_revision,omitempty"`
+	AttentionSubmittedRevision uint64               `json:"attention_submitted_revision,omitempty"`
+	AttentionSubmission        *AttentionSubmission `json:"attention_submission,omitempty"`
+	AttentionGeneration        string               `json:"attention_generation,omitempty"`
+	AttentionSource            string               `json:"attention_source,omitempty"`
+	AttentionInteractionID     string               `json:"attention_interaction_id,omitempty"`
+	AttentionOptions           []AttentionOption    `json:"attention_options,omitempty"`
+	ProjectID                  string               `json:"project_id,omitempty"`
+	ProjectName                string               `json:"project_name,omitempty"`
+	LastTaskSummary            string               `json:"last_task_summary,omitempty"`
+	DynamicTitle               string               `json:"dynamic_title,omitempty"`
 }
 
 // IsActive returns true if the runtime is in an operational lifecycle state.
@@ -115,6 +130,19 @@ func (s RuntimeSession) IsActive() bool {
 	default:
 		return false
 	}
+}
+
+// ProviderLive reports provider-process liveness using the provider generation
+// token when available. Legacy rows without ProviderGeneration remain readable,
+// but callers must not use their raw PID as a destructive kill target.
+func (s RuntimeSession) ProviderLive() bool {
+	if s.PID <= 0 {
+		return false
+	}
+	if s.ProviderGeneration > 0 {
+		return IsProcessAliveWithGeneration(s.PID, s.ProviderGeneration)
+	}
+	return IsProcessAlive(s.PID)
 }
 
 // HostLive reports whether the SessionHost process behind this registry row is
@@ -132,15 +160,32 @@ func (s RuntimeSession) HostLive() bool {
 	if s.Transport == "mock" {
 		return true
 	}
-	hostPID := s.HostPID
-	if hostPID <= 0 {
-		hostPID = s.PID
-	}
-	if hostPID <= 0 {
+	// A provider child is never a substitute for SessionHost identity. Legacy
+	// rows without HostPID can still be reached through an already-responsive
+	// control endpoint by callers that probe IPC first, but raw provider
+	// liveness must not keep an unreachable runtime classified as healthy.
+	if s.HostPID <= 0 {
 		return false
 	}
 	if s.HostGeneration > 0 {
-		return IsProcessAliveWithGeneration(hostPID, s.HostGeneration)
+		return IsProcessAliveWithGeneration(s.HostPID, s.HostGeneration)
 	}
-	return IsProcessAlive(hostPID)
+	return IsProcessAlive(s.HostPID)
+}
+
+// Runtime scope labels. A provider-scoped session is terminal plumbing for a
+// provider (quota balancing, supervision, continuity), not project work, so
+// dashboards and HUD surfaces hide it. Legacy records without the label stay
+// visible.
+const (
+	LabelScope    = "nexus.scope"
+	ScopeProvider = "provider"
+	ScopeProject  = "project"
+	// The project terminal an agent was typed into.
+	LabelOpenedIn = "nexus.opened_in"
+)
+
+// IsProviderScoped reports whether the session is provider plumbing only.
+func (s RuntimeSession) IsProviderScoped() bool {
+	return s.Labels[LabelScope] == ScopeProvider && s.ProjectID == "" && s.AgentID == ""
 }

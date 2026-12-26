@@ -39,11 +39,27 @@ export function nexusEventToThreadMessage(event: NexusConversationEvent): Thread
       };
     }
     case 'assistant':
-    case 'completion':
+    case 'completion': {
+      const p = (event.payload || {}) as Record<string, unknown>;
+      const provider = typeof p.provider === 'string' ? p.provider : '';
+      const agent = typeof p.agent_id === 'string' ? p.agent_id : '';
+      const model = typeof p.model === 'string' ? p.model : '';
+      const durationMS = typeof p.duration_ms === 'number' ? p.duration_ms : 0;
+      // Per-turn visibility (review item 10): which model answered and how
+      // long the provider took, next to who answered. Only recorded facts.
+      const facts = [
+        agent,
+        provider,
+        model,
+        durationMS > 0 ? `${(durationMS / 1000).toFixed(1)}s` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const meta = facts ? `\n\n— ${facts}` : '';
       return {
         id: event.id,
         role: 'assistant',
-        content: [{ type: 'text', text: event.content || '' }],
+        content: [{ type: 'text', text: (event.content || '') + meta }],
         createdAt,
         status:
           event.status === 'running'
@@ -52,6 +68,7 @@ export function nexusEventToThreadMessage(event: NexusConversationEvent): Thread
               ? { type: 'incomplete', reason: 'error', error: event.content || 'error' }
               : { type: 'complete', reason: 'stop' },
       };
+    }
     case 'system':
     case 'status':
     case 'warning':

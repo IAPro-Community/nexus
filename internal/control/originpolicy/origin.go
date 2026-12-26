@@ -43,11 +43,19 @@ func IsDesktopOrigin(u *url.URL) bool {
 		return false
 	}
 	scheme := strings.ToLower(u.Scheme)
-	if scheme != "wails" && scheme != "http" && scheme != "https" {
+	hostname := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+
+	switch scheme {
+	case "wails":
+		// Wails v3 serves the native WebView from wails://localhost, while
+		// older shells use wails://wails. The wails scheme cannot be forged
+		// by a regular browser, so localhost is safe only for this scheme.
+		return hostname == "wails" || hostname == "wails.localhost" || hostname == "localhost"
+	case "http", "https":
+		return hostname == "wails" || hostname == "wails.localhost"
+	default:
 		return false
 	}
-	hostname := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-	return hostname == "wails" || hostname == "wails.localhost"
 }
 
 func isDesktopOrigin(u *url.URL) bool {
@@ -60,7 +68,7 @@ func IsTrustedDesktopRequest(requestHost, originHeader, refererHeader string) bo
 	reqHost, _ := splitHostPortLoose(requestHost)
 	reqHost = strings.ToLower(strings.TrimSuffix(reqHost, "."))
 
-	isLoopback := reqHost == "wails" || reqHost == "localhost" || reqHost == "nexus.dev"
+	isLoopback := reqHost == "wails" || reqHost == "wails.localhost" || reqHost == "localhost" || reqHost == "nexus.localhost" || reqHost == "nexus.dev"
 	if !isLoopback {
 		ip := net.ParseIP(reqHost)
 		isLoopback = ip != nil && ip.IsLoopback()
@@ -99,9 +107,9 @@ func Validate(requestHost, origin string) bool {
 	reqHost, reqPort := splitHostPortLoose(requestHost)
 	reqHost = strings.ToLower(strings.TrimSuffix(reqHost, "."))
 
-	// Allow native desktop WebView origins (Wails) targeting internal loopback or wails host.
+	// Allow native desktop WebView origins (Wails) targeting internal loopback or wails hosts.
 	if isDesktopOrigin(u) {
-		if reqHost == "wails" || reqHost == "localhost" || reqHost == "nexus.dev" {
+		if reqHost == "wails" || reqHost == "wails.localhost" || reqHost == "localhost" || reqHost == "nexus.localhost" || reqHost == "nexus.dev" {
 			return true
 		}
 		ip := net.ParseIP(reqHost)
@@ -112,6 +120,19 @@ func Validate(requestHost, origin string) bool {
 		return false
 	}
 	originHost := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+
+	// A private, stable hostname (a tailnet name or a private DNS entry) must
+	// be published explicitly by the operator. The publication defines one
+	// exact address: same scheme, same hostname, same effective port.
+	//
+	// This check comes before the exact-host rule because a trusted proxy that
+	// terminates TLS (tailscale serve and friends) rewrites the request Host
+	// to the local service, so the browser origin and the request Host stop
+	// being the same string. The publication is what restores the binding.
+	if TrustedOriginAllowsRequest(strings.TrimSpace(origin), requestHost) {
+		return true
+	}
+
 	if originHost != reqHost {
 		return false
 	}
@@ -126,14 +147,20 @@ func Validate(requestHost, origin string) bool {
 	if reqPort != "" && reqPort != originPort {
 		return false
 	}
-	if reqHost == "localhost" || reqHost == "nexus.dev" {
+	if reqHost == "localhost" || reqHost == "nexus.localhost" || reqHost == "nexus.dev" {
 		return true
 	}
 	if isAllowedTunnelHost(reqHost) {
 		return true
 	}
+	// A private overlay address (RFC1918, ULA, link-local, or the CGNAT range
+	// used by Tailscale and similar overlays) is reachable only from the
+	// private network, so the exact-host rule above is sufficient.
 	ip := net.ParseIP(reqHost)
-	return ip != nil && (ip.IsLoopback() || isPrivate(ip))
+	if ip != nil && isPrivateAddress(ip) {
+		return true
+	}
+	return false
 }
 
 func splitHostPortLoose(value string) (string, string) {
@@ -142,12 +169,4 @@ func splitHostPortLoose(value string) (string, string) {
 		return strings.Trim(host, "[]"), port
 	}
 	return strings.Trim(value, "[]"), ""
-}
-
-func isPrivate(ip net.IP) bool {
-	if ip.IsPrivate() {
-		return true
-	}
-	// Unique-local IPv6 for older Go/runtime variants.
-	return len(ip) == net.IPv6len && (ip[0]&0xfe) == 0xfc
 }

@@ -1,0 +1,40 @@
+name: Windows PowerShell installer fixture
+
+on:
+  pull_request:
+    branches: [release/v1.0.0]
+    paths:
+      - install.ps1
+      - uninstall.ps1
+      - scripts/test-uninstall-windows.ps1
+      - scripts/test-windows-web-shortcut.ps1
+      - .github/workflows/windows-installer-fixture.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows-powershell-fixture:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    name: Windows PowerShell 5.1 ownership and Shell Link
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact source and run disposable installer tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:TARGET_SHA) {
+            throw 'Wrong source SHA'
+          }
+          if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw 'Windows PowerShell 5.1 is required'
+          }
+          & .\scripts\test-uninstall-windows.ps1
+          & .\scripts\test-windows-web-shortcut.ps1

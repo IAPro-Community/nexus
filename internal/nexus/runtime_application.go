@@ -2,8 +2,15 @@ package nexus
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/handoff"
@@ -33,6 +40,17 @@ func NewRuntimeApplicationService(reg *registry.Registry, launch RuntimeLaunchPo
 	if reg == nil {
 		reg = registry.DefaultRegistry()
 	}
+	// Startup reconciliation is read/registry-only: it never starts a
+	// successor. In-flight operations owned by a live process are left alone;
+	// abandoned and identifiable registered successors are reconciled, while
+	// ambiguous launches remain reserved and are surfaced in the log.
+	if _, err := handoff.NewService(handoff.Dependencies{
+		Registry: reg,
+		Drivers:  drivers,
+		Launcher: launch,
+	}).ReconcilePendingContinuities(); err != nil {
+		slog.Warn("continuity recovery requires explicit operator review", "error", err)
+	}
 	return &RuntimeApplicationService{registry: reg, launcher: launch, drivers: drivers}
 }
 
@@ -56,6 +74,24 @@ func (s *RuntimeApplicationService) List(ctx context.Context) ([]registry.Runtim
 		return nil, err
 	}
 	return s.registry.List(), nil
+}
+
+// ListVisible returns runtime sessions meant for dashboards and HUD surfaces.
+// Provider-scoped terminal plumbing is excluded; List keeps every record for
+// CLI, TUI and diagnostics.
+func (s *RuntimeApplicationService) ListVisible(ctx context.Context) ([]registry.RuntimeSession, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]registry.RuntimeSession, 0, len(all))
+	for _, session := range all {
+		if session.IsProviderScoped() {
+			continue
+		}
+		visible = append(visible, session)
+	}
+	return visible, nil
 }
 
 // Cleanup removes stale and inactive runtime records without exposing
@@ -187,6 +223,146 @@ func (s *RuntimeApplicationService) MarkStopped(ctx context.Context, runtimeID s
 	return s.registry.TransitionState(runtimeID, registry.StateStopped)
 }
 
+// ErrAttentionInput indicates an unsafe or malformed single-turn quick reply.
+var ErrAttentionInput = errors.New("invalid quick response input")
+
+// ErrAttentionDeliveryUncertain means the operation is reserved and must not
+// be resent. Retrying it only reads the persisted delivery outcome.
+var ErrAttentionDeliveryUncertain = errors.New("attention delivery uncertain")
+
+// ErrAttentionHostIncompatible means the running SessionHost binary does not
+// support the dedicated attention-response RPC, so the revision stays usable.
+var ErrAttentionHostIncompatible = errors.New("runtime host does not support attention responses")
+
+func attentionOperationDigest(expected registry.AttentionResponseExpectation, operation registry.AttentionOperation, value string) string {
+	encoded, _ := json.Marshal(struct {
+		Expectation registry.AttentionResponseExpectation
+		Operation   registry.AttentionOperation
+		Value       string
+	}{expected, operation, value})
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
+}
+
+func replayAttentionOutcome(claim registry.AttentionSubmissionClaim) error {
+	if claim.Status == registry.AttentionSubmissionSubmitted {
+		return nil
+	}
+	return ErrAttentionDeliveryUncertain
+}
+
+// RespondToAttention is separate from the legacy raw terminal input endpoint.
+// It reserves exactly one revision under the cross-process registry lock, and
+// does not optimistically mark the provider request as resolved. On uncertain
+// IPC delivery the reservation stays consumed to prevent replay into a new turn.
+func (s *RuntimeApplicationService) RespondToAttention(
+	ctx context.Context, runtimeID string, expected registry.AttentionResponseExpectation, input string,
+) error {
+	if err := s.ready(ctx); err != nil {
+		return err
+	}
+	if strings.TrimSpace(input) == "" || len(input) > 4096 {
+		return ErrAttentionInput
+	}
+	for _, ch := range input {
+		if unicode.IsControl(ch) {
+			return ErrAttentionInput
+		}
+	}
+	sess, err := s.Get(ctx, runtimeID)
+	if err != nil {
+		return fmt.Errorf("%w: runtime not found", registry.ErrAttentionConflict)
+	}
+	if sess.AttentionSubmittedRevision != expected.Revision {
+		if err := registry.ValidateAttentionResponse(sess, expected); err != nil {
+			return err
+		}
+		if sess.PromptKind == "yn" && !strings.EqualFold(input, "y") && !strings.EqualFold(input, "n") {
+			return ErrAttentionInput
+		}
+		if err := registry.ValidateHostBinaryCompatibility(sess); err != nil {
+			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
+		}
+	}
+	digest := attentionOperationDigest(expected, registry.AttentionOperationResponse, input)
+	claim, err := s.registry.ClaimAttentionOperation(runtimeID, expected, registry.AttentionOperationResponse, digest, "")
+	if err != nil {
+		return err
+	}
+	if !claim.Dispatch {
+		return replayAttentionOutcome(claim)
+	}
+	// Persist the claim before opening the transport. A concurrent retry only
+	// reads this operation; it cannot type into this or a later question.
+	client, err := protocol.NewClientContext(ctx, runtimeID)
+	if err != nil {
+		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
+		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	defer client.Close()
+	resp, err := client.SendContext(ctx, protocol.CmdRespondToAttention, protocol.AttentionResponsePayload{Text: input})
+	if err != nil {
+		if resp.Version != 0 && !resp.OK && strings.Contains(strings.ToLower(resp.Error), "unknown command") {
+			_ = s.registry.ReleaseAttentionOperation(runtimeID, expected, digest)
+			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
+		}
+		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
+		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	if err := s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionSubmitted); err != nil {
+		return fmt.Errorf("%w: cannot persist delivery outcome: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	return nil
+}
+
+// ChooseAttention submits one exact option from a structured provider
+// interaction. The selected ID is never sent through the terminal PTY.
+func (s *RuntimeApplicationService) ChooseAttention(
+	ctx context.Context, runtimeID string, expected registry.AttentionResponseExpectation, optionID string,
+) error {
+	if err := s.ready(ctx); err != nil {
+		return err
+	}
+	if strings.TrimSpace(optionID) == "" || len(optionID) > 200 {
+		return ErrAttentionInput
+	}
+	for _, ch := range optionID {
+		if unicode.IsControl(ch) {
+			return ErrAttentionInput
+		}
+	}
+	digest := attentionOperationDigest(expected, registry.AttentionOperationChoice, optionID)
+	claim, err := s.registry.ClaimAttentionOperation(runtimeID, expected, registry.AttentionOperationChoice, digest, optionID)
+	if err != nil {
+		return err
+	}
+	if !claim.Dispatch {
+		return replayAttentionOutcome(claim)
+	}
+	client, err := protocol.NewClientContext(ctx, runtimeID)
+	if err != nil {
+		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
+		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	defer client.Close()
+	response, err := client.SendContext(ctx, protocol.CmdChooseInteraction, protocol.ChooseInteractionPayload{
+		InteractionID: expected.InteractionID,
+		OptionID:      optionID,
+	})
+	if err != nil {
+		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
+		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	if !response.OK {
+		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
+		return ErrAttentionDeliveryUncertain
+	}
+	if err := s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionSubmitted); err != nil {
+		return fmt.Errorf("%w: cannot persist delivery outcome: %v", ErrAttentionDeliveryUncertain, err)
+	}
+	return nil
+}
+
 // Respond sends interactive input through the existing runtime protocol.
 func (s *RuntimeApplicationService) Respond(ctx context.Context, runtimeID, input string) error {
 	if err := s.ready(ctx); err != nil {
@@ -205,6 +381,12 @@ func (s *RuntimeApplicationService) Respond(ctx context.Context, runtimeID, inpu
 }
 
 func (s *RuntimeApplicationService) AccountHandoff(ctx context.Context, runtimeID, target string) (*registry.RuntimeSession, error) {
+	return s.AccountHandoffWithOptions(ctx, runtimeID, target, handoff.ContinuityOptions{Reason: "MANUAL"})
+}
+
+// AccountHandoffWithOptions runs the account handoff under an explicit
+// continuity reservation (owned token and pre-stop revalidation guard).
+func (s *RuntimeApplicationService) AccountHandoffWithOptions(ctx context.Context, runtimeID, target string, opts handoff.ContinuityOptions) (*registry.RuntimeSession, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -212,10 +394,16 @@ func (s *RuntimeApplicationService) AccountHandoff(ctx context.Context, runtimeI
 		Registry: s.registry,
 		Drivers:  s.drivers,
 		Launcher: s.launcher,
-	}).PerformAccountHandoff(ctx, runtimeID, target)
+	}).PerformAccountHandoffWithOptions(ctx, runtimeID, target, opts)
 }
 
 func (s *RuntimeApplicationService) ContextHandoff(ctx context.Context, runtimeID, provider, profile string) (*registry.RuntimeSession, error) {
+	return s.ContextHandoffWithOptions(ctx, runtimeID, provider, profile, handoff.ContinuityOptions{Reason: "MANUAL"})
+}
+
+// ContextHandoffWithOptions runs the context handoff under an explicit
+// continuity reservation (owned token and pre-stop revalidation guard).
+func (s *RuntimeApplicationService) ContextHandoffWithOptions(ctx context.Context, runtimeID, provider, profile string, opts handoff.ContinuityOptions) (*registry.RuntimeSession, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -223,7 +411,7 @@ func (s *RuntimeApplicationService) ContextHandoff(ctx context.Context, runtimeI
 		Registry: s.registry,
 		Drivers:  s.drivers,
 		Launcher: s.launcher,
-	}).PerformContextHandoff(ctx, runtimeID, provider, profile)
+	}).PerformContextHandoffWithOptions(ctx, runtimeID, provider, profile, opts)
 }
 
 func (s *RuntimeApplicationService) Delete(ctx context.Context, runtimeID string) error {

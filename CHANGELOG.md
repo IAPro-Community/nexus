@@ -1,5 +1,99 @@
 # Changelog
 
+## IAPro-SDK convergence — 2026-12-03 (source, NO_GO)
+
+- Consume the SDK for HUD read-model DTOs and primary selection, quota view formatting/scoring (`CompactGroupSummary`, bars, labels, group sorting), capacity fingerprints/timing contracts and collection cadence, the measured-percent status rule, the Claude usage parser, message-only classification with reset-window parsing, flag alias normalization and the browser helper path.
+- Remove superseded local implementations: `internal/runtime/executable.go` (LookPath/ResolveCommand/npm shim/PATHEXT), the local flag normalizer, the classifier regexes and reset parsers, and the local `DetermineCollectionInterval`. The host keeps `EnvSet` deduplication, `EnhancedPATH` home priority, quota `AUTH_REQUIRED` policy and the cost ledger.
+- Replace eight ad-hoc `bufio.Scanner` JSONL readers in the Codex adapter with one helper over the SDK's bounded framer (4 MB per event, 128 MB per stream, sticky errors).
+- Remove dead code: Codex spec stub, unused launch-refresh wrapper, `websocketio`, `plangraph`, `fakeagent`, unused provider interfaces, runtime wrapper, `Spec.NormalizeFlags`, unused installation constants and `appendHomeToolPaths` (+457/−1857 lines).
+- Extend the SDK in [IAPro-Community/IAPro-SDK#38](https://github.com/IAPro-Community/IAPro-SDK/pull/38) (`f914630`, `09f043a`): npm `.cmd` shim resolution, provider quota/rate-limit diagnostics and reset windows, `NormalizePreservingRepeatedArgs`, `capacity.DetermineCollectionInterval`, `quota.HasMeasuredPercent` and `runtime.EnhancedPATHForHomes`.
+- Nexus consumes the shared contracts through the published pin `v0.0.0-20261203141325-09f043af536e` (SDK PR #38); the interim local `replace` was removed and the third-party notice table matches the pin. See [convergence plan](DEV/plans/2026-12-02-iapro-sdk-convergence.md).
+- Align the Claude parser with the shared contract: an out-of-range utilization is unknown evidence instead of a clamped 0/100 value.
+- Keep the browser MCP broker discoverable: each Nexus web server owns its own endpoint record, so a second instance can no longer erase the pointer of an instance that is still serving. Agents keep access to the internal browser.
+- `nexus usage --refresh --json` now reports the quota evidence it just probed (`LIVE`) instead of the cache copy, which was downgraded to `CACHED` on read and made the live provider gate impossible to satisfy.
+- The stable provider soak now requires the providers Nexus actually supports (`codex agy claude`); the discontinued `gemini` CLI and the local, quota-less `opencode` profile were removed from the list.
+- Run the release gates on GitHub-hosted runners (the repository had no self-hosted runner registered, so every exact-SHA CI run stayed queued) and bound the race suite, which exceeded the Go default timeout in `internal/nexus`. A shared action provisions the GTK 3 and GTK 4 development packages the tagged build and the Wails v3 desktop build need.
+- Keep the privileged pipeline unreachable from untrusted pull requests: the guardrail now asserts the separation property instead of the runner substrate.
+- Recapture the visual evidence at the candidate SHA: the usage surface was missing from the manifest after the accounts relabel.
+- Site hero QA now also runs on WebKit (the Safari engine) besides Chrome and Firefox.
+- No user-visible feature, default or public JSON shape changed. Release remains **NO_GO** until the exact-SHA evidence, NEX acceptance and legal gates close.
+
+## IAPro-SDK consumer follow-up — 2026-11-25
+
+- Require explicit `nexus config fallback enable` authorization before the CLI switches to another account for a busy supervised profile. New and legacy configurations default to disabled; `nexus config fallback disable` revokes authorization.
+- Permit opted-in switching only before dispatch for a busy profile; MissionRunner and CLI execution never replay a provider operation after dispatch without evidence that output and external effects are absent.
+- Keep strict recent quota eligibility even when account switching is enabled.
+
+## IAPro-SDK consumer slice — 2026-11-24 (source, NO_GO)
+
+- Pin Nexus to immutable IAPro-SDK pseudo-version `v0.0.0-20261125013959-aa2c954657a2` with `go.sum` checksums.
+- Share neutral account, provider, failure, usage and capability model contracts; share routing reason values and the coordination request envelope/ID/equality/clone helpers.
+- Consume shared quota-group contracts, scoring, expiry and eligibility from the SDK. Automatic selection now requires recent LIVE/CACHED quota evidence; UNKNOWN, ERROR, ESTIMATED and UNSUPPORTED evidence is rejected, while explicit user binding/selection paths retain their disclosed policy.
+- Use the SDK's bounded Codex JSON-RPC transport for quota-only app-server reads, retaining Nexus profile isolation and account attribution checks.
+- Keep Nexus-only Codex/AGY classifier compatibility and all product-owned quota, provider runtime, routing, handoff, MissionRunner, capacity scheduling, cost ledger, AI Control, HUD, storage, budgets, credentials, Maestro and Wails behavior in the Nexus host.
+- No user-visible feature or optional default was enabled. Integration matrix and rollback: [IAPro-SDK integration audit](DEV/SPECS/IAPRO_SDK_INTEGRATION.md).
+- SDK exact-SHA CI is green; Nexus local/full platform and exact-SHA CI, independent review, legal provenance review, and provider homologation remain outstanding. This source adendum does not certify or publish a release.
+
+## 1.0.0-beta.11 — melhorias de descoberta e tours — 2026-10-27 (source, não homologado)
+
+Estas alterações foram integradas à `release/v1.0.0`, mas não representam uma
+nova tag, instalador certificado ou prova de aprovação dos testes.
+
+- Composer e Flow têm tours contextuais e ajuda por componente que reutilizam
+  Radix UI e `ProductTour`, sem criar outro motor de execução ou notificação.
+- Menu global **Novidades do Nexus** usa um catálogo versionado por
+  funcionalidade e componente com badges, dispensa e estado local de leitura.
+- Ao selecionar uma novidade global, o Nexus abre sua área e tenta destacar
+  o componente certo, respeitando o projeto e a visibilidade do painel; um
+  pedido sem alvo expira em 30 segundos sem causar efeitos colaterais.
+- Tours e anúncios agora procuram controles **dentro da instância correta**
+  do workspace, evitando selecionar elementos de outros projetos em abas
+  ou painéis divididos.
+- Novos testes de contrato verificam catálogo, i18n, versões, foco contextual,
+  expiração e escopo de seletores.
+- `AGENTS.md`, PR template e documentação exigem registrar novidades
+  de recursos públicos na mesma entrega, sem anunciar funções incompletas.
+- A migração do spotlight próprio para **Driver.js 1.10.x** permanece em
+  [#103](https://github.com/IAPro-Community/nexus/issues/103): não houve
+  instalação nem alteração manual do lockfile nesta revisão.
+- Matriz de homologação e limitações: [Product Discovery](DEV/validation/PRODUCT_DISCOVERY_2026-10-27.md).
+  Nenhuma build, CI, teste de navegador ou plataforma foi certificada por este adendo.
+
+**Estado:** código integrado, homologação **NO_GO** até validação no SHA instalado.
+
+## 1.0.0-beta.10 — adendo de source — 2026-10-22 (não homologado)
+
+Esta atualização documenta a reconciliação de 27 commits entre
+`622aa933` e `e98c711` na `release/v1.0.0`, sem criar outra beta ou tag.
+
+### Código integrado
+
+- Scroll interno dos painéis Web, preservando o layout nativo do Desktop.
+- Entrega correta de JS/CSS no attach do Desktop antes do fallback SPA.
+- Entrada do terminal Web/Windows por bytes diretos no stream anexado,
+  sem envelopar cada tecla como `CmdInput` RPC.
+- `STICKY_LEAD` com exceção restrita de `DELEGATE` explícito e read-only
+  em `OFF`, sem autorizar Mission automática (TTY e Lead interativo Web).
+- `ContinuityController` acionado por quota observada, preferência por
+  outra conta do mesmo provider, exclusão de capacidade upstream compartilhada,
+  hop limit, eventos de substituição e reattach do Lead.
+- `ExecutionTarget`, `CapacityDomain`, `ModelCatalog` e preferências de
+  especialistas sem converter preferências em `PIN` ou inventar modelos.
+
+### Documentação e validação
+
+- Guias de terminal, continuidade, routing, Desktop e eventos atualizados.
+- Matriz funcional regenerada com **36** recursos rastreáveis no source.
+- Referência de código: `e98c711e86ffd578111cfca454513722198bacbe`.
+- [Homologação Windows exact-SHA #39870167188](https://github.com/IAPro-Community/nexus/actions/runs/39870167188): **FAIL** em `format:check` (`GuardianMascot.test.tsx`); `docs-verify` passou no run anterior.
+- Correção de estilo registrada posteriormente no commit `43c48376`;
+  sem afirmar resultado de nova CI para o HEAD dos documentos.
+- Registro de evidência e gates: [reconciliação beta.10](DEV/validation/current/BETA10_GAP_CLOSURE_20261022.md).
+
+**Decisão:** código presente, sem certificação nativa same-SHA; release ainda
+**NO-GO**. Não distribuir como stable v1 por este adendo.
+
+
 ## 1.0.0 — 2026-09-23 — Nexus v1
 
 > Esta seção descreve o **source final candidato**. A tag/release pública só pode
@@ -51,6 +145,70 @@
 - UNKNOWN permanece UNKNOWN em quota, custo, suporte e evidência.
 - Push/deploy continuam condicionados a autorização explícita.
 
+
+## 1.0.0-beta.7 — 2026-10-08 — Windows validation continuation
+
+Windows AMD64 automated gates passed locally on source SHA `d840797bbd975a5c7edc54ebe23f3dfef56ff947`. This is a local technical PASS; official publication remains NO-GO until exact-SHA native CI, signing/trust-root and remaining manual release gates close.
+
+### Adicionado
+
+- Suporte a ConPTY e transporte terminal desacoplado no Windows.
+- Internacionalização nativa da CLI e seleção dinâmica de localidade, incluindo pt-BR.
+- Oito suítes browser E2E aprovadas em Windows AMD64, mais as tarefas de acessibilidade e visual.
+
+### Corrigido
+
+- Conformidade estática do host ao processar entrada de terminal e compatibilidade do terminal tracing no Windows.
+- Testes de terminal tracing para permissões NTFS e escape de HTML/JSON.
+- Teste de cabeçalho de uso da CLI para saída localizada, incluindo Uso:.
+- Flakiness de testes Go sob carga Windows e escopo correto das funções de uninstall NSIS.
+- Contrato estático de release atualizado para a função un namespaced do uninstaller NSIS.
+
+### Validação Windows
+
+- Go fmt, vet, govulncheck, golangci-lint e suíte completa sem cache: PASS no SHA 52f35c04181b85379219ab55fc3192c63a5440a8.
+- Bun frozen-lockfile e quality:full: PASS, 82 arquivos e 487 testes unitários.
+- Oito suítes Playwright browser E2E: PASS.
+- `bun install --cwd web --frozen-lockfile` e `bun run --cwd web quality:full`: PASS (Bun 1.3.9, Node 22.14.0, 82 arquivos/487 testes).
+- Go formatting, vet, golangci-lint, govulncheck, suíte `go test -count=1 ./...`, regressões control/runtime e Agent Interop: PASS.
+- Builds CLI/Desktop/HUD e smokes nativos isolados Desktop/WebView2 e HUD: PASS; `nexus version --json` reporta 1.0.0-beta.7 e commit d840797b.
+- Binários e ZIPs locais, com checksums: `DEV/validation/local-beta/1.0.0-beta.7/d840797bbd975a5c7edc54ebe23f3dfef56ff947/windows-AMD64/distribution-artifacts/CHECKSUMS.md`.
+- Todos os executáveis são `NotSigned`; o host não tem `signtool.exe`, certificado/secrets Authenticode nem NSIS. A chave pública de update está versionada; os secrets para assinar manifestos não estão configurados localmente.
+
+### Estado da publicação
+
+O remoto confirmou `origin/release/v1.0.0` em `52f35c04181b85379219ab55fc3192c63a5440a8` antes desta continuidade; o candidato local `d840797b` é descendente do SHA KIVER `d14154d2`. A tag Beta 7 não existe no remoto. O estado atual de GitHub Actions e do inventário de Releases não foi consultado. O smoke do instalador exato não foi executado porque `makensis.exe` não está disponível. Não criar tag nem publicar enquanto esses gates permanecerem abertos.
+## 1.0.0-beta.6 — 2026-09-29 — Usage/Capacity V2 and single release line
+
+- Composer Interview Engine: added per-dimension clarity/ambiguity, information-gain question priority, bounded QUICK/STANDARD/DEEP profiles and a single pressure-test pass for hidden trade-offs. Repository/memory-inferred facts are no longer surfaced by the web workspace as open questions.
+- Usage semantics: introduced provider-boundary `UsageObservation`, explicit `USED_PERCENT` / `REMAINING_PERCENT` semantics and independent `SUBSCRIPTION` / `API` resource channels without changing existing `UsageSnapshot` consumers.
+- Codex/AGY: percentage inversion/preservation now goes through one normalization function; Codex `0% used` is contract-tested as `100% remaining`, while AGY remaining percentages remain remaining percentages.
+- Multi-account routing: when every usable profile only has `ESTIMATED` quota evidence, Nexus ranks the measured estimates instead of discarding them and falling back to unrelated LRU. `LIVE/CACHED` evidence still outranks any estimate.
+- Capacity API: `quota_remaining` is again literal remaining capacity of the best usable pool (0..1). Multi-pool breadth remains an internal scheduler signal and is no longer encoded into the public quota field.
+- Provider compatibility: scheduler regressions cover Codex, AGY, Claude, OpenCode, Cursor and Gemini generically; AGY independent pool semantics remain covered separately.
+- Release engineering: `release/v1.0.0` is the only active release line. Release publication now fails closed unless the candidate SHA is exactly the canonical branch HEAD; CI no longer treats arbitrary `release/**` branches as active release targets.
+- Distribution remains a single rolling prerelease entry (`channel-beta`); historical beta branches/tags are evidence only and cannot authorize a new publication.
+
+## 1.0.0-beta.5 — 2026-09-28 — terminal paste & mouse isolation
+
+- Terminal paste atomic: preserved bracketed paste mode (`\x1b[?2004h`) in `TerminalOutputScrubber` so multiline text pasted into AGY and other provider TUIs enters atomically as a single block instead of submitting line-by-line with premature execution.
+- Terminal mouse tracking isolation: hardened `KeyboardModeReset` and `terminalKeyboardModeReset` across all TTY control and runtime recovery paths to explicitly disable normal (`?1000`), button-event (`?1002`), any-event (`?1003`), SGR extended (`?1006`), and urxvt (`?1015`) mouse tracking modes upon session exit, interrupt, or error.
+- Web terminal input sanitization: filtered raw and ESC-prefixed SGR mouse reports (`\x1b[<...M` and `[<...M`) in xterm.js forwarder and embedded metadata stripper.
+- LineShadow promotion cleanup: ensured delimiter stripping in `flushPasteBuf` does not leave residual leading spaces from replaced escape bytes.
+
+## 1.0.0-beta.4 — 2026-09-27 — unified beta hardening
+
+- Release engineering: a single canonical branch, `release/v1.0.0-beta`, now carries future 1.0 beta iterations. Beta 1/2/3 remain historical checkpoints rather than parallel release lines.
+- Distribution: prerelease publishing targets one rolling public entry, **Nexus 1.0 Beta** (`channel-beta`); the exact internal SemVer and source SHA remain in the signed update manifest.
+- Native shell: Desktop and HUD are ported to Wails v3.0.0-beta.25 without importing stale Mission/ExecutionRole/OpenCode code from the old migration branch.
+- Windows lifecycle: the browser helper is copied instead of hard-linked to the running executable, so cleanup can remove `ai-browser.exe` while the test/runtime process remains alive.
+- Windows tests: symlink-sensitive tests detect actual OS capability instead of failing merely because Developer Mode/admin privilege is unavailable.
+- Conversation tests: provider history fixtures isolate HOME/USERPROFILE/APPDATA/LOCALAPPDATA/XDG paths so real Codex history cannot contaminate synthetic test data.
+- Web tests: the process-wide Nexus singleton/SQLite store is closed before temporary data removal; optional hosts-file mutation can be disabled on locked-down runners.
+- OpenCode enforcement: effective-permission introspection is accepted as valid read-only evidence without fabricating a nonexistent `edit` tool event.
+- CI/homologation: Wails v3 native builds, exact framework evidence, release-branch push coverage and version-aware local evidence paths are wired into the beta gates.
+
+**Certification state:** source remediation/integration in progress; native same-SHA Linux/Windows/macOS evidence remains required before publishing Beta 4.
 
 ## 1.0.0-beta.3 — 2026-09-25 — V1 functional closure
 
@@ -140,3 +298,12 @@ coding agents (CLI, Web e Desktop). Isto **não** é um 1.0.0 estável.
 
 O SHA de freeze e a evidência de CI same-SHA ficam em
 [`DEV/validation/current/RELEASE_STATUS.md`](DEV/validation/current/RELEASE_STATUS.md).
+
+## Aditamento Windows — 2026-10-07 — worktree local
+
+- Corrigido invalid origin no WebView Wails: somente o Host exato wails.localhost passa quando uma origem desktop é reconhecida; hosts lookalike continuam bloqueados.
+- Corrigido o layout do Project Hub: erros ocupam toda a largura do formulário e o botão Adicionar Projeto mantém o rótulo em uma linha.
+- Acrescentados testes de segurança de origem e regressão visual E2E no viewport Windows 775x483.
+- Os gates Go e Web locais passaram. As oito suítes E2E passaram no worktree Windows isolado com as mesmas alterações.
+- O Desktop foi recompilado para validação, mas o reteste automatizado encerrou com código 0 antes de oito segundos; o binário de baseline repetiu o resultado. Exigir smoke nativo interativo na próxima certificação exact-SHA.
+- Os novos executáveis e checksums são somente evidência local: NotSigned, sem trust root, sem commit e sem publicação.

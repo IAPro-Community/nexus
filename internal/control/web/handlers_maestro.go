@@ -3,13 +3,17 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/update"
 )
@@ -98,6 +102,39 @@ func (h *NexusHandler) handleMaestroAdvice(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleMaestroVerify POST /api/v1/maestro/verify — evaluates completed checks and evidence references.
+// Nexus remains the only executor; this endpoint sends policy inputs to Maestro and never runs checks.
+func (h *NexusHandler) handleMaestroVerify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var request nexus.MaestroVerifyRequest
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid Maestro verification request")
+		return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid Maestro verification request")
+		return
+	}
+	response, err := nexus.NewMaestroClient().Verify(r.Context(), request)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"verification": response,
+			"error":        err.Error(),
+			"degraded":     true,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+const systemUpdatesCacheTTL = 5 * time.Minute
+
 // handleSystemUpdates GET /api/v1/system/updates — returns signed Nexus Update
 // Service status plus explicit Maestro maintenance status. The POST endpoint
 // below remains Maestro-only and never replaces the Nexus binary.
@@ -106,68 +143,148 @@ func (h *NexusHandler) handleSystemUpdates(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	forceRefresh := r.URL.Query().Get("refresh") == "1"
+	if !forceRefresh {
+		h.systemUpdatesMu.Lock()
+		if h.systemUpdatesCache != nil && time.Since(h.systemUpdatesCachedAt) < systemUpdatesCacheTTL {
+			cached := maps.Clone(h.systemUpdatesCache)
+			h.systemUpdatesMu.Unlock()
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+		h.systemUpdatesMu.Unlock()
+	}
+
 	client := nexus.NewMaestroClient()
 	mStatus := client.Status()
+	// The capability Version is the integration contract ("bridge-v1"), not
+	// the installed release; only a real semver takes part in the comparison.
 	maestroVer := "unknown"
-	if mStatus.Capabilities != nil {
-		maestroVer = mStatus.Capabilities.Version
+	maestroVersionStatus := "missing"
+	if mStatus.Available {
+		if installed := client.InstalledVersion(); installed != "" {
+			maestroVer = installed
+			maestroVersionStatus = "detected"
+		}
 	}
 
 	// Check npm registry for latest maestro version if available
-	latestMaestroVer := maestroVer
-	updateAvailable := false
+	latestMaestroVer := ""
 	if npmPath, err := exec.LookPath("npm"); err == nil {
-		cmd := exec.Command(npmPath, "view", "@iapro/orquestrador-maestro-cli", "version")
+		npmCtx, cancelNpm := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancelNpm()
+		cmd := exec.CommandContext(npmCtx, npmPath, "view", "@iapro/orquestrador-maestro-cli", "version")
+		executil.HideConsoleWindow(cmd)
 		if out, err := cmd.Output(); err == nil {
-			latestMaestroVer = strings.TrimSpace(string(out))
-			if latestMaestroVer != "" && maestroVer != "unknown" && latestMaestroVer != maestroVer {
-				updateAvailable = true
-			}
+			latestMaestroVer = nexus.NormalizeMaestroVersion(string(out))
 		}
 	}
+	updateAvailable := maestroUpdateAvailable(maestroVer, maestroVersionStatus, latestMaestroVer)
 
 	nexusUpdateCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	nexusCheck, nexusErr := checkNexusUpdate(nexusUpdateCtx)
-	nexusLatestVersion := buildinfo.Version
+	if nexusCheck != nil && nexusCheck.Channel == "beta" && !nexusCheck.UpdateAvailable {
+		// A beta should discover the signed stable channel once v1.0.0 ships.
+		// Do not replace a newer beta with an older stable release.
+		stableCheck, stableErr := checkNexusStableUpdate(nexusUpdateCtx)
+		if stableErr == nil && stableCheck != nil && stableCheck.UpdateAvailable {
+			nexusCheck, nexusErr = stableCheck, nil
+		}
+	}
+	nexusLatestVersion := ""
+	var nexusLatestSHA string
 	nexusUpdateAvailable := false
 	nexusInstallationMethod := update.MethodUnknown
 	nexusAllowsSelfUpdate := false
 	nexusChannel := "stable"
+	nexusUpdateStatus := "up_to_date"
 	var nexusUpdateInstruction string
 	var nexusUpdateError string
+	var nexusInstallerURL string
+	var nexusReleaseURL string
 	if nexusCheck != nil {
-		nexusLatestVersion = nexusCheck.LatestVersion
-		nexusUpdateAvailable = nexusCheck.UpdateAvailable
 		nexusInstallationMethod = nexusCheck.InstallationMethod
 		nexusAllowsSelfUpdate = nexusCheck.AllowsSelfUpdate
 		nexusUpdateInstruction = nexusCheck.Instruction
 		if nexusCheck.Channel != "" {
 			nexusChannel = nexusCheck.Channel
 		}
+		if nexusErr == nil {
+			nexusLatestVersion = nexusCheck.LatestVersion
+			nexusLatestSHA = nexusCheck.LatestSHA
+			nexusUpdateAvailable = nexusCheck.UpdateAvailable
+			if nexusCheck.Channel == "stable" && strings.Contains(buildinfo.Version, "-beta.") &&
+				nexusCheck.InstallationMethod == update.MethodStandalone {
+				nexusUpdateInstruction = "nexus update --channel=stable"
+			}
+			if nexusUpdateAvailable {
+				nexusUpdateStatus = "update_available"
+				// Only advertise links after the signed manifest validates. Downloads
+				// outside the public canonical repository are not presented as an
+				// "official installer", even when a custom registry was configured.
+				nexusReleaseURL = "https://github.com/IAPro-Community/nexus/releases/tag/" +
+					update.ChannelPointerTag(nexusChannel)
+				if nexusCheck.InstallerArtifact != nil &&
+					isOfficialNexusInstallerURL(nexusCheck.InstallerArtifact.URL) {
+					nexusInstallerURL = nexusCheck.InstallerArtifact.URL
+				}
+			}
+		}
 	}
 	if nexusErr != nil {
-		nexusUpdateError = nexusErr.Error()
+		nexusLatestVersion = ""
+		if errors.Is(nexusErr, update.ErrManifestNotPublished) {
+			nexusUpdateStatus = "channel_not_published"
+			nexusReleaseURL = "https://github.com/IAPro-Community/nexus/releases"
+		} else {
+			nexusUpdateStatus = "unavailable"
+			nexusUpdateError = nexusErr.Error()
+		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"nexus_version":             buildinfo.Version,
 		"nexus_commit":              buildinfo.Commit,
 		"nexus_build_date":          buildinfo.BuildDate,
 		"nexus_latest_version":      nexusLatestVersion,
+		"nexus_latest_sha":          nexusLatestSHA,
 		"nexus_update_available":    nexusUpdateAvailable,
+		"nexus_update_status":       nexusUpdateStatus,
 		"nexus_update_error":        nexusUpdateError,
 		"nexus_update_instruction":  nexusUpdateInstruction,
+		"nexus_installer_url":       nexusInstallerURL,
+		"nexus_release_url":         nexusReleaseURL,
 		"channel":                   nexusChannel,
 		"installation_method":       nexusInstallationMethod,
 		"allows_self_update":        nexusAllowsSelfUpdate,
 		"nexus_installation_method": nexusInstallationMethod,
 		"nexus_allows_self_update":  nexusAllowsSelfUpdate,
 		"maestro_version":           maestroVer,
+		"maestro_version_status":    maestroVersionStatus,
 		"maestro_latest_version":    latestMaestroVer,
 		"maestro_available":         mStatus.Available,
 		"update_available":          updateAvailable,
-	})
+	}
+
+	h.systemUpdatesMu.Lock()
+	h.systemUpdatesCache = maps.Clone(payload)
+	h.systemUpdatesCachedAt = time.Now()
+	h.systemUpdatesMu.Unlock()
+
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// isOfficialNexusInstallerURL prevents the native app's external-link action
+// from representing a third-party URL as a verified official package.
+func isOfficialNexusInstallerURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Hostname(), "github.com") ||
+		u.Port() != "" || u.User != nil {
+		return false
+	}
+	return strings.HasPrefix(u.EscapedPath(), "/IAPro-Community/nexus/releases/download/") &&
+		!strings.HasSuffix(u.Path, "/")
 }
 
 // performSystemUpdate is the explicit Maestro library updater. Tests stub this
@@ -192,4 +309,14 @@ func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, performSystemUpdate())
+}
+
+// maestroUpdateAvailable reports an update only when the installed release is
+// known and the registry publishes a strictly newer one. An unknown installed
+// version is never treated as outdated: that comparison was never made.
+func maestroUpdateAvailable(installed, installedStatus, latest string) bool {
+	if installedStatus != "detected" || installed == "" || latest == "" {
+		return false
+	}
+	return update.CompareVersions(installed, latest) < 0
 }

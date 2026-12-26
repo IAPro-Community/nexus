@@ -3,8 +3,11 @@ package driver
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
+	"github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
@@ -12,7 +15,7 @@ func TestDriverRegistryAndCapabilities(t *testing.T) {
 	reg := DefaultRegistry()
 	ctx := context.Background()
 
-	providers := []string{"codex", "agy", "claude", "opencode", "gemini", "fake"}
+	providers := []string{"codex", "agy", "claude", "opencode", "cursor", "fake"}
 	for _, p := range providers {
 		d, err := reg.Get(p)
 		if err != nil {
@@ -23,8 +26,18 @@ func TestDriverRegistryAndCapabilities(t *testing.T) {
 		}
 
 		effCaps := d.EffectiveCaps(ctx, model.Profile{Name: "default"})
-		if effCaps.Process.Status != CapabilitySupported || effCaps.Terminal.Status != CapabilitySupported {
-			t.Errorf("driver %s expected Process and Terminal supported, got %+v", p, effCaps)
+		wantStatus := CapabilitySupported
+		if p == "cursor" {
+			detection, _ := d.Detect(ctx)
+			if !detection.Installed {
+				wantStatus = CapabilityUnsupported
+			}
+		}
+		if effCaps.Process.Status != wantStatus || effCaps.Terminal.Status != wantStatus {
+			t.Errorf("driver %s expected Process and Terminal to match actual discovery, got %+v", p, effCaps)
+		}
+		if p == "opencode" && effCaps.Terminal.Mechanism != terminal.BackendMechanismForProvider(p) {
+			t.Errorf("OpenCode terminal mechanism = %q, want provider-specific %q", effCaps.Terminal.Mechanism, terminal.BackendMechanismForProvider(p))
 		}
 
 		// Truthful test: Codex and OpenCode without server adapters should NOT claim StructuredEvents supported
@@ -60,16 +73,60 @@ func TestDriverRegistryAndCapabilities(t *testing.T) {
 	}
 }
 
-func TestOpenCodeReadOnlyReviewUnsupportedUntilAgentProjection(t *testing.T) {
-	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
-	if caps.ReadOnlyReview.Status != CapabilityUnsupported {
-		t.Fatalf("OpenCode read-only review status = %s, want %s until permission-scoped Agent Projection exists", caps.ReadOnlyReview.Status, CapabilityUnsupported)
+func TestRegisteredDriversBooleanCapabilitiesMatchTestedEvidence(t *testing.T) {
+	ctx := context.Background()
+	for _, d := range DefaultRegistry().List() {
+		t.Run(d.ProviderID(), func(t *testing.T) {
+			p := model.Profile{Name: "capability-contract", Provider: d.ProviderID()}
+			evidence := d.EffectiveCaps(ctx, p)
+			legacy := d.Capabilities(ctx, p)
+			if want := evidence.ToBooleanCaps(); !reflect.DeepEqual(legacy, want) {
+				t.Fatalf("legacy capability claim diverged from tested evidence: got %+v, want %+v", legacy, want)
+			}
+		})
 	}
-	if caps.ReadOnlyReview.Tested {
-		t.Fatal("OpenCode read-only review must not be marked tested without a provider-backed enforcement probe")
+}
+
+func TestOpenCodeReadOnlyReviewFollowsOSSandboxAvailability(t *testing.T) {
+	// Without an OS sandbox the OpenCode permissions stay advisory: fail closed.
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		t.Skip("host has an OS sandbox; the fail-closed branch is covered by the sandbox package tests")
+	}
+	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
+	if caps.ReadOnlyReview.Status != CapabilityUnsupported || caps.ReadOnlyReview.Tested {
+		t.Fatalf("OpenCode read-only review without OS sandbox = %s tested=%v, want UNSUPPORTED/untested", caps.ReadOnlyReview.Status, caps.ReadOnlyReview.Tested)
 	}
 	if NewOpenCodeDriver().Capabilities(context.Background(), model.Profile{Name: "default"}).ReadOnlyReview {
 		t.Fatal("boolean compatibility view must not promote unsupported read-only review")
+	}
+}
+
+func TestOpenCodeReadOnlyReviewPromotedOnlyWithOSSandbox(t *testing.T) {
+	caps := NewOpenCodeDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		if caps.ReadOnlyReview.Status != CapabilitySupported || !caps.ReadOnlyReview.Tested {
+			t.Fatalf("OpenCode read-only review with OS sandbox = %s tested=%v, want SUPPORTED/tested", caps.ReadOnlyReview.Status, caps.ReadOnlyReview.Tested)
+		}
+		if !strings.Contains(caps.ReadOnlyReview.Mechanism, "OS sandbox") {
+			t.Fatalf("mechanism must name the OS sandbox boundary, got %q", caps.ReadOnlyReview.Mechanism)
+		}
+		return
+	}
+	if caps.ReadOnlyReview.Status == CapabilitySupported {
+		t.Fatal("OpenCode read-only review must stay unsupported without an OS sandbox")
+	}
+}
+
+func TestCodexReadOnlyReviewUsesVerifiedCodexExecIsolation(t *testing.T) {
+	caps := NewCodexDriver().EffectiveCaps(context.Background(), model.Profile{Name: "default"})
+	if caps.ReadOnlyReview.Status != CapabilitySupported {
+		t.Fatalf("Codex read-only review status=%s, want %s", caps.ReadOnlyReview.Status, CapabilitySupported)
+	}
+	if caps.ReadOnlyReview.Mechanism == "" {
+		t.Fatal("Codex read-only review must identify its enforced mechanism")
+	}
+	if !NewCodexDriver().Capabilities(context.Background(), model.Profile{Name: "default"}).ReadOnlyReview {
+		t.Fatal("Codex read-only review capability must project as supported")
 	}
 }
 
@@ -83,7 +140,6 @@ func TestHeadlessKickoffArgsMatchProviderCLIContracts(t *testing.T) {
 	}{
 		{name: "claude", d: NewClaudeDriver(), want: []string{"-p", "ship it"}},
 		{name: "agy", d: NewAGYDriver(), want: []string{"-p", "ship it"}},
-		{name: "gemini", d: NewGeminiDriver(), want: []string{"-p", "ship it"}},
 		{name: "opencode", d: NewOpenCodeDriver(), want: []string{"run", "ship it"}},
 		{name: "cursor", d: NewCursorDriver(), want: []string{"-p", "ship it", "--output-format", "text"}},
 	}
@@ -95,6 +151,31 @@ func TestHeadlessKickoffArgsMatchProviderCLIContracts(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("kickoff args mismatch: got %#v want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadOnlyReviewBooleanEvidenceProjection(t *testing.T) {
+	cases := []struct {
+		name     string
+		evidence CapabilityEvidence
+		want     bool
+	}{
+		{name: "supported and tested", evidence: CapabilityEvidence{Status: CapabilitySupported, Tested: true}, want: true},
+		{name: "supported but untested", evidence: CapabilityEvidence{Status: CapabilitySupported}, want: false},
+		{name: "partial", evidence: CapabilityEvidence{Status: CapabilityPartial, Tested: true}, want: false},
+		{name: "unsupported", evidence: CapabilityEvidence{Status: CapabilityUnsupported, Tested: true}, want: false},
+		{name: "unknown", evidence: CapabilityEvidence{Status: CapabilityUnknown, Tested: true}, want: false},
+		{name: "not tested", evidence: CapabilityEvidence{Status: CapabilityNotTested}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			caps := EffectiveCapabilities{
+				ReadOnlyReview: tc.evidence,
+			}
+			if got := caps.ToBooleanCaps().ReadOnlyReview; got != tc.want {
+				t.Fatalf("read_only_review = %t for %+v; want %t", got, tc.evidence, tc.want)
 			}
 		})
 	}

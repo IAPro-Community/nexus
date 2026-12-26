@@ -7,11 +7,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 func TestTryAcquireTUILockNonBlocking(t *testing.T) {
@@ -72,32 +73,45 @@ func TestMaintenanceLockBlocksNewTUILeases(t *testing.T) {
 	}
 }
 
-func TestRunAppServerRateLimitsRespectsTUILock(t *testing.T) {
-	home := t.TempDir()
+func TestRunAppServerRateLimitsUsesIsolatedHomeWhileTUILocked(t *testing.T) {
+	profileDir := t.TempDir()
+	home := filepath.Join(profileDir, "home")
+	writeAuth(t, filepath.Join(home, "auth.json"), "acct-lock", "lock@example.test")
+
 	lock, err := AcquireTUILock(home)
 	if err != nil {
 		t.Fatalf("AcquireTUILock: %v", err)
 	}
 	defer func() { _ = lock.Release() }()
 
-	var spawned atomic.Int32
+	var receivedHome string
 	prev := appServerCommand
 	t.Cleanup(func() { appServerCommand = prev })
 	appServerCommand = func(ctx context.Context, codexHome string) (*exec.Cmd, error) {
-		spawned.Add(1)
-		return prev(ctx, codexHome)
+		receivedHome = codexHome
+		return nil, errors.New("probe stopped in test")
 	}
 
-	_, err = runAppServerRateLimits(context.Background(), home)
-	if err == nil || !strings.Contains(err.Error(), "TUI") {
-		t.Fatalf("expected TUI busy error, got %v", err)
+	scope, err := readProfileScope(home, "test")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if spawned.Load() != 0 {
-		t.Fatalf("must not spawn app-server under TUI lock; spawned=%d", spawned.Load())
+	_, err = runAppServerRateLimits(context.Background(), home, scope)
+	if err == nil {
+		t.Fatal("expected probe error from test stub")
+	}
+	if receivedHome == "" {
+		t.Fatal("expected app-server probe to receive ephemeral CODEX_HOME")
+	}
+	if config.FilesystemPathsEquivalent(receivedHome, home) {
+		t.Fatalf("app-server must not use live TUI home %q", home)
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(profileDir, ".quota-probe-*")); len(leftovers) != 0 {
+		t.Fatalf("ephemeral probe dirs leaked: %v", leftovers)
 	}
 }
 
-func TestGetUsageSkipsMigrationAndAppServerWhileTUILocked(t *testing.T) {
+func TestGetUsageSkipsMutationAndIsolatesAppServerWhileTUILocked(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("AI_CLI_DATA_DIR", data)
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
@@ -116,9 +130,7 @@ func TestGetUsageSkipsMigrationAndAppServerWhileTUILocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	threadPath := filepath.Join(home, "thread_history_1.sqlite")
-	if err := os.Symlink(filepath.Join(hostSessions, "thread_history_1.sqlite"), threadPath); err != nil {
-		t.Fatal(err)
-	}
+	testutil.SymlinkOrSkip(t, filepath.Join(hostSessions, "thread_history_1.sqlite"), threadPath)
 
 	now := time.Now().UTC()
 	writeRollout(t, filepath.Join(home, "sessions", "rollout-busy.jsonl"), 12, 40, now.Add(time.Hour).Unix(), now, "")
@@ -129,17 +141,19 @@ func TestGetUsageSkipsMigrationAndAppServerWhileTUILocked(t *testing.T) {
 	}
 	defer func() { _ = lock.Release() }()
 
-	var spawned atomic.Int32
+	var seenHomes []string
 	prev := appServerCommand
 	t.Cleanup(func() { appServerCommand = prev })
 	appServerCommand = func(ctx context.Context, codexHome string) (*exec.Cmd, error) {
-		spawned.Add(1)
+		seenHomes = append(seenHomes, codexHome)
 		return prev(ctx, codexHome)
 	}
 
 	snap := New().GetUsage(context.Background(), model.Profile{Provider: "codex", Name: profileName})
-	if spawned.Load() != 0 {
-		t.Fatalf("app-server must not spawn while TUI lock is held; spawned=%d", spawned.Load())
+	for _, seen := range seenHomes {
+		if config.FilesystemPathsEquivalent(seen, home) {
+			t.Fatalf("app-server must never touch locked live home %q", home)
+		}
 	}
 	if len(snap.Windows) == 0 {
 		t.Fatalf("expected rollout windows while TUI locked, got %+v", snap)
@@ -155,6 +169,7 @@ func TestPrepareUsesCanonicalHomeOnly(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -179,6 +194,7 @@ func TestPrepareMigratesLegacyConfigBeforeCreatingCanonicalConfig(t *testing.T) 
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -228,6 +244,7 @@ func TestPrepareFailsFastWhenTUILocked(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 
@@ -254,6 +271,7 @@ func TestPrepareReusesReadyProfileWhileTUILeaseIsActive(t *testing.T) {
 	t.Setenv("AI_MANAGER_DATA_DIR", data)
 	t.Setenv("NEXUS_DATA_DIR", data)
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", hostHome)
 	home := filepath.Join(data, "profiles", "codex", "ready", "home")

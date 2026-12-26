@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/parsers/claude"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
@@ -26,12 +28,10 @@ func TestClaudeUsageFixtureMapsWindows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var response claudeUsageResponse
-	if err := json.Unmarshal(data, &response); err != nil {
+	windows, err := sdkclaude.ParseUsage(data)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	windows := claudeUsageWindows(response)
 	if len(windows) != 3 {
 		t.Fatalf("windows=%d want 3", len(windows))
 	}
@@ -159,3 +159,5 @@ func writeClaudeOAuthFixture(t *testing.T, home, accessToken string) {
 		t.Fatal(err)
 	}
 }
+
+func formatMillis(at time.Time) string { return strconv.FormatInt(at.UnixMilli(), 10) }

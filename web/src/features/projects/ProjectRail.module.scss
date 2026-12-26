@@ -1,22 +1,34 @@
 .rail {
-  --nx-project-rail-width: var(--nx-rail, 260px);
-  width: var(--nx-project-rail-width);
-  flex-basis: var(--nx-project-rail-width);
-  box-shadow: 8px 0 28px color-mix(in srgb, var(--nx-bg) 26%, transparent);
-  transition:
-    width 0.18s ease,
-    flex-basis 0.18s ease;
+  background: var(--nx-rail-bg);
+  color: var(--nx-rail-text);
 }
 
+.brand {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--nx-space-2);
+  height: 60px;
+  padding: 0 var(--nx-space-5);
+  color: var(--nx-rail-text-strong);
+  font-size: var(--nx-font-size-md);
+}
+
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--nx-radius-sm);
+}
+
+.rail .close {
+  display: none;
+  margin-left: auto;
+  color: var(--nx-rail-text-strong);
+}
+
+/* Below this width the menu is a drawer, so it needs its own way out. */
 @media (max-width: 1279px) {
-  .rail {
-    width: var(--nx-project-rail-width);
-    flex-basis: var(--nx-project-rail-width);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail {
-    transition: none;
+  .rail .close {
+    display: inline-flex;
   }
 }

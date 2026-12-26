@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -26,14 +28,16 @@ import (
 // PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE attribute. If ConPTY is unavailable
 // (e.g. Windows < 10.0.17763), Start falls back to standard pipes and reports
 // the backend truthfully as "standard pipes" (no resize / no raw mode).
-// Standard pipes are the default until ConPTY is explicitly enabled with
-// AI_CLI_ENABLE_CONPTY=1, because some Windows environments report a usable
-// ConPTY API while returning no bytes from the output channel.
+// Standard pipes remain the default for unknown or generic providers. Known
+// interactive coding CLIs use ConPTY automatically for keyboard navigation;
+// AI_CLI_ENABLE_CONPTY=1 opts other providers in and AI_CLI_DISABLE_CONPTY=1
+// preserves the compatibility fallback.
 
 const (
 	procThreadAttributePseudoConsole = 0x00020016
 	extendedStartupInfoPresent       = 0x00080000
 	createUnicodeEnvironment         = 0x00000400
+	startfUseStdHandles              = 0x00000100
 	stillActive                      = 0x00000103 // 259
 	numAttributesForConPTY           = 1
 )
@@ -49,10 +53,13 @@ var (
 	procInitializeProcThreadAttributeList = modKernel32.NewProc("InitializeProcThreadAttributeList")
 	procUpdateProcThreadAttribute         = modKernel32.NewProc("UpdateProcThreadAttribute")
 	procDeleteProcThreadAttributeList     = modKernel32.NewProc("DeleteProcThreadAttributeList")
+	procLocalAlloc                        = modKernel32.NewProc("LocalAlloc")
+	procLocalFree                         = modKernel32.NewProc("LocalFree")
 	procCloseHandle                       = modKernel32.NewProc("CloseHandle")
 	procWaitForSingleObject               = modKernel32.NewProc("WaitForSingleObject")
 	procGetExitCodeProcess                = modKernel32.NewProc("GetExitCodeProcess")
 	procTerminateProcess                  = modKernel32.NewProc("TerminateProcess")
+	procTerminateJobObject                = modKernel32.NewProc("TerminateJobObject")
 	procCreateJobObjectW                  = modKernel32.NewProc("CreateJobObjectW")
 	procSetInformationJobObject           = modKernel32.NewProc("SetInformationJobObject")
 	procAssignProcessToJobObject          = modKernel32.NewProc("AssignProcessToJobObject")
@@ -98,24 +105,69 @@ type processInformation struct {
 }
 
 type windowsBackend struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	inPipe    io.WriteCloser
-	rPipe     io.ReadCloser
-	hProcess  uintptr
-	pid       int
-	hPC       uintptr
-	hJob      uintptr
-	isConPTY  bool
-	mechanism string
+	mu         sync.Mutex
+	providerID string
+	cmd        *exec.Cmd
+	inPipe     io.WriteCloser
+	rPipe      io.ReadCloser
+	hProcess   uintptr
+	pid        int
+	hPC        uintptr
+	hJob       uintptr
+	isConPTY   bool
+	mechanism  string
 }
 
 func newPlatformBackend() Backend {
 	return &windowsBackend{}
 }
 
+func newPlatformBackendForProvider(providerID string) Backend {
+	return &windowsBackend{providerID: strings.TrimSpace(providerID)}
+}
+
 // BackendMechanism reports the platform's primary terminal backend.
 func BackendMechanism() string { return "Windows standard pipes (ConPTY opt-in)" }
+
+func platformBackendMechanismForProvider(providerID string) string {
+	if !shouldUseConPTY(providerID) {
+		return BackendMechanism()
+	}
+	if os.Getenv("AI_CLI_ENABLE_CONPTY") != "1" {
+		switch {
+		case strings.EqualFold(strings.TrimSpace(providerID), "codex"):
+			return "Windows ConPTY (automatic for supervised Codex)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "agy"):
+			return "Windows ConPTY (automatic for supervised AGY)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "opencode"):
+			return "Windows ConPTY (automatic for supervised OpenCode)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "claude"):
+			return "Windows ConPTY (automatic for supervised Claude)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "cursor"):
+			return "Windows ConPTY (automatic for supervised Cursor)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "zcode"):
+			return "Windows ConPTY (automatic for supervised ZCode)"
+		case strings.EqualFold(strings.TrimSpace(providerID), "shell"):
+			return "Windows ConPTY (automatic for interactive Shell)"
+		}
+	}
+	return "Windows ConPTY (explicit opt-in)"
+}
+
+func shouldUseConPTY(providerID string) bool {
+	if os.Getenv("AI_CLI_DISABLE_CONPTY") == "1" {
+		return false
+	}
+	if os.Getenv("AI_CLI_ENABLE_CONPTY") == "1" {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(providerID)) {
+	case "codex", "agy", "opencode", "claude", "cursor", "zcode", "shell":
+		return true
+	default:
+		return false
+	}
+}
 
 func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) error {
 	b.mu.Lock()
@@ -150,17 +202,20 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		return fmt.Errorf("CreatePipe failed (output): %v", e)
 	}
 
-	// 2. Create the pseudo console. Size is passed by value as a packed COORD.
+	// 2. Honor provider-specific defaults while preserving the global opt-in
+	// policy for other runtimes and the explicit compatibility override.
+	conPTYEnabled := shouldUseConPTY(b.providerID)
 	sizeVal := *(*uint32)(unsafe.Pointer(&coord{X: int16(initialCols), Y: int16(initialRows)}))
 	var hPC uintptr
-	r, _, e = procCreatePseudoConsole.Call(
-		uintptr(sizeVal), uintptr(hInRead), uintptr(hOutWrite), 0, uintptr(unsafe.Pointer(&hPC)))
-	if r != 0 || os.Getenv("AI_CLI_ENABLE_CONPTY") != "1" {
-		// CreatePseudoConsole returns HRESULT S_OK (0) on success. A non-zero
-		// HRESULT means ConPTY is unavailable. Even when ConPTY reports success,
-		// keep standard pipes as the default until AI_CLI_ENABLE_CONPTY=1.
-		if r == 0 {
-			_ = closePseudoConsole(hPC)
+	if conPTYEnabled {
+		r, _, _ = procCreatePseudoConsole.Call(
+			uintptr(sizeVal), hInRead, hOutWrite, 0, uintptr(unsafe.Pointer(&hPC)))
+	}
+	if !conPTYEnabled || r != 0 {
+		// CreatePseudoConsole returns HRESULT S_OK (0) on success. If ConPTY was
+		// requested but is unavailable, fall back to standard pipes truthfully.
+		if conPTYEnabled && r == 0 && hPC != 0 {
+			closePseudoConsole(hPC)
 			hPC = 0
 		}
 		childIn := os.NewFile(hInRead, "conpty-fallback-child-in")
@@ -171,13 +226,19 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		b.rPipe = outFile
 		b.pid = 0
 		b.isConPTY = false
-		b.mechanism = "standard pipes (ConPTY unavailable)"
-		if r == 0 && os.Getenv("AI_CLI_ENABLE_CONPTY") != "1" {
-			b.mechanism = "standard pipes (ConPTY opt-in)"
+		b.mechanism = "standard pipes (ConPTY opt-in disabled)"
+		if conPTYEnabled && r != 0 {
+			b.mechanism = "standard pipes (ConPTY unavailable)"
+		} else if os.Getenv("AI_CLI_DISABLE_CONPTY") == "1" {
+			b.mechanism = "standard pipes (ConPTY explicitly disabled)"
 		}
 		cmd.Stdin = childIn
 		cmd.Stdout = childOut
 		cmd.Stderr = childOut
+		if cmd.SysProcAttr == nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+		}
+		cmd.SysProcAttr.HideWindow = true
 		if err := cmd.Start(); err != nil {
 			_ = childIn.Close()
 			_ = childOut.Close()
@@ -209,24 +270,31 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return errors.New("InitializeProcThreadAttributeList failed to size attribute list")
 	}
-	attrBuf := make([]byte, attrSize)
+	attrMem, _, e := procLocalAlloc.Call(0, attrSize)
+	if attrMem == 0 {
+		_ = closeHandle(hInWrite)
+		_ = closeHandle(hOutRead)
+		closePseudoConsole(hPC)
+		return fmt.Errorf("LocalAlloc failed for process attribute list: %v", e)
+	}
+	defer procLocalFree.Call(attrMem)
 	r, _, e = procInitializeProcThreadAttributeList.Call(
-		uintptr(unsafe.Pointer(&attrBuf[0])), numAttributesForConPTY, 0, uintptr(unsafe.Pointer(&attrSize)))
+		attrMem, numAttributesForConPTY, 0, uintptr(unsafe.Pointer(&attrSize)))
 	if r == 0 {
 		_ = closeHandle(hInRead)
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return fmt.Errorf("InitializeProcThreadAttributeList failed: %v", e)
 	}
-	defer procDeleteProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attrBuf[0])))
+	defer procDeleteProcThreadAttributeList.Call(attrMem)
 
 	r, _, e = procUpdateProcThreadAttribute.Call(
-		uintptr(unsafe.Pointer(&attrBuf[0])),
+		attrMem,
 		0,
 		procThreadAttributePseudoConsole,
 		// PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE expects the HPCON handle
@@ -241,7 +309,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return fmt.Errorf("UpdateProcThreadAttribute (pseudo console) failed: %v", e)
 	}
 
@@ -254,7 +322,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return fmt.Errorf("invalid process spec for %q", cmd.Path)
 	}
 	commandLine, err := syscall.UTF16FromString(commandLineText)
@@ -263,7 +331,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return fmt.Errorf("invalid command line: %w", err)
 	}
 	envBlock := utf16EnvBlock(cmd.Environ())
@@ -275,14 +343,17 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 			_ = closeHandle(hOutWrite)
 			_ = closeHandle(hInWrite)
 			_ = closeHandle(hOutRead)
-			_ = closePseudoConsole(hPC)
+			closePseudoConsole(hPC)
 			return fmt.Errorf("invalid working directory %q: %w", cmd.Dir, err)
 		}
 	}
 
 	siEx := startupInfoEx{}
 	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
-	siEx.LpAttributeList = uintptr(unsafe.Pointer(&attrBuf[0]))
+	// ConPTY owns the terminal transport. Clearing inherited standard handles
+	// prevents the child from falling back to a host console behind Nexus.
+	siEx.StartupInfo.DwFlags = startfUseStdHandles
+	siEx.LpAttributeList = attrMem
 
 	var pi processInformation
 	r, _, e = procCreateProcessW.Call(
@@ -299,7 +370,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		_ = closeHandle(hOutWrite)
 		_ = closeHandle(hInWrite)
 		_ = closeHandle(hOutRead)
-		_ = closePseudoConsole(hPC)
+		closePseudoConsole(hPC)
 		return fmt.Errorf("CreateProcessW failed for %q: %v", appPath, e)
 	}
 	if pi.Thread != 0 {
@@ -362,13 +433,38 @@ func (b *windowsBackend) Close() error {
 		_ = b.inPipe.Close()
 		b.inPipe = nil
 	}
+	if b.isConPTY && b.hProcess != 0 {
+		_, _, _ = procTerminateProcess.Call(b.hProcess, 1)
+	}
+	if b.rPipe != nil {
+		// ConPTY can emit a final frame while closing. Drain concurrently so
+		// ClosePseudoConsole cannot deadlock behind a full synchronous pipe.
+		rPipe := b.rPipe
+		go func() {
+			buf := make([]byte, 4096)
+			for {
+				if _, err := rPipe.Read(buf); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	if b.hPC != 0 {
+		hPC := b.hPC
+		done := make(chan struct{})
+		go func() {
+			closePseudoConsole(hPC)
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+		b.hPC = 0
+	}
 	if b.rPipe != nil {
 		_ = b.rPipe.Close()
 		b.rPipe = nil
-	}
-	if b.hPC != 0 {
-		_ = closePseudoConsole(b.hPC)
-		b.hPC = 0
 	}
 	if b.hProcess != 0 {
 		_ = closeHandle(b.hProcess)
@@ -389,8 +485,14 @@ func (b *windowsBackend) Supervise() error {
 	}
 	process := b.hProcess
 	if process == 0 && b.cmd != nil && b.cmd.Process != nil {
-		const processAllAccess = 0x001F0FFF
-		h, _, _ := procOpenProcess.Call(processAllAccess, 0, uintptr(b.cmd.Process.Pid))
+		// AssignProcessToJobObject requires PROCESS_SET_QUOTA and
+		// PROCESS_TERMINATE. Avoid PROCESS_ALL_ACCESS: it is unnecessary and can
+		// be rejected by locked-down Windows environments.
+		const (
+			processTerminate = 0x0001
+			processSetQuota  = 0x0100
+		)
+		h, _, _ := procOpenProcess.Call(processTerminate|processSetQuota, 0, uintptr(b.cmd.Process.Pid))
 		process = h
 		if process != 0 {
 			b.hProcess = process
@@ -441,17 +543,42 @@ func (b *windowsBackend) Wait() error {
 	if h == 0 {
 		return nil
 	}
-	_, _, _ = procWaitForSingleObject.Call(h, ^uintptr(0)) // INFINITE
-	b.mu.Lock()
-	if b.rPipe != nil {
-		_ = b.rPipe.Close()
-		b.rPipe = nil
-	}
-	b.mu.Unlock()
 	var code uint32
+	result, _, getErr := procGetExitCodeProcess.Call(h, uintptr(unsafe.Pointer(&code)))
+	if result == 0 {
+		return getErr
+	}
+	if code == stillActive {
+		_, _, _ = procWaitForSingleObject.Call(h, ^uintptr(0)) // INFINITE
+	}
+	// Closing the read side unblocks pending readers, but a synchronous Close
+	// waits for any in-flight ReadFile, and conhost can delay the final EOF
+	// after the client exits (observed as multi-minute teardown stalls in CI).
+	// Bound the wait so a stuck conhost cannot pin Wait; the helper goroutine
+	// still completes the close when the EOF arrives.
+	b.mu.Lock()
+	rPipe := b.rPipe
+	b.rPipe = nil
+	b.mu.Unlock()
+	if rPipe != nil {
+		closed := make(chan struct{})
+		go func() {
+			_ = rPipe.Close()
+			close(closed)
+		}()
+		select {
+		case <-closed:
+		case <-time.After(2 * time.Second):
+		}
+	}
 	_, _, _ = procGetExitCodeProcess.Call(h, uintptr(unsafe.Pointer(&code)))
 	if code == stillActive {
 		return errors.New("process still active")
+	}
+	// Mirror exec.Cmd.Wait: the host classifies the runtime from this error, so
+	// a non-zero provider exit must not surface as a clean stop.
+	if code != 0 {
+		return fmt.Errorf("process exited with code %d", code)
 	}
 	return nil
 }
@@ -471,12 +598,19 @@ func (b *windowsBackend) WaitContext(ctx context.Context) error {
 func (b *windowsBackend) Signal(sig os.Signal) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	// Windows does not provide Unix-style SIGINT delivery through os.Process.Signal
+	// for ordinary child processes. Both the ConPTY and the safe pipe backend keep
+	// a writable provider stdin, so deliver Ctrl+C as the ETX byte the interactive
+	// provider expects. This is the same byte path used by attached user input and
+	// does not involve Nexus prompt interpretation.
+	if sig == os.Interrupt && b.inPipe != nil {
+		_, err := b.inPipe.Write([]byte{0x03})
+		return err
+	}
 	if b.isConPTY {
-		// Interrupt (Ctrl+C) is delivered to the pseudo console via the input pipe.
-		if sig == os.Interrupt && b.inPipe != nil {
-			_, _ = b.inPipe.Write([]byte{0x03})
-			return nil
-		}
+		// Other graceful signals have no direct ConPTY equivalent. SessionHost
+		// escalates to Kill after its bounded graceful-stop timeout.
 		return nil
 	}
 	if b.cmd != nil && b.cmd.Process != nil {
@@ -487,10 +621,39 @@ func (b *windowsBackend) Signal(sig os.Signal) error {
 
 func (b *windowsBackend) Kill() error {
 	b.mu.Lock()
+	hJob := b.hJob
 	h := b.hProcess
 	cmd := b.cmd
 	isConPTY := b.isConPTY
 	b.mu.Unlock()
+
+	// Once the backend is supervised, the Job Object is the process-tree
+	// authority. Killing only the root process can leave a child holding the
+	// PTY/pipe open; SessionHost waits for terminal drain before Close(), so
+	// that ordering can otherwise deadlock termination. Terminate the whole
+	// job first and keep the handle for the normal Close() cleanup.
+	if hJob != 0 {
+		r, _, e := procTerminateJobObject.Call(hJob, 1)
+		if r != 0 {
+			return nil
+		}
+		jobErr := fmt.Errorf("TerminateJobObject failed: %v", e)
+		if isConPTY {
+			if h != 0 {
+				if result, _, processErr := procTerminateProcess.Call(h, 1); result == 0 {
+					return fmt.Errorf("%v; TerminateProcess failed: %v", jobErr, processErr)
+				}
+			}
+			return jobErr
+		}
+		if cmd != nil && cmd.Process != nil {
+			if processErr := cmd.Process.Kill(); processErr != nil {
+				return fmt.Errorf("%v; process kill failed: %v", jobErr, processErr)
+			}
+		}
+		return jobErr
+	}
+
 	if isConPTY {
 		if h == 0 {
 			return nil
@@ -528,11 +691,10 @@ func (b *windowsBackend) Mechanism() string {
 	return b.mechanism
 }
 
-func closePseudoConsole(h uintptr) error {
+func closePseudoConsole(h uintptr) {
 	// ClosePseudoConsole is a void Win32 API. Its return register is undefined;
 	// interpreting it as BOOL can report false failures after a successful close.
 	_, _, _ = procClosePseudoConsole.Call(h)
-	return nil
 }
 
 func closeHandle(h uintptr) error {
@@ -642,11 +804,12 @@ func escapeArg(s string) string {
 func utf16EnvBlock(env []string) []uint16 {
 	var block []uint16
 	for _, e := range env {
-		block = append(block, syscall.StringToUTF16(e)...)
-	}
-	block = append(block, 0)
-	if len(block) == 0 {
+		block = append(block, utf16.Encode([]rune(e))...)
 		block = append(block, 0)
 	}
+	if len(block) == 0 {
+		return []uint16{0, 0}
+	}
+	block = append(block, 0)
 	return block
 }

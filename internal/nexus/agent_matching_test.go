@@ -42,6 +42,11 @@ func TestNormalizeAgentTaxonomy(t *testing.T) {
 		{"senior engineer", "senior-developer"},
 		{"diagnostician", "investigator"},
 		{"verifier", "qa"},
+		{"implementer", "developer"},
+		{"Implementer", "developer"},
+		{"IMPLEMENTER", "developer"},
+		{"executor", "developer"},
+		{"coding-agent", "developer"},
 	} {
 		if got := normalizeAgentTaxonomy(test.input); got != test.want {
 			t.Errorf("normalizeAgentTaxonomy(%q)=%q, want %q", test.input, got, test.want)
@@ -53,5 +58,18 @@ func TestAgentRequiredCapabilitiesExcludeResourceGates(t *testing.T) {
 	got := agentRequiredCapabilities([]string{"headless", "submit_prompt", "react"})
 	if len(got) != 1 || got[0] != "react" {
 		t.Fatalf("agent capabilities=%v, want [react]", got)
+	}
+}
+
+// The delegated single-turn path resolves the classifier's generic coding
+// role through the taxonomy; without this mapping the chat bridge fails with
+// 'delegated specialist role "implementer" is not registered'.
+func TestAgentModeForRoleResolvesImplementerViaTaxonomy(t *testing.T) {
+	mode, ok := AgentModeForRole("implementer")
+	if !ok {
+		t.Fatal("AgentModeForRole(implementer) must resolve")
+	}
+	if mode.Role != "developer" {
+		t.Fatalf("mode.Role=%q, want developer", mode.Role)
 	}
 }

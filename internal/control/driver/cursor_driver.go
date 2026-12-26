@@ -11,7 +11,6 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/security"
-	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 // CursorDriver controls the Cursor CLI Agent (cursor-agent / agent).
@@ -25,34 +24,7 @@ func (d *CursorDriver) ProviderID() string { return "cursor" }
 
 // Detect checks if cursor-agent or agent is installed in PATH or developer paths.
 func (d *CursorDriver) Detect(ctx context.Context) (model.DetectionResult, error) {
-	bin, err := spec.MustGet("cursor").ResolveBinary()
-	if err != nil {
-		return model.DetectionResult{Installed: false, Error: "cursor-agent binary not found in PATH"}, nil
-	}
-
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	if err != nil || strings.Contains(out, "No such file or directory") {
-		return model.DetectionResult{
-			Installed:  false,
-			BinaryPath: bin,
-			Error:      strings.TrimSpace(out),
-		}, nil
-	}
-
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	var version string
-	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		if !strings.HasPrefix(l, "Tip:") && l != "" {
-			version = l
-			break
-		}
-	}
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    version,
-	}, nil
+	return detectProviderCLI(ctx, "cursor", "cursor-agent binary not found in PATH", "--version")
 }
 
 // EffectiveCaps returns the live capability matrix for Cursor.
@@ -148,6 +120,9 @@ func (d *CursorDriver) Capabilities(ctx context.Context, p model.Profile) Contro
 }
 
 func (d *CursorDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("cursor")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -176,6 +151,9 @@ func (d *CursorDriver) CanResume(ctx context.Context, p model.Profile, providerS
 }
 
 func (d *CursorDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) != "" {
 		return spec.MustGet("cursor").Resume(providerSessionID), nil
 	}
@@ -183,5 +161,8 @@ func (d *CursorDriver) BuildResumeArgs(ctx context.Context, p model.Profile, pro
 }
 
 func (d *CursorDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("cursor", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("cursor").Kickoff(kickoffPrompt), nil
 }

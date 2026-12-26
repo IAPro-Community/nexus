@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultThemePreferences,
   getThemePresetPalette,
+  getThemePresetFinish,
   normalizeThemePreferences,
   resolveScheme,
+  resolveVisualFinish,
   resolveThemeStyleVariables,
   themeStorageKey,
   type ThemePreferences,
+  type ThemePresetKey,
 } from './theme';
 import { THEME_PRESETS } from './themePresets';
 
@@ -51,12 +54,15 @@ describe('theme model', () => {
     } as unknown as ThemePreferences);
     expect(value).toEqual({
       scheme: 'system',
-      accent: 'purple',
+      accent: 'blue',
       density: 'compact',
+      visualFinish: 'flat',
       reducedMotion: false,
       preset: 'nexus-dark',
       isCustomized: false,
       fontScale: 1.0,
+      fontFamily: 'default',
+      iconStyle: 'default',
     });
   });
 
@@ -66,9 +72,12 @@ describe('theme model', () => {
       scheme: 'dark',
       accent: 'blue',
       density: 'comfortable',
+      visualFinish: 'subtle-gradient',
       reducedMotion: true,
       isCustomized: false,
       fontScale: 1.15,
+      fontFamily: 'readable',
+      iconStyle: 'light',
     };
     const serialized = JSON.stringify(original);
     const parsed = JSON.parse(serialized);
@@ -76,19 +85,194 @@ describe('theme model', () => {
     expect(normalized).toEqual(original);
   });
 
-  it('contains comprehensive suite of 10 presets', () => {
+  it('uses flat finish for legacy saved preferences without changing their palette', () => {
+    const legacy = normalizeThemePreferences({
+      preset: 'nord',
+      scheme: 'dark',
+      density: 'comfortable',
+    });
+    expect(legacy.preset).toBe('nord');
+    expect(legacy.density).toBe('comfortable');
+    expect(legacy.visualFinish).toBe('flat');
+    expect(resolveVisualFinish(legacy, 'dark')).toBe('flat');
+    expect(resolveThemeStyleVariables(legacy, 'dark')['--nx-bg']).toBe('#242933');
+  });
+
+  it('validates finish independently and protects high contrast', () => {
+    const prefs = normalizeThemePreferences({
+      ...defaultThemePreferences,
+      preset: 'paper-flat',
+      visualFinish: 'subtle-gradient',
+    });
+    expect(resolveVisualFinish(prefs, 'light')).toBe('subtle-gradient');
+    expect(resolveVisualFinish(prefs, 'high-contrast')).toBe('standard');
+    expect(
+      normalizeThemePreferences({
+        visualFinish: 'neon',
+      } as unknown as ThemePreferences).visualFinish,
+    ).toBe('flat');
+  });
+
+  it('repairs persisted preset/scheme mismatches when the theme is not customized', () => {
+    expect(
+      normalizeThemePreferences({
+        ...defaultThemePreferences,
+        preset: 'nord-light',
+        scheme: 'dark',
+        isCustomized: false,
+      }).scheme,
+    ).toBe('light');
+
+    expect(
+      normalizeThemePreferences({
+        ...defaultThemePreferences,
+        preset: 'high-contrast-dark',
+        scheme: 'light',
+        isCustomized: false,
+      }).scheme,
+    ).toBe('high-contrast');
+  });
+
+  it('preserves system-following defaults and explicit customized schemes', () => {
+    expect(normalizeThemePreferences(defaultThemePreferences).scheme).toBe('system');
+
+    expect(
+      normalizeThemePreferences({
+        ...defaultThemePreferences,
+        ...defaultThemePreferences,
+        preset: 'nord',
+        scheme: 'light',
+        isCustomized: true,
+      }).scheme,
+    ).toBe('light');
+  });
+
+  it('contains the Nexus 1.0 preset suite, including the approved visual themes', () => {
     const keys = Object.keys(THEME_PRESETS);
-    expect(keys).toContain('nexus-dark');
-    expect(keys).toContain('nexus-light');
-    expect(keys).toContain('midnight');
-    expect(keys).toContain('nord');
-    expect(keys).toContain('dracula');
-    expect(keys).toContain('monokai');
-    expect(keys).toContain('solarized-dark');
-    expect(keys).toContain('solarized-light');
-    expect(keys).toContain('high-contrast-dark');
-    expect(keys).toContain('high-contrast-light');
-    expect(keys.length).toBeGreaterThanOrEqual(10);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'nexus-dark',
+        'nexus-light',
+        'slate-flat',
+        'paper-flat',
+        'clay-flat',
+        'nexus-dusk',
+        'ember-studio',
+        'midnight',
+        'nord',
+        'dracula',
+        'monokai',
+        'solarized-dark',
+        'solarized-light',
+        'graphite-focus',
+        'vasco-noir',
+        'nord-light',
+        'aurora-ops',
+        'obsidian',
+        'high-contrast-dark',
+        'high-contrast-light',
+      ]),
+    );
+    expect(keys.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('keeps registry keys, ids and primary accent tokens consistent', () => {
+    const names = new Set<string>();
+
+    for (const [key, definition] of Object.entries(THEME_PRESETS)) {
+      expect(definition.id).toBe(key);
+      expect(definition.accent).toBe(definition.vars['--nx-accent']);
+      expect(names.has(definition.name), `Duplicate theme name: ${definition.name}`).toBe(false);
+      names.add(definition.name);
+    }
+  });
+
+  it('preserves the first three flat presets without changing legacy preset finishes', () => {
+    for (const preset of ['slate-flat', 'paper-flat', 'clay-flat'] as const) {
+      expect(THEME_PRESETS[preset].finish).toBe('flat');
+      expect(THEME_PRESETS[preset].vars['--nx-bg']).not.toBe(
+        THEME_PRESETS[preset].vars['--nx-surface'],
+      );
+    }
+
+    expect(getThemePresetFinish('nexus-dark')).toBe('standard');
+    expect(getThemePresetFinish('monokai')).toBe('standard');
+    expect(getThemePresetFinish('obsidian')).toBe('standard');
+  });
+
+  it('uses a dedicated restrained gradient finish for Nexus Dusk only', () => {
+    const orca = THEME_PRESETS['nexus-dusk'];
+    expect(orca.finish).toBe('subtle-gradient');
+    expect(getThemePresetFinish('nexus-dusk')).toBe('subtle-gradient');
+    expect(orca.scheme).toBe('dark');
+    expect(orca.vars['--nx-bg']).toBe('#0b0c0e');
+    expect(orca.vars['--nx-surface']).toBe('#17191c');
+    expect(getThemePresetFinish('slate-flat')).toBe('flat');
+    expect(getThemePresetFinish('nexus-dark')).toBe('standard');
+  });
+
+  it('preserves Nexus Dusk selection and consistent scheme after a persisted reload', () => {
+    const normalized = normalizeThemePreferences({
+      ...defaultThemePreferences,
+      preset: 'nexus-dusk',
+      scheme: 'light',
+      density: 'comfortable',
+      isCustomized: false,
+    });
+    expect(normalized.preset).toBe('nexus-dusk');
+    expect(normalized.scheme).toBe('dark');
+    expect(normalized.density).toBe('comfortable');
+    expect(resolveThemeStyleVariables(normalized, 'dark')['--nx-bg']).toBe('#0b0c0e');
+  });
+
+  it('restores a flat preset after persistence without affecting user density', () => {
+    const normalized = normalizeThemePreferences({
+      ...defaultThemePreferences,
+      preset: 'paper-flat',
+      scheme: 'dark',
+      density: 'comfortable',
+      isCustomized: false,
+    });
+
+    expect(normalized.preset).toBe('paper-flat');
+    expect(normalized.scheme).toBe('light');
+    expect(normalized.density).toBe('comfortable');
+    expect(resolveThemeStyleVariables(normalized, 'light')['--nx-bg']).toBe('#f4f5f3');
+  });
+
+  it('keeps font and icon settings independent from the theme preset and scheme', () => {
+    const prefs = normalizeThemePreferences({
+      ...defaultThemePreferences,
+      preset: 'ember-studio',
+      scheme: 'light',
+      fontFamily: 'readable',
+      iconStyle: 'bold',
+      isCustomized: false,
+    });
+    expect(prefs.preset).toBe('ember-studio');
+    expect(prefs.scheme).toBe('dark');
+    expect(prefs.fontFamily).toBe('readable');
+    expect(prefs.iconStyle).toBe('bold');
+    expect(THEME_PRESETS['ember-studio'].finish).toBe('flat');
+  });
+
+  it('repairs invalid font and icon settings from persisted storage', () => {
+    const prefs = normalizeThemePreferences({
+      fontFamily: 'remote-url',
+      iconStyle: 'image-html',
+    } as unknown as ThemePreferences);
+    expect(prefs.fontFamily).toBe('default');
+    expect(prefs.iconStyle).toBe('default');
+  });
+
+  it('provides defaults for legacy preferences saved before font/icon selectors', () => {
+    const prefs = normalizeThemePreferences({
+      ...defaultThemePreferences,
+      fontFamily: undefined,
+      iconStyle: undefined,
+    });
+    expect(prefs.fontFamily).toBe('default');
+    expect(prefs.iconStyle).toBe('default');
   });
 
   it('normalizes out-of-bound fontScale values', () => {
@@ -118,14 +302,16 @@ describe('resolveThemeStyleVariables', () => {
       'light',
     );
 
-    expect(vars['--nx-bg']).toBe('#f4f6fa');
+    expect(vars['--nx-bg']).toBe('#f5f5f5');
     expect(vars['--nx-surface']).toBe('#ffffff');
-    expect(vars['--nx-text']).toBe('#141821');
+    expect(vars['--nx-text']).toBe('#242424');
+    expect(vars['--nx-subtle']).toBe('#707070');
   });
 
   it('aplica variáveis nativas do preset quando isCustomized é false', () => {
     const vars = resolveThemeStyleVariables(
       {
+        ...defaultThemePreferences,
         preset: 'nord',
         scheme: 'dark',
         accent: 'blue',
@@ -144,6 +330,7 @@ describe('resolveThemeStyleVariables', () => {
     // Quando isCustomized é true, deve vencer o override manual
     const vars = resolveThemeStyleVariables(
       {
+        ...defaultThemePreferences,
         preset: 'nord',
         scheme: 'light',
         accent: 'purple',
@@ -154,9 +341,9 @@ describe('resolveThemeStyleVariables', () => {
       },
       'light',
     );
-    expect(vars['--nx-bg']).toBe('#f4f6fa'); // Sobrescrito pelo Light
+    expect(vars['--nx-bg']).toBe('#f5f5f5'); // Sobrescrito pelo Light
     expect(vars['--nx-accent']).toBe('#8b5cf6'); // Sobrescrito pelo Purple
-    expect(vars['--nx-accent-text']).toBe('#bba5ff');
+    expect(vars['--nx-accent-text']).toBe('#6d28d9');
   });
 
   it('não emite variáveis indefinidas, nulas ou vazias', () => {
@@ -180,7 +367,7 @@ describe('resolveThemeStyleVariables', () => {
   });
 });
 
-describe('WCAG AA Contrast Automation for all 10 presets', () => {
+describe('WCAG AA contrast automation for every registered preset', () => {
   it('satisfies WCAG AA contrast ratio for normal text (>= 4.5) and UI accent components (>= 3.0)', () => {
     for (const [id, def] of Object.entries(THEME_PRESETS)) {
       const bg = def.vars['--nx-bg'];
@@ -202,6 +389,150 @@ describe('WCAG AA Contrast Automation for all 10 presets', () => {
         accentOnSurface,
         `Preset ${id} accent/surface contrast must be >= 3.0:1`,
       ).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it('keeps accent text readable on application and panel surfaces', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      for (const background of ['--nx-bg', '--nx-surface'] as const) {
+        expect(
+          contrastRatio(def.vars['--nx-accent-text'], def.vars[background]),
+          `Preset ${id} accent-text/${background} contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('keeps secondary text readable on both application and panel surfaces', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      const bg = def.vars['--nx-bg'];
+      const surface = def.vars['--nx-surface'];
+
+      for (const token of ['--nx-muted', '--nx-subtle'] as const) {
+        expect(
+          contrastRatio(def.vars[token], bg),
+          `Preset ${id} ${token}/bg contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(def.vars[token], surface),
+          `Preset ${id} ${token}/surface contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('keeps semantic status text readable on every preset surface', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      const vars = resolveThemeStyleVariables(
+        {
+          ...defaultThemePreferences,
+          preset: id as ThemePresetKey,
+          scheme: def.scheme,
+          isCustomized: false,
+        },
+        def.scheme,
+      );
+
+      for (const token of ['--nx-success', '--nx-warning', '--nx-danger', '--nx-info'] as const) {
+        expect(
+          contrastRatio(vars[token], vars['--nx-surface']),
+          `Preset ${id} ${token}/surface contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      expect(
+        contrastRatio(vars['--nx-warning'], vars['--nx-warning-contrast']),
+        `Preset ${id} warning/control text contrast must be >= 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('derives readable text for accent-filled controls in every preset', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      const vars = resolveThemeStyleVariables(
+        {
+          ...defaultThemePreferences,
+          preset: id as ThemePresetKey,
+          scheme: def.scheme,
+          isCustomized: false,
+        },
+        def.scheme,
+      );
+
+      expect(
+        contrastRatio(vars['--nx-accent'], vars['--nx-accent-contrast']),
+        `Preset ${id} accent/control text contrast must be >= 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(vars['--nx-accent-hover'], vars['--nx-accent-contrast']),
+        `Preset ${id} accent-hover/control text contrast must be >= 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps custom accent overrides readable in every explicit scheme', () => {
+    for (const scheme of ['dark', 'light', 'high-contrast'] as const) {
+      for (const accent of ['purple', 'blue', 'cyan', 'neutral'] as const) {
+        const vars = resolveThemeStyleVariables(
+          {
+            ...defaultThemePreferences,
+            preset: 'nexus-dark',
+            scheme,
+            accent,
+            isCustomized: true,
+          },
+          scheme,
+        );
+
+        expect(
+          contrastRatio(vars['--nx-accent'], vars['--nx-accent-contrast']),
+          `${scheme}/${accent} accent/control text contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(vars['--nx-accent-hover'], vars['--nx-accent-contrast']),
+          `${scheme}/${accent} accent-hover/control text contrast must be >= 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const background of ['--nx-bg', '--nx-surface'] as const) {
+          expect(
+            contrastRatio(vars['--nx-accent-text'], vars[background]),
+            `${scheme}/${accent} accent-text/${background} contrast must be >= 4.5:1`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it('keeps explicit high-contrast presets above AAA text contrast', () => {
+    for (const id of ['high-contrast-dark', 'high-contrast-light'] as const) {
+      const definition = THEME_PRESETS[id];
+      const bg = definition.vars['--nx-bg'];
+      const surface = definition.vars['--nx-surface'];
+
+      for (const token of ['--nx-text', '--nx-text-soft', '--nx-muted', '--nx-subtle'] as const) {
+        expect(
+          contrastRatio(definition.vars[token], bg),
+          `High Contrast ${id} ${token}/bg contrast must be >= 7:1`,
+        ).toBeGreaterThanOrEqual(7);
+      }
+      for (const background of ['--nx-bg', '--nx-surface'] as const) {
+        expect(
+          contrastRatio(definition.vars['--nx-accent'], definition.vars[background]),
+          `High Contrast ${id} accent/${background} contrast must be >= 7:1`,
+        ).toBeGreaterThanOrEqual(7);
+      }
+      expect(contrastRatio(definition.vars['--nx-text'], surface)).toBeGreaterThanOrEqual(7);
+    }
+  });
+
+  it('keeps High Contrast Light semantic status text readable on its surface', () => {
+    const definition = THEME_PRESETS['high-contrast-light'];
+    const surface = definition.vars['--nx-surface'];
+
+    for (const token of ['--nx-success', '--nx-warning', '--nx-danger', '--nx-info'] as const) {
+      expect(
+        contrastRatio(definition.vars[token], surface),
+        `High Contrast Light ${token} must be >= 4.5:1 on surface`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

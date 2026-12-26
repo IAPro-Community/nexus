@@ -12,13 +12,14 @@ import {
 import { useTranslation } from 'react-i18next';
 import { DropdownMenu, IconButton } from '../../design-system';
 import styles from './ChromeOverflowMenu.module.scss';
+import type { SettingsSection } from '../../features/settings/settingsSections';
 
 export const ChromeOverflowMenu: React.FC<{
   zenMode?: boolean;
   updateAvailable?: boolean;
   onCommand: () => void;
   onOpenWelcome: () => void;
-  onSettings: (tab?: 'appearance' | 'updates' | 'remote') => void;
+  onSettings: (section?: SettingsSection) => void;
   onToggleZenMode?: () => void;
 }> = ({
   zenMode = false,
@@ -31,7 +32,7 @@ export const ChromeOverflowMenu: React.FC<{
   const { t } = useTranslation();
 
   return (
-    <div className={`nx-chrome-compact ${styles.root}`}>
+    <div className={styles.root}>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
           <IconButton className={styles.trigger} label={t('shell.moreActions', 'More actions')}>
@@ -59,7 +60,7 @@ export const ChromeOverflowMenu: React.FC<{
               </button>
             </DropdownMenu.Item>
             {updateAvailable ? (
-              <DropdownMenu.Item asChild onSelect={() => onSettings('updates')}>
+              <DropdownMenu.Item asChild onSelect={() => onSettings('general')}>
                 <button type="button" className={styles.item}>
                   <ArrowUpCircle size={16} aria-hidden="true" />
                   {t('settings.updates')}

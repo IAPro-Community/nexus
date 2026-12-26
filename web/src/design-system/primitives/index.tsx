@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export type Tone = 'default' | 'brand' | 'success' | 'warning' | 'danger' | 'info' | 'ghost';
+import { IconButton, type Tone } from './IconButton';
+export { IconButton, type Tone };
 
 export const Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -23,21 +24,6 @@ export const Button: React.FC<
     data-tone={tone}
     data-size={size}
     className={`nx-button ${className}`.trim()}
-    {...props}
-  >
-    {children}
-  </button>
-);
-
-export const IconButton: React.FC<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tone?: Tone }
-> = ({ label, tone = 'ghost', className = '', children, ...props }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={props.title || label}
-    data-tone={tone}
-    className={`nx-icon-button ${className}`.trim()}
     {...props}
   >
     {children}
@@ -134,11 +120,18 @@ export const Select: React.FC<{
   'aria-label': ariaLabel,
   children,
 }) => {
+  // A constrained width clips long option labels ("Automático (o Nexus
+  // escolhe)"). Expose the full current label as a tooltip so the choice stays
+  // readable wherever the select is narrow.
+  const selectedLabel =
+    options?.find((option) => option.value === value)?.label || placeholder || value;
+
   const selectElement = (
     <select
       id={id}
       name={name}
       disabled={disabled}
+      title={selectedLabel}
       aria-label={ariaLabel || (typeof label === 'string' ? label : undefined)}
       className={`nx-select ${selectClassName}`.trim()}
       style={selectStyle}
@@ -183,7 +176,8 @@ export const Switch: React.FC<{
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
-}> = ({ checked, onChange, label, description }) => (
+  disabled?: boolean;
+}> = ({ checked, onChange, label, description, disabled }) => (
   <label className="nx-switch-row">
     <button
       type="button"
@@ -191,6 +185,7 @@ export const Switch: React.FC<{
       aria-checked={checked}
       className="nx-switch"
       data-checked={checked ? 'true' : 'false'}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
     >
       <span />
@@ -205,24 +200,119 @@ export const Switch: React.FC<{
 export const Segmented: React.FC<{
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean; title?: string }[];
   ariaLabel: string;
 }> = ({ value, onChange, options, ariaLabel }) => (
-  <div className="nx-segmented" role="radiogroup" aria-label={ariaLabel}>
+  <ChoiceGroup className="nx-segmented" ariaLabel={ariaLabel}>
     {options.map((option) => (
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value === option.value}
+      <ChoiceOption
+        selected={value === option.value}
         data-active={value === option.value ? 'true' : 'false'}
         className="nx-segmented__item"
         key={option.value}
-        onClick={() => onChange(option.value)}
+        disabled={option.disabled}
+        title={option.title}
+        onSelect={() => onChange(option.value)}
       >
         {option.label}
-      </button>
+      </ChoiceOption>
     ))}
-  </div>
+  </ChoiceGroup>
+);
+
+export const ChoiceGroup: React.FC<
+  Omit<React.HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label'> & {
+    ariaLabel: string;
+  }
+> = ({ ariaLabel, className = '', children, onKeyDown, ...props }) => {
+  const groupRef = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    const options = Array.from(
+      groupRef.current?.querySelectorAll<HTMLButtonElement>(
+        'button[role="radio"]:not(:disabled)',
+      ) || [],
+    );
+    if (options.length === 0) return;
+
+    const selected = options.find((option) => option.getAttribute('aria-checked') === 'true');
+    for (const option of options) {
+      option.tabIndex = option === (selected || options[0]) ? 0 : -1;
+    }
+  }, [children]);
+
+  return (
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={`nx-choice-group ${className}`.trim()}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented) return;
+
+        const navigationKeys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+        if (!navigationKeys.includes(event.key)) return;
+        if (
+          !(event.target instanceof HTMLElement) ||
+          event.target.getAttribute('role') !== 'radio'
+        ) {
+          return;
+        }
+
+        const options = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            'button[role="radio"]:not(:disabled)',
+          ),
+        );
+        if (options.length === 0) return;
+
+        const currentIndex = options.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIndex = currentIndex >= 0 ? currentIndex : 0;
+
+        if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = options.length - 1;
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+          nextIndex = (nextIndex + 1) % options.length;
+        } else {
+          nextIndex = (nextIndex - 1 + options.length) % options.length;
+        }
+
+        event.preventDefault();
+        options[nextIndex]?.focus();
+        options[nextIndex]?.click();
+      }}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+};
+
+export const ChoiceOption: React.FC<
+  Omit<
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
+    'onSelect' | 'type' | 'role' | 'aria-checked' | 'tabIndex'
+  > & {
+    selected: boolean;
+    onSelect: () => void;
+  }
+> = ({ selected, onSelect, className = '', onClick, children, ...props }) => (
+  <button
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    data-selected={selected ? 'true' : 'false'}
+    tabIndex={selected ? 0 : -1}
+    className={`nx-choice-option ${className}`.trim()}
+    onClick={(event) => {
+      onClick?.(event);
+      if (!event.defaultPrevented) onSelect();
+    }}
+    {...props}
+  >
+    {children}
+  </button>
 );
 
 export const Progress: React.FC<{ value: number; label: string }> = ({ value, label }) => (
@@ -442,5 +532,3 @@ export const SearchInput: React.FC<{
     </label>
   );
 };
-
-export * from './ContextDrawer';

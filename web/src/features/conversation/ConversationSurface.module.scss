@@ -126,6 +126,119 @@
   color: var(--nx-text);
 }
 
+.markdownPart {
+  position: relative;
+  font-size: inherit;
+  line-height: 1.55;
+  color: var(--nx-text);
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0.6em 0 0.3em;
+    line-height: 1.3;
+    color: var(--nx-text-bright);
+  }
+
+  h1 {
+    font-size: 1.15em;
+  }
+  h2 {
+    font-size: 1.08em;
+  }
+  h3,
+  h4 {
+    font-size: 1em;
+  }
+
+  p {
+    margin: 0.4em 0;
+    white-space: pre-wrap;
+  }
+
+  ul,
+  ol {
+    margin: 0.4em 0;
+    padding-left: 1.4em;
+  }
+
+  code {
+    padding: 0.1em 0.35em;
+    border-radius: var(--nx-radius-sm);
+    background: var(--nx-surface-3);
+    font-family: var(--nx-font-mono, monospace);
+    font-size: 0.92em;
+  }
+
+  pre {
+    margin: 0.5em 0;
+    padding: 0.6em 0.8em;
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-terminal-bg);
+    border: 1px solid var(--nx-border);
+    overflow-x: auto;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+
+    code {
+      padding: 0;
+      background: transparent;
+      color: var(--nx-terminal-text);
+    }
+  }
+
+  blockquote {
+    margin: 0.4em 0;
+    padding-left: 0.8em;
+    border-left: 3px solid var(--nx-accent);
+    color: var(--nx-text-muted);
+  }
+
+  table {
+    border-collapse: collapse;
+    margin: 0.5em 0;
+
+    th,
+    td {
+      padding: 0.25em 0.6em;
+      border: 1px solid var(--nx-border);
+    }
+  }
+
+  a {
+    color: var(--nx-accent);
+  }
+}
+
+.copyButton {
+  position: absolute;
+  top: -10px;
+  right: 0;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--nx-border);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-muted);
+  font-size: var(--nx-font-size-3xs, 0.72rem);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 1;
+
+  &:hover {
+    border-color: var(--nx-accent);
+    color: var(--nx-accent);
+  }
+}
+
+.markdownPart:hover .copyButton {
+  opacity: 1;
+}
+
 .structuredPart {
   margin: 0;
   padding: 0.75rem 0.85rem;
@@ -269,9 +382,9 @@
   margin: 0.35rem auto;
   padding: 0.55rem 0.75rem;
   border-radius: var(--nx-radius-sm, 8px);
-  border: 1px solid color-mix(in srgb, var(--nx-danger, #f87171) 50%, var(--nx-border));
-  color: var(--nx-danger, #f87171);
-  background: color-mix(in srgb, var(--nx-danger, #f87171) 10%, var(--nx-surface));
+  border: 1px solid color-mix(in srgb, var(--nx-danger) 50%, var(--nx-border));
+  color: var(--nx-danger);
+  background: color-mix(in srgb, var(--nx-danger) 10%, var(--nx-surface));
   max-width: 52rem;
   width: calc(100% - 3rem);
 }
@@ -344,5 +457,178 @@
   .message {
     grid-template-columns: 1.75rem minmax(0, 1fr);
     gap: 0.5rem;
+  }
+}
+
+.document {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: -2px;
+  }
+}
+
+.shell[data-variant='plain'] {
+  background: transparent;
+
+  .avatar {
+    display: none;
+  }
+
+  .message {
+    display: flex;
+  }
+
+  .user {
+    justify-content: flex-end;
+  }
+
+  .system {
+    display: block;
+    align-self: stretch;
+    max-width: 100%;
+    margin-inline: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .bubble {
+    max-width: min(85%, 40rem);
+    padding: var(--nx-space-2) var(--nx-space-4);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-accent-soft);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .bubble p {
+    margin: 0;
+  }
+
+  /* The rendered Markdown brings its own spacing; its source line breaks add nothing. */
+  .textPart {
+    white-space: normal;
+  }
+
+  /* Under the answer, where it covers no text and touch can reach it. */
+  .markdownPart {
+    display: flex;
+    flex-direction: column;
+
+    > div {
+      min-width: 0;
+    }
+  }
+
+  .copyButton {
+    position: static;
+    order: 1;
+    align-self: flex-start;
+    border-radius: var(--nx-radius-md);
+    min-width: var(--nx-touch-min);
+    min-height: max(var(--nx-touch-min), 24px);
+    opacity: 1;
+  }
+
+  .assistantBody {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .viewport,
+  .composerDock,
+  .threadEnd {
+    padding-inline: var(--nx-space-4);
+  }
+
+  .threadEnd {
+    flex: none;
+    max-height: 50%;
+    margin-bottom: var(--nx-space-3);
+    padding-block: 0;
+    overflow: auto;
+  }
+
+  .composerDock {
+    background: none;
+  }
+
+  .composer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--nx-space-2);
+    padding: var(--nx-space-2);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-surface);
+  }
+
+  .input {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-height: var(--nx-touch-min);
+    padding: var(--nx-space-2);
+  }
+
+  .composerTools {
+    flex-wrap: wrap;
+    gap: var(--nx-space-2);
+
+    > * {
+      flex: 0 1 auto;
+      width: auto;
+      max-width: min(100%, 240px);
+      min-height: var(--nx-touch-min);
+    }
+  }
+}
+
+/* The keyboard needs to see what it reached, and touch has no hover. */
+.copyButton:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .copyButton {
+    opacity: 1;
+  }
+}
+
+.shell[data-framed] {
+  gap: var(--nx-space-4);
+
+  .main {
+    overflow: hidden;
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-surface);
+  }
+
+  .inspector {
+    border: 0;
+    background: transparent;
+  }
+
+  /* Long questions scroll on their own, so the message field stays on screen. */
+  .threadEnd {
+    max-width: none;
+    max-height: 45%;
+    padding: var(--nx-space-3) var(--nx-space-4);
+    overflow: auto;
+  }
+
+  .viewport,
+  .composerDock {
+    max-width: none;
+    padding-inline: var(--nx-space-4);
+  }
+
+  .document > .threadEnd {
+    max-height: none;
+  }
+
+  .composerDock {
+    background: transparent;
   }
 }

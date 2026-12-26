@@ -1,0 +1,17 @@
+# Execute no snapshot limpo com python3.
+import pathlib, collections, re
+blocks=collections.defaultdict(set)
+for root in ['cmd','internal','web/src']:
+    for p in sorted(pathlib.Path(root).rglob('*')):
+        if p.suffix not in ('.ts','.tsx','.go') or re.search(r'(\.test\.tsx?$|\.spec\.tsx?$|\.d\.ts$|_test\.go$|/testdata/|/testutil/|/locales/)',str(p)):
+            continue
+        lines=[line.strip() for line in p.read_text().splitlines()]
+        for i in range(len(lines)-19):
+            block='\n'.join(lines[i:i+20])
+            if len(block)>500:
+                blocks[block].add((str(p),i+1))
+copies=[sorted(s) for s in blocks.values() if len(set(p for p,_ in s))>1]
+print('janelas distintas em mais de um arquivo',len(copies))
+pairs=collections.Counter(tuple(sorted(set(p for p,_ in s))) for s in copies)
+for group,num in pairs.most_common(12):
+    print(num,next(s for s in copies if tuple(sorted(set(p for p,_ in s)))==group))

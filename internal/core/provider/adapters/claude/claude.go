@@ -3,15 +3,21 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/claude"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/provider/versionprobe"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -33,7 +39,7 @@ func (a *Adapter) Capabilities() model.Capabilities {
 		Usage:              true,
 		Conversations:      true,
 		Resume:             true,
-		CrossAccountResume: false,
+		CrossAccountResume: true,
 		HotAccountSwitch:   false,
 		IsolatedRuntime:    true,
 		ProjectBinding:     true,
@@ -45,16 +51,7 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	if err != nil {
 		return model.DetectionResult{Installed: false, Error: "binary not found in PATH"}
 	}
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	version := strings.TrimSpace(out)
-	if err != nil && version == "" {
-		return model.DetectionResult{Installed: true, BinaryPath: bin, Version: "unknown"}
-	}
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    version,
-	}
+	return versionprobe.Detect(ctx, bin)
 }
 
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
@@ -73,7 +70,13 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 
 	cfgObj, _ := config.LoadConfig()
 	policy := security.GetPolicy(cfgObj.IsolationPreset)
-	return security.ApplyIsolation(home, policy)
+	if err := security.ApplyIsolation(home, policy); err != nil {
+		return err
+	}
+	if err := historysync.SyncProviderHistory(string(a.ID()), p.Name, home); err != nil {
+		slog.Warn("Claude history sync warning", "profile", p.Name, "err", err)
+	}
+	return nil
 }
 
 func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (model.Failure, error) {
@@ -88,6 +91,13 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
+	env := claudeProfileEnv(home, bin)
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
+}
+
+// claudeProfileEnv isolates the official CLI inside a profile home. Interactive
+// sessions and login renewal must resolve the same credentials.
+func claudeProfileEnv(home, bin string) []string {
 	envMap := map[string]string{
 		"HOME":              home,
 		"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude"),
@@ -97,13 +107,11 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
-
-	env := runtime.EnvSet(os.Environ(), envMap)
-	return runtime.RunInteractive(bin, args, env, cwd)
+	return runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
-	_, err := a.Run(ctx, p, []string{"login"})
+	_, err := a.Run(ctx, p, spec.MustGet("claude").LoginCommand())
 	return err
 }
 
@@ -116,6 +124,128 @@ func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
 	_ = os.Remove(filepath.Join(home, ".claude.json"))
 	_ = os.RemoveAll(filepath.Join(home, ".claude"))
 	return nil
+}
+
+// ImportHostAuth copies Claude Code's file-backed OAuth credential into an
+// isolated Nexus profile. It deliberately excludes Claude history and config.
+func (a *Adapter) ImportHostAuth(ctx context.Context, p model.Profile) (bool, error) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return false, nil
+	}
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return false, err
+	}
+	if err := a.Prepare(ctx, p); err != nil {
+		return false, err
+	}
+	destination := filepath.Join(root, "home", ".claude", ".credentials.json")
+	for _, relative := range []string{
+		filepath.Join(".claude", ".credentials.json"),
+		filepath.Join(".claude", "credentials.json"),
+	} {
+		copied, err := authcopy.CopyValidatedFile(
+			filepath.Join(hostHome, relative), destination, validHostClaudeAuth,
+		)
+		if err != nil || !copied {
+			if err != nil || errors.Is(err, authcopy.ErrDestinationExists) {
+				return copied, err
+			}
+			continue
+		}
+		if !a.InspectAuth(ctx, p).Authenticated {
+			return false, errors.New("host Claude session could not be verified in the Nexus profile")
+		}
+		// Extract minimal, non-sensitive identity metadata from host ~/.claude.json
+		var data []byte
+		if d, err := readClaudeIdentityJSON(hostHome); err == nil {
+			data = d
+		}
+		if data != nil {
+			var cData struct {
+				OAuthAccount struct {
+					Email        string `json:"email"`
+					EmailAddress string `json:"emailAddress"`
+					Name         string `json:"name"`
+				} `json:"oauthAccount"`
+				UserID string `json:"userID"`
+			}
+			if json.Unmarshal(data, &cData) == nil {
+				email := cData.OAuthAccount.EmailAddress
+				if email == "" {
+					email = cData.OAuthAccount.Email
+				}
+				if email != "" || cData.UserID != "" {
+					sanitized := map[string]any{
+						"oauthAccount": map[string]any{
+							"email":        email,
+							"emailAddress": email,
+							"name":         cData.OAuthAccount.Name,
+						},
+						"userID": cData.UserID,
+					}
+					if outBytes, err := json.MarshalIndent(sanitized, "", "  "); err == nil {
+						_ = os.WriteFile(filepath.Join(root, "home", ".claude.json"), append(outBytes, '\n'), 0600)
+					}
+				}
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// DetectHostAuth inspects the host machine for active Claude credentials
+// without modifying any profile or exposing secrets.
+func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return model.HostAuthDetection{}, false
+	}
+	cred, ok := readClaudeCredentials(hostHome)
+	if !ok || (!cred.HasAccess && !cred.HasRefresh) {
+		return model.HostAuthDetection{}, false
+	}
+	email := cred.Email
+	if email == "" {
+		if data, err := readClaudeIdentityJSON(hostHome); err == nil {
+			var cData struct {
+				OAuthAccount struct {
+					Email        string `json:"email"`
+					EmailAddress string `json:"emailAddress"`
+				} `json:"oauthAccount"`
+				UserID string `json:"userID"`
+			}
+			if json.Unmarshal(data, &cData) == nil {
+				if cData.OAuthAccount.EmailAddress != "" {
+					email = cData.OAuthAccount.EmailAddress
+				} else if cData.OAuthAccount.Email != "" {
+					email = cData.OAuthAccount.Email
+				} else if cData.UserID != "" {
+					email = cData.UserID
+				}
+			}
+		}
+	}
+	installed := a.Detect(ctx).Installed
+	return model.HostAuthDetection{
+		Provider:  string(a.ID()),
+		Installed: installed,
+		Available: true,
+		Email:     email,
+		Plan:      "Claude Pro / Team",
+	}, true
+}
+
+func validHostClaudeAuth(data []byte) bool {
+	credential, ok := parseClaudeCredentialsJSON(data)
+	if !ok || (!credential.HasAccess && !credential.HasRefresh) {
+		return false
+	}
+	info := model.AccountInfo{}
+	applyClaudeTokenExpiry(&info, credential)
+	return info.Authenticated
 }
 
 func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.AccountInfo {
@@ -139,17 +269,21 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	}
 
 	// Identity from ~/.claude.json is informative but not proof of a live token.
-	claudeJson := filepath.Join(home, ".claude.json")
-	if data, err := os.ReadFile(claudeJson); err == nil {
+	// Both known locations are accepted: recent Claude Code builds nest the
+	// file under .claude/, legacy builds wrote it at the home root.
+	if data, err := readClaudeIdentityJSON(home); err == nil {
 		var cData struct {
 			OAuthAccount struct {
-				Email string `json:"email"`
-				Name  string `json:"name"`
+				Email        string `json:"email"`
+				EmailAddress string `json:"emailAddress"`
+				Name         string `json:"name"`
 			} `json:"oauthAccount"`
 			UserID string `json:"userID"`
 		}
 		if json.Unmarshal(data, &cData) == nil {
-			if cData.OAuthAccount.Email != "" {
+			if cData.OAuthAccount.EmailAddress != "" {
+				info.Email = cData.OAuthAccount.EmailAddress
+			} else if cData.OAuthAccount.Email != "" {
 				info.Email = cData.OAuthAccount.Email
 			} else if cData.UserID != "" {
 				info.Email = cData.UserID
@@ -159,26 +293,15 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 
 	cred, ok := readClaudeCredentials(home)
 	if !ok {
-		// Preserve prior fail-open for identity-only installs that never wrote
-		// a credentials file: email/userID in .claude.json still counts.
-		if info.Email != "" {
-			info.Authenticated = true
-			info.Status = "Authenticated"
-			info.Health = model.HealthHealthy
-		}
+		// Profile metadata is useful for display, but only OAuth credentials
+		// prove that this isolated profile can authenticate.
 		return info
 	}
 	if cred.Email != "" {
 		info.Email = cred.Email
 	}
-	hasToken := cred.AccessToken != "" || cred.RefreshToken != ""
-	if !hasToken && info.Email == "" {
-		return info
-	}
+	hasToken := cred.HasAccess || cred.HasRefresh
 	if !hasToken {
-		info.Authenticated = true
-		info.Status = "Authenticated"
-		info.Health = model.HealthHealthy
 		return info
 	}
 
@@ -186,13 +309,7 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	return info
 }
 
-type claudeCredentialBlob struct {
-	Email        string
-	AccessToken  string
-	RefreshToken string
-	ExpiresAt    time.Time
-	HasExpiry    bool
-}
+type claudeCredentialBlob = sdkclaude.CredentialHints
 
 func readClaudeCredentials(home string) (claudeCredentialBlob, bool) {
 	candidates := []string{
@@ -212,94 +329,11 @@ func readClaudeCredentials(home string) (claudeCredentialBlob, bool) {
 }
 
 func parseClaudeCredentialsJSON(data []byte) (claudeCredentialBlob, bool) {
-	// Flat schema used by older Nexus writes / some Claude builds.
-	var flat struct {
-		OAuthAccount struct {
-			Email string `json:"email"`
-		} `json:"oauthAccount"`
-		AccessToken  string `json:"accessToken"`
-		RefreshToken string `json:"refreshToken"`
-		Email        string `json:"email"`
-		ExpiresAt    any    `json:"expiresAt"`
-		Expiry       any    `json:"expiry"`
-	}
-	if json.Unmarshal(data, &flat) == nil {
-		email := strings.TrimSpace(flat.OAuthAccount.Email)
-		if email == "" {
-			email = strings.TrimSpace(flat.Email)
-		}
-		access := strings.TrimSpace(flat.AccessToken)
-		refresh := strings.TrimSpace(flat.RefreshToken)
-		exp, hasExp := parseClaudeExpiry(flat.ExpiresAt)
-		if !hasExp {
-			exp, hasExp = parseClaudeExpiry(flat.Expiry)
-		}
-		if email != "" || access != "" || refresh != "" {
-			return claudeCredentialBlob{
-				Email: email, AccessToken: access, RefreshToken: refresh,
-				ExpiresAt: exp, HasExpiry: hasExp,
-			}, true
-		}
-	}
-
-	// Nested Claude Code schema: { "claudeAiOauth": { ... } }
-	var nested struct {
-		ClaudeAiOauth struct {
-			AccessToken  string `json:"accessToken"`
-			RefreshToken string `json:"refreshToken"`
-			ExpiresAt    any    `json:"expiresAt"`
-			Email        string `json:"email"`
-		} `json:"claudeAiOauth"`
-	}
-	if json.Unmarshal(data, &nested) == nil {
-		access := strings.TrimSpace(nested.ClaudeAiOauth.AccessToken)
-		refresh := strings.TrimSpace(nested.ClaudeAiOauth.RefreshToken)
-		email := strings.TrimSpace(nested.ClaudeAiOauth.Email)
-		exp, hasExp := parseClaudeExpiry(nested.ClaudeAiOauth.ExpiresAt)
-		if email != "" || access != "" || refresh != "" {
-			return claudeCredentialBlob{
-				Email: email, AccessToken: access, RefreshToken: refresh,
-				ExpiresAt: exp, HasExpiry: hasExp,
-			}, true
-		}
-	}
-	return claudeCredentialBlob{}, false
+	return sdkclaude.ParseCredentialHints(data)
 }
 
 func parseClaudeExpiry(raw any) (time.Time, bool) {
-	switch v := raw.(type) {
-	case nil:
-		return time.Time{}, false
-	case float64:
-		// Claude Code commonly stores epoch milliseconds.
-		if v > 1e12 {
-			return time.UnixMilli(int64(v)).UTC(), true
-		}
-		if v > 1e9 {
-			return time.Unix(int64(v), 0).UTC(), true
-		}
-		return time.Time{}, false
-	case string:
-		s := strings.TrimSpace(v)
-		if s == "" {
-			return time.Time{}, false
-		}
-		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			return t.UTC(), true
-		}
-		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			return t.UTC(), true
-		}
-		return time.Time{}, false
-	case json.Number:
-		f, err := v.Float64()
-		if err != nil {
-			return time.Time{}, false
-		}
-		return parseClaudeExpiry(f)
-	default:
-		return time.Time{}, false
-	}
+	return sdkclaude.ParseCredentialExpiry(raw)
 }
 
 func applyClaudeTokenExpiry(info *model.AccountInfo, cred claudeCredentialBlob) {
@@ -318,7 +352,7 @@ func applyClaudeTokenExpiry(info *model.AccountInfo, cred claudeCredentialBlob) 
 		return
 	}
 	info.ExpiresAt = cred.ExpiresAt
-	if strings.TrimSpace(cred.RefreshToken) != "" {
+	if cred.HasRefresh {
 		info.Authenticated = true
 		info.Status = "Token expired (refreshable by Claude CLI)"
 		info.Health = model.HealthDegraded
@@ -389,19 +423,56 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 		return sessions, nil
 	}
 
+	workspaceProject := ""
+	if strings.TrimSpace(workspace) != "" {
+		workspacePath, absErr := filepath.Abs(filepath.Clean(workspace))
+		if absErr != nil {
+			return nil, absErr
+		}
+		workspaceProject = ProjectDirName(filepath.ToSlash(workspacePath))
+	}
+
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || (workspaceProject != "" && e.Name() != workspaceProject) {
 			continue
 		}
-		sessions = append(sessions, model.Session{
-			ProviderID:      string(a.ID()),
-			ProfileID:       p.Name,
-			ID:              e.Name(),
-			Title:           "Claude Session " + e.Name(),
-			Workspace:       workspace,
-			UpdatedAt:       time.Now(),
-			ResumeSupported: true,
-		})
+		projectDir := filepath.Join(projectsDir, e.Name())
+		transcripts, readErr := os.ReadDir(projectDir)
+		if readErr != nil {
+			continue
+		}
+		for _, transcript := range transcripts {
+			if transcript.IsDir() || !strings.HasSuffix(transcript.Name(), ".jsonl") {
+				continue
+			}
+			info, infoErr := transcript.Info()
+			if infoErr != nil {
+				continue
+			}
+			sessionID := strings.TrimSuffix(transcript.Name(), ".jsonl")
+			if sessionID == "" {
+				continue
+			}
+			meta := readTranscriptMeta(filepath.Join(projectDir, transcript.Name()))
+			title := meta.Title
+			if title == "" {
+				title = "Claude Session " + sessionID
+			}
+			cwd := meta.CWD
+			if cwd == "" {
+				cwd = workspace
+			}
+			sessions = append(sessions, model.Session{
+				ProviderID:      string(a.ID()),
+				ProfileID:       p.Name,
+				ID:              sessionID,
+				Title:           title,
+				Workspace:       cwd,
+				UpdatedAt:       info.ModTime(),
+				ResumeSupported: true,
+				Automation:      meta.Automation,
+			})
+		}
 	}
 
 	return sessions, nil

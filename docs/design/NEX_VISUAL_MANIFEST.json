@@ -1,0 +1,334 @@
+{
+  "schema_version": "1.1",
+  "identity": {
+    "name": "NEX",
+    "brand": "IAPro Nexus",
+    "approval_date": "2026-10-23",
+    "status": "OFFICIAL_VISUAL_DIRECTION",
+    "default_view": "FRONT",
+    "visual_style": "retro-futuristic 32-bit-inspired pixel art",
+    "is_brand_logo": false,
+    "product_line": "1.0"
+  },
+  "source_of_truth": {
+    "normative_contract": "docs/design/NEX_32BIT_VISUAL_CONTRACT.md",
+    "compact_runtime_component": "web/src/features/hud/NexPixelSprite.tsx",
+    "runtime_states": [
+      "idle",
+      "working",
+      "warning",
+      "critical",
+      "offline"
+    ],
+    "companion_ui_moods": [
+      "idle",
+      "working",
+      "attention",
+      "critical",
+      "offline"
+    ],
+    "mood_projection": {
+      "attention": "warning",
+      "critical": "critical"
+    },
+    "runtime_mood_type": "web/src/features/hud/guardianModel.ts",
+    "companion_mood_type": "web/src/features/hud/companionModel.ts",
+    "execution_note": "Vector mood SVGs and the export pipeline were retired in 3fe50401; the locked atlas PNG is the single runtime source."
+  },
+  "references": [
+    {
+      "id": "front",
+      "file": "docs/design/assets/nex/nex-character-reference.svg",
+      "kind": "auxiliary_vector_drawing",
+      "pose": "front",
+      "status": "VERSIONED",
+      "normative_for": [
+        "frontal_anatomy",
+        "silhouette",
+        "module_count"
+      ]
+    },
+    {
+      "id": "expressions",
+      "file": "docs/design/assets/nex/nex-expression-states.svg",
+      "kind": "auxiliary_vector_drawing",
+      "status": "VERSIONED",
+      "normative_for": [
+        "facial_variations",
+        "status_distinction"
+      ]
+    },
+    {
+      "id": "scales",
+      "file": "docs/design/assets/nex/nex-scales-layout.svg",
+      "kind": "illustrative_scale_guide",
+      "status": "VERSIONED",
+      "normative_for": [
+        "usage_hierarchy",
+        "scale_consistency"
+      ]
+    },
+    {
+      "id": "approved_high_fidelity_concept",
+      "file": null,
+      "kind": "original_concept_raster",
+      "status": "IDENTIFIED_BINARY_NOT_VERSIONED",
+      "note": "Original approved raster exists in the conversation working environment, but has not been committed to GitHub. Do not treat auxiliary SVGs as identical. Use scripts/import-nex-concept.mjs to ingest bytes with SHA-256 verification.",
+      "expected_repository_path": "docs/design/assets/nex/nex-official-approved-concept-20261023.png",
+      "source_filename": "guia_visual_oficial_do_mascote_nex.png",
+      "format": "PNG",
+      "width": 1448,
+      "height": 1086,
+      "bytes": 2422890,
+      "sha256": "4dff7d9521687f77f666a56dcf04bbe3d04dd4cd895139b1fa98df5f90f35ed5",
+      "provenance": "Approved front-facing 32-bit-inspired style board generated during 2026-10-23 conversation; locally verified 2026-10-26."
+    }
+  ],
+  "anatomy": {
+    "head_proportion": "oversized",
+    "head_shape": "round",
+    "visor": {
+      "shape": "rounded",
+      "base_color": "#030B21"
+    },
+    "eye_color": "#31D5FF",
+    "vertical_fin_count": 2,
+    "ear_coupling_count": 2,
+    "reactor_core_count": 1,
+    "orbital_module_count": 4,
+    "orbital_module_layout": "two lateral, two lower",
+    "orbital_ring": true,
+    "body": "compact floating non-humanoid",
+    "neutral_pose": "front",
+    "prohibited": [
+      "realistic legs",
+      "human arms or fingers",
+      "mouth or nose",
+      "different orbiter count",
+      "provider logos on body",
+      "permanent 3/4 default"
+    ]
+  },
+  "palette": {
+    "navy": "#0A1830",
+    "visor": "#030B21",
+    "brand_blue": "#3B72E1",
+    "emissive_cyan": "#31D5FF",
+    "highlight": "#DFFFFF",
+    "white_metal": "#F2F8FF",
+    "steel_shadow": "#AAC4E2",
+    "warning": "#FF8A45",
+    "offline": "#71839D",
+    "critical": "#FF496C"
+  },
+  "variants": {
+    "compact": {
+      "status": "IMPLEMENTED_IN_SOURCE",
+      "reference": "web/src/features/hud/NexPixelSprite.tsx",
+      "viewBox": [
+        0,
+        0,
+        128,
+        128
+      ],
+      "usage": [
+        "native HUD"
+      ]
+    },
+    "standard": {
+      "status": "STYLE_APPROVED_ARTIFACT_NOT_PUBLISHED",
+      "usage": [
+        "product UI",
+        "onboarding",
+        "docs"
+      ]
+    },
+    "hero": {
+      "status": "STYLE_APPROVED_ARTIFACT_NOT_PUBLISHED",
+      "usage": [
+        "site",
+        "marketing"
+      ]
+    }
+  },
+  "operational_policy": {
+    "no_fake_progress": true,
+    "no_fake_success": true,
+    "reduced_motion_supported": true,
+    "hardware_independence": true,
+    "only_bind_implemented_moods": [
+      "idle",
+      "working",
+      "warning",
+      "critical",
+      "offline"
+    ],
+    "concept_only_moods": [
+      "curious",
+      "thinking",
+      "routing",
+      "success",
+      "blink"
+    ]
+  },
+  "validation": {
+    "script": "scripts/verify-nex-visual.mjs",
+    "checklist": "docs/design/NEX_VISUAL_REVIEW_CHECKLIST.md",
+    "requires_human_visual_review": true,
+    "release_native_certification_separate": true,
+    "ingest_script": "scripts/import-nex-concept.mjs",
+    "animation_regression_test": "web/src/features/hud/GuardianMascot.test.tsx"
+  },
+  "manifest_kind": "nex-visual-manifest",
+  "last_contract_revision": "2026-10-26",
+  "animation": {
+    "status": "IMPLEMENTED_IN_SOURCE_NOT_NATIVE_CERTIFIED",
+    "contract": "docs/design/NEX_ANIMATION_CONTRACT.md",
+    "implementation": "LOCKED_RASTER_ATLAS_FRAMES",
+    "spriteSheetPublished": true,
+    "spriteSheet": {
+      "file": "web/public/nex/hud-32bit/nex-idle-atlas-128.png",
+      "sha256": "8256a302fff77996e3563ef42d1e62685b59084c8a17446bb2acb2219e85dfda",
+      "identityLockRole": "hud_32bit_idle_atlas",
+      "canvas": [
+        1024,
+        1536
+      ],
+      "frameSize": [
+        128,
+        128
+      ],
+      "framesPerAction": 8,
+      "frameMs": 125,
+      "actions": 12,
+      "source": "PNG layer shifts of the approved raster, not hand-drawn pixel art"
+    },
+    "runtimeStyles": "web/src/features/hud/NexPixelSprite.module.scss",
+    "interactionStyles": "web/src/features/hud/GuardianMascot.module.scss",
+    "motionControlledBy": "GuardianMascot.tsx data-motion",
+    "reducedMotionMediaQuery": true,
+    "stillWhenOffline": true,
+    "moodTreatment": "soft-light color veils per mood; offline is grayscale and still",
+    "source_of_truth_note": "Frame shifts derive from the locked raster; no hand-drawn sheets. Anatomy is guaranteed by the atlas SHA, not by SVG layer selectors.",
+    "atlasModel": "web/src/features/hud/nexIdleAtlas.ts",
+    "runtime_render": {
+      "kind": "owner_approved_layered_rig",
+      "approved_on": "2026-11-15",
+      "approval_record": "docs/design/nex/approval-records/NEX-HUD-RIG-V1-RENDER.md",
+      "owner_approval": "aprovo (maestro, 2026-11-15, apos comparativo hud-antes-depois.png)",
+      "surface": "web HUD companion GuardianMascot (96px)",
+      "component": "web/src/features/hud/NexRigSprite.tsx",
+      "modules": [
+        {
+          "file": "web/public/nex/rig-v1/nex-motion-core.mjs",
+          "sha256": "31b97d385862c2fcee3bea703d62f8b02526c3990cdfbf6d53cf1c53ed992baa",
+          "source_branch_sha": "b7415ba4edb9b3abc3fba822c616449d2d312841 (PRs #175/#178 reconciled)"
+        },
+        {
+          "file": "web/public/nex/rig-v1/nex-rig-player.mjs",
+          "sha256": "9af9be425fbce416cff2fecd9f4511610e10a3992c1389ba90dc83220ed7313d",
+          "source_branch_sha": "b7415ba4edb9b3abc3fba822c616449d2d312841 (PRs #175/#178 reconciled)"
+        }
+      ],
+      "layer_assets_directory": "web/public/nex/hybrid-v1/",
+      "identity_note": "Uses the same NEX-ID-v1 approved hybrid-v1 layers; not a new master. Identity-level implementation remains the locked atlas (first paint + permanent fallback). Procedural idle + real module orbit + expressions v1; prefers-reduced-motion/offline render one frozen representative rig pose.",
+      "fallback": "LOCKED_RASTER_ATLAS_FRAMES (first paint and permanent fallback; jsdom/tests render the atlas)",
+      "expressions": {
+        "approved": "2026-11-15 (Aprovo tudo + Transbordar sutil)",
+        "set": [
+          "ambient",
+          "greet",
+          "look",
+          "thinking",
+          "attention",
+          "error",
+          "resolved",
+          "rest",
+          "still"
+        ],
+        "dom_hook": "canvas[data-nex-expression]",
+        "blend_ms": 250,
+        "frozen_render": "one byte-stable representative frame (deterministic staticTimeSec); lab asserts two frames 600ms apart identical",
+        "mapping": "companion behavior drives expression by identity (behavior name = expression name); still handled by setMotion(false)",
+        "fit": "canvas 106% of the 96px button — subtle intentional module overflow (transbordar sutil)"
+      }
+    }
+  },
+  "selected_style_direction": {
+    "status": "CHARACTER_SELECTED_PIXEL_MASTER_PENDING",
+    "primary_reference": {
+      "source": "user-uploaded-conversation-image",
+      "file": null,
+      "filename": "user_selected_nex_character_board_2026-10-27.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2130804,
+      "sha256": "08dcb5446a1f12a34c913104e2f9991be8b94595e1e6ccb76d1e5e2c0b351b66",
+      "repo_status": "NOT_VERSIONED"
+    },
+    "production_look": "DETAILED_HAND_DRAWN_RETRO_32BIT_GAME_PIXEL_ART",
+    "specification": "docs/design/nex/RETRO_GAME_IDLE_DIRECTION.md",
+    "identity_lock": "docs/design/nex/identity-lock.json",
+    "idle_actions_target": 12,
+    "idle_animation_master_status": "NOT_CREATED",
+    "current_runtime_role": "FALLBACK_VECTOR_SVG",
+    "design_selection_date": "2026-10-27"
+  },
+  "site_hero_vector": {
+    "file": "web/public/nex/nex-site-hero.svg",
+    "viewBox": [
+      0,
+      0,
+      1024,
+      1024
+    ],
+    "status": "CANDIDATE_VECTOR_IN_SOURCE_REVIEW_REQUIRED",
+    "role": "SITE_MARKETING_ANIMATABLE_2D_ONLY",
+    "raster_embedded": false,
+    "editable_layers": true,
+    "default_pose": "front",
+    "motion": [
+      "hover",
+      "blink",
+      "fins",
+      "reactor",
+      "orbit",
+      "modules",
+      "limited_2point5d_yaw"
+    ],
+    "true_360_rotation": false,
+    "technical_guide": "docs/design/nex/SITE_HERO_SVG_AND_360_MOTION.md",
+    "preview_script": "web/scripts/nex-site-hero-preview.mjs",
+    "visual_approval_status": "PENDING_ORIGINAL_REFERENCE_COMPARISON",
+    "note": "Layered SVG is a hand-authored vector interpretation, not a pixel-perfect vector trace of the approved PNG."
+  },
+  "fidelity_revision_20261028": {
+    "status": "PIXEL_FIDELITY_HERO_LAYERED_CANDIDATE",
+    "source": "mascote_robô_nexus_em_neon_azul.png",
+    "sha256": "ef7a4aeb7b24d2ab5f199f913d351414b8fafb0b6208b3ab2b665013adcb9118",
+    "asset_manifest": "docs/design/nex/hybrid-v1/asset-manifest.json",
+    "binary_status": "GIT_VERSIONED_SOURCE_ORA_RECONSTRUCTIBLE",
+    "review_guide": "docs/design/nex/hybrid-v1/README.md",
+    "runtime_source_unchanged": true,
+    "early_idles": "6 P0 prototypes in local HTML preview",
+    "master_type": "OpenRaster (.ora) candidate",
+    "source_reconstruction_mean_rgb_delta": 0.78704,
+    "source_reconstruction_mean_alpha_delta": 0.16822,
+    "no_fake_360": true,
+    "asset_revision": "v1.1",
+    "source_reconstruction_changed_pixel_fraction": 0.123111,
+    "blink_underpainting_repaired": true,
+    "browser_qa": "OBSERVED_PASS_CHROMIUM_HYBRID_PREVIEW",
+    "browser_qa_script": "web/scripts/nex-hybrid-browser-qa.mjs",
+    "human_approval": "PENDING",
+    "native_hud_qa": "NOT_RUN",
+    "source_png": "web/public/nex/hybrid-v1/nex_source_original.png",
+    "layer_assets_directory": "web/public/nex/hybrid-v1/",
+    "editable_master_source": "docs/design/nex/hybrid-v1/ora-parts/",
+    "editable_master_restore": "scripts/restore-nex-openraster.mjs",
+    "candidate_atlas": "docs/design/nex/experimental-atlas/nex-idle-atlas-128.png",
+    "art_approval": "PENDING",
+    "hud_runtime_unchanged": true,
+    "site_public_unchanged": true
+  }
+}

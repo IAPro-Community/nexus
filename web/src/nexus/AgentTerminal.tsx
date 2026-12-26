@@ -2,16 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
-  Check,
-  Copy,
-  CornerDownLeft,
-  MessageSquare,
+  BookOpen,
   Minus,
+  Pause,
   Play,
   Plus,
   RefreshCw,
-  Search,
-  Send,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -19,25 +15,43 @@ import {
   X,
 } from 'lucide-react';
 import { Terminal } from 'xterm';
+import { createTerminalBundle } from './terminalFactory';
+import { createTerminalFitController } from './terminalFitController';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
-import { getDesktopAuthToken, getDesktopBaseUrl } from '../api';
+import { getDesktopAuthToken, getDesktopWebSocketBaseUrl } from '../api';
 import {
   TERMINAL_MAX_RECONNECT_ATTEMPTS,
+  TERMINAL_CONNECT_TIMEOUT_MS,
+  TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS,
   agentTerminalWebSocketURL,
+  closeTerminalClientSide,
+  clearTerminalMissionRecovery,
+  hasHandledAgentPromotion,
   isFatalTerminalAttachError,
+  isInitialPromptAcceptedOutcome,
+  markHandledAgentPromotion,
   normalizeInitialPrompt,
+  readInitialPromptReceipt,
+  readTerminalMissionRecovery,
   normalizeTerminalRole,
+  promotionMatchesRecovery,
+  shouldClearInitialPromptRecoveryOnAck,
+  shouldRenewInitialPromptAckTimeout,
+  terminalInputEnabled,
   nextBoundRuntimeId,
   parseRuntimeChangedId,
   runtimeIdFromRecoverResult,
+  shouldAttemptAgentTerminalAttach,
   shouldShowTerminalRecoverOverlay,
   terminalAttachFailure,
   terminalReconnectDelay,
+  writeInitialPromptReceipt,
+  writeTerminalMissionRecovery,
   type TerminalRole,
 } from './agentTerminalModel';
+import { executionModeFromOptions, type AgentExecutionMode } from './agentExecutionMode';
 import {
-  DEFAULT_TERMINAL_SCROLLBACK,
   adjustTerminalFontSize,
   getStoredTerminalFontSize,
   resetTerminalFontSize,
@@ -48,16 +62,32 @@ import {
 import { isRequiredResourceError, recoverOrStartAgent } from './agentRecover';
 import { ResourcePicker } from './ResourcePicker';
 import { TerminalActionDialog } from './TerminalActionDialog';
-import { ProtocolScrubber } from './terminalProtocol';
-import { shouldForwardTerminalInput, stripEmbeddedTerminalMetadata } from './terminalInput';
-import { ConfirmDialog, ContextDrawer, Tooltip } from '../design-system';
+import { ProtocolScrubber, decodeTerminalSocketEnvelope } from './terminalProtocol';
+import {
+  refreshTerminalAfterActivation,
+  resetTerminalForReplay,
+  streamTerminalOutput,
+} from './terminalOutput';
+import {
+  shouldAutoScrollToBottomOnInput,
+  shouldForwardTerminalInput,
+  stripEmbeddedTerminalMetadata,
+  terminalTraceShape,
+} from './terminalInput';
+import { Button, ConfirmDialog, IconButton, Textarea, Tooltip } from '../design-system';
 import { TaskPreparationDialog } from '../components/TaskPreparationDialog';
 import type { RuntimeSession } from '../types';
 import { consumePtyOutputForChrome, extractOscTitle } from '../workspace/ptyLiveChrome';
 import { usePtyLiveChromeOptional } from '../workspace/PtyLiveChromeContext';
-import { canFitTerminal, canRunTerminalFrame } from './terminalFitModel';
+import { useWorkspaceViewHidden } from '../workspace/WorkspacePresentationProvider';
+import { canRunTerminalFrame } from './terminalFitModel';
+import { observeTerminalPaneResize } from '../components/terminalPaneResize';
+import { AgentTerminalSkillsDrawer } from './AgentTerminalSkillsDrawer';
+import type { AgentTerminalSkill } from './agentTerminalTypes';
 import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
+import { sendVoiceTranscriptToTerminal } from '../features/voice/terminalVoice';
 import { ExecutionRoleSelector } from './ExecutionRoleSelector';
+import { FeatureTour } from '../features/work';
 import styles from './AgentTerminal.module.scss';
 
 interface AgentTerminalHostElement extends HTMLDivElement {
@@ -65,26 +95,21 @@ interface AgentTerminalHostElement extends HTMLDivElement {
   __takeControl?: () => void;
 }
 
-export interface AgentTerminalSkill {
-  id: string;
-  name?: string;
-  description?: string;
-  category?: string;
-  risk?: string;
-  triggers?: string[];
-  aliases?: string[];
-}
+export type { AgentTerminalSkill } from './agentTerminalTypes';
 
 export const AgentTerminal: React.FC<{
   agentId: string;
   projectId?: string;
+  runtimeAvailable: boolean;
   runtimeId?: string;
   /** Authoritative generation from the workspace surface (wins over poll). */
   preferredRuntimeId?: string;
   initialPrompt?: string;
+  initialPromptId?: string;
+  onInitialPromptStored?: () => void;
   provider?: string;
   profile?: string;
-  mode?: 'Safe' | 'YOLO';
+  mode?: AgentExecutionMode;
   agentName?: string;
   /** When "window", identity lives on the Desktop titlebar; actions stay in a compact toolbar. */
   chrome?: 'full' | 'window';
@@ -100,9 +125,12 @@ export const AgentTerminal: React.FC<{
 }> = ({
   agentId,
   projectId,
+  runtimeAvailable,
   runtimeId,
   preferredRuntimeId,
   initialPrompt,
+  initialPromptId,
+  onInitialPromptStored,
   provider,
   profile,
   mode = 'Safe',
@@ -116,15 +144,28 @@ export const AgentTerminal: React.FC<{
   onBoundRuntimeChange,
 }) => {
   const { t } = useTranslation();
+  const recoveryScope = `agent:${agentId}`;
+  const [initialRecovery] = useState(() => readTerminalMissionRecovery(recoveryScope));
   const tRef = useRef(t);
   tRef.current = t;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const initialPromptRef = useRef(initialPrompt);
+  initialPromptRef.current = initialPrompt;
+  const initialPromptIdRef = useRef(initialPromptId);
+  initialPromptIdRef.current = initialPromptId;
+  const sentInitialPromptIdsRef = useRef(new Set<string>());
+  const onInitialPromptStoredRef = useRef(onInitialPromptStored);
+  onInitialPromptStoredRef.current = onInitialPromptStored;
+  const maybeSendInitialPromptRef = useRef<() => void>(() => undefined);
+  const runtimeAvailableRef = useRef(runtimeAvailable);
+  const explicitRuntimeStartRef = useRef(false);
   const [connection, setConnection] = useState<
     'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' | 'ERROR'
   >('CONNECTING');
   const [message, setMessage] = useState('');
+  const [diagnosticCode, setDiagnosticCode] = useState('');
   const [role, setRole] = useState<TerminalRole>('VIEW_ONLY');
   const [ptyTitle, setPtyTitle] = useState('');
   const [recovering, setRecovering] = useState(false);
@@ -147,9 +188,32 @@ export const AgentTerminal: React.FC<{
   const [selectedMode, setSelectedMode] = useState<'Safe' | 'YOLO'>(
     mode === 'YOLO' ? 'YOLO' : 'Safe',
   );
+  const [loadingMode, setLoadingMode] = useState(true);
   const [pendingMode, setPendingMode] = useState<'Safe' | 'YOLO' | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [promotionPrompt, setPromotionPrompt] = useState('');
+  const [missionAdmissionInProgress, setMissionAdmissionInProgress] = useState(false);
+  const [promotionNotice, setPromotionNotice] = useState(() =>
+    initialRecovery?.noticeKey ? t(initialRecovery.noticeKey) : '',
+  );
+  const [blockedPromotionPrompt, setBlockedPromotionPrompt] = useState(
+    () => initialRecovery?.prompt || '',
+  );
+  const [promotionPromptRestored, setPromotionPromptRestored] = useState(false);
+  const promotionPromptRestoredRef = useRef(promotionPromptRestored);
+  promotionPromptRestoredRef.current = promotionPromptRestored;
+  const admissionPromptRef = useRef('');
+  const admissionPromptIdRef = useRef('');
+  const recoverablePromptIdRef = useRef(initialRecovery?.id || '');
+  const recoveryNoticeKeyRef = useRef(initialRecovery?.noticeKey || '');
+  const cancelledAdmissionPromptIDsRef = useRef(new Set<string>());
+  const knownRejectedInitialPromptIDsRef = useRef(new Set<string>());
+  const handledPromotionOutcomeIDsRef = useRef(new Set<string>());
+  const recoveryPasteRef = useRef('');
+  const blockedPromotionPromptRef = useRef(blockedPromotionPrompt);
+  blockedPromotionPromptRef.current = blockedPromotionPrompt;
+  const promotionNoticeRef = useRef(promotionNotice);
+  promotionNoticeRef.current = promotionNotice;
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [needsResourceSelection, setNeedsResourceSelection] = useState(false);
@@ -162,9 +226,17 @@ export const AgentTerminal: React.FC<{
   const onBoundRuntimeChangeRef = useRef(onBoundRuntimeChange);
   onBoundRuntimeChangeRef.current = onBoundRuntimeChange;
   const ptyChromeRef = useRef({ title: '', questionnaire: false });
+  // Minimized desktop/mosaic windows stay mounted (PTY and WebSocket alive) but
+  // must not run layout work: fits, redraw pulses and the connecting timer pause
+  // while hidden and a single clean fit runs once the window is restored.
+  const surfaceHidden = useWorkspaceViewHidden(liveTitleKey);
+  const surfaceHiddenRef = useRef(surfaceHidden);
+  surfaceHiddenRef.current = surfaceHidden;
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
   const initialFontSizeRef = useRef(fontSize);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [followsOutput, setFollowsOutput] = useState(true);
+  const followsOutputRef = useRef(true);
   const fitAddonRef = useRef<FitAddon | null>(null);
 
   useEffect(() => {
@@ -177,6 +249,11 @@ export const AgentTerminal: React.FC<{
     const term = termRef.current;
     if (!term) return;
     term.options.fontSize = fontSize;
+    const element = containerRef.current;
+    const panel = element?.closest<HTMLElement>('.nx-workspace-panel');
+    // Keep the last valid PTY grid while a panel is hidden or collapsed.
+    if (!element?.isConnected || element.clientWidth === 0 || element.clientHeight === 0) return;
+    if (panel && panel.dataset.active !== 'true') return;
     try {
       fitAddonRef.current?.fit();
     } catch {
@@ -189,6 +266,36 @@ export const AgentTerminal: React.FC<{
   }, [runtimeId, preferredRuntimeId]);
 
   useEffect(() => {
+    const wasAvailable = runtimeAvailableRef.current;
+    runtimeAvailableRef.current = runtimeAvailable;
+    if (runtimeAvailable || wasAvailable !== runtimeAvailable) {
+      explicitRuntimeStartRef.current = false;
+    }
+    if (!wasAvailable && runtimeAvailable && !runtimeId?.trim() && !preferredRuntimeId?.trim()) {
+      (containerRef.current as AgentTerminalHostElement | null)?.__triggerReconnect?.();
+    }
+  }, [runtimeAvailable, runtimeId, preferredRuntimeId]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingMode(true);
+    void nexus
+      .getAgentConfig(agentId)
+      .then(({ config }) => {
+        if (active) setSelectedMode(executionModeFromOptions(config.options));
+      })
+      .catch(() => {
+        if (active) setSelectedMode(mode === 'YOLO' ? 'YOLO' : 'Safe');
+      })
+      .finally(() => {
+        if (active) setLoadingMode(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [agentId, mode]);
+
+  useEffect(() => {
     const key = liveTitleKey;
     const chrome = liveChromeRef.current;
     return () => {
@@ -197,23 +304,26 @@ export const AgentTerminal: React.FC<{
   }, [liveTitleKey]);
 
   useEffect(() => {
-    if (connection !== 'CONNECTING' || recovering) {
+    if (connection !== 'CONNECTING' || recovering || surfaceHidden) {
       setConnectingForMs(0);
       return;
     }
     const started = Date.now();
     const timer = window.setInterval(() => setConnectingForMs(Date.now() - started), 200);
     return () => window.clearInterval(timer);
-  }, [connection, recovering]);
+  }, [connection, recovering, surfaceHidden]);
 
   const rebindTerminal = (nextRuntimeId?: string) => {
     const trimmed = (nextRuntimeId || '').trim();
     if (trimmed) {
+      explicitRuntimeStartRef.current = true;
+      runtimeAvailableRef.current = true;
       setBoundRuntimeId(trimmed);
       onBoundRuntimeChangeRef.current?.(trimmed);
     }
     setNeedsResourceSelection(false);
     setMessage('');
+    setDiagnosticCode('');
     setConnection('CONNECTING');
     // Always bump nonce — parent may already have synced the same runtime_id,
     // so boundRuntimeId alone would not remount the WebSocket effect.
@@ -224,18 +334,26 @@ export const AgentTerminal: React.FC<{
     const container = containerRef.current;
     if (!container) return;
 
+    if (recoveryNoticeKeyRef.current) {
+      setPromotionNotice(tRef.current(recoveryNoticeKeyRef.current));
+    }
+
+    setMissionAdmissionInProgress(false);
+    setPromotionPrompt('');
     let disposed = false;
+    let terminalTraceEnabled = false;
     let reconnectAttempt = 0;
     let reconnectTimer: number | undefined;
+    let connectTimeout: number | undefined;
+    let initialPromptAckTimer: number | undefined;
     let openedOnce = false;
     let stopReconnect = false;
     const roleRef: { current: TerminalRole } = { current: 'VIEW_ONLY' };
-    const kickoffRef = { current: normalizeInitialPrompt(initialPrompt), sent: false };
     // Buffers split control-RPC lines across output messages (see ProtocolScrubber).
-    const protocolScrubber = new ProtocolScrubber();
+    let protocolScrubber = new ProtocolScrubber();
     let lastError = '';
+    let lastFailureCode = '';
     let termInstance: Terminal | null = null;
-    const redrawTimers: number[] = [];
     let openFrame: number | undefined;
 
     (container as AgentTerminalHostElement).__triggerReconnect = () => {
@@ -257,53 +375,19 @@ export const AgentTerminal: React.FC<{
       termInstance?.focus();
     };
 
-    const term = new Terminal({
-      cursorBlink: true,
+    // Shared construction path (review item 5): the two terminal hosts now
+    // build identical terminals — theme, fonts, scrollback, link provider,
+    // search addon (this host previously lacked it) and keyboard semantics
+    // all come from terminalFactory. Input stays enabled here; the lease
+    // frames gate it per role.
+    const bundle = createTerminalBundle({
+      container,
       fontSize: initialFontSizeRef.current,
-      lineHeight: 1.25,
-      fontFamily: 'var(--nx-font-mono)',
-      theme: { background: '#090b10' },
-      scrollback: DEFAULT_TERMINAL_SCROLLBACK,
+      disableStdin: false,
     });
+    const term = bundle.term;
     termInstance = term;
     termRef.current = term;
-
-    term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        if (
-          event.key === '=' ||
-          event.key === '+' ||
-          event.code === 'Equal' ||
-          event.code === 'NumpadAdd'
-        ) {
-          if (event.type === 'keydown') {
-            const next = adjustTerminalFontSize(1);
-            storeTerminalFontSize(next);
-          }
-          return false;
-        }
-        if (
-          event.key === '-' ||
-          event.key === '_' ||
-          event.code === 'Minus' ||
-          event.code === 'NumpadSubtract'
-        ) {
-          if (event.type === 'keydown') {
-            const next = adjustTerminalFontSize(-1);
-            storeTerminalFontSize(next);
-          }
-          return false;
-        }
-        if (event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0') {
-          if (event.type === 'keydown') {
-            const next = resetTerminalFontSize();
-            storeTerminalFontSize(next);
-          }
-          return false;
-        }
-      }
-      return true;
-    });
 
     const scrollListener = term.onScroll(() => {
       if (disposed) return;
@@ -312,12 +396,8 @@ export const AgentTerminal: React.FC<{
       setIsScrolledUp(!atBottom);
     });
 
-    const fit = new FitAddon();
+    const fit = bundle.fit;
     fitAddonRef.current = fit;
-    term.loadAddon(fit);
-    term.open(container);
-
-    let lastSentSize = { rows: 0, cols: 0 };
 
     const publishChrome = (nextTitle?: string, questionnaire?: boolean) => {
       if (nextTitle) {
@@ -352,103 +432,177 @@ export const AgentTerminal: React.FC<{
     });
 
     const panel = container.closest<HTMLElement>('.nx-workspace-panel');
-    const fitAndResize = (force = false) => {
-      if (panel && panel.dataset.active !== 'true') return;
+
+    // Shared fit/resize policy (review item 5): the same controller the
+    // read-only pane uses — gates, lease authorization via roleRef, font
+    // watching and the TUI redraw pulses. The socket lives in wsRef and is
+    // re-created on reconnect; the callbacks read the current one.
+    const fitController = createTerminalFitController({
+      term,
+      fit,
+      container,
+      isDisposed: () => disposed,
+      isSessionReady: () => openedOnce,
+      isSurfaceActive: () => !panel || panel.dataset.active === 'true',
+      mayResize: () => roleRef.current === 'CONTROL',
+      isTransportOpen: () => wsRef.current?.readyState === WebSocket.OPEN,
+      sendResize: (next) => wsRef.current?.send(JSON.stringify({ type: 'resize', ...next })),
+      // A minimized window keeps its last valid grid: measuring a hidden
+      // node costs a forced layout and never produces a usable size.
+      extraGate: () => !surfaceHiddenRef.current,
+    });
+
+    const fitAndResize = (force = false) => fitController.fitAndResize(force);
+
+    // Keep parsing PTY bytes even when a workspace panel is hidden. Its
+    // last valid xterm geometry remains stable until activation; holding the
+    // stream in pendingOutput previously grew without bound and replayed old
+    // incremental ANSI commands against an unrelated screen state.
+    const isPanelActive = () => !panel || panel.dataset.active === 'true';
+    const writeTerminalOutput = (data: string) =>
+      streamTerminalOutput(
+        term,
+        data,
+        isPanelActive,
+        () => disposed,
+        () => followsOutputRef.current,
+      );
+    const refreshVisibleTerminal = () =>
+      refreshTerminalAfterActivation(term, isPanelActive, () => disposed);
+
+    const scheduleRedrawPulse = () => fitController.scheduleRedrawPulse();
+
+    fitController.start();
+
+    const clearInitialPromptAckTimer = () => {
+      if (initialPromptAckTimer === undefined) return;
+      window.clearTimeout(initialPromptAckTimer);
+      initialPromptAckTimer = undefined;
+    };
+
+    const persistRecoverablePrompt = (id: string, prompt: string, noticeKey: string) => {
+      const nextPrompt = String(prompt || '').trim();
+      if (!nextPrompt) return;
+      const nextId = String(id || '').trim();
+      writeTerminalMissionRecovery(recoveryScope, {
+        id: nextId,
+        prompt: nextPrompt,
+        noticeKey,
+      });
+      recoverablePromptIdRef.current = nextId;
+      recoveryNoticeKeyRef.current = noticeKey;
+      setBlockedPromotionPrompt(nextPrompt);
+      setPromotionNotice(tRef.current(noticeKey));
+      setPromotionPromptRestored(false);
+    };
+
+    const clearRecoverablePrompt = (expectedId?: string) => {
       if (
-        !canFitTerminal({
-          disposed,
-          sessionReady: openedOnce,
-          terminalConnected: term.element?.isConnected === true,
-          containerConnected: container.isConnected,
-          width: container.clientWidth,
-          height: container.clientHeight,
-        })
+        expectedId &&
+        recoverablePromptIdRef.current &&
+        recoverablePromptIdRef.current !== expectedId
       ) {
         return;
       }
-      try {
-        fit.fit();
-      } catch {
-        return;
-      }
-      const ws = wsRef.current;
-      if (ws?.readyState !== WebSocket.OPEN) return;
-      if (!force && term.rows === lastSentSize.rows && term.cols === lastSentSize.cols) return;
-      lastSentSize = { rows: term.rows, cols: term.cols };
-      ws.send(JSON.stringify({ type: 'resize', rows: term.rows, cols: term.cols }));
+      clearTerminalMissionRecovery(recoveryScope, expectedId);
+      recoverablePromptIdRef.current = '';
+      recoveryNoticeKeyRef.current = '';
+      setPromotionNotice('');
+      setBlockedPromotionPrompt('');
+      setPromotionPromptRestored(false);
+      promotionPromptRestoredRef.current = false;
     };
 
-    // Do not let xterm render while its workspace panel is hidden. Its
-    // viewport dimensions are not guaranteed during that transition.
-    let pendingOutput = '';
-    let outputFrame: number | undefined;
-    const flushTerminalOutput = () => {
-      outputFrame = undefined;
-      if (disposed || (panel && panel.dataset.active !== 'true') || !pendingOutput) return;
-
-      const output = pendingOutput;
-      pendingOutput = '';
-      const buf = term.buffer.active;
-      const wasTracking = shouldAutoScrollToBottom(buf.viewportY, buf.baseY);
-      try {
-        term.write(output, () => {
-          if (wasTracking) {
-            term.scrollToBottom();
-          }
-        });
-      } catch {
-        pendingOutput = output + pendingOutput;
-        if (outputFrame === undefined) {
-          outputFrame = window.requestAnimationFrame(flushTerminalOutput);
+    const scheduleInitialPromptAckTimeout = (socket: WebSocket, promptId: string) => {
+      clearInitialPromptAckTimer();
+      initialPromptAckTimer = window.setTimeout(() => {
+        initialPromptAckTimer = undefined;
+        if (wsRef.current === socket && readInitialPromptReceipt(agentId, promptId) === 'pending') {
+          preserveUnconfirmedInitialPrompt(promptId);
         }
-      }
-    };
-    const writeTerminalOutput = (data: string) => {
-      if (disposed || !data) return;
-      pendingOutput += data;
-      if (panel && panel.dataset.active !== 'true') return;
-      if (outputFrame === undefined) {
-        outputFrame = window.requestAnimationFrame(flushTerminalOutput);
-      }
-    };
-    const flushPendingOutput = () => {
-      if (disposed || !pendingOutput || (panel && panel.dataset.active !== 'true')) return;
-      if (outputFrame === undefined) {
-        outputFrame = window.requestAnimationFrame(flushTerminalOutput);
-      }
+      }, TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS);
     };
 
-    const scheduleRedrawPulse = () => {
-      // After history replay, TUI agents need a second SIGWINCH-sized pulse
-      // or the screen stays on a stale "thinking" frame from the ring buffer.
-      redrawTimers.push(window.setTimeout(() => fitAndResize(true), 120));
-      redrawTimers.push(window.setTimeout(() => fitAndResize(true), 480));
+    const preserveUnconfirmedInitialPrompt = (promptId: string) => {
+      const prompt = String(initialPromptRef.current || '').trim();
+      if (!prompt) return;
+      sentInitialPromptIdsRef.current.add(promptId);
+      persistRecoverablePrompt(promptId, prompt, 'terminal.initialPromptDeliveryUnknown');
+      setMessage(tRef.current('terminal.initialPromptDeliveryUnknown'));
     };
 
-    const maybeSendKickoff = () => {
+    const maybeSendInitialPrompt = () => {
       const ws = wsRef.current;
+      const prompt = normalizeInitialPrompt(initialPromptRef.current);
+      const promptId = (initialPromptIdRef.current || '').trim();
       if (
-        kickoffRef.current &&
-        !kickoffRef.sent &&
+        prompt &&
+        promptId &&
+        !sentInitialPromptIdsRef.current.has(promptId) &&
         roleRef.current === 'CONTROL' &&
         ws?.readyState === WebSocket.OPEN
       ) {
-        kickoffRef.sent = true;
-        ws.send(JSON.stringify({ type: 'input', data: kickoffRef.current }));
+        const receipt = readInitialPromptReceipt(agentId, promptId);
+        if (receipt === 'acknowledged' || receipt === 'discarded') {
+          sentInitialPromptIdsRef.current.add(promptId);
+          onInitialPromptStoredRef.current?.();
+          return;
+        }
+        if (receipt === 'pending') {
+          preserveUnconfirmedInitialPrompt(promptId);
+          return;
+        }
+        writeInitialPromptReceipt(agentId, promptId, 'pending');
+        try {
+          ws.send(JSON.stringify({ type: 'input', id: promptId, data: prompt }));
+        } catch {
+          preserveUnconfirmedInitialPrompt(promptId);
+          return;
+        }
+        sentInitialPromptIdsRef.current.add(promptId);
+        scheduleInitialPromptAckTimeout(ws, promptId);
       }
     };
+    maybeSendInitialPromptRef.current = maybeSendInitialPrompt;
 
-    const failPermanently = (detail?: string) => {
+    const preserveInterruptedAdmissionPrompt = () => {
+      const prompt = admissionPromptRef.current;
+      if (!prompt) return;
+      persistRecoverablePrompt(
+        admissionPromptIdRef.current,
+        prompt,
+        'terminal.promotion.admissionInterrupted',
+      );
+      admissionPromptRef.current = '';
+      admissionPromptIdRef.current = '';
+    };
+
+    const failPermanently = (detail?: string, attachCode?: string) => {
       stopReconnect = true;
+      const diagnosticCode = attachCode || lastFailureCode || 'TERMINAL_ATTACH_FAILED';
+      setDiagnosticCode(diagnosticCode);
+      console.warn(
+        '[nexus:terminal]',
+        JSON.stringify({
+          event: 'terminal.attach.failed',
+          phase: 'TRANSPORT',
+          code: diagnosticCode,
+          agentId,
+          runtimeId: boundRuntimeId,
+          reconnectAttempts: reconnectAttempt,
+        }),
+      );
       if (reconnectTimer !== undefined) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = undefined;
       }
       setRecovering(false);
       setConnection('ERROR');
-      const failure = terminalAttachFailure(detail);
+      const failure = terminalAttachFailure(detail, attachCode);
       if (failure.kind === 'generic') {
         setMessage(tRef.current('terminal.attachFailedGeneric'));
+      } else if (failure.kind === 'runtime_incompatible') {
+        setMessage(tRef.current('terminal.runtimeAttachIncompatible'));
       } else if (failure.kind === 'fatal_with_detail') {
         setMessage(`${failure.detail} ${tRef.current('terminal.attachFailedRecoverHint')}`);
       } else {
@@ -481,9 +635,23 @@ export const AgentTerminal: React.FC<{
 
     const connect = async () => {
       if (disposed || stopReconnect) return;
+      if (
+        !shouldAttemptAgentTerminalAttach(
+          runtimeAvailableRef.current,
+          explicitRuntimeStartRef.current,
+        )
+      ) {
+        failPermanently(tRef.current('terminal.recoverNoticeStopped'), 'RUNTIME_NOT_ACTIVE');
+        return;
+      }
       setConnection('CONNECTING');
       if (!openedOnce) setMessage('');
       lastError = '';
+      lastFailureCode = '';
+      term.options.disableStdin = true;
+      // A connection has its own protocol fragments. Never concatenate a
+      // partial previous-session envelope with a replayed history frame.
+      protocolScrubber = new ProtocolScrubber();
 
       const previous = wsRef.current;
       if (previous) {
@@ -501,7 +669,7 @@ export const AgentTerminal: React.FC<{
 
       let wsProto = window.location.protocol;
       let wsHost = window.location.host;
-      const desktopBase = getDesktopBaseUrl();
+      const desktopBase = getDesktopWebSocketBaseUrl();
       if (desktopBase) {
         try {
           const parsed = new URL(desktopBase);
@@ -517,10 +685,42 @@ export const AgentTerminal: React.FC<{
         agentTerminalWebSocketURL(wsProto, wsHost, agentId, boundRuntimeId, token),
       );
       wsRef.current = ws;
+      connectTimeout = window.setTimeout(() => {
+        if (disposed || stopReconnect || ws.readyState !== WebSocket.CONNECTING) return;
+        lastFailureCode = 'TERMINAL_CONNECT_TIMEOUT';
+        lastError = tRef.current('terminal.connectTimeout', {
+          defaultValue: 'Tempo limite excedido ao conectar o terminal.',
+        });
+        setDiagnosticCode(lastFailureCode);
+        console.warn(
+          '[nexus:terminal]',
+          JSON.stringify({
+            event: 'terminal.connect.timeout',
+            phase: 'TRANSPORT',
+            code: lastFailureCode,
+            agentId,
+            runtimeId: boundRuntimeId,
+            reconnectAttempt,
+            timeoutMs: TERMINAL_CONNECT_TIMEOUT_MS,
+          }),
+        );
+        ws.close();
+      }, TERMINAL_CONNECT_TIMEOUT_MS);
       roleRef.current = 'VIEW_ONLY';
       setRole('VIEW_ONLY');
 
       ws.onopen = () => {
+        if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
+        connectTimeout = undefined;
+        term.options.disableStdin = true;
+        lastFailureCode = '';
+        setDiagnosticCode('');
+        if (openedOnce) {
+          // A reattach replays historical ANSI commands. Applying them over
+          // the existing framebuffer is not idempotent. Queue RIS first so
+          // the replay starts from a clean parser/screen state.
+          resetTerminalForReplay(term);
+        }
         openedOnce = true;
         setRecovering(false);
         setConnection('CONNECTED');
@@ -530,16 +730,13 @@ export const AgentTerminal: React.FC<{
             ? tRef.current('common.ready', { defaultValue: 'Ready' })
             : '',
         );
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'lease_acquire' }));
-        }
         openFrame = window.requestAnimationFrame(() => {
           openFrame = undefined;
           if (!canRunTerminalFrame({ disposed, socketOpen: ws.readyState === WebSocket.OPEN })) {
             return;
           }
           fitAndResize(true);
-          flushPendingOutput();
+          refreshVisibleTerminal();
           if (disposed) return;
           if (!panel || panel.dataset.active === 'true') term.focus();
           scheduleRedrawPulse();
@@ -548,97 +745,376 @@ export const AgentTerminal: React.FC<{
 
       ws.onmessage = (event) => {
         if (disposed) return;
-        try {
-          const payload = JSON.parse(event.data);
-          if (payload.type === 'output' && payload.data) {
-            const cleaned = protocolScrubber.scrub(String(payload.data));
-            if (cleaned) {
-              ingestOutput(cleaned);
-              writeTerminalOutput(cleaned);
-            }
-          } else if (payload.type === 'lease') {
-            const next = normalizeTerminalRole(payload.role);
-            reconnectAttempt = 0;
-            roleRef.current = next;
-            setRole(next);
-            setMessage(next === 'CONTROL' ? '' : tRef.current('terminal.readOnlyNotice'));
-            if (next === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
-              window.requestAnimationFrame(() => term.focus());
-            }
-            maybeSendKickoff();
-          } else if (payload.type === 'runtime_changed') {
-            const nextId = parseRuntimeChangedId(payload.data);
-            setMessage(tRef.current('terminal.rebinding'));
-            // Prevent reconnect on the old generation; remount against the new id.
-            stopReconnect = true;
-            if (reconnectTimer !== undefined) {
-              window.clearTimeout(reconnectTimer);
-              reconnectTimer = undefined;
-            }
-            try {
-              ws.close(1012, 'runtime generation changed');
-            } catch {
-              // ignore
-            }
-            if (nextId) {
-              setBoundRuntimeId(nextId);
-              onBoundRuntimeChangeRef.current?.(nextId);
-              setNeedsResourceSelection(false);
-              setConnection('CONNECTING');
-              setConnectNonce((n) => n + 1);
-            } else {
-              stopReconnect = false;
-              scheduleReconnect(tRef.current('terminal.rebinding'));
-            }
-          } else if (payload.type === 'title' && payload.data) {
-            const next = String(payload.data).trim();
-            publishChrome(extractOscTitle(next) || next);
-          } else if (payload.type === 'attention') {
-            if (payload.dynamic_title) publishChrome(String(payload.dynamic_title));
-            const kind = String(payload.attention_kind || payload.prompt_kind || '');
+        const envelope = decodeTerminalSocketEnvelope(event.data);
+        if (envelope.kind === 'raw') {
+          ingestOutput(envelope.data);
+          writeTerminalOutput(envelope.data);
+          return;
+        }
+        if (envelope.kind !== 'frame') return;
+        const payload = envelope.payload;
+        if (payload.type === 'trace_config') {
+          terminalTraceEnabled = payload.data === 'enabled';
+        } else if (payload.type === 'input_ack') {
+          const promptId = String(payload.id || '').trim();
+          if (promptId && promptId === (initialPromptIdRef.current || '').trim()) {
+            const followsConfirmedCancellation =
+              cancelledAdmissionPromptIDsRef.current.delete(promptId);
+            clearInitialPromptAckTimer();
+            writeInitialPromptReceipt(agentId, promptId, 'acknowledged');
+            sentInitialPromptIdsRef.current.add(promptId);
+            onInitialPromptStoredRef.current?.();
             if (
-              kind === 'needs_user' ||
-              kind === 'choice' ||
-              kind === 'yn' ||
-              kind === 'free_text'
+              shouldClearInitialPromptRecoveryOnAck(
+                promptId,
+                recoverablePromptIdRef.current,
+                followsConfirmedCancellation,
+              )
             ) {
-              publishChrome(undefined, true);
-            }
-          } else if (payload.type === 'promotion') {
-            const promotionRole = String(payload.role || '').toUpperCase();
-            if (promotionRole === 'ASK') {
-              setPromotionPrompt(String(payload.data || ''));
-            } else if (promotionRole === 'PROMOTED') {
-              setMessage(String(payload.data || tRef.current('terminal.promotion.started')));
-            } else if (promotionRole === 'FALLBACK' || promotionRole === 'BLOCKED') {
-              setMessage(String(payload.data || 'Mission admission did not start.'));
-            }
-          } else if (payload.type === 'error') {
-            const detail = String(payload.data ?? 'Terminal error');
-            lastError = detail;
-            setMessage(detail);
-            if (isFatalTerminalAttachError(detail)) {
-              // A dead transport is not proof that the runtime should be
-              // relaunched. Recovery is only performed by the explicit
-              // Recover/Start action in the overlay.
-              failPermanently(detail);
-              ws.close(1011, 'fatal attach error');
+              clearTerminalMissionRecovery(recoveryScope, promptId);
+              recoverablePromptIdRef.current = '';
+              recoveryNoticeKeyRef.current = '';
+              setPromotionNotice('');
+              setBlockedPromotionPrompt('');
+              setPromotionPromptRestored(false);
             }
           }
-        } catch {
-          const raw = String(event.data);
-          ingestOutput(raw);
-          writeTerminalOutput(raw);
+        } else if (payload.type === 'input_rejected') {
+          const promptId = String(payload.id || '').trim();
+          if (promptId && promptId === (initialPromptIdRef.current || '').trim()) {
+            clearInitialPromptAckTimer();
+            if (
+              knownRejectedInitialPromptIDsRef.current.delete(promptId) ||
+              readTerminalMissionRecovery(recoveryScope)?.id === promptId
+            ) {
+              writeInitialPromptReceipt(agentId, promptId, 'discarded');
+              onInitialPromptStoredRef.current?.();
+            } else {
+              preserveUnconfirmedInitialPrompt(promptId);
+            }
+          }
+        } else if (payload.type === 'replay_complete') {
+          // The server finished its ring replay. A zero-byte write waits for
+          // earlier queued xterm writes, so repaint follows ANSI parsing.
+          term.write('', () => {
+            if (disposed || wsRef.current !== ws) return;
+            fitAndResize(true);
+            refreshVisibleTerminal();
+          });
+        } else if (payload.type === 'output' && payload.data) {
+          const cleaned = protocolScrubber.scrub(String(payload.data));
+          if (cleaned) {
+            ingestOutput(cleaned);
+            writeTerminalOutput(cleaned);
+          }
+        } else if (payload.type === 'lease') {
+          const next = normalizeTerminalRole(payload.role);
+          if (next !== 'CONTROL') setPromotionPrompt('');
+          if (next === 'CONTROL') {
+            setMissionAdmissionInProgress(false);
+          } else if (payload.code === 'MISSION_ADMISSION_IN_PROGRESS') {
+            setMissionAdmissionInProgress(true);
+          } else if (payload.code === 'MISSION_ADMISSION_RELEASED') {
+            setMissionAdmissionInProgress(false);
+          }
+          reconnectAttempt = 0;
+          const gainedControl = next === 'CONTROL' && roleRef.current !== 'CONTROL';
+          roleRef.current = next;
+          if (gainedControl) {
+            // A newly acquired writer must publish its own current PTY grid.
+            // Read-only peers never resize another client's terminal.
+            fitController.resetLastSentSize();
+            fitAndResize(true);
+          }
+          term.options.disableStdin = !terminalInputEnabled(next);
+          setRole(next);
+          setMessage(
+            next === 'CONTROL'
+              ? ''
+              : payload.code === 'MISSION_ADMISSION_IN_PROGRESS'
+                ? tRef.current('terminal.promotion.admissionInputPaused')
+                : payload.code === 'MISSION_ADMISSION_RELEASED'
+                  ? ''
+                  : tRef.current('terminal.readOnlyNotice'),
+          );
+          if (next === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
+            window.requestAnimationFrame(() => term.focus());
+          }
+          maybeSendInitialPrompt();
+        } else if (payload.type === 'runtime_changed') {
+          const nextId = parseRuntimeChangedId(payload.data);
+          setMessage(tRef.current('terminal.rebinding'));
+          // Prevent reconnect on the old generation; remount against the new id.
+          stopReconnect = true;
+          if (reconnectTimer !== undefined) {
+            window.clearTimeout(reconnectTimer);
+            reconnectTimer = undefined;
+          }
+          try {
+            closeTerminalClientSide(ws, 'runtime generation changed');
+          } catch {
+            // ignore
+          }
+          if (nextId) {
+            setBoundRuntimeId(nextId);
+            onBoundRuntimeChangeRef.current?.(nextId);
+            setNeedsResourceSelection(false);
+            setConnection('CONNECTING');
+            setConnectNonce((n) => n + 1);
+          } else {
+            stopReconnect = false;
+            scheduleReconnect(tRef.current('terminal.rebinding'));
+          }
+        } else if (payload.type === 'title' && payload.data) {
+          const next = String(payload.data).trim();
+          publishChrome(extractOscTitle(next) || next);
+        } else if (payload.type === 'attention') {
+          if (payload.dynamic_title) publishChrome(String(payload.dynamic_title));
+          const kind = String(payload.attention_kind || payload.prompt_kind || '');
+          if (kind === 'needs_user' || kind === 'choice' || kind === 'yn' || kind === 'free_text') {
+            publishChrome(undefined, true);
+          }
+        } else if (payload.type === 'promotion') {
+          const promotionRole = String(payload.role || '').toUpperCase();
+          const promotionID = String(payload.id || '');
+          const admissionID = String(payload.admission_id || '');
+          const outcomeKey = admissionID || promotionID;
+          if (
+            isInitialPromptAcceptedOutcome(
+              promotionRole,
+              promotionID,
+              initialPromptIdRef.current || '',
+            )
+          ) {
+            const initialPromptId = (initialPromptIdRef.current || '').trim();
+            clearInitialPromptAckTimer();
+            writeInitialPromptReceipt(agentId, initialPromptId, 'acknowledged');
+            sentInitialPromptIdsRef.current.add(initialPromptId);
+            cancelledAdmissionPromptIDsRef.current.delete(initialPromptId);
+            onInitialPromptStoredRef.current?.();
+            if (recoverablePromptIdRef.current === initialPromptId) {
+              clearTerminalMissionRecovery(recoveryScope, initialPromptId);
+              recoverablePromptIdRef.current = '';
+              recoveryNoticeKeyRef.current = '';
+              setPromotionNotice('');
+              setBlockedPromotionPrompt('');
+              setPromotionPromptRestored(false);
+            }
+          }
+          const isTerminalPromotion =
+            promotionRole === 'CANCELLED' ||
+            promotionRole === 'PROMOTED' ||
+            promotionRole === 'FALLBACK' ||
+            promotionRole === 'BLOCKED';
+          const isUnknownAdmission =
+            promotionRole === 'BLOCKED' && payload.code === 'MISSION_ADMISSION_UNKNOWN';
+          const isSettledOutcome = isTerminalPromotion && !isUnknownAdmission;
+          if (
+            isSettledOutcome &&
+            outcomeKey &&
+            hasHandledAgentPromotion(agentId, outcomeKey, handledPromotionOutcomeIDsRef.current)
+          ) {
+            if (
+              (promotionRole === 'PROMOTED' || promotionRole === 'FALLBACK') &&
+              promotionID === recoverablePromptIdRef.current
+            ) {
+              clearTerminalMissionRecovery(recoveryScope, promotionID);
+              recoverablePromptIdRef.current = '';
+              recoveryNoticeKeyRef.current = '';
+              setPromotionNotice('');
+              setBlockedPromotionPrompt('');
+              setPromotionPromptRestored(false);
+            }
+            return;
+          }
+          const returnedPrompt = String(payload.prompt || '');
+          if (promotionRole === 'ASK') {
+            setPromotionPrompt(String(payload.data || ''));
+          } else if (promotionRole === 'STARTING') {
+            setMissionAdmissionInProgress(true);
+            const initialPromptId = (initialPromptIdRef.current || '').trim();
+            if (
+              shouldRenewInitialPromptAckTimeout(promotionRole, promotionID, initialPromptId) &&
+              readInitialPromptReceipt(agentId, initialPromptId) === 'pending'
+            ) {
+              scheduleInitialPromptAckTimeout(ws, initialPromptId);
+            }
+            if (returnedPrompt) {
+              admissionPromptRef.current = returnedPrompt;
+              admissionPromptIdRef.current = promotionID;
+            }
+            if (payload.code === 'MISSION_ADMISSION_INPUT_PAUSED') {
+              setMessage(tRef.current('terminal.promotion.admissionInputPaused'));
+            } else if (payload.code === 'MISSION_ADMISSION_CANCEL_REQUESTED') {
+              setMessage(tRef.current('terminal.promotion.cancelRequested'));
+            } else {
+              setMessage(String(payload.data || tRef.current('terminal.promotion.missionPending')));
+            }
+          } else if (promotionRole === 'CANCELLED') {
+            setMissionAdmissionInProgress(false);
+            setPromotionPrompt('');
+            if (promotionID === (initialPromptIdRef.current || '').trim()) {
+              clearInitialPromptAckTimer();
+            }
+            const preservedPrompt = returnedPrompt || admissionPromptRef.current;
+            if (preservedPrompt) {
+              if (promotionID === (initialPromptIdRef.current || '').trim()) {
+                cancelledAdmissionPromptIDsRef.current.add(promotionID);
+              }
+              persistRecoverablePrompt(
+                promotionID || admissionPromptIdRef.current,
+                preservedPrompt,
+                'terminal.promotion.admissionCancelled',
+              );
+            }
+            setMessage(
+              payload.code === 'MISSION_ADMISSION_CANCELLED'
+                ? tRef.current('terminal.promotion.admissionCancelled')
+                : '',
+            );
+            admissionPromptRef.current = '';
+            admissionPromptIdRef.current = '';
+          } else if (promotionRole === 'PROMOTED') {
+            setMissionAdmissionInProgress(false);
+            const matchesRecoverable = promotionMatchesRecovery(
+              promotionID,
+              recoverablePromptIdRef.current,
+              admissionPromptIdRef.current,
+              admissionPromptRef.current || returnedPrompt,
+              blockedPromotionPromptRef.current,
+            );
+            if (matchesRecoverable) {
+              clearRecoverablePrompt(recoverablePromptIdRef.current || promotionID || undefined);
+            }
+            admissionPromptRef.current = '';
+            admissionPromptIdRef.current = '';
+            setMessage(tRef.current('terminal.promotion.started'));
+          } else if (promotionRole === 'FALLBACK' || promotionRole === 'BLOCKED') {
+            setMissionAdmissionInProgress(false);
+            if (
+              promotionRole === 'BLOCKED' &&
+              promotionID === (initialPromptIdRef.current || '').trim() &&
+              payload.code !== 'MISSION_ADMISSION_UNKNOWN'
+            ) {
+              clearInitialPromptAckTimer();
+              knownRejectedInitialPromptIDsRef.current.add(promotionID);
+            }
+            setMessage(
+              promotionRole === 'FALLBACK'
+                ? tRef.current('terminal.promotion.missionFallback')
+                : payload.code === 'MISSION_PROMPT_TOO_LARGE'
+                  ? tRef.current('terminal.promotion.promptTooLarge')
+                  : payload.code === 'MISSION_ADMISSION_UNKNOWN'
+                    ? tRef.current('terminal.promotion.admissionUnknown')
+                    : payload.code === 'MISSION_ADMISSION_BLOCKED'
+                      ? tRef.current('terminal.promotion.admissionBlocked')
+                      : String(payload.data || tRef.current('terminal.promotion.recoveryTitle')),
+            );
+            const preservedPrompt = returnedPrompt || admissionPromptRef.current;
+            if (promotionRole === 'BLOCKED' && preservedPrompt) {
+              const noticeKey =
+                payload.code === 'MISSION_ADMISSION_UNKNOWN'
+                  ? 'terminal.promotion.admissionUnknown'
+                  : payload.code === 'MISSION_ADMISSION_BLOCKED'
+                    ? 'terminal.promotion.admissionBlocked'
+                    : 'terminal.promotion.recoveryTitle';
+              persistRecoverablePrompt(
+                promotionID || admissionPromptIdRef.current,
+                preservedPrompt,
+                noticeKey,
+              );
+            } else if (promotionRole === 'BLOCKED') {
+              if (
+                promotionID === (initialPromptIdRef.current || '').trim() &&
+                payload.code !== 'MISSION_ADMISSION_UNKNOWN'
+              ) {
+                writeInitialPromptReceipt(agentId, promotionID, 'discarded');
+                onInitialPromptStoredRef.current?.();
+              }
+              if (!blockedPromotionPromptRef.current) {
+                setPromotionNotice(
+                  payload.code === 'MISSION_PROMPT_TOO_LARGE'
+                    ? tRef.current('terminal.promotion.promptTooLarge')
+                    : payload.code === 'MISSION_ADMISSION_UNKNOWN'
+                      ? tRef.current('terminal.promotion.admissionUnknown')
+                      : payload.code === 'MISSION_ADMISSION_BLOCKED'
+                        ? tRef.current('terminal.promotion.admissionBlocked')
+                        : String(payload.data || tRef.current('terminal.promotion.recoveryTitle')),
+                );
+              }
+            } else if (
+              promotionMatchesRecovery(
+                promotionID,
+                recoverablePromptIdRef.current,
+                admissionPromptIdRef.current,
+                admissionPromptRef.current || returnedPrompt,
+                blockedPromotionPromptRef.current,
+              )
+            ) {
+              clearRecoverablePrompt(recoverablePromptIdRef.current || promotionID || undefined);
+            }
+            admissionPromptRef.current = '';
+            admissionPromptIdRef.current = '';
+          }
+          if (isSettledOutcome && outcomeKey) {
+            markHandledAgentPromotion(agentId, outcomeKey, handledPromotionOutcomeIDsRef.current);
+          }
+          if (promotionRole === 'DELEGATED') {
+            setMessage(tRef.current('terminal.promotion.turnDelegated'));
+          }
+        } else if (payload.type === 'error') {
+          const code = typeof payload.code === 'string' ? payload.code : '';
+          const detail =
+            code === 'HOST_LEASE_TRANSFER_FAILED' || code === 'HOST_LEASE_WRITE_FAILED'
+              ? tRef.current('terminal.controlUnavailable')
+              : code === 'MISSION_ADMISSION_NOT_OWNER'
+                ? tRef.current('terminal.promotion.cancelNotOwner')
+                : code === 'MISSION_ADMISSION_NOT_ACTIVE'
+                  ? tRef.current('terminal.promotion.cancelNotActive')
+                  : String(payload.data ?? 'Terminal error');
+          if (code) lastFailureCode = code;
+          lastError = detail;
+          if (code === 'RUNTIME_ATTACH_INCOMPATIBLE') {
+            failPermanently(detail, code);
+            closeTerminalClientSide(ws, 'runtime attach incompatible');
+          } else {
+            setMessage(detail);
+          }
+          if (code !== 'RUNTIME_ATTACH_INCOMPATIBLE' && isFatalTerminalAttachError(detail)) {
+            // A dead transport is not proof that the runtime should be
+            // relaunched. Recovery is only performed by the explicit
+            // Recover/Start action in the overlay.
+            failPermanently(detail);
+            closeTerminalClientSide(ws, 'fatal attach error');
+          }
         }
       };
 
       ws.onerror = () => {
         if (!disposed && !stopReconnect) {
+          if (!lastFailureCode) lastFailureCode = 'TERMINAL_TRANSPORT_ERROR';
+          setDiagnosticCode(lastFailureCode);
           setMessage(tRef.current('terminal.transportError'));
         }
       };
 
       ws.onclose = () => {
+        clearInitialPromptAckTimer();
+        setPromotionPrompt('');
+        setMissionAdmissionInProgress(false);
+        setRole('VIEW_ONLY');
+        const initialPromptId = (initialPromptIdRef.current || '').trim();
+        if (
+          initialPromptId &&
+          sentInitialPromptIdsRef.current.has(initialPromptId) &&
+          readInitialPromptReceipt(agentId, initialPromptId) === 'pending'
+        ) {
+          preserveUnconfirmedInitialPrompt(initialPromptId);
+        }
+        preserveInterruptedAdmissionPrompt();
+        if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
+        connectTimeout = undefined;
+        term.options.disableStdin = true;
         if (wsRef.current === ws) wsRef.current = null;
         if (disposed || stopReconnect) return;
         // Release any buffered split-line tail: the stream ended here and a
@@ -653,19 +1129,63 @@ export const AgentTerminal: React.FC<{
     };
 
     const dataDisposable = term.onData((data) => {
-      term.scrollToBottom();
-      setIsScrolledUp(false);
+      let isRecoveryPaste = false;
+      if (recoveryPasteRef.current) {
+        if (recoveryPasteRef.current.startsWith(data)) {
+          recoveryPasteRef.current = recoveryPasteRef.current.slice(data.length);
+          isRecoveryPaste = true;
+        } else {
+          recoveryPasteRef.current = '';
+        }
+      }
+      if (isRecoveryPaste) {
+        recoveryPasteRef.current = '';
+      } else if (promotionPromptRestoredRef.current && blockedPromotionPromptRef.current) {
+        const initialPromptId = (initialPromptIdRef.current || '').trim();
+        clearTerminalMissionRecovery(recoveryScope, recoverablePromptIdRef.current);
+        if (initialPromptId && recoverablePromptIdRef.current === initialPromptId) {
+          writeInitialPromptReceipt(agentId, initialPromptId, 'discarded');
+          onInitialPromptStoredRef.current?.();
+        }
+        clearRecoverablePrompt(recoverablePromptIdRef.current || undefined);
+      } else if (
+        promotionNoticeRef.current === tRef.current('terminal.promotion.promptTooLarge') &&
+        (data.includes('\x15') || data.includes('\x03'))
+      ) {
+        setPromotionNotice('');
+      }
+      if (shouldAutoScrollToBottomOnInput(data, followsOutputRef.current)) {
+        term.scrollToBottom();
+        setIsScrolledUp(false);
+      }
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      if (roleRef.current !== 'CONTROL') {
-        // Opportunistically reclaim the writer seat, then still drop this
-        // keystroke (broker would ignore it). Next keystrokes work after lease.
-        ws.send(JSON.stringify({ type: 'lease_acquire' }));
-        return;
+      if (!terminalInputEnabled(roleRef.current)) return;
+      if (terminalTraceEnabled) {
+        const trace = terminalTraceShape(data);
+        ws.send(
+          JSON.stringify({
+            type: 'trace',
+            stage: 'xterm.ondata',
+            size: trace.size,
+            data: trace.shape,
+          }),
+        );
       }
-      if (!shouldForwardTerminalInput(data)) return;
-      const clean = stripEmbeddedTerminalMetadata(data);
+      if (!shouldForwardTerminalInput(data, true)) return;
+      const clean = stripEmbeddedTerminalMetadata(data, true);
       if (!clean) return;
+      if (terminalTraceEnabled) {
+        const trace = terminalTraceShape(clean);
+        ws.send(
+          JSON.stringify({
+            type: 'trace',
+            stage: 'xterm.filtered',
+            size: trace.size,
+            data: trace.shape,
+          }),
+        );
+      }
       ws.send(JSON.stringify({ type: 'input', data: clean }));
     });
 
@@ -676,31 +1196,35 @@ export const AgentTerminal: React.FC<{
           flushFrame = window.requestAnimationFrame(() => {
             flushFrame = undefined;
             fitAndResize(true);
-            flushPendingOutput();
-            term.scrollToBottom();
+            refreshVisibleTerminal();
+            if (followsOutputRef.current) term.scrollToBottom();
           });
         })
       : null;
     if (panel)
       panelObserver?.observe(panel, { attributes: true, attributeFilter: ['data-active'] });
-    const observer = new ResizeObserver(() => window.requestAnimationFrame(() => fitAndResize()));
-    observer.observe(container);
+    const stopObservingContainer = observeTerminalPaneResize(container, () => {
+      if (!surfaceHiddenRef.current) fitAndResize();
+    });
     const visibility = () => {
-      if (!document.hidden) window.requestAnimationFrame(() => fitAndResize());
+      if (document.hidden) return;
+      window.requestAnimationFrame(() => fitAndResize());
     };
     document.addEventListener('visibilitychange', visibility);
 
     connect();
 
     return () => {
+      preserveInterruptedAdmissionPrompt();
       disposed = true;
       stopReconnect = true;
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
+      clearInitialPromptAckTimer();
       if (openFrame !== undefined) window.cancelAnimationFrame(openFrame);
       if (flushFrame !== undefined) window.cancelAnimationFrame(flushFrame);
-      if (outputFrame !== undefined) window.cancelAnimationFrame(outputFrame);
-      redrawTimers.forEach((timer) => window.clearTimeout(timer));
-      observer.disconnect();
+      fitController.dispose();
+      stopObservingContainer();
       panelObserver?.disconnect();
       document.removeEventListener('visibilitychange', visibility);
       try {
@@ -731,18 +1255,40 @@ export const AgentTerminal: React.FC<{
         // ignore
       }
       termRef.current = null;
-      try {
-        fit.dispose?.();
-      } catch {
-        // ignore
-      }
-      try {
-        term.dispose();
-      } catch {
-        // ignore
-      }
+      // link provider, fit addon and the terminal: one teardown owned by the
+      // shared factory.
+      bundle.dispose();
     };
-  }, [agentId, boundRuntimeId, initialPrompt, connectNonce]);
+  }, [agentId, recoveryScope, boundRuntimeId, connectNonce]);
+
+  useEffect(() => {
+    maybeSendInitialPromptRef.current();
+  }, [initialPrompt, initialPromptId]);
+
+  // A minimized window pauses layout work; the first moment it becomes visible
+  // again, one clean fit brings the PTY grid back to the real geometry.
+  useEffect(() => {
+    if (surfaceHidden) return;
+    const container = containerRef.current;
+    const term = termRef.current;
+    if (!container || !term) return;
+    let inner = 0;
+    const outer = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => {
+        if (container.clientWidth === 0 || container.clientHeight === 0) return;
+        try {
+          fitAddonRef.current?.fit();
+        } catch {
+          return;
+        }
+        if (followsOutputRef.current) term.scrollToBottom();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outer);
+      if (inner) window.cancelAnimationFrame(inner);
+    };
+  }, [surfaceHidden]);
 
   const handleManualStartOrRecover = async () => {
     setRecovering(true);
@@ -824,13 +1370,7 @@ export const AgentTerminal: React.FC<{
   };
 
   const handleVoiceTranscript = (text: string) => {
-    const ws = wsRef.current;
-    if (role !== 'CONTROL') {
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'lease_acquire' }));
-      throw new Error('Assuma CONTROL antes de inserir voz neste terminal.');
-    }
-    if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('Terminal desconectado.');
-    ws.send(JSON.stringify({ type: 'input', data: text }));
+    sendVoiceTranscriptToTerminal(wsRef.current, role, text);
     termRef.current?.focus();
   };
 
@@ -863,21 +1403,6 @@ export const AgentTerminal: React.FC<{
     });
     return ['all', ...Array.from(cats)];
   }, [availableSkills]);
-
-  const filteredSkills = useMemo(() => {
-    const q = skillsSearch.trim().toLowerCase();
-    return availableSkills.filter((s) => {
-      const matchCat =
-        selectedSkillCategory === 'all' ||
-        (s.category && s.category.toLowerCase() === selectedSkillCategory.toLowerCase());
-      if (!matchCat) return false;
-      if (!q) return true;
-      const name = (s.name || s.id).toLowerCase();
-      const desc = (s.description || '').toLowerCase();
-      const trigs = (s.triggers || []).join(' ').toLowerCase();
-      return name.includes(q) || desc.includes(q) || trigs.includes(q);
-    });
-  }, [availableSkills, skillsSearch, selectedSkillCategory]);
 
   const handleSendPrompt = async () => {
     if (!askPrompt.trim() || asking) return;
@@ -957,6 +1482,16 @@ export const AgentTerminal: React.FC<{
     setIsScrolledUp(false);
   };
 
+  const toggleOutputFollow = () => {
+    const next = !followsOutputRef.current;
+    followsOutputRef.current = next;
+    setFollowsOutput(next);
+    if (next) {
+      termRef.current?.scrollToBottom();
+      setIsScrolledUp(false);
+    }
+  };
+
   const confirmClose = async (stopRuntime: boolean) => {
     if (!onClose || closing) return;
     setClosing(true);
@@ -990,6 +1525,13 @@ export const AgentTerminal: React.FC<{
     }
   };
 
+  const cancelMissionAdmission = () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'mission_cancel' }));
+    setMessage(tRef.current('terminal.promotion.cancelRequested'));
+  };
+
   const modeButtons = (
     <div className="nx-agent-terminal__modes" role="group" aria-label={t('terminal.modeAriaLabel')}>
       {(['Safe', 'YOLO'] as const).map((m) => (
@@ -999,7 +1541,14 @@ export const AgentTerminal: React.FC<{
           className="nx-agent-terminal__mode"
           data-active={selectedMode === m ? 'true' : 'false'}
           onClick={() => requestModeChange(m)}
-          disabled={!onRestartWithMode || modeAction === 'Applying' || modeAction === 'Restarting'}
+          disabled={
+            !onRestartWithMode ||
+            loadingMode ||
+            connection === 'CONNECTING' ||
+            recovering ||
+            modeAction === 'Applying' ||
+            modeAction === 'Restarting'
+          }
           title={t('terminal.switchMode', { mode: m })}
         >
           {m}
@@ -1010,8 +1559,126 @@ export const AgentTerminal: React.FC<{
 
   const terminalActions = (
     <div className="nx-agent-terminal__controls">
+      <button
+        type="button"
+        className={styles.followBtn}
+        data-tour="agent-terminal-follow"
+        aria-label={t(followsOutput ? 'terminal.pauseFollowing' : 'terminal.resumeFollowing')}
+        aria-pressed={followsOutput}
+        title={t(followsOutput ? 'terminal.pauseFollowing' : 'terminal.resumeFollowing')}
+        onClick={toggleOutputFollow}
+      >
+        {followsOutput ? <Pause size={12} /> : <Play size={12} />}
+      </button>
+      {role === 'CONTROL' ? null : (
+        <>
+          <span className="nx-agent-terminal__lease" data-role="VIEW_ONLY">
+            {t('agents.viewOnlyLabel')}
+          </span>
+          {missionAdmissionInProgress ? (
+            <button
+              type="button"
+              className="nx-agent-terminal__ask-btn"
+              data-tour="terminal-mission-cancel"
+              disabled={connection !== 'CONNECTED'}
+              onClick={cancelMissionAdmission}
+            >
+              {t('terminal.promotion.cancelAdmission')}
+            </button>
+          ) : (
+            <Tooltip content={t('terminal.takeControlTooltip')}>
+              <button
+                type="button"
+                className="nx-agent-terminal__ask-btn"
+                disabled={connection !== 'CONNECTED'}
+                onClick={takeControl}
+              >
+                {t('terminal.takeControl')}
+              </button>
+            </Tooltip>
+          )}
+        </>
+      )}
+      {ptyTitle && !windowChrome && (
+        <span className="nx-agent-terminal__pty-title" title={ptyTitle}>
+          {ptyTitle}
+        </span>
+      )}
+      {message && !showRecoverOverlay && (
+        <span className="nx-terminal-message">
+          {connection === 'CONNECTING' ? (
+            <RefreshCw size={12} className="nx-spin-slow" />
+          ) : modeAction === 'Error' ? (
+            <ShieldAlert size={12} />
+          ) : (
+            <Unplug size={12} />
+          )}
+          {message}
+        </span>
+      )}
+      {showConnectingStatus && !message && (
+        <span className="nx-terminal-message" role="status">
+          <RefreshCw size={12} className="nx-spin-slow" />
+          {t('terminal.connectingTransport')}
+        </span>
+      )}
+      <VoiceCaptureButton
+        sessionKey={agentId + ':' + boundRuntimeId}
+        context="terminal"
+        disabled={role !== 'CONTROL' || connection !== 'CONNECTED'}
+        onTranscript={handleVoiceTranscript}
+      />
+      <Tooltip content={t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}>
+        <button
+          type="button"
+          className="nx-agent-terminal__ask-btn"
+          aria-label={t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}
+          onClick={() => {
+            setPreparationOpen(true);
+            if (availableSkills.length === 0) {
+              void loadSkills();
+            }
+          }}
+        >
+          <Sparkles size={13} />
+          <span>
+            {windowChrome
+              ? t('terminal.prepareInstructionShort', 'Instrução')
+              : t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}
+          </span>
+          {availableSkills.length > 0 && (
+            <span className={styles.skillsCountBadge}>{availableSkills.length}</span>
+          )}
+        </button>
+      </Tooltip>
+      {/* The skills catalog drawer (AgentTerminalSkillsDrawer) used to be
+          unreachable: its open state was never set. This button opens it, and
+          the prepare-instruction flow above stays on its own control. */}
+      <Tooltip content={t('terminal.skillsTooltip')}>
+        <button
+          type="button"
+          className="nx-agent-terminal__ask-btn"
+          aria-label={t('terminal.skillsCatalog', 'Catálogo de skills')}
+          onClick={() => {
+            setAskOpen(true);
+            if (availableSkills.length === 0) {
+              void loadSkills();
+            }
+          }}
+        >
+          <BookOpen size={13} />
+          <span>{t('terminal.skillsCatalogShort', 'Skills')}</span>
+        </button>
+      </Tooltip>
+      {onClose && !windowChrome && (
+        <Tooltip content={t('terminal.closeTerminalTooltip')}>
+          <button type="button" onClick={() => setCloseConfirmOpen(true)}>
+            {t('terminal.closeTerminal')}
+          </button>
+        </Tooltip>
+      )}
       {/* Terminal Font Size Zoom Controls */}
-      <div className={styles.zoomGroup} role="group" aria-label="Terminal font size">
+      <div className={styles.zoomGroup} role="group" aria-label={t('terminal.fontSizeGroup')}>
         <button
           type="button"
           className={styles.zoomBtn}
@@ -1041,65 +1708,8 @@ export const AgentTerminal: React.FC<{
         </button>
       </div>
 
-      {role === 'CONTROL' ? null : (
-        <>
-          <span className="nx-agent-terminal__lease" data-role="VIEW_ONLY">
-            {t('agents.viewOnlyLabel')}
-          </span>
-          <Tooltip content={t('terminal.takeControlTooltip')}>
-            <button type="button" className="nx-agent-terminal__ask-btn" onClick={takeControl}>
-              {t('terminal.takeControl')}
-            </button>
-          </Tooltip>
-        </>
-      )}
-      {ptyTitle && !windowChrome && (
-        <span className="nx-agent-terminal__pty-title" title={ptyTitle}>
-          {ptyTitle}
-        </span>
-      )}
-      {message && !showRecoverOverlay && (
-        <span className="nx-terminal-message">
-          {modeAction === 'Error' ? <ShieldAlert size={12} /> : <Unplug size={12} />}
-          {message}
-        </span>
-      )}
-      {showConnectingStatus && !message && (
-        <span className="nx-terminal-message" role="status">
-          <RefreshCw size={12} className="nx-spin-slow" />
-          {t('terminal.connectingTransport')}
-        </span>
-      )}
-      <VoiceCaptureButton
-        context="terminal"
-        disabled={role !== 'CONTROL' || connection !== 'CONNECTED'}
-        onTranscript={handleVoiceTranscript}
-      />
-      <Tooltip content={t('terminal.skillsTooltip')}>
-        <button
-          type="button"
-          className="nx-agent-terminal__ask-btn"
-          onClick={() => {
-            const next = !askOpen;
-            setPreparationOpen(next);
-            if (next && availableSkills.length === 0) {
-              void loadSkills();
-            }
-          }}
-        >
-          <Sparkles size={13} />
-          <span>{t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}</span>
-          {availableSkills.length > 0 && (
-            <span className={styles.skillsCountBadge}>{availableSkills.length}</span>
-          )}
-        </button>
-      </Tooltip>
-      {onClose && !windowChrome && (
-        <Tooltip content={t('terminal.closeTerminalTooltip')}>
-          <button type="button" onClick={() => setCloseConfirmOpen(true)}>
-            {t('terminal.closeTerminal')}
-          </button>
-        </Tooltip>
+      {projectId && (
+        <FeatureTour projectId={projectId} surface="agent-terminal" compact={windowChrome} />
       )}
     </div>
   );
@@ -1107,8 +1717,17 @@ export const AgentTerminal: React.FC<{
   return (
     <section
       className={`nx-agent-terminal ${styles.terminalRoot}`}
+      data-feature-tour-scope={`agent-terminal-${agentId}-${boundRuntimeId}`}
       data-chrome={chrome}
       aria-label={t('terminal.terminalForAgent', { agentId })}
+      onPointerDown={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (
+          !target?.closest('button, input, select, textarea, [role="button"], [role="menuitem"]')
+        ) {
+          termRef.current?.focus();
+        }
+      }}
     >
       {!windowChrome && (
         <header className="nx-agent-terminal__header">
@@ -1138,202 +1757,44 @@ export const AgentTerminal: React.FC<{
       )}
       {windowChrome && (
         <div
-          className="nx-agent-terminal__toolbar nx-agent-terminal__toolbar--actions"
-          aria-label="Terminal actions"
+          className={`nx-agent-terminal__toolbar nx-agent-terminal__toolbar--actions ${styles.compactToolbar}`}
+          role="group"
+          aria-label={t('terminal.actionsGroup')}
         >
-          <ExecutionRoleSelector
-            runtimeId={boundRuntimeId}
-            provider={provider}
-            disabled={!boundRuntimeId || connection === 'CONNECTING'}
-          />
-          {modeButtons}
+          <div className={styles.toolbarLeft}>
+            <ExecutionRoleSelector
+              runtimeId={boundRuntimeId}
+              provider={provider}
+              compact
+              disabled={!boundRuntimeId || connection === 'CONNECTING'}
+            />
+            {modeButtons}
+          </div>
           {terminalActions}
         </div>
       )}
-      <ContextDrawer
-        open={askOpen}
-        onClose={() => setAskOpen(false)}
-        title={t('terminal.skillsDrawerTitle', 'Skills do Maestro')}
-        description={t(
-          'terminal.skillsDrawerDesc',
-          'Catálogo de capacidades e automações integradas',
-        )}
-        width={420}
-      >
-        <div className={styles.skillsDrawerBody}>
-          <div className={styles.skillsSearchBar}>
-            <Search size={14} className="nx-text-muted" />
-            <input
-              type="text"
-              placeholder={t(
-                'terminal.skillsSearchPlaceholder',
-                'Buscar por nome, comando ou descrição...',
-              )}
-              value={skillsSearch}
-              onChange={(e) => setSkillsSearch(e.target.value)}
-            />
-            {skillsSearch && (
-              <button
-                type="button"
-                className={styles.closeButton}
-                onClick={() => setSkillsSearch('')}
-                title={t('common.clear', 'Limpar')}
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-
-          {skillCategories.length > 1 && (
-            <div className={styles.skillsCategoryBar}>
-              {skillCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={styles.categoryChip}
-                  data-active={selectedSkillCategory === cat ? 'true' : 'false'}
-                  onClick={() => setSelectedSkillCategory(cat)}
-                >
-                  {cat === 'all' ? t('common.all', 'Todas') : cat}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className={styles.skillsList}>
-            {filteredSkills.length === 0 ? (
-              <div className="nx-text-muted nx-p-4 nx-text-center nx-text-sm">
-                {availableSkills.length === 0
-                  ? t('terminal.skillsLoading', 'Carregando catálogo dinâmico de skills...')
-                  : t('terminal.skillsEmpty', 'Nenhuma skill encontrada para o filtro atual.')}
-              </div>
-            ) : (
-              filteredSkills.map((skill) => {
-                const active = selectedSkills.includes(skill.id);
-                const isCopied = copiedSkillId === skill.id;
-                return (
-                  <div key={skill.id} className={styles.skillCard}>
-                    <div className={styles.skillCardHeader}>
-                      <span className={styles.skillCardName}>
-                        <Sparkles size={12} className="nx-text-accent" />
-                        {skill.name || skill.id}
-                      </span>
-                      <div className={styles.skillBadges}>
-                        {skill.category && (
-                          <span className={styles.skillCategoryBadge}>{skill.category}</span>
-                        )}
-                        <span className={styles.skillRiskBadge} data-risk={skill.risk || 'safe'}>
-                          {skill.risk || 'safe'}
-                        </span>
-                      </div>
-                    </div>
-                    {skill.description && (
-                      <p className={styles.skillCardDesc}>{skill.description}</p>
-                    )}
-                    {skill.triggers && skill.triggers.length > 0 && (
-                      <div className={styles.skillTriggers}>
-                        {skill.triggers.map((trig) => (
-                          <span key={trig} className={styles.skillTriggerTag}>
-                            {trig}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div className={styles.skillCardActions}>
-                      <button
-                        type="button"
-                        className={styles.skillActionBtn}
-                        onClick={() => handleCopySkill(skill)}
-                        title={t('terminal.copySkillTitle', 'Copiar comando')}
-                      >
-                        {isCopied ? (
-                          <Check size={11} className="nx-text-emerald-400" />
-                        ) : (
-                          <Copy size={11} />
-                        )}
-                        <span>
-                          {isCopied
-                            ? t('terminal.copied', 'Copiado')
-                            : t('terminal.copy', 'Copiar')}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.skillActionBtn}
-                        data-primary="true"
-                        onClick={() => handleInsertSkillToTerminal(skill)}
-                        title={t('terminal.insertSkillTitle', 'Inserir comando no terminal')}
-                      >
-                        <CornerDownLeft size={11} />
-                        <span>{t('terminal.insert', 'Inserir')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.skillActionBtn}
-                        onClick={() => handleToggleSkill(skill.id)}
-                        data-active={active ? 'true' : 'false'}
-                        title={t('terminal.selectForPrompt', 'Vincular para prompt (máx 3)')}
-                      >
-                        {active ? '✓ ' + t('terminal.selected', 'Prompt') : '+ Prompt'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div className={styles.skillsDrawerFooter}>
-            <div className={styles.composerHeader}>
-              <span className={styles.composerTitle}>
-                <MessageSquare size={13} /> {t('terminal.sendInstructionTitle')}
-              </span>
-              {selectedSkills.length > 0 && (
-                <span className={styles.skillsLabel}>
-                  {selectedSkills.length}/3 {t('terminal.skillsSelected', 'selecionadas')}
-                </span>
-              )}
-            </div>
-            <div className={styles.composerRow}>
-              <input
-                type="text"
-                className={`nx-input ${styles.composerInput}`}
-                placeholder={t('terminal.sendInstructionPlaceholder')}
-                value={askPrompt}
-                onChange={(e) => setAskPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSendPrompt();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="nx-button"
-                data-tone="brand"
-                data-size="sm"
-                disabled={asking || !askPrompt.trim()}
-                onClick={() => void handleSendPrompt()}
-              >
-                <Send size={12} />
-                <span>{asking ? t('terminal.sending') : t('terminal.send')}</span>
-              </button>
-            </div>
-            {askFeedback && (
-              <span
-                className={
-                  askFeedback.includes('erro') || askFeedback.includes('failed')
-                    ? styles.feedbackAlert
-                    : styles.feedbackSuccess
-                }
-              >
-                {askFeedback}
-              </span>
-            )}
-          </div>
-        </div>
-      </ContextDrawer>
+      {askOpen && (
+        <AgentTerminalSkillsDrawer
+          open={askOpen}
+          onClose={() => setAskOpen(false)}
+          skills={availableSkills}
+          skillsSearch={skillsSearch}
+          onSearch={setSkillsSearch}
+          selectedCategory={selectedSkillCategory}
+          onCategory={setSelectedSkillCategory}
+          categories={skillCategories}
+          selectedSkills={selectedSkills}
+          onToggleSkill={handleToggleSkill}
+          onInsertSkill={handleInsertSkillToTerminal}
+          onCopySkill={handleCopySkill}
+          copiedSkillId={copiedSkillId}
+          askPrompt={askPrompt}
+          onAskPrompt={setAskPrompt}
+          onSend={() => void handleSendPrompt()}
+          asking={asking}
+          askFeedback={askFeedback}
+        />
+      )}
       <TaskPreparationDialog
         open={preparationOpen}
         agentId={agentId}
@@ -1378,24 +1839,101 @@ export const AgentTerminal: React.FC<{
           setPromotionPrompt('');
         }}
       />
-      <div
-        ref={containerRef}
-        className="nx-agent-terminal__xterm"
-        onPointerDown={() => termRef.current?.focus()}
-      />
-
-      {isScrolledUp && (
-        <button
-          type="button"
-          className={styles.scrollToBottomBtn}
-          onClick={handleScrollToBottom}
-          title={t('terminal.scrollToBottom')}
-          aria-label={t('terminal.scrollToBottom')}
-        >
-          <ArrowDown size={12} />
-          <span>{t('terminal.scrollToBottom')}</span>
-        </button>
-      )}
+      <div className={styles.terminalViewport}>
+        <div
+          ref={containerRef}
+          className="nx-agent-terminal__xterm"
+          onPointerDown={() => termRef.current?.focus()}
+        />
+        {(promotionNotice || blockedPromotionPrompt) && (
+          <section
+            className={`${styles.resourcePickerWrapper} ${styles.terminalRecoveryPrompt}`}
+            aria-label={t('terminal.promotion.recoveryTitle')}
+          >
+            <strong role="status" aria-live="polite" aria-atomic="true">
+              {promotionNotice || t('terminal.promotion.recoveryTitle')}
+            </strong>
+            {blockedPromotionPrompt && (
+              <>
+                <Textarea
+                  aria-label={t('terminal.promotion.recoveryPrompt')}
+                  readOnly
+                  rows={3}
+                  value={blockedPromotionPrompt}
+                  onChange={() => undefined}
+                />
+                <Button
+                  size="sm"
+                  disabled={
+                    promotionPromptRestored ||
+                    missionAdmissionInProgress ||
+                    role !== 'CONTROL' ||
+                    !termRef.current ||
+                    wsRef.current?.readyState !== WebSocket.OPEN
+                  }
+                  onClick={() => {
+                    const term = termRef.current;
+                    const socket = wsRef.current;
+                    if (
+                      !term ||
+                      role !== 'CONTROL' ||
+                      socket?.readyState !== WebSocket.OPEN ||
+                      promotionPromptRestored ||
+                      missionAdmissionInProgress
+                    )
+                      return;
+                    recoveryPasteRef.current = blockedPromotionPrompt;
+                    term.paste(blockedPromotionPrompt);
+                    promotionPromptRestoredRef.current = true;
+                    setPromotionPromptRestored(true);
+                    setMessage(t('terminal.promotion.recoveryInserted'));
+                    window.requestAnimationFrame(() => term.focus());
+                  }}
+                >
+                  {promotionPromptRestored
+                    ? t('terminal.promotion.recoveryInserted')
+                    : t('terminal.promotion.restore')}
+                </Button>
+              </>
+            )}
+            <IconButton
+              label={t('terminal.promotion.dismissRecovery')}
+              onClick={() => {
+                const promptId = (initialPromptIdRef.current || '').trim();
+                if (promptId && recoverablePromptIdRef.current === promptId) {
+                  writeInitialPromptReceipt(agentId, promptId, 'discarded');
+                  onInitialPromptStoredRef.current?.();
+                }
+                setPromotionNotice('');
+                setBlockedPromotionPrompt('');
+                setPromotionPromptRestored(false);
+                promotionPromptRestoredRef.current = false;
+                recoveryPasteRef.current = '';
+                admissionPromptRef.current = '';
+                admissionPromptIdRef.current = '';
+                recoverablePromptIdRef.current = '';
+                recoveryNoticeKeyRef.current = '';
+                clearTerminalMissionRecovery(recoveryScope);
+                window.requestAnimationFrame(() => termRef.current?.focus());
+              }}
+            >
+              <X size={16} aria-hidden="true" />
+            </IconButton>
+          </section>
+        )}
+        {isScrolledUp && (
+          <button
+            type="button"
+            className={styles.scrollToBottomBtn}
+            onClick={handleScrollToBottom}
+            title={t('terminal.scrollToBottom')}
+            aria-label={t('terminal.scrollToBottom')}
+          >
+            <ArrowDown size={12} />
+            <span>{t('terminal.scrollToBottom')}</span>
+          </button>
+        )}
+      </div>
 
       {showRecoverOverlay && (
         <div className={styles.recoverOverlay} data-window-chrome={windowChrome ? 'true' : 'false'}>
@@ -1413,6 +1951,17 @@ export const AgentTerminal: React.FC<{
               : t('terminal.recoverNoticeStopped')}
           </p>
           {message && connection === 'ERROR' && <p className={styles.errorMessage}>{message}</p>}
+          {diagnosticCode && connection === 'ERROR' && (
+            <details className={styles.errorMessage}>
+              <summary>
+                {t('terminal.diagnosticDetails', { defaultValue: 'Detalhes técnicos' })}
+              </summary>
+              <code>{diagnosticCode}</code>
+              <p>
+                {t('terminal.runtimeId', { defaultValue: 'Runtime' })}: {boundRuntimeId || '—'}
+              </p>
+            </details>
+          )}
           {needsResourceSelection && (
             <div className={styles.resourcePickerWrapper}>
               <ResourcePicker
@@ -1437,7 +1986,9 @@ export const AgentTerminal: React.FC<{
               type="button"
               className={`nx-button ${styles.actionButtonContent}`}
               title={t('terminal.reconnectWsTooltip')}
+              disabled={recovering || connection === 'CONNECTING'}
               onClick={() => {
+                setDiagnosticCode('');
                 setMessage(t('terminal.reconnectingTransport'));
                 setConnection('CONNECTING');
                 if (

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestMissionRunnerPersistsContextCapsuleBeforeCompileAndHandsOffReceipts(t *
 	exec := &evidenceExecutor{fakeExecutor: fakeExecutor{reviewOK: true}}
 	r := NewMissionRunner(repo, exec)
 	contract := DefaultAutonomyContract()
-	contract.VerificationCommands = []string{"true"}
+	contract.VerificationCommands = []string{verificationSuccessCommand()}
 	plan := PlanSpec{ID: "flow", ProjectID: "project", Revision: 9, Packages: []PackageSpec{
 		{ID: "A", PhaseID: "p", Title: "A", Goal: "A goal", RelevantPaths: []string{"internal/a"}, AcceptanceCriteria: []string{"A done"}},
 		{ID: "B", PhaseID: "p", Title: "B", Goal: "B goal", Dependencies: []string{"A"}, RelevantPaths: []string{"internal/b"}, AcceptanceCriteria: []string{"B done"}},
@@ -95,7 +96,7 @@ func TestMissionRunnerCreatesFactualFailedReceiptWithoutInventingEvidence(t *tes
 	contract := DefaultAutonomyContract()
 	contract.MaxRetries = 1
 	contract.MaxNoProgress = 1
-	contract.VerificationCommands = []string{"false"}
+	contract.VerificationCommands = []string{verificationFailureCommand()}
 	plan := PlanSpec{ID: "flow-fail", ProjectID: "project", Revision: 1, Packages: []PackageSpec{{ID: "A", PhaseID: "p", Title: "A", Goal: "fail"}}}
 	run, err := r.StartMissionRun(context.Background(), plan, t.TempDir(), contract, "")
 	if err != nil {
@@ -172,5 +173,27 @@ func TestReceiptChangedFilesIncludesCommittedPathWithSpaces(t *testing.T) {
 	got := receiptChangedFiles(context.Background(), workspace, base, result, map[string]string{}, map[string]string{})
 	if len(got) != 1 || got[0] != "file with space.txt" {
 		t.Fatalf("committed change lost or path split: %#v", got)
+	}
+}
+
+func TestWorkspaceVerificationFingerprintIncludesPathsBeyondReceiptLimit(t *testing.T) {
+	workspace := t.TempDir()
+	if out, err := exec.Command("git", "init", "-b", "main", workspace).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	for i := 0; i <= maxReceiptFiles; i++ {
+		path := filepath.Join(workspace, fmt.Sprintf("untracked-%03d.txt", i))
+		if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := WorkspaceVerificationFingerprint(context.Background(), workspace)
+	lastPath := filepath.Join(workspace, fmt.Sprintf("untracked-%03d.txt", maxReceiptFiles))
+	if err := os.WriteFile(lastPath, []byte("after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := WorkspaceVerificationFingerprint(context.Background(), workspace)
+	if before == "" || after == "" || before == after {
+		t.Fatalf("verification fingerprint ignored a mutation after the %d-file receipt limit: before=%q after=%q", maxReceiptFiles, before, after)
 	}
 }

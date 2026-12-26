@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +18,7 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 			DisplayName:    "OpenAI Codex (Default)",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.85),
 			QuotaRemaining: 0.85,
 			Health:         "healthy",
 		},
@@ -27,7 +29,7 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 			DisplayName:    "Anthropic Claude",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "default", 0.40),
 			QuotaRemaining: 0.40,
 			Health:         "healthy",
 		},
@@ -70,8 +72,8 @@ func TestResourceRecommendation_Balanced(t *testing.T) {
 
 func TestResourceRecommendation_ProviderPriorityControlsFallbackOrder(t *testing.T) {
 	accounts := []ProviderAccount{
-		{ID: "agy", Provider: "agy", Profile: "one", DisplayName: "AGY", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.95},
-		{ID: "codex", Provider: "codex", Profile: "one", DisplayName: "Codex", Authenticated: true, Available: true, Health: "healthy", QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.20},
+		{ID: "agy", Provider: "agy", Profile: "one", DisplayName: "AGY", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("agy", "one", 0.95), QuotaRemaining: 0.95},
+		{ID: "codex", Provider: "codex", Profile: "one", DisplayName: "Codex", Authenticated: true, Available: true, Health: "healthy", QuotaView: quotaTestView("codex", "one", 0.20), QuotaRemaining: 0.20},
 	}
 	res := RecommendResources(accounts, TaskRequirements{ProviderPriorities: map[string]int{"codex": 1, "agy": 2}}, PolicyBalanced)
 	if res.Recommended == nil || res.Recommended.Account.Provider != "codex" {
@@ -88,7 +90,7 @@ func TestResourceRecommendation_PreserveQuota(t *testing.T) {
 			DisplayName:    "Codex Low Quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.15),
 			QuotaRemaining: 0.15, // < 30%
 			Health:         "healthy",
 		},
@@ -99,7 +101,7 @@ func TestResourceRecommendation_PreserveQuota(t *testing.T) {
 			DisplayName:    "Claude High Quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "default", 0.90),
 			QuotaRemaining: 0.90, // > 70%
 			Health:         "healthy",
 		},
@@ -160,7 +162,7 @@ func TestResourceRecommendation_UnknownQuotaDoesNotOutrankKnownLiveQuota(t *test
 			DisplayName:    "Known quota",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("claude", "known", 0.50),
 			QuotaRemaining: 0.50,
 			Health:         "healthy",
 		},
@@ -201,6 +203,118 @@ func TestResourceRecommendation_UnknownQuotaHardGate(t *testing.T) {
 	}
 }
 
+func TestResourceRecommendation_ConfidenceIsExplicitLiveCachedUnknown(t *testing.T) {
+	accounts := []ProviderAccount{
+		{ID: "live", Provider: "codex", Profile: "default", DisplayName: "Codex live", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.80), QuotaRemaining: 0.80, Health: "healthy"},
+		{ID: "cached", Provider: "agy", Profile: "default", DisplayName: "AGY cached", Authenticated: true, Available: true, QuotaView: quotaTestCached("agy", "default", 0.40), QuotaRemaining: 0.40, Health: "healthy"},
+		{ID: "unknown", Provider: "gemini", Profile: "default", DisplayName: "Gemini unknown", Authenticated: true, Available: true, QuotaView: &quota.QuotaView{Status: "UNKNOWN"}, QuotaRemaining: 0.99, Health: "healthy"},
+	}
+	res := RecommendResources(accounts, TaskRequirements{TaskKind: "coding"}, PolicyBalanced)
+	confidence := map[string]string{}
+	for _, candidate := range res.Candidates {
+		confidence[candidate.Account.ID] = candidate.Confidence
+	}
+	if confidence["live"] != "LIVE" {
+		t.Fatalf("LIVE quota confidence = %q, want LIVE", confidence["live"])
+	}
+	if confidence["cached"] != "CACHED" {
+		t.Fatalf("CACHED quota confidence = %q, want CACHED", confidence["cached"])
+	}
+	if confidence["unknown"] != "UNKNOWN" {
+		t.Fatalf("UNKNOWN quota confidence = %q, want UNKNOWN", confidence["unknown"])
+	}
+	for _, candidate := range res.Candidates {
+		if candidate.Account.ID == "unknown" && candidate.Eligible {
+			t.Fatalf("UNKNOWN quota must stay ineligible: %#v", candidate)
+		}
+	}
+}
+
+func TestResourceRecommendation_PinnedProviderExcludesOtherAccounts(t *testing.T) {
+	accounts := []ProviderAccount{
+		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.20), QuotaRemaining: 0.20, Health: "healthy"},
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.95), QuotaRemaining: 0.95, Health: "healthy"},
+	}
+	req := TaskRequirements{
+		TaskKind:        "coding",
+		RuntimeAffinity: &RuntimeAffinityPolicy{Provider: AffinityPreference{Mode: AffinityPin, Value: "codex"}},
+	}
+	res := RecommendResources(accounts, req, PolicyBalanced)
+	if res.Recommended == nil {
+		t.Fatalf("pinned provider must still be recommended, got %#v", res)
+	}
+	if res.Recommended.Account.Provider != "codex" {
+		t.Fatalf("pinned provider drifted to %s", res.Recommended.Account.Provider)
+	}
+	for _, candidate := range res.Candidates {
+		if candidate.Account.Provider == "agy" {
+			if candidate.Eligible {
+				t.Fatalf("account outside the PIN must not stay eligible: %#v", candidate)
+			}
+			if !strings.Contains(candidate.RejectionReason, "PIN") {
+				t.Fatalf("PIN rejection must be explicit, got %q", candidate.RejectionReason)
+			}
+		}
+	}
+}
+
+func TestResourceRecommendation_PinnedProviderUnavailableFailsClosed(t *testing.T) {
+	accounts := []ProviderAccount{
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.95), QuotaRemaining: 0.95, Health: "healthy"},
+	}
+	req := TaskRequirements{
+		TaskKind:        "coding",
+		RuntimeAffinity: &RuntimeAffinityPolicy{Provider: AffinityPreference{Mode: AffinityPin, Value: "codex"}},
+	}
+	res := RecommendResources(accounts, req, PolicyBalanced)
+	if res.Recommended != nil {
+		t.Fatalf("PIN must never drift to another provider, got %#v", res.Recommended)
+	}
+	if !strings.Contains(res.Explanation, "PIN") {
+		t.Fatalf("explanation must expose the PIN rejection, got %q", res.Explanation)
+	}
+}
+
+func TestResourceRecommendation_PinnedProfileExcludesOtherProfiles(t *testing.T) {
+	accounts := []ProviderAccount{
+		{ID: "codex-default", Provider: "codex", Profile: "default", DisplayName: "Codex default", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.90), QuotaRemaining: 0.90, Health: "healthy"},
+		{ID: "codex-work", Provider: "codex", Profile: "work", DisplayName: "Codex work", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "work", 0.10), QuotaRemaining: 0.10, Health: "healthy"},
+	}
+	req := TaskRequirements{
+		TaskKind:        "coding",
+		RuntimeAffinity: &RuntimeAffinityPolicy{Profile: AffinityPreference{Mode: AffinityPin, Value: "work"}},
+	}
+	res := RecommendResources(accounts, req, PolicyBalanced)
+	if res.Recommended == nil || res.Recommended.Account.Profile != "work" {
+		t.Fatalf("pinned profile must win regardless of quota, got %#v", res.Recommended)
+	}
+	for _, candidate := range res.Candidates {
+		if candidate.Account.Profile == "default" && candidate.Eligible {
+			t.Fatalf("profile outside the PIN must not stay eligible: %#v", candidate)
+		}
+	}
+}
+
+func TestResourceRecommendation_PreferModeKeepsPoolEligible(t *testing.T) {
+	accounts := []ProviderAccount{
+		{ID: "codex", Provider: "codex", Profile: "default", DisplayName: "Codex", Authenticated: true, Available: true, QuotaView: quotaTestView("codex", "default", 0.90), QuotaRemaining: 0.90, Health: "healthy"},
+		{ID: "agy", Provider: "agy", Profile: "default", DisplayName: "AGY", Authenticated: true, Available: true, QuotaView: quotaTestView("agy", "default", 0.20), QuotaRemaining: 0.20, Health: "healthy"},
+	}
+	req := TaskRequirements{
+		TaskKind:        "coding",
+		RuntimeAffinity: &RuntimeAffinityPolicy{Provider: AffinityPreference{Mode: AffinityPrefer, Value: "agy"}},
+	}
+	res := RecommendResources(accounts, req, PolicyBalanced)
+	if res.Recommended == nil {
+		t.Fatalf("PREFER must keep the pool eligible, got %#v", res)
+	}
+	for _, candidate := range res.Candidates {
+		if !candidate.Eligible {
+			t.Fatalf("PREFER must not exclude accounts: %#v", candidate)
+		}
+	}
+}
+
 func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 	accounts := []ProviderAccount{
 		{
@@ -210,7 +324,7 @@ func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 			DisplayName:    "AGY",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("agy", "default", 0.95),
 			QuotaRemaining: 0.95,
 			Health:         "healthy",
 			Capabilities: map[string]string{
@@ -224,7 +338,7 @@ func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 			DisplayName:    "Codex",
 			Authenticated:  true,
 			Available:      true,
-			QuotaView:      &quota.QuotaView{Status: "LIVE"},
+			QuotaView:      quotaTestView("codex", "default", 0.40),
 			QuotaRemaining: 0.40,
 			Health:         "healthy",
 			Capabilities: map[string]string{
@@ -244,6 +358,52 @@ func TestResourceRecommendation_RequiredCapabilitiesAreHardGate(t *testing.T) {
 	}
 }
 
+func TestResourceRecommendationExplainsCapabilityRejection(t *testing.T) {
+	accounts := []ProviderAccount{{
+		ID:             "codex-review",
+		Provider:       "codex",
+		Profile:        "review",
+		Authenticated:  true,
+		Available:      true,
+		QuotaView:      quotaTestView("codex", "review", 0.5),
+		QuotaRemaining: 0.5,
+		Health:         "healthy",
+		Capabilities: map[string]string{
+			"headless":         "SUPPORTED",
+			"submit_prompt":    "SUPPORTED",
+			"read_only_review": "UNKNOWN",
+		},
+	}}
+	result := RecommendResources(accounts, TaskRequirements{
+		RequiredCapabilities: []string{"headless", "submit_prompt", "read_only_review"},
+	}, PolicyBalanced)
+	if result.Recommended != nil {
+		t.Fatalf("unsupported review capability must reject the resource: %+v", result.Recommended)
+	}
+	for _, want := range []string{"codex:review", "read_only_review", "UNKNOWN"} {
+		if !strings.Contains(result.Explanation, want) {
+			t.Fatalf("explanation %q does not identify rejection detail %q", result.Explanation, want)
+		}
+	}
+	if strings.Contains(result.Explanation, "sem autenticação") {
+		t.Fatalf("explanation must not mislabel a capability rejection: %q", result.Explanation)
+	}
+}
+
+func TestProviderResourceRequirementsKeepTaskSpecialtiesOutOfControlGate(t *testing.T) {
+	req := TaskRequirements{RequiredCapabilities: []string{
+		"headless", "submit_prompt", "security", "code_review", "read_only_review",
+	}}
+	got := providerResourceRequirements(req)
+	want := []string{"headless", "submit_prompt", "read_only_review"}
+	if !reflect.DeepEqual(got.RequiredCapabilities, want) {
+		t.Fatalf("provider capabilities=%v, want %v", got.RequiredCapabilities, want)
+	}
+	if !reflect.DeepEqual(req.RequiredCapabilities, []string{"headless", "submit_prompt", "security", "code_review", "read_only_review"}) {
+		t.Fatalf("helper mutated original task requirements: %v", req.RequiredCapabilities)
+	}
+}
+
 // TestCapabilityBasedRoleScoring verifies that accounts with relevant
 // capabilities receive higher role_fit scores than those without, without
 // any provider-name matching.
@@ -254,7 +414,7 @@ func TestCapabilityBasedRoleScoring(t *testing.T) {
 		Profile:        "default",
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &quota.QuotaView{Status: "LIVE"},
+		QuotaView:      quotaTestView("future-provider", "default", 0.85),
 		QuotaRemaining: 0.85,
 		Health:         "healthy",
 		Capabilities: map[string]string{
@@ -268,7 +428,7 @@ func TestCapabilityBasedRoleScoring(t *testing.T) {
 		Profile:        "default",
 		Authenticated:  true,
 		Available:      true,
-		QuotaView:      &quota.QuotaView{Status: "LIVE"},
+		QuotaView:      quotaTestView("another-future-provider", "default", 0.40),
 		QuotaRemaining: 0.40,
 		Health:         "healthy",
 		Capabilities: map[string]string{
@@ -361,5 +521,30 @@ func TestAccountSupportsHeadlessReview(t *testing.T) {
 				t.Errorf("accountSupportsHeadlessReview(%v) = %v, want %v", tc.caps, got, tc.expected)
 			}
 		})
+	}
+}
+
+func TestResourceRecommendation_RejectsUnsupportedQuotaForAutomaticChoice(t *testing.T) {
+	opaque := ProviderAccount{
+		ID:            "opencode-default",
+		Provider:      "opencode",
+		Profile:       "default",
+		DisplayName:   "OpenCode",
+		Authenticated: true,
+		Available:     false,
+		QuotaView: &quota.QuotaView{
+			Status:       "UNSUPPORTED",
+			Available:    false,
+			AvailReasons: quota.AvailReasons{UnknownQuota: true},
+		},
+		AvailReasons: &quota.AvailReasons{UnknownQuota: true},
+		Health:       "healthy",
+	}
+	res := RecommendResources([]ProviderAccount{opaque}, TaskRequirements{TaskKind: "coding"}, PolicyBalanced)
+	if res.Recommended != nil {
+		t.Fatalf("unsupported quota must not authorize automatic recommendation: %+v", res.Recommended)
+	}
+	if len(res.Candidates) != 1 || res.Candidates[0].Eligible || !strings.Contains(res.Candidates[0].RejectionReason, "Quota não suportada") {
+		t.Fatalf("expected explicit unsupported-quota rejection, got %+v", res.Candidates)
 	}
 }

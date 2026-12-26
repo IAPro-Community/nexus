@@ -1,0 +1,244 @@
+name: Windows release 1.0.0 exact-SHA homologation (no signing)
+
+on:
+  pull_request:
+    branches: [release/v1.0.0]
+    paths:
+      - .github/workflows/windows-beta10-homologation.yml
+  push:
+    branches:
+      - release/v1.0.0
+    paths:
+      - .github/workflows/windows-beta10-homologation.yml
+      - cmd/**
+      - internal/**
+      - scripts/**
+      - web/**
+      - go.mod
+      - go.sum
+      - VERSION
+      - version.json
+      - UPDATE_PUBLIC_KEY
+      - install.ps1
+      - uninstall.ps1
+      - packaging/windows/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-v1-certification-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  web-runtime-pr:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Windows Web runtime gate (PR, no certification)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout exact PR merge SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact SHA and Windows architecture
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:TARGET_SHA) {
+            throw "Checked out $head, expected $env:TARGET_SHA"
+          }
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+            throw "Expected Windows AMD64, got $env:PROCESSOR_ARCHITECTURE"
+          }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.3
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+      - name: Install locked Web dependencies
+        run: bun install --cwd web --frozen-lockfile
+      - name: Run Web first-run unit tests
+        run: bun run --cwd web test
+
+  validate:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/v1.0.0'
+    name: Windows AMD64 local homologation gates
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout exact product source SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify SHA and Windows architecture
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne $env:TARGET_SHA) {
+            throw "Checked out $head, expected $env:TARGET_SHA"
+          }
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+            throw "Expected Windows AMD64, got $env:PROCESSOR_ARCHITECTURE"
+          }
+          @(
+            '## Exact-SHA Windows homologation'
+            "Source SHA: $head"
+            "Runner architecture: $env:PROCESSOR_ARCHITECTURE"
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          # The locked jsdom 31 requires Node 22.22.2+ on the Node 22 line.
+          node-version: 22.22.3
+          package-manager-cache: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: 1.26.12
+          cache: false
+
+      - name: Parse native Windows HUD graphical acceptance script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path '.\scripts\homologate-hud-native-windows.ps1').Path,
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw 'Native Windows HUD acceptance PowerShell has parse errors'
+          }
+      - name: Verify HUD Windows/macOS borderless window contract
+        shell: pwsh
+        run: go test -count=1 ./cmd/nexus-hud
+
+      - name: Verify Windows shell probe and IPC dial reliability
+        shell: pwsh
+        run: go test -count=1 ./internal/control/protocol ./internal/control/driver
+
+      - name: Verify handoff and interactive ConPTY regression tests before visual capture
+        shell: pwsh
+        run: go test -count=1 ./internal/control/handoff ./internal/control/terminal
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - name: Use short Windows temporary path for Go tests
+        shell: pwsh
+        run: |
+          $localAppData = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+          $shortTemp = Join-Path $localAppData 'Temp'
+          New-Item -ItemType Directory -Path $shortTemp -Force | Out-Null
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "TEMP=$shortTemp" -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "TMP=$shortTemp" -Encoding utf8
+
+      - name: Install dependencies for fresh visual evidence
+        shell: pwsh
+        run: bun install --cwd web --frozen-lockfile
+
+      - name: Verify NEX export isolation before exact-SHA visual capture
+        shell: pwsh
+        run: node --test web/scripts/export-nex-art.test.mjs
+
+      - name: Exact-SHA Windows first-run preflight (sanitized summary)
+        shell: pwsh
+        run: .\scripts\certify-windows-first-run.ps1 -ExpectedSha $env:TARGET_SHA -OutputDirectory (Join-Path $env:RUNNER_TEMP 'nexus-first-run')
+
+      - name: Verify NEX reference manifest portability
+        shell: pwsh
+        run: |
+          node --test scripts/tests/nex-reference-path.test.mjs
+          node scripts/verify-nex-image-references.mjs
+
+      - name: Verify public documentation links before expensive screenshot capture
+        shell: pwsh
+        # Do not enforce screenshot provenance before docs:capture can refresh
+        # it for the exact SHA. The full gate remains after capture.
+        run: bun scripts/docs-verify.mjs --links-only
+
+      - name: Install Playwright Chromium for visual evidence
+        shell: pwsh
+        run: bun run --cwd web playwright install chromium
+
+      - name: Capture visual evidence for this integrated source SHA
+        id: docs_capture
+        continue-on-error: true
+        shell: pwsh
+        run: bun run --cwd web docs:capture
+
+      - name: Verify full documentation contract against fresh captures
+        shell: pwsh
+        run: bun scripts/docs-verify.mjs
+
+      - name: Verify exact SHA and generated capture outputs
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne $env:TARGET_SHA) {
+            throw "Checked out $head, expected $env:TARGET_SHA"
+          }
+          $dirty = @(git status --porcelain=v1)
+          $unexpected = @($dirty | Where-Object {
+            $path = $_.Substring(3)
+            -not ($path.StartsWith('docs/assets/screenshots/') -or $path.StartsWith('docs/assets/demos/'))
+          })
+          if ($unexpected.Count -gt 0) {
+            throw "Unexpected worktree changes before Windows gates: $($unexpected -join '; ')"
+          }
+
+      - name: Run complete Windows homologation
+        shell: pwsh
+        run: .\scripts\homologate-beta.ps1 -ExpectedSha $env:TARGET_SHA -AllowDirty
+
+      - name: Upload sanitized Windows first-run results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-first-run-summary-${{ github.sha }}
+          path: ${{ runner.temp }}/nexus-first-run/WINDOWS_FIRST_RUN_SUMMARY.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Windows validation logs only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-beta10-${{ env.TARGET_SHA }}-validation-evidence
+          path: |
+            DEV/validation/local-beta/1.0.0-beta.10/${{ env.TARGET_SHA }}/windows-AMD64/*.log
+            DEV/validation/local-beta/1.0.0-beta.10/${{ env.TARGET_SHA }}/windows-AMD64/environment.txt
+            docs/assets/screenshots/*.png
+            docs/assets/screenshots/manifest.json
+            docs/assets/demos/fixture-forensics/**
+            docs/assets/demos/*.webm
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Enforce exact-SHA capture gate after collecting all diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          if ('${{ steps.docs_capture.outcome }}' -ne 'success') {
+            throw 'Documentation capture failed for this source SHA'
+          }

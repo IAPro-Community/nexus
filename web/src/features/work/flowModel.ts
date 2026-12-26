@@ -53,6 +53,33 @@ export interface FlowDraftModel {
   structuredFacts?: Record<string, string>;
 }
 
+export type FlowProblemCode =
+  | 'missingId'
+  | 'duplicateStep'
+  | 'selfDependency'
+  | 'unknownDependency'
+  | 'cycle'
+  | 'unknownPhase'
+  | 'agentMissing'
+  | 'agentNotAllowed'
+  | 'roleMissing'
+  | 'accountMissing';
+export interface FlowProblem {
+  code: FlowProblemCode;
+  /** Title of the step to fix; empty when the whole plan is affected. */
+  step: string;
+}
+
+/** The dependencies do not form a plan that can be ordered. */
+export class FlowGraphError extends Error {
+  constructor(
+    readonly code: FlowProblemCode,
+    readonly step = '',
+  ) {
+    super(`${code} ${step}`.trim());
+  }
+}
+
 const clone = <T>(items: T[] | undefined): T[] => (items ? [...items] : []);
 
 export function packageAssignment(pkg: WorkPackage): FlowAssignmentStrategy {
@@ -135,6 +162,18 @@ export function workPlanFromFlow(flow: FlowDraftModel, baseline: WorkPlan): Work
   const facts = flow.structuredFacts ? { ...flow.structuredFacts } : {};
   if (flow.policyStored || flow.policy !== 'GUIDED') facts[FLOW_POLICY_FACT] = flow.policy;
   else delete facts[FLOW_POLICY_FACT];
+  // Gates, reviews and evidence the editor does not show must survive a save. A
+  // new Maestro composition replaces the steps, even when it reuses their ids.
+  const composition = 'nexus.maestro.composition_context_digest';
+  const samePlan = facts[composition] === baseline.structured_facts?.[composition];
+  const savedPhases = new Map(
+    (samePlan ? baseline.phases || [] : []).map((phase) => [phase.id, phase]),
+  );
+  const savedSteps = new Map(
+    [...savedPhases.values()].flatMap((phase) =>
+      (phase.packages || []).map((pkg) => [pkg.id, pkg] as const),
+    ),
+  );
   const flowPhases = Array.isArray(flow?.phases) ? flow.phases : [];
   const flowSteps = Array.isArray(flow?.steps) ? flow.steps : [];
   const phaseMap = new Map(
@@ -154,6 +193,7 @@ export function workPlanFromFlow(flow: FlowDraftModel, baseline: WorkPlan): Work
         phaseMap.set(step.phaseId, phase);
       }
       phase.packages.push({
+        ...savedSteps.get(step.id),
         id: step.id,
         title: step.title,
         goal: step.goal,
@@ -190,6 +230,7 @@ export function workPlanFromFlow(flow: FlowDraftModel, baseline: WorkPlan): Work
     phases: flowPhases.map((meta) => {
       const phase = phaseMap.get(meta.id)!;
       return {
+        ...savedPhases.get(meta.id),
         id: meta.id,
         title: meta.title,
         description: meta.description,
@@ -277,16 +318,16 @@ function dependencyMaps(flow: FlowDraftModel) {
   const steps = Array.isArray(flow?.steps) ? flow.steps : [];
   const byId = new Map<string, FlowStepModel>();
   for (const step of steps) {
-    if (!step.id) throw new Error('Flow Step id is required.');
-    if (byId.has(step.id)) throw new Error(`duplicate Flow Step ${step.id}.`);
+    if (!step.id) throw new FlowGraphError('missingId', step.title);
+    if (byId.has(step.id)) throw new FlowGraphError('duplicateStep', step.title);
     byId.set(step.id, step);
   }
   const indegree = new Map(steps.map((step) => [step.id, 0]));
   const dependents = new Map<string, string[]>();
   for (const step of steps)
     for (const dep of step.dependencies || []) {
-      if (dep === step.id) throw new Error(`${step.title}: self dependency.`);
-      if (!byId.has(dep)) throw new Error(`${step.title}: unknown dependency ${dep}.`);
+      if (dep === step.id) throw new FlowGraphError('selfDependency', step.title);
+      if (!byId.has(dep)) throw new FlowGraphError('unknownDependency', step.title);
       indegree.set(step.id, (indegree.get(step.id) || 0) + 1);
       dependents.set(dep, [...(dependents.get(dep) || []), step.id]);
     }
@@ -314,7 +355,7 @@ export function topologicalOrder(flow: FlowDraftModel): string[] {
       }
     }
   }
-  if (out.length !== steps.length) throw new Error('Flow contains a dependency cycle.');
+  if (out.length !== steps.length) throw new FlowGraphError('cycle');
   return out;
 }
 
@@ -328,7 +369,7 @@ export function executionWaves(flow: FlowDraftModel): string[][] {
       .filter((id) => (indegree.get(id) || 0) === 0)
       .map((id) => byId.get(id)!)
       .sort((a, b) => compareStep(flow, a, b));
-    if (!ready.length) throw new Error('Flow contains a dependency cycle.');
+    if (!ready.length) throw new FlowGraphError('cycle');
     const wave = ready.map((step) => step.id);
     waves.push(wave);
     wave.forEach((id) => remaining.delete(id));
@@ -341,31 +382,24 @@ export function executionWaves(flow: FlowDraftModel): string[][] {
   return waves;
 }
 
-export function validateFlow(flow: FlowDraftModel): string[] {
-  const errors: string[] = [];
-  const phases = Array.isArray(flow?.phases) ? flow.phases : [];
-  const steps = Array.isArray(flow?.steps) ? flow.steps : [];
-  const phaseIds = new Set(phases.map((phase) => phase.id));
+export function validateFlow(flow: FlowDraftModel): FlowProblem[] {
+  const problems: FlowProblem[] = [];
+  const phaseIds = new Set((flow.phases || []).map((phase) => phase.id));
   try {
     topologicalOrder(flow);
   } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
+    if (!(error instanceof FlowGraphError)) throw error;
+    problems.push({ code: error.code, step: error.step });
   }
-  for (const step of steps) {
-    if (!phaseIds.has(step.phaseId)) errors.push(`${step.title}: unknown phase ${step.phaseId}.`);
-    if (step.assignmentStrategy === 'EXISTING' && !step.agentId)
-      errors.push(`${step.title}: EXISTING assignment requires an Agent.`);
-    if (
-      (step.assignmentStrategy === 'CREATE' || step.assignmentStrategy === 'AUTO') &&
-      step.agentId
-    )
-      errors.push(`${step.title}: ${step.assignmentStrategy} assignment cannot fix an AgentID.`);
-    if (step.assignmentStrategy === 'CREATE' && !step.role.trim())
-      errors.push(`${step.title}: CREATE assignment requires a role.`);
-    if (step.resourcePolicy === 'MANUAL' && !step.provider && !step.profile)
-      errors.push(`${step.title}: MANUAL resource policy requires provider/profile.`);
+  for (const step of flow.steps || []) {
+    const add = (code: FlowProblemCode) => problems.push({ code, step: step.title });
+    if (!phaseIds.has(step.phaseId)) add('unknownPhase');
+    if (step.assignmentStrategy === 'EXISTING' && !step.agentId) add('agentMissing');
+    if (step.assignmentStrategy !== 'EXISTING' && step.agentId) add('agentNotAllowed');
+    if (step.assignmentStrategy === 'CREATE' && !step.role.trim()) add('roleMissing');
+    if (step.resourcePolicy === 'MANUAL' && !step.provider && !step.profile) add('accountMissing');
   }
-  return [...new Set(errors)];
+  return problems;
 }
 
 export function updateStepLocalized(
@@ -427,16 +461,38 @@ export function splitStepLocalized(
   };
 }
 
-export function expandStepLocalized(flow: FlowDraftModel, stepId: string): FlowDraftModel {
-  const step = flow.steps.find((candidate) => candidate.id === stepId);
-  if (!step) return flow;
-  const evidence = `Capture verification evidence for: ${step.title}.`;
-  const currentAcceptance = Array.isArray(step.acceptanceCriteria) ? step.acceptanceCriteria : [];
-  const acceptanceCriteria = currentAcceptance.includes(evidence)
-    ? clone(currentAcceptance)
-    : [...currentAcceptance, evidence];
-  const taskRequirements =
-    step.taskRequirements?.trim() ||
-    `Work only on the approved Flow Step: ${step.goal || step.title}`;
-  return updateStepLocalized(flow, stepId, { acceptanceCriteria, taskRequirements });
+/** Adds an empty step at the end, after the last one, for the user to describe. */
+export function addStepLocalized(flow: FlowDraftModel, id: string, title: string): FlowDraftModel {
+  const phases = flow.phases.length
+    ? flow.phases
+    : [{ id: `${id}-phase`, title: 'Flow', order: 1 }];
+  const phase = phases.reduce((last, item) => (item.order >= last.order ? item : last));
+  const inPhase = flow.steps.filter((step) => step.phaseId === phase.id);
+  let last: string | undefined;
+  try {
+    last = topologicalOrder(flow).at(-1);
+  } catch {
+    last = undefined;
+  }
+  const step: FlowStepModel = {
+    id,
+    phaseId: phase.id,
+    order: Math.max(-1, ...inPhase.map((item) => item.order)) + 1,
+    title,
+    goal: '',
+    priority: 'NORMAL',
+    status: 'PENDING',
+    dependencies: last ? [last] : [],
+    role: '',
+    assignmentStrategy: 'AUTO',
+    resourcePolicy: 'BALANCED',
+    skillIds: [],
+    maestroGates: [],
+    maestroSkills: [],
+    relevantPaths: [],
+    acceptanceCriteria: [],
+    verificationRequirements: [],
+    sharedArtifacts: [],
+  };
+  return { ...flow, phases, steps: [...flow.steps, step] };
 }

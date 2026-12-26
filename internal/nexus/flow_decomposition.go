@@ -103,7 +103,27 @@ func (n *Nexus) DecomposePromptIntoFlowProposal(ctx context.Context, req FlowDec
 		}
 	}
 
-	planningText := strings.TrimSpace(strings.Join([]string{goal, sourcePrompt}, "\n"))
+	planningText := goal
+	if sourcePrompt != "" && !strings.EqualFold(sourcePrompt, goal) {
+		planningText = strings.TrimSpace(strings.Join([]string{goal, sourcePrompt}, "\n"))
+	}
+
+	// Resolve only already-known skills; never execute skill code during discovery.
+	if len(req.resolvedSkillIDs()) == 0 {
+		if automaticSkills, skillErr := n.ResolveAutomaticSkillIDs(ctx, req.ProjectID, planningText); skillErr == nil {
+			req.SkillIDs = automaticSkills
+		}
+	}
+
+	// Provider intent is registration-owned. Merely naming an arbitrary CLI
+	// never creates a routing candidate.
+	registeredProvider := ""
+	if provider, ok, providerErr := n.ResolveRegisteredProviderPreference(planningText); providerErr != nil {
+		return nil, fmt.Errorf("resolve registered provider preference: %w", providerErr)
+	} else if ok {
+		registeredProvider = provider
+	}
+
 	archetype := string(classifyPromptArchetype(planningText))
 	delegation := DecideDelegation(planningText, req.DelegationMode)
 
@@ -116,7 +136,7 @@ func (n *Nexus) DecomposePromptIntoFlowProposal(ctx context.Context, req FlowDec
 		strings.Contains(lowerGoal, "quick fix") ||
 		strings.Contains(lowerGoal, "simple fix")
 	isAtomic := req.Simple || explicitAtomic ||
-		(!delegation.Delegate &&
+		(req.ArtifactID == "" && !delegation.Delegate &&
 			len(strings.Fields(planningText)) <= 12 &&
 			!strings.Contains(lowerGoal, "refactor") &&
 			!strings.Contains(lowerGoal, "e2e") &&
@@ -207,6 +227,10 @@ func (n *Nexus) DecomposePromptIntoFlowProposal(ctx context.Context, req FlowDec
 		}
 	}
 	intent := DecideIntent(planningText, nil)
+	if registeredProvider != "" {
+		intent.TaskRequirements.PreferProvider = registeredProvider
+		intent.Evidence = append(intent.Evidence, "registered-provider-request:"+registeredProvider)
+	}
 	if isAtomic {
 		intent.Strategy = IntentDirect
 		intent.Confidence = "HIGH"
@@ -242,6 +266,9 @@ func (n *Nexus) DecomposePromptIntoFlowProposal(ctx context.Context, req FlowDec
 	}
 	if err := BuildMissionTeamFlow(&flow, selection, firstNonEmpty(sourcePrompt, goal), verification, req.resolvedSkillIDs(), delegation.Workstreams, req.MissionTeamRuntimeOverrides); err != nil {
 		return nil, err
+	}
+	if registeredProvider != "" {
+		applyRegisteredProviderPreferenceToFlow(&flow, registeredProvider)
 	}
 
 	proposal := &FlowDecompositionProposal{
@@ -326,6 +353,22 @@ func (n *Nexus) PreflightFlow(ctx context.Context, planID string) (*FlowPrefligh
 		Checks:      []FlowPreflightCheck{},
 	}
 
+	// Composer decisions are part of the frozen handoff. Advisory preflight
+	// must not claim an executable plan when BLOCKING decisions remain open.
+	composerBlockers := composerHandoffExecutionBlockers(plan.StructuredFacts)
+	if len(composerBlockers) > 0 {
+		report.Ready = false
+		report.Checks = append(report.Checks, FlowPreflightCheck{
+			Key: "composer_handoff", Label: "Decisões do Composer",
+			Status: "FAIL", Summary: strings.Join(composerBlockers, "; "),
+		})
+	} else if strings.TrimSpace(plan.StructuredFacts["composer.handoff.v1"]) != "" {
+		report.Checks = append(report.Checks, FlowPreflightCheck{
+			Key: "composer_handoff", Label: "Decisões do Composer",
+			Status: "PASS", Summary: "O contrato versionado não contém decisões bloqueantes pendentes.",
+		})
+	}
+
 	// 1. DAG Validity
 	if err := ValidateFlowDAG(flow); err != nil {
 		report.Ready = false
@@ -405,10 +448,24 @@ func (n *Nexus) strictAdmissionForPlan(ctx context.Context, plan store.WorkPlan,
 	if report == nil {
 		return nil, fmt.Errorf("strict admission report is required")
 	}
-	// Admission checks only turn Ready off when a check fails. Callers may
-	// revalidate an immutable snapshot with a fresh report, so initialize the
-	// optimistic state here instead of relying on PreflightFlow's constructor.
+	// Strict admission starts from actual check outcomes, not the optimistic
+	// Ready flag. A previously recorded failing DAG/Composer check cannot be
+	// erased by recomputing admission checks.
 	report.Ready = true
+	for _, check := range report.Checks {
+		if check.Status == "FAIL" {
+			report.Ready = false
+			break
+		}
+	}
+	// Strict admission recomputes operational checks. Recheck Composer
+	// independently so the advisory result cannot be reset into a false PASS.
+	for _, blocker := range composerHandoffExecutionBlockers(plan.StructuredFacts) {
+		report.Ready = false
+		report.Checks = append(report.Checks, FlowPreflightCheck{
+			Key: "composer_handoff", Label: "Decisões do Composer", Status: "FAIL", Summary: blocker,
+		})
+	}
 	if err := validateFlowExecutionContract(plan); err != nil {
 		report.Ready = false
 		report.Checks = append(report.Checks, FlowPreflightCheck{Key: "execution_contract", Label: "Contrato de Execução", Status: "FAIL", Summary: err.Error()})

@@ -96,6 +96,77 @@ describe('nexus API request errors', () => {
     expect(init.headers.get('X-CSRF-Token')).toBe('nexus-shared-csrf');
   });
 
+  it('scopes comparison listing to a project and sends run IDs for creation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve([]),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.getComparisons('project / one');
+    await nexusApi.createComparison('project-1', 'run-a', 'run-b');
+
+    expect(fetchMock.mock.calls[0][0]).toContain('project_id=project%20%2F%20one');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/comparisons');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      project_id: 'project-1',
+      run_a_id: 'run-a',
+      run_b_id: 'run-b',
+    });
+  });
+
+  it('submits an explicit human comparison decision and rationale', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ decision: 'SELECT_A' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.decideComparison('comparison/1', 'SELECT_A', 'A passed all checks');
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/comparisons/comparison%2F1/decision');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      decision: 'SELECT_A',
+      reason: 'A passed all checks',
+    });
+  });
+
+  it('prepares and launches a paired Comparison Lab campaign with both approvals', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ campaign: { id: 'campaign/1' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.createComparisonCampaign({
+      project_id: 'project-1',
+      plan_id: 'plan-1',
+      plan_revision: 3,
+      variant_a: { name: 'A', instructions: 'Keep the change small' },
+      variant_b: { name: 'B', instructions: 'Use explicit stages' },
+    });
+    await nexusApi.launchComparisonCampaign('campaign/1', {
+      approval_token_a: 'approve-a',
+      approval_token_b: 'approve-b',
+      cost_confirmation_token_a: 'cost-a',
+    });
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/comparison-campaigns');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      project_id: 'project-1',
+      plan_id: 'plan-1',
+      plan_revision: 3,
+      variant_a: { name: 'A', instructions: 'Keep the change small' },
+      variant_b: { name: 'B', instructions: 'Use explicit stages' },
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/comparison-campaigns/campaign%2F1/launch');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      approval_token_a: 'approve-a',
+      approval_token_b: 'approve-b',
+      cost_confirmation_token_a: 'cost-a',
+    });
+  });
+
   it('forwards Composer AbortSignal to the active turn request', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -129,6 +200,41 @@ describe('nexus API request errors', () => {
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.signal).toBe(controller.signal);
+  });
+  it('sends revision-checked DELETE requests for Composer and Flow without running anything', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ deleted: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect((await nexusApi.deleteComposerSession('cmp-1', 3)).deleted).toBe(true);
+    expect((await nexusApi.deletePlan('plan-1', 7)).deleted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const [sessionURL, sessionInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [planURL, planInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(sessionURL).toContain('/api/v1/composer-sessions/cmp-1?expected_revision=3');
+    expect(planURL).toContain('/api/v1/plans/plan-1?expected_revision=7');
+    expect(sessionInit.method).toBe('DELETE');
+    expect(planInit.method).toBe('DELETE');
+  });
+
+  it('surfaces protected Flow deletion as HTTP 409, not success', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        statusText: 'Conflict',
+        json: () => Promise.resolve({ error: 'Flow possui Missions e não pode ser excluído' }),
+      }),
+    );
+
+    await expect(nexusApi.deletePlan('used-flow', 1)).rejects.toMatchObject({
+      status: 409,
+    });
   });
 });
 
@@ -382,4 +488,103 @@ describe('Mission coordination API', () => {
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
     expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('POST');
   });
+
+  it('sends the requested remote role when minting an invitation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ role: 'viewer' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.createTunnelInvite('viewer');
+    await nexusApi.createTunnelInvite();
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/tunnel/invite');
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({
+      role: 'viewer',
+    });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      role: 'controller',
+    });
+  });
+
+  it('lists and revokes paired remote devices', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ devices: [] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.listRemoteDevices();
+    await nexusApi.revokeRemoteDevice('device 1/2');
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/remote/devices');
+    expect(String(fetchMock.mock.calls[1][0])).toBe(
+      '/api/v1/remote/devices?device_id=device%201%2F2',
+    );
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('DELETE');
+  });
+
+  it('registers, removes and tests a Web Push subscription', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ subscribed: true, subscriptions: 1 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await nexusApi.pushState();
+    await nexusApi.subscribePush({
+      endpoint: 'https://push.example.test/sub/1',
+      keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+    });
+    await nexusApi.unsubscribePush('https://push.example.test/sub/1');
+    await nexusApi.sendPushTest();
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/push/state');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/v1/push/subscribe');
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      endpoint: 'https://push.example.test/sub/1',
+      keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+    });
+    expect(String(fetchMock.mock.calls[2][0])).toBe('/api/v1/push/unsubscribe');
+    expect((fetchMock.mock.calls[3][1] as RequestInit).method).toBe('POST');
+    expect(String(fetchMock.mock.calls[3][0])).toBe('/api/v1/push/test');
+  });
+});
+
+import submitContract from './testdata/maestro-submit.json';
+
+it('keeps preview assignments camelCase and serializes a zero-budget approval for the Go endpoint', async () => {
+  const post = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+  vi.stubGlobal('fetch', post);
+  try {
+    const assignments = [
+      {
+        taskId: 'task-1',
+        providerId: 'codex' as const,
+        model: 'chosen',
+        sandbox: 'read-only' as const,
+        worktreePath: 'fixture',
+      },
+    ];
+    const review = { plan_id: 'plan-test', revision: 1, max_cost_usd: 0 };
+    await nexusApi.previewMaestroRouting(
+      'project',
+      'artifact-test',
+      { tasks: [] },
+      assignments,
+      review,
+    );
+    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({ ...review, assignments });
+    await nexusApi.submitMaestroRun('project', {
+      ...review,
+      artifact_id: 'artifact-test',
+      confirmation_token: 'preview-test',
+      approved_model_use: true,
+      assignments,
+    });
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual(submitContract);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

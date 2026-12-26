@@ -1,0 +1,13 @@
+{
+  "project_id": "prj_06HB0YAD71VXF8VKTRSEGHHHFM",
+  "vague_session_id": "cmp_06HB0YAQJNEMAZFVY43D8ENSGR",
+  "complete_session_id": "cmp_06HB0YB216ZR7D6QY8K8R0CHFM",
+  "frontend_test_command": "test=vitest run · observed 2026-12-26T03:51:11.149465221Z",
+  "source": "package.json",
+  "locator": "scripts.test",
+  "confidence": "HIGH",
+  "vague_goal_blocking_questions": 1,
+  "complete_prompt_blocking_questions": 0,
+  "manifest_fingerprint": "1f1afb03a4b2a7059cf25328279ce7fd7ee36a3d6692fcf9e3d398cd58bb625c",
+  "browser_errors": []
+}

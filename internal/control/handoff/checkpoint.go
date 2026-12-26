@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/security"
+	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
 // WorkCheckpoint encapsulates a structured, bounded, and redacted snapshot of active work.
@@ -36,7 +36,11 @@ type WorkCheckpoint struct {
 	Errors          []string           `json:"errors,omitempty"`
 	Commands        []string           `json:"commands,omitempty"`
 	MaestroContext  MaestroContextPack `json:"maestro_context,omitempty"`
-	CreatedAt       time.Time          `json:"created_at"`
+	// Pack is the typed handoff state a successor reads before the transcript:
+	// objective, decisions, constraints, files, tests, pending items and the
+	// terminal criterion. It is bounded and labeled when tests were not run.
+	Pack      *HandoffPack `json:"pack,omitempty"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 // MaestroContextPack records the durable project documents that a target
@@ -73,6 +77,13 @@ type LineageRecord struct {
 	Type                    string    `json:"type"` // "ACCOUNT_HANDOFF" | "CONTEXT_HANDOFF"
 	CreatedAt               time.Time `json:"created_at"`
 	CheckpointID            string    `json:"checkpoint_id,omitempty"`
+	// ProofLevel is the strongest continuity evidence the resume actually
+	// produced. Empty on records written before levels existed; never inferred
+	// as verified.
+	ProofLevel string `json:"proof_level,omitempty"`
+	// BindingConfidence records whether the provider reported the session id
+	// (confirmed) or a filesystem scan guessed it (inferred).
+	BindingConfidence string `json:"binding_confidence,omitempty"`
 }
 
 // CaptureWorkCheckpoint captures bounded workspace metadata with universal redaction.
@@ -93,12 +104,12 @@ func CaptureWorkCheckpoint(workspace, sourceRuntimeID, sourceProvider, sourcePro
 	cp.MaestroContext = captureMaestroContext(workspace)
 
 	// 1. Bounded git branch
-	if out, err := exec.Command("git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
+	if out, err := executil.Command("git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
 		cp.GitBranch = security.Redact(strings.TrimSpace(string(out)))
 	}
 
 	// 2. Bounded git status (up to 50 files)
-	if out, err := exec.Command("git", "-C", workspace, "status", "--short").Output(); err == nil {
+	if out, err := executil.Command("git", "-C", workspace, "status", "--short").Output(); err == nil {
 		rawStatus := string(out)
 		cp.GitStatus = security.Redact(rawStatus)
 
@@ -115,12 +126,29 @@ func CaptureWorkCheckpoint(workspace, sourceRuntimeID, sourceProvider, sourcePro
 	}
 
 	// 3. Bounded git diff stat (max 20 KB)
-	if out, err := exec.Command("git", "-C", workspace, "diff", "--stat").Output(); err == nil {
+	if out, err := executil.Command("git", "-C", workspace, "diff", "--stat").Output(); err == nil {
 		diffStat := string(out)
 		if len(diffStat) > 20*1024 {
 			diffStat = diffStat[:20*1024] + "\n... (truncated diff stat)"
 		}
 		cp.GitDiffStat = security.Redact(diffStat)
+	}
+
+	// The typed pack mirrors what this checkpoint actually observed. It never
+	// claims test evidence: the capture did not run any gate.
+	cp.Pack = &HandoffPack{
+		SchemaVersion:   HandoffPackSchemaVersion,
+		PackID:          "pack-" + id,
+		SourceProvider:  sourceProvider,
+		SourceRuntimeID: sourceRuntimeID,
+		SourceSessionID: sourceSessionID,
+		Objective:       security.Redact(goal),
+		Files:           append([]string(nil), cp.ChangedFiles...),
+		Decisions:       append([]string(nil), cp.Decisions...),
+		Pending:         append([]string(nil), cp.PendingTasks...),
+		Tests:           append([]string(nil), cp.Tests...),
+		VerifiedTests:   false,
+		CreatedAt:       cp.CreatedAt,
 	}
 
 	return cp

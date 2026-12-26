@@ -15,8 +15,23 @@ import {
 } from 'lucide-react';
 import { Button, Card, Dialog, Input, Select } from '../../design-system';
 import { nexus } from '../../nexus/api';
+import { api } from '../../api';
+import {
+  bindStructuredHarnessProfile,
+  structuredProtocolsForProvider,
+  type StructuredHarnessProtocol,
+} from './structuredHarnessOptions';
 import { isRequiredResourceSelection } from '../../nexus/agentTerminalModel';
-import type { Agent, AgentMode, Project } from '../../types';
+import { withAgentExecutionMode } from '../../nexus/agentExecutionMode';
+import type {
+  Agent,
+  AgentConfig,
+  AgentMode,
+  ProfileInfo,
+  Project,
+  ProviderInfo,
+} from '../../types';
+import { useCompactViewport } from '../../shared/useCompactViewport';
 import styles from './NewAgentModal.module.scss';
 
 type ModePresentation = {
@@ -106,7 +121,6 @@ export const NATIVE_PROVIDERS = [
   { id: 'codex', label: 'Codex (nexus codex)', alias: 'nexus codex' },
   { id: 'agy', label: 'AGY (nexus agy)', alias: 'nexus agy' },
   { id: 'opencode', label: 'OpenCode (nexus opencode)', alias: 'nexus opencode' },
-  { id: 'gemini', label: 'Gemini (nexus gemini)', alias: 'nexus gemini' },
   { id: 'cursor', label: 'Cursor (nexus cursor)', alias: 'nexus cursor' },
 ];
 
@@ -137,6 +151,26 @@ function executionModeFor(mode: AgentMode): 'Safe' | 'YOLO' {
   return mode.default_execution_mode === 'YOLO' ? 'YOLO' : 'Safe';
 }
 
+export function buildNewAgentConfig(
+  selectedType: AgentMode,
+  preferredProvider: string,
+  workspace: string | undefined,
+  options: Record<string, unknown>,
+  isolation: 'project' | 'worktree' = 'project',
+): AgentConfig {
+  return {
+    provider: '',
+    profile: '',
+    isolation,
+    // An explicit folder wins over isolation on the server: sending both would
+    // silently put the agent back in the project folder.
+    workspace: isolation === 'worktree' ? undefined : workspace,
+    allocation: preferredProvider ? { prefer_provider: preferredProvider } : undefined,
+    agent_spec: selectedType.agent_spec,
+    options,
+  };
+}
+
 export const NewAgentModal: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -144,21 +178,27 @@ export const NewAgentModal: React.FC<{
   onCreated: (agent: Agent) => void;
 }> = ({ open, onClose, project, onCreated }) => {
   const { t } = useTranslation();
+  const compact = useCompactViewport();
   const [agentModes, setAgentModes] = useState<AgentMode[]>([]);
   const [selectedType, setSelectedType] = useState<AgentMode | null>(null);
   const [name, setName] = useState('');
   const [origin, setOrigin] = useState<'native' | 'custom'>('native');
   const [provider, setProvider] = useState('codex');
+  const [providerDiscovery, setProviderDiscovery] = useState<ProviderInfo[]>([]);
+  const [availableProfiles, setAvailableProfiles] = useState<ProfileInfo[]>([]);
+  const [structuredProfile, setStructuredProfile] = useState('');
+  const [agentProtocol, setAgentProtocol] = useState<StructuredHarnessProtocol>('');
   const [mode, setMode] = useState<'Safe' | 'YOLO'>('Safe');
+  const [isolation, setIsolation] = useState<'project' | 'worktree'>('project');
   const [targetKind, setTargetKind] = useState('docker');
   const [targetWorkspace, setTargetWorkspace] = useState('');
   const [targetProfileHome, setTargetProfileHome] = useState('');
-  const [targetProbeTemplate, setTargetProbeTemplate] = useState(
-    'docker exec vpn-dev-workspace-terminal-1 {provider} {args}',
-  );
-  const [commandTemplate, setCommandTemplate] = useState(
-    'docker exec -it -w "{target_cwd}" vpn-dev-workspace-terminal-1 {provider} {args}',
-  );
+  // No default container name: this host's VPN workspace container is
+  // private infrastructure and leaked into every user's modal as a default
+  // that looked required. Empty means the user fills their own template;
+  // the placeholders document the shape without leaking environment names.
+  const [targetProbeTemplate, setTargetProbeTemplate] = useState('');
+  const [commandTemplate, setCommandTemplate] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingModes, setLoadingModes] = useState(false);
   const [error, setError] = useState('');
@@ -188,6 +228,30 @@ export const NewAgentModal: React.FC<{
     let alive = true;
     setLoadingModes(true);
     setError('');
+    setIsolation('project');
+    setAgentProtocol('');
+    setProviderDiscovery([]);
+    setAvailableProfiles([]);
+    setStructuredProfile('');
+    void api
+      .getProfiles()
+      .then((profiles) => {
+        if (alive) setAvailableProfiles(profiles);
+      })
+      .catch(() => {
+        if (alive) setAvailableProfiles([]);
+      });
+    void api
+      .getProviders()
+      .then((providers) => {
+        if (!alive) return;
+        // The Core only registers experimental harnesses when its opt-in flag
+        // is enabled. A failed probe must not advertise preview support.
+        setProviderDiscovery(providers);
+      })
+      .catch(() => {
+        if (alive) setProviderDiscovery([]);
+      });
     void nexus
       .listAgentModes()
       .then((modes) => {
@@ -227,12 +291,24 @@ export const NewAgentModal: React.FC<{
     setSelectedType(preset);
     setName(localizedPresentationFor(preset).name);
     setProvider(preset.default_provider || 'codex');
+    setAgentProtocol('');
+    setStructuredProfile('');
     setMode(executionModeFor(preset));
   };
 
+  const installedProviders = providerDiscovery
+    .filter((entry) => entry.installed)
+    .map((entry) => entry.id);
+  const structuredChoices = structuredProtocolsForProvider(
+    providerDiscovery.find((entry) => entry.id === provider),
+  );
+  const structuredProfiles = availableProfiles.filter((entry) => entry.provider === provider);
+  const validStructuredProfile = structuredProfiles.some(
+    (entry) => entry.name === structuredProfile && entry.authenticated,
+  );
   const resolvedPreview =
     origin === 'native'
-      ? `nexus ${provider}${mode === 'YOLO' ? ' --yolo' : ''}`
+      ? `nexus ${provider}${agentProtocol ? ` [${agentProtocol.toUpperCase()} experimental]` : mode === 'YOLO' ? ' --yolo' : ''}`
       : commandTemplate
           .replaceAll('{cwd}', project.canonical_path || '/workspace')
           .replaceAll(
@@ -246,25 +322,25 @@ export const NewAgentModal: React.FC<{
 
   const handleCreate = async () => {
     if (!name.trim() || !selectedType) return;
+    if (agentProtocol && (!structuredChoices.includes(agentProtocol) || !validStructuredProfile)) {
+      setError(t('agents.structuredProfileError'));
+      return;
+    }
     setBusy(true);
     setError('');
     let created: Agent | undefined;
     try {
       created = await nexus.createAgent(project.id, name.trim(), selectedType.role);
 
-      const extraArgs: string[] = [];
-      if (mode === 'YOLO') extraArgs.push('--yolo');
-
-      const configOptions: Record<string, unknown> = {
-        agent_mode_id: selectedType.id,
-        read_only_by_default: Boolean(selectedType.read_only_by_default),
-        role_type: selectedType.role,
-        origin,
+      const configOptions = withAgentExecutionMode(
+        {
+          agent_mode_id: selectedType.id,
+          read_only_by_default: Boolean(selectedType.read_only_by_default),
+          role_type: selectedType.role,
+          origin,
+        },
         mode,
-      };
-      if (extraArgs.length > 0) {
-        configOptions.extra_args = extraArgs;
-      }
+      );
       if (origin === 'custom') {
         configOptions.command_template = commandTemplate;
         configOptions.execution_adapter = 'command_template';
@@ -280,16 +356,24 @@ export const NewAgentModal: React.FC<{
         }
       } else {
         configOptions.execution_adapter = 'native_alias';
+        if (agentProtocol && structuredChoices.includes(agentProtocol)) {
+          // Keep protocol choice in the existing AgentConfig -> LaunchOptions path.
+          // The launcher performs the final feature-gate and provider validation.
+          configOptions.agent_protocol = agentProtocol;
+        }
       }
 
-      await nexus.applyAgentConfig(created.id, {
+      const config = buildNewAgentConfig(
+        selectedType,
         provider,
-        profile: 'default',
-        isolation: 'project',
-        workspace: project.canonical_path || undefined,
-        agent_spec: selectedType.agent_spec,
-        options: configOptions,
-      });
+        project.canonical_path || undefined,
+        configOptions,
+        origin === 'native' ? isolation : 'project',
+      );
+      const finalConfig = agentProtocol
+        ? bindStructuredHarnessProfile(config, provider, structuredProfile)
+        : config;
+      await nexus.applyAgentConfig(created.id, finalConfig);
 
       onCreated(created);
       onClose();
@@ -314,8 +398,17 @@ export const NewAgentModal: React.FC<{
     }
   };
 
+  const selectedPresentation = selectedType ? localizedPresentationFor(selectedType) : null;
+  const SelectedIcon = selectedPresentation?.icon ?? Bot;
+
   return (
-    <Dialog open={open} onClose={onClose} title={t('agents.newSpecialistAgent')} wide>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('agents.newSpecialistAgent')}
+      wide
+      full={compact}
+    >
       <div className={styles.modalBody}>
         {error && <Card className="nx-inline-error">{error}</Card>}
 
@@ -350,182 +443,325 @@ export const NewAgentModal: React.FC<{
           )}
         </div>
 
-        <div className={styles.fieldGroup}>
-          <label className={styles.sectionLabel}>{t('agents.displayNameField')}</label>
-          <Input value={name} onChange={setName} placeholder={t('agents.namePlaceholder')} />
-        </div>
+        <section className={styles.summaryCard} aria-labelledby="new-agent-summary-title">
+          <header className={styles.summaryHeader}>
+            <span className={styles.summaryIcon} aria-hidden="true">
+              {selectedPresentation ? <SelectedIcon size={16} /> : <Bot size={16} />}
+            </span>
+            <div className={styles.summaryHeading}>
+              <h3 id="new-agent-summary-title" className={styles.summaryTitle}>
+                {t('agents.summaryTitle', 'Resumo')}
+              </h3>
+              <p className={styles.summarySubtitle}>
+                {selectedPresentation?.description ??
+                  t('agents.summaryEmpty', 'Escolha uma especialidade para começar.')}
+              </p>
+            </div>
+          </header>
 
-        <div className={styles.fieldGroup}>
-          <label className={styles.sectionLabel}>{t('agents.executionOrigin')}</label>
-          <div className={styles.buttonRow}>
-            <button
-              type="button"
-              className="nx-button"
-              data-tone={origin === 'native' ? 'brand' : 'default'}
-              data-size="sm"
-              onClick={() => setOrigin('native')}
-            >
-              {t('agents.originNative')}
-            </button>
-            <button
-              type="button"
-              className="nx-button"
-              data-tone={origin === 'custom' ? 'brand' : 'default'}
-              data-size="sm"
-              onClick={() => setOrigin('custom')}
-            >
-              {t('agents.originCustom')}
-            </button>
+          <div className={styles.summaryGrid}>
+            <div className={styles.summaryField}>
+              <label className={styles.summaryFieldLabel} htmlFor="new-agent-name">
+                {t('agents.displayNameField')}
+              </label>
+              <Input
+                id="new-agent-name"
+                value={name}
+                onChange={setName}
+                placeholder={t('agents.namePlaceholder')}
+              />
+            </div>
+            <div className={styles.summaryField}>
+              <label className={styles.summaryFieldLabel} htmlFor="new-agent-provider">
+                {t('agents.providerAndAlias')}
+              </label>
+              <Select
+                id="new-agent-provider"
+                value={provider}
+                onChange={(val) => {
+                  setProvider(val);
+                  setAgentProtocol('');
+                  setStructuredProfile('');
+                }}
+                options={[
+                  ...NATIVE_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
+                  ...(['pi', 'omp', 'mimo', 'dsh'] as const)
+                    .filter((id) => installedProviders.includes(id))
+                    .map((id) => ({ value: id, label: `${id.toUpperCase()} (experimental)` })),
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className={styles.summaryRow}>
+            <div className={styles.summaryChoice}>
+              <span className={styles.summaryChoiceLabel}>{t('agents.executionOrigin')}</span>
+              <div
+                className={styles.buttonRow}
+                role="group"
+                aria-label={t('agents.executionOrigin')}
+              >
+                <button
+                  type="button"
+                  className="nx-button"
+                  data-tone={origin === 'native' ? 'brand' : 'default'}
+                  data-size="sm"
+                  aria-pressed={origin === 'native'}
+                  onClick={() => setOrigin('native')}
+                >
+                  {t('agents.originNative')}
+                </button>
+                <button
+                  type="button"
+                  className="nx-button"
+                  data-tone={origin === 'custom' ? 'brand' : 'default'}
+                  data-size="sm"
+                  aria-pressed={origin === 'custom'}
+                  onClick={() => {
+                    setOrigin('custom');
+                    setAgentProtocol('');
+                  }}
+                >
+                  {t('agents.originCustom')}
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.summaryChoice}>
+              <span className={styles.summaryChoiceLabel}>{t('agents.operationalMode')}</span>
+              <div
+                className={styles.buttonRow}
+                role="group"
+                aria-label={t('agents.operationalMode')}
+              >
+                {(['Safe', 'YOLO'] as const).map((candidateMode) => {
+                  const disabled =
+                    candidateMode === 'YOLO' &&
+                    (Boolean(selectedType?.read_only_by_default) || Boolean(agentProtocol));
+                  return (
+                    <button
+                      key={candidateMode}
+                      type="button"
+                      className="nx-button"
+                      data-size="sm"
+                      data-tone={
+                        mode === candidateMode
+                          ? candidateMode === 'YOLO'
+                            ? 'warning'
+                            : 'brand'
+                          : 'default'
+                      }
+                      aria-pressed={mode === candidateMode}
+                      disabled={disabled}
+                      onClick={() => setMode(candidateMode)}
+                    >
+                      {candidateMode === 'YOLO' ? t('agents.modeYolo') : t('agents.modeSafe')}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {origin === 'native' ? (
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldSublabel}>{t('agents.providerAndAlias')}</label>
-              <Select
-                value={provider}
-                onChange={(val) => setProvider(val)}
-                options={NATIVE_PROVIDERS.map((p) => ({
-                  value: p.id,
-                  label: p.label,
-                }))}
-              />
+            <div className={styles.summaryChoice}>
+              <span className={styles.summaryChoiceLabel}>{t('agents.isolation.label')}</span>
+              <div
+                className={styles.buttonRow}
+                role="group"
+                aria-label={t('agents.isolation.label')}
+              >
+                {(['project', 'worktree'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="nx-button"
+                    data-tone={isolation === option ? 'brand' : 'default'}
+                    data-size="sm"
+                    aria-pressed={isolation === option}
+                    onClick={() => setIsolation(option)}
+                  >
+                    {t(`agents.isolation.${option}`)}
+                  </button>
+                ))}
+              </div>
+              {isolation === 'worktree' ? (
+                <small className={styles.hintText}>{t('agents.isolation.hint')}</small>
+              ) : null}
             </div>
-          ) : (
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldSublabel}>
-                {t('agents.providerAndAlias', { defaultValue: 'Provider' })}
-              </label>
-              <Select
-                value={provider}
-                onChange={(val) => setProvider(val)}
-                options={NATIVE_PROVIDERS.map((p) => ({
-                  value: p.id,
-                  label: p.label,
-                }))}
-              />
+          ) : null}
 
-              <label className={styles.fieldSublabel}>
-                {t('agents.customTargetKind', { defaultValue: 'Execution target' })}
-              </label>
-              <Select
-                value={targetKind}
-                onChange={(val) => setTargetKind(val)}
-                options={CUSTOM_TARGET_KINDS.map((target) => ({
-                  value: target.id,
-                  label: target.label,
-                }))}
-              />
-
-              <label className={styles.fieldSublabel}>
-                {t('agents.targetWorkspace', {
-                  defaultValue: 'Workspace path inside target (optional)',
-                })}
-              </label>
-              <Input
-                value={targetWorkspace}
-                onChange={setTargetWorkspace}
-                data-mono="true"
-                placeholder="/workspace"
-              />
-              <small className={styles.hintText}>
-                {t('agents.targetWorkspaceHint', {
-                  defaultValue:
-                    'Use when the target sees the project at a different path. For VPN Dev Workspace on Windows use /workspace. {target_cwd} falls back to the Nexus project path when empty.',
-                })}
-              </small>
-
-              <label className={styles.fieldSublabel}>{t('agents.commandTemplateLabel')}</label>
-              <Input
-                value={commandTemplate}
-                onChange={setCommandTemplate}
-                data-mono="true"
-                placeholder='docker exec -it -w "{target_cwd}" vpn-dev-workspace-terminal-1 {provider} {args}'
-              />
-              <small className={styles.hintText}>
-                {t('agents.commandTemplateHint', {
-                  defaultValue:
-                    'Placeholders: {cwd}, {target_cwd}, {args}, {provider}, {profile}, {profile_home}. Nexus executes argv directly; shell operators remain blocked.',
-                })}
-              </small>
-
-              <label className={styles.fieldSublabel}>
-                {t('agents.targetProfileHome', {
-                  defaultValue: 'Shared target profile home (optional)',
-                })}
-              </label>
-              <Input
-                value={targetProfileHome}
-                onChange={setTargetProfileHome}
-                data-mono="true"
-                placeholder="/home/developer"
-              />
-              <small className={styles.hintText}>
-                {t('agents.targetProfileHomeHint', {
-                  defaultValue:
-                    'Set this only when Nexus and the custom target see the same provider-home files, such as a bind-mounted VPN workspace. This allows native Agent Projection to use that shared home.',
-                })}
-              </small>
-
-              <label className={styles.fieldSublabel}>
-                {t('agents.targetProbeTemplate', {
-                  defaultValue: 'Target version probe (optional)',
-                })}
-              </label>
-              <Input
-                value={targetProbeTemplate}
-                onChange={setTargetProbeTemplate}
-                data-mono="true"
-                placeholder="docker exec vpn-dev-workspace-terminal-1 {provider} {args}"
-              />
-              <small className={styles.hintText}>
-                {t('agents.targetProbeTemplateHint', {
-                  defaultValue:
-                    'Nexus invokes this safely with {args} = --version to detect the provider inside Docker/WSL/SSH before native Agent Projection. Avoid interactive flags such as docker -t.',
-                })}
-              </small>
-            </div>
-          )}
-        </div>
-
-        <div className={styles.fieldGroup}>
-          <label className={styles.sectionLabel}>{t('agents.operationalMode')}</label>
-          <div className={styles.buttonRow}>
-            {(['Safe', 'YOLO'] as const).map((candidateMode) => {
-              const disabled =
-                candidateMode === 'YOLO' && Boolean(selectedType?.read_only_by_default);
-              return (
-                <button
-                  key={candidateMode}
-                  type="button"
-                  className="nx-button"
-                  data-size="sm"
-                  data-tone={
-                    mode === candidateMode
-                      ? candidateMode === 'YOLO'
-                        ? 'warning'
-                        : 'brand'
-                      : 'default'
-                  }
-                  disabled={disabled}
-                  onClick={() => setMode(candidateMode)}
-                >
-                  {candidateMode === 'YOLO' ? t('agents.modeYolo') : t('agents.modeSafe')}
-                </button>
-              );
-            })}
-          </div>
           {selectedType?.read_only_by_default && (
             <small className={styles.hintText}>{t('agents.agentModeReadOnlyHint')}</small>
           )}
-        </div>
 
-        <div className={styles.previewBox}>
-          <div className={styles.previewHeader}>
-            <Terminal size={12} />
-            <span>{t('agents.finalCommand')}</span>
+          <div className={styles.previewBox}>
+            <div className={styles.previewHeader}>
+              <Terminal size={12} />
+              <span>{t('agents.finalCommand')}</span>
+            </div>
+            <code className={styles.previewCode}>{resolvedPreview}</code>
           </div>
-          <code className={styles.previewCode}>{resolvedPreview}</code>
-        </div>
+        </section>
+
+        <details className={styles.advanced}>
+          <summary className={styles.advancedSummary}>
+            <span>{t('agents.advancedTitle', 'Avançado')}</span>
+            <small>
+              {t('agents.advancedHint', 'Destino personalizado, templates e ponte de perfil.')}
+            </small>
+          </summary>
+          <div className={styles.advancedBody}>
+            {origin === 'native' ? (
+              <div className={styles.fieldGroup}>
+                <p className={styles.hintText}>
+                  {t(
+                    'agents.advancedNativeHint',
+                    'A execução nativa não precisa de ajustes. Escolha “Personalizado” para usar Docker, WSL, SSH ou um wrapper.',
+                  )}
+                </p>
+                {structuredChoices.length > 0 && (
+                  <>
+                    <label className={styles.fieldSublabel} htmlFor="new-agent-protocol">
+                      {t('agents.structuredProtocol')}
+                    </label>
+                    <Select
+                      id="new-agent-protocol"
+                      value={agentProtocol}
+                      onChange={(value) => {
+                        setAgentProtocol(value as StructuredHarnessProtocol);
+                        if (value) {
+                          setMode('Safe');
+                          setStructuredProfile(
+                            structuredProfiles.find((entry) => entry.is_default)?.name ||
+                              structuredProfiles[0]?.name ||
+                              '',
+                          );
+                        } else {
+                          setStructuredProfile('');
+                        }
+                      }}
+                      options={[
+                        { value: '', label: t('agents.structuredProtocolPTY') },
+                        ...structuredChoices.map((value) => ({
+                          value,
+                          label:
+                            value === 'acp'
+                              ? t('agents.structuredProtocolACP')
+                              : t('agents.structuredProtocolRPC'),
+                        })),
+                      ]}
+                    />
+                    {agentProtocol && (
+                      <>
+                        <label className={styles.fieldSublabel} htmlFor="new-agent-profile">
+                          {t('agents.structuredProfile')}
+                        </label>
+                        <Select
+                          id="new-agent-profile"
+                          value={structuredProfile}
+                          onChange={setStructuredProfile}
+                          options={[
+                            { value: '', label: t('agents.structuredProfileChoose') },
+                            ...structuredProfiles.map((entry) => ({
+                              value: entry.name,
+                              label: `${entry.name}${entry.authenticated ? '' : t('agents.structuredProfileAuthRequired')}`,
+                            })),
+                          ]}
+                        />
+                      </>
+                    )}
+                    <small className={styles.hintText}>
+                      {t('agents.structuredProtocolWarning')}
+                    </small>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldSublabel}>
+                  {t('agents.customTargetKind', { defaultValue: 'Execution target' })}
+                </label>
+                <Select
+                  value={targetKind}
+                  onChange={(val) => setTargetKind(val)}
+                  options={CUSTOM_TARGET_KINDS.map((target) => ({
+                    value: target.id,
+                    label: target.label,
+                  }))}
+                />
+
+                <label className={styles.fieldSublabel}>
+                  {t('agents.targetWorkspace', {
+                    defaultValue: 'Workspace path inside target (optional)',
+                  })}
+                </label>
+                <Input
+                  value={targetWorkspace}
+                  onChange={setTargetWorkspace}
+                  data-mono="true"
+                  placeholder="/workspace"
+                />
+                <small className={styles.hintText}>
+                  {t('agents.targetWorkspaceHint', {
+                    defaultValue:
+                      'Use when the target sees the project at a different path. For VPN Dev Workspace on Windows use /workspace. {target_cwd} falls back to the Nexus project path when empty.',
+                  })}
+                </small>
+
+                <label className={styles.fieldSublabel}>{t('agents.commandTemplateLabel')}</label>
+                <Input
+                  value={commandTemplate}
+                  onChange={setCommandTemplate}
+                  data-mono="true"
+                  placeholder='docker exec -it -w "{target_cwd}" <seu-container> {provider} {args}'
+                />
+                <small className={styles.hintText}>
+                  {t('agents.commandTemplateHint', {
+                    defaultValue:
+                      'Placeholders: {cwd}, {target_cwd}, {args}, {provider}, {profile}, {profile_home}. Nexus executes argv directly; shell operators remain blocked.',
+                  })}
+                </small>
+
+                <label className={styles.fieldSublabel}>
+                  {t('agents.targetProfileHome', {
+                    defaultValue: 'Shared target profile home (optional)',
+                  })}
+                </label>
+                <Input
+                  value={targetProfileHome}
+                  onChange={setTargetProfileHome}
+                  data-mono="true"
+                  placeholder="/home/developer"
+                />
+                <small className={styles.hintText}>
+                  {t('agents.targetProfileHomeHint', {
+                    defaultValue:
+                      'Set this only when Nexus and the custom target see the same provider-home files, such as a bind-mounted VPN workspace. This allows native Agent Projection to use that shared home.',
+                  })}
+                </small>
+
+                <label className={styles.fieldSublabel}>
+                  {t('agents.targetProbeTemplate', {
+                    defaultValue: 'Target version probe (optional)',
+                  })}
+                </label>
+                <Input
+                  value={targetProbeTemplate}
+                  onChange={setTargetProbeTemplate}
+                  data-mono="true"
+                  placeholder="docker exec <seu-container> {provider} {args}"
+                />
+                <small className={styles.hintText}>
+                  {t('agents.targetProbeTemplateHint', {
+                    defaultValue:
+                      'Nexus invokes this safely with {args} = --version to detect the provider inside Docker/WSL/SSH before native Agent Projection. Avoid interactive flags such as docker -t.',
+                  })}
+                </small>
+              </div>
+            )}
+          </div>
+        </details>
 
         <div className={styles.actionsRow}>
           <Button onClick={onClose} disabled={busy}>
@@ -534,7 +770,13 @@ export const NewAgentModal: React.FC<{
           <Button
             tone="brand"
             onClick={handleCreate}
-            disabled={busy || loadingModes || !selectedType || !name.trim()}
+            disabled={
+              busy ||
+              loadingModes ||
+              !selectedType ||
+              !name.trim() ||
+              (Boolean(agentProtocol) && !validStructuredProfile)
+            }
           >
             <Play size={13} /> {busy ? t('agents.creating') : t('agents.createAndOpenTerminal')}
           </Button>

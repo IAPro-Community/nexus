@@ -171,6 +171,7 @@ func TestResolveE2ERootCreatesDisposableTemporaryDirectory(t *testing.T) {
 
 func TestResolveE2EProfileSourceUsesHostHomeNotProviderHome(t *testing.T) {
 	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", "")
 	t.Setenv("AI_REAL_HOME", hostHome)
 	t.Setenv("HOME", filepath.Join(hostHome, "profiles", "codex", "isolated", "home"))
 	t.Setenv("NEXUS_E2E_PROFILE_SOURCE", "")

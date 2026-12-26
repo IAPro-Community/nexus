@@ -11,7 +11,11 @@ import (
 	"testing"
 	"time"
 
+	sdkparser "github.com/IAPro-Community/IAPro-SDK/providers/parsers/codex"
+
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 func writeAuth(t *testing.T, path, accountID, email string) {
@@ -24,6 +28,46 @@ func writeAuth(t *testing.T, path, accountID, email string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// pct marks an explicitly measured percentage. The module's go directive is
+// 1.25, so new(expr) pointer literals are not available yet.
+func pct(value float64) *float64 {
+	return &value
+}
+
+func TestNormalizeOfficialWindowKinds(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{
+			name: "canonical durations",
+			raw:  `{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300},"secondary":{"usedPercent":20,"windowDurationMins":10080}}}`,
+			want: []string{"5h", "weekly"},
+		},
+		{
+			name: "non canonical durations",
+			raw:  `{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":90},"secondary":{"usedPercent":20,"windowDurationMins":1440}}}`,
+			want: []string{"window_90m", "daily"},
+		},
+		{
+			name: "untrusted payload",
+			want: []string{"unknown", "unknown"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			windows := []model.UsageWindow{{Kind: "5h"}, {Kind: "weekly"}}
+			normalizeOfficialWindowKinds(windows, []byte(tt.raw))
+			for i, want := range tt.want {
+				if windows[i].Kind != want {
+					t.Fatalf("window %d kind=%s want %s", i, windows[i].Kind, want)
+				}
+			}
+		})
 	}
 }
 
@@ -105,6 +149,7 @@ func TestCodexEmailInRolloutTextDoesNotStealAttribution(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	omegaID, gmailID := "acct-omega", "acct-gmail"
@@ -144,6 +189,7 @@ func TestCodexAttributionInvariantAtMostOneProfilePerRollout(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	ids := []string{"a1", "a2", "a3"}
@@ -181,6 +227,7 @@ func TestCodexIsolatedProfileDoesNotSeeOtherProfileSessions(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	omegaHome := filepath.Join(dataDir, "profiles", "codex", "omega", "home")
@@ -258,8 +305,8 @@ func TestCodexPastResetsAtNotExhausted(t *testing.T) {
 
 func TestCodexWindowMinutesMapsKind(t *testing.T) {
 	limits := rolloutRateLimits{
-		Primary:   &rateLimitWindow{UsedPercent: 10, WindowMinutes: 10080, ResetsAt: time.Now().Add(time.Hour).Unix()},
-		Secondary: &rateLimitWindow{UsedPercent: 20, WindowMinutes: 300, ResetsAt: time.Now().Add(time.Hour).Unix()},
+		Primary:   &rateLimitWindow{UsedPercent: pct(10), WindowMinutes: 10080, ResetsAt: time.Now().Add(time.Hour).Unix()},
+		Secondary: &rateLimitWindow{UsedPercent: pct(20), WindowMinutes: 300, ResetsAt: time.Now().Add(time.Hour).Unix()},
 	}
 	windows := buildWindowsFromRateLimits(limits)
 	if len(windows) != 2 {
@@ -267,6 +314,18 @@ func TestCodexWindowMinutesMapsKind(t *testing.T) {
 	}
 	if windows[0].Kind != "weekly" || windows[1].Kind != "5h" {
 		t.Fatalf("kinds=%s/%s (window_minutes must win over primary/secondary order)", windows[0].Kind, windows[1].Kind)
+	}
+}
+
+func TestCodexMissingWindowDurationCannotEstablishCapacity(t *testing.T) {
+	windows := buildWindowsFromRateLimits(rolloutRateLimits{
+		Primary: &rateLimitWindow{UsedPercent: pct(10)},
+	})
+	view := quota.BuildQuotaView(model.UsageSnapshot{
+		ProviderID: "codex", Status: model.UsageLive, FetchedAt: time.Now(), Windows: windows,
+	}, "", "")
+	if _, ok := view.BestGroupRemaining(); ok {
+		t.Fatal("unknown duration must not establish usable capacity")
 	}
 }
 
@@ -281,6 +340,7 @@ func TestCodexSharedSymlinkMigratedAway(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	hostSessions := filepath.Join(hostHome, ".codex", "sessions")
@@ -294,9 +354,7 @@ func TestCodexSharedSymlinkMigratedAway(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAuth(t, filepath.Join(home, "auth.json"), "acct-host", "host@example.com")
-	if err := os.Symlink(hostSessions, filepath.Join(home, "sessions")); err != nil {
-		t.Fatal(err)
-	}
+	testutil.SymlinkOrSkip(t, hostSessions, filepath.Join(home, "sessions"))
 
 	if err := New().Prepare(context.Background(), model.Profile{Provider: "codex", Name: "mig"}); err != nil {
 		t.Fatal(err)
@@ -384,6 +442,7 @@ func TestCodexHostSameAccountAdoptsWhenNoIsolatedRollout(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
 	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
 
 	gmailID, omegaID := "acct-gmail", "acct-omega"
@@ -547,4 +606,291 @@ func TestCodexRateLimitsWithoutTokenCountType(t *testing.T) {
 	if *snap.Windows[0].RemainingPercent != 0 || *snap.Windows[1].RemainingPercent != 56 {
 		t.Fatalf("remaining=%v/%v", *snap.Windows[0].RemainingPercent, *snap.Windows[1].RemainingPercent)
 	}
+}
+
+func TestCodexZeroUsedMeansHundredPercentRemaining(t *testing.T) {
+	limits := rolloutRateLimits{
+		Primary: &rateLimitWindow{UsedPercent: pct(0), WindowMinutes: 300, ResetsAt: time.Now().Add(time.Hour).Unix()},
+	}
+	windows := buildWindowsFromRateLimits(limits)
+	if len(windows) != 1 || windows[0].RemainingPercent == nil || windows[0].UsedPercent == nil {
+		t.Fatalf("expected one fully measured Codex window, got %#v", windows)
+	}
+	if *windows[0].RemainingPercent != 100 || *windows[0].UsedPercent != 0 {
+		t.Fatalf("Codex used=0 must normalize to remaining=100 used=0, got remaining=%v used=%v", *windows[0].RemainingPercent, *windows[0].UsedPercent)
+	}
+}
+
+func TestCodexUsedPercentDecodeDistinguishesAbsentNullAndZero(t *testing.T) {
+	var absent, nul, zero rateLimitWindow
+	if err := json.Unmarshal([]byte(`{"window_minutes":300}`), &absent); err != nil {
+		t.Fatal(err)
+	}
+	if absent.UsedPercent != nil {
+		t.Fatal("absent used_percent must decode as nil, never as a measured zero")
+	}
+	if err := json.Unmarshal([]byte(`{"used_percent":null}`), &nul); err != nil {
+		t.Fatal(err)
+	}
+	if nul.UsedPercent != nil {
+		t.Fatal("null used_percent must decode as nil, never as a measured zero")
+	}
+	if err := json.Unmarshal([]byte(`{"used_percent":0}`), &zero); err != nil {
+		t.Fatal(err)
+	}
+	if zero.UsedPercent == nil || *zero.UsedPercent != 0 {
+		t.Fatal("explicit zero used_percent is measured evidence and must stay a pointer to zero")
+	}
+}
+
+func writeSecondaryOnlyRollout(t *testing.T, path string, usedWeekly float64, resetsAt int64, timestamp time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ts := timestamp.UTC().Format(time.RFC3339Nano)
+	content := fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"session_id":"sess-sec"}}
+{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"secondary":{"used_percent":%v,"window_minutes":10080,"resets_at":%d}}}}
+`, ts, ts, usedWeekly, resetsAt)
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(path, timestamp, timestamp)
+}
+
+func TestCodexSecondaryOnlyAndMissingPercent(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	home := filepath.Join(dataDir, "profiles", "codex", "seconly", "home")
+	writeAuth(t, filepath.Join(home, "auth.json"), "acct-seconly", "seconly@example.com")
+	now := time.Now()
+	path := filepath.Join(home, "sessions", "rollout-seconly.jsonl")
+	writeSecondaryOnlyRollout(t, path, 20, now.Add(72*time.Hour).Unix(), now)
+
+	snap := New().GetUsage(context.Background(), model.Profile{Provider: "codex", Name: "seconly"})
+	if snap.Status != model.UsageLive {
+		t.Fatalf("status=%s want LIVE for a fresh secondary-only rollout", snap.Status)
+	}
+	if snap.Source != model.SourceObservation {
+		t.Fatalf("source=%s want OBSERVATION", snap.Source)
+	}
+	if len(snap.Windows) != 1 {
+		t.Fatalf("secondary-only rollout must not synthesize a 5h window: %#v", snap.Windows)
+	}
+	w := snap.Windows[0]
+	if w.Kind != "weekly" || w.Group != "claude_gpt" {
+		t.Fatalf("window=%s/%s want weekly/claude_gpt", w.Kind, w.Group)
+	}
+	if w.RemainingPercent == nil || *w.RemainingPercent != 80 || w.UsedPercent == nil || *w.UsedPercent != 20 {
+		t.Fatalf("weekly 20%% used must project 80%% remaining, got %#v", w)
+	}
+	if w.ResetTime == nil || w.ResetDescription == "" {
+		t.Fatal("secondary-only evidence must keep reset metadata")
+	}
+	if snap.FetchedAt.IsZero() || time.Since(snap.FetchedAt) > time.Minute {
+		t.Fatalf("FetchedAt=%v must come from the event instant", snap.FetchedAt)
+	}
+}
+
+func TestCodexMissingUsedPercentIsNotFabricatedCapacity(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	home := filepath.Join(dataDir, "profiles", "codex", "nopct", "home")
+	writeAuth(t, filepath.Join(home, "auth.json"), "acct-nopct", "nopct@example.com")
+	now := time.Now()
+	ts := now.UTC().Format(time.RFC3339Nano)
+	path := filepath.Join(home, "sessions", "rollout-nopct.jsonl")
+	// Primary omits used_percent entirely; secondary sends explicit null.
+	body := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"resets_at":%d},"secondary":{"used_percent":null,"window_minutes":10080,"resets_at":%d}}}}
+`, ts, now.Add(time.Hour).Unix(), now.Add(72*time.Hour).Unix())
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(path, now, now)
+
+	snap := New().GetUsage(context.Background(), model.Profile{Provider: "codex", Name: "nopct"})
+	if snap.Status != model.UsageLive {
+		t.Fatalf("status=%s want LIVE; missing percents are still fresh evidence", snap.Status)
+	}
+	if snap.Confidence != model.UsageConfidenceLow {
+		t.Fatalf("confidence=%s want LOW when no observed window carries a percentage", snap.Confidence)
+	}
+	if len(snap.Windows) != 2 {
+		t.Fatalf("windows=%d want both observed slots preserved", len(snap.Windows))
+	}
+	for i, w := range snap.Windows {
+		if w.RemainingPercent != nil || w.UsedPercent != nil {
+			t.Fatalf("window %d fabricated capacity from a missing used_percent: %#v", i, w)
+		}
+		if w.Kind == "" || w.ResetTime == nil {
+			t.Fatalf("window %d lost kind/reset metadata: %#v", i, w)
+		}
+	}
+	if snap.Windows[0].Kind != "5h" || snap.Windows[1].Kind != "weekly" {
+		t.Fatalf("kinds=%s/%s", snap.Windows[0].Kind, snap.Windows[1].Kind)
+	}
+	view := quota.BuildQuotaView(snap, "nopct@example.com", "Plus")
+	if _, ok := view.BestGroupRemaining(); ok {
+		t.Fatal("missing used_percent must not project 100%% usable capacity")
+	}
+}
+
+// TestCodexPartialMeasuredRolloutKeepsCurrentMarker separates a current
+// observation with one unscored slot from legacy cache. The measured weekly
+// window stays routable; only the missing marker of old decoders is quarantined.
+func TestCodexPartialMeasuredRolloutKeepsCurrentMarker(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	home := filepath.Join(dataDir, "profiles", "codex", "partialpct", "home")
+	writeAuth(t, filepath.Join(home, "auth.json"), "acct-partialpct", "partialpct@example.com")
+	now := time.Now()
+	ts := now.UTC().Format(time.RFC3339Nano)
+	path := filepath.Join(home, "sessions", "rollout-partialpct.jsonl")
+	body := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"resets_at":%d},"secondary":{"used_percent":20,"window_minutes":10080,"resets_at":%d}}}}
+`, ts, now.Add(time.Hour).Unix(), now.Add(72*time.Hour).Unix())
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(path, now, now)
+
+	snap := New().GetUsage(context.Background(), model.Profile{Provider: "codex", Name: "partialpct"})
+	if snap.Status != model.UsageLive {
+		t.Fatalf("status=%s want LIVE for a fresh partial rollout", snap.Status)
+	}
+	if snap.Confidence != model.UsageConfidenceMedium {
+		t.Fatalf("confidence=%s want MEDIUM for a current partially measured observation", snap.Confidence)
+	}
+	if len(snap.Windows) != 2 {
+		t.Fatalf("windows=%#v want both observed slots preserved", snap.Windows)
+	}
+	if snap.Windows[0].RemainingPercent != nil {
+		t.Fatalf("unscored 5h slot fabricated capacity: %#v", snap.Windows[0])
+	}
+	if snap.Windows[1].Kind != "weekly" || snap.Windows[1].RemainingPercent == nil || *snap.Windows[1].RemainingPercent != 80 {
+		t.Fatalf("weekly window=%#v want measured 80%% remaining", snap.Windows[1])
+	}
+}
+
+func TestCodexHostAdoptsSecondaryOnlyRollout(t *testing.T) {
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_MANAGER_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
+	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	gmailID := "acct-gmail"
+	gmailHome := filepath.Join(dataDir, "profiles", "codex", "synthetic", "home")
+	writeAuth(t, filepath.Join(gmailHome, "auth.json"), gmailID, "synthetic@example.test")
+	writeAuth(t, filepath.Join(hostHome, ".codex", "auth.json"), gmailID, "synthetic@example.test")
+	seedHostAuthObservation(t, dataDir, gmailID, time.Now().Add(-time.Minute))
+
+	now := time.Now()
+	writeSecondaryOnlyRollout(t, filepath.Join(hostHome, ".codex", "sessions", "2026", "09", "11",
+		"rollout-2026-09-11T20-00-00-01a092b4-a0fd-7d40-84e2-8823d02ca804.jsonl"),
+		20, now.Add(72*time.Hour).Unix(), now)
+
+	snap := New().GetUsage(context.Background(), model.Profile{Provider: "codex", Name: "synthetic"})
+	if snap.Status != model.UsageLive && snap.Status != model.UsageEstimated {
+		t.Fatalf("host secondary-only rollout must be adoptable, got %s err=%s", snap.Status, snap.Error)
+	}
+	if len(snap.Windows) != 1 {
+		t.Fatalf("windows=%#v want only the weekly slot", snap.Windows)
+	}
+	if snap.Windows[0].Kind != "weekly" || snap.Windows[0].RemainingPercent == nil || *snap.Windows[0].RemainingPercent != 80 {
+		t.Fatalf("weekly window=%#v want 80%% remaining", snap.Windows[0])
+	}
+}
+
+// fakeUsageRPC stands in for the app-server stdio transport so the official
+// parse boundary can be exercised without spawning a real codex binary.
+type fakeUsageRPC struct {
+	results map[string]json.RawMessage
+	closed  bool
+}
+
+func (f *fakeUsageRPC) Call(_ context.Context, method string, _ any) (json.RawMessage, error) {
+	if raw, ok := f.results[method]; ok {
+		return raw, nil
+	}
+	return nil, fmt.Errorf("unexpected method %q", method)
+}
+
+func (f *fakeUsageRPC) Notify(context.Context, string, any) error { return nil }
+
+func (f *fakeUsageRPC) Close() error {
+	f.closed = true
+	return nil
+}
+
+func TestCodexOfficialProbeSecondaryOnlyAndPlanTypes(t *testing.T) {
+	scope := model.AccountScope{ProviderID: "codex", ProfileID: "pro-synthetic", AccountID: "acct-pro", IdentityVersion: "email"}
+	probeHome := t.TempDir()
+	init, err := json.Marshal(map[string]any{"codexHome": probeHome})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameHome := func(a, b string) bool { return a == b }
+
+	t.Run("secondary-only official read keeps the weekly slot", func(t *testing.T) {
+		reset := time.Now().Add(72 * time.Hour).Unix()
+		payload := fmt.Sprintf(`{"accountId":"acct-pro","rateLimits":{"secondary":{"usedPercent":20,"windowDurationMins":10080,"resetsAt":%d}}}`, reset)
+		rpc := &fakeUsageRPC{results: map[string]json.RawMessage{
+			"initialize":              init,
+			"account/rateLimits/read": json.RawMessage(payload),
+		}}
+		snap, err := sdkparser.Probe(context.Background(), rpc, scope, "acct-pro", probeHome, sameHome, time.Now)
+		if err != nil {
+			t.Fatalf("Probe: %v", err)
+		}
+		if len(snap.Windows) != 1 {
+			t.Fatalf("windows=%#v want only weekly", snap.Windows)
+		}
+		if snap.Windows[0].Kind != "weekly" || snap.Windows[0].RemainingPercent == nil || *snap.Windows[0].RemainingPercent != 80 {
+			t.Fatalf("weekly window=%#v want 80%% remaining", snap.Windows[0])
+		}
+		if snap.Confidence != model.UsageConfidenceHigh {
+			t.Fatalf("confidence=%s want HIGH for official read", snap.Confidence)
+		}
+	})
+
+	t.Run("null official used_percent is not fabricated capacity", func(t *testing.T) {
+		reset := time.Now().Add(time.Hour).Unix()
+		payload := fmt.Sprintf(`{"accountId":"acct-pro","rateLimits":{"primary":{"usedPercent":null,"windowDurationMins":300,"resetsAt":%d}}}`, reset)
+		rpc := &fakeUsageRPC{results: map[string]json.RawMessage{
+			"initialize":              init,
+			"account/rateLimits/read": json.RawMessage(payload),
+		}}
+		snap, err := sdkparser.Probe(context.Background(), rpc, scope, "acct-pro", probeHome, sameHome, time.Now)
+		if err != nil {
+			t.Fatalf("Probe: %v", err)
+		}
+		if len(snap.Windows) != 1 {
+			t.Fatalf("windows=%#v", snap.Windows)
+		}
+		if snap.Windows[0].RemainingPercent != nil || snap.Windows[0].UsedPercent != nil {
+			t.Fatalf("null used_percent fabricated capacity: %#v", snap.Windows[0])
+		}
+	})
+
+	t.Run("pro and prolite plan types stay distinct", func(t *testing.T) {
+		for plan, want := range map[string]string{"pro": "ChatGPT Pro", "prolite": "ChatGPT Prolite"} {
+			claims := fmt.Sprintf(`{"https://api.openai.com/auth":{"chatgpt_plan_type":%q}}`, plan)
+			token := "header." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".signature"
+			raw := fmt.Sprintf(`{"tokens":{"id_token":%q}}`, token)
+			_, _, got, _ := parseCodexAuthBytes([]byte(raw))
+			if got != want {
+				t.Fatalf("plan=%q got %q want %q", plan, got, want)
+			}
+		}
+	})
 }

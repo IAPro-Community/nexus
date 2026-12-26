@@ -1,194 +1,114 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Card, Input } from '../../design-system';
+import { Badge, Button, SearchInput } from '../../design-system';
+import { SettingsCard } from '../../shared/SettingsCard';
 import type { ComposerSkillCatalogItem, ComposerSkillProposal } from '../../types';
-import { asStringArray } from '../../lib/safeArray';
-import styles from './ComposerSurface.module.scss';
+import { catalogSkillMatches, orderSkillProposals } from './composerSkillModel';
+import styles from './ComposerSide.module.scss';
 
-function catalogMatches(item: ComposerSkillCatalogItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (q.length < 2) return false;
-  return [
-    item.id,
-    item.name,
-    item.description,
-    item.source,
-    ...asStringArray(item.capabilities),
-    ...asStringArray(item.triggers),
-  ]
-    .filter(Boolean)
-    .some((value) => String(value).toLowerCase().includes(q));
-}
-
-/**
- * Source-agnostic Nexus Skill Catalog. Recommended proposals remain durable
- * session state; catalog search only exposes safe metadata and requires an
- * explicit Use action before a skill becomes ACCEPTED.
- */
+/** Skills the plan will use. Nothing enters without someone accepting it. */
 export const ComposerSkills: React.FC<{
   skills: ComposerSkillProposal[];
   catalog: ComposerSkillCatalogItem[];
   busy: boolean;
+  readOnly: boolean;
   onUpdateSkill: (skillId: string, state: 'ACCEPTED' | 'REJECTED') => void;
   onSearchCatalog: (query: string) => Promise<void>;
   onSelectCatalogSkill: (skillId: string) => void;
-  compact?: boolean;
 }> = ({
   skills,
   catalog,
   busy,
+  readOnly,
   onUpdateSkill,
   onSearchCatalog,
   onSelectCatalogSkill,
-  compact = false,
 }) => {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
+  const search = query.trim();
 
   useEffect(() => {
-    const normalized = query.trim();
-    if (normalized.length < 2) return undefined;
-    const timer = window.setTimeout(() => {
-      void onSearchCatalog(normalized);
-    }, 180);
+    if (search.length < 2) return undefined;
+    const timer = window.setTimeout(() => void onSearchCatalog(search), 180);
     return () => window.clearTimeout(timer);
-  }, [onSearchCatalog, query]);
+  }, [onSearchCatalog, search]);
 
-  const visibleProposals = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return [...skills]
-      .sort((left, right) => {
-        const statePriority = (state: ComposerSkillProposal['state']) =>
-          state === 'APPLIED' ? 3 : state === 'ACCEPTED' ? 2 : state === 'SUGGESTED' ? 1 : 0;
-        return (
-          statePriority(right.state) - statePriority(left.state) ||
-          Number(right.recommendation_score || 0) - Number(left.recommendation_score || 0) ||
-          left.skill_id.localeCompare(right.skill_id)
-        );
-      })
-      .filter((skill) => {
-        if (!q) return true;
-        return [skill.skill_id, skill.source, skill.reason, skill.applicability]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(q));
-      });
-  }, [query, skills]);
-
-  const catalogResults = useMemo(() => {
-    const proposalIDs = new Set(skills.map((skill) => skill.skill_id));
-    return catalog
-      .filter((skill) => !proposalIDs.has(skill.id))
-      .filter((skill) => catalogMatches(skill, query))
-      .slice(0, 8);
-  }, [catalog, query, skills]);
-
-  if (skills.length === 0 && catalog.length === 0) return null;
-
-  const proposals = visibleProposals.map((skill) => (
-    <div key={skill.skill_id} className={styles.skillRow}>
-      <div className={styles.skillInfo}>
-        <strong>{skill.skill_id}</strong>
-        <small className={styles.skillReason}>{skill.reason || skill.applicability}</small>
-        <small className={styles.skillReason}>
-          {skill.source || 'nexus'}
-          {skill.version ? ` · v${skill.version}` : ''}
-          {skill.recommendation_score ? ` · score ${skill.recommendation_score}` : ''}
-        </small>
-      </div>
-      <Badge tone={skill.state === 'UNAVAILABLE' ? 'danger' : 'default'}>
-        {t(`work.composer.skillState.${skill.state}`, skill.state)}
-      </Badge>
-      {skill.state !== 'UNAVAILABLE' && skill.state !== 'APPLIED' && (
-        <div className={styles.skillActions}>
-          <Button
-            size="sm"
-            tone="brand"
-            disabled={busy}
-            onClick={() => onUpdateSkill(skill.skill_id, 'ACCEPTED')}
-          >
-            {t('work.composer.accept', 'Accept')}
-          </Button>
-          <Button
-            size="sm"
-            disabled={busy}
-            onClick={() => onUpdateSkill(skill.skill_id, 'REJECTED')}
-          >
-            {t('work.composer.dismiss', 'Dismiss')}
-          </Button>
-        </div>
-      )}
-    </div>
-  ));
-
-  const discovered = catalogResults.map((skill) => {
-    const available = skill.availability === 'AVAILABLE';
-    return (
-      <div key={skill.id} className={styles.skillRow}>
-        <div className={styles.skillInfo}>
-          <strong>{skill.name || skill.id}</strong>
-          <small className={styles.skillReason}>{skill.description || skill.id}</small>
-          <small className={styles.skillReason}>
-            {skill.source}
-            {skill.version ? ` · v${skill.version}` : ''}
-            {skill.id !== skill.name ? ` · ${skill.id}` : ''}
-          </small>
-        </div>
-        <Badge tone={available ? 'default' : 'warning'}>{skill.availability}</Badge>
-        <div className={styles.skillActions}>
-          <Button
-            size="sm"
-            tone="brand"
-            disabled={busy || !available}
-            onClick={() => onSelectCatalogSkill(skill.id)}
-          >
-            {t('work.composer.useSkill', 'Use')}
-          </Button>
-        </div>
-      </div>
-    );
-  });
-
-  const content = (
-    <>
-      <Input
-        value={query}
-        onChange={setQuery}
-        placeholder={t('work.composer.searchSkills', 'Search skills')}
-        aria-label={t('work.composer.searchSkills', 'Search skills')}
-      />
-      {proposals.length ? <div className={styles.skillStack}>{proposals}</div> : null}
-      {query.trim().length >= 2 ? (
-        <>
-          {catalogResults.length ? (
-            <>
-              <small className={styles.skillReason}>
-                {t('work.composer.catalogMatches', 'More skills from the Nexus catalog')}
-              </small>
-              <div className={styles.skillStack}>{discovered}</div>
-            </>
-          ) : proposals.length === 0 ? (
-            <small className={styles.skillReason}>
-              {t('work.composer.noMatchingSkills', 'No matching skills.')}
-            </small>
-          ) : null}
-        </>
-      ) : skills.length === 0 ? (
-        <small className={styles.skillReason}>
-          {t(
-            'work.composer.searchCatalogHint',
-            'Search the Nexus catalog to add a skill to this session.',
-          )}
-        </small>
-      ) : null}
-    </>
-  );
-
-  if (compact) return content;
+  const proposals = orderSkillProposals(skills, search);
+  const found = catalogSkillMatches(catalog, skills, search);
+  if (skills.length === 0 && (readOnly || catalog.length === 0)) return null;
 
   return (
-    <Card className={styles.artifactCard}>
-      <strong>{t('work.composer.skills', 'Skills')}</strong>
-      {content}
-    </Card>
+    <SettingsCard title={t('work.composer.skills')}>
+      <div className={styles.stack}>
+        {readOnly ? null : (
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder={t('work.composer.searchSkills')}
+          />
+        )}
+        {proposals.map((skill) => (
+          <div key={skill.skill_id} className={styles.skill}>
+            <div>
+              <strong>{skill.skill_id}</strong>
+              <Badge tone={skill.state === 'UNAVAILABLE' ? 'danger' : 'default'}>
+                {t(`work.composer.skillState.${skill.state}`, skill.state)}
+              </Badge>
+            </div>
+            {skill.reason || skill.applicability ? (
+              <small>{skill.reason || skill.applicability}</small>
+            ) : null}
+            {!readOnly && skill.state !== 'UNAVAILABLE' && skill.state !== 'APPLIED' ? (
+              <div>
+                {skill.state !== 'ACCEPTED' ? (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => onUpdateSkill(skill.skill_id, 'ACCEPTED')}
+                  >
+                    {t('work.composer.useSkill')}
+                  </Button>
+                ) : null}
+                {skill.state !== 'REJECTED' ? (
+                  <Button
+                    size="sm"
+                    tone="ghost"
+                    disabled={busy}
+                    onClick={() => onUpdateSkill(skill.skill_id, 'REJECTED')}
+                  >
+                    {t('work.composer.dismiss')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {found.map((skill) => (
+          <div key={skill.id} className={styles.skill}>
+            <strong>{skill.name || skill.id}</strong>
+            {skill.description ? <small>{skill.description}</small> : null}
+            <div>
+              {skill.availability === 'AVAILABLE' ? (
+                <Button size="sm" disabled={busy} onClick={() => onSelectCatalogSkill(skill.id)}>
+                  {t('work.composer.useSkill')}
+                </Button>
+              ) : (
+                <Badge tone="warning">{t('work.composer.skillState.UNAVAILABLE')}</Badge>
+              )}
+            </div>
+          </div>
+        ))}
+        {proposals.length + found.length === 0 ? (
+          <small>
+            {t(
+              search.length >= 2
+                ? 'work.composer.noMatchingSkills'
+                : 'work.composer.searchCatalogHint',
+            )}
+          </small>
+        ) : null}
+      </div>
+    </SettingsCard>
   );
 };

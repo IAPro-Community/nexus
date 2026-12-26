@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { IconButton } from './index';
+import { IconButton } from './IconButton';
+import styles from './ContextDrawer.module.scss';
 
 export interface ContextDrawerProps {
   open: boolean;
@@ -26,31 +27,30 @@ export const ContextDrawer: React.FC<ContextDrawerProps> = ({
   const { t } = useTranslation();
   const triggerRef = useRef<Element | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      triggerRef.current = document.activeElement;
-    }
-  }, [open]);
-
   return (
     <RadixDialog.Root
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen) {
-          onClose();
-          if (triggerRef.current && (triggerRef.current as HTMLElement).focus) {
-            (triggerRef.current as HTMLElement).focus();
-          }
-        }
+        if (!isOpen) onClose();
       }}
     >
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="nx-drawer-backdrop" />
         <RadixDialog.Content
-          className="nx-context-drawer"
+          className={`nx-context-drawer ${styles.drawer}`}
           data-side={side}
           style={{ width: typeof width === 'number' ? `${width}px` : width }}
+          aria-modal="true"
           aria-describedby={description ? 'nx-drawer-desc' : undefined}
+          onOpenAutoFocus={() => {
+            triggerRef.current = document.activeElement;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = triggerRef.current as HTMLElement | null;
+            if (trigger?.isConnected) trigger.focus();
+            triggerRef.current = null;
+          }}
         >
           <header className="nx-context-drawer__header">
             <div>

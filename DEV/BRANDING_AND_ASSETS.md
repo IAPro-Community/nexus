@@ -24,6 +24,8 @@ Todos os assets foram derivados do master oficial (`assets/brand/source-logo.png
 | `nexus-social-card-dark.png` | `assets/brand/` | 1200x630 | Cartão OpenGraph / Social preview em fundo escuro (`#080a0f`) |
 | `nexus-social-card-light.png` | `assets/brand/` | 1200x630 | Cartão social em fundo claro |
 | `manifest.webmanifest` | `web/public/`, `dist/` | JSON | Manifesto PWA para instalação como aplicativo Desktop nativo |
+| `nexus.ico` | `assets/brand/` | 16, 32, 48, 64, 128, 256px | Ícone de aplicativo Windows (recursos PE e atalhos), derivado da suíte `web/public/nexus-icon-*.png` |
+| `rsrc_windows_amd64.syso` | `cmd/nexus`, `cmd/nexus-desktop`, `cmd/nexus-hud` | Recurso PE | Ícone embutido nos executáveis Windows, gerado com `go run github.com/akavel/rsrc@latest -ico assets/brand/nexus.ico -o <cmd>/rsrc_windows_amd64.syso` |
 
 ---
 
@@ -36,6 +38,23 @@ Todos os assets foram derivados do master oficial (`assets/brand/source-logo.png
 - **Nó Inferior:** `#182234` (Navy escuro)
 - **Tipografia Dark Mode:** `#f8fafc` com o corte transversal do `X` em `#3b72e1`
 - **Fundo do Workspace OS:** `#080a0f`
+
+---
+
+## 2.1 Mascote oficial: NEX (Pixel Art 32-bit)
+
+Em 23/10/2026, a direção de produto oficializou o **NEX** como **único mascote central** do IAPro Nexus. Isso **não substitui** o logotipo/ícone institucional, os ícones de sistema, o favicon ou o tema visual do produto.
+
+- Pose oficial: **frontal**, cabeça grande, visor navy arredondado, olhos ciano, duas aletas, acoplamentos circulares, corpo flutuante, núcleo de energia e quatro módulos orbitais com anel de luz azul.
+- Implementação ativa no HUD: **NEX Compact** renderizado pelo arquivo `web/src/features/hud/NexPixelSprite.tsx`, SVG vetorial de 128x128 unidades pensado para uso pequeno na janela nativa.
+- Reaproveitamento previsto: **NEX Standard** para produto/documentação e **NEX Hero** para site/marketing, ambos respeitando a mesma anatomia; não declarar esses dois exports como publicados enquanto não houver master correspondente.
+- Estados atuais do HUD: `idle`, `working`, `warning`, `offline`, com animações apenas visuais e sem criar telemetria.
+- Ilustrações geradas durante a concepção não são automaticamente sprite sheets editáveis. Arte oficial de produção tem fonte versionada e regras verificáveis.
+
+Fonte normativa: [NEX — contrato visual oficial](../docs/design/NEX_32BIT_VISUAL_CONTRACT.md).
+
+Referências desenhadas versionadas: [anatomia frontal](../docs/design/assets/nex/nex-character-reference.svg), [expressões](../docs/design/assets/nex/nex-expression-states.svg), [escala](../docs/design/assets/nex/nex-scales-layout.svg). Controle para outras IAs: [manifesto visual](../docs/design/NEX_VISUAL_MANIFEST.json), [guia de geração](../docs/design/NEX_AI_GENERATION_GUIDE.md), [checklist](../docs/design/NEX_VISUAL_REVIEW_CHECKLIST.md). As referências SVG são auxiliares e a prancha raster original de alta fidelidade permanece pendente de ingestão binária, conforme manifesto.
+A aprovação da identidade **não** altera o status de homologação da release 1.0 ou das plataformas nativas.
 
 ---
 
@@ -78,6 +97,10 @@ O script realiza:
    - Notificações do sistema operacional agora utilizam o ícone dedicado `/nexus-icon.png`.
 8. **Script de Build e Embed Go (`web/scripts/build.mjs`):**
    - Sincronização de todos os assets públicos para `dist/` e embedding automático no binário Go.
+9. **Bandeja do sistema e janelas nativas (`internal/desktop`, `cmd/nexus-desktop`, `cmd/nexus-hud`):**
+   - O tray (Wails v3 `SystemTray`) usa a marca (`nexus-icon-32.png` embutido no pacote, `go:embed`) em vez do ícone genérico do toolkit; `NexusAppIcon()` (256px) alimenta o ícone de aplicação das janelas nativas.
+10. **Executáveis Windows (`cmd/*/rsrc_windows_amd64.syso`):**
+   - `assets/brand/nexus.ico` é embutido via `rsrc` nos binários `nexus`, `nexus-desktop` e `nexus-hud`, restaurando o ícone da marca no Explorador e nos atalhos (antes exibiam o ícone genérico).
 
 ---
 

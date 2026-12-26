@@ -7,24 +7,106 @@ import {
   ARRANGE_MIN_H,
 } from './arrange';
 
-/** Canonical UI presets (Portuguese menu). Legacy names remain accepted as aliases. */
+/** Canonical UI presets. Legacy names remain accepted as aliases. */
 export type ArrangeMenuPreset =
   'automatic' | 'two-columns' | 'three-columns' | 'terminal-focus' | 'focus-mode';
 
 export type ArrangePresetName =
   ArrangeMenuPreset | 'terminal-chat' | 'terminal-flow' | 'agents' | 'restore-default';
 
+export type ArrangeActivity = 'browser' | 'terminal' | 'review' | 'mixed';
+
+export function suggestArrangePreset(
+  activity: ArrangeActivity,
+  visibleSurfaceCount: number,
+): ArrangeMenuPreset {
+  const count = Math.max(0, visibleSurfaceCount);
+  if (count <= 1) return 'focus-mode';
+  if (activity === 'browser') return 'two-columns';
+  if (activity === 'terminal') return 'terminal-focus';
+  if (activity === 'review') return count >= 3 ? 'three-columns' : 'two-columns';
+  return count >= 3 ? 'three-columns' : 'two-columns';
+}
+
+export function deriveArrangeActivity(viewIds: string[], activeViewId?: string): ArrangeActivity {
+  const active = activeViewId || '';
+  if (active.includes(':browser:')) return 'browser';
+  if (active.endsWith(':terminal') || active.includes(':shell:')) return 'terminal';
+  if (active.includes(':agent-config')) return 'review';
+  return 'mixed';
+}
+
 export const ARRANGE_MENU_PRESETS: ReadonlyArray<{
   id: ArrangeMenuPreset;
-  label: string;
-  hint: string;
+  labelKey: string;
+  hintKey: string;
 }> = [
-  { id: 'automatic', label: 'Automático', hint: 'Smart' },
-  { id: 'two-columns', label: 'Duas colunas', hint: '50/50' },
-  { id: 'three-columns', label: 'Três colunas', hint: '33/33/33' },
-  { id: 'terminal-focus', label: 'Principal + fila', hint: '68/32' },
-  { id: 'focus-mode', label: 'Só a ativa', hint: 'Tela cheia' },
+  {
+    id: 'automatic',
+    labelKey: 'terminalsView.presetAutomatic',
+    hintKey: 'terminalsView.presetAutomaticHint',
+  },
+  {
+    id: 'two-columns',
+    labelKey: 'terminalsView.presetTwoColumns',
+    hintKey: 'terminalsView.presetTwoColumnsHint',
+  },
+  {
+    id: 'three-columns',
+    labelKey: 'terminalsView.presetThreeColumns',
+    hintKey: 'terminalsView.presetThreeColumnsHint',
+  },
+  {
+    id: 'terminal-focus',
+    labelKey: 'terminalsView.presetMainAndQueue',
+    hintKey: 'terminalsView.presetMainAndQueueHint',
+  },
+  {
+    id: 'focus-mode',
+    labelKey: 'terminalsView.presetOnlyActive',
+    hintKey: 'terminalsView.presetOnlyActiveHint',
+  },
 ];
+
+/** User-facing workspace recipes reuse existing layout primitives.
+ * They never spawn Agents, terminals or browsers. */
+export const WORKSPACE_RECIPES = [
+  {
+    id: 'frontend',
+    preset: 'two-columns',
+    labelKey: 'workspace.recipeFrontend',
+    hintKey: 'workspace.recipeFrontendHint',
+  },
+  {
+    id: 'backend',
+    preset: 'terminal-focus',
+    labelKey: 'workspace.recipeBackend',
+    hintKey: 'workspace.recipeBackendHint',
+  },
+  {
+    id: 'review',
+    preset: 'three-columns',
+    labelKey: 'workspace.recipeReview',
+    hintKey: 'workspace.recipeReviewHint',
+  },
+  {
+    id: 'debug',
+    preset: 'two-columns',
+    labelKey: 'workspace.recipeDebug',
+    hintKey: 'workspace.recipeDebugHint',
+  },
+  {
+    id: 'release',
+    preset: 'automatic',
+    labelKey: 'workspace.recipeRelease',
+    hintKey: 'workspace.recipeReleaseHint',
+  },
+] as const satisfies ReadonlyArray<{
+  id: string;
+  preset: ArrangeMenuPreset;
+  labelKey: string;
+  hintKey: string;
+}>;
 
 const GAP = ARRANGE_GAP;
 const MIN_W = ARRANGE_MIN_W;
@@ -95,8 +177,12 @@ export function arrangeByPreset(
   const resolved = resolveArrangePreset(preset);
 
   switch (resolved) {
-    case 'automatic':
-      return arrangeSmart(bounds, prioritized);
+    case 'automatic': {
+      const activity = deriveArrangeActivity(prioritized, activeViewId);
+      const suggested = suggestArrangePreset(activity, prioritized.length);
+      if (suggested === 'automatic') return arrangeSmart(bounds, prioritized);
+      return arrangeByPreset(suggested, bounds, prioritized, activeViewId);
+    }
 
     case 'focus-mode': {
       return [

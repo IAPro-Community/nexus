@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	stdruntime "runtime"
+	"sync"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 	"github.com/IAPro-Community/nexus/internal/control/driver"
@@ -19,6 +21,7 @@ import (
 // NexusHandler serves the Nexus product API (projects, agents, generations,
 // lineage, layouts) on top of the shared control core.
 type NexusHandler struct {
+	maestroReviews        maestroReviews
 	auth                  *AuthManager
 	nexus                 *nexus.Nexus
 	drivers               *driver.Registry
@@ -28,9 +31,29 @@ type NexusHandler struct {
 	plans                 *nexus.PlanApplicationService
 	composer              *nexus.ComposerApplicationService
 	runs                  *nexus.RunApplicationService
+	comparisons           *nexus.ComparisonApplicationService
+	comparisonCampaigns   *nexus.ComparisonCampaignApplicationService
 	hud                   *nexus.HUDApplicationService
+	modelWatch            *nexus.ModelCatalogWatchService
+	nexEvents             *nexus.NexEventStream
+	nexMemory             *nexus.NexPersonalMemoryStore
+	nexActions            *nexus.NexActionService
 	voice                 *voice.Service
 	hostFilesystemEnabled bool
+	// remoteExposure reports whether this server is reachable beyond the
+	// machine (active tunnel or configured remote origin). A loopback bind
+	// behind a tunnel is still remote for host-wide filesystem actions.
+	remoteExposure        func() bool
+	managerInternal       bool
+	managerResourceCache  managerResourceCache
+	systemUpdatesMu       sync.Mutex
+	systemUpdatesCachedAt time.Time
+	systemUpdatesCache    map[string]any
+	// workspaceChatCancels holds the cancellation handle of every in-flight
+	// workspace chat run in this process, keyed by run id. The delegated turn
+	// runs in the background, so the HTTP cancel endpoint needs a way to reach
+	// the context that owns it.
+	workspaceChatCancels sync.Map
 }
 
 // checkNexusUpdate is injectable so Web API tests never depend on the remote
@@ -40,6 +63,18 @@ var checkNexusUpdate = func(ctx context.Context) (*update.CheckResult, error) {
 	execPath, _ := os.Executable()
 	service := update.NewService(update.ServiceConfig{
 		CurrentVer: buildinfo.Version,
+		ExecPath:   execPath,
+	})
+	return service.Check(ctx)
+}
+
+// Beta installations also check for a newer signed stable release when the
+// beta channel has no newer version. Stable is never silently installed.
+var checkNexusStableUpdate = func(ctx context.Context) (*update.CheckResult, error) {
+	execPath, _ := os.Executable()
+	service := update.NewService(update.ServiceConfig{
+		CurrentVer: buildinfo.Version,
+		Channel:    "stable",
 		ExecPath:   execPath,
 	})
 	return service.Check(ctx)
@@ -85,6 +120,7 @@ func NewNexusHandler(auth *AuthManager) *NexusHandler {
 		broker.NotifyAgentState,
 		broker.NotifyContinuity,
 	)
+	runs := nexus.NewRunApplicationService(n)
 	return &NexusHandler{
 		auth:                  auth,
 		nexus:                 n,
@@ -94,8 +130,14 @@ func NewNexusHandler(auth *AuthManager) *NexusHandler {
 		agents:                nexus.NewAgentApplicationService(n),
 		plans:                 nexus.NewPlanApplicationService(n),
 		composer:              nexus.NewComposerApplicationService(n),
-		runs:                  nexus.NewRunApplicationService(n),
+		runs:                  runs,
+		comparisons:           nexus.NewComparisonApplicationService(n),
+		comparisonCampaigns:   nexus.NewComparisonCampaignApplicationService(n, runs),
 		hud:                   nexus.NewHUDApplicationService(n),
+		modelWatch:            nexus.NewModelCatalogWatchService(""),
+		nexEvents:             nexus.NewNexEventStream(256),
+		nexMemory:             nexus.NewNexPersonalMemoryStore(""),
+		nexActions:            nexus.NewNexActionService(""),
 		voice:                 voice.NewService(),
 		hostFilesystemEnabled: true,
 	}
@@ -103,4 +145,36 @@ func NewNexusHandler(auth *AuthManager) *NexusHandler {
 
 func (h *NexusHandler) setHostFilesystemEnabled(enabled bool) {
 	h.hostFilesystemEnabled = enabled
+}
+
+// setRemoteExposureProbe lets the server veto host-wide filesystem actions
+// while a tunnel or remote origin makes the loopback API reachable remotely.
+func (h *NexusHandler) setRemoteExposureProbe(probe func() bool) {
+	h.remoteExposure = probe
+}
+
+// hostFilesystemAllowed reports whether host-wide filesystem operations are
+// available to this request. Local bind is necessary but not sufficient: with
+// an active tunnel or a configured remote origin the same loopback API is a
+// remote file browser.
+func (h *NexusHandler) hostFilesystemAllowed() bool {
+	if !h.hostFilesystemEnabled {
+		return false
+	}
+	return h.remoteExposure == nil || !h.remoteExposure()
+}
+
+// projectRegistrationAllowed also admits the owner's own browser while a
+// tunnel is active: a direct loopback request with a local session. Anything
+// proxied or paired remotely keeps the hostFilesystemAllowed restriction, so
+// a phone can never register or browse host paths.
+func (h *NexusHandler) projectRegistrationAllowed(r *http.Request) bool {
+	if h.hostFilesystemAllowed() {
+		return true
+	}
+	if !h.hostFilesystemEnabled || h.auth == nil || !h.auth.directLocalRequest(r) {
+		return false
+	}
+	sess := h.auth.AuthenticateRequest(r)
+	return sess != nil && !sess.Remote
 }

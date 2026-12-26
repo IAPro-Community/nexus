@@ -1,0 +1,52 @@
+.root {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  min-width: 0;
+}
+
+.root h3 {
+  margin: 0;
+}
+
+.group,
+.window {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  min-width: 0;
+  padding: var(--nx-spacing-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nx-spacing-2);
+  flex-wrap: wrap;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--nx-spacing-2);
+  margin: 0;
+}
+
+.metrics dt,
+.note,
+.window small {
+  color: var(--nx-text-muted);
+  font-size: var(--nx-font-size-xs);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.note,
+.window p {
+  margin: 0;
+}

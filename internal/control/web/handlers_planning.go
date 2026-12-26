@@ -1,9 +1,12 @@
 package web
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
@@ -110,19 +113,27 @@ func (h *NexusHandler) handleProjectComposerSessions(w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusOK, items)
 	case http.MethodPost:
 		var body struct {
-			Goal         string `json:"goal"`
-			InputMode    string `json:"input_mode"`
-			SourcePrompt string `json:"source_prompt"`
+			Goal          string `json:"goal"`
+			InputMode     string `json:"input_mode"`
+			SourcePrompt  string `json:"source_prompt"`
+			InterviewMode string `json:"interview_mode"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
 		if wantsComposerProgressStream(r) {
-			h.streamComposerCreate(w, r, projectID, body.Goal, body.SourcePrompt, body.InputMode)
+			h.streamComposerCreate(w, r, projectID, body.Goal, body.SourcePrompt, body.InputMode, body.InterviewMode)
 			return
 		}
-		view, err := h.composer.Create(r.Context(), projectID, body.Goal, body.SourcePrompt, body.InputMode)
+		view, err := h.composer.CreateWithInterviewMode(
+			r.Context(),
+			projectID,
+			body.Goal,
+			body.SourcePrompt,
+			body.InputMode,
+			body.InterviewMode,
+		)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -138,6 +149,32 @@ func (h *NexusHandler) handleComposerSession(w http.ResponseWriter, r *http.Requ
 	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/composer-sessions/"), "/")
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing composer session id")
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if strings.Contains(id, "/") {
+			writeError(w, http.StatusBadRequest, "only Composer sessions can be deleted")
+			return
+		}
+		expectedRevision, err := strconv.Atoi(r.URL.Query().Get("expected_revision"))
+		if err != nil || expectedRevision <= 0 {
+			writeError(w, http.StatusBadRequest, "expected_revision is required")
+			return
+		}
+		if err := h.composer.Delete(r.Context(), id, expectedRevision); err != nil {
+			switch {
+			case errors.Is(err, store.ErrComposerDeleteProtected):
+				writeError(w, http.StatusConflict, err.Error())
+			case errors.Is(err, store.ErrPlanRevisionConflict):
+				writeError(w, http.StatusConflict, "Composer revision changed; reload before deleting")
+			case errors.Is(err, sql.ErrNoRows):
+				writeError(w, http.StatusNotFound, "Composer session not found")
+			default:
+				writeError(w, http.StatusInternalServerError, err.Error())
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 		return
 	}
 	if strings.HasSuffix(id, "/attachments") {
@@ -329,13 +366,28 @@ func (h *NexusHandler) handlePromptArtifact(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusNotFound, "prompt artifact flow materialization not found")
 		return
 	}
+	if optionalFeatureMutationBlocked(w, r, featureFlow) {
+		return
+	}
 	id := strings.TrimSuffix(path, "/flow")
 	id = strings.Trim(id, "/")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "missing prompt artifact id")
 		return
 	}
-	plan, err := h.nexus.MaterializePromptArtifactAsFlow(r.Context(), id)
+	materialize := h.nexus.MaterializePromptArtifactAsFlow
+	switch r.URL.Query().Get("execution_owner") {
+	case "", "NEXUS":
+	case "MAESTRO":
+		if optionalFeatureMutationBlocked(w, r, featureMissions) {
+			return
+		}
+		materialize = h.nexus.MaterializeMaestroFlow
+	default:
+		writeError(w, http.StatusBadRequest, "invalid execution owner")
+		return
+	}
+	plan, err := materialize(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -380,6 +432,10 @@ func (h *NexusHandler) handlePlanDetail(w http.ResponseWriter, r *http.Request) 
 		body.Plan.ID = planID
 		updated, rev, err := h.plans.Update(r.Context(), body.Plan, body.ChangeSummary)
 		if err != nil {
+			if errors.Is(err, store.ErrPlanRevisionConflict) {
+				writeError(w, http.StatusConflict, "plan revision conflict; reload the current revision before saving")
+				return
+			}
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -389,8 +445,29 @@ func (h *NexusHandler) handlePlanDetail(w http.ResponseWriter, r *http.Request) 
 		})
 
 	case http.MethodDelete:
-		if err := h.plans.Delete(r.Context(), planID); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+		// Preserve the existing DELETE /plans/{id} contract for older CLIs.
+		// New UI clients pass expected_revision for optimistic concurrency.
+		// Both paths still enforce database Mission/snapshot/schedule guards.
+		expectedRevision := 0
+		if raw := r.URL.Query().Get("expected_revision"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed <= 0 {
+				writeError(w, http.StatusBadRequest, "expected_revision must be a positive integer")
+				return
+			}
+			expectedRevision = parsed
+		}
+		if err := h.plans.DeleteExpected(r.Context(), planID, expectedRevision); err != nil {
+			switch {
+			case errors.Is(err, store.ErrPlanDeleteProtected):
+				writeError(w, http.StatusConflict, err.Error())
+			case errors.Is(err, store.ErrPlanRevisionConflict):
+				writeError(w, http.StatusConflict, "Flow revision changed; reload before deleting")
+			case errors.Is(err, sql.ErrNoRows):
+				writeError(w, http.StatusNotFound, "Flow not found")
+			default:
+				writeError(w, http.StatusInternalServerError, err.Error())
+			}
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
@@ -604,6 +681,87 @@ func (h *NexusHandler) handlePlanRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, run)
 }
 
+// handleRunPlanningReview creates a new, explicitly requested Composer
+// elaboration linked to an existing Mission. It never changes the Mission,
+// its frozen ExecutionSnapshot or the approved WorkPlan in place.
+func (h *NexusHandler) handleRunPlanningReview(w http.ResponseWriter, r *http.Request, runID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	if optionalFeatureMutationBlocked(w, r, featureComposer) {
+		return
+	}
+	run, err := h.runs.Get(r.Context(), runID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "run not found")
+		return
+	}
+	plan, err := h.nexus.GetWorkPlan(r.Context(), run.PlanID)
+	if err != nil || plan == nil || plan.ProjectID != run.ProjectID {
+		writeError(w, http.StatusBadRequest, "run plan is missing or belongs to a different project")
+		return
+	}
+	// Use the historical WorkPlan snapshot matching the Mission revision where
+	// available. Never silently describe a later edit as the run's source.
+	sourcePlan := *plan
+	frozenRevisionFound := false
+	if revisions, revisionsErr := h.nexus.ListPlanRevisions(r.Context(), run.PlanID); revisionsErr == nil {
+		for _, revision := range revisions {
+			if revision.Revision != run.PlanRevision {
+				continue
+			}
+			var frozen store.WorkPlan
+			if json.Unmarshal([]byte(revision.SnapshotJSON), &frozen) == nil && frozen.ID == run.PlanID {
+				sourcePlan = frozen
+				frozenRevisionFound = true
+			}
+			break
+		}
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	reason := strings.TrimSpace(body.Reason)
+	if len([]rune(reason)) > 2000 {
+		writeError(w, http.StatusBadRequest, "review reason is too long")
+		return
+	}
+	if reason == "" {
+		reason = "Reavaliar as etapas ainda pendentes e os riscos à luz do estado atual."
+	}
+	goal := "Revisar planejamento: " + sourcePlan.Title
+	snapshotEvidence := "O plano histórico desta revisão está indisponível. Não deduza seu conteúdo do plano atual; solicite evidências antes de propor mudanças."
+	snapshotDescription := "indisponível na revisão original"
+	if frozenRevisionFound {
+		snapshotEvidence = "O título e a descrição abaixo pertencem à revisão histórica da Mission."
+		snapshotDescription = strings.TrimSpace(sourcePlan.Description)
+	}
+	prompt := strings.Join([]string{
+		"Revise o planejamento abaixo sem alterar a execução ativa ou realizar ações externas.",
+		"Projeto e plano: " + sourcePlan.ProjectID + " / " + sourcePlan.ID,
+		"Descrição histórica consultada: " + snapshotDescription,
+		"Proveniência do snapshot: " + snapshotEvidence,
+		"Mission origem: " + run.ID,
+		"Revisão congelada da Mission: " + strconv.Itoa(run.PlanRevision),
+		"Estado atual da Mission: " + string(run.State),
+		"Objetivo da revisão solicitado pelo usuário: " + reason,
+		"Considere o plano original como referência. Recomende um novo plano versionado somente após avaliação das evidências e confirmação humana.",
+	}, "\n")
+	view, err := h.composer.CreateWithInterviewMode(
+		r.Context(), run.ProjectID, goal, prompt, "EXISTING_PROMPT", string(nexus.ComposerInterviewStandard),
+	)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
 // handleRunsList GET /api/v1/runs
 func (h *NexusHandler) handleRunsList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -664,6 +822,10 @@ func (h *NexusHandler) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if action == "planning-review" {
+		h.handleRunPlanningReview(w, r, runID)
+		return
+	}
 	if strings.HasPrefix(action, "coordination") {
 		h.handleRunCoordination(w, r, runID, action)
 		return
@@ -676,7 +838,8 @@ func (h *NexusHandler) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 		OptionID       string `json:"option_id"`
 		ResolvedBy     string `json:"resolved_by"`
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body)
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	decodeErr := decoder.Decode(&body)
 	var (
 		run *runner.MissionRun
 		err error
@@ -693,7 +856,16 @@ func (h *NexusHandler) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 	case "cancel":
 		run, err = h.runs.Cancel(r.Context(), runID, firstNonEmpty(body.Reason, "canceled by user"))
 	case "resolve-intervention":
-		if body.InterventionID == "" || body.OptionID == "" {
+		if decodeErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			writeError(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		if strings.TrimSpace(body.InterventionID) == "" || body.Version < 1 || strings.TrimSpace(body.OptionID) == "" {
 			writeError(w, http.StatusBadRequest, "intervention_id, version and option_id are required")
 			return
 		}
@@ -924,10 +1096,17 @@ func (h *NexusHandler) handleAttentionCenter(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	group, err := h.runs.Attention(r.Context())
+	group, err := h.runs.AttentionFiltered(r.Context(), attentionFilterFromRequest(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, group)
+}
+
+func attentionFilterFromRequest(r *http.Request) runner.AttentionFilter {
+	return runner.AttentionFilter{
+		ProjectID: strings.TrimSpace(r.URL.Query().Get("project_id")),
+		MissionID: strings.TrimSpace(r.URL.Query().Get("mission_id")),
+	}
 }

@@ -4,6 +4,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -53,6 +54,8 @@ func (p *prodLauncher) Stop(runtimeID string) error {
 // control plane runtime layer.
 type Nexus struct {
 	mu                         sync.RWMutex
+	agentLifecycleMu           sync.Mutex
+	agentLifecycleLocks        map[string]*agentLifecycleLock
 	st                         *store.Store
 	launcher                   Launcher
 	drivers                    *driver.Registry
@@ -63,11 +66,16 @@ type Nexus struct {
 	maestroStatus              func() MaestroStatus
 	workersMu                  sync.Mutex
 	workers                    map[string]*missionWorker
+	workersStopped             bool
+	storeCloseOnce             sync.Once
+	storeCloseErr              error
 	schedulerOnce              sync.Once
 	scheduleCancel             context.CancelFunc
 	quotaMonitor               *QuotaMonitorService
 	capacityMonitor            *capacitymonitor.Monitor
 	capacityMonitorCancel      context.CancelFunc
+	localUsageOnce             sync.Once
+	localUsageWake             chan struct{}
 	attentionOnce              sync.Once
 	attentionCenter            *runner.AttentionCenter
 	projectIntelligenceMu      sync.Mutex
@@ -85,6 +93,62 @@ type Nexus struct {
 	intelligenceProviderForTest intelligence.IntelligenceProvider
 }
 
+type agentLifecycleLock struct {
+	semaphore chan struct{}
+	refs      int
+}
+
+// lockAgentLifecycle serializes start/stop/delete transitions for one Agent.
+// References include both the current holder and waiters so idle lock entries
+// can be removed without racing a concurrent acquire.
+func (n *Nexus) lockAgentLifecycle(ctx context.Context, agentID string) (func(), error) {
+	if strings.TrimSpace(agentID) == "" {
+		return nil, fmt.Errorf("agent ID is required")
+	}
+	if ctx == nil {
+		return nil, fmt.Errorf("agent lifecycle context is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	n.agentLifecycleMu.Lock()
+	if n.agentLifecycleLocks == nil {
+		n.agentLifecycleLocks = make(map[string]*agentLifecycleLock)
+	}
+	lock := n.agentLifecycleLocks[agentID]
+	if lock == nil {
+		lock = &agentLifecycleLock{semaphore: make(chan struct{}, 1)}
+		n.agentLifecycleLocks[agentID] = lock
+	}
+	lock.refs++
+	n.agentLifecycleMu.Unlock()
+
+	select {
+	case lock.semaphore <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-lock.semaphore
+			n.releaseAgentLifecycleLock(agentID, lock)
+			return nil, err
+		}
+		return func() {
+			<-lock.semaphore
+			n.releaseAgentLifecycleLock(agentID, lock)
+		}, nil
+	case <-ctx.Done():
+		n.releaseAgentLifecycleLock(agentID, lock)
+		return nil, ctx.Err()
+	}
+}
+
+func (n *Nexus) releaseAgentLifecycleLock(agentID string, lock *agentLifecycleLock) {
+	n.agentLifecycleMu.Lock()
+	defer n.agentLifecycleMu.Unlock()
+	lock.refs--
+	if lock.refs == 0 && n.agentLifecycleLocks[agentID] == lock {
+		delete(n.agentLifecycleLocks, agentID)
+	}
+}
+
 // Runner returns the autonomous mission runner instance.
 func (n *Nexus) Runner() *runner.MissionRunner {
 	n.runnerMu.Lock()
@@ -93,6 +157,33 @@ func (n *Nexus) Runner() *runner.MissionRunner {
 		n.runner = runner.NewMissionRunner(newStoreRunRepository(n.st), newNexusPackageExecutor(n))
 	}
 	return n.runner
+}
+
+// NewWithStoreAndExecutor constructs an isolated Nexus service around a
+// caller-supplied durable store, which the service closes during shutdown. A
+// supplied executor is useful for deterministic integration tests and embedded
+// deployments; nil selects the production Nexus-backed executor when Runner is
+// first requested.
+func NewWithStoreAndExecutor(st *store.Store, executor runner.PackageExecutor) *Nexus {
+	if st != nil {
+		if preferences, err := st.GetCapacityPreferences(); err == nil {
+			ApplyNativeNotificationPreferences(preferences)
+		}
+	}
+	n := &Nexus{
+		localUsageWake:             make(chan struct{}, 1),
+		st:                         st,
+		launcher:                   &prodLauncher{l: launcher.Default()},
+		drivers:                    driver.DefaultRegistry(),
+		runtimeReg:                 registry.DefaultRegistry(),
+		workers:                    map[string]*missionWorker{},
+		projectIntelligenceRunning: map[string]bool{},
+		entitlementService:         entitlement.StaticService{Grants: entitlement.BetaGrants()},
+	}
+	if executor != nil {
+		n.runner = runner.NewMissionRunner(newStoreRunRepository(st), executor)
+	}
+	return n
 }
 
 // AttentionCenter returns the read-model query surface for mission attention items.
@@ -111,6 +202,9 @@ func (n *Nexus) ResolveMissionIntervention(ctx context.Context, runID, intervent
 }
 
 func (n *Nexus) ResolveMissionInterventionWithOutcome(ctx context.Context, runID, interventionID string, version int, optionID, resolvedBy string) (*runner.MissionRun, bool, error) {
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+		return nil, false, err
+	}
 	run, created, err := n.Runner().ResolveInterventionWithOutcome(ctx, runID, interventionID, version, optionID, resolvedBy)
 	if err != nil {
 		return nil, false, err
@@ -178,30 +272,20 @@ func Default() *Nexus {
 			// runtime features degrade gracefully instead of panicking.
 			st = nil
 		}
-		defaultNexus = &Nexus{
-			st: st, launcher: &prodLauncher{l: launcher.Default()}, drivers: driver.DefaultRegistry(),
-			runtimeReg: registry.DefaultRegistry(), workers: map[string]*missionWorker{},
-			projectIntelligenceRunning: map[string]bool{},
-			entitlementService:         entitlement.StaticService{Grants: entitlement.BetaGrants()},
-		}
+		defaultNexus = NewWithStoreAndExecutor(st, nil)
 		defaultNexus.quotaMonitor = NewQuotaMonitorService(DefaultQuotaDropMonitor(), events.DefaultBus())
+		defaultNexus.wireQuotaContinuity(defaultNexus.quotaMonitor)
+		defaultNexus.wireQuotaPatternContinuity()
 		if st != nil {
-			events.DefaultBus().SetRecorder(func(e events.Event) {
-				projectID, _ := e.Data["project_id"].(string)
-				agentID, _ := e.Data["agent_id"].(string)
-				_, _ = st.RecordEventMetadata(store.EventMetadata{
-					ID:            e.ID,
-					AgentID:       agentID,
-					ProjectID:     projectID,
-					CorrelationID: e.CorrelationID,
-					Kind:          string(e.Type),
-					Timestamp:     e.Timestamp,
-					Summary:       e.Summary,
-					AccountScope:  e.AccountScope,
-				})
-			})
-			_ = defaultNexus.RecoverMissionRuns(context.Background())
-			defaultNexus.StartScheduleLoop()
+			events.DefaultBus().SetRecorder(newEventMetadataRecorder(st))
+			NewUsageHistory(st).Observe()
+			// Missions are on by default, but what was left behind while they were
+			// off must not start spending by itself.
+			defaultNexus.holdLeftoverMissions(context.Background())
+			if AdvancedFeatureEnabled("MISSIONS") {
+				_ = defaultNexus.RecoverMissionRuns(context.Background())
+				defaultNexus.StartScheduleLoop()
+			}
 			// Purge expired events at startup (90d default).
 			go defaultNexus.purgeExpiredEvents()
 		}
@@ -287,14 +371,29 @@ func (n *Nexus) controlDrivers() *driver.Registry {
 	return driver.DefaultRegistry()
 }
 
-// ResetDefaultForTest releases the process-wide singleton between tests that
-// replace the configured data directory. Production code should use Default.
-func ResetDefaultForTest() {
+// releaseDefault shuts down the process-wide singleton and resets the lazy
+// initializer so a later Default call reopens the service.
+func releaseDefault() {
 	if defaultNexus != nil {
 		defaultNexus.Shutdown()
 		defaultNexus = nil
 	}
 	nexusOnce = sync.Once{}
+}
+
+// ReleaseDefault releases the process-wide Nexus service and its SQLite
+// handle. A later Default call reopens the service with the current data
+// directory. Short-lived CLI commands use it so the database file is not
+// held open after the command returns, which Windows requires before the
+// data directory can be removed.
+func ReleaseDefault() {
+	releaseDefault()
+}
+
+// ResetDefaultForTest releases the process-wide singleton between tests that
+// replace the configured data directory. Production code should use Default.
+func ResetDefaultForTest() {
+	releaseDefault()
 }
 
 // purgeExpiredEvents removes activity events older than the retention period.
@@ -339,33 +438,44 @@ func (n *Nexus) StopQuotaMonitor() {
 }
 
 // Shutdown gracefully stops all background services and releases resources.
-// It must be called once during process exit to avoid leaked SQLite handles
-// and orphaned goroutines.
+// It waits for Mission workers before closing their shared durable store.
 func (n *Nexus) Shutdown() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := n.ShutdownContext(ctx); err != nil {
+		slog.Error("Nexus shutdown did not complete cleanly", "error", err)
+	}
+}
+
+// ShutdownContext stops background services, joins Mission workers, then
+// closes SQLite. If a worker does not stop before ctx expires, SQLite remains
+// open so an in-flight operation cannot race a closed database handle.
+func (n *Nexus) ShutdownContext(ctx context.Context) error {
+	if n == nil {
+		return nil
+	}
 	n.StopQuotaMonitor()
 	n.StopCapacityMonitor()
 
 	// Stop the schedule loop goroutine.
 	if n.scheduleCancel != nil {
 		n.scheduleCancel()
+		n.scheduleCancel = nil
 	}
 
-	// Cancel all active mission workers.
-	n.workersMu.Lock()
-	workers := make([]*missionWorker, 0, len(n.workers))
-	for _, w := range n.workers {
-		workers = append(workers, w)
-	}
-	n.workersMu.Unlock()
-	for _, w := range workers {
-		w.cancel()
+	if err := n.StopMissionWorkers(ctx); err != nil {
+		return fmt.Errorf("stop mission workers: %w", err)
 	}
 
 	// Close the SQLite store last, after all goroutines that reference it
-	// have been asked to stop.
+	// have stopped.
 	if n.st != nil {
-		_ = n.st.Close()
+		n.storeCloseOnce.Do(func() { n.storeCloseErr = n.st.Close() })
+		if n.storeCloseErr != nil {
+			return fmt.Errorf("close Nexus store: %w", n.storeCloseErr)
+		}
 	}
+	return nil
 }
 
 // OpenStore opens the SQLite store at <DataDir>/nexus.db using the canonical
@@ -419,11 +529,19 @@ type AskAgentResult struct {
 func submitPromptToRuntime(runtimeID, prompt string) error {
 	client, err := protocol.NewClient(runtimeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrPromptNotSent, err)
 	}
 	defer client.Close()
 	return client.SubmitPrompt(prompt)
 }
+
+// ErrPromptNotSent marks a failure before a control connection was established.
+// A request carrying this error can safely release its idempotency reservation.
+var ErrPromptNotSent = errors.New("prompt was not submitted to runtime")
+
+// ErrPromptSubmit marks a failure while writing to the runtime: part of the
+// text may have arrived, so the request must not be repeated by itself.
+var ErrPromptSubmit = errors.New("submit prompt to existing agent")
 
 // AskAgentOptions controls how AskAgent submits a prompt to a live Agent.
 type AskAgentOptions struct {
@@ -549,7 +667,10 @@ func (n *Nexus) AskAgentWithOptions(ctx context.Context, agentID, prompt string,
 		prompt = renderExecutionRoleOverlay(executionRole, prompt)
 	}
 	if err := submit(runtimeID, prompt); err != nil {
-		return nil, fmt.Errorf("submit prompt to existing agent: %w", err)
+		if errors.Is(err, ErrPromptNotSent) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: %w", ErrPromptSubmit, err)
 	}
 	return &AskAgentResult{AgentID: agentID, RuntimeID: runtimeID, ExecutionRole: executionRoleEffective, Started: started, Accepted: true}, nil
 }
@@ -568,22 +689,42 @@ func renderExecutionRoleOverlay(role *intelligence.ExecutionRoleContext, prompt 
 	)
 }
 
+func traceProjectShellStage(stage string, started time.Time) {
+	if os.Getenv("NEXUS_DOCS_CAPTURE") == "1" {
+		slog.Info("nexus_docs_capture_project_shell_stage=" + stage)
+		slog.Info("nexus_docs_capture_diagnostic=project_shell_stage_elapsed stage=" + stage + " elapsed=" + time.Since(started).String())
+	}
+}
+
 // StartProjectShell launches an ordinary shell rooted at the Project canonical
 // path. It does not create an Agent, ConfigRevision, lineage or RuntimeGeneration.
 func (n *Nexus) StartProjectShell(ctx context.Context, projectID string) (*registry.RuntimeSession, error) {
+	started := time.Now()
+	traceProjectShellStage("start", started)
 	n.StartQuotaMonitor(ctx)
+	traceProjectShellStage("quota-monitor-started", started)
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, err
 	}
+	traceProjectShellStage("project-opened", started)
 	project, err := st.GetProject(projectID)
 	if err != nil {
 		return nil, err
 	}
+	traceProjectShellStage("project-loaded", started)
 	if strings.TrimSpace(project.CanonicalPath) == "" {
 		return nil, fmt.Errorf("project canonical path is empty")
 	}
-	return n.launcher.Launch(ctx, launcher.LaunchOptions{
+	info, err := os.Stat(project.CanonicalPath)
+	if err != nil {
+		return nil, fmt.Errorf("project canonical directory %q does not exist: %w", project.CanonicalPath, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("project canonical path %q is not a directory", project.CanonicalPath)
+	}
+	traceProjectShellStage("workspace-validated", started)
+	sess, err := n.launcher.Launch(ctx, launcher.LaunchOptions{
 		Title:       "Shell · " + project.Name,
 		ProviderID:  "shell",
 		ProfileID:   "local",
@@ -591,6 +732,11 @@ func (n *Nexus) StartProjectShell(ctx context.Context, projectID string) (*regis
 		ProjectID:   project.ID,
 		ProjectName: project.Name,
 	})
+	if err != nil {
+		return nil, err
+	}
+	traceProjectShellStage("launch-complete", started)
+	return sess, nil
 }
 
 // StartAgent launches a supervised runtime for an agent, records a config
@@ -598,6 +744,12 @@ func (n *Nexus) StartProjectShell(ctx context.Context, projectID string) (*regis
 // starts in the agent's project canonical path (P0-1). Empty provider is
 // rejected (P0-6 — no silent fake fallback in production).
 func (n *Nexus) StartAgent(ctx context.Context, agentID, provider, profile string) (*registry.RuntimeSession, error) {
+	unlock, err := n.lockAgentLifecycle(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	n.StartQuotaMonitor(ctx)
 	st, err := n.OpenProject()
 	if err != nil {
@@ -746,6 +898,22 @@ func registeredAccountScope(provider, profile string) model.AccountScope {
 // waits for process termination (PID identity check), then persists STOPPED.
 // Failures leave the agent in STOPPING/FAILED with explanation (P0-3).
 func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
+	unlock, err := n.lockAgentLifecycle(ctx, agentID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	return n.stopAgentLocked(ctx, agentID)
+}
+
+// stopAgentLocked performs a verified stop while the caller owns the Agent's
+// lifecycle lock. SafeApply uses it to keep stop/reconfigure/relaunch atomic.
+func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	st, err := n.OpenProject()
 	if err != nil {
 		return err
@@ -758,8 +926,10 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 	// Phase 1: transition to STOPPING immediately.
 	agent.Status = store.AgentStopping
 	if err := st.UpdateAgent(agent); err != nil {
-		// TODO: emit alert metric
-		_ = err
+		// Persisted state must not silently diverge from the real process:
+		// log the divergence and keep going (the process is being torn down
+		// regardless, and the registry state remains the authority).
+		slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 	}
 	n.notifyAgentState(agentID, "STOPPING")
 
@@ -768,8 +938,8 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 		// No runtime generation — agent is already stopped.
 		agent.Status = store.AgentStopped
 		if err := st.UpdateAgent(agent); err != nil {
-			// TODO: emit alert metric
-			_ = err
+			// Persisted state must not silently diverge from the real process.
+			slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 		}
 		n.notifyAgentState(agentID, "STOPPED")
 		return nil
@@ -780,8 +950,8 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 		// Runtime already dead — proceed to finalize.
 		agent.Status = store.AgentStopped
 		if err := st.UpdateAgent(agent); err != nil {
-			// TODO: emit alert metric
-			_ = err
+			// Persisted state must not silently diverge from the real process.
+			slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 		}
 		stopped := time.Now().UTC()
 		_ = st.StopGeneration(gen.ID, stopped)
@@ -798,13 +968,17 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 	for {
 		select {
 		case <-deadline:
-			// Timeout: force kill by PID and mark as failed.
-			n.forceKillRuntime(gen.RuntimeID)
+			// Launcher.Stop is the sole process-termination authority and already
+			// performs generation-validated force-stop after its grace period.
+			// Never add a second raw-PID kill path here: if shutdown still has
+			// not converged, fail closed and preserve the evidence for recovery.
+			_ = os.Remove(protocol.EndpointPath(gen.RuntimeID))
+			_ = n.runtimeRegistry().UpdateState(gen.RuntimeID, registry.StateFailed)
 			agent.Status = store.AgentFailed
 			agent.ContinuityStatus = "STOP_TIMEOUT"
 			if err := st.UpdateAgent(agent); err != nil {
-				// TODO: emit alert metric
-				_ = err
+				// Persisted state must not silently diverge from the real process.
+				slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 			}
 			n.notifyAgentState(agentID, "FAILED")
 			return fmt.Errorf("stop timeout for runtime %s (agent marked FAILED)", gen.RuntimeID)
@@ -815,8 +989,8 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 				_ = st.StopGeneration(gen.ID, stopped)
 				agent.Status = store.AgentStopped
 				if err := st.UpdateAgent(agent); err != nil {
-					// TODO: emit alert metric
-					_ = err
+					// Persisted state must not silently diverge from the real process.
+					slog.Warn("agent stop: state persist failed", "agent_id", agentID, "error", err)
 				}
 				n.notifyAgentState(agentID, "STOPPED")
 				return nil
@@ -827,19 +1001,6 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 
 func (n *Nexus) stopRuntime(runtimeID string) {
 	_ = n.launcher.Stop(runtimeID)
-}
-
-func (n *Nexus) forceKillRuntime(runtimeID string) {
-	if runtimeID == "" {
-		return
-	}
-	sess, ok := n.runtimeRegistry().Get(runtimeID)
-	if ok {
-		launcher.KillProcess(sess.PID)
-		launcher.KillProcess(sess.HostPID)
-	}
-	_ = os.Remove(protocol.EndpointPath(runtimeID))
-	_ = n.runtimeRegistry().UpdateState(runtimeID, registry.StateFailed)
 }
 
 // runtimeAlive reports whether a runtime is currently usable: the process is
@@ -855,11 +1016,16 @@ func (n *Nexus) runtimeAlive(runtimeID string) bool {
 	if !ok {
 		return false
 	}
-	if sess.HostGeneration > 0 {
-		if !registry.IsProcessAliveWithGeneration(sess.PID, sess.HostGeneration) {
-			return false
-		}
-	} else if !registry.IsProcessAlive(sess.PID) {
+	// Registry state is authoritative for lifecycle. A stale/failed/stopped
+	// generation must never be revived merely because an old host PID or pipe
+	// still happens to exist.
+	if !sess.IsActive() {
+		return false
+	}
+	// HostGeneration belongs to the SessionHost, not the provider child.
+	// Reuse the registry's canonical host-identity check so a surviving child
+	// process cannot make a dead/recycled host generation look healthy.
+	if !sess.HostLive() {
 		return false
 	}
 	if sess.Transport == "mock" {
@@ -926,6 +1092,12 @@ func (n *Nexus) EffectiveAgentState(agentID string) (string, error) {
 // when no provider session is known. Without a prior generation, recovery is
 // refused — the caller must use StartAgent (P1).
 func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.RuntimeSession, error) {
+	unlock, err := n.lockAgentLifecycle(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, err
@@ -1089,6 +1261,12 @@ func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.Run
 // deletion is refused to prevent orphaned provider processes. Zombie / host-
 // unreachable runtimes are stopped first, then deleted.
 func (n *Nexus) DeleteAgent(agentID, projectID string) error {
+	unlock, err := n.lockAgentLifecycle(context.Background(), agentID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	st, err := n.OpenProject()
 	if err != nil {
 		return err
@@ -1110,22 +1288,154 @@ func (n *Nexus) DeleteAgent(agentID, projectID string) error {
 	return st.DeleteAgent(agentID, projectID)
 }
 
+// ProjectDeleteMode controls how DeleteProjectWithOptions handles agents whose
+// runtimes are currently alive inside the project.
+type ProjectDeleteMode string
+
+const (
+	ProjectDeleteRefuseLive ProjectDeleteMode = ""
+	ProjectDeleteDetachOnly ProjectDeleteMode = "detach"
+	ProjectDeleteStopAgents ProjectDeleteMode = "stop_agents"
+)
+
+// ProjectDeleteOptions parameterizes project deletion behavior.
+type ProjectDeleteOptions struct {
+	Mode ProjectDeleteMode `json:"mode,omitempty"`
+}
+
+// ProjectLiveAgentInfo describes an active agent blocking plain project deletion.
+type ProjectLiveAgentInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Provider  string `json:"provider,omitempty"`
+	Profile   string `json:"profile,omitempty"`
+	RuntimeID string `json:"runtime_id"`
+	Status    string `json:"status,omitempty"`
+}
+
+// ProjectDeleteBlockedError reports which live agents prevented plain deletion.
+type ProjectDeleteBlockedError struct {
+	ProjectID  string
+	LiveAgents []ProjectLiveAgentInfo
+}
+
+func (e *ProjectDeleteBlockedError) Error() string {
+	if e == nil || len(e.LiveAgents) == 0 {
+		return "cannot delete project: active agents detected"
+	}
+	first := e.LiveAgents[0]
+	return fmt.Sprintf("cannot delete project: agent %q has live runtime %s (stop all agents first)", first.Name, first.RuntimeID)
+}
+
+// ProjectDeleteResult reports the exact disposition of project deletion and any
+// linked active agents.
+type ProjectDeleteResult struct {
+	Status         string   `json:"status"`
+	ProjectID      string   `json:"project_id"`
+	Mode           string   `json:"mode"`
+	StoppedAgents  []string `json:"stopped_agents,omitempty"`
+	DetachedAgents []string `json:"detached_agents,omitempty"`
+}
+
+func projectAgentLabel(info ProjectLiveAgentInfo) string {
+	switch {
+	case info.Provider != "" && info.Profile != "":
+		return fmt.Sprintf("%s (%s:%s)", info.Name, info.Provider, info.Profile)
+	case info.Provider != "":
+		return fmt.Sprintf("%s (%s)", info.Name, info.Provider)
+	default:
+		return info.Name
+	}
+}
+
 // DeleteProject safely removes a project. If any agent in the project has a
 // live runtime, the deletion is refused.
 func (n *Nexus) DeleteProject(projectID string) error {
+	_, err := n.DeleteProjectWithOptions(context.Background(), projectID, ProjectDeleteOptions{
+		Mode: ProjectDeleteRefuseLive,
+	})
+	return err
+}
+
+// DeleteProjectWithOptions removes a project and either refuses, detaches, or
+// stops any agents with live runtimes according to opts.Mode.
+func (n *Nexus) DeleteProjectWithOptions(ctx context.Context, projectID string, opts ProjectDeleteOptions) (ProjectDeleteResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ProjectDeleteResult{}, err
+	}
 	st, err := n.OpenProject()
 	if err != nil {
-		return err
+		return ProjectDeleteResult{}, err
 	}
 	agents, err := st.ListAgents(projectID)
 	if err != nil {
-		return err
+		return ProjectDeleteResult{}, err
 	}
+
+	var liveAgents []ProjectLiveAgentInfo
 	for _, a := range agents {
 		gen, gerr := st.CurrentGeneration(a.ID)
-		if gerr == nil && n.runtimeAlive(gen.RuntimeID) {
-			return fmt.Errorf("cannot delete project: agent %q has live runtime %s (stop all agents first)", a.Name, gen.RuntimeID)
+		if gerr == nil && gen.RuntimeID != "" && n.runtimeAlive(gen.RuntimeID) {
+			liveAgents = append(liveAgents, ProjectLiveAgentInfo{
+				ID:        a.ID,
+				Name:      a.Name,
+				Provider:  gen.Provider,
+				Profile:   gen.Profile,
+				RuntimeID: gen.RuntimeID,
+				Status:    a.Status,
+			})
 		}
 	}
-	return st.DeleteProject(projectID)
+
+	if len(liveAgents) == 0 {
+		if err := st.DeleteProject(projectID); err != nil {
+			return ProjectDeleteResult{}, err
+		}
+		return ProjectDeleteResult{
+			Status:    "deleted",
+			ProjectID: projectID,
+			Mode:      "clean",
+		}, nil
+	}
+
+	switch opts.Mode {
+	case ProjectDeleteRefuseLive:
+		return ProjectDeleteResult{}, &ProjectDeleteBlockedError{
+			ProjectID:  projectID,
+			LiveAgents: liveAgents,
+		}
+	case ProjectDeleteDetachOnly:
+		detached := make([]string, 0, len(liveAgents))
+		for _, la := range liveAgents {
+			detached = append(detached, projectAgentLabel(la))
+		}
+		if err := st.DeleteProject(projectID); err != nil {
+			return ProjectDeleteResult{}, err
+		}
+		return ProjectDeleteResult{
+			Status:         "deleted",
+			ProjectID:      projectID,
+			Mode:           string(ProjectDeleteDetachOnly),
+			DetachedAgents: detached,
+		}, nil
+	case ProjectDeleteStopAgents:
+		stopped := make([]string, 0, len(liveAgents))
+		for _, la := range liveAgents {
+			if err := n.StopAgent(ctx, la.ID); err != nil {
+				return ProjectDeleteResult{}, fmt.Errorf("stop active agent %q: %w", la.Name, err)
+			}
+			stopped = append(stopped, projectAgentLabel(la))
+		}
+		if err := st.DeleteProject(projectID); err != nil {
+			return ProjectDeleteResult{}, err
+		}
+		return ProjectDeleteResult{
+			Status:        "deleted",
+			ProjectID:     projectID,
+			Mode:          string(ProjectDeleteStopAgents),
+			StoppedAgents: stopped,
+		}, nil
+	default:
+		return ProjectDeleteResult{}, fmt.Errorf("unsupported project delete mode %q", opts.Mode)
+	}
 }

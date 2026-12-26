@@ -1,0 +1,55 @@
+.group {
+  min-width: 0;
+  border: 0;
+
+  legend {
+    float: left;
+    width: 100%;
+    margin-bottom: var(--nx-space-2);
+    padding: 0;
+    font-size: var(--nx-font-size-sm);
+    font-weight: 650;
+  }
+
+  > p {
+    clear: both;
+    margin: 0 0 var(--nx-space-3);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+  clear: both;
+  gap: var(--nx-space-3);
+
+  label {
+    display: grid;
+    gap: var(--nx-space-1);
+    min-width: 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  input,
+  select {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--nx-touch-min);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nx-space-2);
+
+  > :first-child:not(:last-child) {
+    margin-right: auto;
+  }
+}

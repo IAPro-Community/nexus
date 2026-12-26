@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ARRANGE_MENU_PRESETS, arrangeByPreset, resolveArrangePreset } from './arrangePresets';
+import {
+  ARRANGE_MENU_PRESETS,
+  WORKSPACE_RECIPES,
+  arrangeByPreset,
+  deriveArrangeActivity,
+  resolveArrangePreset,
+  suggestArrangePreset,
+} from './arrangePresets';
 
 describe('arrangeByPreset', () => {
   const bounds = { x: 8, y: 8, width: 1200, height: 800 };
@@ -12,13 +19,53 @@ describe('arrangeByPreset', () => {
       'terminal-focus',
       'focus-mode',
     ]);
-    expect(ARRANGE_MENU_PRESETS.map((p) => p.label)).toEqual([
-      'Automático',
-      'Duas colunas',
-      'Três colunas',
-      'Principal + fila',
-      'Só a ativa',
+    expect(ARRANGE_MENU_PRESETS.map((p) => p.labelKey)).toEqual([
+      'terminalsView.presetAutomatic',
+      'terminalsView.presetTwoColumns',
+      'terminalsView.presetThreeColumns',
+      'terminalsView.presetMainAndQueue',
+      'terminalsView.presetOnlyActive',
     ]);
+  });
+
+  it('suggests layouts from current activity without creating sessions', () => {
+    expect(suggestArrangePreset('browser', 2)).toBe('two-columns');
+    expect(suggestArrangePreset('terminal', 3)).toBe('terminal-focus');
+    expect(suggestArrangePreset('review', 3)).toBe('three-columns');
+    expect(suggestArrangePreset('mixed', 2)).toBe('two-columns');
+    expect(suggestArrangePreset('mixed', 3)).toBe('three-columns');
+    expect(suggestArrangePreset('mixed', 1)).toBe('focus-mode');
+  });
+
+  it('derives activity from stable surface identity', () => {
+    expect(deriveArrangeActivity(['view:browser:project:1'], 'view:browser:project:1')).toBe(
+      'browser',
+    );
+    expect(deriveArrangeActivity(['view:agent:1:terminal'], 'view:agent:1:terminal')).toBe(
+      'terminal',
+    );
+    expect(deriveArrangeActivity(['view:agent:1:agent-config'], 'view:agent:1:agent-config')).toBe(
+      'review',
+    );
+    expect(deriveArrangeActivity(['view:a', 'view:b'])).toBe('mixed');
+  });
+
+  it('offers task recipes without creating sessions or inventing new layouts', () => {
+    expect(WORKSPACE_RECIPES.map((recipe) => recipe.id)).toEqual([
+      'frontend',
+      'backend',
+      'review',
+      'debug',
+      'release',
+    ]);
+    const ids = ['agent-codex', 'agent-claude', 'browser', 'review'];
+    for (const recipe of WORKSPACE_RECIPES) {
+      expect(ARRANGE_MENU_PRESETS.some((preset) => preset.id === recipe.preset)).toBe(true);
+      const arranged = arrangeByPreset(recipe.preset, bounds, ids);
+      expect(arranged.length).toBeGreaterThan(0);
+      expect(arranged.every((tile) => ids.includes(tile.viewId))).toBe(true);
+      expect(new Set(arranged.map((tile) => tile.viewId)).size).toBe(arranged.length);
+    }
   });
 
   it('resolves legacy aliases without breaking arrangeByPreset', () => {

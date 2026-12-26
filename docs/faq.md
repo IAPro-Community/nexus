@@ -79,6 +79,29 @@ plataforma. Consulte [suporte de plataformas](operations/platform-support.md).
 Não. Implementação funcional e certificação de release são gates distintos.
 Consulte [status da release](release-status.md).
 
+## O Nexus já é open source? Posso criar um fork e distribuir?
+
+**Sim.** Desde 2026-12-08 o Nexus é distribuído sob **Apache License 2.0**:
+você pode modificar, criar forks e redistribuir conforme os termos da licença,
+com uso comercial permitido. Contribuições enviadas ao projeto passam a ser
+licenciadas sob Apache-2.0. Leia o [registro da transição](legal/OPEN_SOURCE_TRANSITION.md)
+e a [licença vigente](../LICENSE).
+
+## Quando aberto, serei obrigado a enviar meu fork de volta?
+
+Sob a licença-alvo permissiva Apache-2.0, não. Queremos atrair melhorias
+pela qualidade do upstream, documentação, processo de revisão e comunidade,
+não por imposição de retorno dos forks. O fork deverá respeitar notices,
+termos de software e identidade visual, conforme as licenças aplicáveis.
+
+## O Composer, Flow e múltiplos agentes serão pagos?
+
+A **Community planejada** manterá essas capacidades funcionais sem uma
+assinatura obrigatória do Nexus. Provedores externos de IA podem cobrar por
+suas próprias APIs, modelos, contas ou limites. Patrocínios, serviços
+gerenciados e suporte empresarial serão opcionais. Não há serviço
+comercial ou programa de doações ativo implicitamente anunciado aqui.
+
 ## Como reporto um erro sem expor dados?
 
 Use `nexus doctor --bundle` quando apropriado, remova tokens, emails, paths e

@@ -1,0 +1,8 @@
+## release/v1.0.0...origin/release/v1.0.0
+ M DEV/HANDOFF.md
+ M DEV/SPECS/ACTIVE.md
+ M DEV/VERIFY.md
+ M DEV/WORKLOG.md
+?? .grok/
+?? DEV/SPECS/PRIMEIRO_USO_E_CHAT.md
+?? DEV/validation/current/primeiro-uso-chat/

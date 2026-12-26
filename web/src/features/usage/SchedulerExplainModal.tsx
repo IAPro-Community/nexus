@@ -2,8 +2,18 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, Gauge, History, Scale, Shuffle } from 'lucide-react';
 import { Badge, Button, Dialog } from '../../design-system';
-import type { RecommendationResult } from '../../types';
+import { asArray } from '../../lib/safeArray';
+import type { RecommendationResult, ResourceCandidate } from '../../types';
+import { accountLabel } from './accountRowModel';
 import styles from './SchedulerExplainModal.module.scss';
+
+const FACTORS = [
+  ['factorFallbackPriority', Scale],
+  ['factorQuotaRemaining', Gauge],
+  ['factorHealth', Activity],
+  ['factorSwitchCost', Shuffle],
+  ['factorContinuity', History],
+] as const;
 
 export interface SchedulerExplainModalProps {
   isOpen: boolean;
@@ -21,88 +31,69 @@ export const SchedulerExplainModal: React.FC<SchedulerExplainModalProps> = ({
   const { t } = useTranslation();
 
   if (!isOpen) return null;
+  const recommended = result?.recommended;
+  const reasons = [
+    ...asArray<string>(recommended?.pros).slice(0, 3),
+    ...asArray<string>(recommended?.cons).slice(0, 2),
+  ];
+  const candidates = asArray<ResourceCandidate>(result?.candidates)
+    .filter((item) => item.account.id !== recommended?.account.id)
+    .slice(0, 5);
 
   return (
-    <Dialog
-      open={isOpen}
-      onClose={onClose}
-      title={t('usage.schedulerExplainTitle', 'Explicabilidade do Scheduler')}
-    >
+    <Dialog open={isOpen} onClose={onClose} title={t('usage.schedulerExplainTitle')}>
       <div className={styles.root}>
         <p className={styles.intro}>{t('usage.schedulerExplainSubtitle')}</p>
 
         {result?.explanation ? (
           <div className={styles.policyCard}>
             <div className={styles.policyHeader}>
-              <strong>{t('usage.recommendTitle', 'Recomendação ativa')}</strong>
-              <Badge tone="brand">
-                Score: {result.recommended?.total_score?.toFixed(1) || '—'}
-              </Badge>
+              <strong>{t('usage.recommendTitle')}</strong>
             </div>
             <p>{result.explanation}</p>
+            {reasons.length > 0 ? (
+              <ul>
+                {reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+
+        {candidates.length > 0 ? (
+          <div className={styles.policyCard}>
+            <strong>{t('usage.otherCandidates')}</strong>
+            <ul className={styles.candidates}>
+              {candidates.map((item) => (
+                <li key={item.account.id}>
+                  <span>{item.account.display_name || accountLabel(item.account)}</span>
+                  <Badge tone={item.eligible ? 'success' : 'default'}>
+                    {item.eligible
+                      ? t('usage.eligible')
+                      : item.rejection_reason || t('usage.ineligible')}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 
         <div className={styles.factorsList}>
-          <div className={styles.factorItem}>
-            <Scale size={18} className={styles.factorIcon} />
-            <div className={styles.factorCopy}>
-              <strong>{t('usage.factorFallbackPriority')}</strong>
-              <span>
-                Cada provedor possui uma prioridade base configurada. Provedores com menor ordem de
-                fallback são preferidos quando saudáveis.
-              </span>
+          {FACTORS.map(([key, Icon]) => (
+            <div key={key} className={styles.factorItem}>
+              <Icon size={18} className={styles.factorIcon} aria-hidden="true" />
+              <div className={styles.factorCopy}>
+                <strong>{t(`usage.${key}`)}</strong>
+                <span>{t(`usage.${key}Hint`)}</span>
+              </div>
             </div>
-          </div>
-
-          <div className={styles.factorItem}>
-            <Gauge size={18} className={styles.factorIcon} />
-            <div className={styles.factorCopy}>
-              <strong>{t('usage.factorQuotaRemaining')}</strong>
-              <span>
-                A capacidade remanescente nas janelas semanais e de 5 horas contribui diretamente
-                para a pontuação do recurso.
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.factorItem}>
-            <Activity size={18} className={styles.factorIcon} />
-            <div className={styles.factorCopy}>
-              <strong>{t('usage.factorHealth')}</strong>
-              <span>
-                Taxa de erros recente, status de rate limit e penalidades de cooldown reduzem
-                drasticamente o score de contas degradadas.
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.factorItem}>
-            <Shuffle size={18} className={styles.factorIcon} />
-            <div className={styles.factorCopy}>
-              <strong>{t('usage.factorSwitchCost')}</strong>
-              <span>
-                Manter o mesmo provedor ativo economiza trocas de contexto e preserva ferramentas
-                locais vinculadas.
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.factorItem}>
-            <History size={18} className={styles.factorIcon} />
-            <div className={styles.factorCopy}>
-              <strong>{t('usage.factorContinuity')}</strong>
-              <span>
-                Tarefas em andamento com o mesmo Lead Agent recebem bônus de continuidade para
-                manter o histórico da conversa.
-              </span>
-            </div>
-          </div>
+          ))}
         </div>
 
         <div className={styles.policyCard}>
           <div className={styles.policyHeader}>
-            <strong>{t('usage.activePolicy', 'Política ativa')}</strong>
+            <strong>{t('usage.activePolicy')}</strong>
             <Badge tone="brand">{policy || 'BALANCED'}</Badge>
           </div>
           <p>{t('surfaces.allocationBody')}</p>
@@ -110,7 +101,7 @@ export const SchedulerExplainModal: React.FC<SchedulerExplainModalProps> = ({
 
         <div className={styles.footerActions}>
           <Button tone="brand" onClick={onClose}>
-            {t('common.close', 'Fechar')}
+            {t('common.close')}
           </Button>
         </div>
       </div>

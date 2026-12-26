@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { toast, Toaster } from 'sonner';
 import type { RuntimeSession } from '../types';
-import { attentionMessageKey } from '../app/documentTitle';
-import { AttentionNotificationCard, shouldRenderAttentionCard } from './AttentionNotificationCard';
+import { useNexHubStatus } from '../notifications/nexHubRouting';
+import { attentionToastKey } from './attentionToastModel';
+import { AttentionNotificationCard } from './AttentionNotificationCard';
+import { shouldRenderAttentionCard } from './attentionActions';
 
 export interface AttentionNotificationManagerProps {
   runtimes: RuntimeSession[];
@@ -13,67 +15,75 @@ export interface AttentionNotificationManagerProps {
 
 export const AttentionNotificationManager: React.FC<AttentionNotificationManagerProps> = ({
   runtimes,
-  focusedProjectId,
   onFocusRuntime,
 }) => {
+  const nexHubStatus = useNexHubStatus();
   const [dismissedFingerprints, setDismissedFingerprints] = useState<string[]>([]);
-  const activeToastIds = useRef<Map<string, string | number>>(new Map());
+  const activeToastIds = useRef<Map<string, { id: string | number; key: string }>>(new Map());
+  const toastSequence = useRef(0);
 
-  // Toast only for honest needs_user in the focused project (radar stays global).
+  // Universal attention delivery: all honest needs_user waits across all projects.
+  // When NEX is actively running as the centralized notification hub, suppress
+  // redundant floating workspace cards so the user receives one clean signal in NEX.
   const attentionRuntimes = useMemo(
     () =>
-      runtimes.filter((runtime) => {
-        if (!shouldRenderAttentionCard(runtime)) return false;
-        if ((runtime.provider_id || runtime.provider || '').toLowerCase() === 'shell') return false;
-        if (!focusedProjectId || !runtime.project_id || runtime.project_id !== focusedProjectId) {
-          return false;
-        }
-        const fingerprint = attentionMessageKey(runtime);
-        if (dismissedFingerprints.includes(fingerprint)) return false;
-        return true;
-      }),
-    [runtimes, focusedProjectId, dismissedFingerprints],
+      nexHubStatus.active
+        ? []
+        : runtimes.filter((runtime) => {
+            if (!shouldRenderAttentionCard(runtime)) return false;
+            if ((runtime.provider_id || runtime.provider || '').toLowerCase() === 'shell')
+              return false;
+            const key = attentionToastKey(runtime);
+            if (dismissedFingerprints.includes(key)) return false;
+            return true;
+          }),
+    [runtimes, dismissedFingerprints, nexHubStatus.active],
   );
 
-  // One toast per message content (not per runtime).
+  // Each runtime requiring intervention gets its own distinct, correlated card.
+  // Two agents asking the same question remain separate and independently actionable.
   const toastRuntimes = useMemo(() => {
-    const uniqueByFingerprint = new Map<string, RuntimeSession>();
+    const uniqueByRuntime = new Map<string, RuntimeSession>();
     for (const runtime of attentionRuntimes) {
-      const fingerprint = attentionMessageKey(runtime);
-      if (!uniqueByFingerprint.has(fingerprint)) uniqueByFingerprint.set(fingerprint, runtime);
+      if (!uniqueByRuntime.has(runtime.runtime_id)) {
+        uniqueByRuntime.set(runtime.runtime_id, runtime);
+      }
     }
-    return [...uniqueByFingerprint.values()];
+    return [...uniqueByRuntime.values()];
   }, [attentionRuntimes]);
 
   const handleDismiss = useCallback(
     (runtimeId: string) => {
       const runtime = runtimes.find((item) => item.runtime_id === runtimeId);
-      const fingerprint = runtime ? attentionMessageKey(runtime) : runtimeId;
-      setDismissedFingerprints((prev) => [...prev, fingerprint]);
-      const toastId = activeToastIds.current.get(fingerprint);
-      if (toastId) {
-        toast.dismiss(toastId);
-        activeToastIds.current.delete(fingerprint);
+      const key = runtime ? attentionToastKey(runtime) : runtimeId;
+      setDismissedFingerprints((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      const active = activeToastIds.current.get(runtimeId);
+      if (active) {
+        toast.dismiss(active.id);
+        activeToastIds.current.delete(runtimeId);
       }
     },
     [runtimes],
   );
 
   useEffect(() => {
-    const currentFingerprints = new Set(
-      toastRuntimes.map((runtime) => attentionMessageKey(runtime)),
-    );
+    const currentRuntimeIds = new Set(toastRuntimes.map((runtime) => runtime.runtime_id));
 
-    activeToastIds.current.forEach((toastId, fingerprint) => {
-      if (!currentFingerprints.has(fingerprint)) {
-        toast.dismiss(toastId);
-        activeToastIds.current.delete(fingerprint);
+    activeToastIds.current.forEach((entry, runtimeId) => {
+      if (!currentRuntimeIds.has(runtimeId)) {
+        toast.dismiss(entry.id);
+        activeToastIds.current.delete(runtimeId);
       }
     });
 
     toastRuntimes.forEach((runtime) => {
-      const fingerprint = attentionMessageKey(runtime);
-      if (activeToastIds.current.has(fingerprint)) return;
+      const key = attentionToastKey(runtime);
+      const previous = activeToastIds.current.get(runtime.runtime_id);
+      if (previous?.key === key) return;
+      // A later permission/question for the same runtime must replace the
+      // existing card, not leave a stale closure pointing at old options.
+      if (previous) toast.dismiss(previous.id);
+      const toastId = `attention-${runtime.runtime_id}-${++toastSequence.current}`;
       const id = toast.custom(
         () => (
           <AttentionNotificationCard
@@ -83,12 +93,12 @@ export const AttentionNotificationManager: React.FC<AttentionNotificationManager
           />
         ),
         {
-          id: `attention-${fingerprint}`,
+          id: toastId,
           duration: Infinity,
           dismissible: false,
         },
       );
-      activeToastIds.current.set(fingerprint, id);
+      activeToastIds.current.set(runtime.runtime_id, { id, key });
     });
   }, [toastRuntimes, onFocusRuntime, handleDismiss]);
 

@@ -58,7 +58,7 @@ func TestInstallerTrustRootMatchesCanonicalAndCI(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonicalKeyID := strings.TrimSpace(string(keyIDBytes))
-	if canonicalKeyID != "nexus-signing-key-2026-v1" {
+	if canonicalKeyID != "nexus-signing-key-2026-v2" {
 		t.Fatalf("UPDATE_KEY_ID=%q does not match updater ProductionTrustRootKeyID", canonicalKeyID)
 	}
 	decoded, err := hex.DecodeString(canonical)
@@ -200,7 +200,7 @@ func TestInstallersRequirePinnedArtifactsOrExplicitSourceBuild(t *testing.T) {
 			t.Errorf("install.sh must not weaken trust with %q", forbidden)
 		}
 	}
-	for _, required := range []string{"-Version", "-BuildFromSource", "update-manifest.json", "update-manifest.sig", "Get-FileHash", "Resolve-LatestVersion", "NEXUS_RELEASE_REPO", "make build", "Ensure-Bun", "NexusPubKey", "refusing unsigned"} {
+	for _, required := range []string{"-Version", "-BuildFromSource", "update-manifest.json", "update-manifest.sig", "Get-FileHash", "Resolve-LatestVersion", "NEXUS_RELEASE_REPO", "Build-NexusFromSource", "bun run --cwd web build", "go build", "Ensure-Bun", "NexusPubKey", "refusing unsigned"} {
 		if !strings.Contains(psText, required) {
 			t.Errorf("install.ps1 missing pinned/digest guard %q", required)
 		}
@@ -208,6 +208,21 @@ func TestInstallersRequirePinnedArtifactsOrExplicitSourceBuild(t *testing.T) {
 	for _, forbidden := range []string{"falling back to checksums.txt", "skipping signature verification", "skipping hash verification"} {
 		if strings.Contains(psText, forbidden) {
 			t.Errorf("install.ps1 must not weaken trust with %q", forbidden)
+		}
+	}
+	for _, forbidden := range []string{"make is required for -BuildFromSource", "Building from source via make build"} {
+		if strings.Contains(psText, forbidden) {
+			t.Errorf("install.ps1 Windows source build must not require GNU Make: found %q", forbidden)
+		}
+	}
+	for _, forbidden := range []string{"git clone --depth 1 --branch $SourceRef", "git clone --depth 1 --branch"} {
+		if strings.Contains(psText, forbidden) {
+			t.Errorf("install.ps1 -SourceRef must support commit SHAs, not only branch/tag clone syntax: found %q", forbidden)
+		}
+	}
+	for _, required := range []string{"git -C $CloneDir fetch --depth 1 origin $SourceRef", "git -C $CloneDir checkout --detach FETCH_HEAD"} {
+		if !strings.Contains(psText, required) {
+			t.Errorf("install.ps1 -SourceRef missing exact-ref fetch contract %q", required)
 		}
 	}
 	for _, required := range []string{"Ensure-GoCompiler", "winget", "GoLang.Go", "go.dev/dl"} {
@@ -257,7 +272,7 @@ func TestInstallerSupportsLatestIntegrityAndPathControls(t *testing.T) {
 		"nexus doctor",
 		"Ensure-WebView2",
 		"Ensure-Bun",
-		"make build",
+		"Build-NexusFromSource",
 		"NEXUS_RELEASE_REPO",
 	} {
 		if !strings.Contains(psText, required) {
@@ -489,18 +504,53 @@ func TestPublicLicenseMetadataMatchesLicenseFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(license), "MIT License\n") {
-		t.Fatalf("expected MIT LICENSE, got %q", strings.SplitN(string(license), "\n", 2)[0])
+	// Git may check out text files with CRLF on Windows. Verify the
+	// effective license text independently of the checkout line endings.
+	licenseStr := strings.TrimSpace(strings.ReplaceAll(string(license), "\r\n", "\n"))
+	if !strings.Contains(licenseStr, "Apache License\n                           Version 2.0, January 2004") {
+		t.Fatalf("expected the effective LICENSE file to be Apache License 2.0, got %q", strings.SplitN(licenseStr, "\n", 2)[0])
 	}
 
+	// The relicensing to Apache-2.0 took effect on 2026-12-08 by owner decision
+	// (canonical Apache text, same pattern as herdrdev/herdr). Every language
+	// version must identify the effective license together with LICENSE, never
+	// in isolation. PolyForm Strict remains valid historical context only.
 	for _, name := range []string{"README.md", "README.en.md", "README.es.md"} {
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := string(data)
-		if !strings.Contains(strings.ToLower(text), "mit") || !strings.Contains(text, "(LICENSE)") {
-			t.Errorf("%s must reference the MIT LICENSE", name)
+		if !strings.Contains(text, "Apache-2.0") {
+			t.Errorf("%s must identify the effective Apache-2.0 license", name)
+		}
+		if strings.Contains(text, "PolyForm Strict 1.0.0](LICENSE)") || strings.Contains(text, "licença vigente:** [PolyForm") {
+			t.Errorf("%s must no longer present PolyForm Strict as the effective license", name)
+		}
+		if strings.Contains(text, "MIT License") || strings.Contains(text, "Licencia MIT") || strings.Contains(text, "licença MIT") {
+			t.Errorf("%s must not claim an MIT license", name)
+		}
+	}
+	if !strings.Contains(licenseStr, "Copyright 2026 IAPro") {
+		t.Fatal("LICENSE appendix must carry the project copyright notice")
+	}
+
+	// Distribution manifests must state the same license as LICENSE. They once
+	// said "Proprietary" after the Apache-2.0 relicensing, which would ship
+	// contradictory terms to package managers.
+	for _, path := range []string{".goreleaser.yaml", "packaging/winget/IAPro.Nexus.yaml"} {
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if !strings.HasPrefix(strings.ToLower(trimmed), "license:") {
+				continue
+			}
+			if !strings.Contains(trimmed, "Apache-2.0") {
+				t.Errorf("%s declares %q but LICENSE is Apache-2.0", path, trimmed)
+			}
 		}
 	}
 }
@@ -538,8 +588,23 @@ func TestReleaseBuildsStripLocalPaths(t *testing.T) {
 	if !strings.Contains(string(makefile), "go build -trimpath") {
 		t.Error("Makefile go builds must pass -trimpath")
 	}
-	if !strings.Contains(string(makefile), "GOFLAGS=-trimpath") {
-		t.Error("Makefile wails build must forward -trimpath via GOFLAGS")
+	makefileText := string(makefile)
+	for _, target := range []string{"build-desktop-wails: web", "build-hud-wails: web"} {
+		start := strings.Index(makefileText, target)
+		if start < 0 {
+			t.Errorf("Makefile missing %s target", strings.TrimSuffix(target, ": web"))
+			continue
+		}
+		section := makefileText[start:]
+		if end := strings.Index(section, "\n\n"); end >= 0 {
+			section = section[:end]
+		}
+		if !strings.Contains(section, "go build -trimpath") {
+			t.Errorf("%s must invoke go build with -trimpath", strings.TrimSuffix(target, ": web"))
+		}
+		if !strings.Contains(section, `-ldflags="$$LDFLAGS"`) {
+			t.Errorf("%s must preserve shell LDFLAGS expansion with Make escaping", strings.TrimSuffix(target, ": web"))
+		}
 	}
 	ci, err := os.ReadFile(filepath.Join(root, ".github/workflows/ci.yml"))
 	if err != nil {
@@ -550,8 +615,8 @@ func TestReleaseBuildsStripLocalPaths(t *testing.T) {
 			t.Errorf("ci.yml must build test binaries with %q", cmd)
 		}
 	}
-	// The Linux beta desktop job delegates to the Make target that forwards
-	// -trimpath to the Wails build.
+	// The Linux V1 desktop job delegates to the Make target that carries
+	// -trimpath into the Wails v3 direct Go build.
 	if !strings.Contains(string(ci), "make build-desktop-wails") {
 		t.Error("ci.yml Linux Wails build must use the trimpath-enabled Make target")
 	}
@@ -622,11 +687,11 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 	}
 
 	for _, required := range []string{
-		"Function RemoveFromUserPath",
-		"Call RemoveFromUserPath",
+		"Function un.RemoveFromUserPath",
+		"Call un.RemoveFromUserPath",
 		"QuietUninstallString",
-		`File /nonfatal "payload\nexus-hud.exe"`,
-		`Delete "$INSTDIR\nexus-hud.exe"`,
+		"File /nonfatal \"payload\\nexus-hud.exe\"",
+		"Delete \"$INSTDIR\\nexus-hud.exe\"",
 		"DeleteRegKey HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\IAPro Nexus\"",
 	} {
 		if !strings.Contains(nsis, required) {
@@ -643,6 +708,50 @@ func TestNativeReleaseChainIsFailClosed(t *testing.T) {
 		if !strings.Contains(macUninstall, required) {
 			t.Errorf("macOS uninstaller missing %q", required)
 		}
+	}
+}
+
+// TestStableChannelPointerMovesTag guards the release channel anchor. The
+// stable channel release is created on top of the rolling channel-stable tag,
+// so the tag has to move to the certified SHA first; otherwise the published
+// channel keeps resolving to whatever historical commit the tag held.
+func TestStableChannelPointerMovesTag(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".github/workflows/release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := string(data)
+
+	start := strings.Index(release, "Publish stable channel pointer")
+	if start < 0 {
+		t.Fatal("release workflow lost the stable channel pointer step")
+	}
+	var step strings.Builder
+	for _, line := range strings.Split(release[start:], "\n")[1:] {
+		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, " ") {
+			break
+		}
+		step.WriteString(line + "\n")
+	}
+	section := step.String()
+
+	move := strings.Index(section, `refs/tags/${TAG}`)
+	publish := strings.Index(section, `gh release create "$TAG"`)
+	if move < 0 {
+		t.Fatal("stable channel pointer must move refs/tags/channel-stable to the release SHA")
+	}
+	if publish < 0 {
+		t.Fatal("stable channel pointer lost its gh release create call")
+	}
+	if move > publish {
+		t.Error("stable channel pointer must move the tag before creating the release that is anchored to it")
+	}
+	if !strings.Contains(section, "-F force=true") {
+		t.Error("moving the rolling channel tag requires force=true")
 	}
 }
 
@@ -680,6 +789,8 @@ func TestStagedNativeReleasePolicy(t *testing.T) {
 		"'hud_windows_amd64'",
 		"'hud_darwin_arm64'",
 		`if [ "$NATIVE_POLICY" = all ]; then`,
+		`--source-sha "$GITHUB_SHA"`,
+		"manifest.get('source_sha')",
 	} {
 		if !strings.Contains(release, required) {
 			t.Errorf("release.yml missing staged platform policy %q", required)
@@ -706,5 +817,178 @@ func TestWindowsInstallerAssetNameMatchesNSIS(t *testing.T) {
 	}
 	if !strings.Contains(string(nsi), "OutFile \""+asset+"\"") {
 		t.Fatalf("NSIS OutFile must match installer asset %s", asset)
+	}
+}
+
+func TestNSISPathManagementUsesCompleteSegmentsAndPreservesRegistryType(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsiBytes, err := os.ReadFile(filepath.Join(root, "packaging/windows/nexus.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	helperBytes, err := os.ReadFile(filepath.Join(root, "packaging/windows/nexus-user-path.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsi, helper := string(nsiBytes), string(helperBytes)
+	for _, required := range []string{
+		"Function AddToUserPath", "Function un.RemoveFromUserPath",
+		"OwnedUserPathEntry", "nexus-user-path.ps1",
+	} {
+		if !strings.Contains(nsi, required) {
+			t.Errorf("NSIS PATH management missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{"ReadRegStr $0 HKCU \"Environment\" \"Path\"", "Call StrStr", "Call un.StrStr"} {
+		if strings.Contains(nsi, forbidden) {
+			t.Errorf("unsafe NSIS PATH access %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"DoNotExpandEnvironmentNames", "RegistryValueKind]::ExpandString",
+		"RegistryValueKind]::String", "OwnedUserPathEntry",
+		"$matches.Count -ne 0", "$matches.Count -ne 1",
+		"$raw + ';' + $dir", "$remaining -join ';'",
+	} {
+		if !strings.Contains(helper, required) {
+			t.Errorf("PATH helper missing complete-segment/type-preserving contract %q", required)
+		}
+	}
+}
+
+func TestInstallersRequireExactSignedArtifactAndVersionMatch(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"install.ps1", "install.sh"} {
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := string(data)
+		if path == "install.sh" {
+			if !strings.Contains(script, "if k == key:") {
+				t.Errorf("%s must resolve normalized artifact keys exactly", path)
+			}
+			if !strings.Contains(script, "if url == want or url.endswith('/' + want):") {
+				t.Errorf("%s must match complete artifact filenames in signed URLs", path)
+			}
+		} else {
+			if !strings.Contains(script, "[string]::Equals($Artifact.Name, $Key, [StringComparison]::OrdinalIgnoreCase)") {
+				t.Errorf("%s must resolve normalized artifact keys exactly", path)
+			}
+			if !strings.Contains(script, "$UrlPath.EndsWith(\"/$ArtifactName\", [StringComparison]::OrdinalIgnoreCase)") {
+				t.Errorf("%s must match complete artifact filenames in signed URLs", path)
+			}
+			for _, fuzzyMatch := range []string{"key in k", "k in key"} {
+				if strings.Contains(script, fuzzyMatch) {
+					t.Errorf("%s must not use fuzzy artifact key matching %q", path, fuzzyMatch)
+				}
+			}
+			if strings.Contains(script, "url.endswith(want)") {
+				t.Errorf("%s must not match artifact URL filenames by partial suffix", path)
+			}
+		}
+	}
+
+	psBytes, err := os.ReadFile(filepath.Join(root, "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	powershell := string(psBytes)
+	for _, required := range []string{
+		"ReleaseTag = if ($IsPrerelease) { 'channel-beta' } else { \"v$Version\" }",
+		"ManifestChannel = if ($IsPrerelease) { 'beta' } else { 'stable' }",
+		"Assert-NexusManifestMatchesRequestedRelease",
+		"Test-NexusArtifactSha256 -Expected $Expected -Actual $Actual",
+	} {
+		if !strings.Contains(powershell, required) {
+			t.Errorf("install.ps1 missing exact signed beta/version guard %q", required)
+		}
+	}
+
+	shBytes, err := os.ReadFile(filepath.Join(root, "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := string(shBytes)
+	for _, required := range []string{
+		"release_tag=\"channel-beta\"",
+		"expected_channel=\"beta\"",
+		"actual_version != expected_version or actual_channel != expected_channel",
+	} {
+		if !strings.Contains(shell, required) {
+			t.Errorf("install.sh missing exact signed beta/version guard %q", required)
+		}
+	}
+}
+
+func TestNSISDesktopShortcutOwnershipAndPreservation(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsiBytes, err := os.ReadFile(filepath.Join(root, "packaging/windows/nexus.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsi := string(nsiBytes)
+
+	for _, required := range []string{
+		`IfFileExists "$DESKTOP\IAPro Nexus.lnk"`,
+		`WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "CreatedDesktopShortcut" 1`,
+		`ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "CreatedDesktopShortcut"`,
+		`skipDeleteDesktopShortcut`,
+	} {
+		if !strings.Contains(nsi, required) {
+			t.Errorf("nexus.nsi missing desktop shortcut ownership/preservation contract %q", required)
+		}
+	}
+
+	lines := strings.Split(nsi, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.Contains(trimmed, "RMDir /r") {
+			t.Errorf("Line %d: NSIS uninstaller must not use recursive RMDir /r to preserve user files", i+1)
+		}
+		if trimmed == `Delete "$DESKTOP\IAPro Nexus.lnk"` {
+			prev := ""
+			for j := i - 1; j >= 0 && j >= i-5; j-- {
+				prev += strings.TrimSpace(lines[j]) + " "
+			}
+			if !strings.Contains(prev, "CreatedDesktopShortcut") {
+				t.Errorf("Line %d: Delete \"$DESKTOP\\IAPro Nexus.lnk\" must not be unconditional without CreatedDesktopShortcut verification", i+1)
+			}
+		}
+	}
+}
+
+func TestNSISUsesOwnershipBeforeRemovingPayload(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "nexus.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(raw)
+	for _, text := range []string{
+		`!insertmacro GuardInstallFile "Uninstall.exe" "Uninstaller"`,
+		`!insertmacro CheckOwnedFile "nexus-hud.exe" "Hud" skipHud`,
+		`!insertmacro CheckOwnedFile ".nexus-nsis" "Marker" rejectUninstall`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectPowerShellDirectory`,
+		`IfFileExists "$INSTDIR\.nexus-owned-files.json" rejectUninstall`,
+		`FileOwnershipVersion`,
+		`StrCmpS $9 "$INSTDIR" 0 doneRemove`,
+	} {
+		if !strings.Contains(script, text) {
+			t.Errorf("missing ownership guard %q", text)
+		}
+	}
+	guard := strings.Index(script, `!insertmacro GuardInstallFile "Uninstall.exe"`)
+	write := strings.Index(script, `File "payload\nexus.exe"`)
+	if guard < 0 || write < 0 || guard >= write {
+		t.Fatal("check for an unrelated uninstaller must run before any payload is copied")
 	}
 }

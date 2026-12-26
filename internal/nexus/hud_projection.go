@@ -3,11 +3,17 @@ package nexus
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	sdkcost "github.com/IAPro-Community/IAPro-SDK/cost"
+	sdkhud "github.com/IAPro-Community/IAPro-SDK/hud"
+
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -16,98 +22,29 @@ import (
 
 const hudProjectionCacheTTL = 15 * time.Second
 
-const (
-	HUDPrimaryAlert    = "ALERT"
-	HUDPrimaryMission  = "MISSION"
-	HUDPrimaryAgent    = "AGENT"
-	HUDPrimaryResource = "RESOURCE"
-	HUDPrimaryCapacity = "CAPACITY"
-	HUDPrimaryEmpty    = "EMPTY"
+// HUD read-model DTOs are the canonical SDK contracts. The Nexus composition
+// below adds only product-specific projections (typed cost evidence and
+// runtime attention) on top of the shared shape.
+type (
+	HUDPrimary        = sdkhud.HUDPrimary
+	HUDWindow         = sdkhud.HUDWindow
+	HUDProvider       = sdkhud.HUDProvider
+	HUDRecommendation = sdkhud.HUDRecommendation
+	HUDAgent          = sdkhud.HUDAgent
+	HUDMission        = sdkhud.HUDMission
+	HUDAlert          = sdkhud.HUDAlert
+	HUDCostKindTotal  = sdkhud.HUDCostKindTotal
+	HUDSystemState    = sdkhud.HUDSystemState
 )
 
-type HUDWindow struct {
-	Group            string     `json:"group,omitempty"`
-	Kind             string     `json:"kind"`
-	Label            string     `json:"label,omitempty"`
-	RemainingPercent *float64   `json:"remaining_percent,omitempty"`
-	ResetDescription string     `json:"reset_description,omitempty"`
-	ResetAt          *time.Time `json:"reset_at,omitempty"`
-	Status           string     `json:"status"`
-}
-
-type HUDProvider struct {
-	Provider       string      `json:"provider"`
-	Profile        string      `json:"profile"`
-	DisplayName    string      `json:"display_name,omitempty"`
-	Health         string      `json:"health"`
-	Availability   string      `json:"availability"`
-	CapacityState  string      `json:"capacity_state"`
-	Source         string      `json:"source,omitempty"`
-	Freshness      string      `json:"freshness"`
-	LastUpdated    *time.Time  `json:"last_updated,omitempty"`
-	RateLimited    bool        `json:"rate_limited"`
-	LimitingWindow *HUDWindow  `json:"limiting_window,omitempty"`
-	Windows        []HUDWindow `json:"windows"`
-}
-
-type HUDRecommendation struct {
-	Provider     string   `json:"provider"`
-	Profile      string   `json:"profile"`
-	DisplayName  string   `json:"display_name,omitempty"`
-	Score        float64  `json:"score"`
-	Confidence   string   `json:"confidence"`
-	Explanation  string   `json:"explanation"`
-	Alternatives []string `json:"alternatives,omitempty"`
-	Context      string   `json:"context"`
-}
-
-type HUDAgent struct {
-	ID        string     `json:"id"`
-	ProjectID string     `json:"project_id"`
-	Name      string     `json:"name"`
-	Role      string     `json:"role,omitempty"`
-	Status    string     `json:"status"`
-	Provider  string     `json:"provider,omitempty"`
-	Profile   string     `json:"profile,omitempty"`
-	Model     string     `json:"model,omitempty"`
-	RuntimeID string     `json:"runtime_id,omitempty"`
-	StartedAt *time.Time `json:"started_at,omitempty"`
-}
-
-type HUDMission struct {
-	RunID              string    `json:"run_id"`
-	ProjectID          string    `json:"project_id"`
-	State              string    `json:"state"`
-	CurrentStage       string    `json:"current_stage"`
-	CurrentTaskID      string    `json:"current_task_id,omitempty"`
-	CurrentTaskTitle   string    `json:"current_task_title,omitempty"`
-	Provider           string    `json:"provider,omitempty"`
-	Profile            string    `json:"profile,omitempty"`
-	CompletedPackages  int       `json:"completed_packages"`
-	TotalPackages      int       `json:"total_packages"`
-	NeedsUser          bool      `json:"needs_user"`
-	InterventionReason string    `json:"intervention_reason,omitempty"`
-	UpdatedAt          time.Time `json:"updated_at"`
-}
-
-type HUDAlert struct {
-	Fingerprint      string     `json:"fingerprint"`
-	Category         string     `json:"category"`
-	Severity         string     `json:"severity"`
-	Provider         string     `json:"provider,omitempty"`
-	Profile          string     `json:"profile,omitempty"`
-	Reason           string     `json:"reason,omitempty"`
-	RemainingPercent *float64   `json:"remaining_percent,omitempty"`
-	Acked            bool       `json:"acked"`
-	SnoozedUntil     *time.Time `json:"snoozed_until,omitempty"`
-	LastObservedAt   time.Time  `json:"last_observed_at"`
-}
-
-type HUDCostKindTotal struct {
-	Kind     string `json:"kind"`
-	MicroUSD int64  `json:"microusd"`
-	Count    int    `json:"count"`
-}
+const (
+	HUDPrimaryAlert    = sdkhud.HUDPrimaryAlert
+	HUDPrimaryMission  = sdkhud.HUDPrimaryMission
+	HUDPrimaryAgent    = sdkhud.HUDPrimaryAgent
+	HUDPrimaryResource = sdkhud.HUDPrimaryResource
+	HUDPrimaryCapacity = sdkhud.HUDPrimaryCapacity
+	HUDPrimaryEmpty    = sdkhud.HUDPrimaryEmpty
+)
 
 type HUDCostSummary struct {
 	Evidence                CostEvidenceState  `json:"evidence"`
@@ -119,31 +56,20 @@ type HUDCostSummary struct {
 	GeneratedAt             time.Time          `json:"generated_at,omitempty"`
 }
 
-type HUDPrimary struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id,omitempty"`
-}
-
-type HUDSystemState struct {
-	Capacity       string `json:"capacity"`
-	Resources      string `json:"resources"`
-	Agents         string `json:"agents"`
-	Missions       string `json:"missions"`
-	Cost           string `json:"cost"`
-	CacheTTLMillis int64  `json:"cache_ttl_millis"`
-}
-
 type HUDState struct {
-	GeneratedAt    time.Time          `json:"generated_at"`
-	ProjectID      string             `json:"project_id,omitempty"`
-	Providers      []HUDProvider      `json:"providers"`
-	Recommendation *HUDRecommendation `json:"recommendation,omitempty"`
-	Agents         []HUDAgent         `json:"agents"`
-	Missions       []HUDMission       `json:"missions"`
-	Alerts         []HUDAlert         `json:"alerts"`
-	Cost           *HUDCostSummary    `json:"cost,omitempty"`
-	Primary        HUDPrimary         `json:"primary"`
-	System         HUDSystemState     `json:"system"`
+	GeneratedAt      time.Time             `json:"generated_at"`
+	ProjectID        string                `json:"project_id,omitempty"`
+	Providers        []HUDProvider         `json:"providers"`
+	Recommendation   *HUDRecommendation    `json:"recommendation,omitempty"`
+	Agents           []HUDAgent            `json:"agents"`
+	Missions         []HUDMission          `json:"missions"`
+	Alerts           []HUDAlert            `json:"alerts"`
+	RuntimeAttention []HUDRuntimeAttention `json:"runtime_attention"`
+	// RuntimeFinished lists agents that ended their turn while nobody watched.
+	RuntimeFinished []HUDRuntimeAttention `json:"runtime_finished"`
+	Cost            *HUDCostSummary       `json:"cost,omitempty"`
+	Primary         HUDPrimary            `json:"primary"`
+	System          HUDSystemState        `json:"system"`
 }
 
 type HUDProjectionInput struct {
@@ -311,13 +237,14 @@ func BuildHUDProjection(input HUDProjectionInput) HUDState {
 		generatedAt = time.Now().UTC()
 	}
 	state := HUDState{
-		GeneratedAt: generatedAt,
-		ProjectID:   strings.TrimSpace(input.ProjectID),
-		Providers:   buildHUDProviders(input.Accounts, input.Capacity),
-		Agents:      buildHUDAgents(input.Agents, input.AgentDetails),
-		Missions:    buildHUDMissions(input.Runs, input.ProjectID),
-		Alerts:      buildHUDAlerts(input.Capacity),
-		System:      input.System,
+		GeneratedAt:      generatedAt,
+		ProjectID:        strings.TrimSpace(input.ProjectID),
+		Providers:        buildHUDProviders(input.Accounts, input.Capacity),
+		Agents:           buildHUDAgents(input.Agents, input.AgentDetails),
+		Missions:         buildHUDMissions(input.Runs, input.ProjectID),
+		Alerts:           buildHUDAlerts(input.Capacity),
+		RuntimeAttention: []HUDRuntimeAttention{},
+		System:           input.System,
 	}
 	if state.System.CacheTTLMillis == 0 {
 		state.System.CacheTTLMillis = hudProjectionCacheTTL.Milliseconds()
@@ -395,14 +322,42 @@ func loadHUDQuotaSnapshots() ([]ProviderAccount, error) {
 	}
 	accounts := make([]ProviderAccount, 0, len(profiles))
 	for _, p := range profiles {
+		acc := profile.GetAccountInfo(p.Provider, p.Name)
 		snapshot := profile.PeekUsageSnapshot(p.Provider, p.Name)
-		view := quota.BuildQuotaView(snapshot, snapshot.Account, "")
+		accountEmail := acc.Email
+		if accountEmail == "" {
+			accountEmail = snapshot.Account
+		}
+		view := quota.BuildQuotaView(snapshot, accountEmail, acc.Plan)
+		// For HUD display, if snapshot holds historical/session rollout windows that
+		// have not yet passed their reset window, present them as ESTIMATED instead
+		// of hiding active capacity behind an empty UNKNOWN placeholder.
+		if len(snapshot.Windows) > 0 && (len(view.ModelGroups) == 0 || (len(view.ModelGroups) == 1 && len(view.ModelGroups[0].Windows) > 0 && view.ModelGroups[0].Windows[0].Kind == "unknown")) {
+			now := time.Now()
+			active := false
+			for _, w := range snapshot.Windows {
+				if w.ResetTime == nil || w.ResetTime.After(now) {
+					active = true
+					break
+				}
+			}
+			if active {
+				view = quota.BuildQuotaViewFromDetails(p.Provider, p.Name, accountEmail, acc.Plan, string(model.UsageEstimated), snapshot.ModelName, snapshot.Windows)
+				view.Source = string(snapshot.Source)
+				view.Status = string(model.UsageEstimated)
+				view.FetchedAt = snapshot.FetchedAt
+			}
+		}
+		healthStr := string(acc.Health)
+		if healthStr == "" {
+			healthStr = "unknown"
+		}
 		accounts = append(accounts, ProviderAccount{
 			ID:           p.Provider + ":" + p.Name,
 			Provider:     p.Provider,
 			Profile:      p.Name,
 			DisplayName:  p.Provider + " (" + p.Name + ")",
-			Health:       "unknown",
+			Health:       healthStr,
 			Available:    view.IsAvailable(),
 			AvailReasons: &view.AvailReasons,
 			QuotaView:    &view,
@@ -481,14 +436,18 @@ func buildHUDProviders(accounts []ProviderAccount, capacity CapacityStatus) []HU
 		}
 
 		qv := account.QuotaView
-		item.Source = qv.Source
-		item.Freshness = nonEmptyUpper(qv.Status)
+		if qv.Source != "" && !strings.EqualFold(qv.Source, "NONE") {
+			item.Source = qv.Source
+		}
+		if qv.Status != "" && !strings.EqualFold(qv.Status, "UNKNOWN") {
+			item.Freshness = nonEmptyUpper(qv.Status)
+		}
 		item.Availability = availabilityFromAccount(account, qv.AvailReasons.UnknownQuota)
 		if !qv.FetchedAt.IsZero() {
 			fetched := qv.FetchedAt
 			item.LastUpdated = &fetched
 		}
-		item.Windows = item.Windows[:0]
+		var validWindows []HUDWindow
 		for _, group := range qv.ModelGroups {
 			for _, window := range group.Windows {
 				remaining := window.Remaining
@@ -496,16 +455,21 @@ func buildHUDProviders(accounts []ProviderAccount, capacity CapacityStatus) []HU
 				if strings.ToLower(window.Kind) != "unknown" && nonEmptyUpper(window.Status) != "UNKNOWN" {
 					remainingPtr = &remaining
 				}
-				item.Windows = append(item.Windows, HUDWindow{
-					Group:            group.Name,
-					Kind:             window.Kind,
-					Label:            window.Label,
-					RemainingPercent: remainingPtr,
-					ResetDescription: window.ResetDesc,
-					ResetAt:          window.ResetTime,
-					Status:           nonEmptyUpper(window.Status),
-				})
+				if remainingPtr != nil || (window.Kind != "" && strings.ToLower(window.Kind) != "unknown") {
+					validWindows = append(validWindows, HUDWindow{
+						Group:            group.Name,
+						Kind:             window.Kind,
+						Label:            window.Label,
+						RemainingPercent: remainingPtr,
+						ResetDescription: window.ResetDesc,
+						ResetAt:          window.ResetTime,
+						Status:           nonEmptyUpper(window.Status),
+					})
+				}
 			}
+		}
+		if len(validWindows) > 0 {
+			item.Windows = validWindows
 		}
 		if pct, kind := qv.Bottleneck(); kind != "" {
 			limiting := HUDWindow{Kind: kind, RemainingPercent: &pct, Status: nonEmptyUpper(qv.Status)}
@@ -664,65 +628,110 @@ func buildHUDAlerts(capacity CapacityStatus) []HUDAlert {
 	return out
 }
 
+// buildHUDCost projects the host-owned cost observations through the shared
+// SDK evidence projection. Every cost class stays separated: provider-reported
+// spend is never mixed with estimates, inferred or unclassified amounts.
 func buildHUDCost(summary CostSummary, observations []store.CostObservation) *HUDCostSummary {
-	byKind := map[string]*HUDCostKindTotal{}
-	for _, observation := range observations {
-		if observation.CostMicroUSD == nil {
+	projection, err := sdkcost.ProjectEvidence(costEvidenceObservations(observations))
+	if err != nil {
+		// The host store validates kind, cost and identity before persisting.
+		// A projection failure means the ledger holds evidence the shared
+		// contract rejects; publish no cost breakdown instead of inventing one.
+		slog.Warn("hud cost projection rejected", "error", err)
+		return nil
+	}
+	kinds := []HUDCostKindTotal{
+		{Kind: string(sdkcost.ProviderReported), MicroUSD: projection.ProviderReportedMicroUSD, Count: int(projection.ReportedCostObservations)},
+		{Kind: string(sdkcost.APIEquivalentEstimate), MicroUSD: projection.APIEquivalentMicroUSD, Count: int(projection.EquivalentCostObservations)},
+		{Kind: string(sdkcost.Inferred), MicroUSD: projection.InferredMicroUSD, Count: int(projection.InferredCostObservations)},
+		{Kind: string(sdkcost.Unclassified), MicroUSD: projection.UnclassifiedMicroUSD, Count: int(projection.UnclassifiedCostObservations)},
+	}
+	present := kinds[:0]
+	for _, kind := range kinds {
+		if kind.Count == 0 && kind.MicroUSD == 0 {
 			continue
 		}
-		kind := nonEmptyUpper(observation.CostKind)
-		total := byKind[kind]
-		if total == nil {
-			total = &HUDCostKindTotal{Kind: kind}
-			byKind[kind] = total
-		}
-		total.MicroUSD += *observation.CostMicroUSD
-		total.Count++
+		present = append(present, kind)
 	}
-	kinds := make([]HUDCostKindTotal, 0, len(byKind))
-	for _, total := range byKind {
-		kinds = append(kinds, *total)
-	}
-	sort.Slice(kinds, func(i, j int) bool { return kinds[i].Kind < kinds[j].Kind })
+	sort.Slice(present, func(i, j int) bool { return present[i].Kind < present[j].Kind })
 	return &HUDCostSummary{
 		Evidence:                summary.CostEvidence,
 		TokenEvidence:           summary.TokenEvidence,
 		KnownMicroUSD:           summary.Aggregate.CostMicroUSD,
 		UnknownObservationCount: summary.Aggregate.UnknownCostObservations,
 		BudgetLevel:             summary.Budget.Level,
-		ByKind:                  kinds,
+		ByKind:                  present,
 		GeneratedAt:             summary.GeneratedAt,
 	}
 }
 
+// costEvidenceObservations adapts the host ledger rows to the shared evidence
+// contract. Rows without identity or with an unknown class become unclassified
+// evidence instead of disappearing from the projection.
+func costEvidenceObservations(observations []store.CostObservation) []sdkcost.EvidenceObservation {
+	out := make([]sdkcost.EvidenceObservation, 0, len(observations))
+	seen := make(map[string]bool, len(observations))
+	for index, observation := range observations {
+		identity := strings.TrimSpace(observation.ID)
+		if identity == "" {
+			// The shared projection requires a stable opaque identity to
+			// deduplicate observations; the host owns that dimension.
+			identity = fmt.Sprintf("cost-observation-%d", index)
+		}
+		if seen[identity] {
+			continue
+		}
+		seen[identity] = true
+		kind := sdkcost.EvidenceKind(strings.ToUpper(strings.TrimSpace(observation.CostKind)))
+		switch kind {
+		case sdkcost.ProviderReported, sdkcost.APIEquivalentEstimate, sdkcost.Inferred:
+		default:
+			kind = sdkcost.Unclassified
+		}
+		microUSD := observation.CostMicroUSD
+		if microUSD != nil && *microUSD < 0 {
+			microUSD = nil
+		}
+		out = append(out, sdkcost.EvidenceObservation{
+			ID:       identity,
+			Kind:     kind,
+			MicroUSD: microUSD,
+			Tokens: sdkcost.TokenUsage{
+				Input:       observation.InputTokens,
+				CachedInput: observation.CachedInputTokens,
+				Output:      observation.OutputTokens,
+				Reasoning:   observation.ReasoningTokens,
+			},
+			DurationMS: durationPointer(observation.DurationMS),
+			Provider:   observation.Provider,
+			Model:      observation.Model,
+			Source:     observation.Source,
+			Status:     observation.Status,
+			ObservedAt: observation.ObservedAt,
+		})
+	}
+	return out
+}
+
+func durationPointer(value int64) *int64 {
+	if value <= 0 {
+		return nil
+	}
+	duration := value
+	return &duration
+}
+
+// chooseHUDPrimary delegates the fixed attention priority to the shared SDK
+// contract. Product-only fields (runtime attention, typed cost evidence) do
+// not participate in primary selection.
 func chooseHUDPrimary(state HUDState) HUDPrimary {
-	for _, alert := range state.Alerts {
-		if alert.Severity == "CRITICAL" {
-			return HUDPrimary{Kind: HUDPrimaryAlert, ID: alert.Fingerprint}
-		}
-	}
-	for _, mission := range state.Missions {
-		if mission.NeedsUser {
-			return HUDPrimary{Kind: HUDPrimaryMission, ID: mission.RunID}
-		}
-	}
-	for _, mission := range state.Missions {
-		if mission.State == string(runner.StateBlockedNeedsUser) {
-			return HUDPrimary{Kind: HUDPrimaryMission, ID: mission.RunID}
-		}
-	}
-	for _, agent := range state.Agents {
-		if agent.Status == "WORKING" {
-			return HUDPrimary{Kind: HUDPrimaryAgent, ID: agent.ID}
-		}
-	}
-	if state.Recommendation != nil {
-		return HUDPrimary{Kind: HUDPrimaryResource, ID: strings.Trim(state.Recommendation.Provider+":"+state.Recommendation.Profile, ":")}
-	}
-	if len(state.Providers) > 0 {
-		return HUDPrimary{Kind: HUDPrimaryCapacity}
-	}
-	return HUDPrimary{Kind: HUDPrimaryEmpty}
+	return sdkhud.ChoosePrimary(sdkhud.HUDState{
+		Alerts:         state.Alerts,
+		Missions:       state.Missions,
+		Agents:         state.Agents,
+		Recommendation: state.Recommendation,
+		Providers:      state.Providers,
+	})
 }
 
 func availabilityFromAccount(account ProviderAccount, unknownQuota bool) string {

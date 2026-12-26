@@ -3,8 +3,10 @@ package host
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +69,7 @@ var (
 		regexp.MustCompile(`(?i)select all that apply`),
 		regexp.MustCompile(`(?i)press\s+(?:space|espaço).{0,40}toggle`),
 		regexp.MustCompile(`(?i)space to (?:select|toggle)`),
+		regexp.MustCompile(`(?i)^press (?:enter|return) to (?:select|confirm)\b`),
 	}
 
 	// Numbered bullets alone are agent narration, not a choice prompt.
@@ -91,9 +94,9 @@ var (
 	// agent narration quoting "CreateProcessW failed: …" or checklist rows
 	// (FC-01 | … | STILL_PRESENT | CI run …) does not OS-notify.
 	errorPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)^error:\s+\S+`),
-		regexp.MustCompile(`(?i)^failed:\s+\S+`),
-		regexp.MustCompile(`(?i)^exited with code [1-9]`),
+		regexp.MustCompile(`(?i)^(?:error|fatal error|uncaught exception|panic):\s+\S+`),
+		regexp.MustCompile(`(?i)^(?:failed|failure):\s+\S+`),
+		regexp.MustCompile(`(?i)^(?:process )?exited with code [1-9]`),
 	}
 
 	errorCitationNoise = []*regexp.Regexp{
@@ -122,27 +125,31 @@ func ExtractOSCTitle(raw string) string {
 // PTY regex is only a TERMINAL-mode fallback: when ControlLevel is EVENTS/CONTROL_API
 // (structured provider events), ProcessChunk is a no-op for classification.
 type AttentionDetector struct {
-	mu               sync.Mutex
-	runtimeID        string
-	providerID       string
-	profileID        string
-	workspace        string
-	projectID        string
-	projectName      string
-	agentID          string
-	controlLevel     registry.ControlLevel
-	structuredEvents bool
-	buffer           strings.Builder
-	lastState        registry.RuntimeState
-	lastReason       string
-	lastKind         string
-	lastPrompt       string
-	lastTitle        string
-	lastOSCTitle     string
-	lastFingerprint  string
-	lastUpdateAt     time.Time
-	registry         *registry.Registry
-	onAttention      func(reason, context, dynamicTitle string, state registry.RuntimeState)
+	mu                sync.Mutex
+	runtimeID         string
+	providerID        string
+	profileID         string
+	workspace         string
+	projectID         string
+	projectName       string
+	agentID           string
+	controlLevel      registry.ControlLevel
+	structuredEvents  bool
+	buffer            strings.Builder
+	lastState         registry.RuntimeState
+	lastReason        string
+	lastKind          string
+	lastPrompt        string
+	lastTitle         string
+	lastOSCTitle      string
+	oscTail           string
+	nativeStatus      bool
+	nativeRoot        bool // a report about the agent itself, not a sub-task, was seen
+	lastFingerprint   string
+	runtimeGeneration string
+	lastUpdateAt      time.Time
+	registry          *registry.Registry
+	onAttention       func(reason, context, dynamicTitle string, state registry.RuntimeState)
 }
 
 // NewAttentionDetector creates an attention detector for a session.
@@ -196,6 +203,14 @@ func (d *AttentionDetector) SetRegistry(reg *registry.Registry) {
 	d.registry = reg
 }
 
+// SetRuntimeGeneration binds this detector to one SessionHost incarnation.
+// Delayed events from an old host cannot rewrite an equivalent runtime ID.
+func (d *AttentionDetector) SetRuntimeGeneration(hostGeneration, providerGeneration int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.runtimeGeneration = fmt.Sprintf("%d:%d", hostGeneration, providerGeneration)
+}
+
 func (d *AttentionDetector) ownerRegistry() *registry.Registry {
 	if d.registry != nil {
 		return d.registry
@@ -234,6 +249,44 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	defer d.mu.Unlock()
 
 	raw := string(chunk)
+	// Parse native program-status messages before any PTY heuristics.
+	// A native status is a self-report, not a remote-approval contract.
+	if !isShellProvider(d.providerID) {
+		d.oscTail += raw
+		if len(d.oscTail) > 4096 {
+			d.oscTail = d.oscTail[len(d.oscTail)-4096:]
+		}
+		reports, consumed := parseOSC7501(d.oscTail)
+		d.oscTail = d.oscTail[consumed:]
+		applied := false
+		for _, status := range reports {
+			// A child process can also write program-status frames. Never
+			// use a child's completion to mark the coding agent as done.
+			app := strings.ToLower(status.App)
+			provider := strings.ToLower(d.providerID)
+			ownsStatus := app == provider ||
+				(provider == "agy" && (app == "antigravity" || app == "antigravity-cli")) ||
+				(provider == "claude" && app == "claude-code")
+			if !ownsStatus {
+				continue
+			}
+			applied = true
+			if status.ID == "" {
+				d.nativeRoot = true
+			} else if (d.nativeRoot || strings.Contains(status.ID, "/")) && status.State != "blocked" {
+				// A sub-task that ends does not end the agent's turn. One that
+				// asks something still needs the user.
+				continue
+			}
+			d.applyNativeStatusLocked(status, "osc7501", "", nil)
+		}
+		if applied {
+			return
+		}
+		if d.nativeStatus {
+			return
+		}
+	}
 	oscTitle := ExtractOSCTitle(raw)
 	if oscTitle != "" && !isChromeLine(oscTitle) {
 		d.applyOSCTitleLocked(oscTitle)
@@ -255,6 +308,11 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	cleanText := stripANSIKeepNewlines(d.buffer.String())
 	recentLines := recentUsefulLines(cleanText, 2)
+	// AGY's ask_question UI redraws the prompt, options and key hints on
+	// separate TUI lines, frequently with the actual question outside the
+	// last two rows. Expand *only* the explicit questionnaire recognizer.
+	// Do not broaden generic free-text/? detection (false positive risk).
+	questionnaireLines := recentUsefulLines(cleanText, 14)
 	lastLine := ""
 	if len(recentLines) > 0 {
 		lastLine = recentLines[len(recentLines)-1]
@@ -268,7 +326,7 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	dynamicTitle := ""
 
 	if shellQuestionnaire && !heuristic {
-		if ctx, pk := classifyQuestionnaire(recentLines); ctx != "" && pk != PromptKindNone {
+		if ctx, pk := classifyQuestionnaire(questionnaireLines); ctx != "" && pk != PromptKindNone {
 			state = registry.StateWaiting
 			reason = "QUESTION"
 			kind = AttentionNeedsUser
@@ -298,7 +356,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		}
 
 		if reason == "" && lastLine != "" && isLiveErrorLine(lastLine) {
-			state = registry.StateFailed
+			// Printed text never proves that the process ended: see
+			// applyNativeStatusLocked. waitProcess records a real exit.
 			reason = "ERROR"
 			kind = AttentionError
 			attentionCtx = lastLine
@@ -319,7 +378,14 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		}
 
 		if reason == "" {
-			if ctx, pk := classifyNeedsUser(recentLines); ctx != "" && pk != PromptKindNone {
+			if ctx, pk := classifyQuestionnaire(questionnaireLines); ctx != "" && pk != PromptKindNone {
+				state = registry.StateWaiting
+				reason = "QUESTION"
+				kind = AttentionNeedsUser
+				promptKind = pk
+				attentionCtx = truncateRunes(ctx, 200)
+				dynamicTitle = d.projectName + " · " + truncateRunes(attentionCtx, 72)
+			} else if ctx, pk := classifyNeedsUser(recentLines); ctx != "" && pk != PromptKindNone {
 				state = registry.StateWaiting
 				reason = "QUESTION"
 				kind = AttentionNeedsUser
@@ -343,7 +409,7 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
-		fingerprint = attentionFingerprint(d.runtimeID, promptKind, attentionCtx)
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, attentionCtx, time.Now()))
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
@@ -374,6 +440,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		PromptKind:   promptKind,
 		Kind:         kind,
 		Fingerprint:  fingerprint,
+		Source:       "INFERRED",
+		Generation:   d.runtimeGeneration,
 		ProjectID:    d.projectID,
 		ProjectName:  d.projectName,
 		TaskSummary:  attentionCtx,
@@ -407,9 +475,11 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		))
 	} else if kind == AttentionError && fingerprint != "" && fingerprint != prevFingerprint {
 		_ = notify.Default().Notify(notify.Payload{
-			Title: "Nexus · " + d.projectName,
-			Body:  "Erro no terminal: " + attentionCtx + " — Abra o Nexus para revisar.",
-			Tag:   fingerprint,
+			Title:      "Nexus · " + d.projectName,
+			Body:       "Erro no terminal: " + attentionCtx + " — Abra o Nexus para revisar.",
+			Tag:        fingerprint,
+			Category:   notify.CategoryCriticalFailure,
+			EpisodeKey: fingerprint,
 		})
 	} else if reason == "TASK_COMPLETED" {
 		data := map[string]any{
@@ -439,6 +509,142 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	}
 }
 
+// attentionEvidenceSource describes whether lifecycle or response-submission
+// evidence came from a provider, a correlated local adapter, or inference.
+func attentionEvidenceSource(source string) string {
+	switch source {
+	case "acp", "pi_rpc":
+		return "AUTHORITATIVE"
+	case "acp_response_submitted", "pi_rpc_response_submitted":
+		return "SIGNALLED"
+	case "osc7501":
+		return "SIGNALLED"
+	default:
+		return "INFERRED"
+	}
+}
+
+// ApplyProviderSignal ingests a structured provider lifecycle update or a
+// correlated response-submitted signal from a native interaction adapter.
+func (d *AttentionDetector) ApplyProviderSignal(state, kind, summary, source, interactionID string) {
+	d.ApplyProviderSignalWithOptions(state, kind, summary, source, interactionID, nil)
+}
+
+// ApplyProviderSignalWithOptions carries exact choices from a structured
+// provider protocol. Text scraped from a terminal never enters this path.
+func (d *AttentionDetector) ApplyProviderSignalWithOptions(state, kind, summary, source, interactionID string, options []registry.AttentionOption) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch source {
+	case "acp", "pi_rpc", "acp_response_submitted", "pi_rpc_response_submitted":
+	default:
+		return
+	}
+	summary = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, summary)
+	summary = truncateRunes(summary, 320)
+	d.applyNativeStatusLocked(oscStatus{State: state, Kind: kind, Message: summary, App: d.providerID}, source, interactionID, options)
+}
+
+func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, interactionID string, options []registry.AttentionOption) {
+	state := registry.StateRunning
+	reason := "WORKING"
+	kind := AttentionWorking
+	promptKind := PromptKindNone
+	context := status.Message
+	switch status.State {
+	case "blocked":
+		state = registry.StateWaiting
+		kind = AttentionNeedsUser
+		// OSC 7501 signals that an interaction exists, but provides no
+		// correlated response protocol: show the question, open the terminal.
+		promptKind = "native_status"
+		if source != "osc7501" && len(options) > 0 {
+			promptKind = PromptKindChoice
+		}
+		switch status.Kind {
+		case "permission":
+			reason = "APPROVAL"
+		case "auth":
+			reason = "AUTH"
+		default:
+			reason = "QUESTION"
+		}
+		if context == "" {
+			context = "Agent requires your attention in the terminal"
+		}
+	case "done":
+		reason, kind = "TASK_COMPLETED", AttentionCompleted
+	case "cancelled":
+		reason, kind = "CANCELLED", AttentionIdle
+	case "error":
+		// The turn failed, not the process. FAILED is final in the registry and
+		// would silence every later question of a session that is still open.
+		reason, kind = "ERROR", AttentionError
+	case "idle":
+		reason, kind = "IDLE", AttentionIdle
+	}
+	title := d.projectName + " · " + strings.ToUpper(d.providerID)
+	if context != "" {
+		title = d.projectName + " · " + truncateRunes(context, 72)
+	}
+	fingerprint := ""
+	if kind == AttentionNeedsUser || kind == AttentionError {
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, context, time.Now()))
+		if source != "osc7501" && interactionID != "" {
+			fingerprint = attentionFingerprint(d.runtimeID, promptKind, interactionID)
+		}
+	}
+	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind {
+		return
+	}
+	if status.State == "working" && d.lastKind == AttentionWorking && d.nativeStatus {
+		return
+	}
+	previous := d.lastFingerprint
+	d.nativeStatus = true
+	d.lastState, d.lastReason, d.lastKind = state, reason, kind
+	d.lastPrompt, d.lastTitle, d.lastFingerprint = promptKind, title, fingerprint
+	d.lastUpdateAt = time.Now()
+	_ = d.ownerRegistry().UpdateAttentionMeta(d.runtimeID, registry.AttentionUpdate{
+		State: state, Reason: reason, Kind: kind, Context: context,
+		PromptKind: promptKind, Fingerprint: fingerprint,
+		Source: attentionEvidenceSource(source), InteractionID: interactionID,
+		Options:    options,
+		Generation: d.runtimeGeneration,
+		ProjectID:  d.projectID, ProjectName: d.projectName, DynamicTitle: title,
+	})
+	if kind == AttentionNeedsUser && fingerprint != previous {
+		data := map[string]any{
+			"project_id":          d.projectID,
+			"project_name":        d.projectName,
+			"attention_reason":    reason,
+			"attention_kind":      kind,
+			"prompt_kind":         promptKind,
+			"context":             context,
+			"dynamic_title":       title,
+			"fingerprint":         fingerprint,
+			"interaction_id":      interactionID,
+			"source":              source,
+			"response_capability": "focus_terminal",
+		}
+		if d.agentID != "" {
+			data["agent_id"] = d.agentID
+		}
+		events.DefaultBus().Publish(events.NewEvent(
+			d.runtimeID, d.providerID, d.profileID, events.EventApprovalRequired,
+			"["+d.projectName+"] "+context, data,
+		))
+	}
+	if d.onAttention != nil {
+		d.onAttention(reason, context, title, state)
+	}
+}
+
 // applyOSCTitleLocked records the raw terminal settitle (OSC 0/2) without
 // scraping agent narration or clearing an active wait/error.
 func (d *AttentionDetector) applyOSCTitleLocked(title string) {
@@ -452,19 +658,58 @@ func (d *AttentionDetector) applyOSCTitleLocked(title string) {
 	}
 }
 
+// Clear resets all internal attention state, buffers, and prompts.
+func (d *AttentionDetector) Clear() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.buffer.Reset()
+	d.oscTail = ""
+	d.lastReason = ""
+	d.lastKind = AttentionIdle
+	d.lastPrompt = PromptKindNone
+	d.lastFingerprint = ""
+	d.nativeStatus = false
+	d.nativeRoot = false
+	d.lastState = registry.StateStopped
+}
+
 func classifyQuestionnaire(lines []string) (context string, promptKind string) {
 	if len(lines) == 0 {
 		return "", PromptKindNone
 	}
-	for i := len(lines) - 1; i >= 0; i-- {
+	// A questionnaire must be visible in the CURRENT terminal repaint,
+	// not merely mentioned in a long log or older scrollback. In the
+	// fallback PTY path we require an interactive marker within the final
+	// 6 useful lines (question counter, selection instructions, or footer).
+	// Generic text "ask_question" alone is not a sufficient signal.
+	latest := len(lines) - 1
+	for i := latest; i >= 0 && latest-i < 6; i-- {
 		line := strings.TrimSpace(lines[i])
 		if line == "" || isChromeLine(line) || isGarbageAttentionText(line) {
 			continue
 		}
 		for _, p := range questionnairePatterns {
-			if p.MatchString(line) {
-				return line, PromptKindChoice
+			if !p.MatchString(line) {
+				continue
 			}
+			// Avoid treating generated prose, code blocks and terminal
+			// logs that only *mention* ask_question as live prompts.
+			if strings.Contains(line, "`") || strings.Contains(line, "|") {
+				continue
+			}
+			// Prefer the actual numbered question over a "Select all"
+			// footer. Both are bounded, sanitized display metadata.
+			for j := i; j >= 0 && i-j < 8; j-- {
+				candidate := strings.TrimSpace(lines[j])
+				if candidate == "" || isGarbageAttentionText(candidate) {
+					continue
+				}
+				if strings.HasPrefix(strings.ToLower(candidate), "question ") ||
+					strings.HasPrefix(strings.ToLower(candidate), "pergunta ") {
+					return candidate, PromptKindChoice
+				}
+			}
+			return line, PromptKindChoice
 		}
 	}
 	return "", PromptKindNone
@@ -710,6 +955,28 @@ func attentionFingerprint(runtimeID, promptKind, context string) string {
 	norm := strings.ToLower(strings.Join(strings.Fields(context), " "))
 	sum := sha256.Sum256([]byte(runtimeID + "|" + promptKind + "|" + norm))
 	return hex.EncodeToString(sum[:8])
+}
+
+// rateLimitBannerPattern detects provider rate-limit banners. Their text
+// carries a volatile retry countdown or reset clock ("Try again in 37
+// minutes"), so hashing the exact line would mint a new fingerprint on every
+// retry and re-notify the user for the same episode.
+var rateLimitBannerPattern = regexp.MustCompile(`(?i)\b429\b|too many requests|rate limit`)
+
+// rateLimitFingerprintBucket coalesces one provider rate-limit episode into a
+// bounded window: repeats inside the bucket stay silent, and a real recurrence
+// after it notifies again.
+const rateLimitFingerprintBucket = 30 * time.Minute
+
+// errorFingerprintContext replaces a rate-limit banner with a stable bucket
+// key. The notification body still shows the honest line; only the dedupe
+// identity is canonicalized.
+func errorFingerprintContext(kind, context string, now time.Time) string {
+	if kind != AttentionError || !rateLimitBannerPattern.MatchString(context) {
+		return context
+	}
+	bucket := now.Unix() / int64(rateLimitFingerprintBucket/time.Second)
+	return "rate-limit-bucket-" + strconv.FormatInt(bucket, 10)
 }
 
 func formatDesktopAttentionBody(promptKind, context string) string {

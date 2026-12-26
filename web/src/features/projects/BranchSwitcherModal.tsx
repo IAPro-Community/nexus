@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, GitBranch, Plus, RefreshCw } from 'lucide-react';
+import { linkedGitWorktrees, linkedWorktreeForBranch } from './gitWorktrees';
+import styles from './BranchSwitcherModal.module.scss';
 import {
   Button,
   Dialog,
@@ -11,20 +13,19 @@ import {
   InlineAlert,
 } from '../../design-system';
 import { nexus } from '../../nexus/api';
+import type { ProjectHead } from '../../nexus/useProjectHead';
 import type { GitBranchesResult, Project } from '../../types';
 
 interface BranchSwitcherModalProps {
-  open: boolean;
+  head: ProjectHead;
   onClose: () => void;
   project: Project;
-  onBranchChanged?: (newBranch: string) => void;
 }
 
 export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
-  open,
+  head,
   onClose,
   project,
-  onBranchChanged,
 }) => {
   const { t } = useTranslation();
   const [data, setData] = useState<GitBranchesResult | null>(null);
@@ -36,30 +37,34 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const { read } = head;
+  const mounted = useRef(false);
   const loadBranches = useCallback(async () => {
-    if (!project?.id) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await nexus.getProjectBranches(project.id);
-      setData(res);
-    } catch (err: any) {
-      setError(err?.message || t('git.listFailed'));
+      setData(await read());
+    } catch (err) {
+      setData(null);
+      setError(err instanceof Error ? err.message : t('git.listFailed'));
     } finally {
       setLoading(false);
     }
-  }, [project?.id, t]);
+  }, [read, t]);
 
   useEffect(() => {
-    if (open) {
-      setSearch('');
-      setShowCreate(false);
-      setNewBranchName('');
-      setError(null);
-      setSuccessMsg(null);
-      void loadBranches();
-    }
-  }, [open, loadBranches]);
+    mounted.current = true;
+    void loadBranches();
+    return () => {
+      mounted.current = false;
+    };
+  }, [loadBranches]);
+
+  useEffect(() => {
+    if (!successMsg) return;
+    const timer = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(timer);
+  }, [successMsg, onClose]);
 
   const handleCheckout = async (branchName: string, isNew = false) => {
     if (!branchName.trim() || switching) return;
@@ -68,33 +73,30 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
     setSuccessMsg(null);
     try {
       const res = await nexus.checkoutProjectBranch(project.id, branchName.trim(), isNew);
-      if (res.success) {
+      if (res.success && mounted.current) {
         setSuccessMsg(t('git.switchedSuccess', { branch: res.current_branch }));
-        onBranchChanged?.(res.current_branch);
-        setTimeout(() => {
-          onClose();
-        }, 500);
+        head.onCheckout(res.current_branch);
       }
-    } catch (err: any) {
-      setError(err?.message || t('git.switchFailed'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('git.switchFailed'));
     } finally {
       setSwitching(false);
     }
   };
 
-  const currentBranch = data?.current_branch || project.default_branch || 'main';
-  const allBranches = data?.branches || [currentBranch];
+  const allBranches = data?.branches || [];
   const filtered = allBranches.filter((b) => b.toLowerCase().includes(search.toLowerCase().trim()));
+  const linkedWorktrees = linkedGitWorktrees(data?.worktrees);
 
   return (
-    <Dialog open={open} onClose={onClose} title={`${t('git.switchBranch')} · ${project.name}`}>
+    <Dialog open onClose={onClose} title={`${t('git.switchBranch')} · ${project.name}`}>
       <div className="nx-branch-switcher">
         {/* Current status bar */}
         <div className="nx-branch-status-row">
           <div className="nx-branch-current">
             <GitBranch size={14} className="nx-accent-icon" />
             <span>{t('git.currentBranch')}:</span>
-            <strong>{currentBranch}</strong>
+            <strong>{head.label}</strong>
           </div>
           {data && (
             <Badge tone={data.is_clean ? 'success' : 'warning'}>
@@ -178,7 +180,8 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
           ) : (
             <ul className="nx-branch-items" role="listbox" aria-label={t('git.branchesAriaLabel')}>
               {filtered.map((branch) => {
-                const isActive = branch === currentBranch;
+                const isActive = branch === head.branch;
+                const occupied = linkedWorktreeForBranch(linkedWorktrees, branch);
                 return (
                   <li key={branch}>
                     <button
@@ -187,12 +190,20 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
                       aria-selected={isActive}
                       className={`nx-branch-item ${isActive ? 'nx-branch-item--active' : ''}`}
                       onClick={() => handleCheckout(branch, false)}
-                      disabled={switching}
+                      disabled={switching || isActive || Boolean(occupied)}
+                      title={
+                        occupied
+                          ? t('git.branchInWorktreePath', { path: occupied.path })
+                          : undefined
+                      }
                     >
                       <div className="nx-branch-item-name">
                         <GitBranch size={13} className="nx-branch-icon" />
                         <span className="nx-branch-text">{branch}</span>
                       </div>
+                      {occupied && (
+                        <span className={styles.occupiedBadge}>{t('git.branchInWorktree')}</span>
+                      )}
                       {isActive && (
                         <span className="nx-branch-active-badge">
                           <Check size={12} /> {t('git.active')}
@@ -205,6 +216,35 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
             </ul>
           )}
         </div>
+
+        {data?.worktrees_available === false && (
+          <InlineAlert tone="warning">{t('git.worktreesUnavailable')}</InlineAlert>
+        )}
+
+        {linkedWorktrees.length > 0 && (
+          <section className={styles.worktreeSection} aria-label={t('git.linkedWorktrees')}>
+            <div className={styles.worktreeHeading}>
+              <strong>{t('git.linkedWorktrees')}</strong>
+              <span>{linkedWorktrees.length}</span>
+            </div>
+            <p className={styles.worktreeHint}>{t('git.worktreeReadOnlyHint')}</p>
+            <ul className={styles.worktreeList}>
+              {linkedWorktrees.map((worktree) => (
+                <li key={worktree.path} className={styles.worktreeRow}>
+                  <span className={styles.worktreeBranch}>
+                    <GitBranch size={13} aria-hidden />
+                    {worktree.detached ? t('git.detachedHead') : worktree.branch}
+                    {worktree.locked && <Badge tone="warning">{t('git.worktreeLocked')}</Badge>}
+                    {worktree.prunable && <Badge tone="warning">{t('git.worktreePrunable')}</Badge>}
+                  </span>
+                  <code className={styles.worktreePath} title={worktree.path}>
+                    {worktree.path}
+                  </code>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Remote branches hint */}
         {data && data.remote_branches && data.remote_branches.length > 0 && (

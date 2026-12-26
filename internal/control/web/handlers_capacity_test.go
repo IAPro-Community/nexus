@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 	"time"
@@ -84,6 +85,33 @@ func TestCapacityEndpoints(t *testing.T) {
 		}
 	})
 
+	t.Run("GET /api/v1/capacity/pace.csv exports only safe headings", func(t *testing.T) {
+		resp, err := client.Get(srv.URL() + "/api/v1/capacity/pace.csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200, got %d", resp.StatusCode)
+		}
+		if ct := resp.Header.Get("Content-Type"); ct != "text/csv; charset=utf-8" {
+			t.Fatalf("incorrect CSV content type: %s", ct)
+		}
+		if resp.Header.Get("Cache-Control") != "private, no-store" {
+			t.Fatal("pace export must disable shared/browser caches")
+		}
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.HasPrefix(data, []byte("provider,profile,quota_group,window,")) {
+			t.Fatalf("unexpected CSV header: %q", data)
+		}
+		if bytes.Contains(data, []byte("account_scope")) {
+			t.Fatal("scope identifiers must not appear in exported CSV")
+		}
+	})
+
 	t.Run("PUT /api/v1/capacity/preferences rejects hysteresis inversion", func(t *testing.T) {
 		bad, _ := json.Marshal(store.CapacityPreferences{
 			WarningThreshold: 5, CriticalThreshold: 10, ExhaustedThreshold: 0,
@@ -99,6 +127,8 @@ func TestCapacityEndpoints(t *testing.T) {
 	t.Run("PUT /api/v1/capacity/preferences applies lifecycle immediately", func(t *testing.T) {
 		prefs := store.DefaultCapacityPreferences()
 		prefs.BackgroundEnabled = true
+		prefs.NotifyActionRequired = false
+		prefs.NotifyQuotaLow = true
 		body, _ := json.Marshal(prefs)
 		resp := putJSON(t, client, csrf, srv.URL()+"/api/v1/capacity/preferences", body)
 		if resp.StatusCode != http.StatusOK {
@@ -114,8 +144,37 @@ func TestCapacityEndpoints(t *testing.T) {
 		if !saved.BackgroundEnabled {
 			t.Error("expected background_enabled persisted true")
 		}
+		if saved.NotifyActionRequired || !saved.NotifyQuotaLow {
+			t.Errorf("expected notification categories persisted, got action=%v quota_low=%v",
+				saved.NotifyActionRequired, saved.NotifyQuotaLow)
+		}
 		if !nexus.Default().CapacityMonitorRunning() {
 			t.Fatal("background opt-in must start capacity monitor without restart")
+		}
+
+		patchBody := []byte(`{"notify_runtime_connection":true}`)
+		patchReq, err := http.NewRequest(http.MethodPatch, srv.URL()+"/api/v1/capacity/preferences", bytes.NewReader(patchBody))
+		if err != nil {
+			t.Fatal(err)
+		}
+		patchReq.Header.Set("Content-Type", "application/json")
+		patchReq.Header.Set("X-CSRF-Token", csrf)
+		patchResp, err := client.Do(patchReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if patchResp.StatusCode != http.StatusOK {
+			patchResp.Body.Close()
+			t.Fatalf("category PATCH expected 200, got %d", patchResp.StatusCode)
+		}
+		var patched store.CapacityPreferences
+		if err := json.NewDecoder(patchResp.Body).Decode(&patched); err != nil {
+			patchResp.Body.Close()
+			t.Fatalf("decode category patch: %v", err)
+		}
+		patchResp.Body.Close()
+		if patched.NotifyActionRequired || !patched.NotifyQuotaLow || !patched.NotifyRuntimeConnection || !patched.BackgroundEnabled {
+			t.Fatalf("category patch overwrote unrelated preferences: %+v", patched)
 		}
 
 		saved.BackgroundEnabled = false

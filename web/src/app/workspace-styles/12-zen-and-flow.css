@@ -1,0 +1,276 @@
+/* Focus / Zen Mode (Immersive Workspace with Header Focus Toggle) */
+.nx-os-shell--zen .nx-workspace-statusbar {
+  display: none;
+}
+.nx-os-shell--zen .nx-topbar__status .nx-command-trigger span,
+.nx-os-shell--zen .nx-topbar__status .nx-command-trigger kbd,
+.nx-os-shell--zen .nx-topbar__status .nx-update-badge {
+  display: none;
+}
+.nx-os-shell--zen .nx-project-rail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 260px;
+  z-index: var(--nx-z-drawer);
+  transform: translateX(-102%);
+  transition: transform 0.18s ease-in-out;
+}
+.nx-os-shell--zen .nx-project-rail[data-open="true"] {
+  transform: translateX(0);
+}
+.nx-os-shell--zen .nx-project-rail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nx-z-drawer-overlay);
+  display: block;
+  background: var(--nx-scrim-medium);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+.nx-os-shell--zen .nx-project-rail-overlay[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.nx-os-shell--zen .nx-os-main {
+  width: 100%;
+  height: 100vh;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.nx-os-shell--zen .nx-workspace-host {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.nx-agent-terminal[data-chrome="window"] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.nx-agent-terminal[data-chrome="window"] .nx-agent-terminal__header {
+  display: none;
+}
+.nx-agent-terminal__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--nx-border);
+  background: var(--nx-surface-2);
+}
+.nx-agent-terminal__toolbar-group {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+}
+.nx-agent-terminal__toolbar-group strong {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-xs);
+}
+.nx-agent-terminal__toolbar-group span {
+  color: var(--nx-muted);
+  font: 0.75rem var(--nx-font-mono);
+  white-space: nowrap;
+}
+.nx-terminal-action-dialog {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: var(--nx-space-3);
+  align-items: start;
+}
+.nx-terminal-action-dialog__icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-warning-soft);
+  color: var(--nx-warning);
+}
+.nx-terminal-action-dialog__icon[data-tone="danger"] {
+  background: var(--nx-danger-soft);
+  color: var(--nx-danger);
+}
+.nx-terminal-action-dialog p {
+  margin: 5px 0 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+  line-height: 1.5;
+}
+.nx-terminal-action-dialog .nx-dialog-actions,
+.nx-terminal-action-dialog__choices {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+  padding-top: var(--nx-space-1);
+}
+@media (max-width: 900px) {
+  .nx-agent-terminal__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .nx-agent-terminal__identity,
+  .nx-agent-terminal__status {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .nx-agent-terminal__status {
+    justify-content: flex-start;
+  }
+  .nx-agent-terminal__controls {
+    flex-wrap: wrap;
+  }
+  .nx-agent-terminal__toolbar-group {
+    width: 100%;
+    margin-right: 0;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .nx-agent-terminal__toolbar {
+    padding: 6px;
+  }
+  .nx-agent-terminal__toolbar-group span {
+    font-size: var(--nx-font-size-caption);
+  }
+  .nx-agent-terminal__controls {
+    gap: 5px;
+  }
+  .nx-agent-terminal__controls button {
+    font-size: 0.75rem;
+  }
+  .nx-terminal-message {
+    max-width: 100%;
+    width: 100%;
+    order: 5;
+  }
+  .nx-terminal-action-dialog {
+    grid-template-columns: 1fr;
+  }
+  .nx-terminal-action-dialog__icon {
+    width: 32px;
+    height: 32px;
+  }
+  .nx-terminal-action-dialog .nx-dialog-actions,
+  .nx-terminal-action-dialog__choices {
+    justify-content: stretch;
+  }
+  .nx-terminal-action-dialog .nx-dialog-actions .nx-button,
+  .nx-terminal-action-dialog__choices .nx-button {
+    flex: 1;
+    min-width: 140px;
+  }
+}
+
+.nx-workspace-global-error {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  z-index: 900;
+  max-width: min(720px, 80vw);
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  border: 1px solid var(--nx-danger);
+  border-radius: 7px;
+  background: var(--nx-danger-soft);
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-xs);
+  box-shadow: var(--nx-shadow-overlay);
+}
+.nx-composer-surface {
+  max-width: 1320px;
+  margin: 0 auto;
+}
+.nx-composer-header-actions {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.nx-composer-editor {
+  display: grid;
+  gap: var(--nx-space-3);
+}
+.nx-composer-target-row {
+  display: grid;
+  grid-template-columns: minmax(240px, 360px) 1fr;
+  align-items: end;
+  gap: var(--nx-space-3);
+}
+.nx-composer-target-row label {
+  display: grid;
+  gap: 5px;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+.nx-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.nx-inline-notice {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--nx-success) 40%, var(--nx-border));
+  border-radius: 7px;
+  background: var(--nx-success-soft);
+  color: var(--nx-success);
+  font-size: var(--nx-font-size-xs);
+}
+.nx-composer-flow-region {
+  margin-top: var(--nx-space-4);
+}
+.nx-section-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+  margin-bottom: 10px;
+}
+.nx-section-title h2 {
+  margin: 0;
+  font-size: var(--nx-font-size-lg);
+}
+.nx-section-title p {
+  margin: 4px 0 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}
+@media (max-width: 850px) {
+  .nx-composer-target-row {
+    grid-template-columns: 1fr;
+  }
+}
+.nx-composer-turns {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  min-height: 0;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 2px 4px 2px 0;
+}
+.nx-composer-destination-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+  padding: 10px 12px;
+}
+@media (max-width: 900px) {
+  .nx-composer-turns {
+    max-height: 42vh;
+  }
+}

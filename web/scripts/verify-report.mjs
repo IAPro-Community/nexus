@@ -12,8 +12,9 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { delimiter, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { frontendGateBlock, updateVerifyLedger } from './verify-ledger.mjs';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(webDir, '..');
@@ -29,11 +30,19 @@ const shortStamp = stamp.replace(/[:.]/g, '-');
 /** @typedef {{ ok: boolean, detail: string, durationMs: number }} GateResult */
 
 function bin(name) {
-  const candidates = [
-    resolve(webDir, 'node_modules/.bin', name),
-    resolve(webDir, 'node_modules/.bin', `${name}.js`),
-    resolve(webDir, 'node_modules/.bin', `${name}.cjs`),
-  ];
+  const candidates = process.platform === 'win32'
+    ? [
+        resolve(webDir, 'node_modules/.bin', `${name}.cmd`),
+        resolve(webDir, 'node_modules/.bin', `${name}.exe`),
+        resolve(webDir, 'node_modules/.bin', name),
+        resolve(webDir, 'node_modules/.bin', `${name}.js`),
+        resolve(webDir, 'node_modules/.bin', `${name}.cjs`),
+      ]
+    : [
+        resolve(webDir, 'node_modules/.bin', name),
+        resolve(webDir, 'node_modules/.bin', `${name}.js`),
+        resolve(webDir, 'node_modules/.bin', `${name}.cjs`),
+      ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }
@@ -46,13 +55,24 @@ function runNodeScript(scriptRelative, args = []) {
 
 function runLocal(name, args) {
   const executable = bin(name);
+  if (executable.toLowerCase().endsWith('.cmd')) {
+    // npm/bun expose Windows tools through .cmd shims. Prefer their JS
+    // target so verification does not depend on cmd.exe nested-quote parsing.
+    const shim = readFileSync(executable, 'utf8');
+    const matches = [...shim.matchAll(/"%dp0%\\([^"]+)"/gi)];
+    const match = matches.at(-1);
+    if (match) {
+      const target = resolve(webDir, 'node_modules/.bin', match[1]);
+      if (existsSync(target)) return run(process.execPath, [target, ...args], webDir);
+    }
+  }
   // Prefer invoking .bin shims through node when they are JS entrypoints.
   if (executable.endsWith('.js') || executable.endsWith('.cjs') || executable.endsWith('.mjs')) {
     return run(process.execPath, [executable, ...args], webDir);
   }
   // Many npm .bin shims are shell scripts; run via PATH lookup with explicit bin dir.
   return run(executable, args, webDir, {
-    PATH: `${resolve(webDir, 'node_modules/.bin')}:${process.env.PATH || ''}`,
+    PATH: `${resolve(webDir, 'node_modules/.bin')}${delimiter}${process.env.PATH || ''}`,
   });
 }
 
@@ -61,6 +81,7 @@ function run(command, args, cwd, extraEnv = {}) {
   const result = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
+    shell: process.platform === 'win32' && String(command).toLowerCase().endsWith('.cmd'),
     env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...extraEnv },
     maxBuffer: 8 * 1024 * 1024,
   });
@@ -97,11 +118,11 @@ function testAll() {
 }
 
 function stylelintCheck() {
-  return runLocal('stylelint', ['src/**/*.css']);
+  return runLocal('stylelint', ['src/**/*.{css,scss}']);
 }
 
 function prettierCheck() {
-  return runLocal('prettier', ['--check', 'src/**/*.{ts,tsx,css,json}']);
+  return runLocal('prettier', ['--check', 'src/**/*.{ts,tsx,css,scss,json}']);
 }
 
 function build() {
@@ -147,7 +168,15 @@ function checkCriticalUiMarkers() {
     };
   }
   const css = readFileSync(cssPath, 'utf8');
-  const js = readFileSync(jsPath, 'utf8');
+  // The build code-splits lazy surfaces into dist/chunks, so a marker may live in
+  // the entry bundle or in any chunk.
+  const chunksDir = resolve(webDir, 'dist/chunks');
+  const chunkSources = existsSync(chunksDir)
+    ? readdirSync(chunksDir)
+        .filter((name) => name.endsWith('.js'))
+        .map((name) => readFileSync(resolve(chunksDir, name), 'utf8'))
+    : [];
+  const js = [readFileSync(jsPath, 'utf8'), ...chunkSources].join('\n');
   /** Markers that catch common “UI quebrada” regressions after embed/build. */
   const required = [
     { where: 'css', hay: css, needle: 'nx-os-shell', label: 'shell layout' },
@@ -357,22 +386,16 @@ if (!existsSync(historyPath)) {
   writeFileSync(historyPath, readFileSync(historyPath, 'utf8') + historyLine);
 }
 
-// Keep DEV/VERIFY.md pointer fresh without rewriting the whole log.
+// Keep DEV/VERIFY.md pointer fresh without rewriting the whole log: only the
+// frontend-verify block is replaced, so validation records appended after it
+// survive the next run.
 const verifyPath = resolve(repoDir, 'DEV/VERIFY.md');
 if (existsSync(verifyPath)) {
-  const marker = '<!-- frontend-verify:latest -->';
-  const block = [
-    marker,
-    `## Frontend gate — ${stamp}`,
-    '',
-    `Verdict: **${hardFailed.length ? 'FAIL' : 'PASS'}**. Relatório completo: [\`DEV/validation/FRONTEND_LATEST.md\`](validation/FRONTEND_LATEST.md).`,
-    '',
-  ].join('\n');
-  let verify = readFileSync(verifyPath, 'utf8');
-  // Drop any previous frontend-verify blocks (marker + following Frontend gate sections).
-  verify = verify.replace(/\n*<!-- frontend-verify:latest -->[\s\S]*$/m, '\n');
-  verify = `${verify.trimEnd()}\n\n${block}\n`;
-  writeFileSync(verifyPath, verify);
+  const verdict = hardFailed.length ? 'FAIL' : 'PASS';
+  writeFileSync(
+    verifyPath,
+    updateVerifyLedger(readFileSync(verifyPath, 'utf8'), frontendGateBlock(stamp, verdict)),
+  );
 }
 
 process.stderr.write(`\nReport: ${latestPath}\n`);

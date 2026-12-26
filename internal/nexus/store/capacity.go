@@ -26,17 +26,18 @@ func parseStoreTime(s string) (time.Time, error) { return time.Parse(time.RFC333
 
 // ObservationRecord represents a stored quota telemetry observation.
 type ObservationRecord struct {
-	Provider         string    `json:"provider"`
-	Profile          string    `json:"profile"`
-	QuotaGroup       string    `json:"quota_group"`
-	WindowKind       string    `json:"window_kind"`
-	Status           string    `json:"status"`
-	Source           string    `json:"source"`
-	UsedPercent      *float64  `json:"used_percent,omitempty"`
-	RemainingPercent *float64  `json:"remaining_percent,omitempty"`
-	FetchedAt        time.Time `json:"fetched_at"`
-	ExpiresAt        time.Time `json:"expires_at,omitempty"`
-	ResetDescription string    `json:"reset_description,omitempty"`
+	Provider         string     `json:"provider"`
+	Profile          string     `json:"profile"`
+	QuotaGroup       string     `json:"quota_group"`
+	WindowKind       string     `json:"window_kind"`
+	Status           string     `json:"status"`
+	Source           string     `json:"source"`
+	UsedPercent      *float64   `json:"used_percent,omitempty"`
+	RemainingPercent *float64   `json:"remaining_percent,omitempty"`
+	FetchedAt        time.Time  `json:"fetched_at"`
+	ExpiresAt        time.Time  `json:"expires_at,omitempty"`
+	ResetDescription string     `json:"reset_description,omitempty"`
+	ResetAt          *time.Time `json:"reset_at,omitempty"`
 	// AccountScope is the opaque scope key ("", when the source is unattributed).
 	AccountScope string `json:"account_scope,omitempty"`
 }
@@ -80,7 +81,25 @@ type CapacityPreferences struct {
 	BrowserNotificationsEnabled bool      `json:"browser_notifications_enabled"`
 	NativeNotificationsEnabled  bool      `json:"native_notifications_enabled"`
 	LockScreenSafeCopy          bool      `json:"lock_screen_safe_copy"`
+	NotifyActionRequired        bool      `json:"notify_action_required"`
+	NotifyAuthPermission        bool      `json:"notify_auth_permission"`
+	NotifyCriticalFailure       bool      `json:"notify_critical_failure"`
+	NotifyQuotaExhausted        bool      `json:"notify_quota_exhausted"`
+	NotifyQuotaLow              bool      `json:"notify_quota_low"`
+	NotifyCompletionRecovery    bool      `json:"notify_completion_recovery"`
+	NotifyRuntimeConnection     bool      `json:"notify_runtime_connection"`
 	UpdatedAt                   time.Time `json:"updated_at"`
+}
+
+// NotificationCategoryPatch updates popup categories without replacing unrelated quota settings.
+type NotificationCategoryPatch struct {
+	ActionRequired     *bool `json:"notify_action_required,omitempty"`
+	AuthPermission     *bool `json:"notify_auth_permission,omitempty"`
+	CriticalFailure    *bool `json:"notify_critical_failure,omitempty"`
+	QuotaExhausted     *bool `json:"notify_quota_exhausted,omitempty"`
+	QuotaLow           *bool `json:"notify_quota_low,omitempty"`
+	CompletionRecovery *bool `json:"notify_completion_recovery,omitempty"`
+	RuntimeConnection  *bool `json:"notify_runtime_connection,omitempty"`
 }
 
 // DefaultCapacityPreferences returns default safe monitor preferences.
@@ -101,6 +120,13 @@ func DefaultCapacityPreferences() CapacityPreferences {
 		BrowserNotificationsEnabled: true,
 		NativeNotificationsEnabled:  true,
 		LockScreenSafeCopy:          true,
+		NotifyActionRequired:        true,
+		NotifyAuthPermission:        true,
+		NotifyCriticalFailure:       true,
+		NotifyQuotaExhausted:        true,
+		NotifyQuotaLow:              false,
+		NotifyCompletionRecovery:    true,
+		NotifyRuntimeConnection:     false,
 		UpdatedAt:                   time.Now().UTC(),
 	}
 }
@@ -112,13 +138,18 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 		str := formatStoreTime(record.ExpiresAt)
 		expiresAtStr = &str
 	}
+	var resetAtStr *string
+	if record.ResetAt != nil && !record.ResetAt.IsZero() {
+		value := formatStoreTime(*record.ResetAt)
+		resetAtStr = &value
+	}
 	fetchedAtStr := formatStoreTime(record.FetchedAt)
 
 	_, err := s.db.Exec(`
 		INSERT INTO capacity_observations(
 			provider, profile, quota_group, window_kind, status, source,
-			used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope, reset_at
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(provider, profile, quota_group, window_kind) DO UPDATE SET
 			status = excluded.status,
 			source = excluded.source,
@@ -127,9 +158,10 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 			fetched_at = excluded.fetched_at,
 			expires_at = excluded.expires_at,
 			reset_description = excluded.reset_description,
-			account_scope = excluded.account_scope
+			account_scope = excluded.account_scope,
+			reset_at = excluded.reset_at
 	`, record.Provider, record.Profile, record.QuotaGroup, record.WindowKind, record.Status, record.Source,
-		record.UsedPercent, record.RemainingPercent, fetchedAtStr, expiresAtStr, record.ResetDescription, record.AccountScope)
+		record.UsedPercent, record.RemainingPercent, fetchedAtStr, expiresAtStr, record.ResetDescription, record.AccountScope, resetAtStr)
 	return err
 }
 
@@ -137,7 +169,7 @@ func (s *Store) UpsertCapacityObservation(record ObservationRecord) error {
 func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 	rows, err := s.db.Query(`
 		SELECT provider, profile, quota_group, window_kind, status, source,
-		       used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope
+		       used_percent, remaining_percent, fetched_at, expires_at, reset_description, account_scope, reset_at
 		FROM capacity_observations
 		ORDER BY provider, profile, quota_group, window_kind
 	`)
@@ -150,12 +182,12 @@ func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 	for rows.Next() {
 		var r ObservationRecord
 		var fetchedAtStr string
-		var expiresAtStr sql.NullString
+		var expiresAtStr, resetAtStr sql.NullString
 		var usedPct, remPct sql.NullFloat64
 
 		if err := rows.Scan(
 			&r.Provider, &r.Profile, &r.QuotaGroup, &r.WindowKind, &r.Status, &r.Source,
-			&usedPct, &remPct, &fetchedAtStr, &expiresAtStr, &r.ResetDescription, &r.AccountScope,
+			&usedPct, &remPct, &fetchedAtStr, &expiresAtStr, &r.ResetDescription, &r.AccountScope, &resetAtStr,
 		); err != nil {
 			return nil, err
 		}
@@ -172,6 +204,11 @@ func (s *Store) ListCapacityObservations() ([]ObservationRecord, error) {
 		if expiresAtStr.Valid {
 			if t, err := parseStoreTime(expiresAtStr.String); err == nil {
 				r.ExpiresAt = t
+			}
+		}
+		if resetAtStr.Valid {
+			if t, err := parseStoreTime(resetAtStr.String); err == nil {
+				r.ResetAt = &t
 			}
 		}
 		records = append(records, r)
@@ -391,17 +428,21 @@ func (s *Store) GetCapacityPreferences() (CapacityPreferences, error) {
 	row := s.db.QueryRow(`
 		SELECT enabled, background_enabled, warning_threshold, critical_threshold, exhausted_threshold, recovery_threshold,
 		       reminder_interval_seconds, quiet_hours_enabled, quiet_hours_start_utc, quiet_hours_end_utc,
-		       exhausted_bypass_quiet_hours, browser_notifications_enabled, native_notifications_enabled, lock_screen_safe_copy, updated_at
+	       exhausted_bypass_quiet_hours, browser_notifications_enabled, native_notifications_enabled, lock_screen_safe_copy,
+	       notify_action_required, notify_auth_permission, notify_critical_failure, notify_quota_exhausted,
+	       notify_quota_low, notify_completion_recovery, notify_runtime_connection, updated_at
 		FROM capacity_preferences WHERE id = 1
 	`)
 
 	var p CapacityPreferences
 	var enabled, bg, quiet, bypass, browser, native, lock int
+	var action, auth, critical, exhausted, low, completion, runtimeConnection int
 	var updatedStr string
 	err := row.Scan(
 		&enabled, &bg, &p.WarningThreshold, &p.CriticalThreshold, &p.ExhaustedThreshold, &p.RecoveryThreshold,
 		&p.ReminderIntervalSeconds, &quiet, &p.QuietHoursStartUTC, &p.QuietHoursEndUTC,
-		&bypass, &browser, &native, &lock, &updatedStr,
+		&bypass, &browser, &native, &lock,
+		&action, &auth, &critical, &exhausted, &low, &completion, &runtimeConnection, &updatedStr,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultCapacityPreferences(), nil
@@ -416,6 +457,13 @@ func (s *Store) GetCapacityPreferences() (CapacityPreferences, error) {
 	p.BrowserNotificationsEnabled = browser == 1
 	p.NativeNotificationsEnabled = native == 1
 	p.LockScreenSafeCopy = lock == 1
+	p.NotifyActionRequired = action == 1
+	p.NotifyAuthPermission = auth == 1
+	p.NotifyCriticalFailure = critical == 1
+	p.NotifyQuotaExhausted = exhausted == 1
+	p.NotifyQuotaLow = low == 1
+	p.NotifyCompletionRecovery = completion == 1
+	p.NotifyRuntimeConnection = runtimeConnection == 1
 	if p.UpdatedAt, err = parseStoreTime(updatedStr); err != nil {
 		return p, fmt.Errorf("corrupt preferences updated_at: %w", err)
 	}
@@ -439,8 +487,10 @@ func (s *Store) PutCapacityPreferences(prefs CapacityPreferences) error {
 		INSERT INTO capacity_preferences(
 			id, enabled, background_enabled, warning_threshold, critical_threshold, exhausted_threshold, recovery_threshold,
 			reminder_interval_seconds, quiet_hours_enabled, quiet_hours_start_utc, quiet_hours_end_utc,
-			exhausted_bypass_quiet_hours, browser_notifications_enabled, native_notifications_enabled, lock_screen_safe_copy, updated_at
-		) VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			exhausted_bypass_quiet_hours, browser_notifications_enabled, native_notifications_enabled, lock_screen_safe_copy,
+			notify_action_required, notify_auth_permission, notify_critical_failure, notify_quota_exhausted,
+			notify_quota_low, notify_completion_recovery, notify_runtime_connection, updated_at
+		) VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			enabled = excluded.enabled,
 			background_enabled = excluded.background_enabled,
@@ -456,12 +506,56 @@ func (s *Store) PutCapacityPreferences(prefs CapacityPreferences) error {
 			browser_notifications_enabled = excluded.browser_notifications_enabled,
 			native_notifications_enabled = excluded.native_notifications_enabled,
 			lock_screen_safe_copy = excluded.lock_screen_safe_copy,
+			notify_action_required = excluded.notify_action_required,
+			notify_auth_permission = excluded.notify_auth_permission,
+			notify_critical_failure = excluded.notify_critical_failure,
+			notify_quota_exhausted = excluded.notify_quota_exhausted,
+			notify_quota_low = excluded.notify_quota_low,
+			notify_completion_recovery = excluded.notify_completion_recovery,
+			notify_runtime_connection = excluded.notify_runtime_connection,
 			updated_at = excluded.updated_at
 	`, bToInt(prefs.Enabled), bToInt(prefs.BackgroundEnabled), prefs.WarningThreshold, prefs.CriticalThreshold,
 		prefs.ExhaustedThreshold, prefs.RecoveryThreshold, prefs.ReminderIntervalSeconds, bToInt(prefs.QuietHoursEnabled),
 		prefs.QuietHoursStartUTC, prefs.QuietHoursEndUTC, bToInt(prefs.ExhaustedBypassQuietHours),
-		bToInt(prefs.BrowserNotificationsEnabled), bToInt(prefs.NativeNotificationsEnabled), bToInt(prefs.LockScreenSafeCopy), updatedStr)
+		bToInt(prefs.BrowserNotificationsEnabled), bToInt(prefs.NativeNotificationsEnabled), bToInt(prefs.LockScreenSafeCopy),
+		bToInt(prefs.NotifyActionRequired), bToInt(prefs.NotifyAuthPermission), bToInt(prefs.NotifyCriticalFailure),
+		bToInt(prefs.NotifyQuotaExhausted), bToInt(prefs.NotifyQuotaLow), bToInt(prefs.NotifyCompletionRecovery),
+		bToInt(prefs.NotifyRuntimeConnection), updatedStr)
 	return err
+}
+
+// PatchNotificationCategories updates only popup category choices. The insert
+// uses SQL defaults for older installations without a preferences row.
+func (s *Store) PatchNotificationCategories(patch NotificationCategoryPatch) (CapacityPreferences, error) {
+	now := time.Now().UTC()
+	if _, err := s.db.Exec(`INSERT OR IGNORE INTO capacity_preferences(id, updated_at) VALUES(1, ?)`, formatStoreTime(now)); err != nil {
+		return CapacityPreferences{}, err
+	}
+	boolValue := func(value *bool) any {
+		if value == nil {
+			return nil
+		}
+		if *value {
+			return 1
+		}
+		return 0
+	}
+	_, err := s.db.Exec(`UPDATE capacity_preferences SET
+		notify_action_required = COALESCE(?, notify_action_required),
+		notify_auth_permission = COALESCE(?, notify_auth_permission),
+		notify_critical_failure = COALESCE(?, notify_critical_failure),
+		notify_quota_exhausted = COALESCE(?, notify_quota_exhausted),
+		notify_quota_low = COALESCE(?, notify_quota_low),
+		notify_completion_recovery = COALESCE(?, notify_completion_recovery),
+		notify_runtime_connection = COALESCE(?, notify_runtime_connection),
+		updated_at = ? WHERE id = 1`,
+		boolValue(patch.ActionRequired), boolValue(patch.AuthPermission), boolValue(patch.CriticalFailure),
+		boolValue(patch.QuotaExhausted), boolValue(patch.QuotaLow), boolValue(patch.CompletionRecovery),
+		boolValue(patch.RuntimeConnection), formatStoreTime(now))
+	if err != nil {
+		return CapacityPreferences{}, err
+	}
+	return s.GetCapacityPreferences()
 }
 
 // PruneCapacityHistory removes events and delivery receipts older than before.
@@ -587,6 +681,23 @@ func (s *Store) ListCapacityEvents(limit int) ([]CapacityEventRecord, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// LatestCapacityEventFingerprint returns only a fingerprint actually emitted
+// for this state transition. Reconstructing the hash from snapshot expiry
+// would be wrong whenever the provider reported a different window reset.
+// Historical events missing group/window dimensions are deliberately not
+// guessed or attributed to another resource.
+func (s *Store) LatestCapacityEventFingerprint(rec CapacityStateRecord) (string, error) {
+	var fingerprint string
+	err := s.db.QueryRow(`
+		SELECT fingerprint FROM capacity_events
+		WHERE provider=? AND profile=? AND quota_group=? AND window_kind=?
+		  AND severity=? AND emitted_at>=?
+		ORDER BY emitted_at DESC LIMIT 1
+	`, rec.Provider, rec.Profile, rec.QuotaGroup, rec.WindowKind, rec.State,
+		formatStoreTime(rec.TransitionedAt)).Scan(&fingerprint)
+	return fingerprint, err
 }
 
 // PutDeliveryReceipt appends one per-channel delivery proof.

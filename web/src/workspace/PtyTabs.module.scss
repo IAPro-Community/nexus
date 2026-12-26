@@ -1,0 +1,12 @@
+.ptyTabs .ptyTabButton > .ptyTabLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The underline of the open terminal belongs to the whole tab. */
+.ptyTabs .ptyTabButton[data-active='true'] {
+  background: transparent;
+}

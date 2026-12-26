@@ -1,12 +1,21 @@
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
-import { attentionMessageKey, isHonestNeedsUser } from './documentTitle';
+import {
+  attentionResponseGuardForRuntime,
+  type AttentionResponseGuard,
+} from '../components/attentionResponseGuard';
+import {
+  attentionFingerprintOf,
+  isActiveAttentionRuntime,
+  isHonestNeedsUser,
+} from './documentTitle';
 
 export type RadarBadge = 'needs_user' | 'working' | 'completed' | 'error' | 'idle';
 
 export type RadarRuntimeItem = {
   runtimeId: string;
   agentId?: string;
+  providerSessionId?: string;
   projectId: string;
   projectName: string;
   title: string;
@@ -14,6 +23,7 @@ export type RadarRuntimeItem = {
   context?: string;
   fingerprint?: string;
   promptKind?: string;
+  responseGuard?: AttentionResponseGuard;
 };
 
 export type RadarProjectGroup = {
@@ -43,9 +53,7 @@ function badgeFor(runtime: RuntimeSession): RadarBadge {
 
 export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGroup[] {
   const list = Array.isArray(runtimes) ? runtimes : [];
-  const active = list.filter((runtime) =>
-    ['STARTING', 'RUNNING', 'WAITING', 'APPROVAL', 'DETACHED', 'HANDOFF'].includes(runtime.state),
-  );
+  const active = list.filter(isActiveAttentionRuntime);
 
   const groups = new Map<string, RadarProjectGroup>();
   for (const runtime of active) {
@@ -54,10 +62,13 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
     const badge = badgeFor(runtime);
     const honest = isHonestNeedsUser(runtime);
     const sanitizedContext = honest ? sanitizeAttentionText(runtime.attention_context, '') : '';
-    const messageKey = honest ? attentionMessageKey(runtime) : undefined;
+    const messageKey = honest
+      ? `${runtime.runtime_id}\0${attentionFingerprintOf(runtime)}`
+      : undefined;
     const item: RadarRuntimeItem = {
       runtimeId: runtime.runtime_id,
       agentId: runtime.agent_id || undefined,
+      providerSessionId: runtime.provider_session_id || undefined,
       projectId,
       projectName,
       title: runtime.dynamic_title || runtime.title || runtime.runtime_id,
@@ -65,6 +76,7 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
       context: sanitizedContext || undefined,
       fingerprint: messageKey,
       promptKind: runtime.prompt_kind,
+      responseGuard: honest ? (attentionResponseGuardForRuntime(runtime) ?? undefined) : undefined,
     };
 
     const existing = groups.get(projectId);
@@ -77,9 +89,9 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
       });
       continue;
     }
-    // Collapse identical needs_user messages to one radar row (count + list).
+    // Each independently actionable runtime gets a separate row and counter.
     if (item.badge === 'needs_user' && item.fingerprint) {
-      const already = existing.items.some((other) => other.fingerprint === item.fingerprint);
+      const already = existing.items.some((other) => other.runtimeId === item.runtimeId);
       if (already) continue;
       existing.needsUserCount += 1;
     }

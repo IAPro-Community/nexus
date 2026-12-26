@@ -78,8 +78,8 @@ func TestArtifactKeysMapGoReleaserAndDesktopNames(t *testing.T) {
 func TestHUDArtifactKeysDoNotCollideWithCLI(t *testing.T) {
 	cases := map[string]string{
 		"nexus-hud_Linux_x86_64.tar.gz": "linux_amd64",
-		"nexus-hud_Darwin_arm64.zip":     "darwin_arm64",
-		"nexus-hud_Windows_x86_64.zip":   "windows_amd64",
+		"nexus-hud_Darwin_arm64.zip":    "darwin_arm64",
+		"nexus-hud_Windows_x86_64.zip":  "windows_amd64",
 	}
 	for name, forbidden := range cases {
 		for _, key := range artifactKeys(name) {
@@ -95,7 +95,7 @@ func TestAllowedArtifactBaseURL(t *testing.T) {
 		raw  string
 		want bool
 	}{
-		{"https://github.com/IAPro-Community/nexus-releases/releases/download/v1.0.0", true},
+		{"https://github.com/IAPro-Community/nexus/releases/download/v1.0.0", true},
 		{"http://127.0.0.1:8080/v1.0.0", true},
 		{"http://localhost:8080/v1.0.0", true},
 		{"http://[::1]:8080/v1.0.0", true},
@@ -124,6 +124,39 @@ func TestReleaseChannelClassification(t *testing.T) {
 	for version, want := range cases {
 		if got := channel(version); got != want {
 			t.Errorf("channel(%q)=%q, want %q", version, got, want)
+		}
+	}
+}
+
+func TestSourceSHAProvenanceValidation(t *testing.T) {
+	const sha = "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
+	if got := normalizeSourceSHA(sha); got != strings.ToLower(sha) {
+		t.Fatalf("normalizeSourceSHA()=%q", got)
+	}
+	if got := normalizeSourceSHA(""); got != "" {
+		t.Fatalf("empty source SHA must remain optional, got %q", got)
+	}
+	for _, invalid := range []string{"short", strings.Repeat("g", 40), strings.Repeat("a", 41)} {
+		t.Run(invalid[:min(len(invalid), 8)], func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("invalid source SHA %q must panic", invalid)
+				}
+			}()
+			_ = normalizeSourceSHA(invalid)
+		})
+	}
+}
+
+func TestDefaultArtifactBaseURLUsesCanonicalDistributionIdentity(t *testing.T) {
+	cases := map[string]string{
+		"v1.0.0-beta.4": "https://github.com/IAPro-Community/nexus/releases/download/channel-beta",
+		"1.0.0-rc.1":    "https://github.com/IAPro-Community/nexus/releases/download/channel-beta",
+		"v1.0.0":        "https://github.com/IAPro-Community/nexus/releases/download/v1.0.0",
+	}
+	for version, want := range cases {
+		if got := defaultArtifactBaseURL(version); got != want {
+			t.Errorf("defaultArtifactBaseURL(%q)=%q want=%q", version, got, want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,6 +94,13 @@ func TestComposerFinalizationCreatesPromptWithoutWorkPlan(t *testing.T) {
 	}
 	if artifact.Content == "" || artifact.Version != 1 {
 		t.Fatalf("invalid artifact: %+v", artifact)
+	}
+	finalized, err := st.GetComposerSession(session.Session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if finalized.State != store.ComposerFinalized {
+		t.Fatalf("finalized prompt artifact must persist FINALIZED session state, got %q", finalized.State)
 	}
 	plans, err := st.ListWorkPlans(project.ID)
 	if err != nil {
@@ -279,11 +287,12 @@ Need backend and frontend changes.`)
 	if view.Brief.Intent.Archetype != PromptArchetypeSecurity {
 		t.Fatalf("unexpected archetype: %+v", view.Brief.Intent)
 	}
-	if view.Brief.Readiness.State != PromptReadinessNeedsInformation && view.Brief.Readiness.State != PromptReadinessBlocked {
-		t.Fatalf("expected non-ready imported prompt, got %+v", view.Brief.Readiness)
-	}
-	if len(view.Brief.Unknowns) == 0 {
-		t.Fatalf("expected imported prompt to produce unknowns: %+v", view.Brief)
+	// No ritual questions for every missing field: a reviewer may refine this
+	// plan without having to complete an arbitrary archetype questionnaire.
+	for _, unknown := range view.Brief.Unknowns {
+		if unknown.Status == PromptUnknownOpen && (unknown.Source == "ARCHETYPE" || unknown.Source == "REFINERY") {
+			t.Fatalf("unexpected static checklist question: %+v", unknown)
+		}
 	}
 	if _, err := st.UpsertComposerSkillProposal(store.ComposerSkillProposal{
 		SessionID: view.Session.ID,
@@ -320,7 +329,7 @@ Need backend and frontend changes.`)
 			openUnknowns++
 		}
 	}
-	if openUnknowns == len(updated.Brief.Unknowns) {
+	if len(updated.Brief.Unknowns) > 0 && openUnknowns == len(updated.Brief.Unknowns) {
 		t.Fatalf("expected at least one unknown to close: %+v", updated.Brief.Unknowns)
 	}
 	artifact, err := n.FinalizeComposerSession(context.Background(), view.Session.ID, []string{"skill-webapp-testing"}, true)
@@ -397,6 +406,52 @@ func TestComposerRefinementCreatesNextVersion(t *testing.T) {
 	}
 }
 
+func TestComposerFinalizeIdempotentWhenRepeatedWithIdenticalContent(t *testing.T) {
+	n := openTestNexus(t)
+	st, err := n.OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "IdempotentFinalize", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := n.CreateComposerSession(context.Background(), project.ID, "Improve frontend architecture for notes app")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// First finalization
+	v1, err := n.FinalizeComposerSession(context.Background(), view.Session.ID, nil, true)
+	if err != nil {
+		t.Fatalf("first finalization failed: %v", err)
+	}
+	if v1.Version != 1 {
+		t.Fatalf("expected version 1, got %d", v1.Version)
+	}
+
+	// Repeated finalization with identical content must succeed idempotently (no UNIQUE constraint failure)
+	v2, err := n.FinalizeComposerSession(context.Background(), view.Session.ID, nil, true)
+	if err != nil {
+		t.Fatalf("repeated finalization failed with constraint error: %v", err)
+	}
+	if v2.ID != v1.ID {
+		t.Fatalf("expected same artifact ID %s, got %s", v1.ID, v2.ID)
+	}
+	if v2.Version != 1 {
+		t.Fatalf("expected version 1, got %d", v2.Version)
+	}
+
+	// Refinement with empty/noop goal must also succeed idempotently
+	v3, err := n.RefineComposerArtifact(context.Background(), view.Session.ID, "")
+	if err != nil {
+		t.Fatalf("noop refinement failed with constraint error: %v", err)
+	}
+	if v3.ID != v1.ID {
+		t.Fatalf("expected same artifact ID %s, got %s", v1.ID, v3.ID)
+	}
+}
+
 func TestResolveComposerUnknown(t *testing.T) {
 	n := openTestNexus(t)
 	st, err := n.OpenProject()
@@ -411,10 +466,23 @@ func TestResolveComposerUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(view.Brief.Unknowns) == 0 {
-		t.Fatal("expected at least one unknown in initial brief")
+	// An actionable question must come from Intelligence, not from a fixed
+	// set of seven questions rendered to every user.
+	session, err := st.GetComposerSession(view.Session.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	targetID := view.Brief.Unknowns[0].ID
+	brief := decodeComposerBrief(session.BriefJSON)
+	MergeIntelligenceUnknowns(&brief, []intelligence.AmbiguityItem{{
+		Key: "context.existing_state", Level: intelligence.AmbiguityBlocking,
+		Question: "What behavior is leaking memory?", Rationale: "Identify the failure before modifying code.",
+	}})
+	refreshComposerBrief(&brief)
+	session.BriefJSON = mustJSON(brief)
+	if err := st.UpdateComposerSession(*session); err != nil {
+		t.Fatal(err)
+	}
+	targetID := "context.existing_state"
 	updated, err := n.ResolveComposerUnknown(context.Background(), view.Session.ID, targetID, "The leak happens in disconnect handler", "ANSWERED")
 	if err != nil {
 		t.Fatal(err)
@@ -438,30 +506,42 @@ func TestResolveComposerUnknown(t *testing.T) {
 
 // hangIntelligenceProvider blocks every model call until the context is canceled.
 // Mirrors a stuck headless CLI (agy/codex) that never returns stdout.
-type hangIntelligenceProvider struct{}
+// longestWait, when set, records how long any single call was kept hanging.
+type hangIntelligenceProvider struct{ longestWait *atomic.Int64 }
+
+func (p hangIntelligenceProvider) hang(ctx context.Context) error {
+	started := time.Now()
+	<-ctx.Done()
+	if p.longestWait != nil {
+		waited := int64(time.Since(started))
+		for previous := p.longestWait.Load(); waited > previous; previous = p.longestWait.Load() {
+			if p.longestWait.CompareAndSwap(previous, waited) {
+				break
+			}
+		}
+	}
+	return ctx.Err()
+}
 
 func (hangIntelligenceProvider) Name() string                   { return "hang" }
 func (hangIntelligenceProvider) Available(context.Context) bool { return true }
-func (hangIntelligenceProvider) AnalyzeIntent(ctx context.Context, _ string, _ map[string]any) (*intelligence.IntentAnalysis, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) AnalyzeIntent(ctx context.Context, _ string, _ map[string]any) (*intelligence.IntentAnalysis, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) EvaluateAmbiguities(ctx context.Context, _ *intelligence.IntentAnalysis) ([]intelligence.AmbiguityItem, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) EvaluateAmbiguities(ctx context.Context, _ *intelligence.IntentAnalysis) ([]intelligence.AmbiguityItem, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) GeneratePlanOutline(ctx context.Context, _ *intelligence.IntentAnalysis, _ map[string]string, _ map[string]any) ([]intelligence.WorkPackageOutline, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) GeneratePlanOutline(ctx context.Context, _ *intelligence.IntentAnalysis, _ map[string]string, _ map[string]any) ([]intelligence.WorkPackageOutline, error) {
+	return nil, p.hang(ctx)
 }
-func (hangIntelligenceProvider) ExtractBrief(ctx context.Context, _ string, _ map[string]any) (*intelligence.BriefExtraction, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+func (p hangIntelligenceProvider) ExtractBrief(ctx context.Context, _ string, _ map[string]any) (*intelligence.BriefExtraction, error) {
+	return nil, p.hang(ctx)
 }
 
 func TestCreateComposerSessionReturnsWhenIntelligenceHangs(t *testing.T) {
 	n := openTestNexus(t)
-	n.intelligenceProviderForTest = hangIntelligenceProvider{}
+	var longestWait atomic.Int64
+	n.intelligenceProviderForTest = hangIntelligenceProvider{longestWait: &longestWait}
 	prev := composerBootstrapTimeout
 	composerBootstrapTimeout = 120 * time.Millisecond
 	t.Cleanup(func() { composerBootstrapTimeout = prev })
@@ -475,25 +555,26 @@ func TestCreateComposerSessionReturnsWhenIntelligenceHangs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	started := time.Now()
 	view, err := n.CreateComposerSessionWithPrompt(
 		context.Background(),
 		project.ID,
 		"Documentar API",
 		"Escreva documentação técnica da API REST com exemplos.",
 	)
-	elapsed := time.Since(started)
 	if err != nil {
 		t.Fatalf("CreateComposerSessionWithPrompt: %v", err)
 	}
 	if view == nil || view.Session.ID == "" {
 		t.Fatal("expected a persisted session even when intelligence hangs")
 	}
-	// The 120ms budget applies to provider intelligence, not to the full
-	// deterministic bootstrap (Git/context/memory/store). Under -race those
-	// local steps are materially slower, so retain a bounded anti-hang guard
-	// without turning this test into an end-to-end latency SLA.
-	if elapsed > 5*time.Second {
-		t.Fatalf("create took %s; hung intelligence did not release within the bounded bootstrap guard", elapsed)
+	// The 120ms budget applies to provider intelligence, not to the local
+	// bootstrap (Git/context/memory/store), whose duration depends on machine
+	// load. Measure the hung call itself, with room for a slow scheduler.
+	waited := time.Duration(longestWait.Load())
+	if waited == 0 {
+		t.Fatal("bootstrap never reached the hung intelligence provider")
+	}
+	if waited > 5*time.Second {
+		t.Fatalf("hung intelligence was released after %s; the bootstrap budget is %s", waited, composerBootstrapTimeout)
 	}
 }

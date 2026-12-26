@@ -13,7 +13,6 @@ func TestApplyLaunchConfigurationModelFlags(t *testing.T) {
 	}{
 		{"codex", "gpt-5.6-sol", []string{"--model", "gpt-5.6-sol"}},
 		{"claude", "opus", []string{"--model", "opus"}},
-		{"gemini", "gemini-2.5-pro", []string{"--model", "gemini-2.5-pro"}},
 		{"opencode", "ollama/deepseek-r1", []string{"--model", "ollama/deepseek-r1"}},
 		{"agy", "claude-sonnet-4-20250514", []string{"--model", "claude-sonnet-4-20250514"}},
 	}
@@ -79,5 +78,43 @@ func TestApplyLaunchConfigurationCanonicalAlias(t *testing.T) {
 	wantCodex := []string{"--dangerously-bypass-approvals-and-sandbox"}
 	if !reflect.DeepEqual(gotCodex, wantCodex) {
 		t.Fatalf("codex args=%v want %v", gotCodex, wantCodex)
+	}
+}
+
+func TestApplyLaunchConfigurationNormalizesConfiguredYoloForCodex(t *testing.T) {
+	got, err := ApplyLaunchConfiguration("codex", "", map[string]any{
+		"mode":       "YOLO",
+		"extra_args": []any{"--yolo", "--sandbox", "workspace-write", "--add-dir", "one", "--add-dir", "two"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"--dangerously-bypass-approvals-and-sandbox",
+		"--sandbox", "workspace-write",
+		"--add-dir", "one", "--add-dir", "two",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("configured args=%v want %v", got, want)
+	}
+}
+
+func TestApplyLaunchConfigurationSandboxOptionConsumedByLauncher(t *testing.T) {
+	for _, mode := range []string{"readonly", "read-only", "write", "workspace-write"} {
+		got, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": mode}, []string{"run", "hello"})
+		if err != nil {
+			t.Fatalf("sandbox %q: %v", mode, err)
+		}
+		for _, arg := range got {
+			if arg == "sandbox" || arg == "--sandbox" {
+				t.Fatalf("sandbox mode %q leaked into provider argv: %v", mode, got)
+			}
+		}
+	}
+	if _, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": "bogus"}, []string{"run", "hello"}); err == nil {
+		t.Fatal("invalid sandbox mode must fail closed")
+	}
+	if _, err := ApplyLaunchConfiguration("opencode", "", map[string]any{"sandbox": true}, []string{"run", "hello"}); err == nil {
+		t.Fatal("non-string sandbox option must fail closed")
 	}
 }

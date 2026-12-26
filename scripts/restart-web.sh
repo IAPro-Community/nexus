@@ -8,10 +8,20 @@
 
 set -euo pipefail
 
+REAL_HOME="${NEXUS_REAL_HOME:-$HOME}"
+REAL_HOME="$(printf '%s' "$REAL_HOME" | sed -e 's|/.local/share/nexus/profiles/.*||' -e 's|/.local/share/ai-manager/profiles/.*||' -e 's|/.local/share/ai-cli/profiles/.*||')"
+
 BIN="${1:-}"
 if [ -z "$BIN" ]; then
-  BIN="$(command -v nexus 2>/dev/null || echo "$HOME/.local/bin/nexus")"
+  BIN="$(command -v nexus 2>/dev/null || echo "$REAL_HOME/.local/bin/nexus")"
 fi
+
+case "$BIN" in
+  */profiles/*)
+    echo "✗  refusing to use profile-sandboxed nexus binary: $BIN" >&2
+    exit 1
+    ;;
+esac
 
 if [ ! -x "$BIN" ]; then
   echo "✗  nexus binary not found or not executable: $BIN" >&2
@@ -26,7 +36,7 @@ PID=""
 for candidate in $(pgrep -f 'nexus web' 2>/dev/null || true); do
   RAW=$(ps -p "$candidate" -o args= 2>/dev/null || true)
   case "$RAW" in
-    *"$BIN web"*)
+    "$BIN web" | "$BIN web "* | "nexus web" | "nexus web "*)
       PID="$candidate"
       break
       ;;
@@ -46,9 +56,20 @@ FLAGS=$(echo "$RAW" | sed 's|.*nexus web||' | sed 's/^ *//')
 echo "⟳  Restarting nexus web (PID $PID, flags: $FLAGS)..."
 
 kill "$PID" 2>/dev/null || true
-sleep 0.5
+for _ in {1..30}; do
+  if ! kill -0 "$PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+if kill -0 "$PID" 2>/dev/null; then
+  kill -9 "$PID" 2>/dev/null || true
+  sleep 0.2
+fi
 
 # Fully detach: new session + redirect all std fds + disown.
+# No feature flags here: every feature is on by default and Settings > Features
+# turns each one off. An exported NEXUS_FEATURE_* would lock its switch.
 # shellcheck disable=SC2086
 setsid "$BIN" web $FLAGS >/tmp/nexus-web.log 2>&1 </dev/null &
 NEWPID=$!

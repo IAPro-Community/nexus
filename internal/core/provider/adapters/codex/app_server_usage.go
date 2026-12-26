@@ -1,97 +1,35 @@
 package codex
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
+	sdkcodex "github.com/IAPro-Community/IAPro-SDK/providers/codex"
+	sdkparser "github.com/IAPro-Community/IAPro-SDK/providers/parsers/codex"
+
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 // appServerTimeout bounds the whole quota probe: spawn, handshake and read.
 const appServerTimeout = 8 * time.Second
 
-// appServerMaxLine bounds a single JSON-RPC message so a malformed or hostile
-// stream cannot exhaust memory.
-const appServerMaxLine = 4 * 1024 * 1024
-
-// appServerMaxStderr bounds how much diagnostic stderr we retain.
-const appServerMaxStderr = 8 * 1024
-
-// appServerMaxMessages bounds how many unrelated notifications we skip while
-// waiting for our response.
-const appServerMaxMessages = 512
-
-// appServerClientName identifies Nexus to the Codex app-server.
-const appServerClientName = "nexus_workspace_os"
-
-// appServerBucketID is the metered bucket used for Codex CLI usage.
-const appServerBucketID = "codex"
-
 // appServerRateLimitsMethod is the official quota read method. It belongs to the
 // normal protocol surface and does not require experimental capabilities.
 const appServerRateLimitsMethod = "account/rateLimits/read"
-
-// rateLimitWindowRPC mirrors the official camelCase RateLimitWindow.
-type rateLimitWindowRPC struct {
-	UsedPercent        float64 `json:"usedPercent"`
-	WindowDurationMins *int    `json:"windowDurationMins"`
-	ResetsAt           *int64  `json:"resetsAt"`
-}
-
-// creditsSnapshotRPC mirrors the official CreditsSnapshot.
-type creditsSnapshotRPC struct {
-	HasCredits bool    `json:"hasCredits"`
-	Unlimited  bool    `json:"unlimited"`
-	Balance    *string `json:"balance"`
-}
-
-// rateLimitSnapshotRPC mirrors the official RateLimitSnapshot.
-type rateLimitSnapshotRPC struct {
-	LimitID              *string             `json:"limitId"`
-	LimitName            *string             `json:"limitName"`
-	NormalModelSlug      *string             `json:"normalModelSlug"`
-	Primary              *rateLimitWindowRPC `json:"primary"`
-	Secondary            *rateLimitWindowRPC `json:"secondary"`
-	Credits              *creditsSnapshotRPC `json:"credits"`
-	SpendControlReached  *bool               `json:"spendControlReached"`
-	PlanType             *string             `json:"planType"`
-	RateLimitReachedType *string             `json:"rateLimitReachedType"`
-}
-
-// getAccountRateLimitsResponse mirrors the official response envelope.
-type getAccountRateLimitsResponse struct {
-	OrdinaryUsageAllowed *bool                           `json:"ordinaryUsageAllowed"`
-	RateLimits           rateLimitSnapshotRPC            `json:"rateLimits"`
-	RateLimitsByLimitID  map[string]rateLimitSnapshotRPC `json:"rateLimitsByLimitId"`
-	AccountID            *string                         `json:"accountId"`
-}
-
-// initializeResult mirrors the fields of InitializeResponse that Nexus verifies.
-type initializeResult struct {
-	CodexHome string `json:"codexHome"`
-}
-
-type jsonrpcEnvelope struct {
-	ID     *json.RawMessage `json:"id"`
-	Method string           `json:"method"`
-	Result json.RawMessage  `json:"result"`
-	Error  *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
 
 // fetchUsageFromAppServer reads official quota through the Codex app-server for
 // a single profile. It never sends a prompt, never opens a thread and never
@@ -122,125 +60,133 @@ func (a *Adapter) fetchUsageFromAppServer(ctx context.Context, p model.Profile) 
 		return model.UsageSnapshot{}, false
 	}
 
-	resp, err := runAppServerRateLimits(ctx, home)
+	localScope, err := readProfileScope(home, p.Name)
+	if err != nil || localScope.AccountID != expected {
+		return model.UsageSnapshot{}, false
+	}
+	snap, err := runAppServerRateLimits(ctx, home, localScope)
 	if err != nil {
+		var diagnostic *sdkproviders.ProbeError
+		if errors.As(err, &diagnostic) && sdkproviders.ClassifyProbeError(err) == sdkproviders.ProbeAuthExpired {
+			return model.UsageSnapshot{
+				ProviderID:     string(a.ID()),
+				ProfileID:      p.Name,
+				Account:        expected,
+				AccountScope:   localScope,
+				Status:         model.UsageError,
+				Source:         model.SourceOfficialAPI,
+				Confidence:     model.UsageConfidenceHigh,
+				FetchedAt:      time.Now(),
+				DiagnosticCode: "AUTH_REQUIRED",
+				Error:          "sessão expirada — faça login novamente",
+			}, true
+		}
+		slog.Debug("codex app-server quota unavailable", "provider", string(a.ID()), "profile", p.Name)
 		return model.UsageSnapshot{}, false
 	}
-
-	// Identity gate: an app-server bound to this CODEX_HOME must report this
-	// profile's account. A missing or mismatched accountId means attribution
-	// would rely on trust alone and is refused.
-	if resp.AccountID == nil || strings.TrimSpace(*resp.AccountID) == "" {
+	if len(snap.Windows) == 0 {
 		return model.UsageSnapshot{}, false
 	}
-	got := strings.TrimSpace(*resp.AccountID)
-	if !strings.EqualFold(got, expected) {
-		return model.UsageSnapshot{}, false
-	}
-
-	bucket, ok := selectRateLimitBucket(*resp)
-	if !ok {
-		return model.UsageSnapshot{}, false
-	}
-	windows := buildWindowsFromRPC(bucket)
-	if len(windows) == 0 {
-		return model.UsageSnapshot{}, false
-	}
-
-	snap := model.UsageSnapshot{
-		ProviderID: string(a.ID()),
-		ProfileID:  p.Name,
-		Account:    expected,
-		Status:     model.UsageLive,
-		Source:     model.SourceOfficialAPI,
-		Confidence: model.UsageConfidenceHigh,
-		FetchedAt:  time.Now(),
-		Windows:    windows,
-		Plan:       planFromRPC(bucket.PlanType),
-	}
-	if bucket.NormalModelSlug != nil && strings.TrimSpace(*bucket.NormalModelSlug) != "" {
-		snap.ModelName = strings.TrimSpace(*bucket.NormalModelSlug)
-	}
-	if blocked, reason := blockedByBackend(*resp, bucket); blocked {
-		snap.Status = model.UsageRateLimited
-		snap.Error = reason
+	// runAppServerRateLimits already normalized duration fallbacks from the raw
+	// payload. The SDK verifies exact local credential generation and remote
+	// account; Nexus still binds that observation to its durable host scope.
+	snap.Account = expected
+	if snap.Plan != "" && snap.Plan != "unknown" {
+		snap.Plan = "ChatGPT " + titlePlan(snap.Plan)
+	} else {
+		snap.Plan = ""
 	}
 	return snap, true
 }
 
-// selectRateLimitBucket prefers the metered "codex" bucket and falls back to the
-// backward-compatible single-bucket view.
-func selectRateLimitBucket(resp getAccountRateLimitsResponse) (rateLimitSnapshotRPC, bool) {
-	if b, ok := resp.RateLimitsByLimitID[appServerBucketID]; ok && b.Primary != nil {
-		return b, true
-	}
-	if resp.RateLimits.Primary != nil {
-		return resp.RateLimits, true
-	}
-	// Some plans expose only a weekly window; accept it rather than reporting
-	// no data at all.
-	if b, ok := resp.RateLimitsByLimitID[appServerBucketID]; ok && b.Secondary != nil {
-		return b, true
-	}
-	if resp.RateLimits.Secondary != nil {
-		return resp.RateLimits, true
-	}
-	return rateLimitSnapshotRPC{}, false
+// officialRateWindow mirrors the one field the SDK parses but does not expose:
+// windowDurationMins. When the duration is absent the SDK substitutes "5h" or
+// "weekly" from the primary/secondary slot, so the raw payload is required to
+// tell an explicit 300/10080 duration from a fallback label.
+type officialRateWindow struct {
+	WindowDurationMins *int `json:"windowDurationMins"`
 }
 
-// blockedByBackend reports a backend-declared block. Percentages and reset times
-// must never be used to infer recovery, so these signals win over any window
-// that looks positive.
-func blockedByBackend(resp getAccountRateLimitsResponse, bucket rateLimitSnapshotRPC) (bool, string) {
-	if resp.OrdinaryUsageAllowed != nil && !*resp.OrdinaryUsageAllowed {
-		return true, "provedor bloqueou uso incluso (ordinaryUsageAllowed=false)"
-	}
-	if bucket.SpendControlReached != nil && *bucket.SpendControlReached {
-		return true, "limite de gasto atingido"
-	}
-	if bucket.RateLimitReachedType != nil && strings.TrimSpace(*bucket.RateLimitReachedType) != "" {
-		return true, "limite atingido: " + strings.TrimSpace(*bucket.RateLimitReachedType)
-	}
-	return false, ""
+type officialRateBucket struct {
+	Primary   *officialRateWindow `json:"primary"`
+	Secondary *officialRateWindow `json:"secondary"`
 }
 
-func planFromRPC(planType *string) string {
-	if planType == nil {
-		return ""
-	}
-	v := strings.TrimSpace(*planType)
-	if v == "" || v == "unknown" {
-		return ""
-	}
-	if v == "pro" {
-		return "ChatGPT Pro"
-	}
-	return "ChatGPT " + titlePlan(v)
+type officialRateResponse struct {
+	RateLimits          officialRateBucket            `json:"rateLimits"`
+	RateLimitsByLimitID map[string]officialRateBucket `json:"rateLimitsByLimitId"`
 }
 
-// buildWindowsFromRPC maps official camelCase windows onto the Nexus model,
-// reusing the same kind/group semantics as the rollout fallback so consumers do
-// not need to know which source produced the snapshot.
-func buildWindowsFromRPC(bucket rateLimitSnapshotRPC) []model.UsageWindow {
-	limits := rolloutRateLimits{}
-	if bucket.Primary != nil {
-		limits.Primary = toRolloutWindow(*bucket.Primary)
+func officialWindowDurations(raw []byte) ([]*int, bool) {
+	if len(raw) == 0 {
+		return nil, false
 	}
-	if bucket.Secondary != nil {
-		limits.Secondary = toRolloutWindow(*bucket.Secondary)
+	var resp officialRateResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, false
 	}
-	return buildWindowsFromRateLimits(limits)
+	bucket := resp.RateLimits
+	if b, ok := resp.RateLimitsByLimitID["codex"]; ok {
+		bucket = b
+	}
+	var durations []*int
+	for _, w := range []*officialRateWindow{bucket.Primary, bucket.Secondary} {
+		if w == nil {
+			continue
+		}
+		durations = append(durations, w.WindowDurationMins)
+	}
+	return durations, true
 }
 
-func toRolloutWindow(w rateLimitWindowRPC) *rateLimitWindow {
-	out := &rateLimitWindow{UsedPercent: w.UsedPercent}
-	if w.WindowDurationMins != nil {
-		out.WindowMinutes = *w.WindowDurationMins
+// normalizeOfficialWindowKinds maps the SDK's raw duration labels onto the
+// canonical vocabulary the rollout decoder uses, so official and observed
+// evidence project identically: 5h, weekly, daily, monthly, window_<n>m and the
+// canonical unknown when no duration was reported.
+func normalizeOfficialWindowKinds(windows []model.UsageWindow, raw []byte) {
+	durations, ok := officialWindowDurations(raw)
+	if !ok || len(durations) != len(windows) {
+		// Without a trustworthy raw payload no duration can authorize
+		// automatic selection.
+		for i := range windows {
+			windows[i].Kind = "unknown"
+		}
+		return
 	}
-	if w.ResetsAt != nil {
-		out.ResetsAt = *w.ResetsAt
+	for i, minutes := range durations {
+		if minutes == nil {
+			windows[i].Kind = "unknown"
+			continue
+		}
+		windows[i].Kind = windowKindFromMinutes(*minutes)
 	}
-	return out
+}
+
+// readProfileScope reads only the existing host-authorized profile. The SDK
+// owns the attribution and generation algorithm; the host owns file access.
+func readProfileScope(home, profile string) (model.AccountScope, error) {
+	raw, err := readQuotaAuth(home)
+	if err != nil {
+		return model.AccountScope{}, err
+	}
+	defer clear(raw)
+	return sdkcodex.ScopeFromAuth(profile, raw)
+}
+
+func readQuotaAuth(home string) ([]byte, error) {
+	for _, path := range []string{filepath.Join(home, "auth.json"), filepath.Join(home, ".codex", "auth.json")} {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, 4*1024*1024+1))
+		_ = f.Close()
+		if err == nil && len(raw) > 0 && len(raw) <= 4*1024*1024 {
+			return raw, nil
+		}
+		clear(raw)
+	}
+	return nil, sdkproviders.ErrIdentityMismatch
 }
 
 // appServerCommand builds the subprocess used for the quota probe. It is a
@@ -254,6 +200,7 @@ var appServerCommand = func(ctx context.Context, codexHome string) (*exec.Cmd, e
 	// stdio transport only. The unix/ws transports are shared daemons whose
 	// CODEX_HOME may belong to another profile.
 	cmd := exec.CommandContext(ctx, bin, "app-server", "--stdio")
+	executil.HideConsoleWindow(cmd)
 	cmd.Env = appServerEnv(bin, codexHome)
 	cmd.Dir = codexHome
 	return cmd, nil
@@ -270,127 +217,66 @@ func appServerEnabled() bool {
 	return true
 }
 
-// errTUIBusy is returned when an interactive Codex TUI owns the profile home.
-var errTUIBusy = errors.New("codex TUI holds CODEX_HOME lock")
+// rateLimitsRecordingRPC remembers the raw official quota payload so the host
+// can normalize fallback window kinds with durations the SDK omits from its
+// projection.
+type rateLimitsRecordingRPC struct {
+	rpc        *sdkcodex.StdioRPC
+	rateLimits json.RawMessage
+}
 
-// runAppServerRateLimits performs the full stdio JSON-RPC exchange against a
-// transient `codex app-server` subprocess bound to codexHome.
-func runAppServerRateLimits(ctx context.Context, codexHome string) (*getAccountRateLimitsResponse, error) {
+func (r *rateLimitsRecordingRPC) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	raw, err := r.rpc.Call(ctx, method, params)
+	if err == nil && method == appServerRateLimitsMethod {
+		r.rateLimits = append(r.rateLimits[:0], raw...)
+	}
+	return raw, err
+}
+
+func (r *rateLimitsRecordingRPC) Notify(ctx context.Context, method string, params any) error {
+	return r.rpc.Notify(ctx, method, params)
+}
+
+func (r *rateLimitsRecordingRPC) Close() error { return r.rpc.Close() }
+
+// runAppServerRateLimits delegates the JSON-RPC transport, handshake and
+// quota parsing to the SDK. Nexus retains its existing host isolation policy.
+func runAppServerRateLimits(ctx context.Context, profileHome string, scope model.AccountScope) (model.UsageSnapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, appServerTimeout)
 	defer cancel()
 
-	// Never compete with a live interactive TUI for the same CODEX_HOME.
-	probeLock, ok, err := TryAcquireMaintenanceLock(codexHome)
+	probeHome, cleanup, err := prepareEphemeralProbeHome(profileHome)
 	if err != nil {
-		return nil, err
+		return model.UsageSnapshot{}, err
 	}
-	if !ok {
-		return nil, errTUIBusy
+	defer cleanup()
+	probeScope, err := readProfileScope(probeHome, scope.ProfileID)
+	if err != nil || probeScope != scope {
+		return model.UsageSnapshot{}, sdkproviders.ErrIdentityMismatch
 	}
-	defer func() { _ = probeLock.Release() }()
-
-	cmd, err := appServerCommand(ctx, codexHome)
+	rpc, err := sdkcodex.StartStdioRPC(ctx, func(runCtx context.Context) (*exec.Cmd, error) {
+		return appServerCommand(runCtx, probeHome)
+	})
 	if err != nil {
-		return nil, err
+		return model.UsageSnapshot{}, err
 	}
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
+	recording := &rateLimitsRecordingRPC{rpc: rpc}
+	snap, err := sdkparser.Probe(ctx, recording, scope, scope.AccountID, probeHome, config.FilesystemPathsEquivalent, time.Now)
+	current, identityErr := readProfileScope(profileHome, scope.ProfileID)
+	if identityErr != nil || current != scope {
+		return model.UsageSnapshot{}, sdkproviders.ErrIdentityMismatch
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
+	if err == nil {
+		normalizeOfficialWindowKinds(snap.Windows, recording.rateLimits)
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-
-	// Always reap the subprocess: a leaked app-server would hold the profile's
-	// SQLite locks and keep polling the backend.
-	defer func() {
-		_ = stdin.Close()
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-		_ = cmd.Wait()
-	}()
-
-	// Drain stderr with a hard cap so the pipe never blocks the child. Content
-	// is intentionally discarded: it may echo request context.
-	go drainCapped(stderr, appServerMaxStderr)
-
-	reader := bufio.NewReaderSize(stdout, 64*1024)
-
-	if err := writeRPC(stdin, map[string]any{
-		"jsonrpc": "2.0",
-		"id":      1,
-		"method":  "initialize",
-		"params": map[string]any{
-			"clientInfo": map[string]any{
-				"name":    appServerClientName,
-				"version": appServerClientVersion(),
-			},
-		},
-	}); err != nil {
-		return nil, err
-	}
-
-	initRaw, err := awaitResult(ctx, reader, 1)
-	if err != nil {
-		return nil, err
-	}
-	var initRes initializeResult
-	if err := json.Unmarshal(initRaw, &initRes); err != nil {
-		return nil, fmt.Errorf("app-server initialize decode: %w", err)
-	}
-	if strings.TrimSpace(initRes.CodexHome) == "" {
-		return nil, errors.New("app-server initialize omitted codexHome")
-	}
-	// Isolation gate: refuse a server that resolved a different CODEX_HOME.
-	if !config.FilesystemPathsEquivalent(initRes.CodexHome, codexHome) {
-		return nil, fmt.Errorf("app-server bound to unexpected codex home")
-	}
-
-	// The handshake is only complete after the `initialized` notification.
-	if err := writeRPC(stdin, map[string]any{
-		"jsonrpc": "2.0",
-		"method":  "initialized",
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := writeRPC(stdin, map[string]any{
-		"jsonrpc": "2.0",
-		"id":      2,
-		"method":  appServerRateLimitsMethod,
-		"params": map[string]any{
-			"excludeResetCreditDetails": true,
-		},
-	}); err != nil {
-		return nil, err
-	}
-
-	raw, err := awaitResult(ctx, reader, 2)
-	if err != nil {
-		return nil, err
-	}
-	var resp getAccountRateLimitsResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, err
-	}
-	return &resp, nil
+	return snap, err
 }
 
 // appServerEnv builds the isolated environment. Every path the app-server may
 // write to is confined to the profile home, including the local thread SQLite
 // it may create or migrate on startup.
 func appServerEnv(bin, codexHome string) []string {
-	return runtime.EnvSet(os.Environ(), map[string]string{
+	return runtime.EnvSet(os.Environ(), runtime.ApplyProfileIsolationEnv(codexHome, map[string]string{
 		"HOME":             codexHome,
 		"CODEX_HOME":       codexHome,
 		"CODEX_CONFIG_DIR": codexHome,
@@ -400,115 +286,39 @@ func appServerEnv(bin, codexHome string) []string {
 		"XDG_STATE_HOME":   filepath.Join(codexHome, ".local", "state"),
 		"PATH":             runtime.EnhancedPATH(filepath.Dir(bin)),
 		"NO_COLOR":         "1",
-	})
+	}), "OPENAI_API_KEY", "CODEX_SQLITE_HOME")
 }
 
-func appServerClientVersion() string {
-	if v := strings.TrimSpace(os.Getenv("NEXUS_VERSION")); v != "" {
-		return v
+// prepareEphemeralProbeHome provisions an isolated directory seeded read-only
+// with the profile's auth.json so app-server never touches a live TUI's stores.
+func prepareEphemeralProbeHome(profileHome string) (string, func(), error) {
+	trimmed := strings.TrimSpace(profileHome)
+	if trimmed == "" {
+		return "", nil, fmt.Errorf("empty CODEX_HOME for probe")
 	}
-	return "1.0.0"
-}
-
-func writeRPC(w io.Writer, payload map[string]any) error {
-	data, err := json.Marshal(payload)
+	authBytes, err := readQuotaAuth(trimmed)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
-	data = append(data, '\n')
-	_, err = w.Write(data)
-	return err
-}
-
-// awaitResult reads messages until the response matching wantID arrives,
-// skipping unrelated notifications and server requests.
-func awaitResult(ctx context.Context, reader *bufio.Reader, wantID int64) (json.RawMessage, error) {
-	for i := 0; i < appServerMaxMessages; i++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		line, err := readLimitedLine(reader, appServerMaxLine)
-		if err != nil {
-			return nil, err
-		}
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var env jsonrpcEnvelope
-		if json.Unmarshal([]byte(line), &env) != nil {
-			continue
-		}
-		// Notifications and server-initiated requests carry a method; only a
-		// response to our request has an id without a method.
-		if env.Method != "" || env.ID == nil {
-			continue
-		}
-		id, ok := numericRequestID(*env.ID)
-		if !ok || id != wantID {
-			continue
-		}
-		if env.Error != nil {
-			return nil, fmt.Errorf("app-server rpc error %d", env.Error.Code)
-		}
-		if len(env.Result) == 0 {
-			return nil, errors.New("app-server returned empty result")
-		}
-		return env.Result, nil
+	defer clear(authBytes)
+	parent := filepath.Dir(trimmed)
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		return "", nil, err
 	}
-	return nil, errors.New("app-server response not found")
-}
-
-func numericRequestID(raw json.RawMessage) (int64, bool) {
-	var n int64
-	if json.Unmarshal(raw, &n) == nil {
-		return n, true
+	probeHome, err := os.MkdirTemp(parent, ".quota-probe-*")
+	if err != nil {
+		return "", nil, err
 	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		var parsed int64
-		if _, err := fmt.Sscanf(s, "%d", &parsed); err == nil {
-			return parsed, true
-		}
+	cleanup := func() {
+		_ = os.RemoveAll(probeHome)
 	}
-	return 0, false
-}
-
-// readLimitedLine reads one newline-terminated message, failing instead of
-// buffering without bound.
-func readLimitedLine(reader *bufio.Reader, limit int) (string, error) {
-	var sb strings.Builder
-	for {
-		chunk, err := reader.ReadString('\n')
-		sb.WriteString(chunk)
-		if sb.Len() > limit {
-			return "", errors.New("app-server message exceeds limit")
-		}
-		if err != nil {
-			if err == io.EOF && sb.Len() > 0 {
-				return sb.String(), nil
-			}
-			return "", err
-		}
-		if strings.HasSuffix(chunk, "\n") {
-			return sb.String(), nil
-		}
+	if err := os.Chmod(probeHome, 0o700); err != nil {
+		cleanup()
+		return "", nil, err
 	}
-}
-
-func drainCapped(r io.Reader, limit int) {
-	buf := make([]byte, 4096)
-	total := 0
-	for {
-		n, err := r.Read(buf)
-		total += n
-		if err != nil {
-			return
-		}
-		if total > limit {
-			// Keep reading to avoid blocking the child, but stop accounting.
-			_, _ = io.Copy(io.Discard, r)
-			return
-		}
+	if err := os.WriteFile(filepath.Join(probeHome, "auth.json"), authBytes, 0o600); err != nil {
+		cleanup()
+		return "", nil, err
 	}
+	return probeHome, cleanup, nil
 }

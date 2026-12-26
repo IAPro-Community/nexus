@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,16 @@ import (
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 )
 
+const (
+	// maxManifestBytes bounds a signed update manifest; anything larger is a
+	// hostile or corrupt registry response, not a release document.
+	maxManifestBytes int64 = 1 << 20
+	// maxSignatureBytes bounds the detached Ed25519 signature sidecar.
+	maxSignatureBytes int64 = 8 << 10
+	// downloadBudget bounds an artifact download when the caller has no deadline.
+	downloadBudget = 15 * time.Minute
+)
+
 // Service provides a unified update engine across CLI, Web, and Desktop.
 type Service struct {
 	mu          sync.RWMutex
@@ -27,6 +38,7 @@ type Service struct {
 	registryURL string
 	httpClient  *http.Client
 	currentVer  string
+	currentSHA  string
 	channel     string
 	execPath    string
 	method      InstallationMethod
@@ -43,6 +55,7 @@ type ServiceConfig struct {
 	RegistryURL string
 	KeyRing     *KeyRing
 	CurrentVer  string
+	CurrentSHA  string
 	Channel     string
 	ExecPath    string
 	Method      InstallationMethod
@@ -54,6 +67,7 @@ type ServiceConfig struct {
 type CheckResult struct {
 	CurrentVersion     string             `json:"current_version"`
 	LatestVersion      string             `json:"latest_version"`
+	LatestSHA          string             `json:"latest_sha,omitempty"`
 	Channel            string             `json:"channel"`
 	InstallationMethod InstallationMethod `json:"installation_method"`
 	UpdateAvailable    bool               `json:"update_available"`
@@ -62,6 +76,7 @@ type CheckResult struct {
 	Changelog          string             `json:"changelog,omitempty"`
 	Target             string             `json:"target,omitempty"`
 	TargetArtifact     *Artifact          `json:"target_artifact,omitempty"`
+	InstallerArtifact  *Artifact          `json:"installer_artifact,omitempty"`
 	ActiveWork         bool               `json:"active_work"`
 	ActiveWorkReason   string             `json:"active_work_reason,omitempty"`
 }
@@ -71,6 +86,10 @@ func NewService(cfg ServiceConfig) *Service {
 	ver := cfg.CurrentVer
 	if ver == "" {
 		ver = buildinfo.Version
+	}
+	currentSHA := cfg.CurrentSHA
+	if currentSHA == "" {
+		currentSHA = buildinfo.Commit
 	}
 	ch := cfg.Channel
 	if ch == "" {
@@ -101,6 +120,7 @@ func NewService(cfg ServiceConfig) *Service {
 		registryURL: regURL,
 		httpClient:  client,
 		currentVer:  ver,
+		currentSHA:  currentSHA,
 		channel:     ch,
 		execPath:    execP,
 		method:      meth,
@@ -147,6 +167,7 @@ func (s *Service) Check(ctx context.Context) (*CheckResult, error) {
 	}
 
 	res.LatestVersion = manifest.Version
+	res.LatestSHA = manifest.SourceSHA
 	res.Changelog = manifest.Changelog
 
 	policy := ManifestPolicy{
@@ -164,13 +185,83 @@ func (s *Service) Check(ctx context.Context) (*CheckResult, error) {
 		return res, fmt.Errorf("manifest validation failed: %w", err)
 	}
 
-	if compareVersions(manifest.Version, s.currentVer) > 0 {
+	if compareVersions(manifest.Version, s.currentVer) > 0 ||
+		(s.channel == "beta" && compareVersions(manifest.Version, s.currentVer) == 0 &&
+			s.isNewerSignedBetaCommit(ctx, s.currentSHA, manifest.SourceSHA)) {
 		res.UpdateAvailable = true
 		art := manifest.Artifacts[target]
 		res.TargetArtifact = &art
+
+		// Native Desktop/HUD upgrades must go through their platform installer.
+		// The primary goos_goarch artifact is the CLI and must not replace a
+		// running GUI executable. These optional package entries are only
+		// considered after the full signed manifest has been verified.
+		var installerKey string
+		switch runtime.GOOS {
+		case "windows":
+			installerKey = target + "_nsis"
+		case "darwin":
+			installerKey = target + "_pkg"
+		case "linux":
+			installerKey = target + "_deb"
+		}
+		if installer, ok := manifest.Artifacts[installerKey]; ok &&
+			installer.ExtractAction() == "manual" && installer.URL != "" &&
+			installer.Size > 0 && len(installer.SHA256) == 64 {
+			if _, err := hex.DecodeString(installer.SHA256); err == nil {
+				res.InstallerArtifact = &installer
+			}
+		}
 	}
 
 	return res, nil
+}
+
+// isNewerSignedBetaCommit only accepts a same-version beta when the signed
+// source commit is a strict descendant of the running binary's commit.
+// Hash inequality alone does not establish release order. A failed GitHub
+// ancestry lookup fails closed: users can still upgrade via a greater SemVer.
+func (s *Service) isNewerSignedBetaCommit(ctx context.Context, current, signed string) bool {
+	current = strings.ToLower(strings.TrimSpace(current))
+	signed = strings.ToLower(strings.TrimSpace(signed))
+	// Git SHA-1 repository: GitHub's compare endpoint requires full, signed
+	// target identity; the embedded source may use a shortened commit ID.
+	if len(current) < 7 || len(current) > 40 || len(signed) != 40 {
+		return false
+	}
+	for _, sha := range []string{current, signed} {
+		for _, digit := range sha {
+			if !strings.ContainsRune("0123456789abcdef", digit) {
+				return false
+			}
+		}
+	}
+	if strings.HasPrefix(signed, current) {
+		return false
+	}
+	endpoint := "https://api.github.com/repos/IAPro-Community/nexus/compare/" + current + "..." + signed
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false
+	}
+	request.Header.Set("Accept", "application/vnd.github+json")
+	response, err := s.httpClient.Do(request)
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return false
+	}
+	var result struct {
+		Status   string `json:"status"`
+		AheadBy  int    `json:"ahead_by"`
+		BehindBy int    `json:"behind_by"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&result); err != nil {
+		return false
+	}
+	return result.Status == "ahead" && result.AheadBy > 0 && result.BehindBy == 0
 }
 
 // Apply downloads, verifies, and installs the update when permitted by InstallationMethod.
@@ -204,6 +295,19 @@ func (s *Service) Apply(ctx context.Context) (*Receipt, error) {
 
 	if err := manifest.Validate(policy); err != nil {
 		return nil, fmt.Errorf("manifest policy rejected: %w", err)
+	}
+	// Apply must enforce the same update eligibility as Check. Otherwise
+	// running "nexus update" directly could replace a newer build with an
+	// older signed beta carrying an unchanged semantic version.
+	versionOrder := compareVersions(manifest.Version, s.currentVer)
+	// A lower version must never be installed. The same semantic version is
+	// eligible only for a newer signed beta commit on the beta channel.
+	if versionOrder < 0 {
+		return nil, ErrNoUpdateAvailable
+	}
+	if versionOrder == 0 && (s.channel != "beta" ||
+		!s.isNewerSignedBetaCommit(ctx, s.currentSHA, manifest.SourceSHA)) {
+		return nil, ErrNoUpdateAvailable
 	}
 
 	art, ok := manifest.Artifacts[target]
@@ -248,12 +352,22 @@ func (s *Service) Apply(ctx context.Context) (*Receipt, error) {
 
 // downloadArtifact streams the artifact to disk without loading entire body into memory.
 func (s *Service) downloadArtifact(ctx context.Context, art Artifact) ([]byte, error) {
+	// The shared client carries a short timeout for metadata calls; a release
+	// artifact needs minutes, so the body download uses the caller deadline
+	// (bounded here when the caller supplied none) instead of 15 seconds.
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, downloadBudget)
+		defer cancel()
+	}
+	downloadClient := *s.httpClient
+	downloadClient.Timeout = 0
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, art.URL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("invalid artifact URL: %w", err)
 	}
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("downloading artifact failed: %w", err)
 	}
@@ -291,14 +405,17 @@ func (s *Service) fetchManifest(ctx context.Context) (*Manifest, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusNotFound {
-			return nil, fmt.Errorf("no update manifest published for channel %q yet (registry %s returned HTTP 404)", s.channel, s.registryURL)
+			return nil, fmt.Errorf("%w %q yet (registry %s returned HTTP 404)", ErrManifestNotPublished, s.channel, s.registryURL)
 		}
 		return nil, fmt.Errorf("registry returned HTTP %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(body)) > maxManifestBytes {
+		return nil, ErrManifestTooLarge
 	}
 
 	sig := resp.Header.Get("X-Signature-Ed25519")
@@ -356,9 +473,12 @@ func (s *Service) fetchDetachedSignature(ctx context.Context, signatureURL strin
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("signature registry returned HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSignatureBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if int64(len(body)) > maxSignatureBytes {
+		return "", ErrManifestTooLarge
 	}
 	return strings.TrimSpace(string(body)), nil
 }

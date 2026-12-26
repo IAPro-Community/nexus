@@ -45,6 +45,40 @@ func TestDecomposePromptIntoFlowProposal_SimpleTask(t *testing.T) {
 	}
 }
 
+func TestDecomposePromptIntoFlowProposalDoesNotPromoteDuplicatedDirectGoal(t *testing.T) {
+	n := openTestNexus(t)
+	st, err := n.OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "DecompDuplicatedDirect", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal := "corrija este teste quebrado"
+
+	proposal, err := n.DecomposePromptIntoFlowProposal(context.Background(), FlowDecompositionRequest{
+		ProjectID:      project.ID,
+		Goal:           goal,
+		SourcePrompt:   goal,
+		Simple:         true,
+		DelegationMode: DelegationAuto,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proposal.Flow.Steps) != 1 {
+		t.Fatalf("duplicate goal/source prompt must stay atomic, got %d steps", len(proposal.Flow.Steps))
+	}
+	selection, err := ReadMissionTeamSelectionFacts(proposal.Flow.StructuredFacts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !selection.Direct || selection.Preset != "" {
+		t.Fatalf("duplicate goal/source prompt was promoted to a mission team: %+v", selection)
+	}
+}
+
 func TestDecomposePromptIntoFlowProposal_UsesCompleteSourcePromptForAtomicity(t *testing.T) {
 	n := openTestNexus(t)
 	st, err := n.OpenProject()
@@ -57,8 +91,9 @@ func TestDecomposePromptIntoFlowProposal_UsesCompleteSourcePromptForAtomicity(t 
 	}
 
 	proposal, err := n.DecomposePromptIntoFlowProposal(context.Background(), FlowDecompositionRequest{
-		ProjectID: project.ID,
-		Goal:      "Implement Google OAuth login safely",
+		ProjectID:      project.ID,
+		Goal:           "Implement Google OAuth login safely",
+		DelegationMode: DelegationAuto,
 		SourcePrompt: `Implement Google OAuth login safely.
 Backend: implement the Go callback and session contract.
 Frontend: implement the React sign-in and session handling.
@@ -88,8 +123,9 @@ func TestDecomposePromptIntoFlowProposal_ComplexFeature(t *testing.T) {
 	}
 
 	proposal, err := n.DecomposePromptIntoFlowProposal(context.Background(), FlowDecompositionRequest{
-		ProjectID: project.ID,
-		Goal:      "Build a complete user authentication system with session management and JWT tokens",
+		ProjectID:      project.ID,
+		Goal:           "Build a complete user authentication system with session management and JWT tokens",
+		DelegationMode: DelegationAuto,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +182,8 @@ func TestPreflightFlow_PassesOnValidFlow(t *testing.T) {
 }
 
 func TestPreflightFlow_RejectsCyclicDAG(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	n := openTestNexus(t)
 	st, err := n.OpenProject()
 	if err != nil {

@@ -5,15 +5,15 @@
 #   ./install.sh --version=latest
 #   ./install.sh --build-from-source [--yes]
 set -euo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-# Closed-beta clients install from the public binaries-only repository.
+# Source code and signed binaries share the same public GitHub repository.
 # NEXUS_RELEASE_REPO overrides it for internal/dev distributions.
-REPO="${NEXUS_RELEASE_REPO:-IAPro-Community/nexus-releases}"
+REPO="${NEXUS_RELEASE_REPO:-IAPro-Community/nexus}"
 GITHUB_URL="https://github.com/${REPO}"
 GITHUB_API="https://api.github.com/repos/${REPO}"
 RELEASE_DOWNLOAD_BASE="${NEXUS_RELEASE_BASE_URL:-${GITHUB_URL}/releases/download}"
-# Source checkouts (--build-from-source) always come from the private source
-# repository, never from the binaries mirror.
+# Source checkouts (--build-from-source) use the public source repository.
 SOURCE_REPO="${NEXUS_SOURCE_REPO:-IAPro-Community/nexus}"
 SOURCE_URL="https://github.com/${SOURCE_REPO}"
 
@@ -225,7 +225,7 @@ install_cli_from_dir() {
 
 # Ed25519 public key for manifest signature verification (matches internal/update ProductionTrustRoot).
 # Only the corresponding private key (release CI secret) can produce valid signatures.
-NEXUS_PUBKEY="ee2e268394ce6a0634a9ea2f414ee831dd536d12f7e2b80107f94566e58aa334"
+NEXUS_PUBKEY="c6d2bd9efa53b3bcdce3ae9fe3277168853a7b9e49fc1fbaebea29809884e615"
 
 verify_manifest_signature() {
     local manifest_path="$1"
@@ -272,7 +272,7 @@ want = sys.argv[2]
 arts = m.get('artifacts', {})
 for k, v in arts.items():
     url = unquote(urlparse(v.get('url', '')).path)
-    if url.endswith('/' + want) or url.endswith(want):
+    if url == want or url.endswith('/' + want):
         print(v.get('sha256', ''))
         sys.exit(0)
 key = want.lower().replace('-', '_')
@@ -281,7 +281,7 @@ if key.endswith('.tar.gz'):
 elif '.' in key:
     key = key.rsplit('.', 1)[0]
 for k, v in arts.items():
-    if k == key or key in k or k in key:
+    if k == key:
         print(v.get('sha256', ''))
         sys.exit(0)
 print('', end='')
@@ -291,7 +291,16 @@ print('', end='')
 download_and_verify_archive() {
     local archive_name="$1"
     local version_plain="$2"
-    local release_url="${RELEASE_DOWNLOAD_BASE}/v${version_plain}"
+    # Rolling betas have no immutable per-version release asset tag.
+    local release_tag="v${version_plain}"
+    local expected_channel="stable"
+    case "$version_plain" in
+        *-alpha.*|*-beta.*|*-rc.*)
+            release_tag="channel-beta"
+            expected_channel="beta"
+            ;;
+    esac
+    local release_url="${RELEASE_DOWNLOAD_BASE}/${release_tag}"
     local archive_path="${TMP_DIR}/${archive_name}"
     local manifest_path="${TMP_DIR}/update-manifest.json"
     local sig_path="${TMP_DIR}/update-manifest.sig"
@@ -312,6 +321,20 @@ download_and_verify_archive() {
         return 1
     fi
     if ! verify_manifest_signature "$manifest_path" "$sig_path"; then
+        return 1
+    fi
+    # The channel pointer may have advanced since a version was requested.
+    if ! python3 - "$manifest_path" "$version_plain" "$expected_channel" <<'PY'
+import json, sys
+manifest_path, expected_version, expected_channel = sys.argv[1:]
+with open(manifest_path, encoding='utf-8') as handle:
+    manifest = json.load(handle)
+actual_version = manifest.get('version')
+actual_channel = manifest.get('channel')
+if actual_version != expected_version or actual_channel != expected_channel:
+    raise SystemExit(f'signed manifest version/channel mismatch: expected {expected_version}/{expected_channel}, got {actual_version}/{actual_channel}')
+PY
+    then
         return 1
     fi
     expected="$(extract_sha_from_manifest "$manifest_path" "$archive_name")"
@@ -443,7 +466,7 @@ elif [ "$BUILD_FROM_SOURCE" = true ]; then
 
     (
         cd "$BUILD_DIR"
-        bun --cwd web install --frozen-lockfile
+        bun install --cwd web --frozen-lockfile
         make build
         install -m 0755 ./nexus "${TARGET_DIR}/nexus"
     )
@@ -460,13 +483,27 @@ echo "✓ Successfully installed IAPro Nexus to ${TARGET_DIR}/nexus"
 if [ "$OS_NAME" = "Linux" ] && [ -n "$VERSION_PLAIN" ] && [ "$BUILD_FROM_SOURCE" != true ]; then
     echo "Optional system packages (when published on the same release):"
     echo "  # Debian/Ubuntu: sudo dpkg -i nexus_*_linux_amd64.deb"
-    echo "  # Fedora/RHEL:   sudo rpm -i nexus_*_linux_amd64.rpm"
 fi
 
 install_linux_desktop() {
     local source_binary="$1"
     local desktop_target="${TARGET_DIR}/nexus-desktop"
     install -m 0755 "$source_binary" "$desktop_target"
+
+    local icon_dir="${HOME}/.local/share/icons/hicolor/256x256/apps"
+    local icon_target="${icon_dir}/iapro-nexus.png"
+    local icon_source="${TMP_DIR}/nexus-icon-256.png"
+    if [ ! -f "$icon_source" ]; then
+        icon_source="${SCRIPT_DIR}/internal/desktop/assets/brand/nexus-icon-256.png"
+    fi
+    local icon_value="application-x-executable"
+    if [ -f "$icon_source" ]; then
+        mkdir -p "$icon_dir"
+        install -m 0644 "$icon_source" "$icon_target"
+        icon_value="$icon_target"
+    else
+        echo "⚠️  Nexus icon asset not found; desktop launcher will use the generic icon." >&2
+    fi
 
     local applications_dir="${HOME}/.local/share/applications"
     mkdir -p "$applications_dir"
@@ -478,11 +515,15 @@ Version=1.0
 Name=IAPro Nexus
 Comment=IAPro Nexus Workspace OS
 Exec=${desktop_target}
-Icon=application-x-executable
+Icon=${icon_value}
 Terminal=false
 Categories=Development;
+StartupWMClass=com.iapro.nexus.desktop
 EOF
     chmod +x "$desktop_entry"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$applications_dir" >/dev/null 2>&1 || true
+    fi
 
     local desktop_dir
     if command -v xdg-user-dir >/dev/null 2>&1; then
@@ -498,6 +539,54 @@ EOF
     chmod +x "${desktop_dir}/IAPro Nexus.desktop"
     echo "✓ Native Desktop installed to ${desktop_target}"
     echo "✓ Launcher created at ${desktop_dir}/IAPro Nexus.desktop"
+}
+
+install_linux_hud_launcher() {
+    local hud_target="$1"
+    local applications_dir="${HOME}/.local/share/applications"
+    local icon_dir="${HOME}/.local/share/icons/hicolor/256x256/apps"
+    local hud_icon_target="${icon_dir}/iapro-nexus-hud.png"
+    local hud_icon_source="${TMP_DIR}/nex-hud-icon-256.png"
+    if [ ! -f "$hud_icon_source" ]; then
+        hud_icon_source="${SCRIPT_DIR}/internal/desktop/assets/brand/nex-hud-icon-256.png"
+    fi
+    if [ -f "$hud_icon_source" ]; then
+        mkdir -p "$icon_dir"
+        install -m 0644 "$hud_icon_source" "$hud_icon_target"
+    fi
+
+    local fallback_icon_target="${icon_dir}/iapro-nexus.png"
+    local icon_value="application-x-executable"
+    if [ -f "$hud_icon_target" ]; then
+        icon_value="$hud_icon_target"
+    elif [ -f "$fallback_icon_target" ]; then
+        icon_value="$fallback_icon_target"
+    fi
+
+    mkdir -p "$applications_dir"
+    local desktop_entry="${applications_dir}/iapro-nexus-hud.desktop"
+    cat > "$desktop_entry" <<EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Nexus HUD
+Name[pt_BR]=Nexus HUD
+Name[es]=Nexus HUD
+Comment=IAPro Nexus operational HUD
+Comment[pt_BR]=HUD operacional do IAPro Nexus
+Comment[es]=HUD operativo de IAPro Nexus
+Exec="${hud_target}"
+Icon=${icon_value}
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+StartupWMClass=com.iapro.nexus.hud
+EOF
+    chmod +x "$desktop_entry"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$applications_dir" >/dev/null 2>&1 || true
+    fi
+    echo "✓ Nexus HUD launcher created at ${desktop_entry}"
 }
 
 warn_webkitgtk() {
@@ -544,7 +633,21 @@ if [ "$INSTALL_DESKTOP" = true ] && [ -n "$VERSION_PLAIN" ] && [ "$DESKTOP_SUPPO
             tar -xzf "${TMP_DIR}/${DESKTOP_ARCHIVE_NAME}" -C "$TMP_DIR"
             DESKTOP_BINARY="${TMP_DIR}/nexus-desktop"
             if [ -x "$DESKTOP_BINARY" ]; then
+                HUD_ARCHIVE_NAME="nexus-hud_${OS_NAME}_${ARCH_NAME}.tar.gz"
+                echo "Attempting to install the linked IAPro Nexus HUD..."
+                if ! download_and_verify_archive "$HUD_ARCHIVE_NAME" "$VERSION_PLAIN"; then
+                    echo "ERROR: Native HUD requires an entry in the signed update-manifest." >&2
+                    exit 1
+                fi
+                HUD_BINARY="${TMP_DIR}/nexus-hud"
+                if [ ! -x "$HUD_BINARY" ]; then
+                    echo "ERROR: HUD executable missing from verified archive ${HUD_ARCHIVE_NAME}" >&2
+                    exit 1
+                fi
                 install_linux_desktop "$DESKTOP_BINARY"
+                install -m 0755 "$HUD_BINARY" "${TARGET_DIR}/nexus-hud"
+                install_linux_hud_launcher "${TARGET_DIR}/nexus-hud"
+                echo "✓ Linked HUD installed to ${TARGET_DIR}/nexus-hud"
                 warn_webkitgtk
             else
                 echo "ERROR: Native Desktop executable missing from verified archive ${DESKTOP_ARCHIVE_NAME}" >&2
@@ -555,6 +658,9 @@ if [ "$INSTALL_DESKTOP" = true ] && [ -n "$VERSION_PLAIN" ] && [ "$DESKTOP_SUPPO
         for source_desktop in "./nexus-desktop" "./cmd/nexus-desktop/build/bin/nexus-desktop"; do
             if [ -x "$source_desktop" ]; then
                 install_linux_desktop "$source_desktop"
+                if [ -x "${TARGET_DIR}/nexus-hud" ]; then
+                    install_linux_hud_launcher "${TARGET_DIR}/nexus-hud"
+                fi
                 warn_webkitgtk
                 break
             fi

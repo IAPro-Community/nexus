@@ -1,11 +1,19 @@
 {
+  "id": "/",
   "name": "IAPro Nexus · Workspace OS",
   "short_name": "Nexus",
   "description": "Local workspace OS for AI coding agents",
-  "start_url": "./",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#080a0f",
-  "theme_color": "#080a0f",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#080c17",
+  "theme_color": "#080c17",
+  "categories": ["productivity", "developer"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "./nexus-icon-192.png",
@@ -18,10 +26,22 @@
       "type": "image/png"
     },
     {
+      "src": "./nexus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
       "src": "./nexus-icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./nexus-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

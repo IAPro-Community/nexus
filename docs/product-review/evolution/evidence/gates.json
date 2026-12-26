@@ -1,0 +1,305 @@
+{
+  "aplicacao": "f7d597d6b0b62410a742c503357d73954f00e785",
+  "versao": "IAPro Nexus 1.0.1 (linux/amd64, go1.26.12) commit f7d597d6 built 2026-12-24T15:33:23Z",
+  "sha256_binario": "7e6d0c256e8eca09768c27de059a2f4e00d72c9b512e0dc68ed6f3bd052090dd",
+  "metodo": "Casos Go de primeiro nível, sem somar subtestes. Resultados do cache Go incluídos. Tempos de parede por processo, com concorrência. Comandos normalizados sem caminhos, credenciais ou variáveis de sessão.",
+  "qualidade": {
+    "pacotes": 79,
+    "go_pass": 3450,
+    "go_skips": [
+      "TestChromiumDesignInspectOptional",
+      "TestChromiumSmokeOptional",
+      "TestChromiumGoogleSearchAntiBot",
+      "TestLinuxRuntimePreviewBlocksCrossOriginDocumentRedirect",
+      "TestOMPLiveAuthenticatedRPCTwoSessions",
+      "TestOMPLiveRPCNoAuthTwoSessions",
+      "TestOpenCodeReadOnlyReviewFollowsOSSandboxAvailability",
+      "TestContinuityHelperProcess",
+      "TestMaestroInstalledRoutingPreview",
+      "TestDesktopNotificationSmoke",
+      "TestIsHostsEntryPresentReadsFile",
+      "TestEnsureAndRemoveIdempotency",
+      "TestHostsEntryWithCustomHostname",
+      "TestACPAttentionRadarBrowserIntegration",
+      "TestNativePluginDistribution",
+      "TestHoldLock",
+      "TestRemoteIdentityVaultLiveSecretService",
+      "TestUsagegenHelperProcess",
+      "TestWindowsWebviewUserDataPathUsesLocalAppData",
+      "TestBinaryPathForExeFindsSiblingMacOSBundle",
+      "TestMaestroBridgeV1ContractInterop",
+      "TestMaestroDurableBridgeInterop",
+      "TestUsageFixtureChildProcess"
+    ],
+    "vitest_arquivos": 229,
+    "vitest_pass": 1364
+  },
+  "race": {
+    "pacotes": 4,
+    "go_pass": 630,
+    "go_skips": [
+      "TestIsHostsEntryPresentReadsFile",
+      "TestEnsureAndRemoveIdempotency",
+      "TestHostsEntryWithCustomHostname",
+      "TestACPAttentionRadarBrowserIntegration"
+    ]
+  },
+  "bridge_real_sem_worker": [
+    "TestMaestroInstalledRoutingPreview",
+    "TestMaestroDurableBridgeInterop"
+  ],
+  "suites": [
+    {
+      "ensaio": "before-test",
+      "revisao": "d86e39c5",
+      "utc": "2026-12-24T14:01:34+00:00",
+      "segundos": 24,
+      "saida": 0,
+      "comando": "npm --prefix web run test"
+    },
+    {
+      "ensaio": "before-follow",
+      "revisao": "d86e39c5",
+      "utc": "2026-12-24T14:00:42+00:00",
+      "segundos": 37,
+      "saida": 1,
+      "comando": "/usr/bin/env SKIP_BUILD=1 node web/scripts/e2e-agent-terminal-follow.mjs"
+    },
+    {
+      "ensaio": "before-audit",
+      "revisao": "d86e39c5",
+      "utc": "2026-12-24T14:01:34+00:00",
+      "segundos": 0,
+      "saida": 1,
+      "comando": "bash -c cd web && bun audit"
+    },
+    {
+      "ensaio": "currentInventory",
+      "revisao": "54417859 + ajuste de módulos",
+      "utc": "2026-12-24T15:02:34+00:00",
+      "segundos": 2,
+      "saida": 0,
+      "comando": "python3 scripts/gen-license-inventory.py --strict"
+    },
+    {
+      "ensaio": "currentNotices",
+      "revisao": "54417859 + ajuste de módulos",
+      "utc": "2026-12-24T15:02:36+00:00",
+      "segundos": 0,
+      "saida": 0,
+      "comando": "node scripts/verify-release-docs.mjs"
+    },
+    {
+      "ensaio": "doneRace",
+      "revisao": "41662217",
+      "utc": "2026-12-24T15:18:23+00:00",
+      "segundos": 488,
+      "saida": 0,
+      "comando": "make e2e"
+    },
+    {
+      "ensaio": "doneStyle",
+      "revisao": "41662217",
+      "utc": "2026-12-24T15:21:16+00:00",
+      "segundos": 1,
+      "saida": 0,
+      "comando": "npm --prefix web run check:styles"
+    },
+    {
+      "ensaio": "doneAudit",
+      "revisao": "41662217",
+      "utc": "2026-12-24T15:21:17+00:00",
+      "segundos": 1,
+      "saida": 0,
+      "comando": "bash -c cd web && bun audit && bun audit --prod"
+    },
+    {
+      "ensaio": "doneVuln",
+      "revisao": "41662217",
+      "utc": "2026-12-24T15:21:18+00:00",
+      "segundos": 13,
+      "saida": 0,
+      "comando": "go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 -show verbose -tags=gtk3 ./..."
+    },
+    {
+      "ensaio": "fixedCapture",
+      "revisao": "12301862",
+      "utc": "2026-12-24T15:19:46+00:00",
+      "segundos": 33,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 npm --prefix web run docs:capture"
+    },
+    {
+      "ensaio": "bridge-1.1.0",
+      "revisao": "988a17e8, perfil legado",
+      "utc": "2026-12-24T15:28:46+00:00",
+      "segundos": 3,
+      "saida": 1,
+      "comando": "go test -tags=gtk3 -v -count=1 ./internal/nexus -run ^TestMaestroBridgeV1ContractInterop$"
+    },
+    {
+      "ensaio": "bridge-1.3.1",
+      "revisao": "988a17e8, perfil legado",
+      "utc": "2026-12-24T15:28:49+00:00",
+      "segundos": 4,
+      "saida": 1,
+      "comando": "go test -tags=gtk3 -v -count=1 ./internal/nexus -run ^TestMaestroBridgeV1ContractInterop$"
+    },
+    {
+      "ensaio": "bridgeBuild",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:18+00:00",
+      "segundos": 27,
+      "saida": 0,
+      "comando": "make build build-desktop build-hud"
+    },
+    {
+      "ensaio": "bridgeVersion",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:45+00:00",
+      "segundos": 0,
+      "saida": 0,
+      "comando": "./nexus version"
+    },
+    {
+      "ensaio": "installedBridge",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:45+00:00",
+      "segundos": 2,
+      "saida": 0,
+      "comando": "go test -v -tags=gtk3 -count=1 ./internal/control/handoff ./internal/nexus -run ^TestMaestro(InstalledRoutingPreview|DurableBridgeInterop)$"
+    },
+    {
+      "ensaio": "combinedRestore",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:47+00:00",
+      "segundos": 8,
+      "saida": 0,
+      "comando": "python3 -I scripts/test-store-restore.py"
+    },
+    {
+      "ensaio": "combinedRace",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:55+00:00",
+      "segundos": 135,
+      "saida": 0,
+      "comando": "go test -tags=gtk3 -race -count=1 ./internal/runtime ./internal/control/handoff ./internal/nexus ./internal/control/web -run Maestro|RoutingPreview|Promotion|AuditChain|Resize"
+    },
+    {
+      "ensaio": "combinedQuality",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:45+00:00",
+      "segundos": 316,
+      "saida": 0,
+      "comando": "make quality"
+    },
+    {
+      "ensaio": "combinedVet",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:39:01+00:00",
+      "segundos": 19,
+      "saida": 0,
+      "comando": "make vet security"
+    },
+    {
+      "ensaio": "candidate-agent-terminal-follow",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:34:10+00:00",
+      "segundos": 11,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-agent-terminal-follow.mjs"
+    },
+    {
+      "ensaio": "candidate-composer-execution-spine",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:36:53+00:00",
+      "segundos": 6,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-composer-execution-spine.mjs"
+    },
+    {
+      "ensaio": "candidate-composer-workspace",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:36:46+00:00",
+      "segundos": 7,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-composer-workspace.mjs"
+    },
+    {
+      "ensaio": "candidate-first-run-import",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:35:36+00:00",
+      "segundos": 12,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-first-run-import.mjs"
+    },
+    {
+      "ensaio": "candidate-hardening-verify",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:36:29+00:00",
+      "segundos": 17,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-hardening-verify.mjs"
+    },
+    {
+      "ensaio": "candidate-local-first",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:33:46+00:00",
+      "segundos": 24,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-local-first.mjs"
+    },
+    {
+      "ensaio": "candidate-maestro-review",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:34:21+00:00",
+      "segundos": 12,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-maestro-review.mjs"
+    },
+    {
+      "ensaio": "candidate-mobile-flow",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:34:33+00:00",
+      "segundos": 63,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-mobile-flow.mjs"
+    },
+    {
+      "ensaio": "candidate-onboarding-accounts",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:35:48+00:00",
+      "segundos": 13,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-onboarding-accounts.mjs"
+    },
+    {
+      "ensaio": "candidate-surface-isolation",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:36:02+00:00",
+      "segundos": 17,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-surface-isolation.mjs"
+    },
+    {
+      "ensaio": "candidate-workspace-snapshots",
+      "revisao": "f7d597d6",
+      "utc": "2026-12-24T15:36:19+00:00",
+      "segundos": 9,
+      "saida": 0,
+      "comando": "SKIP_BUILD=1 NEXUS_E2E_TIMEOUT_MS=50000 node web/scripts/e2e-workspace-snapshots.mjs"
+    }
+  ],
+  "verificacao_documental": {
+    "candidato": {
+      "exit": 0,
+      "markdown": 320,
+      "ativos_obrigatorios": 33
+    },
+    "arvore_em_edicao": {
+      "exit": 2,
+      "motivo": "Alterações de renderização concorrentes sem commit",
+      "momento": "2026-12-24T15:40Z"
+    }
+  }
+}

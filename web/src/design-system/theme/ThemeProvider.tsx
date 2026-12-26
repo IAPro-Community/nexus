@@ -1,6 +1,14 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   defaultThemePreferences,
+  resolveVisualFinish,
   MANAGED_THEME_COLOR_VARS,
   normalizeThemePreferences,
   resolveScheme,
@@ -8,6 +16,9 @@ import {
   themeStorageKey,
   type ThemeAccent,
   type ThemeDensity,
+  type ThemeVisualFinish,
+  type ThemeFontFamily,
+  type ThemeIconStyle,
   type ThemePreferences,
   type ThemePresetKey,
   type ThemeScheme,
@@ -19,9 +30,12 @@ interface ThemeContextValue extends ThemePreferences {
   setScheme: (scheme: ThemeScheme) => void;
   setAccent: (accent: ThemeAccent) => void;
   setDensity: (density: ThemeDensity) => void;
+  setVisualFinish: (finish: ThemeVisualFinish) => void;
   setReducedMotion: (value: boolean) => void;
   setPreset: (preset: ThemePresetKey) => void;
   setFontScale: (scale: number) => void;
+  setFontFamily: (fontFamily: ThemeFontFamily) => void;
+  setIconStyle: (iconStyle: ThemeIconStyle) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -61,10 +75,17 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     window.localStorage.setItem(themeStorageKey, JSON.stringify(preferences));
+  }, [preferences]);
+
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = resolvedScheme;
     root.dataset.accent = preferences.accent;
     root.dataset.density = preferences.density;
+    root.dataset.fontFamily = preferences.fontFamily;
+    root.dataset.iconStyle = preferences.iconStyle;
+    // Finish is independent from the palette. Never flatten high-contrast mode.
+    root.dataset.finish = resolveVisualFinish(preferences, resolvedScheme);
     root.dataset.reducedMotion = preferences.reducedMotion ? 'true' : 'false';
     const scale = preferences.fontScale || 1.0;
     root.dataset.fontScale = String(scale);
@@ -92,10 +113,20 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...preferences,
       resolvedScheme,
       setScheme: (scheme) =>
-        setPreferences((current) => ({ ...current, scheme, isCustomized: true })),
+        setPreferences((current) => ({
+          ...current,
+          scheme,
+          isCustomized: true,
+        })),
       setAccent: (accent) =>
-        setPreferences((current) => ({ ...current, accent, isCustomized: true })),
+        setPreferences((current) => ({
+          ...current,
+          accent,
+          isCustomized: true,
+        })),
       setDensity: (density) => setPreferences((current) => ({ ...current, density })),
+      setVisualFinish: (visualFinish) =>
+        setPreferences((current) => ({ ...current, visualFinish })),
       setReducedMotion: (reducedMotion) =>
         setPreferences((current) => ({ ...current, reducedMotion })),
       setPreset: (preset) =>
@@ -108,6 +139,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             isCustomized: false, // Ao trocar de preset, restaura fidelidade total ao preset
           };
         }),
+      setFontFamily: (fontFamily) => setPreferences((current) => ({ ...current, fontFamily })),
+      setIconStyle: (iconStyle) => setPreferences((current) => ({ ...current, iconStyle })),
       setFontScale: (scale) => {
         const clamped = Math.min(Math.max(scale, 0.7), 2.0);
         setPreferences((current) => ({ ...current, fontScale: clamped }));

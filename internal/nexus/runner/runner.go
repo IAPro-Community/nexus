@@ -19,6 +19,53 @@ var ErrStaleIntervention = errors.New("STALE_INTERVENTION")
 var ErrInvalidInterventionOption = errors.New("INVALID_INTERVENTION_OPTION")
 var ErrInterventionPolicyDenied = errors.New("INTERVENTION_POLICY_DENIED")
 var ErrDispatchNotSent = errors.New("external dispatch was not sent")
+var ErrExecutionOwnerNotLocal = errors.New("mission run execution owner is not NEXUS; local dispatch is forbidden")
+var ErrExecutionOwnerImmutable = errors.New("mission run execution owner is immutable")
+var ErrInvalidExecutionOwner = errors.New("invalid mission run execution owner")
+
+// ExecutionOwnerNexus and ExecutionOwnerMaestro are the only two execution
+// owners. A run has exactly one owner for its entire life.
+const (
+	ExecutionOwnerNexus   = model.ExecutionOwnerNexus
+	ExecutionOwnerMaestro = model.ExecutionOwnerMaestro
+)
+
+// CanonicalExecutionOwner resolves an owner to its canonical form. An empty
+// owner is legacy data created by the local runner and resolves to NEXUS.
+func CanonicalExecutionOwner(owner string) (string, error) {
+	normalized := strings.ToUpper(strings.TrimSpace(owner))
+	switch normalized {
+	case "":
+		return ExecutionOwnerNexus, nil
+	case ExecutionOwnerNexus, ExecutionOwnerMaestro:
+		return normalized, nil
+	default:
+		return normalized, fmt.Errorf("%w: %q", ErrInvalidExecutionOwner, owner)
+	}
+}
+
+// NormalizeExecutionOwner preserves unknown values visibly for diagnostics;
+// persistence and local mutation paths use CanonicalExecutionOwner and fail closed.
+func NormalizeExecutionOwner(owner string) string {
+	normalized, _ := CanonicalExecutionOwner(owner)
+	return normalized
+}
+
+// requireLocalExecutionOwner refuses local supervision of a run owned by an
+// external executor. Retry, cancel and terminal input must follow the owner.
+func requireLocalExecutionOwner(run *MissionRun) error {
+	if run == nil {
+		return fmt.Errorf("mission run is required")
+	}
+	owner, err := CanonicalExecutionOwner(run.ExecutionOwner)
+	if err != nil {
+		return fmt.Errorf("%w: run %s", err, run.ID)
+	}
+	if owner != ExecutionOwnerNexus {
+		return fmt.Errorf("%w: run %s is owned by %s", ErrExecutionOwnerNotLocal, run.ID, owner)
+	}
+	return nil
+}
 
 type dispatchOutcomeError struct {
 	outcome DispatchState
@@ -97,7 +144,11 @@ func (r *MissionRunner) StartMissionRun(ctx context.Context, plan PlanSpec, work
 	if leadAgentID == "" {
 		leadAgentID = defaultAgentID
 	}
-	run := &MissionRun{ID: "run_" + ids.NewRuntimeID(), PlanID: plan.ID, PlanRevision: plan.Revision, ExecutionSnapshotID: plan.ExecutionSnapshotID, ProjectID: plan.ProjectID, LeadAgentID: leadAgentID,
+	executionOwner := NormalizeExecutionOwner(plan.ExecutionOwner)
+	if executionOwner != ExecutionOwnerNexus {
+		return nil, fmt.Errorf("%w: plan %s is owned by %s", ErrExecutionOwnerNotLocal, plan.ID, executionOwner)
+	}
+	run := &MissionRun{ID: "run_" + ids.NewRuntimeID(), PlanID: plan.ID, PlanRevision: plan.Revision, ExecutionSnapshotID: plan.ExecutionSnapshotID, ExecutionOwner: executionOwner, ProjectID: plan.ProjectID, LeadAgentID: leadAgentID,
 		Workspace: workspace, State: StateExecuting, Contract: contract, Autonomous: plan.Autonomous, StartedAt: now, LastProgressAt: now, UpdatedAt: now}
 	for _, spec := range plan.Packages {
 		state := StatePending
@@ -149,6 +200,13 @@ func (r *MissionRunner) ListRuns(ctx context.Context) ([]*MissionRun, error) {
 }
 
 func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*MissionRun, bool, error) {
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return current, false, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, false, err
@@ -197,6 +255,15 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 		return run, false, fmt.Errorf("mission run is paused: %s", run.PausedReason)
 	}
 	now := time.Now().UTC()
+	if run.ResumeRequest != nil && run.ResumeRequest.Status == "PENDING" {
+		run.ResumeRequest.Status = "STARTED"
+		run.ResumeRequest.StartedAt = &now
+		run.LastProgressAt = now
+		run.UpdatedAt = now
+		if err := r.saveRun(ctx, run); err != nil {
+			return run, false, fmt.Errorf("claim durable mission resume: %w", err)
+		}
+	}
 	if ApplyProgressWatchdog(run, now) {
 		if err := r.saveRun(ctx, run); err != nil {
 			return run, false, err
@@ -204,15 +271,6 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 		return run, false, fmt.Errorf("mission stalled: no durable progress within stall timeout")
 	}
 	run.watchFingerprint = progressFingerprint(run)
-	if run.ResumeRequest != nil && run.ResumeRequest.Status == "PENDING" {
-		now := time.Now().UTC()
-		run.ResumeRequest.Status = "STARTED"
-		run.ResumeRequest.StartedAt = &now
-		run.UpdatedAt = now
-		if err := r.saveRun(ctx, run); err != nil {
-			return run, false, fmt.Errorf("claim durable mission resume: %w", err)
-		}
-	}
 
 	run.TotalIterations++
 	if run.TotalIterations > run.Contract.MaxTotalIterations {
@@ -278,7 +336,7 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 		if allocation.AgentID == "" || allocation.Workspace == "" {
 			return r.packageFailureFrom(ctx, run, pkg, StateAllocating, fmt.Errorf("allocator returned incomplete assignment"))
 		}
-		pkg.AssignedAgent, pkg.Workspace = allocation.AgentID, allocation.Workspace
+		pkg.AssignedAgent, pkg.AssignedAgentKind, pkg.Workspace = allocation.AgentID, allocation.Kind, allocation.Workspace
 		pkg.State = StateCompiling
 	case StateCompiling:
 		if capsuleErr := r.ensureContextCapsule(opCtx, run, pkg); capsuleErr != nil {
@@ -359,6 +417,12 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 			verificationCommands = pkg.VerificationRequirements
 		}
 		if run.Contract.RequireVerification && len(verificationCommands) == 0 {
+			if pkg.ReplayProhibited && pkg.DispatchState == DispatchCompleted {
+				failure := "Verification is required but no verification commands are configured. The completed provider dispatch was preserved."
+				pkg.ErrorMessage = failure
+				r.blockNeedsHuman(run, pkg, "COMPLETED_DISPATCH_VERIFICATION_FAILED", failure, "Configure or repair the verification requirements, then retry verification. The provider will not be executed again.", nil)
+				break
+			}
 			if terminalErr := r.markRemediation(run, pkg, StateCompiling, "Verification is required but no verification commands are configured."); terminalErr != nil {
 				run.UpdatedAt = time.Now().UTC()
 				_ = r.saveRun(ctx, run)
@@ -387,6 +451,12 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 				pkg.FinishedAt = &now
 			}
 		} else {
+			if pkg.ReplayProhibited && pkg.DispatchState == DispatchCompleted {
+				failure := verificationFailureContext(results)
+				pkg.ErrorMessage = failure
+				r.blockNeedsHuman(run, pkg, "COMPLETED_DISPATCH_VERIFICATION_FAILED", failure, "Review or repair the workspace, then retry verification. The completed provider dispatch will not be replayed.", nil)
+				break
+			}
 			// A verification failure is evidence that the current execution
 			// strategy did not satisfy the task. Re-enter allocation so the Nexus
 			// runtime router can apply a different model/resource strategy on the
@@ -500,6 +570,9 @@ func interventionOptions(reasonCode string, pkg *PackageRun) []InterventionOptio
 	packageID := ""
 	if pkg != nil {
 		packageID = pkg.PackageID
+		if pkg.ReplayProhibited && pkg.DispatchState == DispatchCompleted {
+			return []InterventionOption{{ID: "verify-completed-without-replay", Operation: InterventionVerifyCompletedWithoutReplay, Label: "Verify completed work without replay", PackageID: packageID}}
+		}
 	}
 	switch reasonCode {
 	case "DISPATCH_OUTCOME_UNKNOWN":
@@ -756,6 +829,13 @@ func resolveIntegratedVerificationWorkspace(run *MissionRun) (string, error) {
 }
 
 func (r *MissionRunner) PauseRun(ctx context.Context, runID, reason string) (*MissionRun, error) {
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return current, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, err
@@ -774,6 +854,13 @@ func (r *MissionRunner) PauseRun(ctx context.Context, runID, reason string) (*Mi
 }
 
 func (r *MissionRunner) ResumeRun(ctx context.Context, runID string) (*MissionRun, error) {
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return current, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, err
@@ -782,9 +869,11 @@ func (r *MissionRunner) ResumeRun(ctx context.Context, runID string) (*MissionRu
 	if run.State != StatePaused {
 		return nil, fmt.Errorf("mission run %s cannot resume from %s", runID, run.State)
 	}
+	now := time.Now().UTC()
 	run.State = StateExecuting
 	run.PausedReason = ""
-	run.UpdatedAt = time.Now().UTC()
+	run.LastProgressAt = now
+	run.UpdatedAt = now
 	if err := r.saveRun(ctx, run); err != nil {
 		return nil, err
 	}
@@ -807,6 +896,13 @@ func (r *MissionRunner) ResolveInterventionWithOutcome(ctx context.Context, runI
 }
 
 func (r *MissionRunner) resolveIntervention(ctx context.Context, runID, interventionID string, version int, optionID, resolvedBy string) (*MissionRun, bool, error) {
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return current, false, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, false, err
@@ -852,6 +948,11 @@ func (r *MissionRunner) resolveIntervention(ctx context.Context, runID, interven
 	if err := applyInterventionOption(pkg, option); err != nil {
 		return nil, false, err
 	}
+	if (option.Operation == InterventionRetrySafePackage || option.Operation == InterventionReplanPackage) && !packageDependenciesVerified(run, pkg) {
+		// Queue the resumed package behind its dependencies. refreshDependencyStates
+		// will make it runnable again after every prerequisite reaches VERIFIED.
+		pkg.State = StatePending
+	}
 
 	now := time.Now().UTC()
 	run.NeedsHuman.Resolved = true
@@ -867,6 +968,7 @@ func (r *MissionRunner) resolveIntervention(ctx context.Context, runID, interven
 	}
 	run.State = StateExecuting
 	run.PausedReason = ""
+	run.LastProgressAt = now
 	run.ResumeRequest = &MissionResumeRequest{ID: "resume_" + key, IdempotencyKey: key, Status: "PENDING", RequestedAt: now}
 	run.UpdatedAt = now
 
@@ -909,6 +1011,25 @@ func packageForIntervention(run *MissionRun, option InterventionOption) *Package
 	return nil
 }
 
+func packageDependenciesVerified(run *MissionRun, pkg *PackageRun) bool {
+	if run == nil || pkg == nil {
+		return false
+	}
+	if len(pkg.Dependencies) == 0 {
+		return true
+	}
+	states := make(map[string]State, len(run.PackageRuns))
+	for _, candidate := range run.PackageRuns {
+		states[candidate.PackageID] = candidate.State
+	}
+	for _, dependencyID := range pkg.Dependencies {
+		if states[dependencyID] != StateVerified {
+			return false
+		}
+	}
+	return true
+}
+
 func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 	if pkg == nil {
 		return fmt.Errorf("%w: intervention package is missing", ErrInvalidInterventionOption)
@@ -928,18 +1049,42 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone
 		pkg.ResultSummary = "External outcome explicitly confirmed by a human; package verification is still required."
+	case InterventionVerifyCompletedWithoutReplay:
+		if (pkg.State != StateExecuting && pkg.State != StateTesting) || !pkg.ReplayProhibited || pkg.DispatchState != DispatchCompleted || strings.TrimSpace(pkg.DispatchID) == "" || strings.TrimSpace(pkg.AssignedRuntime) == "" {
+			return fmt.Errorf("%w: package %s has no completed dispatch eligible for verification", ErrInterventionPolicyDenied, pkg.PackageID)
+		}
+		// Preserve the dispatch identity and runtime evidence. A new provider
+		// execution could repeat side effects that already happened.
+		pkg.State = StateTesting
+		pkg.WorkReceipt = nil
+		pkg.FinishedAt = nil
+		pkg.ErrorMessage = ""
+		pkg.FailureKind = model.FailureNone
+		pkg.ResultSummary = "Verifying completed work without replaying the provider dispatch."
 	case InterventionRetrySafePackage:
-		if pkg.State == StateVerified || (pkg.DispatchState != DispatchNone && pkg.DispatchState != DispatchFailedBeforeDispatch) {
+		if pkg.State == StateVerified || pkg.ReplayProhibited || (pkg.DispatchState != DispatchNone && pkg.DispatchState != DispatchFailedBeforeDispatch) {
 			return fmt.Errorf("%w: package %s is not proven safe to retry", ErrInterventionPolicyDenied, pkg.PackageID)
 		}
 		resetDispatch(pkg)
-		pkg.State = StateExecuting
+		pkg.PromptVersionID = ""
+		pkg.CompiledPrompt = ""
+		pkg.State = StateAllocating
+		pkg.WorkReceipt = nil
+		pkg.FinishedAt = nil
+		pkg.ErrorMessage = ""
+		pkg.FailureKind = model.FailureNone
 	case InterventionReplanPackage:
-		if pkg.State == StateVerified || pkg.DispatchState == DispatchIntent || pkg.DispatchState == DispatchUnknownExternalOutcome || pkg.DispatchState == DispatchFailed {
+		if pkg.State == StateVerified || pkg.ReplayProhibited || pkg.DispatchState == DispatchIntent || pkg.DispatchState == DispatchUnknownExternalOutcome || pkg.DispatchState == DispatchFailed {
 			return fmt.Errorf("%w: package %s requires external outcome reconciliation before replanning", ErrInterventionPolicyDenied, pkg.PackageID)
 		}
 		resetDispatch(pkg)
-		pkg.State = StateExecuting
+		pkg.PromptVersionID = ""
+		pkg.CompiledPrompt = ""
+		pkg.State = StateAllocating
+		pkg.WorkReceipt = nil
+		pkg.FinishedAt = nil
+		pkg.ErrorMessage = ""
+		pkg.FailureKind = model.FailureNone
 	default:
 		return fmt.Errorf("%w: unsupported operation %s", ErrInvalidInterventionOption, option.Operation)
 	}
@@ -947,6 +1092,13 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 }
 
 func (r *MissionRunner) CancelRun(ctx context.Context, runID, reason string) (*MissionRun, error) {
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return current, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, err
@@ -1045,7 +1197,13 @@ func (r *MissionRunner) executeOne(ctx context.Context, run *MissionRun, pkg *Pa
 		if outcome.RuntimeID != "" && outcome.Failure.Kind != model.FailureNone {
 			pkg.AssignedRuntime = outcome.RuntimeID
 			finishDispatch(pkg, DispatchFailed)
-			return fmt.Errorf("execution failed: %w", err)
+			pkg.ReplayProhibited = true
+			message := fmt.Sprintf("provider %s reported %s after dispatch, but supplied no evidence that output and external effects were absent; automatic replay is prohibited: %v", outcome.RuntimeID, outcome.Failure.Kind, err)
+			pkg.ErrorMessage = message
+			r.blockNeedsHuman(run, pkg, "PROVIDER_FAILURE_REPLAY_UNPROVEN", message,
+				"Reconcile the provider and workspace outcome before deciding whether to continue.",
+				[]string{"Inspect provider runtime and workspace", "Confirm whether external effects occurred", "Resume only with an explicit recovery plan"})
+			return fmt.Errorf("%w: %s", ErrDispatchOutcomeUnknown, message)
 		}
 		finishDispatch(pkg, dispatchOutcome(err))
 		if pkg.DispatchState == DispatchUnknownExternalOutcome {
@@ -1063,6 +1221,7 @@ func (r *MissionRunner) executeOne(ctx context.Context, run *MissionRun, pkg *Pa
 	pkg.FailureKind = model.FailureNone
 
 	if reason := strings.TrimSpace(outcome.CoordinationUnsafeReason); reason != "" {
+		pkg.ReplayProhibited = true
 		r.blockNeedsHuman(run, pkg, "UNSAFE_COORDINATION_AFTER_SIDE_EFFECT", reason,
 			"An Agent requested coordination after mutating its workspace. Review the changes before any replay or continuation.",
 			[]string{"Inspect workspace changes", "Keep or revert partial work", "Resume with an explicit plan"})
@@ -1070,6 +1229,7 @@ func (r *MissionRunner) executeOne(ctx context.Context, run *MissionRun, pkg *Pa
 	}
 	if len(outcome.CoordinationRequests) > 0 {
 		if !outcome.CoordinationReplaySafe {
+			pkg.ReplayProhibited = true
 			r.blockNeedsHuman(run, pkg, "COORDINATION_REPLAY_UNPROVEN",
 				"Agent requested coordination without positive proof that replay is side-effect safe.",
 				"Review the partial execution before allowing the package to run again.",
@@ -1162,12 +1322,14 @@ func (r *MissionRunner) executeParallelGroup(ctx context.Context, run *MissionRu
 			if res.outcome.RuntimeID != "" && res.outcome.Failure.Kind != model.FailureNone {
 				pkg.AssignedRuntime = res.outcome.RuntimeID
 				finishDispatch(pkg, DispatchFailed)
-				retryFrom := StateCompiling
-				if isQuotaOrRateLimitFailure(pkg.FailureKind) {
-					retryFrom = StateAllocating
-				}
-				if err := r.markRemediation(run, pkg, retryFrom, "Execution failed: "+res.err.Error()); err != nil && firstErr == nil {
-					firstErr = err
+				pkg.ReplayProhibited = true
+				message := fmt.Sprintf("provider %s reported %s after dispatch, but supplied no evidence that output and external effects were absent; automatic replay is prohibited: %v", res.outcome.RuntimeID, res.outcome.Failure.Kind, res.err)
+				pkg.ErrorMessage = message
+				r.blockNeedsHuman(run, pkg, "PROVIDER_FAILURE_REPLAY_UNPROVEN", message,
+					"Reconcile the provider and workspace outcome before deciding whether to continue.",
+					[]string{"Inspect provider runtime and workspace", "Confirm whether external effects occurred", "Resume only with an explicit recovery plan"})
+				if firstErr == nil {
+					firstErr = fmt.Errorf("%w: %s", ErrDispatchOutcomeUnknown, message)
 				}
 				continue
 			}
@@ -1198,6 +1360,7 @@ func (r *MissionRunner) executeParallelGroup(ctx context.Context, run *MissionRu
 		pkg.FailureKind = model.FailureNone
 
 		if reason := strings.TrimSpace(res.outcome.CoordinationUnsafeReason); reason != "" {
+			pkg.ReplayProhibited = true
 			r.blockNeedsHuman(run, pkg, "UNSAFE_COORDINATION_AFTER_SIDE_EFFECT", reason,
 				"An Agent requested coordination after mutating its workspace. Review the changes before any replay or continuation.",
 				[]string{"Inspect workspace changes", "Keep or revert partial work", "Resume with an explicit plan"})
@@ -1208,6 +1371,7 @@ func (r *MissionRunner) executeParallelGroup(ctx context.Context, run *MissionRu
 		}
 		if len(res.outcome.CoordinationRequests) > 0 {
 			if !res.outcome.CoordinationReplaySafe {
+				pkg.ReplayProhibited = true
 				r.blockNeedsHuman(run, pkg, "COORDINATION_REPLAY_UNPROVEN",
 					"Agent requested coordination without positive proof that replay is side-effect safe.",
 					"Review the partial execution before allowing the package to run again.",

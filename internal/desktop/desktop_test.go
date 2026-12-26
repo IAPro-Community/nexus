@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"bytes"
+	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,24 +106,14 @@ func TestAutoStartQuotesExecutablePath(t *testing.T) {
 	}
 }
 
-func TestCapabilities(t *testing.T) {
+func TestCapabilitiesFailClosedBeforeWailsStartup(t *testing.T) {
 	app := NewApp(nil, nil)
 	caps := app.GetCapabilities()
 	if !caps.Native || !caps.WindowManagement {
 		t.Fatalf("desktop core capabilities must be available, got %+v", caps)
 	}
-	if caps.Tray || caps.NativeMenus || caps.DeepLinks {
-		t.Fatalf("unimplemented capabilities must not be advertised, got %+v", caps)
-	}
-	switch runtime.GOOS {
-	case "linux", "darwin":
-		if !caps.AutoStart {
-			t.Fatalf("%s autostart is implemented and must be advertised, got %+v", runtime.GOOS, caps)
-		}
-	case "windows":
-		if caps.AutoStart != commandAvailable("reg.exe") {
-			t.Fatalf("Windows autostart capability must match reg.exe availability, got %+v", caps)
-		}
+	if caps.Tray || caps.NativeMenus || caps.DeepLinks || caps.AutoStart || caps.FilePicker || caps.FolderPicker {
+		t.Fatalf("runtime-backed capabilities must remain false before Wails startup, got %+v", caps)
 	}
 }
 
@@ -148,5 +140,61 @@ func TestAutoStartOptionsHaveIndependentIdentity(t *testing.T) {
 	}
 	if got := sanitizeAutoStartID(" unsafe/id "); got != "unsafe-id" {
 		t.Fatalf("sanitizeAutoStartID=%q", got)
+	}
+}
+
+func TestEmbeddedBrandAndHUDIcons(t *testing.T) {
+	nexusApp := NexusAppIcon()
+	hudApp := NexHUDAppIcon()
+	hudTray := NexHUDTrayIcon()
+
+	nexusCfg, err := png.DecodeConfig(bytes.NewReader(nexusApp))
+	if err != nil {
+		t.Fatalf("decode NexusAppIcon: %v", err)
+	}
+	if nexusCfg.Width != 256 || nexusCfg.Height != 256 {
+		t.Fatalf("NexusAppIcon dimensions = %dx%d, want 256x256", nexusCfg.Width, nexusCfg.Height)
+	}
+
+	hudAppCfg, err := png.DecodeConfig(bytes.NewReader(hudApp))
+	if err != nil {
+		t.Fatalf("decode NexHUDAppIcon: %v", err)
+	}
+	if hudAppCfg.Width != 256 || hudAppCfg.Height != 256 {
+		t.Fatalf("NexHUDAppIcon dimensions = %dx%d, want 256x256", hudAppCfg.Width, hudAppCfg.Height)
+	}
+	if bytes.Equal(nexusApp, hudApp) {
+		t.Fatal("NexHUDAppIcon must use the NEX agent icon, not NexusAppIcon")
+	}
+
+	hudTrayCfg, err := png.DecodeConfig(bytes.NewReader(hudTray))
+	if err != nil {
+		t.Fatalf("decode NexHUDTrayIcon: %v", err)
+	}
+	if hudTrayCfg.Width != 32 || hudTrayCfg.Height != 32 {
+		t.Fatalf("NexHUDTrayIcon dimensions = %dx%d, want 32x32", hudTrayCfg.Width, hudTrayCfg.Height)
+	}
+}
+
+func TestWindowStateKeepsNormalGeometryWhileMaximized(t *testing.T) {
+	normal := WindowState{Width: 1280, Height: 800, X: 120, Y: 90}
+	maximized := normal.Observe(WindowState{Width: 2560, Height: 1440, Maximized: true})
+	if want := (WindowState{Width: 1280, Height: 800, X: 120, Y: 90, Maximized: true}); maximized != want {
+		t.Fatalf("maximized state=%+v, want %+v", maximized, want)
+	}
+	resized := WindowState{Width: 1000, Height: 700, X: 5, Y: 6}
+	if got := maximized.Observe(resized); got != resized {
+		t.Fatalf("restored state=%+v, want %+v", got, resized)
+	}
+}
+
+func TestWindowStateReachableOn(t *testing.T) {
+	displays := []WindowArea{{Width: 1920, Height: 1080}, {X: 1920, Width: 1920, Height: 1080}}
+	second := WindowState{Width: 1280, Height: 800, X: 2000, Y: 50}
+	if !second.ReachableOn(displays) {
+		t.Fatal("window on the second display must be reachable")
+	}
+	if second.ReachableOn(displays[:1]) {
+		t.Fatal("window on a disconnected display must not be reachable")
 	}
 }

@@ -5,6 +5,7 @@ import {
   parseRouteLocation,
   routeToWorkspaceSurface,
   globalSurfaceToProjectSurface,
+  railSurfaceForRoute,
 } from './routes';
 import { projectSurface } from './surfaces';
 
@@ -54,11 +55,16 @@ describe('Semantic Route Parsing and Building', () => {
   });
 
   it('parses deep-link routes for flow-run, terminals, and agents', () => {
-    expect(parseRouteLocation('/p/proj-123/missions/run-456')).toEqual({
+    const missionRoute = parseRouteLocation('/p/proj-123/missions/run-456');
+    expect(missionRoute).toEqual({
       kind: 'project',
       projectId: 'proj-123',
       surface: 'missions',
       subId: 'run-456',
+    });
+    expect(routeToWorkspaceSurface(missionRoute)).toMatchObject({
+      type: 'flow-run',
+      data: { runId: 'run-456' },
     });
 
     expect(parseRouteLocation('/p/proj-123/work/session-789')).toEqual({
@@ -158,5 +164,19 @@ describe('Semantic Route Parsing and Building', () => {
     const surf5 = routeToWorkspaceSurface(route5);
     expect(surf5?.type).toBe('project-shell');
     expect(surf5?.data?.runtimeId).toBe('rt-999');
+  });
+});
+
+describe('side menu position', () => {
+  it.each([
+    ['/p/x/overview', 'overview'],
+    ['/p/x/agents/a1/config', 'agents'],
+    ['/p/x/missions/run-1', 'missions'],
+    ['/settings', 'settings'],
+    ['/updates', 'settings'],
+    ['/projects', 'projects'],
+    ['/', undefined],
+  ])('%s marks %s', (path, surface) => {
+    expect(railSurfaceForRoute(parseRouteLocation(path))).toBe(surface);
   });
 });

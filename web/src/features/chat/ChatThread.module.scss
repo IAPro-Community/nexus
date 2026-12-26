@@ -1,0 +1,135 @@
+.thread {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.notice {
+  display: grid;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  font-size: var(--nx-font-size-sm);
+  overflow-wrap: anywhere;
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  summary {
+    width: fit-content;
+    padding: 12px 0;
+    line-height: 20px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+    }
+  }
+
+  pre {
+    max-height: 180px;
+    margin: 0;
+    padding: var(--nx-space-3);
+    overflow: auto;
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-terminal-bg);
+    color: var(--nx-terminal-text);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-xs);
+    white-space: pre-wrap;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.line,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2) var(--nx-space-3);
+}
+
+/* The decision stays in view while a long proposal scrolls. */
+.buttons {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--nx-space-3));
+  padding: var(--nx-space-2) 0 var(--nx-space-3);
+  background: var(--nx-surface);
+}
+
+.line {
+  justify-content: space-between;
+
+  > :first-child {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+}
+
+.working {
+  position: relative;
+  padding-left: var(--nx-space-5);
+
+  &::before {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--nx-accent);
+    content: '';
+    animation: chat-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+.steps {
+  display: grid;
+  gap: var(--nx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nx-space-1) var(--nx-space-3);
+  margin: 0;
+
+  dt {
+    color: var(--nx-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--nx-danger);
+}
+
+@keyframes chat-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working::before {
+    animation: none;
+  }
+}

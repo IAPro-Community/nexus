@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
-	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 type OpenCodeDriver struct{}
@@ -21,24 +21,7 @@ func NewOpenCodeDriver() *OpenCodeDriver { return &OpenCodeDriver{} }
 func (d *OpenCodeDriver) ProviderID() string { return "opencode" }
 
 func (d *OpenCodeDriver) Detect(ctx context.Context) (model.DetectionResult, error) {
-	bin, err := spec.MustGet("opencode").ResolveBinary()
-	if err != nil {
-		return model.DetectionResult{Installed: false, Error: "opencode binary not found in PATH"}, nil
-	}
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	if err != nil || strings.Contains(out, "No such file or directory") {
-		return model.DetectionResult{
-			Installed:  false,
-			BinaryPath: bin,
-			Error:      strings.TrimSpace(out),
-		}, nil
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    lines[0],
-	}, nil
+	return detectProviderCLI(ctx, "opencode", "opencode binary not found in PATH", "--version")
 }
 
 func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) EffectiveCapabilities {
@@ -48,10 +31,19 @@ func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) Eff
 	// OpenCode enforces read-only through per-agent permission config. Nexus V1
 	// can materialize and discover permission-scoped agents, but the current
 	// terminal session is not automatically rebound to that native agent yet.
-	// Therefore direct runtime read-only remains unsupported until activation
-	// and permission enforcement are proven E2E.
+	// When the host OS sandbox (bwrap/sandbox-exec) is available, Nexus wraps
+	// the provider launch in an enforced read-only/no-network boundary; the
+	// capability is then supported with that explicit mechanism. Without the
+	// wrapper the permission rules stay advisory and read-only stays
+	// UNSUPPORTED (fail closed).
 	readOnlyReviewStatus := CapabilityUnsupported
 	readOnlyReviewReason := "permission-scoped Agent Projection exists, but native activation/enforcement for the current runtime is not yet E2E-verified"
+	readOnlyMechanism := "OpenCode per-agent permissions via Nexus Agent Projection (activation not yet verified)"
+	if sandbox.SandboxAvailable(sandbox.SandboxReadOnly) {
+		readOnlyReviewStatus = CapabilitySupported
+		readOnlyReviewReason = ""
+		readOnlyMechanism = "OS sandbox read-only/no-network wrapper (bwrap/sandbox-exec) around the provider launch"
+	}
 
 	return EffectiveCapabilities{
 		Process: CapabilityEvidence{
@@ -63,7 +55,7 @@ func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) Eff
 		Terminal: CapabilityEvidence{
 			Status:          CapabilitySupported,
 			ProviderVersion: version,
-			Mechanism:       terminal.BackendMechanism(),
+			Mechanism:       terminal.BackendMechanismForProvider(d.ProviderID()),
 			Tested:          true,
 		},
 		Attach: CapabilityEvidence{
@@ -134,9 +126,9 @@ func (d *OpenCodeDriver) EffectiveCaps(ctx context.Context, p model.Profile) Eff
 		ReadOnlyReview: CapabilityEvidence{
 			Status:          readOnlyReviewStatus,
 			ProviderVersion: version,
-			Mechanism:       "OpenCode per-agent permissions via Nexus Agent Projection (activation not yet verified)",
+			Mechanism:       readOnlyMechanism,
 			Reason:          readOnlyReviewReason,
-			Tested:          false,
+			Tested:          sandbox.SandboxAvailable(sandbox.SandboxReadOnly),
 		},
 		ControlLevel: registry.ControlLevelTerminal,
 	}
@@ -147,6 +139,9 @@ func (d *OpenCodeDriver) Capabilities(ctx context.Context, p model.Profile) Cont
 }
 
 func (d *OpenCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("opencode")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -159,6 +154,23 @@ func (d *OpenCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extr
 	}
 	env := s.OverlayEnv(os.Environ(), home, filepath.Dir(bin), p.Name)
 
+	// Headless `opencode run` shares the managed background server by default
+	// (a server that outlives the launch environment and escapes any OS
+	// sandbox). `--standalone` keeps the turn private, but OpenCode resolves it
+	// before subcommands, so it must come first.
+	if len(extraArgs) > 0 && (extraArgs[0] == "run" || extraArgs[0] == "debug") {
+		hasStandalone := false
+		for _, arg := range extraArgs {
+			if arg == "--standalone" {
+				hasStandalone = true
+				break
+			}
+		}
+		if !hasStandalone {
+			extraArgs = append([]string{"--standalone"}, extraArgs...)
+		}
+	}
+
 	return bin, extraArgs, env, nil
 }
 
@@ -170,6 +182,9 @@ func (d *OpenCodeDriver) CanResume(ctx context.Context, p model.Profile, provide
 }
 
 func (d *OpenCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume opencode session without valid session ID")
 	}
@@ -177,6 +192,8 @@ func (d *OpenCodeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, p
 }
 
 func (d *OpenCodeDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("opencode", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("opencode").Kickoff(kickoffPrompt), nil
 }
-

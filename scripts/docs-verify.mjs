@@ -9,7 +9,7 @@ const required = [
   'README.md', 'README.en.md', 'README.es.md', 'docs/README.md',
   'docs/quick-start.md', 'docs/features/index.md', 'docs/cli/README.md',
   'docs/api/README.md', 'docs/reference/configuration.md',
-  'docs/reference/feature-matrix.md', 'docs/faq.md', 'docs/glossary.md',
+  'docs/reference/feature-matrix.md', 'docs/faq.md', 'docs/GLOSSARY.md',
   'docs/internal/FEATURE_INVENTORY.md', 'docs/internal/DOCUMENTATION_COVERAGE.md',
   'docs/internal/DOCUMENTATION_EVIDENCE.md', 'DOCUMENTATION_COMPLETE.md',
   'docs/getting-started/installation.md', 'docs/product/overview.md',
@@ -73,6 +73,18 @@ for (const file of publicMarkdownFiles) {
     if (pattern.test(text)) errors.push(`public documentation contains non-synthetic data or stale capture marker: ${path.relative(root, file)} -> ${pattern}`);
   }
 }
+// Link-only mode is a genuine pre-capture preflight. It must not evaluate
+// source-SHA visual evidence: screenshots are recaptured *after* this step.
+// Full docs verification (default mode) still requires immutable provenance.
+if (process.argv.includes('--links-only')) {
+  if (errors.length) {
+    console.error(errors.map((error) => `✗ ${error}`).join('\\n'));
+    process.exit(1);
+  }
+  console.log(`documentation link preflight passed: ${markdownFiles.length} Markdown files`);
+  process.exit(0);
+}
+
 const manifestPath = path.join(root, 'docs/assets/screenshots/manifest.json');
 if (existsSync(manifestPath)) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
@@ -85,7 +97,18 @@ if (existsSync(manifestPath)) {
     if (!item.id) errors.push('visual manifest item has no id');
     else if (itemById.has(item.id)) errors.push(`visual manifest duplicate id: ${item.id}`);
     else itemById.set(item.id, item);
-    if (item.status !== 'PASS') errors.push(`visual manifest item is not PASS: ${item.id || '(unknown)'}`);
+    const historicalNative = item.id === 'VIS-011' &&
+      item.status === 'HISTORICAL' &&
+      item.source_sha !== manifest.source_sha;
+    if (item.status !== 'PASS' && !historicalNative) {
+      errors.push(`visual manifest item is not verified: ${item.id || '(unknown)'}`);
+    }
+    if (item.id !== 'VIS-011' && item.source_sha !== manifest.source_sha) {
+      errors.push(`visual capture has a different source SHA: ${item.id || '(unknown)'}`);
+    }
+    if (item.id === 'VIS-011' && item.source_sha !== manifest.source_sha && !historicalNative) {
+      errors.push('historical Desktop capture cannot be marked PASS');
+    }
     for (const field of ['surface', 'scenario', 'viewport', 'capture_command', 'source_sha', 'data_classification']) {
       if (!item[field]) errors.push(`visual manifest item ${item.id || '(unknown)'} missing ${field}`);
     }
@@ -110,14 +133,48 @@ if (existsSync(manifestPath)) {
   if (manifest.source_sha && !/^[0-9a-f]{40}$/i.test(manifest.source_sha)) {
     errors.push('visual manifest has invalid source_sha');
   }
-  if (manifest.source_sha) {
-    const visualPaths = ['web/src', 'web/public', 'cmd/nexus-desktop', 'internal/desktop', 'web/scripts'];
+  // PR review cannot inherit frozen screenshots from a different source SHA.
+  // The release/full verification path still requires exact provenance.
+  // This opt-in ONLY defers the source-diff/dirty check, never status, hashes,
+  // existence or synthetic-data policy of the existing captures.
+  if (manifest.source_sha && !process.argv.includes('--defer-visual-provenance')) {
+    // Visual capture provenance must track every module used by live rendering.
+    // NexIdleDirector now animates GuardianMascot, so its changes invalidate
+    // captures. Test/spec files still do not ship to the renderer, including
+    // Go test files under internal/desktop (only the shipped sources render).
+    const isRenderingChange = (name) =>
+      !/\.(?:test|spec)\.(?:ts|tsx)$/.test(name) &&
+      !/_test\.go$/.test(name) &&
+      // These source candidates are not imported by the live HUD or current
+      // screenshot scenarios. Their own hash + browser QA gate is separate.
+      !name.startsWith('web/public/nex/hybrid-v1/');
+    const visualPaths = [
+      'web/src',
+      'web/public',
+      'cmd/nexus-desktop',
+      'internal/desktop',
+      'web/scripts/docs-capture.mjs',
+      'web/scripts/maestro-visual-verify.mjs',
+      'web/scripts/task-preparation-visual-verify.mjs',
+    ];
     const diff = spawnSync('git', ['diff', '--name-only', `${manifest.source_sha}..HEAD`, '--', ...visualPaths], {
       cwd: root,
       encoding: 'utf8',
     });
-    if (diff.status === 0 && (diff.stdout || '').trim()) {
-      errors.push(`visual manifest is stale after visual changes since ${manifest.source_sha}: ${(diff.stdout || '').trim().replace(/\n/g, ', ')}`);
+    if (diff.status !== 0) {
+      errors.push(
+        'visual manifest provenance cannot be verified; fetch full Git history ' +
+        '(checkout fetch-depth: 0) and retry source SHA ' + manifest.source_sha,
+      );
+    } else {
+      const actualRenderChanges = (diff.stdout || '')
+        .split(/\r?\n/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .filter(isRenderingChange);
+      if (actualRenderChanges.length) {
+        errors.push(`visual manifest is stale after visual changes since ${manifest.source_sha}: ${actualRenderChanges.join(', ')}`);
+      }
     }
     // A manifest is evidence for an immutable candidate.  Comparing only
     // against HEAD would incorrectly pass while visual files are dirty in
@@ -134,7 +191,8 @@ if (existsSync(manifestPath)) {
       `${dirty.stdout || ''}\n${staged.stdout || ''}`
         .split(/\r?\n/)
         .map((item) => item.trim())
-        .filter(Boolean),
+        .filter(Boolean)
+        .filter(isRenderingChange),
     )];
     if (dirty.status === 0 && staged.status === 0 && dirtyPaths.length) {
       errors.push(`visual manifest cannot certify uncommitted visual changes for ${manifest.source_sha}: ${dirtyPaths.join(', ')}`);
@@ -147,6 +205,32 @@ for (const file of ['README.md', 'README.en.md', 'README.es.md']) {
     if (!text.includes(phrase)) errors.push(`${file} missing required phrase: ${phrase}`);
   }
 }
+const nexVisualGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-visual.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexVisualGate.status !== 0) errors.push('NEX official mascot visual contract failed: ' + (nexVisualGate.stderr || nexVisualGate.stdout || 'unknown error').trim());
+const nexHeroGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-site-hero.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexHeroGate.status !== 0) errors.push('NEX site Hero SVG structural gate failed: ' + (nexHeroGate.stderr || nexHeroGate.stdout || 'unknown error').trim());
+const nexJointGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-release-readiness.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexJointGate.status !== 0) errors.push('NEX atomic HUD+Site release declaration invalid: ' + (nexJointGate.stderr || nexJointGate.stdout || 'unknown error').trim());
+const nexHybridGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-hybrid-assets.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexHybridGate.status !== 0) errors.push('NEX layered Hero raster manifest failed: ' + (nexHybridGate.stderr || nexHybridGate.stdout || 'unknown error').trim());
+const nexVisualAuditGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-image-references.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexVisualAuditGate.status !== 0) errors.push('NEX Oct 2026 visual audit manifest failed: ' + (nexVisualAuditGate.stderr || nexVisualAuditGate.stdout || 'unknown error').trim());
+const nexHoverGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-hover-256.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexHoverGate.status !== 0) errors.push('NEX 256px front hover atlas integrity failed: ' + (nexHoverGate.stderr || nexHoverGate.stdout || 'unknown error').trim());
+const nexPoseGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-turnaround-candidates.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexPoseGate.status !== 0) errors.push('NEX 256px reference poses failed integrity check: ' + (nexPoseGate.stderr || nexPoseGate.stdout || 'unknown error').trim());
+const nexReferenceGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-nex-reference-pack.mjs')], { cwd: root, encoding: 'utf8' });
+if (nexReferenceGate.status !== 0) errors.push('NEX pixel-art reference pack failed: ' + (nexReferenceGate.stderr || nexReferenceGate.stdout || 'unknown error').trim());
+const catalogGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-feature-catalog.mjs')], { cwd: root, encoding: 'utf8' });
+if (catalogGate.status !== 0) errors.push('feature catalog gate failed: ' + (catalogGate.stderr || catalogGate.stdout || 'unknown error').trim());
+const workspaceEvidenceMapGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-agent-workspace-evidence-map.mjs')], { cwd: root, encoding: 'utf8' });
+if (workspaceEvidenceMapGate.status !== 0) errors.push('agent workspace source/test traceability gate failed: ' + (workspaceEvidenceMapGate.stderr || workspaceEvidenceMapGate.stdout || 'unknown error').trim());
+const evidenceMapTestPath = path.join(root, 'scripts/verify-agent-workspace-evidence-map.test.mjs');
+const evidenceMapTestArgs = process.versions.bun ? ['test', evidenceMapTestPath] : ['--test', evidenceMapTestPath];
+const workspaceEvidenceMapTests = spawnSync(process.execPath, evidenceMapTestArgs, { cwd: root, encoding: 'utf8' });
+if (workspaceEvidenceMapTests.status !== 0) errors.push('agent workspace evidence map regression tests failed: ' + (workspaceEvidenceMapTests.stderr || workspaceEvidenceMapTests.stdout || 'unknown error').trim());
+const releaseDocsGate = spawnSync(process.execPath, [path.join(root, 'scripts/verify-release-docs.mjs')], { cwd: root, encoding: 'utf8' });
+if (releaseDocsGate.status !== 0) errors.push('release docs contract gate failed: ' + (releaseDocsGate.stderr || releaseDocsGate.stdout || 'unknown error').trim());
 if (errors.length) {
   console.error(errors.map((error) => `✗ ${error}`).join('\n'));
   process.exitCode = 1;

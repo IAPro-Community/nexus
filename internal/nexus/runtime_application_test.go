@@ -3,6 +3,7 @@ package nexus
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -32,6 +33,75 @@ func TestRuntimeApplicationServiceStartDelegatesLaunch(t *testing.T) {
 	}
 	if !launcherStub.called || launcherStub.opts.ProviderID != "codex" || sess.RuntimeID != "runtime-1" {
 		t.Fatalf("launch contract not preserved: called=%v opts=%+v session=%+v", launcherStub.called, launcherStub.opts, sess)
+	}
+}
+
+func TestRuntimeApplicationServiceReconcilesContinuityOnStartup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runtimes.json")
+	reg := registry.NewRegistry(path)
+	source := registry.RuntimeSession{
+		RuntimeID:  "runtime-recovery-startup",
+		ProviderID: "codex",
+		ProfileID:  "primary",
+		PID:        1 << 30,
+		State:      registry.StateRunning,
+	}
+	if registry.IsProcessAlive(source.PID) {
+		t.Fatalf("dead process fixture PID %d is unexpectedly alive", source.PID)
+	}
+	if err := reg.Register(source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.ClaimContinuity(source.RuntimeID, "startup-claim", "TEST"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.BeginContinuity(registry.ContinuityOperation{
+		ID:                 "startup-operation",
+		Token:              "startup-claim",
+		Stage:              registry.ContinuityPrepared,
+		Kind:               "account",
+		SourceRuntimeID:    source.RuntimeID,
+		SourceProvider:     source.ProviderID,
+		SourceProfile:      source.ProfileID,
+		SourcePID:          source.PID,
+		TargetProvider:     "codex",
+		TargetProfile:      "secondary",
+		PlannedSuccessorID: "planned-successor",
+		OwnerPID:           1 << 30,
+		OwnerGeneration:    time.Now().UnixNano(),
+		CreatedAt:          time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen the durable registry to model process restart. Constructing the
+	// runtime application service is the API startup path that performs recovery.
+	restarted := registry.NewRegistry(path)
+	launcherStub := &runtimeApplicationLauncher{}
+	service := NewRuntimeApplicationService(restarted, launcherStub, nil)
+	if service == nil {
+		t.Fatal("runtime application service was not initialized")
+	}
+	if launcherStub.called {
+		t.Fatal("startup recovery must not launch a provider")
+	}
+
+	operation, found, err := restarted.ContinuityOperation(source.RuntimeID)
+	if err != nil || !found {
+		t.Fatalf("startup recovery journal missing: found=%t err=%v", found, err)
+	}
+	if operation.Stage != registry.ContinuityAbandoned || operation.Outcome != "ABORTED_BEFORE_SUCCESSOR_LAUNCH" {
+		t.Fatalf("prelaunch operation was not reconciled at startup: %+v", operation)
+	}
+	recoveredSource, ok := restarted.Get(source.RuntimeID)
+	if !ok || recoveredSource.Labels["nexus.continuity_pending"] != "false" || recoveredSource.Labels["nexus.continuity_claim"] != "" {
+		t.Fatalf("startup recovery did not release the proven abandoned reservation: %+v", recoveredSource)
+	}
+
+	// A second startup must be harmless and must not invent a successor.
+	_ = NewRuntimeApplicationService(restarted, launcherStub, nil)
+	if launcherStub.called || len(restarted.List()) != 1 {
+		t.Fatalf("repeated startup recovery changed runtime inventory: launched=%t sessions=%+v", launcherStub.called, restarted.List())
 	}
 }
 

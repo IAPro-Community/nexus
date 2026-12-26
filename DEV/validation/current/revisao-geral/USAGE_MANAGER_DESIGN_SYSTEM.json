@@ -1,0 +1,9 @@
+{
+  "status": "resolved",
+  "provider": "@../design-system",
+  "confidence": 0.8,
+  "evidence": [{ "type": "import-usage", "provider": "@../design-system", "matches": 4, "confidence": 0.8 }],
+  "alternatives": [],
+  "requiresUserDecision": false,
+  "implementationAllowed": true
+}

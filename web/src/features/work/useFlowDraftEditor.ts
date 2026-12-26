@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NexusRequestError } from '../../api';
 import { nexusApi } from '../../nexus/api';
-import type {
-  ClarificationCheckpoint,
-  FlowLeaderPolicy,
-  FlowPreflightReport,
-  MissionRun,
-  PlanExecutionPreview,
-  PlanRevision,
-  Project,
-  WorkPlan,
-} from '../../types';
-import { clarificationFromError } from './clarificationModel';
+import type { MissionRun, PlanRevision, Project, WorkPlan } from '../../types';
 import {
-  expandStepLocalized,
+  flowDraftSessionKey,
+  loadStoredFlowDraft,
+  persistStoredFlowDraft,
+  splitStepIds,
+} from './flowDraftEditorModel';
+import {
+  addStepLocalized,
   flowFromWorkPlan,
   removeStepLocalized,
   splitStepLocalized,
@@ -23,704 +20,254 @@ import {
   type FlowDraftModel,
   type FlowStepModel,
 } from './flowModel';
-import {
-  chipsFromPlan,
-  composerDraftStorageKey,
-  composerHistoryStorageKey,
-  flowDraftSessionKey,
-  loadStoredFlowDraft,
-  persistStoredFlowDraft,
-  loadGoalHistory,
-  loadStoredGoal,
-  persistStoredGoal,
-  recordGoalHistory,
-  refineStepPatch,
-  splitStepIds,
-  type FlowStepAction,
-  type StudioView,
-} from './flowDraftEditorModel';
+import { numberedSteps } from './flowStepView';
 import { normalizeWorkPlan } from './planBuilderModel';
+import { useFlowReview } from './useFlowReview';
 
-export { GENERATE_BUDGET_SEC } from './flowDraftEditorModel';
-export type { FlowStepAction, StudioView } from './flowDraftEditorModel';
+const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+const stamp = () => Date.now().toString(36);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Edits left behind for exactly this version of the plan, if they are usable. */
+function restoredDraft(plan: WorkPlan, key: string): FlowDraftModel | null {
+  const stored = loadStoredFlowDraft(key);
+  if (!stored || stored.planId !== plan.id || stored.revision !== plan.current_revision)
+    return null;
+  const draft = stored.draft as FlowDraftModel;
+  const usable =
+    Array.isArray(draft.steps) &&
+    draft.steps.every(
+      (step) =>
+        step &&
+        typeof step === 'object' &&
+        typeof step.id === 'string' &&
+        typeof step.title === 'string',
+    );
+  return usable ? draft : null;
+}
+
+const filled = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
+/** Lists are typed one item per line, so blank lines are left out when saving. */
+const withoutBlankLines = (flow: FlowDraftModel): FlowDraftModel => ({
+  ...flow,
+  steps: flow.steps.map((step) => ({
+    ...step,
+    acceptanceCriteria: filled(step.acceptanceCriteria),
+    verificationRequirements: filled(step.verificationRequirements),
+    relevantPaths: filled(step.relevantPaths),
+    skillIds: filled(step.skillIds),
+    maestroSkills: filled(step.maestroSkills),
+  })),
+});
+
+const firstStep = (flow: FlowDraftModel) => numberedSteps(flow)[0]?.step.id || '';
 
 /**
- * Encapsulates the Flow draft editor lifecycle: goal capture, manual draft
- * creation, leader policy, preflight, local step edits and Approve & Run. Draft
- * edits never execute work until {@link launchRun} persists and runs the plan.
- * Rich multi-step decomposition belongs in Composer → Turn into Flow.
+ * One plan on screen: its saved version, the edits not saved yet and the steps to
+ * run it. Editing never runs anything; only a confirmed review does. The editor
+ * is mounted once per plan, so state never crosses from one plan to another.
  */
 export function useFlowDraftEditor(options: {
   project: Project;
+  initialPlan: WorkPlan;
   onRunCreated?: (run: MissionRun) => void;
-  initialGoal?: string;
-  initialPlan?: WorkPlan | null;
+  onPlanDeleted?: () => void;
 }) {
-  const { project, onRunCreated, initialGoal = '', initialPlan = null } = options;
+  const { project, initialPlan, onRunCreated, onPlanDeleted } = options;
   const { t } = useTranslation();
+  const draftKey = flowDraftSessionKey(project.id, initialPlan.id);
 
-  const [selectedPlan, setSelectedPlan] = useState<WorkPlan | null>(null);
-  const [autoGoal, setAutoGoal] = useState('');
-  const [generating, setGenerating] = useState(false);
-  const [generateStage, setGenerateStage] = useState('');
-  const [generateProvider, setGenerateProvider] = useState('');
-  const [generateElapsedSec, setGenerateElapsedSec] = useState(0);
-  const [generateHeartbeat, setGenerateHeartbeat] = useState(false);
-  const generateAbortRef = useRef<AbortController | null>(null);
+  const [plan, setPlan] = useState<WorkPlan>(() => normalizeWorkPlan(initialPlan));
+  const [draft, setDraft] = useState<FlowDraftModel>(
+    () => restoredDraft(initialPlan, draftKey) ?? flowFromWorkPlan(normalizeWorkPlan(initialPlan)),
+  );
+  const [selectedStepId, setSelectedStepId] = useState(() => firstStep(draft));
   const [revisions, setRevisions] = useState<PlanRevision[]>([]);
-  const [runBusy, setRunBusy] = useState(false);
-  const [clarification, setClarification] = useState<ClarificationCheckpoint | null>(null);
-  const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
-  const [planError, setPlanError] = useState('');
-  const [flowDraft, setFlowDraft] = useState<FlowDraftModel | null>(null);
-  const [selectedStepId, setSelectedStepId] = useState('');
-  const [flowNotice, setFlowNotice] = useState('');
-  const [stepComparison, setStepComparison] = useState('');
-  const [goalChips, setGoalChips] = useState<string[]>([]);
-  const [leader, setLeader] = useState<FlowLeaderPolicy>({
-    role: 'orchestrator',
-    strategy: 'AUTO',
-  });
-  const [preflightReport, setPreflightReport] = useState<FlowPreflightReport | null>(null);
-  const [preflightBusy, setPreflightBusy] = useState(false);
-  const [executionPreview, setExecutionPreview] = useState<PlanExecutionPreview | null>(null);
-  const [executionPreviewBusy, setExecutionPreviewBusy] = useState(false);
-  const [pendingCostConfirmationToken, setPendingCostConfirmationToken] = useState('');
-  const [studioView, setStudioView] = useState<StudioView>('pipeline');
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const composerDraftKey = composerDraftStorageKey(project.id);
-  const composerHistoryKey = composerHistoryStorageKey(project.id);
-  // Tracks which plan the in-memory draft was seeded for. The persist effect
-  // must not write a stale previous-plan draft under a newly selected plan id
-  // in the transition render before this sync effect re-seeds the draft.
-  const seededPlanRef = useRef('');
+  const saved = useMemo(() => flowFromWorkPlan(plan), [plan]);
+  const dirty = !same(draft, saved);
+  const problems = useMemo(() => validateFlow(draft), [draft]);
+  const steps = useMemo(() => numberedSteps(draft), [draft]);
+  const selected = steps.find(({ step }) => step.id === selectedStepId) ?? steps[0] ?? null;
+  const maestroOwned = plan.execution_owner === 'MAESTRO';
+  const maestroReview =
+    maestroOwned || Boolean(draft.structuredFacts?.['nexus.maestro.composition_artifact_sha256']);
 
-  useEffect(() => {
-    const saved = loadStoredGoal(composerDraftKey);
-    if (saved) setAutoGoal((current) => current || saved);
-  }, [composerDraftKey]);
-
-  useEffect(() => {
-    const history = loadGoalHistory(composerHistoryKey);
-    if (history.length) setGoalChips((current) => (current.length ? current : history.slice(0, 5)));
-  }, [composerHistoryKey]);
-
-  useEffect(() => {
-    persistStoredGoal(composerDraftKey, autoGoal.trim());
-  }, [autoGoal, composerDraftKey]);
-
-  useEffect(() => {
-    if (initialGoal.trim()) setAutoGoal((current) => current || initialGoal.trim());
-  }, [initialGoal]);
-
-  const selectedPlanId = selectedPlan?.id;
-  const selectedPlanRevision = selectedPlan?.current_revision;
-
-  useEffect(() => {
-    setExecutionPreview(null);
-    setPendingCostConfirmationToken('');
-  }, [selectedPlanId, selectedPlanRevision]);
-
-  useEffect(() => {
-    if (!selectedPlanId) {
-      setRevisions([]);
-      return;
-    }
-    let cancelled = false;
-    nexusApi
-      .getPlan(selectedPlanId)
-      .then((detail) => {
-        if (cancelled) return;
-        setRevisions(detail.revisions || []);
-        setSelectedPlan((current) => {
-          if (!current || current.id !== detail.plan.id) return current;
-          if (current.current_revision === detail.plan.current_revision) return current;
-          return normalizeWorkPlan(detail.plan);
-        });
-      })
-      .catch((error) => console.error('Failed to load plan revisions:', error));
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedPlanId, selectedPlanRevision]);
-
-  useEffect(() => {
-    if (!selectedPlanId) return;
-    let cancelled = false;
-    nexusApi
-      .getFlowLeader(selectedPlanId)
-      .then((policy) => {
-        if (cancelled) return;
-        setLeader((current) => {
-          const role = policy.role?.trim() || current.role;
-          const strategy = policy.strategy || current.strategy;
-          if (
-            current.role === role &&
-            current.strategy === strategy &&
-            current.preferred_agent_id === policy.preferred_agent_id
-          ) {
-            return current;
-          }
-          return {
-            ...current,
-            ...policy,
-            role,
-            strategy,
-          };
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setLeader({ role: 'orchestrator', strategy: 'AUTO' });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedPlanId]);
-
-  useEffect(() => {
-    if (!selectedPlan) {
-      seededPlanRef.current = '';
-      setFlowDraft(null);
-      setSelectedStepId('');
-      return;
-    }
-    seededPlanRef.current = selectedPlan.id;
-    const next = flowFromWorkPlan(selectedPlan);
-    // Restore unsaved step edits that survived a surface unmount (product-surface
-    // isolation) when they still apply to this exact plan revision.
-    const stored = loadStoredFlowDraft(flowDraftSessionKey(project.id, selectedPlan.id));
-    const restored =
-      stored &&
-      stored.planId === selectedPlan.id &&
-      stored.revision === selectedPlan.current_revision &&
-      stored.draft &&
-      typeof stored.draft === 'object' &&
-      Array.isArray((stored.draft as FlowDraftModel).steps) &&
-      (stored.draft as FlowDraftModel).steps.every(
-        (step) =>
-          step &&
-          typeof step === 'object' &&
-          typeof (step as FlowStepModel).id === 'string' &&
-          typeof (step as FlowStepModel).title === 'string',
-      )
-        ? (stored.draft as FlowDraftModel)
-        : null;
-    if (restored) {
-      setFlowDraft((current) =>
-        current && JSON.stringify(current) === JSON.stringify(restored) ? current : restored,
-      );
-      setSelectedStepId((current) =>
-        current && restored.steps.some((step) => step.id === current)
-          ? current
-          : restored.steps[0]?.id || '',
-      );
-      return;
-    }
-    setFlowDraft((current) =>
-      current && JSON.stringify(current) === JSON.stringify(next) ? current : next,
-    );
-    setSelectedStepId((current) =>
-      current && next.steps.some((step) => step.id === current) ? current : next.steps[0]?.id || '',
-    );
-  }, [selectedPlan, project.id]);
-
-  const selectGeneratedPlan = useCallback(
-    (plan: WorkPlan) => {
-      const next = normalizeWorkPlan(plan);
-      setSelectedPlan(next);
-      setGoalChips(chipsFromPlan(next, autoGoal || next.title || next.description || ''));
-      setClarification(null);
-      setClarificationAnswers({});
-    },
-    [autoGoal],
-  );
-
-  const appliedInitialPlanId = useRef<string | null>(null);
-  useEffect(() => {
-    if (!initialPlan) return;
-    if (appliedInitialPlanId.current === initialPlan.id) return;
-    appliedInitialPlanId.current = initialPlan.id;
-    selectGeneratedPlan(initialPlan);
-  }, [initialPlan, selectGeneratedPlan]);
-
-  const selectedStep = useMemo(
-    () => flowDraft?.steps.find((step) => step.id === selectedStepId) || null,
-    [flowDraft, selectedStepId],
-  );
-  const baselineFlow = useMemo(
-    () => (selectedPlan ? flowFromWorkPlan(selectedPlan) : null),
-    [selectedPlan],
-  );
-  const flowDirty = Boolean(
-    flowDraft && baselineFlow && JSON.stringify(flowDraft) !== JSON.stringify(baselineFlow),
-  );
-  const flowErrors = useMemo(() => (flowDraft ? validateFlow(flowDraft) : []), [flowDraft]);
-
-  // Keep unsaved step edits alive across product-surface unmounts. Anything
-  // persisted to the server clears the session copy via the clean-draft path.
-  // The seeded-plan gate skips the transition render where the draft still
-  // belongs to the previously selected plan.
-  useEffect(() => {
-    if (!selectedPlan || seededPlanRef.current !== selectedPlan.id) return;
-    const key = flowDraftSessionKey(project.id, selectedPlan.id);
-    if (flowDirty && flowDraft) {
-      persistStoredFlowDraft(key, {
-        planId: selectedPlan.id,
-        revision: selectedPlan.current_revision,
-        draft: flowDraft,
-      });
-    } else {
-      const stored = loadStoredFlowDraft(key);
-      if (stored && stored.planId === selectedPlan.id) persistStoredFlowDraft(key, null);
-    }
-  }, [flowDirty, flowDraft, selectedPlan, project.id]);
-
-  const cancelGenerate = useCallback(() => {
-    generateAbortRef.current?.abort();
-    generateAbortRef.current = null;
-    setGenerating(false);
-    setGenerateStage('');
-    setGenerateHeartbeat(false);
-    setPlanError(t('flow.generateCanceled', 'Geração cancelada.'));
-  }, [t]);
-
-  useEffect(() => {
-    if (!generating) {
-      setGenerateElapsedSec(0);
-      setGenerateHeartbeat(false);
-      return;
-    }
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      const elapsed = Math.floor((Date.now() - started) / 1000);
-      setGenerateElapsedSec(elapsed);
-      if (elapsed >= 15 && generateStage.startsWith('Pedindo')) setGenerateHeartbeat(true);
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [generating, generateStage]);
-
-  const persistPlan = useCallback(async (nextPlan: WorkPlan, summary: string) => {
-    const res = await nexusApi.updatePlan(nextPlan.id, nextPlan, summary);
-    const plan = normalizeWorkPlan(res.plan);
-    setSelectedPlan(plan);
-    setRevisions((prev) => [res.revision, ...prev]);
-    return plan;
+  /** The server answered with a newer version of this plan. */
+  const adopt = useCallback((next: WorkPlan) => {
+    const normalized = normalizeWorkPlan(next);
+    setPlan(normalized);
+    setDraft(flowFromWorkPlan(normalized));
+    return normalized;
   }, []);
 
-  const generatePlan = useCallback(async () => {
-    if (!autoGoal.trim()) return;
-    const history = recordGoalHistory(composerHistoryKey, autoGoal.trim());
-    setGoalChips((current) => (current.length ? current : history.slice(0, 5)));
-    generateAbortRef.current?.abort();
-    const controller = new AbortController();
-    generateAbortRef.current = controller;
-    try {
-      setGenerating(true);
-      setPlanError('');
-      setClarification(null);
-      setGenerateHeartbeat(false);
-      setGenerateProvider('');
-      setGenerateStage(t('flow.stageAssemble', 'Montando o Flow…'));
-      // auto_plan is retired: rich multi-step plans come from Composer → Turn into Flow.
-      // This button opens an empty editable draft seeded with the goal as title.
-      const plan = await nexusApi.createPlan(
-        project.id,
-        {
-          title: autoGoal.trim(),
-          goal: autoGoal.trim(),
-          description: t(
-            'flow.draftFromGoal',
-            'Draft criado a partir do objetivo. Elabore no Composer para um plano multi-step, ou edite as etapas aqui.',
-          ),
-          auto_plan: false,
-        },
-        { signal: controller.signal },
-      );
-      selectGeneratedPlan(plan);
-      setFlowNotice(
-        t(
-          'flow.draftCreatedUseComposer',
-          'Rascunho criado. Para decomposição rica, use Composer → Turn into Flow.',
-        ),
-      );
-    } catch (e) {
-      if (controller.signal.aborted) {
-        setPlanError(t('flow.generateCanceled', 'Geração cancelada.'));
-        return;
-      }
-      setPlanError(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (generateAbortRef.current === controller) generateAbortRef.current = null;
-      setGenerating(false);
-      setGenerateStage('');
-      setGenerateHeartbeat(false);
-    }
-  }, [autoGoal, composerHistoryKey, project.id, selectGeneratedPlan, t]);
-
-  const resolveClarification = useCallback(async () => {
-    if (!clarification) return;
-    try {
-      setGenerating(true);
-      setPlanError('');
-      const result = await nexusApi.resolveClarification(clarification.id, clarificationAnswers);
-      selectGeneratedPlan(result.plan);
-    } catch (e) {
-      const checkpoint = clarificationFromError(e);
-      if (checkpoint) setClarification(checkpoint);
-      else setPlanError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setGenerating(false);
-    }
-  }, [clarification, clarificationAnswers, selectGeneratedPlan]);
-
-  const createManualPlan = useCallback(async () => {
-    try {
-      setGenerating(true);
-      setPlanError('');
-      const title = autoGoal.trim() || t('flow.manualDraftGoal', 'Novo Flow Manual');
-      const created = await nexusApi.createPlan(project.id, {
-        title,
-        goal: title,
-        auto_plan: false,
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    let current = true;
+    nexusApi
+      .getPlan(plan.id)
+      .then((detail) => {
+        if (!current) return;
+        setRevisions(detail.revisions || []);
+        // Never replace what the user is typing with a version read afterwards.
+        if (detail.plan.current_revision !== plan.current_revision && !dirtyRef.current)
+          adopt(detail.plan);
+      })
+      .catch(() => {
+        if (current) setRevisions([]);
       });
-      selectGeneratedPlan(created);
-      setFlowNotice(
-        t('flow.manualCreated', 'Flow manual criado. Adicione etapas e configure dependências.'),
-      );
-    } catch (e) {
-      setPlanError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setGenerating(false);
-    }
-  }, [autoGoal, project.id, selectGeneratedPlan, t]);
+    return () => {
+      current = false;
+    };
+  }, [plan.id, plan.current_revision, adopt]);
 
-  const saveLeader = useCallback(async () => {
-    if (!selectedPlan) return;
-    try {
-      const result = await nexusApi.setFlowLeader(selectedPlan.id, leader);
-      setSelectedPlan(normalizeWorkPlan(result.plan));
-      setFlowNotice(t('flow.leaderSaved', 'Líder sugerido salvo nesta revisão do Flow.'));
-    } catch (err) {
-      setPlanError(err instanceof Error ? err.message : String(err));
-    }
-  }, [leader, selectedPlan, t]);
+  // Edits survive leaving the screen and are cleared once saved or discarded.
+  useEffect(() => {
+    persistStoredFlowDraft(
+      draftKey,
+      dirty ? { planId: plan.id, revision: plan.current_revision, draft } : null,
+    );
+  }, [draftKey, dirty, draft, plan.id, plan.current_revision]);
 
-  const launchRun = useCallback(async () => {
-    if (!selectedPlan || !flowDraft) return;
-    const errors = validateFlow(flowDraft);
-    if (errors.length) {
-      setPlanError(errors.join(' '));
-      return;
-    }
-    try {
-      setPlanError('');
-      setRunBusy(true);
-      let approved = selectedPlan;
-      if (flowDirty || selectedPlan.status === 'DRAFT') {
-        const nextDraft = { ...flowDraft, policyStored: true, status: 'READY' as const };
-        setFlowDraft(nextDraft);
-        approved = await persistPlan(
-          workPlanFromFlow(nextDraft, selectedPlan),
-          'Flow approved for execution',
-        );
-        persistStoredFlowDraft(flowDraftSessionKey(project.id, selectedPlan.id), null);
-      }
+  const persist = useCallback(
+    async (status: WorkPlan['status'], summary: string) => {
+      const next = workPlanFromFlow({ ...withoutBlankLines(draft), status }, plan);
+      const result = await nexusApi.updatePlan(plan.id, next, summary);
+      return adopt(result.plan);
+    },
+    [adopt, draft, plan],
+  );
 
-      // GO is never based on a stale preview. Re-evaluate the exact persisted
-      // revision immediately before Mission admission. This is still
-      // side-effect-free: Mission remains the only execution authority.
-      const preview = await nexusApi.previewPlanExecution(approved.id);
-      const previouslyApprovedPreviewToken =
-        executionPreview?.plan_id === approved.id &&
-        executionPreview.revision === approved.current_revision
-          ? executionPreview.approval_token
-          : '';
-      setExecutionPreview(preview);
-      if (preview.revision !== approved.current_revision) {
-        const revisionMismatch = t(
-          'flow.executionPreviewRevisionMismatch',
-          'A revisão mudou durante a preparação. Revise o plano de execução novamente antes de iniciar.',
-        );
-        setPlanError(revisionMismatch);
-        return;
-      }
-      if (!preview.ready) {
-        const blockedNotice = t(
-          'flow.executionPreviewBlocked',
-          'Execution Preview encontrou bloqueios antes do GO.',
-        );
-        const noEligibleRoute = t(
-          'flow.executionPreviewNoEligibleRoute',
-          'Nenhuma combinação elegível de Agent e recurso está disponível para todas as etapas.',
-        );
-        setPendingCostConfirmationToken('');
-        setFlowNotice(blockedNotice);
-        setPlanError(preview.blockers?.join(' · ') || noEligibleRoute);
-        return;
-      }
-
-      if (
-        !previouslyApprovedPreviewToken ||
-        previouslyApprovedPreviewToken !== preview.approval_token
-      ) {
-        setPendingCostConfirmationToken(
-          preview.cost_confirmation_required ? preview.cost_confirmation_token || '' : '',
-        );
-        setFlowNotice(
-          t(
-            'flow.executionPreviewApprovalRequired',
-            'O plano de execução foi atualizado. Revise Agent, recurso, modelo, custo e bloqueios; depois clique em GO novamente para aprovar exatamente esta preview.',
-          ),
-        );
-        return;
-      }
-
-      const costToken = preview.cost_confirmation_required
-        ? preview.cost_confirmation_token || ''
-        : '';
-      if (preview.cost_confirmation_required) {
-        if (!costToken) {
-          setPendingCostConfirmationToken('');
-          setPlanError(
-            t(
-              'flow.costConfirmationUnavailable',
-              'A política de custo exige confirmação, mas o preview não produziu um token válido. Atualize o plano de execução.',
-            ),
-          );
-          return;
-        }
-        if (pendingCostConfirmationToken !== costToken) {
-          setPendingCostConfirmationToken(costToken);
-          setFlowNotice(
-            t(
-              'flow.costConfirmationRequired',
-              'O estado atual de custo exige confirmação explícita. Revise o plano de execução e clique em Confirmar custo e executar.',
-            ),
-          );
-          return;
-        }
-      } else {
-        setPendingCostConfirmationToken('');
-      }
-
-      const run = await nexusApi.runPlan(
-        approved.id,
-        approved.current_revision,
-        undefined,
-        undefined,
-        costToken || undefined,
-        preview.approval_token,
-      );
-      setPendingCostConfirmationToken('');
-      onRunCreated?.(run);
-      setFlowNotice(
-        t('flow.runStarted', 'Flow Run {{id}} iniciado a partir da revisão {{revision}}.', {
-          id: run.id,
-          revision: run.plan_revision,
-        }),
-      );
-    } catch (e) {
-      setPlanError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setRunBusy(false);
-    }
-  }, [
-    flowDirty,
-    flowDraft,
+  const review = useFlowReview({
+    plan,
+    enabled: !maestroReview && draft.steps.length > 0,
+    // An approved plan keeps its version; edits or a first approval create one.
+    approve: () =>
+      dirty || plan.status === 'DRAFT'
+        ? persist('READY', 'Flow approved for execution')
+        : Promise.resolve(plan),
     onRunCreated,
-    pendingCostConfirmationToken,
-    executionPreview,
-    persistPlan,
-    selectedPlan,
-    t,
-    project.id,
-  ]);
+  });
 
-  const runExecutionPreview = useCallback(async () => {
-    if (!selectedPlan) return;
+  const busy = saving || deleting || review.busy;
+  const canSave =
+    !busy && problems.length === 0 && (dirty || (maestroOwned && plan.status === 'DRAFT'));
+
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setNotice('');
+    setError('');
     try {
-      setExecutionPreviewBusy(true);
-      setPlanError('');
-      const preview = await nexusApi.previewPlanExecution(selectedPlan.id);
-      setExecutionPreview(preview);
-      setPendingCostConfirmationToken(
-        preview.cost_confirmation_required ? preview.cost_confirmation_token || '' : '',
+      // Ready lets Maestro check its own plan. Any other plan goes back to draft,
+      // so changed steps are approved again before they run.
+      const next = await persist(
+        maestroOwned ? 'READY' : 'DRAFT',
+        maestroReview ? 'Flow revision saved for Maestro review' : 'Flow steps edited',
       );
-
-      let notice = preview.ready
-        ? t(
-            'flow.executionPreviewReady',
-            'Execution Preview pronto: especialistas e recursos atuais foram avaliados sem iniciar execução.',
-          )
-        : t('flow.executionPreviewBlocked', 'Execution Preview encontrou bloqueios antes do GO.');
-      if (flowDirty) {
-        notice = t(
-          'flow.executionPreviewSavedRevision',
-          'Execution Preview usa a revisão salva {{revision}}; alterações locais ainda não salvas não estão incluídas.',
-          { revision: preview.revision },
-        );
-      }
-      setFlowNotice(notice);
-    } catch (err) {
-      setPlanError(err instanceof Error ? err.message : String(err));
+      setNotice(t('flow.saved', { n: next.current_revision }));
+    } catch (reason) {
+      const conflict = reason instanceof NexusRequestError && reason.status === 409;
+      setError(t(conflict ? 'flow.saveConflict' : 'flow.saveFailed'));
     } finally {
-      setExecutionPreviewBusy(false);
+      setSaving(false);
     }
-  }, [flowDirty, selectedPlan, t]);
+  };
 
-  const runPreflight = useCallback(async () => {
-    if (!selectedPlan) return;
+  const discard = () => {
+    setDraft(saved);
+    setError('');
+    setNotice(t('flow.discarded'));
+  };
+
+  const remove = async () => {
+    if (busy) return;
+    setDeleting(true);
+    setError('');
     try {
-      setPreflightBusy(true);
-      const report = await nexusApi.preflightFlow(selectedPlan.id);
-      setPreflightReport(report);
-      setFlowNotice(
-        report.ready
-          ? t('flow.preflightReady', 'Preflight aprovado: Flow pronto para execução.')
-          : t('flow.preflightBlocked', 'Preflight com pendências: resolva os bloqueios.'),
-      );
-    } catch (err) {
-      setPlanError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setPreflightBusy(false);
+      await nexusApi.deletePlan(plan.id, plan.current_revision);
+      persistStoredFlowDraft(draftKey, null);
+      onPlanDeleted?.();
+    } catch (reason) {
+      setError(message(reason));
+      setDeleting(false);
     }
-  }, [selectedPlan, t]);
+  };
 
-  const changeFlowStep = useCallback(
-    (patch: Partial<FlowStepModel>) => {
-      setFlowDraft((current) =>
-        current && selectedStep ? updateStepLocalized(current, selectedStep.id, patch) : current,
-      );
-      setStepComparison('');
-    },
-    [selectedStep],
-  );
-
-  const runStepAction = useCallback(
-    (action: FlowStepAction) => {
-      if (!flowDraft || !selectedStep) return;
-      if (action === 'REFINE') {
-        setFlowDraft(
-          updateStepLocalized(flowDraft, selectedStep.id, refineStepPatch(selectedStep)),
-        );
-        setFlowNotice(
-          t('flow.stepRefined', 'Refinado apenas “{{title}}”.', { title: selectedStep.title }),
-        );
-        return;
-      }
-      if (action === 'EXPAND') {
-        setFlowDraft(expandStepLocalized(flowDraft, selectedStep.id));
-        setFlowNotice(
-          t('flow.stepExpanded', 'Expandido apenas “{{title}}”.', { title: selectedStep.title }),
-        );
-        return;
-      }
-      if (action === 'COMPARE') {
-        const previous = revisions.find(
-          (revision) => revision.revision < (selectedPlan?.current_revision || 0),
-        );
-        if (!previous) {
-          setStepComparison(t('flow.stepNoPrevRevision', 'Nenhuma revisão anterior disponível.'));
-          return;
-        }
-        try {
-          const previousPlan = JSON.parse(previous.snapshot_json) as WorkPlan;
-          const prior = flowFromWorkPlan(previousPlan).steps.find(
-            (step) => step.id === selectedStep.id,
-          );
-          setStepComparison(
-            prior
-              ? `Revision ${previous.revision}\n${JSON.stringify(prior, null, 2)}\n\nCurrent draft\n${JSON.stringify(selectedStep, null, 2)}`
-              : t('flow.stepMissingInPrev', 'Esta etapa não existia na revisão anterior.'),
-          );
-        } catch {
-          setStepComparison(
-            t('flow.stepDecodeError', 'A revisão anterior não pôde ser decodificada.'),
-          );
-        }
-        return;
-      }
-      if (action === 'SPLIT') {
-        const next = splitStepLocalized(
-          flowDraft,
-          selectedStep.id,
-          splitStepIds(selectedStep.id, Date.now().toString(36)),
-        );
-        setFlowDraft(next);
-        setSelectedStepId(
-          next.steps.find((step) => step.id.startsWith(`${selectedStep.id}-a-`))?.id || '',
-        );
-        setFlowNotice(
-          t('flow.stepSplit', 'Etapa “{{title}}” dividida localmente.', {
-            title: selectedStep.title,
-          }),
-        );
-        return;
-      }
-      const next = removeStepLocalized(flowDraft, selectedStep.id);
-      setFlowDraft(next);
-      setSelectedStepId(next.steps[0]?.id || '');
-      setFlowNotice(
-        t('flow.stepRemoved', 'Etapa “{{title}}” removida.', { title: selectedStep.title }),
-      );
-    },
-    [flowDraft, revisions, selectedPlan?.current_revision, selectedStep, t],
-  );
-
+  const changeStep = (patch: Partial<FlowStepModel>) => {
+    if (selected) setDraft((current) => updateStepLocalized(current, selected.step.id, patch));
+  };
+  const addStep = () => {
+    const id = `step-${stamp()}`;
+    setDraft((current) => addStepLocalized(current, id, t('flow.newStepTitle')));
+    setSelectedStepId(id);
+  };
+  const splitStep = () => {
+    if (!selected) return;
+    const ids = splitStepIds(selected.step.id, stamp());
+    setDraft((current) => splitStepLocalized(current, selected.step.id, ids));
+    setSelectedStepId(ids[0]);
+  };
+  const removeStep = () => {
+    if (!selected) return;
+    const next = removeStepLocalized(draft, selected.step.id);
+    setDraft(next);
+    setSelectedStepId(firstStep(next));
+  };
   const connectStep = useCallback((from: string, to: string) => {
-    setFlowDraft((current) => {
-      if (!current) return current;
+    setDraft((current) => {
       const target = current.steps.find((step) => step.id === to);
       if (!target) return current;
-      const deps = Array.from(new Set([...(target.dependencies || []), from]));
-      return updateStepLocalized(current, to, { dependencies: deps });
+      return updateStepLocalized(current, to, {
+        dependencies: [...new Set([...target.dependencies, from])],
+      });
     });
   }, []);
 
+  /** The same step in the version saved before this one, when it can be read. */
+  const previousStep = useMemo(() => {
+    const previous = revisions.find((item) => item.revision < plan.current_revision);
+    if (!previous || !selected) return null;
+    try {
+      const flow = flowFromWorkPlan(normalizeWorkPlan(JSON.parse(previous.snapshot_json)));
+      return flow.steps.find((step) => step.id === selected.step.id) ?? null;
+    } catch {
+      return null;
+    }
+  }, [plan.current_revision, revisions, selected]);
+
   return {
-    selectedPlan,
-    autoGoal,
-    setAutoGoal,
-    generating,
-    generateStage,
-    generateProvider,
-    generateElapsedSec,
-    generateHeartbeat,
-    runBusy,
-    clarification,
-    clarificationAnswers,
-    setClarificationAnswers,
-    planError,
-    flowDraft,
-    setFlowDraft,
-    selectedStepId,
+    plan,
+    draft,
+    setDraft,
+    steps,
+    selected,
     setSelectedStepId,
-    flowNotice,
-    stepComparison,
-    goalChips,
-    leader,
-    setLeader,
-    preflightReport,
-    preflightBusy,
-    executionPreview,
-    executionPreviewBusy,
-    costConfirmationPending: Boolean(pendingCostConfirmationToken),
-    studioView,
-    setStudioView,
-    selectedStep,
-    flowDirty,
-    flowErrors,
-    cancelGenerate,
-    generatePlan,
-    resolveClarification,
-    createManualPlan,
-    saveLeader,
-    launchRun,
-    runExecutionPreview,
-    runPreflight,
-    changeFlowStep,
-    runStepAction,
+    previousStep,
+    dirty,
+    problems,
+    maestroReview,
+    maestroOwned,
+    busy,
+    saving,
+    canSave,
+    save,
+    discard,
+    remove,
+    error,
+    notice,
+    review,
+    changeStep,
+    addStep,
+    splitStep,
+    removeStep,
     connectStep,
+    adopt,
   };
 }
 

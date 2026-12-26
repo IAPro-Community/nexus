@@ -1,3 +1,6 @@
+import { asArray } from '../../lib/safeArray';
+import type { AttentionGroup } from '../../types';
+
 export type HudMode = 'AUTO' | 'CAPACITY' | 'RESOURCE' | 'AGENT' | 'MISSION' | 'ALERT' | 'MINIMAL';
 
 export type HudSurfaceMode = 'docked' | 'floating';
@@ -81,6 +84,18 @@ export interface HudAlert {
   last_observed_at: string;
 }
 
+export interface HudRuntimeAttention {
+  runtime_id: string;
+  agent_id?: string;
+  project_id?: string;
+  project_name?: string;
+  provider: string;
+  reason: string;
+  prompt_kind: 'yn' | 'choice' | 'free_text' | string;
+  fingerprint: string;
+  updated_at: string;
+}
+
 export interface HudCostKindTotal {
   kind: 'PROVIDER_REPORTED' | 'API_EQUIVALENT_ESTIMATE' | 'INFERRED' | 'UNKNOWN' | string;
   microusd: number;
@@ -105,6 +120,7 @@ export interface HudState {
   agents: HudAgent[];
   missions: HudMission[];
   alerts: HudAlert[];
+  runtime_attention?: HudRuntimeAttention[];
   cost?: HudCostSummary;
   primary: { kind: string; id?: string };
   system: {
@@ -123,6 +139,63 @@ export interface HudResponse {
   state?: HudState;
 }
 
+/** Normalize nullable Go slices once at the desktop HUD network boundary. */
+export function normalizeHudResponse(response: HudResponse): HudResponse {
+  if (!response.state) return { ...response, state: undefined };
+  return {
+    ...response,
+    state: {
+      ...response.state,
+      providers: asArray(response.state.providers),
+      agents: asArray(response.state.agents),
+      missions: asArray(response.state.missions),
+      alerts: asArray(response.state.alerts),
+      runtime_attention: asArray(response.state.runtime_attention),
+      system: {
+        capacity: response.state.system?.capacity || 'UNKNOWN',
+        resources: response.state.system?.resources || 'UNKNOWN',
+        agents: response.state.system?.agents || 'UNKNOWN',
+        missions: response.state.system?.missions || 'UNKNOWN',
+        cost: response.state.system?.cost || 'UNKNOWN',
+        cache_ttl_millis: response.state.system?.cache_ttl_millis || 15_000,
+      },
+    },
+  };
+}
+
+export function normalizeAttentionGroup(
+  group: AttentionGroup | undefined,
+): AttentionGroup | undefined {
+  if (!group) return undefined;
+  const needsYou = asArray<AttentionGroup['needs_you'][number]>(group.needs_you);
+  return {
+    ...group,
+    needs_you: needsYou,
+    completed: asArray(group.completed),
+    failed: asArray(group.failed),
+    all_items: asArray(group.all_items),
+    total_needs:
+      typeof group.total_needs === 'number' && Number.isFinite(group.total_needs)
+        ? group.total_needs
+        : needsYou.length,
+  };
+}
+
+export type NativeHudStatus = 'loading' | 'offline' | 'disabled' | 'ready';
+
+export function resolveNativeHudStatus(
+  enabled: boolean | undefined,
+  hasState: boolean,
+  offline: boolean,
+): NativeHudStatus {
+  if (enabled === false) return 'disabled';
+  // A previous HTTP snapshot is not proof that the native HUD is online.
+  if (offline) return 'offline';
+  if (enabled && hasState) return 'ready';
+  if (enabled === true) return 'offline';
+  return 'loading';
+}
+
 export interface HudPresentationPreferences {
   version: 1;
   enabled: boolean;
@@ -135,15 +208,20 @@ export interface HudPresentationPreferences {
   showMissions: boolean;
   showCost: boolean;
   showRecommendation: boolean;
+  mascotMotion: boolean;
   privacyMode: boolean;
   floatingPosition: { x: number; y: number };
 }
+
+type LegacyHudPresentationPreferences = Partial<HudPresentationPreferences> & {
+  companionMotion?: boolean;
+};
 
 export const HUD_PREFERENCES_KEY = 'iapro:nexus:hud:presentation:v1';
 
 export const defaultHudPreferences: HudPresentationPreferences = {
   version: 1,
-  enabled: true,
+  enabled: false,
   mode: 'AUTO',
   surfaceMode: 'docked',
   dock: 'bottom',
@@ -153,6 +231,7 @@ export const defaultHudPreferences: HudPresentationPreferences = {
   showMissions: true,
   showCost: true,
   showRecommendation: true,
+  mascotMotion: true,
   privacyMode: false,
   floatingPosition: { x: 24, y: 24 },
 };
@@ -168,22 +247,34 @@ const modes = new Set<HudMode>([
 ]);
 
 export const normalizeHudPreferences = (
-  raw: Partial<HudPresentationPreferences> | null | undefined,
-): HudPresentationPreferences => ({
-  ...defaultHudPreferences,
-  ...(raw || {}),
-  version: 1,
-  mode: raw?.mode && modes.has(raw.mode) ? raw.mode : defaultHudPreferences.mode,
-  surfaceMode:
-    raw?.surfaceMode === 'floating' || raw?.surfaceMode === 'docked'
-      ? raw.surfaceMode
-      : defaultHudPreferences.surfaceMode,
-  dock: raw?.dock === 'top' || raw?.dock === 'bottom' ? raw.dock : defaultHudPreferences.dock,
-  floatingPosition: {
-    ...defaultHudPreferences.floatingPosition,
-    ...(raw?.floatingPosition || {}),
-  },
-});
+  raw: LegacyHudPresentationPreferences | null | undefined,
+): HudPresentationPreferences => {
+  const { companionMotion: legacyCompanionMotion, ...current } = raw || {};
+  return {
+    ...defaultHudPreferences,
+    ...current,
+    version: 1,
+    mode: current.mode && modes.has(current.mode) ? current.mode : defaultHudPreferences.mode,
+    mascotMotion:
+      typeof current.mascotMotion === 'boolean'
+        ? current.mascotMotion
+        : typeof legacyCompanionMotion === 'boolean'
+          ? legacyCompanionMotion
+          : defaultHudPreferences.mascotMotion,
+    surfaceMode:
+      current.surfaceMode === 'floating' || current.surfaceMode === 'docked'
+        ? current.surfaceMode
+        : defaultHudPreferences.surfaceMode,
+    dock:
+      current.dock === 'top' || current.dock === 'bottom'
+        ? current.dock
+        : defaultHudPreferences.dock,
+    floatingPosition: {
+      ...defaultHudPreferences.floatingPosition,
+      ...(current.floatingPosition || {}),
+    },
+  };
+};
 
 export const loadHudPreferences = (): HudPresentationPreferences => {
   if (typeof window === 'undefined') return defaultHudPreferences;
@@ -199,13 +290,14 @@ export const loadHudPreferences = (): HudPresentationPreferences => {
 
 export const saveHudPreferences = (prefs: HudPresentationPreferences) => {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(HUD_PREFERENCES_KEY, JSON.stringify(normalizeHudPreferences(prefs)));
+  const normalized = normalizeHudPreferences(prefs);
+  window.localStorage.setItem(HUD_PREFERENCES_KEY, JSON.stringify(normalized));
   window.dispatchEvent(new CustomEvent('nexus:hud-preferences'));
 };
 
 export type HudCostDisplay = {
   label: string;
-  semantics: 'actual' | 'estimated' | 'known-partial' | 'unknown';
+  semantics: 'reported' | 'estimated' | 'known-partial' | 'unknown';
 };
 
 const formatUSD = (microusd: number) =>
@@ -230,7 +322,9 @@ export const formatHudCost = (cost?: HudCostSummary): HudCostDisplay => {
     cost.unknown_observation_count === 0 &&
     cost.evidence === 'MEASURED'
   ) {
-    return { label: value, semantics: 'actual' };
+    // Provider-reported usage is not proof of an invoiced API charge.
+    // Subscription plans can report equivalent token costs without billing.
+    return { label: value, semantics: 'reported' };
   }
   if (
     cost.unknown_observation_count === 0 &&

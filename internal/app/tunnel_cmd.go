@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 // extractTunnelHost extracts the hostname from a tunnel URL like https://xxx.trycloudflare.com
@@ -26,6 +27,9 @@ func extractTunnelHost(tunnelURL string) string {
 }
 
 func tunnelCmd(args []string) error {
+	if len(args) > 0 && (args[0] == "provision" || args[0] == "identity") {
+		return remoteEnrollmentCmd(args, os.Stdout)
+	}
 	port := web.DefaultPort
 	host := "127.0.0.1"
 
@@ -65,8 +69,16 @@ func tunnelCmd(args []string) error {
 	}
 
 	// 2. Start tunnel FIRST (to get the public URL)
-	fmt.Fprintf(os.Stderr, "🔗 Iniciando Cloudflare Quick Tunnel...\n")
-	tunnel, err := web.StartTunnel(ctx, port)
+	// The transport follows the environment: a Named Tunnel when the stable-URL
+	// configuration is present, the Quick Tunnel otherwise. Using the Quick
+	// Tunnel unconditionally would hand out a random hostname and silently
+	// break the installed app.
+	if named, ok := web.NamedTunnelConfigFromEnv(); ok {
+		fmt.Fprintf(os.Stderr, "🔗 Iniciando Cloudflare Named Tunnel (%s)...\n", named.Hostname)
+	} else {
+		fmt.Fprintf(os.Stderr, "🔗 Iniciando Cloudflare Quick Tunnel...\n")
+	}
+	tunnel, err := web.StartConfiguredTunnel(ctx, port)
 	if err != nil {
 		return fmt.Errorf("failed to start tunnel: %w", err)
 	}
@@ -111,25 +123,38 @@ func tunnelCmd(args []string) error {
 	}
 
 	// 4. Wait for tunnel DNS propagation and connectivity (AFTER server is ready)
-	fmt.Fprintf(os.Stderr, "⏳ Aguardando DNS propagar...\n")
-	readyCtx, readyCancel := context.WithTimeout(ctx, 60*time.Second)
+	fmt.Fprintf(os.Stderr, "%s\n", localization.T("tunnel.waitingDNS"))
+	readyCtx, readyCancel := context.WithTimeout(ctx, tunnel.ReadinessTimeout())
 	defer readyCancel()
 	if err := tunnel.WaitForTunnel(readyCtx); err != nil {
 		_ = tunnel.Stop()
 		_ = core.Stop(context.Background())
 		return fmt.Errorf("tunnel URL not reachable: %w", err)
 	}
-	fmt.Fprintf(os.Stderr, "✓ Túnel conectado e acessível!\n")
+	fmt.Fprintf(os.Stderr, "%s\n", localization.T("tunnel.connected"))
+	// CLI and Settings share the same registered tunnel generation.
+	if err := core.AttachRemoteTunnel(tunnel); err != nil {
+		_ = tunnel.Stop()
+		_ = core.Stop(context.Background())
+		return fmt.Errorf("failed to register tunnel for invitations: %w", err)
+	}
 
-	// 5. Print public URL and bootstrap URL for remote access
-	remoteBootstrapURL := strings.Replace(core.BootstrapURL(), "http://127.0.0.1:"+strconv.Itoa(port), tunnel.URL, 1)
+	// 5. Print a fresh one-time invitation, valid for 15 minutes.
+	remoteBootstrapURL, err := core.NewRemoteInvitationURL()
+	if err != nil {
+		_ = tunnel.Stop()
+		_ = core.Stop(context.Background())
+		return fmt.Errorf("failed to issue remote invitation: %w", err)
+	}
 	fmt.Fprintf(os.Stderr, "\n")
-	fmt.Fprintf(os.Stderr, "╔═══════════════════════════════════════════════════════════════╗\n")
-	fmt.Fprintf(os.Stderr, "║  URL pública:      %-44s ║\n", tunnel.URL)
-	fmt.Fprintf(os.Stderr, "║  Bootstrap remoto: %-44s ║\n", remoteBootstrapURL)
-	fmt.Fprintf(os.Stderr, "║  Acesse de qualquer dispositivo!                           ║\n")
-	fmt.Fprintf(os.Stderr, "╚═══════════════════════════════════════════════════════════════╝\n")
-	fmt.Fprintf(os.Stderr, "\nPressione Ctrl+C para encerrar.\n")
+	// The box is fixed width, so each line is padded by rune count: translated
+	// labels and URLs differ in length and must not break the frame.
+	fmt.Fprintf(os.Stderr, "╔%s╗\n", strings.Repeat("═", 63))
+	fmt.Fprintln(os.Stderr, tunnelBoxLine(localization.T("tunnel.publicURL"), tunnel.URL))
+	fmt.Fprintln(os.Stderr, tunnelBoxLine(localization.T("tunnel.singleInvite"), remoteBootstrapURL))
+	fmt.Fprintf(os.Stderr, "║  %-60s ║\n", localization.T("tunnel.expires"))
+	fmt.Fprintf(os.Stderr, "╚%s╝\n", strings.Repeat("═", 63))
+	fmt.Fprintf(os.Stderr, "\n%s\n", localization.T("tunnel.pressCtrlC"))
 
 	// 5. Wait for Ctrl+C
 	sigChan := make(chan os.Signal, 1)
@@ -155,15 +180,17 @@ func tunnelCmd(args []string) error {
 
 func tunnelHelp() {
 	p := progName()
-	fmt.Fprintf(os.Stderr, `Nexus Tunnel — Acesso remoto gratuito via Cloudflare Quick Tunnel
+	fmt.Fprintf(os.Stderr, `Nexus Tunnel — Acesso remoto via Cloudflare
 
 USO:
   %s tunnel [flags]
+  nexus tunnel provision  Preparar identidade local para cadastro administrativo (Windows)
+  nexus tunnel identity   Exibir os dados públicos da identidade existente
 
 .DESCRIÇÃO:
-  Inicia o Nexus Web Server e cria um túnel temporário via Cloudflare,
-  gerando uma URL pública (https://xxx.trycloudflare.com) acessível
-  de qualquer dispositivo. Não requer conta, domínio ou configuração.
+  Inicia o Nexus Web Server e cria um túnel público via Cloudflare,
+  acessível de qualquer dispositivo. Por padrão usa o Quick Tunnel, que
+  não requer conta, domínio ou configuração.
 
   O cloudflared é baixado automaticamente na primeira execução (~30MB).
 
@@ -177,9 +204,26 @@ EXEMPLOS:
   %s tunnel --port 8080
   %s tunnel --port 3000
 
+URL ESTÁVEL:
+  Definindo NEXUS_TUNNEL_TOKEN e NEXUS_TUNNEL_HOSTNAME, o comando sobe um
+  Named Tunnel e publica o hostname configurado, que é o mesmo a cada
+  execução. Isso mantém válido um app instalado no celular. A porta local
+  precisa ser fixa, porque a regra de ingress do dashboard aponta para um
+  http://localhost:<porta> específico.
+
 NOTAS:
-  • A URL pública é temporária e muda a cada execução
+  • Sem as duas variáveis, a URL pública é temporária e muda a cada execução
   • O token de autenticação do Nexus continua obrigatório
   • Ctrl+C encerra o tunnel e o servidor
 `, p, web.DefaultPort, p, p, p)
+}
+
+// tunnelBoxLine renders one row of the fixed-width tunnel summary box.
+func tunnelBoxLine(label, value string) string {
+	content := []rune(label + " " + value)
+	if len(content) > 60 {
+		content = content[:57]
+		content = append(content, '.', '.', '.')
+	}
+	return "║  " + string(content) + strings.Repeat(" ", 60-len(content)) + " ║"
 }

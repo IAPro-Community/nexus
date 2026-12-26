@@ -1,0 +1,153 @@
+.root {
+  display: grid;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nx-space-1) var(--nx-space-3);
+  font-size: var(--nx-font-size-sm);
+
+  strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.readout {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+  font-variant-numeric: tabular-nums;
+
+  b {
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--nx-space-2);
+}
+
+.scale,
+.dates {
+  display: flex;
+  justify-content: space-between;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.scale {
+  flex-direction: column;
+  text-align: right;
+}
+
+.dates {
+  grid-column: 2;
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--nx-radius);
+  touch-action: pan-y;
+
+  &:focus-within {
+    outline: 2px solid var(--nx-accent);
+    outline-offset: 2px;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: hidden;
+  }
+}
+
+/* Keyboard access to the same readout the pointer gets. The focus ring is
+   drawn by the plot, because the native control stays invisible. */
+.scrubber {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.grid {
+  stroke: var(--nx-border);
+  stroke-width: 1;
+}
+
+.pace {
+  stroke: var(--nx-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.reset {
+  stroke: var(--nx-muted);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.line {
+  fill: none;
+  stroke: var(--nx-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.point {
+  fill: var(--nx-accent);
+}
+
+.marker {
+  fill: var(--nx-accent);
+  stroke: var(--nx-bg-elevated);
+  stroke-width: 2;
+}
+
+.crosshair {
+  stroke: var(--nx-text);
+  stroke-width: 1;
+}
+
+.root summary {
+  width: fit-content;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+  cursor: pointer;
+}
+
+.tableScroll {
+  max-height: 240px;
+  overflow: auto;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--nx-font-size-2xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: var(--nx-space-1) var(--nx-space-2);
+    border-bottom: 1px solid var(--nx-border);
+    font-weight: 400;
+    text-align: left;
+  }
+}

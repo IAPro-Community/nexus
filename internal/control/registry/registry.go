@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 // Registry manages in-memory and persistent state of AI Control runtimes.
@@ -208,8 +209,15 @@ func (r *Registry) saveLocked(mutators ...func(map[string]RuntimeSession)) error
 	}
 
 	if err := os.Rename(tmp, r.filePath); err != nil {
+		// A failed rename must not leave a snapshot fragment behind; leftovers
+		// otherwise accumulate as runtimes.json.tmp.* on repeated failures.
+		_ = os.Remove(tmp)
 		return err
 	}
+	// Opportunistic cleanup of temp files orphaned by an interrupted writer
+	// (crash between WriteFile and Rename). Still under the cross-process
+	// flock, so no live writer can own an old temp file.
+	pruneLeakedRegistryTemps(r.filePath)
 
 	// 4. Update in-memory cache and timestamp
 	r.sessions = freshMap
@@ -231,6 +239,7 @@ func (r *Registry) Register(s RuntimeSession) error {
 	if s.RuntimeID == "" {
 		return errors.New("runtime ID cannot be empty")
 	}
+	s = cloneRuntimeSession(s)
 	now := time.Now()
 	if s.StartedAt.IsZero() {
 		s.StartedAt = now
@@ -249,7 +258,7 @@ func (r *Registry) Get(runtimeID string) (RuntimeSession, bool) {
 	defer r.mu.Unlock()
 
 	s, ok := r.sessions[runtimeID]
-	return s, ok
+	return cloneRuntimeSession(s), ok
 }
 
 // UpdateState updates the lifecycle state of a runtime.
@@ -365,6 +374,107 @@ func (r *Registry) UpdateProviderSessionID(runtimeID, providerSessionID string) 
 	return nil
 }
 
+// UpdateProviderSessionBinding records the provider session id together with
+// how it was learned. A session id reported by the provider protocol is
+// confirmed; one reconstructed by scanning the provider's files is inferred
+// and must never authorize an unattended account switch.
+func (r *Registry) UpdateProviderSessionBinding(runtimeID, providerSessionID, discoveredVia, confidence string) error {
+	confidence = strings.ToLower(strings.TrimSpace(confidence))
+	if confidence != "confirmed" && confidence != "inferred" {
+		return fmt.Errorf("unsupported session binding confidence %q", confidence)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		s.ProviderSessionID = providerSessionID
+		labels := make(map[string]string, len(s.Labels)+2)
+		for key, value := range s.Labels {
+			labels[key] = value
+		}
+		labels["nexus.session_binding"] = confidence
+		if via := strings.TrimSpace(discoveredVia); via != "" {
+			labels["nexus.session_binding_source"] = via
+		}
+		s.Labels = labels
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
+// LabelInputDraft marks a runtime whose user typed text and has not sent it.
+const LabelInputDraft = "nexus.input_draft"
+
+// SetLabel atomically changes one label of a persisted runtime row.
+func (r *Registry) SetLabel(runtimeID, key, value string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		labels := make(map[string]string, len(s.Labels)+1)
+		for name, current := range s.Labels {
+			labels[name] = current
+		}
+		labels[key] = value
+		s.Labels = labels
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
+// UpdateAccountScope stamps the account generation of a runtime row after the
+// admitting process resolved it under the admission lock. It is an atomic
+// mutation of the persisted row: re-registering a whole session snapshot could
+// replace concurrent updates written by the SessionHost.
+func (r *Registry) UpdateAccountScope(runtimeID string, scope model.AccountScope) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var notFound bool
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		s.AccountScope = scope
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+	})
+	if err != nil {
+		return err
+	}
+	if notFound {
+		return fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return nil
+}
+
 // UpdateInteractiveLeadBinding persists the project and Lead Agent identity
 // after a supervised runtime has completed its provider handshake. Keeping
 // this as an atomic registry mutation avoids mutating a detached RuntimeSession
@@ -388,6 +498,9 @@ func (r *Registry) UpdateInteractiveLeadBinding(runtimeID, agentID, projectID, p
 			labels[key] = value
 		}
 		labels["nexus.interactive_lead"] = fmt.Sprintf("%t", strings.TrimSpace(agentID) != "")
+		if strings.TrimSpace(projectID) != "" {
+			labels[LabelScope] = ScopeProject
+		}
 		s.Labels = labels
 		s.UpdatedAt = time.Now()
 		fresh[runtimeID] = s
@@ -429,16 +542,20 @@ func (r *Registry) UpdateTitle(runtimeID, title string) error {
 
 // AttentionUpdate carries fail-closed attention metadata for a runtime.
 type AttentionUpdate struct {
-	State        RuntimeState
-	Reason       string
-	Context      string
-	PromptKind   string
-	Kind         string
-	Fingerprint  string
-	ProjectID    string
-	ProjectName  string
-	TaskSummary  string
-	DynamicTitle string
+	State         RuntimeState
+	Reason        string
+	Context       string
+	PromptKind    string
+	Kind          string
+	Fingerprint   string
+	Source        string
+	InteractionID string
+	Options       []AttentionOption
+	Generation    string // exact decimal HostGeneration:ProviderGeneration of the producing host
+	ProjectID     string
+	ProjectName   string
+	TaskSummary   string
+	DynamicTitle  string
 }
 
 // UpdateAttention updates the attention metadata and dynamic title of a runtime session.
@@ -458,13 +575,29 @@ func (r *Registry) UpdateAttentionMeta(runtimeID string, update AttentionUpdate)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	var notFound bool
+	var notFound, staleGeneration bool
 	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
 		s, ok := fresh[runtimeID]
 		if !ok {
 			notFound = true
 			return
 		}
+		// A delayed callback from a prior SessionHost must never mutate a
+		// re-registered runtime with the same identifier.
+		if update.Generation != "" &&
+			update.Generation != fmt.Sprintf("%d:%d", s.HostGeneration, s.ProviderGeneration) {
+			staleGeneration = true
+			return
+		}
+		// A late PTY chunk/OSC event must not resurrect a terminal runtime.
+		// The owning host may still finalize STOPPING with STOPPED or FAILED.
+		if s.State == StateStopping || s.State == StateStopped ||
+			s.State == StateFailed || s.State == StateStale {
+			if update.State != StateStopped && update.State != StateFailed {
+				return
+			}
+		}
+		previousKind := s.AttentionKind
 		if update.State != "" {
 			s.State = update.State
 		}
@@ -472,7 +605,17 @@ func (r *Registry) UpdateAttentionMeta(runtimeID string, update AttentionUpdate)
 		s.AttentionContext = update.Context
 		s.PromptKind = update.PromptKind
 		s.AttentionKind = update.Kind
+		// A new actionable episode receives a new durable revision even if the
+		// provider repeats identical text. Polls of the same episode do not.
+		if update.Kind == "needs_user" && update.Fingerprint != "" &&
+			(previousKind != "needs_user" || s.AttentionFingerprint != update.Fingerprint ||
+				s.AttentionInteractionID != update.InteractionID) {
+			s.AttentionRevision++
+		}
 		s.AttentionFingerprint = update.Fingerprint
+		s.AttentionSource = update.Source
+		s.AttentionInteractionID = update.InteractionID
+		s.AttentionOptions = append([]AttentionOption(nil), update.Options...)
 		if update.ProjectID != "" {
 			s.ProjectID = update.ProjectID
 		}
@@ -495,6 +638,9 @@ func (r *Registry) UpdateAttentionMeta(runtimeID string, update AttentionUpdate)
 	if notFound {
 		return fmt.Errorf("runtime %q not found", runtimeID)
 	}
+	if staleGeneration {
+		return fmt.Errorf("%w: runtime generation changed", ErrAttentionConflict)
+	}
 	return nil
 }
 
@@ -506,9 +652,23 @@ func (r *Registry) List() []RuntimeSession {
 
 	result := make([]RuntimeSession, 0, len(r.sessions))
 	for _, s := range r.sessions {
-		result = append(result, s)
+		result = append(result, cloneRuntimeSession(s))
 	}
 	return result
+}
+
+// SessionLoad counts live sessions per "provider:profile".
+func (r *Registry) SessionLoad() map[string]int {
+	load := map[string]int{}
+	for _, s := range r.ListActive() {
+		// A row that is still starting has no process yet but is already a
+		// launch on that account.
+		starting := s.State == StateStarting && time.Since(s.UpdatedAt) < time.Minute
+		if s.ProfileID != "" && (starting || s.ProviderLive()) {
+			load[s.ProviderID+":"+s.ProfileID]++
+		}
+	}
+	return load
 }
 
 // ListActive returns all active (running, starting, detached) sessions.
@@ -520,10 +680,19 @@ func (r *Registry) ListActive() []RuntimeSession {
 	result := []RuntimeSession{}
 	for _, s := range r.sessions {
 		if s.IsActive() {
-			result = append(result, s)
+			result = append(result, cloneRuntimeSession(s))
 		}
 	}
 	return result
+}
+
+func cloneRuntimeSession(s RuntimeSession) RuntimeSession {
+	s.AttentionOptions = append([]AttentionOption(nil), s.AttentionOptions...)
+	if s.AttentionSubmission != nil {
+		submission := *s.AttentionSubmission
+		s.AttentionSubmission = &submission
+	}
+	return s
 }
 
 // Delete removes a runtime from the registry.
@@ -531,9 +700,18 @@ func (r *Registry) Delete(runtimeID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.saveLocked(func(fresh map[string]RuntimeSession) {
+	var deleteErr error
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		if session, ok := fresh[runtimeID]; ok && hasUnresolvedContinuity(session) {
+			deleteErr = fmt.Errorf("cannot delete runtime %s while continuity recovery is unresolved: %w", runtimeID, ErrContinuityRecoveryRequired)
+			return
+		}
 		delete(fresh, runtimeID)
 	})
+	if err != nil {
+		return err
+	}
+	return deleteErr
 }
 
 // Reload explicitly reloads the registry state from disk.
@@ -541,4 +719,34 @@ func (r *Registry) Reload() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.load()
+}
+
+// registryTempMaxAge bounds how long a `.tmp.*` snapshot may live after its
+// writer vanished (crash between WriteFile and Rename). Callers must hold the
+// registry flock: an older temp file cannot belong to a live writer.
+const registryTempMaxAge = time.Hour
+
+// pruneLeakedRegistryTemps removes stale `runtimes.json.tmp.*` siblings. It is
+// best-effort housekeeping: failures never break the write path.
+func pruneLeakedRegistryTemps(filePath string) {
+	entries, err := os.ReadDir(filepath.Dir(filePath))
+	if err != nil {
+		return
+	}
+	prefix := strings.TrimSpace(filepath.Base(filePath)) + ".tmp."
+	cutoff := time.Now().Add(-registryTempMaxAge)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		full := filepath.Join(filepath.Dir(filePath), entry.Name())
+		info, statErr := os.Lstat(full)
+		if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.Remove(full)
+	}
 }

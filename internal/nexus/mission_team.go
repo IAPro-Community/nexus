@@ -80,6 +80,7 @@ type PhaseHandoff struct {
 	PreviousPhaseResult string   `json:"previous_phase_result,omitempty"`
 	RelevantDecisions   []string `json:"relevant_decisions,omitempty"`
 	ChangedArtifacts    []string `json:"changed_artifacts,omitempty"`
+	ReviewedStepIDs     []string `json:"reviewed_step_ids,omitempty"`
 	Evidence            []string `json:"evidence,omitempty"`
 	KnownFailures       []string `json:"known_failures,omitempty"`
 	RejectedApproaches  []string `json:"rejected_approaches,omitempty"`
@@ -87,6 +88,106 @@ type PhaseHandoff struct {
 	AcceptanceCriteria  []string `json:"acceptance_criteria,omitempty"`
 	NextExpectedAction  string   `json:"next_expected_action"`
 	ContextBudgetBytes  int      `json:"context_budget_bytes"`
+}
+
+type ConsultationRequest struct {
+	RequestID            string   `json:"request_id"`
+	RequesterAgentID     string   `json:"requester_agent_id"`
+	TargetAgentID        string   `json:"target_agent_id"`
+	MaestroRuntimeID     string   `json:"maestro_runtime_id"`
+	Scope                []string `json:"scope"`
+	Context              []string `json:"context"`
+	SkillIDs             []string `json:"skill_ids,omitempty"`
+	DiffRevision         string   `json:"diff_revision"`
+	TimeoutSeconds       int      `json:"timeout_seconds"`
+	Hop                  int      `json:"hop"`
+	AllowWrite           bool     `json:"allow_write"`
+	AllowExternalActions bool     `json:"allow_external_actions"`
+}
+
+const maxConsultationTimeoutSeconds = 300
+
+func BuildConsultationStep(flow *FlowDefinition, request ConsultationRequest) (FlowStep, error) {
+	if flow == nil {
+		return FlowStep{}, fmt.Errorf("flow is required")
+	}
+	request.RequestID = strings.TrimSpace(request.RequestID)
+	request.RequesterAgentID = strings.TrimSpace(request.RequesterAgentID)
+	request.TargetAgentID = strings.TrimSpace(request.TargetAgentID)
+	request.MaestroRuntimeID = strings.TrimSpace(request.MaestroRuntimeID)
+	request.DiffRevision = strings.TrimSpace(request.DiffRevision)
+	if request.RequestID == "" || request.RequesterAgentID == "" || request.TargetAgentID == "" || request.MaestroRuntimeID == "" {
+		return FlowStep{}, fmt.Errorf("consultation request, requester, target, and Maestro runtime are required")
+	}
+	if request.RequesterAgentID == request.TargetAgentID {
+		return FlowStep{}, fmt.Errorf("consultation target must differ from requester")
+	}
+	if len(request.Scope) == 0 || len(request.Context) == 0 {
+		return FlowStep{}, fmt.Errorf("consultation scope and Maestro context are required")
+	}
+	if request.DiffRevision == "" {
+		return FlowStep{}, fmt.Errorf("consultation diff revision is required")
+	}
+	if request.Hop != 1 {
+		return FlowStep{}, fmt.Errorf("consultation hop must be 1")
+	}
+	if request.TimeoutSeconds <= 0 || request.TimeoutSeconds > maxConsultationTimeoutSeconds {
+		return FlowStep{}, fmt.Errorf("consultation timeout must be between 1 and %d seconds", maxConsultationTimeoutSeconds)
+	}
+	if request.AllowWrite || request.AllowExternalActions {
+		return FlowStep{}, fmt.Errorf("consultation must not allow write or external actions")
+	}
+
+	scope := append([]string(nil), request.Scope...)
+	context := append([]string(nil), request.Context...)
+	skills := append([]string(nil), request.SkillIDs...)
+	phaseID := "phase_consultation_" + ids.NewRuntimeID()
+	stepID := "step_consultation_" + ids.NewRuntimeID()
+	objective := "Produce a second opinion on the supplied diff without changing files or invoking external actions."
+	prompt := strings.Join(append(append([]string{objective, "Diff revision: " + request.DiffRevision, "Scope:"}, scope...), append([]string{"Maestro context:"}, context...)...), "\n")
+	handoff, _ := json.Marshal(PhaseHandoff{
+		MissionObjective:   objective,
+		PhaseObjective:     objective,
+		RelevantDecisions:  []string{"consultation_request_id=" + request.RequestID, "requester_agent_id=" + request.RequesterAgentID, "target_agent_id=" + request.TargetAgentID, "maestro_runtime_id=" + request.MaestroRuntimeID, "diff_revision=" + request.DiffRevision, "consultation_hop=1"},
+		ChangedArtifacts:   scope,
+		Evidence:           append([]string{"diff:" + request.DiffRevision}, context...),
+		AcceptanceCriteria: []string{"opinion linked to the supplied diff and scope", "no file writes", "no external actions"},
+		NextExpectedAction: "return opinion to Maestro",
+		ContextBudgetBytes: 32768,
+	})
+	requirements := ClassifyTaskRequirements(prompt)
+	requirements.Role = "reviewer"
+	requirements.PreferredRoles = []string{"reviewer"}
+	requirements.AcceptableRoles = []string{"reviewer"}
+	requirements.RequiredCapabilities = []string{"read_only_review"}
+	requirements.Constraints = append(requirements.Constraints, "no write actions", "no external actions", "no nested consultation")
+	encodedRequirements, _ := json.Marshal(requirements)
+
+	flow.Phases = append(flow.Phases, FlowPhase{ID: phaseID, Title: humanPhaseTitle(PhaseReview), Description: "reviewer", Order: len(flow.Phases) + 1, Type: string(PhaseReview), RequiredRole: "reviewer", FailurePolicy: string(FailureBlock)})
+	step := FlowStep{
+		ID:                 stepID,
+		PhaseID:            phaseID,
+		Order:              len(flow.Steps) + 1,
+		Title:              humanPhaseTitle(PhaseReview),
+		Goal:               objective,
+		Priority:           "HIGH",
+		Status:             "READY",
+		Role:               "reviewer",
+		PhaseType:          string(PhaseReview),
+		ReviewRequired:     true,
+		TaskRequirements:   string(encodedRequirements),
+		AssignmentStrategy: FlowAssignmentExisting,
+		AgentID:            request.TargetAgentID,
+		SkillIDs:           skills,
+		MaestroSkills:      skills,
+		RelevantPaths:      scope,
+		AcceptanceCriteria: []string{"opinion linked to the supplied diff and scope", "no file writes", "no external actions"},
+		RequiredEvidence:   []string{"REVIEW_COMPLETED"},
+		HandoffJSON:        string(handoff),
+		CompiledPrompt:     prompt,
+	}
+	flow.Steps = append(flow.Steps, step)
+	return step, nil
 }
 
 type MissionTeamPresetDefinition struct {
@@ -263,13 +364,22 @@ func BuildMissionTeamFlow(flow *FlowDefinition, selection MissionTeamSelection, 
 		flow.Phases = append(flow.Phases, FlowPhase{ID: phaseID, Title: humanPhaseTitle(phase.Type), Description: phase.RequiredRole, Order: order + 1, Type: string(phase.Type), RequiredRole: phase.RequiredRole, FailurePolicy: string(phase.FailurePolicy)})
 	}
 	phaseSteps := make(map[string][]string, len(definition.Phases))
+	implementationArtifacts := []string{}
+	implementationStepIDs := []string{}
 	for _, phase := range definition.Phases {
 		phase.ResourcePreference = applyMissionTeamRuntimeOverride(phase, firstRuntimeOverride(runtimeOverrides))
 		steps := []FlowStep{}
 		implementationStreams := implementationWorkstreams(workstreams)
+		changedArtifacts := []string{}
+		reviewedStepIDs := []string{}
+		if phase.Type == PhaseReview || phase.Type == PhaseSecurityReview {
+			changedArtifacts = append(changedArtifacts, implementationArtifacts...)
+			reviewedStepIDs = append(reviewedStepIDs, implementationStepIDs...)
+		}
 		if phase.Type == PhaseImplementation && len(implementationStreams) > 0 {
 			for index, stream := range implementationStreams {
-				steps = append(steps, missionTeamStep(flow, phase, phaseIDs[phase.ID], goal, stream.Goal, verification, skills, phaseDependencyStepIDs(phase, phaseSteps), stream.OwnedPaths, stream.SharedContracts, index))
+				steps = append(steps, missionTeamStep(flow, phase, phaseIDs[phase.ID], goal, stream.Goal, verification, skills, phaseDependencyStepIDs(phase, phaseSteps), stream.OwnedPaths, stream.SharedContracts, index, nil, nil))
+				implementationArtifacts = append(implementationArtifacts, stream.OwnedPaths...)
 			}
 		} else {
 			phaseGoal := goal
@@ -279,12 +389,15 @@ func BuildMissionTeamFlow(flow *FlowDefinition, selection MissionTeamSelection, 
 			if phase.Type == PhaseVerification {
 				phaseGoal = "Executar o plano de verificação e confirmar a Definition of Done."
 			}
-			steps = append(steps, missionTeamStep(flow, phase, phaseIDs[phase.ID], goal, phaseGoal, verification, skills, phaseDependencyStepIDs(phase, phaseSteps), nil, nil, 0))
+			steps = append(steps, missionTeamStep(flow, phase, phaseIDs[phase.ID], goal, phaseGoal, verification, skills, phaseDependencyStepIDs(phase, phaseSteps), nil, nil, 0, changedArtifacts, reviewedStepIDs))
 		}
 		phaseSteps[phase.ID] = make([]string, 0, len(steps))
 		for _, step := range steps {
 			phaseSteps[phase.ID] = append(phaseSteps[phase.ID], step.ID)
 			flow.Steps = append(flow.Steps, step)
+		}
+		if phase.Type == PhaseImplementation {
+			implementationStepIDs = append(implementationStepIDs, phaseSteps[phase.ID]...)
 		}
 	}
 	return nil
@@ -332,7 +445,7 @@ func implementationWorkstreams(workstreams []DelegatedWorkstream) []DelegatedWor
 	return out
 }
 
-func missionTeamStep(flow *FlowDefinition, phase MissionPhase, phaseID, missionGoal, phaseGoal string, verification, skills, dependencies, ownedPaths, sharedArtifacts []string, order int) FlowStep {
+func missionTeamStep(flow *FlowDefinition, phase MissionPhase, phaseID, missionGoal, phaseGoal string, verification, skills, dependencies, ownedPaths, sharedArtifacts []string, order int, changedArtifacts, reviewedStepIDs []string) FlowStep {
 	if len(dependencies) > 0 {
 		dependencies = append([]string(nil), dependencies...)
 	}
@@ -342,8 +455,8 @@ func missionTeamStep(flow *FlowDefinition, phase MissionPhase, phaseID, missionG
 	if len(acceptance) == 0 {
 		acceptance = []string{"phase exit criteria satisfied"}
 	}
-	handoff, _ := json.Marshal(PhaseHandoff{MissionObjective: missionGoal, PhaseObjective: phaseGoal, RelevantDecisions: []string{"team_preset=" + string(flowPolicyPreset(flow)), "required_role=" + phase.RequiredRole}, AcceptanceCriteria: acceptance, NextExpectedAction: "continue to next dependency-ready phase", ContextBudgetBytes: 32768})
-	return FlowStep{ID: stepID, PhaseID: phaseID, Order: order + 1, Title: humanPhaseTitle(phase.Type), Goal: phaseGoal, Priority: "HIGH", Status: statusForDependencies(dependencies), Dependencies: dependencies, ParallelGroup: implementationParallelGroup(phase.Type), Role: phase.RequiredRole, PhaseType: string(phase.Type), ReviewRequired: reviewRequired, TaskRequirements: missionTaskRequirementsJSON(phaseGoal, phase), AssignmentStrategy: FlowAssignmentAuto, AcceptanceCriteria: acceptance, VerificationRequirements: append([]string(nil), verification...), RequiredEvidence: append([]string(nil), phase.RequiredEvidence...), EntryCriteria: append([]string(nil), phase.EntryCriteria...), ExitCriteria: append([]string(nil), phase.ExitCriteria...), HandoffJSON: string(handoff), SkillIDs: append([]string(nil), skills...), MaestroSkills: append([]string(nil), skills...), RelevantPaths: append([]string(nil), ownedPaths...), SharedArtifacts: append([]string(nil), sharedArtifacts...), DesiredProvider: affinityValue(phase.ResourcePreference.Provider), DesiredProfile: affinityValue(phase.ResourcePreference.Profile)}
+	handoff, _ := json.Marshal(PhaseHandoff{MissionObjective: missionGoal, PhaseObjective: phaseGoal, RelevantDecisions: []string{"team_preset=" + string(flowPolicyPreset(flow)), "required_role=" + phase.RequiredRole}, ChangedArtifacts: changedArtifacts, ReviewedStepIDs: reviewedStepIDs, AcceptanceCriteria: acceptance, NextExpectedAction: "continue to next dependency-ready phase", ContextBudgetBytes: 32768})
+	return FlowStep{ID: stepID, PhaseID: phaseID, Order: order + 1, Title: humanPhaseTitle(phase.Type), Goal: phaseGoal, Priority: "HIGH", Status: statusForDependencies(dependencies), Dependencies: dependencies, ParallelGroup: implementationParallelGroup(phase.Type), Role: phase.RequiredRole, PhaseType: string(phase.Type), ReviewRequired: reviewRequired, TaskRequirements: missionTaskRequirementsJSON(phaseGoal, phase), AssignmentStrategy: FlowAssignmentAuto, AcceptanceCriteria: acceptance, VerificationRequirements: append([]string(nil), verification...), RequiredEvidence: append([]string(nil), phase.RequiredEvidence...), EntryCriteria: append([]string(nil), phase.EntryCriteria...), ExitCriteria: append([]string(nil), phase.ExitCriteria...), HandoffJSON: string(handoff), SkillIDs: append([]string(nil), skills...), MaestroSkills: append([]string(nil), skills...), RelevantPaths: append([]string(nil), ownedPaths...), SharedArtifacts: append([]string(nil), sharedArtifacts...), DesiredProvider: affinityValue(phase.ResourcePreference.Provider), DesiredProfile: affinityValue(phase.ResourcePreference.Profile), CompiledPrompt: missionGoal}
 }
 
 func missionTaskRequirementsJSON(prompt string, phase MissionPhase) string {

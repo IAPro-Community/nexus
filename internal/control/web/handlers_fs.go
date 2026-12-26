@@ -175,7 +175,7 @@ func redactGitRemote(remote string) string {
 
 // getOSBookmarks returns convenient OS bookmark paths.
 func getOSBookmarks() []FSBookmark {
-	var bookmarks []FSBookmark
+	bookmarks := make([]FSBookmark, 0)
 
 	homeDir, _ := os.UserHomeDir()
 	if homeDir != "" {
@@ -202,20 +202,44 @@ func getOSBookmarks() []FSBookmark {
 		}
 	}
 
-	// Root /projetos if exists on host
-	if _, err := os.Stat("/projetos"); err == nil {
-		bookmarks = append(bookmarks, FSBookmark{Label: "/projetos", Path: "/projetos", Icon: "folder"})
+	if runtime.GOOS == "windows" {
+		// Windows has one root per drive and no "/": offer the drives.
+		// os.Stat("/projetos") there would silently mean C:\projetos.
+		bookmarks = append(bookmarks, volumeBookmarks()...)
+	} else {
+		// Root /projetos if exists on host
+		if _, err := os.Stat("/projetos"); err == nil {
+			bookmarks = append(bookmarks, FSBookmark{Label: "/projetos", Path: "/projetos", Icon: "folder"})
+		}
+
+		// Root filesystem
+		bookmarks = append(bookmarks, FSBookmark{Label: "Root (/)", Path: "/", Icon: "root"})
 	}
 
-	// Root filesystem
-	bookmarks = append(bookmarks, FSBookmark{Label: "Root (/)", Path: "/", Icon: "root"})
+	// Never surface a bookmark that browsing would reject on click.
+	browsable := make([]FSBookmark, 0, len(bookmarks))
+	for _, bookmark := range bookmarks {
+		if isBrowsableDirectory(bookmark.Path) {
+			browsable = append(browsable, bookmark)
+		}
+	}
 
-	return bookmarks
+	return browsable
+}
+
+// isBrowsableDirectory reports whether the folder browser can list path.
+// Browsing only lists directory names, so it is limited by what the OS
+// lets the user read, not by isWithinAllowedRoots: projects live on other
+// drives (Windows) and outside home (/srv, /opt). Writes such as mkdir keep
+// the stricter policy. The API is loopback-only and session-protected.
+func isBrowsableDirectory(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // handleFSBrowse GET /api/v1/fs/browse?path=...
 func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemEnabled {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -226,14 +250,7 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 
 	targetPath := r.URL.Query().Get("path")
 	if strings.TrimSpace(targetPath) == "" {
-		// Default to current working directory or home directory
-		if wd, err := os.Getwd(); err == nil {
-			targetPath = wd
-		} else if home, err := os.UserHomeDir(); err == nil {
-			targetPath = home
-		} else {
-			targetPath = "/"
-		}
+		targetPath = defaultBrowsePath()
 	}
 
 	// Clean and normalize target path
@@ -247,11 +264,7 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !isWithinAllowedRoots(absPath) {
-		writeError(w, http.StatusForbidden, "path is outside allowed directories")
-		return
-	}
-
+	// No isWithinAllowedRoots here: see isBrowsableDirectory.
 	info, err := os.Stat(absPath)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "path not found: "+err.Error())
@@ -260,11 +273,6 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 
 	if !info.IsDir() {
 		absPath = filepath.Dir(absPath)
-	}
-
-	if !isWithinAllowedRoots(absPath) {
-		writeError(w, http.StatusForbidden, "path is outside allowed directories")
-		return
 	}
 
 	entries, err := os.ReadDir(absPath)
@@ -369,7 +377,7 @@ func (h *NexusHandler) handleFSBrowse(w http.ResponseWriter, r *http.Request) {
 
 // handleFSInspect GET /api/v1/fs/inspect?path=...
 func (h *NexusHandler) handleFSInspect(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemEnabled {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -432,7 +440,7 @@ func (h *NexusHandler) handleFSInspect(w http.ResponseWriter, r *http.Request) {
 
 // handleFSScan GET /api/v1/fs/scan?root=...
 func (h *NexusHandler) handleFSScan(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemEnabled {
+	if !h.projectRegistrationAllowed(r) {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -543,6 +551,25 @@ func (h *NexusHandler) handleFSScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, discovered)
 }
 
+// defaultBrowsePath picks the folder picker's starting directory when the
+// request does not provide one. The process working directory is only used
+// when it already sits inside an allowed root: the web workspace is often
+// started from installation or system directories that the filesystem
+// policy rejects, and defaulting there would otherwise turn the whole
+// picker into a 403. Fall back to the user home directory.
+func defaultBrowsePath() string {
+	if wd, err := os.Getwd(); err == nil && isWithinAllowedRoots(wd) {
+		return wd
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return home
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "/"
+}
+
 // isWithinAllowedRoots checks whether path falls inside a safe directory.
 // Allowed roots are: user home dir, the OS temporary directory, /tmp on
 // non-Windows hosts for compatibility, and any ancestor containing .git or
@@ -620,7 +647,7 @@ func resolveExistingAncestor(path string) (string, error) {
 
 // handleFSMkdir POST /api/v1/fs/mkdir
 func (h *NexusHandler) handleFSMkdir(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemEnabled {
+	if !h.hostFilesystemAllowed() {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -663,7 +690,7 @@ func (h *NexusHandler) handleFSMkdir(w http.ResponseWriter, r *http.Request) {
 
 // handleProjectOpenOS POST /api/v1/projects/{id}/open-os
 func (h *NexusHandler) handleProjectOpenOS(w http.ResponseWriter, r *http.Request) {
-	if !h.hostFilesystemEnabled {
+	if !h.hostFilesystemAllowed() {
 		writeError(w, http.StatusForbidden, "host filesystem operations are available only on loopback")
 		return
 	}
@@ -782,8 +809,10 @@ func (h *NexusHandler) handleProjectOpenOS(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if cmd != nil {
-		_ = cmd.Start() // Non-blocking background launch
+	if cmd != nil && cmd.Start() == nil {
+		// Non-blocking background launch: Reap collects the child so the web
+		// core never accumulates <defunct> processes from editor/browser opens.
+		go func() { _ = cmd.Wait() }()
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"status": "launched", "action": body.Action, "path": path})

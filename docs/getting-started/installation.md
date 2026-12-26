@@ -1,9 +1,11 @@
-# Instalação nativa por release assinada
+# Instalação do Nexus
 
-A release estável Nexus v1 ainda não foi publicada. A última beta pública
-registrada é **v1.0.0-beta.1 / Linux amd64**. O candidato seguinte
-**v1.0.0-beta.3** integra Linux amd64, Windows amd64 e macOS arm64; suporte
-público depende da certificação exact-SHA correspondente.
+A [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1) foi publicada
+em 11/12/2026 para **Linux amd64** sob exceção de certificação (waiver).
+O [registro de release](../release-status.md) identifica o commit
+`7e110c64456309a8a8eb59259165fb8c45a1996c` e os hashes da CLI e do DEB.
+Windows e macOS ficaram fora desta versão. As 48 obrigações do Agent Workspace v1
+continuam sem certificação.
 
 | Quero… | Documento |
 | --- | --- |
@@ -12,91 +14,49 @@ público depende da certificação exact-SHA correspondente.
 | Compilar o source como desenvolvedor | [Build](../../BUILD.md) |
 | Ver a matriz de suporte | [Suporte de plataformas](../operations/platform-support.md) |
 
-## Release pública atualmente documentada
+## Instalação binária
 
-A documentação pública mantém `v1.0.0-beta.1` como última beta publicada
-registrada. A versão do source candidato pode ser superior e não implica que o
-mesmo tag já esteja distribuído.
+Na [página da versão](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1),
+abra **Assets**. Confira a arquitetura com `uname -m` (`x86_64`). Baixe o arquivo
+adequado e compare o resultado de `sha256sum` com o SHA-256 da publicação e do
+[registro local](../release-status.md). Interrompa se o arquivo ou a referência
+estiver indisponível ou se houver divergência. O checksum verifica os bytes.
+O instalador oficial também autentica o manifesto assinado.
 
-Enquanto a linha pública for beta, use uma tag explícita. O valor `latest`
-não deve ser usado como sinônimo de “beta mais nova”.
+| Uso no Linux amd64 | Arquivo da v1.0.1 |
+| --- | --- |
+| CLI em distribuição compatível com DEB | `nexus_1.0.1_linux_amd64.deb` |
+| CLI independente com Web local | `nexus_Linux_x86_64.tar.gz` |
+| Aplicativo Wails | `nexus-desktop_Linux_x86_64.tar.gz` |
+| HUD | `nexus-hud_Linux_x86_64.tar.gz` |
 
-## Linux amd64
+Para o DEB, na pasta do download, confira primeiro o resultado de
+`sha256sum nexus_1.0.1_linux_amd64.deb`. Após confirmar a correspondência, use
+o gerenciador de pacotes da sua distribuição. Em um sistema compatível com APT, execute
+`sudo apt install ./nexus_1.0.1_linux_amd64.deb`.
 
-Baixe o instalador da própria release e pine a mesma versão:
-
-```bash
-curl -fsSL \
-  https://github.com/IAPro-Community/nexus-releases/releases/download/v1.0.0-beta.1/install.sh \
-  -o install.sh
-
-bash install.sh --version=v1.0.0-beta.1
-nexus doctor
-nexus web
-```
-
-Pré-requisitos:
-
-- Linux amd64;
-- `curl` ou `wget`;
-- `tar`;
-- `sha256sum` ou `shasum`;
-- Python 3 com `cryptography` para Ed25519;
-- WebKitGTK apenas para o Desktop Linux.
-
-Parâmetros principais:
-
-```text
---no-desktop
---no-path
---install-dir=<path>
---with-maestro
---version=vX.Y.Z
-```
-
-`NEXUS_INSTALL_DIR` é o equivalente por ambiente. `NEXUS_RELEASE_REPO` e
-`NEXUS_RELEASE_BASE_URL` existem para distribuição interna/certificação.
+Para a CLI independente, confira `sha256sum nexus_Linux_x86_64.tar.gz`,
+extraia o arquivo em uma pasta vazia e use `./nexus` a partir do diretório do binário.
+Confira `nexus version --json` e inicie `nexus web`. Adicione uma pasta e abra
+**Terminal do Projeto** sem conta de IA. O [guia rápido](../quick-start.md)
+mostra como verificar o destino e retomar uma sessão ativa.
 
 ## Windows e macOS
 
-O trabalho anteriormente planejado para a linha 1.1 foi incorporado à própria
-**v1.0 enquanto ela ainda está em beta**. O candidato `v1.0.0-beta.3` inclui
-Linux + Windows + macOS no source. A publicação dos artefatos nativos continua
-bloqueada até o mesmo SHA concluir a certificação correspondente.
+Os requisitos abaixo descrevem a certificação de futuros pacotes nativos.
+A [matriz de suporte](../operations/platform-support.md) registra as pendências.
 
 ### Windows amd64
 
-O caminho de distribuição passa a ser o instalador NSIS assinado:
-
-```text
-nexus-setup-Windows_x86_64.exe
-```
-
-Windows amd64 faz parte do candidato `v1.0.0-beta.3`. A certificação exige
-Authenticode válido, timestamp, build Wails nativo, ConPTY/Named Pipe E2E e
-smoke completo de install/version/doctor/uninstall. O NSIS instala também o
-`nexus-hud.exe`, certificado e assinado no mesmo SHA. `install.ps1`
-continua disponível para automação, mas o instalador nativo é o bootstrap
-recomendado para usuários Windows.
+O instalador previsto é `nexus-setup-Windows_x86_64.exe`. A certificação exige
+Authenticode válido, timestamp, build Wails nativo, testes ConPTY/Named Pipe
+e validação da instalação, versão, diagnóstico e desinstalação.
 
 ### macOS arm64
 
-O caminho de distribuição passa a ser o pacote notarizado:
-
-```text
-nexus-installer_Darwin_arm64.pkg
-```
-
-macOS arm64 faz parte do candidato `v1.0.0-beta.3`. A certificação exige
+O pacote previsto é `nexus-installer_Darwin_arm64.pkg`. A certificação exige
 Developer ID, notarização Apple, stapling, Gatekeeper, build Wails nativo,
-PTY/socket E2E e smoke completo de install/version/doctor/uninstall. O pacote
-instala o CLI em
-`/usr/local/bin/nexus`, o app em `/Applications/IAPro Nexus.app`, o HUD em
-`/Applications/IAPro Nexus HUD.app` e `nexus-uninstall` para remoção
-preservando dados.
-
-Consulte [Suporte de plataformas](../operations/platform-support.md) para os
-runners, secrets e gates exact-SHA.
+testes PTY/socket e validação do ciclo de instalação.
 
 ## O que o instalador verifica
 
@@ -148,30 +108,18 @@ suportar troca de canal.
 
 ## Desinstalação
 
-```bash
-curl -fsSL \
-  https://github.com/IAPro-Community/nexus-releases/releases/download/v1.0.0-beta.1/uninstall.sh \
-  -o uninstall.sh
-
-bash uninstall.sh
-```
-
-Por padrão, os dados do usuário são preservados. Para removê-los também:
-
-```bash
-bash uninstall.sh --purge-data
-```
+O método depende do pacote que foi efetivamente instalado. Use o desinstalador fornecido e verificado com aquele release; **não use URLs presumidas de versões anteriores**. Consulte a documentação da distribuição certificada antes de remover dados.
 
 ## Desenvolvimento a partir do source
 
-O source é um caminho de engenharia, não o bootstrap recomendado de cliente.
+A branch de desenvolvimento pode conter mudanças posteriores à publicação.
 
-Requisitos: Go 1.25+, Bun 1.3.9+, Git e Make.
+Requisitos para o fluxo manual abaixo: Go 1.26.12, Node.js 22, Bun 1.3.9, Git e Make. No Windows, `install.ps1 -BuildFromSource` compila diretamente com Bun + Go e **não exige GNU Make**.
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
-bun --cwd web install --frozen-lockfile
+bun install --cwd web --frozen-lockfile
 make build
 ./nexus version
 ./nexus doctor
@@ -190,13 +138,12 @@ No Docker, probes de Desktop e runtimes nativos podem aparecer como N/A.
 
 ## Próximo passo
 
-[Primeiro projeto](first-project.md)
+[Primeiro projeto local](../quick-start.md)
 
 
-## Homologação do candidato beta.3
+## Homologação do candidato da linha v1
 
-Enquanto o GitHub Actions estiver indisponível por créditos, execute a
-homologação automatizável localmente:
+Para executar as verificações automatizáveis localmente, use o comando abaixo.
 
 ```bash
 ./scripts/homologate-beta.sh
@@ -209,5 +156,23 @@ No Windows:
 ```
 
 A evidência é gravada por SHA em
-`DEV/validation/local-beta3/<sha>/<plataforma>/`. O script também gera a
+`DEV/validation/local-beta/<VERSION>/<SHA>/<plataforma>/`. O script também gera a
 lista de checks manuais que não podem ser simulados com segurança.
+
+### Pasta personalizada no Windows (instalador PowerShell)
+
+O instalador PowerShell registra os arquivos instalados e seus SHA-256 em
+`.nexus-owned-files.json`. Em `-InstallDir` personalizado, ele recusa sobrescrever
+um arquivo existente que não corresponda àquele registro. O desinstalador
+preserva executáveis de outros programas, arquivos alterados e dados remanescentes.
+Remove do PATH de usuário apenas uma entrada literal que essa instalação registrou
+ter acrescentado, e somente se não sobrou uma pasta em uso. Uma entrada anterior ao
+Nexus ou uma entrada sem comprovante fica intacta.
+
+Instalações antigas em pastas compartilhadas que tenham apenas `.nexus-managed`
+não são apagadas automaticamente. Revise esses arquivos ou instale em uma nova
+pasta dedicada; não crie ou edite o registro de propriedade manualmente.
+
+Para trocar entre o instalador PowerShell e o NSIS, desinstale usando o
+mesmo instalador original ou escolha uma pasta nova. Um método não assume
+a propriedade dos arquivos instalados pelo outro.

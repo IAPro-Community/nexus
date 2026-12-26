@@ -10,10 +10,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/control/events"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
+	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
@@ -37,6 +40,19 @@ type QuotaMonitorService struct {
 	leasePath  string
 	leaseToken string
 	leaseTTL   time.Duration
+	continuity func(context.Context, string, ContinuityReason)
+}
+
+// SetContinuityHandler connects an explicitly observed quota exhaustion to
+// a supervised runtime handoff. It does not react to inferred text or
+// unsupported/opaque quota observations.
+func (s *QuotaMonitorService) SetContinuityHandler(handler func(context.Context, string, ContinuityReason)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.continuity = handler
+	s.mu.Unlock()
 }
 
 func NewQuotaMonitorService(monitor *QuotaDropMonitor, bus *events.Bus) *QuotaMonitorService {
@@ -170,6 +186,10 @@ func (s *QuotaMonitorService) check() {
 		if p.Disabled {
 			continue
 		}
+		if provSpec, ok := spec.Get(p.Provider); ok && provSpec.Quota == spec.QuotaUnsupported {
+			s.clearDegraded(p.Provider + ":" + p.Name)
+			continue
+		}
 		account := profile.GetAccountInfo(p.Provider, p.Name)
 		if !account.Authenticated {
 			// Emit a degraded event so the UI and notifications surface
@@ -177,12 +197,23 @@ func (s *QuotaMonitorService) check() {
 			s.emitDegraded(p.Provider+":"+p.Name, fmt.Sprintf("account not authenticated: %s", account.Status))
 			continue
 		}
+		// Match GetAccountInfo: Codex scopes by chatgpt_account_id, others by email.
+		identity := account.Email
+		if p.Provider == "codex" && strings.TrimSpace(account.ExternalAccountID) != "" {
+			identity = account.ExternalAccountID
+		}
+		accScope, scopeErr := profile.AccountScope(p.Provider, p.Name, identity)
 		var snapshot model.UsageSnapshot
 		if profileTUIBusy(p.Provider, p.Name) {
 			// Never race an interactive Codex TUI with a live app-server probe.
 			snapshot = profile.PeekUsageSnapshot(p.Provider, p.Name)
 		} else {
-			snapshot = profile.RefreshUsageSnapshotContext(ctx, p.Provider, p.Name)
+			peek := profile.PeekUsageSnapshot(p.Provider, p.Name)
+			if findActiveRuntime(p.Provider, p.Name, accScope) == "" && isFreshIdleMonitorSnapshot(peek, time.Now()) {
+				snapshot = peek
+			} else {
+				snapshot = profile.RefreshUsageSnapshotContext(ctx, p.Provider, p.Name)
+			}
 		}
 		// RATE_LIMITED is an accurate reading, not a failed one: the provider
 		// told us the account is blocked. Alerting on it is the monitor's job.
@@ -201,24 +232,71 @@ func (s *QuotaMonitorService) check() {
 		}
 		s.clearDegraded(p.Provider + ":" + p.Name)
 		view := quota.BuildQuotaView(snapshot, account.Email, account.Plan)
-		// Match GetAccountInfo: Codex scopes by chatgpt_account_id, others by email.
-		identity := account.Email
-		if p.Provider == "codex" && strings.TrimSpace(account.ExternalAccountID) != "" {
-			identity = account.ExternalAccountID
-		}
 		acc := ProviderAccount{Provider: p.Provider, Profile: p.Name, DisplayName: account.Email, Authenticated: true, QuotaView: &view, QuotaRemaining: 0, QuotaTotal: 1, LastChecked: time.Now()}
+		// A reserved profile is a monitoring source, never a work target: an
+		// alternative recommendation must not point work at it.
+		acc.MonitoringOnly = p.MonitoringOnly
 		if view.AvailReasons.RateLimited || snapshot.Status == model.UsageRateLimited {
 			acc.RateLimited = true
 			acc.Available = false
 		}
-		if scope, scopeErr := profile.AccountScope(p.Provider, p.Name, identity); scopeErr == nil {
-			acc.Scope = scope
+		if scopeErr == nil {
+			acc.Scope = accScope
+		}
+		attachCredentialProvenance(&acc, p.Provider, p.Name, true, account.ExternalAccountID)
+		if acc.AccountWarning == AccountWarningHostChanged {
+			s.emitDegraded(p.Provider+":"+p.Name+"#authsource",
+				"host Codex login now belongs to another account; this profile keeps its own credential")
 		}
 		if remaining, ok := view.BestGroupRemaining(); ok {
 			acc.QuotaRemaining = remaining / 100
+		} else if !acc.RateLimited {
+			// No trustworthy remaining percentage is not zero remaining.
+			// Suppress aggregate fallback notifications and automatic handoff.
+			acc.QuotaTotal = 0
 		}
 		s.monitor.CheckAccount(acc)
+		exhausted := quotaMonitorCanContinue(view, time.Now())
+		if exhausted || (preventiveSwitchingEnabled() && quotaApproachingLimit(view, switchAtUsedPercent(), time.Now())) {
+			reg := registry.DefaultRegistry()
+			if reg == nil {
+				continue
+			}
+			runtimeIDs := activeRuntimeIDs(reg.List(), acc.Provider, acc.Profile, acc.Scope)
+			reason := ContinuityQuotaExhausted
+			if acc.RateLimited {
+				reason = ContinuityRateLimited
+			}
+			if !exhausted {
+				reason = ContinuityApproachingLimit
+			}
+			s.mu.Lock()
+			handler := s.continuity
+			s.mu.Unlock()
+			if handler != nil {
+				for _, runtimeID := range runtimeIDs {
+					handler(ctx, runtimeID, reason)
+				}
+			}
+		}
 	}
+}
+
+// Continuity must be evaluated independently of notification deduplication:
+// a handoff can fail temporarily before the provider session is discoverable.
+func quotaMonitorCanContinue(view quota.QuotaView, now time.Time) bool {
+	age := now.Sub(view.FetchedAt)
+	if view.FetchedAt.IsZero() || age < -time.Minute || age > quota.DefaultTTL {
+		return false
+	}
+	if view.Status != string(model.UsageLive) && view.Status != string(model.UsageRateLimited) {
+		return false
+	}
+	return quotaEvidenceConfirmsContinuity(view)
+}
+
+func isFreshIdleMonitorSnapshot(snap model.UsageSnapshot, now time.Time) bool {
+	return sdkproviders.ReusableIdleObservation(snap, now, quota.DefaultTTL)
 }
 
 func profileTUIBusy(provider, name string) bool {

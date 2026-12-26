@@ -12,7 +12,6 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/security"
-	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 type ClaudeDriver struct{}
@@ -22,24 +21,7 @@ func NewClaudeDriver() *ClaudeDriver { return &ClaudeDriver{} }
 func (d *ClaudeDriver) ProviderID() string { return "claude" }
 
 func (d *ClaudeDriver) Detect(ctx context.Context) (model.DetectionResult, error) {
-	bin, err := spec.MustGet("claude").ResolveBinary()
-	if err != nil {
-		return model.DetectionResult{Installed: false, Error: "claude binary not found in PATH"}, nil
-	}
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	if err != nil || strings.Contains(out, "No such file or directory") {
-		return model.DetectionResult{
-			Installed:  false,
-			BinaryPath: bin,
-			Error:      strings.TrimSpace(out),
-		}, nil
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    lines[0],
-	}, nil
+	return detectProviderCLI(ctx, "claude", "claude binary not found in PATH", "--version")
 }
 
 func (d *ClaudeDriver) EffectiveCaps(ctx context.Context, p model.Profile) EffectiveCapabilities {
@@ -127,6 +109,9 @@ func (d *ClaudeDriver) Capabilities(ctx context.Context, p model.Profile) Contro
 }
 
 func (d *ClaudeDriver) BuildCommand(ctx context.Context, p model.Profile, extraArgs []string) (string, []string, []string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return "", nil, nil, err
+	}
 	s := spec.MustGet("claude")
 	bin, err := s.ResolveBinary()
 	if err != nil {
@@ -155,6 +140,9 @@ func (d *ClaudeDriver) CanResume(ctx context.Context, p model.Profile, providerS
 }
 
 func (d *ClaudeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(providerSessionID) == "" {
 		return nil, fmt.Errorf("cannot resume claude session without valid session ID")
 	}
@@ -162,5 +150,8 @@ func (d *ClaudeDriver) BuildResumeArgs(ctx context.Context, p model.Profile, pro
 }
 
 func (d *ClaudeDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error) {
+	if err := ensureProfileExecution("claude", p); err != nil {
+		return nil, err
+	}
 	return spec.MustGet("claude").Kickoff(kickoffPrompt), nil
 }

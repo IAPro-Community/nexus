@@ -1,0 +1,407 @@
+Nexus 8b6eb504 · 24/12/2026 · seleção de saídas, caminhos temporários abreviados. tag-* em v1.0.1, delta em c22f6c8e.
+UTC | s | saída | ensaio | comando com argumentos concatenados (não executar como script)
+12:47:17 | 4 | 0 | build | npm --prefix web run build:check-budget
+12:47:21 | 14 | 0 | core | go build -trimpath -buildvcs=false -o nexus ./cmd/nexus
+12:47:24 | 95 | 2 | quality | make quality
+12:47:30 | 144 | 2 | go-native | make test-go
+12:47:35 | 12 | 2 | security | make security
+12:48:07 | 18 | 0 | hardening-verify | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-hardening-verify.mjs
+12:48:09 | 11 | 0 | security-core | go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./cmd/nexus
+12:48:20 | 12 | 2 | security-alt | make security GO_TAGS=
+12:48:25 | 11 | 0 | onboarding-accounts | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-onboarding-accounts.mjs
+12:48:32 | 21 | 0 | lint-core | golangci-lint run ./cmd/nexus ./internal/core/... ./internal/control/... ./internal/nexus/...
+12:48:36 | 8 | 0 | first-run-import | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-first-run-import.mjs
+12:48:44 | 1 | 1 | terminal-split-grid | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-terminal-split-grid.mjs
+12:48:45 | 6 | 0 | mission-attention | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-mission-attention.mjs
+12:48:51 | 4 | 0 | composer-workspace | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-composer-workspace.mjs
+12:48:55 | 20 | 1 | surface-isolation | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-surface-isolation.mjs
+12:48:59 | 110 | 0 | verify | make web-verify
+12:49:15 | 2 | 0 | capacity | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-capacity.mjs
+12:49:17 | 3 | 0 | split | /usr/bin/env PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome node web/scripts/e2e-terminal-split-grid.mjs
+12:49:17 | 4 | 0 | stale-chunk-recovery | /usr/bin/env TMPDIR=$D/tmp SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 115 node web/scripts/e2e-stale-chunk-recovery.mjs
+12:49:20 | 0 | 1 | go-core | go test -count=1 -timeout=6m ./cmd/nexus ./internal/app/... ./internal/browser/... ./internal/browsercontrol/... ./internal/control/... ./internal/conversation/... ./internal/core/... ./internal/nexus/... ./internal/profile/... ./internal/runtime/... ./internal/update/... ./internal/voice/...
+12:49:20 | 2 | 1 | vet-core | go vet ./cmd/nexus ./internal/control/... ./internal/core/... ./internal/nexus/...
+12:49:54 | 144 | 1 | gotest | go test -count=1 -timeout=6m ./...
+12:50:10 | 159 | 0 | go-core2 | go test -count=1 -timeout=6m ./cmd/nexus ./internal/app/... ./internal/browser/... ./internal/browsercontrol/... ./internal/control/... ./internal/conversation/... ./internal/core/... ./internal/nexus/... ./internal/profile/... ./internal/runtime/... ./internal/update/... ./internal/voice/...
+12:50:44 | 11 | 0 | surface2 | /usr/bin/env SHELL=/bin/bash SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 110 node web/scripts/e2e-surface-isolation.mjs
+12:50:49 | 1 | 0 | styles | npm --prefix web run check:styles
+12:50:50 | 22 | 0 | webtest | npm --prefix web run test
+12:50:55 | 0 | 0 | version | make version-check
+12:50:55 | 1 | 0 | mocha | node --test scripts/workspace-acceptance-e2e.test.mjs
+12:52:01 | 1 | 1 | bun-audit | bash -c cd web && bun audit
+12:52:02 | 4 | 0 | gomod | go mod verify
+12:52:06 | 35 | 1 | agent-terminal-follow | /usr/bin/env SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 105 node web/scripts/e2e-agent-terminal-follow.mjs
+12:52:18 | 468 | 0 | race | make e2e GO_TAGS=
+12:52:38 | 39 | 0 | bench | node web/bench.mjs
+12:52:41 | 7 | 0 | composer-execution-spine | /usr/bin/env SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 105 node web/scripts/e2e-composer-execution-spine.mjs
+12:52:48 | 7 | 0 | browser-design-inspect | /usr/bin/env SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 105 node web/scripts/e2e-browser-design-inspect.mjs
+12:52:49 | 4 | 0 | vet-core2 | go vet ./cmd/nexus ./internal/control/... ./internal/core/... ./internal/nexus/...
+12:52:55 | 8 | 0 | workspace-snapshots | /usr/bin/env SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off NEXUS_E2E_TIMEOUT_MS=30000 timeout 105 node web/scripts/e2e-workspace-snapshots.mjs
+12:52:56 | 31 | 0 | delta | /usr/bin/env SHELL=/bin/bash timeout 140 bash -c cd $V/delta && node web/scripts/e2e-mobile-flow.mjs
+12:53:09 | 1 | 0 | bun-prod | bash -c cd web && bun audit --prod
+12:53:10 | 0 | 1 | bun-high | bash -c cd web && bun audit --audit-level=high
+12:53:10 | 25 | 0 | go-race-small | go test -race -count=1 -timeout=5m ./internal/core/security/... ./internal/core/session/... ./internal/core/quota/... ./internal/core/scheduler/... ./internal/nexus/runner
+12:53:17 | 3 | 1 | tag-deps | bash -c cd $V/tag/web && bun install --frozen-lockfile --ignore-scripts
+12:53:20 | 0 | 1 | tag-ui | /usr/bin/env SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome bash -c cd $V/tag && node web/scripts/e2e-hardening-verify.mjs
+12:53:27 | 35 | 1 | follow2 | /usr/bin/env SHELL=/bin/bash SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off timeout 110 node web/scripts/e2e-agent-terminal-follow.mjs
+12:53:28 | 1 | 0 | tag-deps2 | /usr/bin/env HOME=$V/tag/home bash -c cd $V/tag/web && bun install --frozen-lockfile --ignore-scripts
+12:53:29 | 35 | 0 | tag-ui2 | /usr/bin/env HOME=$V/tag/home SHELL=/bin/bash PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/google-chrome bash -c cd $V/tag && node web/scripts/e2e-hardening-verify.mjs
+12:55:26 | 8 | 0 | gtk-test | $D/gtk go test -tags=gtk3 ./cmd/nexus-desktop ./cmd/nexus-hud ./internal/desktop
+12:55:30 | 277 | 0 | quality2 | $D/gtk make quality
+12:55:35 | 16 | 0 | gtk-sec | $D/gtk make security
+12:55:51 | 5 | 0 | gtk-vet | $D/gtk make vet
+12:56:01 | 61 | 0 | deskhud | $D/gtk make build-desktop build-hud
+12:56:59 | 11 | 0 | native-x | /usr/bin/env HOME=$D/native NEXUS_HUD_SPAWN=0 NEXUS_LOCAL_USAGE=off NEXUS_DATA_DIR=$D/native/data NEXUS_STATE_DIR=$D/native/state NEXUS_CONFIG_DIR=$D/native/config XDG_RUNTIME_DIR=$D/native/run timeout 30 dbus-run-session -- xvfb-run -a -s -screen 0 1440x900x24 bash -c mkdir -m700 -p "$XDG_RUNTIME_DIR"; ./nexus-desktop & pid=$!; sleep 10; kill -0 "$pid" || exit 1; import -window root "$HOME/wails.png"; r=$?; kill -TERM "$pid"; wait "$pid"; exit $r
+12:57:27 | 15 | 0 | native2 | /usr/bin/env HOME=$D/native LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 NEXUS_HUD_SPAWN=0 NEXUS_LOCAL_USAGE=off NEXUS_DATA_DIR=$D/native/data NEXUS_STATE_DIR=$D/native/state NEXUS_CONFIG_DIR=$D/native/config XDG_RUNTIME_DIR=$D/native/run timeout 35 dbus-run-session -- xvfb-run -a -s -screen 0 1440x900x24 bash -c ./nexus-desktop & pid=$!; sleep 14; kill -0 "$pid" || exit 1; xwininfo -root -tree; import -window root "$HOME/wails2.png"; r=$?; kill -TERM "$pid"; wait "$pid"; exit $r
+12:59:30 | 33 | 0 | percurso | /usr/bin/env HOME=$V/percurso SHELL=/bin/bash NEXUS_DATA_DIR=$V/percurso/dados NEXUS_CONFIG_DIR=$V/percurso/config NEXUS_STATE_DIR=$V/percurso/state NEXUS_LOCAL_USAGE=off node web/replay-review.mjs
+13:00:06 | 0 | 0 | attention | make attention-e2e GO_TAGS=
+13:00:06 | 2 | 1 | lint | go vet ./...
+
+[quality2]
+All matched files use Prettier code style!
+0 issues.
+ok  	github.com/IAPro-Community/nexus/cmd/nexus-hud	0.053s
+ok  	github.com/IAPro-Community/nexus/internal/app	33.907s
+--- SKIP: TestChromiumDesignInspectOptional (0.00s)
+--- SKIP: TestChromiumSmokeOptional (0.00s)
+--- SKIP: TestChromiumGoogleSearchAntiBot (0.00s)
+--- SKIP: TestLinuxRuntimePreviewBlocksCrossOriginDocumentRedirect (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/browsercontrol	0.347s
+--- SKIP: TestOMPLiveAuthenticatedRPCTwoSessions (0.00s)
+--- SKIP: TestOMPLiveRPCNoAuthTwoSessions (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/control/agentwire	(cached)
+--- SKIP: TestOpenCodeReadOnlyReviewFollowsOSSandboxAvailability (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/control/driver	2.073s
+ok  	github.com/IAPro-Community/nexus/internal/control/events	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/flags	(cached)
+--- SKIP: TestContinuityHelperProcess (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/control/handoff	27.002s
+ok  	github.com/IAPro-Community/nexus/internal/control/host	1.556s
+ok  	github.com/IAPro-Community/nexus/internal/control/ids	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/launchenv	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/launcher	6.164s
+--- SKIP: TestDesktopNotificationSmoke (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/control/notify	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/originpolicy	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/protocol	2.540s
+ok  	github.com/IAPro-Community/nexus/internal/control/registry	10.278s
+ok  	github.com/IAPro-Community/nexus/internal/control/sandbox	1.767s
+ok  	github.com/IAPro-Community/nexus/internal/control/terminal	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/control/tui	(cached)
+--- SKIP: TestIsHostsEntryPresentReadsFile (0.00s)
+--- SKIP: TestEnsureAndRemoveIdempotency (0.00s)
+--- SKIP: TestHostsEntryWithCustomHostname (0.00s)
+--- SKIP: TestACPAttentionRadarBrowserIntegration (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/control/web	102.601s
+ok  	github.com/IAPro-Community/nexus/internal/control/workspace	0.012s
+ok  	github.com/IAPro-Community/nexus/internal/conversation	0.023s
+ok  	github.com/IAPro-Community/nexus/internal/core/classifier	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/core/config	1.336s
+ok  	github.com/IAPro-Community/nexus/internal/core/containment	40.338s
+ok  	github.com/IAPro-Community/nexus/internal/core/cooldown	0.059s
+ok  	github.com/IAPro-Community/nexus/internal/core/device	0.009s
+ok  	github.com/IAPro-Community/nexus/internal/core/entitlement	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/core/fallback	0.432s
+ok  	github.com/IAPro-Community/nexus/internal/core/flags	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/core/historysync	0.046s
+ok  	github.com/IAPro-Community/nexus/internal/core/memoryrecovery	4.624s
+ok  	github.com/IAPro-Community/nexus/internal/core/profilepolicy	20.583s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider	1.003s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/agy	1.680s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude	0.999s
+--- SKIP: TestHoldLock (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex	2.830s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/cursor	0.018s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/opencode	0.076s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/zcode	0.050s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/agentprojection	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/agentprojection/opencode	0.052s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/authcopy	0.017s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/oauthutil	0.009s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/spec	0.731s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/versionprobe	0.023s
+ok  	github.com/IAPro-Community/nexus/internal/core/quota	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/core/scheduler	0.962s
+--- SKIP: TestRemoteIdentityVaultLiveSecretService (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/core/security	0.108s
+ok  	github.com/IAPro-Community/nexus/internal/core/session	0.017s
+ok  	github.com/IAPro-Community/nexus/internal/core/storage	0.009s
+ok  	github.com/IAPro-Community/nexus/internal/core/telemetry	0.005s
+--- SKIP: TestUsagegenHelperProcess (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/core/usagegen	0.037s
+--- SKIP: TestWindowsWebviewUserDataPathUsesLocalAppData (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/desktop	0.183s
+ok  	github.com/IAPro-Community/nexus/internal/doctor	0.395s
+--- SKIP: TestBinaryPathForExeFindsSiblingMacOSBundle (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/hudlink	0.006s
+ok  	github.com/IAPro-Community/nexus/internal/localization	(cached)
+--- SKIP: TestMaestroBridgeV1ContractInterop (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/nexus	112.918s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/artifacts	0.043s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/autonomyguard	0.061s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor	5.236s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/contextsnapshot	0.338s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/externalusage	1.304s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/intelligence	0.037s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/maestrogates	(cached)
+ok  	github.com/IAPro-Community/nexus/internal/nexus/promotion	0.020s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/runner	16.962s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/skills	0.012s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/store	54.683s
+ok  	github.com/IAPro-Community/nexus/internal/profile	1.103s
+ok  	github.com/IAPro-Community/nexus/internal/release	0.037s
+ok  	github.com/IAPro-Community/nexus/internal/runtime	3.390s
+--- SKIP: TestUsageFixtureChildProcess (0.00s)
+ok  	github.com/IAPro-Community/nexus/internal/testutil	0.730s
+ok  	github.com/IAPro-Community/nexus/internal/tui	0.753s
+ok  	github.com/IAPro-Community/nexus/internal/update	0.035s
+ok  	github.com/IAPro-Community/nexus/internal/voice	0.025s
+ok  	github.com/IAPro-Community/nexus/scripts	16.175s
+ok  	github.com/IAPro-Community/nexus/scripts/sign-update-manifest	0.010s
+VERSION CONTRACT PASS: all sources consistent
+
+[verify]
+→ format… PASS (21050ms)
+→ typecheck… PASS (41039ms)
+→ lint… PASS (19851ms)
+→ stylelint… PASS (2873ms)
+→ null-arrays… PASS (202ms)
+→ test… PASS (19697ms)
+→ i18n… PASS (1528ms)
+→ build… PASS (3613ms)
+→ embed-sync… PASS (1ms)
+→ ui-markers… PASS (17ms)
+
+[webtest]
+# tests 14
+# pass 14
+# fail 0
+# skipped 0
+ ✓ src/features/work/featureAnnouncements.test.ts (10 tests) 533ms
+ ✓ src/features/work/featureReveal.test.ts (16 tests) 29ms
+ ✓ src/app/tour/tourTargets.test.ts (11 tests) 17ms
+ Test Files  211 passed (211)
+      Tests  1289 passed (1289)
+
+[build]
+  dist/         7835.9 KB /  8000.0 KB  2% headroom
+  bundle.css     494.3 KB /   500.0 KB  1% headroom
+  bundle.js      185.1 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.6 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+
+[tag-ui2]
+  dist/         7343.4 KB /  8000.0 KB  8% headroom
+  bundle.css     448.5 KB /   500.0 KB  10% headroom
+  bundle.js      185.0 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.5 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+✓ All E2E Hardening assertions PASSED successfully!
+
+[delta]
+  dist/         7855.9 KB /  8000.0 KB  2% headroom
+  bundle.css     499.2 KB /   500.0 KB  0% headroom
+  bundle.js      185.2 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.6 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+PASS agent list in 24 size, theme and language combinations
+PASS a question is answered once, from the list, under the server guard
+
+[go-core2]
+ok  	github.com/IAPro-Community/nexus/internal/app	23.876s
+ok  	github.com/IAPro-Community/nexus/internal/browsercontrol	0.367s
+ok  	github.com/IAPro-Community/nexus/internal/control/agentwire	0.328s
+ok  	github.com/IAPro-Community/nexus/internal/control/driver	2.101s
+ok  	github.com/IAPro-Community/nexus/internal/control/events	0.019s
+ok  	github.com/IAPro-Community/nexus/internal/control/flags	0.007s
+ok  	github.com/IAPro-Community/nexus/internal/control/handoff	27.167s
+ok  	github.com/IAPro-Community/nexus/internal/control/host	1.668s
+ok  	github.com/IAPro-Community/nexus/internal/control/ids	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/control/launchenv	0.005s
+ok  	github.com/IAPro-Community/nexus/internal/control/launcher	6.293s
+ok  	github.com/IAPro-Community/nexus/internal/control/notify	0.007s
+ok  	github.com/IAPro-Community/nexus/internal/control/originpolicy	0.006s
+ok  	github.com/IAPro-Community/nexus/internal/control/protocol	2.539s
+ok  	github.com/IAPro-Community/nexus/internal/control/registry	10.321s
+ok  	github.com/IAPro-Community/nexus/internal/control/sandbox	1.813s
+ok  	github.com/IAPro-Community/nexus/internal/control/terminal	0.011s
+ok  	github.com/IAPro-Community/nexus/internal/control/tui	0.029s
+ok  	github.com/IAPro-Community/nexus/internal/control/web	107.326s
+ok  	github.com/IAPro-Community/nexus/internal/control/workspace	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/conversation	0.021s
+ok  	github.com/IAPro-Community/nexus/internal/core/classifier	0.009s
+ok  	github.com/IAPro-Community/nexus/internal/core/config	1.250s
+ok  	github.com/IAPro-Community/nexus/internal/core/containment	40.307s
+ok  	github.com/IAPro-Community/nexus/internal/core/cooldown	0.038s
+ok  	github.com/IAPro-Community/nexus/internal/core/device	0.007s
+ok  	github.com/IAPro-Community/nexus/internal/core/entitlement	0.014s
+ok  	github.com/IAPro-Community/nexus/internal/core/fallback	0.704s
+ok  	github.com/IAPro-Community/nexus/internal/core/flags	0.007s
+ok  	github.com/IAPro-Community/nexus/internal/core/historysync	0.049s
+ok  	github.com/IAPro-Community/nexus/internal/core/memoryrecovery	4.652s
+ok  	github.com/IAPro-Community/nexus/internal/core/profilepolicy	20.555s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider	1.265s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/agy	1.921s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/claude	1.227s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex	2.978s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/cursor	0.014s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/opencode	0.021s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/adapters/zcode	0.045s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/agentprojection	0.003s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/agentprojection/opencode	0.050s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/authcopy	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/oauthutil	0.005s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/spec	0.820s
+ok  	github.com/IAPro-Community/nexus/internal/core/provider/versionprobe	0.025s
+ok  	github.com/IAPro-Community/nexus/internal/core/quota	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/core/scheduler	0.888s
+ok  	github.com/IAPro-Community/nexus/internal/core/security	0.099s
+ok  	github.com/IAPro-Community/nexus/internal/core/session	0.010s
+ok  	github.com/IAPro-Community/nexus/internal/core/storage	0.031s
+ok  	github.com/IAPro-Community/nexus/internal/core/telemetry	0.004s
+ok  	github.com/IAPro-Community/nexus/internal/core/usagegen	0.030s
+ok  	github.com/IAPro-Community/nexus/internal/nexus	120.984s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/artifacts	0.023s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/autonomyguard	0.038s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor	4.929s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/contextsnapshot	0.450s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/externalusage	1.476s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/intelligence	0.103s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/maestrogates	0.008s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/promotion	0.023s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/runner	16.903s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/skills	0.014s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/store	58.684s
+ok  	github.com/IAPro-Community/nexus/internal/profile	1.319s
+ok  	github.com/IAPro-Community/nexus/internal/runtime	3.574s
+ok  	github.com/IAPro-Community/nexus/internal/update	0.028s
+ok  	github.com/IAPro-Community/nexus/internal/voice	0.010s
+
+[race]
+ok  	github.com/IAPro-Community/nexus/internal/control/terminal	1.055s
+ok  	github.com/IAPro-Community/nexus/internal/control/protocol	3.588s
+ok  	github.com/IAPro-Community/nexus/internal/control/host	8.008s
+ok  	github.com/IAPro-Community/nexus/internal/control/web	437.327s
+
+[go-race-small]
+ok  	github.com/IAPro-Community/nexus/internal/core/security	1.208s
+ok  	github.com/IAPro-Community/nexus/internal/core/session	1.041s
+ok  	github.com/IAPro-Community/nexus/internal/core/quota	1.097s
+ok  	github.com/IAPro-Community/nexus/internal/core/scheduler	5.154s
+ok  	github.com/IAPro-Community/nexus/internal/nexus/runner	19.841s
+
+[percurso]
+[
+  [ 'aria-required-children', 'critical', 1 ],
+  [ 'heading-order', 'moderate', 1 ]
+]
+[ [ 'landmark-one-main', 'moderate', 1 ], [ 'region', 'moderate', 8 ] ]
+[]
+[ [ 'region', 'moderate', 1 ] ]
+marker after reload true shells 1
+
+[hardening-verify]
+  ✓ Error spans the form and Add Project stays on one line
+  ✓ Axe accessibility scan passed (0 minor violations)
+  ✓ Breakpoint 320x568 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_320.png)
+  ✓ Breakpoint 390x844 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_390.png)
+  ✓ Breakpoint 768x1024 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_768.png)
+  ✓ Breakpoint 1024x768 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_1024.png)
+  ✓ Breakpoint 1280x800 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_1280.png)
+  ✓ Breakpoint 1366x768 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_1366.png)
+  ✓ Breakpoint 1440x900 verified (Zero obstruction, shot: $D/src/.tempmediaStorage/e2e_bp_1440.png)
+  ✓ Shared Radix menus open, expose semantics and close with Escape
+  ✓ Settings, themes & Accordion verified (shot: $D/src/.tempmediaStorage/e2e_settings_accordion.png)
+✓ All E2E Hardening assertions PASSED successfully!
+
+[surface2]
+  ✓ missions: one panel (total mounted incl. terminals host: 2)
+  ✓ overview: one panel (total mounted incl. terminals host: 2)
+  ✓ work: one panel (total mounted incl. terminals host: 2)
+  ✓ terminals: one panel (total mounted incl. terminals host: 1)
+  ✓ TerminalsHost keep-alive: identical DOM node across all switches
+  ✓ live shell/xterm identity and single runtime launch survive product tab changes
+  ✓ Flow graph mounted (.react-flow present)
+  ✓ Flow graph fully unmounted after leaving (0 .react-flow)
+  ✓ Axe missions: 0 serious/critical
+  ✓ viewport 320x568 (spec-mobile-se)
+  ✓ viewport 390x844 (spec-mobile-iphone)
+  ✓ viewport 768x1024 (spec-tablet)
+  ✓ viewport 1024x768 (spec-laptop-compact)
+  ✓ viewport 1366x768 (spec-laptop-risk)
+  ✓ viewport 1440x900 (spec-desktop)
+✓ All Surface Isolation assertions PASSED!
+
+[workspace-snapshots]
+  ✓ save and list named snapshot from the project taskbar
+  ✓ active runtime restored with the same identity and no extra launch
+  ✓ ended runtime remains stopped after restoring its logical surface
+  ✓ delete removes the named snapshot
+  ✓ taskbar opens the scoped shared ProductTour for workspace snapshots
+  ✓ named snapshots remain isolated to their project
+✓ All workspace named snapshots assertions PASSED
+
+[composer-execution-spine]
+composer execution spine e2e PASS · plan=plan_… revision=1 steps=5 ready=false
+
+[agent-terminal-follow]
+Agent terminal follow E2E: FAIL: locator.click: Timeout 30000ms exceeded.
+      - <button type="button" data-size="sm" id="radix-_r_1f_" data-tone="default" data-state="closed" aria-haspopup="menu" aria-expanded="false" aria-label="Novidades desta área" class="nx-button compactIconBtn_e62e7d">…</button> from <div class="root_e62e7d" data-compact="true" data-feature-discovery="agent-terminal">…</div> subtree intercepts pointer events
+       - <button type="button" data-size="sm" id="radix-_r_1f_" data-tone="default" data-state="closed" aria-haspopup="menu" aria-expanded="false" aria-label="Novidades desta área" class="nx-button compactIconBtn_e62e7d">…</button> from <div class="root_e62e7d" data-compact="true" data-feature-discovery="agent-terminal">…</div> subtree intercepts pointer events
+    at main ($D/src/web/scripts/e2e-agent-terminal-follow.mjs:155:18)
+
+[follow2]
+Agent terminal follow E2E: FAIL: locator.click: Timeout 30000ms exceeded.
+    at main ($D/src/web/scripts/e2e-agent-terminal-follow.mjs:155:18)
+
+[native2]
+     0x200005 "IAPro Nexus": ("nexus-desktop" "Nexus-desktop")  1280x800+80+50  +80+50
+
+[phone · 66bf9904 · execução isolada]
+phone-build	1798117864	5	1	/usr/bin/env SHELL=/bin/bash bash -c cd $V/phone && npm --prefix web run build:check-budget
+phone-follow	1798117869	48	1	/usr/bin/env SHELL=/bin/bash NEXUS_LOCAL_USAGE=off timeout 120 bash -c cd $V/phone && node web/scripts/e2e-agent-terminal-follow.mjs
+phone-mobile	1798117917	25	0	/usr/bin/env SHELL=/bin/bash SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off timeout 120 bash -c cd $V/phone && node web/scripts/e2e-mobile-flow.mjs
+  dist/         7884.9 KB /  8000.0 KB  1% headroom
+  bundle.css     504.6 KB /   500.0 KB  EXCEEDED
+  bundle.js      185.2 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.6 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+Agent terminal follow E2E: FAIL: locator.click: Timeout 30000ms exceeded.
+      - <button type="button" data-size="sm" id="radix-_r_1f_" data-tone="default" data-state="closed" aria-haspopup="menu" aria-expanded="false" aria-label="Novidades desta área" class="nx-button compactIconBtn_e62e7d">…</button> from <div class="root_e62e7d" data-compact="true" data-feature-discovery="agent-terminal">…</div> subtree intercepts pointer events
+PASS agent list in 24 size, theme and language combinations
+PASS a question is answered once, from the list, under the server guard
+PASS the phone watches without control and without resizing the computer
+PASS typing fits the phone; the latched Ctrl interrupts a command
+PASS the computer gets control and its size back
+PASS leaving the app returns control; a lost connection comes back watching
+done in 24s
+
+[finalphone · c78c2111 · nova exportação após revisão do commit · horários Unix]
+finalphone-build	1798118454	4	1	/usr/bin/env SHELL=/bin/bash bash -c cd $V/clean-phone && npm --prefix web run build:check-budget
+finalphone-follow	1798118458	41	1	/usr/bin/env SHELL=/bin/bash NEXUS_LOCAL_USAGE=off timeout 120 bash -c cd $V/clean-phone && node web/scripts/e2e-agent-terminal-follow.mjs
+finalphone-mobile	1798118499	23	0	/usr/bin/env SHELL=/bin/bash SKIP_BUILD=1 NEXUS_LOCAL_USAGE=off timeout 120 bash -c cd $V/clean-phone && node web/scripts/e2e-mobile-flow.mjs
+  dist/         7884.9 KB /  8000.0 KB  1% headroom
+  bundle.css     504.6 KB /   500.0 KB  EXCEEDED
+  bundle.js      185.2 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.6 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+Agent terminal follow E2E: FAIL: locator.click: Timeout 30000ms exceeded.
+      - <button type="button" data-size="sm" id="radix-_r_1f_" data-tone="default" data-state="closed" aria-haspopup="menu" aria-expanded="false" aria-label="Novidades desta área" class="nx-button compactIconBtn_e62e7d">…</button> from <div class="root_e62e7d" data-compact="true" data-feature-discovery="agent-terminal">…</div> subtree intercepts pointer events
+PASS agent list in 24 size, theme and language combinations
+PASS a question is answered once, from the list, under the server guard
+PASS the phone watches without control and without resizing the computer
+PASS typing fits the phone; the latched Ctrl interrupts a command
+PASS the computer gets control and its size back
+PASS leaving the app returns control; a lost connection comes back watching
+done in 22s
+
+[latest · 2bbbf509 · horários Unix]
+latest-build	1798118557	5	0	/usr/bin/env SHELL=/bin/bash bash -c cd $V/latest && npm --prefix web run build:check-budget
+latest-follow	1798118567	51	1	/usr/bin/env SHELL=/bin/bash NEXUS_LOCAL_USAGE=off timeout 100 bash -c cd $V/latest && node web/scripts/e2e-agent-terminal-follow.mjs
+  dist/         7875.0 KB /  8000.0 KB  2% headroom
+  bundle.css     490.7 KB /   500.0 KB  2% headroom
+  bundle.js      185.6 KB /   220.0 KB  16% headroom
+  nex-v2.js      247.6 KB /   270.0 KB  8% headroom
+  nex-v2.css      45.8 KB /    50.0 KB  8% headroom
+Agent terminal follow E2E: FAIL: locator.click: Timeout 30000ms exceeded.
+      - <button type="button" data-size="sm" id="radix-_r_1f_" data-tone="default" data-state="closed" aria-haspopup="menu" aria-expanded="false" aria-label="Novidades desta área" class="nx-button compactIconBtn_e62e7d">…</button> from <div class="root_e62e7d" data-compact="true" data-feature-discovery="agent-terminal">…</div> subtree intercepts pointer events

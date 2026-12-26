@@ -52,9 +52,10 @@ func OpenSharedBackend(surfaceName string) (*SharedBackend, error) {
 	}
 
 	core, err := app.NewCore(app.CoreConfig{
-		Host:   "127.0.0.1",
-		Port:   0,
-		NoOpen: true,
+		Host:             "127.0.0.1",
+		Port:             0,
+		NoOpen:           true,
+		DisableHostsFile: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize Nexus Core: %w", err)
@@ -92,6 +93,12 @@ func OpenSharedBackend(surfaceName string) (*SharedBackend, error) {
 		core:      core,
 		cancel:    cancel,
 	}, nil
+}
+
+// OwnsEmbeddedCore reports whether this surface started its own embedded Core
+// instead of attaching to an existing loopback Web Core.
+func (b *SharedBackend) OwnsEmbeddedCore() bool {
+	return b != nil && b.core != nil
 }
 
 // Close only stops a Core owned by this presentation. Attached Web Core

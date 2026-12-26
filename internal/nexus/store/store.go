@@ -24,22 +24,24 @@ var migrationsFS embed.FS
 
 // Store is the Nexus durable product state handle.
 type Store struct {
-	db *sql.DB
+	db             *sql.DB
+	memoryFenceDir string
 }
 
 // Open opens (creating if needed) the Nexus SQLite database at path and runs
 // all pending schema migrations idempotently.
 func Open(path string) (*Store, error) {
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open nexus store: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping nexus store: %w", err)
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, memoryFenceDir: filepath.Dir(path)}
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -125,6 +127,12 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.repairCapacityMonitorSchema(); err != nil {
+		return err
+	}
+	if err := s.repairTokenBarUsageSchema(); err != nil {
+		return err
+	}
+	if err := s.repairAuditLogSchema(); err != nil {
 		return err
 	}
 	return nil
@@ -263,7 +271,7 @@ func repairConversationAttachmentsShape(tx *sql.Tx) error {
 // 0021 idempotently on every open. Databases that recorded version 21 while
 // two 0021 files existed may miss one half (the runner skips same-version
 // files after the first); CREATE IF NOT EXISTS closes that drift without
-// touching present tables. Column-for-column identical to 0021.
+// touching present tables. Later nullable columns are repaired explicitly.
 func (s *Store) repairCapacityMonitorSchema() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -320,6 +328,8 @@ func (s *Store) repairCapacityMonitorSchema() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_capacity_events_fingerprint ON capacity_events(fingerprint)`,
 		`CREATE INDEX IF NOT EXISTS idx_capacity_events_emitted ON capacity_events(emitted_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_capacity_events_resource_recent
+			ON capacity_events(provider, profile, quota_group, window_kind, severity, emitted_at DESC)`,
 		`CREATE TABLE IF NOT EXISTS capacity_delivery_receipts (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			alert_id TEXT NOT NULL,
@@ -355,6 +365,13 @@ func (s *Store) repairCapacityMonitorSchema() error {
 			browser_notifications_enabled INTEGER NOT NULL DEFAULT 1,
 			native_notifications_enabled INTEGER NOT NULL DEFAULT 1,
 			lock_screen_safe_copy INTEGER NOT NULL DEFAULT 1,
+			notify_action_required INTEGER NOT NULL DEFAULT 1,
+			notify_auth_permission INTEGER NOT NULL DEFAULT 1,
+			notify_critical_failure INTEGER NOT NULL DEFAULT 1,
+			notify_quota_exhausted INTEGER NOT NULL DEFAULT 1,
+			notify_quota_low INTEGER NOT NULL DEFAULT 0,
+			notify_completion_recovery INTEGER NOT NULL DEFAULT 1,
+			notify_runtime_connection INTEGER NOT NULL DEFAULT 0,
 			updated_at TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS capacity_alert_states (
@@ -367,6 +384,15 @@ func (s *Store) repairCapacityMonitorSchema() error {
 	for _, stmt := range stmts {
 		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("repair capacity monitor schema: %w", err)
+		}
+	}
+	cols, _, err := tableColumns(tx, "capacity_observations")
+	if err != nil {
+		return err
+	}
+	if !cols["reset_at"] {
+		if _, err := tx.Exec(`ALTER TABLE capacity_observations ADD COLUMN reset_at TEXT`); err != nil {
+			return fmt.Errorf("repair capacity reset timestamp: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

@@ -1,21 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, Radio, Terminal, X, XCircle } from 'lucide-react';
-import type { EventRecord, RuntimeSession } from '../types';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Radio,
+  Terminal,
+  X,
+  XCircle,
+} from 'lucide-react';
+import type { AttentionItem, EventRecord, RuntimeSession } from '../types';
 import { api } from '../api';
+import { nexus } from '../nexus/api';
+import { useVisibilityInterval } from '../lib/useVisibilityInterval';
 import { sanitizeAttentionText } from '../components/attentionText';
 import { Button, IconButton } from '../design-system';
 import { ContextDrawer } from '../design-system/primitives/ContextDrawer';
 import { buildAttentionRadar, type RadarRuntimeItem } from '../app/attentionRadarModel';
+import type { FocusQueueItem } from '../app/focusQueueModel';
+import { FocusQueueSection } from './FocusQueueSection';
+import { FeatureTour } from '../features/work/FeatureTour';
 import {
   capacityAlertFromEvent,
   notificationFromQuotaEvent,
+  isAgentQuestion,
   notificationFromRuntime,
   type InAppNotification,
   type InAppNotificationAction,
 } from './inAppNotificationModel';
-import { loadNotificationPrefs } from './notificationPrefs';
+import { MissionAttentionPanel } from './MissionAttentionPanel';
+import { useNexHubStatus } from './nexHubRouting';
+import { useOptionalFeatures } from '../app/composerFlowFlag';
 
 const DISMISS_AFTER_MS = 7_000;
 
@@ -23,26 +39,69 @@ export const InAppNotificationCenter: React.FC<{
   runtimes: RuntimeSession[];
   events?: EventRecord[];
   focusedProjectId?: string;
+  /** The page already lists this question: keep it in the history, without a toast. */
+  isQuestionOnPage?: (runtimeId: string) => boolean;
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
   onFocusRuntime: (runtimeId: string) => void;
   onFocusAttention?: (item: RadarRuntimeItem) => void;
+  onOpenMission?: (item: AttentionItem) => void;
+  onAttentionCountChange?: (count: number) => void;
 }> = ({
   runtimes,
   events,
   focusedProjectId,
+  isQuestionOnPage,
   drawerOpen = false,
   onCloseDrawer,
   onFocusRuntime,
   onFocusAttention,
+  onOpenMission,
+  onAttentionCountChange,
 }) => {
+  const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
+  const nexHubStatus = useNexHubStatus();
   const { t } = useTranslation();
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [history, setHistory] = useState<InAppNotification[]>([]);
-  const [activeTab, setActiveTab] = useState<'radar' | 'notifications'>('radar');
+  const [activeTab, setActiveTab] = useState<'missions' | 'radar' | 'notifications'>(
+    COMPOSER_FLOW_ENABLED ? 'missions' : 'radar',
+  );
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [attentionNeedsCount, setAttentionNeedsCount] = useState(0);
+  useEffect(() => {
+    if (!COMPOSER_FLOW_ENABLED) {
+      setActiveTab((tab) => (tab === 'missions' ? 'radar' : tab));
+      setAttentionNeedsCount(0);
+    }
+  }, [COMPOSER_FLOW_ENABLED]);
   const observed = useRef(new Set<string>());
   const initialized = useRef(false);
+
+  const loadNeedsCount = useCallback(() => {
+    if (!COMPOSER_FLOW_ENABLED) return;
+    void nexus
+      .getAttention()
+      .then((group) => {
+        const count = Number.isFinite(group.total_needs) ? group.total_needs : 0;
+        setAttentionNeedsCount(count);
+        onAttentionCountChange?.(count);
+      })
+      .catch(() => undefined);
+  }, [onAttentionCountChange, COMPOSER_FLOW_ENABLED]);
+
+  useEffect(() => {
+    if (!COMPOSER_FLOW_ENABLED) return;
+    loadNeedsCount();
+    window.addEventListener('focus', loadNeedsCount);
+    return () => {
+      window.removeEventListener('focus', loadNeedsCount);
+    };
+  }, [loadNeedsCount, COMPOSER_FLOW_ENABLED]);
+
+  useVisibilityInterval(loadNeedsCount, COMPOSER_FLOW_ENABLED ? 30_000 : null, {
+    refreshOnVisible: true,
+  });
 
   const handleExecuteAction = async (action: InAppNotificationAction, notifId: string) => {
     if (!action.sourceRuntimeId) {
@@ -76,7 +135,6 @@ export const InAppNotificationCenter: React.FC<{
   };
 
   useEffect(() => {
-    if (!loadNotificationPrefs().notificationsEnabled) return;
     const scoped = focusedProjectId
       ? runtimes.filter((runtime) => runtime.project_id === focusedProjectId)
       : [];
@@ -129,9 +187,17 @@ export const InAppNotificationCenter: React.FC<{
     const fresh = next.filter((notification) => !observed.current.has(notification.id));
     if (fresh.length === 0) return;
     fresh.forEach((notification) => observed.current.add(notification.id));
-    setNotifications((current) => [...fresh, ...current].slice(0, 3));
+    if (!nexHubStatus.active) {
+      setNotifications((current) => [...fresh, ...current].slice(0, 3));
+    }
     setHistory((current) => [...fresh, ...current].slice(0, 30));
-  }, [runtimes, events, focusedProjectId, t]);
+  }, [runtimes, events, focusedProjectId, t, nexHubStatus.active]);
+
+  useEffect(() => {
+    if (nexHubStatus.active) {
+      setNotifications([]);
+    }
+  }, [nexHubStatus.active]);
 
   useEffect(() => {
     if (notifications.length === 0) return;
@@ -145,21 +211,26 @@ export const InAppNotificationCenter: React.FC<{
   const dismiss = (id: string) =>
     setNotifications((current) => current.filter((notification) => notification.id !== id));
 
+  const toasts = notifications.filter(
+    (notification) =>
+      !(isAgentQuestion(notification) && isQuestionOnPage?.(notification.runtimeId ?? '')),
+  );
   const radarGroups = buildAttentionRadar(runtimes);
   const totalNeeds = radarGroups.reduce((sum, group) => sum + group.needsUserCount, 0);
 
   return (
     <>
       {/* Transient Toasts */}
-      {notifications.length > 0 &&
+      {toasts.length > 0 &&
         createPortal(
           <section
             className="nx-notification-center"
+            role="region"
             aria-label={t('notifications.recent', 'Notificações recentes')}
             aria-live="polite"
           >
-            {notifications.map((notification) => (
-              <article
+            {toasts.map((notification) => (
+              <div
                 className="nx-notification-toast"
                 data-tone={notification.tone}
                 key={notification.id}
@@ -205,7 +276,7 @@ export const InAppNotificationCenter: React.FC<{
                 >
                   <X size={15} />
                 </IconButton>
-              </article>
+              </div>
             ))}
           </section>,
           document.body,
@@ -222,9 +293,24 @@ export const InAppNotificationCenter: React.FC<{
           })}
           width={440}
         >
-          <div className="nx-notification-drawer">
+          <div className="nx-notification-drawer" data-feature-tour-scope>
             {/* Tabs */}
             <div className="nx-notification-drawer__tabs" role="tablist">
+              {COMPOSER_FLOW_ENABLED && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'missions'}
+                  className={`nx-notification-drawer__tab ${activeTab === 'missions' ? 'nx-notification-drawer__tab--active' : ''}`}
+                  onClick={() => setActiveTab('missions')}
+                >
+                  <ClipboardList size={13} />
+                  <span>{t('notifications.missionAttentionTab')}</span>
+                  {attentionNeedsCount > 0 && (
+                    <span className="nx-notification-drawer__badge">{attentionNeedsCount}</span>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 role="tab"
@@ -252,9 +338,39 @@ export const InAppNotificationCenter: React.FC<{
               </button>
             </div>
 
+            {COMPOSER_FLOW_ENABLED && activeTab === 'missions' && (
+              <div className="nx-notification-drawer__panel">
+                <MissionAttentionPanel
+                  onOpenMission={(item) => {
+                    onCloseDrawer();
+                    onOpenMission?.(item);
+                  }}
+                />
+              </div>
+            )}
+
             {/* Radar Panel */}
             {activeTab === 'radar' && (
               <div className="nx-notification-drawer__panel">
+                <FocusQueueSection
+                  runtimes={runtimes}
+                  onFocus={(item: FocusQueueItem) => {
+                    onCloseDrawer();
+                    const radarItem: RadarRuntimeItem = {
+                      runtimeId: item.runtimeId,
+                      agentId: item.agentId,
+                      projectId: item.projectId,
+                      projectName: item.projectName,
+                      title: item.title,
+                      badge: item.severity,
+                      context: item.context,
+                      fingerprint: item.fingerprint,
+                      promptKind: item.promptKind,
+                    };
+                    if (onFocusAttention) onFocusAttention(radarItem);
+                    else onFocusRuntime(item.runtimeId);
+                  }}
+                />
                 {radarGroups.length === 0 ? (
                   <div className="nx-notification-drawer__empty">
                     <Radio size={24} />
@@ -285,6 +401,7 @@ export const InAppNotificationCenter: React.FC<{
                                 type="button"
                                 className="nx-attention-radar__item"
                                 data-badge={item.badge}
+                                data-runtime-id={item.runtimeId}
                                 onClick={() => {
                                   onCloseDrawer();
                                   if (onFocusAttention) onFocusAttention(item);
@@ -302,7 +419,9 @@ export const InAppNotificationCenter: React.FC<{
                                   ) : (
                                     <Radio size={12} />
                                   )}
-                                  {item.badge}
+                                  {t(`notifications.radarState.${item.badge}`, {
+                                    defaultValue: item.badge,
+                                  })}
                                 </span>
                                 <span className="nx-attention-radar__title">{label}</span>
                               </button>
@@ -371,6 +490,10 @@ export const InAppNotificationCenter: React.FC<{
                   ))
                 )}
               </div>
+            )}
+
+            {focusedProjectId && (
+              <FeatureTour projectId={focusedProjectId} surface="notifications" compact />
             )}
           </div>
         </ContextDrawer>

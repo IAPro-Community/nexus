@@ -8,6 +8,10 @@ import (
 )
 
 func TestCoreLifecycle(t *testing.T) {
+	// Keep the lifecycle test hermetic: the default-on SDK composition would
+	// otherwise touch the real OS keyring and the developer installation lock.
+	t.Setenv("NEXUS_REMOTE_CONNECT_SDK", "0")
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	core, err := NewCore(CoreConfig{
 		Host:   "127.0.0.1",
 		Port:   0, // ephemeral port

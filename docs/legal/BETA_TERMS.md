@@ -1,19 +1,20 @@
-# IAPro Nexus — Beta Distribution Terms
+# IAPro Nexus — Historical Beta Terms (v1.0.0-beta.1)
 
-IAPro Nexus is open-source software licensed under the [MIT License](../../LICENSE). These terms describe the official beta distribution and optional services; they do not restrict any rights granted by the MIT License.
+> **Historical record, not a current source license.** These terms describe the earlier proprietary beta binary evaluation program. The source candidate prepared for future publication follows [LICENSE](../../LICENSE), as explained in [LICENSING.md](LICENSING.md). They do not by themselves authorize a new public binary release.
 
-## Beta software
+Status: terms originally drafted for owner review; confirmation of past acceptance and applicable distribution is required. The following conditions must **not** be presented as a verified live download channel.
 
-The beta is pre-release software provided as-is under the MIT License. Back up important work. Official support, hosted services and future commercial offerings may have separate terms and pricing.
+## Earlier binary evaluation model
 
-## Distribution and updates
+The historical program contemplated a free, time-limited evaluation of proprietary Nexus beta binaries and a separate distribution channel. Actual availability, entitlement, signature and public URLs must be established from release artifacts, not inferred from these terms.
 
-Official signed builds are recommended. Verify signatures and checksums before installing. You may build, modify, redistribute and sell copies under the MIT License, including unofficial builds. Unofficial builds are not endorsed by IAPro.
+## Security and diagnostics
 
-## Privacy and diagnostics
+Never share credentials, prompts, private code or diagnostic bundles without explicit inspection and approval. Check the [privacy notice](PRIVACY.md) and [security policy](../../SECURITY.md).
 
-Product analytics is opt-in. Review the [Privacy Notice](PRIVACY.md) before enabling analytics or submitting diagnostics. Third-party providers have their own terms.
+## Status of current source
 
-## Official services
-
-IAPro may change or discontinue its official beta distribution and optional services. This does not revoke rights to software already received under the MIT License. Third-party components retain their respective licenses; see [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+The public-source licensing is now **Apache License 2.0** (relicensing decided by
+the owner on 2026-12-08). This legacy beta binary agreement is superseded for new
+distributions; binaries shipped before the relicensing keep their original terms.
+Resolve license provenance with the rights holder before shipping new binaries.

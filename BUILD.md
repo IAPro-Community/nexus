@@ -1,148 +1,75 @@
-# Build and Release Process
+# Build and release checks
 
-## Version Contract
+[Release v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+shipped for **Linux amd64** on December 11, 2026, from
+`7e110c64456309a8a8eb59259165fb8c45a1996c` under a native certification waiver.
+Windows and macOS were excluded. Certification of the 48 Agent Workspace v1
+obligations remains pending. See [release status](docs/release-status.md) and
+[installation instructions](docs/getting-started/installation.md) for the published artifacts.
 
-IAPro Nexus uses a strict version contract across multiple files:
+## Build the development branch
 
-| File | Field | Description |
-|------|-------|-------------|
-| `VERSION` | Content | Canonical version source |
-| `web/package.json` | `version` | Web frontend version |
-| `cmd/nexus-desktop/wails.json` | `info.productVersion` | Desktop app version |
-| `internal/buildinfo` | `Version` | Build-time injection |
-
-### Version Contract Enforcement
-
-The `make version-check` target validates consistency:
+Use Go 1.26.12 (`go.mod` toolchain), Node.js 22 (`.nvmrc`), Bun 1.3.9
+(`web/package.json`), Git and Make. The Go language directive is `go 1.25.0`.
+Record the commit alongside the version because the development branch can
+include changes after a release with the same version number.
 
 ```bash
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
+cd nexus
+git rev-parse HEAD
+go version
+node --version
+bun --version
+bun install --cwd web --frozen-lockfile
 make version-check
-# Version consistency PASS: 0.5.0-beta.23
-```
-
-The contract verifier (`scripts/verify-version-contract.go`) checks:
-- `VERSION` file exists and is non-empty
-- `web/package.json` version matches
-- `cmd/nexus-desktop/wails.json` version matches
-- Git tag (if present) matches `v{VERSION}`
-
-## Build Commands
-
-### Development Build
-
-```bash
 make build
-# Builds binary with version injection
-# Output: ./nexus
+./nexus version --json
+./nexus web
 ```
 
-### Frontend Build
+Open the private URL printed by the local Web server. Add a folder and open
+**Project Terminal**. Check `pwd`, reload the page while the shell is running
+and confirm the same session is available. No AI account is required.
 
-```bash
-make web
-# Builds web assets for embedding
-```
+| Target | Result |
+| --- | --- |
+| `make web` | Web assets ready to embed |
+| `make build` | CLI at `./nexus` including the Web bundle |
+| `make build-desktop` | Wails desktop app with native dependencies |
+| `make build-hud` | Native HUD with platform dependencies |
+| `make release-dry-run` | Local build and version checks only |
 
-### Desktop Build (Wails)
+See the [platform matrix](docs/operations/platform-support.md) for native requirements.
 
-```bash
-make build-desktop
-# Builds desktop app with production tags
-```
+## Version contract
 
-### Full Build (Frontend + Backend)
+`VERSION` is the canonical source version. The build injects the version,
+commit and build date through `internal/buildinfo` linker flags.
+[The verifier](scripts/verify-version-contract.go) compares `VERSION` with
+`web/package.json` and the Git tag when present. It checks that Wails v3
+and its Web runtime agree and rejects legacy per-app `wails.json` metadata.
 
-```bash
-make all  # or just: make build
-```
-
-## Version Injection
-
-Version information is injected at build time via `-ldflags`:
-
-```
--X github.com/IAPro-Community/nexus/internal/buildinfo.Version={VERSION}
--X github.com/IAPro-Community/nexus/internal/buildinfo.Commit={COMMIT}
--X github.com/IAPro-Community/nexus/internal/buildinfo.BuildDate={BUILDDATE}
-```
-
-## Quality Gates
-
-Run before any release:
-
-```bash
-make quality
-# Runs: format-check, lint-frontend, lint-styles, typecheck, lint-go, test-go, test-frontend, version-check
-```
-
-Full quality with race detection and security:
+## Release checks
 
 ```bash
 make quality-full
-```
-
-## Release Process
-
-### 1. Pre-release Checklist
-
-- [ ] All quality gates pass (`make quality`)
-- [ ] Version contract verified (`make version-check`)
-- [ ] Changelog updated
-- [ ] Tests passing (`make test-go`, `make test-frontend`)
-- [ ] No security vulnerabilities (`make security`)
-
-### 2. Update Version
-
-Edit `VERSION` file:
-
-```bash
-echo "0.5.0" > VERSION
-```
-
-Update `web/package.json` and `cmd/nexus-desktop/wails.json` to match.
-
-### 3. Build and Verify
-
-```bash
+node scripts/verify-release-docs.mjs
+make docs-verify
 make release-dry-run
 ```
 
-### 4. Create Git Tag
-
-```bash
-git tag v0.5.0
-git push origin v0.5.0
-```
-
-### 5. Build Release Artifacts
-
-```bash
-make build
-# Binary: ./nexus
-```
-
-## Architecture Decision Records
-
-Key decisions are documented in `DEV/ARCH/ADR-*.md`:
-- ADR-001: Atomic Backup Strategy
-- ADR-002: Manifest Signing and Verification
-- ADR-003: Platform Detection Heuristics
-- ADR-004: Streaming Download with Archive Extraction
-- ADR-005: Rollback and Receipt Strategy
+`make quality-full` runs formatting, lint, type checks, Go and frontend tests,
+version checks, race detection and security checks. Keep release evidence
+tied to the exact commit. Review the [release workflow](.github/workflows/release.yml)
+for CI, platform certification, signing and publication requirements.
+A successful local build alone cannot certify a target.
 
 ## Troubleshooting
 
-### Version Mismatch
-
-If `make version-check` fails:
-
-1. Check `VERSION` file
-2. Update `web/package.json`
-3. Update `cmd/nexus-desktop/wails.json`
-4. Re-run `make version-check`
-
-### Build Fails
-
-1. Ensure Go 1.21+ is installed
-2. Run `go mod tidy`
-3. Check for dependency issues
+- If the version check fails, compare `VERSION`, the Web package version and
+  the checked-out tag. Check Wails pins before changing a dependency.
+- If Web compilation fails, confirm Node.js 22 with `node --version` and
+  reinstall with the frozen Bun lockfile from the repository root.
+- For Go failures, compare `go version` with the toolchain pin and run
+  `go mod verify` to check cached modules.

@@ -1,15 +1,17 @@
 import { asArray } from '../../lib/safeArray';
+import { canManuallySelectResourceAccount } from '../../nexus/resourceSelectionModel';
+import type { ManualResourceCandidate } from '../../nexus/resourceSelectionModel';
 
-export interface DirectResourceLike {
+export interface DirectResourceLike extends ManualResourceCandidate {
   id: string;
-  provider: string;
-  profile: string;
-  authenticated: boolean;
-  available: boolean;
 }
 
 export type QuotaTruthState =
   'confirmed' | 'exhausted' | 'stale' | 'unknown' | 'blocked' | 'unauthenticated';
+
+export function isMeasuredQuotaStatus(status?: string): boolean {
+  return ['LIVE', 'CACHED', 'ESTIMATED'].includes(String(status || '').toUpperCase());
+}
 
 export function quotaTruthState(resource: {
   available: boolean;
@@ -17,7 +19,27 @@ export function quotaTruthState(resource: {
   rate_limited?: boolean;
   avail_reasons?: { unknown_quota?: boolean; exhausted_windows?: string[]; rate_limited?: boolean };
   quota_view?: { status?: string; model_groups?: QuotaGroupLike[] };
+  quota_projection?: {
+    truth_state?:
+      | 'confirmed'
+      | 'stale'
+      | 'exhausted'
+      | 'rate_limited'
+      | 'unknown'
+      | 'unauthenticated'
+      | 'unsupported';
+  };
 }): QuotaTruthState {
+  if (resource.quota_projection?.truth_state) {
+    switch (resource.quota_projection.truth_state) {
+      case 'rate_limited':
+        return 'blocked';
+      case 'unsupported':
+        return 'unknown';
+      default:
+        return resource.quota_projection.truth_state;
+    }
+  }
   // Unauthenticated accounts (e.g. expired token) must never show confirmed quota.
   if (resource.authenticated === false) return 'unauthenticated';
   if (resource.rate_limited || resource.avail_reasons?.rate_limited) return 'blocked';
@@ -38,6 +60,7 @@ export interface QuotaWindowLike {
 export interface QuotaGroupLike {
   key?: string;
   name?: string;
+  tier?: 'primary' | 'auxiliary';
   windows?: QuotaWindowLike[];
 }
 
@@ -89,17 +112,30 @@ export function bottleneckRemainingFromQuotaView(view?: {
   return min == null ? null : Math.round(min);
 }
 
-/** Max of per-group mins — independent pools (AGY) do not cancel each other. */
+/** Tier-first group remaining: primary pools always take precedence over auxiliary pools. */
 export function bestGroupRemainingFromQuotaView(view?: {
   model_groups?: QuotaGroupLike[];
 }): number | null {
-  let best: number | null = null;
-  for (const group of asArray<QuotaGroupLike>(view?.model_groups)) {
+  const groups = asArray<QuotaGroupLike>(view?.model_groups);
+  let bestPrimary: number | null = null;
+  let bestAux: number | null = null;
+  for (const group of groups) {
     const rem = groupRemaining(group);
     if (rem == null) continue;
-    best = best == null ? rem : Math.max(best, rem);
+    if (group.tier === 'auxiliary') {
+      bestAux = bestAux == null ? rem : Math.max(bestAux, rem);
+    } else {
+      bestPrimary = bestPrimary == null ? rem : Math.max(bestPrimary, rem);
+    }
   }
-  return best == null ? null : Math.round(best);
+  if (bestPrimary != null && bestPrimary > 0) {
+    return Math.round(bestPrimary);
+  }
+  if (bestAux != null && bestAux > 0) {
+    return Math.round(bestAux);
+  }
+  if (bestPrimary != null) return Math.round(bestPrimary);
+  return bestAux == null ? null : Math.round(bestAux);
 }
 
 function shortGroupLabel(group: QuotaGroupLike): string {
@@ -166,7 +202,8 @@ export function directQuotaDisplay(resource: {
   avail_reasons?: { unknown_quota?: boolean };
   quota_view?: { status?: string; model_groups?: QuotaGroupLike[]; fetched_at?: string };
 }): string | null {
-  const known = !resource.avail_reasons?.unknown_quota && resource.quota_view?.status !== 'UNKNOWN';
+  const known =
+    !resource.avail_reasons?.unknown_quota && isMeasuredQuotaStatus(resource.quota_view?.status);
   if (!known) return null;
   const label = compactQuotaLabel(resource.quota_view);
   if (label) return label;
@@ -180,11 +217,87 @@ export function eligibleDirectResources<T extends DirectResourceLike>(
 ): T[] {
   const preferred = preferProvider.trim().toLowerCase();
   return accounts
-    .filter((account) => account.authenticated && account.available)
+    .filter((account) => canManuallySelectResourceAccount(account))
     .sort((a, b) => {
       const ap = a.provider.toLowerCase() === preferred ? 1 : 0;
       const bp = b.provider.toLowerCase() === preferred ? 1 : 0;
       if (ap !== bp) return bp - ap;
       return `${a.provider}:${a.profile}`.localeCompare(`${b.provider}:${b.profile}`);
     });
+}
+
+/** The backend is the sole ranking authority. No silent fallback to an
+ * arbitrary account when a recommendation is unavailable or ineligible. */
+export function recommendedDirectAccountId<T extends DirectResourceLike>(
+  resources: T[],
+  recommendation: { recommended?: { account?: { id?: string } } } | null,
+): string {
+  const id = recommendation?.recommended?.account?.id || '';
+  return resources.some((resource) => resource.id === id) ? id : '';
+}
+
+const knownResourcePolicies = new Set(['BALANCED', 'PRESERVE_QUOTA', 'PREFER_PROVIDER']);
+
+/** Project.resource_policy is historically a JSON object, not always a string enum.
+ * Unsupported values must not become implicit scheduler policies. */
+export function directResourcePolicy(value: string | undefined): string {
+  const raw = (value || '').trim();
+  if (!raw) return 'BALANCED';
+  let policy = raw;
+  if (raw.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return 'BALANCED';
+      const data = parsed as Record<string, unknown>;
+      policy =
+        typeof data.policy === 'string'
+          ? data.policy
+          : typeof data.scheduler_policy === 'string'
+            ? data.scheduler_policy
+            : 'BALANCED';
+    } catch {
+      return 'BALANCED';
+    }
+  }
+  const normalized = policy.trim().toUpperCase();
+  return knownResourcePolicies.has(normalized) ? normalized : 'BALANCED';
+}
+
+export interface DirectSchedulerContext {
+  policy: string;
+  preferProvider: string;
+}
+
+/**
+ * Project.resource_policy is an untrusted, historical JSON string. A
+ * PREFER_PROVIDER request without an explicit provider is not a preference.
+ */
+export function directSchedulerContext(
+  value: string | undefined,
+  selectedProvider = '',
+): DirectSchedulerContext {
+  let preferred = '';
+  try {
+    const parsed: unknown = JSON.parse(value || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const config = parsed as Record<string, unknown>;
+      const raw = config.prefer_provider ?? config.preferred_provider ?? config.provider;
+      if (typeof raw === 'string') preferred = raw.trim().toLowerCase();
+    }
+  } catch {
+    // Legacy enum values are handled by directResourcePolicy below.
+  }
+  const override = selectedProvider.trim().toLowerCase();
+  const preferProvider = /^[a-z0-9][a-z0-9_-]{0,63}$/.test(override || preferred)
+    ? override || preferred
+    : '';
+  const configured = directResourcePolicy(value);
+  // The user's explicit preferred provider wins over passive balancing.
+  // Without a provider there is nothing for PREFER_PROVIDER to promote.
+  const policy = preferProvider
+    ? 'PREFER_PROVIDER'
+    : configured === 'PREFER_PROVIDER'
+      ? 'BALANCED'
+      : configured;
+  return { policy, preferProvider };
 }

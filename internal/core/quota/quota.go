@@ -3,17 +3,19 @@ package quota
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	sdkquota "github.com/IAPro-Community/IAPro-SDK/quota"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 )
 
 const (
@@ -54,9 +56,7 @@ func (e *Engine) Trustworthy(snap model.UsageSnapshot) bool {
 	// RATE_LIMITED belongs here: a provider that reports a block alongside exact
 	// window percentages has given us attributable data. Excluding it would throw
 	// away the most accurate reading we can get for an exhausted account.
-	switch snap.Status {
-	case model.UsageLive, model.UsageCached, model.UsageEstimated, model.UsageRateLimited:
-	default:
+	if !sdkquota.HasMeasuredPercent(string(snap.Status)) {
 		if debug {
 			slog.Debug("Trustworthy: false (bad status)", "status", snap.Status)
 		}
@@ -68,6 +68,11 @@ func (e *Engine) Trustworthy(snap model.UsageSnapshot) bool {
 		slog.Debug("Trustworthy: checking age", "source", snap.Source, "status", snap.Status, "fetchedAt", snap.FetchedAt, "age", age, "ttl", e.ttl, "trustworthy", trustworthy)
 	}
 	return trustworthy
+}
+
+func isAuthExpiredSnapshot(snap model.UsageSnapshot) bool {
+	return snap.Status == model.UsageError &&
+		strings.EqualFold(strings.TrimSpace(snap.DiagnosticCode), "AUTH_REQUIRED")
 }
 
 // GetCachedUsage returns the cached snapshot for a profile without triggering external requests.
@@ -123,7 +128,7 @@ func (e *Engine) GetCachedUsage(provider, profileName string) (model.UsageSnapsh
 	// A previous Nexus version could have persisted an UNKNOWN result after a
 	// failed refresh. If the profile still has a legacy quota.json, use it as
 	// the last-known source instead of losing the only usable observation.
-	if sourceFile == quotaFile && (snap.Status == model.UsageUnknown || snap.Status == "" || len(snap.Windows) == 0) {
+	if sourceFile == quotaFile && !isAuthExpiredSnapshot(snap) && (snap.Status == model.UsageUnknown || snap.Status == "" || len(snap.Windows) == 0) {
 		legacyFile := filepath.Join(root, "quota.json")
 		if legacyData, legacyErr := os.ReadFile(legacyFile); legacyErr == nil {
 			data = legacyData
@@ -133,10 +138,21 @@ func (e *Engine) GetCachedUsage(provider, profileName string) (model.UsageSnapsh
 		}
 	}
 
+	if isAuthExpiredSnapshot(snap) {
+		age := time.Since(snap.FetchedAt)
+		if snap.FetchedAt.IsZero() || age < -time.Minute || age > e.ttl {
+			snap.Status = model.UsageUnknown
+			snap.Source = model.SourceNone
+			snap.Windows = nil
+			return snap, false
+		}
+		return snap, true
+	}
+
 	// A cache file is not evidence of current capacity after the trust window.
 	// This applies to every provider, especially AGY where selecting a stale
 	// default profile can launch against the wrong Google account.
-	if statusHasMeasuredPercent(string(snap.Status)) && !e.Trustworthy(snap) {
+	if sdkquota.HasMeasuredPercent(string(snap.Status)) && !e.Trustworthy(snap) {
 		if debug {
 			slog.Debug("GetCachedUsage: cache not trustworthy", "provider", provider, "profile", profileName, "status", snap.Status, "fetchedAt", snap.FetchedAt, "age", time.Since(snap.FetchedAt))
 		}
@@ -399,12 +415,19 @@ func (e *Engine) SaveUsage(snap model.UsageSnapshot) error {
 	if err := os.WriteFile(tempFile, append(data, '\n'), 0600); err != nil {
 		return err
 	}
-
-	return os.Rename(tempFile, quotaFile)
+	if err := os.Rename(tempFile, quotaFile); err != nil {
+		// Never leave an orphaned temp snapshot behind on a failed rename: it
+		// is not a real cache and only accumulates in the profile directory.
+		_ = os.Remove(tempFile)
+		return err
+	}
+	return nil
 }
 
 // SaveUsageForScope refuses to persist data without a verifiable account
-// identity. This is the safe boundary for new adapters and ephemeral runs.
+// identity. This is the raw write primitive: it trusts the caller's scope.
+// A caller that persists the result of a probe MUST use PersistUsageForScope,
+// which additionally revalidates that the scope still owns the profile root.
 func (e *Engine) SaveUsageForScope(scope model.AccountScope, snap model.UsageSnapshot) error {
 	if !scope.Verifiable() {
 		return fmt.Errorf("cannot persist usage without a verifiable account scope")
@@ -415,6 +438,17 @@ func (e *Engine) SaveUsageForScope(scope model.AccountScope, snap model.UsageSna
 	return e.SaveUsage(snap)
 }
 
+// PersistUsageForScope is the persistence boundary for probe results. The write
+// only happens while scope still owns the profile root, so an observation that
+// outlived a deletion, recreation, rename or re-login is never cached.
+//
+// It reports usagegen.ErrSuperseded in that case.
+func (e *Engine) PersistUsageForScope(scope model.AccountScope, snap model.UsageSnapshot) error {
+	return usagegen.Persist(scope, func() error {
+		return e.SaveUsageForScope(scope, snap)
+	})
+}
+
 // SaveUsageForExecution is the persistence boundary for managed versus
 // unmanaged runs. Ephemeral executions intentionally produce no account-owned
 // cache, even when a provider returns useful usage data.
@@ -422,7 +456,7 @@ func (e *Engine) SaveUsageForExecution(scope model.AccountScope, snap model.Usag
 	if !managed {
 		return nil
 	}
-	return e.SaveUsageForScope(scope, snap)
+	return e.PersistUsageForScope(scope, snap)
 }
 
 // FormatFreshness returns human-readable age of a snapshot (e.g. "updated 12s ago").
@@ -450,63 +484,10 @@ func FormatFreshness(fetchedAt time.Time) string {
 	return fmt.Sprintf("%d days ago", days)
 }
 
-// RenderProgressBar builds an honest visual progress bar.
+// RenderProgressBar builds an honest visual progress bar. Rendering rules are
+// shared with the SDK so every IAPro surface shows the same bar.
 func RenderProgressBar(status model.UsageStatus, remainingPercent *float64, width int) string {
-	if width < 6 {
-		width = 10
-	}
-
-	switch status {
-	// RATE_LIMITED now carries exact percentages when it comes from the official
-	// provider read. Rendering the bar keeps the consumption visible; the status
-	// column is what tells the operator the account is blocked.
-	case model.UsageLive, model.UsageCached, model.UsageEstimated, model.UsageRateLimited:
-		if remainingPercent == nil {
-			if status == model.UsageRateLimited {
-				return formatProgressLabel("LIMITED", width)
-			}
-			return formatProgressLabel("UNKNOWN", width)
-		}
-		pct := *remainingPercent
-		if pct < 0 {
-			pct = 0
-		}
-		if pct > 100 {
-			pct = 100
-		}
-		fillCount := int((pct / 100.0) * float64(width))
-		if fillCount > width {
-			fillCount = width
-		}
-		emptyCount := width - fillCount
-
-		// On Windows console (cmd.exe, PowerShell, legacy OEM code pages CP437/CP850/CP1252),
-		// UTF-8 block characters (█, ░) frequently render as '???' or mojibake.
-		// We use universal ASCII characters (# and -) on Windows to ensure 100% clean rendering.
-		if runtime.GOOS == "windows" {
-			return "[" + strings.Repeat("#", fillCount) + strings.Repeat("-", emptyCount) + "]"
-		}
-		return "[" + strings.Repeat("█", fillCount) + strings.Repeat("░", emptyCount) + "]"
-
-	case model.UsageUnsupported:
-		return formatProgressLabel("UNSUPPORT", width)
-
-	case model.UsageError:
-		return formatProgressLabel("ERROR", width)
-
-	default:
-		return formatProgressLabel("UNKNOWN", width)
-	}
-}
-
-func formatProgressLabel(label string, width int) string {
-	if len(label) >= width {
-		return "[" + label[:width] + "]"
-	}
-	pad := width - len(label)
-	left := pad / 2
-	right := pad - left
-	return "[" + strings.Repeat(" ", left) + label + strings.Repeat(" ", right) + "]"
+	return sdkquota.RenderProgressBar(status, remainingPercent, width)
 }
 
 // RenderShortStatus returns a compact 1-line representation for tables and status bars.
@@ -539,7 +520,18 @@ func (e *Engine) BatchFetch(ctx context.Context, profiles []model.Profile, fetch
 			snap := fetcher(ctx, prof)
 			if prof.AccountScope.Verifiable() {
 				snap.AccountScope = prof.AccountScope
-				_ = e.SaveUsageForScope(prof.AccountScope, snap)
+				if err := e.PersistUsageForScope(prof.AccountScope, snap); errors.Is(err, usagegen.ErrSuperseded) {
+					// The generation changed while the batch ran: the probe answer
+					// belongs to credentials that are gone, so it is not returned as
+					// current evidence either.
+					snap = model.UsageSnapshot{
+						ProviderID: prof.Provider,
+						ProfileID:  prof.Name,
+						Status:     model.UsageUnknown,
+						Source:     model.SourceNone,
+						FetchedAt:  time.Now(),
+					}
+				}
 			}
 
 			mu.Lock()

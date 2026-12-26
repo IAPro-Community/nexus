@@ -55,13 +55,13 @@ func TestPreviewPlanExecutionUsesExistingMatcherAndResourceSchedulerWithoutMutat
 		{
 			ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 			Authenticated: true, Available: true, Health: "healthy",
-			QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.80,
+			QuotaView: quotaTestView("codex", "main", 0.80), QuotaRemaining: 0.80,
 			Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 		},
 		{
 			ID: "claude-low", Provider: "claude", Profile: "default", DisplayName: "Claude low",
 			Authenticated: true, Available: true, Health: "healthy",
-			QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.25,
+			QuotaView: quotaTestView("claude", "default", 0.25), QuotaRemaining: 0.25,
 			Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 		},
 	}
@@ -171,7 +171,7 @@ func TestPreviewPlanExecutionExplainsSpecialistCreationWithoutStartingAgent(t *t
 	accounts := []ProviderAccount{{
 		ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.70,
+		QuotaView: quotaTestView("codex", "main", 0.70), QuotaRemaining: 0.70,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 
@@ -258,7 +258,7 @@ func TestPreviewPlanExecutionRequiresCostConfirmationWithoutClaimingHeadroom(t *
 	accounts := []ProviderAccount{{
 		ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.80,
+		QuotaView: quotaTestView("codex", "main", 0.80), QuotaRemaining: 0.80,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 
@@ -326,9 +326,9 @@ func TestExecutionPreviewAdmissionUsesApprovedAutonomyContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	accounts := []ProviderAccount{{
-		ID: "gemini-main", Provider: "gemini", Profile: "default", DisplayName: "Gemini",
+		ID: "cursor-main", Provider: "cursor", Profile: "default", DisplayName: "Cursor",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.8,
+		QuotaView: quotaTestView("cursor", "default", 0.8), QuotaRemaining: 0.8,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 

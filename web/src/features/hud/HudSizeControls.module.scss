@@ -1,0 +1,74 @@
+.controls {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-line);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  /* When the panel is narrow the value moves to its own line instead of being
+     clipped at the right edge (seen on the native GTK/WebKit HUD). */
+  flex-wrap: wrap;
+  /* Keep the right-aligned value clear of the overlay scrollbar lane. */
+  padding-right: var(--nx-space-2);
+}
+
+.caption {
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-weight: 600;
+  /* The caption must never be squeezed by the value on the right. */
+  flex: 0 0 auto;
+}
+
+.current {
+  color: var(--hud-muted);
+  font-size: 9px;
+  text-align: right;
+  /* Flex items default to min-width:auto; a nowrap value keeps the word intact
+     and lets flex-wrap move it to the next line instead of clipping it. */
+  min-width: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.option {
+  min-width: 84px;
+  flex: 1;
+  padding: 7px 8px;
+  border: 1px solid #3a4e68;
+  border-radius: 8px;
+  background: #1a2a3f;
+  color: #cfe0f7;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.option[data-active='true'] {
+  border-color: #83a9ec;
+  background: #2c4160;
+  color: var(--hud-text);
+}
+
+.option:hover,
+.option:focus-visible {
+  border-color: #83a9ec;
+  outline: 2px solid #83a9ec;
+  outline-offset: 1px;
+}
+
+.option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

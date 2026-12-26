@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -193,5 +194,34 @@ func TestCostPreferencesDefaultsRoundTripAndValidation(t *testing.T) {
 	invalid.HardLimitMicroUSD = 1_000_000
 	if err := s.PutCostPreferences(invalid); err == nil {
 		t.Fatal("inverted budget thresholds must be rejected")
+	}
+}
+
+func TestCostObservationOutcomeMatchesCommittedRow(t *testing.T) {
+	s := openTestStore(t)
+	obs := CostObservation{
+		Source: "test", InvocationID: "run-1", CostKind: CostKindUnknown,
+		ObservedAt: time.Now().UTC(), InputTokens: int64ptr(10),
+	}
+	first, inserted, err := s.RecordCostObservationWithOutcome(obs)
+	if err != nil || !inserted || first.ID == "" {
+		t.Fatalf("first insert got %+v, inserted=%v, err=%v", first, inserted, err)
+	}
+	replayed, inserted, err := s.RecordCostObservationWithOutcome(obs)
+	if err != nil || inserted || replayed.ID != first.ID {
+		t.Fatalf("replay got %+v, inserted=%v, err=%v", replayed, inserted, err)
+	}
+	obs.InputTokens = int64ptr(11)
+	if _, inserted, err = s.RecordCostObservationWithOutcome(obs); inserted || !errors.Is(err, ErrCostObservationConflict) {
+		t.Fatalf("divergent replay inserted=%v, err=%v", inserted, err)
+	}
+
+	obs.InvocationID = ""
+	unkeyed, inserted, err := s.RecordCostObservationWithOutcome(obs)
+	if err != nil || !inserted {
+		t.Fatalf("unkeyed insert inserted=%v, err=%v", inserted, err)
+	}
+	if _, inserted, err = s.RecordCostObservationWithOutcome(unkeyed); inserted || err == nil {
+		t.Fatalf("duplicate row ID inserted=%v, err=%v", inserted, err)
 	}
 }

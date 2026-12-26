@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -74,24 +73,18 @@ func readHostAuthLedger() []hostAuthObservation {
 }
 
 func readHostAuthLedgerLocked(path string) ([]hostAuthObservation, error) {
-	f, err := os.Open(path)
+	var out []hostAuthObservation
+	err := forEachJSONLFile(path, 0, func(line []byte) error {
+		var rec hostAuthObservation
+		if json.Unmarshal(line, &rec) == nil && rec.AccountID != "" {
+			out = append(out, rec)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var out []hostAuthObservation
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var rec hostAuthObservation
-		if json.Unmarshal([]byte(line), &rec) == nil && rec.AccountID != "" {
-			out = append(out, rec)
-		}
-	}
-	return out, sc.Err()
+	return out, nil
 }
 
 // hostOwnedAt reports whether accountID owned the host login at the given time.

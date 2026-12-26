@@ -4,14 +4,22 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	"github.com/IAPro-Community/nexus/internal/update"
 )
@@ -23,6 +31,9 @@ func newTestClient(t *testing.T) (*http.Client, *Server) {
 		t.Fatalf("create server: %v", err)
 	}
 	go func() { _ = srv.Start() }()
+	// The process-wide store keeps nexus.db open; Windows cannot delete the
+	// temp directory while it is held, so release it after the server stops.
+	t.Cleanup(nexus.ReleaseDefault)
 	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
 
 	jar, _ := cookiejar.New(nil)
@@ -37,6 +48,310 @@ func newTestClient(t *testing.T) (*http.Client, *Server) {
 		t.Fatalf("bootstrap POST returned %d", resp.StatusCode)
 	}
 	return client, srv
+}
+
+func TestMaestroVerifyEndpointEnforcesMethodAndStrictJSONContract(t *testing.T) {
+	client, srv, csrf := csrfClient(t)
+	getResponse, err := client.Get(srv.URL() + "/api/v1/maestro/verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = getResponse.Body.Close()
+	if getResponse.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET verification status = %d, want %d", getResponse.StatusCode, http.StatusMethodNotAllowed)
+	}
+	for _, body := range []string{
+		`{"unknown":true}`,
+		`{"checks":[]} {}`,
+	} {
+		request, requestErr := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/maestro/verify", strings.NewReader(body))
+		if requestErr != nil {
+			t.Fatal(requestErr)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-CSRF-Token", csrf)
+		response, postErr := client.Do(request)
+		if postErr != nil {
+			t.Fatal(postErr)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid verification body %q status = %d, want %d", body, response.StatusCode, http.StatusBadRequest)
+		}
+	}
+}
+
+type interventionRestartExecutor struct {
+	blockFirstAllocation bool
+	allocationStarted    chan struct{}
+	effects              *atomic.Int32
+}
+
+func (e *interventionRestartExecutor) Allocate(ctx context.Context, _ *runner.MissionRun, _ *runner.PackageRun) (runner.AllocationResult, error) {
+	if e.blockFirstAllocation {
+		close(e.allocationStarted)
+		<-ctx.Done()
+		return runner.AllocationResult{}, ctx.Err()
+	}
+	return runner.AllocationResult{AgentID: "agent-restart-e2e", Workspace: "."}, nil
+}
+
+func (*interventionRestartExecutor) Compile(context.Context, *runner.MissionRun, *runner.PackageRun) (runner.PromptArtifact, error) {
+	return runner.PromptArtifact{VersionID: "prompt-restart-e2e", Content: "continue safely"}, nil
+}
+
+func (e *interventionRestartExecutor) Execute(context.Context, *runner.MissionRun, *runner.PackageRun, string) (runner.ExecutionResult, error) {
+	e.effects.Add(1)
+	return runner.ExecutionResult{RuntimeID: "runtime-restart-e2e"}, nil
+}
+
+func (*interventionRestartExecutor) Review(context.Context, *runner.MissionRun, *runner.PackageRun) (runner.ReviewVerdict, error) {
+	return runner.ReviewVerdict{Approved: true, ReviewerAgentID: "reviewer-restart-e2e", ReviewedAt: time.Now().UTC()}, nil
+}
+
+func newInterventionRouteServer(auth *AuthManager, service *nexus.Nexus) *httptest.Server {
+	handler := &NexusHandler{
+		auth:  auth,
+		nexus: service,
+		runs:  nexus.NewRunApplicationService(service),
+	}
+	server := &Server{auth: auth}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/runs/", server.routeRun(handler))
+	return httptest.NewServer(mux)
+}
+
+func requestResolveIntervention(t *testing.T, client *http.Client, baseURL, sessionID, csrfToken, runID string) *http.Response {
+	t.Helper()
+	body := strings.NewReader(`{"intervention_id":"intervention-http-restart","version":3,"option_id":"replan-package","resolved_by":"test-user"}`)
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/api/v1/runs/"+runID+"/resolve-intervention", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+sessionID)
+	req.Header.Set("X-CSRF-Token", csrfToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("POST resolve intervention: %v", err)
+	}
+	return resp
+}
+
+func TestResolveInterventionHTTPDecisionSurvivesServerRestartExactlyOnce(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "nexus.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "HTTP restart", CanonicalPath: t.TempDir()})
+	if err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+	plan, err := st.CreateWorkPlan(store.WorkPlan{ProjectID: project.ID, Title: "HTTP restart plan"})
+	if err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	contract := runner.DefaultAutonomyContract()
+	contract.RequireVerification = false
+	contract.MaxTotalIterations = 20
+	run := &runner.MissionRun{
+		ID: "run-http-restart", PlanID: plan.ID, PlanRevision: plan.CurrentRevision, ProjectID: project.ID,
+		State: runner.StateBlockedNeedsUser, Contract: contract, StartedAt: now, UpdatedAt: now,
+		PackageRuns: []runner.PackageRun{{
+			ID: "pkg-http-restart", PackageID: "pkg-http-restart", State: runner.StateFailed,
+			DispatchState: runner.DispatchFailedBeforeDispatch,
+		}},
+		NeedsHuman: &runner.HumanIntervention{
+			ID: "intervention-http-restart", Version: 3, MissionID: "run-http-restart",
+			TaskID: "pkg-http-restart", Timestamp: now,
+			Options: []runner.InterventionOption{{ID: "replan-package", Operation: runner.InterventionReplanPackage, PackageID: "pkg-http-restart"}},
+		},
+	}
+	payload, err := json.Marshal(run)
+	if err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+	if err := st.UpsertMissionRun(store.MissionRunRecord{
+		ID: run.ID, PlanID: run.PlanID, ProjectID: run.ProjectID, State: string(run.State),
+		PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+
+	var effects atomic.Int32
+	firstExecutor := &interventionRestartExecutor{blockFirstAllocation: true, allocationStarted: make(chan struct{}), effects: &effects}
+	firstService := nexus.NewWithStoreAndExecutor(st, firstExecutor)
+	t.Cleanup(firstService.Shutdown)
+	authDir := t.TempDir()
+	firstAuth, _, err := NewAuthManagerWithStore("127.0.0.1", "0", authDir)
+	if err != nil {
+		firstService.Shutdown()
+		t.Fatal(err)
+	}
+	session, err := firstAuth.CreateSession()
+	if err != nil {
+		firstService.Shutdown()
+		t.Fatal(err)
+	}
+	firstAuth.SetDesktopSession(session)
+	firstServer := newInterventionRouteServer(firstAuth, firstService)
+	t.Cleanup(firstServer.Close)
+	client := firstServer.Client()
+	response := requestResolveIntervention(t, client, firstServer.URL, session.ID, session.CSRFToken, run.ID)
+	if response.StatusCode != http.StatusOK {
+		response.Body.Close()
+		firstServer.Close()
+		firstService.Shutdown()
+		t.Fatalf("resolve status=%d, want %d", response.StatusCode, http.StatusOK)
+	}
+	response.Body.Close()
+	select {
+	case <-firstExecutor.allocationStarted:
+	case <-time.After(2 * time.Second):
+		firstServer.Close()
+		firstService.Shutdown()
+		t.Fatal("first worker did not stop at the pre-dispatch allocation barrier")
+	}
+	if got := effects.Load(); got != 0 {
+		firstServer.Close()
+		firstService.Shutdown()
+		t.Fatalf("external side effects before simulated restart=%d, want 0", got)
+	}
+
+	duplicate := requestResolveIntervention(t, client, firstServer.URL, session.ID, session.CSRFToken, run.ID)
+	if duplicate.StatusCode != http.StatusOK {
+		duplicate.Body.Close()
+		firstServer.Close()
+		firstService.Shutdown()
+		t.Fatalf("duplicate resolution status=%d, want %d", duplicate.StatusCode, http.StatusOK)
+	}
+	duplicate.Body.Close()
+	events, err := st.ListMissionRunEvents(run.ID)
+	if err != nil || len(events) != 2 {
+		firstServer.Close()
+		firstService.Shutdown()
+		t.Fatalf("durable resolution outbox events=%d err=%v, want exactly 2", len(events), err)
+	}
+	for _, event := range events {
+		if event.IdempotencyKey == "" || (event.EventType != "human_intervention.resolved" && event.EventType != "mission.resume_requested") {
+			firstServer.Close()
+			firstService.Shutdown()
+			t.Fatalf("unexpected intervention outbox event: %+v", event)
+		}
+	}
+
+	firstServer.Close()
+	preRestart, err := firstService.Runner().GetRun(ctx, run.ID)
+	if err != nil {
+		firstService.Shutdown()
+		t.Fatal(err)
+	}
+	if preRestart.State != runner.StateExecuting || len(preRestart.PackageRuns) != 1 || preRestart.PackageRuns[0].State != runner.StateAllocating || preRestart.ResumeRequest == nil || preRestart.ResumeRequest.Status != "STARTED" {
+		firstService.Shutdown()
+		t.Fatalf("restart checkpoint=%+v, want durable EXECUTING with package ALLOCATING and resume STARTED", preRestart)
+	}
+	if preRestart.NeedsHuman == nil || preRestart.NeedsHuman.Resolution == nil {
+		firstService.Shutdown()
+		t.Fatalf("human resolution was not durable at restart checkpoint: %+v", preRestart.NeedsHuman)
+	}
+	for _, event := range events {
+		if event.IdempotencyKey != preRestart.NeedsHuman.Resolution.IdempotencyKey {
+			firstService.Shutdown()
+			t.Fatalf("outbox event %s key=%q differs from resolution key=%q", event.EventType, event.IdempotencyKey, preRestart.NeedsHuman.Resolution.IdempotencyKey)
+		}
+	}
+	stopCtx, stopCancel := context.WithTimeout(ctx, 2*time.Second)
+	if err := firstService.ShutdownContext(stopCtx); err != nil {
+		stopCancel()
+		t.Fatal(err)
+	}
+	stopCancel()
+
+	reopened, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondExecutor := &interventionRestartExecutor{effects: &effects}
+	secondService := nexus.NewWithStoreAndExecutor(reopened, secondExecutor)
+	t.Cleanup(secondService.Shutdown)
+	secondAuth, _, err := NewAuthManagerWithStore("127.0.0.1", "0", authDir)
+	if err != nil {
+		secondService.Shutdown()
+		t.Fatal(err)
+	}
+	persistedAfterRestart, err := secondService.Runner().GetRun(ctx, run.ID)
+	if err != nil {
+		secondService.Shutdown()
+		t.Fatal(err)
+	}
+	if persistedAfterRestart.State != runner.StateExecuting || len(persistedAfterRestart.PackageRuns) != 1 || persistedAfterRestart.PackageRuns[0].State != runner.StateAllocating || persistedAfterRestart.ResumeRequest == nil || persistedAfterRestart.ResumeRequest.Status != "STARTED" {
+		secondService.Shutdown()
+		t.Fatalf("reopened checkpoint=%+v, want EXECUTING with package ALLOCATING and resume STARTED", persistedAfterRestart)
+	}
+	secondServer := newInterventionRouteServer(secondAuth, secondService)
+	t.Cleanup(secondServer.Close)
+	if err := secondService.RecoverMissionRuns(ctx); err != nil {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("recover mission after restart: %v", err)
+	}
+	waitCtx, waitCancel := context.WithTimeout(ctx, 5*time.Second)
+	final, err := secondService.WaitMissionWorker(waitCtx, run.ID)
+	waitCancel()
+	if err != nil {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("wait for recovered mission: %v", err)
+	}
+	if final.State != runner.StateCompletedVerified || final.ResumeRequest == nil || final.ResumeRequest.Status != "COMPLETED" {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("recovered mission did not reach verified terminal state: %+v", final)
+	}
+	if got := effects.Load(); got != 1 {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("external execution count after restart=%d, want exactly 1", got)
+	}
+	events, err = reopened.ListMissionRunEvents(run.ID)
+	if err != nil || len(events) != 2 {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("outbox events after restart=%d err=%v, want exactly 2", len(events), err)
+	}
+	getRequest, err := http.NewRequest(http.MethodGet, secondServer.URL+"/api/v1/runs/"+run.ID, nil)
+	if err != nil {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatal(err)
+	}
+	getRequest.Header.Set("Authorization", "Bearer "+session.ID)
+	getResponse, err := secondServer.Client().Do(getRequest)
+	if err != nil {
+		secondServer.Close()
+		secondService.Shutdown()
+		t.Fatalf("GET recovered mission from restarted server: %v", err)
+	}
+	var serverFinal runner.MissionRun
+	decodeErr := json.NewDecoder(getResponse.Body).Decode(&serverFinal)
+	getResponse.Body.Close()
+	secondServer.Close()
+	if decodeErr != nil || getResponse.StatusCode != http.StatusOK || serverFinal.State != runner.StateCompletedVerified {
+		secondService.Shutdown()
+		t.Fatalf("restarted server response status=%d state=%s decode_err=%v", getResponse.StatusCode, serverFinal.State, decodeErr)
+	}
+	if err := secondService.ShutdownContext(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // csrfClient returns an authenticated client plus the CSRF token.
@@ -57,6 +372,124 @@ func csrfClient(t *testing.T) (*http.Client, *Server, string) {
 		t.Fatal("session not authenticated / no CSRF token")
 	}
 	return client, srv, sess.CSRFToken
+}
+
+func TestUpdatePlanReturnsConflictForStaleRevision(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_FLOW", "true")
+	client, srv, csrf := csrfClient(t)
+	n := nexus.Default()
+	st, err := n.OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "Plan revision conflict", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := st.CreateWorkPlan(store.WorkPlan{ProjectID: project.ID, Title: "Original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stale := *created
+	current := *created
+	current.Title = "Saved current edit"
+	if _, _, err := n.UpdateWorkPlan(context.Background(), current, "current edit"); err != nil {
+		t.Fatalf("persist current edit: %v", err)
+	}
+	stale.Title = "Stale edit"
+	body, err := json.Marshal(map[string]any{
+		"plan":           stale,
+		"change_summary": "stale edit",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPut, srv.URL()+"/api/v1/plans/"+created.ID, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-CSRF-Token", csrf)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("PUT stale plan: %v", err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("stale plan response status=%d, want %d", response.StatusCode, http.StatusConflict)
+	}
+
+	getResponse, err := client.Get(srv.URL() + "/api/v1/plans/" + created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer getResponse.Body.Close()
+	var latest struct {
+		Plan store.WorkPlan `json:"plan"`
+	}
+	if err := json.NewDecoder(getResponse.Body).Decode(&latest); err != nil {
+		t.Fatal(err)
+	}
+	if latest.Plan.CurrentRevision != 2 || latest.Plan.Title != "Saved current edit" {
+		t.Fatalf("stale HTTP update changed the plan: revision=%d title=%q", latest.Plan.CurrentRevision, latest.Plan.Title)
+	}
+}
+
+func TestHostSessionImportRequiresCSRF(t *testing.T) {
+	client, srv, _ := csrfClient(t)
+	resp, err := client.Post(srv.URL()+"/api/v1/profiles/import-host-sessions", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("post host session import without CSRF token: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for host session import without CSRF token, got %d", resp.StatusCode)
+	}
+}
+
+func TestResolveRunInterventionRejectsMalformedAndNonPositiveVersion(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	client, srv, csrf := csrfClient(t)
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "malformed JSON", body: `{"intervention_id":`, want: "invalid body"},
+		{name: "trailing JSON value", body: `{"intervention_id":"intv","version":1,"option_id":"verify"} {}`, want: "invalid body"},
+		{name: "missing version", body: `{"intervention_id":"intv","option_id":"verify"}`, want: "intervention_id, version and option_id are required"},
+		{name: "zero version", body: `{"intervention_id":"intv","version":0,"option_id":"verify"}`, want: "intervention_id, version and option_id are required"},
+		{name: "negative version", body: `{"intervention_id":"intv","version":-1,"option_id":"verify"}`, want: "intervention_id, version and option_id are required"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/runs/missing-run/resolve-intervention", strings.NewReader(test.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("X-CSRF-Token", csrf)
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatalf("resolve intervention: %v", err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status=%d, want %d", resp.StatusCode, http.StatusBadRequest)
+			}
+			var payload struct {
+				Error string `json:"error"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Error != test.want {
+				t.Fatalf("error=%q, want %q", payload.Error, test.want)
+			}
+		})
+	}
 }
 
 func TestNexusProjectsAndAgentsAPI(t *testing.T) {
@@ -219,6 +652,18 @@ func TestNexusProjectsAndAgentsAPI(t *testing.T) {
 		t.Errorf("delete agent expected 200, got %d", resp.StatusCode)
 	}
 
+	// DELETE is idempotent for stale UI/surface references.
+	dreq, _ = http.NewRequest(http.MethodDelete, base+"/api/v1/agents/"+agent.ID, nil)
+	dreq.Header.Set("X-CSRF-Token", csrf)
+	resp, err = client.Do(dreq)
+	if err != nil {
+		t.Fatalf("repeat delete agent: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("repeat delete agent expected 200, got %d", resp.StatusCode)
+	}
+
 	// Delete project.
 	pdreq, _ := http.NewRequest(http.MethodDelete, base+"/api/v1/projects/"+proj.ID, nil)
 	pdreq.Header.Set("X-CSRF-Token", csrf)
@@ -360,6 +805,12 @@ func TestNexusCSRFEnforcement(t *testing.T) {
 	assertNoCSRF(http.MethodPut, "/api/v1/projects/"+proj.ID+"/layout", []byte(`{"layout":"{}"}`))
 	assertBadCSRF(http.MethodPut, "/api/v1/projects/"+proj.ID+"/layout", []byte(`{"layout":"{}"}`))
 
+	// Maestro preview POST must remain behind routeProject CSRF (even though
+	// it cannot execute an agent). Never allow a browser to probe local CLIs
+	// without the authenticated project session.
+	assertNoCSRF(http.MethodPost, "/api/v1/projects/"+proj.ID+"/maestro/route-preview", []byte(`{"artifact_id":"forged"}`))
+	assertBadCSRF(http.MethodPost, "/api/v1/projects/"+proj.ID+"/maestro/route-preview", []byte(`{"artifact_id":"forged"}`))
+
 	// Agent create POST without CSRF.
 	assertNoCSRF(http.MethodPost, "/api/v1/projects/"+proj.ID+"/agents", []byte(`{"name":"x"}`))
 	assertBadCSRF(http.MethodPost, "/api/v1/projects/"+proj.ID+"/agents", []byte(`{"name":"x"}`))
@@ -381,6 +832,22 @@ func TestNexusCSRFEnforcement(t *testing.T) {
 
 	assertNoCSRF(http.MethodPost, "/api/v1/agents/"+agent.ID+"/recover", nil)
 	assertBadCSRF(http.MethodPost, "/api/v1/agents/"+agent.ID+"/recover", nil)
+
+	// Typed attention replies are session-bound mutations and must use CSRF.
+	attentionPath := "/api/v1/runtimes/unknown-attention-runtime/respond-attention"
+	attentionBody := []byte(`{"input":"y","attention_fingerprint":"fingerprint","attention_revision":1,"attention_generation":"1:1"}`)
+	assertNoCSRF(http.MethodPost, attentionPath, attentionBody)
+	assertBadCSRF(http.MethodPost, attentionPath, attentionBody)
+	unauthenticated := &http.Client{}
+	unauthenticatedRequest, _ := http.NewRequest(http.MethodPost, base+attentionPath, bytes.NewReader(attentionBody))
+	unauthenticatedResponse, unauthenticatedErr := unauthenticated.Do(unauthenticatedRequest)
+	if unauthenticatedErr != nil {
+		t.Fatalf("unauthenticated attention response: %v", unauthenticatedErr)
+	}
+	unauthenticatedResponse.Body.Close()
+	if unauthenticatedResponse.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("attention response without a session status=%d, want 401", unauthenticatedResponse.StatusCode)
+	}
 
 	// --- authMiddleware routes (projects list) ---
 	// Project list POST without CSRF.
@@ -419,6 +886,31 @@ func TestNexusCSRFEnforcement(t *testing.T) {
 	pdreq.Header.Set("X-CSRF-Token", csrf)
 	pdresp, _ := client.Do(pdreq)
 	pdresp.Body.Close()
+
+	// A revoked browser session cannot continue submitting attention responses.
+	authRequest := httptest.NewRequest(http.MethodGet, base+"/api/v1/session", nil)
+	sessionURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cookie := range client.Jar.Cookies(sessionURL) {
+		authRequest.AddCookie(cookie)
+	}
+	session := srv.auth.AuthenticateRequest(authRequest)
+	if session == nil {
+		t.Fatal("test session disappeared before revocation")
+	}
+	srv.auth.RevokeSession(session.ID)
+	revokedRequest, _ := http.NewRequest(http.MethodPost, base+attentionPath, bytes.NewReader(attentionBody))
+	revokedRequest.Header.Set("X-CSRF-Token", csrf)
+	revokedResponse, revokedErr := client.Do(revokedRequest)
+	if revokedErr != nil {
+		t.Fatalf("revoked attention response: %v", revokedErr)
+	}
+	revokedResponse.Body.Close()
+	if revokedResponse.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked session attention response status=%d, want 401", revokedResponse.StatusCode)
+	}
 }
 
 func TestAgentConfigApplyRejectsUnallocatedProvider(t *testing.T) {
@@ -464,6 +956,130 @@ func TestAgentConfigApplyRejectsUnallocatedProvider(t *testing.T) {
 	defer applyResp.Body.Close()
 	if applyResp.StatusCode != http.StatusConflict {
 		t.Fatalf("unallocated provider must be rejected, got %d", applyResp.StatusCode)
+	}
+}
+
+func TestAuthenticatedAgentCancellationStopsRuntimeWithoutOrphan(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	nexus.ResetDefaultForTest()
+	registry.ResetDefaultRegistryForTest()
+	t.Cleanup(func() {
+		nexus.ResetDefaultForTest()
+		registry.ResetDefaultRegistryForTest()
+	})
+
+	client, srv, csrf := csrfClient(t)
+	projectBody, _ := json.Marshal(map[string]string{"name": "Cancellation integration", "path": t.TempDir()})
+	projectReq, _ := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/projects", bytes.NewReader(projectBody))
+	projectReq.Header.Set("X-CSRF-Token", csrf)
+	projectResp, err := client.Do(projectReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project store.Project
+	if projectResp.StatusCode != http.StatusCreated {
+		_ = projectResp.Body.Close()
+		t.Fatalf("create project status = %d, want %d", projectResp.StatusCode, http.StatusCreated)
+	}
+	if err := json.NewDecoder(projectResp.Body).Decode(&project); err != nil {
+		_ = projectResp.Body.Close()
+		t.Fatal(err)
+	}
+	_ = projectResp.Body.Close()
+
+	agentReq, _ := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/projects/"+project.ID+"/agents", strings.NewReader(`{"name":"Cancelable agent"}`))
+	agentReq.Header.Set("X-CSRF-Token", csrf)
+	agentResp, err := client.Do(agentReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var agent store.Agent
+	if agentResp.StatusCode != http.StatusCreated {
+		_ = agentResp.Body.Close()
+		t.Fatalf("create agent status = %d, want %d", agentResp.StatusCode, http.StatusCreated)
+	}
+	if err := json.NewDecoder(agentResp.Body).Decode(&agent); err != nil {
+		_ = agentResp.Body.Close()
+		t.Fatal(err)
+	}
+	_ = agentResp.Body.Close()
+
+	// Start a real supervised diagnostic runtime in standalone mode. The HTTP
+	// stop request below still passes through the authenticated API and the
+	// production stop barrier; no external provider or quota is used.
+	n := nexus.Default()
+	st, err := n.OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err = st.GetAgent(agent.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeID := "runtime_a2_cancel_fixture"
+	runtimeSession, err := launcher.Default().Launch(context.Background(), launcher.LaunchOptions{
+		RuntimeID:   runtimeID,
+		AgentID:     agent.ID,
+		ProjectID:   project.ID,
+		ProjectName: project.Name,
+		ProviderID:  "fake",
+		ProfileID:   "default",
+		Workspace:   project.CanonicalPath,
+		Standalone:  true,
+		Timeout:     5 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("start supervised diagnostic runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = launcher.Default().Stop(runtimeID) })
+	if !runtimeSession.IsActive() {
+		t.Fatalf("diagnostic runtime did not become active: %+v", runtimeSession)
+	}
+	if _, err := st.AddGeneration(store.RuntimeGeneration{
+		AgentID:   agent.ID,
+		RuntimeID: runtimeID,
+		Provider:  "fake",
+		Profile:   "default",
+		StartedAt: time.Now().UTC(),
+		State:     "RUNNING",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	agent.Status = store.AgentWorking
+	if err := st.UpdateAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+
+	stopReq, _ := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/agents/"+agent.ID+"/stop", nil)
+	stopReq.Header.Set("X-CSRF-Token", csrf)
+	stopResp, err := client.Do(stopReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stopResp.Body.Close()
+	if stopResp.StatusCode != http.StatusOK {
+		t.Fatalf("stop agent status = %d, want %d", stopResp.StatusCode, http.StatusOK)
+	}
+
+	stoppedAgent, err := st.GetAgent(agent.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stoppedAgent.Status != store.AgentStopped {
+		t.Fatalf("agent status after cancellation = %q, want %q", stoppedAgent.Status, store.AgentStopped)
+	}
+	generation, err := st.CurrentGeneration(agent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generation.RuntimeID != runtimeID || generation.StoppedAt == nil {
+		t.Fatalf("runtime generation was not stopped: %+v", generation)
+	}
+	stoppedRuntime, ok := n.RuntimeRegistry().Get(generation.RuntimeID)
+	if ok && stoppedRuntime.IsActive() {
+		t.Fatalf("runtime remains active after cancellation: found=%t runtime=%+v", ok, stoppedRuntime)
 	}
 }
 
@@ -599,6 +1215,226 @@ func TestSystemUpdatesUsesSharedNexusUpdateService(t *testing.T) {
 	}
 	if payload.LatestVersion != "1.1.0" || !payload.UpdateAvailable || payload.UpdateError != "" {
 		t.Fatalf("shared Nexus update result was not exposed: %+v", payload)
+	}
+}
+
+func TestOfficialNexusInstallerLinkAllowlist(t *testing.T) {
+	cases := []struct {
+		url  string
+		want bool
+	}{
+		{"https://github.com/IAPro-Community/nexus/releases/download/channel-beta/nexus-setup-Windows_x86_64.exe", true},
+		{"https://github.com/IAPro-Community/nexus/releases/download/v1.0.0/nexus-installer_Darwin_arm64.pkg", true},
+		{"https://github.com/attacker/nexus/releases/download/v1.0.0/payload.exe", false},
+		{"https://github.com.evil.example/IAPro-Community/nexus/releases/download/v1/payload.exe", false},
+		{"http://github.com/IAPro-Community/nexus/releases/download/v1/payload.exe", false},
+		{"https://example.com/IAPro-Community/nexus/releases/download/v1/payload.exe", false},
+		{"https://github.com@evil.example/IAPro-Community/nexus/releases/download/v1/payload.exe", false},
+		{"https://github.com:444/IAPro-Community/nexus/releases/download/v1/payload.exe", false},
+	}
+	for _, tc := range cases {
+		if got := isOfficialNexusInstallerURL(tc.url); got != tc.want {
+			t.Errorf("isOfficialNexusInstallerURL(%q)=%t, want %t", tc.url, got, tc.want)
+		}
+	}
+}
+
+func TestSystemUpdatesExposesSignedInstallerOnlyFromOfficialRelease(t *testing.T) {
+	prev := checkNexusUpdate
+	url := "https://github.com/IAPro-Community/nexus/releases/download/channel-beta/nexus-setup-Windows_x86_64.exe"
+	checkNexusUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		return &update.CheckResult{
+			CurrentVersion:     "1.0.0-beta.10",
+			LatestVersion:      "1.0.0-beta.11",
+			Channel:            "beta",
+			UpdateAvailable:    true,
+			InstallationMethod: update.MethodDesktop,
+			InstallerArtifact:  &update.Artifact{URL: url, Target: update.TargetNSIS},
+		}, nil
+	}
+	t.Cleanup(func() { checkNexusUpdate = prev })
+
+	client, srv, _ := csrfClient(t)
+	resp, err := client.Get(srv.URL() + "/api/v1/system/updates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		InstallerURL string `json:"nexus_installer_url"`
+		ReleaseURL   string `json:"nexus_release_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.InstallerURL != url {
+		t.Fatalf("official installer missing: %+v", payload)
+	}
+	if payload.ReleaseURL != "https://github.com/IAPro-Community/nexus/releases/tag/channel-beta" {
+		t.Fatalf("invalid official release page: %+v", payload)
+	}
+}
+
+func TestBetaInstallationFindsNewerSignedStableRelease(t *testing.T) {
+	previousBeta := checkNexusUpdate
+	previousStable := checkNexusStableUpdate
+	checkNexusUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		return &update.CheckResult{
+			CurrentVersion:  "1.0.0-beta.10",
+			LatestVersion:   "1.0.0-beta.10",
+			Channel:         "beta",
+			UpdateAvailable: false,
+		}, nil
+	}
+	checkNexusStableUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		return &update.CheckResult{
+			CurrentVersion:     "1.0.0-beta.10",
+			LatestVersion:      "1.0.0",
+			Channel:            "stable",
+			UpdateAvailable:    true,
+			InstallationMethod: update.MethodDesktop,
+			InstallerArtifact: &update.Artifact{
+				URL:    "https://github.com/IAPro-Community/nexus/releases/download/v1.0.0/nexus-installer_Darwin_arm64.pkg",
+				Target: update.TargetPKG,
+			},
+		}, nil
+	}
+	t.Cleanup(func() {
+		checkNexusUpdate = previousBeta
+		checkNexusStableUpdate = previousStable
+	})
+
+	client, srv, _ := csrfClient(t)
+	resp, err := client.Get(srv.URL() + "/api/v1/system/updates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		Channel      string `json:"channel"`
+		Version      string `json:"nexus_latest_version"`
+		Available    bool   `json:"nexus_update_available"`
+		InstallerURL string `json:"nexus_installer_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Channel != "stable" || payload.Version != "1.0.0" || !payload.Available {
+		t.Fatalf("beta-to-stable upgrade not discovered: %+v", payload)
+	}
+	if payload.InstallerURL == "" {
+		t.Fatal("expected native installer in verified stable release")
+	}
+}
+
+func TestBetaKeepsNewerBetaWithoutConsultingStable(t *testing.T) {
+	previousBeta := checkNexusUpdate
+	previousStable := checkNexusStableUpdate
+	checkNexusUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		return &update.CheckResult{
+			CurrentVersion:  "1.0.0-beta.10",
+			LatestVersion:   "1.0.0-beta.11",
+			Channel:         "beta",
+			UpdateAvailable: true,
+		}, nil
+	}
+	checkNexusStableUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		t.Fatal("stable lookup should not run while beta has a newer release")
+		return nil, nil
+	}
+	t.Cleanup(func() {
+		checkNexusUpdate = previousBeta
+		checkNexusStableUpdate = previousStable
+	})
+
+	client, srv, _ := csrfClient(t)
+	resp, err := client.Get(srv.URL() + "/api/v1/system/updates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		Channel string `json:"channel"`
+		Version string `json:"nexus_latest_version"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Channel != "beta" || payload.Version != "1.0.0-beta.11" {
+		t.Fatalf("beta update unexpectedly replaced by stable: %+v", payload)
+	}
+}
+
+func TestSystemUpdatesClassifiesUnpublishedChannelAndCachesWithRefreshBypass(t *testing.T) {
+	calls := 0
+	previous := checkNexusUpdate
+	checkNexusUpdate = func(_ context.Context) (*update.CheckResult, error) {
+		calls++
+		if calls == 1 {
+			return &update.CheckResult{
+				CurrentVersion:     "1.0.1",
+				Channel:            "stable",
+				InstallationMethod: update.MethodStandalone,
+			}, fmt.Errorf("%w %q yet (registry returned HTTP 404)", update.ErrManifestNotPublished, "stable")
+		}
+		return &update.CheckResult{
+			CurrentVersion:     "1.0.1",
+			LatestVersion:      "1.0.1",
+			Channel:            "stable",
+			InstallationMethod: update.MethodStandalone,
+		}, nil
+	}
+	t.Cleanup(func() { checkNexusUpdate = previous })
+
+	client, srv, _ := csrfClient(t)
+
+	// First call: HTTP 404 -> channel_not_published without raw error string
+	resp, err := client.Get(srv.URL() + "/api/v1/system/updates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var first struct {
+		Status        string `json:"nexus_update_status"`
+		LatestVersion string `json:"nexus_latest_version"`
+		UpdateError   string `json:"nexus_update_error"`
+		ReleaseURL    string `json:"nexus_release_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&first); err != nil {
+		t.Fatal(err)
+	}
+	if first.Status != "channel_not_published" || first.LatestVersion != "" || first.UpdateError != "" {
+		t.Fatalf("unexpected unpublished channel payload: %+v", first)
+	}
+	if first.ReleaseURL != "https://github.com/IAPro-Community/nexus/releases" {
+		t.Fatalf("expected official releases URL, got %q", first.ReleaseURL)
+	}
+
+	// Second call within TTL hits cache without calling checkNexusUpdate again
+	resp2, err := client.Get(srv.URL() + "/api/v1/system/updates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if calls != 1 {
+		t.Fatalf("expected second request within TTL to use cache, got %d checks", calls)
+	}
+
+	// ?refresh=1 bypasses cache
+	resp3, err := client.Get(srv.URL() + "/api/v1/system/updates?refresh=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp3.Body.Close()
+	var refreshed struct {
+		Status        string `json:"nexus_update_status"`
+		LatestVersion string `json:"nexus_latest_version"`
+	}
+	if err := json.NewDecoder(resp3.Body).Decode(&refreshed); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || refreshed.Status != "up_to_date" || refreshed.LatestVersion != "1.0.1" {
+		t.Fatalf("expected ?refresh=1 to bypass cache (calls=%d payload=%+v)", calls, refreshed)
 	}
 }
 

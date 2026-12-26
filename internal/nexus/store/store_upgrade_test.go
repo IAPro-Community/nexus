@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func openUpgradeParent(t *testing.T, path string) (projectID, planID string) {
@@ -217,5 +218,95 @@ func TestMissingComposerTurnsRecreated(t *testing.T) {
 		if !cols[c] {
 			t.Fatalf("recreated composer_turns lacks %s", c)
 		}
+	}
+}
+
+// TestTokenBarUsageSchemaRecoversMissingTables covers upgrades from a partial
+// backup that retained the current schema history but accidentally omitted
+// new read-only tables.
+// Reopen repairs those structures without resetting canonical cost history.
+func TestTokenBarUsageSchemaRecoversMissingTables(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partial-tokenbar.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	msg := LocalUsageEvent{
+		EventHash:   "preserved-usage",
+		Model:       "claude-test",
+		InputTokens: 42,
+		ObservedAt:  time.Now().UTC(),
+	}
+	if err := st.SaveLocalUsage(ctx, "claude", "old-file", LocalUsageCursor{Offset: 120},
+		[]LocalUsageEvent{msg}); err != nil {
+		t.Fatal(err)
+	}
+	baselineVersion, err := st.SchemaVersion()
+	if err != nil || baselineVersion < 31 {
+		t.Fatalf("baseline schema version = %d, %v, want at least 31", baselineVersion, err)
+	}
+	for _, table := range []string{"capacity_pace_samples", "external_claude_offsets"} {
+		if _, err := st.DB().Exec("DROP TABLE " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(path)
+	if err != nil {
+		t.Fatalf("reopen after partial restore: %v", err)
+	}
+	defer st.Close()
+	version, err := st.SchemaVersion()
+	if err != nil || version != baselineVersion {
+		t.Fatalf("schema version = %d, %v, want unchanged version %d", version, err, baselineVersion)
+	}
+	for _, table := range []string{"capacity_pace_samples", "external_claude_messages", "external_claude_offsets"} {
+		var count int
+		if err := st.DB().QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
+			t.Fatalf("repaired table %s unavailable: %v", table, err)
+		}
+	}
+	for _, index := range []string{"idx_capacity_pace_recent", "idx_external_claude_time"} {
+		var count int
+		if err := st.DB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?", index).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("restored index %s: count=%d err=%v", index, count, err)
+		}
+	}
+	usage, err := st.ListLocalUsage(ctx, time.Now().Add(-time.Hour))
+	if err != nil || len(usage) != 1 || usage[0].InputTokens != 42 {
+		t.Fatalf("existing usage lost during repair: %+v, %v", usage, err)
+	}
+}
+
+// TestManualClaudeImportMovesToLocalUsage covers databases that already hold
+// counters from the former manual import.
+func TestManualClaudeImportMovesToLocalUsage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manual.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO external_claude_messages VALUES('LOCAL_DEFAULT_UNVERIFIED','hash','claude-test',7,3,2,1,'" + formatStoreTime(time.Now().UTC()) + "')",
+		"DROP TABLE local_usage_events", "DROP TABLE local_usage_files", "DROP TABLE local_usage_runs", "DROP TABLE local_usage_preferences",
+		"DELETE FROM schema_migrations WHERE version>=56",
+	} {
+		if _, err := st.DB().Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	usage, err := st.ListLocalUsage(t.Context(), time.Now().Add(-time.Hour))
+	if err != nil || len(usage) != 1 || usage[0].InputTokens != 7 || usage[0].Provider != "claude" {
+		t.Fatalf("manual import lost: %+v, %v", usage, err)
 	}
 }

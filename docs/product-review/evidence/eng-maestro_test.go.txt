@@ -1,0 +1,88 @@
+package web
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"github.com/IAPro-Community/nexus/internal/nexus"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
+)
+
+// Teste de caracterização do cálculo local, sem abrir banco, rede ou Bridge.
+func TestReviewMaestroProjectionLength(t *testing.T) {
+	for _, n := range []int{1, 2, 8} {
+		phase := store.PlanPhase{}
+		for i := 1; i <= n; i++ {
+			phase.Packages = append(phase.Packages, store.WorkPackage{ID: fmt.Sprint(i), Title: "A", Goal: "B", AcceptanceCriteria: []string{"C"}})
+		}
+		raw, err := maestroPlanTasksFromWorkPlan(&store.WorkPlan{Phases: []store.PlanPhase{phase}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded struct {
+			Tasks []json.RawMessage `json:"tasks"`
+		}
+		if err := json.Unmarshal(raw, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		assignments := make([]maestroRunAssignmentBody, n)
+		fmt.Fprintf(os.Stdout, "tarefas=%d atribuicoes=%d len(planTasks)=%d condicao_linha_106=%t\n", len(decoded.Tasks), len(assignments), len(raw), len(assignments) != len(raw))
+		if len(decoded.Tasks) != n {
+			t.Fatal("unexpected count")
+		}
+	}
+}
+
+// Entradas sintéticas no handler, sem servidor, credencial ou provedor real.
+func TestReviewMaestroHandler(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	p, err := st.CreateProject(store.Project{CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateComposerSession(store.ComposerSession{ProjectID: p.ID, Title: "fixture", State: "FINALIZED"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := st.CreatePromptArtifact(store.PromptArtifact{SessionID: session.ID, Content: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := store.WorkPackage{ID: "task-001", Title: "A", Goal: "B", AcceptanceCriteria: []string{"criteria"}}
+	plan, err := st.CreateWorkPlan(store.WorkPlan{ProjectID: p.ID, ExecutionOwner: "MAESTRO", Title: "fixture", Status: "READY", StructuredFacts: map[string]string{"nexus.source_artifact_id": a.ID}, Phases: []store.PlanPhase{{Packages: []store.WorkPackage{task}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NexusHandler{nexus: nexus.NewWithStoreAndExecutor(st, nil)}
+	for _, tc := range []struct {
+		label   string
+		row     map[string]string
+		code    int
+		problem string
+	}{
+		{"cliente web", map[string]string{"taskId": task.ID, "providerId": "codex", "sandbox": "read-only", "worktreePath": "fixture"}, 400, "artifact_id, plan_id and assignments are required"},
+		{"tags Go", map[string]string{"task_id": task.ID, "provider_id": "codex", "sandbox": "read-only", "worktree_path": "fixture"}, 409, "every plan task requires exactly one explicit assignment"},
+	} {
+		body, err := json.Marshal(map[string]any{"artifact_id": a.ID, "plan_id": plan.ID, "assignments": []map[string]string{tc.row}, "approved_by": "nexus-flow-operator"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/api/v1/projects/"+p.ID+"/maestro/runs", bytes.NewReader(body))
+		response := httptest.NewRecorder()
+		h.handleProjectMaestroRunSubmit(response, req)
+		fmt.Printf("%s status=%d corpo=%s\n", tc.label, response.Code, strings.TrimSpace(response.Body.String()))
+		if response.Code != tc.code || !strings.Contains(response.Body.String(), tc.problem) {
+			t.Fatal("unexpected handler response")
+		}
+	}
+}

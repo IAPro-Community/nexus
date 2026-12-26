@@ -127,3 +127,25 @@ func TestOpenAIPlanIncludesBoundedProjectContext(t *testing.T) {
 		t.Fatalf("OpenAI plan request missing bounded project context: %s", requestBody)
 	}
 }
+
+func TestOpenAIProviderRejectsOversizedResponses(t *testing.T) {
+	const maxResponse = 2 << 20
+	for _, status := range []int{http.StatusOK, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"`+strings.Repeat("x", maxResponse)+`"}}]}`)
+			}))
+			defer srv.Close()
+
+			p := NewOpenAIProvider(srv.URL, "test-key", "test-model")
+			_, err := p.doRequest(context.Background(), map[string]any{})
+			if err == nil || !strings.Contains(err.Error(), "response exceeds") {
+				t.Fatalf("oversized response must be rejected with a size error; error present=%t", err != nil)
+			}
+			if len(err.Error()) > 256 {
+				t.Fatalf("oversized response leaked into the error: %d bytes", len(err.Error()))
+			}
+		})
+	}
+}

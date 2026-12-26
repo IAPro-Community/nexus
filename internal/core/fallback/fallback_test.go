@@ -3,7 +3,6 @@ package fallback
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -83,7 +82,48 @@ func TestFallbackExecution(t *testing.T) {
 	if err2 == nil {
 		t.Fatalf("expected error when all candidates fail")
 	}
-	if !strings.Contains(err2.Error(), "no fallback profiles available") && !strings.Contains(err2.Error(), "exhausted") && !strings.Contains(err2.Error(), "no usable codex profiles") {
+	if !errors.Is(err2, ErrFallbackUnsafeReplay) || !errors.Is(err2, ErrFallbackRateLimited) {
 		t.Fatalf("unexpected error message: %v", err2)
+	}
+}
+
+func TestRunWithFallbackStrategyRefusesAmbiguousQuotaReplay(t *testing.T) {
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	t.Setenv("AI_CLI_STATE_DIR", t.TempDir())
+	cd := cooldown.NewTracker()
+	executor := NewExecutor(scheduler.NewSelector(config.NewDefaultConfig(), quota.NewEngine(time.Minute), cd), cd)
+	candidates := []model.Profile{{Provider: "agy", Name: "account-a"}, {Provider: "agy", Name: "account-b"}}
+	accounts := map[string]model.AccountInfo{}
+	for _, candidate := range candidates {
+		remaining := 80.0
+		accounts[candidate.Name] = model.AccountInfo{
+			Authenticated: true,
+			Health:        model.HealthHealthy,
+			Usage: model.UsageSnapshot{
+				ProviderID: "agy",
+				ProfileID:  candidate.Name,
+				Status:     model.UsageLive,
+				Source:     model.SourceCLIOutput,
+				FetchedAt:  time.Now(),
+				Windows: []model.UsageWindow{
+					{Kind: "5h", Group: "gemini", RemainingPercent: &remaining},
+				},
+			},
+		}
+	}
+	var attempted []string
+	err := executor.RunWithFallbackStrategy(context.Background(), "agy", "/tmp", "", candidates, accounts, true, true, func(profile model.Profile) (model.Failure, error) {
+		attempted = append(attempted, profile.Name)
+		if profile.Name == "account-a" {
+			return model.Failure{Kind: model.FailureQuota, Message: "quota exhausted"}, errors.New("quota exhausted")
+		}
+		return model.Failure{Kind: model.FailureNone}, nil
+	})
+	if !errors.Is(err, ErrFallbackUnsafeReplay) || !errors.Is(err, ErrFallbackQuotaExhausted) {
+		t.Fatalf("expected quota retry refusal with typed cause, got %v", err)
+	}
+	if len(attempted) != 1 || attempted[0] != "account-a" {
+		t.Fatalf("provider operation must be dispatched once, got %v", attempted)
 	}
 }

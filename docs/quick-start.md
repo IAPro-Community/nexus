@@ -1,82 +1,67 @@
-# Quick Start
+# Primeiro projeto local
 
-## TL;DR
+Abra um terminal, confirme a pasta e volte à mesma sessão depois de recarregar a Web.
+O teste funciona sem conta de IA, Composer, Flow ou Maestro.
 
-Em 5–10 minutos, em um ambiente de desenvolvimento já preparado, você pode
-compilar o candidato, abrir a Web local, adicionar um projeto e iniciar uma AI Session. O exemplo usa o fluxo **Direct**, que não
-exige Composer, Flow ou Mission.
+## 1. Escolha a versão
 
-> Estado: o source candidato é **`1.0.0-beta.2`** e integra CLI/Web,
-> Desktop/HUD e os targets Linux amd64, Windows amd64 e macOS arm64. Isso não
-> equivale a release publicada/certificada.
->
-> Ainda não existe GitHub Release pública do Nexus. A tag histórica
-> `v1.0.0-beta.1` no repositório-fonte não contém uma distribuição pública
-> assinada em `IAPro-Community/nexus-releases`.
->
-> Confirme providers locais com `nexus doctor` e
-> `nexus providers status --json`.
+A [v1.0.1](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1) (`7e110c64`)
+foi publicada apenas para **Linux amd64** com exceção de certificação (waiver).
+Windows e macOS ficaram de fora. As 48 obrigações do Agent Workspace v1 continuam
+sem certificação. Consulte o [status da release](release-status.md).
 
-## 1. Compile o candidato
+**Para usar a distribuição publicada**, siga a [instalação](getting-started/installation.md)
+e execute `nexus version --json` e `nexus web`.
 
-Enquanto a primeira release binária pública não for certificada, o caminho
-válido para avaliação de engenharia é compilar o source:
+**Para testar o desenvolvimento**, use Go 1.26.12, Node.js 22, Bun 1.3.9, Git e Make.
+Confira o commit local porque a branch pode incluir mudanças posteriores à publicação.
 
 ```bash
-git clone https://github.com/IAPro-Community/nexus.git
+git clone --branch release/v1.0.0 https://github.com/IAPro-Community/nexus.git
 cd nexus
-bun --cwd web install --frozen-lockfile
+bun install --cwd web --frozen-lockfile
 make build
-./nexus doctor
+git rev-parse HEAD
+./nexus version --json
+./nexus web
 ```
 
-A instalação binária assinada passa a ser recomendada somente quando
-[status de release](release-status.md) registrar uma GitHub Release real.
+> License: [Apache-2.0](../LICENSE) — forks, modificações e uso comercial permitidos nos termos da licença.
 
-## 2. Abra a workstation local
+## 2. Confira o projeto
+
+Mantenha o servidor Web em execução. Abra o endereço temporário que o comando
+mostrar e mantenha-o em sigilo. O acesso usa loopback por padrão.
+
+1. Em **Projetos**, selecione uma pasta local em **Procurar** e confirme o cadastro.
+2. Abra **Terminal do Projeto**. Se entrou em **Nova Sessão IA**, feche a janela e volte ao projeto.
+3. No terminal, confira a pasta e o identificador do processo do shell.
 
 ```bash
-nexus web
+pwd
+echo $$
 ```
 
-Abra a URL de bootstrap que o comando mostrar. Ela é local e de curta duração;
-não a compartilhe. A Web usa loopback por padrão.
+Em um repositório Git, `git status --short --branch` mostra o ramo e os arquivos
+alterados. Confirme que o destino é o esperado antes de editar.
 
-## 3. Registre um projeto e abra uma sessão
+## 3. Teste a retomada
 
-Na Web:
+Recarregue a página mantendo o processo ativo. Volte ao mesmo projeto e ao terminal
+existente. Confira a saída anterior, o caminho e o identificador com os mesmos comandos.
+Se o identificador mudou, confira o estado do projeto antes de repetir uma ação.
+Encerrar o shell ou reiniciar a máquina pode exigir uma sessão nova.
 
-1. Abra **Projects** e adicione uma pasta de projeto.
-2. Selecione **+ New → AI Session**.
-3. Escolha um provider que apareça disponível localmente.
-4. Trabalhe no terminal da sessão.
+Se faltar a sessão, consulte `nexus ps --json` e `nexus doctor --json`.
+Para a compilação local, use `./nexus` na pasta de build. Veja
+[diagnóstico](operations/troubleshooting.md).
 
-Alternativa de terminal:
+## 4. Adicione IA se precisar
 
-```bash
-cd /caminho/do/projeto
-nexus projects add .
-nexus codex
-```
+Confira `nexus providers status --json`. Selecione um provedor instalado e autenticado
+em **Nova Sessão IA**. Se precisar, conecte uma conta em **Uso/Contas**.
+O provedor pode cobrar pelo uso. Quota e estimativas de custo não indicam saldo disponível.
 
-Substitua `codex` por um provider instalado. Não trate o exemplo como uma
-garantia de autenticação: use `nexus providers status --json` para confirmar o
-seu ambiente.
-
-## 4. Confirme que funcionou
-
-```bash
-nexus ps --json
-nexus status
-```
-
-Você deve ver o runtime ou o perfil que acabou de usar. Se não aparecer,
-consulte [troubleshooting](operations/troubleshooting.md).
-
-## Próximos passos
-
+- [Configurar provedores e quota](product/providers-and-usage.md)
 - [Descobrir funcionalidades](features/index.md)
-- [Entender como o Nexus funciona ponta a ponta](product/how-it-works.md)
-- [Consultar o modelo mental](product/mental-model.md)
-- [Configurar providers e quota](product/providers-and-usage.md)
-- [Referência da CLI](cli/README.md)
+- [Consultar a CLI](cli/README.md)

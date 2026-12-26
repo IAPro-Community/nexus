@@ -16,6 +16,7 @@ type MaestroSkill = { id: string; name?: string; description?: string };
 type UpdateInfo = {
   nexus_version: string;
   maestro_version: string;
+  maestro_version_status?: 'detected' | 'missing';
   maestro_latest_version?: string;
   maestro_available: boolean;
   update_available: boolean;
@@ -30,6 +31,7 @@ export const MaestroControlModal: React.FC<{
     available: boolean;
     capabilities?: {
       version: string;
+      installed_version?: string;
       skills?: MaestroSkill[];
     };
   } | null>(null);
@@ -87,7 +89,10 @@ export const MaestroControlModal: React.FC<{
   };
 
   const isAvailable = maestroStatus?.available;
-  const version = maestroStatus?.capabilities?.version || updates?.maestro_version;
+  // capabilities.version is the Bridge contract ("bridge-v1"), not a release.
+  const version =
+    maestroStatus?.capabilities?.installed_version ||
+    (updates?.maestro_version_status === 'detected' ? updates.maestro_version : undefined);
   const latest = updates?.maestro_latest_version;
   const skills = maestroStatus?.capabilities?.skills || [];
   const nexusVersion = updates?.nexus_version;

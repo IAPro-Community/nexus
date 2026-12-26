@@ -2,10 +2,12 @@ package driver
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/security"
@@ -22,23 +24,22 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 		return "", err
 	}
 	cfgObj, _ := config.LoadConfig()
-	if err := security.ApplyIsolation(home, security.GetPolicy(cfgObj.IsolationPreset)); err != nil {
-		return "", err
+	policy := security.GetPolicy(cfgObj.IsolationPreset)
+	var isolationErr error
+	if provider == "opencode" {
+		isolationErr = security.ApplyIsolationPreservingConfigDirs(home, policy, "opencode")
+	} else {
+		isolationErr = security.ApplyIsolation(home, policy)
+	}
+	if isolationErr != nil {
+		return "", isolationErr
 	}
 	hostHome := security.FindHostHome()
-	if hostHome == "" {
-		if provider == "codex" {
-			// Still run Prepare for CrossAccountResume seed across Nexus profiles.
-			_ = codex.New().Prepare(context.Background(), p)
-			home, _ = config.ProfileHome(provider, p.Name)
-		}
-		return home, nil
-	}
 	switch provider {
 	case "codex":
-		linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), []string{
-			"rules", "skills", "customizations",
-		})
+		if hostHome != "" {
+			linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), codex.SharedCustomizationItems(home))
+		}
 		// Ensure isolated session dirs exist (do not symlink host sessions).
 		_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)
 		// Supervised launches previously skipped adapter.Prepare, so
@@ -50,14 +51,10 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 		if err != nil {
 			return "", err
 		}
-	case "agy":
-		linkConversationArtifacts(filepath.Join(home, ".gemini"), filepath.Join(hostHome, ".gemini"), []string{
-			"antigravity-cli/history.jsonl", "antigravity-cli/conversation_summaries.db",
-		})
-	case "opencode":
-		linkConversationArtifacts(filepath.Join(home, ".local", "share", "opencode"), filepath.Join(hostHome, ".local", "share", "opencode"), []string{
-			"session", "sessions", "storage/session", "storage/message",
-		})
+	default:
+		if err := historysync.SyncProviderHistory(provider, p.Name, home); err != nil {
+			slog.Warn("provider history sync warning", "provider", provider, "profile", p.Name, "err", err)
+		}
 	}
 	return home, nil
 }

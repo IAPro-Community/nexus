@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/flags"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
@@ -15,12 +16,11 @@ import (
 func ApplyLaunchConfiguration(provider, model string, options map[string]any, baseArgs []string) ([]string, error) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	cfg, _ := config.LoadConfig()
-	normalizedBaseArgs := flags.Normalize(provider, baseArgs, cfg.FlagAliases)
-	args := append([]string(nil), normalizedBaseArgs...)
+	args := flags.Normalize(provider, baseArgs, cfg.FlagAliases)
 	model = strings.TrimSpace(model)
 	if model != "" {
 		switch provider {
-		case "codex", "claude", "gemini", "opencode", "agy":
+		case "codex", "claude", "opencode", "agy", "pi", "omp", "mimo":
 			args = append(args, "--model", model)
 		case "fake":
 			args = append(args, "--model", model)
@@ -45,7 +45,7 @@ func ApplyLaunchConfiguration(provider, model string, options map[string]any, ba
 			if err != nil {
 				return nil, fmt.Errorf("provider option extra_args: %w", err)
 			}
-			args = append(args, extra...)
+			args = append(args, flags.NormalizePreservingRepeatedArgs(provider, extra, cfg.FlagAliases)...)
 		case "mode":
 			// UI-only Safe/Plan/YOLO marker. Flags live in extra_args.
 			continue
@@ -85,6 +85,45 @@ func ApplyLaunchConfiguration(provider, model string, options map[string]any, ba
 			if _, ok := value.(string); !ok {
 				return nil, fmt.Errorf("provider option target_provider_version must be a string")
 			}
+			continue
+		case "agent_protocol":
+			name, ok := value.(string)
+			if !ok {
+				return nil, fmt.Errorf("provider option agent_protocol must be a string")
+			}
+			switch name {
+			case "", "acp", "pi_rpc":
+			default:
+				return nil, fmt.Errorf("unsupported agent_protocol %q", name)
+			}
+			continue
+		case "agent_mode_id":
+			if _, ok := value.(string); !ok {
+				return nil, fmt.Errorf("provider option agent_mode_id must be a string")
+			}
+			// Agent mode identifies persisted Nexus metadata, not a provider CLI flag.
+			continue
+		case "read_only_by_default":
+			if _, ok := value.(bool); !ok {
+				return nil, fmt.Errorf("provider option read_only_by_default must be a boolean")
+			}
+			// This is an Agent policy signal retained in its immutable config revision.
+			continue
+		case "nexus_browser_enabled":
+			if _, ok := value.(bool); !ok {
+				return nil, fmt.Errorf("provider option nexus_browser_enabled must be a boolean")
+			}
+			// Consumed by the launcher's browser MCP provisioning; never a CLI flag.
+			continue
+		case "sandbox":
+			mode, ok := value.(string)
+			if !ok {
+				return nil, fmt.Errorf("provider option sandbox must be a string")
+			}
+			if _, err := sandbox.ParseSandboxMode(mode); err != nil {
+				return nil, fmt.Errorf("provider option sandbox: %w", err)
+			}
+			// Consumed by the launcher's OS sandbox wrapper; never a CLI flag.
 			continue
 		case "execution_adapter", "origin", "role_type":
 			// Agent metadata retained in its immutable config revision.

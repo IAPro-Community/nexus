@@ -15,6 +15,7 @@ import {
 import { Dialog, Button, Input, IconButton, Badge } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { FSBrowseResult, FSEntry } from '../../types';
+import { bookmarkLabelKey } from './directoryBookmarks';
 import styles from './DirectoryBrowserModal.module.scss';
 
 export const DirectoryBrowserModal: React.FC<{
@@ -34,6 +35,7 @@ export const DirectoryBrowserModal: React.FC<{
   const [mkdirBusy, setMkdirBusy] = useState(false);
   const [mkdirError, setMkdirError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [failedPath, setFailedPath] = useState('');
   const cacheRef = useRef(new Map<string, FSBrowseResult>());
   const requestRef = useRef(0);
 
@@ -64,6 +66,9 @@ export const DirectoryBrowserModal: React.FC<{
         setNewFolderOpen(false);
       } catch (err) {
         if (requestId === requestRef.current) {
+          // The previous listing stays on screen behind the error, so name the
+          // folder that failed instead of leaving it looking like that one.
+          setFailedPath(cacheKey);
           setLoadError(err instanceof Error ? err.message : t('projectManager.browseError'));
         }
       } finally {
@@ -123,6 +128,11 @@ export const DirectoryBrowserModal: React.FC<{
     }
   };
 
+  const getBookmarkLabel = (bookmark: FSBrowseResult['bookmarks'][number]) => {
+    const key = bookmarkLabelKey(bookmark.icon);
+    return key ? t(key) : bookmark.label;
+  };
+
   const getBookmarkIcon = (icon: string) => {
     switch (icon) {
       case 'home':
@@ -132,6 +142,7 @@ export const DirectoryBrowserModal: React.FC<{
       case 'documents':
         return <FileText size={14} />;
       case 'root':
+      case 'drive':
         return <HardDrive size={14} />;
       default:
         return <Folder size={14} />;
@@ -219,7 +230,7 @@ export const DirectoryBrowserModal: React.FC<{
                   onClick={() => loadDirectory(b.path)}
                 >
                   {getBookmarkIcon(b.icon)}
-                  <span>{b.label}</span>
+                  <span>{getBookmarkLabel(b)}</span>
                 </button>
               ))}
             </div>
@@ -244,8 +255,12 @@ export const DirectoryBrowserModal: React.FC<{
               </div>
             ) : loadError ? (
               <div className={styles.empty} role="alert">
-                <p>{loadError}</p>
-                <Button size="sm" onClick={() => void loadDirectory(currentPath)}>
+                <p>
+                  {failedPath
+                    ? t('projectManager.browseFailed', { path: failedPath, error: loadError })
+                    : loadError}
+                </p>
+                <Button size="sm" onClick={() => void loadDirectory(failedPath || currentPath)}>
                   {t('projectManager.retry')}
                 </Button>
               </div>

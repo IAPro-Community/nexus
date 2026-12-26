@@ -1,0 +1,68 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2) var(--nx-space-3);
+  min-width: 0;
+  padding: var(--nx-space-2);
+}
+
+.layout,
+.create,
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.create {
+  margin-left: auto;
+}
+
+.group button[aria-pressed='true'] {
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-text);
+}
+
+.minimized {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  min-width: min(100%, 220px);
+  overflow-x: auto;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+
+  button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 260px;
+    min-height: max(var(--nx-touch-min), 28px);
+    padding: 0 var(--nx-space-3);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface);
+    color: var(--nx-text);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nx-surface-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.minimizedName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

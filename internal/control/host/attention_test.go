@@ -1,11 +1,15 @@
 package host
 
 import (
+	"bytes"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 func TestAttentionDetectorQuestions(t *testing.T) {
@@ -86,6 +90,78 @@ func TestAttentionDetectorYNWithQuestion(t *testing.T) {
 	}
 }
 
+func TestTerminalInputSubmissionRequiresProviderTransitionToClearAttention(t *testing.T) {
+	detector := NewAttentionDetector("rt-confirm-input", "codex", "default", "/workspace/project", nil)
+	detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]\r\n"))
+	if detector.lastKind != AttentionNeedsUser {
+		t.Fatal("expected a pending approval before operator input")
+	}
+
+	sendAttentionTerminalInput(t, detector, []byte("y"))
+	if detector.lastKind != AttentionNeedsUser || detector.lastFingerprint == "" {
+		t.Fatal("operator input alone must not resolve an approval without provider output")
+	}
+
+	detector.ProcessChunk([]byte("\r\nthinking...\r\n"))
+	if detector.lastKind != AttentionWorking || detector.lastFingerprint != "" {
+		t.Fatal("observed provider output should reconcile the submitted approval")
+	}
+}
+
+func TestSimultaneousRuntimeQuestionsRemainIndependentAfterAnswer(t *testing.T) {
+	ownedRegistry := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	detectors := make([]*AttentionDetector, 0, 2)
+	for _, runtimeID := range []string{"rt-attention-a", "rt-attention-b"} {
+		if err := ownedRegistry.Register(registry.RuntimeSession{
+			RuntimeID: runtimeID, ProviderID: "codex", ProfileID: "default",
+			Workspace: "/workspace/project", State: registry.StateRunning,
+			ControlLevel: registry.ControlLevelTerminal,
+		}); err != nil {
+			t.Fatalf("register %s: %v", runtimeID, err)
+		}
+		detector := NewAttentionDetector(runtimeID, "codex", "default", "/workspace/project", nil)
+		detector.SetRegistry(ownedRegistry)
+		detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]\r\n"))
+		detectors = append(detectors, detector)
+	}
+
+	for _, runtimeID := range []string{"rt-attention-a", "rt-attention-b"} {
+		session, ok := ownedRegistry.Get(runtimeID)
+		if !ok || session.AttentionKind != AttentionNeedsUser || session.AttentionFingerprint == "" {
+			t.Fatalf("simultaneous question not projected for %s: %+v", runtimeID, session)
+		}
+	}
+
+	sendAttentionTerminalInput(t, detectors[0], []byte("y"))
+	first, _ := ownedRegistry.Get("rt-attention-a")
+	second, _ := ownedRegistry.Get("rt-attention-b")
+	if first.AttentionKind != AttentionNeedsUser || second.AttentionKind != AttentionNeedsUser {
+		t.Fatalf("input alone changed simultaneous approvals: first=%+v second=%+v", first, second)
+	}
+
+	detectors[0].ProcessChunk([]byte("\r\nthinking...\r\n"))
+	first, _ = ownedRegistry.Get("rt-attention-a")
+	second, _ = ownedRegistry.Get("rt-attention-b")
+	if first.AttentionKind != AttentionWorking || first.State != registry.StateRunning {
+		t.Fatalf("provider response did not resolve answered runtime: %+v", first)
+	}
+	if second.AttentionKind != AttentionNeedsUser || second.State != registry.StateWaiting || second.AttentionFingerprint == "" {
+		t.Fatalf("answer to runtime A resolved runtime B: %+v", second)
+	}
+}
+
+func sendAttentionTerminalInput(t *testing.T, detector *AttentionDetector, input []byte) {
+	t.Helper()
+	var terminal bytes.Buffer
+	host := &SessionHost{
+		detector:      detector,
+		terminalInput: nexusruntime.NewTerminalInputScrubber(&terminal),
+	}
+	if err := host.writeTerminalInput(input); err != nil {
+		t.Fatalf("write operator input: %v", err)
+	}
+}
+
 func TestAttentionDetectorClearsOnWorkingOutput(t *testing.T) {
 	detector := NewAttentionDetector("rt-clear", "codex", "default", "/workspace/project", nil)
 	detector.ProcessChunk([]byte("\r\nDeseja executar a migração? [y/N]\r\n"))
@@ -127,6 +203,31 @@ func TestAttentionDetectorTaskCompleted(t *testing.T) {
 	}
 	if gotTitle == "" || !contains(gotTitle, "backend-api") {
 		t.Fatalf("expected dynamic title with project, got %q", gotTitle)
+	}
+}
+
+func TestAttentionDetectorRecognizesAnchoredFatalFailures(t *testing.T) {
+	cases := []string{
+		"fatal error: provider crashed",
+		"uncaught exception: boom",
+		"panic: runtime failure",
+		"failure: verification failed",
+		"process exited with code 2",
+	}
+	for _, line := range cases {
+		t.Run(line, func(t *testing.T) {
+			detector := NewAttentionDetector("rt-fatal", "codex", "default", "/workspace/demo", nil)
+			detector.ProcessChunk([]byte("\r\n" + line + "\r\n"))
+			if detector.lastReason != "ERROR" || detector.lastKind != AttentionError {
+				t.Fatalf("expected live fatal marker to classify as ERROR, got reason=%q kind=%q", detector.lastReason, detector.lastKind)
+			}
+		})
+	}
+
+	detector := NewAttentionDetector("rt-fatal-noise", "codex", "default", "/workspace/demo", nil)
+	detector.ProcessChunk([]byte("\r\nThe log said `panic: runtime failure` yesterday\r\n"))
+	if detector.lastReason == "ERROR" || detector.lastKind == AttentionError {
+		t.Fatal("inline quoted fatal marker must remain narration, not a live error")
 	}
 }
 
@@ -308,6 +409,56 @@ func TestAttentionDetectorShellQuestionnaireIsNeedsUser(t *testing.T) {
 	}
 }
 
+func TestAttentionDetectorAGYQuestionnaireWithLongTUIMenu(t *testing.T) {
+	detector := NewAttentionDetector("rt-agy-menu", "agy", "default", "/workspace/agy-project", nil)
+	// The question counter can be several rows above the final keyboard
+	// instructions, unlike line-based Codex and Claude prompts.
+	detector.ProcessChunk([]byte("\r\nQuestion 1 of 3\r\nWhich plan should we implement?\r\n1. Small\r\n2. Medium\r\n3. Large\r\nUse arrow keys to move\r\nPress Enter to select\r\n"))
+	if detector.lastKind != AttentionNeedsUser || detector.lastPrompt != PromptKindChoice ||
+		detector.lastState != registry.StateWaiting {
+		t.Fatalf("AGY multiline questionnaire was not detected: kind=%q prompt=%q state=%q",
+			detector.lastKind, detector.lastPrompt, detector.lastState)
+	}
+	// Selection movement must never clear user attention.
+	sendAttentionTerminalInput(t, detector, []byte("\x1b[B"))
+	if detector.lastKind != AttentionNeedsUser {
+		t.Fatal("arrow navigation cleared an unanswered AGY question")
+	}
+	sendAttentionTerminalInput(t, detector, []byte("\r"))
+	if detector.lastKind != AttentionNeedsUser || detector.lastState != registry.StateWaiting ||
+		detector.lastFingerprint == "" {
+		t.Fatal("form submission alone must not clear AGY attention")
+	}
+	detector.ProcessChunk([]byte("\r\nthinking...\r\n"))
+	if detector.lastKind != AttentionWorking || detector.lastState != registry.StateRunning || detector.lastFingerprint != "" {
+		t.Fatal("provider output must settle the submitted AGY question")
+	}
+}
+
+func TestAttentionDetectorAGYTTYLogMentionDoesNotTriggerQuestion(t *testing.T) {
+	detector := NewAttentionDetector("rt-agy-log", "agy", "default", "/workspace/agy-project", nil)
+	detector.ProcessChunk([]byte("\r\nThe task implements `ask_question` support.\r\nChanges pass all tests.\r\n"))
+	if detector.lastKind == AttentionNeedsUser {
+		t.Fatal("mere AGY API reference should not trigger a user notification")
+	}
+}
+
+func TestAttentionDetectorYNAnswerWaitsForProviderOutput(t *testing.T) {
+	detector := NewAttentionDetector("rt-confirm", "codex", "default", "/workspace/project", nil)
+	detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]\r\n"))
+	if detector.lastKind != AttentionNeedsUser {
+		t.Fatal("expected a question")
+	}
+	sendAttentionTerminalInput(t, detector, []byte("y"))
+	if detector.lastKind != AttentionNeedsUser || detector.lastFingerprint == "" {
+		t.Fatal("yes/no input alone must not resolve provider approval")
+	}
+	detector.ProcessChunk([]byte("\r\nthinking...\r\n"))
+	if detector.lastKind != AttentionWorking || detector.lastFingerprint != "" {
+		t.Fatal("observed provider output should clear the answered prompt")
+	}
+}
+
 func TestAttentionDetectorNumberedListWithAskIsChoice(t *testing.T) {
 	detector := NewAttentionDetector("rt-choice-ask", "codex", "default", "/workspace/project", nil)
 	detector.ProcessChunk([]byte("\r\nSelect an option:\r\n1. Continue\r\n"))
@@ -330,4 +481,40 @@ func indexOf(s, substr string) int {
 		}
 	}
 	return -1
+}
+
+func TestAttentionDetectorRateLimitBannerDoesNotSpam(t *testing.T) {
+	rec := &notify.Recorder{}
+	notify.SetDefault(rec)
+	t.Cleanup(func() { notify.SetDefault(nil) })
+
+	detector := NewAttentionDetector("rt-ratelimit", "claude", "default", "/workspace/demo", nil)
+	detector.ProcessChunk([]byte("\r\nError: 429 Too Many Requests. Try again in 37 minutes.\r\n"))
+	if len(rec.Payloads) != 1 {
+		t.Fatalf("expected one notification for the first rate-limit banner, got %d", len(rec.Payloads))
+	}
+	// The provider prints a fresh countdown on every retry of the same
+	// episode; none of these may re-notify the user.
+	detector.ProcessChunk([]byte("\r\nError: 429 Too Many Requests. Try again in 34 minutes.\r\n"))
+	detector.ProcessChunk([]byte("\r\nError: Rate limit exceeded. Retrying automatically.\r\n"))
+	if len(rec.Payloads) != 1 {
+		t.Fatalf("retry countdown must stay in the same episode, got %d notifications", len(rec.Payloads))
+	}
+}
+
+func TestAttentionRateLimitFingerprintUsesBucket(t *testing.T) {
+	now := time.Date(2026, 12, 9, 18, 5, 0, 0, time.UTC)
+	first := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 37 minutes.", now)
+	second := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 12 minutes.", now.Add(20*time.Minute))
+	if first != second {
+		t.Fatalf("same bucket must share the fingerprint: %q != %q", first, second)
+	}
+	later := errorFingerprintContext(AttentionError, "Error: 429 Too Many Requests. Try again in 1 minute.", now.Add(31*time.Minute))
+	if later == first {
+		t.Fatal("a later bucket must notify again")
+	}
+	plain := errorFingerprintContext(AttentionError, "error: build failed hard", now)
+	if plain != "error: build failed hard" {
+		t.Fatalf("non-rate-limit errors keep their exact identity, got %q", plain)
+	}
 }

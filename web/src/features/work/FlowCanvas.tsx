@@ -14,7 +14,6 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTranslation } from 'react-i18next';
-import { Network } from 'lucide-react';
 import { executionWaves, flowGraphSignature, type FlowDraftModel } from './flowModel';
 import { FlowTaskNode, type FlowTaskNodeData } from './FlowTaskNode';
 import styles from './FlowCanvas.module.scss';
@@ -51,7 +50,9 @@ export const FlowCanvas = ({
   const { t } = useTranslation();
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
-  const [graphError, setGraphError] = useState<string | null>(null);
+  /** The graph is only usable after it reports that it opened. */
+  const [ready, setReady] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const graphSignature = useMemo(() => flowGraphSignature(flow), [flow]);
   const flowRef = useRef(flow);
   flowRef.current = flow;
@@ -92,10 +93,11 @@ export const FlowCanvas = ({
           })),
         ),
       );
-      setGraphError(null);
+      setInvalid(false);
       fitForSignatureRef.current = graphSignature;
-    } catch (error) {
-      setGraphError(error instanceof Error ? error.message : String(error));
+    } catch {
+      // The editor already says which step breaks the plan.
+      setInvalid(true);
       setNodes([]);
       setEdges([]);
     }
@@ -115,12 +117,13 @@ export const FlowCanvas = ({
   }, [selectedId]);
 
   useEffect(() => {
-    if (!fitForSignatureRef.current || nodes.length === 0) return;
     const instance = reactFlowRef.current;
-    if (!instance) return;
+    if (!ready || !instance || !fitForSignatureRef.current) return;
+    if (nodes.length === 0 || !nodes.every((node) => node.measured)) return;
     fitForSignatureRef.current = null;
-    instance.fitView({ padding: 0.2 });
-  }, [nodes]);
+    // The graph learns the measured sizes after this render.
+    window.requestAnimationFrame(() => void instance.fitView({ padding: 0.2 }));
+  }, [nodes, ready]);
 
   const onNodesChange = useCallback<OnNodesChange<FlowNode>>((changes) => {
     setNodes((current) => applyNodeChanges(changes, current));
@@ -135,29 +138,21 @@ export const FlowCanvas = ({
   );
   const onInit = useCallback((instance: ReactFlowInstance<FlowNode>) => {
     reactFlowRef.current = instance;
+    setReady(true);
   }, []);
 
-  if (graphError)
-    return (
-      <div className={styles.invalid} role="alert">
-        <Network size={18} />
-        <strong>{t('flow.invalid.title', 'Invalid flow')}</strong>
-        <span>{graphError}</span>
-      </div>
-    );
+  if (invalid) return null;
 
   return (
-    <section className={styles.canvas} aria-label={t('flow.graph.label', 'Flow dependency graph')}>
+    <section className={styles.canvas} aria-label={t('flow.graph.label')}>
       <div className={styles.summary} role="status">
         <span>
-          {t('flow.graph.summary', '{{nodes}} nodes · {{edges}} edges', {
+          {t('flow.graph.summary', {
             nodes: nodes.length,
             edges: edges.length,
           })}
         </span>
-        <span>
-          {t('flow.graph.hint', 'Drag nodes to arrange. Connect handles to edit dependencies.')}
-        </span>
+        <span>{t('flow.graph.hint')}</span>
       </div>
       <div className={styles.viewport}>
         <ReactFlow
@@ -171,7 +166,7 @@ export const FlowCanvas = ({
           nodesDraggable
           nodesConnectable={Boolean(onConnect)}
           deleteKeyCode={null}
-          aria-label={t('flow.graph.label', 'Flow dependency graph')}
+          aria-label={t('flow.graph.label')}
         >
           <Background gap={20} size={1} />
           <Controls showInteractive={false} />

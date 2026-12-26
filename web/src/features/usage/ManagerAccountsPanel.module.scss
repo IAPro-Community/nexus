@@ -1,0 +1,528 @@
+/* Manager account inventory.
+   Fixed-height app shell: only the table region scrolls. The global workspace
+   stylesheet pins html/body to overflow:hidden, so a layout that let the
+   document grow simply could not scroll (it previously reached ~2100px). */
+
+.root {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  gap: var(--nx-spacing-3);
+  min-height: 0;
+  height: 100%;
+}
+
+/* ---------- KPI strip ---------- */
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-border);
+
+  > div {
+    display: grid;
+    gap: 2px;
+    padding: 10px 14px;
+    background: var(--nx-bg-elevated);
+  }
+
+  strong {
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  > div[data-tone='risk'] strong {
+    color: var(--nx-warning);
+  }
+
+  > div[data-tone='unknown'] strong {
+    color: var(--nx-subtle);
+  }
+}
+
+/* ---------- Toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-spacing-2);
+
+  /* The design-system input and select carry width:100%, which makes every
+     control claim a full row in a flex container. These child selectors
+     outrank the single class, so the toolbar stays one line on desktop and
+     wraps only when the viewport truly runs out of room. */
+  > input {
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 0;
+  }
+
+  > select {
+    flex: 0 0 200px;
+    width: auto;
+    min-width: 0;
+  }
+
+  > button {
+    flex: 0 0 auto;
+  }
+}
+
+.managerPortalLink {
+  display: inline-flex;
+  min-height: var(--nx-touch-min);
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--nx-surface-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-accent);
+    outline-offset: 2px;
+  }
+}
+
+.alert {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--nx-danger);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-danger-soft);
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-sm);
+}
+
+.conflict {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding: var(--nx-spacing-3);
+  border: 1px solid var(--nx-warning);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-warning-soft);
+  color: var(--nx-text);
+}
+
+.conflict p {
+  margin: 0;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+}
+
+/* ---------- Table ---------- */
+
+.tableWrap {
+  /* min-height:0 is what allows this grid child to shrink below its content
+     height and produce a scrollbar instead of stretching the page. */
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+  overscroll-behavior: contain;
+}
+
+.table {
+  width: 100%;
+  /* border-collapse:collapse makes a sticky thead paint partially over the
+     first rows (the collapsed borders are not carried by the th background),
+     which showed as a row bleeding under the header. Separate borders with
+     zero spacing keep the sticky header opaque. */
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+
+  th,
+  td {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--nx-border);
+    text-align: start;
+    vertical-align: middle;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--nx-surface-2);
+    box-shadow: inset 0 -1px 0 var(--nx-border);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  td strong {
+    display: block;
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+  }
+
+  td small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.clickableRow {
+  cursor: pointer;
+
+  &:hover,
+  &:focus-within {
+    background: var(--nx-surface);
+  }
+}
+
+.colReset {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep the trigger on one line; a wrapped "Editar alocação" made the row grow
+   taller than its content needed at tablet widths. */
+.cellAction {
+  white-space: nowrap;
+}
+
+.reset {
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.muted {
+  color: var(--nx-subtle);
+  font-size: var(--nx-font-size-sm);
+}
+
+.emptyRow {
+  padding: 28px 12px;
+  color: var(--nx-subtle);
+  text-align: center;
+}
+
+/* ---------- Compact quota windows ---------- */
+
+.windows {
+  display: grid;
+  gap: 3px;
+  min-width: 200px;
+}
+
+.window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 40px;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.windowLabel {
+  overflow: hidden;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  display: block;
+  overflow: hidden;
+  height: 4px;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-surface-3);
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nx-accent);
+  }
+
+  &[data-tone='warning'] > span {
+    background: var(--nx-warning);
+  }
+
+  &[data-tone='risk'] > span {
+    background: var(--nx-danger);
+  }
+}
+
+.windowValue {
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.windowState {
+  grid-column: 2 / -1;
+}
+
+.moreWindows {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nx-accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--nx-font-size-2xs);
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.noData {
+  color: var(--nx-subtle);
+  font-size: var(--nx-font-size-2xs);
+}
+
+/* ---------- Drawer content ---------- */
+
+.drawerBody {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-spacing-4);
+  min-height: 0;
+}
+
+.drawerSection {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding-bottom: var(--nx-spacing-4);
+  border-bottom: 1px solid var(--nx-border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  label {
+    display: grid;
+    gap: var(--nx-space-1);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+}
+
+.drawerCaption {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.drawerWindow {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--nx-border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+}
+
+.drawerWindowTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+  font-size: var(--nx-font-size-sm);
+
+  strong {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.drawerActions {
+  display: flex;
+  gap: var(--nx-spacing-2);
+  padding-top: var(--nx-space-1);
+}
+
+.hint {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.note {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (width <= 900px) {
+  .colReset {
+    display: none;
+  }
+
+  .window {
+    grid-template-columns: minmax(0, 1fr) 56px 38px;
+  }
+}
+
+/* Below this width the six-column table squeezes the quota bars down to
+   unreadable stubs and wraps names mid-word. Each row becomes a compact card
+   instead: the column heading is carried by data-label on the cell, so the
+   header row is clipped rather than repeated. */
+@media (width <= 860px) {
+  .summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .table {
+    /* The header row is clipped rather than removed: display:none would drop
+       the column headings out of the accessibility tree, and the cards still
+       rely on them for context. */
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--nx-border);
+    }
+
+    tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+
+    /* .table td is more specific than .colReset, so the reset column has to be
+       re-hidden here or it leaks an em dash into every card. */
+    td.colReset {
+      display: none;
+    }
+  }
+
+  /* Column headings become inline labels inside each card, so a value is never
+     presented without saying what it is. */
+  .cellQuota::before {
+    display: block;
+    margin-bottom: 2px;
+    content: attr(data-label);
+    color: var(--nx-subtle);
+    font-size: var(--nx-font-size-2xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .cellAccount {
+    grid-column: 1;
+  }
+
+  .cellStatus {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .cellPerson {
+    grid-column: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 2px;
+
+    strong {
+      font-size: var(--nx-font-size-2xs);
+    }
+
+    small {
+      display: inline;
+    }
+  }
+
+  .cellQuota {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+
+  /* The action shares the second column with the status pill instead of
+     claiming a full row: four stacked rows per card left barely one card
+     visible on a phone. */
+  .cellAction {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    align-self: end;
+    justify-self: end;
+    margin-top: 2px;
+  }
+
+  .cellPerson::before {
+    display: none;
+  }
+
+  .window {
+    grid-template-columns: minmax(0, 1fr) 72px 40px;
+  }
+
+  .windows {
+    min-width: 0;
+  }
+
+  /* .table td zeroes cell padding for the card layout; the empty-state cell
+     needs its own breathing room back. */
+  .table tbody td.emptyRow {
+    grid-column: 1 / -1;
+    padding: 28px 0;
+  }
+}

@@ -1,0 +1,73 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, InlineAlert } from '../../design-system';
+import { formatOpenedAgo } from '../../shared/relativeTime';
+import type { ProviderChoice } from './ChatThread';
+import type { useChatRun } from './useChatRun';
+import { useLiveOutput } from './useLiveOutput';
+import styles from './ChatThread.module.scss';
+
+/** The turn in progress, or what to do about the one that gave no answer. */
+export const ChatRunStatus: React.FC<{
+  chat: ReturnType<typeof useChatRun>;
+  providers: ProviderChoice[];
+  onRetry: () => void;
+}> = ({ chat, providers, onRetry }) => {
+  const { t, i18n } = useTranslation();
+  const { run } = chat;
+  const output = useLiveOutput(run?.runtime_id ?? '');
+
+  if (run) {
+    const name = providers.find(({ value }) => value === run.provider)?.label ?? run.provider;
+    return (
+      <section className={styles.notice} aria-label={t('workspaceChat.progress')}>
+        <div className={styles.line}>
+          <span className={styles.working}>
+            <span role="status">
+              {chat.offline
+                ? t('workspaceChat.offline')
+                : name
+                  ? t('workspaceChat.answering', { provider: name })
+                  : t('workspaceChat.choosing')}
+            </span>
+            <small>
+              {t('workspaceChat.startedAgo', {
+                ago: formatOpenedAgo(run.created_at, i18n.language, ''),
+              })}
+            </small>
+          </span>
+          <Button size="sm" disabled={chat.cancelling} onClick={() => void chat.cancel()}>
+            {t(chat.cancelling ? 'workspaceChat.cancelling' : 'workspaceChat.cancelRun')}
+          </Button>
+        </div>
+        {output ? (
+          <details>
+            <summary>{t('workspaceChat.livePreview')}</summary>
+            <pre tabIndex={0} aria-label={t('workspaceChat.livePreview')}>
+              {output}
+            </pre>
+          </details>
+        ) : null}
+        {chat.error ? (
+          <p className={styles.error} role="alert">
+            {chat.error}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+  if (chat.busy || (!chat.error && !chat.retryText)) return null;
+  return (
+    <InlineAlert
+      tone={chat.error ? 'danger' : 'warning'}
+      title={t(chat.error === 'timeout' ? 'workspaceChat.runTimeout' : 'workspaceChat.noAnswer')}
+    >
+      {chat.error === 'timeout' ? null : chat.error || t('workspaceChat.noAnswerHint')}{' '}
+      {chat.retryText ? (
+        <Button size="sm" onClick={onRetry}>
+          {t('workspaceChat.retry')}
+        </Button>
+      ) : null}
+    </InlineAlert>
+  );
+};

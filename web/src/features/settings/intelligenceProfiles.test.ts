@@ -4,6 +4,8 @@ import {
   intelligenceCLIProfiles,
   intelligenceModelChoices,
   isIntelligenceCLICapable,
+  quotaLabel,
+  quotaPercent,
 } from './intelligenceProfiles';
 
 function account(
@@ -52,6 +54,15 @@ describe('intelligenceCLIProfiles', () => {
       'codex:default',
     ]);
     expect(isIntelligenceCLICapable(codex)).toBe(false);
+    expect(
+      isIntelligenceCLICapable(
+        account({
+          provider: 'agy',
+          profile: 'untested-headless',
+          capabilities: { headless: 'NOT_TESTED', submit_prompt: 'SUPPORTED' },
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('keeps the currently configured profile visible when missing from discovery', () => {
@@ -81,4 +92,21 @@ describe('intelligenceCLIProfiles', () => {
       { id: 'claude_gpt', label: 'claude_gpt', remaining: 12 },
     ]);
   });
+
+  it.each(['UNKNOWN', 'ERROR', 'UNSUPPORTED'])(
+    'keeps non-measured quota states non-numeric: %s',
+    (status) => {
+      const resource = account({
+        provider: 'opencode',
+        profile: 'fbolzan',
+        quota_view: {
+          status,
+          model_groups: [{ name: 'default', windows: [{ kind: '5h', remaining: 0, status }] }],
+        },
+        quota_remaining: 0,
+      });
+      expect(quotaPercent(resource)).toBeNull();
+      expect(quotaLabel(resource)).toBeNull();
+    },
+  );
 });

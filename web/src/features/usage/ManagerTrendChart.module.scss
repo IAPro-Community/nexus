@@ -1,0 +1,64 @@
+.root {
+  display: grid;
+  gap: var(--nx-space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.root figcaption {
+  display: grid;
+  gap: var(--nx-space-1);
+
+  strong {
+    font-size: var(--nx-font-size-sm);
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+}
+
+.chart {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+}
+
+.line {
+  stroke: var(--nx-accent);
+  fill: none;
+}
+
+.point {
+  fill: var(--nx-accent);
+}
+
+.gap {
+  stroke: var(--nx-warning);
+  stroke-dasharray: 2 2;
+}
+
+.points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-1) var(--nx-space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+  list-style: none;
+}
+
+.points li[data-covered='false'] {
+  color: var(--nx-warning);
+}
+
+.empty {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}

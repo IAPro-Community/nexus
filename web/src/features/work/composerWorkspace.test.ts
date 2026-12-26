@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   composerActionPhase,
-  composerBriefStats,
   composerConstraintLines,
   composerExpectedOutcome,
-  composerReadinessDisplay,
-  composerScopeLines,
   formatComposerRelativeTime,
 } from './composerModel';
 import type { ComposerSessionView } from '../../types';
 
 describe('composer workspace surfaces', () => {
-  it('surfaces pending decisions without inventing a readiness percentage', () => {
+  it('keeps a plan with a pending decision in drafting', () => {
     const view = {
       session: { state: 'EXPLORING' },
       brief: {
@@ -22,8 +19,6 @@ describe('composer workspace surfaces', () => {
     } as unknown as ComposerSessionView;
 
     expect(composerActionPhase(view, false)).toBe('elaborating');
-    expect(composerReadinessDisplay(view.brief.readiness).mode).toBe('semantic');
-    expect(composerBriefStats(view).decisionsPending).toBe(1);
   });
 
   it('moves to review when readiness is actually ready', () => {
@@ -32,11 +27,6 @@ describe('composer workspace surfaces', () => {
       brief: { readiness: { state: 'READY', score: 41 } },
     } as unknown as ComposerSessionView;
     expect(composerActionPhase(view, false)).toBe('ready_review');
-    expect(composerReadinessDisplay(view.brief.readiness)).toEqual({
-      mode: 'score',
-      score: 41,
-      state: 'READY',
-    });
   });
 
   it('treats a materialized artifact as the finalized action phase', () => {
@@ -63,7 +53,6 @@ describe('composer workspace surfaces', () => {
     } as unknown as ComposerSessionView;
     expect(composerExpectedOutcome(view)).toBe('Green CI');
     expect(composerConstraintLines(view)).toEqual(['Keep Go', 'No rewrite']);
-    expect(composerScopeLines(view)).toEqual(['CLI', 'Makefile']);
   });
 
   it('formats relative time in the active locale', () => {

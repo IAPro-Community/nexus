@@ -3,46 +3,161 @@
 // an isolated `nexus web` server and seeds one fixture project, then hands the
 // caller a ready Playwright page with collectors attached.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ensureNexusBinary, fixtureFeatureEnvironment, nexusBinaryPath } from './e2e-platform.mjs';
+import { terminateProcess as baseTerminateProcess } from './process-termination.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const webDir = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webDir, '..');
-const binPath = path.resolve(repoRoot, 'nexus');
+const binPath = nexusBinaryPath(repoRoot);
+const serverCleanups = new WeakMap();
 
-export async function terminateProcess(proc) {
-  if (!proc || !proc.pid) return;
-  return new Promise((resolve) => {
-    try {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F']);
-        resolve();
-      } else {
-        process.kill(-proc.pid, 'SIGTERM');
-        const timeout = setTimeout(() => {
-          try {
-            process.kill(-proc.pid, 'SIGKILL');
-          } catch (_) {}
-          resolve();
-        }, 1200);
-        proc.on('exit', () => {
-          clearTimeout(timeout);
-          resolve();
-        });
-      }
-    } catch (_) {
-      resolve();
-    }
-  });
+export function registerServerCleanup(proc, cleanupFn) {
+  if (proc && typeof cleanupFn === 'function') {
+    serverCleanups.set(proc, cleanupFn);
+  }
 }
 
-export async function startFixtureServer() {
-  if (!existsSync(binPath)) throw new Error(`nexus binary missing at ${binPath} (run make build)`);
+export function cleanupIsolatedHosts(env, binary = binPath) {
+  if (!env) return;
+  try {
+    spawnSync(binary, ['control', 'cleanup'], {
+      cwd: repoRoot,
+      env,
+      timeout: 4000,
+      stdio: 'ignore',
+    });
+  } catch (_) {
+    /* best-effort isolated host cleanup */
+  }
+}
+
+export function terminateProcessOnExit(proc) {
+  if (!proc || !proc.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+    } else {
+      process.kill(-proc.pid, 'SIGTERM');
+    }
+  } catch (_) {
+    /* best-effort synchronous exit cleanup */
+  } finally {
+    const cleanupFn = serverCleanups.get(proc);
+    if (cleanupFn) {
+      serverCleanups.delete(proc);
+      cleanupFn();
+    }
+  }
+}
+
+export async function terminateProcess(proc) {
+  try {
+    await baseTerminateProcess(proc);
+  } finally {
+    const cleanupFn = serverCleanups.get(proc);
+    if (cleanupFn) {
+      serverCleanups.delete(proc);
+      cleanupFn();
+    }
+  }
+}
+
+// Fake Maestro Bridge used only by browser fixtures. Nexus talks to the
+// external `orquestrador-maestro bridge --stdio` process; without a Bridge the
+// read-only submissions projection answers 503 and Chromium logs it as a
+// console error, which the surface isolation gate treats as an unexpected
+// failure. The fake speaks the same JSON-RPC contract and never dispatches
+// work: it only answers initialize and the read-only submissions poll.
+const FAKE_MAESTRO_BRIDGE = String.raw`#!/usr/bin/env node
+'use strict';
+function send(payload) {
+  process.stdout.write(JSON.stringify(payload) + '\n');
+}
+function reply(id, result) {
+  send({ jsonrpc: '2.0', id: id, result: result });
+}
+function fail(id, message) {
+  send({ jsonrpc: '2.0', id: id, error: { code: -32601, message: message } });
+}
+function handle(request) {
+  const id = request.id;
+  const method = request.method;
+  const params = request.params || {};
+  if (method === 'initialize') {
+    reply(id, {
+      protocolVersion: 1,
+      capabilities: {
+        projectContext: true,
+        contextBrief: true,
+        plansRoutePreview: true,
+        runsSubmissionsPoll: true,
+        runsSubmissionsCancel: true,
+        runsSubmit: true,
+        projectCompose: true,
+        memory: { read: true },
+      },
+    });
+    return;
+  }
+  if (method === 'runs.submissions.poll') {
+    const limit = Number(params.limit || 20);
+    const offset = Number(params.offset || 0);
+    const previous = String(params.cursor || '');
+    const cursor = 's1:' + '0'.repeat(64);
+    reply(id, {
+      schemaVersion: 1,
+      authority: 'MAESTRO',
+      owner: 'MAESTRO',
+      delivery: 'SNAPSHOT_POLL',
+      replayable: false,
+      projectId: 'prj_e2e_maestro_fixture',
+      cursor: cursor,
+      changed: cursor !== previous,
+      total: 0,
+      offset: offset,
+      limit: limit,
+      nextOffset: null,
+      submissions: [],
+    });
+    return;
+  }
+  fail(id, 'method not found: ' + method);
+}
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', function (chunk) {
+  buffer += chunk;
+  let index = buffer.indexOf('\n');
+  while (index >= 0) {
+    const line = buffer.slice(0, index).trim();
+    buffer = buffer.slice(index + 1);
+    if (line) {
+      let request = null;
+      try {
+        request = JSON.parse(line);
+      } catch (error) {
+        request = null;
+      }
+      if (request) handle(request);
+    }
+    index = buffer.indexOf('\n');
+  }
+});
+`;
+
+export async function startFixtureServer({
+  composerFlow = false,
+  features = [],
+  managerInternal = false,
+} = {}) {
+  ensureNexusBinary(repoRoot);
   const isolatedDataDir =
     process.env.NEXUS_E2E_DATA_DIR || path.join(tmpdir(), `nexus-surface-e2e-${process.pid}`);
   const isolatedProjectPath =
@@ -53,24 +168,53 @@ export async function startFixtureServer() {
     const gitInit = spawnSync('git', ['init', '-q', isolatedProjectPath], { encoding: 'utf8' });
     if (gitInit.status !== 0) throw new Error(`fixture git init failed: ${gitInit.stderr || ''}`);
   }
+  const fakeBridgeDir = path.join(isolatedDataDir, 'fake-maestro-bin');
+  mkdirSync(fakeBridgeDir, { recursive: true });
+  writeFileSync(path.join(fakeBridgeDir, 'orquestrador-maestro'), FAKE_MAESTRO_BRIDGE, {
+    mode: 0o755,
+  });
+  // Windows cannot execute shebang scripts through CreateProcessW: the SDK
+  // resolves PATHEXT candidates first, so publish an npm-style .cmd shim that
+  // delegates to the same POSIX script through node. Without it the Maestro
+  // submissions poll answers 503 only on Windows runners.
+  writeFileSync(
+    path.join(fakeBridgeDir, 'orquestrador-maestro.cmd'),
+    `@echo off\r\nnode "%~dp0orquestrador-maestro" %*\r\n`,
+    { mode: 0o755 },
+  );
   const serverEnv = {
-    ...process.env,
+    ...fixtureFeatureEnvironment(process.env, { composerFlow, features }),
     NEXUS_DATA_DIR: isolatedDataDir,
+    NEXUS_CONFIG_DIR: path.join(isolatedDataDir, 'config'),
+    NEXUS_STATE_DIR: path.join(isolatedDataDir, 'state'),
     AI_MANAGER_DATA_DIR: isolatedDataDir,
     NEXUS_E2E_PROJECT_PATH: isolatedProjectPath,
+    // Fixtures never read the transcripts of whoever runs them.
+    NEXUS_LOCAL_USAGE: 'off',
+    PATH: `${fakeBridgeDir}${path.delimiter}${process.env.PATH || ''}`,
   };
+  if (managerInternal) {
+    delete serverEnv.NEXUS_REMOTE_ORIGIN;
+    delete serverEnv.NEXUS_TUNNEL_TOKEN;
+    delete serverEnv.NEXUS_TUNNEL_HOSTNAME;
+  }
   let serverOutput = '';
   const appendOutput = (chunk) => {
     serverOutput += chunk.toString();
     // Cap the retained tail: long soaks must not grow memory unbounded.
     if (serverOutput.length > 65536) serverOutput = serverOutput.slice(-65536);
   };
-  const server = spawn(binPath, ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'], {
+  const serverArgs = ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'];
+  if (managerInternal) {
+    serverArgs.push('--manager-internal', '--manager-allow-cidr', '127.0.0.0/8');
+  }
+  const server = spawn(binPath, serverArgs, {
     cwd: repoRoot,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: serverEnv,
   });
+  registerServerCleanup(server, () => cleanupIsolatedHosts(serverEnv, binPath));
   const killServer = () => terminateProcess(server);
 
   const bootstrapTimeoutMs = Number(process.env.NEXUS_E2E_TIMEOUT_MS || 12000);
@@ -92,7 +236,13 @@ export async function startFixtureServer() {
         env: serverEnv,
       });
       const candidate = String(result.stdout || '').trim();
-      if (!/#nexus_bootstrap=[a-f0-9]+$/i.test(candidate)) return false;
+      if (
+        managerInternal
+          ? !candidate.endsWith('/manager')
+          : !/#nexus_bootstrap=[a-f0-9]+$/i.test(candidate)
+      ) {
+        return false;
+      }
       clearTimeout(timer);
       clearInterval(poll);
       resolved = true;
@@ -125,23 +275,83 @@ export async function startFixtureServer() {
   };
 }
 
-export async function launchFixtureBrowser(bootstrapUrl) {
+export function isIgnorableFixtureRequestFailure(entry) {
+  const value = String(entry || '');
+  if (/favicon\.ico|data:/i.test(value)) return true;
+
+  // Wails v3 probes this browser-development hook with HEAD. In a normal web
+  // session there is no native Wails host, and Chromium reports the cancelled
+  // probe as net::ERR_ABORTED. It is runtime capability discovery, not an app
+  // resource/API failure.
+  return /\bHEAD\s+https?:\/\/[^\s]+\/wails\/custom\.js\s+→\s+net::ERR_ABORTED\b/i.test(value);
+}
+
+export function meaningfulFixtureRequestFailures(entries) {
+  return (entries || []).filter((entry) => !isIgnorableFixtureRequestFailure(entry));
+}
+
+export function playwrightExecutablePath() {
+  const configuredPath = process.env.PLAYWRIGHT_EXECUTABLE_PATH;
+  if (configuredPath) return existsSync(configuredPath) ? configuredPath : undefined;
+
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+          'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+        ]
+      : ['/usr/bin/google-chrome'];
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+export async function launchFixtureBrowser(
+  bootstrapUrl,
+  {
+    clearStorage = true,
+    blockServiceWorkers = false,
+    showWelcome = false,
+    fakeMicrophone = false,
+  } = {},
+) {
   const browser = await chromium.launch({
+    executablePath: playwrightExecutablePath(),
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      ...(fakeMicrophone ? ['--use-fake-device-for-media-stream'] : []),
+    ],
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    serviceWorkers: blockServiceWorkers ? 'block' : 'allow',
+  });
   const page = await context.newPage();
-  await context.addInitScript(() => {
-    try {
-      window.localStorage.clear();
-      window.sessionStorage.clear();
-    } catch (_) {}
-  });
+  if (clearStorage) {
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      } catch (_) {}
+    });
+  }
+  // On a clean installation the first-run guide opens by itself and covers the
+  // workspace. Only scripts that test the guide should ask for it.
+  if (!showWelcome) {
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+      } catch (_) {}
+    });
+  }
   const collectors = { consoleErrors: [], requestFailures: [], pageErrors: [], responses: [] };
   page.on('pageerror', (error) => collectors.pageErrors.push(String(error?.message || error)));
   page.on('console', (message) => {
-    if (message.type() === 'error') collectors.consoleErrors.push(message.text());
+    if (message.type() === 'error') {
+      const location = message.location();
+      const origin = location ? ` (${location.url || 'no-url'})` : '';
+      collectors.consoleErrors.push(`${message.text()}${origin}`);
+    }
   });
   page.on('requestfailed', (request) => {
     collectors.requestFailures.push(
@@ -149,8 +359,11 @@ export async function launchFixtureBrowser(bootstrapUrl) {
     );
   });
   page.on('response', (response) => {
-    if (response.url().includes('/api/'))
-      collectors.responses.push(`${response.status()} ${response.url()}`);
+    if (response.url().includes('/api/')) {
+      const entry = `${response.status()} ${response.url()}`;
+      collectors.responses.push(entry);
+      if (response.status() >= 400) collectors.consoleErrors.push(`[http] ${entry}`);
+    }
   });
   return { browser, context, page, collectors };
 }
@@ -172,7 +385,8 @@ export async function seedFixtureProject(context, bootstrapUrl, isolatedProjectP
     if (!exchange.ok()) throw new Error(`bootstrap exchange failed: ${exchange.status()}`);
     projectsResponse = await tryProjects();
   }
-  if (projectsResponse.status() !== 200) throw new Error('project list unavailable after bootstrap');
+  if (projectsResponse.status() !== 200)
+    throw new Error('project list unavailable after bootstrap');
   let projects = await projectsResponse.json();
   if (!Array.isArray(projects) || projects.length === 0) {
     const sessionResponse = await context.request.get(`${apiOrigin}/api/v1/session`);

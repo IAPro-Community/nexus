@@ -19,28 +19,20 @@
 }
 
 .viewport {
+  --xy-background-color: var(--nx-bg-elevated);
+  --xy-minimap-background-color: var(--nx-surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--nx-bg-elevated) 70%, transparent);
+  --xy-controls-button-background-color: var(--nx-surface);
+  --xy-controls-button-background-color-hover: var(--nx-surface-hover);
+  --xy-controls-button-color: var(--nx-text);
+  --xy-controls-button-color-hover: var(--nx-text);
+  --xy-controls-button-border-color: var(--nx-border);
+  --xy-attribution-background-color: transparent;
   min-height: 360px;
   height: clamp(360px, 48vh, 560px);
   overflow: hidden;
   border: 1px solid var(--nx-border);
   border-radius: 7px;
-}
-
-.viewport :global(.react-flow) {
-  background: var(--nx-bg-elevated);
-}
-.viewport :global(.react-flow__controls),
-.viewport :global(.react-flow__minimap) {
-  border: 1px solid var(--nx-border);
-  box-shadow: none;
-}
-.viewport :global(.react-flow__controls-button) {
-  background: var(--nx-surface);
-  color: var(--nx-text);
-  border-bottom-color: var(--nx-border);
-}
-.viewport :global(.react-flow__minimap) {
-  background: var(--nx-surface);
 }
 
 .node {
@@ -61,8 +53,7 @@
   border-color: var(--nx-accent);
   box-shadow: 0 0 0 2px var(--nx-accent-soft);
 }
-.nodeTitle,
-.nodeAgent {
+.nodeTitle {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -75,25 +66,9 @@
   white-space: nowrap;
   font-size: 0.893rem;
 }
-.nodeMeta {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.node small,
-.nodeAgent {
+.node small {
   color: var(--nx-muted);
   font-size: 0.75rem;
-}
-
-.invalid {
-  min-height: 120px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--nx-danger);
 }
 
 .visuallyHidden {

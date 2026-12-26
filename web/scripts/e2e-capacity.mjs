@@ -66,10 +66,28 @@ async function main() {
       assert.equal(res.status, 401, 'capacity preferences without session must be 401');
     }
     {
+      const res = await api(origin, 'PATCH', '/api/v1/capacity/preferences', {
+        body: { notify_quota_low: true },
+      });
+      assert.equal(res.status, 401, 'notification categories without session must be 401');
+    }
+    {
       const res = await api(origin, 'POST', '/api/v1/capacity/snooze', {
         body: { fingerprint: 'x' },
       });
       assert.equal(res.status, 401, 'capacity snooze without session must be 401');
+    }
+
+    // Diagnostics and exports are equally protected before bootstrap.
+    for (const endpoint of [
+      '/api/v1/providers/public-status',
+      '/api/v1/usage/local',
+      '/api/v1/manager/usage?days=7',
+      '/api/v1/capacity/pace.csv',
+      '/api/v1/cost/observations.csv',
+    ]) {
+      const res = await api(origin, 'GET', endpoint);
+      assert.equal(res.status, 401, `unauthenticated access to ${endpoint} must be denied`);
     }
 
     // Bootstrap exchange (same as the web client initSession).
@@ -103,6 +121,12 @@ async function main() {
       assert.equal(res.status, 403, 'preferences PUT without CSRF must be 403');
     }
     {
+      const res = await api(origin, 'PATCH', '/api/v1/capacity/preferences', {
+        body: { notify_quota_low: true },
+      });
+      assert.equal(res.status, 403, 'notification category PATCH without CSRF must be 403');
+    }
+    {
       const future = new Date(Date.now() + 3600_000).toISOString();
       const res = await api(origin, 'POST', '/api/v1/capacity/snooze', {
         body: { fingerprint: 'alert-e2e-1', until: future },
@@ -119,6 +143,9 @@ async function main() {
       assert.deepEqual(res.data.resources, []);
       assert.equal(res.data.monitored_resources, 0);
       assert.ok(res.data.preferences, 'preferences embedded in status');
+      assert.equal(res.data.preferences.notify_action_required, true);
+      assert.equal(res.data.preferences.notify_quota_exhausted, true);
+      assert.equal(res.data.preferences.notify_quota_low, false);
     }
 
     // 4. History starts empty.
@@ -160,6 +187,23 @@ async function main() {
       assert.equal(ok.data.warning_threshold, 20);
       assert.equal(ok.data.critical_threshold, 10);
       assert.equal(ok.data.background_enabled, false);
+      const categoryPatch = await api(origin, 'PATCH', '/api/v1/capacity/preferences', {
+        csrf,
+        body: { notify_quota_low: true },
+      });
+      assert.equal(categoryPatch.status, 200);
+      assert.equal(categoryPatch.data.notify_quota_low, true);
+      assert.equal(categoryPatch.data.notify_action_required, true);
+      assert.equal(categoryPatch.data.warning_threshold, 20);
+      const preferencesAfterPatch = (
+        await api(origin, 'GET', '/api/v1/capacity/preferences', { csrf })
+      ).data;
+      assert.equal(preferencesAfterPatch.notify_quota_low, true, 'category patch must persist');
+      assert.equal(
+        preferencesAfterPatch.background_enabled,
+        false,
+        'category patch preserves monitor state',
+      );
     }
 
     // 6. Ack lifecycle echoes the fingerprint.
@@ -216,7 +260,56 @@ async function main() {
       assert.ok(cleared.data.snoozed_until == null, 'cleared snooze reads back null/absent');
     }
 
-    console.log('capacity E2E: PASS (auth, CSRF, status, history, preferences, ack, snooze)');
+    // 8. Public incident status and the local token counters. The fixture sets
+    // NEXUS_LOCAL_USAGE=off, so host transcripts are never read here.
+    {
+      const incidents = await api(origin, 'GET', '/api/v1/providers/public-status');
+      assert.equal(incidents.status, 200, 'authenticated public incident status must be readable');
+      assert.ok(Array.isArray(incidents.data), 'independent public status is an array');
+      for (const incident of incidents.data) {
+        assert.ok(['none', 'minor', 'major', 'critical', 'UNKNOWN'].includes(incident.indicator));
+      }
+
+      const local = '/api/v1/usage/local';
+      const summary = await api(origin, 'GET', local);
+      assert.equal(summary.status, 200, 'local token totals must be readable');
+      assert.equal(summary.data.enabled, true, 'local token counting is on by default');
+      assert.equal(summary.data.messages, 0, 'the fixture must never read host transcripts');
+      const denied = await api(origin, 'PUT', local, { body: { enabled: false } });
+      assert.equal(denied.status, 403, 'changing the preference requires CSRF');
+      const invalid = await api(origin, 'PUT', local, { csrf, body: {} });
+      assert.equal(invalid.status, 400, 'the preference must be explicit');
+      const disabled = await api(origin, 'PUT', local, { csrf, body: { enabled: false } });
+      assert.equal(disabled.status, 200, 'counting can be turned off');
+      const reread = await api(origin, 'GET', local);
+      assert.equal(reread.data.enabled, false, 'the preference must persist');
+      const purgeNoCsrf = await api(origin, 'DELETE', local);
+      assert.equal(purgeNoCsrf.status, 403, 'deleting local totals requires CSRF');
+      const purge = await api(origin, 'DELETE', local, { csrf });
+      assert.equal(purge.status, 200, 'authenticated purge must succeed');
+      assert.equal(purge.data.messages, 0);
+      assert.equal(purge.data.enabled, false, 'purge must not turn counting back on');
+    }
+
+    // 9. CSV exports remain authenticated, bounded and scope-free.
+    {
+      for (const [url, head] of [
+        ['/api/v1/capacity/pace.csv', 'provider,profile,quota_group'],
+        ['/api/v1/cost/observations.csv?days=30', 'observed_at,provider,profile'],
+      ]) {
+        const response = await fetch(origin + url, {
+          headers: { Cookie: cookies.join('; '), Origin: originHeader },
+        });
+        assert.equal(response.status, 200, `authenticated CSV export ${url}`);
+        assert.ok((response.headers.get('content-type') || '').startsWith('text/csv'));
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+        const body = await response.text();
+        assert.ok(body.startsWith(head), `unexpected CSV heading in ${url}`);
+        assert.equal(body.includes('account_scope'), false, 'CSV must redact scope IDs');
+      }
+    }
+
+    console.log('capacity E2E: PASS (auth, CSRF, quota, incidents, external usage, CSV)');
   } finally {
     await terminateProcess(server);
   }

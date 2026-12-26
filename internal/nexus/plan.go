@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 
@@ -24,6 +25,24 @@ func (n *Nexus) CreateWorkPlan(ctx context.Context, projectID, title, descriptio
 // facts so later revisions retain durable lineage instead of transporting a
 // prompt through an opaque UI string.
 func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID string) (*store.WorkPlan, error) {
+	return n.materializeArtifactFlow(ctx, artifactID, model.ExecutionOwnerNexus)
+}
+
+// MaterializeMaestroFlow creates a new plan with an immutable external owner.
+// No model use or submission is authorized by this operation.
+func (n *Nexus) MaterializeMaestroFlow(ctx context.Context, artifactID string) (*store.WorkPlan, error) {
+	return n.materializeArtifactFlow(ctx, artifactID, model.ExecutionOwnerMaestro)
+}
+
+// ValidateMaestroHandoff preserves blocking Composer decisions on delegation.
+func ValidateMaestroHandoff(plan *store.WorkPlan) error {
+	if len(composerHandoffExecutionBlockers(plan.StructuredFacts)) != 0 {
+		return fmt.Errorf("resolve blocking Composer decisions before delegation")
+	}
+	return nil
+}
+
+func (n *Nexus) materializeArtifactFlow(ctx context.Context, artifactID, owner string) (*store.WorkPlan, error) {
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, err
@@ -36,18 +55,29 @@ func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID 
 	if err != nil {
 		return nil, err
 	}
+	if owner == model.ExecutionOwnerMaestro && session.State != "FINALIZED" {
+		return nil, fmt.Errorf("finalized Composer artifact required")
+	}
 	brief, manifest, err := composerArtifactExecutionContext(*artifact, *session)
 	if err != nil {
 		return nil, err
 	}
 	title := firstNonEmpty(brief.Intent.Objective, brief.Goal, "Composer Flow")
 	facts := map[string]string{
-		"nexus.source_artifact_id":       artifact.ID,
-		"nexus.source_artifact_revision": fmt.Sprintf("%d", artifact.Version),
-		"nexus.source_artifact_hash":     artifact.Hash,
+		"nexus.source_artifact_id":         artifact.ID,
+		"nexus.source_artifact_revision":   fmt.Sprintf("%d", artifact.Version),
+		"nexus.source_artifact_hash":       artifact.Hash,
+		"nexus.source_composer_session_id": session.ID,
+		"composer.handoff.schema_version":  "1",
 	}
 	if strings.TrimSpace(manifest.Fingerprint) != "" {
 		facts["nexus.source_context_manifest_fingerprint"] = manifest.Fingerprint
+	}
+	// Freeze the decision provenance with the artifact that was actually
+	// approved. The Flow may project these fields, but cannot silently promote
+	// model proposals and hypotheses to instructions approved by the user.
+	if handoff, marshalErr := json.Marshal(composerHandoffFromArtifact(*artifact, *session, brief)); marshalErr == nil {
+		facts["composer.handoff.v1"] = string(handoff)
 	}
 	if motivation, marshalErr := json.Marshal(brief.Motivation); marshalErr == nil {
 		facts["composer.motivation_map"] = string(motivation)
@@ -70,11 +100,16 @@ func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID 
 		facts["composer.fact."+unknown.Field] = unknown.Answer
 	}
 	for i, fact := range brief.Facts {
-		if strings.TrimSpace(fact.Value) == "" {
+		// Do not flatten INFERRED/ASSUMED/PROPOSED statements into authoritative
+		// WorkPlan facts. They remain explicitly typed in composer.context and
+		// composer.handoff.v1 so the executor can review provenance.
+		if strings.TrimSpace(fact.Value) == "" || fact.Status != ComposerFactConfirmed {
 			continue
 		}
 		key := firstNonEmpty(fact.Field, fmt.Sprintf("composer.fact.%d", i))
-		facts[key] = fact.Value
+		if _, exists := facts[key]; !exists {
+			facts[key] = fact.Value
+		}
 	}
 	if memFacts, memErr := n.MemoryFactsMap(ctx, session.ProjectID); memErr == nil {
 		for key, value := range memFacts {
@@ -88,42 +123,113 @@ func (n *Nexus) MaterializePromptArtifactAsFlow(ctx context.Context, artifactID 
 		}
 	}
 
-	// Unify the Composer -> Flow path: when the brief benefits from multi-step
-	// orchestration, decompose it into a real Flow DAG instead of a single
-	// package. DIRECT_FIT briefs keep the lean 1-package materialization. Either
-	// way the durable Composer lineage facts remain attached.
-	suitability := AssessComposerFlowSuitability(brief)
-	if suitability.Result == FlowBeneficial || suitability.Result == FlowStronglyRecommended {
-		proposal, decomposeErr := n.DecomposePromptIntoFlowProposal(ctx, FlowDecompositionRequest{
-			ProjectID:    session.ProjectID,
-			ArtifactID:   artifact.ID,
-			Goal:         firstNonEmpty(brief.Goal, brief.Intent.Objective),
-			SourcePrompt: artifact.Content,
-			SkillIDs:     decodeStringArray(artifact.SkillIDsJSON),
-		})
-		if decomposeErr != nil {
-			return nil, decomposeErr
-		}
-		flowPlan := WorkPlanFromFlow(proposal.Flow)
-		for key, value := range flowPlan.StructuredFacts {
-			if _, exists := facts[key]; !exists {
-				facts[key] = value
-			}
-		}
-		return n.CreateWorkPlan(ctx, session.ProjectID, title, "Materialized from Composer PromptArtifact via Flow decomposition", flowPlan.Phases, facts)
-	}
-
-	phaseID := "phase_" + ids.NewRuntimeID()
-	plan, err := n.CreateWorkPlan(ctx, session.ProjectID, title, "Materialized from Composer PromptArtifact", []store.PlanPhase{{
-		ID: phaseID, Title: "Composer Flow", Order: 1, Packages: []store.WorkPackage{{
-			ID: "pkg_" + ids.NewRuntimeID(), Title: title, Goal: brief.Goal, Priority: "HIGH", Status: "READY", Role: "implementer",
-			SkillIDs: decodeStringArray(artifact.SkillIDsJSON), MaestroSkills: decodeStringArray(artifact.SkillIDsJSON), AcceptanceCriteria: append([]string(nil), brief.Quality.AcceptanceCriteria...), CompiledPrompt: artifact.Content,
-		}},
-	}}, facts)
-	if err != nil {
+	// Keep failed or interrupted planning fail-closed. The Composer artifact
+	// stays durable and may be retried; never invent a generic READY package.
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return plan, nil
+	// Legacy heuristic composition remains until Maestro #47 is integrated.
+	// On failure, do NOT silently create a one-package executable-looking Flow.
+	proposal, decomposeErr := n.DecomposePromptIntoFlowProposal(ctx, FlowDecompositionRequest{
+		ProjectID:      session.ProjectID,
+		ArtifactID:     artifact.ID,
+		Goal:           firstNonEmpty(brief.Goal, brief.Intent.Objective),
+		SourcePrompt:   artifact.Content,
+		SkillIDs:       decodeStringArray(artifact.SkillIDsJSON),
+		DelegationMode: DelegationAuto,
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if decomposeErr != nil {
+		return nil, fmt.Errorf("composer Flow decomposition failed; no plan saved: %w", decomposeErr)
+	}
+	if proposal == nil || len(proposal.Flow.Phases) == 0 {
+		return nil, fmt.Errorf("composer Flow decomposition produced no valid phases; no plan saved")
+	}
+	flowPlan := WorkPlanFromFlow(proposal.Flow)
+	if len(flowPlan.Phases) == 0 {
+		return nil, fmt.Errorf("composer Flow decomposition produced no persistable phases; no plan saved")
+	}
+	for key, value := range flowPlan.StructuredFacts {
+		if _, exists := facts[key]; !exists {
+			facts[key] = value
+		}
+	}
+	return NewPlanApplicationService(n).createOwned(ctx, session.ProjectID, title, "Materialized from Composer PromptArtifact via Flow decomposition", flowPlan.Phases, facts, owner)
+}
+
+// composerHandoffContract is a versioned, self-contained interpretation of the
+// immutable PromptArtifact. Structured facts carry it through the Flow editor
+// and into the Mission snapshot without changing the execution engine.
+type composerHandoffContract struct {
+	Version         int                       `json:"version"`
+	SessionID       string                    `json:"session_id"`
+	ArtifactID      string                    `json:"artifact_id"`
+	ArtifactVersion int                       `json:"artifact_version"`
+	ArtifactHash    string                    `json:"artifact_hash"`
+	Goal            string                    `json:"goal"`
+	ApprovedAnswers map[string]string         `json:"approved_answers,omitempty"`
+	Assumptions     []PromptAssumption        `json:"assumptions,omitempty"`
+	Recommendations []ComposerFact            `json:"recommendations,omitempty"`
+	Unresolved      []PromptUnknown           `json:"unresolved,omitempty"`
+	Acceptance      []string                  `json:"acceptance,omitempty"`
+	Risks           []string                  `json:"risks,omitempty"`
+	Route           FlowSuitabilityAssessment `json:"route"`
+}
+
+func composerHandoffFromArtifact(artifact store.PromptArtifact, session store.ComposerSession, brief LivingBrief) composerHandoffContract {
+	approved := map[string]string{}
+	unresolved := []PromptUnknown{}
+	for _, u := range brief.Unknowns {
+		if (u.Status == PromptUnknownAnswered || u.Status == PromptUnknownConfirmed) && strings.TrimSpace(u.Answer) != "" {
+			approved[u.Field] = u.Answer
+		} else if u.Status == PromptUnknownOpen && u.Severity == PromptUnknownBlocking {
+			// A confirmed-gap finalization never converts an unresolved risk into
+			// an approved decision. Admission must still validate the plan.
+			unresolved = append(unresolved, u)
+		}
+	}
+	return composerHandoffContract{
+		Version: 1, SessionID: session.ID, ArtifactID: artifact.ID,
+		ArtifactVersion: artifact.Version, ArtifactHash: artifact.Hash,
+		Goal:            firstNonEmpty(brief.Intent.Objective, brief.Goal),
+		ApprovedAnswers: approved,
+		Assumptions:     append([]PromptAssumption(nil), brief.Assumptions...),
+		Recommendations: append([]ComposerFact(nil), brief.Recommendations...),
+		Unresolved:      unresolved,
+		Acceptance:      append([]string(nil), brief.Quality.AcceptanceCriteria...),
+		Risks:           append([]string(nil), brief.Risks...),
+		Route:           AssessComposerFlowSuitability(brief),
+	}
+}
+
+// composerHandoffExecutionBlockers is intentionally independent of AI service
+// availability. Admission can validate the frozen, typed Composer contract
+// offline. Legacy and manually-authored plans have no handoff and are unchanged.
+func composerHandoffExecutionBlockers(facts map[string]string) []string {
+	raw := strings.TrimSpace(facts["composer.handoff.v1"])
+	if raw == "" {
+		return nil
+	}
+	var handoff composerHandoffContract
+	if err := json.Unmarshal([]byte(raw), &handoff); err != nil || handoff.Version != 1 {
+		return []string{"Composer handoff inválido ou incompatível; revise e recrie o Flow a partir do artefato aprovado"}
+	}
+	var blockers []string
+	for _, unresolved := range handoff.Unresolved {
+		if unresolved.Status != PromptUnknownOpen || unresolved.Severity != PromptUnknownBlocking {
+			continue
+		}
+		// Include a bounded, actionable description. Never echo the entire
+		// submitted prompt or potentially sensitive model output here.
+		label := firstNonEmpty(strings.TrimSpace(unresolved.Question), strings.TrimSpace(unresolved.Field), "decisão necessária")
+		if len([]rune(label)) > 180 {
+			label = string([]rune(label)[:180])
+		}
+		blockers = append(blockers, "Composer: decisão bloqueante ainda não resolvida — "+label)
+	}
+	return blockers
 }
 
 type composerArtifactContextEnvelope struct {

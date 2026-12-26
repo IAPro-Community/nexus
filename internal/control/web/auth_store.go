@@ -3,10 +3,14 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +22,8 @@ const (
 	sessionsFileName     = "sessions.json"
 	deviceFileName       = "device.json"
 	listenFileName       = "listen.json"
+	listenFilePrefix     = "listen-"
+	listenFileSuffix     = ".json"
 	webAuthFileMode      = 0o600
 	webAuthDirMode       = 0o700
 	maxPersistedSessions = 8
@@ -43,11 +49,12 @@ type persistedDevice struct {
 // ListenState is the on-disk pointer to the running Web Control Center so
 // `nexus web open` can re-auth from any terminal.
 type ListenState struct {
-	URL            string `json:"url"`
-	BootstrapURL   string `json:"bootstrap_url"`
-	BootstrapToken string `json:"bootstrap_token,omitempty"`
-	PID            int    `json:"pid"`
-	Loopback       bool   `json:"loopback"`
+	URL             string `json:"url"`
+	BootstrapURL    string `json:"bootstrap_url"`
+	BootstrapToken  string `json:"bootstrap_token,omitempty"`
+	PID             int    `json:"pid"`
+	Loopback        bool   `json:"loopback"`
+	ManagerInternal bool   `json:"manager_internal,omitempty"`
 }
 
 func loopbackAuthStoreDir() string {
@@ -69,7 +76,7 @@ func (a *AuthManager) persistLocked() error {
 	payload := persistedAuth{Sessions: make([]persistedSession, 0, len(a.sessions))}
 	now := time.Now()
 	for _, sess := range a.sessions {
-		if sess == nil || now.After(sess.ExpiresAt) {
+		if sess == nil || sess.Remote || sess.NonPersistable || now.After(sess.ExpiresAt) {
 			continue
 		}
 		if now.Sub(sess.LastActiveAt) > sessionIdleTTL {
@@ -94,7 +101,7 @@ func (a *AuthManager) persistLocked() error {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to persist sessions: %v\n", err)
 		return err
 	}
-	if err := atomicWriteFile(filepath.Join(a.storeDir, sessionsFileName), data, webAuthFileMode); err != nil {
+	if err := atomicWriteFile(filepath.Join(a.storeDir, sessionsFileName), data); err != nil {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to persist sessions: %v\n", err)
 		return err
 	}
@@ -160,7 +167,7 @@ func (a *AuthManager) persistDeviceTokenLocked() error {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to persist device token: %v\n", err)
 		return err
 	}
-	if err := atomicWriteFile(filepath.Join(a.storeDir, deviceFileName), data, webAuthFileMode); err != nil {
+	if err := atomicWriteFile(filepath.Join(a.storeDir, deviceFileName), data); err != nil {
 		fmt.Fprintf(os.Stderr, "nexus web: failed to persist device token: %v\n", err)
 		return err
 	}
@@ -202,7 +209,54 @@ func writeListenState(state ListenState) error {
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(dir, listenFileName), data, webAuthFileMode)
+	if err := atomicWriteFile(listenStatePath(dir, state.PID), data); err != nil {
+		return err
+	}
+	pruneStaleListenStates(dir, state.PID)
+	return nil
+}
+
+// pruneStaleListenStates removes dead-PID listen-*.json markers while leaving
+// active Nexus servers and keepPID untouched.
+func pruneStaleListenStates(dir string, keepPID int) {
+	if strings.TrimSpace(dir) == "" {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, listenFilePrefix) || !strings.HasSuffix(name, listenFileSuffix) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var state ListenState
+		if json.Unmarshal(data, &state) != nil {
+			if info, statErr := entry.Info(); statErr == nil && time.Since(info.ModTime()) > 10*time.Second {
+				_ = os.Remove(path)
+			}
+			continue
+		}
+		if state.PID <= 0 || state.PID == keepPID {
+			continue
+		}
+		if !processAlive(state.PID) {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+func listenStatePath(dir string, pid int) string {
+	if pid <= 0 {
+		return filepath.Join(dir, listenFileName)
+	}
+	return filepath.Join(dir, fmt.Sprintf("%s%d%s", listenFilePrefix, pid, listenFileSuffix))
 }
 
 func removeListenState(pid int) {
@@ -210,6 +264,11 @@ func removeListenState(pid int) {
 	if dir == "" {
 		return
 	}
+	if pid > 0 {
+		_ = os.Remove(listenStatePath(dir, pid))
+	}
+	// Remove the single-file format written by earlier Nexus versions when it
+	// belongs to this server. Other live servers keep their own state files.
 	path := filepath.Join(dir, listenFileName)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -228,32 +287,168 @@ func removeListenState(pid int) {
 
 // ReadListenState returns the listen file if a live nexus web process owns it.
 func ReadListenState() (ListenState, error) {
+	return readListenState(nil, listenHealthOK)
+}
+
+// ListenStateForURL returns the listen file for a live loopback server whose
+// URL matches target. A linked HUD uses it to stay bound to the core that
+// launched it instead of any other local core that happens to be running.
+func ListenStateForURL(target string) (ListenState, error) {
+	want, err := url.Parse(strings.TrimRight(strings.TrimSpace(target), "/"))
+	if err != nil || want.Scheme == "" || want.Host == "" {
+		return ListenState{}, os.ErrNotExist
+	}
+	return readListenState(func(state ListenState) bool {
+		got, err := url.Parse(strings.TrimRight(strings.TrimSpace(state.URL), "/"))
+		if err != nil {
+			return false
+		}
+		return strings.EqualFold(got.Scheme, want.Scheme) &&
+			strings.EqualFold(got.Host, want.Host) &&
+			strings.TrimRight(got.Path, "/") == strings.TrimRight(want.Path, "/")
+	}, listenHealthOK)
+}
+
+// ReadLoopbackListenStateForBind only reuses an existing local server on the
+// address and port requested by a second local launch. Port zero means that
+// the caller explicitly requested a fresh ephemeral socket.
+func ReadLoopbackListenStateForBind(host string, port int) (ListenState, error) {
+	if port <= 0 || host == "" || !isLoopbackHost(host) {
+		return ListenState{}, os.ErrNotExist
+	}
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Timeout:       400 * time.Millisecond,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return readListenState(func(state ListenState) bool {
+		u, err := url.Parse(state.URL)
+		if err != nil || !state.Loopback || u.Hostname() == "" || !isLoopbackHost(u.Hostname()) ||
+			u.Scheme != "http" || u.User != nil || u.Port() != strconv.Itoa(port) ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return false
+		}
+		a, b := net.ParseIP(host), net.ParseIP(u.Hostname())
+		return strings.EqualFold(host, u.Hostname()) || (a != nil && b != nil && a.Equal(b))
+	}, func(base string) bool {
+		resp, err := client.Get(strings.TrimRight(base, "/") + "/api/v1/health")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		var status struct {
+			Status  string `json:"status"`
+			Version string `json:"version"`
+		}
+		return resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") &&
+			json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&status) == nil &&
+			status.Status == "ok" && status.Version != ""
+	})
+}
+
+func readListenState(match func(ListenState) bool, healthy func(string) bool) (ListenState, error) {
 	dir := loopbackAuthStoreDir()
 	if dir == "" {
 		return ListenState{}, os.ErrNotExist
 	}
-	data, err := os.ReadFile(filepath.Join(dir, listenFileName))
+	pruneStaleListenStates(dir, 0)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ListenState{}, err
 	}
-	var state ListenState
-	if err := json.Unmarshal(data, &state); err != nil {
-		return ListenState{}, err
+	type candidate struct {
+		path    string
+		modTime time.Time
+		legacy  bool
 	}
-	if !processAlive(state.PID) {
-		return ListenState{}, os.ErrNotExist
+	candidates := make([]candidate, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		legacy := name == listenFileName
+		if !legacy && (!strings.HasPrefix(name, listenFilePrefix) || !strings.HasSuffix(name, listenFileSuffix)) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		candidates = append(candidates, candidate{
+			path:    filepath.Join(dir, name),
+			modTime: info.ModTime(),
+			legacy:  legacy,
+		})
 	}
-	if state.URL == "" {
-		return ListenState{}, os.ErrNotExist
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].modTime.Equal(candidates[j].modTime) && candidates[i].legacy != candidates[j].legacy {
+			return !candidates[i].legacy
+		}
+		return candidates[i].modTime.After(candidates[j].modTime)
+	})
+	for _, candidate := range candidates {
+		data, err := os.ReadFile(candidate.path)
+		if err != nil {
+			continue
+		}
+		var state ListenState
+		if json.Unmarshal(data, &state) != nil || state.URL == "" || !processAlive(state.PID) {
+			continue
+		}
+		if match != nil && !match(state) {
+			continue
+		}
+		// Manager LAN mode intentionally omits /api/v1/health (it would reveal
+		// the version), so it is probed through a route it does serve. A live
+		// PID alone proves nothing: the system may have reused it.
+		probe := healthy
+		if state.ManagerInternal {
+			probe = managerListenOK
+		}
+		if probe(state.URL) {
+			return state, nil
+		}
 	}
-	if !listenHealthOK(state.URL) {
-		return ListenState{}, os.ErrNotExist
+	return ListenState{}, os.ErrNotExist
+}
+
+// managerListenOK reports whether a Manager LAN server answers at baseURL. The
+// configured networks may exclude this machine, so the server's own boundary
+// refusal is also proof that it is running.
+func managerListenOK(baseURL string) bool {
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Timeout:       400 * time.Millisecond,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return state, nil
+	resp, err := client.Get(strings.TrimRight(baseURL, "/") + "/api/v1/manager/access")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	var body struct {
+		AccessMode string `json:"access_mode"`
+		Error      string `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body) != nil {
+		return false
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return body.AccessMode == "internal-network"
+	case http.StatusForbidden:
+		return strings.HasPrefix(body.Error, "manager internal mode:")
+	}
+	return false
 }
 
 func listenHealthOK(baseURL string) bool {
-	client := &http.Client{Timeout: 400 * time.Millisecond}
+	return listenHealthOKWith(&http.Client{Timeout: 400 * time.Millisecond}, baseURL)
+}
+
+func listenHealthOKWith(client *http.Client, baseURL string) bool {
 	resp, err := client.Get(baseURL + "/api/v1/health")
 	if err != nil {
 		return false
@@ -262,7 +457,7 @@ func listenHealthOK(baseURL string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
+func atomicWriteFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
@@ -279,7 +474,7 @@ func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(mode); err != nil {
+	if err := tmp.Chmod(webAuthFileMode); err != nil {
 		_ = tmp.Close()
 		return err
 	}

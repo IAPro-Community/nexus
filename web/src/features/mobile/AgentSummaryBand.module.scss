@@ -1,0 +1,137 @@
+@use '../../styles/mixins';
+
+.band {
+  display: grid;
+  margin: var(--nx-space-3) 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  box-shadow: var(--nx-shadow-sm);
+
+  > .line + *,
+  > .finished + * {
+    border-top: 1px solid var(--nx-border);
+  }
+}
+
+// The list styles every h2 and ul inside it; the band keeps its own.
+.band .finished {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+
+  > h2 {
+    margin: 0;
+    padding-left: var(--nx-space-3);
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  > ul {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    list-style: none;
+  }
+
+  > p {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0 var(--nx-space-3) var(--nx-space-3);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.line {
+  --nx-summary-state: var(--nx-muted);
+
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  margin: 0;
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--nx-text);
+  font: inherit;
+  font-size: var(--nx-font-size-sm);
+  text-align: left;
+
+  > svg {
+    flex: 0 0 auto;
+    color: var(--nx-summary-state);
+  }
+
+  > strong {
+    flex: 1;
+    min-width: 0;
+  }
+
+  time {
+    flex: 0 0 auto;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  &[data-kind='done'] {
+    --nx-summary-state: var(--nx-success);
+  }
+
+  &[data-kind='failed'] {
+    --nx-summary-state: var(--nx-danger);
+  }
+
+  &[data-kind='waiting'],
+  &[data-kind='account'] {
+    --nx-summary-state: var(--nx-warning);
+  }
+}
+
+button.line {
+  cursor: pointer;
+  touch-action: manipulation;
+  @include mixins.focus-visible-ring;
+
+  &:active {
+    background: var(--nx-surface-pressed);
+  }
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+
+  > * {
+    overflow-wrap: anywhere;
+  }
+
+  > strong {
+    font-weight: 600;
+  }
+
+  > span {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.line > .chevron {
+  color: var(--nx-subtle);
+}

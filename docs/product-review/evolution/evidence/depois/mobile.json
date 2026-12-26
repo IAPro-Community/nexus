@@ -1,0 +1,11 @@
+{
+  "passes": 42,
+  "incomplete": 2,
+  "issues": [
+    {
+      "id": "region",
+      "impact": "moderate",
+      "count": 1
+    }
+  ]
+}

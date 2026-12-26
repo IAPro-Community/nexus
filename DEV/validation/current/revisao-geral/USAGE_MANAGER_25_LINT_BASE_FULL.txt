@@ -1,0 +1,87 @@
+internal/app/cmd_help_test.go:27:3: The copy of the 'for' variable "command" can be deleted (Go 1.22+) (copyloopvar)
+		command := command
+		^
+internal/app/cmd_help_test.go:53:3: The copy of the 'for' variable "command" can be deleted (Go 1.22+) (copyloopvar)
+		command := command
+		^
+internal/control/web/handlers_git_index_test.go:66:2: ineffectual assignment to status (ineffassign)
+	status, reject := postGitIndex(t, client, csrf, gitIndexURL(base, project.ID),
+	^
+internal/control/web/handlers_agent_director.go:271:31: `cancelled` is a misspelling of `canceled` (misspell)
+		// Only a live agent can be cancelled; the stop path verifies the
+		                            ^
+internal/control/web/handlers_agent_director.go:282:60: `cancelled` is a misspelling of `canceled` (misspell)
+		writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled", "agent_id": agent.ID})
+		                                                         ^
+internal/control/web/handlers_workspace_chat_run.go:242:8: `cancelled` is a misspelling of `canceled` (misspell)
+		// A cancelled context means the user aborted the turn: report it as a
+		     ^
+internal/control/web/handlers_workspace_chat_run.go:245:21: `cancelled` is a misspelling of `canceled` (misspell)
+			message := "turn cancelled by the user"
+			                 ^
+internal/control/web/handlers_workspace_chat_run.go:255:18: `cancelled` is a misspelling of `canceled` (misspell)
+					Kind:      "cancelled",
+					            ^
+internal/control/web/handlers_workspace_chat_run.go:400:16: `cancelling` is a misspelling of `canceling` (misspell)
+// idempotent: cancelling an already terminal run returns its final state
+               ^
+internal/control/web/handlers_workspace_chat_run.go:439:38: `cancelling` is a misspelling of `canceling` (misspell)
+	// Stop the provider runtime first: cancelling the context makes the
+	                                    ^
+internal/control/web/handlers_workspace_chat_run_test.go:250:4: `Cancelling` is a misspelling of `Canceling` (misspell)
+// Cancelling a run that already reached a terminal state is idempotent: the
+   ^
+internal/control/web/handlers_workspace_chat_run_test.go:298:4: `Cancelling` is a misspelling of `Canceling` (misspell)
+// Cancelling an unknown run (or a run from another thread) is a 404, never a
+   ^
+internal/control/web/handlers_workspace_chat_run_test.go:455:18: `CANCELLED` is a misspelling of `CANCELED` (misspell)
+// reconciled to CANCELLED on startup so reattach always terminates honestly.
+                 ^
+internal/control/web/manager_role_test.go:32:36: `recognised` is a misspelling of `recognized` (misspell)
+		t.Fatal("manager session must be recognised as manager-only")
+		                                 ^
+internal/nexus/store/workspace_chat.go:244:31: `CANCELLED` is a misspelling of `CANCELED` (misspell)
+	WorkspaceChatRunCancelled = "CANCELLED"
+	                             ^
+internal/tui/locale_testmain_test.go:12:58: `behaviour` is a misspelling of `behavior` (misspell)
+// instead of letting the host LANG decide; per-language behaviour is covered
+                                                         ^
+internal/tui/usage_modals_locale_test.go:11:28: `catalogue` is a misspelling of `catalog` (misspell)
+// money/quota screen. The catalogue keeps the Portuguese text and translates
+                           ^
+internal/tui/usage_table_view.go:546:5: `Colour` is a misspelling of `Color` (misspell)
+	// Colour follows the structured reasons, not the label text: the label is
+	   ^
+internal/tui/usage_table_view.go:547:36: `behaviour` is a misspelling of `behavior` (misspell)
+	// localized and must never drive behaviour.
+	                                  ^
+internal/control/web/handlers_workspace_chat_promote.go:538:2: QF1012: Use fmt.Fprintf(...) instead of WriteString(fmt.Sprintf(...)) (staticcheck)
+	sb.WriteString(fmt.Sprintf("Resumo da equipe (%d de %d passos concluídos", done, len(record.Steps)))
+	^
+internal/control/web/handlers_workspace_chat_promote.go:540:3: QF1012: Use fmt.Fprintf(...) instead of WriteString(fmt.Sprintf(...)) (staticcheck)
+		sb.WriteString(fmt.Sprintf(", %d falharam, %d pulados", failed, skipped))
+		^
+internal/core/config/config.go:651:33: QF1001: could apply De Morgan's law (staticcheck)
+	if parsed.Scheme != "https" && !(loopback && parsed.Scheme == "http") {
+	                               ^
+internal/nexus/sandbox_session.go:84:44: providerReadOnlyAgentArgs - profileName is unused (unparam)
+func providerReadOnlyAgentArgs(providerID, profileName, agentName string, args []string) []string {
+                                           ^
+internal/nexus/sandbox_session.go:102:121: (*Nexus).runSandboxedConsult - selected is unused (unparam)
+func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateRequest, providerID, profileName string, selected ProviderAccount) (string, error) {
+                                                                                                                        ^
+internal/control/web/handlers_git.go:495:6: func gitDirFor is unused (unused)
+func gitDirFor(dir string) string {
+     ^
+internal/control/web/handlers_workspace_chat_promote_test.go:179:1: unnecessary trailing newline (whitespace)
+}
+^
+26 issues:
+* copyloopvar: 2
+* ineffassign: 1
+* misspell: 16
+* staticcheck: 3
+* unparam: 2
+* unused: 1
+* whitespace: 1
+make: *** [Makefile:115: lint-go] Error 1

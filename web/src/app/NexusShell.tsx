@@ -1,32 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowUpCircle,
-  Bell,
-  BellRing,
-  ChevronDown,
-  CircleHelp,
-  Command,
-  Globe,
-  Maximize2,
-  Menu,
-  Minimize2,
-  MoonStar,
-} from 'lucide-react';
+import { ArrowUpCircle, Bell, BellRing, ChevronDown, Command, Menu, Minimize2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../design-system';
-import { LanguagePicker } from './components/LanguagePicker';
-import { FontScalePicker } from './components/FontScalePicker';
 import { ChromeOverflowMenu } from './components/ChromeOverflowMenu';
 import { WorkspaceTaskbar } from '../workspace/WorkspaceTaskbar';
 import { nexus } from '../nexus/api';
+import { ProjectHeadContext, useProjectHead } from '../nexus/useProjectHead';
 import { AttentionIntermediationBanner } from '../components/AttentionIntermediationBanner';
 import { pushNotifications } from '../notifications/PushNotificationManager';
 import { InAppNotificationCenter } from '../notifications/InAppNotificationCenter';
 import { ProjectCreateMenu } from '../features/projects/ProjectCreateMenu';
-import type { Agent, EventRecord, Project, RuntimeSession } from '../types';
+import type { Agent, AttentionItem, EventRecord, Project, RuntimeSession } from '../types';
 import type { RadarRuntimeItem } from './attentionRadarModel';
 import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
+import { useOptionalFeatures } from './composerFlowFlag';
+import { ProductUpdatesCenter } from './components/ProductUpdatesCenter';
+import { useVisibleViewport } from '../shared/useVisibleViewport';
 import styles from './NexusShell.module.scss';
+import type { SettingsSection } from '../features/settings/settingsSections';
 
 export const NexusShell: React.FC<{
   project: Project;
@@ -34,33 +25,49 @@ export const NexusShell: React.FC<{
   runtimes?: RuntimeSession[];
   events?: EventRecord[];
   rail: React.ReactNode;
+  /** Name of the surface on screen, shown where the side menu has the project. */
+  title?: string;
+  /**
+   * Questions the page already lists, so no card floats over them: every one of
+   * this project, or only those asked by its agents.
+   */
+  questionsOnPage?: 'project' | 'agents';
   children: React.ReactNode;
   zenMode?: boolean;
   onToggleZenMode?: () => void;
   onOpenRail: () => void;
   onOpenSurface?: (kind: string) => void;
+  discoveryEnabled?: boolean;
   onCommand: () => void;
   onOpenWelcome: () => void;
   onOpenProjectManager: () => void;
-  onSettings: (tab?: 'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud') => void;
+  onSettings: (section?: SettingsSection) => void;
   onVoiceTranscript?: (text: string) => void | Promise<void>;
   onNewAgent?: () => void;
   onNewAISession?: () => void;
   onProjectShell?: () => void;
   onFocusRuntime?: (runtimeId: string) => void;
   onFocusAttention?: (item: RadarRuntimeItem) => void;
+  onOpenMissionAttention?: (item: AttentionItem) => void;
   onFocusAgent?: (agentId: string) => void;
+  /** Phone layout: this bar replaces the status bar and the floating cards. */
+  mobileNav?: React.ReactNode;
+  /** Phone screens with their own header, such as the terminal. */
+  hideChrome?: boolean;
 }> = ({
   project,
   agents,
   runtimes = [],
   events,
   rail,
+  title,
+  questionsOnPage,
   children,
   zenMode = false,
   onToggleZenMode,
   onOpenRail,
-  onOpenSurface: _onOpenSurface,
+  onOpenSurface,
+  discoveryEnabled = true,
   onCommand,
   onOpenWelcome,
   onOpenProjectManager,
@@ -71,15 +78,25 @@ export const NexusShell: React.FC<{
   onProjectShell,
   onFocusRuntime,
   onFocusAttention,
+  onOpenMissionAttention,
   onFocusAgent,
+  mobileNav,
+  hideChrome = false,
 }) => {
+  const { COMPOSER_FLOW_ENABLED, VOICE_ACTIONS_ENABLED } = useOptionalFeatures();
   const { t } = useTranslation();
+  const head = useProjectHead(project.id);
+  const phone = Boolean(mobileNav);
+  const visible = useVisibleViewport(phone);
+  const keyboardOpen = Boolean(visible?.keyboardOpen);
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
+  const [missionNeedsCount, setMissionNeedsCount] = useState(0);
   const [sysInfo, setSysInfo] = useState<{
     nexus_version: string;
     maestro_version: string;
     maestro_available: boolean;
     update_available: boolean;
+    nexus_update_available?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -90,211 +107,237 @@ export const NexusShell: React.FC<{
         .catch(() => undefined);
     };
     load();
+    // Check on startup, when the user returns, and hourly while the app stays open.
+    // Detection only: installing an update remains an explicit, signed action.
     window.addEventListener('nexus:system-updates', load);
-    return () => window.removeEventListener('nexus:system-updates', load);
+    window.addEventListener('focus', load);
+    const refreshInterval = window.setInterval(load, 60 * 60 * 1000);
+    return () => {
+      window.removeEventListener('nexus:system-updates', load);
+      window.removeEventListener('focus', load);
+      window.clearInterval(refreshInterval);
+    };
   }, []);
 
-  const hasAttentionAlerts = runtimes.some(
-    (rt) =>
-      rt.attention_kind === 'needs_user' ||
-      rt.attention_reason === 'QUESTION' ||
-      rt.attention_reason === 'APPROVAL' ||
-      rt.attention_reason === 'ERROR' ||
-      rt.state === 'FAILED',
-  );
+  const hasAvailableUpdates = Boolean(sysInfo?.nexus_update_available || sysInfo?.update_available);
+
+  const hasAttentionAlerts =
+    (COMPOSER_FLOW_ENABLED && missionNeedsCount > 0) ||
+    runtimes.some(
+      (rt) =>
+        rt.attention_kind === 'needs_user' ||
+        rt.attention_reason === 'QUESTION' ||
+        rt.attention_reason === 'APPROVAL' ||
+        rt.attention_reason === 'ERROR' ||
+        rt.state === 'FAILED',
+    );
+
+  const isOnPage = (runtime: RuntimeSession) =>
+    Boolean(questionsOnPage) &&
+    runtime.project_id === project.id &&
+    (questionsOnPage === 'project' || Boolean(runtime.agent_id));
 
   return (
     <div
-      className={
-        zenMode ? `nx-os-shell nx-os-shell--zen ${styles.shell}` : `nx-os-shell ${styles.shell}`
+      className={[
+        'nx-os-shell',
+        zenMode && !phone ? 'nx-os-shell--zen' : '',
+        styles.shell,
+        keyboardOpen ? styles.aboveKeyboard : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-zen={zenMode && !phone ? 'true' : undefined}
+      style={
+        keyboardOpen && visible
+          ? ({
+              '--nx-visible-top': `${visible.top}px`,
+              '--nx-visible-height': `${visible.height}px`,
+            } as React.CSSProperties)
+          : undefined
       }
     >
       <a href="#nexus-workspace" className="nx-skip-link">
         {t('shell.skip')}
       </a>
-      {rail}
+      <ProjectHeadContext.Provider value={head}>{rail}</ProjectHeadContext.Provider>
 
-      <div className={`nx-os-main ${styles.main}`}>
-        <div className="nx-shell-chrome">
-          {/* Top OS Header */}
-          <header className={`nx-topbar ${styles.topbar}`}>
-            <div className={`nx-topbar__context ${styles.context}`}>
-              <IconButton
-                className="nx-mobile-menu"
-                label={t('shell.openProjects')}
-                onClick={onOpenRail}
-              >
-                <Menu size={16} />
-              </IconButton>
-
-              {/* Clickable Project Switcher */}
-              <button
-                type="button"
-                className={`nx-topbar__project-btn ${styles.projectButton}`}
-                onClick={onOpenProjectManager}
-                title={t('shell.projectManagerShortcut', 'Open Project Manager (Ctrl+P)')}
-              >
-                <span className="nx-project-avatar nx-project-avatar--top">
-                  {(project.name || 'PR').slice(0, 2).toUpperCase()}
-                </span>
-                <span className="nx-project-info">
-                  <strong>{project.name}</strong>
-                  <small>{project.default_branch || 'unknown'}</small>
-                </span>
-                <ChevronDown size={12} className="nx-project-chevron" />
-              </button>
-
-              <ProjectCreateMenu
-                onNewAgent={onNewAgent}
-                onNewAISession={onNewAISession}
-                onProjectShell={onProjectShell}
-                size="sm"
-                variant="topbar"
-              />
-            </div>
-
-            {/* Right Status Controls */}
-            <div className={`nx-topbar__status ${styles.status}`} data-tour="status">
-              <div className="nx-chrome-wide">
-                <div
-                  className="nx-topbar-version-pill"
-                  title={t('settings.nexusVersion', 'Nexus version')}
-                >
-                  <span className="nx-ver-nexus">Nexus v{sysInfo?.nexus_version || 'unknown'}</span>
-                </div>
-
-                {sysInfo?.update_available && (
-                  <button
-                    type="button"
-                    onClick={() => onSettings('updates')}
-                    className="nx-update-indicator"
-                    title={t('settings.updates')}
-                    aria-label={t('settings.updates')}
-                  >
-                    <ArrowUpCircle size={13} className="nx-spin-slow" />
-                    <span className="nx-update-badge">{t('settings.updates')}</span>
-                  </button>
-                )}
-
-                <LanguagePicker />
-                <FontScalePicker />
-                {onVoiceTranscript && (
-                  <VoiceCaptureButton
-                    context="nexus"
-                    showLabel
-                    onTranscript={(text) => onVoiceTranscript(text)}
-                  />
-                )}
+      <div className={`nx-os-main ${styles.main} ${phone ? styles.phoneMain : ''}`.trim()}>
+        {hideChrome ? null : (
+          <div className="nx-shell-chrome">
+            {/* Top OS Header */}
+            <header className={`nx-topbar ${styles.topbar}`}>
+              <div className={`nx-topbar__context ${styles.context}`}>
                 <IconButton
-                  label={t('settings.remote.title', 'Acesso remoto')}
-                  onClick={() => onSettings('remote')}
-                  title={t(
-                    'settings.remote.description',
-                    'Acesso Nexus de outro dispositivo via túnel Cloudflare',
-                  )}
+                  className="nx-mobile-menu"
+                  label={t('shell.openProjects')}
+                  onClick={onOpenRail}
                 >
-                  <Globe size={15} aria-hidden="true" />
+                  <Menu size={16} />
                 </IconButton>
 
+                {title ? <p className={styles.title}>{title}</p> : null}
+
+                {/* The side menu shows the project; this is for when it is a drawer. */}
                 <button
                   type="button"
-                  className={`nx-command-trigger ${styles.commandButton}`}
-                  data-tour="command"
-                  onClick={onCommand}
-                  title={t('shell.searchShortcut', 'Search & Commands (Ctrl+K)')}
+                  className={`nx-topbar__project-btn ${styles.projectButton}`}
+                  data-with-title={title ? 'true' : undefined}
+                  onClick={onOpenProjectManager}
+                  title={t('shell.projectManagerShortcut', 'Open Project Manager (Ctrl+P)')}
                 >
-                  <Command size={13} />
-                  <span>{t('shell.search')}</span>
-                  <kbd>Ctrl K</kbd>
+                  <span className="nx-project-avatar nx-project-avatar--top">
+                    {(project.name || 'PR').slice(0, 2).toUpperCase()}
+                  </span>
+                  <span className="nx-project-info">
+                    <strong>{project.name}</strong>
+                    <small>{head.label}</small>
+                  </span>
+                  <ChevronDown size={12} className="nx-project-chevron" />
                 </button>
+
+                <ProjectCreateMenu
+                  onNewAgent={onNewAgent}
+                  onNewAISession={onNewAISession}
+                  onProjectShell={onProjectShell}
+                  size="sm"
+                  variant="topbar"
+                />
               </div>
 
-              <div className={styles.notificationWrap}>
-                <IconButton
-                  label={t('shell.notificationsAndRadar', 'Central de Notificações e Radar')}
-                  onClick={() => setNotificationDrawerOpen((prev) => !prev)}
-                  aria-expanded={notificationDrawerOpen}
-                >
-                  {pushNotifications.getPermission() === 'granted' ? (
-                    <BellRing size={15} className="nx-text-emerald-400" />
-                  ) : (
-                    <Bell size={15} />
+              {/* Right Status Controls */}
+              <div className={`nx-topbar__status ${styles.status}`} data-tour="status">
+                <div className="nx-chrome-wide">
+                  {hasAvailableUpdates && (
+                    <button
+                      type="button"
+                      onClick={() => onSettings('general')}
+                      className="nx-update-indicator"
+                      title={t('settings.updates')}
+                      aria-label={t('settings.updates')}
+                    >
+                      <ArrowUpCircle size={13} />
+                      <span className="nx-update-badge">{t('settings.updates')}</span>
+                    </button>
                   )}
-                </IconButton>
-                {hasAttentionAlerts && <span className={styles.attentionIndicator} />}
-              </div>
 
-              <div className="nx-chrome-wide">
-                <IconButton
-                  className="nx-topbar-tour-btn"
-                  label={t('shell.tour')}
-                  onClick={onOpenWelcome}
-                >
-                  <CircleHelp size={15} />
-                </IconButton>
-
-                {onToggleZenMode && (
+                  {VOICE_ACTIONS_ENABLED && onVoiceTranscript && (
+                    <VoiceCaptureButton
+                      context="nexus"
+                      showLabel
+                      onTranscript={(text) => onVoiceTranscript(text)}
+                    />
+                  )}
                   <button
                     type="button"
-                    className={styles.focusToggleBtn}
-                    data-active={zenMode ? 'true' : 'false'}
-                    onClick={onToggleZenMode}
-                    title={zenMode ? t('workspace.exitFocusMode') : t('workspace.focusMode')}
-                    aria-label={zenMode ? t('workspace.exitFocusMode') : t('workspace.focusMode')}
+                    className={`nx-command-trigger ${styles.commandButton}`}
+                    data-tour="command"
+                    onClick={onCommand}
+                    title={t('shell.searchShortcut', 'Search & Commands (Ctrl+K)')}
                   >
-                    {zenMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                    <span className={styles.focusBtnText}>
-                      {zenMode
-                        ? t('workspace.exitFocus')
-                        : t('workspace.focusModeShort', 'Modo Foco')}
-                    </span>
-                    <kbd>Ctrl+Shift+F</kbd>
+                    <Command size={13} />
+                    <span>{t('shell.search')}</span>
+                    <kbd>Ctrl K</kbd>
                   </button>
-                )}
+                </div>
 
-                <IconButton label={t('shell.appearance')} onClick={() => onSettings('appearance')}>
-                  <MoonStar size={15} />
-                </IconButton>
+                <ProductUpdatesCenter
+                  enabled={discoveryEnabled}
+                  projectId={project.id}
+                  onOpenSurface={onOpenSurface}
+                />
+                <div className={styles.notificationWrap}>
+                  <IconButton
+                    label={t('shell.notificationsAndRadar', 'Central de Notificações e Radar')}
+                    onClick={() => setNotificationDrawerOpen((prev) => !prev)}
+                    aria-expanded={notificationDrawerOpen}
+                  >
+                    {pushNotifications.getPermission() === 'granted' ? (
+                      <BellRing size={15} className="text-[var(--nx-success)]" />
+                    ) : (
+                      <Bell size={15} />
+                    )}
+                  </IconButton>
+                  {hasAttentionAlerts && <span className={styles.attentionIndicator} />}
+                </div>
+
+                {zenMode && onToggleZenMode ? (
+                  <div className="nx-chrome-wide">
+                    <button
+                      type="button"
+                      className={styles.focusToggleBtn}
+                      data-active="true"
+                      onClick={onToggleZenMode}
+                      title={t('workspace.exitFocusMode')}
+                    >
+                      <Minimize2 size={13} aria-hidden="true" />
+                      <span className={styles.focusBtnText}>{t('workspace.exitFocus')}</span>
+                      <kbd>Ctrl+Shift+F</kbd>
+                    </button>
+                  </div>
+                ) : null}
+
+                <ChromeOverflowMenu
+                  zenMode={zenMode}
+                  updateAvailable={hasAvailableUpdates}
+                  onCommand={onCommand}
+                  onOpenWelcome={onOpenWelcome}
+                  onSettings={onSettings}
+                  onToggleZenMode={onToggleZenMode}
+                />
               </div>
+            </header>
 
-              <ChromeOverflowMenu
-                zenMode={zenMode}
-                updateAvailable={Boolean(sysInfo?.update_available)}
-                onCommand={onCommand}
-                onOpenWelcome={onOpenWelcome}
-                onSettings={onSettings}
-                onToggleZenMode={onToggleZenMode}
+            {/* Attention & Intermediation Alert Banner */}
+            {phone ? null : (
+              <AttentionIntermediationBanner
+                runtimes={runtimes.filter((runtime) => !isOnPage(runtime))}
+                focusedProjectId={project.id}
+                onFocusRuntime={(rtId) => {
+                  if (onFocusRuntime) onFocusRuntime(rtId);
+                }}
               />
-            </div>
-          </header>
-
-          {/* Attention & Intermediation Alert Banner */}
-          <AttentionIntermediationBanner
-            runtimes={runtimes}
-            focusedProjectId={project.id}
-            onFocusRuntime={(rtId) => {
-              if (onFocusRuntime) onFocusRuntime(rtId);
-            }}
-          />
-        </div>
+            )}
+          </div>
+        )}
 
         {/* Workspace Canvas (Tabs inside stacks) */}
         <main id="nexus-workspace" className={`nx-workspace-host ${styles.workspace}`}>
-          {children}
+          {phone && <h1 className="nx-sr-only">{project.name}</h1>}
+          <ProjectHeadContext.Provider value={head}>{children}</ProjectHeadContext.Provider>
         </main>
 
         {/* OS Status Bar with interactive direct agent focus */}
-        <WorkspaceTaskbar project={project} agents={agents} onFocusAgent={onFocusAgent} />
+        {phone ? (
+          keyboardOpen ? null : (
+            mobileNav
+          )
+        ) : (
+          <WorkspaceTaskbar
+            head={head}
+            project={project}
+            agents={agents}
+            onFocusAgent={onFocusAgent}
+          />
+        )}
       </div>
 
       <InAppNotificationCenter
         runtimes={runtimes}
         events={events}
         focusedProjectId={project.id}
+        isQuestionOnPage={(runtimeId) =>
+          runtimes.some((runtime) => runtime.runtime_id === runtimeId && isOnPage(runtime))
+        }
         drawerOpen={notificationDrawerOpen}
         onCloseDrawer={() => setNotificationDrawerOpen(false)}
         onFocusRuntime={(runtimeId) => onFocusRuntime?.(runtimeId)}
         onFocusAttention={(item) => onFocusAttention?.(item)}
+        onOpenMission={(item) => {
+          if (onOpenMissionAttention) onOpenMissionAttention(item);
+          else onOpenSurface?.('missions');
+        }}
+        onAttentionCountChange={setMissionNeedsCount}
       />
     </div>
   );

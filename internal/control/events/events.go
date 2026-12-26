@@ -16,9 +16,13 @@ const (
 	EventRuntimeStarted                 EventType = "RUNTIME_STARTED"
 	EventRuntimeStopped                 EventType = "RUNTIME_STOPPED"
 	EventRuntimeFailed                  EventType = "RUNTIME_FAILED"
+	EventRuntimeReplaced                EventType = "RUNTIME_REPLACED"
 	EventSessionStarted                 EventType = "SESSION_STARTED"
 	EventSessionResumed                 EventType = "SESSION_RESUMED"
 	EventSessionEnded                   EventType = "SESSION_ENDED"
+	EventTerminalLeaseGranted           EventType = "TERMINAL_LEASE_GRANTED"
+	EventTerminalLeaseRevoked           EventType = "TERMINAL_LEASE_REVOKED"
+	EventTerminalLeaseReleased          EventType = "TERMINAL_LEASE_RELEASED"
 	EventAgentWorking                   EventType = "AGENT_WORKING"
 	EventAgentWaiting                   EventType = "AGENT_WAITING"
 	EventToolStarted                    EventType = "TOOL_STARTED"
@@ -27,6 +31,7 @@ const (
 	EventApproved                       EventType = "APPROVED"
 	EventRejected                       EventType = "REJECTED"
 	EventRateLimited                    EventType = "RATE_LIMITED"
+	EventQuotaReset                     EventType = "QUOTA_RESET"
 	EventQuotaLow                       EventType = "QUOTA_LOW"
 	EventQuotaExhausted                 EventType = "QUOTA_EXHAUSTED"
 	EventQuotaFailoverRequested         EventType = "QUOTA_FAILOVER_REQUESTED"
@@ -64,6 +69,58 @@ type Event struct {
 	Data          map[string]any     `json:"data,omitempty"`
 	Timestamp     time.Time          `json:"timestamp"`
 	AccountScope  model.AccountScope `json:"account_scope,omitempty"`
+}
+
+// Producer families used as the durable timeline source. The source names the
+// subsystem that owns the fact, not a guess about causality.
+const (
+	SourceProcess      = "process"
+	SourceRuntime      = "runtime"
+	SourceSession      = "session"
+	SourceTerminal     = "terminal"
+	SourceTool         = "tool"
+	SourceApproval     = "approval"
+	SourceQuota        = "quota"
+	SourceHandoff      = "handoff"
+	SourceMission      = "mission"
+	SourceIntervention = "intervention"
+	SourceError        = "error"
+)
+
+// Source returns the producer family of an event type. Producers may override
+// the derived value per event through Data["source"].
+func (t EventType) Source() string {
+	switch t {
+	case EventProcessStarted, EventProcessExited:
+		return SourceProcess
+	case EventRuntimeStarted, EventRuntimeStopped, EventRuntimeFailed, EventRuntimeReplaced:
+		return SourceRuntime
+	case EventSessionStarted, EventSessionResumed, EventSessionEnded,
+		EventAgentWorking, EventAgentWaiting:
+		return SourceSession
+	case EventTerminalLeaseGranted, EventTerminalLeaseRevoked, EventTerminalLeaseReleased:
+		return SourceTerminal
+	case EventToolStarted, EventToolFinished:
+		return SourceTool
+	case EventApprovalRequired, EventApproved, EventRejected:
+		return SourceApproval
+	case EventRateLimited, EventQuotaReset, EventQuotaLow, EventQuotaExhausted,
+		EventQuotaFailoverRequested, EventQuotaFailoverCompleted, EventQuotaFailoverFailed,
+		EventQuotaMonitorDegraded, EventQuotaMonitorRecovered:
+		return SourceQuota
+	case EventHandoffCompleted:
+		return SourceHandoff
+	case EventMissionStarted, EventMissionStepStarted, EventMissionStepCompleted,
+		EventMissionPaused, EventMissionResumed, EventMissionCanceled,
+		EventMissionCompleted, EventMissionFailed, EventMissionResumeRequested:
+		return SourceMission
+	case EventHumanInterventionCreated, EventHumanInterventionResolved, EventHumanInterventionStaleRejected:
+		return SourceIntervention
+	case EventError:
+		return SourceError
+	default:
+		return ""
+	}
 }
 
 // WithAccountScope attaches the verified account boundary to an event without

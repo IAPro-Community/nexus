@@ -1,10 +1,10 @@
 package codex
 
 import (
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,11 +17,17 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/provider/versionprobe"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
+
+// tuiLeaseWaitTimeout bounds how long a launch waits for an in-flight quota
+// probe to release the profile lock.
+const tuiLeaseWaitTimeout = 15 * time.Second
 
 // rolloutMaxAge limits how far back we scan rollouts for current quota windows.
 const rolloutMaxAge = 30 * 24 * time.Hour
@@ -79,12 +85,7 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	if err != nil {
 		return model.DetectionResult{Installed: false, Error: "not found in PATH"}
 	}
-	out, _ := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    strings.TrimSpace(out),
-	}
+	return versionprobe.Detect(ctx, bin)
 }
 
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
@@ -136,9 +137,15 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 	}
 	_ = ensureConfigFile(configFile)
 
-	// Isolate session history per profile so quota attribution is deterministic.
-	// Rules/skills/customizations remain shared from the host.
-	migrateAwayFromSharedSessions(home)
+	// History stays per profile until the user joins the accounts' histories.
+	// Managed profiles receive approved skills in their private .agents tree.
+	shared, err := joinSharedStore(home)
+	if err != nil {
+		return err
+	}
+	if !shared {
+		migrateAwayFromSharedSessions(home)
+	}
 	hostHome := security.FindHostHome()
 	if hostHome != "" {
 		hostCodex := filepath.Join(hostHome, ".codex")
@@ -149,6 +156,9 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		if id := readCodexAuthAccountID(filepath.Join(hostCodex, "auth.json")); id != "" {
 			recordHostAuthObservation(id)
 		}
+	}
+	if shared {
+		return nil
 	}
 	_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)
 	// CrossAccountResume: import sibling/host conversation artifacts so the
@@ -170,14 +180,28 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err := a.Prepare(ctx, p); err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 	}
+	if err := CarrySession(p.Name, ResumeSessionID(args)); err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	bin, err := spec.MustGet("codex").ResolveBinary()
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "codex binary not found"}, err
 	}
 	home, _ := config.ProfileHome(string(a.ID()), p.Name)
-	lock, lockErr := AcquireTUILease(home)
+	// A quota probe holds the exclusive maintenance lock while the app-server
+	// starts. Launching right after a refresh (common on the first run, when
+	// the profile adopts the host login) must wait for it instead of failing
+	// with a misleading "unavailable for maintenance" error.
+	lock, acquired, lockErr := TryAcquireTUILease(home)
 	if lockErr != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: lockErr.Error()}, lockErr
+	}
+	if !acquired {
+		fmt.Fprintln(os.Stderr, "Nexus: aguardando a leitura de quota deste perfil terminar…")
+		lock, lockErr = AcquireTUILeaseTimeout(home, tuiLeaseWaitTimeout)
+		if lockErr != nil {
+			return model.Failure{Kind: model.FailureCommand, Message: lockErr.Error()}, lockErr
+		}
 	}
 	defer func() { _ = lock.Release() }()
 
@@ -188,19 +212,24 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		"CODEX_CONFIG_DIR": home,
 		// xterm.js 5.3, used by Nexus, does not support Kitty/CSI-u keyboard
 		// enhancement. Keep Codex from leaking those sequences into the prompt.
-		"CODEX_TUI_DISABLE_KEYBOARD_ENHANCEMENT": "1",
-		"XDG_CONFIG_HOME":                        filepath.Join(home, ".config"),
-		"XDG_CACHE_HOME":                         filepath.Join(home, ".cache"),
-		"XDG_DATA_HOME":                          filepath.Join(home, ".local", "share"),
-		"XDG_STATE_HOME":                         filepath.Join(home, ".local", "state"),
-		"PATH":                                   runtime.EnhancedPATH(filepath.Dir(bin)),
+		runtime.EnvCodexDisableKeyboardEnhancement: "1",
+		"XDG_CONFIG_HOME":                          filepath.Join(home, ".config"),
+		"XDG_CACHE_HOME":                           filepath.Join(home, ".cache"),
+		"XDG_DATA_HOME":                            filepath.Join(home, ".local", "share"),
+		"XDG_STATE_HOME":                           filepath.Join(home, ".local", "state"),
+		"PATH":                                     runtime.EnhancedPATH(filepath.Dir(bin)),
 	}
-	env := runtime.EnvSet(os.Environ(), envOverrides)
-	return runtime.RunInteractive(bin, args, env, cwd)
+	envOverrides[spec.EnvCodexSQLiteHome] = home
+	if store := spec.CodexSharedHome(home); store != "" {
+		envOverrides[spec.EnvCodexSQLiteHome] = store
+	}
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides))
+	args = spec.CodexInteractiveArgs(home, args)
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
-	_, err := a.Run(ctx, p, []string{"login"})
+	_, err := a.Run(ctx, p, spec.MustGet("codex").LoginCommand())
 	return err
 }
 
@@ -212,6 +241,76 @@ func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
 	_ = os.Remove(filepath.Join(home, "auth.json"))
 	_ = os.Remove(filepath.Join(home, ".codex", "auth.json"))
 	return nil
+}
+
+// ImportHostAuth adopts the host Codex file-backed login into an isolated
+// Nexus profile. It copies only auth.json and never the host session history.
+func (a *Adapter) ImportHostAuth(ctx context.Context, p model.Profile) (bool, error) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return false, nil
+	}
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return false, err
+	}
+	if err := a.Prepare(ctx, p); err != nil {
+		return false, err
+	}
+	source := filepath.Join(hostHome, ".codex", "auth.json")
+	destination := filepath.Join(home, "auth.json")
+	copied, err := authcopy.CopyValidatedFile(source, destination, validHostCodexAuth)
+	if err != nil || !copied {
+		return copied, err
+	}
+	if !a.InspectAuth(ctx, p).Authenticated {
+		return false, errors.New("host Codex session could not be verified in the Nexus profile")
+	}
+	return true, nil
+}
+
+// DetectHostAuth inspects the host machine for active Codex credentials
+// without modifying any profile or exposing secrets.
+func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return model.HostAuthDetection{}, false
+	}
+	source := filepath.Join(hostHome, ".codex", "auth.json")
+	data, err := os.ReadFile(source)
+	if err != nil || len(data) == 0 {
+		return model.HostAuthDetection{}, false
+	}
+	if !validHostCodexAuth(data) {
+		return model.HostAuthDetection{}, false
+	}
+	accountID := HostAuthAccountID()
+	installed := a.Detect(ctx).Installed
+	return model.HostAuthDetection{
+		Provider:  string(a.ID()),
+		Installed: installed,
+		Available: true,
+		Email:     accountID,
+		Plan:      "ChatGPT",
+	}, true
+}
+
+func validHostCodexAuth(data []byte) bool {
+	var auth struct {
+		Tokens struct {
+			IDToken     string `json:"id_token"`
+			AccessToken string `json:"access_token"`
+			Refresh     string `json:"refresh_token"`
+		} `json:"tokens"`
+	}
+	if json.Unmarshal(data, &auth) != nil || strings.TrimSpace(auth.Tokens.IDToken) == "" {
+		return false
+	}
+	if strings.TrimSpace(auth.Tokens.AccessToken) == "" && strings.TrimSpace(auth.Tokens.Refresh) == "" {
+		return false
+	}
+	accountID, email, _, _ := parseCodexAuthBytes(data)
+	return accountID != "" || email != ""
 }
 
 func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.AccountInfo {
@@ -260,18 +359,13 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	if activeUntil != "" {
 		if until, err := time.Parse(time.RFC3339, activeUntil); err == nil {
 			expiresAt = until
-			if time.Now().After(until) {
-				info.Status = "Subscription expired"
-				info.Health = model.HealthAuthRequired
-				info.Authenticated = false
-				info.Email = email
-				info.ExternalAccountID = accountID
-				info.ExpiresAt = expiresAt
-				if plan != "" {
-					info.Plan = plan
-				}
-				return info
-			}
+			// NOTE: a past activeUntil must NOT force logout. The id_token is
+			// minted once at login and never refreshed by the Codex CLI, while
+			// the refresh token keeps the session alive across billing-period
+			// renewals. Treating this stale subscription claim as "expired
+			// auth" produced false "re-autenticação necessária" badges on
+			// accounts whose CLI kept working. Real billing/quota failures
+			// surface through the quota monitor, not the auth check.
 		}
 	}
 
@@ -313,17 +407,15 @@ func (a *Adapter) usage(ctx context.Context, p model.Profile, force bool) model.
 	if h, err := config.ProfileHome(string(a.ID()), p.Name); err == nil {
 		home = h
 	}
-	tuiBusy := home != "" && IsTUILocked(home)
 
-	// Never mutate session stores from the quota hot path: a concurrent TUI
-	// may own thread_history / sessions under this CODEX_HOME.
-	if !tuiBusy {
-		// 1. Official quota read. Works for any authenticated account without a
-		// session, a prompt or quota consumption.
-		if apiSnap, ok := a.appServerUsage(ctx, p, force); ok {
-			return apiSnap
-		}
+	// 1. Official quota read runs in an isolated ephemeral CODEX_HOME so a live
+	// TUI holding nexus-tui.lock on the profile home does not block capacity
+	// monitoring. Still never emit an error snapshot here unless auth expired.
+	if apiSnap, ok := a.appServerUsage(ctx, p, force); ok {
+		return apiSnap
 	}
+
+	tuiBusy := home != "" && IsTUILocked(home)
 
 	// 2. Rollout evidence written by this profile's own sessions.
 	if rollSnap, ok := a.getUsageFromRollouts(ctx, p); ok {
@@ -344,11 +436,7 @@ func (a *Adapter) usage(ctx context.Context, p model.Profile, force bool) model.
 		if snap.Account == "" {
 			snap.Account = info.Email
 		}
-		if tuiBusy {
-			snap.Error = "cota oficial adiada: TUI Codex ativo neste perfil"
-		} else {
-			snap.Error = "cota oficial indisponível e nenhuma sessão isolada registrada"
-		}
+		snap.Error = "cota oficial indisponível e nenhuma sessão isolada registrada"
 	}
 
 	// Persisted observations are loaded by profile.GetUsageSnapshot through the
@@ -357,9 +445,11 @@ func (a *Adapter) usage(ctx context.Context, p model.Profile, force bool) model.
 }
 
 type rateLimitWindow struct {
-	UsedPercent   float64 `json:"used_percent"`
-	WindowMinutes int     `json:"window_minutes"`
-	ResetsAt      int64   `json:"resets_at"`
+	// Pointer so a missing or null used_percent stays distinguishable from a
+	// measured zero: absent evidence must never fabricate 100% remaining.
+	UsedPercent   *float64 `json:"used_percent"`
+	WindowMinutes int      `json:"window_minutes"`
+	ResetsAt      int64    `json:"resets_at"`
 }
 
 type rolloutRateLimits struct {
@@ -413,6 +503,17 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	var rolloutFiles []fileInfo
 	cutoff := time.Now().Add(-rolloutMaxAge)
 
+	heldSince := map[string]time.Time{}
+	_, joined := readSharedStoreState()
+	if joined {
+		for _, held := range heldRollouts(profileAccountID) {
+			seen[held.path] = true
+			heldSince[held.path] = held.since
+			rolloutFiles = append(rolloutFiles, fileInfo{path: held.path, modTime: modTime(held.path)})
+		}
+		hostSessions = "" // Its files no longer tell whose quota they measured.
+	}
+
 	collect := func(dir string, sharedHost bool) {
 		realDir, err := filepath.EvalSymlinks(dir)
 		if err != nil {
@@ -464,18 +565,24 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	// long after its last rate_limits event, and adoption rewrites mtime entirely.
 	// Rank eligible candidates by the timestamp carried by the event itself.
 	var best rolloutUsageHit
+	var bestWindows []model.UsageWindow
 	var bestAt time.Time
 	found := false
 	for _, rf := range rolloutFiles[:maxCheck] {
-		belongs := rolloutBelongsToProfile(rf.path, rf.modTime, rf.sharedHost, profileHome, profileSessionRoots, profileAccountID, hostAccountID)
+		since, held := heldSince[rf.path]
+		belongs := held || rolloutBelongsToProfile(rf.path, rf.modTime, rf.sharedHost, profileHome, profileSessionRoots, profileAccountID, hostAccountID)
 		if !belongs {
 			continue
 		}
 		hit, ok := readLatestRateLimitsFromEnd(rf.path)
-		if !ok || hit.limits.Primary == nil {
+		if !ok {
 			continue
 		}
-		if len(buildWindowsFromRateLimits(hit.limits)) == 0 {
+		if held && hit.fetchedAt.Before(since) {
+			continue
+		}
+		windows := buildWindowsFromRateLimits(hit.limits)
+		if len(windows) == 0 {
 			continue
 		}
 		at := hit.fetchedAt
@@ -486,7 +593,7 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 			continue
 		}
 		hit.fetchedAt = at
-		best, bestAt, found = hit, at, true
+		best, bestWindows, bestAt, found = hit, windows, at, true
 	}
 	if !found {
 		return model.UsageSnapshot{}, false
@@ -504,16 +611,43 @@ func (a *Adapter) getUsageFromRollouts(ctx context.Context, p model.Profile) (mo
 	if time.Since(bestAt) > usageLiveTTL {
 		status = model.UsageEstimated
 	}
-	return model.UsageSnapshot{
-		ProviderID: string(a.ID()),
-		ProfileID:  p.Name,
+	return measuredRolloutSnapshot(a.ID(), p.Name, account, modelName, status, bestAt, bestWindows)
+}
+
+// measuredRolloutSnapshot records how much of the observation is measured.
+// HIGH means every observed window carries both percentages, MEDIUM means only
+// some do and LOW means none do. The marker separates a current partial read
+// from legacy cache written before confidence existed: a measured window stays
+// routable, while an unscored slot never fabricates capacity.
+func measuredRolloutSnapshot(provider model.ProviderID, profileName, account, modelName string, status model.UsageStatus, fetchedAt time.Time, windows []model.UsageWindow) (model.UsageSnapshot, bool) {
+	if len(windows) == 0 {
+		return model.UsageSnapshot{}, false
+	}
+	snap := model.UsageSnapshot{
+		ProviderID: string(provider),
+		ProfileID:  profileName,
 		Account:    account,
 		Status:     status,
 		Source:     model.SourceObservation,
 		ModelName:  modelName,
-		FetchedAt:  bestAt,
-		Windows:    buildWindowsFromRateLimits(best.limits),
-	}, true
+		FetchedAt:  fetchedAt,
+		Windows:    windows,
+	}
+	measured := 0
+	for _, w := range windows {
+		if w.RemainingPercent != nil && w.UsedPercent != nil {
+			measured++
+		}
+	}
+	switch {
+	case measured == len(windows):
+		snap.Confidence = model.UsageConfidenceHigh
+	case measured > 0:
+		snap.Confidence = model.UsageConfidenceMedium
+	default:
+		snap.Confidence = model.UsageConfidenceLow
+	}
+	return snap, true
 }
 
 func realNonSharedDir(dir, hostSessions string) (string, bool) {
@@ -614,12 +748,11 @@ func hostCurrentOwnerAllows(accountID string, at time.Time, currentHostAccountID
 
 func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 	type slot struct {
-		w    *rateLimitWindow
-		fall string
+		w *rateLimitWindow
 	}
 	slots := []slot{
-		{limits.Primary, "5h"},
-		{limits.Secondary, "weekly"},
+		{limits.Primary},
+		{limits.Secondary},
 	}
 	var windows []model.UsageWindow
 	now := time.Now()
@@ -627,11 +760,16 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 		if s.w == nil {
 			continue
 		}
-		kind := windowKindFromMinutes(s.w.WindowMinutes, s.fall)
-		used := s.w.UsedPercent
-		rem := 100.0 - used
-		if rem < 0 {
-			rem = 0
+		kind := windowKindFromMinutes(s.w.WindowMinutes)
+		var rem, used float64
+		var remPtr, usedPtr *float64
+		if s.w.UsedPercent != nil {
+			r, u, ok := quota.NormalizePercentEvidence(*s.w.UsedPercent, model.UsageSemanticsUsedPercent)
+			if !ok {
+				continue
+			}
+			rem, used = r, u
+			remPtr, usedPtr = &rem, &used
 		}
 		var resetTime *time.Time
 		resetDesc := formatCodexResetTime(s.w.ResetsAt)
@@ -645,8 +783,8 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 		windows = append(windows, model.UsageWindow{
 			Kind:             kind,
 			Group:            "claude_gpt",
-			RemainingPercent: &rem,
-			UsedPercent:      &used,
+			RemainingPercent: remPtr,
+			UsedPercent:      usedPtr,
 			ResetTime:        resetTime,
 			ResetDescription: resetDesc,
 		})
@@ -654,28 +792,28 @@ func buildWindowsFromRateLimits(limits rolloutRateLimits) []model.UsageWindow {
 	return windows
 }
 
-func windowKindFromMinutes(minutes int, fallback string) string {
+func windowKindFromMinutes(minutes int) string {
 	switch minutes {
 	case 300:
 		return "5h"
 	case 10080:
 		return "weekly"
-	default:
-		if fallback != "" {
-			return fallback
-		}
-		if minutes > 0 && minutes <= 360 {
-			return "5h"
-		}
-		if minutes >= 7*24*60 {
-			return "weekly"
-		}
-		return fallback
+	case 1440:
+		return "daily"
+	case 43200:
+		return "monthly"
 	}
+	if minutes > 0 {
+		return fmt.Sprintf("window_%dm", minutes)
+	}
+	// The shared quota projection treats only this canonical kind as unknown.
+	// Using a distinct unknown kind could make incomplete evidence schedulable.
+	return "unknown"
 }
 
 // readLatestRateLimitsFromEnd scans a rollout JSONL from the end until it finds
-// the latest event carrying rate_limits.primary. Avoids reading multi-MB files fully.
+// the latest event carrying observed rate limits (primary, secondary or both).
+// Avoids reading multi-MB files fully.
 func readLatestRateLimitsFromEnd(path string) (rolloutUsageHit, bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -743,8 +881,10 @@ func readLatestRateLimitsFromEnd(path string) (rolloutUsageHit, bool) {
 			if ev.Type == "event_msg" && ev.Payload.Type == "thread_settings_applied" && hit.modelName == "" {
 				hit.modelName = ev.Payload.ThreadSettings.Model
 			}
-			// Accept any event carrying primary rate_limits (token_count or splash variants).
-			if ev.Payload.RateLimits.Primary != nil {
+			// Accept any event carrying observed rate limits: primary,
+			// secondary or both. A weekly-only Codex observation is valid
+			// evidence and must not be dropped for lacking the 5h slot.
+			if ev.Payload.RateLimits.Primary != nil || ev.Payload.RateLimits.Secondary != nil {
 				hit.limits = ev.Payload.RateLimits
 				if t, err := time.Parse(time.RFC3339Nano, ev.Timestamp); err == nil {
 					hit.fetchedAt = t
@@ -860,45 +1000,37 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 	seen := make(map[string]bool)
 	for _, h := range homeCandidates {
 		indexFile := filepath.Join(h, "session_index.jsonl")
-		f, err := os.Open(indexFile)
-		if err != nil {
-			continue
-		}
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" {
-				continue
-			}
+		_ = forEachJSONLFile(indexFile, 0, func(line []byte) error {
 			var entry struct {
 				ID         string `json:"id"`
 				ThreadName string `json:"thread_name"`
 				UpdatedAt  string `json:"updated_at"`
 			}
-			if json.Unmarshal([]byte(line), &entry) == nil && entry.ID != "" {
-				if seen[entry.ID] {
-					continue
-				}
-				seen[entry.ID] = true
-
-				t, _ := time.Parse(time.RFC3339, entry.UpdatedAt)
-				title := entry.ThreadName
-				if title == "" {
-					title = "Codex Thread " + entry.ID[:8]
-				}
-				sessions = append(sessions, model.Session{
-					ProviderID:      string(a.ID()),
-					ProfileID:       p.Name,
-					ID:              entry.ID,
-					Title:           title,
-					Workspace:       workspace,
-					CreatedAt:       t,
-					UpdatedAt:       t,
-					ResumeSupported: true,
-				})
+			if json.Unmarshal(line, &entry) != nil || entry.ID == "" {
+				return nil
 			}
-		}
-		f.Close()
+			if seen[entry.ID] {
+				return nil
+			}
+			seen[entry.ID] = true
+
+			t, _ := time.Parse(time.RFC3339, entry.UpdatedAt)
+			title := entry.ThreadName
+			if title == "" {
+				title = "Codex Thread " + entry.ID[:8]
+			}
+			sessions = append(sessions, model.Session{
+				ProviderID:      string(a.ID()),
+				ProfileID:       p.Name,
+				ID:              entry.ID,
+				Title:           title,
+				Workspace:       workspace,
+				CreatedAt:       t,
+				UpdatedAt:       t,
+				ResumeSupported: true,
+			})
+			return nil
+		})
 	}
 
 	return sessions, nil
@@ -907,10 +1039,6 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 func (a *Adapter) Resume(ctx context.Context, p model.Profile, sessionID string, args []string) (model.Failure, error) {
 	if err := a.Prepare(ctx, p); err != nil {
 		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
-	}
-	if err := adoptSessionIntoProfile(p.Name, sessionID); err != nil {
-		// Best-effort: still attempt resume; Codex may find the session via host index.
-		_ = err
 	}
 	resumeArgs := []string{"resume", sessionID}
 	resumeArgs = append(resumeArgs, args...)
@@ -941,16 +1069,26 @@ func ensureConfigFile(path string) error {
 	return nil
 }
 
+// ManagedSkillsMarker lives outside CODEX_HOME, next to the profile metadata.
+func ManagedSkillsMarker(home string) string {
+	return filepath.Join(filepath.Dir(home), "extensions-skills-managed")
+}
+
+// SharedCustomizationItems keeps both launch paths from introducing a new
+// host skills link once a profile has private, approved skills. Existing user
+// links and unselected packages are preserved.
+func SharedCustomizationItems(home string) []string {
+	items := []string{"rules", "customizations"}
+	if _, err := os.Lstat(ManagedSkillsMarker(home)); os.IsNotExist(err) {
+		items = append(items, "skills")
+	}
+	return items
+}
+
 // linkSharedCodexItems shares non-session artifacts only. Session history must
 // stay isolated per profile so quota attribution is deterministic.
 func linkSharedCodexItems(profileHome, hostCodex string) {
-	items := []string{
-		"rules",
-		"skills",
-		"customizations",
-	}
-
-	for _, item := range items {
+	for _, item := range SharedCustomizationItems(profileHome) {
 		src := filepath.Join(hostCodex, item)
 		dst := filepath.Join(profileHome, item)
 
@@ -1015,6 +1153,9 @@ func migrateAwayFromSharedSessions(profileHome string) {
 // profile's chatgpt_account_id into the isolated sessions store. Returns true
 // when a file was adopted (caller should re-scan).
 func (a *Adapter) tryAdoptLatestHostRollout(ctx context.Context, p model.Profile) bool {
+	if _, joined := readSharedStoreState(); joined {
+		return false
+	}
 	info := a.InspectAuth(ctx, p)
 	profileAccountID := strings.TrimSpace(info.ExternalAccountID)
 	if profileAccountID == "" {
@@ -1051,7 +1192,7 @@ func (a *Adapter) tryAdoptLatestHostRollout(ctx context.Context, p model.Profile
 			return nil
 		}
 		hit, ok := readLatestRateLimitsFromEnd(path)
-		if !ok || hit.limits.Primary == nil {
+		if !ok || (hit.limits.Primary == nil && hit.limits.Secondary == nil) {
 			return nil
 		}
 		cands = append(cands, cand{path: path, modTime: fi.ModTime()})

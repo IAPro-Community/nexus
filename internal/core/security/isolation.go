@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
@@ -118,17 +119,34 @@ func AuditProfile(provider, profileName, profileHome, hostHome string, preset mo
 
 // FindHostHome determines the real host home directory dynamically without hardcoded usernames.
 func FindHostHome() string {
+	if v := os.Getenv("NEXUS_REAL_HOME"); v != "" {
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
 	if v := os.Getenv("AI_REAL_HOME"); v != "" {
 		if st, err := os.Stat(v); err == nil && st.IsDir() {
 			return v
 		}
 	}
 	if v := os.Getenv("USERPROFILE"); v != "" {
+		v = config.StripProfileSandboxPath(v)
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
+	// HOME is the profile sandbox home on every platform Nexus isolates, but
+	// Windows tools (Git Bash, MSYS, Node) also expose it as the host home
+	// candidate. Strip the sandbox prefix exactly like USERPROFILE so both
+	// platforms resolve the same real host home.
+	if v := os.Getenv("HOME"); v != "" {
+		v = config.StripProfileSandboxPath(v)
 		if st, err := os.Stat(v); err == nil && st.IsDir() {
 			return v
 		}
 	}
 	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		h = config.StripProfileSandboxPath(h)
 		if st, err := os.Stat(h); err == nil && st.IsDir() {
 			return h
 		}
@@ -156,6 +174,24 @@ func FindHostHome() string {
 
 // ApplyIsolation links allowed files and cleans disallowed links from a profile home.
 func ApplyIsolation(profileHome string, policy Policy) error {
+	return applyIsolation(profileHome, policy, nil)
+}
+
+// ApplyIsolationPreservingConfigDirs applies the isolation policy while
+// preserving named, populated profile-owned directories below ~/.config.
+// Empty or missing directories still receive the host config through the
+// normal sharing policy.
+func ApplyIsolationPreservingConfigDirs(profileHome string, policy Policy, configDirs ...string) error {
+	preservedConfigDirs := make(map[string]struct{}, len(configDirs))
+	for _, name := range configDirs {
+		if name != "" && filepath.Base(name) == name {
+			preservedConfigDirs[name] = struct{}{}
+		}
+	}
+	return applyIsolation(profileHome, policy, preservedConfigDirs)
+}
+
+func applyIsolation(profileHome string, policy Policy, preservedConfigDirs map[string]struct{}) error {
 	hostHome := FindHostHome()
 	if hostHome == "" || profileHome == "" || hostHome == profileHome {
 		return nil
@@ -172,7 +208,7 @@ func ApplyIsolation(profileHome string, policy Policy) error {
 			return
 		}
 
-		_ = SafeLinkOrCopy(src, dst)
+		linkHostEntry(src, dst)
 	}
 
 	syncLink(".gitconfig", policy.AllowGitConfig)
@@ -194,10 +230,44 @@ func ApplyIsolation(profileHome string, policy Policy) error {
 				}
 				src := filepath.Join(hostConfig, e.Name())
 				dst := filepath.Join(profileConfig, e.Name())
-				_ = SafeLinkOrCopy(src, dst)
+				if _, preserve := preservedConfigDirs[e.Name()]; preserve {
+					// Provider config trees may contain large dependencies. Seed an
+					// empty directory once, then preserve its profile-owned contents
+					// on later launches instead of copying them before IPC startup.
+					if existing, statErr := os.Lstat(dst); statErr == nil && existing.IsDir() && existing.Mode()&os.ModeSymlink == 0 {
+						if entries, readErr := os.ReadDir(dst); readErr == nil && len(entries) > 0 {
+							continue
+						}
+					}
+					_ = SafeLinkOrCopy(src, dst)
+					continue
+				}
+				linkHostEntry(src, dst)
 			}
 		}
 	}
 
 	return nil
+}
+
+// linkHostEntry exposes a host entry inside the profile home through a link.
+//
+// The profile home may already own a real directory at the destination, for
+// example an application cache created while the profile was active. A real
+// directory cannot be replaced by a link, and the recursive copy fallback
+// would duplicate the whole host tree - caches included - on every launch,
+// blocking runtime startup. Profile-owned content is preserved instead, and
+// an empty directory is replaced so the host entry can be linked.
+func linkHostEntry(src, dst string) {
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+		if fi.IsDir() {
+			if entries, readErr := os.ReadDir(dst); readErr != nil || len(entries) > 0 {
+				return
+			}
+		}
+		if err := os.Remove(dst); err != nil {
+			return
+		}
+	}
+	_ = SafeLinkOrCopy(src, dst)
 }

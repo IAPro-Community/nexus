@@ -1,0 +1,158 @@
+/* Standalone manager panel.
+   Deliberately minimal: a remote manager session has no workspace access, so
+   this surface shows only the account inventory and its declared allocations.
+   Colors and spacing come from design-system tokens. */
+
+.panel {
+  /* The global workspace stylesheet pins html/body to height:100% with
+     overflow:hidden (correct for the full-height workspace shell). This panel
+     therefore owns its scroll region instead of letting the document grow:
+     with min-height:100dvh the content pushed past the viewport and nothing
+     could scroll. A fixed 100dvh grid with min-height:0 children keeps the
+     header and footer in place and scrolls only the body. */
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: var(--nx-bg);
+  color: var(--nx-text);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-4);
+  padding: var(--nx-space-4) var(--nx-space-6);
+  border-bottom: 1px solid var(--nx-border);
+  background: var(--nx-bg-elevated);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-3);
+
+  strong {
+    display: block;
+    font-size: var(--nx-font-size-lg);
+  }
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  padding: 4px 10px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.body {
+  /* min-height:0 is what lets a grid child actually shrink and scroll instead
+     of expanding to its content height. */
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--nx-space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--nx-space-4) var(--nx-space-6);
+}
+
+.navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+.content,
+.view {
+  min-height: 0;
+  height: 100%;
+}
+
+.content {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.view[hidden] {
+  display: none;
+}
+
+.status {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-6);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text-soft);
+}
+
+.endError {
+  margin: 0 0 var(--nx-space-3);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+}
+
+.refreshWarning {
+  margin: 0 0 var(--nx-space-3);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-warning);
+  border-radius: var(--nx-radius);
+  background: var(--nx-warning-soft);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+}
+
+.footer {
+  padding: var(--nx-space-3) var(--nx-space-6);
+  border-top: 1px solid var(--nx-border);
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+@media (width <= 720px) {
+  .header {
+    padding: var(--nx-space-3) var(--nx-space-4);
+  }
+
+  .body {
+    padding: var(--nx-space-4);
+  }
+
+  .footer {
+    padding: var(--nx-space-2) var(--nx-space-4);
+  }
+}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	coreconfig "github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
@@ -145,7 +146,8 @@ func (c *MaestroClient) ApplySyncPreview(ctx context.Context, preview SkillSyncP
 	if preview.ID == "" || preview.ID != current.ID || filepath.Clean(preview.Tool) != filepath.Clean(current.Tool) {
 		return nil, fmt.Errorf("sync preview is stale or not an official script")
 	}
-	if filepath.Base(current.Tool) != "sync-skills.sh" {
+	base := strings.ToLower(filepath.Base(current.Tool))
+	if base != "sync-skills.sh" && base != "sync-skills.ps1" {
 		return nil, fmt.Errorf("sync tool is not executable on this platform")
 	}
 	// Allowlist: the tool must reside under a known .orquestrador root so that
@@ -164,7 +166,10 @@ func (c *MaestroClient) ApplySyncPreview(ctx context.Context, preview SkillSyncP
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", current.Tool, "--apply")
+	cmd, err := syncScriptCommand(ctx, current.Tool, "--apply")
+	if err != nil {
+		return nil, err
+	}
 	var output boundedOutput
 	output.max = maxSkillSyncOutput
 	cmd.Stdout = &output
@@ -182,6 +187,51 @@ func (c *MaestroClient) ApplySyncPreview(ctx context.Context, preview SkillSyncP
 		return nil, fmt.Errorf("official skill sync failed: %w", err)
 	}
 	return &result, nil
+}
+
+func syncScriptInvocation(tool, action string, lookPath func(string) (string, error)) (string, []string, error) {
+	tool = filepath.Clean(strings.TrimSpace(tool))
+	action = strings.TrimSpace(action)
+	if tool == "." || action == "" {
+		return "", nil, fmt.Errorf("sync script and action are required")
+	}
+	if lookPath == nil {
+		return "", nil, fmt.Errorf("sync script executable resolver is required")
+	}
+
+	base := strings.ToLower(filepath.Base(tool))
+	switch {
+	case strings.HasSuffix(base, ".sh"):
+		bash, err := lookPath("bash")
+		if err != nil {
+			return "", nil, fmt.Errorf("bash is required to execute %s: %w", base, err)
+		}
+		return bash, []string{tool, action}, nil
+	case strings.HasSuffix(base, ".ps1"):
+		for _, candidate := range []string{"pwsh", "powershell.exe", "powershell"} {
+			shell, err := lookPath(candidate)
+			if err != nil {
+				continue
+			}
+			args := []string{"-NoProfile", "-NonInteractive"}
+			if strings.HasPrefix(strings.ToLower(filepath.Base(shell)), "powershell") {
+				args = append(args, "-ExecutionPolicy", "Bypass")
+			}
+			args = append(args, "-File", tool, action)
+			return shell, args, nil
+		}
+		return "", nil, fmt.Errorf("PowerShell is required to execute %s", base)
+	default:
+		return "", nil, fmt.Errorf("unsupported Maestro sync script %q", base)
+	}
+}
+
+func syncScriptCommand(ctx context.Context, tool, action string) (*exec.Cmd, error) {
+	binary, args, err := syncScriptInvocation(tool, action, exec.LookPath)
+	if err != nil {
+		return nil, err
+	}
+	return executil.CommandContext(ctx, binary, args...), nil
 }
 
 func (c *MaestroClient) SyncPreview() (*SkillSyncPreview, error) {
@@ -207,19 +257,22 @@ func (c *MaestroClient) SyncPreview() (*SkillSyncPreview, error) {
 			}
 		}
 		preview := &SkillSyncPreview{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(candidate+fmt.Sprintf("%d", info.ModTime().Unix())+strings.Join(skills, "\n")))), DryRun: true, Tool: candidate, Roots: dirs, Skills: skills, Command: base + " --dry-run"}
-		if base == "sync-skills.sh" {
-			var output boundedOutput
-			output.max = maxSkillSyncOutput
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			cmd := exec.CommandContext(ctx, "bash", candidate, "--dry-run")
-			cmd.Stdout = &output
-			err = cmd.Run()
+		var output boundedOutput
+		output.max = maxSkillSyncOutput
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cmd, cmdErr := syncScriptCommand(ctx, candidate, "--dry-run")
+		if cmdErr != nil {
 			cancel()
-			if err != nil {
-				return nil, fmt.Errorf("official skill sync dry-run failed: %w", err)
-			}
-			preview.Output = output.buf.String()
+			return nil, cmdErr
 		}
+		cmd.Stdout = &output
+		cmd.Stderr = &output
+		err = cmd.Run()
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("official skill sync dry-run failed: %w", err)
+		}
+		preview.Output = output.buf.String()
 		return preview, nil
 	}
 	return nil, fmt.Errorf("official sync-skills script not found")
@@ -263,11 +316,42 @@ func MergeSkillCatalog(groups ...[]CatalogSkill) SkillCatalog {
 
 // MaestroCapability describes what the Maestro instance supports.
 type MaestroCapability struct {
-	Version   string             `json:"version"`
-	Modes     []string           `json:"modes"`     // supported modes
-	Skills    []MaestroSkillDesc `json:"skills"`    // available skills
-	Gates     []string           `json:"gates"`     // available gate types
-	Processes []string           `json:"processes"` // available process types
+	// Version identifies the integration contract ("bridge-v1"), not the
+	// installed Maestro release; see InstalledVersion.
+	Version string `json:"version"`
+	// InstalledVersion is the Maestro release reported by the Bridge
+	// (serverInfo.version) or by `--version`; empty when neither is a semver.
+	InstalledVersion string                     `json:"installed_version,omitempty"`
+	Modes            []string                   `json:"modes"` // supported modes
+	Contracts        MaestroContracts           `json:"contracts,omitempty"`
+	Bridge           *MaestroBridgeCapabilities `json:"bridge,omitempty"`
+	Skills           []MaestroSkillDesc         `json:"skills"`    // available skills
+	Gates            []string                   `json:"gates"`     // available gate types
+	Processes        []string                   `json:"processes"` // available process types
+}
+
+// MaestroBridgeCapabilities is the canonical, read-only capability projection
+// negotiated from Orquestrador Maestro Bridge protocol v1.
+type MaestroBridgeCapabilities struct {
+	ProtocolVersion   int  `json:"protocol_version"`
+	ProjectContext    bool `json:"project_context"`
+	ContextBrief      bool `json:"context_brief"`
+	PlansValidate     bool `json:"plans_validate"`
+	ProjectCompose    bool `json:"project_compose"`
+	PlansRoutePreview bool `json:"plans_route_preview"`
+	RunsObserve       bool `json:"runs_observe"`
+	SubmissionsRead   bool `json:"submissions_read"`
+	SubmissionsPoll   bool `json:"submissions_poll"`
+	SubmissionsCancel bool `json:"submissions_cancel"`
+	RunsSubmit        bool `json:"runs_submit"`
+	MemoryRead        bool `json:"memory_read"`
+	MemoryWrite       bool `json:"memory_write"`
+}
+
+// MaestroContracts advertises independently versioned machine-readable CLI contracts.
+type MaestroContracts struct {
+	Advice       string `json:"advice,omitempty"`
+	Verification string `json:"verification,omitempty"`
 }
 
 func (mc *MaestroCapability) SkillIDs() []string {
@@ -319,15 +403,15 @@ type MaestroVerifyRequest struct {
 	ProjectID    string           `json:"project_id,omitempty"`
 	MissionID    string           `json:"mission_id,omitempty"`
 	ChangedPaths []string         `json:"changed_paths,omitempty"`
-	Checks       []string         `json:"checks,omitempty"`
-	EvidenceRefs []string         `json:"evidence_refs,omitempty"`
+	Checks       []string         `json:"checks,omitempty"`        // completed checks; successful results use the PASS: prefix
+	EvidenceRefs []string         `json:"evidence_refs,omitempty"` // opaque references; Maestro never opens them
 	RiskSignals  []string         `json:"risk_signals,omitempty"`
 }
 
 type MaestroVerifyResponse struct {
 	Version         string           `json:"version"`
 	Lifecycle       MaestroLifecycle `json:"lifecycle"`
-	Passed          bool             `json:"passed"`
+	Passed          bool             `json:"passed"` // policy verdict over caller-reported results and evidence refs
 	RequiredActions []string         `json:"required_actions,omitempty"`
 	Explanation     string           `json:"explanation,omitempty"`
 	Degraded        bool             `json:"degraded,omitempty"`
@@ -365,19 +449,40 @@ type MaestroClient struct {
 
 // NewMaestroClient creates a client that discovers the Maestro binary.
 func NewMaestroClient() *MaestroClient {
-	bin := findMaestroBin()
-	c := &MaestroClient{maestroBin: bin}
-	c.checkAvailability()
-	return c
+	candidates := findMaestroBins()
+	if len(candidates) == 0 {
+		c := &MaestroClient{}
+		c.checkAvailability()
+		return c
+	}
+
+	var last *MaestroClient
+	for _, bin := range candidates {
+		candidate := &MaestroClient{maestroBin: bin}
+		candidate.checkAvailability()
+		if candidate.status.Available {
+			return candidate
+		}
+		last = candidate
+	}
+	return last
 }
 
 func findMaestroBin() string {
-	// LookPath with enhanced developer toolchains
-	candidates := []string{"orquestrador-maestro", "maestro", "orquestrador"}
-	for _, name := range candidates {
-		if path, err := runtime.LookPath(name); err == nil && path != "" {
-			return path
-		}
+	bins := findMaestroBins()
+	if len(bins) == 0 {
+		return ""
+	}
+	return bins[0]
+}
+
+func findMaestroBins() []string {
+	var candidates []string
+	for _, bin := range runtime.MaestroCommands() {
+		candidates = appendUniqueMaestroPath(candidates, bin)
+	}
+	if strings.TrimSpace(os.Getenv("NEXUS_MAESTRO_BIN")) != "" {
+		return candidates
 	}
 
 	// Direct paths if not in PATH
@@ -392,16 +497,39 @@ func findMaestroBin() string {
 		commonPaths = append(commonPaths, filepath.Join(home, ".orquestrador", "bin", "orquestrador-maestro"))
 		commonPaths = append(commonPaths, filepath.Join(home, ".orquestrador", "bin", "maestro"))
 		matches, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin", "orquestrador-maestro"))
-		if len(matches) > 0 {
-			commonPaths = append(commonPaths, matches[len(matches)-1])
-		}
+		commonPaths = append(commonPaths, matches...)
 	}
 	for _, p := range commonPaths {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0111 != 0 {
+			candidates = appendUniqueMaestroPath(candidates, p)
 		}
 	}
-	return ""
+	return candidates
+}
+
+func appendUniqueMaestroPath(paths []string, candidate string) []string {
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		resolved = candidate
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		resolved = filepath.Clean(candidate)
+	}
+	for _, existing := range paths {
+		existingResolved, err := filepath.EvalSymlinks(existing)
+		if err != nil {
+			existingResolved = existing
+		}
+		existingResolved, err = filepath.Abs(existingResolved)
+		if err != nil {
+			existingResolved = filepath.Clean(existing)
+		}
+		if existingResolved == resolved {
+			return paths
+		}
+	}
+	return append(paths, candidate)
 }
 
 func findOrquestradorDirs() []string {
@@ -413,25 +541,8 @@ func findOrquestradorDirs() []string {
 			return dirs
 		}
 	}
-	// Host user home.
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidate := filepath.Join(home, ".orquestrador")
-		if fi, err := os.Stat(candidate); err == nil && fi.IsDir() {
-			dirs = append(dirs, candidate)
-		}
-		// Profile homes can be nested below the real user home. Walk ancestors
-		// so the canonical global catalog is available without hardcoding an OS
-		// or profile layout. The nearest catalog remains first and wins overrides.
-		ancestor := filepath.Dir(home)
-		for i := 0; i < 10 && ancestor != filepath.Dir(ancestor); i++ {
-			candidate = filepath.Join(ancestor, ".orquestrador")
-			if fi, err := os.Stat(candidate); err == nil && fi.IsDir() {
-				dirs = appendUniquePath(dirs, candidate)
-			}
-			ancestor = filepath.Dir(ancestor)
-		}
-	}
-	// Isolated ai-cli/Nexus profile homes under the canonical cross-platform DataDir.
+	// Isolated ai-cli/Nexus profile homes are authoritative for the active
+	// profile and must not be shadowed by the host user's global skill library.
 	if dataDir, err := coreconfig.DataDir(); err == nil && dataDir != "" {
 		pattern := filepath.Join(dataDir, "profiles", "*", "*", "home", ".orquestrador")
 		matches, _ := filepath.Glob(pattern)
@@ -440,6 +551,13 @@ func findOrquestradorDirs() []string {
 			if fi, err := os.Stat(candidate); err == nil && fi.IsDir() {
 				dirs = appendUniquePath(dirs, candidate)
 			}
+		}
+	}
+	// Host user home.
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidate := filepath.Join(home, ".orquestrador")
+		if fi, err := os.Stat(candidate); err == nil && fi.IsDir() {
+			dirs = append(dirs, candidate)
 		}
 	}
 	return dirs
@@ -465,24 +583,13 @@ func findOrquestradorDir() string {
 
 func (c *MaestroClient) checkAvailability() {
 	if c.maestroBin == "" {
-		// Fallback: check if .orquestrador exists with valid skills
-		dirs := findOrquestradorDirs()
-		if len(dirs) > 0 {
-			cap, err := c.queryCapabilitiesFromDirs(dirs)
-			if err == nil && cap != nil && len(cap.Skills) > 0 {
-				c.status = MaestroStatus{
-					Available:    true,
-					Mode:         MaestroAssist,
-					Capabilities: cap,
-					LastCheck:    time.Now(),
-				}
-				return
-			}
-		}
+		// A local .orquestrador/ skills folder is only a catalog, not a
+		// running Maestro executor or proof that the external Bridge works.
+		// Catalog() can still expose local skills independently.
 		c.status = MaestroStatus{
 			Available: false,
 			Mode:      MaestroOff,
-			Error:     "maestro binary not found",
+			Error:     "Maestro executable unavailable; local skills are not an executor",
 			LastCheck: time.Now(),
 		}
 		return
@@ -508,7 +615,7 @@ func (c *MaestroClient) checkAvailability() {
 	}
 }
 
-func (c *MaestroClient) queryCapabilitiesFromDir(orqDir string) (*MaestroCapability, error) {
+func (c *MaestroClient) queryCapabilitiesFromDir(orqDir string) *MaestroCapability {
 	var skillDescs []MaestroSkillDesc
 	manifestPath := filepath.Join(orqDir, "SKILLS_MANIFEST.json")
 	if data, err := os.ReadFile(manifestPath); err == nil {
@@ -567,7 +674,7 @@ func (c *MaestroClient) queryCapabilitiesFromDir(orqDir string) (*MaestroCapabil
 		Skills:    skillDescs,
 		Gates:     []string{},
 		Processes: []string{},
-	}, nil
+	}
 }
 
 func (c *MaestroClient) queryCapabilitiesFromDirs(dirs []string) (*MaestroCapability, error) {
@@ -575,8 +682,8 @@ func (c *MaestroClient) queryCapabilitiesFromDirs(dirs []string) (*MaestroCapabi
 	// Discover global first and active profile last so profile metadata can
 	// intentionally override a canonical skill without hiding global skills.
 	for i := len(dirs) - 1; i >= 0; i-- {
-		cap, err := c.queryCapabilitiesFromDir(dirs[i])
-		if err != nil {
+		cap := c.queryCapabilitiesFromDir(dirs[i])
+		if cap == nil {
 			continue
 		}
 		for _, skill := range cap.Skills {
@@ -603,164 +710,78 @@ func readSkillPrompt(orqDir, skillID string) string {
 	return strings.TrimSpace(string(data))
 }
 
-func (c *MaestroClient) querySkillsList() ([]MaestroSkillDesc, error) {
-	if c == nil || strings.TrimSpace(c.maestroBin) == "" {
-		return nil, fmt.Errorf("no maestro binary")
-	}
-	out, err := exec.Command(c.maestroBin, "skills", "list", "--json").Output()
-	if err != nil {
-		return nil, err
-	}
-	var envelope struct {
-		Skills []MaestroSkillDesc `json:"skills"`
-	}
-	if err := json.Unmarshal(out, &envelope); err == nil && len(envelope.Skills) > 0 {
-		return normalizeMaestroSkillList(envelope.Skills), nil
-	}
-	var direct []MaestroSkillDesc
-	if err := json.Unmarshal(out, &direct); err != nil {
-		return nil, fmt.Errorf("decode maestro skills list: %w", err)
-	}
-	if len(direct) == 0 {
-		return nil, fmt.Errorf("maestro skills list returned no skills")
-	}
-	return normalizeMaestroSkillList(direct), nil
-}
-
-func normalizeMaestroSkillList(skills []MaestroSkillDesc) []MaestroSkillDesc {
-	byID := make(map[string]MaestroSkillDesc, len(skills))
-	for _, skill := range skills {
-		skill.ID = strings.TrimSpace(skill.ID)
-		if skill.ID == "" {
-			continue
-		}
-		if strings.TrimSpace(skill.Name) == "" {
-			skill.Name = skill.ID
-		}
-		byID[skill.ID] = skill
-	}
-	result := make([]MaestroSkillDesc, 0, len(byID))
-	for _, skill := range byID {
-		result = append(result, skill)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
-	return result
-}
-
-func mergeMaestroSkillMetadata(authoritative, fallback []MaestroSkillDesc) []MaestroSkillDesc {
-	merged := make(map[string]MaestroSkillDesc, len(authoritative)+len(fallback))
-	for _, skill := range fallback {
-		if strings.TrimSpace(skill.ID) != "" {
-			merged[skill.ID] = skill
-		}
-	}
-	for _, skill := range authoritative {
-		if strings.TrimSpace(skill.ID) == "" {
-			continue
-		}
-		if previous, ok := merged[skill.ID]; ok {
-			if skill.Name == "" {
-				skill.Name = previous.Name
-			}
-			if skill.Description == "" {
-				skill.Description = previous.Description
-			}
-			if skill.Category == "" {
-				skill.Category = previous.Category
-			}
-			if skill.Risk == "" {
-				skill.Risk = previous.Risk
-			}
-			if len(skill.Triggers) == 0 {
-				skill.Triggers = append([]string(nil), previous.Triggers...)
-			}
-			if len(skill.Aliases) == 0 {
-				skill.Aliases = append([]string(nil), previous.Aliases...)
-			}
-			if skill.Prompt == "" {
-				skill.Prompt = previous.Prompt
-			}
-		}
-		merged[skill.ID] = skill
-	}
-	result := make([]MaestroSkillDesc, 0, len(merged))
-	for _, skill := range merged {
-		result = append(result, skill)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
-	return result
-}
-
 func (c *MaestroClient) queryCapabilities() (*MaestroCapability, error) {
 	if c.maestroBin == "" {
-		orqDir := findOrquestradorDir()
-		if orqDir != "" {
-			return c.queryCapabilitiesFromDir(orqDir)
-		}
 		return nil, fmt.Errorf("no maestro binary")
 	}
-
-	// 1. Prefer the machine-readable Maestro v1 contracts. Capabilities owns
-	// modes/gates/processes; skills list owns the skill inventory. Local
-	// manifests remain a bounded fallback/enrichment source for SKILL.md content.
-	cmd := exec.Command(c.maestroBin, "capabilities", "--json")
-	if out, err := cmd.Output(); err == nil {
-		var cap MaestroCapability
-		if err := json.Unmarshal(out, &cap); err == nil && cap.Version != "" {
-			var localSkills []MaestroSkillDesc
-			if dirs := findOrquestradorDirs(); len(dirs) > 0 {
-				if local, localErr := c.queryCapabilitiesFromDirs(dirs); localErr == nil {
-					localSkills = local.Skills
-				}
-			}
-			if cliSkills, skillsErr := c.querySkillsList(); skillsErr == nil {
-				cap.Skills = mergeMaestroSkillMetadata(cliSkills, localSkills)
-			} else if len(cap.Skills) > 0 {
-				cap.Skills = mergeMaestroSkillMetadata(cap.Skills, localSkills)
-			} else {
-				cap.Skills = localSkills
-			}
-			return &cap, nil
-		}
-	}
-
-	// 2. Query version from CLI
-	verOut, err := exec.Command(c.maestroBin, "version").Output()
+	workspace, err := os.Getwd()
 	if err != nil {
-		fallbackOut, _ := exec.Command(c.maestroBin, "--version").Output()
-		verOut = fallbackOut
+		return nil, fmt.Errorf("maestro Bridge project path unavailable: %w", err)
 	}
-	version := strings.TrimSpace(string(verOut))
-	if version == "" {
-		version = "0.2.4"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	request := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}` + "\n"
+	cmd := executil.CommandContext(ctx, c.maestroBin, "bridge", "--stdio", "--project-path", workspace)
+	cmd.Stdin = strings.NewReader(request)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("maestro Bridge v1 unavailable: %w", err)
 	}
-
-	// 3. Resolve the explicit skills-list contract, then enrich/fallback from
-	// bounded local .orquestrador roots when the installed Maestro is older.
-	var localSkills []MaestroSkillDesc
-	if dirs := findOrquestradorDirs(); len(dirs) > 0 {
-		if cap, localErr := c.queryCapabilitiesFromDirs(dirs); localErr == nil && cap != nil {
-			localSkills = cap.Skills
-		}
+	var reply struct {
+		JSONRPC string `json:"jsonrpc"`
+		ID      int    `json:"id"`
+		Result  struct {
+			ProtocolVersion int `json:"protocolVersion"`
+			ServerInfo      struct {
+				Version string `json:"version"`
+			} `json:"serverInfo"`
+			Capabilities struct {
+				ProjectContext    bool `json:"projectContext"`
+				ContextBrief      bool `json:"contextBrief"`
+				PlansValidate     bool `json:"plansValidate"`
+				ProjectCompose    bool `json:"projectCompose"`
+				PlansRoutePreview bool `json:"plansRoutePreview"`
+				RunsObserve       bool `json:"runsObserve"`
+				SubmissionsRead   bool `json:"runsSubmissionsRead"`
+				SubmissionsPoll   bool `json:"runsSubmissionsPoll"`
+				SubmissionsCancel bool `json:"runsSubmissionsCancel"`
+				RunsSubmit        bool `json:"runsSubmit"`
+				Memory            struct {
+					Read  bool `json:"read"`
+					Write bool `json:"write"`
+				} `json:"memory"`
+			} `json:"capabilities"`
+		} `json:"result"`
+		Error json.RawMessage `json:"error"`
 	}
-	var skillDescs []MaestroSkillDesc
-	if cliSkills, skillsErr := c.querySkillsList(); skillsErr == nil {
-		skillDescs = mergeMaestroSkillMetadata(cliSkills, localSkills)
-	} else {
-		skillDescs = localSkills
+	if err := json.Unmarshal(bytes.TrimSpace(out), &reply); err != nil ||
+		reply.JSONRPC != "2.0" || reply.ID != 1 || len(reply.Error) > 0 || reply.Result.ProtocolVersion != 1 {
+		return nil, fmt.Errorf("maestro Bridge initialize returned an invalid protocol v1 contract")
 	}
-
-	sort.Slice(skillDescs, func(i, j int) bool {
-		return skillDescs[i].ID < skillDescs[j].ID
-	})
+	bridge := reply.Result.Capabilities
+	if !bridge.ProjectContext && !bridge.ContextBrief && !bridge.PlansValidate {
+		return nil, fmt.Errorf("maestro Bridge v1 exposes no supported Nexus integration methods")
+	}
 	return &MaestroCapability{
-		Version: version,
-		Modes:   []string{"OFF", "ASSIST", "ORCHESTRATE"},
-		Skills:  skillDescs,
-		// Gates and processes are intentionally empty unless the Maestro binary
-		// reports them through capabilities --json. Nexus never invents them.
-		Gates:     []string{},
-		Processes: []string{},
+		Version:          "bridge-v1",
+		InstalledVersion: NormalizeMaestroVersion(reply.Result.ServerInfo.Version),
+		Modes:            []string{"OFF", "ASSIST"},
+		Bridge: &MaestroBridgeCapabilities{
+			ProtocolVersion:   reply.Result.ProtocolVersion,
+			ProjectContext:    bridge.ProjectContext,
+			ContextBrief:      bridge.ContextBrief,
+			PlansValidate:     bridge.PlansValidate,
+			ProjectCompose:    bridge.ProjectCompose,
+			PlansRoutePreview: bridge.PlansRoutePreview,
+			RunsObserve:       bridge.RunsObserve,
+			SubmissionsRead:   bridge.SubmissionsRead,
+			SubmissionsPoll:   bridge.SubmissionsPoll,
+			SubmissionsCancel: bridge.SubmissionsCancel,
+			RunsSubmit:        bridge.RunsSubmit,
+			MemoryRead:        bridge.Memory.Read,
+			MemoryWrite:       bridge.Memory.Write,
+		},
+		Skills: []MaestroSkillDesc{}, Gates: []string{}, Processes: []string{},
 	}, nil
 }
 
@@ -784,8 +805,8 @@ func (c *MaestroClient) Catalog() SkillCatalog {
 
 	groups := make([][]CatalogSkill, 0)
 	for i, dir := range findOrquestradorDirs() {
-		cap, err := c.queryCapabilitiesFromDir(dir)
-		if err != nil || cap == nil {
+		cap := c.queryCapabilitiesFromDir(dir)
+		if cap == nil {
 			continue
 		}
 		source := SkillSourceCommunity
@@ -840,21 +861,41 @@ func (c *MaestroClient) GetAdvice(ctx AdviceContext, intent string) (*AdviceResp
 			Version: MaestroVersion, Mode: MaestroOff, Lifecycle: lifecycle, Degraded: true,
 		}, fmt.Errorf("maestro unavailable (MAESTRO_DEGRADED)")
 	}
+	if c.status.Capabilities == nil || c.status.Capabilities.Contracts.Advice != "1.0.0" {
+		return &AdviceResponse{
+			Version: MaestroVersion, Mode: MaestroOff, Lifecycle: lifecycle, Degraded: true,
+		}, fmt.Errorf("maestro advice contract v1 unavailable (MAESTRO_DEGRADED)")
+	}
 
 	// 1. Try CLI advise command if supported
 	req := AdviceRequest{
 		Version: MaestroVersion, Context: ctx, Intent: intent, Scope: "project", Lifecycle: lifecycle,
 	}
+	if err := sanitizeMaestroAdviceRequest(&req); err != nil {
+		return &AdviceResponse{
+			Version: MaestroVersion, Mode: MaestroOff, Lifecycle: lifecycle, Degraded: true,
+		}, fmt.Errorf("refusing unsafe Maestro advice request: %w", err)
+	}
 	reqBytes, _ := json.Marshal(req)
-	cmdAdvise := exec.Command(c.maestroBin, "advise", "--json")
+	adviseCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmdAdvise := executil.CommandContext(adviseCtx, c.maestroBin, "advise", "--json")
 	cmdAdvise.Stdin = stringToReader(reqBytes)
 	if out, err := cmdAdvise.Output(); err == nil {
 		var resp AdviceResponse
-		if err := json.Unmarshal(out, &resp); err == nil && len(resp.Recommended) > 0 {
-			if resp.Lifecycle == "" {
-				resp.Lifecycle = lifecycle
+		if err := json.Unmarshal(out, &resp); err == nil && strings.TrimSpace(resp.Version) != "" {
+			if resp.Mode != MaestroOff && resp.Mode != MaestroAssist && resp.Mode != MaestroOrchestrate {
+				resp.Mode = MaestroOff
+				resp.Degraded = true
+			} else if resp.Lifecycle == "" || normalizeMaestroLifecycle(resp.Lifecycle) != lifecycle {
+				resp.Mode = MaestroOff
+				resp.Degraded = true
+			} else if resp.Mode == MaestroOff && len(resp.Required)+len(resp.Recommended)+len(resp.Optional) > 0 {
+				resp.Mode = MaestroOff
+				resp.Degraded = true
+			} else {
+				return &resp, nil
 			}
-			return &resp, nil
 		}
 	}
 
@@ -867,6 +908,32 @@ func (c *MaestroClient) GetAdvice(ctx AdviceContext, intent string) (*AdviceResp
 	return &AdviceResponse{
 		Version: version, Mode: MaestroOff, Lifecycle: lifecycle, Degraded: true,
 	}, fmt.Errorf("maestro advise unavailable or returned an invalid contract (MAESTRO_DEGRADED)")
+}
+
+func sanitizeMaestroAdviceRequest(req *AdviceRequest) error {
+	if req == nil {
+		return fmt.Errorf("maestro advice request is required")
+	}
+	trimmedIntent := strings.TrimSpace(req.Intent)
+	if trimmedIntent == "" || len(trimmedIntent) > 4096 {
+		return fmt.Errorf("maestro advice intent must contain 1 to 4096 bytes")
+	}
+	if LooksLikeSecret(trimmedIntent) {
+		return fmt.Errorf("refusing secret-like Maestro advice intent")
+	}
+	req.Intent = trimmedIntent
+	for name, value := range map[string]string{
+		"project id":   req.Context.ProjectID,
+		"agent id":     req.Context.AgentID,
+		"agent status": req.Context.AgentStatus,
+		"provider":     req.Context.Provider,
+		"profile":      req.Context.Profile,
+	} {
+		if len(value) > 256 || LooksLikeSecret(value) {
+			return fmt.Errorf("refusing unsafe Maestro advice %s", name)
+		}
+	}
+	return nil
 }
 
 func (c *MaestroClient) Verify(ctx context.Context, req MaestroVerifyRequest) (*MaestroVerifyResponse, error) {
@@ -887,6 +954,11 @@ func (c *MaestroClient) Verify(ctx context.Context, req MaestroVerifyRequest) (*
 			Version: req.Version, Lifecycle: MaestroLifecycleVerify, Passed: false, Degraded: true,
 		}, fmt.Errorf("maestro unavailable (MAESTRO_DEGRADED)")
 	}
+	if c.status.Capabilities == nil || c.status.Capabilities.Contracts.Verification != "1.0.0" {
+		return &MaestroVerifyResponse{
+			Version: req.Version, Lifecycle: MaestroLifecycleVerify, Passed: false, Degraded: true,
+		}, fmt.Errorf("maestro verification contract v1 unavailable (MAESTRO_DEGRADED)")
+	}
 
 	raw, err := json.Marshal(req)
 	if err != nil {
@@ -894,7 +966,7 @@ func (c *MaestroClient) Verify(ctx context.Context, req MaestroVerifyRequest) (*
 	}
 	verifyCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(verifyCtx, c.maestroBin, "verify", "--json")
+	cmd := executil.CommandContext(verifyCtx, c.maestroBin, "verify", "--json")
 	cmd.Stdin = stringToReader(raw)
 	out, err := cmd.Output()
 	if err != nil {
@@ -903,18 +975,20 @@ func (c *MaestroClient) Verify(ctx context.Context, req MaestroVerifyRequest) (*
 		}, fmt.Errorf("maestro verify unavailable or failed (MAESTRO_DEGRADED): %w", err)
 	}
 	var resp MaestroVerifyResponse
-	if err := json.Unmarshal(out, &resp); err != nil || strings.TrimSpace(resp.Version) == "" {
+	if err := json.Unmarshal(out, &resp); err != nil || strings.TrimSpace(resp.Version) == "" || resp.Lifecycle != MaestroLifecycleVerify || resp.Degraded || (resp.Passed && len(resp.RequiredActions) > 0) || (!resp.Passed && len(resp.RequiredActions) == 0) {
 		return &MaestroVerifyResponse{
 			Version: req.Version, Lifecycle: MaestroLifecycleVerify, Passed: false, Degraded: true,
 		}, fmt.Errorf("maestro verify returned an invalid contract (MAESTRO_DEGRADED)")
 	}
-	resp.Lifecycle = MaestroLifecycleVerify
 	return &resp, nil
 }
 
 func sanitizeMaestroVerifyRequest(req *MaestroVerifyRequest) error {
 	if req == nil {
 		return fmt.Errorf("maestro verify request is required")
+	}
+	if req.Version != MaestroVersion {
+		return fmt.Errorf("unsupported Maestro verify request version")
 	}
 	clean := func(values []string, maxItems, maxLen int) ([]string, error) {
 		if len(values) > maxItems {

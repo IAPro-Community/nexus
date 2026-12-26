@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, test } from 'node:test';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const verifier = path.join(root, 'scripts/verify-nex-release-readiness.mjs');
+const gateIds = [
+  'master_source',
+  'site_hero',
+  'hud_compact',
+  'behavior_8',
+  'operational_5',
+  'interaction_safety',
+  'hud_integration',
+  'site_integration',
+  'runtime_qa',
+  'site_qa',
+  'owner_visual_approval',
+];
+const fixtures = [];
+
+function fixture({ status, waivedGate = '' }) {
+  const repo = mkdtempSync(path.join(tmpdir(), 'nexus-nex-readiness-'));
+  fixtures.push(repo);
+  mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+  mkdirSync(path.join(repo, 'docs/design/nex/approval-records'), { recursive: true });
+  copyFileSync(verifier, path.join(repo, 'scripts/verify-nex-release-readiness.mjs'));
+  writeFileSync(path.join(repo, 'docs/design/nex/COMPANION_2D_CLIPPY_LITE.md'), '# Contract\n');
+  writeFileSync(
+    path.join(repo, 'docs/design/nex/approval-records/NEX-TEST.md'),
+    '# Owner approval fixture\n',
+  );
+
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  execFileSync('git', ['config', 'user.name', 'Nexus test'], { cwd: repo });
+  execFileSync('git', ['config', 'user.email', 'nexus-test@example.invalid'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { cwd: repo });
+  execFileSync('git', ['commit', '-qm', 'fixture'], { cwd: repo });
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+
+  const manifest = {
+    schema_version: '1.1',
+    scope_contract: 'docs/design/nex/COMPANION_2D_CLIPPY_LITE.md',
+    scope_version: 'companion-2d-mvp-2026-11-01',
+    deferred_features: [
+      { id: 'turnaround_360', status: 'DEFERRED_FUTURE_NOT_A_RELEASE_GATE' },
+    ],
+    publication_policy: 'ATOMIC_HUD_AND_SITE',
+    status,
+    public_site_allowed: status === 'READY',
+    replace_hud_allowed: status === 'READY',
+    reference_commit: sha,
+    release_artifact_sha256: 'a'.repeat(64),
+    approval: { approved_by: 'Nexus test owner', approved_at: '2026-12-25', approved_commit: sha },
+    requirements: gateIds.map((id) => ({
+      id,
+      title: id,
+      contract: 'docs/design/nex/COMPANION_2D_CLIPPY_LITE.md',
+      status: id === waivedGate ? 'WAIVED_BY_OWNER' : 'PASSED',
+      evidence: [
+        id === waivedGate
+          ? 'Owner waiver docs/design/nex/approval-records/NEX-TEST.md'
+          : `Fixture evidence for ${id}`,
+      ],
+    })),
+  };
+  writeFileSync(
+    path.join(repo, 'docs/design/nex/RELEASE_READINESS.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+  return repo;
+}
+
+function run(repo, ...args) {
+  return spawnSync(process.execPath, [path.join(repo, 'scripts/verify-nex-release-readiness.mjs'), ...args], {
+    cwd: repo,
+    encoding: 'utf8',
+  });
+}
+
+after(() => {
+  for (const repo of fixtures) rmSync(repo, { recursive: true, force: true });
+});
+
+test('READY requires all 11 gates PASSED and exact-SHA owner approval', () => {
+  const repo = fixture({ status: 'READY' });
+  const result = run(repo, '--require-ready');
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /11 PASSED \/ 11 gates/);
+});
+
+test('owner waivers do not satisfy READY', () => {
+  const repo = fixture({ status: 'READY', waivedGate: 'site_qa' });
+  const result = run(repo);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /owner waivers do not substitute for evidence/);
+});
+
+test('BLOCKED can retain historical waivers but cannot pass the release gate', () => {
+  const repo = fixture({ status: 'BLOCKED', waivedGate: 'site_qa' });
+  const consistent = run(repo);
+  const required = run(repo, '--require-ready');
+
+  assert.equal(consistent.status, 0, consistent.stderr);
+  assert.match(consistent.stdout, /BLOCKED \(10 PASSED \+ 1 WAIVED_BY_OWNER \/ 11 gates\)/);
+  assert.equal(required.status, 1);
+  assert.match(required.stderr, /NEX full HUD \+ Site release is BLOCKED/);
+});

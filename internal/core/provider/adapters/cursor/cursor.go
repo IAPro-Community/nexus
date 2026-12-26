@@ -2,16 +2,24 @@ package cursor
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	sdkcursor "github.com/IAPro-Community/IAPro-SDK/providers/cursor"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/provider/versionprobe"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -27,23 +35,130 @@ func (a *Adapter) Name() string         { return "Cursor CLI" }
 
 func (a *Adapter) Capabilities() model.Capabilities {
 	return model.Capabilities{
-		Login: true, Logout: true, Usage: false, Conversations: false, Resume: true,
+		Login: true, Logout: true, Usage: false, Conversations: true, Resume: true,
 		CrossAccountResume: false, HotAccountSwitch: false, IsolatedRuntime: true, ProjectBinding: true,
 	}
 }
 
-const cursorAuthCacheTTL = 3 * time.Minute
+const (
+	cursorAuthCacheTTL     = 3 * time.Minute
+	cursorHostAuthCacheTTL = 60 * time.Second
+)
 
 type cursorAuthCacheEntry struct {
 	info      model.AccountInfo
 	fetchedAt time.Time
 }
 
+type cursorHostAuthCacheEntry struct {
+	det       model.HostAuthDetection
+	ok        bool
+	fetchedAt time.Time
+}
+
 var (
-	cursorAuthCache   = map[string]cursorAuthCacheEntry{}
-	cursorAuthCacheMu sync.Mutex
-	cursorStatusRun   = runtime.RunCommandCapture
+	cursorAuthCache     = map[string]cursorAuthCacheEntry{}
+	cursorHostAuthCache = map[string]cursorHostAuthCacheEntry{}
+	cursorAuthCacheMu   sync.Mutex
+	cursorStatusRun     = runtime.RunCommandCapture
 )
+
+func invalidateCursorHostAuthCache() {
+	cursorAuthCacheMu.Lock()
+	clear(cursorHostAuthCache)
+	cursorAuthCacheMu.Unlock()
+}
+
+func cursorStatusAuthenticated(output string) bool {
+	text := strings.ToLower(strings.TrimSpace(output))
+	if text == "" {
+		return false
+	}
+
+	for _, marker := range []string{
+		"not authenticated",
+		"unauthenticated",
+		"not logged in",
+		"logged out",
+		"login required",
+		"authentication required",
+		"please login",
+		"please log in",
+	} {
+		if strings.Contains(text, marker) {
+			return false
+		}
+	}
+
+	for _, marker := range []string{
+		"login successful",
+		"logged in as",
+		"authentication successful",
+		"authenticated",
+	} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func cursorStatusUnauthenticated(output string) bool {
+	text := strings.ToLower(strings.TrimSpace(output))
+	if text == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"not authenticated",
+		"unauthenticated",
+		"not logged in",
+		"logged out",
+		"login required",
+		"authentication required",
+		"please login",
+		"please log in",
+	} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func enrichCursorIdentity(home string, info *model.AccountInfo) {
+	if home == "" || info == nil {
+		return
+	}
+	configBytes := readCursorIdentityMetadata(filepath.Join(home, ".cursor", "cli-config.json"))
+	defer clear(configBytes)
+	hints := sdkcursor.IdentityFromMetadata(configBytes, nil)
+	if info.Email == "" {
+		info.Email = hints.Email
+	}
+	if info.ExternalAccountID == "" {
+		info.ExternalAccountID = hints.ExternalID
+	}
+	if info.ExternalAccountID != "" {
+		return
+	}
+	authBytes := readCursorIdentityMetadata(filepath.Join(home, ".config", "cursor", "auth.json"))
+	defer clear(authBytes)
+	info.ExternalAccountID = sdkcursor.IdentityFromMetadata(nil, authBytes).ExternalID
+}
+
+func readCursorIdentityMetadata(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 4*1024*1024+1))
+	if err != nil || len(raw) > 4*1024*1024 {
+		clear(raw)
+		return nil
+	}
+	return raw
+}
 
 func cursorBinary() (string, error) {
 	return spec.MustGet("cursor").ResolveBinary()
@@ -54,12 +169,113 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	if err != nil {
 		return model.DetectionResult{Installed: false, Error: "agent/cursor-agent binary not found in PATH"}
 	}
-	out, runErr := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	version := strings.TrimSpace(out)
-	if runErr != nil && version == "" {
-		version = "unknown"
+	return versionprobe.Detect(ctx, bin)
+}
+
+type cursorCLIConfig struct {
+	AuthInfo struct {
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
+		AuthID      string `json:"authId"`
+	} `json:"authInfo"`
+	ServerConfigCache struct {
+		AuthCacheKey string `json:"authCacheKey"`
+	} `json:"serverConfigCache"`
+}
+
+func validHostCursorAuth(data []byte) bool {
+	var cfg cursorCLIConfig
+	if json.Unmarshal(data, &cfg) != nil {
+		return false
 	}
-	return model.DetectionResult{Installed: true, BinaryPath: bin, Version: version}
+	return strings.TrimSpace(cfg.AuthInfo.Email) != "" || strings.TrimSpace(cfg.ServerConfigCache.AuthCacheKey) != ""
+}
+
+// DetectHostAuth inspects the host machine for Cursor CLI credentials and installation.
+func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool) {
+	det := model.HostAuthDetection{
+		Provider: string(a.ID()),
+	}
+	detectResult := a.Detect(ctx)
+	det.Installed = detectResult.Installed
+
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return det, false
+	}
+	configPath := filepath.Join(hostHome, ".cursor", "cli-config.json")
+	data, err := os.ReadFile(configPath)
+	if err == nil && validHostCursorAuth(data) {
+		var cfg cursorCLIConfig
+		_ = json.Unmarshal(data, &cfg)
+		det.Available = true
+		det.AuthType = "session"
+		det.Plan = "Cursor"
+		det.AccountID = cfg.AuthInfo.Email
+		det.Email = cfg.AuthInfo.Email
+		return det, true
+	}
+
+	// Fallback to checking cursor status command directly on host if binary installed
+	if det.Installed {
+		bin, err := cursorBinary()
+		if err == nil {
+			cacheKey := hostHome + "\x00" + bin
+			cursorAuthCacheMu.Lock()
+			if entry, ok := cursorHostAuthCache[cacheKey]; ok && time.Since(entry.fetchedAt) < cursorHostAuthCacheTTL {
+				cursorAuthCacheMu.Unlock()
+				return entry.det, entry.ok
+			}
+			cursorAuthCacheMu.Unlock()
+
+			statusCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			out, err := cursorStatusRun(statusCtx, bin, []string{"status"}, os.Environ(), "")
+			if err == nil && cursorStatusAuthenticated(out) {
+				det.Available = true
+				det.AuthType = "session"
+				det.Plan = "Cursor"
+			}
+			if statusCtx.Err() == nil && ctx.Err() == nil {
+				cursorAuthCacheMu.Lock()
+				cursorHostAuthCache[cacheKey] = cursorHostAuthCacheEntry{
+					det:       det,
+					ok:        det.Available,
+					fetchedAt: time.Now(),
+				}
+				cursorAuthCacheMu.Unlock()
+			}
+			if det.Available {
+				return det, true
+			}
+		}
+	}
+
+	return det, false
+}
+
+// ImportHostAuth copies Cursor CLI configuration and auth into the isolated profile home.
+func (a *Adapter) ImportHostAuth(ctx context.Context, p model.Profile) (bool, error) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return false, nil
+	}
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return false, err
+	}
+	if err := a.Prepare(ctx, p); err != nil {
+		return false, err
+	}
+	source := filepath.Join(hostHome, ".cursor", "cli-config.json")
+	destination := filepath.Join(home, ".cursor", "cli-config.json")
+	copied, err := authcopy.CopyValidatedFile(source, destination, validHostCursorAuth)
+	if err != nil || !copied {
+		return copied, err
+	}
+	invalidateCursorAuthCache(p.Name)
+	invalidateCursorHostAuthCache()
+	return a.InspectAuth(ctx, p).Authenticated, nil
 }
 
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
@@ -71,7 +287,11 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		return err
 	}
 	cfg, _ := config.LoadConfig()
-	return security.ApplyIsolation(home, security.GetPolicy(cfg.IsolationPreset))
+	if err := security.ApplyIsolation(home, security.GetPolicy(cfg.IsolationPreset)); err != nil {
+		return err
+	}
+	_ = historysync.SyncProviderHistory(string(a.ID()), p.Name, home)
+	return nil
 }
 
 func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (model.Failure, error) {
@@ -84,22 +304,22 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	}
 	home, _ := config.ProfileHome(string(a.ID()), p.Name)
 	cwd, _ := os.Getwd()
-	env := runtime.EnvSet(os.Environ(), map[string]string{
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, map[string]string{
 		"HOME": home, "CURSOR_HOME": home, "CURSOR_CONFIG_DIR": filepath.Join(home, ".cursor"),
 		"AI_PROFILE": p.Name, "AI_PROVIDER": string(a.ID()), "PATH": runtime.EnhancedPATH(filepath.Dir(bin)),
-	})
-	return runtime.RunInteractive(bin, args, env, cwd)
+	}))
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 	invalidateCursorAuthCache(p.Name)
-	_, err := a.Run(ctx, p, []string{"login"})
+	_, err := a.Run(ctx, p, spec.MustGet("cursor").LoginCommand())
 	return err
 }
 
 func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
 	invalidateCursorAuthCache(p.Name)
-	_, err := a.Run(ctx, p, []string{"logout"})
+	_, err := a.Run(ctx, p, spec.MustGet("cursor").LogoutCommand())
 	return err
 }
 
@@ -132,14 +352,18 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 		return info
 	}
 	home, _ := config.ProfileHome(string(a.ID()), p.Name)
-	env := runtime.EnvSet(os.Environ(), map[string]string{
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, map[string]string{
 		"HOME": home, "CURSOR_HOME": home, "CURSOR_CONFIG_DIR": filepath.Join(home, ".cursor"), "PATH": runtime.EnhancedPATH(filepath.Dir(bin)),
-	})
+	}))
 	statusCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	out, err := cursorStatusRun(statusCtx, bin, []string{"status"}, env, "")
-	text := strings.ToLower(out)
-	if err == nil && !strings.Contains(text, "not authenticated") && !strings.Contains(text, "login") {
+	if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		info.Status = "Authentication status could not be verified"
+		info.Health = model.HealthUnknown
+		return info
+	}
+	if err == nil && cursorStatusAuthenticated(out) {
 		info.Authenticated = true
 		info.Status = "Authenticated"
 		info.Health = model.HealthHealthy
@@ -153,6 +377,12 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 				}
 			}
 		}
+		enrichCursorIdentity(home, &info)
+	}
+	if !info.Authenticated && !cursorStatusUnauthenticated(out) {
+		info.Status = "Authentication status could not be verified"
+		info.Health = model.HealthUnknown
+		return info
 	}
 
 	cursorAuthCacheMu.Lock()
@@ -176,9 +406,61 @@ func (a *Adapter) RefreshUsage(ctx context.Context, p model.Profile) model.Usage
 }
 
 func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, workspace string) ([]model.Session, error) {
-	// Cursor exposes `agent ls` as an interactive picker. Until Cursor exposes a
-	// stable machine-readable list contract, Nexus does not scrape terminal UI.
-	return nil, nil
+	homes := make([]string, 0, 2)
+	if home, err := config.ProfileHome(string(a.ID()), p.Name); err == nil {
+		homes = append(homes, home)
+	}
+	if host := security.FindHostHome(); host != "" {
+		homes = append(homes, host)
+	}
+	seen := make(map[string]bool)
+	var sessions []model.Session
+	for _, home := range homes {
+		root := filepath.Join(home, ".cursor", "chats")
+		_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if walkErr != nil || entry == nil || entry.IsDir() || entry.Name() != "meta.json" || entry.Type()&fs.ModeSymlink != 0 {
+				return nil
+			}
+			chatID := filepath.Base(filepath.Dir(path))
+			if seen[chatID] {
+				return nil
+			}
+			var meta struct {
+				HasConversation bool   `json:"hasConversation"`
+				Title           string `json:"title"`
+				CWD             string `json:"cwd"`
+				UpdatedAtMS     int64  `json:"updatedAtMs"`
+				CreatedAtMS     int64  `json:"createdAtMs"`
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil || json.Unmarshal(raw, &meta) != nil || !meta.HasConversation {
+				return nil
+			}
+			seen[chatID] = true
+			updated := meta.UpdatedAtMS
+			if updated <= 0 {
+				updated = meta.CreatedAtMS
+			}
+			modified := time.Time{}
+			if updated > 0 {
+				modified = time.UnixMilli(updated)
+			}
+			sessionWorkspace := meta.CWD
+			if sessionWorkspace == "" {
+				sessionWorkspace = workspace
+			}
+			title := meta.Title
+			if title == "" {
+				title = "Cursor Chat " + chatID[:min(len(chatID), 8)]
+			}
+			sessions = append(sessions, model.Session{ProviderID: string(a.ID()), ProfileID: p.Name, ID: chatID, Title: title, Workspace: sessionWorkspace, CreatedAt: modified, UpdatedAt: modified, ResumeSupported: true})
+			return nil
+		})
+	}
+	return sessions, ctx.Err()
 }
 
 func (a *Adapter) Resume(ctx context.Context, p model.Profile, sessionID string, args []string) (model.Failure, error) {
