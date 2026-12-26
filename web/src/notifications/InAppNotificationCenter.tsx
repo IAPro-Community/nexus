@@ -230,7 +230,7 @@ export const InAppNotificationCenter: React.FC<{
             aria-live="polite"
           >
             {toasts.map((notification) => (
-              <article
+              <div
                 className="nx-notification-toast"
                 data-tone={notification.tone}
                 key={notification.id}
@@ -276,7 +276,7 @@ export const InAppNotificationCenter: React.FC<{
                 >
                   <X size={15} />
                 </IconButton>
-              </article>
+              </div>
             ))}
           </section>,
           document.body,

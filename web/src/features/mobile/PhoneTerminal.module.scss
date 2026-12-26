@@ -131,7 +131,9 @@
   padding: 0 var(--nx-space-3);
   border: 0;
   border-bottom: 1px solid var(--nx-border);
-  background: var(--nx-warning-soft);
+
+  // The tint is translucent and the screen behind it is the terminal's.
+  background: linear-gradient(var(--nx-warning-soft), var(--nx-warning-soft)) var(--nx-bg-elevated);
   color: var(--nx-text);
   font: inherit;
   font-size: var(--nx-font-size-sm);
