@@ -145,6 +145,36 @@ export interface RemoteDevice {
   expires_at: string;
 }
 
+/** Agents opened in Nexus that need a look, from GET /api/v1/agents/summary. */
+export interface AgentSummary {
+  /** Agents that wait for an answer. */
+  waiting: RuntimeSession[];
+  /** Missions that wait for a decision. */
+  missions: number;
+  /** Ended their work and did not start again; newest first. */
+  finished: FinishedAgent[];
+  /** The tightest account in use, only when it is running low. */
+  account?: LowAccount;
+}
+
+export interface FinishedAgent {
+  key: string;
+  runtime_id: string;
+  project_id: string;
+  project_name: string;
+  title: string;
+  failed: boolean;
+  finished_at: string;
+}
+
+export interface LowAccount {
+  provider: string;
+  profile: string;
+  /** Absent when the provider blocks the account without giving a number. */
+  remaining_percent?: number;
+  reset_at?: string;
+}
+
 /** Web Push state exposed by GET /api/v1/push/state. */
 export interface PushState {
   enabled: boolean;
@@ -1701,6 +1731,8 @@ export const nexus = {
       `/api/v1/remote/devices?device_id=${encodeURIComponent(deviceId)}`,
       { method: 'DELETE' },
     ),
+  /** What the phone shows above its agent list. */
+  agentSummary: () => request<AgentSummary>('/api/v1/agents/summary'),
   pushState: () => request<PushState>('/api/v1/push/state'),
   /** How many requests wait for the user; the number on the app icon. */
   pushWaiting: () => request<{ waiting: number }>('/api/v1/push/waiting'),

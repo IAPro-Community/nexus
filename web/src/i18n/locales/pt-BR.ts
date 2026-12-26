@@ -2193,7 +2193,7 @@ export const ptBR = {
       'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo e a evidência de verificação vinculada à revisão. Ao abrir um diff, peça um ajuste no arquivo atual e confira o agente de destino antes de enviar. Uma recusa aparece separada de uma falha de conexão; pedidos não enviados ficam neste aparelho por até 24 horas.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
-      'Quem espera sua resposta aparece primeiro, dá para responder dali mesmo ou instalar o app na tela inicial.',
+      'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo. Em seguida vem quem terminou desde a sua última visita.',
     terminalMissionRecoveryTitle: 'Retome ou cancele uma admissão de Mission',
     terminalMissionRecoveryBody:
       'Se o terminal reconectar enquanto a Mission está sendo admitida, o Nexus mostra o estado atual e permite cancelar explicitamente. O pedido não é reenviado automaticamente.',
@@ -2370,7 +2370,7 @@ export const ptBR = {
       'Novo inicia um agente com a última conta usada. Quando ele conclui, Ver alterações mostra os arquivos, a evidência de verificação vinculada à revisão e permite pedir um ajuste. Uma recusa aparece separada de uma falha de conexão; o comentário fica guardado por até 24 horas.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
-      'Todos os agentes, de todos os projetos. Responda na própria lista, toque em um agente para abrir o terminal ou instale o app na tela inicial.',
+      'Primeiro, quem espera você: responda na própria lista ou toque no agente para abrir o terminal. Depois, quem terminou desde a última visita e a conta em uso que está acabando.',
     managerUsageTitle: 'Veja como o uso evoluiu',
     managerUsageBody:
       'Os gráficos usam só leituras registradas. Lacunas aparecem como lacunas, e o período pode ser de 7, 30 ou 90 dias.',
@@ -4710,6 +4710,19 @@ export const ptBR = {
     waitingForYou_one: '1 agente espera sua resposta',
     waitingForYou_other: '{{count}} agentes esperam sua resposta',
     nobodyWaits: 'Ninguém espera sua resposta',
+    summary: {
+      label: 'Resumo',
+      missions: '{{count}} missões precisam de você',
+      missions_one: '1 missão precisa de você',
+      missions_other: '{{count}} missões precisam de você',
+      finished: 'Terminaram desde a última visita',
+      failed: 'Parou com erro',
+      dismiss: 'Dispensar',
+      more: 'E mais {{count}}',
+      accountLow: 'Resta {{percent}} do limite.',
+      accountBlocked: 'Chegou ao limite.',
+      accountReset: 'Renova {{when}}.',
+    },
     newAgent: 'Novo',
     answered: 'Resposta enviada, aguardando o agente',
     viewerNotice:

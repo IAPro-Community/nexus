@@ -67,3 +67,25 @@ func TestEachEndIsItsOwnEpisodeAndNamesOnlyTheFolder(t *testing.T) {
 		t.Fatalf("unexpected HUD item: %+v", items)
 	}
 }
+
+func TestThePhoneStillLearnsHoursLaterWhoFinished(t *testing.T) {
+	watcher, start := NewAgentFinishWatcher(), time.Unix(1000, 0)
+	see := func(sess registry.RuntimeSession, after time.Duration) time.Time {
+		at := start.Add(after)
+		watcher.Observe([]registry.RuntimeSession{sess}, at)
+		return at
+	}
+	done := agentIn("completed", "TASK_COMPLETED")
+	see(agentIn("working", "WORKING"), 0)
+	see(done, 40*time.Second)
+	see(done, 45*time.Second)
+	if later := see(done, 3*time.Hour); len(watcher.Pending("", later)) != 0 || len(watcher.Ended(later)) != 1 {
+		t.Fatal("hours later the notice is gone but the phone still tells it")
+	}
+	if later := see(done, 25*time.Hour); len(watcher.Ended(later)) != 0 {
+		t.Fatal("an end is not news forever")
+	}
+	if later := see(agentIn("working", "WORKING"), 26*time.Hour); len(watcher.Ended(later)) != 0 {
+		t.Fatal("an agent that works again has not finished")
+	}
+}

@@ -560,7 +560,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-agent-inbox',
-    revision: 2,
+    revision: 3,
     surfaces: ['mobile'],
     openSurface: 'mobile-agents',
     target: '[data-tour="mobile-agent-inbox"]',

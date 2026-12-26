@@ -1,6 +1,6 @@
 # HUD no celular: plano
 
-**Estado:** etapas 1 e 2 implementadas; falta conferir em aparelhos reais. As demais aguardam aprovação.
+**Estado:** etapas 1, 2 e 3 implementadas; falta conferir em aparelhos reais. As demais aguardam aprovação.
 
 ## O que muda em relação ao computador
 
@@ -30,13 +30,15 @@ Limites: o iPhone (16.4 ou mais novo) só mostra o número com o Nexus instalado
 
 ## Etapa 3: resumo no topo
 
-Uma faixa no alto da lista de agentes, com até três linhas:
+O alto da lista de agentes, só com o que foi aberto no Nexus, nesta ordem:
 
-1. Quem espera você, com a resposta ali mesmo quando ela for segura (sim/não ou opções).
-2. Quem terminou desde a última visita, até você abrir ou dispensar.
-3. A conta mais perto do limite, só quando estiver baixa.
+1. Quem espera você vem na primeira seção da lista, com a resposta ali mesmo quando ela é segura (sim/não ou opções). Ela inclui os agentes digitados em um terminal do Nexus, que antes contavam no ícone mas não apareciam. Missões que precisam de você têm uma linha própria.
+2. Quem terminou desde a última visita, por até 24 horas, até você abrir ou dispensar neste aparelho. Some também se o agente voltar a trabalhar.
+3. A conta mais perto do limite, só entre as que têm agente aberto e com menos de 25% restantes.
 
-Sem nada disso, a faixa mostra uma linha: "Ninguém espera você". Ela não usa o NEX: a arte dele no celular depende da aprovação do pacote HUD e site.
+Sem nada disso, a faixa some e o título diz "Ninguém espera sua resposta". Ela não usa o NEX: a arte dele no celular depende da aprovação do pacote HUD e site.
+
+Limite: o Nexus guarda quem terminou na memória; reiniciá-lo apaga essa lista.
 
 ## Etapa 4: responder pelo aviso
 

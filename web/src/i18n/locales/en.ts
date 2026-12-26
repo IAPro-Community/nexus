@@ -2180,7 +2180,7 @@ export const en = {
       'Tap New to choose project, account and request. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
-      'Whoever is waiting for your answer comes first; you can answer right there or install the app to your home screen.',
+      'Whoever is waiting for your answer comes first, and you can answer right there. Next comes who finished since your last visit.',
     terminalMissionRecoveryTitle: 'Resume or cancel Mission admission',
     terminalMissionRecoveryBody:
       'If the terminal reconnects while a Mission is being admitted, Nexus shows its current state and lets you cancel explicitly. The request is never resent automatically.',
@@ -2354,7 +2354,7 @@ export const en = {
       'New starts an agent with the last account you used. When it completes, View changes shows the files, verification evidence linked to the revision, and lets you ask for a change. A refusal is shown separately from a connection failure; the comment stays saved for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
-      'Every agent of every project. Answer in the list itself, tap an agent to open its terminal, or install the app to your home screen.',
+      'First, whoever waits for you: answer in the list or tap the agent to open its terminal. Then who finished since your last visit and the account in use that is running low.',
     managerUsageTitle: 'See how usage evolved',
     managerUsageBody:
       'The charts only use recorded readings. Gaps are shown as gaps, and the period can be 7, 30 or 90 days.',
@@ -4670,6 +4670,19 @@ export const en = {
     waitingForYou_one: '1 agent is waiting for your answer',
     waitingForYou_other: '{{count}} agents are waiting for your answer',
     nobodyWaits: 'Nobody is waiting for your answer',
+    summary: {
+      label: 'Summary',
+      missions: '{{count}} missions need you',
+      missions_one: '1 mission needs you',
+      missions_other: '{{count}} missions need you',
+      finished: 'Finished since your last visit',
+      failed: 'Stopped with an error',
+      dismiss: 'Dismiss',
+      more: 'And {{count}} more',
+      accountLow: '{{percent}} of the limit left.',
+      accountBlocked: 'Reached its limit.',
+      accountReset: 'Renews {{when}}.',
+    },
     newAgent: 'New',
     answered: 'Answer sent, waiting for the agent',
     viewerNotice:

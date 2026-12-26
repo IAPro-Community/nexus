@@ -16,6 +16,8 @@ const (
 	finishSettle = 2 * time.Second
 	// How long the HUD keeps showing an end that nobody picked up.
 	finishVisible = 10 * time.Minute
+	// How long the phone still tells about an end that nobody opened there.
+	finishKept = 24 * time.Hour
 
 	FinishReasonDone  = "TASK_COMPLETED"
 	FinishReasonError = "ERROR"
@@ -139,6 +141,27 @@ func (t *finishTrack) observe(sess registry.RuntimeSession, now time.Time) {
 		Session: sess, Reason: reason, FinishedAt: t.endedAt,
 		Key: sess.RuntimeID + ":" + t.generation + ":" + strconv.FormatInt(t.busySince.Unix(), 10) + ":" + strconv.Itoa(t.episode),
 	}
+}
+
+// Ended returns the last end of every agent that has not worked since, newest
+// first. It reaches further back than notices: whoever opens the phone hours
+// later still learns who finished.
+func (w *AgentFinishWatcher) Ended(now time.Time) []FinishedRuntime {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ended := make([]FinishedRuntime, 0)
+	for _, track := range w.tracks {
+		if track.finished != nil && now.Sub(track.finished.FinishedAt) < finishKept {
+			ended = append(ended, *track.finished)
+		}
+	}
+	sort.Slice(ended, func(i, j int) bool {
+		if !ended[i].FinishedAt.Equal(ended[j].FinishedAt) {
+			return ended[i].FinishedAt.After(ended[j].FinishedAt)
+		}
+		return ended[i].Key < ended[j].Key
+	})
+	return ended
 }
 
 // Pending returns the ends found by the last Observe, for one project or all.

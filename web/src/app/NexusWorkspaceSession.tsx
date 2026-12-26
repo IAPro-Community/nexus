@@ -47,6 +47,8 @@ import { WorkspaceSurfaceHost } from './WorkspaceSurfaceHost';
 import { useCompactViewport } from '../shared/useCompactViewport';
 import { AgentInbox } from '../features/mobile/AgentInbox';
 import { buildAgentInbox, countNeedsYou } from '../features/mobile/agentInboxModel';
+import { withWaitingAgents } from '../features/mobile/agentSummaryModel';
+import { useAgentSummary } from '../features/mobile/useAgentSummary';
 import { MobileNav } from '../features/mobile/MobileNav';
 import { mobileMoreItems } from '../features/mobile/mobileMoreItems';
 import { PhoneTerminals } from '../features/mobile/PhoneTerminals';
@@ -832,6 +834,10 @@ const WorkspaceCoordinator: React.FC<{
   const phoneTerminal = compact
     ? phoneTerminalTarget(parsedRoute, data.runtimes, [lastPhoneTerminal()])
     : null;
+  const agentSummary = useAgentSummary(
+    compact,
+    phoneTerminal?.kind === 'runtime' ? phoneTerminal.runtimeId : '',
+  );
   const lastSyncedRouteRef = useRef<string>('');
   useEffect(() => {
     // The phone terminal is a screen of its own, never a tab of the layout
@@ -1886,7 +1892,9 @@ const WorkspaceCoordinator: React.FC<{
     handleFocusAttention({ runtimeId });
   };
 
-  const agentSections = compact ? buildAgentInbox(data.runtimes, data.agents) : [];
+  const agentSections = compact
+    ? buildAgentInbox(withWaitingAgents(data.runtimes, agentSummary.summary), data.agents)
+    : [];
   const showAgentInbox =
     compact && parsedRoute.kind === 'global' && parsedRoute.surface === 'agents';
   // Kept in the history entry, so the Back button closes the review.
@@ -1986,6 +1994,11 @@ const WorkspaceCoordinator: React.FC<{
               onReview={(item) =>
                 navigate('/agents', { state: { review: item.runtime.runtime_id } })
               }
+              summary={agentSummary.summary}
+              finished={agentSummary.finished}
+              onOpenFinished={(item) => openPhoneTerminal(item.runtime_id, item.project_id)}
+              onDismissFinished={() => agentSummary.markSeen(agentSummary.finished)}
+              onOpenMissions={COMPOSER_FLOW_ENABLED ? () => openKind('missions') : undefined}
             />
           ) : phoneTerminal ? (
             <PhoneTerminals

@@ -118,6 +118,11 @@ um terminal. Revogar o aparelho apaga a inscrição. Um celular inscrito nos doi
 endereços toca uma vez. Entregas a aparelhos nunca vão para a rede local. No iPhone,
 avisos exigem o Connect instalado na tela inicial.
 
+**Resumo da lista.** `GET /api/v1/agents/summary` entrega o topo da lista do celular: quem
+espera, quantas missões esperam, quem terminou nas últimas 24 h e a conta em uso com menos
+de 25% restantes. Só entram agentes abertos no Nexus. O que você abriu ou dispensou fica
+guardado no próprio aparelho.
+
 **Número no ícone.** Cada aviso leva `waiting`, a conta de perguntas, aprovações e missões
 que esperam você; "terminou" não entra. Com o app aberto, `GET /api/v1/push/waiting`
 corrige o número a cada 5 s, também quando a resposta foi dada no computador. Com o app

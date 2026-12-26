@@ -50,6 +50,32 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 			}
 			return finished, nil
 		}
+		deps.server.runtimeEnded = func(ctx context.Context) ([]nexus.FinishedRuntime, error) {
+			all, err := runtimes.List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			watcher, now := nexus.DefaultAgentFinishWatcher(), time.Now()
+			watcher.Observe(all, now)
+			ended := watcher.Ended(now)
+			for i := range ended {
+				ended[i].Session = withAgentName(ended[i].Session)
+			}
+			return ended, nil
+		}
+		if h := deps.nexusHandler; h != nil && h.hud != nil {
+			deps.server.accountsInUse = func(ctx context.Context) ([]nexus.HUDProvider, error) {
+				all, err := runtimes.List(ctx)
+				if err != nil {
+					return nil, err
+				}
+				state, err := h.hud.State(ctx, "")
+				if err != nil {
+					return nil, err
+				}
+				return accountsOf(nexus.OpenedInNexus(all), state.Providers), nil
+			}
+		}
 	}
 	registerControlRoutes(mux, deps)
 	registerNexusRoutes(mux, deps)
@@ -75,6 +101,7 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/session/rotate", s.authMiddleware(s.handleSessionRotate))
 	mux.HandleFunc("/api/v1/session/logout", s.authMiddleware(s.handleSessionLogout))
 	mux.HandleFunc("/api/v1/remote/devices", s.authMiddleware(s.handleRemoteDevices))
+	mux.HandleFunc("/api/v1/agents/summary", s.authMiddleware(s.handleAgentSummary))
 	mux.HandleFunc("/api/v1/push/state", s.authMiddleware(s.handlePushState))
 	mux.HandleFunc("/api/v1/push/waiting", s.authMiddleware(s.handlePushWaiting))
 	mux.HandleFunc("/api/v1/push/subscribe", s.authMiddleware(s.handlePushSubscribe))
