@@ -1,0 +1,272 @@
+.editor,
+.run,
+.steps {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-4);
+  min-width: 0;
+}
+
+.run {
+  grid-auto-rows: max-content;
+  padding: var(--nx-space-4);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-4);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+}
+
+.title {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  h2 {
+    margin: 0;
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-xl);
+  }
+
+  p {
+    margin: var(--nx-space-1) 0 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  strong {
+    color: var(--nx-text);
+  }
+}
+
+.buttons,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.toolbar {
+  justify-content: space-between;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: var(--nx-space-4);
+}
+
+.fact {
+  font-size: var(--nx-font-size-sm);
+  overflow-wrap: anywhere;
+
+  h3 {
+    margin: 0 0 var(--nx-space-1);
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  p {
+    margin: 0;
+    white-space: pre-line;
+  }
+
+  p + p {
+    margin-top: var(--nx-space-2);
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-1);
+    margin: 0;
+    padding-left: var(--nx-space-4);
+  }
+
+  code {
+    display: block;
+    color: var(--nx-muted);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-xs);
+    white-space: pre-wrap;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nx-space-3) var(--nx-space-4);
+
+  > label,
+  > div {
+    display: grid;
+    align-content: start;
+    gap: var(--nx-space-1);
+    min-width: 0;
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+  }
+
+  [data-wide] {
+    grid-column: 1 / -1;
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-weight: 400;
+  }
+
+  input:not([type='checkbox']),
+  select {
+    width: 100%;
+    min-height: var(--nx-touch-min);
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--nx-space-4);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    legend {
+      padding: 0;
+      font-size: var(--nx-font-size-sm);
+      font-weight: 600;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: var(--nx-space-2);
+      min-height: max(var(--nx-touch-min), 32px);
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.more {
+  font-size: var(--nx-font-size-sm);
+
+  summary {
+    width: fit-content;
+    padding: 12px 0;
+    line-height: 20px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+
+  dl {
+    display: grid;
+    gap: var(--nx-space-1);
+    margin: 0;
+  }
+
+  dt {
+    margin-top: var(--nx-space-2);
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  dd span {
+    color: var(--nx-muted);
+  }
+}
+
+.review {
+  display: grid;
+  gap: var(--nx-space-3);
+
+  p {
+    margin: 0;
+  }
+
+  ol {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nx-space-3);
+    padding: var(--nx-space-3);
+    font-size: var(--nx-font-size-sm);
+
+    + li {
+      border-top: 1px solid var(--nx-border);
+    }
+
+    > div {
+      display: grid;
+      gap: var(--nx-space-1);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    > div > span {
+      color: var(--nx-muted);
+    }
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--nx-space-2);
+    min-height: var(--nx-touch-min);
+  }
+
+  .buttons {
+    justify-content: flex-end;
+  }
+}
+
+.maestro {
+  display: grid;
+  gap: var(--nx-space-2);
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-md);
+  }
+
+  summary {
+    padding: 12px 0;
+    line-height: 20px;
+  }
+}
+
+@container (max-width: 760px) {
+  .columns,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -117,13 +117,6 @@ async function main() {
   );
   assert.ok(Array.isArray(composerSessions) && composerSessions.length > 0, 'Composer session must persist');
 
-  await turnIntoFlow.click();
-
-  const executionPlan = page.getByRole('button', {
-    name: /plano de execução|execution plan/i,
-  });
-  await executionPlan.waitFor({ state: 'visible', timeout: 30000 });
-
   const runsBefore = await getJSON(context, `${apiOrigin}/api/v1/runs`);
   const agentsBefore = await getJSON(context, `${apiOrigin}/api/v1/projects/${project.id}/agents`);
 
@@ -133,21 +126,33 @@ async function main() {
       response.request().method() === 'POST',
     { timeout: 30000 },
   );
-  await executionPlan.click();
+  // Opening the Flow already reads who would run each step.
+  await turnIntoFlow.click();
   const previewResponse = await previewResponsePromise;
   assert.equal(previewResponse.status(), 200, 'Execution Preview API must succeed');
   const preview = await previewResponse.json();
 
-  const untranslatedProviderReason = page
-    .locator('small')
+  const header = page.locator('[data-tour="flow-goal"]');
+  const approve = header.getByRole('button', { name: /approve.*run|aprovar.*executar/i });
+  await approve.waitFor({ state: 'visible', timeout: 30000 });
+  await approve.click();
+  const review = page.locator('[data-flow-review]');
+  await review.getByText(/nada começou|nothing has started/i).waitFor({ timeout: 30000 });
+
+  // Approving saves a version; the edit below must create one more.
+  const approved = await getJSON(context, `${apiOrigin}/api/v1/plans/${preview.plan_id}`);
+  assert.equal(approved.plan.status, 'READY', 'approval must be recorded before running');
+
+  const untranslatedProviderReason = review
+    .locator('span')
     .filter({ hasText: /no provider accounts discovered/i });
   assert.equal(
     await untranslatedProviderReason.count(),
     0,
     'provider discovery blockers must not leak duplicate English detail into the localized preview',
   );
-  const untranslatedCostBudget = page
-    .locator('small')
+  const untranslatedCostBudget = review
+    .locator('p, span')
     .filter({ hasText: /no local cost budget is configured/i });
   assert.equal(
     await untranslatedCostBudget.count(),
@@ -162,10 +167,6 @@ async function main() {
     preview.steps.every((step) => step.agent?.reason && step.resource?.reason),
     'every step must explain Agent and resource decisions',
   );
-
-  await page
-    .getByText(/sem iniciar Agents ou runtimes|without starting Agents or runtimes/i)
-    .waitFor({ state: 'visible', timeout: 10000 });
 
   const runsAfter = await getJSON(context, `${apiOrigin}/api/v1/runs`);
   const agentsAfter = await getJSON(context, `${apiOrigin}/api/v1/projects/${project.id}/agents`);
@@ -189,9 +190,13 @@ async function main() {
     );
   }
 
-  const firstStep = page.locator('.nx-composer-flow-body [role="list"] button').first();
-  await firstStep.click();
-  const goalEditor = page.locator('.nx-flow-inspector').getByLabel(/goal|objetivo/i);
+  await review.getByRole('button', { name: /voltar ao plano|back to the plan/i }).click();
+  await review.waitFor({ state: 'hidden' });
+  await page.locator('[data-flow-step]').first().click();
+  await page.getByRole('button', { name: /alterar etapa|change step/i }).click();
+  const goalEditor = page
+    .locator('[data-flow-step-editor]')
+    .getByLabel(/o que será feito|what will be done/i);
   const originalGoal = await goalEditor.inputValue();
   const semanticEdit = 'NEXUS_E2E_SEMANTIC_REVISION_SENTINEL';
   await goalEditor.fill(`${originalGoal}\n${semanticEdit}`);
@@ -208,10 +213,7 @@ async function main() {
       response.request().method() === 'POST',
     { timeout: 30000 },
   );
-  await page
-    .locator('.nx-composer-goal-bar')
-    .getByRole('button', { name: /approve.*run|aprovar.*executar/i })
-    .click();
+  await approve.click();
 
   const planUpdateResponse = await planUpdatePromise;
   assert.equal(planUpdateResponse.status(), 200, 'semantic WorkPlan update must persist');
@@ -221,7 +223,7 @@ async function main() {
   const planDetail = await getJSON(context, `${apiOrigin}/api/v1/plans/${preview.plan_id}`);
   assert.equal(
     planDetail.plan.current_revision,
-    Number(preview.revision) + 1,
+    Number(approved.plan.current_revision) + 1,
     'semantic Flow edit must create a new WorkPlan revision before preview',
   );
   assert.equal(

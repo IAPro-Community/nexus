@@ -94,13 +94,13 @@ it('accepts a slow response and clears a transient error after recovery', async 
     .mockReturnValue(response.promise);
   await show('a');
   await expand();
-  expect(node.textContent).toContain('Maestro indisponível');
+  expect(node.textContent).toContain('O Maestro não respondeu');
   await tick(4000);
   await tick(5000);
   expect(list).toHaveBeenCalledTimes(2);
   await act(async () => response.resolve(snapshot('a')));
   expect(node.textContent).toContain('job-a');
-  expect(node.textContent).not.toContain('Maestro indisponível');
+  expect(node.textContent).not.toContain('O Maestro não respondeu');
 });
 
 it('ignores a delayed cancellation after the user switches projects', async () => {

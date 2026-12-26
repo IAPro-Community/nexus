@@ -174,7 +174,7 @@ async function assertIsolation(page, label) {
       reactFlow: q('.react-flow'),
       minimap: q('.react-flow__minimap'),
       flowControls: q('.react-flow__controls'),
-      inspector: q('.nx-composer-flow-inspector-pane'),
+      inspector: q('[data-flow-step-editor]'),
       chromeMenu: q('.nx-desktop-window__chrome-menu'),
       arrangePanel: q('.nx-arrange-menu__panel'),
       dialogs: q('[role="dialog"]'),
@@ -429,10 +429,10 @@ async function main() {
 
     // Flow graph mount + unmount proof.
     await clickProductTab(page, 'missions');
-    const draftCard = page.locator('.nx-flow-run-history-card button').first();
+    const draftCard = page.locator('[data-flow-plan] th button').first();
     await draftCard.waitFor({ state: 'visible', timeout: 10000 });
     await draftCard.click();
-    const graphTab = page.getByRole('tab', { name: /^Graph|Grafo$/ }).first();
+    const graphTab = page.getByRole('radio', { name: /^(Dependencies|Dependências)$/ }).first();
     await graphTab.waitFor({ state: 'visible', timeout: 10000 });
     await graphTab.click();
     await page.waitForSelector('.react-flow', { timeout: 15000 });

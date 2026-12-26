@@ -380,10 +380,8 @@ async function main() {
       'MAESTRO-owned Mission must remain read-only in the Nexus observatory',
     );
     await openedMission
-      .locator('.nx-flow-run-deps')
-      .filter({ hasText: 'package-alpha-0' })
+      .locator('[data-flow-step="package-alpha-1"][aria-current="step"]')
       .waitFor({ state: 'visible' });
-    await openedMission.locator('.nx-flow-run-receipt summary').click();
     await openedMission.getByText('Mission evidence verified').waitFor({ state: 'visible' });
     await openedMission.getByText('web/src/features/work/FlowRunSurface.tsx').waitFor({
       state: 'visible',
@@ -435,7 +433,7 @@ async function main() {
     const openedMissionSurface = page.locator(
       `.nx-flow-run-surface[data-run-id="${needsUser.mission_id}"]`,
     );
-    await openedMissionSurface.getByRole('button', { name: /Abrir Agente|Open Agent/i }).click();
+    await openedMissionSurface.getByRole('button', { name: /Abrir agente|Open agent/i }).click();
     await page.locator('.nx-agent-terminal-surface').waitFor({ state: 'visible', timeout: 10000 });
 
     const requestFailures = meaningfulFixtureRequestFailures(collectors.requestFailures);

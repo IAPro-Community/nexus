@@ -147,7 +147,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'flow-review-journey',
-    revision: 1,
+    revision: 2,
     surfaces: ['flow-library'],
     openSurface: 'missions',
     target: '[data-tour="flow-tracks"]',
@@ -157,13 +157,23 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'flow-pipeline-graph',
-    revision: 1,
+    revision: 2,
     surfaces: ['flow-editor'],
     openSurface: 'missions',
     target: '[data-tour="flow-canvas"]',
     title: 'discovery.flowGraphTitle',
     summary: 'discovery.flowGraphBody',
     tourStep: 'canvas',
+  },
+  {
+    id: 'flow-review-before-run',
+    revision: 1,
+    surfaces: ['flow-editor'],
+    openSurface: 'missions',
+    target: '[data-tour="flow-goal"]',
+    title: 'discovery.flowReviewTitle',
+    summary: 'discovery.flowReviewBody',
+    tourStep: 'goal',
   },
   {
     id: 'flow-maestro-durable-runs',
@@ -177,7 +187,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'flow-mission-evidence',
-    revision: 1,
+    revision: 2,
     surfaces: ['flow-run'],
     openSurface: 'missions',
     target: '[data-tour="flow-run-status"]',

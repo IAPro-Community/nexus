@@ -59,6 +59,8 @@ Verification: run go test ./... and browser tests, then request independent revi
 Deliverables: source, tests and verification evidence. No deployment.`;
 
 async function main() {
+  // A Maestro installed on this computer must never answer for the fixture.
+  process.env.NEXUS_MAESTRO_BIN = 'orquestrador-maestro';
   fixture = await startFixtureServer({ composerFlow: true });
   const methods = extendFixtureBridge(fixture.isolatedDataDir);
   const launched = await launchFixtureBrowser(fixture.bootstrapUrl, { blockServiceWorkers: true });
@@ -115,7 +117,7 @@ async function main() {
   await page
     .getByLabel(/descreva sua ideia|describe your idea|describa su idea/i)
     .fill('Add searchable project titles');
-  await page.getByPlaceholder(/original prompt|prompt original/i).fill(prompt);
+  await page.getByLabel(/original prompt|prompt original/i).fill(prompt);
   await button(/analyze prompt|analisar prompt/i).click();
   await button(/review and finalize|revisar e finalizar/i).click();
   const create = page.locator('[data-tour="composer-maestro-plan"]:enabled');
@@ -138,7 +140,10 @@ async function main() {
       .count(),
     0,
   );
-  const goal = page.locator('.nx-flow-inspector').getByLabel(/goal|objetivo/i);
+  await page.getByRole('button', { name: /alterar etapa|change step/i }).click();
+  const goal = page
+    .locator('[data-flow-step-editor]')
+    .getByLabel(/o que será feito|what will be done/i);
   await goal.fill((await goal.inputValue()) + ' Review the empty search state.');
   await save.scrollIntoViewIfNeeded();
   assert(await save.isEnabled());
@@ -158,13 +163,15 @@ async function main() {
   await page.locator('[data-tour="flow-maestro-save"]:disabled').waitFor();
   await save.scrollIntoViewIfNeeded();
   await capture('02-saved');
-  const panel = page.locator('[data-tour="flow-maestro-missions"]');
+  const panel = page
+    .locator('[data-tour="flow-maestro-missions"] details')
+    .filter({ hasText: /missões do maestro neste projeto|maestro missions in this project/i });
   const poll = page.waitForResponse(
     (r) => r.url().includes('/maestro/submissions?') && r.request().method() === 'GET',
   );
   await panel.locator('summary').click();
   assert.equal((await poll).status(), 200);
-  await panel.getByText(/No durable submissions|Nenhuma submissão durável/i).waitFor();
+  await panel.getByText(/No mission sent yet|Nenhuma missão enviada/i).waitFor();
   await capture('02-missions');
   await panel.locator('summary').click();
   const routing = page

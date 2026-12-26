@@ -272,26 +272,6 @@
   outline: 2px solid var(--nx-accent);
   outline-offset: 1px;
 }
-.nx-composer-generate-status {
-  display: grid;
-  gap: var(--nx-space-1);
-  margin-top: var(--nx-space-2);
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--nx-accent) 30%, var(--nx-border));
-  border-radius: var(--nx-radius-lg);
-  background: color-mix(in srgb, var(--nx-accent) 8%, transparent);
-  color: var(--nx-muted);
-  font-size: var(--nx-font-size-xs);
-}
-.nx-composer-generate-status strong {
-  color: var(--nx-text);
-}
-.nx-composer-generate-status__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
 .nx-desktop-window[data-active="true"]:not([data-accented="true"]) {
   border-color: var(--nx-accent);
   box-shadow:

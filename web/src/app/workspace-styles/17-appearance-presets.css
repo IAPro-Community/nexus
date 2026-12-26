@@ -5,10 +5,6 @@
   background: var(--nx-bg);
 }
 
-:root[data-finish="flat"] .nx-flow-canvas {
-  background: var(--nx-bg-elevated);
-}
-
 :root[data-finish="flat"] .nx-desktop-window[data-active="true"] {
   box-shadow: var(--nx-shadow-md);
 }
@@ -68,10 +64,6 @@
       var(--nx-bg) 52%,
       color-mix(in srgb, var(--nx-bg) 86%, black) 100%
     );
-}
-
-:root[data-finish="subtle-gradient"] .nx-flow-canvas {
-  background: linear-gradient(180deg, var(--nx-bg-elevated), var(--nx-bg));
 }
 
 :root[data-finish="subtle-gradient"] .nx-desktop-window[data-active="true"] {
@@ -159,30 +151,6 @@
 :root[data-finish="flat"] .nx-workspace-stack,
 :root[data-finish="flat"] .nx-desktop-window {
   border-color: var(--nx-border);
-}
-
-:root[data-finish="flat"] .nx-composer-goal-bar,
-:root[data-finish="flat"] .nx-flow-editor-toolbar,
-:root[data-finish="flat"] .nx-flow-canvas__toolbar {
-  background: var(--nx-bg-elevated);
-  box-shadow: none;
-}
-
-:root[data-finish="flat"] .nx-flow-node {
-  background: var(--nx-surface);
-  box-shadow: none;
-  border-color: var(--nx-border);
-}
-
-:root[data-finish="flat"] .nx-flow-node[data-selected="true"] {
-  border-color: var(--nx-accent);
-  box-shadow: 0 0 0 2px var(--nx-accent-soft);
-}
-
-:root[data-finish="flat"] .nx-flow-inspector,
-:root[data-finish="flat"] .nx-composer-flow-inspector-pane {
-  box-shadow: none;
-  background: var(--nx-bg-elevated);
 }
 
 :root[data-finish="flat"] .nx-splash-card {

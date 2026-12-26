@@ -1,25 +1,7 @@
 /* PLAN 07: Container Queries for responsive surfaces (@container) */
-.nx-composer-flow-body,
 .nx-surface-scroll,
 .nx-desktop-window__content {
   container-type: inline-size;
-}
-
-@container (max-width: 760px) {
-  .nx-composer-flow-body.nx-composer-flow-body {
-    flex-direction: column;
-  }
-  .nx-composer-flow-body .nx-composer-flow-inspector-pane {
-    width: 100%;
-    max-width: 100%;
-  }
-  .nx-composer-flow-body .nx-flow-inspector__grid {
-    grid-template-columns: 1fr;
-  }
-  .nx-composer-flow-body .nx-composer-goal-bar__row {
-    flex-direction: column;
-    align-items: stretch;
-  }
 }
 
 /* ContextDrawer styles */

@@ -35,9 +35,9 @@ elaboração **não** inicia Agent ou Mission.
 
 | Situação | Assuntos explicados |
 | --- | --- |
-| Biblioteca | Rascunhos vs Missions, criação manual vs Composer, retomada de Flows |
-| Editor | Objetivo, líder/versão, contrato imutável do Composer quando presente, pipeline/grafo e etapas |
-| Mission | Progresso de revisão congelada, evidências e controles de intervenção/recovery |
+| Biblioteca | Planos e histórico, criação manual ou pelo Composer, abertura de um plano |
+| Editor | Conferência antes de executar, origem no Composer quando presente, etapas/dependências e envio ao Maestro |
+| Execução | Progresso, resultado de cada etapa e controles de pausa, mudança e cancelamento |
 
 O Flow é uma projeção do WorkPlan e o `MissionRunner` é a autoridade
 de execução. O botão de criação da biblioteca gera **rascunho manual**, não
@@ -63,8 +63,8 @@ aprovação do plano; não dispara GO, arquivos, terminals nem alterações exte
 - `web/src/features/work/FeatureTour.tsx`: botão de abertura, fechamento e
   progresso por projeto;
 - `ComposerStart`, `ComposerHeader`, `ComposerSession`, `ComposerDestinations`,
-  `ComposerReadOnlyHistory`, `FlowRunsHistorySurface`,
-  `FlowDraftEditor`, `FlowRunSurface`: âncoras reais;
+  `ComposerReadOnlyHistory`, `FlowRunsHistorySurface`, `FlowNewPlan`, `FlowPlanList`,
+  `FlowDraftEditor`, `FlowRunSurface`, `FlowRunHeader`: âncoras reais;
 - `web/src/i18n/resources.ts`: strings em três idiomas.
 
 Nenhum destes componentes modifica os contratos de Composer, WorkPlan,

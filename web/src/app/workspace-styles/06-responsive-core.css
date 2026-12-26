@@ -171,6 +171,10 @@
 }
 @media (max-width: 820px) {
   .nx-dialog[data-full="true"] {
+    inset: 0;
+    top: 0;
+    left: 0;
+    transform: none;
     width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
@@ -377,11 +381,6 @@
 
   .nx-composer-destination-dock {
     padding-bottom: var(--nx-space-3);
-  }
-
-  .nx-composer-goal-bar__row {
-    align-items: stretch;
-    flex-direction: column;
   }
 
   .nx-statusbar-version,

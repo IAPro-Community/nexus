@@ -190,6 +190,22 @@ export const WorkspaceSurfaceHost: React.FC<{
 
   const open = (kind: string) =>
     openSurface(projectSurface(project.id, kind as Parameters<typeof projectSurface>[1]));
+  /** Opens the Composer, on one of its plans when the caller knows which. */
+  const openComposer = (sessionId?: string) => {
+    if (sessionId) {
+      try {
+        window.sessionStorage.setItem(`nexus:composer:focus:${project.id}`, sessionId);
+      } catch {
+        /* Navigation still opens the Composer if storage is unavailable. */
+      }
+      window.dispatchEvent(
+        new CustomEvent('nexus:composer:focus', {
+          detail: { projectId: project.id, sessionId },
+        }),
+      );
+    }
+    open('work');
+  };
   const terminal = (target: Agent, initialPrompt = '', runtimeId = '') => {
     openSurface(agentTerminalSurface(target.id, target.name, initialPrompt, runtimeId));
     openSurface(projectSurface(project.id, 'terminals'));
@@ -282,19 +298,7 @@ export const WorkspaceSurfaceHost: React.FC<{
           agents={agents}
           onOpenAgent={terminal}
           onOpenResources={() => open('resources')}
-          onOpenComposer={(sessionId) => {
-            try {
-              window.sessionStorage.setItem(`nexus:composer:focus:${project.id}`, sessionId);
-            } catch {
-              /* Navigation still opens the Composer if storage is unavailable. */
-            }
-            window.dispatchEvent(
-              new CustomEvent('nexus:composer:focus', {
-                detail: { projectId: project.id, sessionId },
-              }),
-            );
-            open('work');
-          }}
+          onOpenComposer={openComposer}
         />
       ) : (
         <EmptyState title="Flow Run unavailable" />
@@ -546,8 +550,10 @@ export const WorkspaceSurfaceHost: React.FC<{
         <FlowRunsHistorySurface
           project={project}
           agents={agents}
-          onOpenRun={(run) => openSurface(flowRunSurface(run.id, `Flow Run · ${run.id.slice(-6)}`))}
-          onOpenComposer={() => open('work')}
+          onOpenRun={(run) =>
+            openSurface(flowRunSurface(run.id, t('flow.list.runOf', { id: run.id.slice(-6) })))
+          }
+          onOpenComposer={openComposer}
         />
       );
     }

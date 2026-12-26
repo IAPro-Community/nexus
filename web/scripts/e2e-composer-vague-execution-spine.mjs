@@ -343,13 +343,6 @@ async function main() {
     `clarified session must finalize normally (POST /finalize HTTP ${finalizationResponse.status()})`,
   );
 
-  await turnIntoFlow.click();
-
-  const executionPlan = page.getByRole('button', {
-    name: /plano de execução|execution plan/i,
-  });
-  await executionPlan.waitFor({ state: 'visible', timeout: 30000 });
-
   const runsBefore = await getJSON(context, `${apiOrigin}/api/v1/runs`);
   const agentsBefore = await getJSON(context, `${apiOrigin}/api/v1/projects/${project.id}/agents`);
 
@@ -358,7 +351,8 @@ async function main() {
       response.url().includes('/execution-preview') && response.request().method() === 'POST',
     { timeout: 30000 },
   );
-  await executionPlan.click();
+  // Opening the Flow already reads who would run each step.
+  await turnIntoFlow.click();
   const previewResponse = await previewResponsePromise;
   assert.equal(previewResponse.status(), 200, 'Execution Preview API must succeed');
   const preview = await previewResponse.json();

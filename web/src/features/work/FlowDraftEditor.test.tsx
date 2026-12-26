@@ -62,6 +62,7 @@ async function editor(initialPlan: WorkPlan) {
   let saved = initialPlan;
   vi.spyOn(nexusApi, 'getPlan').mockImplementation(async () => ({ plan: saved, revisions: [] }));
   vi.spyOn(nexusApi, 'getFlowLeader').mockResolvedValue({ role: 'planner', strategy: 'AUTO' });
+  vi.spyOn(nexusApi, 'previewPlanExecution').mockRejectedValue(new Error('no preview'));
   const updatePlan = vi.spyOn(nexusApi, 'updatePlan').mockImplementation(async (id, plan) => {
     saved = { ...plan, current_revision: plan.current_revision + 1 };
     return {
@@ -159,7 +160,7 @@ it.each(['MAESTRO', 'NEXUS'] as const)(
       expect(data.status).toBe(owner === 'MAESTRO' ? 'READY' : 'DRAFT');
       expect(data.phases[0].packages[0].id).toBe('imported');
       expect(goal.textContent).not.toContain('Aprovar e executar');
-      expect(goal.textContent).toContain('Revisão 2');
+      expect(goal.textContent).toContain('Versão 2');
       expect(run).not.toHaveBeenCalled();
       expect(submit).not.toHaveBeenCalled();
     } finally {
@@ -196,7 +197,7 @@ it('keeps unsaved edits and evidence on a failed save and a successful retry', a
       required_evidence: ['report'],
     });
     expect(save.disabled).toBe(true);
-    expect(goal.textContent).toContain('Revisão 2');
+    expect(goal.textContent).toContain('Versão 2');
     expect(run).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
   } finally {
