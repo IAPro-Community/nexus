@@ -2179,7 +2179,7 @@ export const es = {
       'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
     agentFinishedTitle: 'Entérate cuando un agente termina',
     agentFinishedBody:
-      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, también en los que abriste desde la terminal. Elige los avisos en esta sección.',
+      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, siempre que se haya abierto en Nexus. Elige los avisos en esta sección.',
     agentRosterTitle: 'Todos los agentes en una lista',
     agentRosterBody:
       'Mira quién te espera y la tarea, la cuenta y la carpeta de cada agente. Toca el nombre para abrir el terminal; las demás acciones están en el menú de la fila. El worktree aislado ahora es una opción de Nuevo Agente.',
@@ -2355,7 +2355,7 @@ export const es = {
       'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
     agentFinishedTitle: 'Entérate cuando un agente termina',
     agentFinishedBody:
-      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, también en los que abriste desde la terminal. Elige los avisos en esta sección.',
+      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, siempre que se haya abierto en Nexus. Elige los avisos en esta sección.',
     agentRosterTitle: 'Quien te necesita aparece primero',
     agentRosterBody:
       'Toca el nombre para abrir el terminal. El menú al final de la fila reúne tarea, seguimiento, grupo, configuración y eliminación.',

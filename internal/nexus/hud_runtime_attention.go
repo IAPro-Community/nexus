@@ -27,12 +27,11 @@ type HUDRuntimeAttention struct {
 // BuildHUDRuntimeAttention consumes only already-classified attention from
 // SessionHost/structured provider adapters. It does not regex terminal data,
 // start a provider probe or invent an interaction from the WAITING state alone.
-// Sessions opened with "nexus claude" outside a project count too: the person
-// who left one of them running needs the notice as much.
+// Sessions opened outside Nexus are left out.
 func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID string) []HUDRuntimeAttention {
 	items := make([]HUDRuntimeAttention, 0)
 	projectID = strings.TrimSpace(projectID)
-	for _, session := range sessions {
+	for _, session := range OpenedInNexus(sessions) {
 		if projectID != "" && session.ProjectID != projectID {
 			continue
 		}

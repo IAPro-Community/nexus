@@ -45,7 +45,7 @@ func createLaunchEnvelopeWithBrowser(runtimeID string, args []string, customComm
 			continue
 		}
 		switch parts[0] {
-		case "NEXUS_BROWSER_TOKEN", "NEXUS_BROWSER_MCP_URL", "OPENCODE_CONFIG_CONTENT":
+		case "NEXUS_BROWSER_TOKEN", "NEXUS_BROWSER_MCP_URL", "OPENCODE_CONFIG_CONTENT", ProjectTerminalEnv:
 			browserEnv[parts[0]] = parts[1]
 		}
 	}

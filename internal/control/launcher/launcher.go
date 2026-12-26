@@ -23,6 +23,9 @@ import (
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
+// ProjectTerminalEnv names the project terminal a process runs in.
+const ProjectTerminalEnv = "NEXUS_PROJECT_TERMINAL"
+
 // LaunchOptions defines parameters for launching a supervised AI runtime.
 type LaunchOptions struct {
 	RuntimeID         string
@@ -383,6 +386,10 @@ func (l *Launcher) Launch(ctx context.Context, opts LaunchOptions) (*registry.Ru
 		extraArgs = wrappedArgs
 		env = wrappedEnv
 		env = append(env, SandboxEnvMarker+"="+string(sandboxMode), NetworkEnvMarker+"="+string(NetworkLoopbackOnly))
+	}
+	if opts.ProviderID == "shell" && opts.ProjectID != "" {
+		// Lets an agent typed into this terminal say where it was opened.
+		env = append(env, ProjectTerminalEnv+"="+opts.RuntimeID)
 	}
 	if captureShell {
 		traceCaptureShellLaunchStage("command-resolved")

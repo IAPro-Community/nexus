@@ -181,6 +181,8 @@ const (
 	LabelScope    = "nexus.scope"
 	ScopeProvider = "provider"
 	ScopeProject  = "project"
+	// The project terminal an agent was typed into.
+	LabelOpenedIn = "nexus.opened_in"
 )
 
 // IsProviderScoped reports whether the session is provider plumbing only.

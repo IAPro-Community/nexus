@@ -33,13 +33,11 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 	if deps.server != nil && deps.api != nil && deps.api.runtimes != nil {
 		runtimes := deps.api.runtimes
 		deps.server.runtimeAttention = func(ctx context.Context) ([]registry.RuntimeSession, error) {
-			// Every session, also those opened with "nexus claude" outside a
-			// project: they are the ones left alone most often.
 			all, err := runtimes.List(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return namedPendingAgents(all), nil
+			return namedPendingAgents(nexus.OpenedInNexus(all)), nil
 		}
 		deps.server.runtimeFinished = func(ctx context.Context) ([]nexus.FinishedRuntime, error) {
 			all, err := runtimes.List(ctx)

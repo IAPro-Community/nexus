@@ -70,7 +70,7 @@ func TestHUDRuntimeAttentionIgnoresDeadHost(t *testing.T) {
 	}
 }
 
-func TestHUDRuntimeAttentionIncludesSessionsOutsideProjects(t *testing.T) {
+func TestHUDRuntimeAttentionLeavesOutSessionsOpenedElsewhere(t *testing.T) {
 	now := time.Now()
 	plumbing := registry.RuntimeSession{
 		RuntimeID: "provider-only", ProviderID: "agy", Transport: "mock",
@@ -79,8 +79,8 @@ func TestHUDRuntimeAttentionIncludesSessionsOutsideProjects(t *testing.T) {
 		AttentionFingerprint: "provider-only:v1", UpdatedAt: now,
 		Labels: map[string]string{registry.LabelScope: registry.ScopeProvider},
 	}
-	if got := BuildHUDRuntimeAttention([]registry.RuntimeSession{plumbing}, ""); len(got) != 1 {
-		t.Fatalf("a question from \"nexus agy\" outside a project must reach the HUD: %+v", got)
+	if got := BuildHUDRuntimeAttention([]registry.RuntimeSession{plumbing}, ""); len(got) != 0 {
+		t.Fatalf("a question from \"nexus agy\" in another terminal must not reach the HUD: %+v", got)
 	}
 }
 

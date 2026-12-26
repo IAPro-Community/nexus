@@ -61,12 +61,12 @@ func reportedByAgent(sess registry.RuntimeSession) bool {
 }
 
 // Observe records the current sessions and returns every end still pending,
-// newest first. Sessions seen for the first time only set the starting point.
+// newest first. Only sessions opened in Nexus count. Sessions seen for the first time only set the starting point.
 func (w *AgentFinishWatcher) Observe(sessions []registry.RuntimeSession, now time.Time) []FinishedRuntime {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	present := make(map[string]bool, len(sessions))
-	for _, sess := range sessions {
+	for _, sess := range OpenedInNexus(sessions) {
 		if sess.RuntimeID == "" || !sess.IsActive() || !sess.HostLive() {
 			continue
 		}

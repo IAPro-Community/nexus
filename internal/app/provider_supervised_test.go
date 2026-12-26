@@ -1,6 +1,8 @@
 package app
 
 import (
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -171,5 +173,16 @@ func TestSupervisedRuntimeLabelsMarkProviderScope(t *testing.T) {
 	labels := supervisedRuntimeLabels([]string{"--yolo"})
 	if got := labels["nexus.scope"]; got != "provider" {
 		t.Fatalf("nexus.scope = %q, want provider", got)
+	}
+}
+
+func TestAnAgentTypedIntoAProjectTerminalSaysSo(t *testing.T) {
+	t.Setenv(launcher.ProjectTerminalEnv, "")
+	if _, marked := supervisedRuntimeLabels()[registry.LabelOpenedIn]; marked {
+		t.Fatal("an agent of another terminal must not claim a Nexus one")
+	}
+	t.Setenv(launcher.ProjectTerminalEnv, "shell-1")
+	if got := supervisedRuntimeLabels()[registry.LabelOpenedIn]; got != "shell-1" {
+		t.Fatalf("opened in %q", got)
 	}
 }

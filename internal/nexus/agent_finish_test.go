@@ -11,7 +11,7 @@ func agentIn(kind, reason string) registry.RuntimeSession {
 	return registry.RuntimeSession{
 		RuntimeID: "r", ProviderID: "codex", Workspace: "/home/someone/loja", Transport: "mock",
 		State: registry.StateRunning, AttentionKind: kind, AttentionReason: reason, AttentionSource: "SIGNALLED", //nolint:misspell // persisted protocol enum
-		Labels: map[string]string{registry.LabelScope: registry.ScopeProvider},
+		ProjectID: "p1",
 	}
 }
 

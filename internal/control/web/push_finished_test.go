@@ -20,7 +20,7 @@ func finishedSession(kind, reason string) registry.RuntimeSession {
 		RuntimeID: "01FINISH", ProviderID: "claude", Workspace: "/home/someone/loja", Transport: "mock",
 		State: registry.StateRunning, AttentionKind: kind, AttentionReason: reason, AttentionSource: "SIGNALLED",
 		AttentionContext: "segredo da conversa", Title: "segredo da conversa", DynamicTitle: "segredo da conversa",
-		Labels: map[string]string{registry.LabelScope: registry.ScopeProvider},
+		ProjectID: "p1",
 	}
 }
 

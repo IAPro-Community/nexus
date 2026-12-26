@@ -59,12 +59,16 @@ func supervisedRuntimeLabels(providerArgs ...[]string) map[string]string {
 
 func supervisedRuntimeLabelsForArgs(args []string) map[string]string {
 	mode := supervisedExecutionMode(args)
-	return map[string]string{
+	labels := map[string]string{
 		"nexus.delegation_mode":  string(nexus.DelegationOff),
 		"nexus.interactive_lead": "false",
 		"nexus.execution_mode":   mode,
 		"nexus.scope":            registry.ScopeProvider,
 	}
+	if terminal := os.Getenv(launcher.ProjectTerminalEnv); terminal != "" {
+		labels[registry.LabelOpenedIn] = terminal
+	}
+	return labels
 }
 
 func supervisedExecutionMode(args []string) string {

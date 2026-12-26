@@ -410,7 +410,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'agent-finished-notices',
-    revision: 1,
+    revision: 2,
     surfaces: ['settings'],
     openSurface: 'settings-notifications',
     target: '[data-tour="notification-category-settings"]',

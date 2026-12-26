@@ -2160,7 +2160,7 @@ export const en = {
       'Composer, Flow, Missions, voice and the other features now start on. In Settings, Features, each one has its own switch.',
     agentFinishedTitle: 'Know when an agent finishes',
     agentFinishedBody:
-      'The HUD and your phone tell you when an agent finishes or asks something, including the ones you opened from the terminal. Choose the alerts in this section.',
+      'The HUD and your phone tell you when an agent finishes or asks something, as long as it was opened in Nexus. Choose the alerts in this section.',
     agentRosterTitle: 'Every agent in one list',
     agentRosterBody:
       'See who is waiting for you, plus the task, account and folder of each agent. Tap a name to open its terminal; other actions are in the row menu. The isolated worktree is now an option in New Agent.',
@@ -2334,7 +2334,7 @@ export const en = {
       'Composer, Flow, Missions, voice and the other features now start on. In Settings, Features, each one has its own switch.',
     agentFinishedTitle: 'Know when an agent finishes',
     agentFinishedBody:
-      'The HUD and your phone tell you when an agent finishes or asks something, including the ones you opened from the terminal. Choose the alerts in this section.',
+      'The HUD and your phone tell you when an agent finishes or asks something, as long as it was opened in Nexus. Choose the alerts in this section.',
     agentRosterTitle: 'Whoever needs you comes first',
     agentRosterBody:
       'Tap a name to open its terminal. The menu at the end of the row holds task, follow-up, group, settings and removal.',

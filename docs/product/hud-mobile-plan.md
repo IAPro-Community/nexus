@@ -1,6 +1,6 @@
 # HUD no celular: plano
 
-**Estado:** plano para aprovação. Nada daqui está implementado.
+**Estado:** etapa 1 implementada; falta conferir em iPhone e Android. As demais aguardam aprovação.
 
 ## O que muda em relação ao computador
 
@@ -16,10 +16,7 @@ A base existe: avisos por push, a lista de agentes do celular com resposta rápi
 
 ## Etapa 1: o toque leva ao lugar certo
 
-Hoje, tocar no aviso de um agente aberto com `nexus claude` fora de um projeto abre a lista de agentes, e ele não está nela.
-
-- Mostrar esses agentes na lista, no grupo "Fora de projetos".
-- O aviso abre o terminal dele.
+Só os agentes abertos no Nexus avisam (decisão de 26/12/2026). Todos eles têm um projeto, então o aviso leva ao terminal exato, inclusive o de um agente digitado em um terminal de projeto. A lista não mostra agentes abertos em outros programas.
 
 Pronto quando: tocar no aviso abre o terminal certo com o app fechado, em segundo plano e aberto, em iPhone e Android.
 
