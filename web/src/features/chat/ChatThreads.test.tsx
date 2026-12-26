@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../i18n';
+import { nexus, type WorkspaceChatRunView, type WorkspaceChatSession } from '../../nexus/api';
+import { ChatSurface } from './ChatSurface';
+import { titleFrom } from './chatTurns';
+
+const NOW = '2026-01-01T10:00:00Z';
+const session = (id: string, title: string, run?: WorkspaceChatRunView): WorkspaceChatSession => ({
+  id,
+  project_id: 'p',
+  title,
+  provider: '',
+  status: 'READY',
+  created_at: NOW,
+  updated_at: NOW,
+  ...(run ? { active_run: run } : {}),
+});
+const run = (sessionId: string, status = 'RUNNING', runtime = ''): WorkspaceChatRunView => ({
+  id: `run_${sessionId}`,
+  session_id: sessionId,
+  user_turn_id: '',
+  seq: 1,
+  status,
+  provider: 'codex',
+  runtime_id: runtime,
+  created_at: NOW,
+  updated_at: NOW,
+});
+const turn = (sessionId: string, content: string) => ({
+  id: `turn_${content}`,
+  session_id: sessionId,
+  sequence: 1,
+  role: 'ASSISTANT' as const,
+  content,
+  created_at: NOW,
+});
+
+class FakeSocket {
+  static last: FakeSocket | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  closed = false;
+  constructor(readonly url: string) {
+    FakeSocket.last = this;
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+let host: HTMLDivElement;
+let root: Root;
+const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const button = (name: string) => {
+  const found = [...host.querySelectorAll('button')].find(
+    (item) => item.textContent?.includes(name) || item.getAttribute('aria-label') === name,
+  );
+  if (!found) throw new Error(`no button "${name}"`);
+  return found;
+};
+const thread = () => host.querySelector('[data-tour="chat-composer"]')?.textContent ?? '';
+const render = async () => {
+  await act(async () => root.render(<ChatSurface projectId="p" />));
+  await tick(5);
+};
+const send = async (text: string) => {
+  const field = host.querySelector('textarea') as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+  });
+  await tick(5);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  vi.stubGlobal('WebSocket', FakeSocket);
+  Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo;
+  vi.spyOn(nexus, 'listProviderInstallations').mockResolvedValue([]);
+  vi.spyOn(nexus, 'listWorkspaceChatTurns').mockImplementation(async (_project, id) => [
+    turn(id, `resposta de ${id}`),
+  ]);
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('Chat conversations', () => {
+  it('says the list failed instead of showing an empty project, and recovers', async () => {
+    const list = vi
+      .spyOn(nexus, 'listWorkspaceChatSessions')
+      .mockRejectedValueOnce(new Error('sem rede'));
+    await render();
+    expect(host.textContent).toContain('sem rede');
+    expect(host.querySelector('textarea')).toBeNull();
+
+    list.mockResolvedValue(null as unknown as WorkspaceChatSession[]);
+    await act(async () => button('Tentar novamente').click());
+    await tick(5);
+    expect(host.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('keeps the progress of a conversation out of the others', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      session('a', 'Primeira'),
+      session('b', 'Segunda', run('b')),
+    ]);
+    const poll = vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue(run('b'));
+    await render();
+    // Opens on the one being answered.
+    expect(thread()).toContain('resposta de b');
+    expect(thread()).toContain('codex está respondendo');
+
+    await act(async () => button('Primeira').click());
+    await tick(5);
+    expect(thread()).toContain('resposta de a');
+    expect(thread()).not.toContain('está respondendo');
+
+    // The other one finishes: this conversation does not change.
+    poll.mockResolvedValue(run('b', 'COMPLETED'));
+    await tick(4000);
+    expect(thread()).toContain('resposta de a');
+    expect(thread()).not.toContain('resposta de b');
+  });
+
+  it('keeps following the answer when the connection drops', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'A', run('a'))]);
+    const poll = vi.spyOn(nexus, 'getWorkspaceChatRun').mockRejectedValue(new Error('offline'));
+    await render();
+    await tick(1600);
+    expect(thread()).toContain('Sem contato com o Nexus');
+    expect(thread()).not.toContain('ficou sem resposta');
+    poll.mockResolvedValue(run('a', 'COMPLETED'));
+    await tick(1600);
+    expect(thread()).not.toContain('Sem contato');
+  });
+
+  it('shows the output the server sends, never its control frames', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      session('a', 'A', run('a', 'RUNNING', 'rt 1')),
+    ]);
+    vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue(run('a', 'RUNNING', 'rt 1'));
+    await render();
+    expect(FakeSocket.last?.url).toContain('/runtimes/rt%201/terminal');
+    await act(async () => {
+      FakeSocket.last?.onmessage?.({ data: '{"type":"lease","holder":"segredo"}' });
+      FakeSocket.last?.onmessage?.({
+        data: '{"type":"output","data":"\\u001b[32mlendo\\u001b[0m"}',
+      });
+    });
+    expect(host.querySelector('details pre')?.textContent).toBe('lendo');
+  });
+
+  it('names a new conversation, keeps the text of a failed send and never runs it twice', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([]);
+    const create = vi
+      .spyOn(nexus, 'createWorkspaceChatSession')
+      .mockResolvedValue(session('n', 'Por que falha?'));
+    vi.spyOn(nexus, 'listWorkspaceChatTurns').mockResolvedValue([]);
+    const start = vi
+      .spyOn(nexus, 'startWorkspaceChatRun')
+      .mockRejectedValue(new Error('caiu a rede'));
+    await render();
+    await send('Por que falha?');
+    expect(create).toHaveBeenCalledWith('p', 'Por que falha?');
+    expect(thread()).toContain('Por que falha?');
+    expect(thread()).toContain('caiu a rede');
+
+    await act(async () => button('Enviar de novo').click());
+    await tick(5);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[1][3]).toBe(start.mock.calls[0][3]);
+    await send('Outra pergunta');
+    expect(start.mock.calls[2][3]).not.toBe(start.mock.calls[0][3]);
+  });
+
+  it('finds a conversation by name and puts no button inside another', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      session('a', 'Testes'),
+      session('b', ''),
+    ]);
+    await render();
+    expect(host.querySelector('button button')).toBeNull();
+    expect(host.querySelectorAll('aside li')).toHaveLength(2);
+    const search = host.querySelector('aside input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        search,
+        'sem tí',
+      );
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelector('aside ul')?.textContent).toContain('Sem título');
+    expect(host.querySelectorAll('aside li')).toHaveLength(1);
+  });
+
+  it('takes the name from the first line, without cutting a character in half', () => {
+    expect(titleFrom('  Olá\nmundo')).toBe('Olá');
+    const long = titleFrom('😀'.repeat(80));
+    expect([...long]).toHaveLength(60);
+    expect(long.endsWith('…')).toBe(true);
+  });
+});

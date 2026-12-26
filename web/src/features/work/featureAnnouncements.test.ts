@@ -50,6 +50,7 @@ const sourcePaths = [
   '../settings/remote/RemoteDevicesCard.tsx',
   '../settings/remote/RemotePushCard.tsx',
   '../chat/ChatSurface.tsx',
+  '../chat/ChatThread.tsx',
   '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
   '../settings/SettingsNav.tsx',

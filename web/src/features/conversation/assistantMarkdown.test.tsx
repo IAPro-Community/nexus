@@ -22,7 +22,7 @@ describe('renderAssistantMarkdown', () => {
     const html = renderAssistantMarkdown('# Title\n\n- item\n\n```go\nfmt.Println("hi")\n```');
     expect(html).toContain('<h1>');
     expect(html).toContain('<li>');
-    expect(html).toContain('<pre>');
+    expect(html).toContain('<pre tabindex="0">');
     expect(html).toContain('fmt.Println');
   });
 

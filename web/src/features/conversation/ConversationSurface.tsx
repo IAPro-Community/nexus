@@ -39,6 +39,8 @@ export type ConversationSurfaceProps = {
   composerTrailing?: React.ReactNode;
   error?: string;
   loading?: boolean;
+  /** `plain`: no avatars, the person's messages on the right, tools under the text. */
+  variant?: 'plain';
 };
 
 function useMediaQuery(query: string): boolean {
@@ -78,6 +80,7 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   composerTrailing,
   error,
   loading,
+  variant,
 }) => {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -112,6 +115,7 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
     <AssistantRuntimeProvider runtime={runtime}>
       <div
         className={styles.shell}
+        data-variant={variant}
         data-inspector={!inspector ? 'none' : inspectorOpen && !useDrawer ? 'open' : 'closed'}
         onDragOver={(e) => {
           if (!onAddFiles) return;
@@ -217,6 +221,7 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
                 <ComposerPrimitive.Input
                   className={styles.input}
                   rows={1}
+                  aria-label={t('conversation.placeholder', 'Write a message…')}
                   placeholder={t('conversation.placeholder', 'Write a message…')}
                   submitOnEnter
                   onPaste={(e) => {

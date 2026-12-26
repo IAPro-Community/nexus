@@ -1,18 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, GitBranch, ShieldAlert, Users, X } from 'lucide-react';
 import { Button } from '../../design-system';
-import styles from './ChatSurface.module.scss';
+import styles from './ChatThread.module.scss';
 
 /**
- * Editable team proposal rendered inside the conversation (review step 4).
- * It is the consent boundary: the user sees who does what, the dependencies,
- * the limits and the cost evidence before approving. Approve dispatches the
- * canonical Conductor Mission once; Decline never starts anything. The host
- * (ChatSurface) owns the API calls; this component is presentation-only.
+ * The consent boundary: who does what, the dependencies, the limits and the
+ * cost evidence before anything runs. The request itself is the message above.
  */
 export interface ChatTeamProposalCardProps {
-  goal: string;
   busy: boolean;
   error?: string;
   steps: Array<{
@@ -31,7 +26,6 @@ export interface ChatTeamProposalCardProps {
 }
 
 export const ChatTeamProposalCard: React.FC<ChatTeamProposalCardProps> = ({
-  goal,
   busy,
   error,
   steps,
@@ -44,76 +38,63 @@ export const ChatTeamProposalCard: React.FC<ChatTeamProposalCardProps> = ({
   const { t } = useTranslation();
   return (
     <section
-      className={styles.teamProposal}
-      aria-label={t('workspaceChat.teamProposalLabel')}
+      className={styles.notice}
+      aria-label={t('workspaceChat.teamProposalTitle')}
       data-tour="chat-team-proposal"
     >
-      <header className={styles.teamProposalHeader}>
-        <Users size={16} aria-hidden="true" />
-        <div>
-          <strong>{t('workspaceChat.teamProposalTitle')}</strong>
-          <p className={styles.teamProposalGoal}>{goal}</p>
-        </div>
-      </header>
-      <ol className={styles.teamProposalSteps}>
-        {steps.map((step, index) => {
-          const dependencies = step.dependencies || [];
-          return (
-            <li key={step.id} className={styles.teamProposalStep}>
-              <div className={styles.teamProposalStepTitle}>
-                <span className={styles.teamProposalIndex}>{index + 1}</span>
-                <strong>{step.title}</strong>
-                {step.role ? <span className={styles.teamProposalRole}>{step.role}</span> : null}
-              </div>
-              <p className={styles.teamProposalStepGoal}>{step.goal}</p>
-              {dependencies.length > 0 ? (
-                <span className={styles.teamProposalDeps}>
-                  <GitBranch size={12} aria-hidden="true" />
-                  {t('workspaceChat.teamProposalDepends', { count: dependencies.length })}
-                </span>
-              ) : null}
-              {step.permissions ? (
-                <span className={styles.teamProposalPermissions}>
-                  <ShieldAlert size={12} aria-hidden="true" />
-                  {step.permissions}
-                </span>
-              ) : null}
-            </li>
-          );
-        })}
+      <strong>{t('workspaceChat.teamProposalTitle')}</strong>
+      <ol className={styles.steps}>
+        {steps.map((step, index) => (
+          <li key={step.id}>
+            <span>
+              <strong>
+                {index + 1}. {step.title}
+              </strong>
+              <small>
+                {[
+                  step.goal,
+                  step.role,
+                  step.dependencies?.length
+                    ? t('workspaceChat.teamProposalDepends', { count: step.dependencies.length })
+                    : '',
+                  step.permissions,
+                ]
+                  .filter((text): text is string => Boolean(text))
+                  .map((text) => text.replace(/\.+$/, ''))
+                  .join('. ')}
+              </small>
+            </span>
+          </li>
+        ))}
       </ol>
-      <dl className={styles.teamProposalFacts}>
-        {limits && Object.keys(limits).length > 0 ? (
-          <div>
+      <dl className={styles.facts}>
+        {limits && Object.values(limits).some(Boolean) ? (
+          <>
             <dt>{t('workspaceChat.teamProposalLimits')}</dt>
-            <dd>{Object.values(limits).filter(Boolean).join(' · ')}</dd>
-          </div>
+            <dd>{Object.values(limits).filter(Boolean).join(', ')}</dd>
+          </>
         ) : null}
-        <div>
-          <dt>{t('workspaceChat.teamProposalCost')}</dt>
-          <dd>
-            {cost?.known
-              ? t('workspaceChat.teamProposalCostKnown')
-              : cost?.note || t('workspaceChat.teamProposalCostUnknown')}
-          </dd>
-        </div>
+        <dt>{t('workspaceChat.teamProposalCost')}</dt>
+        <dd>
+          {cost?.known
+            ? cost.note || t('workspaceChat.teamProposalCostKnown')
+            : t('workspaceChat.teamProposalCostUnknown')}
+        </dd>
       </dl>
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
-      <div className={styles.teamProposalActions}>
-        <Button type="button" tone="brand" size="sm" disabled={busy} onClick={onApprove}>
-          <CheckCircle2 size={13} aria-hidden="true" />
-          {busy ? t('workspaceChat.teamProposalApproving') : t('workspaceChat.teamProposalApprove')}
+      <div className={styles.buttons}>
+        <Button tone="brand" disabled={busy} onClick={onApprove}>
+          {t(busy ? 'workspaceChat.teamProposalApproving' : 'workspaceChat.teamProposalApprove')}
         </Button>
-        <Button type="button" tone="ghost" size="sm" disabled={busy} onClick={onDecline}>
-          <X size={13} aria-hidden="true" />
-          {t('workspaceChat.teamProposalDecline')}
-        </Button>
-        <Button type="button" tone="ghost" size="sm" disabled={busy} onClick={onContinueAlone}>
+        <Button disabled={busy} onClick={onContinueAlone}>
           {t('workspaceChat.teamProposalAlone')}
+        </Button>
+        <Button tone="ghost" disabled={busy} onClick={onDecline}>
+          {t('workspaceChat.teamProposalDecline')}
         </Button>
       </div>
     </section>

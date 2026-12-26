@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { nexus, type WorkspaceChatRunView } from '../../nexus/api';
+
+const POLL_MS = 1500;
+// The server stops a turn after 10 minutes; a little more lets it say so.
+const GIVE_UP_MS = 11 * 60 * 1000;
+
+const isOver = (run: WorkspaceChatRunView) =>
+  run.status === 'COMPLETED' || run.status === 'FAILED' || run.status === 'CANCELLED';
+const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+export type SendOptions = { provider: string; mode: 'SAFE' | 'YOLO' };
+
+/**
+ * One conversation, one turn at a time. The server owns the turn: leaving the
+ * screen does not stop it, and a lost connection is not a failed answer.
+ */
+export function useChatRun({
+  projectId,
+  initialRun,
+  ensureSession,
+  reload,
+  onChanged,
+}: {
+  projectId: string;
+  initialRun?: WorkspaceChatRunView;
+  ensureSession: (text: string) => Promise<string>;
+  reload: (sessionId: string) => Promise<void>;
+  /** The list of conversations should be read again. */
+  onChanged: () => void;
+}) {
+  const [run, setRun] = useState<WorkspaceChatRunView | null>(initialRun ?? null);
+  const [busy, setBusy] = useState(Boolean(initialRun));
+  const [cancelling, setCancelling] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState('');
+  /** Text the server did not keep yet, so it never leaves the screen. */
+  const [pending, setPending] = useState('');
+  const [retryText, setRetryText] = useState('');
+  const alive = useRef(true);
+  const busyRef = useRef(Boolean(initialRun));
+  const request = useRef<{ text: string; key: string } | null>(null);
+  const latest = useRef({ ensureSession, reload, onChanged });
+  latest.current = { ensureSession, reload, onChanged };
+
+  const follow = useCallback(
+    async (started: WorkspaceChatRunView, text: string) => {
+      const deadline = Date.now() + GIVE_UP_MS;
+      let current = started;
+      setRun(started);
+      while (alive.current && !isOver(current)) {
+        if (Date.now() > deadline) {
+          setError('timeout');
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
+        if (!alive.current) return;
+        try {
+          current = await nexus.getWorkspaceChatRun(projectId, started.session_id, started.id);
+          if (!alive.current) return;
+          setOffline(false);
+          setRun(current);
+        } catch {
+          // The turn goes on in the server; keep asking instead of calling it failed.
+          if (alive.current) setOffline(true);
+        }
+      }
+      if (!alive.current) return;
+      if (current.status !== 'COMPLETED') setRetryText(text);
+      await latest.current.reload(started.session_id);
+    },
+    [projectId],
+  );
+
+  const finish = useCallback(() => {
+    if (!alive.current) return;
+    busyRef.current = false;
+    setBusy(false);
+    setRun(null);
+    setCancelling(false);
+    setOffline(false);
+    latest.current.onChanged();
+  }, []);
+
+  // A turn accepted before this screen opened is followed from here on.
+  const resumed = useRef(initialRun);
+  useEffect(() => {
+    alive.current = true;
+    if (resumed.current) {
+      void follow(resumed.current, '')
+        .catch((cause: unknown) => alive.current && setError(messageOf(cause)))
+        .finally(finish);
+    }
+    return () => {
+      alive.current = false;
+    };
+  }, [follow, finish]);
+
+  const send = useCallback(
+    async (text: string, { provider, mode }: SendOptions) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      setError('');
+      setRetryText('');
+      setPending(text);
+      // The same key only for the same text: a lost answer must not run twice,
+      // and another message must not receive the previous run.
+      if (request.current?.text !== text) {
+        request.current = { text, key: `msg_${crypto.randomUUID()}` };
+      }
+      try {
+        const sessionId = await latest.current.ensureSession(text);
+        const started = await nexus.startWorkspaceChatRun(
+          projectId,
+          sessionId,
+          text,
+          request.current.key,
+          provider || undefined,
+          undefined,
+          mode,
+        );
+        request.current = null;
+        await latest.current.reload(sessionId);
+        if (!alive.current) return;
+        setPending('');
+        latest.current.onChanged();
+        await follow(started, text);
+      } catch (cause) {
+        if (!alive.current) return;
+        // A 409 carries the turn already running here, started elsewhere.
+        const other = (cause as { payload?: { active_run?: WorkspaceChatRunView } } | null)?.payload
+          ?.active_run;
+        setRetryText(text);
+        if (other) await follow(other, text);
+        else setError(messageOf(cause));
+      } finally {
+        finish();
+      }
+    },
+    [projectId, follow, finish],
+  );
+
+  const cancel = async () => {
+    if (!run || cancelling) return;
+    setCancelling(true);
+    try {
+      const next = await nexus.cancelWorkspaceChatRun(projectId, run.session_id, run.id);
+      if (alive.current && busyRef.current) setRun(next);
+    } catch (cause) {
+      if (alive.current) {
+        setError(messageOf(cause));
+        setCancelling(false);
+      }
+    }
+  };
+
+  return { run, busy, cancelling, offline, error, pending, retryText, send, cancel };
+}

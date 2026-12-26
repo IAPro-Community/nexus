@@ -1,336 +1,167 @@
-.chatControls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-2) var(--nx-space-3);
-  border-block-end: 1px solid var(--nx-border);
-}
-
-.chatControls select {
-  /* Wide enough for "Automático (o Nexus escolhe)" without clipping. */
-  max-inline-size: 18rem;
-}
-
-.renameForm {
-  display: flex;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-.renameInput {
-  inline-size: 100%;
-  padding: var(--nx-space-1) var(--nx-space-2);
-  font-size: inherit;
-  color: var(--nx-text);
-  background: var(--nx-surface-raised, var(--nx-surface));
-  border: 1px solid var(--nx-accent);
-  border-radius: var(--nx-radius-sm, 4px);
-}
-
-.renameInput:focus-visible {
-  outline: 2px solid var(--nx-accent);
-  outline-offset: 1px;
-}
-
-.shell {
-  display: grid;
-  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
-  gap: 0;
+.surface {
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  background: var(--nx-surface);
+  background: var(--nx-bg);
+  container-type: inline-size;
+}
+
+.waiting {
+  padding: var(--nx-space-4);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
 }
 
 .rail {
   display: flex;
   flex-direction: column;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-3);
-  border-inline-end: 1px solid var(--nx-border);
+  gap: var(--nx-space-3);
+  min-width: 0;
   min-height: 0;
+  padding: var(--nx-space-4);
   overflow-y: auto;
+  border-right: 1px solid var(--nx-border);
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-1);
+  flex: none;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
   list-style: none;
 }
 
-.item {
+.row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--nx-space-2);
-  width: 100%;
-  padding: var(--nx-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--nx-radius-sm);
+  min-width: 0;
+
+  + .row {
+    border-top: 1px solid var(--nx-border);
+  }
+
+  &:hover {
+    background: var(--nx-surface-hover);
+  }
+
+  &[data-current] {
+    background: var(--nx-accent-soft);
+  }
+
+  form {
+    flex: 1;
+    min-width: 0;
+    padding: var(--nx-space-2);
+  }
+
+  input {
+    width: 100%;
+    min-height: var(--nx-touch-min);
+    padding: 0 var(--nx-space-2);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface);
+    color: var(--nx-text);
+    font: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+    }
+  }
+}
+
+.open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--nx-space-2) 0 var(--nx-space-2) var(--nx-space-3);
+  border: 0;
   background: transparent;
   color: var(--nx-text);
+  font: inherit;
+  font-size: var(--nx-font-size-sm);
+  text-align: left;
   cursor: pointer;
-  text-align: start;
+
+  strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: -2px;
+  }
 }
 
-.item:hover {
-  background: var(--nx-surface-hover);
+.note {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
 }
 
-.item:focus-visible {
-  outline: 2px solid var(--nx-accent);
-  outline-offset: 1px;
-}
-
-.activeItem .item {
-  background: var(--nx-surface-raised);
-  border-color: var(--nx-border);
-  font-weight: 600;
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversation {
+.main {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+
+  > :last-child {
+    flex: 1;
+  }
 }
 
-.error {
-  margin: 0;
-  padding: var(--nx-space-2) var(--nx-space-3);
-  color: var(--nx-danger);
-  background: var(--nx-danger-soft);
+.phoneBar {
+  display: none;
 }
 
-.inspector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-3);
-}
-
-@media (max-width: 767px) {
-  .shell {
+/* A phone or a split pane shows the list or the conversation, never both squeezed. */
+@container (max-width: 640px) {
+  .layout {
     grid-template-columns: minmax(0, 1fr);
+
+    &[data-view='thread'] .rail,
+    &[data-view='list'] .main {
+      display: none;
+    }
   }
 
   .rail {
-    flex-direction: row;
+    border-right: 0;
+  }
+
+  .phoneBar {
+    display: flex;
     align-items: center;
-    border-inline-end: none;
-    border-block-end: 1px solid var(--nx-border);
-    overflow-x: auto;
+    gap: var(--nx-space-3);
+    padding: var(--nx-space-2) var(--nx-space-3);
+    border-bottom: 1px solid var(--nx-border);
+
+    strong {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
-
-  .list {
-    flex-direction: row;
-  }
-}
-
-.runStatus {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-2) var(--nx-space-3);
-  font-size: 0.8125rem;
-  color: var(--nx-text-muted, var(--nx-text));
-  background: var(--nx-surface-raised, var(--nx-surface-hover));
-  border-block-end: 1px solid var(--nx-border);
-
-  &.hasPreview,
-  &:has(.livePreview) {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-}
-
-.livePreview {
-  flex-basis: 100%;
-  max-height: 10em;
-  margin: 0;
-  overflow-y: auto;
-  padding: var(--nx-space-2);
-  border-radius: var(--nx-radius-md);
-  background: var(--nx-terminal-bg, var(--nx-surface));
-  color: var(--nx-terminal-text, var(--nx-text));
-  font-family: var(--nx-font-mono, monospace);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.runStatus[data-status='RUNNING']::before,
-.runStatus[data-status='QUEUED']::before {
-  content: '';
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--nx-accent);
-  animation: chat-run-pulse 1.2s ease-in-out infinite;
-}
-
-.runStatusText {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.runStatus[data-status='FAILED'] {
-  color: var(--nx-danger, var(--nx-text));
-}
-
-@keyframes chat-run-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
-.errorBlock {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-1);
-  padding: var(--nx-space-2) var(--nx-space-3);
-  border-block-end: 1px solid var(--nx-border);
-}
-
-.errorHint {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-3);
-  border-block-end: 1px solid var(--nx-border);
-  background: var(--nx-surface-raised, var(--nx-surface));
-}
-
-.teamProposalHeader {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--nx-space-2);
-}
-
-.teamProposalGoal {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposalSteps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.teamProposalStep {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-1);
-  padding: var(--nx-space-2);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-md);
-  background: var(--nx-surface);
-}
-
-.teamProposalStepTitle {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  font-size: 0.875rem;
-}
-
-.teamProposalIndex {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  border-radius: 50%;
-  background: var(--nx-accent);
-  color: var(--nx-on-accent, var(--nx-surface));
-  font-size: 0.75rem;
-}
-
-.teamProposalRole {
-  padding: 0 var(--nx-space-1);
-  border-radius: var(--nx-radius-sm);
-  background: var(--nx-surface-hover, var(--nx-surface));
-  font-size: 0.75rem;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposalStepGoal {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposalDeps,
-.teamProposalPermissions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nx-space-1);
-  font-size: 0.75rem;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposalFacts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-space-1);
-  margin: 0;
-  font-size: 0.8125rem;
-}
-
-.teamProposalFacts dt {
-  font-weight: 600;
-}
-
-.teamProposalFacts dd {
-  margin: 0;
-  color: var(--nx-text-muted, var(--nx-text));
-}
-
-.teamProposalActions {
-  display: flex;
-  gap: var(--nx-space-2);
-}
-
-.teamTracker {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: var(--nx-space-2) var(--nx-space-3);
-  border-block-end: 1px solid var(--nx-border);
-  background: var(--nx-surface-raised, var(--nx-surface));
-  font-size: 0.8125rem;
-}
-
-.teamTrackerText {
-  flex: 1 1 auto;
-  min-width: 0;
 }

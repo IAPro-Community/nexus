@@ -52,10 +52,12 @@ marked.setOptions({
 export function renderAssistantMarkdown(text: string): string {
   const clean = stripAnsiEscapeSequences(text || '');
   const html = marked.parse(clean, { async: false });
-  return purify.sanitize(html, {
+  const safe = purify.sanitize(html, {
     FORBID_TAGS: ['style'],
     FORBID_ATTR: ['style'],
   });
+  // A long line scrolls sideways inside its block: the keyboard must reach it.
+  return safe.replaceAll('<pre>', '<pre tabindex="0">');
 }
 
 /** Markdown + copy affordance for assistant text parts. */

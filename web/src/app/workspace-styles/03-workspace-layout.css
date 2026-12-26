@@ -315,6 +315,7 @@
   color: var(--nx-accent-contrast);
 }
 .nx-button[data-tone="brand"]:hover:not(:disabled) {
+  color: var(--nx-accent-contrast);
   background: var(--nx-accent-hover);
   border-color: var(--nx-accent-hover);
 }

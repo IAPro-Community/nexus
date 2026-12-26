@@ -4,7 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
-import { ChatSurface, isTeamRequest } from './ChatSurface';
+import { ChatSurface } from './ChatSurface';
+import { isTeamRequest } from './chatTurns';
 import { nexus } from '../../nexus/api';
 import { applyOptionalFeatureSnapshot } from '../../app/composerFlowFlag';
 
@@ -61,8 +62,8 @@ describe('ChatSurface first-use contract', () => {
     const options = [...(modeSelect?.querySelectorAll('option') || [])].map(
       (option) => option.textContent,
     );
-    expect(options).toContain('Seguro — escrita fica com o Lead');
-    expect(options).toContain('Autônomo — agente pode modificar arquivos');
+    expect(options).toContain('Seguro');
+    expect(options).toContain('Autônomo: altera arquivos sem perguntar');
     // First-use: the message field owns focus as soon as the surface is ready.
     const composer = host.querySelector('textarea, [contenteditable="true"]') as HTMLElement | null;
     expect(composer).not.toBeNull();

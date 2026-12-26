@@ -336,6 +336,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'visual-diff',
   },
   {
+    id: 'chat-conversations',
+    revision: 1,
+    surfaces: ['chat'],
+    openSurface: 'chat',
+    target: '[data-tour="chat-composer"]',
+    title: 'discovery.chatConversationsTitle',
+    summary: 'discovery.chatConversationsBody',
+    tourStep: 'composer',
+  },
+  {
     id: 'maestro-missions-screen',
     revision: 1,
     surfaces: ['maestro'],
