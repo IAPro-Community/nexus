@@ -1,0 +1,146 @@
+.stack {
+  display: grid;
+  gap: var(--nx-space-2);
+
+  p {
+    margin: 0;
+    font-size: var(--nx-font-size-sm);
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.files,
+.items {
+  display: grid;
+  gap: var(--nx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--nx-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  min-width: 0;
+
+  svg {
+    flex: none;
+  }
+
+  code {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.items {
+  max-height: 320px;
+  overflow: auto;
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.picker {
+  display: grid;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--nx-space-2);
+    min-height: max(var(--nx-touch-min), 32px);
+    padding: 0 var(--nx-space-3);
+    border: 0;
+    background: transparent;
+    color: var(--nx-text);
+    font: inherit;
+    font-size: var(--nx-font-size-sm);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nx-surface-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: -2px;
+    }
+  }
+
+  p {
+    padding: var(--nx-space-3);
+  }
+}
+
+.more summary {
+  width: fit-content;
+  padding: 12px 0;
+  line-height: 20px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+  }
+}
+
+.note {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}
+
+.prompt {
+  max-height: 420px;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+  }
+}
+
+.skill {
+  display: grid;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-2) 0;
+
+  + .skill {
+    border-top: 1px solid var(--nx-border);
+  }
+
+  small {
+    display: block;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nx-space-2);
+  }
+}

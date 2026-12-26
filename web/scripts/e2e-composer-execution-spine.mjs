@@ -85,7 +85,7 @@ async function main() {
   const goal = page.getByLabel(/descreva sua ideia|describe your idea|describa su idea/i);
   await goal.fill('Implement Google OAuth login safely');
 
-  const source = page.getByPlaceholder(/original prompt|prompt original/i);
+  const source = page.getByLabel(/original prompt|prompt original/i);
   await source.fill(completePrompt);
 
   await page.getByRole('button', { name: /analyze prompt|analisar prompt/i }).click();

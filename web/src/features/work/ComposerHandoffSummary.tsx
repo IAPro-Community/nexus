@@ -1,5 +1,7 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Card } from '../../design-system';
+import { asStringArray } from '../../lib/safeArray';
 import type { WorkPlan } from '../../types';
 
 export interface ComposerHandoffContract {
@@ -51,6 +53,7 @@ export const ComposerHandoffSummary: React.FC<{
   plan: WorkPlan | null;
   execution?: boolean;
 }> = ({ plan, execution = false }) => {
+  const { t } = useTranslation();
   const handoff = readComposerHandoff(plan);
   if (!handoff) return null;
   const pending = countComposerBlockingDecisions(handoff);
@@ -63,25 +66,20 @@ export const ComposerHandoffSummary: React.FC<{
   ).filter((item) => Boolean(item?.value) && item?.status !== 'DISMISSED');
   const routeExplanation = (
     Array.isArray(handoff.route?.reasons) ? handoff.route.reasons : []
-  ).join(' · ');
+  ).join('. ');
 
   return (
     <Card>
-      <section aria-label="Contrato de planejamento do Composer">
-        <strong>Plano originado no Composer · versão {handoff.artifact_version}</strong>
+      <section aria-label={t('work.handoff.label')}>
+        <strong>{t('work.handoff.title', { version: handoff.artifact_version })}</strong>
         <p>{handoff.goal}</p>
-        {routeExplanation && <p>Estratégia sugerida: {routeExplanation}</p>}
-        {pending > 0 && (
-          <p role="alert">
-            {pending} decisão(ões) bloqueante(s) ainda não resolvida(s). A execução exige revisão do
-            Composer e nova aprovação do plano.
-          </p>
-        )}
+        {routeExplanation && <p>{t('work.handoff.route', { reasons: routeExplanation })}</p>}
+        {pending > 0 && <p role="alert">{t('work.handoff.pending', { count: pending })}</p>}
         <details>
-          <summary>Ver decisões, hipóteses e critérios do planejamento</summary>
+          <summary>{t('work.handoff.details')}</summary>
           {approved.length > 0 && (
             <div>
-              <strong>Decisões respondidas pelo usuário</strong>
+              <strong>{t('work.handoff.answered')}</strong>
               <ul>
                 {approved.map(([key, value]) => (
                   <li key={key}>
@@ -93,7 +91,7 @@ export const ComposerHandoffSummary: React.FC<{
           )}
           {assumptions.length > 0 && (
             <div>
-              <strong>Hipóteses — não são fatos confirmados</strong>
+              <strong>{t('work.handoff.assumptions')}</strong>
               <ul>
                 {assumptions.map((item, index) => (
                   <li key={index}>{item.value}</li>
@@ -103,7 +101,7 @@ export const ComposerHandoffSummary: React.FC<{
           )}
           {recommendations.length > 0 && (
             <div>
-              <strong>Opções propostas pela IA — não são decisões aprovadas</strong>
+              <strong>{t('work.handoff.recommendations')}</strong>
               <ul>
                 {recommendations.map((item, index) => (
                   <li key={index}>{item.value}</li>
@@ -111,21 +109,17 @@ export const ComposerHandoffSummary: React.FC<{
               </ul>
             </div>
           )}
-          {(handoff.acceptance || []).length > 0 && (
+          {asStringArray(handoff.acceptance).length > 0 && (
             <div>
-              <strong>Condições de aceite</strong>
+              <strong>{t('work.composer.plan.criteria')}</strong>
               <ul>
-                {handoff.acceptance?.map((item, index) => (
+                {asStringArray(handoff.acceptance).map((item, index) => (
                   <li key={index}>{item}</li>
                 ))}
               </ul>
             </div>
           )}
-          <p>
-            {execution
-              ? 'Esta Mission utiliza uma revisão congelada; ajustes posteriores devem gerar novo plano.'
-              : 'Alterar o Flow não altera silenciosamente as decisões aprovadas no Composer.'}
-          </p>
+          <p>{t(execution ? 'work.handoff.frozen' : 'work.handoff.independent')}</p>
         </details>
       </section>
     </Card>

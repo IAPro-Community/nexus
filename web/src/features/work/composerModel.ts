@@ -17,6 +17,8 @@ export interface ComposerGate {
   reasonKey: string;
   /** @deprecated prefer reasonKey + t() */
   reason: string;
+  /** What the server reported, when the check failed. */
+  detail?: string;
 }
 
 const REASONS: Record<string, string> = {
@@ -85,10 +87,12 @@ export function isComposerUnknownResolved(status: string): boolean {
   return status === 'ANSWERED' || status === 'CONFIRMED' || status === 'DISMISSED';
 }
 
-/** FINALIZED sessions restore their destinations from the latest persisted artifact. */
+/** The newest saved version. The server lists the newest first, so position proves nothing. */
 export function latestComposerArtifact(view: ComposerSessionView | null): PromptArtifact | null {
-  const artifacts = asArray<PromptArtifact>(view?.artifacts);
-  return artifacts.length > 0 ? artifacts[artifacts.length - 1] : null;
+  return asArray<PromptArtifact>(view?.artifacts).reduce<PromptArtifact | null>(
+    (latest, item) => (latest && latest.version >= item.version ? latest : item),
+    null,
+  );
 }
 
 /** Referenced files live only on the object form of brief.context. */
@@ -100,14 +104,6 @@ export function composerContextItems(
     view?.context_manifest?.items,
   );
   return decision ? items.filter((item) => item.decision === decision) : items;
-}
-
-export function composerContextBudgetPercent(view: ComposerSessionView | null): number {
-  const budget = view?.context_manifest?.budget;
-  const max = Number(budget?.max_estimated_tokens || 0);
-  const used = Number(budget?.used_estimated_tokens || 0);
-  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(used) || used <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.round((used / max) * 100)));
 }
 
 export function composerReferencedFiles(view: ComposerSessionView | null): ContextFileRef[] {
@@ -155,77 +151,6 @@ export function selectComposerNextUnknown(
   })[0];
 }
 
-/** Live-briefing label/value pairs, translated via the provided function. */
-export function buildComposerBriefItems(
-  view: ComposerSessionView,
-  t: (key: string, fallback: string) => string,
-): Array<[string, string]> {
-  const ctx = view.brief.context;
-  const existingState =
-    ctx && typeof ctx === 'object' && !Array.isArray(ctx)
-      ? asStringArray((ctx as { existing_state?: unknown }).existing_state)
-      : [];
-  const items: Array<[string, string]> = [
-    [t('work.composer.understood', 'Understood'), view.brief.goal],
-    [t('work.composer.context', 'Context'), [...asStringArray(ctx), ...existingState].join(' · ')],
-    [t('work.composer.decisions', 'Decisions'), asStringArray(view.brief.decisions).join(' · ')],
-    [
-      t('work.composer.criteria', 'Criteria'),
-      asStringArray(view.brief.quality?.acceptance_criteria ?? view.brief.success_criteria).join(
-        ' · ',
-      ),
-    ],
-    [
-      t('work.composer.openDoubts', 'Open doubts'),
-      asStringArray(view.brief.open_questions).join(' · '),
-    ],
-  ];
-  return items.filter(([, value]) => value);
-}
-
-export type ComposerReadinessDisplay = {
-  mode: 'score' | 'semantic';
-  state: string;
-  score?: number;
-};
-
-/** Show a percentage only when the backend supplied a real positive score. */
-export function composerReadinessDisplay(
-  readiness?: { score?: number; state?: string } | null,
-): ComposerReadinessDisplay {
-  const state = String(readiness?.state || 'UNKNOWN');
-  const score = typeof readiness?.score === 'number' ? readiness.score : null;
-  if (score != null && Number.isFinite(score) && score > 0) {
-    return { mode: 'score', state, score: Math.max(0, Math.min(100, Math.round(score))) };
-  }
-  return { mode: 'semantic', state };
-}
-
-export type ComposerBriefStats = {
-  decisionsDefined: number;
-  decisionsPending: number;
-  premisesInferred: number;
-  risksIdentified: number;
-  openDoubts: number;
-};
-
-export function composerBriefStats(view: ComposerSessionView | null): ComposerBriefStats {
-  const unknowns = asArray<ComposerBriefUnknown>(view?.brief.unknowns);
-  const open = openComposerUnknowns(view);
-  const pendingDecisions = open.filter(
-    (item) => String(item.status || '').toUpperCase() !== 'INFERRED',
-  );
-  const risks = asStringArray(view?.brief.risks);
-  const questions = asStringArray(view?.brief.open_questions);
-  return {
-    decisionsDefined: asStringArray(view?.brief.decisions).length,
-    decisionsPending: pendingDecisions.length,
-    premisesInferred: unknowns.filter((item) => item.status === 'INFERRED').length,
-    risksIdentified: risks.length,
-    openDoubts: questions.length || pendingDecisions.length,
-  };
-}
-
 export function formatComposerRelativeTime(
   iso: string | undefined,
   now = Date.now(),
@@ -248,18 +173,6 @@ export function composerExpectedOutcome(view: ComposerSessionView | null): strin
   return asStringArray(
     view?.brief.quality?.acceptance_criteria ?? view?.brief.success_criteria,
   ).join(' · ');
-}
-
-export function composerScopeLines(view: ComposerSessionView | null): string[] {
-  const ctx = view?.brief.context;
-  if (Array.isArray(ctx)) return asStringArray(ctx);
-  if (ctx && typeof ctx === 'object') {
-    return [
-      ...asStringArray((ctx as { existing_state?: unknown }).existing_state),
-      ...asStringArray((ctx as { evidence?: unknown }).evidence),
-    ];
-  }
-  return [];
 }
 
 export type ComposerActionPhase = 'elaborating' | 'ready_review' | 'finalized';

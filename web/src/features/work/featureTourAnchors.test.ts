@@ -10,9 +10,9 @@ import { featureTourSteps } from './featureTourDefinitions';
 const folder = dirname(fileURLToPath(import.meta.url));
 const sourceFiles = [
   'ComposerStart.tsx',
-  'ComposerWorkspaceHeader.tsx',
+  'ComposerHeader.tsx',
   'ComposerSurface.tsx',
-  'ComposerInspector.tsx',
+  'ComposerSession.tsx',
   'ComposerDestinations.tsx',
   'DirectSessionLauncher.tsx',
   'ComposerReadOnlyHistory.tsx',

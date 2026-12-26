@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw } from 'lucide-react';
-import { Button } from '../../design-system';
+import { InlineAlert, Spinner } from '../../design-system';
 import type {
   Agent,
   ContextReadiness,
@@ -37,10 +36,10 @@ export const WorkSurface: React.FC<{
   const [error, setError] = useState('');
   const [intelligence, setIntelligence] = useState<{
     available: boolean;
-    provider?: string;
+    label?: string;
     error?: string;
   } | null>(null);
-  const [memoryCount, setMemoryCount] = useState(0);
+  const [memoryCount, setMemoryCount] = useState<number | null>(null);
   const [flowError, setFlowError] = useState('');
 
   const refreshContext = useCallback(async () => {
@@ -56,7 +55,7 @@ export const WorkSurface: React.FC<{
       const status = await nexus.getIntelligence(project.id);
       setIntelligence({
         available: status.available,
-        provider: status.provider || status.mode,
+        label: status.model || (status.mode === 'CLI' ? status.provider : ''),
         error: status.error,
       });
     } catch (err) {
@@ -72,7 +71,7 @@ export const WorkSurface: React.FC<{
       const items = await nexus.listIntelligenceMemories(project.id);
       setMemoryCount(asArray(items).length);
     } catch {
-      setMemoryCount(0);
+      setMemoryCount(null);
     }
   }, [project.id]);
 
@@ -83,10 +82,11 @@ export const WorkSurface: React.FC<{
   }, [refreshContext, refreshIntelligence, refreshMemories]);
 
   const state: ContextReadinessState = readiness?.state ?? 'MISSING';
-  const gate = composerGateForReadiness(state);
-  const intelligenceLabel = intelligence?.available
-    ? intelligence.provider || t('work.intelligenceReady', 'READY')
-    : t('work.intelligenceOff', 'OFF');
+  const gate = {
+    ...composerGateForReadiness(state),
+    detail: state === 'FAILED' ? readiness?.error : undefined,
+  };
+  const intelligenceLabel = intelligence?.label || t('work.intelligenceReady');
 
   const prepareContext = async (createContext = false) => {
     setReadinessBusy(true);
@@ -105,9 +105,7 @@ export const WorkSurface: React.FC<{
   if (intelligence === null) {
     return (
       <div className={`nx-surface-scroll nx-composer-surface ${styles.workbench}`}>
-        <p role="status" aria-live="polite">
-          {t('work.composer.checkingIntelligence', 'Verificando Nexus Intelligence…')}
-        </p>
+        <Spinner label={t('work.composer.checkingIntelligence')} />
       </div>
     );
   }
@@ -117,11 +115,18 @@ export const WorkSurface: React.FC<{
     return (
       <ComposerReadOnlyHistory
         projectId={project.id}
+        reason={intelligence.error}
         onOpenSettings={onOpenIntelligenceSettings}
         onRetry={() => void refreshIntelligence()}
       />
     );
   }
+
+  const refreshReadiness = () =>
+    void prepareContext(
+      gate.action === 'PREPARE' ||
+        Boolean(readiness?.error?.includes('durable project context is missing')),
+    );
 
   const materializeFlow = async (artifact: PromptArtifact, owner?: 'MAESTRO') => {
     setFlowError('');
@@ -142,42 +147,16 @@ export const WorkSurface: React.FC<{
     <div
       className={`nx-surface-scroll nx-composer-surface nx-composer-workbench ${styles.workbench}`}
     >
-      {!gate.canMaterialize && gate.action !== 'WAIT' ? (
-        <div className={styles.contextFix}>
-          <Button
-            size="sm"
-            tone="brand"
-            disabled={readinessBusy}
-            onClick={() =>
-              void prepareContext(
-                gate.action === 'PREPARE' ||
-                  Boolean(readiness?.error?.includes('durable project context is missing')),
-              )
-            }
+      {error || flowError ? (
+        <div className={styles.notice}>
+          <InlineAlert
+            tone="danger"
+            title={flowError ? t('work.flowMaterializeFailed') : undefined}
           >
-            <RefreshCw size={13} />{' '}
-            {readinessBusy
-              ? t('work.checking', 'Verificando…')
-              : gate.action === 'PREPARE'
-                ? t('work.createBaseContext', 'Criar contexto base')
-                : t('work.refreshContext', 'Atualizar contexto')}
-          </Button>
+            {flowError || error}
+          </InlineAlert>
         </div>
       ) : null}
-
-      {!gate.canMaterialize && (
-        <p className={styles.gateHint} data-state={state}>
-          {t(gate.reasonKey, gate.reason)}
-          {state === 'FAILED' && readiness?.error ? ` · ${readiness.error}` : ''}
-        </p>
-      )}
-
-      {error && <div className="nx-inline-error">{error}</div>}
-      {flowError && (
-        <div className="nx-inline-error">
-          {t('work.flowMaterializeFailed', 'Falha ao materializar Flow')}: {flowError}
-        </div>
-      )}
 
       <div
         className={`nx-composer-flow-region ${styles.flowRegion}`}
@@ -186,17 +165,10 @@ export const WorkSurface: React.FC<{
         <ComposerSurface
           project={project}
           destinationGate={gate}
-          contextState={state}
-          intelligenceReady={Boolean(intelligence?.available)}
           intelligenceLabel={intelligenceLabel}
           memoryCount={memoryCount}
           contextRefreshing={readinessBusy}
-          onRefreshContext={() =>
-            void prepareContext(
-              gate.action === 'PREPARE' ||
-                Boolean(readiness?.error?.includes('durable project context is missing')),
-            )
-          }
+          onRefreshContext={refreshReadiness}
           onTransformFlow={(artifact, owner) => void materializeFlow(artifact, owner)}
           onOpenIntelligenceSettings={onOpenIntelligenceSettings}
         />

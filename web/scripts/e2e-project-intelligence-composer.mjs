@@ -9,6 +9,10 @@ import {
   startFixtureServer,
   terminateProcess,
 } from './e2e-fixture.mjs';
+import {
+  configureComposerIntelligence,
+  startComposerIntelligenceMock,
+} from './e2e-composer-intelligence-mock.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -20,6 +24,7 @@ mkdirSync(outDir, { recursive: true });
 
 let fixture;
 let browser;
+let intelligenceMock;
 
 async function getJSON(context, url) {
   const response = await context.request.get(url, { headers: { Accept: 'application/json' } });
@@ -56,6 +61,16 @@ async function main() {
   );
   const session = await getJSON(context, `${apiOrigin}/api/v1/session`);
   assert.ok(session.csrf_token, 'fixture session must expose a CSRF token');
+  // Composer only opens for writing with a working AI.
+  intelligenceMock = await startComposerIntelligenceMock();
+  const intelligence = await configureComposerIntelligence(
+    context,
+    apiOrigin,
+    session.csrf_token,
+    project.id,
+    intelligenceMock,
+  );
+  assert.equal(intelligence.available, true, 'mock Intelligence must be available');
 
   const prepare = await context.request.post(
     `${apiOrigin}/api/v1/projects/${project.id}/context/prepare`,
@@ -74,7 +89,7 @@ async function main() {
     waitUntil: 'domcontentloaded',
   });
   await page
-    .getByPlaceholder(/which idea or goal|qual ideia|ideia ou objetivo/i)
+    .getByLabel(/describe your idea|descreva sua ideia|describa su idea/i)
     .fill('Improve authentication safely');
   const createPromise = page.waitForResponse(
     (response) =>
@@ -184,6 +199,7 @@ main()
         await browser.close();
       } catch (_) {}
     }
+    if (intelligenceMock) await intelligenceMock.close().catch(() => undefined);
     if (fixture?.server) await terminateProcess(fixture.server);
     if (fixture?.isolatedDataDir && !process.env.NEXUS_E2E_DATA_DIR) {
       try {

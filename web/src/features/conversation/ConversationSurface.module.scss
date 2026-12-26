@@ -460,6 +460,17 @@
   }
 }
 
+.document {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: -2px;
+  }
+}
+
 .shell[data-variant='plain'] {
   background: transparent;
 
@@ -581,5 +592,43 @@
 @media (hover: none) {
   .copyButton {
     opacity: 1;
+  }
+}
+
+.shell[data-framed] {
+  gap: var(--nx-space-4);
+
+  .main {
+    overflow: hidden;
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-surface);
+  }
+
+  .inspector {
+    border: 0;
+    background: transparent;
+  }
+
+  /* Long questions scroll on their own, so the message field stays on screen. */
+  .threadEnd {
+    max-width: none;
+    max-height: 45%;
+    padding: var(--nx-space-3) var(--nx-space-4);
+    overflow: auto;
+  }
+
+  .viewport,
+  .composerDock {
+    max-width: none;
+    padding-inline: var(--nx-space-4);
+  }
+
+  .document > .threadEnd {
+    max-height: none;
+  }
+
+  .composerDock {
+    background: transparent;
   }
 }

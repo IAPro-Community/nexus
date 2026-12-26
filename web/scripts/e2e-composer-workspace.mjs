@@ -220,7 +220,7 @@ async function main() {
   });
   await page.getByRole('heading', { name: 'Composer' }).waitFor({ timeout: 15000 });
   try {
-    await page.getByRole('button', { name: /nova elaboração|new elaboration/i }).waitFor({
+    await page.getByRole('button', { name: /novo planejamento|new plan/i }).waitFor({
       timeout: 30000,
     });
   } catch (error) {
@@ -251,10 +251,10 @@ async function main() {
     );
     throw error;
   }
-  await page.getByRole('tab', { name: /briefing/i }).waitFor();
-  await page.getByRole('tab', { name: /contexto|context/i }).waitFor();
-  await page.getByRole('tab', { name: /prompt/i }).waitFor();
-  await page.getByPlaceholder(/escreva uma mensagem|write a message/i).waitFor();
+  await page.getByRole('heading', { name: /próximo passo|next step/i }).waitFor();
+  await page.getByRole('heading', { name: /contexto utilizado|context used/i }).waitFor();
+  await page.getByRole('radio', { name: /^(conversa|conversation)$/i }).waitFor();
+  await page.getByPlaceholder(/peça um ajuste|ask for a change/i).waitFor();
   const stored = await page.evaluate(async (sessionId) => {
     const response = await fetch(`/api/v1/composer-sessions/${sessionId}`);
     if (!response.ok) throw new Error(`read Composer view HTTP ${response.status}`);
@@ -276,7 +276,7 @@ async function main() {
   const toggle = page.getByRole('button', { name: /mostrar detalhes|show details/i });
   if ((await toggle.count()) > 0) {
     await toggle.first().click();
-    await page.getByRole('tab', { name: /briefing/i }).waitFor({ timeout: 8000 });
+    await page.getByRole('heading', { name: /próximo passo|next step/i }).first().waitFor({ timeout: 8000 });
   }
   await page.screenshot({ path: path.join(outDir, 'e2e-mobile-390.png') });
 

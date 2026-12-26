@@ -22,8 +22,8 @@ o tour global do Workspace OS nem interromper uma sessão de agentes ativa.
 
 | Situação | Assuntos explicados |
 | --- | --- |
-| Primeira elaboração | Proposta do Composer, objetivo em linguagem natural, Ideia/Prompt existente, profundidade, histórico |
-| Sessão aberta | Cabeçalho e versões, conversa refinável, painel de briefing/contexto/prompt, artefato e destinos |
+| Primeira elaboração | Para que serve, objetivo, ideia ou prompt existente, quanto perguntar e planejamentos salvos |
+| Sessão aberta | Alternância entre plano e conversa, decisão pendente, próximo passo, contexto utilizado e destinos |
 | IA indisponível | Configuração/teste do Nexus Intelligence e acesso ao histórico salvo |
 
 O Composer exige uma IA que responda ao teste de conexão para mutações de
@@ -62,7 +62,7 @@ aprovação do plano; não dispara GO, arquivos, terminals nem alterações exte
 - `web/src/features/work/featureTour.ts`: contrato tipado das etapas;
 - `web/src/features/work/FeatureTour.tsx`: botão de abertura, fechamento e
   progresso por projeto;
-- `ComposerStart`, `ComposerWorkspaceHeader`, `ComposerInspector`,
+- `ComposerStart`, `ComposerHeader`, `ComposerSession`, `ComposerDestinations`,
   `ComposerReadOnlyHistory`, `FlowRunsHistorySurface`,
   `FlowDraftEditor`, `FlowRunSurface`: âncoras reais;
 - `web/src/i18n/resources.ts`: strings em três idiomas.

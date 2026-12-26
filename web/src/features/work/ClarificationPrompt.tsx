@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input } from '../../design-system';
+import { asStringArray } from '../../lib/safeArray';
 import styles from './ClarificationPrompt.module.scss';
 
 export type ClarificationPromptItem = {
@@ -12,22 +13,17 @@ export type ClarificationPromptItem = {
   default_choice?: string;
 };
 
-/** Keyboard focus wrap for option listbox (ArrowUp/ArrowDown). */
+/** Keyboard focus wrap for the options (arrow keys). */
 export function nextOptionFocusIndex(current: number, length: number, delta: number): number {
   if (length <= 0) return 0;
   return (current + delta + length) % length;
 }
 
-export function resolveClarificationAnswer(
-  useOther: boolean,
-  custom: string,
-  selected: string,
-): string {
-  return (useOther ? custom : selected).trim();
-}
-
+/** One question: choosing an option answers it; a text answer needs the button or Enter. */
 export const ClarificationPrompt: React.FC<{
   item: ClarificationPromptItem;
+  /** Shown above the question. */
+  title?: string;
   busy?: boolean;
   onAnswer: (answer: string) => void;
   onDismiss?: () => void;
@@ -36,6 +32,7 @@ export const ClarificationPrompt: React.FC<{
   showRemember?: boolean;
 }> = ({
   item,
+  title,
   busy = false,
   onAnswer,
   onDismiss,
@@ -44,61 +41,44 @@ export const ClarificationPrompt: React.FC<{
   showRemember = false,
 }) => {
   const { t } = useTranslation();
+  const questionId = useId();
   const options = useMemo(
-    () => (Array.isArray(item.suggested_options) ? item.suggested_options.filter(Boolean) : []),
+    () => asStringArray(item.suggested_options).filter(Boolean),
     [item.suggested_options],
   );
-  const optionsKey = options.join('\u0001');
-  const firstOption = options[0] || '';
-  const hasOptions = options.length > 0;
-  const [selected, setSelected] = useState(item.default_choice || options[0] || '');
-  const [custom, setCustom] = useState('');
-  const [useOther, setUseOther] = useState(options.length === 0);
-  const [focusIndex, setFocusIndex] = useState(0);
+  const [text, setText] = useState('');
+  const [writing, setWriting] = useState(false);
   const [remember, setRemember] = useState(false);
+  const initial = Math.max(0, options.indexOf(item.default_choice || ''));
+  const [current, setCurrent] = useState(initial);
+  const list = useRef<HTMLDivElement>(null);
+  const typed = writing || options.length === 0;
 
   useEffect(() => {
-    setSelected(item.default_choice || firstOption);
-    setCustom('');
-    setUseOther(!hasOptions);
-    setFocusIndex(0);
+    setText('');
+    setWriting(false);
     setRemember(false);
-  }, [item.id, item.default_choice, optionsKey, firstOption, hasOptions]);
+    setCurrent(initial);
+  }, [item.id, initial]);
 
-  const answerValue = resolveClarificationAnswer(useOther, custom, selected);
-  const canSubmit = Boolean(answerValue) && !busy;
-
-  const commit = (value: string) => {
+  const answer = (value: string) => {
     const next = value.trim();
     if (!next || busy) return;
     if (remember && onRemember) onRemember(next);
     else onAnswer(next);
   };
 
-  const submit = () => commit(answerValue);
-
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (!options.length || useOther) {
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        submit();
-      }
-      return;
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      const next = nextOptionFocusIndex(focusIndex, options.length, 1);
-      setFocusIndex(next);
-      setSelected(options[next]);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      const next = nextOptionFocusIndex(focusIndex, options.length, -1);
-      setFocusIndex(next);
-      setSelected(options[next]);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      commit(options[focusIndex] || selected);
-    }
+  const move = (event: React.KeyboardEvent) => {
+    const delta = ['ArrowDown', 'ArrowRight'].includes(event.key)
+      ? 1
+      : ['ArrowUp', 'ArrowLeft'].includes(event.key)
+        ? -1
+        : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const next = nextOptionFocusIndex(current, options.length, delta);
+    setCurrent(next);
+    list.current?.querySelectorAll('button')[next]?.focus();
   };
 
   return (
@@ -106,74 +86,77 @@ export const ClarificationPrompt: React.FC<{
       className={styles.root}
       data-severity={item.severity || 'RECOMMENDED'}
       aria-label={item.question}
-      onKeyDown={onKeyDown}
     >
-      <strong className={styles.question}>{item.question}</strong>
+      {title ? <h3>{title}</h3> : null}
+      <p id={questionId} className={styles.question}>
+        {item.question}
+      </p>
       {item.rationale ? <p className={styles.rationale}>{item.rationale}</p> : null}
-
-      {options.length > 0 && !useOther ? (
+      {typed ? (
+        <form
+          className={styles.options}
+          onSubmit={(event) => {
+            event.preventDefault();
+            answer(text);
+          }}
+        >
+          <Input
+            value={text}
+            onChange={setText}
+            placeholder={t('flow.answerRequired')}
+            aria-labelledby={questionId}
+            autoFocus={writing}
+            disabled={busy}
+          />
+          <Button tone="brand" type="submit" disabled={busy || !text.trim()}>
+            {t('work.composer.answer')}
+          </Button>
+        </form>
+      ) : (
         <div
+          ref={list}
           className={styles.options}
           role="listbox"
-          aria-label={t('flow.chooseOption', 'Choose…')}
+          aria-labelledby={questionId}
+          onKeyDown={move}
         >
           {options.map((option, index) => (
             <button
               key={option}
               type="button"
               role="option"
-              aria-selected={selected === option}
-              className={styles.option}
-              data-active={selected === option ? 'true' : undefined}
-              data-focused={focusIndex === index ? 'true' : undefined}
+              aria-selected={index === current}
+              tabIndex={index === current ? 0 : -1}
               disabled={busy}
-              onClick={() => commit(option)}
+              onFocus={() => setCurrent(index)}
+              onClick={() => answer(option)}
             >
               {option}
             </button>
           ))}
-          <button
-            type="button"
-            className={styles.otherToggle}
-            disabled={busy}
-            onClick={() => setUseOther(true)}
-          >
-            {t('flow.otherOption', 'Other…')}
-          </button>
         </div>
-      ) : null}
-
-      {(useOther || options.length === 0) && (
-        <Input
-          value={custom}
-          onChange={setCustom}
-          placeholder={t('flow.answerRequired', 'Answer required')}
-          disabled={busy}
-        />
       )}
-
-      {showRemember && onRemember ? (
-        <label className={styles.remember}>
-          <input
-            type="checkbox"
-            checked={remember}
-            disabled={busy}
-            onChange={(event) => setRemember(event.target.checked)}
-          />
-          {t('work.rememberThisForProject', 'Remember this decision for this project')}
-        </label>
-      ) : null}
-
       <div className={styles.actions}>
-        {allowDismiss && onDismiss ? (
-          <Button size="sm" disabled={busy} onClick={onDismiss}>
-            {t('work.composer.dismiss', 'Dismiss')}
+        {options.length > 0 ? (
+          <Button tone="ghost" disabled={busy} onClick={() => setWriting((open) => !open)}>
+            {t(typed ? 'flow.chooseOption' : 'flow.otherOption')}
           </Button>
         ) : null}
-        {useOther || options.length === 0 ? (
-          <Button size="sm" tone="brand" disabled={!canSubmit} onClick={submit}>
-            {t('work.composer.answer', 'Answer')}
+        {allowDismiss && onDismiss ? (
+          <Button tone="ghost" disabled={busy} onClick={onDismiss}>
+            {t('work.composer.dismiss')}
           </Button>
+        ) : null}
+        {showRemember && onRemember ? (
+          <label>
+            <input
+              type="checkbox"
+              checked={remember}
+              disabled={busy}
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            {t('work.rememberThisForProject')}
+          </label>
         ) : null}
       </div>
     </section>

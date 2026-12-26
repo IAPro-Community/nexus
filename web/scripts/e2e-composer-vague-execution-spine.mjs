@@ -281,8 +281,6 @@ async function main() {
     'Mission history must remain reference-only in Composer context',
   );
 
-  const contextTab = page.getByRole('tab', { name: /context|contexto/i });
-  await contextTab.click();
   await page
     .getByRole('heading', {
       name: /context discovery|context used|descoberta.*contexto|contexto utilizado/i,

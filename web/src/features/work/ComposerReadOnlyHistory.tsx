@@ -1,206 +1,148 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ClipboardCopy, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ClipboardCopy, RefreshCw, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog } from '../../design-system';
+import { toast } from 'sonner';
+import { Button, InlineAlert, Spinner } from '../../design-system';
+import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
+import { SettingsCard } from '../../shared/SettingsCard';
 import type { ComposerSession, ComposerSessionView } from '../../types';
-import styles from './WorkSurface.module.scss';
+import { formatComposerSessionTitle, latestComposerArtifact } from './composerModel';
+import { ComposerPlan } from './ComposerPlan';
+import { ComposerSessions } from './ComposerSessions';
+import styles from './ComposerStart.module.scss';
 import { FeatureTour } from './FeatureTour';
 
+const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+
 /**
- * A provider outage must block AI-generated mutations, not erase access to
- * previously approved planning records. No edit/send/finalize controls live here.
+ * Without a working AI nothing can be created or changed, but saved plans stay
+ * readable. No edit, send or finish control lives here.
  */
 export const ComposerReadOnlyHistory: React.FC<{
   projectId: string;
+  /** Why the AI is not available, when the server said so. */
+  reason?: string;
   onOpenSettings?: () => void;
   onRetry: () => void;
-}> = ({ projectId, onOpenSettings, onRetry }) => {
+}> = ({ projectId, reason, onOpenSettings, onRetry }) => {
   const { t } = useTranslation();
-  const [sessions, setSessions] = useState<ComposerSession[]>([]);
-  const [view, setView] = useState<ComposerSessionView | null>(null);
+  /** `null` until the list was read. */
+  const [sessions, setSessions] = useState<ComposerSession[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<ComposerSessionView | null>(null);
   const [error, setError] = useState('');
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setView(null);
-    setSelectedId('');
-    nexus
-      .listComposerSessions(projectId)
-      .then((items) => {
-        if (!active) return;
-        const next = items || [];
-        setSessions(next);
-        setSelectedId(next[0]?.id || '');
-        setError('');
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : String(reason));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const read = useCallback(async () => {
+    setError('');
+    try {
+      const saved = asArray<ComposerSession>(await nexus.listComposerSessions(projectId));
+      setSessions(saved);
+      setSelectedId((id) => (saved.some((item) => item.id === id) ? id : (saved[0]?.id ?? '')));
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
   }, [projectId]);
+  useEffect(() => {
+    void read();
+  }, [read]);
 
   useEffect(() => {
-    if (!selectedId) return;
+    setView(null);
+    if (!selectedId) return undefined;
     let active = true;
     nexus
       .getComposerSession(selectedId)
-      .then((loaded) => {
-        if (active) {
-          setView(loaded);
-          setError('');
-        }
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : String(reason));
-      });
+      .then((saved) => active && setView(saved))
+      .catch((failure: unknown) => active && setError(messageOf(failure)));
     return () => {
       active = false;
     };
   }, [selectedId]);
 
-  const deleteSavedSession = async () => {
-    if (!view || deleteBusy) return;
-    setDeleteOpen(false);
-    setDeleteBusy(true);
+  const remove = async (id: string, revision: number) => {
+    setBusy(true);
     setError('');
     try {
-      await nexus.deleteComposerSession(view.session.id, view.session.revision);
-      const remaining = await nexus.listComposerSessions(projectId);
-      setSessions(remaining || []);
-      setView(null);
-      setSelectedId(remaining?.[0]?.id || '');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      await nexus.deleteComposerSession(id, revision);
+      await read();
+    } catch (failure) {
+      setError(messageOf(failure));
     } finally {
-      setDeleteBusy(false);
+      setBusy(false);
     }
   };
 
+  const artifact = latestComposerArtifact(view);
+  const copy = () =>
+    navigator.clipboard
+      .writeText(artifact?.content ?? '')
+      .then(() => toast.success(t('work.composer.copied')))
+      .catch(() => setError(t('work.composer.copyFailed')));
+
   return (
-    <div
-      className={`nx-surface-scroll nx-composer-surface ${styles.workbench}`}
-      data-feature-tour-scope
-    >
-      <FeatureTour projectId={projectId} surface="composer-offline" />
-      <section
-        className={styles.contextFixSection}
-        aria-label="Nexus Intelligence"
-        data-tour="composer-offline-provider"
-      >
-        <h2>Configure uma IA para criar ou revisar planejamentos</h2>
-        <p>
-          O Composer precisa de uma IA funcional em Nexus Intelligence. Sem ela, suas elaborações
-          anteriores continuam disponíveis para leitura, mas nenhuma nova elaboração, revisão ou
-          execução será iniciada por esta tela.
-        </p>
-        <div className={styles.contextFix}>
-          <Button tone="brand" onClick={() => onOpenSettings?.()} disabled={!onOpenSettings}>
-            Configurar Nexus Intelligence
-          </Button>
-          <Button onClick={onRetry}>
-            <RefreshCw size={13} /> Verificar IA novamente
-          </Button>
-        </div>
-      </section>
-      <section
-        className={styles.contextFixSection}
-        aria-label="Histórico do Composer"
-        data-tour="composer-offline-history"
-      >
-        <h3>Histórico de planejamentos</h3>
-        {loading && <p role="status">Carregando sessões salvas…</p>}
-        {error && (
-          <p role="alert" className="nx-inline-error">
-            {error}
-          </p>
-        )}
-        {!loading && !sessions.length && <p>Nenhum planejamento salvo neste projeto.</p>}
-        {sessions.length > 0 && (
-          <div>
-            <label htmlFor="composer-read-only-session">Elaboração salva</label>
-            <select
-              id="composer-read-only-session"
-              value={selectedId}
-              onChange={(event) => {
-                setSelectedId(event.target.value);
-                setView(null);
-              }}
-            >
-              {sessions.map((session) => (
-                <option key={session.id} value={session.id}>
-                  {session.title || session.id} · {session.state}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {view && (
-          <article aria-label="Planejamento salvo">
-            <h4>{view.session.title}</h4>
-            <p>{view.brief.goal}</p>
-            <p>
-              Estado: {view.session.state} · Revisão: {view.session.revision}
-            </p>
-            <Button
-              size="sm"
-              tone="danger"
-              disabled={deleteBusy}
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 size={13} /> {t('work.composer.deleteElaboration')}
+    <div className="nx-surface-scroll nx-composer-surface" data-feature-tour-scope>
+      <div className={styles.start}>
+        <h1 className="nx-sr-only">{t('work.composerEyebrow')}</h1>
+        <section className={styles.intro} data-tour="composer-offline-provider">
+          <h2>{t('work.composer.offlineTitle')}</h2>
+          <p>{t('work.composer.offlineHint')}</p>
+          {reason ? <p>{t('work.composer.offlineReason', { reason })}</p> : null}
+          <div className={styles.buttons}>
+            {onOpenSettings ? (
+              <Button tone="brand" onClick={onOpenSettings}>
+                {t('work.composer.openIntelligence')}
+              </Button>
+            ) : null}
+            <Button onClick={onRetry}>
+              <RefreshCw size={13} aria-hidden="true" /> {t('work.composer.checkAgain')}
             </Button>
-            {(view.brief.decisions || []).length > 0 && (
-              <>
-                <h5>Decisões registradas</h5>
-                <ul>
-                  {view.brief.decisions?.map((decision, index) => (
-                    <li key={index}>{decision}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {(view.artifacts || []).length > 0 && (
-              <>
-                <h5>Artefatos imutáveis</h5>
-                {(view.artifacts || []).map((artifact) => (
-                  <div key={artifact.id}>
-                    <span>Versão {artifact.version}</span>{' '}
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(artifact.content)
-                          .catch(() => setError('Não foi possível copiar o artefato.'))
-                      }
-                    >
-                      <ClipboardCopy size={13} /> Copiar
-                    </Button>
-                  </div>
-                ))}
-              </>
-            )}
-          </article>
-        )}
-      </section>
-      <ConfirmDialog
-        open={deleteOpen}
-        title={t('work.composer.deleteElaboration')}
-        description={`Excluir "${view?.session.title || ''}" e o histórico de suas decisões? Ação irreversível. Se houver um Flow ou uma entrega dependente, a exclusão será bloqueada.`}
-        confirmLabel={t('work.composer.deleteElaboration')}
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={() => void deleteSavedSession()}
-      />
+          </div>
+        </section>
+        <div className={styles.saved} data-tour="composer-offline-history">
+          {error ? (
+            <div className={styles.problem}>
+              <InlineAlert tone="danger">{error}</InlineAlert>
+              <div className={styles.buttons}>
+                <Button onClick={() => void read()}>{t('work.composer.tryAgain')}</Button>
+              </div>
+            </div>
+          ) : null}
+          {!sessions && !error ? <Spinner label={t('common.loading')} /> : null}
+          {sessions?.length === 0 ? <p>{t('work.composer.noSavedPlans')}</p> : null}
+          {sessions?.length ? (
+            <ComposerSessions
+              sessions={sessions}
+              busy={busy}
+              openId={selectedId}
+              onOpen={setSelectedId}
+              onDelete={(id, revision) => void remove(id, revision)}
+            />
+          ) : null}
+          {view ? (
+            <SettingsCard
+              title={formatComposerSessionTitle(
+                view.session.title,
+                view.session.id,
+                view.session.created_at,
+              )}
+              badge={
+                artifact ? (
+                  <Button size="sm" onClick={() => void copy()}>
+                    <ClipboardCopy size={13} aria-hidden="true" /> {t('work.composer.copy')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              <div className={styles.document}>
+                <ComposerPlan view={view} />
+              </div>
+            </SettingsCard>
+          ) : null}
+        </div>
+        <FeatureTour projectId={projectId} surface="composer-offline" />
+      </div>
     </div>
   );
 };

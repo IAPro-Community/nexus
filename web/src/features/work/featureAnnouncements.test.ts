@@ -16,7 +16,8 @@ const folder = dirname(fileURLToPath(import.meta.url));
 const sourcePaths = [
   'ComposerStart.tsx',
   'ComposerSurface.tsx',
-  'ComposerInspector.tsx',
+  'ComposerSession.tsx',
+  'ComposerHeader.tsx',
   'ComposerDestinations.tsx',
   'ComposerReadOnlyHistory.tsx',
   'DirectSessionLauncher.tsx',

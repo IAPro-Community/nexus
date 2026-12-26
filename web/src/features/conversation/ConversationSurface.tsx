@@ -41,6 +41,14 @@ export type ConversationSurfaceProps = {
   loading?: boolean;
   /** `plain`: no avatars, the person's messages on the right, tools under the text. */
   variant?: 'plain';
+  /** Shown in place of the messages, which stay one switch away. */
+  document?: React.ReactNode;
+  documentLabel?: string;
+  placeholder?: string;
+  /** Hides the message field: there is nothing left to answer here. */
+  readOnly?: boolean;
+  /** Draws the messages as a card, with the details column beside it. */
+  framed?: boolean;
 };
 
 function useMediaQuery(query: string): boolean {
@@ -81,6 +89,11 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   error,
   loading,
   variant,
+  document: documentView,
+  documentLabel,
+  placeholder,
+  readOnly = false,
+  framed = false,
 }) => {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -100,6 +113,7 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
     [onAddFiles],
   );
 
+  const placeholderText = placeholder || t('conversation.placeholder', 'Write a message…');
   const inspectorLabel = inspectorTitle || t('conversation.inspector', 'Details');
 
   useEffect(() => {
@@ -111,11 +125,18 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
     focusable?.focus({ preventScroll: true });
   }, [threadEndFocusRequest]);
 
+  const question = threadEnd ? (
+    <div ref={threadEndRef} className={styles.threadEnd} tabIndex={-1}>
+      {threadEnd}
+    </div>
+  ) : null;
+
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <div
         className={styles.shell}
         data-variant={variant}
+        data-framed={framed || undefined}
         data-inspector={!inspector ? 'none' : inspectorOpen && !useDrawer ? 'open' : 'closed'}
         onDragOver={(e) => {
           if (!onAddFiles) return;
@@ -138,26 +159,34 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
             </div>
           ) : null}
           <ThreadPrimitive.Root className={styles.threadRoot}>
-            <ThreadPrimitive.Viewport className={styles.viewport} autoScroll>
-              <ThreadPrimitive.Empty>
-                <p className={styles.empty}>
-                  {emptyLabel || t('conversation.empty', 'Start the conversation.')}
-                </p>
-              </ThreadPrimitive.Empty>
-              <ThreadPrimitive.Messages
-                components={{
-                  UserMessage: UserMessage,
-                  AssistantMessage: AssistantMessage,
-                  SystemMessage: SystemMessage,
-                }}
-              />
-            </ThreadPrimitive.Viewport>
-
-            {threadEnd ? (
-              <div ref={threadEndRef} className={styles.threadEnd} tabIndex={-1}>
-                {threadEnd}
+            {documentView ? (
+              <div
+                className={styles.document}
+                role="region"
+                aria-label={documentLabel}
+                tabIndex={0}
+              >
+                {question}
+                {documentView}
               </div>
-            ) : null}
+            ) : (
+              <ThreadPrimitive.Viewport className={styles.viewport} autoScroll>
+                <ThreadPrimitive.Empty>
+                  <p className={styles.empty}>
+                    {emptyLabel || t('conversation.empty', 'Start the conversation.')}
+                  </p>
+                </ThreadPrimitive.Empty>
+                <ThreadPrimitive.Messages
+                  components={{
+                    UserMessage: UserMessage,
+                    AssistantMessage: AssistantMessage,
+                    SystemMessage: SystemMessage,
+                  }}
+                />
+              </ThreadPrimitive.Viewport>
+            )}
+
+            {documentView ? null : question}
 
             {error ? (
               <div className={styles.error} role="alert" aria-live="assertive">
@@ -190,66 +219,70 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
               </ul>
             ) : null}
 
-            <div className={styles.composerDock}>
-              <ComposerPrimitive.Root
-                className={`${styles.composer} ${dragging ? styles.dragging : ''}`.trim()}
-              >
-                <div className={styles.composerTools}>
-                  {onAddFiles ? (
-                    <>
-                      <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        multiple
-                        className={styles.fileInput}
-                        onChange={(e) => {
-                          acceptFiles(e.target.files);
-                          e.target.value = '';
-                        }}
-                      />
-                      <IconButton
-                        label={t('conversation.attachImage', 'Attach image')}
-                        onClick={() => fileRef.current?.click()}
-                      >
-                        <Paperclip size={16} />
+            {readOnly ? null : (
+              <div className={styles.composerDock}>
+                <ComposerPrimitive.Root
+                  className={`${styles.composer} ${dragging ? styles.dragging : ''}`.trim()}
+                >
+                  <div className={styles.composerTools}>
+                    {onAddFiles ? (
+                      <>
+                        <input
+                          ref={fileRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          multiple
+                          className={styles.fileInput}
+                          aria-label={t('conversation.attachImage', 'Attach image')}
+                          tabIndex={-1}
+                          onChange={(e) => {
+                            acceptFiles(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                        <IconButton
+                          label={t('conversation.attachImage', 'Attach image')}
+                          onClick={() => fileRef.current?.click()}
+                        >
+                          <Paperclip size={16} />
+                        </IconButton>
+                      </>
+                    ) : null}
+                    {composerLeading}
+                  </div>
+                  <ComposerPrimitive.Input
+                    className={styles.input}
+                    rows={1}
+                    aria-label={placeholderText}
+                    placeholder={placeholderText}
+                    submitOnEnter
+                    onPaste={(e) => {
+                      if (!onAddFiles) return;
+                      const files = Array.from(e.clipboardData.files).filter((f) =>
+                        isAllowedImageMime(f.type),
+                      );
+                      if (files.length) {
+                        e.preventDefault();
+                        onAddFiles(files);
+                      }
+                    }}
+                  />
+                  <div className={styles.composerActions}>
+                    {composerTrailing}
+                    <ComposerPrimitive.Cancel asChild>
+                      <Button tone="ghost" size="sm" className={styles.cancelBtn}>
+                        <Square size={14} /> {t('conversation.stop', 'Stop')}
+                      </Button>
+                    </ComposerPrimitive.Cancel>
+                    <ComposerPrimitive.Send asChild>
+                      <IconButton label={t('conversation.send', 'Send')} tone="brand">
+                        <Send size={16} />
                       </IconButton>
-                    </>
-                  ) : null}
-                  {composerLeading}
-                </div>
-                <ComposerPrimitive.Input
-                  className={styles.input}
-                  rows={1}
-                  aria-label={t('conversation.placeholder', 'Write a message…')}
-                  placeholder={t('conversation.placeholder', 'Write a message…')}
-                  submitOnEnter
-                  onPaste={(e) => {
-                    if (!onAddFiles) return;
-                    const files = Array.from(e.clipboardData.files).filter((f) =>
-                      isAllowedImageMime(f.type),
-                    );
-                    if (files.length) {
-                      e.preventDefault();
-                      onAddFiles(files);
-                    }
-                  }}
-                />
-                <div className={styles.composerActions}>
-                  {composerTrailing}
-                  <ComposerPrimitive.Cancel asChild>
-                    <Button tone="ghost" size="sm" className={styles.cancelBtn}>
-                      <Square size={14} /> {t('conversation.stop', 'Stop')}
-                    </Button>
-                  </ComposerPrimitive.Cancel>
-                  <ComposerPrimitive.Send asChild>
-                    <IconButton label={t('conversation.send', 'Send')} tone="brand">
-                      <Send size={16} />
-                    </IconButton>
-                  </ComposerPrimitive.Send>
-                </div>
-              </ComposerPrimitive.Root>
-            </div>
+                    </ComposerPrimitive.Send>
+                  </div>
+                </ComposerPrimitive.Root>
+              </div>
+            )}
             {footer}
           </ThreadPrimitive.Root>
         </div>

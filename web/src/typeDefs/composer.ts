@@ -153,6 +153,7 @@ export interface ComposerSessionView {
           referenced_files?: ContextFileRef[];
           [key: string]: unknown;
         };
+    scope?: { in_scope?: string[]; out_of_scope?: string[] };
     constraints?: string[] | Record<string, unknown>;
     decisions?: string[];
     assumptions?: Array<string | { value?: string; status?: string; confidence?: string }>;
