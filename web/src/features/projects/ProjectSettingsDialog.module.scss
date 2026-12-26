@@ -1,0 +1,7 @@
+.field {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-1);
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}

@@ -1,0 +1,109 @@
+.frame {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nx-font-size-sm);
+
+  th,
+  td {
+    padding: var(--nx-space-3) var(--nx-space-4);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  thead th {
+    background: var(--nx-bg-elevated);
+    color: var(--nx-muted);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--nx-border);
+
+    &:hover {
+      background: var(--nx-surface-hover);
+    }
+  }
+}
+
+.identity {
+  min-width: 0;
+  font-weight: 400;
+}
+
+.title,
+.agents,
+.compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-1) var(--nx-space-2);
+  overflow-wrap: anywhere;
+}
+
+.path,
+.branch {
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.path {
+  display: block;
+  margin-top: 2px;
+  color: var(--nx-muted);
+}
+
+.compact {
+  margin-top: var(--nx-space-2);
+  gap: var(--nx-space-1) var(--nx-space-3);
+}
+
+.muted {
+  color: var(--nx-muted);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nx-space-1);
+
+  button {
+    min-height: max(var(--nx-touch-min), 30px);
+  }
+}
+
+/* The surface is the container: a split pane gets the same rows as a phone. */
+@container (min-width: 820px) {
+  .compact {
+    display: none;
+  }
+}
+
+@container (max-width: 819px) {
+  .wide {
+    display: none;
+  }
+}
+
+@container (max-width: 520px) {
+  .table {
+    th,
+    td {
+      padding: var(--nx-space-3);
+    }
+
+    td {
+      padding-left: 0;
+    }
+  }
+}

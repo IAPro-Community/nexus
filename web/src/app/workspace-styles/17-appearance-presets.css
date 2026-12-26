@@ -9,21 +9,6 @@
   background: var(--nx-bg-elevated);
 }
 
-:root[data-finish="flat"] .nx-desktop-card--active {
-  background: var(--nx-surface);
-}
-
-:root[data-finish="flat"] .nx-desktop-card:hover {
-  transform: none;
-  box-shadow: var(--nx-shadow-sm);
-}
-
-:root[data-finish="flat"] .nx-desktop-avatar {
-  background: var(--nx-accent);
-  color: var(--nx-accent-contrast);
-  box-shadow: none;
-}
-
 :root[data-finish="flat"] .nx-desktop-window[data-active="true"] {
   box-shadow: var(--nx-shadow-md);
 }
@@ -87,25 +72,6 @@
 
 :root[data-finish="subtle-gradient"] .nx-flow-canvas {
   background: linear-gradient(180deg, var(--nx-bg-elevated), var(--nx-bg));
-}
-
-:root[data-finish="subtle-gradient"] .nx-desktop-card--active {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--nx-accent) 5%, var(--nx-surface)),
-    var(--nx-surface)
-  );
-}
-
-:root[data-finish="subtle-gradient"] .nx-desktop-card:hover {
-  transform: none;
-  box-shadow: var(--nx-shadow-sm);
-}
-
-:root[data-finish="subtle-gradient"] .nx-desktop-avatar {
-  background: var(--nx-accent);
-  color: var(--nx-accent-contrast);
-  box-shadow: none;
 }
 
 :root[data-finish="subtle-gradient"] .nx-desktop-window[data-active="true"] {
@@ -217,10 +183,6 @@
 :root[data-finish="flat"] .nx-composer-flow-inspector-pane {
   box-shadow: none;
   background: var(--nx-bg-elevated);
-}
-
-:root[data-finish="flat"] .nx-desktop-card:hover {
-  box-shadow: none;
 }
 
 :root[data-finish="flat"] .nx-splash-card {

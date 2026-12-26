@@ -137,7 +137,8 @@ try {
   git('symbolic-ref', 'HEAD', 'refs/heads/fixture/other');
   await page.goto(origin + '/p/' + encodeURIComponent(project.id) + '/projects');
   const read = page.waitForResponse((res) => res.url().endsWith('/git/branches'));
-  await click('Configurações do Projeto');
+  await page.getByRole('button', { name: /^Ações de / }).click();
+  await page.getByRole('menuitem', { name: 'Configurações do Projeto' }).click();
   const dialog = page.getByRole('dialog');
   assert.equal((await (await read).json()).current_branch, 'fixture/other');
   await dialog.locator('input').first().fill('Renamed');

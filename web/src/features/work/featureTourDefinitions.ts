@@ -322,6 +322,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   projects: [
     {
+      id: 'projects-list',
+      target: '[data-tour="projects-list"]',
+      title: 'tour.projectsListTitle',
+      body: 'tour.projectsListBody',
+    },
+    {
       id: 'workspace-sharing',
       target: '[data-tour="workspace-sharing-card"]',
       title: 'tour.workspaceSharingTitle',

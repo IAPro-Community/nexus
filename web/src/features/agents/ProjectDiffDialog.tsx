@@ -25,6 +25,8 @@ interface ProjectDiffDialogProps {
   onClose: () => void;
   project: Project;
   agents: Agent[];
+  /** Folder to review first; the project's own folder when absent. */
+  workspace?: string;
   onSentToAgent?: (agent: Agent) => void;
 }
 
@@ -40,12 +42,13 @@ const DesktopDiffDialog: React.FC<ProjectDiffDialogProps> = ({
   onClose,
   project,
   agents,
+  workspace = '',
   onSentToAgent,
 }) => {
   const { t } = useTranslation();
   const safeAgents = asArray<Agent>(agents);
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
-  const [selectedWorktree, setSelectedWorktree] = useState('');
+  const [selectedWorktree, setSelectedWorktree] = useState(workspace);
   const [scope, setScope] = useState<GitDiffScope>('all');
   const [diff, setDiff] = useState<GitDiffResult | null>(null);
   const [loading, setLoading] = useState(false);

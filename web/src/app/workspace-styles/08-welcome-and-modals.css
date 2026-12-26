@@ -168,10 +168,6 @@
 }
 
 /* Project Manager Modal */
-.nx-project-manager {
-  display: grid;
-  gap: 12px;
-}
 .nx-pm-subtitle {
   margin: 0;
   color: var(--nx-muted);

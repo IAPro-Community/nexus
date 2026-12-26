@@ -336,6 +336,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'visual-diff',
   },
   {
+    id: 'projects-in-one-list',
+    revision: 1,
+    surfaces: ['projects'],
+    openSurface: 'projects',
+    target: '[data-tour="projects-list"]',
+    title: 'discovery.projectsListTitle',
+    summary: 'discovery.projectsListBody',
+    tourStep: 'projects-list',
+  },
+  {
     id: 'workspace-sharing-viewer-grants',
     revision: 1,
     surfaces: ['projects'],

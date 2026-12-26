@@ -214,6 +214,7 @@ export const WorkspaceSurfaceHost: React.FC<{
           projects={projects}
           selectedProject={project}
           agents={agents}
+          runtimes={runtimes}
           onSelectProject={onSelectProject}
           onProjectCreated={onProjectCreated}
           onProjectUpdated={onProjectUpdated}

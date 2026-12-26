@@ -86,9 +86,6 @@
   }
 }
 @media (max-width: 1100px) {
-  .nx-metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .nx-overview-columns,
   .nx-resource-layout {
     grid-template-columns: 1fr;
@@ -251,7 +248,6 @@
   .nx-inline-create {
     min-width: 0;
   }
-  .nx-metric-grid,
   .nx-config-grid {
     grid-template-columns: 1fr;
   }
