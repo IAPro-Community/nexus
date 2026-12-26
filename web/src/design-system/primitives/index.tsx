@@ -198,7 +198,7 @@ export const Switch: React.FC<{
 export const Segmented: React.FC<{
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean; title?: string }[];
   ariaLabel: string;
 }> = ({ value, onChange, options, ariaLabel }) => (
   <ChoiceGroup className="nx-segmented" ariaLabel={ariaLabel}>
@@ -208,6 +208,8 @@ export const Segmented: React.FC<{
         data-active={value === option.value ? 'true' : 'false'}
         className="nx-segmented__item"
         key={option.value}
+        disabled={option.disabled}
+        title={option.title}
         onSelect={() => onChange(option.value)}
       >
         {option.label}

@@ -728,7 +728,7 @@ async function main() {
     const terminalsTab = page.locator('.nx-workspace-tab[data-kind="terminals"]').first();
     await terminalsTab.waitFor({ state: 'visible', timeout: 5000 });
     await terminalsTab.click();
-    const windowsMode = page.getByRole('button', { name: /modo de janelas|windows mode/i }).first();
+    const windowsMode = page.getByRole('radio', { name: /^(Janelas|Windows)$/ }).first();
     await windowsMode.waitFor({ state: 'visible', timeout: 5000 });
     await windowsMode.click();
 

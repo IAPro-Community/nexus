@@ -144,6 +144,7 @@ type AttentionDetector struct {
 	lastOSCTitle      string
 	oscTail           string
 	nativeStatus      bool
+	nativeRoot        bool // a report about the agent itself, not a sub-task, was seen
 	lastFingerprint   string
 	runtimeGeneration string
 	lastUpdateAt      time.Time
@@ -255,8 +256,10 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		if len(d.oscTail) > 4096 {
 			d.oscTail = d.oscTail[len(d.oscTail)-4096:]
 		}
-		if status, ok := extractOSC7501(d.oscTail); ok {
-			d.oscTail = ""
+		reports, consumed := parseOSC7501(d.oscTail)
+		d.oscTail = d.oscTail[consumed:]
+		applied := false
+		for _, status := range reports {
 			// A child process can also write program-status frames. Never
 			// use a child's completion to mark the coding agent as done.
 			app := strings.ToLower(status.App)
@@ -264,10 +267,21 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 			ownsStatus := app == provider ||
 				(provider == "agy" && (app == "antigravity" || app == "antigravity-cli")) ||
 				(provider == "claude" && app == "claude-code")
-			if ownsStatus {
-				d.applyNativeStatusLocked(status, "osc7501", "", nil)
-				return
+			if !ownsStatus {
+				continue
 			}
+			applied = true
+			if status.ID == "" {
+				d.nativeRoot = true
+			} else if (d.nativeRoot || strings.Contains(status.ID, "/")) && status.State != "blocked" {
+				// A sub-task that ends does not end the agent's turn. One that
+				// asks something still needs the user.
+				continue
+			}
+			d.applyNativeStatusLocked(status, "osc7501", "", nil)
+		}
+		if applied {
+			return
 		}
 		if d.nativeStatus {
 			return
@@ -342,7 +356,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		}
 
 		if reason == "" && lastLine != "" && isLiveErrorLine(lastLine) {
-			state = registry.StateFailed
+			// Printed text never proves that the process ended: see
+			// applyNativeStatusLocked. waitProcess records a real exit.
 			reason = "ERROR"
 			kind = AttentionError
 			attentionCtx = lastLine
@@ -567,9 +582,8 @@ func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, in
 	case "cancelled":
 		reason, kind = "CANCELLED", AttentionIdle
 	case "error":
-		if source == "osc7501" {
-			state = registry.StateFailed
-		}
+		// The turn failed, not the process. FAILED is final in the registry and
+		// would silence every later question of a session that is still open.
 		reason, kind = "ERROR", AttentionError
 	case "idle":
 		reason, kind = "IDLE", AttentionIdle
@@ -655,6 +669,7 @@ func (d *AttentionDetector) Clear() {
 	d.lastPrompt = PromptKindNone
 	d.lastFingerprint = ""
 	d.nativeStatus = false
+	d.nativeRoot = false
 	d.lastState = registry.StateStopped
 }
 

@@ -42,14 +42,19 @@ func TestRemoteRotationPreservesDeviceAndRole(t *testing.T) {
 	}
 	select {
 	case <-revoked:
+		t.Fatal("rotation interrupted an already-open session watcher")
 	default:
-		t.Fatal("rotation did not invalidate old session watcher")
 	}
 	if _, err := a.RotateSession(old.ID); err == nil {
 		t.Fatal("revoked session could rotate again")
 	}
 	if !a.RevokeDevice(device) || a.SessionActive(next.ID) {
 		t.Fatal("device revocation did not reach renewed session")
+	}
+	select {
+	case <-revoked:
+	default:
+		t.Fatal("device revocation did not invalidate the old session watcher")
 	}
 }
 

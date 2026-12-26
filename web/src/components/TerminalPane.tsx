@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Terminal } from 'xterm';
 import type { FitAddon } from 'xterm-addon-fit';
 import type { SearchAddon } from 'xterm-addon-search';
+import { Button } from '../design-system';
 import { createTerminalBundle } from '../nexus/terminalFactory';
 import {
   Shield,
@@ -22,7 +23,14 @@ import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/termina
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
 import { createTerminalFitController } from '../nexus/terminalFitController';
 import { observeTerminalPaneResize } from './terminalPaneResize';
-import { TERMINAL_CONNECT_TIMEOUT_MS } from '../nexus/agentTerminalModel';
+import { applyTerminalPaneLease } from './terminalPaneLease';
+import {
+  TERMINAL_CONNECT_TIMEOUT_MS,
+  clearTerminalMissionRecovery,
+  promotionMatchesRecovery,
+  readTerminalMissionRecovery,
+  writeTerminalMissionRecovery,
+} from '../nexus/agentTerminalModel';
 import {
   adjustTerminalFontSize,
   getStoredTerminalFontSize,
@@ -42,6 +50,7 @@ import {
 } from '../nexus/terminalInput';
 import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
 import { sendVoiceTranscriptToTerminal } from '../features/voice/terminalVoice';
+import { TerminalActionDialog } from '../nexus/TerminalActionDialog';
 import styles from './TerminalPane.module.scss';
 
 interface TerminalPaneProps {
@@ -69,6 +78,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   onClose,
   onRestart,
 }) => {
+  const recoveryScope = `runtime:${runtimeId}`;
+  const [initialRecovery] = useState(() => readTerminalMissionRecovery(recoveryScope));
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -85,6 +96,17 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
   const [role, setRole] = useState<'CONTROL' | 'VIEW_ONLY'>('VIEW_ONLY');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [promotionStatus, setPromotionStatus] = useState<string>(() =>
+    initialRecovery?.noticeKey ? t(initialRecovery.noticeKey) : '',
+  );
+  const [promotionPrompt, setPromotionPrompt] = useState('');
+  const [missionAdmissionInProgress, setMissionAdmissionInProgress] = useState(false);
+  const [recoverablePrompt, setRecoverablePrompt] = useState(() => initialRecovery?.prompt || '');
+  const admissionPromptRef = useRef('');
+  const admissionPromptIdRef = useRef('');
+  const recoverablePromptRef = useRef(initialRecovery?.prompt || '');
+  const recoverablePromptIdRef = useRef(initialRecovery?.id || '');
+  const recoveryNoticeKeyRef = useRef(initialRecovery?.noticeKey || '');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [customTitle, setCustomTitle] = useState(title || '');
   const [ptyTitle, setPtyTitle] = useState('');
@@ -149,10 +171,15 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   useEffect(() => {
     const terminalContainer = containerRef.current;
     if (!terminalContainer) return;
+    if (recoveryNoticeKeyRef.current) {
+      setPromotionStatus(tRef.current(recoveryNoticeKeyRef.current));
+    }
     setConnecting(true);
     setDisconnected(false);
     setDiagnosticCode('');
     setErrorMsg('');
+    setMissionAdmissionInProgress(false);
+    setPromotionPrompt('');
 
     // Shared construction path (review item 5): theme, fonts, scrollback,
     // link provider, search addon and keyboard semantics come from
@@ -288,6 +315,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       term.options.disableStdin = false;
       setConnecting(false);
       setDiagnosticCode('');
+      if (!recoverablePromptRef.current) setPromotionStatus('');
       if (disposed) return;
       sessionReady = true;
       setErrorMsg('');
@@ -304,6 +332,38 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           // ignore
         }
       }
+    };
+
+    const persistRecoverablePrompt = (id: string, prompt: string, noticeKey: string) => {
+      const nextPrompt = String(prompt || '').trim();
+      if (!nextPrompt) return;
+      const nextId = String(id || '').trim();
+      writeTerminalMissionRecovery(recoveryScope, {
+        id: nextId,
+        prompt: nextPrompt,
+        noticeKey,
+      });
+      recoverablePromptRef.current = nextPrompt;
+      recoverablePromptIdRef.current = nextId;
+      recoveryNoticeKeyRef.current = noticeKey;
+      setRecoverablePrompt(nextPrompt);
+      setPromotionStatus(tRef.current(noticeKey));
+    };
+
+    const clearRecoverablePrompt = (expectedId?: string) => {
+      if (
+        expectedId &&
+        recoverablePromptIdRef.current &&
+        recoverablePromptIdRef.current !== expectedId
+      ) {
+        return;
+      }
+      clearTerminalMissionRecovery(recoveryScope, expectedId);
+      recoverablePromptRef.current = '';
+      recoverablePromptIdRef.current = '';
+      recoveryNoticeKeyRef.current = '';
+      setRecoverablePrompt('');
+      setPromotionStatus('');
     };
 
     ws.onmessage = (event) => {
@@ -332,15 +392,126 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         }
       } else if (msg.type === 'lease') {
         const nextRole = msg.role === 'CONTROL' ? 'CONTROL' : 'VIEW_ONLY';
+        const wasWriterLease = ownsWriterLease;
         ownsWriterLease = nextRole === 'CONTROL';
+        applyTerminalPaneLease(term, nextRole);
         setRole(nextRole);
         if (ownsWriterLease) {
+          setMissionAdmissionInProgress(false);
+          // A repeated CONTROL lease can arrive while a promotion notice is
+          // active. Clear stale lease feedback only when control is newly
+          // granted; otherwise it would hide ASK/STARTING status messages.
+          if (!wasWriterLease) {
+            setErrorMsg('');
+            setDiagnosticCode('');
+            setPromotionStatus('');
+          }
+          setConnecting(false);
+          setDisconnected(false);
           // The new controller must publish its current dimensions even if xterm did not change size.
           fitController.resetLastSentSize();
           safeFit(true);
+        } else if (msg.code === 'MISSION_ADMISSION_IN_PROGRESS') {
+          setMissionAdmissionInProgress(true);
+          setPromotionPrompt('');
+          setPromotionStatus(tRef.current('terminal.promotion.admissionInputPaused'));
+        } else if (msg.code === 'MISSION_ADMISSION_RELEASED') {
+          setMissionAdmissionInProgress(false);
+          setPromotionStatus('');
+        } else {
+          setPromotionPrompt('');
         }
         if (nextRole === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
           window.requestAnimationFrame(() => term.focus());
+        }
+      } else if (msg.type === 'promotion') {
+        const promotionRole = String(msg.role || '').toUpperCase();
+        const message = String(msg.data || '');
+        const promotionCode = String(msg.code || '');
+        const promotionID = String(msg.id || '');
+        if (promotionRole === 'ASK') {
+          setPromotionPrompt(message);
+          setPromotionStatus('');
+        } else if (promotionRole === 'STARTING') {
+          setMissionAdmissionInProgress(true);
+          const prompt = String(msg.prompt || '');
+          if (prompt) {
+            admissionPromptRef.current = prompt;
+            admissionPromptIdRef.current = promotionID;
+          }
+          setPromotionStatus(
+            promotionCode === 'MISSION_ADMISSION_CANCEL_REQUESTED'
+              ? tRef.current('terminal.promotion.cancelRequested')
+              : promotionCode === 'MISSION_ADMISSION_INPUT_PAUSED'
+                ? tRef.current('terminal.promotion.admissionInputPaused')
+                : message || tRef.current('terminal.promotion.missionPending'),
+          );
+        } else if (promotionRole === 'BLOCKED') {
+          setMissionAdmissionInProgress(false);
+          const prompt = String(msg.prompt || admissionPromptRef.current || '');
+          if (prompt) {
+            const noticeKey =
+              promotionCode === 'MISSION_ADMISSION_UNKNOWN'
+                ? 'terminal.promotion.admissionUnknown'
+                : promotionCode === 'MISSION_ADMISSION_BLOCKED'
+                  ? 'terminal.promotion.admissionBlocked'
+                  : 'terminal.promotion.recoveryTitle';
+            persistRecoverablePrompt(
+              promotionID || admissionPromptIdRef.current,
+              prompt,
+              noticeKey,
+            );
+          }
+          setPromotionStatus(
+            promotionCode === 'MISSION_PROMPT_TOO_LARGE'
+              ? tRef.current('terminal.promotion.promptTooLarge')
+              : promotionCode === 'MISSION_ADMISSION_UNKNOWN'
+                ? tRef.current('terminal.promotion.admissionUnknown')
+                : promotionCode === 'MISSION_ADMISSION_BLOCKED'
+                  ? tRef.current('terminal.promotion.admissionBlocked')
+                  : message || tRef.current('terminal.promotion.recoveryTitle'),
+          );
+          admissionPromptRef.current = '';
+          admissionPromptIdRef.current = '';
+        } else if (promotionRole === 'CANCELLED') {
+          setMissionAdmissionInProgress(false);
+          setPromotionPrompt('');
+          if (promotionCode === 'MISSION_ADMISSION_CANCELLED') {
+            const prompt = String(msg.prompt || admissionPromptRef.current || '');
+            if (prompt) {
+              persistRecoverablePrompt(
+                promotionID || admissionPromptIdRef.current,
+                prompt,
+                'terminal.promotion.admissionCancelled',
+              );
+            }
+            setPromotionStatus(message || tRef.current('terminal.promotion.admissionCancelled'));
+          } else {
+            setPromotionStatus('');
+          }
+          admissionPromptRef.current = '';
+          admissionPromptIdRef.current = '';
+        } else if (['PROMOTED', 'FALLBACK'].includes(promotionRole)) {
+          setMissionAdmissionInProgress(false);
+          const matchesRecovery = promotionMatchesRecovery(
+            promotionID,
+            recoverablePromptIdRef.current,
+            admissionPromptIdRef.current,
+            admissionPromptRef.current || String(msg.prompt || ''),
+            recoverablePromptRef.current,
+          );
+          if (matchesRecovery) {
+            clearRecoverablePrompt(recoverablePromptIdRef.current || promotionID || undefined);
+          }
+          admissionPromptRef.current = '';
+          admissionPromptIdRef.current = '';
+          setPromotionStatus(
+            promotionRole === 'FALLBACK'
+              ? tRef.current('terminal.promotion.missionFallback')
+              : tRef.current('terminal.promotion.started'),
+          );
+        } else if (promotionRole === 'DELEGATED') {
+          setPromotionStatus(tRef.current('terminal.promotion.turnDelegated'));
         }
       } else if (msg.type === 'title' && msg.data) {
         const next = String(msg.data).trim();
@@ -353,10 +524,23 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           publishChrome(undefined, true);
         }
       } else if (msg.type === 'error') {
-        setErrorMsg(String(msg.data || 'Terminal error'));
-        setDiagnosticCode('TERMINAL_SERVER_ERROR');
+        setPromotionStatus('');
         term.options.disableStdin = true;
         setConnecting(false);
+        const code = String(msg.code || '');
+        setErrorMsg(
+          code === 'HOST_LEASE_TRANSFER_FAILED' || code === 'HOST_LEASE_WRITE_FAILED'
+            ? tRef.current('terminal.controlUnavailable')
+            : String(msg.data || 'Terminal error'),
+        );
+        setDiagnosticCode(code || 'TERMINAL_SERVER_ERROR');
+        if (code === 'HOST_LEASE_TRANSFER_FAILED' || code === 'HOST_LEASE_WRITE_FAILED') {
+          ownsWriterLease = false;
+          setRole('VIEW_ONLY');
+          setMissionAdmissionInProgress(false);
+          setPromotionPrompt('');
+          return;
+        }
         setDisconnected(true);
       }
     };
@@ -364,6 +548,18 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     ws.onclose = () => {
       window.clearTimeout(connectTimeout);
       if (disposed) return;
+      setMissionAdmissionInProgress(false);
+      setPromotionPrompt('');
+      if (admissionPromptRef.current) {
+        const prompt = admissionPromptRef.current;
+        persistRecoverablePrompt(
+          admissionPromptIdRef.current,
+          prompt,
+          'terminal.promotion.admissionInterrupted',
+        );
+        admissionPromptRef.current = '';
+        admissionPromptIdRef.current = '';
+      }
       term.options.disableStdin = true;
       setConnecting(false);
       setDiagnosticCode((current) => current || 'TERMINAL_CONNECTION_CLOSED');
@@ -379,6 +575,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
     ws.onerror = () => {
       if (disposed) return;
+      setMissionAdmissionInProgress(false);
+      setPromotionPrompt('');
       setConnecting(false);
       setDiagnosticCode((current) => current || 'TERMINAL_TRANSPORT_ERROR');
       term.options.disableStdin = true;
@@ -483,7 +681,53 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       searchAddonRef.current = null;
       bundle.dispose();
     };
-  }, [runtimeId, connectNonce]);
+  }, [runtimeId, recoveryScope, connectNonce]);
+
+  const answerPromotion = (answer: 'y' | 'n') => {
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN || role !== 'CONTROL') {
+      setErrorMsg(t('terminal.controlUnavailable'));
+      setPromotionPrompt('');
+      return;
+    }
+    socket.send(JSON.stringify({ type: 'promotion_answer', data: answer }));
+    setPromotionPrompt('');
+    setPromotionStatus('');
+  };
+
+  const restorePromotionPrompt = () => {
+    const prompt = recoverablePromptRef.current;
+    const terminal = termRef.current;
+    const socket = wsRef.current;
+    if (
+      !prompt ||
+      !terminal ||
+      !socket ||
+      socket.readyState !== WebSocket.OPEN ||
+      role !== 'CONTROL' ||
+      missionAdmissionInProgress
+    )
+      return;
+    terminal.paste(prompt);
+    clearTerminalMissionRecovery(recoveryScope, recoverablePromptIdRef.current);
+    recoveryNoticeKeyRef.current = '';
+    recoverablePromptRef.current = '';
+    recoverablePromptIdRef.current = '';
+    setRecoverablePrompt('');
+    setPromotionStatus(t('terminal.promotion.recoveryInserted'));
+  };
+
+  const dismissPromotionPrompt = () => {
+    clearTerminalMissionRecovery(recoveryScope, recoverablePromptIdRef.current);
+    recoveryNoticeKeyRef.current = '';
+    recoverablePromptRef.current = '';
+    recoverablePromptIdRef.current = '';
+    admissionPromptRef.current = '';
+    admissionPromptIdRef.current = '';
+    setRecoverablePrompt('');
+    setPromotionPrompt('');
+    setPromotionStatus('');
+  };
 
   // Retry always reattaches the existing PTY; transport failure is not proof the process died.
   const handleRestart = () => {
@@ -608,6 +852,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     <div
       className={styles.terminalPaneRoot}
       data-chrome={hideHeader ? 'window' : 'full'}
+      data-terminal-role={role}
       onPointerDown={(e) => {
         const target = e.target as HTMLElement | null;
         if (
@@ -695,13 +940,13 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           </div>
 
           <div className={styles.terminalActions} data-terminal-actions>
-            {errorMsg && (
+            {errorMsg ? (
               <span
                 className={`${styles.terminalErrorText} text-[var(--nx-danger)] font-sans text-xs`}
               >
                 {errorMsg}
               </span>
-            )}
+            ) : null}
 
             <VoiceCaptureButton
               sessionKey={runtimeId}
@@ -810,6 +1055,59 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           />
         </div>
       )}
+
+      {errorMsg || promotionStatus || recoverablePrompt ? (
+        <div
+          className={styles.promotionStatus}
+          role="status"
+          aria-live="polite"
+          data-tone={errorMsg ? 'danger' : 'warning'}
+          data-terminal-promotion-status
+        >
+          <div className={styles.promotionStatusHeader}>
+            <p>{errorMsg || promotionStatus || t('terminal.promotion.recoveryTitle')}</p>
+            {promotionStatus && (
+              <button
+                type="button"
+                className={styles.terminalPromotionDismiss}
+                aria-label={t('terminal.promotion.dismissStatus')}
+                title={t('terminal.promotion.dismissStatus')}
+                onClick={() => setPromotionStatus('')}
+              >
+                <XSquare size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {recoverablePrompt && (
+            <details className={styles.promotionRecoveryDetails}>
+              <summary>{t('terminal.promotion.recoveryPrompt')}</summary>
+              <pre>{recoverablePrompt}</pre>
+            </details>
+          )}
+          {recoverablePrompt && (
+            <div className={styles.promotionRecoveryActions}>
+              <Button
+                tone="brand"
+                onClick={restorePromotionPrompt}
+                disabled={
+                  role !== 'CONTROL' || connecting || disconnected || missionAdmissionInProgress
+                }
+              >
+                {t('terminal.promotion.restore')}
+              </Button>
+              <Button onClick={dismissPromotionPrompt}>
+                {t('terminal.promotion.dismissRecovery')}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <TerminalActionDialog
+        promotion={promotionPrompt || undefined}
+        onCancel={() => answerPromotion('n')}
+        onPromotionAnswer={answerPromotion}
+      />
 
       {/* xterm container */}
       <div

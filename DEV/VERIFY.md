@@ -1,3 +1,127 @@
+## 2026-12-26T04:33Z — rodada 4 (terminal mobile: 8 harnesses, anexos, leitor/cópia e E2Es seriais)
+
+- **Backend:** `TestRuntimeAttachmentUpload` (`-race`) → **PASS 8/8 (`9.261s`)**; `golangci-lint run --allow-parallel-runners ./internal/control/web` → **PASS (`0 issues.`)**.
+- **Web estático e unitários:** Prettier (`PhoneTerminal.module.scss`, mobile, locales, `06-responsive-core.css`), `lint:styles`, `check:styles` (**6/6**, 0 regressões, 77 melhorias de baseline), `tsc --noEmit`, `eslint` (`mobile`, `api.ts`, `featureAnnouncements*`), Vitest (`src/features/mobile`, `i18n.test.ts`, `featureAnnouncements.test.ts`, `featureReveal.test.ts`, `tourTargets.test.ts`) → **PASS**.
+- **Build budgets:** `dist/` **7826.2 / 8000.0 KB (2% headroom)**, `bundle.css` **439.6 / 500.0 KB (12%)**, `bundle.js` **185.5 / 220.0 KB (16%)**, `nex-v2.js` **247.6 / 270.0 KB (8%)**, `nex-v2.css` **46.7 / 50.0 KB (7%)**.
+- **E2Es seriais (`task-1706`, exit 0):** `npm --prefix web run test:e2e:mobile-flow` → **PASS 23/23 (`137s`)** (após `.typing .primarySlot, .typing .voice { flex: 0 0 auto; }` em `PhoneTerminal.module.scss` e filtro `frame.type === 'input'` no mock `socket.send` em `e2e-mobile-flow.mjs:1051-1066`); `npm --prefix web run test:e2e:pwa-lifecycle` → **PASS 7/7**.
+- **Subagentes somente leitura:** `Backend Concurrency & Security Verifier` (`ZERO CONCRETE DEFECTS REMAIN IN THIS SCOPE.`) e `Frontend PWA & Docs Verifier` (`ZERO concrete defects remain across all 6 verified fixes.`).
+- **8 harnesses explícitos (`terminalProfiles.ts`):** `codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell` (91 comandos, 47 atalhos, descrições i18n `mobile.harnessDesc.*`).
+- **Arquivos não rastreados (não commitados):** `internal/control/web/handlers_runtime_attachments.go`, `handlers_runtime_attachments_test.go`, `web/src/features/mobile/usePhoneTerminalMission.ts`, `terminalProfiles.ts`, `terminalProfiles.test.ts`, `TerminalReadCopySheet.{module.scss,tsx,test.tsx}`, `TerminalCommandSheet.{module.scss,tsx,test.tsx}`.
+- **Gates externos ainda pendentes:** aparelhos físicos iOS/Android, testes reais de `Shift+Enter` por CLI em dispositivos, APNs/FCM/VAPID/STT reais, leitor de tela real, piloto com usuários e proveniência visual exact-SHA.
+
+## 2026-12-26T03:45Z — rodada 3 (cópia do terminal móvel, timeout de `acquire`, links históricos e `null-arrays`)
+
+- **PASS:** Vitest focado **8/8 arquivos (88/88 testes)** (`phoneTerminalViewport.test.ts` 8/8, `PhoneTerminalScreen.test.tsx` 15/15, `TerminalKeyRow.test.tsx` 2/2, `InstallAppInvite.test.tsx` 3/3, `PhoneDiffReview.test.tsx` 8/8, `featureAnnouncements.test.ts` 15/15, `featureReveal.test.ts` 21/21, `tourTargets.test.ts` 16/16); Node scripts **24/24** (`web/scripts/*.node-test.mjs`); `check:styles` **6/6 (0 regressões)**; `lint:styles` **PASS**; Prettier focado **PASS**; `make version-check` **PASS (`1.0.1`)**; `make security GO_TAGS=gtk3` **PASS (`No vulnerabilities found`)**; `git diff --check` **PASS**.
+- **`make web-verify` (antes das edições concorrentes de `work/` e `AgentTerminal.tsx`):** `null-arrays` corrigido em `ChatTeamProposalCard.tsx:58` → **PASS** (`typecheck`, `lint`, `stylelint`, `null-arrays`, `test`, `i18n`, `build`, `embed-sync`, `ui-markers` **PASS**; único fail foi `format` em `AgentTerminal.tsx` concorrente).
+- **`docs-verify --defer-visual-provenance`:** **PASS exit 0** (325 Markdown, 33 assets) após corrigir os 2 links mortos (`08-code-quality-audit.md:34` e `RELEASE_IMPLEMENTATION_AUDIT_2026-10-28.md:32`). Posteriormente passou a acusar apenas `FlowPipeline.test.tsx` removido por sessão concorrente em `work/`.
+- **Revisões independentes:** `Frontend PWA & Docs Verifier` (**zero defeitos funcionais**; P3 `discovery.mobileTerminalBody` corrigido nos 3 idiomas) e Nexus Claude ([claude-goal-round3-final](../.omx/artifacts/claude-goal-round3-final-20261226T033741Z.md): **`Veredito: OK`**).
+- **Bloqueios concorrentes externos (não tocados):** `FlowDraftEditor.tsx` + 6 `Flow*.tsx` (`./FlowEditor.module.scss` ausente quebrando `web build`/`tsc`/E2Es), `AgentTerminal.tsx` (Prettier), `usePushNotifications.test.tsx` (`Uint8Array` vs `ArrayBuffer`), `handler_terminal.go` (2 `QF1001`) e `handlers_git_verification_test.go` (editado às `23:42:45`, 2 subtestes divergentes). Reexecutar `web build`, `test:e2e:pwa-lifecycle`, `test:e2e:mobile-flow` e `docs-verify` assim que a sessão concorrente de `work/` concluir.
+
+## 2026-12-26T03:22Z — rodada 2 `/goal` (5 lacunas locais + avaliação mobile/terminal + auditoria tripla)
+
+- `make lint-go GO_TAGS=gtk3` (rodada 2) e `golangci-lint run --allow-parallel-runners ./internal/control/web` (pós-fix multipacote) → **PASS** (`0 issues`); `make security GO_TAGS=gtk3` → **PASS** (`No vulnerabilities found`); versão `1.0.1`; build isolado `/tmp/nexus-terminal-final-audit` (`go1.26.12`) → **PASS**.
+- `go test -race -count=1 ./internal/control/web ./internal/control/host ./internal/control/protocol` (rodada 2) → **PASS** (`503.153s` / `7.650s` / `3.568s`, 0 races).
+- `go test -race -v ./internal/control/web -run '^TestProjectGitDiffVerification$'` (pós-fix multipacote + SHA vazio → `missing` + `GlobalVerifications`) → **PASS 12/12** (`43.996s`, 0 races).
+- Web rodada 2: `tsc --noEmit`, `eslint src`, `stylelint`, `check:styles` → **PASS**; Node tests → **PASS 27/27**; Vitest → **PASS 267/267 arquivos (1.668 testes)**. Pós-correções: `PhoneTerminalScreen.test.tsx` **12/12 PASS**, `InstallAppInvite.test.tsx` **3/3 PASS**.
+- Web build final → **PASS**: `dist/` **7823.9 / 8000.0 KB (2% headroom)**, `bundle.css` **449.4 / 500.0 KB (10% headroom)**, `bundle.js` **185.5 / 220.0 KB**, `nex-v2.js` **247.6 / 270.0 KB**, `nex-v2.css` **46.7 / 50.0 KB**.
+- E2Es seriais: `test:e2e:agent-terminal-follow` → **PASS 7/7**; `test:e2e:pwa-lifecycle` → **PASS 7/7**; `test:e2e:mobile-flow` → **PASS 22/22 (82s)** após o ajuste `commitSHA == ""` → `missing` (inclui 3 auditorias Axe na rodada 2). `git diff --check` → **PASS**.
+- Confirmação final tripla: `Frontend PWA & Docs Verifier` (**zero defeitos concretos restantes**), `Backend Concurrency & Security Verifier` (**zero defeitos concretos restantes**), e Nexus Claude ([claude-goal-round2-recheck](../.omx/artifacts/claude-goal-round2-recheck-20261226T032016Z.md) → [claude-goal-round2-final](../.omx/artifacts/claude-goal-round2-final-20261226T032218Z.md): **`Veredito: OK`**). Auditoria intermediária: [claude-goal-round2-confirm](../.omx/artifacts/claude-goal-round2-confirm-20261226T031131Z.md).
+- Branch `release/v1.0.0` (worktree compartilhada dirty preservada; nenhum commit, push, merge, deploy ou instalação local). Detalhes em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## 2026-12-26T02:14Z — fechamento `/goal` (7 lacunas locais + 9 correções da auditoria tripla)
+
+- `PATH="/home/desenvolvedor/go/bin:$PATH" PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot PKG_CONFIG_PATH=... make quality GO_TAGS=gtk3` → **PASS** (Prettier limpo, `golangci-lint` 0 issues, `go test ./...`, Vitest **258/258 arquivos / 1.597 testes**, contrato de versão `1.0.1`).
+- `make security GO_TAGS=gtk3` → **PASS** (`No vulnerabilities found`). Build isolado `/tmp/nexus-terminal-final-audit` (`go1.26.12`) → **PASS** (sem instalação local).
+- `go test -race -count=1`: `internal/control/web` **PASS (497.832s)**, `internal/control/host` **PASS (16.190s)**, `internal/control/protocol` **PASS (3.565s)**, `internal/nexus` **PASS (1124.352s)**, `internal/nexus/store` zero races (única falha foi o orçamento wall-clock não-race de `TestCostLedgerTenThousandObservationReconciliationUnderBudget` em `1m22s` vs `1m0s` sob `-race`; sem `-race`, **PASS em 7.27s**).
+- `make web-verify` → **PASS 10/10** ([FRONTEND_2026-12-26T01-54-58Z](validation/FRONTEND_2026-12-26T01-54-58Z.md)). Build final E2E: `dist/` **7824.1/8000.0 KB (2% headroom)**, `bundle.css` **477.9/500.0 KB (4% headroom)**, `bundle.js` **185.5/220.0 KB**, `nex-v2.js` **247.6/270.0 KB**, `nex-v2.css` **46.7/50.0 KB**.
+- Node tests (`service-worker-push.node-test.mjs` incluído) → **PASS 27/27**.
+- E2Es seriais: `test:e2e:agent-terminal-follow` → **PASS 7/7**; `test:e2e:pwa-lifecycle` → **PASS 7/7**; `test:e2e:mobile-flow` → **PASS 22/22 (93s)** incluindo 3 auditorias Axe (inbox `390×844`, terminal `320×400`, diff review + ask form `390×844`).
+- `node scripts/docs-verify.mjs --defer-visual-provenance` → **PASS** (325 Markdown, 33 assets); `git diff --check` → **PASS**. `docs-verify` padrão segue **BLOCKED** por proveniência visual exact-SHA em worktree dirty.
+- Confirmação final tripla: `Frontend PWA & Docs Verifier` (**zero defeitos concretos restantes**), `Backend Concurrency & Security Verifier` (**zero defeitos concretos restantes**), e Nexus Claude ([claude-goal-final-confirm](../.omx/artifacts/claude-goal-final-confirm-20261226T020433Z.md): **`nenhum achado concreto restante no escopo revisado`**). Auditoria anterior: [claude-goal-final-verify](../.omx/artifacts/claude-goal-final-verify-20261226T005428Z.md).
+- Branch `release/v1.0.0` (commits concorrentes avançaram `HEAD` para `9508835f`, preservados); nenhum commit, push, merge, deploy ou instalação local. Detalhes em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## 2026-12-25T21:47Z — fechamento da sessão de terminal e três rechecks Nexus Claude
+
+- `PATH="/home/desenvolvedor/go/bin:$PATH" PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot PKG_CONFIG_PATH=... make quality GO_TAGS=gtk3` → **PASS**; Prettier limpo, `golangci-lint` 0 issues, `go test ./...` verde, Vitest **253/253 arquivos (1.573 testes)** e contrato de versão `1.0.1`.
+- `make security GO_TAGS=gtk3` → **PASS** (`No vulnerabilities found`). Build isolado `/tmp/nexus-terminal-final-audit` (`go1.26.12`) → **PASS** (sem instalação local).
+- `go test -race -p 1 ./internal/control/web ./internal/control/host ./internal/control/protocol ./internal/nexus ./internal/nexus/store -run 'TestTerminalMissionAdmission|TestTerminalOutput|TestObserverAttach|TestAttachedStream|TestAttachedTerminalControl|TestTerminalHub|TestTerminalInputReceipt|TestAskAgent|TestSubmitPrompt|TestRespondToAttention|TestAttention|TestBroker|TestHost' -count=1 -timeout=8m` → **PASS** nos cinco pacotes (`web` 29.0s, `host` 1.7s, `protocol` 1.0s, `nexus` 29.4s, `store` 7.8s). Testes focados novos `-race` (P2-A, P2-B, P3) → **PASS**. Estresse anterior `-race -count=20` em `TestTerminalMissionAdmissionCanBeCancelledFromAnotherConnection` / `TestBrokerReplaysActiveMissionAdmissionAndCancellationAfterReconnect` → **20/20 PASS**.
+- `make web-verify` → **PASS 10/10** ([FRONTEND_2026-12-25T21-41-31Z](validation/FRONTEND_2026-12-25T21-41-31Z.md)); `dist/` **7833.6/8000.0 KB (2% headroom)**, `bundle.css` **483.5/500.0 KB (3% headroom)**, `bundle.js` **185.5/220.0 KB**, `nex-v2.js` **247.6/270.0 KB**, `nex-v2.css` **46.7/50.0 KB**.
+- E2Es seriais: `test:e2e:agent-terminal-follow` → **PASS (7 checks)**; `test:e2e:pwa-lifecycle` → **PASS (7/7)**; `test:e2e:mobile-flow` → **PASS (21 checks, 76s)** após reexecução isolada (na execução em lote houve falha de margem no timer simulado de 12s em `slow Mission admission`).
+- `node scripts/docs-verify.mjs --defer-visual-provenance` → **PASS** (325 Markdown, 33 assets); `git diff --check` → **PASS**. `docs-verify` padrão segue **BLOCKED** pela proveniência visual exact-SHA em worktree dirty.
+- Verificação adversarial somente leitura via `nexus claude:pessoal`: [recheck 1](../.omx/artifacts/claude-terminal-final-recheck-20261225T210941Z.md) → [recheck 2](../.omx/artifacts/claude-terminal-final-recheck2-20261225T213302Z.md) → [recheck 3](../.omx/artifacts/claude-terminal-final-recheck3-20261225T214720Z.md) (**nenhum achado concreto restante no escopo revisado**).
+- Branch `release/v1.0.0` @ `dbd4a028`, worktree dirty preservada; nenhum commit, push, merge, deploy ou instalação local. Detalhes em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## 2026-12-25T17:47Z — red-team terminal pós-correção
+
+- `PKG_CONFIG_SYSROOT_DIR=/tmp/nexus-usage-builddeps-DOYPhU/sysroot PKG_CONFIG_PATH=... make quality GO_TAGS=gtk3` → **PASS**; Go `./...`, staticcheck 0, Web 247 arquivos/1.548 Vitest e contrato de versão.
+- `make security GO_TAGS=gtk3` → **PASS**, sem vulnerabilidades. `go build -tags=gtk3 -trimpath -buildvcs=false -o /tmp/nexus-terminal-postfix-audit ./cmd/nexus` e `/tmp/nexus-terminal-postfix-audit --version` → **PASS**.
+- `go test -race -p 1 ./internal/control/web ./internal/control/host ./internal/control/protocol ./internal/nexus ./internal/nexus/store -run 'TestTerminalMissionAdmission|TestTerminalOutput|TestObserverAttach|TestAttachedStreamResynchronizesAfterTypedRPCPrefix|TestAttachedStreamDropsMalformedControlRequest|TestAttachedTerminalControl|TestTerminalHub|TestTerminalInputReceipt|TestAskAgentDistinguishesKnownNotSent|TestSubmitPromptDialFailure' -count=1 -timeout=6m` → **PASS** nos cinco pacotes. Race integral do repositório não foi executado.
+- E2E serial: `npm --prefix web run test:e2e:agent-terminal-follow` → **PASS, seis checks**; `test:e2e:pwa-lifecycle` → **PASS 7/7**; `test:e2e:mobile-flow` → **PASS, 21 checks**. Builds respeitaram budget 7842,8/8000 KB e CSS 493,8/500 KB.
+- `node scripts/docs-verify.mjs --defer-visual-provenance` → **PASS**, 325 Markdown e 33 assets; `git diff --check` → **PASS**. A verificação padrão → **BLOCKED**: manifest visual stale e não certifica alterações visuais locais para `35f41b6c`; nenhuma captura/SHA foi inventada.
+- Ver [revisão final suplementada](validation/FINAL_REVIEW_2026-12-25.md) e [parecer Claude integral](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md).
+- Branch `release/v1.0.0` @ `dbd4a028`, worktree dirty anterior preservada; nenhum commit/push/merge/deploy. Proveniência visual exact-SHA, aparelhos, voz/STT real, usuário piloto e adoção permanecem não validados.
+
+## Verificação anterior — 2026-12-25T15:18Z
+
+`make web-verify` → **PASS 10/10**, 247 arquivos/1.547 Vitest; [relatório](validation/FRONTEND_LATEST.md).
+- `npm --prefix web run test:e2e:agent-terminal-follow` → **PASS** sem execução E2E concorrente; `npm --prefix web run test:e2e:pwa-lifecycle` → **PASS 7/7**. A tentativa terminal concorrente falhou copiando build/embed compartilhado (`ENOENT`) e passou ao repetir serialmente.
+- `npm --prefix web run test:e2e:mobile-flow` → **PASS, 14 fluxos**, incluindo 320×400, digitação direta, editor opcional, ditado simulado, rascunho preservado após rejeição e recuperação de Mission.
+- `go test ./internal/nexus/store ./internal/control/web -count=1` → **PASS**, sem cache; race `go test -race -p 1 -timeout=5m ./internal/nexus/store ./internal/control/web -run 'TestTerminalInputReceipt|TestTerminalHub(InputReceipt|WithholdsOutcome|ReceiptClaim)' -count=1` → **PASS**.
+- `make lint-go` → **PASS**, 0 issues; `make security` → **PASS**, sem vulnerabilidades; `docs-verify --defer-visual-provenance` e `git diff --check` → **PASS**. Docs verify padrão continua **BLOCKED** por proveniência visual stale. SHA-256 do conteúdo pode ser dictionary-tested depois de DB leak. Sem aparelho/provider/piloto.
+- A suíte completa `make test-go` passou antes desta última delta; após os ajustes, os dois pacotes tocados completos e o race direcionado foram reexecutados. Full-repo race não validado.
+- Ver [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## Revisão de entrega segura do prompt/PWA — 2026-12-25T15:09Z
+
+- `make web-verify` → **PASS 10/10**, 247 arquivos / 1.546 testes; detalhes e orçamento por artefato em [FRONTEND_LATEST](validation/FRONTEND_LATEST.md).
+- `npm --prefix web run test:e2e:agent-terminal-follow` → **PASS** (recuperação por rejeição/reinserção, desconexão antes de ACK e timeout sem replay). `npm --prefix web run test:e2e:pwa-lifecycle` → **PASS 7/7**, incluindo verificação direta de CacheStorage.
+- `make test-go` → **PASS**, execução completa com GTK sysroot e HOME/XDG temporários; status 0 em `/tmp/nexus-test-go-final-confirmed-20261225.status` e log correspondente. `go test ./internal/nexus/store ./internal/control/web -count=1` → **PASS**.
+- Testes race direcionados para recibos/hub → **PASS**. `make lint-go` → **PASS**, 0 issues; `make security` → **PASS**, sem vulnerabilidades, ambos com o sysroot GTK existente em `/tmp/nexus-usage-builddeps-DOYPhU/sysroot`.
+- `node scripts/docs-verify.mjs --defer-visual-provenance` → **PASS**. `node scripts/docs-verify.mjs` → **BLOCKED** por proveniência visual desatualizada em worktree dirty; não foi contornado. Full Go race não validado (tentativa ampla expirou anteriormente em pacotes não relacionados); nenhuma homologação física ou de provider real.
+- Decisão: gates técnicos locais relevantes PASS, mas `Technical Readiness` permanece CONDITIONAL GO e release/piloto NO-GO até evidência visual exact-SHA e homologações externas. Veja [relatório completo](validation/FINAL_REVIEW_2026-12-25.md).
+
+## PWA e mobile — verificação final (2026-12-25T00:28Z)
+
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp npm --prefix web run quality` → **exit 0**, 237 arquivos/1.431 testes. Executado novamente após acrescentar feedback localizado para entrada rejeitada.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp node web/scripts/e2e-pwa-lifecycle.mjs` → **exit 0**, 7/7 cenários (offline, 530, rede versus sessão, CSS-only, atualização/rollback, abas e precache parcial).
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp NEXUS_E2E_ARTIFACTS_DIR=/home/desenvolvedor/.cache/nexus-pwa-review-evidence/mobile-flow-final node web/scripts/e2e-mobile-flow.mjs` → **exit 0**, 14 fluxos: 24 combinações de lista, resposta, terminal 320×400, digitação direta, Tab, editor, autocomplete, ditado simulado, rejeição com rascunho preservado, reconexão, commit explícito, diff e seleção de agente.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp make web-verify` → **exit 0**, 10/10, relatório [FRONTEND_LATEST](validation/FRONTEND_LATEST.md) em 00:24:40Z; build e embed-sync passaram.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp go test ./internal/control/web ./internal/nexus ./internal/nexus/store` → **exit 0**; pacote `store` veio do cache Go. `/home/desenvolvedor/go/bin/golangci-lint run ./internal/control/web ./internal/nexus ./internal/nexus/store` → **0 issues**; `/home/desenvolvedor/go/bin/govulncheck -tags=gtk3 ./internal/control/web ./internal/nexus ./internal/nexus/store` → **No vulnerabilities found**.
+- Capturas finais de atalhos em 320×400, editor/sugestões e pedido de ajuste inspecionadas; as ações principais permanecem visíveis, e o E2E não encontrou scroll lateral. Capturas do run final ficaram no cache, fora do repositório.
+- `node scripts/docs-verify.mjs` → **exit 1/BLOCKED**: manifest visual não certifica mudanças dirty para `35f41b6c`. Nenhuma captura ou SHA de release foi inventado/alterado para contornar.
+- Build: 7.987,8/8.000 KB; CSS 499,5/500 KB. Risco de quase esgotar o orçamento. Capturas finais E2E foram gravadas em `/home/desenvolvedor/.cache/nexus-pwa-review-evidence/`, não incluídas no repositório; captura anterior `after-terminal-direct.png` contém caminho e hostname locais.
+- Gate `make quality` global segue **não aprovado** por dependências nativas Wails e execução global anterior interrompida. Sem teste em aparelhos, Connect, voz/STT real, VAPID ou piloto. Ver [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## PWA e mobile — verificação da segunda auditoria (estado anterior, 2026-12-25T00:06Z)
+
+- `git diff --check` → **exit 0**, sem saída.
+- **BLOCKED (permissão da sessão, comando não iniciado, sem exit code):** `npm --prefix web exec -- vitest run --root web …` (três arquivos de regressão), `npm --prefix web run test`, `go test ./internal/control/web ./internal/nexus/store`. Lint, typecheck, formatação, build, E2E e gates globais não foram tentados depois disso.
+- Evidência anterior conferida: [FRONTEND_LATEST](validation/FRONTEND_LATEST.md) registra 10/10 às 23:40:13Z com 235 arquivos/**1.421** testes. A contagem 1.422 vem de um `quality` posterior, relatado sem log próprio. As capturas do E2E móvel são de 23:49Z. Tudo isso é anterior às correções desta rodada.
+- Capturas existentes inspecionadas (320×400: atalhos e sugestões; 390: digitação direta e pedido de ajuste): sem corte ou sobreposição. Não cobrem o código novo.
+
+## PWA e mobile — implementação local (2026-12-24)
+
+- Comandos e resultados em [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md). O bloco abaixo é histórico, anterior à implementação.
+
+## PWA — consulta Claude e revisão estática (2026-12-24)
+
+- `nexus claude --print --permission-mode plan --allowedTools Read Glob Grep --max-turns 8 --no-session-persistence ...` → **exit 0**. O prompt limitou a análise a leitura e pediu que não fossem executados testes/comandos nem feitas alterações.
+- Validado manualmente no código: cache/versionamento em `web/public/sw.js` e `web/scripts/build.mjs`; indicador local de push em `web/src/shared/usePushNotifications.ts`; `socket.send` e limpeza de rascunho em `web/src/features/mobile/phoneTerminalConnection.ts` e `PhoneTerminalScreen.tsx`; draft do ajuste em `PhoneDiffAsk.tsx`. Isso confirma referências estáticas, não reproduz efeitos de runtime.
+- As cinco capturas fornecidas foram copiadas para `validation/pwa-review/evidence/`; hashes em `SHA256SUMS`.
+- `sha256sum -c DEV/validation/pwa-review/evidence/SHA256SUMS` → **5/5 OK**; `git diff --check -- DEV` → **PASS**. O plano executável e o brief de Claude Design foram arquivados, mas não executados.
+- Claude não executou app, testes, túnel ou dispositivo. Claude Design UI: **BLOCKED** — tentativa e retentativa Browser Use (2026-12-24 21:32 UTC) retornaram `insufficient_credits`; a segunda resposta declarou que outra tentativa sem créditos não ajudará. Nenhuma sessão iniciou ou arquivo foi enviado. Sem mudança de código; gates de build/lint/teste não foram rodados porque esta rodada produziu somente o plano/review.
+- Status estratégico do parecer: **NO_GO para piloto remoto** até reprodução e correção/refutação dos P0. Detalhes em [revisão PWA](validation/pwa-review/README.md), [plano executável](validation/pwa-review/EXECUTION_PLAN.md) e [resposta integral](../.omx/artifacts/claude-pwa-plan-review-20261224T205114Z.md).
+
+## Extras da revisão móvel — 2026-12-24
+
+- Build, 54 testes focados e o gate Web (10/10) passaram. O gate documental só certifica capturas para um SHA sem mudanças visuais locais. E2E em Chromium passou com destinatário ausente, troca de agente sem misturar rascunho, envio explícito, Git real e falha para pasta não registrada sem recorrer à pasta principal. [Captura](validation/mobile-terminal/pedir-ajuste.png).
+
+## 2026-12-24 — Terminal móvel e atalhos
+
+- Base local 35f41b6c, com alterações de barra na worktree. [make web-verify](validation/FRONTEND_LATEST.md) passou 10/10. Build, lint, Stylelint, allowlist de estilos, typecheck, formatação e 127 testes focados passaram. O CSS ficou em 499,4 KB do limite de 500 KB.
+- Playwright passou a jornada móvel, com 24 combinações na lista, Bash real e ações de toque em 320 × 400. O áudio e o provedor foram simulados. [Critérios e capturas](validation/mobile-terminal/README.md).
+- No commit 35f41b6c limpo passaram make quality com 1.402 testes Web, vet, govulncheck, bun audit, builds Linux e quatro jornadas E2E. A checagem documental passou para o manifesto daquele SHA. Com as alterações visuais locais da nova barra, make docs-verify exige evidência do próximo SHA autorizado.
+
 ## Atualização da instância local — binários 2026-12-22T12:07Z
 
 - Pedido: "atualize a instancia local". Backups preservados em `~/.local/bin/nexus{,-desktop,-hud}.backup-20261222T120504Z`.
@@ -4436,7 +4560,7 @@ Aceites de 08, 15 e 16 mantidos.
 - **T27 segue EXTERNO:** `docs-verify.mjs` exige manifesto ancorado em SHA publicado; estas capturas são locais e não substituem a certificação no SHA publicado.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-22T22:09:34Z
+## Frontend gate — 2026-12-26T04:53:08Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 

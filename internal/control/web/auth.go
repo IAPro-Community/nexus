@@ -155,6 +155,9 @@ type AuthManager struct {
 	// destroyed and the owner must issue a fresh one.
 	accessCodeFailures int
 	sessionWatchers    map[string]map[chan struct{}]struct{}
+	// Rotated IDs are accepted only by already-open WebSocket watchers, never
+	// by cookie authentication. They are removed when watchers close/revoke.
+	rotatedSessionAliases map[string]string
 }
 
 func (a *AuthManager) SetDesktopSession(sess *Session) {
@@ -382,17 +385,17 @@ func (a *AuthManager) AuthenticateRequest(r *http.Request) *Session {
 func (a *AuthManager) WatchSession(sessionID string) (<-chan struct{}, func(), bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	sess, ok := a.sessions[sessionID]
-	if !ok {
+	activeID, sess := a.webSocketSessionLocked(sessionID)
+	if sess == nil {
 		return nil, func() {}, false
 	}
 	now := a.now()
 	if now.After(sess.ExpiresAt) || now.Sub(sess.LastActiveAt) > sessionIdleTTL {
-		if a.desktopSession != nil && a.desktopSession.ID == sessionID {
+		if a.desktopSession != nil && a.desktopSession.ID == activeID {
 			a.desktopSession = nil
 		}
-		delete(a.sessions, sessionID)
-		a.notifySessionRevokedLocked(sessionID)
+		delete(a.sessions, activeID)
+		a.notifySessionRevokedLocked(activeID)
 		_ = a.persistLocked()
 		return nil, func() {}, false
 	}
@@ -411,6 +414,7 @@ func (a *AuthManager) WatchSession(sessionID string) (<-chan struct{}, func(), b
 		delete(watchers, ch)
 		if len(watchers) == 0 {
 			delete(a.sessionWatchers, sessionID)
+			delete(a.rotatedSessionAliases, sessionID)
 		}
 	}
 	return ch, cleanup, true
@@ -421,17 +425,17 @@ func (a *AuthManager) WatchSession(sessionID string) (<-chan struct{}, func(), b
 func (a *AuthManager) SessionActive(sessionID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	sess, ok := a.sessions[sessionID]
-	if !ok {
+	activeID, sess := a.webSocketSessionLocked(sessionID)
+	if sess == nil {
 		return false
 	}
 	now := a.now()
 	if now.After(sess.ExpiresAt) || now.Sub(sess.LastActiveAt) > sessionIdleTTL {
-		if a.desktopSession != nil && a.desktopSession.ID == sessionID {
+		if a.desktopSession != nil && a.desktopSession.ID == activeID {
 			a.desktopSession = nil
 		}
-		delete(a.sessions, sessionID)
-		a.notifySessionRevokedLocked(sessionID)
+		delete(a.sessions, activeID)
+		a.notifySessionRevokedLocked(activeID)
 		_ = a.persistLocked()
 		return false
 	}
@@ -442,17 +446,17 @@ func (a *AuthManager) SessionActive(sessionID string) bool {
 func (a *AuthManager) TouchSession(sessionID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	sess, ok := a.sessions[sessionID]
-	if !ok {
+	activeID, sess := a.webSocketSessionLocked(sessionID)
+	if sess == nil {
 		return false
 	}
 	now := a.now()
 	if now.After(sess.ExpiresAt) || now.Sub(sess.LastActiveAt) > sessionIdleTTL {
-		if a.desktopSession != nil && a.desktopSession.ID == sessionID {
+		if a.desktopSession != nil && a.desktopSession.ID == activeID {
 			a.desktopSession = nil
 		}
-		delete(a.sessions, sessionID)
-		a.notifySessionRevokedLocked(sessionID)
+		delete(a.sessions, activeID)
+		a.notifySessionRevokedLocked(activeID)
 		_ = a.persistLocked()
 		return false
 	}
@@ -464,10 +468,49 @@ func (a *AuthManager) TouchSession(sessionID string) bool {
 }
 
 func (a *AuthManager) notifySessionRevokedLocked(sessionID string) {
-	for ch := range a.sessionWatchers[sessionID] {
-		close(ch)
+	ids := []string{sessionID}
+	for oldID, activeID := range a.rotatedSessionAliases {
+		if activeID == sessionID {
+			ids = append(ids, oldID)
+			delete(a.rotatedSessionAliases, oldID)
+		}
 	}
-	delete(a.sessionWatchers, sessionID)
+	for _, id := range ids {
+		for ch := range a.sessionWatchers[id] {
+			close(ch)
+		}
+		delete(a.sessionWatchers, id)
+		delete(a.rotatedSessionAliases, id)
+	}
+}
+
+// webSocketSessionLocked follows rotation aliases for sockets that were
+// authenticated before a session rotation. HTTP cookie authentication does
+// not use this helper, so an old bearer cookie cannot open a new connection.
+func (a *AuthManager) webSocketSessionLocked(sessionID string) (string, *Session) {
+	if sess := a.sessions[sessionID]; sess != nil {
+		return sessionID, sess
+	}
+	activeID := a.rotatedSessionAliases[sessionID]
+	if activeID == "" {
+		return "", nil
+	}
+	return activeID, a.sessions[activeID]
+}
+
+// SameWebSocketSession reports whether two IDs resolve to the same live
+// WebSocket session after an authenticated rotation. Aliases exist only while
+// a socket that was authenticated before rotation remains watched; they never
+// make an old cookie valid for a new HTTP or WebSocket connection.
+func (a *AuthManager) SameWebSocketSession(firstID, secondID string) bool {
+	if a == nil || firstID == "" || secondID == "" {
+		return false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	firstActiveID, first := a.webSocketSessionLocked(firstID)
+	secondActiveID, second := a.webSocketSessionLocked(secondID)
+	return first != nil && second != nil && firstActiveID == secondActiveID
 }
 
 // RevokeSession destroys an existing authenticated session (logout).
@@ -664,8 +707,18 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 		ConnectDeviceID: previous.ConnectDeviceID,
 	}
 	delete(a.sessions, oldSessionID)
-	a.notifySessionRevokedLocked(oldSessionID)
 	a.sessions[sessID] = sess
+	if a.rotatedSessionAliases == nil && len(a.sessionWatchers[oldSessionID]) > 0 {
+		a.rotatedSessionAliases = make(map[string]string)
+	}
+	if len(a.sessionWatchers[oldSessionID]) > 0 {
+		a.rotatedSessionAliases[oldSessionID] = sessID
+	}
+	for alias, activeID := range a.rotatedSessionAliases {
+		if activeID == oldSessionID {
+			a.rotatedSessionAliases[alias] = sessID
+		}
+	}
 	if a.desktopSession != nil && a.desktopSession.ID == oldSessionID {
 		a.desktopSession = sess
 	}

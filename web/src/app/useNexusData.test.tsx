@@ -163,4 +163,25 @@ describe('useNexusData polling lanes', () => {
     expect(hook.result.current.runtimes).toEqual([]);
     hook.unmount();
   });
+
+  it('loads Agents for the selected project and clears them when no project is selected', async () => {
+    const listAgents = vi
+      .spyOn(nexus, 'listAgents')
+      .mockResolvedValue([{ id: 'agent-a', name: 'Revisor', status: 'STOPPED' }] as never);
+    const hook = renderHook(useNexusData);
+    await settle();
+
+    await act(async () => {
+      await hook.result.current.refreshAgents('project-a');
+    });
+    expect(listAgents).toHaveBeenCalledWith('project-a');
+    expect(hook.result.current.agents.map((item) => item.id)).toEqual(['agent-a']);
+
+    await act(async () => {
+      await hook.result.current.refreshAgents(null);
+    });
+    expect(listAgents).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.agents).toEqual([]);
+    hook.unmount();
+  });
 });

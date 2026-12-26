@@ -3,18 +3,25 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-const ccusageTestReport = `{"daily":[
-	{"date":"2026-12-19","inputTokens":10,"outputTokens":5,"totalTokens":15},
-	{"date":"2026-12-20","inputTokens":0,"outputTokens":0}
-]}`
+func ccusageTestReport() string {
+	now := time.Now().UTC()
+	day1 := now.AddDate(0, 0, -3).Format("2006-01-02")
+	day2 := now.AddDate(0, 0, -2).Format("2006-01-02")
+	return fmt.Sprintf(`{"daily":[
+	{"date":%q,"inputTokens":10,"outputTokens":5,"totalTokens":15},
+	{"date":%q,"inputTokens":0,"outputTokens":0}
+]}`, day1, day2)
+}
 
 func TestCCUsageConsentAndDeduplication(t *testing.T) {
 	nexus.ResetDefaultForTest()
@@ -65,8 +72,10 @@ func TestCCUsageConsentAndDeduplication(t *testing.T) {
 		return string(encoded)
 	}
 
+	report := ccusageTestReport()
+
 	// No consent, nothing persisted.
-	without := post(`{"consent":false,"agent":"codex","report":` + ccusageTestReport + `}`)
+	without := post(`{"consent":false,"agent":"codex","report":` + report + `}`)
 	without.Body.Close()
 	if without.StatusCode != http.StatusBadRequest {
 		t.Fatalf("must require consent, got %d", without.StatusCode)
@@ -76,7 +85,7 @@ func TestCCUsageConsentAndDeduplication(t *testing.T) {
 	}
 
 	// Explicit consent imports the document once.
-	first := post(importBody("codex", ccusageTestReport))
+	first := post(importBody("codex", report))
 	if first.StatusCode != http.StatusOK {
 		first.Body.Close()
 		t.Fatalf("import status %d", first.StatusCode)
@@ -94,7 +103,7 @@ func TestCCUsageConsentAndDeduplication(t *testing.T) {
 	}
 
 	// The same document again must not duplicate rows.
-	repeat := post(importBody("codex", ccusageTestReport))
+	repeat := post(importBody("codex", report))
 	repeat.Body.Close()
 	if repeat.StatusCode != http.StatusOK {
 		t.Fatalf("repeat import status %d", repeat.StatusCode)
@@ -105,7 +114,7 @@ func TestCCUsageConsentAndDeduplication(t *testing.T) {
 	}
 
 	// A different agent keeps its own rows.
-	if resp := post(importBody("claude", ccusageTestReport)); resp.StatusCode != http.StatusOK {
+	if resp := post(importBody("claude", report)); resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		t.Fatalf("second agent status %d", resp.StatusCode)
 	} else {
@@ -125,7 +134,7 @@ func TestCCUsageConsentAndDeduplication(t *testing.T) {
 	for name, body := range map[string]string{
 		"invalid date":      importBody("codex", `{"daily":[{"date":"2026-02-31","inputTokens":-1}]}`),
 		"duplicate date":    importBody("codex", `{"daily":[{"date":"2026-12-18","inputTokens":1},{"date":"2026-12-18","outputTokens":2}]}`),
-		"unsupported agent": importBody("cursor", ccusageTestReport),
+		"unsupported agent": importBody("cursor", report),
 		"empty report":      importBody("codex", `{}`),
 		"missing report":    `{"consent":true,"agent":"codex"}`,
 	} {

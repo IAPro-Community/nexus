@@ -523,6 +523,40 @@ export const nexus = {
       }),
       signal,
     }),
+  uploadRuntimeAttachment: async (runtimeId: string, file: File, signal?: AbortSignal) => {
+    const { getCSRFToken, getDesktopAuthToken, getDesktopBaseUrl, NexusRequestError } =
+      await import('../api');
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    const csrf = getCSRFToken();
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    const auth = getDesktopAuthToken();
+    if (auth) headers['Authorization'] = `Bearer ${auth}`;
+    const form = new FormData();
+    form.append('file', file);
+    const base = getDesktopBaseUrl();
+    const path = `/api/v1/runtimes/${encodeURIComponent(runtimeId)}/attachments`;
+    const res = await fetch(base ? `${base}${path}` : path, {
+      method: 'POST',
+      headers,
+      body: form,
+      signal,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({ error: res.statusText }))) as {
+        error?: string;
+      };
+      throw new NexusRequestError(res.status, errBody, errBody.error || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<{
+      id: string;
+      name: string;
+      path: string;
+      mime_type: string;
+      size_bytes: number;
+      kind: 'image' | 'text';
+    }>;
+  },
   uploadComposerAttachment: async (sessionId: string, file: File, signal?: AbortSignal) => {
     const { getCSRFToken, getDesktopAuthToken, getDesktopBaseUrl, NexusRequestError } =
       await import('../api');
@@ -771,8 +805,11 @@ export const nexus = {
     startIfNeeded = false,
     skillIds?: string[],
     prepared?: { projectId: string; contextFingerprintId: string },
+    /** Same ID on a repeat: the computer delivers it at most once. */
+    requestId?: string,
   ) => {
     const body: Record<string, unknown> = { prompt, start_if_needed: startIfNeeded };
+    if (requestId) body.request_id = requestId;
     if (skillIds && skillIds.length > 0) {
       body.skill_ids = skillIds;
       body.scope = 'NEXT_PROMPT';
@@ -981,6 +1018,7 @@ export const nexus = {
     paths?: string[],
     message?: string,
     worktree?: string,
+    reviewedIndex?: { head: string; fingerprint: string },
   ) =>
     request<{ status: string; action: string; branch: string }>(
       `/api/v1/projects/${projectId}/git/index`,
@@ -991,6 +1029,12 @@ export const nexus = {
           ...(paths && paths.length ? { paths } : {}),
           ...(message ? { message } : {}),
           ...(worktree ? { worktree } : {}),
+          ...(reviewedIndex
+            ? {
+                expected_head: reviewedIndex.head,
+                expected_fingerprint: reviewedIndex.fingerprint,
+              }
+            : {}),
         }),
       },
     ),

@@ -16,6 +16,8 @@ export interface FeatureAnnouncement {
   /** Route kind accepted by the shared Nexus shell. */
   openSurface: string;
   target: string;
+  /** A shared feature may use a different persistent anchor on each surface. */
+  targetsBySurface?: Partial<Record<FeatureTourSurface, string>>;
   title: string;
   summary: string;
   /** Optional tour step id, within the current surface. */
@@ -316,6 +318,17 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'follow',
   },
   {
+    id: 'terminal-mission-admission-recovery',
+    revision: 2,
+    surfaces: ['agent-terminal', 'mobile-terminal'],
+    openSurface: 'terminals',
+    target: '[data-tour="agent-terminal-follow"]',
+    targetsBySurface: { 'mobile-terminal': '[data-tour="mobile-terminal"]' },
+    title: 'discovery.terminalMissionRecoveryTitle',
+    summary: 'discovery.terminalMissionRecoveryBody',
+    tourStep: 'mission-admission-recovery',
+  },
+  {
     id: 'notification-category-preferences',
     revision: 1,
     surfaces: ['settings'],
@@ -426,6 +439,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'workspace-sharing',
   },
   {
+    id: 'terminals-panel-state',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-layout"]',
+    title: 'discovery.terminalsLayoutTitle',
+    summary: 'discovery.terminalsLayoutBody',
+    tourStep: 'layout',
+  },
+  {
     id: 'workspace-named-snapshots',
     revision: 1,
     surfaces: ['workspace'],
@@ -517,7 +540,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-agent-inbox',
-    revision: 1,
+    revision: 2,
     surfaces: ['mobile'],
     openSurface: 'mobile-agents',
     target: '[data-tour="mobile-agent-inbox"]',
@@ -528,7 +551,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-terminal',
-    revision: 2,
+    revision: 10,
     surfaces: ['mobile-terminal'],
     openSurface: 'terminals',
     target: '[data-tour="mobile-terminal"]',
@@ -539,7 +562,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-start-review',
-    revision: 1,
+    revision: 4,
     surfaces: ['mobile'],
     openSurface: 'mobile-agents',
     target: '[data-tour="mobile-new-agent"]',
@@ -557,8 +580,16 @@ export function announcementsForSurface(
   isPresent: (selector: string) => boolean = () => true,
 ): FeatureAnnouncement[] {
   return featureAnnouncements.filter(
-    (item) => item.surfaces.includes(surface) && isPresent(item.target),
+    (item) =>
+      item.surfaces.includes(surface) && isPresent(announcementTargetForSurface(item, surface)),
   );
+}
+
+export function announcementTargetForSurface(
+  item: FeatureAnnouncement,
+  surface: FeatureTourSurface,
+): string {
+  return item.targetsBySurface?.[surface] || item.target;
 }
 
 export function isAnnouncementUnread(

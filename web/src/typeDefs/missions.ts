@@ -423,10 +423,12 @@ export interface AutonomyContract {
 export interface VerificationResult {
   command: string;
   passed: boolean;
+  skipped?: boolean;
   exit_code: number;
   output_snippet: string;
   duration_ms: number;
   verified_at: string;
+  source?: string;
 }
 
 export interface ReviewVerdict {

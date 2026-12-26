@@ -49,3 +49,25 @@ test('production builder only verifies copied art, never rewrites NEX source ass
   assert.doesNotMatch(builder, /export-nex-art\.mjs/);
   assert.doesNotMatch(builder, /writeFile\s*\(\s*resolve\(\s*publicDir/);
 });
+
+test('runtime build omits unused horizontal logo copies but keeps the compatibility logo', () => {
+  const builder = readFileSync(source('web/scripts/build.mjs'), 'utf8');
+  assert.match(builder, /'nexus-logo\.png'/);
+  assert.match(builder, /'nexus-logo-dark\.png'/);
+  assert.match(builder, /resolve\(distDir, 'logo\.png'\)/);
+});
+
+test('approved NEX rig loads only production layers and build verifies their presence', () => {
+  const player = readFileSync(source('web/public/nex/rig-v1/nex-rig-player.mjs'), 'utf8');
+  const rigManifest = JSON.parse(
+    readFileSync(source('web/public/nex/hybrid-v1/manifest.json'), 'utf8'),
+  );
+  const builder = readFileSync(source('web/scripts/build.mjs'), 'utf8');
+  assert.doesNotMatch(player, /nex_source_original\.png/);
+  assert.match(player, /'body_base\.png', \.\.\.manifest\.layers\.map/);
+  assert.ok(existsSync(source('web/public/nex/hybrid-v1/body_base.png')));
+  for (const layer of rigManifest.layers) {
+    assert.ok(existsSync(source(`web/public/nex/hybrid-v1/${layer.file}`)), layer.file);
+  }
+  assert.match(builder, /NEX rig runtime asset missing from production build/);
+});

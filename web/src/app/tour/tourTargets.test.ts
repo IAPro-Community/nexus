@@ -60,6 +60,23 @@ describe('contextual tour target resolution', () => {
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
 
+  it('resolves Mission admission cancellation only inside the active terminal surface', () => {
+    const cancelControl = target(true);
+    expect(findTourTarget(scope(cancelControl), '[data-tour="terminal-mission-cancel"]')).toBe(
+      cancelControl,
+    );
+    expect(findTourTarget(null, '[data-tour="terminal-mission-cancel"]')).toBeNull();
+  });
+
+  it('keeps Mission recovery discoverable through persistent terminal anchors', () => {
+    const desktopTarget = target(true);
+    const mobileTarget = target(true);
+    expect(findTourTarget(scope(desktopTarget), '[data-tour="agent-terminal-follow"]')).toBe(
+      desktopTarget,
+    );
+    expect(findTourTarget(scope(mobileTarget), '[data-tour="mobile-terminal"]')).toBe(mobileTarget);
+  });
+
   it('keeps Browser inspection target within its Browser surface scope', () => {
     const inspectControl = target(true);
     const selector = '[data-tour="browser-inspector-entry"]';

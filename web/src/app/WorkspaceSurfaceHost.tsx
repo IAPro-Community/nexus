@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Network } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, EmptyState } from '../design-system';
@@ -28,6 +28,7 @@ import {
   flowRunSurface,
   projectSurface,
   projectShellSurface,
+  withoutInitialPrompt,
 } from './surfaces';
 import { surfaceViewId } from '../workspace/model';
 import { useWorkspacePresentation } from '../workspace/WorkspacePresentationProvider';
@@ -171,6 +172,36 @@ export const WorkspaceSurfaceHost: React.FC<{
   const [handoff, setHandoff] = useState<RuntimeSession | null>(null);
   const [cont, setCont] = useState<RuntimeSession | null>(null);
   const [activityEvents, setActivityEvents] = useState<EventRecord[]>([]);
+  const surfaceDataRef = useRef(surface.data || {});
+  surfaceDataRef.current = surface.data || {};
+
+  const updateSurfaceData = useCallback(
+    (nextData: (current: Record<string, string>) => Record<string, string>) => {
+      const data = nextData(surfaceDataRef.current);
+      surfaceDataRef.current = data;
+      updateSurface?.(surface.id, { data });
+    },
+    [surface.id, updateSurface],
+  );
+
+  useEffect(() => {
+    if (
+      surface.type !== 'terminal' ||
+      !surface.data?.initialPrompt ||
+      surface.data.initialPromptId
+    ) {
+      return;
+    }
+    updateSurfaceData(withoutInitialPrompt);
+    toast.warning(t('terminal.initialPromptLegacyNotResent'));
+  }, [
+    surface.id,
+    surface.type,
+    surface.data?.initialPrompt,
+    surface.data?.initialPromptId,
+    t,
+    updateSurfaceData,
+  ]);
 
   useEffect(() => {
     if (surface.type !== 'legacy-events') return;
@@ -382,100 +413,94 @@ export const WorkspaceSurfaceHost: React.FC<{
       const observedRuntime = liveRuntime || agentRuntimes[0];
       return agentId ? (
         <div className="nx-agent-terminal-surface">
-          <AgentTerminal
-            agentId={agentId}
-            projectId={project.id}
-            runtimeAvailable={Boolean(liveRuntime)}
-            runtimeId={liveRuntime?.runtime_id}
-            preferredRuntimeId={preferredLive?.runtime_id}
-            initialPrompt={surface.data?.initialPrompt}
-            provider={observedRuntime?.provider_id || observedRuntime?.provider || 'claude'}
-            profile={observedRuntime?.profile_id || observedRuntime?.profile || 'default'}
-            agentName={agent?.name || surface.title}
-            chrome={terminalChrome}
-            liveTitleKey={surfaceViewId(surface)}
-            onBoundRuntimeChange={(nextId) => {
-              updateSurface?.(surface.id, {
-                data: {
-                  ...surface.data,
+          <Suspense fallback={<SurfaceLoadingFallback />}>
+            <AgentTerminal
+              agentId={agentId}
+              projectId={project.id}
+              runtimeAvailable={Boolean(liveRuntime)}
+              runtimeId={liveRuntime?.runtime_id}
+              preferredRuntimeId={preferredLive?.runtime_id}
+              initialPrompt={surface.data?.initialPrompt}
+              initialPromptId={surface.data?.initialPromptId}
+              onInitialPromptStored={() => updateSurfaceData(withoutInitialPrompt)}
+              provider={observedRuntime?.provider_id || observedRuntime?.provider || 'claude'}
+              profile={observedRuntime?.profile_id || observedRuntime?.profile || 'default'}
+              agentName={agent?.name || surface.title}
+              chrome={terminalChrome}
+              liveTitleKey={surfaceViewId(surface)}
+              onBoundRuntimeChange={(nextId) => {
+                updateSurfaceData((data) => ({
+                  ...data,
                   agentId,
                   runtimeId: nextId,
-                },
-              });
-            }}
-            onRecover={async () => {
-              try {
-                const result = await recoverOrStartAgent(agentId);
-                const nextRuntimeId = runtimeIdFromRecoverResult(result);
-                if (nextRuntimeId) {
-                  updateSurface?.(surface.id, {
-                    data: {
-                      ...surface.data,
-                      agentId,
-                      runtimeId: nextRuntimeId,
-                    },
-                  });
+                }));
+              }}
+              onRecover={async () => {
+                try {
+                  const result = await recoverOrStartAgent(agentId);
+                  const nextRuntimeId = runtimeIdFromRecoverResult(result);
+                  if (nextRuntimeId) {
+                    updateSurfaceData((data) => ({ ...data, agentId, runtimeId: nextRuntimeId }));
+                  }
+                  await refreshAgents();
+                  await refreshGlobal();
+                  return result?.runtime;
+                } catch (err) {
+                  throw err instanceof Error
+                    ? err
+                    : new Error(
+                        'Não foi possível iniciar ou recuperar o runtime do agente. Verifique o provedor e a conta configurados.',
+                      );
                 }
+              }}
+              onRestartWithMode={async (newMode: 'Safe' | 'YOLO') => {
+                if (!agent) return;
+                const currentCfg = await nexus.getAgentConfig(agent.id);
+                await nexus.applyAgentConfig(agent.id, {
+                  ...currentCfg.config,
+                  continuity_policy: 'new_session',
+                  options: withAgentExecutionMode(currentCfg.config.options, newMode),
+                });
                 await refreshAgents();
-                await refreshGlobal();
-                return result?.runtime;
-              } catch (err) {
-                throw err instanceof Error
-                  ? err
-                  : new Error(
-                      'Não foi possível iniciar ou recuperar o runtime do agente. Verifique o provedor e a conta configurados.',
-                    );
-              }
-            }}
-            onRestartWithMode={async (newMode: 'Safe' | 'YOLO') => {
-              if (!agent) return;
-              const currentCfg = await nexus.getAgentConfig(agent.id);
-              await nexus.applyAgentConfig(agent.id, {
-                ...currentCfg.config,
-                continuity_policy: 'new_session',
-                options: withAgentExecutionMode(currentCfg.config.options, newMode),
-              });
-              await refreshAgents();
-              const globalData = await refreshGlobal();
-              const latestRuntime = (globalData?.runtimes || []).find(
-                (item: RuntimeSession) => item.agent_id === agent.id && item.state === 'RUNNING',
-              );
-              if (latestRuntime?.runtime_id) {
-                updateSurface?.(surface.id, {
-                  data: {
-                    ...surface.data,
+                const globalData = await refreshGlobal();
+                const latestRuntime = (globalData?.runtimes || []).find(
+                  (item: RuntimeSession) => item.agent_id === agent.id && item.state === 'RUNNING',
+                );
+                if (latestRuntime?.runtime_id) {
+                  updateSurfaceData((data) => ({
+                    ...data,
                     agentId: agent.id,
                     runtimeId: latestRuntime.runtime_id,
-                  },
-                });
-              }
-              return latestRuntime;
-            }}
-            onClose={async (stopRuntime) => {
-              if (stopRuntime) {
-                const currentRuntimeId =
-                  liveRuntime?.runtime_id ||
-                  runtimes.find(
-                    (item) => item.agent_id === agentId && isLiveRuntimeState(item.state),
-                  )?.runtime_id;
-                if (currentRuntimeId) await api.stopRuntime(currentRuntimeId);
-                else await nexus.stopAgent(agentId);
+                  }));
+                }
+                return latestRuntime;
+              }}
+              onClose={async (stopRuntime) => {
+                if (stopRuntime) {
+                  const currentRuntimeId =
+                    liveRuntime?.runtime_id ||
+                    runtimes.find(
+                      (item) => item.agent_id === agentId && isLiveRuntimeState(item.state),
+                    )?.runtime_id;
+                  if (currentRuntimeId) await api.stopRuntime(currentRuntimeId);
+                  else await nexus.stopAgent(agentId);
+                  await refreshGlobal();
+                }
+                closeSurface(surface.id);
+              }}
+              onDelete={async () => {
+                try {
+                  await nexus.stopAgent(agentId);
+                } catch {
+                  /* may already be dead / unreachable */
+                }
+                await nexus.deleteAgent(agentId);
+                await refreshAgents();
                 await refreshGlobal();
-              }
-              closeSurface(surface.id);
-            }}
-            onDelete={async () => {
-              try {
-                await nexus.stopAgent(agentId);
-              } catch {
-                /* may already be dead / unreachable */
-              }
-              await nexus.deleteAgent(agentId);
-              await refreshAgents();
-              await refreshGlobal();
-              closeSurface(surface.id);
-            }}
-          />
+                closeSurface(surface.id);
+              }}
+            />
+          </Suspense>
         </div>
       ) : (
         <EmptyState title={t('surfaces.terminalUnavailable')} />

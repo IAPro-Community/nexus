@@ -1,3 +1,36 @@
+- **Atualizado 2026-12-25T17:49Z:** ciclo pós-correção Nexus Claude fechado localmente. Seis achados corrigidos; recibo sem prazo de retenção adiado por risco de replay. Quality, security, build, race direcionado e E2Es terminal/PWA/mobile passaram; resumo em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md), comandos em [VERIFY](VERIFY.md), saída completa do Claude em [`claude-terminal-postfix-review`](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md).
+- Branch `release/v1.0.0` @ `dbd4a028`, alterações locais mantidas, sem commit/push/deploy. Visual exact-SHA, aparelhos, voz/STT/provider real e adoção ainda não validados; release/piloto não estão aprovados.
+
+- **Atualizado 2026-12-25T15:18Z:** a revisão independente encontrou colisão permanente de IDs móveis após reload e ACK do banco falhando depois de bytes entregues. Ambos corrigidos; testes, limitações de privacidade do digest e gates finais estão em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md) e [ADR](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md).
+- `make web-verify`: 10/10, 247 arquivos e 1.547 testes; E2E terminal passou serializado; PWA 7/7; E2E mobile 14 fluxos; Go packages/race direcionados, lint/security e docs deferred passaram. Gate visual exact-SHA, aparelho, providers e piloto continuam bloqueados; SHA-256 permite guesses offline com cópia do DB, embora não armazene texto original. Sem commit/push/deploy.
+- Revisão independente pós-correção não encontrou bloqueadores adicionais. O E2E mobile repetido com namespace final de 128 bits passou; budget Web global: 7842,7/8000 KB, CSS 493,8/500 KB.
+
+## Revisão final da entrega de prompt e PWA — 2026-12-25T15:09Z
+
+- Estado atual conferido em `release/v1.0.0` @ `dbd4a028`; as alterações locais de vários workstreams foram preservadas. Não houve commit, push, merge ou deploy.
+- Concluídas as correções de recibo de prompt rejeitado/reinserido, ACK perdido e dedupe de input no servidor; CacheStorage do E2E agora é observado diretamente. Mudanças e evidências: [revisão final](validation/FINAL_REVIEW_2026-12-25.md) e [ADR de entrega](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md).
+- Gates locais: Web 10/10 / 247 arquivos / 1.546 testes; E2E terminal e PWA; Go completo, race direcionado, lint e segurança PASS. O gate visual padrão continua BLOCKED para esta worktree dirty; sem validação de aparelhos/providers/usuários.
+
+## PWA e mobile — estado corrente (2026-12-25T00:28Z)
+
+- Validado em `release/v1.0.0` @ `35f41b6c`, sem commit/push/deploy: Web quality 237/1.431; `make web-verify` 10/10; mobile E2E 14 fluxos; PWA lifecycle 7/7; Go focado, lint e govulncheck PASS. [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+- `docs-verify` bloqueado por manifest visual sem certificação para a worktree dirty; global `make quality` sem aprovação. Sem iOS/Android físico, voz/provider, VAPID real, Connect ou piloto. A captura `after-terminal-direct.png` contém caminho/hostname local e não deve ser publicada sem substituição sanitizada.
+
+## Revisão do PWA — 2026-12-24
+
+- O plano local automatizável foi executado em `release/v1.0.0` @ `35f41b6c`; árvore dirty preservada, sem commit/push/deploy. PWA lifecycle 7/7, E2E mobile 13 fluxos, Web quality 235/1.422, testes Go focados e build passaram.
+- Direção preservada: companheiro móvel para decidir e retomar trabalho de agentes no computador. Connect não foi promovido sem auditoria externa; voz continua opcional e sem teste real de aparelho/provider.
+- `make quality` global e uma repetição de `make web-verify` receberam SIGTERM 143; documentados como interrompidos. Teste físico, push VAPID real e validação com usuários pendentes. Não é GO para piloto remoto.
+- Execução, gates, screenshots com hashes e riscos: [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md). Parecer/plano anterior: [README](validation/pwa-review/README.md), [plano](validation/pwa-review/EXECUTION_PLAN.md).
+
+## Extras da revisão móvel — 2026-12-24
+
+- A jornada priorizada para o celular é receber aviso, decidir, revisar o diff, pedir ajuste e retomar a sessão. Uma IDE completa fica condicionada a evidência de demanda por edição direta.
+
+## 2026-12-24 — Terminal remoto no celular
+
+- A base 35f41b6c mantém a sessão em observação até Digitar. O shell faz o completamento por Tab. Texto preserva o rascunho por agente e recebe o ditado para revisão. A worktree reorganiza as teclas frequentes e as setas. [Estado e validação](validation/mobile-terminal/README.md).
+
 ## Estado corrente — Usage Manager/Manager LAN (retomada 2026-12-22T08:12Z)
 
 - HEAD local/remoto `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0); a árvore dirty foi preservada e `.grok/` ficou fora do escopo.

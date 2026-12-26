@@ -51,6 +51,69 @@ func TestVerificationEngineRecordsCommandExecutionProvenance(t *testing.T) {
 	if passed[0].VerifiedAt.IsZero() {
 		t.Fatalf("verification timestamp is missing: %+v", passed[0])
 	}
+	if passed[0].Workspace != filepath.Clean(workspace) || !passed[0].WorkspaceStable {
+		t.Fatalf("workspace provenance is missing or unstable: %+v", passed[0])
+	}
+}
+
+func TestVerificationEngineRecordsSuccessfulDependencySetup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture uses a POSIX command shim")
+	}
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "package.json"), []byte(`{"name":"fixture"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "package-lock.json"), []byte(`{"lockfileVersion":3}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "npm"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	results := NewVerificationEngine().RunVerification(context.Background(), workspace, []string{"npm test"})
+	if len(results) != 2 {
+		t.Fatalf("expected dependency setup and test evidence, got %+v", results)
+	}
+	if results[0].Command != "npm ci --ignore-scripts" || !results[0].Passed {
+		t.Fatalf("successful dependency setup was not recorded: %+v", results[0])
+	}
+	if results[1].Command != "npm test" || !results[1].Passed {
+		t.Fatalf("test command evidence is incorrect: %+v", results[1])
+	}
+}
+
+func TestVerificationEngineSupersedesFailedSetupWhenDependenciesArePresent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture uses POSIX command shims")
+	}
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "package.json"), []byte(`{"name":"fixture"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "package-lock.json"), []byte(`{"lockfileVersion":3}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	npm := filepath.Join(binDir, "npm")
+	if err := os.WriteFile(npm, []byte("#!/bin/sh\nif [ \"$1\" = \"ci\" ]; then mkdir -p node_modules/.bin; exit 1; fi\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	first := NewVerificationEngine().RunVerification(context.Background(), workspace, []string{"npm test"})
+	if len(first) != 1 || first[0].Passed {
+		t.Fatalf("fixture must record its failed install, got %+v", first)
+	}
+	second := NewVerificationEngine().RunVerification(context.Background(), workspace, []string{"npm test"})
+	if len(second) != 2 || !second[0].Passed || !second[0].Skipped || second[0].Source != VerificationSourceDependencySetupSkipped {
+		t.Fatalf("existing dependency setup must supersede the prior failed install transparently, got %+v", second)
+	}
+	if !second[1].Passed {
+		t.Fatalf("test command should pass using the existing dependencies, got %+v", second)
+	}
 }
 
 func TestValidateCommandAcceptsSafeCommands(t *testing.T) {

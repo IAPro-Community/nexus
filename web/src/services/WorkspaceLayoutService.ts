@@ -1,4 +1,9 @@
-import { surfaceViewId, listSurfaces, type WorkspaceModel } from '../workspace/model';
+import {
+  surfaceViewId,
+  listSurfaces,
+  updateSurface,
+  type WorkspaceModel,
+} from '../workspace/model';
 import {
   isExperimentalComposerFlowSurface,
   withoutExperimentalComposerFlow,
@@ -52,6 +57,38 @@ export interface WorkspaceNamedSnapshot {
 }
 
 const NAMED_SNAPSHOT_LIMIT = 20;
+
+function withoutOneShotTerminalPrompts(model: WorkspaceModel): WorkspaceModel {
+  return listSurfaces(model.root).reduce((nextModel, surface) => {
+    if (surface.type !== 'terminal' || !surface.data) return nextModel;
+    if (!surface.data.initialPrompt && !surface.data.initialPromptId) return nextModel;
+    const data = { ...surface.data };
+    delete data.initialPrompt;
+    delete data.initialPromptId;
+    return updateSurface(nextModel, surface.id, { data });
+  }, model);
+}
+
+function withoutInactiveOneShotTerminalPrompts(
+  layout: PersistedWorkbenchLayout,
+): PersistedWorkbenchLayout {
+  const alternate = layout.alternateFeatureLayout;
+  if (!alternate) return layout;
+  return {
+    ...layout,
+    alternateFeatureLayout: {
+      ...alternate,
+      model: withoutOneShotTerminalPrompts(alternate.model),
+    },
+  };
+}
+
+function withoutAllOneShotTerminalPrompts(
+  layout: PersistedWorkbenchLayout,
+): PersistedWorkbenchLayout {
+  const clean = withoutInactiveOneShotTerminalPrompts(layout);
+  return { ...clean, model: withoutOneShotTerminalPrompts(clean.model) };
+}
 
 function validFeatureProfile(value: unknown): value is LayoutFeatureProfile {
   return value === 'core' || value === 'full';
@@ -213,7 +250,7 @@ export class WorkspaceLayoutService {
   save(layout: PersistedWorkbenchLayout): void {
     if (typeof window === 'undefined') return;
     try {
-      const normalized = this.normalize(layout);
+      const normalized = this.normalize(withoutInactiveOneShotTerminalPrompts(layout));
       const serialized = JSON.stringify(normalized);
       // Snapshot the preceding verified layout before overwriting it. If the
       // current value is corrupt, preserve the earlier recovery copy.
@@ -260,7 +297,22 @@ export class WorkspaceLayoutService {
       if (!raw) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed.filter((entry) => this.isNamedSnapshot(entry));
+      const snapshots = parsed
+        .filter((entry) => this.isNamedSnapshot(entry))
+        .map((snapshot) => ({
+          ...snapshot,
+          layout: withoutAllOneShotTerminalPrompts(snapshot.layout),
+        }));
+      const sanitized = JSON.stringify(snapshots);
+      if (sanitized !== raw) {
+        try {
+          window.localStorage.setItem(this.namedSnapshotsStorageKey, sanitized);
+        } catch {
+          // The returned snapshots are safe to restore even if quota blocks
+          // persisting this one-time prompt cleanup.
+        }
+      }
+      return snapshots;
     } catch {
       return [];
     }
@@ -275,7 +327,7 @@ export class WorkspaceLayoutService {
     if (!trimmed) {
       throw new Error('Snapshot name is required');
     }
-    const normalized = this.normalize(layout);
+    const normalized = this.normalize(withoutAllOneShotTerminalPrompts(layout));
     const snapshot: WorkspaceNamedSnapshot = {
       id: `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       name: trimmed,
@@ -304,14 +356,16 @@ export class WorkspaceLayoutService {
     if (!snapshot) {
       throw new Error('Unknown workspace snapshot');
     }
-    const restored = this.normalize({
-      ...snapshot.layout,
-      model: deserializeWorkspace(
-        JSON.stringify(snapshot.layout.model),
-        fallbackModel,
-        this.projectId,
-      ),
-    });
+    const restored = this.normalize(
+      withoutAllOneShotTerminalPrompts({
+        ...snapshot.layout,
+        model: deserializeWorkspace(
+          JSON.stringify(snapshot.layout.model),
+          fallbackModel,
+          this.projectId,
+        ),
+      }),
+    );
     this.save(restored);
     return restored;
   }
@@ -410,6 +464,7 @@ export class WorkspaceLayoutService {
   normalize(layout: PersistedWorkbenchLayout): PersistedWorkbenchLayout {
     const model = layout.model;
     const presentation = layout.presentation;
+    const alternateFeatureLayout = normalizeAlternate(layout.alternateFeatureLayout);
 
     // Ensure model root is valid and has active tab
     let activeSurfaceId = layout.activeSurfaceId;
@@ -436,7 +491,12 @@ export class WorkspaceLayoutService {
       featureProfile: validFeatureProfile(layout.featureProfile)
         ? layout.featureProfile
         : undefined,
-      alternateFeatureLayout: normalizeAlternate(layout.alternateFeatureLayout),
+      alternateFeatureLayout: alternateFeatureLayout
+        ? {
+            ...alternateFeatureLayout,
+            model: withoutOneShotTerminalPrompts(alternateFeatureLayout.model),
+          }
+        : undefined,
     };
   }
 

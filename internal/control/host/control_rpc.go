@@ -17,6 +17,7 @@ import (
 	"net"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
@@ -25,6 +26,20 @@ import (
 	"github.com/IAPro-Community/nexus/internal/profile"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
+
+var attachedControlRequestMarker = []byte(`{"version":1,"id":"req-`)
+var attachedControlResponseMarker = []byte(`{"version":1,"ok":`)
+
+func isAttachedControlRequestPrefix(data []byte) bool {
+	return bytes.HasPrefix(data, attachedControlRequestMarker)
+}
+
+func mayBeAttachedControlPrefix(data []byte) bool {
+	return bytes.HasPrefix(attachedControlRequestMarker, data) ||
+		bytes.HasPrefix(data, attachedControlRequestMarker) ||
+		bytes.HasPrefix(attachedControlResponseMarker, data) ||
+		bytes.HasPrefix(data, attachedControlResponseMarker)
+}
 
 func (sh *SessionHost) serveIPC(listener net.Listener) {
 	for {
@@ -97,8 +112,11 @@ func (sh *SessionHost) handleClient(conn net.Conn) {
 
 		var req protocol.Request
 		if err := json.Unmarshal(line, &req); err != nil {
-			// If not a JSON command, process raw input if writer
-			sh.processAttachedInput(conn, line)
+			// A malformed Nexus request must never be reinterpreted as provider
+			// input. Ordinary pre-attach bytes retain the legacy input behavior.
+			if !protocol.MayBeWireControlPrefix(line) {
+				sh.processAttachedInput(conn, line)
+			}
 			continue
 		}
 
@@ -142,6 +160,7 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 	// send single keystrokes with no trailing \n (Enter is usually \r).
 	var jsonBuf []byte
 	inJSON := false
+	discardingOversizedRPC := false
 
 	flushRaw := func(data []byte) {
 		if len(data) == 0 {
@@ -153,21 +172,35 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 		jsonBuf = nil
 		inJSON = false
 	}
-	looksLikeProtocol := func(buf []byte) bool {
-		return bytes.HasPrefix(buf, []byte(`{"version"`)) ||
-			bytes.HasPrefix(buf, []byte(`{"command"`)) ||
-			bytes.HasPrefix(buf, []byte(`{"id"`))
-	}
 
 	for {
+		if inJSON && !isAttachedControlRequestPrefix(jsonBuf) {
+			_ = conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		} else {
+			_ = conn.SetReadDeadline(time.Time{})
+		}
 		b, err := reader.ReadByte()
 		if err != nil {
-			if inJSON && len(jsonBuf) > 0 {
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				if inJSON && !isAttachedControlRequestPrefix(jsonBuf) {
+					flushRaw(jsonBuf)
+					resetJSON()
+				}
+				continue
+			}
+			if inJSON && len(jsonBuf) > 0 && !mayBeAttachedControlPrefix(jsonBuf) {
 				flushRaw(jsonBuf)
 			}
 			sh.removeClient(conn)
 			_ = conn.Close()
 			return
+		}
+		if discardingOversizedRPC {
+			if b == '\n' {
+				discardingOversizedRPC = false
+			}
+			continue
 		}
 
 		if !inJSON {
@@ -181,19 +214,61 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 		}
 
 		jsonBuf = append(jsonBuf, b)
-		if len(jsonBuf) > MaxFrameSize {
+		if b == '\x03' || b == '\x15' {
+			// These control keys cannot occur as raw bytes in valid JSON, so do
+			// not hold Ctrl+C/Ctrl+U behind a typed request-like prefix.
 			flushRaw(jsonBuf)
+			resetJSON()
+			continue
+		}
+		if nextRequest := len(jsonBuf) - len(attachedControlRequestMarker); nextRequest > 0 &&
+			bytes.HasSuffix(jsonBuf, attachedControlRequestMarker) {
+			// A user can type text that begins with the RPC marker. If a real
+			// request follows before the user submits that text, resynchronize at
+			// the newer marker instead of buffering or dropping both inputs. The
+			// suffix check is constant-time in the marker length; scanning the
+			// accumulated terminal text for every byte is quadratic.
+			flushRaw(jsonBuf[:nextRequest])
+			jsonBuf = append(jsonBuf[:0], jsonBuf[nextRequest:]...)
+			inJSON = true
+		}
+		if len(jsonBuf) > MaxFrameSize {
+			if isAttachedControlRequestPrefix(jsonBuf) {
+				var oversized protocol.Request
+				if json.Unmarshal(bytes.TrimSpace(jsonBuf), &oversized) == nil && oversized.ID != "" && oversized.Command != "" {
+					resp := protocol.NewErrorResponse("REQUEST_TOO_LARGE")
+					resp.CorrelationID = oversized.ID
+					if data, marshalErr := json.Marshal(resp); marshalErr == nil {
+						_, _ = conn.Write(append(data, '\n'))
+					}
+				}
+				discardingOversizedRPC = b != '\n'
+			} else {
+				flushRaw(jsonBuf)
+			}
 			resetJSON()
 			continue
 		}
 		// Enter (\r) mid-buffer means interactive typing, not an RPC frame.
 		if b == '\r' {
+			// json.Marshal escapes carriage returns in valid control frames, so
+			// a raw CR always ends literal terminal input, even when it begins
+			// with the exact request marker.
 			flushRaw(jsonBuf)
 			resetJSON()
 			continue
 		}
-		// Once long enough, reject buffers that cannot be protocol JSON.
-		if len(jsonBuf) >= 11 && !looksLikeProtocol(jsonBuf) {
+		// Stop treating ordinary terminal text as a control candidate as soon
+		// as it cannot be a wire frame. If the current byte starts another
+		// candidate, preserve it so a preceding typed '{' cannot swallow the
+		// following lease/input command.
+		if !mayBeAttachedControlPrefix(jsonBuf) {
+			lastOpen := bytes.LastIndexByte(jsonBuf[1:], '{') + 1
+			if lastOpen > 0 && mayBeAttachedControlPrefix(jsonBuf[lastOpen:]) {
+				flushRaw(jsonBuf[:lastOpen])
+				jsonBuf = append(jsonBuf[:0], jsonBuf[lastOpen:]...)
+				continue
+			}
 			flushRaw(jsonBuf)
 			resetJSON()
 			continue
@@ -206,7 +281,7 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 		var req protocol.Request
 		if json.Unmarshal(trimmed, &req) == nil && req.Command != "" {
 			sh.handleRPCRequest(conn, req)
-		} else {
+		} else if !isAttachedControlRequestPrefix(jsonBuf) {
 			flushRaw(jsonBuf)
 		}
 		resetJSON()
@@ -227,11 +302,13 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 	var resp protocol.Response
 	var resizeRows, resizeCols int
 	var promptWrite []byte
+	var attentionResponseWrite []byte
 	var forwardWrite []byte
 	var controlCmd string
 	var auditEvents []events.Event
 	var newAttachment bool
 	skipResponse := false
+	terminalInputCommand := false
 
 	switch req.Command {
 	case protocol.CmdPing:
@@ -305,7 +382,13 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			newAttachment = true
 			sh.bindTerminalClientIdentityLocked(conn, req.Payload)
 			clientID := sh.terminalClientIDLocked(conn)
-			if sh.activeWriter == nil {
+			var identity protocol.TerminalClientPayload
+			_ = json.Unmarshal(req.Payload, &identity)
+			if sh.terminalObservers == nil {
+				sh.terminalObservers = make(map[net.Conn]bool)
+			}
+			sh.terminalObservers[conn] = identity.Observe
+			if sh.activeWriter == nil && !identity.Observe {
 				sh.activeWriter = conn
 				auditEvents = append(auditEvents, sh.terminalLeaseEventLocked(events.EventTerminalLeaseGranted, clientID, "initial_attach"))
 			}
@@ -325,6 +408,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		}
 		delete(sh.clientIDs, conn)
 		delete(sh.clientActors, conn)
+		delete(sh.terminalObservers, conn)
 		resp = protocol.NewControlResponse(protocol.ControlResult{OK: true, Code: "DETACHED", RuntimeID: sh.session.RuntimeID, Action: string(protocol.CmdDetach), State: string(sh.session.State), Message: "detached"})
 
 	case protocol.CmdResize:
@@ -338,27 +422,65 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp, _ = protocol.NewResponse("resized")
 
 	case protocol.CmdInput:
-		if req.Payload != nil {
-			var p protocol.InputPayload
-			if json.Unmarshal(req.Payload, &p) == nil && p.Data != "" {
-				nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.cmd_input", []byte(p.Data))
-				// CmdInput remains byte-transparent at the control layer. The final
-				// SessionHost terminal scrubber only preserves sequence atomicity and
-				// drops terminal metadata before the provider PTY.
-				var auditEvent *events.Event
-				forwardWrite, auditEvent = sh.collectAttachedInputLocked(conn, []byte(p.Data))
-				if auditEvent != nil {
-					auditEvents = append(auditEvents, *auditEvent)
-				}
-				forwardWrite = sh.normalizeShellPipeInputLocked(forwardWrite)
-				sh.trackInputDraftLocked(forwardWrite)
-			}
+		var p protocol.InputPayload
+		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || p.Data == "" {
+			resp = protocol.NewErrorResponse("INPUT_DATA_REQUIRED")
+			break
 		}
+		if p.RequireLease {
+			if !sh.clients[conn] {
+				resp = protocol.NewErrorResponse("INPUT_REQUIRES_ATTACHED_STREAM")
+				break
+			}
+			if sh.activeWriter != conn {
+				resp = protocol.NewErrorResponse("LEASE_NOT_HELD")
+				break
+			}
+		} else if (sh.activeWriter != nil && sh.activeWriter != conn) || sh.terminalObservers[conn] {
+			resp = protocol.NewErrorResponse("LEASE_NOT_HELD")
+			break
+		}
+		nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.cmd_input", []byte(p.Data))
+		// CmdInput remains byte-transparent at the control layer. The final
+		// SessionHost terminal scrubber only preserves sequence atomicity and
+		// drops terminal metadata before the provider PTY.
+		var auditEvent *events.Event
+		forwardWrite, auditEvent = sh.collectAttachedInputLocked(conn, []byte(p.Data))
+		if auditEvent != nil {
+			auditEvents = append(auditEvents, *auditEvent)
+		}
+		forwardWrite = sh.normalizeShellPipeInputLocked(forwardWrite)
+		sh.trackInputDraftLocked(forwardWrite)
+		terminalInputCommand = true
 		resp, _ = protocol.NewResponse("input_received")
 		resp.RuntimeID = sh.session.RuntimeID
 		resp.Action = string(protocol.CmdInput)
 		resp.Code = "INPUT_ACCEPTED"
 		resp.Message = "raw input forwarded"
+
+	case protocol.CmdRespondToAttention:
+		var p protocol.AttentionResponsePayload
+		if req.Payload == nil || json.Unmarshal(req.Payload, &p) != nil || strings.TrimSpace(p.Text) == "" || len(p.Text) > 4096 {
+			resp = protocol.NewErrorResponse("ATTENTION_RESPONSE_INVALID")
+			break
+		}
+		valid := true
+		for _, char := range p.Text {
+			if unicode.IsControl(char) {
+				valid = false
+				break
+			}
+		}
+		if !valid {
+			resp = protocol.NewErrorResponse("ATTENTION_RESPONSE_INVALID")
+			break
+		}
+		attentionResponseWrite = []byte(p.Text + "\n")
+		resp = protocol.NewControlResponse(protocol.ControlResult{
+			OK: true, Code: "ATTENTION_RESPONSE_SUBMITTED", RuntimeID: sh.session.RuntimeID,
+			Action: string(protocol.CmdRespondToAttention), State: string(sh.session.State),
+			Message: "attention response forwarded",
+		})
 
 	case protocol.CmdSubmitPrompt:
 		var p protocol.SubmitPromptPayload
@@ -510,7 +632,15 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		resp, _ = protocol.NewResponse(reason)
 
 	case protocol.CmdLeaseRelease:
+		var leaseCmd struct {
+			Epoch uint64 `json:"epoch"`
+		}
+		_ = json.Unmarshal(req.Payload, &leaseCmd)
 		if sh.activeWriter == conn {
+			if leaseCmd.Epoch > 0 && leaseCmd.Epoch != sh.activeWriterEpoch {
+				resp = protocol.NewErrorResponse("lease_stale")
+				break
+			}
 			sh.activeWriter = nil
 			auditEvents = append(auditEvents, sh.terminalLeaseEventLocked(events.EventTerminalLeaseReleased, sh.terminalClientIDLocked(conn), "explicit_release"))
 		}
@@ -541,10 +671,22 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		_ = sh.termBackend.Resize(resizeRows, resizeCols)
 	}
 	if len(forwardWrite) > 0 {
-		_ = sh.writeTerminalInput(forwardWrite)
+		if writeErr := sh.writeTerminalInput(forwardWrite); writeErr != nil && terminalInputCommand {
+			resp = protocol.NewErrorResponse("TERMINAL_INPUT_WRITE_FAILED")
+			resp.CorrelationID = req.ID
+		}
 	}
 	if len(promptWrite) > 0 {
-		_ = sh.writeTerminalInput(promptWrite)
+		if writeErr := sh.writeTerminalInput(promptWrite); writeErr != nil {
+			resp = protocol.NewErrorResponse("TERMINAL_INPUT_WRITE_FAILED")
+			resp.CorrelationID = req.ID
+		}
+	}
+	if len(attentionResponseWrite) > 0 {
+		if writeErr := sh.writeTerminalInput(attentionResponseWrite); writeErr != nil {
+			resp = protocol.NewErrorResponse("TERMINAL_INPUT_WRITE_FAILED")
+			resp.CorrelationID = req.ID
+		}
 	}
 	if controlCmd != "" {
 		sh.mu.Lock()

@@ -12,6 +12,7 @@ import { setNexusCSRF, nexus } from '../nexus/api';
 import { ThemeProvider } from '../design-system';
 import { NexusSplashScreen } from './NexusSplashScreen';
 import { AccessCodeGate } from './AccessCodeGate';
+import { NexusUnreachable } from './NexusUnreachable';
 import unauthorizedStyles from './NexusUnauthorized.module.scss';
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceProvider';
 import {
@@ -51,6 +52,9 @@ import { mobileMoreItems } from '../features/mobile/mobileMoreItems';
 import { PhoneTerminals } from '../features/mobile/PhoneTerminals';
 import { lastPhoneTerminal, phoneTerminalTarget } from '../features/mobile/phoneTerminalRoute';
 import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
+import { sweepExpiredDiffAskDrafts } from '../features/agents/diffAskDrafts';
+import { sweepExpiredTerminalDrafts } from '../features/mobile/terminalDraft';
+import { usePushSubscriptionChangeListener } from '../shared/usePushNotifications';
 
 const CommandPalette = React.lazy(() =>
   import('./commands/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -99,6 +103,7 @@ import {
   isPtySurface,
   projectShellSurface,
   projectSurface,
+  withoutInitialPrompt,
 } from './surfaces';
 import {
   buildProjectRoute,
@@ -151,8 +156,27 @@ export const NexusWorkspaceSession: React.FC<{
   const { t } = useTranslation();
   const [sessionReady, setSessionReady] = useState(false);
   const [authenticated, setAuthenticated] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
+  const [invalidOrigin, setInvalidOrigin] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const connecting = useRef(true);
+  const reconnect = useCallback(() => {
+    // One attempt at a time: a slow tunnel must not be asked again meanwhile.
+    if (connecting.current) return;
+    connecting.current = true;
+    setAttempt((current) => current + 1);
+  }, []);
+  const refreshSession = useCallback(() => {
+    connecting.current = true;
+    setSessionReady(false);
+    setUnreachable(false);
+    setInvalidOrigin(false);
+    setAttempt((current) => current + 1);
+  }, []);
 
   useEffect(() => {
+    sweepExpiredDiffAskDrafts();
+    sweepExpiredTerminalDrafts();
     let rotationTimer: number | undefined;
     let mounted = true;
     const retryRotation = async () => {
@@ -189,19 +213,28 @@ export const NexusWorkspaceSession: React.FC<{
         if (session.csrf_token) setNexusCSRF(session.csrf_token);
         if (session.authenticated) await loadOptionalFeatures();
         if (!mounted) return;
+        setUnreachable(Boolean(session.unreachable));
+        setInvalidOrigin(session.problem === 'invalid_origin');
         setAuthenticated(session.authenticated);
         if (session.authenticated) scheduleRotation(session);
       })
-      .finally(() => setSessionReady(true));
+      .finally(() => {
+        connecting.current = false;
+        setSessionReady(true);
+      });
     return () => {
       mounted = false;
       window.removeEventListener('nexus:session-expired', onExpired);
       if (rotationTimer !== undefined) window.clearTimeout(rotationTimer);
     };
-  }, []);
+  }, [attempt]);
 
   if (!sessionReady) {
     return <NexusSplashScreen stage="starting" />;
+  }
+
+  if (unreachable) {
+    return <NexusUnreachable onRetry={reconnect} />;
   }
 
   if (!authenticated) {
@@ -223,21 +256,23 @@ export const NexusWorkspaceSession: React.FC<{
             </span>
             <h2 className={unauthorizedStyles.title}>{t('auth.sessionExpired')}</h2>
             <p className={unauthorizedStyles.hint}>
-              {window.location.protocol === 'http:' && !loopbackHost
-                ? t('auth.networkHttpsRequired', {
-                    defaultValue:
-                      'Acesso LAN por HTTP não permite autenticação segura. Configure HTTPS confiável ou utilize o túnel HTTPS.',
-                  })
-                : t('auth.remoteInvitationNotice', {
-                    defaultValue:
-                      'Sessão inválida, expirada ou convite já utilizado. Para um novo dispositivo, gere um convite de acesso no Nexus principal.',
-                  })}
+              {invalidOrigin
+                ? t('auth.accessCodeMisconfigured')
+                : window.location.protocol === 'http:' && !loopbackHost
+                  ? t('auth.networkHttpsRequired', {
+                      defaultValue:
+                        'Acesso LAN por HTTP não permite autenticação segura. Configure HTTPS confiável ou utilize o túnel HTTPS.',
+                    })
+                  : t('auth.remoteInvitationNotice', {
+                      defaultValue:
+                        'Sessão inválida, expirada ou convite já utilizado. Para um novo dispositivo, gere um convite de acesso no Nexus principal.',
+                    })}
             </p>
             {!loopbackHost && (
               <AccessCodeGate
                 onPaired={(csrfToken) => {
                   if (csrfToken) setNexusCSRF(csrfToken);
-                  void loadOptionalFeatures().then(() => setAuthenticated(true));
+                  refreshSession();
                 }}
               />
             )}
@@ -250,8 +285,7 @@ export const NexusWorkspaceSession: React.FC<{
                   const reauth = await tryLoopbackReauth();
                   if (reauth?.authenticated) {
                     if (reauth.csrf_token) setNexusCSRF(reauth.csrf_token);
-                    await loadOptionalFeatures();
-                    setAuthenticated(true);
+                    refreshSession();
                     return;
                   }
                   window.location.reload();
@@ -316,6 +350,7 @@ const NexusWorkspaceSessionBody: React.FC<{
   popoutSurface?: WorkspaceSurface;
   initialGlobalSurface?: GlobalSurfaceKind;
 }> = ({ popoutSurface: explicitPopout, initialGlobalSurface }) => {
+  usePushSubscriptionChangeListener();
   const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
   const compact = useCompactViewport();
   const location = useLocation();
@@ -765,16 +800,21 @@ const WorkspaceCoordinator: React.FC<{
       const live = runtimeId || currentRuntimeForAgent(data.runtimes, agent.id)?.runtime_id || '';
       const surface = agentTerminalSurface(agent.id, agent.name, initialPrompt, live);
       open(surface);
-      if (live || initialPrompt) {
-        const existing = listSurfaces(workspace.model.root).find((entry) =>
-          isSurfaceMatch(entry, surface.id),
-        );
+      const existing = listSurfaces(workspace.model.root).find((entry) =>
+        isSurfaceMatch(entry, surface.id),
+      );
+      if (live || initialPrompt || existing?.data?.initialPrompt) {
         workspace.updateSurface(surface.id, {
           data: {
-            ...(existing?.data || {}),
+            ...withoutInitialPrompt(existing?.data || {}),
             agentId: agent.id,
             ...(live ? { runtimeId: live } : {}),
-            ...(initialPrompt ? { initialPrompt } : {}),
+            ...(initialPrompt && surface.data?.initialPromptId
+              ? {
+                  initialPrompt,
+                  initialPromptId: surface.data.initialPromptId,
+                }
+              : {}),
           },
         });
       }
@@ -1491,6 +1531,7 @@ const WorkspaceCoordinator: React.FC<{
       onRequestClose={requestCloseSurface}
       onActivateSurface={open}
       createActions={{
+        projectId: project.id,
         onNewAgent: () => setNewAgentOpen(true),
         onNewAISession: openNewAISession,
         onNewBrowser: () => {
@@ -1951,6 +1992,7 @@ const WorkspaceCoordinator: React.FC<{
               sections={agentSections}
               runtimes={data.runtimes}
               initialPrompt={(location.state as { prompt?: string } | null)?.prompt}
+              onInitialPromptStored={() => navigate(location, { replace: true, state: null })}
               onBack={() => navigate('/agents')}
               onOpen={openPhoneTerminal}
               onOpenAgent={openPhoneAgent}
@@ -2036,6 +2078,7 @@ const WorkspaceCoordinator: React.FC<{
       {reviewed && reviewedProject && (
         <React.Suspense fallback={null}>
           <PhoneDiffReview
+            key={reviewed.runtime.runtime_id}
             project={reviewedProject}
             agentId={reviewed.runtime.agent_id}
             workspace={reviewed.runtime.workspace}

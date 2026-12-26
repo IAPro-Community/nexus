@@ -5,6 +5,7 @@ import {
   getDesktopBaseUrl,
   getDesktopWebSocketBaseUrl,
   initSession,
+  logoutSession,
   pairWithAccessCode,
   request,
   rotateSession,
@@ -70,12 +71,18 @@ describe('api request layer', () => {
   it('throws on non-ok responses', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 401,
-        statusText: 'Unauthorized',
-        json: () => Promise.resolve({ error: 'authentication required' }),
-      }),
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized',
+          json: () => Promise.resolve({ error: 'authentication required' }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ authenticated: false }),
+        }),
     );
 
     await expect(api.getWorkspaces()).rejects.toThrow('authentication required');
@@ -122,6 +129,33 @@ describe('api request layer', () => {
 
     await expect(api.getWorkspaces()).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not expire a session when a retried resource still returns 401 but session is active', async () => {
+    const expired = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent: expired });
+    const unauthorizedResource = {
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: () => Promise.resolve({ error: 'authentication required' }),
+    };
+    const active = {
+      ok: true,
+      json: () => Promise.resolve({ authenticated: true, csrf_token: 'active-csrf' }),
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(unauthorizedResource)
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(unauthorizedResource)
+      .mockResolvedValueOnce(active);
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ status: 401 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(expired).not.toHaveBeenCalled();
   });
 
   it('does not declare logout when session rotation receives a temporary 503', async () => {
@@ -387,6 +421,35 @@ describe('api request layer', () => {
     expect(fetchMock.mock.calls[0][1]).toEqual({ headers: { Accept: 'application/json' } });
   });
 
+  it.each([403, 429])(
+    'preserves local drafts when the plaintext LAN session probe returns HTTP %s',
+    async (status) => {
+      const dispatchEvent = vi.fn();
+      vi.stubGlobal('window', {
+        localStorage: {
+          length: 0,
+          key: () => null,
+          getItem: () => null,
+          removeItem: vi.fn(),
+          setItem: vi.fn(),
+        },
+        dispatchEvent,
+        location: {
+          hash: '',
+          pathname: '/',
+          search: '',
+          protocol: 'http:',
+          hostname: '192.168.0.33',
+        },
+        history: { replaceState: vi.fn() },
+      });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }));
+
+      await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    },
+  );
+
   it('still refuses ordinary sessions over plaintext LAN', async () => {
     vi.stubGlobal('window', {
       location: {
@@ -449,6 +512,342 @@ describe('api request layer', () => {
   });
 });
 
+describe('an unreachable computer is not an expired session', () => {
+  const unauthorized = {
+    ok: false,
+    status: 401,
+    statusText: 'Unauthorized',
+    json: () => Promise.resolve({ error: 'authentication required' }),
+  };
+
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setPlatformBridge(new WebBridge());
+    setCSRFToken('');
+    clearDesktopAuth();
+  });
+
+  it('reports a failed request as unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+  });
+
+  it('reports a tunnel or server error as unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 530 }));
+    await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+  });
+
+  it('retains a pairing token after rate limiting so the next attempt can reuse it', async () => {
+    const location = {
+      hash: '#nexus_bootstrap=retry-token',
+      pathname: '/',
+      search: '',
+      protocol: 'https:',
+      hostname: 'nexus.example.invalid',
+    };
+    const replaceState = vi.fn(() => {
+      location.hash = '';
+    });
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ authenticated: true, csrf_token: 'paired-after-retry' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+    await expect(initSession()).resolves.toMatchObject({
+      authenticated: true,
+      csrf_token: 'paired-after-retry',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string)).toEqual({
+      token: 'retry-token',
+    });
+  });
+
+  it('retains a pairing token after a bootstrap 403 instead of treating an unauthenticated session as expiry', async () => {
+    const location = {
+      hash: '#nexus_bootstrap=retry-after-gateway-403',
+      pathname: '/',
+      search: '',
+      protocol: 'https:',
+      hostname: 'nexus.example.invalid',
+    };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: vi.fn() },
+      dispatchEvent: vi.fn(),
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ authenticated: false }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ authenticated: true, csrf_token: 'paired-after-403' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+    await expect(initSession()).resolves.toMatchObject({
+      authenticated: true,
+      csrf_token: 'paired-after-403',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/session');
+    expect(JSON.parse(fetchMock.mock.calls[2][1]?.body as string)).toEqual({
+      token: 'retry-after-gateway-403',
+    });
+  });
+
+  it('shows an invalid-origin pairing link as a configuration problem, not an offline computer', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        hash: '#nexus_bootstrap=origin-bound-invite',
+        pathname: '/',
+        search: '',
+        protocol: 'https:',
+        hostname: 'wrong-host.example.invalid',
+      },
+      history: { replaceState: vi.fn() },
+    });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      clone: () => ({ json: () => Promise.resolve({ error: 'invalid origin' }) }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toEqual({
+      authenticated: false,
+      problem: 'invalid_origin',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([403, 429])(
+    'preserves private drafts when startup receives a temporary HTTP %s',
+    async (status) => {
+      const values = new Map([
+        ['iapro:nexus:mobile-draft:v1:agent-a', 'private prompt'],
+        ['iapro:nexus:diff-ask:v1:["p","agent","file.ts"]', 'private review comment'],
+      ]);
+      const storage = {
+        get length() {
+          return values.size;
+        },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        getItem: (key: string) => values.get(key) ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      };
+      vi.stubGlobal('window', {
+        localStorage: storage,
+        dispatchEvent: vi.fn(),
+        location: {
+          hash: '',
+          pathname: '/',
+          search: '',
+          protocol: 'https:',
+          hostname: 'nexus.example.invalid',
+        },
+        history: { replaceState: vi.fn() },
+      });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }));
+
+      await expect(initSession()).resolves.toEqual({ authenticated: false, unreachable: true });
+
+      expect(storage.getItem('iapro:nexus:mobile-draft:v1:agent-a')).toBe('private prompt');
+      expect(storage.getItem('iapro:nexus:diff-ask:v1:["p","agent","file.ts"]')).toBe(
+        'private review comment',
+      );
+    },
+  );
+
+  it('clears private drafts when startup confirms the session is no longer authenticated', async () => {
+    const values = new Map([
+      ['iapro:nexus:mobile-draft:v1:agent-a', 'private prompt'],
+      ['iapro:nexus:diff-ask:v1:["p","agent","file.ts"]', 'private review comment'],
+    ]);
+    const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    vi.stubGlobal('window', {
+      localStorage: storage,
+      dispatchEvent: vi.fn(),
+      location: {
+        hash: '',
+        pathname: '/',
+        search: '',
+        protocol: 'https:',
+        hostname: 'localhost',
+      },
+      history: { replaceState: vi.fn() },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ authenticated: false }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ authenticated: false }),
+        }),
+    );
+
+    await expect(initSession()).resolves.toMatchObject({ authenticated: false });
+
+    expect(storage.getItem('iapro:nexus:mobile-draft:v1:agent-a')).toBeNull();
+    expect(storage.getItem('iapro:nexus:diff-ask:v1:["p","agent","file.ts"]')).toBeNull();
+  });
+
+  it.each([
+    ['the connection drops', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the tunnel fails', () => Promise.resolve({ ok: false, status: 502 })],
+  ])('keeps a pairing link for the next attempt when %s', async (_, failure) => {
+    const location = {
+      hash: '#nexus_bootstrap=one-time-invite',
+      pathname: '/',
+      search: '',
+      protocol: 'https:',
+      hostname: 'example.trycloudflare.com',
+    };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: () => (location.hash = '') },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(failure)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ authenticated: true, csrf_token: 'paired' }),
+      })
+      .mockResolvedValue({ ok: false, status: 401 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toMatchObject({ unreachable: true });
+    expect(location.hash).toBe('');
+    await expect(initSession()).resolves.toMatchObject({ authenticated: true });
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/auth/bootstrap');
+    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ token: 'one-time-invite' }));
+    // Answered once, it is spent.
+    await initSession();
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/session');
+  });
+
+  it('keeps a pairing link after a gateway 403 until the session can be checked', async () => {
+    const location = {
+      hash: '#nexus_bootstrap=temporary-gateway-denial',
+      pathname: '/',
+      search: '',
+      protocol: 'https:',
+      hostname: 'example.trycloudflare.com',
+    };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: () => (location.hash = '') },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ authenticated: true, csrf_token: 'paired-after-403' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toMatchObject({ unreachable: true });
+    await expect(initSession()).resolves.toMatchObject({ authenticated: true });
+    expect(fetchMock.mock.calls[0][1].body).toBe(
+      JSON.stringify({ token: 'temporary-gateway-denial' }),
+    );
+    expect(fetchMock.mock.calls[2][1].body).toBe(
+      JSON.stringify({ token: 'temporary-gateway-denial' }),
+    );
+  });
+
+  it.each([
+    ['the connection drops', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the tunnel fails', () => Promise.resolve({ ok: false, status: 502 })],
+  ])('keeps the session when %s while confirming a 401', async (_, probe) => {
+    const expired = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent: expired });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(unauthorized).mockImplementationOnce(probe),
+    );
+
+    await expect(api.getWorkspaces()).rejects.toThrow();
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 429])(
+    'preserves private drafts when a 401 session probe receives HTTP %s',
+    async (status) => {
+      const expired = vi.fn();
+      const values = new Map([
+        ['iapro:nexus:mobile-draft:v1:agent-a', 'private prompt'],
+        ['iapro:nexus:diff-ask:v1:["p","agent","file.ts"]', 'private review comment'],
+      ]);
+      const storage = {
+        get length() {
+          return values.size;
+        },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        getItem: (key: string) => values.get(key) ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      };
+      vi.stubGlobal('window', {
+        localStorage: storage,
+        dispatchEvent: expired,
+        location: {
+          hash: '',
+          pathname: '/',
+          search: '',
+          protocol: 'https:',
+          hostname: 'nexus.example.invalid',
+        },
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(unauthorized).mockResolvedValueOnce({ ok: false, status }),
+      );
+
+      await expect(api.getWorkspaces()).rejects.toThrow();
+
+      expect(expired).not.toHaveBeenCalled();
+      expect(storage.getItem('iapro:nexus:mobile-draft:v1:agent-a')).toBe('private prompt');
+      expect(storage.getItem('iapro:nexus:diff-ask:v1:["p","agent","file.ts"]')).toBe(
+        'private review comment',
+      );
+    },
+  );
+});
+
 describe('pairWithAccessCode', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -467,7 +866,10 @@ describe('pairWithAccessCode', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const session = await pairWithAccessCode(' ab12cd34 ');
-    expect(session).toMatchObject({ authenticated: true, csrf_token: 'pair-csrf' });
+    expect(session).toMatchObject({
+      status: 'paired',
+      session: { authenticated: true, csrf_token: 'pair-csrf' },
+    });
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/pair', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -481,14 +883,107 @@ describe('pairWithAccessCode', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401 });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(pairWithAccessCode('ZZZZ9999')).resolves.toBeNull();
+    await expect(pairWithAccessCode('ZZZZ9999')).resolves.toEqual({ status: 'invalid' });
     expect(expiredListener).not.toHaveBeenCalled();
-    await expect(pairWithAccessCode('   ')).resolves.toBeNull();
+    await expect(pairWithAccessCode('   ')).resolves.toEqual({ status: 'invalid' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('returns null when the network request throws', async () => {
+  it('reports a network or server failure separately from an invalid code', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    await expect(pairWithAccessCode('AB12CD34')).resolves.toBeNull();
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'unavailable' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'unavailable' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'invalid' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'unavailable' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: vi.fn().mockResolvedValue({ error: 'invalid origin' }),
+      }),
+    );
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'misconfigured' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 426 }));
+    await expect(pairWithAccessCode('AB12CD34')).resolves.toEqual({ status: 'misconfigured' });
+  });
+});
+
+describe('explicit session logout', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('clears saved terminal prompts without clearing unrelated browser settings', async () => {
+    const values = new Map([
+      ['iapro:nexus:mobile-draft:v1:agent-a', 'private prompt'],
+      ['iapro:nexus:diff-ask:v1:["p","agent","file.ts"]', 'private review comment'],
+      ['iapro:nexus:language:v1', 'pt-BR'],
+    ]);
+    const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+    };
+    vi.stubGlobal('window', { localStorage: storage, dispatchEvent: vi.fn() });
+    vi.stubGlobal(
+      'CustomEvent',
+      class {
+        constructor(readonly type: string) {}
+      },
+    );
+    setCSRFToken('csrf');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 204 }));
+
+    await expect(logoutSession()).resolves.toBe(true);
+
+    expect(storage.getItem('iapro:nexus:mobile-draft:v1:agent-a')).toBeNull();
+    expect(storage.getItem('iapro:nexus:diff-ask:v1:["p","agent","file.ts"]')).toBeNull();
+    expect(storage.getItem('iapro:nexus:language:v1')).toBe('pt-BR');
+  });
+
+  it('clears private drafts when an API request confirms the session has expired', async () => {
+    const values = new Map([
+      ['iapro:nexus:mobile-draft:v1:agent-a', 'private prompt'],
+      ['iapro:nexus:diff-ask:v1:["p","agent","file.ts"]', 'private review comment'],
+      ['iapro:nexus:language:v1', 'pt-BR'],
+    ]);
+    const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    vi.stubGlobal('window', { localStorage: storage, dispatchEvent: vi.fn() });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized',
+          json: () => Promise.resolve({ error: 'authentication required' }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ authenticated: false }),
+        }),
+    );
+
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ status: 401 });
+
+    expect(storage.getItem('iapro:nexus:mobile-draft:v1:agent-a')).toBeNull();
+    expect(storage.getItem('iapro:nexus:diff-ask:v1:["p","agent","file.ts"]')).toBeNull();
+    expect(storage.getItem('iapro:nexus:language:v1')).toBe('pt-BR');
   });
 });

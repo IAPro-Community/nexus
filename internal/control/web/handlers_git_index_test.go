@@ -36,6 +36,29 @@ func postGitIndex(t *testing.T, client *http.Client, csrf, url, body string) (in
 	return response.StatusCode, payload
 }
 
+func getGitIndexReview(t *testing.T, client *http.Client, url string) (string, string) {
+	t.Helper()
+	response, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("git diff status=%d", response.StatusCode)
+	}
+	var payload struct {
+		IndexHead        string `json:"index_head"`
+		IndexFingerprint string `json:"index_fingerprint"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.IndexHead == "" || payload.IndexFingerprint == "" {
+		t.Fatalf("git diff omitted staged index review identity: %+v", payload)
+	}
+	return payload.IndexHead, payload.IndexFingerprint
+}
+
 // Stage then commit round trip through the admitted SDK effect.
 func TestGitIndexStageAndCommitRoundTrip(t *testing.T) {
 	client, srv, csrf, project := workspaceChatTestEnv(t)
@@ -92,8 +115,34 @@ func TestGitIndexStageAndCommitRoundTrip(t *testing.T) {
 		t.Fatalf("stage status=%d payload=%v", status, payload)
 	}
 
-	status, payload = postGitIndex(t, client, csrf, gitIndexURL(base, project.ID),
-		`{"action":"commit","message":"test: review loop commit"}`)
+	reviewHead, reviewFingerprint := getGitIndexReview(t, client, base+"/api/v1/projects/"+project.ID+"/git/diff")
+	if err := writeFileInDir(dir, "unreviewed.txt", "arrived after the review\n"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "add", "--", "unreviewed.txt").CombinedOutput(); err != nil {
+		t.Fatalf("stage concurrent change: %v\n%s", err, out)
+	}
+	commitBody, err := json.Marshal(map[string]string{
+		"action": "commit", "message": "test: review loop commit",
+		"expected_head": reviewHead, "expected_fingerprint": reviewFingerprint,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, payload = postGitIndex(t, client, csrf, gitIndexURL(base, project.ID), string(commitBody))
+	if status != http.StatusConflict {
+		t.Fatalf("commit with stale reviewed index status=%d payload=%v", status, payload)
+	}
+
+	reviewHead, reviewFingerprint = getGitIndexReview(t, client, base+"/api/v1/projects/"+project.ID+"/git/diff")
+	commitBody, err = json.Marshal(map[string]string{
+		"action": "commit", "message": "test: review loop commit",
+		"expected_head": reviewHead, "expected_fingerprint": reviewFingerprint,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, payload = postGitIndex(t, client, csrf, gitIndexURL(base, project.ID), string(commitBody))
 	if status != http.StatusOK {
 		t.Fatalf("commit status=%d payload=%v", status, payload)
 	}
@@ -131,6 +180,7 @@ func TestGitIndexValidation(t *testing.T) {
 		{"bad action", `{"action":"rebase"}`, http.StatusBadRequest},
 		{"stage without paths", `{"action":"stage"}`, http.StatusBadRequest},
 		{"commit without message", `{"action":"commit","paths":["a.txt"]}`, http.StatusBadRequest},
+		{"commit without reviewed index", `{"action":"commit","message":"test: missing review"}`, http.StatusConflict},
 		{"flag-like path", `{"action":"stage","paths":["--upload-pack=x"]}`, http.StatusBadRequest},
 	}
 	for _, tc := range cases {

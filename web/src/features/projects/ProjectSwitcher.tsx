@@ -1,4 +1,4 @@
-import React, { useContext, useId, useState } from 'react';
+import React, { useContext, useId, useRef, useState } from 'react';
 import { ChevronsUpDown, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, type ContextMenuPoint } from '../../design-system';
@@ -36,6 +36,7 @@ export const ProjectSwitcher: React.FC<{
   const { t } = useTranslation();
   const head = useContext(ProjectHeadContext);
   const panelId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const visible = filterProjects(
@@ -63,10 +64,12 @@ export const ProjectSwitcher: React.FC<{
         if (event.key === 'Escape' && open) {
           event.stopPropagation();
           close();
+          triggerRef.current?.focus();
         }
       }}
     >
       <button
+        ref={triggerRef}
         type="button"
         className={styles.trigger}
         aria-expanded={open}

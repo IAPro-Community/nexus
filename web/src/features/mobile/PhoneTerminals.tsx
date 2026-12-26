@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { TerminalSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../design-system';
@@ -16,12 +16,24 @@ export const PhoneTerminals: React.FC<{
   sections: AgentInboxSection[];
   runtimes: RuntimeSession[];
   initialPrompt?: string;
+  onInitialPromptStored?: () => void;
   onBack: () => void;
   onOpen: (runtimeId: string, projectId: string, replace?: boolean) => void;
   onOpenAgent: (agentId: string, projectId: string) => void;
-}> = ({ target, projectId, sections, runtimes, initialPrompt, onBack, onOpen, onOpenAgent }) => {
+}> = ({
+  target,
+  projectId,
+  sections,
+  runtimes,
+  initialPrompt,
+  onInitialPromptStored,
+  onBack,
+  onOpen,
+  onOpenAgent,
+}) => {
   const { t } = useTranslation();
   const role = useSessionRole();
+  const lastAgent = useRef<{ runtimeId: string; agentId: string } | null>(null);
   const runtimeId = target.kind === 'runtime' ? target.runtimeId : '';
   useEffect(() => {
     if (runtimeId) rememberPhoneTerminal(runtimeId);
@@ -56,6 +68,13 @@ export const PhoneTerminals: React.FC<{
       }));
     return [...agents, ...others];
   }, [projectId, runtimeId, runtimes, sections, t]);
+  const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
+  const agentId = runtime?.agent_id;
+  const stableAgentId =
+    agentId || (lastAgent.current?.runtimeId === runtimeId ? lastAgent.current.agentId : undefined);
+  useEffect(() => {
+    if (runtimeId && agentId) lastAgent.current = { runtimeId, agentId };
+  }, [agentId, runtimeId]);
 
   if (role === 'viewer') {
     return (
@@ -77,21 +96,24 @@ export const PhoneTerminals: React.FC<{
   // The server refuses terminals to read-only sessions; wait for the role.
   if (role === null) return null;
 
-  const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
-  const agentId = runtime?.agent_id;
   return (
     <PhoneTerminalScreen
       key={runtimeId}
       runtimeId={runtimeId}
-      draftKey={agentId || runtimeId}
+      draftKey={stableAgentId || runtimeId}
       provider={runtime?.provider_id || runtime?.provider}
       initialPrompt={initialPrompt}
+      onInitialPromptStored={onInitialPromptStored}
       projectId={projectId}
       sessions={sessions}
       onBack={onBack}
       onSelect={(session) => onOpen(session.runtimeId, session.projectId, true)}
       onRuntimeChanged={(next) => onOpen(next, projectId, true)}
-      onRestart={agentId ? () => onOpenAgent(agentId, runtime.project_id || projectId) : undefined}
+      onRestart={
+        stableAgentId
+          ? () => onOpenAgent(stableAgentId, runtime?.project_id || projectId)
+          : undefined
+      }
     />
   );
 };

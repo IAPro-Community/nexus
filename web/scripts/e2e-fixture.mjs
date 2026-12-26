@@ -306,12 +306,22 @@ export function playwrightExecutablePath() {
 
 export async function launchFixtureBrowser(
   bootstrapUrl,
-  { clearStorage = true, blockServiceWorkers = false, showWelcome = false } = {},
+  {
+    clearStorage = true,
+    blockServiceWorkers = false,
+    showWelcome = false,
+    fakeMicrophone = false,
+  } = {},
 ) {
   const browser = await chromium.launch({
     executablePath: playwrightExecutablePath(),
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      ...(fakeMicrophone ? ['--use-fake-device-for-media-stream'] : []),
+    ],
   });
   const context = await browser.newContext({
     serviceWorkers: blockServiceWorkers ? 'block' : 'allow',

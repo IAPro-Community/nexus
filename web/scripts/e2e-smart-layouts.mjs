@@ -121,9 +121,7 @@ async function main() {
 
     // Launch the project shell through the empty-state action (real UI only).
     await page.locator('.nx-workspace-tab[data-kind="terminals"]').first().click();
-    const emptyShell = page
-      .getByRole('button', { name: /Abrir Terminal|Open Terminal|Terminal do Projeto/i })
-      .first();
+    const emptyShell = page.getByRole('button', { name: /^(Novo terminal|New terminal)$/ }).first();
     await emptyShell.waitFor({ state: 'visible', timeout: 15000 });
     await emptyShell.click();
     await page.waitForSelector('.nx-project-shell-surface[data-runtime-id]', { timeout: 20000 });
@@ -220,9 +218,7 @@ async function main() {
     // Switch terminals presentation to DESKTOP and capture the arrange menu.
     const enterDesktop = openTerminalsAndDesktop(page);
     await enterDesktop();
-    const desktopToggle = page
-      .getByRole('button', { name: /Modo de janelas|floating windows/i })
-      .first();
+    const desktopToggle = page.getByRole('radio', { name: /^(Janelas|Windows)$/ }).first();
     await desktopToggle.click({ timeout: 10000 });
     await page.waitForSelector('.nx-arrange-menu__trigger', { timeout: 15000 });
 
@@ -358,15 +354,13 @@ async function main() {
     );
 
     // Switch to SPLIT presentation and reload: split pane identities survive.
-    const splitToggle = page
-      .getByRole('button', { name: /Dividir terminais|Split terminals/i })
-      .first();
+    const splitToggle = page.getByRole('radio', { name: /^(Dividir|Split)$/ }).first();
     await splitToggle.waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await splitToggle.isDisabled(), false, 'split toggle must be enabled');
     await splitToggle.click({ timeout: 10000 });
     const splitState = await page.evaluate(() => ({
       panels: document.querySelector('.nx-terminals-inner-panels')?.className || '',
-      activeModes: [...document.querySelectorAll('.nx-presentation-toggle button')]
+      activeModes: [...document.querySelectorAll('[data-tour="terminals-layout"] [role="radio"]')]
         .map((b) => `${b.textContent?.trim()}=${b.getAttribute('data-active')}`)
         .join(','),
     }));

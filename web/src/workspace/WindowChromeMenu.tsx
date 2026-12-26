@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Paintbrush } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { IconButton, type ContextMenuPoint } from '../design-system';
+import { clampMenuPosition, type ContextMenuPoint } from '../design-system';
 
 export const WINDOW_ACCENTS = [
   'var(--nx-info)',
@@ -15,9 +14,8 @@ export const WINDOW_ACCENTS = [
 export const WINDOW_ICONS = ['⌘', '⚡', '◆', '●', '★', '◎'];
 
 export const WindowChromeMenu: React.FC<{
-  viewId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  position: ContextMenuPoint;
+  onClose: () => void;
   customTitle: string;
   allowAiTitle: boolean;
   accent: string;
@@ -28,62 +26,51 @@ export const WindowChromeMenu: React.FC<{
     accent?: string;
     icon?: string;
   }) => void;
-  position?: ContextMenuPoint | null;
-}> = ({ open, onOpenChange, customTitle, allowAiTitle, accent, icon, onPatch, position }) => {
+}> = ({ position, onClose, customTitle, allowAiTitle, accent, icon, onPatch }) => {
   const { t } = useTranslation();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(customTitle);
-  const [menuPos, setMenuPos] = useState<{ top: number; right?: number; left?: number } | null>(
-    null,
-  );
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const { width, height } = menu.getBoundingClientRect();
+    const next = clampMenuPosition(
+      position.x,
+      position.y,
+      width,
+      height,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    menu.style.left = `${next.x}px`;
+    menu.style.top = `${next.y}px`;
+  }, [position]);
 
   useEffect(() => {
-    // Escape discards the draft; reset the suppression when the menu reopens.
-    if (open) skipBlurCommit.current = false;
-    setDraft(customTitle);
-  }, [customTitle, open]);
-
-  useEffect(() => {
-    if (!open) {
-      setMenuPos(null);
-      return;
-    }
-    const compute = () => {
-      if (position) {
-        setMenuPos({ top: position.y, left: position.x });
-        return;
-      }
-      const anchor = rootRef.current?.querySelector('button');
-      if (!anchor) return;
-      const rect = anchor.getBoundingClientRect();
-      setMenuPos({
-        top: rect.bottom + 6,
-        right: Math.max(8, window.innerWidth - rect.right),
-      });
-    };
-    compute();
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (rootRef.current?.contains(target)) return;
-      if ((target as Element).closest?.('.nx-desktop-window__chrome-menu')) return;
-      onOpenChange(false);
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      // Leaving the field is what saves the name.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      onClose();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onOpenChange(false);
+      if (event.key === 'Escape') onClose();
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKey);
-    const onResize = () => compute();
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onResize, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onResize, true);
     };
-  }, [open, onOpenChange, position]);
+  }, [onClose]);
+
+  // The menu that opened this panel gives the focus back to its button first.
+  useEffect(() => {
+    const timer = window.setTimeout(() => nameRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const skipBlurCommit = useRef(false);
   const commitTitle = () => {
@@ -94,132 +81,117 @@ export const WindowChromeMenu: React.FC<{
     }
   };
 
-  const menu =
-    open && menuPos
-      ? createPortal(
-          <div
-            className="nx-desktop-window__chrome-menu"
-            role="dialog"
-            aria-label={t('workspace.customizeWindow', 'Personalizar janela')}
-            style={{
-              top: menuPos.top,
-              ...(menuPos.left != null ? { left: menuPos.left } : { right: menuPos.right }),
-            }}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <label>
-              {t('workspace.customTitle', 'Nome personalizado')}
-              <input
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onBlur={commitTitle}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    commitTitle();
-                    onOpenChange(false);
-                  } else if (event.key === 'Escape') {
-                    event.stopPropagation();
-                    skipBlurCommit.current = true;
-                    setDraft(customTitle);
-                    onOpenChange(false);
-                  }
-                }}
-                placeholder={t('workspace.windowTitlePlaceholder', 'Identidade da janela')}
-                autoFocus
-              />
-            </label>
-            <label className="nx-desktop-window__ai-title-toggle">
-              <input
-                type="checkbox"
-                checked={allowAiTitle}
-                onChange={(event) => onPatch({ allowAiTitle: event.target.checked })}
-              />
-              <span>{t('workspace.allowAiTitle', 'Permitir que a IA atualize o título')}</span>
-            </label>
-            <p className="nx-desktop-window__ai-title-help">
-              {t(
-                'workspace.allowAiTitleHelp',
-                'O nome personalizado permanece salvo. A IA pode atualizar o título principal quando esta opção estiver ativa.',
-              )}
-            </p>
-            <div
-              className="nx-desktop-window__chrome-row"
-              aria-label={t('workspace.titleColor', 'Cor do título')}
-            >
-              <button
-                type="button"
-                className="nx-desktop-window__swatch nx-desktop-window__swatch--clear"
-                data-active={!accent ? 'true' : 'false'}
-                title={t('workspace.noColor', 'Sem cor')}
-                onClick={() => {
-                  onPatch({ accent: '' });
-                  onOpenChange(false);
-                }}
-              />
-              {WINDOW_ACCENTS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  className="nx-desktop-window__swatch"
-                  data-active={accent === color ? 'true' : 'false'}
-                  style={{ background: color }}
-                  title={color}
-                  onClick={() => {
-                    onPatch({ accent: color });
-                    onOpenChange(false);
-                  }}
-                />
-              ))}
-            </div>
-            <div
-              className="nx-desktop-window__chrome-row"
-              aria-label={t('workspace.icon', 'Ícone')}
-            >
-              <button
-                type="button"
-                className="nx-desktop-window__icon-pick"
-                data-active={!icon ? 'true' : 'false'}
-                title={t('workspace.noIcon', 'Sem ícone')}
-                onClick={() => {
-                  onPatch({ icon: '' });
-                  onOpenChange(false);
-                }}
-              >
-                —
-              </button>
-              {WINDOW_ICONS.map((glyph) => (
-                <button
-                  key={glyph}
-                  type="button"
-                  className="nx-desktop-window__icon-pick"
-                  data-active={icon === glyph ? 'true' : 'false'}
-                  onClick={() => {
-                    onPatch({ icon: glyph });
-                    onOpenChange(false);
-                  }}
-                >
-                  {glyph}
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
-
-  return (
-    <div className="nx-desktop-window__chrome" ref={rootRef}>
-      <IconButton
-        label={t('workspace.customizeWindow', 'Personalizar janela')}
-        aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation();
-          onOpenChange(!open);
-        }}
+  return createPortal(
+    <div
+      className="nx-desktop-window__chrome-menu"
+      role="dialog"
+      aria-label={t('workspace.customizeWindow', 'Personalizar janela')}
+      ref={menuRef}
+      style={{ left: position.x, top: position.y }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <label>
+        {t('workspace.customTitle', 'Nome personalizado')}
+        <input
+          ref={nameRef}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commitTitle}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitTitle();
+              onClose();
+            } else if (event.key === 'Escape') {
+              event.stopPropagation();
+              skipBlurCommit.current = true;
+              setDraft(customTitle);
+              onClose();
+            }
+          }}
+          placeholder={t('workspace.windowTitlePlaceholder', 'Identidade da janela')}
+        />
+      </label>
+      <label className="nx-desktop-window__ai-title-toggle">
+        <input
+          type="checkbox"
+          checked={allowAiTitle}
+          onChange={(event) => onPatch({ allowAiTitle: event.target.checked })}
+        />
+        <span>{t('workspace.allowAiTitle', 'Permitir que a IA atualize o título')}</span>
+      </label>
+      <p className="nx-desktop-window__ai-title-help">
+        {t(
+          'workspace.allowAiTitleHelp',
+          'O nome personalizado permanece salvo. A IA pode atualizar o título principal quando esta opção estiver ativa.',
+        )}
+      </p>
+      <div
+        className="nx-desktop-window__chrome-row"
+        role="group"
+        aria-label={t('workspace.titleColor', 'Cor do título')}
       >
-        <Paintbrush size={13} />
-      </IconButton>
-      {menu}
-    </div>
+        <button
+          type="button"
+          className="nx-desktop-window__swatch nx-desktop-window__swatch--clear"
+          data-active={!accent ? 'true' : 'false'}
+          aria-pressed={!accent}
+          title={t('workspace.noColor', 'Sem cor')}
+          onClick={() => {
+            onPatch({ accent: '' });
+            onClose();
+          }}
+        />
+        {WINDOW_ACCENTS.map((color, index) => (
+          <button
+            key={color}
+            type="button"
+            className="nx-desktop-window__swatch"
+            data-active={accent === color ? 'true' : 'false'}
+            aria-pressed={accent === color}
+            style={{ background: color }}
+            aria-label={t('terminalsView.color', { n: index + 1 })}
+            onClick={() => {
+              onPatch({ accent: color });
+              onClose();
+            }}
+          />
+        ))}
+      </div>
+      <div
+        className="nx-desktop-window__chrome-row"
+        role="group"
+        aria-label={t('workspace.icon', 'Ícone')}
+      >
+        <button
+          type="button"
+          className="nx-desktop-window__icon-pick"
+          data-active={!icon ? 'true' : 'false'}
+          aria-pressed={!icon}
+          title={t('workspace.noIcon', 'Sem ícone')}
+          onClick={() => {
+            onPatch({ icon: '' });
+            onClose();
+          }}
+        >
+          —
+        </button>
+        {WINDOW_ICONS.map((glyph) => (
+          <button
+            key={glyph}
+            type="button"
+            className="nx-desktop-window__icon-pick"
+            data-active={icon === glyph ? 'true' : 'false'}
+            aria-pressed={icon === glyph}
+            onClick={() => {
+              onPatch({ icon: glyph });
+              onClose();
+            }}
+          >
+            {glyph}
+          </button>
+        ))}
+      </div>
+    </div>,
+    document.body,
   );
 };

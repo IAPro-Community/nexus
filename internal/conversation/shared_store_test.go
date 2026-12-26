@@ -8,10 +8,19 @@ import (
 )
 
 func TestSharedClaudeStoreIsListedOnceWithoutAnOwnerAccount(t *testing.T) {
-	data, shared := t.TempDir(), t.TempDir()
+	data, hostHome, shared := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
-	t.Setenv("NEXUS_REAL_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AI_MANAGER_DATA_DIR", data)
+	t.Setenv("AI_CLI_DATA_DIR", data)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("HOME", hostHome)
+	t.Setenv("USERPROFILE", hostHome)
+	t.Setenv("APPDATA", filepath.Join(hostHome, "AppData", "Roaming"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(hostHome, "AppData", "Local"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(hostHome, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(hostHome, ".local", "share"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(hostHome, ".cache"))
 	project := filepath.Join(shared, "-work-app")
 	if err := os.MkdirAll(project, 0700); err != nil {
 		t.Fatal(err)

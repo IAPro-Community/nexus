@@ -192,6 +192,28 @@ func (r *Registry) claimAttention(runtimeID string, expected AttentionResponseEx
 	return claim, conflict
 }
 
+// ReleaseAttentionOperation clears a pending claim only when the exact
+// operation never executed on the host (e.g. legacy unknown command), leaving
+// the attention revision available for retry once the host is compatible.
+func (r *Registry) ReleaseAttentionOperation(runtimeID string, expected AttentionResponseExpectation, digest string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok || s.AttentionSubmission == nil ||
+			s.AttentionSubmission.Expectation != expected ||
+			s.AttentionSubmission.Digest != digest ||
+			s.AttentionSubmission.Status != AttentionSubmissionPending ||
+			s.AttentionSubmittedRevision != expected.Revision {
+			return
+		}
+		s.AttentionSubmittedRevision = 0
+		s.AttentionSubmission = nil
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+	})
+}
+
 // CompleteAttentionOperation persists the transport outcome without changing
 // the provider's attention state. A later episode cannot be overwritten.
 func (r *Registry) CompleteAttentionOperation(runtimeID string, expected AttentionResponseExpectation, digest string, status AttentionSubmissionStatus) error {

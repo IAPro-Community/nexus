@@ -64,3 +64,21 @@ module overflow (~4–6px at rest, more on greet/resolved).
   (`LOCKED_RASTER_ATLAS_FRAMES`) is unchanged.
 - `docs/design/NEX_ANIMATION_CONTRACT.md`: rig row added (internal layers only,
   anchor transform untouched).
+
+## Addendum — Production layer dependency fix (2026-12-25)
+
+- The runtime loader had also preloaded `nex_source_original.png`, although the
+  compositor never paints it. The production builder correctly excludes that
+  1.68 MB provenance source; the unnecessary preload rejected `Promise.all`
+  and left the approved rig on its atlas fallback in packaged builds.
+- Removed only that unused preload. The identity source, layer assets, atlas,
+  animation choreography and drawn pixels are unchanged. The immutable source
+  file and its NEX-ID-v1 SHA remain untouched.
+- Updated the registered runtime module SHA in
+  `NEX_VISUAL_MANIFEST.json`; `scripts/verify-nex-visual.mjs` remains the gate.
+- The builder now checks that the rig module, motion module, body layer and all
+  manifest layers exist in the copied production output. Its failure is fatal.
+- Before/after evidence: `DEV/validation/nex-rig-asset-fix/` records the
+  packaged asset inventory and real browser captures. The "before" build
+  displayed the locked atlas fallback; the "after" build displays the same
+  previously approved rig layers. No identity or anatomy change was made.

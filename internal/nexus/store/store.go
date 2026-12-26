@@ -370,7 +370,7 @@ func (s *Store) repairCapacityMonitorSchema() error {
 			notify_critical_failure INTEGER NOT NULL DEFAULT 1,
 			notify_quota_exhausted INTEGER NOT NULL DEFAULT 1,
 			notify_quota_low INTEGER NOT NULL DEFAULT 0,
-			notify_completion_recovery INTEGER NOT NULL DEFAULT 0,
+			notify_completion_recovery INTEGER NOT NULL DEFAULT 1,
 			notify_runtime_connection INTEGER NOT NULL DEFAULT 0,
 			updated_at TEXT NOT NULL
 		)`,

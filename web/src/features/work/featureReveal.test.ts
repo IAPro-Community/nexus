@@ -40,6 +40,32 @@ describe('global feature announcement handoff', () => {
     ).toBe('home-decisions');
   });
 
+  it('reveals Mission recovery only when its terminal action exists in the active project', () => {
+    expect(requestFeatureReveal('terminal-mission-admission-recovery', 'project-A', 1000)).toBe(
+      true,
+    );
+    expect(
+      consumeFeatureReveal(
+        'project-A',
+        'agent-terminal',
+        (target) => target === '[data-tour="agent-terminal-follow"]',
+        1001,
+      )?.tourStep,
+    ).toBe('mission-admission-recovery');
+
+    expect(requestFeatureReveal('terminal-mission-admission-recovery', 'project-A', 1002)).toBe(
+      true,
+    );
+    expect(
+      consumeFeatureReveal(
+        'project-A',
+        'mobile-terminal',
+        (target) => target === '[data-tour="mobile-terminal"]',
+        1003,
+      )?.tourStep,
+    ).toBe('mission-admission-recovery');
+  });
+
   it('rejects unknown features and blank projects', () => {
     expect(requestFeatureReveal('nonexistent', 'project-A', 1000)).toBe(false);
     expect(requestFeatureReveal('composer-idea-workspace', '', 1000)).toBe(false);

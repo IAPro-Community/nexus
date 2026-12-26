@@ -125,7 +125,7 @@ func DefaultCapacityPreferences() CapacityPreferences {
 		NotifyCriticalFailure:       true,
 		NotifyQuotaExhausted:        true,
 		NotifyQuotaLow:              false,
-		NotifyCompletionRecovery:    false,
+		NotifyCompletionRecovery:    true,
 		NotifyRuntimeConnection:     false,
 		UpdatedAt:                   time.Now().UTC(),
 	}

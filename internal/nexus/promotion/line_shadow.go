@@ -11,21 +11,35 @@ import (
 // exact byte stream that may be written to the provider PTY. Enter is held so
 // the caller can decide whether to submit the line to the Lead or promote it.
 type LineEvent struct {
-	Forward     []byte
-	Line        string
-	Submit      bool
-	Submissions []string
+	Forward             []byte
+	Line                string
+	Submit              bool
+	Truncated           bool
+	Submissions         []string
+	SubmissionTruncated []bool
+	Actions             []LineAction
+}
+
+// LineAction keeps PTY bytes in their original order relative to held Enter
+// keys. A single WebSocket frame can contain multiple submitted lines.
+type LineAction struct {
+	Forward   []byte
+	Line      string
+	Submit    bool
+	Truncated bool
 }
 
 // LineShadow keeps a byte-transparent terminal shadow. Escape/control
 // sequences and bracketed paste are never copied into the logical line.
 type LineShadow struct {
-	enabled   bool
-	line      []byte
-	escape    []byte
-	inPaste   bool
-	pasteScan []byte
-	pasteBuf  []byte
+	enabled        bool
+	line           []byte
+	escape         []byte
+	inPaste        bool
+	pasteScan      []byte
+	pasteBuf       []byte
+	pasteTruncated bool
+	lineTruncated  bool
 }
 
 func NewLineShadow() *LineShadow { return &LineShadow{enabled: true} }
@@ -58,6 +72,8 @@ func (s *LineShadow) Reset() {
 	s.inPaste = false
 	s.pasteScan = s.pasteScan[:0]
 	s.pasteBuf = s.pasteBuf[:0]
+	s.pasteTruncated = false
+	s.lineTruncated = false
 }
 
 // Process and Feed are aliases kept convenient for stream adapters.
@@ -71,33 +87,41 @@ func (s *LineShadow) Consume(input []byte) LineEvent {
 	}
 	if s == nil || !s.enabled {
 		event.Forward = append([]byte(nil), input...)
+		event.Actions = []LineAction{{Forward: append([]byte(nil), input...)}}
 		return event
 	}
 	event.Forward = make([]byte, 0, len(input))
+	actionForward := make([]byte, 0, len(input))
+	forward := func(b byte) {
+		event.Forward = append(event.Forward, b)
+		actionForward = append(actionForward, b)
+	}
 	for _, b := range input {
 		if s.inPaste {
-			event.Forward = append(event.Forward, b)
+			forward(b)
 			s.capturePasteByte(b)
 			s.consumePasteByte(b)
 			continue
 		}
 		if len(s.escape) > 0 {
 			if b < 0x20 && b != 0x07 {
-				event.Forward = append(event.Forward, b)
+				forward(b)
 				s.line = s.line[:0]
+				s.lineTruncated = false
 				s.resetControlState()
 				continue
 			}
-			event.Forward = append(event.Forward, b)
+			forward(b)
 			s.consumeEscapeByte(b)
 			continue
 		}
 		if b != 0x1b && b != '\r' && b != '\n' && b < 0x20 {
-			event.Forward = append(event.Forward, b)
+			forward(b)
 			if b == 0x08 {
 				s.removeLastRune()
 			} else {
 				s.line = s.line[:0]
+				s.lineTruncated = false
 			}
 			s.resetControlState()
 			continue
@@ -107,28 +131,40 @@ func (s *LineShadow) Consume(input []byte) LineEvent {
 		if len(s.escape) == 0 {
 			switch b {
 			case 0x1b:
-				event.Forward = append(event.Forward, b)
+				forward(b)
 				s.escape = append(s.escape[:0], b)
 				continue
 			case '\r', '\n':
 				event.Submit = true
-				event.Submissions = append(event.Submissions, string(s.line))
-				event.Line = string(s.line)
+				line := string(s.line)
+				truncated := s.lineTruncated
+				event.Submissions = append(event.Submissions, line)
+				event.SubmissionTruncated = append(event.SubmissionTruncated, truncated)
+				event.Line = line
+				event.Truncated = event.Truncated || truncated
+				event.Actions = append(event.Actions, LineAction{
+					Forward: actionForward, Line: line, Submit: true, Truncated: truncated,
+				})
+				actionForward = make([]byte, 0, len(input))
 				s.line = s.line[:0]
+				s.lineTruncated = false
 				continue
 			case 0x08, 0x7f:
-				event.Forward = append(event.Forward, b)
+				forward(b)
 				s.removeLastRune()
 				continue
 			}
 		}
-		event.Forward = append(event.Forward, b)
+		forward(b)
 		switch b {
 		case 0x1b:
 			s.escape = append(s.escape[:0], b)
 		default:
-			s.line = append(s.line, b)
+			s.appendLineByte(b)
 		}
+	}
+	if len(actionForward) > 0 {
+		event.Actions = append(event.Actions, LineAction{Forward: actionForward})
 	}
 	return event
 }
@@ -192,13 +228,14 @@ func (s *LineShadow) consumePasteByte(b byte) {
 
 func (s *LineShadow) capturePasteByte(b byte) {
 	if len(s.pasteBuf) >= maxPasteBytes {
+		s.pasteTruncated = true
 		return
 	}
 	switch {
 	case b == '\r' || b == '\n':
 		s.pasteBuf = append(s.pasteBuf, '\n')
 	case b == '\t':
-		s.pasteBuf = append(s.pasteBuf, ' ')
+		s.pasteBuf = append(s.pasteBuf, '\t')
 	case b >= 0x20 && b != 0x7f:
 		s.pasteBuf = append(s.pasteBuf, b)
 	case b >= 0x80:
@@ -207,7 +244,11 @@ func (s *LineShadow) capturePasteByte(b byte) {
 }
 
 func (s *LineShadow) flushPasteBuf() {
+	if s.pasteTruncated {
+		s.lineTruncated = true
+	}
 	if len(s.pasteBuf) == 0 {
+		s.pasteTruncated = false
 		return
 	}
 	if bytes.HasSuffix(s.pasteBuf, []byte("\x1b[201~")) {
@@ -224,6 +265,7 @@ func (s *LineShadow) flushPasteBuf() {
 		}
 	}
 	if lines > maxPasteLines {
+		s.lineTruncated = true
 		cut := 0
 		seen := 0
 		for i, b := range s.pasteBuf {
@@ -239,8 +281,19 @@ func (s *LineShadow) flushPasteBuf() {
 			s.pasteBuf = s.pasteBuf[:cut]
 		}
 	}
-	s.line = append(s.line, s.pasteBuf...)
+	for _, b := range s.pasteBuf {
+		s.appendLineByte(b)
+	}
 	s.pasteBuf = s.pasteBuf[:0]
+	s.pasteTruncated = false
+}
+
+func (s *LineShadow) appendLineByte(b byte) {
+	if len(s.line) >= maxPasteBytes {
+		s.lineTruncated = true
+		return
+	}
+	s.line = append(s.line, b)
 }
 
 func (s *LineShadow) removeLastRune() {
@@ -260,4 +313,5 @@ func (s *LineShadow) resetControlState() {
 	s.inPaste = false
 	s.pasteScan = s.pasteScan[:0]
 	s.pasteBuf = s.pasteBuf[:0]
+	s.pasteTruncated = false
 }

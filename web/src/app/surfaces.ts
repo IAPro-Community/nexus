@@ -76,7 +76,10 @@ export function agentTerminalSurface(
   projectId = '',
 ): WorkspaceSurface {
   const data: Record<string, string> = { agentId };
-  if (initialPrompt) data.initialPrompt = initialPrompt;
+  if (initialPrompt) {
+    data.initialPrompt = initialPrompt;
+    data.initialPromptId = createInitialPromptId();
+  }
   if (runtimeId) data.runtimeId = runtimeId;
   if (projectId) data.projectId = projectId;
   const logicalKey = `agent:${agentId}:terminal`;
@@ -90,6 +93,22 @@ export function agentTerminalSurface(
     data,
     closable: true,
   };
+}
+
+let initialPromptSequence = 0;
+
+function createInitialPromptId(): string {
+  const randomId = globalThis.crypto?.randomUUID?.();
+  if (randomId) return randomId;
+  initialPromptSequence += 1;
+  return `initial-prompt-${Date.now().toString(36)}-${initialPromptSequence.toString(36)}`;
+}
+
+export function withoutInitialPrompt(data: Record<string, string>): Record<string, string> {
+  const next = { ...data };
+  delete next.initialPrompt;
+  delete next.initialPromptId;
+  return next;
 }
 
 export function agentConfigSurface(agentId: string, agentName: string): WorkspaceSurface {

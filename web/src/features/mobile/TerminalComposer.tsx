@@ -1,24 +1,39 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { SendHorizontal } from 'lucide-react';
+import { Paperclip, SendHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { terminalSuggestions } from './terminalSuggestions';
 import styles from './PhoneTerminal.module.scss';
 
-/** Writes in the phone's own text field, so correction and dictation work. */
+/** Writes in the phone's own text field, so correction, dictation, and attachments work. */
 export const TerminalComposer: React.FC<{
   draft: string;
   provider?: string;
   ctrl: boolean;
+  /** Waiting for the computer to confirm the last text. */
+  sending: boolean;
+  attaching?: boolean;
   onDraft: (next: string | ((current: string) => string)) => void;
   onControlCharacter: (character: string) => void;
+  onAttach?: (file: File) => void;
   /** Types the text; with submit, presses Enter after it. */
   onSend: (submit: boolean) => void;
-}> = ({ draft, provider, ctrl, onDraft, onControlCharacter, onSend }) => {
+}> = ({
+  draft,
+  provider,
+  ctrl,
+  sending,
+  attaching = false,
+  onDraft,
+  onControlCharacter,
+  onAttach,
+  onSend,
+}) => {
   const { t } = useTranslation();
   const [atEnd, setAtEnd] = React.useState(true);
   const [composing, setComposing] = React.useState(false);
   const suggestions = atEnd && !composing && !ctrl ? terminalSuggestions(draft, provider) : [];
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!field) return;
@@ -84,10 +99,36 @@ export const TerminalComposer: React.FC<{
           }
         }}
       />
+      {onAttach ? (
+        <>
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            accept="image/png,image/jpeg,image/webp,.txt,.md,.log,.json,.csv,.yaml,.yml,.diff,.patch,.ts,.tsx,.js,.go,.py,.sh,.css,.scss,.html,.xml,.toml,.sql"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) onAttach(file);
+            }}
+          />
+          <button
+            type="button"
+            className={styles.insert}
+            disabled={attaching || sending}
+            aria-busy={attaching}
+            aria-label={t('mobile.composer.attach')}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Paperclip size={18} aria-hidden="true" />
+          </button>
+        </>
+      ) : null}
       <button
         type="button"
         className={styles.insert}
-        disabled={!draft}
+        disabled={!draft || sending}
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => onSend(false)}
         title={t('mobile.composer.insertHint')}
@@ -97,7 +138,8 @@ export const TerminalComposer: React.FC<{
       <button
         type="submit"
         className={styles.send}
-        disabled={!draft.trim()}
+        disabled={!draft.trim() || sending}
+        aria-busy={sending}
         aria-label={t('mobile.composer.send')}
         onPointerDown={(event) => event.preventDefault()}
       >

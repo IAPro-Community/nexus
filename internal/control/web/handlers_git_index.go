@@ -58,10 +58,12 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	}
 
 	var body struct {
-		Action    string   `json:"action"`
-		Paths     []string `json:"paths"`
-		Message   string   `json:"message"`
-		Directory string   `json:"worktree"`
+		Action              string   `json:"action"`
+		Paths               []string `json:"paths"`
+		Message             string   `json:"message"`
+		Directory           string   `json:"worktree"`
+		ExpectedHead        string   `json:"expected_head"`
+		ExpectedFingerprint string   `json:"expected_fingerprint"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
@@ -84,6 +86,10 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	message := strings.TrimSpace(body.Message)
 	if action == gitops.Commit && message == "" {
 		writeError(w, http.StatusBadRequest, "message is required to commit")
+		return
+	}
+	if action == gitops.Commit && (strings.TrimSpace(body.ExpectedHead) == "" || strings.TrimSpace(body.ExpectedFingerprint) == "") {
+		writeError(w, http.StatusConflict, "staged changes were not reviewed; reload the diff before committing")
 		return
 	}
 	if action != gitops.Commit && message != "" {
@@ -139,6 +145,10 @@ func (h *NexusHandler) handleProjectGitIndex(w http.ResponseWriter, r *http.Requ
 	preview, err := client.PreviewStaged(ctx, targetDir)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "git preview unavailable")
+		return
+	}
+	if action == gitops.Commit && (preview.Head != body.ExpectedHead || preview.Fingerprint != body.ExpectedFingerprint) {
+		writeError(w, http.StatusConflict, "staged changes changed after review; reload the diff before committing")
 		return
 	}
 

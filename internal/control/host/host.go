@@ -29,7 +29,7 @@ import (
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
-const MaxFrameSize = 64 * 1024 // 64 KB max frame
+const MaxFrameSize = protocol.MaxFrameSize
 
 // Config configures a SessionHost instance.
 type Config struct {
@@ -77,6 +77,8 @@ type SessionHost struct {
 	fanout            *BoundedFanout
 	listener          net.Listener
 	clients           map[net.Conn]bool
+	terminalObservers map[net.Conn]bool
+	statusProbe       statusProbe
 	clientIDs         map[net.Conn]string
 	clientActors      map[net.Conn]string
 	clientSequence    atomic.Uint64
@@ -128,7 +130,7 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 		cfg:          cfg,
 		cmd:          cmd,
 		termBackend:  termBackend,
-		ringBuffer:   NewRingBuffer(128 * 1024), // 128 KB terminal history
+		ringBuffer:   NewRingBuffer(3 * 1024 * 1024), // preserves bounded WebSocket output backlogs on reconnect
 		fanout:       NewBoundedFanout(256),
 		clients:      make(map[net.Conn]bool),
 		clientIDs:    make(map[net.Conn]string),
@@ -510,12 +512,16 @@ func (sh *SessionHost) writeTerminalInput(data []byte) error {
 	input := sh.terminalInput
 	backend := sh.termBackend
 	sh.mu.RUnlock()
+	var written int
 	var err error
 	if input != nil {
-		_, err = input.Write(data)
+		written, err = input.Write(data)
 	} else {
 		nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.pty.write", data)
-		_, err = backend.Write(data)
+		written, err = backend.Write(data)
+	}
+	if err == nil && written != len(data) {
+		return io.ErrShortWrite
 	}
 	return err
 }
@@ -652,6 +658,10 @@ func (sh *SessionHost) collectAttachedInputLocked(conn net.Conn, data []byte) ([
 	}
 	var auditEvent *events.Event
 	if sh.activeWriter == nil {
+		if sh.terminalObservers[conn] {
+			nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.input.dropped.observer", data)
+			return nil, nil
+		}
 		sh.activeWriter = conn
 		event := sh.terminalLeaseEventLocked(events.EventTerminalLeaseGranted, sh.terminalClientIDLocked(conn), "implicit_input")
 		auditEvent = &event
@@ -721,6 +731,7 @@ func (sh *SessionHost) removeClient(conn net.Conn) {
 	}
 	delete(sh.clientIDs, conn)
 	delete(sh.clientActors, conn)
+	delete(sh.terminalObservers, conn)
 	sh.mu.Unlock()
 	sh.publishTerminalAuditEvents(auditEvents)
 }

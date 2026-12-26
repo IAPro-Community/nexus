@@ -5,12 +5,19 @@ import { createTerminalBundle, type TerminalBundle } from '../../nexus/terminalF
 import { resetTerminalForReplay } from '../../nexus/terminalOutput';
 import {
   PhoneTerminalConnection,
+  phoneTerminalFateFromStatus,
+  type PhoneDelivery,
+  type PhoneTerminalPromotion,
   type PhoneTerminalFate,
   type PhoneTerminalStatus,
   type TerminalSize,
 } from './phoneTerminalConnection';
 import { setPhoneInputMode } from './phoneTerminalInput';
-import { PhoneTerminalViewport } from './phoneTerminalViewport';
+import {
+  PhoneTerminalViewport,
+  readTerminalCopyText,
+  readTerminalScrollbackLines,
+} from './phoneTerminalViewport';
 import type { TerminalModes } from './terminalKeys';
 
 const PHONE_FONT_SIZE = 13;
@@ -25,15 +32,16 @@ async function fateOf(runtimeId: string): Promise<PhoneTerminalFate> {
     const { session } = await api.getRuntime(runtimeId);
     return isLiveRuntimeState(session.state) || session.state === 'DETACHED' ? 'retry' : 'ended';
   } catch (error) {
-    if (error instanceof NexusRequestError) {
-      if (error.status === 404) return 'ended';
-      if (error.status === 401 || error.status === 403) return 'revoked';
-    }
+    if (error instanceof NexusRequestError) return phoneTerminalFateFromStatus(error.status);
     return 'retry';
   }
 }
 
-export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId: string) => void) {
+export function usePhoneTerminal(
+  runtimeId: string,
+  onRuntimeChanged: (runtimeId: string) => void,
+  handlePromotion?: (promotion: PhoneTerminalPromotion) => void,
+) {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -42,8 +50,13 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
   const connectionRef = useRef<PhoneTerminalConnection | null>(null);
   const [status, setStatus] = useState<PhoneTerminalStatus>('connecting');
   const [whole, setWhole] = useState(false);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const [promotion, setPromotion] = useState<PhoneTerminalPromotion | null>(null);
+  const [errorCode, setErrorCode] = useState('');
   const onRuntimeChangedRef = useRef(onRuntimeChanged);
   onRuntimeChangedRef.current = onRuntimeChanged;
+  const handlePromotionRef = useRef(handlePromotion);
+  handlePromotionRef.current = handlePromotion;
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -51,6 +64,7 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
     const host = hostRef.current;
     if (!frame || !stage || !host) return;
     setStatus('connecting');
+    setScrolledUp(false);
     // The observer cannot raise the keyboard or send terminal data.
     const bundle = createTerminalBundle({
       container: host,
@@ -59,10 +73,20 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
     });
     const { term, fit } = bundle;
     setPhoneInputMode(term, false);
-    const viewport = new PhoneTerminalViewport(term, frame, stage, host, setWhole);
+    let typing = false;
+    const viewport = new PhoneTerminalViewport(
+      term,
+      frame,
+      stage,
+      host,
+      setWhole,
+      () => {
+        if (typing && !term.options.disableStdin && !term.hasSelection()) term.focus();
+      },
+      setScrolledUp,
+    );
     bundleRef.current = bundle;
     viewportRef.current = viewport;
-    let typing = false;
     let computerSize: TerminalSize | null = null;
     let settle = 0;
     let hiddenAt = 0;
@@ -99,13 +123,20 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
         }
         const changed = typing !== (next === 'typing');
         typing = next === 'typing';
+        if (!typing) {
+          connection.takePromotion();
+          setPromotion(null);
+        }
         setStatus(next);
         if (changed) {
           layout();
           viewport.showEnd();
         }
       },
-      onReset: () => resetTerminalForReplay(term),
+      onReset: () => {
+        setErrorCode('');
+        resetTerminalForReplay(term);
+      },
       onOutput: (data) => term.write(data),
       onSize: (size) => {
         // While typing, the size in use is this phone's own.
@@ -116,6 +147,11 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
         if (first) requestAnimationFrame(() => viewport.showEnd());
       },
       onRuntimeChanged: (next) => onRuntimeChangedRef.current(next),
+      onPromotion: (next) => {
+        setPromotion(next);
+        handlePromotionRef.current?.(next);
+      },
+      onError: setErrorCode,
     });
     connectionRef.current = connection;
     layout();
@@ -161,18 +197,51 @@ export function usePhoneTerminal(runtimeId: string, onRuntimeChanged: (runtimeId
     return sent;
   }, []);
 
+  const deliver = useCallback(async (data: string): Promise<PhoneDelivery> => {
+    const outcome = (await connectionRef.current?.deliver(data)) ?? 'unsent';
+    if (outcome === 'delivered') viewportRef.current?.showEnd();
+    return outcome;
+  }, []);
+
   return {
+    deliver,
     bundleRef,
     frameRef,
     stageRef,
     hostRef,
     status,
     whole,
+    scrolledUp,
+    promotion,
+    errorCode,
     send,
+    scrollToEnd: useCallback(() => viewportRef.current?.showEnd(), []),
+    answerPromotion: useCallback((answer: 'y' | 'n') => {
+      return connectionRef.current?.answerPromotion(answer) ?? false;
+    }, []),
+    cancelMissionAdmission: useCallback(() => {
+      return connectionRef.current?.cancelMissionAdmission() ?? false;
+    }, []),
+    dismissPromotion: useCallback(() => {
+      connectionRef.current?.takePromotion();
+      setPromotion(null);
+    }, []),
     modes: useCallback((): TerminalModes => bundleRef.current?.term.modes ?? NO_MODES, []),
-    acquire: useCallback(() => connectionRef.current?.acquire(), []),
+    acquire: useCallback(() => {
+      setErrorCode('');
+      return connectionRef.current?.acquire() ?? false;
+    }, []),
+    copyText: useCallback(() => readTerminalCopyText(bundleRef.current?.term), []),
+    scrollbackLines: useCallback(
+      (maxLines = 500) => readTerminalScrollbackLines(bundleRef.current?.term, maxLines),
+      [],
+    ),
     release: useCallback(() => connectionRef.current?.release(), []),
     retry: useCallback(() => connectionRef.current?.resume(), []),
+    takePromotion: useCallback(() => {
+      const next = connectionRef.current?.takePromotion() ?? null;
+      return next;
+    }, []),
     toggleWhole: useCallback((next: boolean) => viewportRef.current?.toggleWhole(next), []),
   };
 }

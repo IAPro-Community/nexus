@@ -1,3 +1,94 @@
+## 2026-12-26T04:33Z — rodada 4: UX completa de desenvolvimento no terminal mobile (8 harnesses + anexos + leitor/cópia)
+
+- Implementado upload autenticado de anexos por runtime (`POST /api/v1/runtimes/{id}/attachments` em `handlers_runtime_attachments.go` + `server.go:438-441` + `api.ts:526-558`), perfis explícitos para os **8 harnesses** (`codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell` — 91 comandos e 47 atalhos via i18n), barra `TerminalKeyRow` rolável com abas `Navegação`/`Símbolos`/`Harness`, `TerminalCommandSheet` (`Inserir`/`Enviar`, `Skills`/`@Arquivos`), `TerminalReadCopySheet` (`Ler e copiar` simultâneo, 500 linhas), `TerminalComposer` com botão de anexo 44×44 px, `usePhoneTerminalMission.ts`, fix de diálogo fullscreen em `06-responsive-core.css:173-177`, `mobile-terminal` revisão `10`.
+- Corrigidos na finalização: `.typing .primarySlot, .typing .voice { flex: 0 0 auto; }` em `PhoneTerminal.module.scss:235-238` (eliminando sobreposição do microfone sobre `Texto` em `.toolsRow`) e filtro `frame.type === 'input'` no mock `socket.send` em `web/scripts/e2e-mobile-flow.mjs:1051-1066` (eliminando corrida com `ResizeObserver` de 120 ms que detachava `Enviar`).
+- PASS: `TestRuntimeAttachmentUpload` (`-race` **8/8**), `golangci-lint` (`0 issues`), Prettier, `lint:styles`, `check:styles` (**6/6**), `tsc --noEmit`, `eslint`, Vitest focado, build (`dist/` **7826.2/8000.0 KB**, `bundle.css` **439.6/500.0 KB**, `bundle.js` **185.5/220.0 KB**), `test:e2e:mobile-flow` (**23/23, 137s**), `test:e2e:pwa-lifecycle` (**7/7**) e reconfirmação de ambos os subagentes (`ZERO concrete defects`). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T03:45Z — rodada 3: botão Copiar e timeout `acquire` no terminal móvel + links históricos + `null-arrays`
+
+- Implementado `acquire(): boolean` em `phoneTerminalConnection.ts`, `readTerminalCopyText(term)` em `phoneTerminalViewport.ts`, `copyText` em `usePhoneTerminal.ts`, `ACQUIRE_TIMEOUT_MS = 5_000` + ação `Copiar texto do terminal` no header de `PhoneTerminalScreen.tsx` (44×44 px), 4 chaves i18n + `tour`/`discovery.mobileTerminalBody` em PT-BR/EN/ES, `mobile-terminal` revisão `9` em `featureAnnouncements.ts`, asserções extras em `e2e-mobile-flow.mjs` (cópia no watching, paisagem `844×390`, `[data-verification-status]`), fix `null-arrays` em `ChatTeamProposalCard.tsx:58`, fix `latest :=` em `handlers_git_verification.go:173` e limpeza de 2 links históricos quebrados (`08-code-quality-audit.md:34`, `RELEASE_IMPLEMENTATION_AUDIT_2026-10-28.md:32`).
+- Verificação rodada 3: Vitest focado **88/88**, Node **24/24**, `check:styles` **6/6**, `lint:styles`, Prettier focado, `make version-check` (`1.0.1`), `make security GO_TAGS=gtk3`, `git diff --check`, `docs-verify --defer-visual-provenance` (**PASS** antes da remoção concorrente de `FlowPipeline.test.tsx`). Revisões: `Frontend PWA & Docs Verifier` (zero defeitos funcionais; P3 corrigido) e Nexus Claude ([claude-goal-round3-final](../.omx/artifacts/claude-goal-round3-final-20261226T033741Z.md): **`Veredito: OK`**).
+- Bloqueios concorrentes ativos (não alterados): refactor `work/` (`FlowEditor.module.scss`/`FlowPipeline.test.tsx` bloqueando `web build`, `tsc`, E2Es e `docs-verify`), `AgentTerminal.tsx` (Prettier), `usePushNotifications.*`, `handler_terminal.go` (`QF1001`) e `handlers_git_verification_test.go`. Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T03:22Z — rodada 2 `/goal`: U4/R4/R1/concorrência + avaliação mobile/terminal + auditoria tripla
+
+- Implementadas as 5 lacunas locais restantes (`U4` ícone maskable 512×512 + `InstallAppInvite`/`usePwaInstall`, `R4` `ProjectGitDiffVerification` no endpoint de diff e `PhoneDiffReview`, `R1` `agent-terminal-follow-e2e` no `.github/workflows/ci.yml`, retry limitado em `NotifyRuntimeChanged` + guarda nil em `waitPromotedMission`, e `U6`/melhorias P0/P1 da avaliação de experiência mobile e terminal).
+- Corrigidos os 5 achados da auditoria tripla intermediária + 1 colisão multipacote encontrada no recheck: guarda `matchesActive` + `isTerminalMissionPending(draftKey)` em `PhoneTerminalScreen.tsx`; singleton `ensureStoreInitialized()` + `resetPwaInstallStoreForTest()` em `usePwaInstall.ts`; inclusão de `run.GlobalVerifications`, exigência `isClean && headMatches` para `passed`, `commitSHA == ""` → `missing`, deduplicação por escopo `pkg:<idx>:<id>:` / `global:` e remoção de `latestVerificationEntry.order` em `handlers_git_verification.go`.
+- Gates verdes: `make lint-go` / `golangci-lint` `0 issues`, `make security GO_TAGS=gtk3` (`No vulnerabilities found`), build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos 3 pacotes (0 races) + `TestProjectGitDiffVerification` **12/12 (-race, 43.996s)**, Web `267/267` arquivos (`1.668` testes), Node `27/27`, build (`dist/` **7823.9/8000.0 KB**, `bundle.css` **449.4/500.0 KB**), E2Es seriais (`7/7`, `7/7`, `22/22` em `82s`) e `git diff --check`.
+- Confirmação final tripla: ambos subagentes somente leitura (**zero defeitos concretos restantes**) e Nexus Claude ([claude-goal-round2-final](../.omx/artifacts/claude-goal-round2-final-20261226T032218Z.md): **`Veredito: OK`**). Gates externos (aparelhos físicos iOS/Android, APNs/FCM/VAPID/STT reais, leitor de tela, piloto e proveniência visual exact-SHA) seguem pendentes (`NO-GO` para release/piloto público). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-26T02:14Z — fechamento `/goal`: 7 lacunas locais + 9 correções + confirmação tripla
+
+- Implementadas as 7 lacunas locais restantes (`EndMissionAdmissionWithOutcome` atômico, checagem periódica de sessão expirada na admissão desconectada, `rekeyHandledTerminalPromotions`, `NEXUS_VAPID_SUBJECT` + testes P5/R3, `pushsubscriptionchange` + prioridade de foco no SW + listener em `usePushNotifications.ts`, docs/manifest PWA, e hook determinístico `__completeSlowMission` + 3 auditorias Axe em `e2e-mobile-flow.mjs`).
+- Corrigidos os 9 pontos levantados pela auditoria tripla e pela virada UTC: proteção de `mission-handled:*` em `sweepExpiredTerminalDrafts` (P1), exclusão de `MISSION_ADMISSION_UNKNOWN` em `isSettledOutcome` (P2), precisão de docs sobre `push.json` (P3), mesma origem em `notificationclick` (P3), serialização de `NotifyRuntimeChanged` sob `state.runtimeChangeMu` (P3), teste determinístico em `broker_host_lease_test.go` (P3), liberação de `inputMu` em `PublishMissionAdmissionStatus` (P3), `unicode.IsControl` antes de `TrimSpace` + `TestReleaseAttentionOperationGuards` (P3) e datas UTC dinâmicas em `handlers_ccusage_test.go`.
+- Gates verdes: `make quality GO_TAGS=gtk3` (258/1.597 Vitest), `make security GO_TAGS=gtk3`, build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos 5 pacotes (0 races; benchmark SQLite 10k em `7.27s` sem `-race`), `make web-verify` 10/10 (`FRONTEND_2026-12-26T01-54-58Z.md`), 27/27 Node tests, E2Es seriais (`agent-terminal-follow` 7/7, `pwa-lifecycle` 7/7, `mobile-flow` 22/22 com 3 Axe), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Confirmação final tripla: ambos subagentes somente leitura (`zero defeitos concretos restantes`) e Nexus Claude ([artefato](../.omx/artifacts/claude-goal-final-confirm-20261226T020433Z.md): `nenhum achado concreto restante no escopo revisado`). Gates externos (iOS/Android físicos, APNs/FCM/STT reais, leitor de tela, piloto e proveniência visual exact-SHA) seguem pendentes (`NO-GO` para release/piloto público). Sem commit, push, merge, deploy ou instalação local.
+
+## 2026-12-25T21:47Z — retomada pós-limite Codex e fechamento dos rechecks Nexus Claude
+
+- Retomada da sessão Codex `01a2a805-c1a0-7021-939c-59c95ceee481` na worktree compartilhada `release/v1.0.0` @ `dbd4a028` (sem commit, push, merge, deploy ou instalação local).
+- Corrigidos os achados restantes da validação local e dos três rechecks somente leitura em `nexus claude:pessoal`: `misspell` em testes Go; `CmdInput` sem `RequireLease` recusando observers anexados mesmo sem `activeWriter`; asserção `err == nil` em `host_test.go:741`; chaves `tour.terminalMissionRecovery*` em `featureTourDefinitions.ts` e locales PT-BR/EN/ES; ordenação de `MISSION_ADMISSION_CANCEL_REQUESTED` antes de `cancel()` e sincronização de dial em `terminalAdmissionWebSocketPair`; retenção do desfecho fora de `b.agents` com `nextMissionGen` global monotônico e `bootID` aleatório de 128 bits (`P2-1`/`P2-A`); expiração TTL 5 min, limpeza e atualização de `missionMeta.runtimeID` em `NotifyRuntimeChanged` (`P2-2`/`P2-B`) e deduplicação persistida/limitada de `admission_id` no celular e desktop; `ValidateHostBinaryCompatibility` dentro do ramo de revisão ainda não enviada + `ReleaseAttentionOperation` em `unknown command` (`P3`).
+- Todos os gates finais passaram: `make quality GO_TAGS=gtk3` (Prettier, `golangci-lint` 0 issues, Go `./...`, Vitest 253/253 arquivos / 1.573 testes, versão `1.0.1`), `make security GO_TAGS=gtk3` (`No vulnerabilities found`), build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos cinco pacotes (`web`, `host`, `protocol`, `nexus`, `store`), `make web-verify` 10/10 (`FRONTEND_2026-12-25T21-41-31Z.md`), E2Es seriais (`agent-terminal-follow` 7, `pwa-lifecycle` 7/7, `mobile-flow` 21), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Veredito do [recheck 3](../.omx/artifacts/claude-terminal-final-recheck3-20261225T214720Z.md): **nenhum achado concreto restante no escopo revisado**. Proveniência visual exact-SHA, aparelhos físicos, microfone/STT/VAPID/Connect reais, leitor de tela e piloto seguem pendentes (`NO-GO` para release/piloto). Relatório consolidado em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+
+## 2026-12-25T17:49Z — correções do Red-Team Nexus Claude
+
+- Corrigidos os seis defeitos acionáveis do parecer pós-correção: admissão Mission sobrevive à desconexão comum, prompt desktop continua recuperável após ACK tardio, escrita lenta não bloqueia RPC, observer não readquire lease implícito, parser recupera após prefixo RPC literal, e falha de dial é distinguida de entrega ambígua. Contrato do ACK agora limita a confirmação ao pipeline Nexus.
+- Retenção indefinida de recibos foi adiada: purgar IDs duráveis sem contrato de retenção/replay pode reabrir duplicação antiga. Claude completo, prompt e análise: [artefato](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md); decisão no [ADR](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md).
+- Gates após a rodada: `make quality GO_TAGS=gtk3` (Go ./..., staticcheck 0, Web 247 arquivos/1.548 testes), segurança sem vulnerabilidades, build de binário em `/tmp`, race direcionado de cinco pacotes e E2Es terminal 6, PWA 7/7 e mobile 21 — todos PASS. `docs-verify --defer-visual-provenance` e `git diff --check` PASS; docs-verify padrão continua BLOCKED pelo manifest visual stale. Relatório: [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+- Proveniência visual exact-SHA, teste em aparelho/microfone/provider real e piloto permanecem externos/pendentes. Sem commit, push, merge ou deploy; toda a worktree dirty anterior preservada.
+
+## 2026-12-25T15:18Z — segunda rodada red-team
+
+- Corrigidos dois P1 da revisão independente: mobile IDs usam namespace UUID por conexão para não reutilizar recibos depois de reload; recibo pending e falha de persistência do ACK não são apresentados como “não enviado” depois de possível escrita no PTY.
+- Cobertura nova: recriação de conexão produz ID novo, pending não emite resposta, trigger de falha SQLite após a escrita simula ACK persistente indisponível e garante ausência de qualquer desfecho. Web `make web-verify` passou 10/10 (247 arquivos/1.547 testes); E2E terminal passou isolado, PWA 7/7 e mobile 14 fluxos; `go test` dos pacotes tocados sem cache e race direcionado passaram; lint Go 0 issues, security sem vulnerabilidades, docs verify deferida e `git diff --check` passaram.
+- SHA-256 do payload não é anonimização e pode ser adivinhado por dicionário se o banco for copiado; sem chave externa contratual não foi introduzido HMAC improvisado. Proveniência visual e homologações externas seguem bloqueadas. Sem commit/push/deploy.
+- Re-review independente após as correções: sem novos bloqueadores. Repetição final do E2E mobile com `crypto.getRandomValues` passou 14 fluxos.
+
+## 2026-12-25T15:09Z — fechamento de revisão de entrega terminal/PWA
+
+- Aplicadas as três descobertas verificadas do Nexus Claude: consumo explícito de prompt recuperado, alerta de recuperação em perda/ausência de ACK sem replay e confirmação do CacheStorage no E2E PWA. Para dedupe entre perfis/navegadores, recibo SQLite guarda ID/agente, digest, estado e timestamps, sem prompt; teste de fixture Go também passou a fixar o binário de teste.
+- Verificações registradas: `make web-verify` 10/10 (247 arquivos/1.546 testes), E2E Agent Terminal, E2E PWA 7/7, `make test-go` completo, race direcionado das novas reservas, lint Go 0 issues, security sem vulnerabilidades e docs verify com provenance deferida. Detalhes e comandos em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md).
+- Proveniência visual padrão permanece bloqueada para a worktree dirty; aparelhos, serviços reais e adoção não foram validados. Sem commit/push/deploy. Próximo: fechar review independente e aguardar gates externos antes de piloto/publicação.
+
+## 2026-12-25T00:28Z — PWA e mobile: validação final
+
+- Claude via Nexus adicionou cinco correções de reconexão, pedido inicial, recuperação de rascunho, envio parcial e corrida entre diff/pasta. A revisão final encontrou também a rejeição silenciosa de entrada; agora a UI mostra mensagem PT-BR/EN/ES e mantém o rascunho.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp npm --prefix web run quality` — **exit 0**, 237 arquivos/1.431 testes; repetido após a última mensagem de feedback.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp node web/scripts/e2e-pwa-lifecycle.mjs` — **exit 0**, 7 cenários. `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp NEXUS_E2E_ARTIFACTS_DIR=/home/desenvolvedor/.cache/nexus-pwa-review-evidence/mobile-flow-final node web/scripts/e2e-mobile-flow.mjs` — **exit 0**, 14 fluxos, inclusive rejeição que preserva o texto.
+- `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp make web-verify` — **exit 0**, 10/10 às 00:24:40Z, build e embed-sync PASS. `TMPDIR=/home/desenvolvedor/.cache/nexus-pwa-review-tmp go test ./internal/control/web ./internal/nexus ./internal/nexus/store` PASS; `/home/desenvolvedor/go/bin/golangci-lint run ./internal/control/web ./internal/nexus ./internal/nexus/store` 0 issues; `/home/desenvolvedor/go/bin/govulncheck -tags=gtk3 ./internal/control/web ./internal/nexus ./internal/nexus/store` sem vulnerabilidades.
+- `node scripts/docs-verify.mjs` — **exit 1** porque o manifesto visual não certifica as mudanças locais para `35f41b6c`; não alterado para mascarar. Sem aparelho físico, Connect, áudio/STT ou push real. O bloco 00:06Z abaixo é histórico e registra o estado anterior aos gates.
+- Nenhuma dependência nova, provider do Nexus ou push real foi acionado; não houve commit, push de Git ou deploy. O Claude foi consultado via Nexus conforme solicitado. A captura local `after-terminal-direct.png` tem caminho/hostname; não publicar sem sanitizar/substituir. [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-25T00:06Z — PWA e mobile: segunda auditoria (estado anterior aos testes)
+
+- Corrigidos na worktree: link de pareamento perdido quando a rede cai na troca; pedido inicial oferecido de novo depois de enviado; rascunho não encontrado quando o agente é identificado depois do terminal; texto acrescentado durante a espera reenviado com o que já chegou; diff de uma pasta sobrescrevendo o de outra.
+- Escritos testes de regressão em `api.test.ts`, `terminalDraft.test.tsx`, `PhoneDiffReview.test.tsx` e um passo de recarga em `e2e-mobile-flow.mjs`. **Nenhum foi executado:** sem permissão para npm/vitest/go nesta sessão.
+- Sem commit, push, instalação ou deploy. [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-24 — PWA e mobile: implementação local
+
+- Service worker, sessão/rede, push, ACK do terminal, pedido idempotente, rascunhos e diff implementados depois do plano abaixo. Resultados e limites em [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md).
+
+## 2026-12-24 — Retentativa de Claude Design
+
+- Retentei abrir `claude.ai/design` via Browser Use, sem upload. O serviço não iniciou run: `insufficient_credits`, com instrução explícita de que retry sem créditos não ajuda. Nenhuma alteração de produto ou cobrança. O brief segue pronto em [CLAUDE_DESIGN_BRIEF.md](validation/pwa-review/CLAUDE_DESIGN_BRIEF.md); estado detalhado em [VERIFY](VERIFY.md).
+
+## 2026-12-24 — Plano Claude e revisão estática do PWA
+
+- Claude foi consultado via Nexus CLI com acesso read-only e cinco capturas sintéticas. Recomendou companheiro móvel de decisões e organizou P0–P3 até piloto/release, com testes, critérios de aceite, alternativas e brief para Claude Design.
+- Conferidos alguns achados de service worker/build ID, inscrição push local, envio no terminal e rascunho de diff. Nenhum teste, servidor, túnel, push real, aparelho ou implementação foi executado nesta rodada.
+- A interface Claude Design não abriu porque Browser Use informou `insufficient_credits`; não houve cobrança nem substituição silenciosa. Worktree preservada; a recomendação e o próximo passo estão em [README da revisão](validation/pwa-review/README.md), com prompt e saída bruta em `.omx/artifacts/claude-pwa-plan-review-20261224T205114Z.md`.
+
+## Extras da revisão móvel — 2026-12-24
+
+- Claude consultado via Nexus. O pedido de ajuste ficou disponível antes do diff do arquivo. Destino selecionado de forma explícita quando o agente de origem falta, com rascunhos separados e validação da pasta de trabalho no servidor. [Parecer, prioridades e teste](validation/mobile-terminal/DESENVOLVIMENTO.md).
+
+## 2026-12-24 — Teclas do terminal móvel
+
+- A foto de referência mostrou o valor de manter Ctrl, Tab e Esc ao alcance. A barra local os reúne com Texto e o microfone. Setas, Shift+Tab, Enter e Ctrl+C abrem sob demanda. O anúncio foi atualizado para a revisão 3 em PT-BR, EN e ES.
+- Build, lint e E2E móvel passaram. O E2E verificou edição com setas em 320 × 400. [Capturas e reprodução](validation/mobile-terminal/README.md).
+
 ## 2026-12-22T12:07Z — instância local atualizada
 
 - A pedido do usuário, backups `*.backup-20261222T120504Z` preservados e `make install-local` executado com exit 0: CLI, Desktop e HUD v1.0.1 @ `9d7d0ec5` instalados em `~/.local/bin`, ícones sincronizados. Build Web embutido (bundle 185139 bytes) e smoke isolado HTTP 200 em `/`, `/api/v1/health` e `/bundle.js`.

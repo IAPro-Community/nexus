@@ -118,7 +118,16 @@ const DesktopDiffDialog: React.FC<ProjectDiffDialogProps> = ({
     setIndexBusy(action);
     setError('');
     try {
-      await nexus.gitIndex(project.id, action, paths, message, selectedWorktree || undefined);
+      await nexus.gitIndex(
+        project.id,
+        action,
+        paths,
+        message,
+        selectedWorktree || undefined,
+        action === 'commit' && diff?.index_head && diff.index_fingerprint
+          ? { head: diff.index_head, fingerprint: diff.index_fingerprint }
+          : undefined,
+      );
       if (action === 'commit') {
         setCommitMessage('');
         toast.success(t('agents.diffDialog.commitDone'));
@@ -389,7 +398,13 @@ const DesktopDiffDialog: React.FC<ProjectDiffDialogProps> = ({
               <Button
                 size="sm"
                 tone="brand"
-                disabled={indexBusy !== '' || stagedPaths.length === 0 || !commitMessage.trim()}
+                disabled={
+                  indexBusy !== '' ||
+                  stagedPaths.length === 0 ||
+                  !commitMessage.trim() ||
+                  !diff?.index_head ||
+                  !diff.index_fingerprint
+                }
                 onClick={() => void runIndex('commit', undefined, commitMessage.trim())}
               >
                 {indexBusy === 'commit' ? (

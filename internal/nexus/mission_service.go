@@ -873,6 +873,10 @@ func (n *Nexus) releaseMissionWorker(runID string, worker *missionWorker) {
 // provider/verification step to acknowledge it. This prevents a late worker
 // save from overwriting PAUSED/CANCELED state.
 func (n *Nexus) stopMissionWorker(runID string) error {
+	return n.stopMissionWorkerWithin(runID, 15*time.Second)
+}
+
+func (n *Nexus) stopMissionWorkerWithin(runID string, timeout time.Duration) error {
 	n.workersMu.Lock()
 	worker := n.workers[runID]
 	n.workersMu.Unlock()
@@ -880,11 +884,13 @@ func (n *Nexus) stopMissionWorker(runID string) error {
 		return nil
 	}
 	worker.cancel()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case <-worker.done:
 		return nil
-	case <-time.After(15 * time.Second):
-		return fmt.Errorf("mission worker did not stop within 15s")
+	case <-timer.C:
+		return fmt.Errorf("mission worker did not stop within %s", timeout)
 	}
 }
 
@@ -1082,8 +1088,20 @@ func (n *Nexus) ReturnMissionRun(ctx context.Context, runID string) (*runner.Mis
 }
 
 func (n *Nexus) CancelMissionRun(ctx context.Context, runID, reason string) (*runner.MissionRun, error) {
-	if err := n.stopMissionWorker(runID); err != nil {
+	// Cancellation may need to wait for a provider call to unwind. Give the
+	// worker more time than pause/restart paths, then persist the terminal state
+	// with a fresh bounded context after the worker has stopped.
+	if err := n.stopMissionWorkerWithin(runID, 30*time.Second); err != nil {
 		return nil, err
 	}
-	return n.Runner().CancelRun(ctx, runID, reason)
+	// Persist the terminal run state after the provider worker has stopped even
+	// when the request context expired while waiting for that stop. Reusing the
+	// expired context here can leave a canceled worker with a nonterminal run.
+	parent := context.Background()
+	if ctx != nil {
+		parent = context.WithoutCancel(ctx)
+	}
+	persistCtx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	return n.Runner().CancelRun(persistCtx, runID, reason)
 }

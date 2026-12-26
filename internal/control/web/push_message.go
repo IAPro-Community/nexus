@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 // The lock screen names who asks, where and what kind of answer is expected.
@@ -20,12 +22,12 @@ const (
 	pushQuestionSize = 160
 )
 
-type pushTexts struct{ question, approval, mission, missionTitle, many string }
+type pushTexts struct{ question, approval, mission, missionTitle, many, finished, failed string }
 
 var pushTextsByLanguage = map[string]pushTexts{
-	"pt-BR": {"Fez uma pergunta", "Pede aprovação", "Uma missão precisa de você", "Missão", "pedidos esperam você"},
-	"en":    {"Asked a question", "Asks for approval", "A mission needs you", "Mission", "requests are waiting for you"},
-	"es":    {"Hizo una pregunta", "Pide aprobación", "Una misión te necesita", "Misión", "solicitudes te esperan"},
+	"pt-BR": {"Fez uma pergunta", "Pede aprovação", "Uma missão precisa de você", "Missão", "avisos esperam você", "Terminou a atividade", "Parou com erro"},
+	"en":    {"Asked a question", "Asks for approval", "A mission needs you", "Mission", "notices are waiting for you", "Finished its work", "Stopped with an error"},
+	"es":    {"Hizo una pregunta", "Pide aprobación", "Una misión te necesita", "Misión", "avisos te esperan", "Terminó la actividad", "Se detuvo con un error"},
 }
 
 func pushLanguage(language string) string {
@@ -84,6 +86,10 @@ func attentionPushPayload(item attentionSnapshot, sub PushSubscription) []byte {
 	switch {
 	case item.runtimeID == "":
 		title, body, route = texts.missionTitle, texts.mission, "/"
+	case item.finished == nexus.FinishReasonError:
+		body = texts.failed
+	case item.finished != "":
+		body = texts.finished
 	case item.approval:
 		body = texts.approval
 	}

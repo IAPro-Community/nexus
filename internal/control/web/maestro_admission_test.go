@@ -101,6 +101,7 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
+	t.Setenv("NEXUS_MAESTRO_BIN", filepath.Join(dir, "orquestrador-maestro"))
 	for _, key := range []string{"NEXUS_FEATURES_ENABLED", "NEXUS_FEATURE_FLOW", "NEXUS_FEATURE_MISSIONS"} {
 		t.Setenv(key, "true")
 	}

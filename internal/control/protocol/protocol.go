@@ -8,30 +8,35 @@ import (
 
 const ProtocolVersion = 1
 
+// MaxFrameSize is the maximum number of bytes in a newline-delimited IPC
+// request, excluding the line terminator.
+const MaxFrameSize = 64 * 1024
+
 type CommandType string
 
 const (
-	CmdPing              CommandType = "ping"
-	CmdStatus            CommandType = "status"
-	CmdMetadata          CommandType = "metadata"
-	CmdAttach            CommandType = "attach"
-	CmdDetach            CommandType = "detach"
-	CmdResize            CommandType = "resize"
-	CmdInput             CommandType = "input"
-	CmdSubmitPrompt      CommandType = "submit_prompt"
-	CmdChooseInteraction CommandType = "choose_interaction"
-	CmdStop              CommandType = "stop"
-	CmdTerminate         CommandType = "terminate"
-	CmdHandoff           CommandType = "handoff"
-	CmdContinue          CommandType = "continue"
-	CmdEvents            CommandType = "events"
-	CmdUsage             CommandType = "usage"
-	CmdSlash             CommandType = "slash"
-	CmdLeaseAcquire      CommandType = "lease_acquire"
-	CmdLeaseRelease      CommandType = "lease_release"
-	CmdRuntimeChanged    CommandType = "runtime_changed"  // Gate 4: notify WS clients of generation switch
-	CmdAgentState        CommandType = "agent_state"      // Gate 4: push effective agent state
-	CmdContinuityState   CommandType = "continuity_state" // Gate 4: push continuity status
+	CmdPing               CommandType = "ping"
+	CmdStatus             CommandType = "status"
+	CmdMetadata           CommandType = "metadata"
+	CmdAttach             CommandType = "attach"
+	CmdDetach             CommandType = "detach"
+	CmdResize             CommandType = "resize"
+	CmdInput              CommandType = "input"
+	CmdRespondToAttention CommandType = "respond_to_attention"
+	CmdSubmitPrompt       CommandType = "submit_prompt"
+	CmdChooseInteraction  CommandType = "choose_interaction"
+	CmdStop               CommandType = "stop"
+	CmdTerminate          CommandType = "terminate"
+	CmdHandoff            CommandType = "handoff"
+	CmdContinue           CommandType = "continue"
+	CmdEvents             CommandType = "events"
+	CmdUsage              CommandType = "usage"
+	CmdSlash              CommandType = "slash"
+	CmdLeaseAcquire       CommandType = "lease_acquire"
+	CmdLeaseRelease       CommandType = "lease_release"
+	CmdRuntimeChanged     CommandType = "runtime_changed"  // Gate 4: notify WS clients of generation switch
+	CmdAgentState         CommandType = "agent_state"      // Gate 4: push effective agent state
+	CmdContinuityState    CommandType = "continuity_state" // Gate 4: push continuity status
 )
 
 // Request is a versioned command request sent to a SessionHost.
@@ -80,7 +85,14 @@ type ResizePayload struct {
 
 // InputPayload contains raw terminal input bytes.
 type InputPayload struct {
-	Data string `json:"data"` // Base64 or plain string
+	Data         string `json:"data"` // Base64 or plain string
+	RequireLease bool   `json:"require_lease,omitempty"`
+}
+
+// AttentionResponsePayload carries a validated response to a pending provider
+// attention through its dedicated control operation.
+type AttentionResponsePayload struct {
+	Text string `json:"text"`
 }
 
 // EventsPayload bounds a read-only event query.
@@ -94,6 +106,7 @@ type EventsPayload struct {
 type TerminalClientPayload struct {
 	ClientID string `json:"client_id"`
 	ActorID  string `json:"actor_id"`
+	Observe  bool   `json:"observe,omitempty"`
 }
 
 // EventData is the redacted transport representation returned by CmdEvents.

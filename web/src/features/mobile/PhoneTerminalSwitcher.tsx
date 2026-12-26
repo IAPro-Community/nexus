@@ -18,12 +18,18 @@ export const PhoneTerminalSwitcher: React.FC<{
   current?: PhoneTerminalSession;
   sessions: PhoneTerminalSession[];
   onSelect: (session: PhoneTerminalSession) => void;
-}> = ({ current, sessions, onSelect }) => {
+  disabled?: boolean;
+}> = ({ current, sessions, onSelect, disabled = false }) => {
   const { t } = useTranslation();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button type="button" className={styles.switcher} aria-label={t('mobile.switchSession')}>
+        <button
+          type="button"
+          className={styles.switcher}
+          aria-label={t('mobile.switchSession')}
+          disabled={disabled}
+        >
           <span>
             <strong>{current?.title ?? t('mobile.terminal')}</strong>
             <small>{current?.projectName}</small>

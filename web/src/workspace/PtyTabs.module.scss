@@ -5,3 +5,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The underline of the open terminal belongs to the whole tab. */
+.ptyTabs .ptyTabButton[data-active='true'] {
+  background: transparent;
+}

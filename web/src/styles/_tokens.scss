@@ -58,6 +58,9 @@
     --nx-terminal-text-soft: #aeb6c6;
     --nx-terminal-muted: #8991a2;
     --nx-terminal-cursor: #38bdf8;
+    --nx-terminal-attention: #f5b942;
+    --nx-terminal-success: #6ed08f;
+    --nx-terminal-danger: #ff8d8d;
     --nx-terminal-selection: rgba(56, 189, 248, 0.3);
     --nx-terminal-overlay: color-mix(in srgb, var(--nx-terminal-frame) 82%, transparent);
   }

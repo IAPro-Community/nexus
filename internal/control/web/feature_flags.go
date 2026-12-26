@@ -1,14 +1,17 @@
 package web
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
-// Optional product capabilities are off in every installation unless both
-// the global switch AND the individual switch are explicitly true.
+// Optional product capabilities are on unless the user turned them off in
+// Settings or whoever starts Nexus set the environment switch.
 // Never use a UI/localStorage query parameter as authorization to run them.
 const featureComposer = nexus.FeatureComposer
 const featureFlow = nexus.FeatureFlow
@@ -26,7 +29,7 @@ func optionalFeatureEnabled(feature string) bool {
 
 func optionalFeatureUnavailable(w http.ResponseWriter, feature string) {
 	writeError(w, http.StatusNotFound,
-		"feature "+strings.ToLower(feature)+" is disabled; enable NEXUS_FEATURES_ENABLED=true and NEXUS_FEATURE_"+feature+"=true explicitly")
+		"feature "+strings.ToLower(feature)+" is turned off; turn it on in Settings > Features")
 }
 
 // The existing execution history stays readable and cancelable when a feature
@@ -105,11 +108,39 @@ func browserAdvancedFeatureGate(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// handleEffectiveAdvancedFeatures: GET reads every feature, PUT
+// {"feature": "FLOW", "enabled": false} saves one choice. Both answer with the
+// effective state.
 func handleEffectiveAdvancedFeatures(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	w.Header().Set("Cache-Control", "no-store")
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPut:
+		var choice struct {
+			Feature string `json:"feature"`
+			Enabled *bool  `json:"enabled"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&choice); err != nil || choice.Enabled == nil {
+			writeError(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		switch err := nexus.SetAdvancedFeature(choice.Feature, *choice.Enabled); {
+		case errors.Is(err, nexus.ErrUnknownFeature):
+			writeError(w, http.StatusBadRequest, "unknown feature")
+			return
+		case errors.Is(err, nexus.ErrFeatureLocked):
+			writeError(w, http.StatusConflict, "feature is set by the environment")
+			return
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, "feature setting could not be saved")
+			return
+		}
+		if choice.Feature == featureMissions && *choice.Enabled {
+			nexus.Default().StartScheduleLoop()
+		}
+	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, nexus.AdvancedFeatureSnapshot())
 }

@@ -5,6 +5,7 @@ import {
   flowRunSurface,
   projectShellSurface,
   projectSurface,
+  withoutInitialPrompt,
 } from './surfaces';
 
 describe('workspace surfaces', () => {
@@ -53,6 +54,14 @@ describe('workspace surfaces', () => {
       runtimeId: 'rt-beta',
       projectId: 'project-beta',
     });
+  });
+  it('tracks each initial Agent prompt as a one-shot request', () => {
+    const first = agentTerminalSurface('agt_9', 'Backend', 'Fix the failing test');
+    const second = agentTerminalSurface('agt_9', 'Backend', 'Fix the failing test');
+    expect(first.data?.initialPrompt).toBe('Fix the failing test');
+    expect(first.data?.initialPromptId).toBeTruthy();
+    expect(second.data?.initialPromptId).not.toBe(first.data?.initialPromptId);
+    expect(withoutInitialPrompt(first.data || {})).toEqual({ agentId: 'agt_9' });
   });
   it('keys Flow Run views by durable run id', () => {
     const surface = flowRunSurface('run_123', 'Flow Run · 123');

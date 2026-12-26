@@ -65,9 +65,11 @@ type HUDState struct {
 	Missions         []HUDMission          `json:"missions"`
 	Alerts           []HUDAlert            `json:"alerts"`
 	RuntimeAttention []HUDRuntimeAttention `json:"runtime_attention"`
-	Cost             *HUDCostSummary       `json:"cost,omitempty"`
-	Primary          HUDPrimary            `json:"primary"`
-	System           HUDSystemState        `json:"system"`
+	// RuntimeFinished lists agents that ended their turn while nobody watched.
+	RuntimeFinished []HUDRuntimeAttention `json:"runtime_finished"`
+	Cost            *HUDCostSummary       `json:"cost,omitempty"`
+	Primary         HUDPrimary            `json:"primary"`
+	System          HUDSystemState        `json:"system"`
 }
 
 type HUDProjectionInput struct {

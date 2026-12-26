@@ -164,10 +164,6 @@
     font-size: var(--nx-font-size-2xs);
     padding: 0 10px;
   }
-  .nx-terminals-host__chrome {
-    min-height: 34px;
-    padding: 0 8px;
-  }
 }
 @media (max-width: 820px) {
   .nx-dialog[data-full="true"] {

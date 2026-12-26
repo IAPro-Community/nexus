@@ -11,10 +11,13 @@ import (
 // pushService returns the per-server Web Push service, creating it on first
 // use. Key generation and persistence are cheap and happen once.
 func (s *Server) pushService() (*pushService, error) {
-	if s.push != nil {
-		return s.push, nil
-	}
 	s.pushInit.Do(func() {
+		// Tests and embedded callers may provide a ready service before the
+		// first request. Read that value only inside sync.Once so concurrent
+		// first use remains race-free.
+		if s.push != nil {
+			return
+		}
 		s.push, s.pushErr = newPushService(loopbackAuthStoreDir())
 	})
 	return s.push, s.pushErr

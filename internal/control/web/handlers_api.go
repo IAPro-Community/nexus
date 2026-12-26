@@ -87,6 +87,7 @@ func stableErrorCode(status int, message string) string {
 		{"continuity recovery", "CONTINUITY_RECOVERY_REQUIRED"},
 		{"quota", "QUOTA_UNKNOWN"},
 		{"rate limit", "RATE_LIMITED"},
+		{"not registered for this project", "WORKTREE_NOT_REGISTERED"},
 	}
 	for _, candidate := range known {
 		if strings.Contains(lower, candidate.fragment) {
@@ -193,7 +194,12 @@ func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if !strings.HasPrefix(sess.ID, "manager-lan:") {
+	requestCookie, cookieErr := r.Cookie(sessionCookieName)
+	if !strings.HasPrefix(sess.ID, "manager-lan:") && (cookieErr != nil || requestCookie.Value != sess.ID) {
+		remaining := int(time.Until(sess.ExpiresAt).Seconds())
+		if remaining < 1 {
+			remaining = 1
+		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     sessionCookieName,
 			Value:    sess.ID,
@@ -201,6 +207,8 @@ func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
 			Secure:   h.auth != nil && (h.auth.IsTunnelActive() || !isLoopbackHost(h.auth.listenHost)),
+			Expires:  sess.ExpiresAt,
+			MaxAge:   remaining,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -488,6 +496,8 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 				err = h.runtimes.RespondToAttention(r.Context(), runtimeID, payload.AttentionResponseExpectation, payload.Input)
 			}
 			switch {
+			case errors.Is(err, nexus.ErrAttentionHostIncompatible):
+				writeError(w, http.StatusConflict, "runtime host binary is incompatible; restart the session or open the terminal")
 			case errors.Is(err, registry.ErrAttentionConflict):
 				writeError(w, http.StatusConflict, "attention changed or already submitted; open the terminal")
 			case errors.Is(err, nexus.ErrAttentionInput):

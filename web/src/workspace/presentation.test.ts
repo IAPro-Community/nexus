@@ -12,7 +12,6 @@ import {
   migratePresentationState,
   focusDesktopWindow,
   mosaicDropTargetViewId,
-  MOSAIC_MINIMIZED_SHELF_H,
   moveDesktopWindow,
   patchDesktopWindowChrome,
   rearrangeSmart,
@@ -195,7 +194,7 @@ describe('workspace presentation', () => {
     state = toggleDesktopMinimize(state, 'view:b');
     expect(state.windows['view:b'].minimized).toBe(true);
     expect(state.windows['view:a'].width).toBeGreaterThan(beforeA.width);
-    expect(state.windows['view:a'].height).toBe(state.canvas.height - MOSAIC_MINIMIZED_SHELF_H);
+    expect(state.windows['view:a'].height).toBe(state.canvas.height);
     state = toggleDesktopMinimize(state, 'view:b');
     expect(state.windows['view:b'].minimized).toBe(false);
     expect(state.windows['view:a'].y + state.windows['view:a'].height).toBeLessThanOrEqual(

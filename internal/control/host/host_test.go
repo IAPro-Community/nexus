@@ -738,8 +738,8 @@ func TestSessionHost_TwoClientLeaseHandoffIsAuditedAndSingleWriter(t *testing.T)
 	if response, err := beta.Send(protocol.CmdLeaseAcquire, nil); err != nil || !response.OK {
 		t.Fatalf("beta reacquire: response=%+v err=%v", response, err)
 	}
-	if response, err := alpha.Send(protocol.CmdInput, protocol.InputPayload{Data: "REVOKED_ALPHA_INPUT\n"}); err != nil || !response.OK {
-		t.Fatalf("revoked client input request: response=%+v err=%v", response, err)
+	if response, err := alpha.Send(protocol.CmdInput, protocol.InputPayload{Data: "REVOKED_ALPHA_INPUT\n"}); err == nil || response.OK || response.Code != "LEASE_NOT_HELD" {
+		t.Fatalf("revoked client input request: response=%+v err=%v, want LEASE_NOT_HELD", response, err)
 	}
 	if _, err := beta.RawConn().Write([]byte("ONLY_BETA_INPUT\n")); err != nil {
 		t.Fatalf("write from controlling client: %v", err)

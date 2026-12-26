@@ -79,7 +79,7 @@ async function main() {
     await page.waitForSelector('.nx-os-shell', { timeout: 15000 });
     await page.locator('.nx-workspace-tab[data-kind="terminals"]').first().click();
     const openTerminal = page
-      .getByRole('button', { name: /Abrir Terminal|Open Terminal|Terminal do Projeto/i })
+      .getByRole('button', { name: /^(Novo terminal|New terminal)$/ })
       .first();
     await openTerminal.waitFor({ state: 'visible', timeout: 15000 });
     await openTerminal.click();

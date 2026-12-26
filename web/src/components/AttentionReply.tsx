@@ -88,7 +88,8 @@ export const AttentionReply: React.FC<{
             <>
               <button
                 type="button"
-                className="nx-uui-btn nx-uui-btn--primary"
+                // Same weight as "no": the screen must not suggest an approval.
+                className="nx-uui-btn nx-uui-btn--secondary"
                 onClick={() => handleSend('y')}
                 disabled={sending || submitted}
               >

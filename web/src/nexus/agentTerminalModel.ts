@@ -9,6 +9,8 @@ export const TERMINAL_CLIENT_CLOSE_CODE = 4001;
 export const TERMINAL_MAX_RECONNECT_ATTEMPTS = 5;
 /** A blocked WebSocket handshake must never leave CONNECTING indefinitely. */
 export const TERMINAL_CONNECT_TIMEOUT_MS = 30000;
+/** Ambiguous initial-prompt writes surface recovery without an automatic retry. */
+export const TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS = 10000;
 
 export function agentTerminalWebSocketURL(
   protocol: string,
@@ -40,6 +42,62 @@ export function terminalInputEnabled(role: TerminalRole): boolean {
   return role === 'CONTROL';
 }
 
+/** Match a promotion completion to the preserved prompt it is allowed to clear. */
+export function promotionMatchesRecovery(
+  promotionId: string,
+  recoverableId: string,
+  activeId: string,
+  activePrompt: string,
+  recoverablePrompt: string,
+): boolean {
+  if (!recoverablePrompt) return true;
+  const normalizedActivePrompt = activePrompt.trim();
+  const normalizedRecoverablePrompt = recoverablePrompt.trim();
+  if (recoverableId) return promotionId === recoverableId;
+  if (promotionId && activeId) {
+    return promotionId === activeId && normalizedActivePrompt === normalizedRecoverablePrompt;
+  }
+  if (promotionId) return false;
+  return normalizedActivePrompt !== '' && normalizedActivePrompt === normalizedRecoverablePrompt;
+}
+
+export function shouldClearInitialPromptRecoveryOnAck(
+  promptId: string,
+  recoverablePromptId: string,
+  followsConfirmedAdmissionCancellation: boolean,
+): boolean {
+  return (
+    Boolean(promptId) && promptId === recoverablePromptId && !followsConfirmedAdmissionCancellation
+  );
+}
+
+export function shouldRenewInitialPromptAckTimeout(
+  promotionRole: string,
+  promotionId: string,
+  initialPromptId: string,
+): boolean {
+  return (
+    promotionRole.toUpperCase() === 'STARTING' &&
+    initialPromptId.trim() !== '' &&
+    promotionId === initialPromptId.trim()
+  );
+}
+
+/** A settled Mission outcome proves delivery of its matching initial prompt. */
+export function isInitialPromptAcceptedOutcome(
+  promotionRole: string,
+  promotionId: string,
+  initialPromptId: string,
+): boolean {
+  const role = promotionRole.toUpperCase();
+  const promptId = initialPromptId.trim();
+  return (
+    (role === 'PROMOTED' || role === 'FALLBACK') &&
+    promptId !== '' &&
+    promotionId.trim() === promptId
+  );
+}
+
 export function terminalReconnectDelay(attempt: number): number {
   const safeAttempt = Number.isFinite(attempt) ? Math.max(0, Math.floor(attempt)) : 0;
   return Math.min(3000, 250 * 2 ** safeAttempt);
@@ -48,6 +106,102 @@ export function terminalReconnectDelay(attempt: number): number {
 export function normalizeInitialPrompt(prompt?: string): string {
   const value = (prompt || '').trim();
   return value ? `${value}\n` : '';
+}
+
+export type InitialPromptReceipt = 'pending' | 'acknowledged' | 'discarded';
+
+export interface TerminalMissionRecovery {
+  id: string;
+  prompt: string;
+  noticeKey: string;
+}
+
+function terminalMissionRecoveryKey(scope: string): string {
+  return `iapro:nexus:terminal-mission-recovery:v1:${encodeURIComponent(scope)}`;
+}
+
+/** Keep a blocked or cancelled prompt across reloads in this tab only. */
+export function readTerminalMissionRecovery(scope: string): TerminalMissionRecovery | null {
+  if (!scope || typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(terminalMissionRecoveryKey(scope));
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object') return null;
+    const recovery = value as Partial<TerminalMissionRecovery>;
+    if (
+      typeof recovery.id !== 'string' ||
+      typeof recovery.prompt !== 'string' ||
+      !recovery.prompt ||
+      typeof recovery.noticeKey !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      id: recovery.id,
+      prompt: recovery.prompt,
+      noticeKey: recovery.noticeKey,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeTerminalMissionRecovery(
+  scope: string,
+  recovery: TerminalMissionRecovery,
+): void {
+  if (!scope || !recovery.prompt || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(terminalMissionRecoveryKey(scope), JSON.stringify(recovery));
+  } catch {
+    // Session storage can be unavailable in private or embedded browser contexts.
+  }
+}
+
+export function clearTerminalMissionRecovery(scope: string, expectedId?: string): void {
+  if (!scope || typeof window === 'undefined') return;
+  try {
+    const key = terminalMissionRecoveryKey(scope);
+    if (expectedId) {
+      const current = readTerminalMissionRecovery(scope);
+      if (current && current.id !== expectedId) return;
+    }
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Session storage can be unavailable in private or embedded browser contexts.
+  }
+}
+
+function initialPromptReceiptKey(agentId: string, promptId: string): string {
+  return `iapro:nexus:terminal-initial-prompt:v1:${encodeURIComponent(agentId)}:${encodeURIComponent(promptId)}`;
+}
+
+/** Receipts store IDs only, never prompt text, and survive reloads and sibling tabs. */
+export function readInitialPromptReceipt(
+  agentId: string,
+  promptId: string,
+): InitialPromptReceipt | null {
+  if (!agentId || !promptId || typeof window === 'undefined') return null;
+  try {
+    const value = window.localStorage.getItem(initialPromptReceiptKey(agentId, promptId));
+    return value === 'pending' || value === 'acknowledged' || value === 'discarded' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeInitialPromptReceipt(
+  agentId: string,
+  promptId: string,
+  receipt: InitialPromptReceipt,
+): void {
+  if (!agentId || !promptId || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(initialPromptReceiptKey(agentId, promptId), receipt);
+  } catch {
+    // Storage can be unavailable in private or embedded browser contexts.
+  }
 }
 
 /** Fatal attach failures should stop the reconnect loop and surface a clear message. */
@@ -195,4 +349,47 @@ export function runtimeIdFromRecoverResult(result: unknown): string {
       ? record.runtime.runtime_id.trim()
       : '';
   return nested;
+}
+
+const HANDLED_PROMOTION_PREFIX = 'nexus:terminal:handled-promotion:';
+const MAX_HANDLED_PROMOTIONS = 24;
+
+export function hasHandledAgentPromotion(
+  agentId: string,
+  outcomeKey: string,
+  memory: Set<string>,
+): boolean {
+  if (!outcomeKey) return false;
+  if (memory.has(outcomeKey)) return true;
+  if (!agentId) return false;
+  try {
+    const raw = window.sessionStorage.getItem(HANDLED_PROMOTION_PREFIX + agentId);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return false;
+    for (const item of parsed) {
+      if (typeof item === 'string' && item) memory.add(item);
+    }
+    return memory.has(outcomeKey);
+  } catch {
+    return false;
+  }
+}
+
+export function markHandledAgentPromotion(
+  agentId: string,
+  outcomeKey: string,
+  memory: Set<string>,
+): void {
+  if (!outcomeKey) return;
+  memory.add(outcomeKey);
+  const bounded = Array.from(memory).slice(-MAX_HANDLED_PROMOTIONS);
+  memory.clear();
+  for (const item of bounded) memory.add(item);
+  if (!agentId) return;
+  try {
+    window.sessionStorage.setItem(HANDLED_PROMOTION_PREFIX + agentId, JSON.stringify(bounded));
+  } catch {
+    // Session storage can be unavailable in sandboxed frames.
+  }
 }

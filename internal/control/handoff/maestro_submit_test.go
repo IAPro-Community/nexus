@@ -124,6 +124,9 @@ func maestroSubmitFixture(t *testing.T, script string) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Pin the fixture explicitly: runtime.LookPath also checks standard
+	// developer install directories, which can contain a real local Maestro.
+	t.Setenv("NEXUS_MAESTRO_BIN", bin)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 

@@ -1,33 +1,3 @@
-.orientation {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.orientation button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-sm, 6px);
-  color: var(--nx-text);
-  background: var(--nx-surface);
-  cursor: pointer;
-}
-
-.orientation button[aria-pressed='true'] {
-  border-color: var(--nx-accent);
-  background: color-mix(in srgb, var(--nx-accent) 14%, var(--nx-surface));
-}
-
-.orientation button:focus-visible,
-.divider:focus-visible {
-  outline: 2px solid var(--nx-accent);
-  outline-offset: 2px;
-}
-
 .splitPanels.splitPanels {
   display: grid;
   grid-template-columns: minmax(0, var(--nx-terminal-split-ratio)) 6px minmax(0, 1fr);
@@ -54,6 +24,23 @@
   overflow: hidden;
 }
 
+.splitPane[data-pane='primary'] {
+  order: 0;
+}
+
+.splitPane[data-pane='secondary'] {
+  order: 2;
+}
+
+/* Two terminals are on screen: show which one receives the keyboard. */
+.splitPane[data-focused]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--nx-accent);
+  pointer-events: none;
+}
+
 .splitPane[hidden] {
   display: none;
 }
@@ -67,6 +54,7 @@
 }
 
 .divider {
+  order: 1;
   min-width: 6px;
   min-height: 6px;
   background: var(--nx-border);
@@ -76,4 +64,9 @@
 
 .splitPanels[data-orientation='horizontal'] .divider {
   cursor: row-resize;
+}
+
+.divider:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: -2px;
 }

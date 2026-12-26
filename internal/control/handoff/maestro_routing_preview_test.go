@@ -130,6 +130,9 @@ func TestMaestroRoutePreviewNegotiatesOverRealExternalStdioProcess(t *testing.T)
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Pin the fixture explicitly: PATH-only isolation does not override
+	// runtime.LookPath's standard developer install directories.
+	t.Setenv("NEXUS_MAESTRO_BIN", bin)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	got, err := FetchMaestroRoutePreview(t.Context(), t.TempDir(), request)
 	if err != nil {

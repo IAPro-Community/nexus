@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -190,6 +191,41 @@ func TestAskAgentReusesExistingAgentAndLiveRuntime(t *testing.T) {
 	agents, _ := st.ListAgents(proj.ID)
 	if len(agents) != 1 {
 		t.Fatalf("Ask created another Agent: %d", len(agents))
+	}
+}
+
+func TestAskAgentDistinguishesKnownNotSentFromAmbiguousSubmitFailure(t *testing.T) {
+	n := openTestNexus(t)
+	st, _ := n.OpenProject()
+	project, err := st.CreateProject(store.Project{Name: "P", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: "Dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.StartAgent(context.Background(), agent.ID, "fake", "default"); err != nil {
+		t.Fatal(err)
+	}
+	n.submitPrompt = func(string, string) error { return ErrPromptNotSent }
+	if _, err := n.AskAgent(context.Background(), agent.ID, "retry safely", false); !errors.Is(err, ErrPromptNotSent) || errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("known pre-connect failure=%v, want ErrPromptNotSent without ErrPromptSubmit", err)
+	}
+	n.submitPrompt = func(string, string) error { return errors.New("write outcome unknown") }
+	if _, err := n.AskAgent(context.Background(), agent.ID, "do not replay", false); !errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("ambiguous submit failure=%v, want ErrPromptSubmit", err)
+	}
+}
+
+func TestSubmitPromptDialFailureIsKnownNotSent(t *testing.T) {
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	err := submitPromptToRuntime("runtime-does-not-exist", "prompt")
+	if !errors.Is(err, ErrPromptNotSent) {
+		t.Fatalf("dial failure=%v, want ErrPromptNotSent", err)
+	}
+	if errors.Is(err, ErrPromptSubmit) {
+		t.Fatalf("dial failure was classified as possibly delivered: %v", err)
 	}
 }
 

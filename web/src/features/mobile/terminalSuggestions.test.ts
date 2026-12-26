@@ -28,6 +28,8 @@ describe('phone terminal draft suggestions', () => {
     expect(terminalSuggestions('/st', 'claude')).toEqual(['/status']);
     expect(terminalSuggestions('/mo', 'OpenCode')).toEqual(['/models']);
     expect(terminalSuggestions('/mo', 'codex')).toEqual(['/model']);
+    expect(terminalSuggestions('/st', 'gemini')).toEqual(['/stats']);
+    expect(terminalSuggestions('/cl', 'agy')).toEqual(['/clear']);
     expect(terminalSuggestions('/sk', 'opencode')).toEqual([]);
     for (const provider of [undefined, 'unknown', 'shell', 'constructor']) {
       expect(terminalSuggestions('/', provider)).toEqual([]);

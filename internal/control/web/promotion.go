@@ -30,14 +30,14 @@ func runPromotedSingleTurnDelegate(n *nexus.Nexus, session registry.RuntimeSessi
 
 // startPromotedMission runs only the admission prefix. The browser terminal
 // keeps the original prompt in the provider TUI until this returns ACCEPTED.
-func startPromotedMission(n *nexus.Nexus, session registry.RuntimeSession, prompt string) (*nexus.DispatchResult, error) {
+func startPromotedMission(ctx context.Context, n *nexus.Nexus, session registry.RuntimeSession, prompt string) (*nexus.DispatchResult, error) {
 	if err := nexus.RequireAdvancedFeature(nexus.FeatureMissions); err != nil {
 		return nil, err
 	}
 	if n == nil || session.ProjectID == "" || session.AgentID == "" {
 		return nil, fmt.Errorf("mission promotion is unavailable for this runtime")
 	}
-	result, err := n.StartDispatch(context.Background(), nexus.DispatchRequest{
+	result, err := n.StartDispatch(ctx, nexus.DispatchRequest{
 		ProjectID:            session.ProjectID,
 		Goal:                 prompt,
 		SourcePrompt:         prompt,
@@ -70,6 +70,9 @@ func startPromotedMission(n *nexus.Nexus, session registry.RuntimeSession, promp
 // the same Lead. Once admission succeeds, automatic Direct fallback is unsafe
 // because the Mission may already have produced side effects.
 func waitPromotedMission(n *nexus.Nexus, session registry.RuntimeSession, prompt string, accepted *nexus.DispatchResult) {
+	if n == nil || accepted == nil {
+		return
+	}
 	ctx := context.Background()
 	result, err := n.WaitDispatch(ctx, accepted)
 	if err != nil {

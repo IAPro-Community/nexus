@@ -6,11 +6,14 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
@@ -45,6 +48,73 @@ func testPushService(t *testing.T) *pushService {
 	}
 	svc.remoteClient = svc.client
 	return svc
+}
+
+func TestPublicPushAddressRejectsSharedAndPrivateRanges(t *testing.T) {
+	for _, tc := range []struct {
+		address string
+		want    bool
+	}{
+		{"8.8.8.8", true},
+		{"100.63.255.255", true},
+		{"100.64.0.1", false},
+		{"100.127.255.254", false},
+		{"100.128.0.1", true},
+		{"10.1.2.3", false},
+		{"127.0.0.1", false},
+		{"169.254.1.2", false},
+		{"192.168.1.2", false},
+		{"2001:4860:4860::8888", true},
+		{"fc00::1", false},
+		{"fe80::1", false},
+	} {
+		t.Run(tc.address, func(t *testing.T) {
+			if got := isPublicPushAddress(net.ParseIP(tc.address)); got != tc.want {
+				t.Fatalf("isPublicPushAddress(%q)=%v want %v", tc.address, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPushServiceConcurrentFirstUseIsSynchronized(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	srv := &Server{}
+	const callers = 16
+	services := make(chan *pushService, callers)
+	errors := make(chan error, callers)
+	var start sync.WaitGroup
+	start.Add(callers)
+	var done sync.WaitGroup
+	for range callers {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			start.Done()
+			start.Wait()
+			service, err := srv.pushService()
+			services <- service
+			errors <- err
+		}()
+	}
+	done.Wait()
+	close(services)
+	close(errors)
+	var first *pushService
+	for service := range services {
+		if service == nil {
+			t.Fatal("concurrent initialization returned a nil service")
+		}
+		if first == nil {
+			first = service
+		} else if first != service {
+			t.Fatal("concurrent callers received different push services")
+		}
+	}
+	for err := range errors {
+		if err != nil {
+			t.Fatalf("concurrent initialization failed: %v", err)
+		}
+	}
 }
 
 // The same rules as isHonestNeedsUser in web/src/app/documentTitle.ts.
@@ -254,5 +324,50 @@ func TestConnectPushOperations(t *testing.T) {
 	}
 	if _, err := call("push.subscribe", viewer, `{"connect_device_id":"other"}`); err == nil {
 		t.Fatal("a device chose the owner of a subscription")
+	}
+}
+
+func TestPushPrunesExpiredDirectTunnelSessionButKeepsConnectFixedAddress(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	auth, _, err := NewAuthManager("127.0.0.1", "13000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth.clock = func() time.Time { return now }
+	auth.SetTunnelActive(true)
+	token, _, err := auth.IssueTunnelInvitationWithRole("example.trycloudflare.com", RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, ok := auth.ExchangeBootstrapTokenForHost(token, "example.trycloudflare.com")
+	if !ok {
+		t.Fatal("pairing failed")
+	}
+	deviceID, ok := auth.AnnotateDevice(sess.ID, "Phone", "mobile")
+	if !ok {
+		t.Fatal("annotate device failed")
+	}
+
+	srv := &Server{auth: auth, push: testPushService(t)}
+	srv.pushInit.Do(func() {})
+	direct := testSubscription(t, "https://push.example/direct")
+	direct.PushOwner = PushOwner{DeviceID: deviceID}
+	connect := testSubscription(t, "https://push.example/connect")
+	connect.PushOwner = PushOwner{ConnectDeviceID: "connect-dev-1", FixedAddress: true}
+	if err := srv.push.SubscribeDevice(direct); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.push.SubscribeDevice(connect); err != nil {
+		t.Fatal(err)
+	}
+
+	// Advance past the 4h idle TTL: direct-tunnel session expires, Connect stays.
+	now = now.Add(sessionIdleTTL + time.Minute)
+	srv.pruneEndedPushDevices(srv.push)
+	if srv.push.Count() != 1 {
+		t.Fatalf("expected only Connect fixed-address subscription to remain, got %d", srv.push.Count())
+	}
+	if !srv.push.fixedAddressDevice("connect-dev-1") {
+		t.Fatal("Connect fixed-address subscription was pruned on tunnel session expiry")
 	}
 }

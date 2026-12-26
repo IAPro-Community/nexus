@@ -67,11 +67,12 @@
      ],
      "testRefs": [
       "internal/nexus/agent_application_test.go",
-      "web/src/features/agents/AgentsSurface.test.ts"
+      "web/src/app/useNexusData.test.tsx",
+      "web/src/features/agents/AgentsSurface.test.tsx"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: useNexusData.ts carrega a lista de Agents do projeto selecionado via nexus.listAgents(projectId); AgentsSurface.tsx renderiza um cartao por Agent com data-agent-id e o badge do estado observado; AgentsSurface.test.ts fixa o contrato de listagem por projeto, cartao por Agent e selecao direta do Agent correto (Terminal e Director). Falta aceite visual no app distribuido no SHA publicado.",
+     "gap": "Auditoria: useNexusData.test.tsx verifica a carga da lista pelo projectId selecionado e a limpeza ao sair do projeto; AgentsSurface.test.tsx monta a tela, verifica todos os Agents renderizados e a selecao direta do Agent certo. Falta aceite visual no app distribuido no SHA publicado.",
      "assertionAudit": "audited"
     },
     {
@@ -84,13 +85,14 @@
      ],
      "testRefs": [
       "internal/nexus/agent_application_test.go",
-      "web/src/features/agents/AgentsSurface.test.ts",
+      "web/src/features/agents/AgentsSurface.test.tsx",
+      "web/src/features/agents/agentRosterModel.test.ts",
       "internal/control/host/attention_test.go",
       "internal/control/host/osc7501_integration_test.go"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: agent_application_test.go prova que a listagem por projeto preserva os estados estruturados WAITING, FAILED e COMPLETED, converte apenas WORKING com runtime morto em RECOVERABLE e nao infere estado do texto do CLI; COMPLETED passou a ser constante tipada (store.AgentCompleted) e AgentsSurface.tsx deriva o badge apenas de agent.status. Falta aceite externo no SHA publicado.",
+     "gap": "Auditoria: agent_application_test.go cobre os estados estruturados do serviço; agentRosterModel.test.ts cobre que a prioridade do estado vem da evidencia estruturada e que texto de tarefa contendo FAILED nao muda o estado. Falta aceite externo no SHA publicado.",
      "assertionAudit": "audited"
     }
    ],
@@ -474,7 +476,7 @@
       "internal/nexus/mission_integration_test.go",
       "internal/nexus/store/agent_groups_test.go",
       "internal/control/web/agent_groups_api_test.go",
-      "web/src/features/agents/AgentsSurface.test.ts",
+      "web/src/features/agents/AgentsSurface.test.tsx",
       "web/scripts/e2e-agent-groups-live-session.mjs"
      ],
      "mappingStatus": "source-and-test-referenced",
@@ -492,7 +494,7 @@
      ],
      "testRefs": [
       "web/src/features/agents/agentGroupsModel.test.ts",
-      "web/src/features/agents/AgentsSurface.test.ts",
+      "web/src/features/agents/AgentsSurface.test.tsx",
       "internal/nexus/store/agent_groups_test.go",
       "internal/control/web/agent_groups_api_test.go",
       "web/scripts/e2e-agent-groups-live-session.mjs"
@@ -608,7 +610,7 @@
      ],
      "testRefs": [
       "internal/control/web/handlers_agent_director_test.go",
-      "web/src/features/agents/AgentsSurface.test.ts"
+      "web/src/features/agents/DirectorAgentPanel.test.ts"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
@@ -624,7 +626,7 @@
      ],
      "testRefs": [
       "internal/control/web/handlers_agent_director_test.go",
-      "web/src/features/agents/AgentsSurface.test.ts"
+      "web/src/features/agents/DirectorAgentPanel.test.ts"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
@@ -1977,7 +1979,10 @@
       "internal/nexus/mission_execution.go"
      ],
      "testRefs": [
-      "web/src/features/work/FlowPipeline.test.tsx",
+      "web/src/features/work/ComposerSurface.test.tsx",
+      "web/src/features/work/FlowDraftEditor.test.tsx",
+      "web/src/features/work/FlowRunSurface.test.tsx",
+      "web/src/features/work/FlowRunsHistorySurface.test.tsx",
       "web/src/features/work/featureAnnouncements.test.ts",
       "web/scripts/e2e-first-run-import.mjs",
       "internal/control/web/handlers_nexus_test.go",
@@ -1998,7 +2003,10 @@
       "internal/nexus/mission_execution.go"
      ],
      "testRefs": [
-      "web/src/features/work/FlowPipeline.test.tsx",
+      "web/src/features/work/ComposerSurface.test.tsx",
+      "web/src/features/work/FlowDraftEditor.test.tsx",
+      "web/src/features/work/FlowRunSurface.test.tsx",
+      "web/src/features/work/FlowRunsHistorySurface.test.tsx",
       "web/src/features/work/featureAnnouncements.test.ts",
       "web/scripts/e2e-first-run-import.mjs",
       "internal/control/web/handlers_nexus_test.go",

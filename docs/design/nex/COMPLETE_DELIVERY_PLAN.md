@@ -32,7 +32,7 @@ Verificar testes do scheduler/cleanup, cinco moods, oito cenários, teclado, tou
 
 ## Gate de publicação
 
-Continuam onze gates em [RELEASE_READINESS.json](RELEASE_READINESS.json), todos inicialmente `BLOCKED`: master, Hero, Compact/Standard, oito comportamentos, cinco moods, segurança de interação, HUD, Site, QA nativa, QA web e aceite humano. `--require-ready` deve **falhar** enquanto qualquer gate estiver bloqueado. Os artefatos não são publicados como completos sem aprovação explícita.
+Continuam onze gates em [RELEASE_READINESS.json](RELEASE_READINESS.json): master, Hero, Compact/Standard, oito comportamentos, cinco moods, segurança de interação, HUD, Site, QA nativa, QA web e aceite humano. `READY` exige os 11 gates em `PASSED`, com evidência verificável e aprovação explícita vinculada ao SHA exato. `WAIVED_BY_OWNER` preserva uma decisão histórica de risco, mas não substitui evidência de conclusão nem habilita a publicação pública. O estado corrente está `BLOCKED`; `--require-ready` deve falhar.
 
 A exigência antiga `turnaround_360` e o gate de "12 sprite sheets" **foram substituídos no MVP**, não marcados `PASSED`. O catálogo e o histórico permanecem nos documentos anteriores.
 

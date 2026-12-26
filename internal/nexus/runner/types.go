@@ -132,15 +132,21 @@ type ReviewVerdict struct {
 }
 
 const VerificationSourceCommandExecution = "command_execution"
+const VerificationSourceDependencySetupSkipped = "dependency_setup_skipped"
 
 type VerificationResult struct {
-	Command       string    `json:"command"`
-	Passed        bool      `json:"passed"`
-	ExitCode      int       `json:"exit_code"`
-	OutputSnippet string    `json:"output_snippet"`
-	DurationMs    int64     `json:"duration_ms"`
-	VerifiedAt    time.Time `json:"verified_at"`
-	Source        string    `json:"source,omitempty"`
+	Command              string    `json:"command"`
+	Passed               bool      `json:"passed"`
+	Skipped              bool      `json:"skipped,omitempty"`
+	ExitCode             int       `json:"exit_code"`
+	OutputSnippet        string    `json:"output_snippet"`
+	DurationMs           int64     `json:"duration_ms"`
+	VerifiedAt           time.Time `json:"verified_at"`
+	Source               string    `json:"source,omitempty"`
+	Workspace            string    `json:"workspace,omitempty"`
+	WorkspaceHead        string    `json:"workspace_head,omitempty"`
+	WorkspaceFingerprint string    `json:"workspace_fingerprint,omitempty"`
+	WorkspaceStable      bool      `json:"workspace_stable,omitempty"`
 }
 
 // ContextCapsule is the bounded typed context frozen for one Flow Step before

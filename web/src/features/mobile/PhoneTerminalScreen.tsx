@@ -1,20 +1,38 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Eye, Hand, Keyboard, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, Copy, Eye, Hand, Keyboard, ZoomIn, ZoomOut } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton } from '../../design-system';
+import { nexus } from '../../nexus/api';
 import { FeatureTour } from '../work/FeatureTour';
-import { PhoneTerminalSwitcher, type PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
+import { PhoneTerminalSwitcher, type PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import { connectPhoneInput } from './phoneTerminalInput';
 import { TerminalComposer } from './TerminalComposer';
 import { TerminalKeyRow } from './TerminalKeyRow';
-import { useTerminalDraft } from './terminalDraft';
-import { appendReview, controlSequence, keySequence, pasteSequence } from './terminalKeys';
+import { useTerminalDraft, withoutDelivered } from './terminalDraft';
+import {
+  altSequence,
+  appendReview,
+  controlSequence,
+  isMissionNavigationOrInterrupt,
+  keySequence,
+  pasteSequence,
+  type TerminalKey,
+} from './terminalKeys';
+import { resolveHarnessProfile, type HarnessShortcut } from './terminalProfiles';
 import { usePhoneTerminal } from './usePhoneTerminal';
+import { usePhoneTerminalMission } from './usePhoneTerminalMission';
 import styles from './PhoneTerminal.module.scss';
+
+const TerminalCommandSheet = lazy(() => import('./TerminalCommandSheet'));
+const TerminalReadCopySheet = lazy(() => import('./TerminalReadCopySheet'));
 
 /** Agents read a line break glued to a paste as part of the text. */
 const ENTER_AFTER_PASTE_MS = 120;
+/** Prevents the Type button from staying locked if the server never answers lease_acquire. */
+const ACQUIRE_TIMEOUT_MS = 5_000;
+/** Separates consecutive Esc bytes so CLIs reliably detect double-Escape rewind. */
+const DOUBLE_ESC_GAP_MS = 60;
 
 /**
  * One terminal at a time, opened as a spectator. Writing is a separate step
@@ -26,6 +44,8 @@ export const PhoneTerminalScreen: React.FC<{
   draftKey: string;
   provider?: string;
   initialPrompt?: string;
+  /** The prompt is now a stored draft and must not be offered again. */
+  onInitialPromptStored?: () => void;
   projectId: string;
   sessions: PhoneTerminalSession[];
   onBack: () => void;
@@ -38,6 +58,7 @@ export const PhoneTerminalScreen: React.FC<{
   draftKey,
   provider,
   initialPrompt,
+  onInitialPromptStored,
   projectId,
   sessions,
   onBack,
@@ -46,34 +67,165 @@ export const PhoneTerminalScreen: React.FC<{
   onRestart,
 }) => {
   const { t } = useTranslation();
-  const terminal = usePhoneTerminal(runtimeId, onRuntimeChanged);
-  const { status, send } = terminal;
-  const typing = status === 'typing';
+  const profile = resolveHarnessProfile(provider);
   const [ctrl, setCtrl] = useState(false);
-  const [draft, setDraft] = useTerminalDraft(draftKey, initialPrompt);
+  const [alt, setAlt] = useState(false);
+  const [draft, setDraft] = useTerminalDraft(draftKey, initialPrompt, onInitialPromptStored);
   const [editing, setEditing] = useState(Boolean(initialPrompt));
   const [feedback, setFeedback] = useState('');
+  const [enterPending, setEnterPending] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [acquiring, setAcquiring] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const enterPendingRef = useRef(false);
   const ctrlLatch = useRef(false);
+  const altLatch = useRef(false);
+  const escTimer = useRef(0);
+
+  const { missionCheckRequired, promotionFeedback, handlePromotion, clearMissionCheck } =
+    usePhoneTerminalMission({
+      draftKey,
+      t,
+      setDraft,
+      setEditing,
+      setFeedback,
+    });
+
+  const terminal = usePhoneTerminal(runtimeId, onRuntimeChanged, handlePromotion);
+  const { status, send } = terminal;
+  const typing = status === 'typing';
+
   const toggleCtrl = (value: boolean) => {
     ctrlLatch.current = value;
     setCtrl(value);
+    if (value) {
+      altLatch.current = false;
+      setAlt(false);
+    }
   };
+  const toggleAlt = (value: boolean) => {
+    altLatch.current = value;
+    setAlt(value);
+    if (value) {
+      ctrlLatch.current = false;
+      setCtrl(false);
+    }
+  };
+
+  const answerPromotion = (answer: 'y' | 'n') => {
+    if (!terminal.answerPromotion(answer)) {
+      setFeedback(t('mobile.controlUnavailable'));
+      return;
+    }
+    terminal.dismissPromotion();
+    setFeedback('');
+  };
+
+  useEffect(() => {
+    if (
+      terminal.errorCode === 'HOST_LEASE_WRITE_FAILED' ||
+      terminal.errorCode === 'HOST_LEASE_TRANSFER_FAILED'
+    ) {
+      setFeedback(t('mobile.controlUnavailable'));
+    } else if (terminal.errorCode === 'MISSION_ADMISSION_NOT_OWNER') {
+      setFeedback(t('terminal.promotion.cancelNotOwner'));
+    } else if (terminal.errorCode === 'MISSION_ADMISSION_NOT_ACTIVE') {
+      setFeedback(t('terminal.promotion.cancelNotActive'));
+    } else if (terminal.errorCode === 'MISSION_ADMISSION_IN_PROGRESS') {
+      setFeedback(t('mobile.missionInputPaused'));
+    } else if (terminal.errorCode === 'MISSION_ADMISSION_RELEASED') {
+      setFeedback((current) => (current === t('mobile.missionInputPaused') ? '' : current));
+    } else if (!terminal.errorCode) {
+      setFeedback((current) => (current === t('mobile.missionInputPaused') ? '' : current));
+    }
+  }, [t, terminal.errorCode]);
+
+  useEffect(() => {
+    if (!acquiring) return;
+    const timer = window.setTimeout(() => {
+      setAcquiring(false);
+      setFeedback(t('mobile.controlUnavailable'));
+    }, ACQUIRE_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [acquiring, t]);
+
+  useEffect(() => {
+    if (status !== 'watching' || terminal.errorCode) {
+      setAcquiring(false);
+    }
+    if (status === 'typing') {
+      setFeedback((current) =>
+        current === t('mobile.controlUnavailable') ||
+        current === t('mobile.missionInputPaused') ||
+        current === t('terminal.promotion.cancelNotOwner') ||
+        current === t('terminal.promotion.cancelNotActive')
+          ? ''
+          : current,
+      );
+    }
+  }, [status, t, terminal.errorCode]);
+
+  const clearPendingEsc = () => {
+    if (escTimer.current) {
+      window.clearTimeout(escTimer.current);
+      escTimer.current = 0;
+    }
+  };
+
   const sendKey = (data: string) => {
+    clearPendingEsc();
+    let input = data;
     if (ctrlLatch.current) {
       toggleCtrl(false);
-      if (data.length === 1) return send(controlSequence(data));
+      if (data.length === 1) input = controlSequence(data);
+    } else if (altLatch.current) {
+      toggleAlt(false);
+      if (data.length === 1) input = altSequence(data);
     }
-    return send(data);
+    if (missionCheckRequired && !isMissionNavigationOrInterrupt(input)) {
+      setFeedback(t('mobile.missionPending'));
+      return false;
+    }
+    return send(input);
   };
+
+  const triggerKey = (id: TerminalKey) => {
+    clearPendingEsc();
+    toggleCtrl(false);
+    toggleAlt(false);
+    if (id === 'doubleEsc') {
+      if (!sendKey('\x1b')) return;
+      escTimer.current = window.setTimeout(() => {
+        escTimer.current = 0;
+        send('\x1b');
+      }, DOUBLE_ESC_GAP_MS);
+      return;
+    }
+    sendKey(keySequence(id, terminal.modes()));
+  };
+
+  const triggerShortcut = (shortcut: HarnessShortcut) => {
+    if (shortcut.key) {
+      triggerKey(shortcut.key);
+      return;
+    }
+    if (shortcut.sequence) sendKey(shortcut.sequence);
+  };
+
   const review = (text: string) => {
     toggleCtrl(false);
+    toggleAlt(false);
     setDraft((current) => appendReview(current, text));
     setEditing(true);
   };
+
   const handlers = useRef({ sendKey, review });
   useLayoutEffect(() => {
     handlers.current = { sendKey, review };
   });
+
   const directLabel = t('mobile.directInput');
   const { bundleRef } = terminal;
   useLayoutEffect(() => {
@@ -86,31 +238,117 @@ export const PhoneTerminalScreen: React.FC<{
       (text) => handlers.current.review(text),
     );
   }, [bundleRef, directLabel, editing, typing]);
+
   const enterTimer = useRef(0);
   useEffect(() => {
     toggleCtrl(false);
-    return () => window.clearTimeout(enterTimer.current);
+    toggleAlt(false);
+  }, [t, typing]);
+
+  useEffect(() => {
+    return () => {
+      if (escTimer.current) {
+        window.clearTimeout(escTimer.current);
+        escTimer.current = 0;
+      }
+      if (!enterTimer.current) return;
+      window.clearTimeout(enterTimer.current);
+      enterTimer.current = 0;
+      if (enterPendingRef.current) enterPendingRef.current = false;
+    };
   }, [typing]);
+
+  useEffect(() => {
+    if (typing || !enterPending) return;
+    setEnterPending(false);
+    setSending(false);
+    setFeedback(t('mobile.pasteNotSubmitted'));
+  }, [enterPending, t, typing]);
 
   const current = sessions.find((session) => session.runtimeId === runtimeId);
   const next = sessions.find((session) => session.needsYou && session.runtimeId !== runtimeId);
   const finished = status === 'ended' || status === 'revoked' || status === 'unavailable';
 
-  const sendDraft = (submit: boolean) => {
-    const sequence = pasteSequence(draft, terminal.modes());
-    if (!sequence && /[\r\n]/.test(draft)) {
+  const sendDraft = async (submit: boolean, overrideText?: string) => {
+    if (missionCheckRequired) {
+      setFeedback(t('mobile.missionPending'));
+      return;
+    }
+    const text = overrideText ?? draft;
+    const clearDraftText = overrideText === undefined;
+    const sequence = pasteSequence(text, terminal.modes());
+    if (!sequence && /[\r\n]/.test(text)) {
       setFeedback(t('mobile.multilineWarning'));
       return;
     }
-    if (!send(sequence)) return;
-    setFeedback('');
-    setDraft('');
-    toggleCtrl(false);
-    if (submit) {
-      window.clearTimeout(enterTimer.current);
-      enterTimer.current = window.setTimeout(() => send('\r'), ENTER_AFTER_PASTE_MS);
+    if (sending) return;
+    terminal.takePromotion();
+    setSending(true);
+    let enterScheduled = false;
+    try {
+      const outcome = await terminal.deliver(sequence);
+      // The draft stays until the computer confirms; repeating it is the person's call.
+      if (outcome !== 'delivered') {
+        setFeedback(
+          promotionFeedback(terminal.takePromotion()) ||
+            (outcome === 'unconfirmed' ? t('mobile.unconfirmed') : t('mobile.inputNotSent')),
+        );
+        return;
+      }
+      setFeedback(promotionFeedback(terminal.takePromotion()));
+      if (!submit && clearDraftText) setDraft((currentText) => withoutDelivered(currentText, text));
+      toggleCtrl(false);
+      toggleAlt(false);
+      if (submit) {
+        enterScheduled = true;
+        enterPendingRef.current = true;
+        setEnterPending(true);
+        window.clearTimeout(enterTimer.current);
+        enterTimer.current = window.setTimeout(() => {
+          enterTimer.current = 0;
+          void terminal
+            .deliver('\r')
+            .then((enterOutcome) => {
+              if (enterOutcome === 'delivered') {
+                if (clearDraftText) setDraft((currentText) => withoutDelivered(currentText, text));
+                setFeedback(promotionFeedback(terminal.takePromotion()));
+                return;
+              }
+              setFeedback(
+                promotionFeedback(terminal.takePromotion()) || t('mobile.pasteNotSubmitted'),
+              );
+            })
+            .catch(() => setFeedback(t('mobile.pasteNotSubmitted')))
+            .finally(() => {
+              enterPendingRef.current = false;
+              setEnterPending(false);
+              setSending(false);
+            });
+        }, ENTER_AFTER_PASTE_MS);
+      }
+    } catch {
+      setFeedback(t('mobile.inputNotSent'));
+    } finally {
+      if (!enterScheduled) setSending(false);
     }
   };
+
+  const handleAttach = async (file: File) => {
+    setAttaching(true);
+    try {
+      const uploaded = await nexus.uploadRuntimeAttachment(runtimeId, file);
+      const token = `${profile.attachPrefix}${uploaded.path}`;
+      setDraft((currentText) => appendReview(currentText, `${token} `));
+      setEditing(true);
+      setFeedback(t('mobile.composer.attached', { name: uploaded.name }));
+    } catch {
+      setFeedback(t('mobile.composer.attachFailed'));
+    } finally {
+      setAttaching(false);
+    }
+  };
+
+  const busy = sending || enterPending;
 
   return (
     <section
@@ -122,12 +360,22 @@ export const PhoneTerminalScreen: React.FC<{
       aria-label={current?.title ?? t('mobile.terminal')}
     >
       <header className={styles.header}>
-        <IconButton label={t('mobile.backToAgents')} onClick={onBack}>
+        <IconButton label={t('mobile.backToAgents')} onClick={onBack} disabled={busy}>
           <ArrowLeft size={20} aria-hidden="true" />
         </IconButton>
-        <PhoneTerminalSwitcher current={current} sessions={sessions} onSelect={onSelect} />
+        <PhoneTerminalSwitcher
+          current={current}
+          sessions={sessions}
+          onSelect={onSelect}
+          disabled={busy}
+        />
+        <IconButton label={t('mobile.copyTerminal')} onClick={() => setReaderOpen(true)}>
+          <Copy size={20} aria-hidden="true" />
+        </IconButton>
         {typing ? (
-          <Button onClick={terminal.release}>{t('mobile.done')}</Button>
+          <Button onClick={terminal.release} disabled={busy}>
+            {t('mobile.done')}
+          </Button>
         ) : (
           <>
             <FeatureTour projectId={projectId} surface="mobile-terminal" compact />
@@ -155,96 +403,192 @@ export const PhoneTerminalScreen: React.FC<{
           <div className={styles.host} ref={terminal.hostRef} />
         </div>
       </div>
-      {typing ? (
-        <footer className={styles.typing}>
-          {feedback && (
-            <p className={styles.feedback} role="status" aria-live="polite">
-              {feedback}
-            </p>
-          )}
-          <div className={styles.tools}>
-            <button
-              type="button"
-              className={styles.mode}
-              aria-pressed={editing}
-              aria-label={editing ? t('mobile.hideEditor') : t('mobile.openEditor')}
-              data-draft={Boolean(draft)}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => {
-                toggleCtrl(false);
-                setEditing(!editing);
-              }}
-            >
-              {editing ? <Keyboard size={19} aria-hidden="true" /> : t('mobile.textMode')}
-            </button>
-            <VoiceCaptureButton
-              context="terminal"
-              sessionKey={runtimeId}
-              className={styles.voice}
-              onFeedback={setFeedback}
-              onTranscript={review}
-            />
-            {editing && /[\r\n]/.test(draft) && (
+      <footer className={typing ? styles.typing : styles.watching}>
+        {terminal.scrolledUp ? (
+          <Button onClick={terminal.scrollToEnd} data-testid="jump-bottom">
+            {t('mobile.jumpToBottom')}
+          </Button>
+        ) : null}
+        <p className={styles.feedback} role="status" aria-live="polite" aria-atomic="true">
+          {feedback}
+        </p>
+        {terminal.promotion?.role === 'STARTING' ? (
+          <Button
+            data-tour="terminal-mission-cancel"
+            disabled={status !== 'watching' && status !== 'typing'}
+            onClick={() => {
+              if (!terminal.cancelMissionAdmission()) setFeedback(t('mobile.controlUnavailable'));
+            }}
+          >
+            {t('terminal.promotion.cancelAdmission')}
+          </Button>
+        ) : null}
+        {missionCheckRequired && !busy ? (
+          <Button onClick={clearMissionCheck}>{t('mobile.missionChecked')}</Button>
+        ) : null}
+        {typing && terminal.promotion?.role === 'ASK' ? (
+          <div
+            className={styles.draftPreview}
+            role="group"
+            aria-label={t('terminal.promotion.title')}
+          >
+            <strong>{t('terminal.promotion.question')}</strong>
+            <p>{terminal.promotion.data}</p>
+            <div className={styles.tools}>
+              <Button tone="brand" onClick={() => answerPromotion('y')}>
+                {t('terminal.promotion.promote')}
+              </Button>
+              <Button onClick={() => answerPromotion('n')}>{t('terminal.promotion.keep')}</Button>
+            </div>
+          </div>
+        ) : null}
+        {!typing && draft.trim() && (
+          <div className={styles.draftPreview} aria-label={t('mobile.draft')}>
+            <strong>{t('mobile.draftReady')}</strong>
+            <p>{draft}</p>
+            <Button onClick={() => setDraft('')}>{t('mobile.clearDraft')}</Button>
+          </div>
+        )}
+        <TerminalKeyRow
+          editing={editing}
+          ctrl={ctrl}
+          alt={alt}
+          provider={provider}
+          minimal={!typing}
+          onCtrl={toggleCtrl}
+          onAlt={toggleAlt}
+          onKey={triggerKey}
+          onText={(text) => sendKey(text)}
+          onShortcut={triggerShortcut}
+          onOpenCommands={() => setCommandsOpen(true)}
+          onHideKeyboard={() => bundleRef.current?.term.textarea?.blur()}
+        >
+          <div className={styles.primarySlot}>
+            {typing ? (
               <button
                 type="button"
                 className={styles.mode}
+                aria-pressed={editing}
+                aria-label={editing ? t('mobile.hideEditor') : t('mobile.openEditor')}
+                data-draft={Boolean(draft)}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => {
-                  setDraft((current) => current.replace(/\r\n?|\n/g, ' '));
-                  setFeedback('');
+                  toggleCtrl(false);
+                  toggleAlt(false);
+                  setEditing(!editing);
                 }}
               >
-                {t('mobile.joinLines')}
+                {editing ? <Keyboard size={19} aria-hidden="true" /> : t('mobile.textMode')}
               </button>
+            ) : (
+              <p role="status">
+                <Eye size={16} aria-hidden="true" />
+                <span>{t(`mobile.status.${status}`)}</span>
+              </p>
             )}
-            <TerminalKeyRow
-              key={editing ? 'draft' : 'direct'}
-              editing={editing}
-              ctrl={ctrl}
-              onCtrl={toggleCtrl}
-              onKey={(key) => {
-                toggleCtrl(false);
-                send(keySequence(key, terminal.modes()));
-              }}
-            />
           </div>
-          {editing && (
-            <TerminalComposer
-              draft={draft}
-              provider={provider}
-              ctrl={ctrl}
-              onDraft={(next) => {
-                if (ctrl) toggleCtrl(false);
-                if (feedback === t('mobile.multilineWarning')) setFeedback('');
-                setDraft(next);
+          <VoiceCaptureButton
+            context="terminal"
+            sessionKey={runtimeId}
+            className={styles.voice}
+            onFeedback={setFeedback}
+            onTranscript={review}
+          />
+          {typing && editing && /[\r\n]/.test(draft) && (
+            <button
+              type="button"
+              className={styles.mode}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setDraft((currentText) => currentText.replace(/\r\n?|\n/g, ' '));
+                setFeedback('');
               }}
-              onControlCharacter={sendKey}
-              onSend={sendDraft}
-            />
+            >
+              {t('mobile.joinLines')}
+            </button>
           )}
-        </footer>
-      ) : (
-        <footer className={styles.watching}>
-          <p role="status">
-            <Eye size={16} aria-hidden="true" />
-            <span>{t(`mobile.status.${status}`)}</span>
-          </p>
-          {finished ? (
-            onRestart && status === 'ended' ? (
-              <Button tone="brand" onClick={onRestart}>
-                {t('mobile.restart')}
+          {!typing &&
+            (finished ? (
+              onRestart && status === 'ended' ? (
+                <Button tone="brand" onClick={onRestart}>
+                  {t('mobile.restart')}
+                </Button>
+              ) : (
+                <Button onClick={onBack}>{t('mobile.backToAgents')}</Button>
+              )
+            ) : status === 'reconnecting' ? (
+              <Button tone="brand" onClick={terminal.retry}>
+                {t('mobile.retryNow')}
               </Button>
             ) : (
-              <Button onClick={onBack}>{t('mobile.backToAgents')}</Button>
-            )
-          ) : (
-            <Button tone="brand" onClick={terminal.acquire} disabled={status !== 'watching'}>
-              <Keyboard size={18} aria-hidden="true" />
-              {t('mobile.type')}
-            </Button>
-          )}
-        </footer>
-      )}
+              <Button
+                tone="brand"
+                onClick={() => {
+                  if (terminal.acquire()) {
+                    setAcquiring(true);
+                  } else {
+                    setFeedback(t('mobile.controlUnavailable'));
+                  }
+                }}
+                disabled={status !== 'watching' || acquiring}
+                aria-busy={acquiring}
+              >
+                <Keyboard size={18} aria-hidden="true" />
+                {t(acquiring ? 'mobile.acquiring' : 'mobile.type')}
+              </Button>
+            ))}
+        </TerminalKeyRow>
+        {typing && editing && (
+          <TerminalComposer
+            draft={draft}
+            provider={provider}
+            ctrl={ctrl}
+            sending={sending || missionCheckRequired}
+            attaching={attaching}
+            onDraft={(nextValue) => {
+              if (ctrl) toggleCtrl(false);
+              if (alt) toggleAlt(false);
+              if (feedback === t('mobile.multilineWarning')) setFeedback('');
+              setDraft(nextValue);
+            }}
+            onControlCharacter={sendKey}
+            onAttach={(file) => void handleAttach(file)}
+            onSend={(submit) => void sendDraft(submit)}
+          />
+        )}
+      </footer>
+      {commandsOpen ? (
+        <Suspense fallback={null}>
+          <TerminalCommandSheet
+            open={commandsOpen}
+            onClose={() => setCommandsOpen(false)}
+            provider={provider}
+            projectId={projectId}
+            canSendDirect={typing && !busy && !missionCheckRequired}
+            typing={typing}
+            onInsert={(text) => {
+              setDraft((currentText) => {
+                if (!currentText) return text;
+                const sep = /\s$/.test(currentText) ? '' : ' ';
+                return `${currentText}${sep}${text}`;
+              });
+              setEditing(true);
+            }}
+            onSendCommand={(command) => void sendDraft(true, command)}
+            onRunShortcut={triggerShortcut}
+          />
+        </Suspense>
+      ) : null}
+      {readerOpen ? (
+        <Suspense fallback={null}>
+          <TerminalReadCopySheet
+            open={readerOpen}
+            onClose={() => setReaderOpen(false)}
+            getVisibleText={terminal.copyText}
+            lines={terminal.scrollbackLines(500)}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 };

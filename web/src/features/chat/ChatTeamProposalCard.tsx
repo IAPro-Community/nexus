@@ -55,7 +55,9 @@ export const ChatTeamProposalCard: React.FC<ChatTeamProposalCardProps> = ({
                   step.goal,
                   step.role,
                   step.dependencies?.length
-                    ? t('workspaceChat.teamProposalDepends', { count: step.dependencies.length })
+                    ? t('workspaceChat.teamProposalDepends', {
+                        count: step.dependencies?.length ?? 0,
+                      })
                     : '',
                   step.permissions,
                 ]

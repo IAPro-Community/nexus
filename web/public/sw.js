@@ -1,20 +1,44 @@
 const CACHE_VERSION = 'nexus-shell-__NEXUS_BUILD_ID__';
-const SHELL = [
-  '/',
-  '/manifest.webmanifest',
-  '/nexus-icon-192.png',
-  '/nexus-icon-512.png',
-  '/nexus-icon.png',
-];
+// Every file of this release. The build writes the list; see
+// scripts/service-worker-build-id.mjs.
+const PRECACHE = [/* __NEXUS_PRECACHE__ */];
+// Content-hashed names: the same URL is always the same bytes.
+const HASHED = /^\/(?:nex-v2-)?chunks\//;
+
+async function download(cache, path) {
+  const kept = HASHED.test(path) ? await caches.match(path) : undefined;
+  if (kept) return cache.put(path, kept);
+  // Hashed chunks are immutable. Let the browser reuse an HTTP-cached copy
+  // after a failed install instead of downloading it again on every retry.
+  const response = await fetch(path, { cache: HASHED.test(path) ? 'default' : 'reload' });
+  const type = response.headers.get('content-type') || '';
+  // A captive or tunnel page answering 200 is not the file that was asked for.
+  if (!response.ok || (path !== '/' && type.includes('text/html'))) {
+    throw new Error(`precache ${path}: ${response.status}`);
+  }
+  return cache.put(path, response);
+}
+
+// All or nothing: a release that cannot be stored whole never takes over, and
+// the one already installed keeps working.
+async function precache() {
+  // Recreated so that the newest release is also the last cache listed.
+  await caches.delete(CACHE_VERSION);
+  const cache = await caches.open(CACHE_VERSION);
+  try {
+    // Wait for every write to settle before deleting a failed cache. Promise.all
+    // rejects early; an in-flight download could otherwise finish after delete.
+    const results = await Promise.allSettled(PRECACHE.map((path) => download(cache, path)));
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  } catch (error) {
+    await caches.delete(CACHE_VERSION);
+    throw error;
+  }
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting())
-      .catch(() => undefined),
-  );
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -25,12 +49,32 @@ self.addEventListener('activate', (event) => {
         Promise.all(
           keys
             .filter((key) => key.startsWith('nexus-shell-') && key !== CACHE_VERSION)
+            // The previous release stays: tabs still running it load chunks on demand.
+            .slice(0, -1)
             .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
   );
 });
+
+async function asset(request, pathname) {
+  // Unhashed names (bundle.js, bundle.css) only ever come from this release.
+  const cached =
+    (await caches.match(request, { cacheName: CACHE_VERSION })) ||
+    (HASHED.test(pathname) ? await caches.match(request) : undefined);
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (response?.ok && !/^text\/html/i.test(response.headers.get('content-type') ?? '')) {
+      const copy = response.clone();
+      void caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  } catch {
+    return new Response(null, { status: 503, statusText: 'Offline' });
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -40,33 +84,21 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
   // Workspace URLs are dynamic SPA routes, not cacheable static assets.
-  // Navigations still receive the shell fallback below.
+  // Navigations still receive the shell below.
   if (url.pathname.startsWith('/p/') && request.mode !== 'navigate') return;
 
   if (request.mode === 'navigate') {
+    // A path with an extension is a file of its own, as on the server.
+    if (/\.[^/]*$/.test(url.pathname)) return;
+    // The shell of this release, so page and bundles never disagree. It also
+    // answers when the computer or the tunnel cannot.
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.match('/').then((cached) => cached || caches.match(request)),
-      ),
+      caches.match('/', { cacheName: CACHE_VERSION }).then((shell) => shell || fetch(request)),
     );
     return;
   }
 
-  event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              const copy = response.clone();
-              void caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => new Response(null, { status: 503, statusText: 'Offline' })),
-    ),
-  );
+  event.respondWith(asset(request, url.pathname));
 });
 
 // Web Push arrives with an aes128gcm payload already decrypted by the browser.
@@ -105,20 +137,58 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// When the push relay rotates a subscription in the background, re-subscribe
+// with the same VAPID key and ask any open tab to sync it with the server.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const key = event.oldSubscription?.options?.applicationServerKey;
+  event.waitUntil(
+    (async () => {
+      if (key && self.registration?.pushManager?.subscribe) {
+        try {
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+          });
+        } catch {
+          // The open page will reconcile state or prompt if permission changed.
+        }
+      }
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clients) {
+        client.postMessage({ type: 'nexus:push-subscription-changed' });
+      }
+    })().catch(() => undefined),
+  );
+});
+
 // Focus an existing Nexus tab when possible instead of opening another one.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  let parsedTarget;
+  try {
+    parsedTarget = new URL(event.notification.data?.url || '/', self.location.origin);
+    if (parsedTarget.origin !== self.location.origin) {
+      parsedTarget = new URL('/', self.location.origin);
+    }
+  } catch {
+    parsedTarget = new URL('/', self.location.origin);
+  }
+  const target = parsedTarget.href;
+  const targetRoute = `${parsedTarget.pathname}${parsedTarget.search}${parsedTarget.hash}`;
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then((clients) => {
         const open = () => self.clients.openWindow?.(target);
-        const client = clients.find((entry) => entry.url === target) || clients[0];
+        const client =
+          clients.find((entry) => entry.url === target) ||
+          clients.find((entry) => entry.focused) ||
+          clients.find((entry) => entry.visibilityState === 'visible') ||
+          clients[0];
         if (!client) return open();
         // The page navigates itself: a reload would lose what is being typed.
         if (client.url !== target) {
-          client.postMessage({ type: 'nexus:open-route', url: new URL(target).pathname });
+          client.postMessage({ type: 'nexus:open-route', url: targetRoute });
         }
         return client.focus().catch(open);
       })

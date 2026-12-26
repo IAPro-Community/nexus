@@ -96,11 +96,11 @@ func TestAttentionResponseRetryNeverDispatchesTwice(t *testing.T) {
 	go func() { first <- service.RespondToAttention(context.Background(), transport.runtimeID, expected, "y") }()
 	select {
 	case request := <-transport.requests:
-		if request.Command != protocol.CmdInput {
-			t.Fatalf("command=%s, want input", request.Command)
+		if request.Command != protocol.CmdRespondToAttention {
+			t.Fatalf("command=%s, want respond_to_attention", request.Command)
 		}
-		var input protocol.InputPayload
-		if err := json.Unmarshal(request.Payload, &input); err != nil || input.Data != "y\n" {
+		var input protocol.AttentionResponsePayload
+		if err := json.Unmarshal(request.Payload, &input); err != nil || input.Text != "y" {
 			t.Fatalf("input=%+v err=%v", input, err)
 		}
 	case <-time.After(2 * time.Second):
@@ -232,5 +232,167 @@ func TestAttentionStructuredDenyUncertainRetryNeverResends(t *testing.T) {
 	}
 	if got := transport.count.Load(); got != 1 {
 		t.Fatalf("uncertain structured deny dispatches=%d, want 1", got)
+	}
+}
+
+func TestAttentionResponseLeavesRevisionAvailableOnUnknownCommandHost(t *testing.T) {
+	runtimeID := fmt.Sprintf("attention-legacy-%d", time.Now().UnixNano())
+	listener, err := protocol.Listen(runtimeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	var legacyPhase atomic.Bool
+	legacyPhase.Store(true)
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				var request protocol.Request
+				if err := json.NewDecoder(conn).Decode(&request); err != nil {
+					return
+				}
+				if legacyPhase.Load() {
+					resp := protocol.NewErrorResponse(`unknown command "respond_to_attention"`)
+					resp.ID = request.ID
+					_ = json.NewEncoder(conn).Encode(resp)
+					return
+				}
+				_ = json.NewEncoder(conn).Encode(protocol.Response{
+					Version: protocol.ProtocolVersion, ID: request.ID, OK: true,
+				})
+			}()
+		}
+	}()
+
+	path := t.TempDir() + "/runtimes.json"
+	reg := registry.NewRegistry(path)
+	session, expected := attentionRetrySession(runtimeID, false)
+	if err := reg.Register(session); err != nil {
+		t.Fatal(err)
+	}
+	service := NewRuntimeApplicationService(reg, nil, nil)
+	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); !errors.Is(err, ErrAttentionHostIncompatible) {
+		t.Fatalf("legacy host error=%v, want ErrAttentionHostIncompatible", err)
+	}
+	stored, ok := reg.Get(runtimeID)
+	if !ok {
+		t.Fatal("runtime vanished from registry")
+	}
+	if stored.AttentionSubmittedRevision != 0 || stored.AttentionSubmission != nil {
+		t.Fatalf("legacy unknown command consumed revision: submitted=%d submission=%+v",
+			stored.AttentionSubmittedRevision, stored.AttentionSubmission)
+	}
+
+	legacyPhase.Store(false)
+	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); err != nil {
+		t.Fatalf("retry against compatible host failed: %v", err)
+	}
+}
+
+func TestAttentionResponseRejectsIncompatibleHostBinaryBeforeClaim(t *testing.T) {
+	runtimeID := fmt.Sprintf("attention-bin-mismatch-%d", time.Now().UnixNano())
+	path := t.TempDir() + "/runtimes.json"
+	reg := registry.NewRegistry(path)
+	session, expected := attentionRetrySession(runtimeID, false)
+	session.HostBinaryPath = t.TempDir() + "/missing-old-nexus"
+	session.HostBinaryFingerprint = "deadbeef"
+	if err := reg.Register(session); err != nil {
+		t.Fatal(err)
+	}
+	service := NewRuntimeApplicationService(reg, nil, nil)
+	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); !errors.Is(err, ErrAttentionHostIncompatible) {
+		t.Fatalf("incompatible host binary error=%v, want ErrAttentionHostIncompatible", err)
+	}
+	stored, ok := reg.Get(runtimeID)
+	if !ok {
+		t.Fatal("runtime vanished from registry")
+	}
+	if stored.AttentionSubmittedRevision != 0 || stored.AttentionSubmission != nil {
+		t.Fatalf("incompatible host consumed revision: submitted=%d submission=%+v",
+			stored.AttentionSubmittedRevision, stored.AttentionSubmission)
+	}
+}
+
+func TestAttentionResponseIdempotentReplaySucceedsAfterHostBinaryUpgrade(t *testing.T) {
+	runtimeID := fmt.Sprintf("attention-replay-upgraded-%d", time.Now().UnixNano())
+	path := t.TempDir() + "/runtimes.json"
+	reg := registry.NewRegistry(path)
+	session, expected := attentionRetrySession(runtimeID, false)
+	digest := attentionOperationDigest(expected, registry.AttentionOperationResponse, "y")
+	session.AttentionSubmittedRevision = expected.Revision
+	session.AttentionSubmission = &registry.AttentionSubmission{
+		Expectation: expected,
+		Operation:   registry.AttentionOperationResponse,
+		Digest:      digest,
+		Status:      registry.AttentionSubmissionSubmitted,
+	}
+	session.HostBinaryPath = t.TempDir() + "/old-upgraded-nexus"
+	session.HostBinaryFingerprint = "deadbeef"
+	if err := reg.Register(session); err != nil {
+		t.Fatal(err)
+	}
+	service := NewRuntimeApplicationService(reg, nil, nil)
+	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); err != nil {
+		t.Fatalf("idempotent replay after host binary upgrade failed: %v", err)
+	}
+}
+
+func TestReleaseAttentionOperationGuards(t *testing.T) {
+	cases := []struct {
+		name        string
+		status      registry.AttentionSubmissionStatus
+		releaseExp  bool
+		wrongDigest bool
+		wantCleared bool
+	}{
+		{name: "submitted stays locked", status: registry.AttentionSubmissionSubmitted, releaseExp: true, wantCleared: false},
+		{name: "uncertain stays locked", status: registry.AttentionSubmissionUncertain, releaseExp: true, wantCleared: false},
+		{name: "wrong digest stays locked", status: registry.AttentionSubmissionPending, releaseExp: true, wrongDigest: true, wantCleared: false},
+		{name: "wrong expectation stays locked", status: registry.AttentionSubmissionPending, releaseExp: false, wantCleared: false},
+		{name: "matching pending releases", status: registry.AttentionSubmissionPending, releaseExp: true, wantCleared: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runtimeID := fmt.Sprintf("release-guard-%d", time.Now().UnixNano())
+			reg := registry.NewRegistry(t.TempDir() + "/runtimes.json")
+			session, expected := attentionRetrySession(runtimeID, false)
+			digest := attentionOperationDigest(expected, registry.AttentionOperationResponse, "y")
+			session.AttentionSubmittedRevision = expected.Revision
+			session.AttentionSubmission = &registry.AttentionSubmission{
+				Expectation: expected,
+				Operation:   registry.AttentionOperationResponse,
+				Digest:      digest,
+				Status:      tc.status,
+			}
+			if err := reg.Register(session); err != nil {
+				t.Fatal(err)
+			}
+			releaseExp := expected
+			if !tc.releaseExp {
+				releaseExp.Revision = expected.Revision + 1
+			}
+			releaseDigest := digest
+			if tc.wrongDigest {
+				releaseDigest = "different-digest"
+			}
+			if err := reg.ReleaseAttentionOperation(runtimeID, releaseExp, releaseDigest); err != nil {
+				t.Fatalf("ReleaseAttentionOperation error: %v", err)
+			}
+			stored, ok := reg.Get(runtimeID)
+			if !ok {
+				t.Fatal("runtime vanished")
+			}
+			cleared := stored.AttentionSubmission == nil && stored.AttentionSubmittedRevision == 0
+			if cleared != tc.wantCleared {
+				t.Fatalf("cleared=%v want %v (submitted=%d submission=%+v)",
+					cleared, tc.wantCleared, stored.AttentionSubmittedRevision, stored.AttentionSubmission)
+			}
+		})
 	}
 }

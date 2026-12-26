@@ -4,6 +4,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -278,8 +279,9 @@ func Default() *Nexus {
 		if st != nil {
 			events.DefaultBus().SetRecorder(newEventMetadataRecorder(st))
 			NewUsageHistory(st).Observe()
-			// Keep legacy runs durable but do not restart their workers or scheduler
-			// unless the operator explicitly opted into this experimental mode.
+			// Missions are on by default, but what was left behind while they were
+			// off must not start spending by itself.
+			defaultNexus.holdLeftoverMissions(context.Background())
 			if AdvancedFeatureEnabled("MISSIONS") {
 				_ = defaultNexus.RecoverMissionRuns(context.Background())
 				defaultNexus.StartScheduleLoop()
@@ -527,11 +529,19 @@ type AskAgentResult struct {
 func submitPromptToRuntime(runtimeID, prompt string) error {
 	client, err := protocol.NewClient(runtimeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrPromptNotSent, err)
 	}
 	defer client.Close()
 	return client.SubmitPrompt(prompt)
 }
+
+// ErrPromptNotSent marks a failure before a control connection was established.
+// A request carrying this error can safely release its idempotency reservation.
+var ErrPromptNotSent = errors.New("prompt was not submitted to runtime")
+
+// ErrPromptSubmit marks a failure while writing to the runtime: part of the
+// text may have arrived, so the request must not be repeated by itself.
+var ErrPromptSubmit = errors.New("submit prompt to existing agent")
 
 // AskAgentOptions controls how AskAgent submits a prompt to a live Agent.
 type AskAgentOptions struct {
@@ -657,7 +667,10 @@ func (n *Nexus) AskAgentWithOptions(ctx context.Context, agentID, prompt string,
 		prompt = renderExecutionRoleOverlay(executionRole, prompt)
 	}
 	if err := submit(runtimeID, prompt); err != nil {
-		return nil, fmt.Errorf("submit prompt to existing agent: %w", err)
+		if errors.Is(err, ErrPromptNotSent) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: %w", ErrPromptSubmit, err)
 	}
 	return &AskAgentResult{AgentID: agentID, RuntimeID: runtimeID, ExecutionRole: executionRoleEffective, Started: started, Accepted: true}, nil
 }

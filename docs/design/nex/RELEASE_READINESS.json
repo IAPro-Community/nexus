@@ -4,9 +4,9 @@
   "character": "NEX",
   "release_target": "v1.0.1",
   "publication_policy": "ATOMIC_HUD_AND_SITE",
-  "status": "READY",
-  "public_site_allowed": true,
-  "replace_hud_allowed": true,
+  "status": "BLOCKED",
+  "public_site_allowed": false,
+  "replace_hud_allowed": false,
   "reference_commit": "1b588fdf8ec2111babca7367800c2ce40b1ddcad",
   "release_artifact_sha256": "f878c8986b5011a5ec7b461473b551611ece3f6006a2c02124ad0de5a7ca92f0",
   "approval": {
@@ -165,6 +165,11 @@
     {
       "date": "2026-11-01",
       "event": "Owner changes NEX MVP scope: Clippy-like 2D companion with eight compositional behaviors; mandatory 360-degree atlas and twelve exclusive sprite sheets removed from release gates; preserve atomic HUD + Site and human approval.",
+      "status": "BLOCKED"
+    },
+    {
+      "date": "2026-12-25",
+      "event": "Current repository policy requires evidence-backed PASS on all 11 gates before public Site or HUD release; prior owner waivers remain historical and do not satisfy readiness.",
       "status": "BLOCKED"
     }
   ],

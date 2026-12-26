@@ -2,7 +2,7 @@ import type { RuntimeSession } from '../types';
 import { isHonestNeedsUser } from '../app/documentTitle';
 import { sanitizeAttentionText } from '../components/attentionText';
 
-export type SurfaceAttentionKind = 'needs_user' | 'completed' | 'error' | 'working' | '';
+export type SurfaceAttentionKind = 'needs_user' | 'completed' | 'error' | 'working' | 'idle' | '';
 
 export function attentionKindFromRuntime(runtime?: RuntimeSession | null): SurfaceAttentionKind {
   if (!runtime) return '';
@@ -24,6 +24,7 @@ export function attentionKindFromRuntime(runtime?: RuntimeSession | null): Surfa
   if (runtime.attention_reason === 'WORKING' || runtime.attention_kind === 'working') {
     return 'working';
   }
+  if (runtime.attention_kind === 'idle' && runtime.state === 'RUNNING') return 'idle';
   return '';
 }
 

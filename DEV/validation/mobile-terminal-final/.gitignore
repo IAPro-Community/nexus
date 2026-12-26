@@ -1,0 +1,3 @@
+# These fixture screenshots include the host prompt and local profile path.
+# Keep them locally for inspection, but never stage or publish them as evidence.
+*.png

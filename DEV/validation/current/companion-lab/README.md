@@ -1,12 +1,12 @@
 # NEX Companion 2D Lab — evidência
 
-- Data: 2026-11-15T15:48:22.690Z
-- SHA: fca076d3
+- Data: 2026-12-25T14:08:30.469Z
+- SHA: dbd4a028
 - Script: `web/scripts/e2e-companion-lab.mjs` (fixture Core isolado por contexto de browser)
 - Comportamentos capturados: ambient, greet, look, thinking, attention, error, resolved, offline-still.
 - `rest` (drowse 180s): validado por `nexIdleDirector.test.ts` com clock injetado; sem captura visual em tempo real.
 - O mock vive apenas em `context.route`; nenhuma rota de produção é tocada e nenhum estado é inferido.
-- Rig: expressões via canvas data-nex-expression asseguradas por comportamento (atlas fallback registra skip honesto).
+- Rig: obrigatório; expressão validada no canvas.
 
 ## Capturas
 

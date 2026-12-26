@@ -1,3 +1,23 @@
+## Red-Team pós-correção do terminal (2026-12-25)
+
+- [Revisão final e gates](validation/FINAL_REVIEW_2026-12-25.md) · [ADR](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md) · [saída integral do Nexus Claude](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md) · [estado/retomada](HANDOFF.md) · [comandos](VERIFY.md). Seis achados acionáveis corrigidos; quality Go/Web (247 arquivos, 1.548 testes), security, build, race focado e E2Es (6/7/21) PASS. Visual exact-SHA e homologação externa ainda bloqueados.
+
+## Revisão final — entrega de prompt/terminal PWA (2026-12-25)
+
+- [Relatório final e gates](validation/FINAL_REVIEW_2026-12-25.md) · [ADR de recibos/deduplicação](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md) · [log Claude e limitações](../.omx/artifacts/claude-initial-prompt-pwa-redteam-20261225.md) · [estado corrente](HANDOFF.md). Web 10/10 (1.547 testes), PWA 7/7 e mobile 14 fluxos passaram; proveniência visual e homologação externa seguem bloqueadas.
+
+## Revisão e execução PWA/mobile — 2026-12-25
+
+- [Implementação e gates](validation/pwa-review/IMPLEMENTATION.md) · [parecer](validation/pwa-review/README.md) · [plano](validation/pwa-review/EXECUTION_PLAN.md) · [ADR](DECISIONS/ADR-20261224-PWA-MOBILE-DELIVERY.md) · [screenshots com hashes](validation/pwa-review/evidence/SHA256SUMS). Web quality 237/1.431, mobile 14 fluxos, PWA 7 cenários e `web-verify` 10/10 PASS; aparelho, Connect, provider real e SHA publicado pendentes.
+
+## Extras da revisão móvel — 2026-12-24
+
+- [Desenvolver pelo celular com o Nexus](validation/mobile-terminal/DESENVOLVIMENTO.md) e [captura de pedido de ajuste](validation/mobile-terminal/pedir-ajuste.png).
+
+## Terminal móvel — 2026-12-24
+
+- [Atalhos, capturas e reprodução](validation/mobile-terminal/README.md) · [Uso remoto](../docs/product/remote-access.md) · [Voz](../docs/product/voice-accessibility.md).
+
 ## Usage Manager e Manager LAN — estado corrente (retomada 2026-12-22T07:32Z)
 
 - Plano/evidências: [HANDOFF](HANDOFF.md), [VERIFY](VERIFY.md), [WORKLOG](WORKLOG.md), [plano Goal](plans/GOAL_USAGE_MANAGER.md) e [plano Superpowers](../docs/superpowers/plans/2026-12-18-usage-manager.md). T01–T29 em 26/29; T17/T20/T21/T22/T25/T26 aceitas; M30–M38 suplementares aceitos.

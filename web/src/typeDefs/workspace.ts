@@ -171,16 +171,32 @@ export interface GitDiffFilePatch {
   patch: string;
 }
 
+export type GitDiffVerificationStatus = 'passed' | 'failed' | 'pending' | 'stale' | 'missing';
+
+export interface GitDiffVerification {
+  status: GitDiffVerificationStatus;
+  run_id?: string;
+  command?: string;
+  passed_count?: number;
+  failed_count?: number;
+  commit_sha?: string;
+  current_head?: string;
+  updated_at?: string;
+}
+
 export interface GitDiffResult {
   project_id: string;
   dir: string;
   branch: string;
+  index_head?: string;
+  index_fingerprint?: string;
   files: GitDiffFile[];
   file_patches?: GitDiffFilePatch[];
   diff_text: string;
   truncated: boolean;
   is_clean: boolean;
   commit_draft?: { message: string; files: number };
+  verification?: GitDiffVerification;
 }
 
 export type ContextReadinessState = 'MISSING' | 'HYDRATING' | 'READY' | 'STALE' | 'FAILED';

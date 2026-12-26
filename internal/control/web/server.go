@@ -94,9 +94,11 @@ type Server struct {
 	attentionSource func(context.Context) (*runner.AttentionGroup, error)
 	// runtimeAttention lists the agents the interface shows, for the same use.
 	runtimeAttention func(context.Context) ([]registry.RuntimeSession, error)
-	pushWatchOnce    sync.Once
-	pushWatchMu      sync.Mutex
-	pushWatchCancel  context.CancelFunc
+	// runtimeFinished lists the agents that ended their work meanwhile.
+	runtimeFinished func(context.Context) ([]nexus.FinishedRuntime, error)
+	pushWatchOnce   sync.Once
+	pushWatchMu     sync.Mutex
+	pushWatchCancel context.CancelFunc
 
 	// chatRuns reconciles workspace chat runs orphaned by a previous process;
 	// wired in NewServer and invoked once in Start.
@@ -433,6 +435,10 @@ func (s *Server) routeRuntime(h *NexusHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/execution-role") {
 			s.authMiddleware(h.handleRuntimeExecutionRole)(w, r)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/attachments") {
+			s.authMiddleware(s.api.handleRuntimeAttachment)(w, r)
 			return
 		}
 

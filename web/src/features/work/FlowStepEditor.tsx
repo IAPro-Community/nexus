@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Scissors, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, Input, Select, Textarea } from '../../design-system';
+import { asArray } from '../../lib/safeArray';
 import { SettingsCard } from '../../shared/SettingsCard';
 import type { Agent } from '../../types';
 import styles from './FlowEditor.module.scss';
@@ -26,6 +27,7 @@ export const FlowStepEditor: React.FC<{
   const { t } = useTranslation();
   const [removing, setRemoving] = useState(false);
   const { step } = current;
+  const dependencies = asArray<string>(step.dependencies);
   const others = steps.filter((item) => item.step.id !== step.id);
   const changes = previous ? stepChanges(previous, step) : [];
   const list = (field: 'acceptanceCriteria' | 'verificationRequirements' | 'relevantPaths') => ({
@@ -86,12 +88,12 @@ export const FlowStepEditor: React.FC<{
               <label key={other.id}>
                 <input
                   type="checkbox"
-                  checked={step.dependencies.includes(other.id)}
+                  checked={dependencies.includes(other.id)}
                   onChange={(event) =>
                     onChange({
                       dependencies: event.target.checked
-                        ? [...step.dependencies, other.id]
-                        : step.dependencies.filter((id) => id !== other.id),
+                        ? [...dependencies, other.id]
+                        : dependencies.filter((id) => id !== other.id),
                     })
                   }
                 />

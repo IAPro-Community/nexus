@@ -171,6 +171,36 @@ func validateHostBinaryIdentity(currentPath, currentFingerprint, hostPath, hostF
 	return nil
 }
 
+// ValidateHostBinaryCompatibility checks whether a recorded SessionHost binary
+// matches the running Nexus binary without rejecting legacy mock/unrecorded
+// fixtures. It is called before claiming attention revisions so incompatible
+// hosts fail without consuming the revision.
+func ValidateHostBinaryCompatibility(session RuntimeSession) error {
+	if session.Transport == "mock" {
+		return nil
+	}
+	if strings.TrimSpace(session.HostBinaryPath) == "" && strings.TrimSpace(session.HostBinaryFingerprint) == "" {
+		return nil
+	}
+	if err := ValidateBinaryIdentity(session.HostBinaryPath, session.HostBinaryFingerprint); err != nil {
+		return fmt.Errorf("runtime host binary is incompatible: %w", err)
+	}
+	currentHost, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve current Nexus binary: %w", err)
+	}
+	currentFingerprint, err := BinaryFingerprint(currentHost)
+	if err != nil {
+		return fmt.Errorf("read current Nexus binary: %w", err)
+	}
+	return validateHostBinaryIdentity(
+		currentHost,
+		currentFingerprint,
+		session.HostBinaryPath,
+		session.HostBinaryFingerprint,
+	)
+}
+
 // ValidateAttachCompatibility is the fail-closed attach gate shared by CLI
 // and Web. It never kills the runtime; callers mark it stale and ask the user
 // to recreate the session when it fails.

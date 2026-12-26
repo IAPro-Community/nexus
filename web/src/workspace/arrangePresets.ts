@@ -7,7 +7,7 @@ import {
   ARRANGE_MIN_H,
 } from './arrange';
 
-/** Canonical UI presets (Portuguese menu). Legacy names remain accepted as aliases. */
+/** Canonical UI presets. Legacy names remain accepted as aliases. */
 export type ArrangeMenuPreset =
   'automatic' | 'two-columns' | 'three-columns' | 'terminal-focus' | 'focus-mode';
 
@@ -38,14 +38,34 @@ export function deriveArrangeActivity(viewIds: string[], activeViewId?: string):
 
 export const ARRANGE_MENU_PRESETS: ReadonlyArray<{
   id: ArrangeMenuPreset;
-  label: string;
-  hint: string;
+  labelKey: string;
+  hintKey: string;
 }> = [
-  { id: 'automatic', label: 'Automático', hint: 'Smart' },
-  { id: 'two-columns', label: 'Duas colunas', hint: '50/50' },
-  { id: 'three-columns', label: 'Três colunas', hint: '33/33/33' },
-  { id: 'terminal-focus', label: 'Principal + fila', hint: '68/32' },
-  { id: 'focus-mode', label: 'Só a ativa', hint: 'Tela cheia' },
+  {
+    id: 'automatic',
+    labelKey: 'terminalsView.presetAutomatic',
+    hintKey: 'terminalsView.presetAutomaticHint',
+  },
+  {
+    id: 'two-columns',
+    labelKey: 'terminalsView.presetTwoColumns',
+    hintKey: 'terminalsView.presetTwoColumnsHint',
+  },
+  {
+    id: 'three-columns',
+    labelKey: 'terminalsView.presetThreeColumns',
+    hintKey: 'terminalsView.presetThreeColumnsHint',
+  },
+  {
+    id: 'terminal-focus',
+    labelKey: 'terminalsView.presetMainAndQueue',
+    hintKey: 'terminalsView.presetMainAndQueueHint',
+  },
+  {
+    id: 'focus-mode',
+    labelKey: 'terminalsView.presetOnlyActive',
+    hintKey: 'terminalsView.presetOnlyActiveHint',
+  },
 ];
 
 /** User-facing workspace recipes reuse existing layout primitives.

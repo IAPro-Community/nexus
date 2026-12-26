@@ -1,0 +1,165 @@
+package nexus
+
+import (
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/IAPro-Community/nexus/internal/control/registry"
+)
+
+const (
+	// Shorter work ends while the user is still looking at it.
+	finishMinWork = 30 * time.Second
+	// Agents report the end between two steps. Only an end that lasts counts.
+	finishSettle = 2 * time.Second
+	// How long the HUD keeps showing an end that nobody picked up.
+	finishVisible = 10 * time.Minute
+
+	FinishReasonDone  = "TASK_COMPLETED"
+	FinishReasonError = "ERROR"
+)
+
+// FinishedRuntime is one agent that stopped working and was left alone since.
+// It says that the turn ended, never that the result is right.
+type FinishedRuntime struct {
+	Session    registry.RuntimeSession
+	Reason     string
+	Key        string
+	FinishedAt time.Time
+}
+
+type finishTrack struct {
+	generation string
+	busy       bool
+	busySince  time.Time
+	reason     string
+	endedAt    time.Time
+	episode    int
+	finished   *FinishedRuntime
+}
+
+// AgentFinishWatcher turns the states agents report into "finished" episodes.
+// It compares observations, so sessions started by an older Nexus also count.
+type AgentFinishWatcher struct {
+	mu     sync.Mutex
+	tracks map[string]*finishTrack
+}
+
+func NewAgentFinishWatcher() *AgentFinishWatcher {
+	return &AgentFinishWatcher{tracks: map[string]*finishTrack{}}
+}
+
+var defaultFinishWatcher = NewAgentFinishWatcher()
+
+// DefaultAgentFinishWatcher is the one the server feeds and the HUD reads.
+func DefaultAgentFinishWatcher() *AgentFinishWatcher { return defaultFinishWatcher }
+
+func reportedByAgent(sess registry.RuntimeSession) bool {
+	return sess.AttentionSource == "SIGNALLED" || sess.AttentionSource == "AUTHORITATIVE" //nolint:misspell // persisted protocol enum
+}
+
+// Observe records the current sessions and returns every end still pending,
+// newest first. Sessions seen for the first time only set the starting point.
+func (w *AgentFinishWatcher) Observe(sessions []registry.RuntimeSession, now time.Time) []FinishedRuntime {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	present := make(map[string]bool, len(sessions))
+	for _, sess := range sessions {
+		if sess.RuntimeID == "" || !sess.IsActive() || !sess.HostLive() {
+			continue
+		}
+		present[sess.RuntimeID] = true
+		generation := strconv.FormatInt(sess.HostGeneration, 10) + ":" + strconv.FormatInt(sess.ProviderGeneration, 10)
+		track := w.tracks[sess.RuntimeID]
+		if track == nil || track.generation != generation {
+			track = &finishTrack{generation: generation}
+			w.tracks[sess.RuntimeID] = track
+		}
+		track.observe(sess, now)
+	}
+	finished := make([]FinishedRuntime, 0)
+	for id, track := range w.tracks {
+		if !present[id] {
+			delete(w.tracks, id)
+			continue
+		}
+		if track.finished != nil && now.Sub(track.finished.FinishedAt) < finishVisible {
+			finished = append(finished, *track.finished)
+		}
+	}
+	sort.Slice(finished, func(i, j int) bool {
+		if !finished[i].FinishedAt.Equal(finished[j].FinishedAt) {
+			return finished[i].FinishedAt.After(finished[j].FinishedAt)
+		}
+		return finished[i].Key < finished[j].Key
+	})
+	return finished
+}
+
+func (t *finishTrack) observe(sess registry.RuntimeSession, now time.Time) {
+	if !reportedByAgent(sess) {
+		return // a guess from printed text neither starts nor ends work
+	}
+	reason := ""
+	switch {
+	case sess.AttentionKind == "working", sess.AttentionKind == "needs_user":
+		if !t.busy {
+			t.busy, t.busySince = true, now
+		}
+		t.endedAt, t.finished = time.Time{}, nil
+		return
+	case sess.AttentionKind == "completed", sess.AttentionReason == "IDLE":
+		// Some agents never report "done", they go back to idle.
+		reason = FinishReasonDone
+	case sess.AttentionKind == "error":
+		reason = FinishReasonError
+	}
+	if !t.busy {
+		return
+	}
+	if reason == "" { // canceled by the user
+		t.busy = false
+		return
+	}
+	if t.endedAt.IsZero() || t.reason != reason {
+		t.endedAt, t.reason = now, reason
+		return
+	}
+	if now.Sub(t.endedAt) < finishSettle {
+		return
+	}
+	t.busy = false
+	if reason == FinishReasonDone && t.endedAt.Sub(t.busySince) < finishMinWork {
+		return
+	}
+	t.episode++
+	t.finished = &FinishedRuntime{
+		Session: sess, Reason: reason, FinishedAt: t.endedAt,
+		Key: sess.RuntimeID + ":" + t.generation + ":" + strconv.FormatInt(t.busySince.Unix(), 10) + ":" + strconv.Itoa(t.episode),
+	}
+}
+
+// Pending returns the ends found by the last Observe, for one project or all.
+func (w *AgentFinishWatcher) Pending(projectID string, now time.Time) []HUDRuntimeAttention {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	items := make([]HUDRuntimeAttention, 0)
+	for _, track := range w.tracks {
+		end := track.finished
+		if end == nil || now.Sub(end.FinishedAt) >= finishVisible ||
+			(projectID != "" && end.Session.ProjectID != projectID) {
+			continue
+		}
+		items = append(items, HUDRuntimeAttention{
+			RuntimeID: end.Session.RuntimeID, AgentID: end.Session.AgentID,
+			ProjectID: end.Session.ProjectID, ProjectName: runtimeProjectName(end.Session),
+			Provider: end.Session.ProviderID, Reason: end.Reason, PromptKind: "none",
+			Fingerprint: end.Key, UpdatedAt: end.FinishedAt,
+		})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Fingerprint < items[j].Fingerprint })
+	sort.SliceStable(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
+	return items
+}

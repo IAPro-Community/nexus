@@ -47,17 +47,18 @@ for(const item of m.requirements||[]){
 }
 check(expectedGateIds.every(id=>ids.has(id)) && ids.size===expectedGateIds.length,
  'Companion 2D readiness gate IDs differ from the approved scope');
-const gateSettled=(x)=>x.status==='PASSED'||x.status==='WAIVED_BY_OWNER';
-const allPassed=(m.requirements||[]).every(gateSettled);
-if(m.status==='READY'){
- check(allPassed,'Release marked READY with pending gates');
- for(const x of m.requirements){
-  if(x.status==='WAIVED_BY_OWNER'){
-   const record=approvalRecordFor(x.evidence);
-   check(record!==null && record.includes('approval-records/') && existsSync(resolve(root,record)),
-    'Waived gate without an existing owner approval record: '+x.id);
-  }
+// A waiver remains useful history, but it is not evidence that a deliverable
+// passed. READY is reserved for a candidate with evidence on all 11 gates.
+const allPassed=(m.requirements||[]).every(x=>x.status==='PASSED');
+for(const x of m.requirements||[]){
+ if(x.status==='WAIVED_BY_OWNER'){
+  const record=approvalRecordFor(x.evidence);
+  check(record!==null && record.includes('approval-records/') && existsSync(resolve(root,record)),
+   'Waived gate without an existing owner approval record: '+x.id);
  }
+}
+if(m.status==='READY'){
+ check(allPassed,'Release marked READY without PASSED evidence for all 11 gates; owner waivers do not substitute for evidence');
  check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
  check(typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit),'Missing 40-char source SHA');
  check(typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256),'Missing release artifact SHA-256');

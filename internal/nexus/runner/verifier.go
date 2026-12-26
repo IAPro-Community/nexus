@@ -43,9 +43,32 @@ func validateCommand(cmd string) error {
 // RunVerification executes each approved command through the platform shell so
 // quoting and package-manager syntax behave consistently on Unix and Windows.
 func (v *VerificationEngine) RunVerification(ctx context.Context, workspace string, commands []string) []VerificationResult {
+	workspace = filepath.Clean(strings.TrimSpace(workspace))
+	startHead, startFingerprint := workspaceVerificationState(ctx, workspace)
+	finish := func(results []VerificationResult) []VerificationResult {
+		endHead, endFingerprint := workspaceVerificationState(ctx, workspace)
+		stable := startHead == endHead && startFingerprint == endFingerprint
+		for i := range results {
+			results[i].Workspace = workspace
+			results[i].WorkspaceHead = endHead
+			results[i].WorkspaceFingerprint = endFingerprint
+			results[i].WorkspaceStable = stable
+		}
+		return results
+	}
 	var results []VerificationResult
-	if setup := packageDependencySetup(workspace, commands); len(setup) > 0 {
+	setupCommand := lockedPackageDependencySetup(workspace, commands)
+	setup := packageDependencySetup(workspace, commands)
+	if len(setup) == 0 && len(setupCommand) > 0 && verificationPathExists(filepath.Join(workspace, "node_modules", ".bin")) {
+		results = append(results, VerificationResult{
+			Command: strings.Join(setupCommand, " "), Passed: true, Skipped: true,
+			OutputSnippet: "Skipped: node_modules/.bin already exists.",
+			VerifiedAt:    time.Now().UTC(), Source: VerificationSourceDependencySetupSkipped,
+		})
+	}
+	if len(setup) > 0 {
 		started := time.Now()
+		setupCommand := strings.Join(setup, " ")
 		cmd := platformShellCommand(ctx, strings.Join(setup, " "))
 		executil.HideConsoleWindow(cmd)
 		cmd.Dir = workspace
@@ -59,16 +82,25 @@ func (v *VerificationEngine) RunVerification(ctx context.Context, workspace stri
 			if exitErr, ok := err.(*exec.ExitError); ok {
 				exitCode = exitErr.ExitCode()
 			}
-			return []VerificationResult{{
-				Command:       strings.Join(setup, " "),
+			return finish([]VerificationResult{{
+				Command:       setupCommand,
 				Passed:        false,
 				ExitCode:      exitCode,
 				OutputSnippet: snippet,
 				DurationMs:    time.Since(started).Milliseconds(),
 				VerifiedAt:    time.Now().UTC(),
 				Source:        VerificationSourceCommandExecution,
-			}}
+			}})
 		}
+		setupOutput := string(out)
+		if len(setupOutput) > 8192 {
+			setupOutput = setupOutput[len(setupOutput)-8192:]
+		}
+		results = append(results, VerificationResult{
+			Command: setupCommand, Passed: true, ExitCode: 0,
+			OutputSnippet: setupOutput, DurationMs: time.Since(started).Milliseconds(),
+			VerifiedAt: time.Now().UTC(), Source: VerificationSourceCommandExecution,
+		})
 	}
 	for _, cmdStr := range commands {
 		cmdStr = strings.TrimSpace(cmdStr)
@@ -107,12 +139,34 @@ func (v *VerificationEngine) RunVerification(ctx context.Context, workspace stri
 			break
 		}
 	}
-	return results
+	return finish(results)
+}
+
+// WorkspaceVerificationFingerprint represents the changed and untracked file
+// contents visible to the verification engine. A clean tree has an empty
+// fingerprint; callers should also compare the HEAD recorded with the result.
+func WorkspaceVerificationFingerprint(ctx context.Context, workspace string) string {
+	return snapshotFingerprint(workspaceMutationSnapshot(ctx, workspace))
+}
+
+func workspaceVerificationState(ctx context.Context, workspace string) (head, fingerprint string) {
+	if workspace == "" || workspace == "." {
+		return "", ""
+	}
+	return gitText(ctx, workspace, "rev-parse", "HEAD"), WorkspaceVerificationFingerprint(ctx, workspace)
 }
 
 func packageDependencySetup(workspace string, commands []string) []string {
 	workspace = strings.TrimSpace(workspace)
-	if workspace == "" || !verificationFileExists(filepath.Join(workspace, "package.json")) || verificationPathExists(filepath.Join(workspace, "node_modules", ".bin")) {
+	if workspace == "" || verificationPathExists(filepath.Join(workspace, "node_modules", ".bin")) {
+		return nil
+	}
+	return lockedPackageDependencySetup(workspace, commands)
+}
+
+func lockedPackageDependencySetup(workspace string, commands []string) []string {
+	workspace = strings.TrimSpace(workspace)
+	if workspace == "" || !verificationFileExists(filepath.Join(workspace, "package.json")) {
 		return nil
 	}
 	for _, command := range commands {

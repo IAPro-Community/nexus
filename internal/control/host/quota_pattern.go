@@ -165,8 +165,10 @@ func (sh *SessionHost) quotaPatternPublisher() func(events.Event) {
 
 // observeOutputChunk is the single read-only observation point for the stream
 // pipeline: attention detection first (existing behavior), then the quota
-// pattern watcher. Both are strictly observational.
+// pattern watcher. Both are strictly observational; the status probe is the
+// only one that answers the agent.
 func (sh *SessionHost) observeOutputChunk(chunk []byte) {
+	sh.answerStatusProbe(chunk)
 	if sh.detector != nil {
 		sh.detector.ProcessChunk(chunk)
 	}

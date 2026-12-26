@@ -1,3 +1,93 @@
+## Fechamento rodada 4 — terminal mobile completo (8 harnesses, anexos, leitor/cópia e E2Es verdes) (2026-12-26T04:33Z)
+
+- Concluído e verificado localmente na worktree compartilhada `release/v1.0.0` (sem commit/push/deploy/install): `POST /api/v1/runtimes/{id}/attachments` + botão de anexo 44×44 px, perfis explícitos dos **8 harnesses** (`codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell`), barra `TerminalKeyRow` rolável com abas `Navegação`/`Símbolos`/`Harness`, `TerminalCommandSheet` (`Inserir`/`Enviar`, `Skills`/`@Arquivos`), `TerminalReadCopySheet` (`Ler e copiar` até 500 linhas com fix de diálogo fullscreen em `06-responsive-core.css`), `usePhoneTerminalMission.ts`, `mobile-terminal` revisão `10` e fixes finais em `PhoneTerminal.module.scss:235-238` e `e2e-mobile-flow.mjs:1051-1066`.
+- PASS: `TestRuntimeAttachmentUpload` (`-race` **8/8**), `golangci-lint` (`0 issues`), Prettier, `lint:styles`, `check:styles` (**6/6**), `tsc --noEmit`, `eslint`, Vitest focado, budgets (`dist/` **7826.2/8000.0 KB**, `bundle.css` **439.6/500.0 KB**, `bundle.js` **185.5/220.0 KB**), `test:e2e:mobile-flow` (**23/23 em 137s**), `test:e2e:pwa-lifecycle` (**7/7**) e ambos subagentes somente leitura (**zero defeitos concretos restantes**).
+- Novos arquivos não rastreados (não commitados): `internal/control/web/handlers_runtime_attachments.go`, `handlers_runtime_attachments_test.go`, `web/src/features/mobile/usePhoneTerminalMission.ts`, `terminalProfiles.ts`, `terminalProfiles.test.ts`, `TerminalReadCopySheet.{module.scss,tsx,test.tsx}`, `TerminalCommandSheet.{module.scss,tsx,test.tsx}`.
+- Gates externos pendentes (`NO-GO` para release/piloto público): aparelhos físicos iOS/Android, validação real de `Shift+Enter` por CLI em dispositivos, APNs/FCM/VAPID/STT reais, leitor de tela real, piloto com usuários e proveniência visual exact-SHA.
+
+## Fechamento rodada 3 — cópia do terminal móvel, timeout de `acquire`, links históricos e `null-arrays` (2026-12-26T03:45Z)
+
+- Concluído e revisado na worktree `release/v1.0.0` (sem commit/push/deploy/install): `acquire(): boolean` + timeout `5 s`, `readTerminalCopyText` + botão `Copiar texto do terminal` no header (44×44 px, PT-BR/EN/ES, `mobile-terminal` rev `9`, `tour` + `discovery.mobileTerminalBody` sincronizados), `ChatTeamProposalCard.tsx:58` (`null-arrays`), `latest :=` em `handlers_git_verification.go:173`, 2 links históricos mortos removidos (`08-code-quality-audit.md:34`, `RELEASE_IMPLEMENTATION_AUDIT_2026-10-28.md:32`) e novas asserções em `e2e-mobile-flow.mjs` (cópia no watching, `844×390`, `[data-verification-status]`).
+- PASS: Vitest focado **8/8 (88 testes)**, Node **24/24**, `check:styles` **6/6**, `lint:styles`, Prettier focado, `make version-check` (`1.0.1`), `make security GO_TAGS=gtk3`, `git diff --check` e `docs-verify --defer-visual-provenance` (antes da remoção concorrente de `FlowPipeline.test.tsx`). Revisões: `Frontend PWA & Docs Verifier` (zero defeitos funcionais; P3 corrigido) e Nexus Claude ([claude-goal-round3-final](../.omx/artifacts/claude-goal-round3-final-20261226T033741Z.md): **`Veredito: OK`**).
+- Nota de manutenção: `PhoneTerminalScreen.tsx` está com **625 linhas** (candidato futuro a extração de `handlePromotion`).
+- **Próximo passo assim que a sessão concorrente de `work/` concluir:** reexecutar `make web-verify`, `npm --prefix web run test:e2e:pwa-lifecycle`, `npm --prefix web run test:e2e:mobile-flow`, `npm --prefix web run test:e2e:agent-terminal-follow`, `golangci-lint` e `docs-verify --defer-visual-provenance` (arquivos concorrentes ativos: `Flow*.tsx`/`FlowEditor.module.scss`/`FlowPipeline.test.tsx`, `AgentTerminal.tsx`, `usePushNotifications.*`, `handler_terminal.go`, `handlers_git_verification_test.go`).
+
+## Fechamento rodada 2 `/goal` — U4/R4/R1/mobile UX concluídos e confirmados (2026-12-26T03:22Z)
+
+- Worktree compartilhada em `release/v1.0.0` (dirty preservada; nenhum commit, push, merge, deploy ou instalação local).
+- Implementadas e confirmadas as 5 lacunas locais restantes + avaliação mobile/terminal: ícone `maskable` 512×512 + `InstallAppInvite`/`usePwaInstall` singleton entre remounts (`U4`), `ProjectGitDiffVerification` com `GlobalVerifications`, árvore limpa/HEAD, `missing` sem SHA e deduplicação por escopo `pkg:<idx>:<id>:` / `global:` (`R4`), step `agent-terminal-follow-e2e` no CI (`R1`), retry limitado em `NotifyRuntimeChanged` + guarda nil em `waitPromotedMission`, melhorias P0/P1 de terminal mobile e guarda `matchesActive` + `isTerminalMissionPending(draftKey)` em `PhoneTerminalScreen.tsx`.
+- PASS: `golangci-lint` `0 issues`, `make security GO_TAGS=gtk3`, build isolado `/tmp/nexus-terminal-final-audit`, `-race` 3 pacotes + `TestProjectGitDiffVerification` **12/12 (-race, 43.996s)**, Web `267/267` (`1.668` testes), Node `27/27`, `PhoneTerminalScreen.test.tsx` `12/12`, `InstallAppInvite.test.tsx` `3/3`, build (`dist/` **7823.9/8000.0 KB**, `bundle.css` **449.4/500.0 KB**), E2Es seriais (`7/7`, `7/7`, `22/22` em `82s`) e `git diff --check`.
+- Confirmação final tripla: `Frontend PWA & Docs Verifier` (zero defeitos concretos), `Backend Concurrency & Security Verifier` (zero defeitos concretos) e Nexus Claude ([claude-goal-round2-final](../.omx/artifacts/claude-goal-round2-final-20261226T032218Z.md): **`Veredito: OK`**).
+- Arquivos não rastreados relevantes criados nesta rodada (não commitados): `web/public/nexus-icon-maskable-512.png`, `web/scripts/e2e-pwa-lifecycle.mjs`, `internal/control/web/handlers_git_verification.go`, `internal/control/web/handlers_git_verification_test.go`, `web/src/features/mobile/usePwaInstall.ts`, `web/src/features/mobile/InstallAppInvite.tsx`, `web/src/features/mobile/InstallAppInvite.test.tsx`, `web/src/features/mobile/TerminalKeyRow.test.tsx`.
+- Gates externos pendentes: iOS/Android físicos, APNs/FCM/VAPID/STT reais, leitor de tela real, piloto e proveniência visual exact-SHA.
+
+## Fechamento `/goal` — lacunas locais concluídas e confirmadas (2026-12-26T02:14Z)
+
+- Worktree compartilhada em `release/v1.0.0` (commits concorrentes em `agents`/`settings`/`workspace` avançaram `HEAD` para `9508835f`, preservados). Nenhum commit, push, merge, deploy ou instalação local.
+- Todas as 7 lacunas locais restantes e as 9 correções da auditoria tripla (incluindo o P1 de `mission-handled:*` no sweep de rascunhos, o P2 de `MISSION_ADMISSION_UNKNOWN`, mesma origem no `notificationclick`, `runtimeChangeMu` em `NotifyRuntimeChanged`, liberação de `inputMu` em `PublishMissionAdmissionStatus`, `unicode.IsControl` antes de `TrimSpace`, `TestReleaseAttentionOperationGuards` e datas UTC dinâmicas em `handlers_ccusage_test.go`) estão aplicadas e verificadas.
+- PASS: `make quality GO_TAGS=gtk3` (258/1.597 Vitest), `make security GO_TAGS=gtk3`, build isolado `/tmp/nexus-terminal-final-audit`, `-race` nos 5 pacotes (0 races; `TestCostLedgerTenThousandObservationReconciliationUnderBudget` 7.27s sem `-race`), `make web-verify` 10/10 (`FRONTEND_2026-12-26T01-54-58Z.md`), 27/27 Node tests, E2Es seriais (`agent-terminal-follow` 7/7, `pwa-lifecycle` 7/7, `mobile-flow` 22/22 com 3 Axe), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Budgets verdes: `dist/` **7824.1/8000.0 KB (2% headroom)**, `bundle.css` **477.9/500.0 KB (4% headroom)**.
+- Confirmação final tripla: `Frontend PWA & Docs Verifier` (zero defeitos concretos), `Backend Concurrency & Security Verifier` (zero defeitos concretos) e Nexus Claude ([claude-goal-final-confirm](../.omx/artifacts/claude-goal-final-confirm-20261226T020433Z.md): **`nenhum achado concreto restante no escopo revisado`**).
+- Gates externos restantes antes de publicação/piloto público: aparelhos físicos iOS/Android, APNs/FCM/VAPID e microfone/STT reais, leitor de tela real, piloto com usuários e proveniência visual exact-SHA no SHA publicado. Detalhes em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md) e [VERIFY](VERIFY.md).
+
+## Retomada final — terminal/PWA e rechecks Claude fechados (2026-12-25T21:47Z)
+
+- Estado em `release/v1.0.0` @ `dbd4a028`; worktree compartilhada dirty preservada (incluindo alterações concorrentes de `projectManager` não tocadas). Nenhum commit, push, merge, deploy ou instalação local.
+- Todas as correções do parecer `185452Z` e dos rechecks `210941Z`/`213302Z` foram aplicadas com testes de regressão: `CmdRespondToAttention` + `CmdInput` fail-closed para observers; compatibilidade de host antes do claim (preservando replay idempotente após upgrade) e liberação em `unknown command`; `mission_cancel` e desfecho de Mission retidos após desconexão total com `nextMissionGen` monotônico, `bootID` de 128 bits, TTL de 5 min, atualização/limpeza em `NotifyRuntimeChanged` e dedup no cliente por `admission_id`; flush imediato em `\x03`/`\x15`; parada no primeiro segmento rejeitado de `forwardInput`; chaves `tour.terminalMissionRecovery*` em PT-BR/EN/ES.
+- PASS: `make quality GO_TAGS=gtk3` (Prettier, `golangci-lint` 0 issues, Go `./...`, Vitest 253/1.573, versão `1.0.1`), `make security GO_TAGS=gtk3`, build em `/tmp/nexus-terminal-final-audit`, `-race` dos 5 pacotes, `make web-verify` 10/10 (`dist/` 7833.6/8000.0 KB, `bundle.css` 483.5/500.0 KB), E2Es seriais (`agent-terminal-follow` 7, `pwa-lifecycle` 7/7, `mobile-flow` 21), `docs-verify --defer-visual-provenance` e `git diff --check`.
+- Última verificação independente: [recheck 3](../.omx/artifacts/claude-terminal-final-recheck3-20261225T214720Z.md) (`nexus claude:pessoal`) — **nenhum achado concreto restante no escopo revisado**. Evidências e limitações em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md) e [VERIFY](VERIFY.md).
+- Gates externos pendentes antes de homologação/publicação: proveniência visual exact-SHA (`docs-verify` padrão segue BLOCKED na worktree dirty), iOS/Android físicos, microfone/STT/VAPID/Connect reais, leitor de tela e piloto.
+
+## Retomada pós-Red-Team do terminal (2026-12-25T17:49Z)
+
+- Estado revisado em `release/v1.0.0` @ `dbd4a028`; preservar a worktree compartilhada dirty. Não foi feito commit, push, merge ou deploy.
+- O Nexus Claude foi consultado depois da última correção. Os seis achados acionáveis foram corrigidos e ganharam testes (admissão após desconexão, recuperação desktop após CANCELLED+ACK, backpressure separado, preservação do observer, ressincronização após prefixo RPC literal e classificação de dial como não enviado). Semântica de ACK foi estreitada no código/docs. Retenção de recibos foi adiada por risco de replay ao excluir IDs duráveis sem política contratual.
+- PASS: `make quality GO_TAGS=gtk3` (Go ./..., staticcheck 0, Web 247/1.548), `make security`, build em `/tmp`, race direcionado de cinco pacotes e E2Es Agent Terminal (6), PWA (7/7), mobile (21). Evidências e ressalvas em [FINAL_REVIEW](validation/FINAL_REVIEW_2026-12-25.md), [VERIFY](VERIFY.md) e [parecer Claude](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md).
+- Antes de homologação: `docs-verify` normal segue bloqueado por proveniência visual exact-SHA da worktree dirty; validar em iOS/Android e com microfone/STT/provider reais, leitor de tela e piloto. `docs-verify --defer-visual-provenance` é o gate local apropriado. Próxima ação segura: revisar e reconciliar as alterações locais existentes; não publicar até os gates externos.
+
+## PWA/mobile — revisão independente fechada (2026-12-25T15:18Z)
+
+- A revisão read-only identificou dois P1: colisão dos IDs móveis `in-1` após recriação da conexão e classificação falsa como `input_rejected` se persistir o ACK falhar depois da escrita. Corrigidos com namespace aleatório por conexão, silêncio para recibo pending e silêncio/log em falha da persistência do ACK.
+- Testes novos cobrem ID distinto após recriação, recibo pending sem desfecho, trigger SQLite que falha a persistência e garante que nenhum ACK/rejeição é emitido. `make web-verify` passou 10/10 com 247 arquivos/1.547 testes; E2E terminal passou serializado; PWA 7/7; E2E mobile 14 fluxos; pacotes `store` + `control/web` e race focado passaram sem cache.
+- `make lint-go`, `make security`, docs-verify com provenance deferida e `git diff --check` passaram. Uma primeira execução paralela dos dois E2Es falhou durante build/embed concorrente (`ENOENT`); repetição isolada do terminal passou.
+- SHA-256 do prompt é guessable por dicionário se o DB vazar; não há chave externa contratual para HMAC. Proveniência visual exact-SHA e homologação de dispositivos/providers seguem pendentes. Nenhum commit, push, merge ou deploy.
+- Revisão independente após correções: **sem bloqueadores novos**; conferiu IDs aleatórios por instância, pending sem resposta e falha de persistência do ACK com ausência de outcome. E2E mobile serial final passou 14 fluxos.
+
+## PWA/mobile — entrega confiável de terminal (2026-12-25T15:09Z)
+
+- Estado atual: `release/v1.0.0` @ `dbd4a028`; worktree compartilhada continua dirty com alterações anteriores e desta missão preservadas. Nenhum commit, push, merge ou deploy foi feito.
+- Fechada nesta rodada a revisão do Nexus Claude: recuperação de prompt após rejeição/reinserção, perda de ACK e timeout agora exige ação manual; o servidor deduplica IDs de entrada duravelmente no SQLite sem guardar o texto; o E2E PWA consulta CacheStorage; o fixture Maestro fixa seu binário explicitamente.
+- Gates registrados em [revisão final](validation/FINAL_REVIEW_2026-12-25.md): `make web-verify` 10/10 (247 arquivos, 1.546 testes), dois E2Es especializados, `make test-go` completo, Go race direcionado, lint e segurança passaram. Relatório Web: [FRONTEND_LATEST](validation/FRONTEND_LATEST.md).
+- Visual provenance padrão continua BLOCKED: o manifesto não certifica a worktree local para o SHA candidato. `docs-verify --defer-visual-provenance` passa; isso não é homologação visual de release. Sem aparelhos físicos, Connect, VAPID/STT reais ou piloto.
+- Esse checkpoint foi supersedido pela revisão independente das 15:18Z, fechada sem bloqueadores novos. Permanecem como próximos gates a proveniência visual exact-SHA e a homologação externa de aparelhos/providers/usuários; não gerar screenshots ou atualizar manifesto para contornar o gate.
+
+## PWA e mobile — handoff corrente (2026-12-25T00:28Z)
+
+- **Atualizado 2026-12-25T00:28Z:** estado inicial da segunda auditoria foi validado. Branch `release/v1.0.0` @ `35f41b6c`, dirty tree preservada, sem commit/push/deploy.
+- Web quality **237 arquivos/1.431 testes PASS**; `make web-verify` **10/10 PASS**; PWA lifecycle **7/7 PASS**; mobile E2E **14 fluxos PASS**; Go direcionado (`control/web`, `nexus`, `store`) **PASS**, lint `0 issues`, govulncheck sem vulnerabilidades.
+- Correções validadas: link de pareamento em retry, pedido inicial duplicável, restauração de rascunho após identidade tardia/recarga, remoção apenas do texto confirmado, proteção de diff contra corrida de pasta e mensagem visível quando a entrada é rejeitada.
+- `docs-verify` continua BLOCKED porque o manifesto visual não certifica a worktree dirty para este SHA. Sem homologação de aparelho, voz/provider real, VAPID ou Nexus Connect; NO_GO para piloto e publicação. Detalhes: [IMPLEMENTATION](validation/pwa-review/IMPLEMENTATION.md), [relatório Web](validation/FRONTEND_LATEST.md) e artefato Claude `.omx/artifacts/claude-pwa-execution-20261225T000637Z.md`.
+
+> O bloco seguinte é histórico, anterior à implementação.
+
+## PWA — parecer recebido, implementação ainda não iniciada nesta tarefa (2026-12-24)
+
+- Claude via Nexus CLI revisou o código e cinco capturas sintéticas na base `35f41b6c`; recomendou PWA como companheiro de decisões e marcou NO_GO para piloto até verificar service worker, push/sessão e integridade de entrega/rascunhos.
+- Retentativa de acesso à UI Claude Design em 2026-12-24 21:32 UTC falhou por `insufficient_credits`; Browser Use informou que repetir sem créditos não adiantará. Nenhum arquivo foi enviado e não foi iniciada sessão de navegador.
+- A worktree compartilhada permanece dirty e a release está `ahead 36, behind 3`. Preservar todas as mudanças. O “B1 árvore limpa” do parecer deve ser ajustado para congelar SHA + diff e reconciliar donos, sem descarte ou commit automático.
+- Nenhum teste/app/aparelho foi executado nesta consulta. Claude Design UI não foi aberto por falta de créditos no Browser Use; o CLI entregou brief importável e crítica das capturas.
+- **Próxima ação:** baseline reproduzível de service worker com a worktree atual preservada; em paralelo, localizar/auditar o contrato do Nexus Connect. Não iniciar mudanças nos módulos concorrentes antes de registrar os donos.
+- Parecer e limites: [revisão PWA](validation/pwa-review/README.md). Próximo plano: [sequência executável](validation/pwa-review/EXECUTION_PLAN.md). Prompt/saída completa: [`claude-pwa-plan-review`](../.omx/artifacts/claude-pwa-plan-review-20261224T205114Z.md).
+
+## Extras da revisão móvel — 2026-12-24
+
+- A revisão de diff do celular ganhou ajuste contextual com destinatário explícito e verificação de pasta. Próximos experimentos: evidência de testes para a revisão atual e retomada com rede instável. [Prioridades e pendências](validation/mobile-terminal/DESENVOLVIMENTO.md).
+
+## Terminal móvel — estado em 2026-12-24
+
+- Release local em 35f41b6c com a barra de atalhos revisada na worktree. Digitar abre direto no terminal e Texto guarda o rascunho. Setas ficam disponíveis em Mais teclas do terminal.
+- [Verificação e capturas locais](validation/mobile-terminal/README.md). A homologação precisa de SHA publicado e teste em iOS/Android com teclado real. Para a voz, também falta microfone e provedor configurado. O manifesto atual continua associado ao SHA 35f41b6c.
+
 ## Handoff corrente — Usage Manager (2026-12-22T12:07Z)
 
 - Branch `release/v1.0.0`; HEAD e origin em `9d7d0ec5365620af9c2bbe4420347e49ab52c518` (0/0). Árvore dirty preservada; `.grok/` fora do escopo. Sem commit ou push.

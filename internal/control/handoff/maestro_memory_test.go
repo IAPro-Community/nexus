@@ -237,6 +237,9 @@ func TestWriteMaestroMemoryUsesConsentedBridgeTransport(t *testing.T) {
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Pin the fixture explicitly: PATH-only isolation does not override
+	// runtime.LookPath's standard developer install directories.
+	t.Setenv("NEXUS_MAESTRO_BIN", bin)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("NEXUS_MAESTRO_MEMORY_REQUEST", requestLog)
 
@@ -291,6 +294,7 @@ func TestWriteMaestroMemoryDoesNotCallRecordWithoutWriteCapability(t *testing.T)
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("NEXUS_MAESTRO_BIN", bin)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("NEXUS_MAESTRO_MEMORY_REQUEST", requestLog)
 

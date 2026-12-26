@@ -37,24 +37,22 @@ export const AccessCodeGate: React.FC<AccessCodeGateProps> = ({ onPaired }) => {
     setError('');
     void (async () => {
       try {
-        const session = await pairWithAccessCode(trimmed);
-        if (session?.authenticated) {
-          onPaired(session.csrf_token);
+        const result = await pairWithAccessCode(trimmed);
+        if (result.status === 'paired') {
+          onPaired(result.session.csrf_token);
           return;
         }
         setError(
-          t('auth.accessCodeInvalid', {
-            defaultValue:
-              'Código inválido ou expirado. Códigos são de uso único e revogados após falhas repetidas — gere um novo convite no Nexus principal.',
-          }),
+          t(
+            result.status === 'misconfigured'
+              ? 'auth.accessCodeMisconfigured'
+              : result.status === 'unavailable'
+                ? 'auth.accessCodeUnavailable'
+                : 'auth.accessCodeInvalid',
+          ),
         );
       } catch {
-        setError(
-          t('auth.accessCodeInvalid', {
-            defaultValue:
-              'Código inválido ou expirado. Códigos são de uso único e revogados após falhas repetidas — gere um novo convite no Nexus principal.',
-          }),
-        );
+        setError(t('auth.accessCodeUnavailable'));
       } finally {
         setPairing(false);
       }

@@ -6,6 +6,14 @@
   position: relative;
 }
 
+.terminalViewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
 .agentBadge {
   font-size: var(--nx-font-size-2xs);
   padding: 1px 5px;
@@ -412,6 +420,16 @@
   border-radius: var(--nx-radius-lg);
   padding: 10px;
   background: var(--nx-surface-2);
+}
+
+.terminalRecoveryPrompt {
+  position: absolute;
+  z-index: 6;
+  inset-block-start: var(--nx-space-3);
+  inset-inline-start: var(--nx-space-3);
+  width: min(520px, calc(100% - var(--nx-space-6)));
+  box-shadow: var(--nx-shadow-overlay);
+  color: var(--nx-text);
 }
 
 .recoverActions {

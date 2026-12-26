@@ -7,14 +7,22 @@ import (
 )
 
 // oscStatus models the state signal, not a remote approval API.
-type oscStatus struct{ State, Kind, Message, App string }
+type oscStatus struct{ State, Kind, Message, App, ID string }
 
 // extractOSC7501 scans a bounded PTY tail for complete program-status
 // sequences. It ignores capability probes, unknown states and malformed data.
 // The caller retains a short tail across ProcessChunk boundaries.
 func extractOSC7501(raw string) (oscStatus, bool) {
-	var last oscStatus
-	found := false
+	reports, _ := parseOSC7501(raw)
+	if len(reports) == 0 {
+		return oscStatus{}, false
+	}
+	return reports[len(reports)-1], true
+}
+
+// parseOSC7501 returns every complete report in order, and where the last
+// complete sequence ends so the caller can keep an unfinished one.
+func parseOSC7501(raw string) (reports []oscStatus, consumed int) {
 	const prefix = "\x1b]7501;"
 	for offset := 0; offset < len(raw); {
 		at := strings.Index(raw[offset:], prefix)
@@ -43,6 +51,8 @@ func extractOSC7501(raw string) (oscStatus, bool) {
 				s.State = value
 			case "kind":
 				s.Kind = value
+			case "id":
+				s.ID = value
 			case "app":
 				s.App = value
 			case "msg":
@@ -61,15 +71,14 @@ func extractOSC7501(raw string) (oscStatus, bool) {
 		}
 		switch s.State {
 		case "working", "idle", "done", "error":
-			found = true
-			last = s
+			reports = append(reports, s)
 		case "blocked":
 			if s.Kind == "question" || s.Kind == "permission" || s.Kind == "auth" {
-				found = true
-				last = s
+				reports = append(reports, s)
 			}
 		}
 		offset = at + end + size
+		consumed = offset
 	}
-	return last, found
+	return reports, consumed
 }

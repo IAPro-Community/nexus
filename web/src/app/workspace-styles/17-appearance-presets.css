@@ -9,16 +9,6 @@
   box-shadow: var(--nx-shadow-md);
 }
 
-:root[data-finish="flat"] .nx-desktop-window__titlebar[data-accented="true"],
-:root[data-finish="flat"]
-  .nx-desktop-window[data-active="true"][data-accented="true"]
-  .nx-desktop-window__titlebar,
-:root[data-finish="flat"]
-  .nx-desktop-window[data-active="true"]
-  .nx-desktop-window__titlebar[data-accented="true"] {
-  background: color-mix(in srgb, var(--nx-window-accent) 9%, var(--nx-surface));
-}
-
 :root[data-finish="flat"] .nx-splash-screen {
   background: var(--nx-bg);
 }
@@ -68,20 +58,6 @@
 
 :root[data-finish="subtle-gradient"] .nx-desktop-window[data-active="true"] {
   box-shadow: var(--nx-shadow-md);
-}
-
-:root[data-finish="subtle-gradient"] .nx-desktop-window__titlebar[data-accented="true"],
-:root[data-finish="subtle-gradient"]
-  .nx-desktop-window[data-active="true"][data-accented="true"]
-  .nx-desktop-window__titlebar,
-:root[data-finish="subtle-gradient"]
-  .nx-desktop-window[data-active="true"]
-  .nx-desktop-window__titlebar[data-accented="true"] {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--nx-window-accent) 12%, var(--nx-surface)),
-    var(--nx-surface)
-  );
 }
 
 :root[data-finish="subtle-gradient"] .nx-splash-screen {
@@ -141,15 +117,13 @@
   box-shadow: none;
 }
 
-:root[data-finish="flat"] .nx-desktop-dock,
 :root[data-finish="flat"] .nx-workspace-stack,
 :root[data-finish="flat"] .nx-desktop-window,
 :root[data-finish="flat"] .nx-desktop-window[data-active="true"] {
   box-shadow: none;
 }
 
-:root[data-finish="flat"] .nx-workspace-stack,
-:root[data-finish="flat"] .nx-desktop-window {
+:root[data-finish="flat"] .nx-workspace-stack {
   border-color: var(--nx-border);
 }
 

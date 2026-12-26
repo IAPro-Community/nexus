@@ -1,4 +1,8 @@
-import { featureAnnouncements, type FeatureAnnouncement } from './featureAnnouncements';
+import {
+  announcementTargetForSurface,
+  featureAnnouncements,
+  type FeatureAnnouncement,
+} from './featureAnnouncements';
 import type { FeatureTourSurface } from './featureTourDefinitions';
 
 /**
@@ -65,7 +69,8 @@ export function consumeFeatureReveal(
     pending = null;
     return null;
   }
-  if (!item.surfaces.includes(surface) || !isPresent(item.target)) return null;
+  if (!item.surfaces.includes(surface) || !isPresent(announcementTargetForSurface(item, surface)))
+    return null;
   pending = null;
   return item;
 }

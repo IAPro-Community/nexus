@@ -34,7 +34,16 @@ export const PhoneDiffCommit: React.FC<{
     try {
       await (action === 'stage'
         ? nexus.gitIndex(projectId, 'stage', pending, undefined, worktree)
-        : nexus.gitIndex(projectId, 'commit', undefined, message.trim(), worktree));
+        : nexus.gitIndex(
+            projectId,
+            'commit',
+            undefined,
+            message.trim(),
+            worktree,
+            diff.index_head && diff.index_fingerprint
+              ? { head: diff.index_head, fingerprint: diff.index_fingerprint }
+              : undefined,
+          ));
       toast.success(
         t(action === 'stage' ? 'agents.diffDialog.stagedDone' : 'agents.diffDialog.commitDone'),
       );
@@ -63,7 +72,9 @@ export const PhoneDiffCommit: React.FC<{
       {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
       <Button
         tone="brand"
-        disabled={busy || staged === 0 || !message.trim()}
+        disabled={
+          busy || staged === 0 || !message.trim() || !diff.index_head || !diff.index_fingerprint
+        }
         onClick={() => setConfirming(true)}
       >
         {t('agents.diffDialog.commitButton', { count: staged })}

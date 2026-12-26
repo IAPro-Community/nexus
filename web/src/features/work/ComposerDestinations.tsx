@@ -128,7 +128,7 @@ export const ComposerDestinations: React.FC<{
         agentName={agent?.name}
         projectId={projectId}
         initialPrompt={artifact?.content || ''}
-        startIfNeeded={!askActionForStatus(agent?.status || 'STOPPED').startIfNeeded}
+        startIfNeeded={askActionForStatus(agent?.status || 'STOPPED').startIfNeeded}
         onClose={() => setPreparing(false)}
         onSubmit={(prompt, skills, startIfNeeded, contextFingerprintId) =>
           onSendToAgent(prompt, skills, startIfNeeded, contextFingerprintId || '')

@@ -19,12 +19,12 @@ describe('arrangeByPreset', () => {
       'terminal-focus',
       'focus-mode',
     ]);
-    expect(ARRANGE_MENU_PRESETS.map((p) => p.label)).toEqual([
-      'Automático',
-      'Duas colunas',
-      'Três colunas',
-      'Principal + fila',
-      'Só a ativa',
+    expect(ARRANGE_MENU_PRESETS.map((p) => p.labelKey)).toEqual([
+      'terminalsView.presetAutomatic',
+      'terminalsView.presetTwoColumns',
+      'terminalsView.presetThreeColumns',
+      'terminalsView.presetMainAndQueue',
+      'terminalsView.presetOnlyActive',
     ]);
   });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { LayoutGrid, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { DropdownMenu } from '../design-system';
+import { Button, DropdownMenu } from '../design-system';
 import { ARRANGE_MENU_PRESETS, WORKSPACE_RECIPES, type ArrangeMenuPreset } from './arrangePresets';
 import { useOptionalFeatures } from '../app/composerFlowFlag';
 
@@ -17,21 +17,15 @@ export const ArrangeLayoutMenu: React.FC<{
     <div className="nx-arrange-menu">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <button
-            type="button"
-            className="nx-arrange-menu__trigger"
-            title={t('workspace.arrangeWindows', 'Arranjar janelas')}
-            aria-label={t('workspace.arrangeWindows', 'Arranjar janelas')}
-          >
-            <LayoutGrid size={12} />
-            <span>{t('workspace.arrange', 'Arranjar')}</span>
-          </button>
+          <Button size="sm" className="nx-arrange-menu__trigger">
+            <LayoutGrid size={15} aria-hidden="true" /> {t('workspace.arrange')}
+          </Button>
         </DropdownMenu.Trigger>
 
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             className="nx-arrange-menu__panel"
-            aria-label={t('workspace.arrangeWindows', 'Arranjar janelas')}
+            aria-label={t('workspace.arrangeWindows')}
             align="end"
             sideOffset={6}
             collisionPadding={8}
@@ -49,15 +43,15 @@ export const ArrangeLayoutMenu: React.FC<{
                   className="nx-arrange-menu__item"
                   data-active={activePreset === preset.id ? 'true' : undefined}
                 >
-                  <span>{preset.label}</span>
-                  <small>{preset.hint}</small>
+                  <span>{t(preset.labelKey)}</span>
+                  <small>{t(preset.hintKey)}</small>
                 </DropdownMenu.RadioItem>
               ))}
             </DropdownMenu.RadioGroup>
 
             <DropdownMenu.Separator className="nx-arrange-menu__separator" />
             <DropdownMenu.Label className="nx-arrange-menu__item">
-              <span>{t('workspace.recipes', 'Receitas de trabalho')}</span>
+              <span>{t('workspace.recipes')}</span>
             </DropdownMenu.Label>
             {WORKSPACE_RECIPES.filter(
               (recipe) => SMART_LAYOUTS_ENABLED || recipe.preset !== 'automatic',
@@ -78,9 +72,9 @@ export const ArrangeLayoutMenu: React.FC<{
                 <DropdownMenu.Item className="nx-arrange-menu__item" onSelect={() => onReset()}>
                   <span className="nx-arrange-menu__reset-label">
                     <RotateCcw size={12} />
-                    <span>{t('workspace.resetLayout', 'Redefinir layout')}</span>
+                    <span>{t('workspace.resetLayout')}</span>
                   </span>
-                  <small>{t('workspace.restoreDefault', 'Restaurar padrão')}</small>
+                  <small>{t('workspace.restoreDefault')}</small>
                 </DropdownMenu.Item>
               </>
             )}

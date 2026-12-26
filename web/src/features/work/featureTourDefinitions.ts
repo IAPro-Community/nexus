@@ -15,6 +15,7 @@ export type FeatureTourSurface =
   | 'resources'
   | 'agents'
   | 'agent-terminal'
+  | 'terminals'
   | 'browser-inspector'
   | 'notifications'
   | 'projects'
@@ -300,6 +301,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.agentTerminalFollowTitle',
       body: 'tour.agentTerminalFollowBody',
     },
+    {
+      id: 'mission-admission-recovery',
+      target: '[data-tour="agent-terminal-follow"]',
+      title: 'tour.terminalMissionRecoveryTitle',
+      body: 'tour.terminalMissionRecoveryBody',
+    },
   ],
   'browser-inspector': [
     {
@@ -382,6 +389,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.mobileTerminalTitle',
       body: 'tour.mobileTerminalBody',
     },
+    {
+      id: 'mission-admission-recovery',
+      target: '[data-tour="mobile-terminal"]',
+      title: 'tour.terminalMissionRecoveryTitle',
+      body: 'tour.terminalMissionRecoveryBody',
+    },
   ],
   overview: [
     {
@@ -389,6 +402,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="overview-decisions"]',
       title: 'tour.homeDecisionsTitle',
       body: 'tour.homeDecisionsBody',
+    },
+  ],
+  terminals: [
+    {
+      id: 'layout',
+      target: '[data-tour="terminals-layout"]',
+      title: 'tour.terminalsLayoutTitle',
+      body: 'tour.terminalsLayoutBody',
     },
   ],
   workspace: [

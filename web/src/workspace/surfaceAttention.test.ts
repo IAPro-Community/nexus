@@ -59,6 +59,16 @@ describe('surfaceAttention', () => {
     }
   });
 
+  it('says a session is ready only while it runs and reports itself idle', () => {
+    const idle = surfaceTitleFromAgent('Backend', runtime({ attention_kind: 'idle' }));
+    expect(idle.attentionKind).toBe('idle');
+    expect(idle.hasAttention).toBe(false);
+    expect(idle.title).toBe('Backend');
+    const stopped = runtime({ attention_kind: 'idle', state: 'STOPPED' });
+    expect(surfaceTitleFromAgent('Backend', stopped).attentionKind).toBe('');
+    expect(surfaceTitleFromAgent('Backend', runtime({})).attentionKind).toBe('');
+  });
+
   it('preserves a legacy question with context but without attention_kind', () => {
     const result = surfaceTitleFromAgent(
       'Backend',

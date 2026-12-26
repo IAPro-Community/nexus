@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -12,7 +13,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"log/slog"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -217,5 +221,94 @@ func TestPushVAPIDTokenShape(t *testing.T) {
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if !ecdsa.Verify(public, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		t.Fatal("VAPID token does not verify with the subscription key")
+	}
+}
+
+func TestPushVAPIDSubjectEnvOverrideAndValidation(t *testing.T) {
+	svc, err := newPushService(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	subFromToken := func() string {
+		t.Helper()
+		token, err := svc.vapidToken("https://fcm.googleapis.com/fcm/send/abc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := strings.Split(token, ".")
+		claimsJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var claims struct {
+			Sub string `json:"sub"`
+		}
+		if err := json.Unmarshal(claimsJSON, &claims); err != nil {
+			t.Fatal(err)
+		}
+		return claims.Sub
+	}
+
+	for _, tc := range []struct {
+		env  string
+		want string
+	}{
+		{"", pushVAPIDSubject},
+		{"mailto:ops@example.com", "mailto:ops@example.com"},
+		{"https://nexus.example.com/contact", "https://nexus.example.com/contact"},
+		{"http://insecure.example.com", pushVAPIDSubject},
+		{"javascript:alert(1)", pushVAPIDSubject},
+		{"mailto:missing-domain@", pushVAPIDSubject},
+		{"mailto:bad addr@example.com", pushVAPIDSubject},
+		{"mailto:ops\x07@example.com", pushVAPIDSubject},
+		{"https://example.com/\x0bcontact", pushVAPIDSubject},
+		{"https://example.com/\x0b", pushVAPIDSubject},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			t.Setenv("NEXUS_VAPID_SUBJECT", tc.env)
+			if got := subFromToken(); got != tc.want {
+				t.Fatalf("NEXUS_VAPID_SUBJECT=%q -> sub=%q, want %q", tc.env, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPushDeliveryRefusalLogsStatusWithoutEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	svc, err := newPushService(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientKey, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secretEndpoint := server.URL + "/secret-device-token-12345"
+	if err := svc.Subscribe(
+		secretEndpoint,
+		base64.RawURLEncoding.EncodeToString(clientKey.PublicKey().Bytes()),
+		base64.RawURLEncoding.EncodeToString(make([]byte, 16)),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+
+	result := svc.Notify([]byte(`{"title":"Nexus"}`))
+	if result.Attempted != 1 || result.Delivered != 0 {
+		t.Fatalf("result=%+v, want attempted=1 delivered=0", result)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, "status=403") {
+		t.Fatalf("expected status=403 in log, got %q", logged)
+	}
+	if strings.Contains(logged, "secret-device-token-12345") || strings.Contains(logged, server.URL) {
+		t.Fatalf("endpoint leaked in push failure log: %q", logged)
 	}
 }

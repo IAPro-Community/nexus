@@ -66,7 +66,7 @@ export const AgentInboxRow: React.FC<{
           />
         </div>
       ) : null}
-      {item.kind === 'completed' && item.projectId ? (
+      {(item.kind === 'completed' || item.kind === 'needs_user') && item.projectId ? (
         <div className={styles.reply}>
           <Button onClick={() => onReview(item)}>
             <FileDiff size={16} aria-hidden="true" /> {t('mobile.review.open')}

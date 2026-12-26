@@ -2,15 +2,22 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   TERMINAL_CLIENT_CLOSE_CODE,
   TERMINAL_CONNECT_TIMEOUT_MS,
+  TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS,
   TERMINAL_MAX_RECONNECT_ATTEMPTS,
   agentTerminalWebSocketURL,
   closeTerminalClientSide,
+  clearTerminalMissionRecovery,
+  hasHandledAgentPromotion,
   isFatalTerminalAttachError,
+  isInitialPromptAcceptedOutcome,
   isLiveRuntimeState,
+  markHandledAgentPromotion,
   nextBoundRuntimeId,
   isRecoverAlreadyAlive,
   isRequiredResourceSelection,
   normalizeInitialPrompt,
+  readInitialPromptReceipt,
+  readTerminalMissionRecovery,
   normalizeTerminalRole,
   runtimeIdFromRecoverResult,
   shouldAttemptAgentTerminalAttach,
@@ -19,8 +26,13 @@ import {
   shouldShowTerminalRecoverOverlay,
   terminalInputEnabled,
   parseRuntimeChangedId,
+  promotionMatchesRecovery,
+  shouldClearInitialPromptRecoveryOnAck,
+  shouldRenewInitialPromptAckTimeout,
   terminalAttachFailure,
   terminalReconnectDelay,
+  writeInitialPromptReceipt,
+  writeTerminalMissionRecovery,
 } from './agentTerminalModel';
 
 describe('Agent terminal model', () => {
@@ -59,6 +71,89 @@ describe('Agent terminal model', () => {
     expect(terminalInputEnabled(normalizeTerminalRole('VIEW_ONLY'))).toBe(false);
     expect(terminalInputEnabled(normalizeTerminalRole(undefined))).toBe(false);
   });
+  it('does not clear an older recovery prompt when an uncorrelated Mission finishes', () => {
+    expect(promotionMatchesRecovery('', '', '', 'new request', 'old request')).toBe(false);
+    expect(promotionMatchesRecovery('', '', '', 'old request', 'old request')).toBe(true);
+    expect(promotionMatchesRecovery('', '', '', 'same request  ', 'same request')).toBe(true);
+    expect(promotionMatchesRecovery('', '', '', 'different request', 'same request')).toBe(false);
+    expect(promotionMatchesRecovery('mission-2', 'mission-1', 'mission-2', 'new', 'old')).toBe(
+      false,
+    );
+    expect(
+      promotionMatchesRecovery('mission-1', 'mission-1', 'mission-1', 'old request', 'old request'),
+    ).toBe(true);
+    expect(promotionMatchesRecovery('mission-2', 'mission-1', '', 'new', 'old')).toBe(false);
+  });
+  it('preserves a canceled initial prompt when its delivery receipt arrives afterward', () => {
+    expect(shouldClearInitialPromptRecoveryOnAck('prompt-1', 'prompt-1', true)).toBe(false);
+    expect(shouldClearInitialPromptRecoveryOnAck('prompt-1', 'prompt-1', false)).toBe(true);
+    expect(shouldClearInitialPromptRecoveryOnAck('prompt-2', 'prompt-1', true)).toBe(false);
+  });
+  it('renews the initial prompt ACK deadline only for its active Mission admission', () => {
+    expect(shouldRenewInitialPromptAckTimeout('STARTING', 'prompt-1', ' prompt-1 ')).toBe(true);
+    expect(shouldRenewInitialPromptAckTimeout('STARTING', 'other-prompt', 'prompt-1')).toBe(false);
+    expect(shouldRenewInitialPromptAckTimeout('PROMOTED', 'prompt-1', 'prompt-1')).toBe(false);
+    expect(shouldRenewInitialPromptAckTimeout('STARTING', 'prompt-1', '')).toBe(false);
+  });
+  it('accepts only a settled outcome for the matching initial prompt', () => {
+    expect(isInitialPromptAcceptedOutcome('PROMOTED', 'prompt-1', ' prompt-1 ')).toBe(true);
+    expect(isInitialPromptAcceptedOutcome('FALLBACK', 'prompt-1', 'prompt-1')).toBe(true);
+    expect(isInitialPromptAcceptedOutcome('STARTING', 'prompt-1', 'prompt-1')).toBe(false);
+    expect(isInitialPromptAcceptedOutcome('BLOCKED', 'prompt-1', 'prompt-1')).toBe(false);
+    expect(isInitialPromptAcceptedOutcome('PROMOTED', 'other', 'prompt-1')).toBe(false);
+    expect(isInitialPromptAcceptedOutcome('PROMOTED', 'prompt-1', '')).toBe(false);
+  });
+  it('persists initial prompt receipts by agent and prompt ID without storing the prompt', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+    try {
+      writeInitialPromptReceipt('agent one', 'prompt-1', 'pending');
+      expect(readInitialPromptReceipt('agent one', 'prompt-1')).toBe('pending');
+      expect(readInitialPromptReceipt('agent two', 'prompt-1')).toBeNull();
+      writeInitialPromptReceipt('agent one', 'prompt-1', 'acknowledged');
+      expect(readInitialPromptReceipt('agent one', 'prompt-1')).toBe('acknowledged');
+      writeInitialPromptReceipt('agent one', 'prompt-1', 'discarded');
+      expect(readInitialPromptReceipt('agent one', 'prompt-1')).toBe('discarded');
+      expect([...values.values()]).toEqual(['discarded']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps blocked Mission prompts across a tab reload and clears them on resolution', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      sessionStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+    try {
+      writeTerminalMissionRecovery('agent:a1', {
+        id: 'mission-1',
+        prompt: 'Run the migration checks',
+        noticeKey: 'terminal.promotion.admissionBlocked',
+      });
+      expect(readTerminalMissionRecovery('agent:a1')).toEqual({
+        id: 'mission-1',
+        prompt: 'Run the migration checks',
+        noticeKey: 'terminal.promotion.admissionBlocked',
+      });
+      expect(readTerminalMissionRecovery('agent:a2')).toBeNull();
+      clearTerminalMissionRecovery('agent:a1', 'mission-other');
+      expect(readTerminalMissionRecovery('agent:a1')?.id).toBe('mission-1');
+      clearTerminalMissionRecovery('agent:a1', 'mission-1');
+      expect(readTerminalMissionRecovery('agent:a1')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('backs off reconnect attempts with a bounded delay', () => {
     expect(terminalReconnectDelay(0)).toBe(250);
     expect(terminalReconnectDelay(1)).toBe(500);
@@ -69,6 +164,7 @@ describe('Agent terminal model', () => {
     // must stay under the E2E lease budget (35s) so a blocked handshake
     // fails on the client before the capture gives up.
     expect(TERMINAL_CONNECT_TIMEOUT_MS).toBeLessThanOrEqual(30000);
+    expect(TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS).toBe(10000);
   });
   it('normalizes a direct-session kickoff prompt exactly once-ready for terminal input', () => {
     expect(normalizeInitialPrompt('  fix the failing tests  ')).toBe('fix the failing tests\n');
@@ -183,5 +279,26 @@ describe('Agent terminal model', () => {
     expect(runtimeIdFromRecoverResult({ runtime_id: 'rt_1' })).toBe('rt_1');
     expect(runtimeIdFromRecoverResult({ runtime: { runtime_id: 'rt_2' } })).toBe('rt_2');
     expect(runtimeIdFromRecoverResult({})).toBe('');
+  });
+
+  it('ignores duplicate terminal Mission admission outcomes while accepting new admissions', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      sessionStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+    try {
+      const memory = new Set<string>();
+      expect(hasHandledAgentPromotion('agent-dedup', 'mission-gen-1', memory)).toBe(false);
+      markHandledAgentPromotion('agent-dedup', 'mission-gen-1', memory);
+      expect(hasHandledAgentPromotion('agent-dedup', 'mission-gen-1', memory)).toBe(true);
+      // Persisted across a fresh component instance.
+      expect(hasHandledAgentPromotion('agent-dedup', 'mission-gen-1', new Set())).toBe(true);
+      expect(hasHandledAgentPromotion('agent-dedup', 'mission-gen-2', new Set())).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

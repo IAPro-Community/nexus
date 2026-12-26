@@ -3,7 +3,7 @@
 // binary: it reports a version and execs a shell, so no provider quota is used.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,12 @@ async function main() {
   console.log('=== Agent groups with a live supervised terminal E2E ===');
   const fixtureRoot = path.join(os.tmpdir(), `nexus-agent-groups-${process.pid}`);
   const fixtureBin = path.join(fixtureRoot, 'bin');
+  const fixtureHostHome = path.join(fixtureRoot, 'host-home');
+  const previousFixtureDataDir = process.env.NEXUS_E2E_DATA_DIR;
+  const ownsFixtureDataDir = !previousFixtureDataDir;
+  const fixtureDataDir = previousFixtureDataDir || path.join(fixtureRoot, 'nexus-data');
   mkdirSync(fixtureBin, { recursive: true });
+  mkdirSync(fixtureHostHome, { recursive: true });
   const fixtureCommand = process.platform === 'win32' ? 'opencode.cmd' : 'opencode';
   const fixturePath = path.join(fixtureBin, fixtureCommand);
   const fixtureContents =
@@ -97,7 +102,8 @@ async function main() {
   const previousPath = process.env.PATH || '';
   const previousRealHome = process.env.NEXUS_REAL_HOME;
   process.env.PATH = `${fixtureBin}${path.delimiter}${previousPath}`;
-  process.env.NEXUS_REAL_HOME = path.join(fixtureRoot, 'host-home');
+  process.env.NEXUS_REAL_HOME = fixtureHostHome;
+  if (ownsFixtureDataDir) process.env.NEXUS_E2E_DATA_DIR = fixtureDataDir;
 
   let fixture;
   let browser;
@@ -150,8 +156,33 @@ async function main() {
       (account) => account.provider === 'opencode' && account.profile === 'agent-groups-fixture',
     );
     assert.ok(fixtureResource, 'local OpenCode fixture profile must be discoverable');
-    assert.equal(fixtureResource.quota_view?.status, 'UNSUPPORTED');
-    assert.equal(fixtureResource.eligibility?.eligible, true);
+    const fixtureAuthFile = path.join(
+      fixtureDataDir,
+      'profiles',
+      'opencode',
+      'agent-groups-fixture',
+      'home',
+      '.local',
+      'share',
+      'opencode',
+      'auth.json',
+    );
+    assert.equal(
+      existsSync(fixtureAuthFile),
+      false,
+      'fixture profile must not inherit host credentials',
+    );
+    assert.equal(
+      fixtureResource.quota_view?.status,
+      'UNKNOWN',
+      'a newly created LIVE_HTTP profile without auth has no quota observation yet',
+    );
+    assert.equal(fixtureResource.eligibility?.eligible, false);
+    assert.equal(
+      fixtureResource.eligibility?.reason,
+      'UNKNOWN_QUOTA',
+      'unknown quota cannot be selected automatically before an explicit manual assignment',
+    );
 
     const agentNames = ['Groups E2E Alpha', 'Groups E2E Beta'];
     for (const name of agentNames) {
@@ -213,8 +244,15 @@ async function main() {
         response.request().method() === 'POST' &&
         response.url().endsWith(`/api/v1/projects/${project.id}/agent-groups`),
     );
-    await page.getByRole('button', { name: /Create group|Criar grupo|Crear grupo/i }).last().click();
-    const createdGroup = await jsonResponse(await createResponse, 201, 'create group through Agents UI');
+    await page
+      .getByRole('button', { name: /Create group|Criar grupo|Crear grupo/i })
+      .last()
+      .click();
+    const createdGroup = await jsonResponse(
+      await createResponse,
+      201,
+      'create group through Agents UI',
+    );
 
     const groupFilter = page.getByLabel(/Filter by group|Filtrar por grupo/i);
     await groupFilter.selectOption('all');
@@ -242,11 +280,14 @@ async function main() {
       null,
       { timeout: 10000 },
     );
-    const beforeOrder = await page.locator('tr[data-agent-id]').evaluateAll((cards) =>
-      cards.map((card) => card.getAttribute('data-agent-id')),
-    );
+    const beforeOrder = await page
+      .locator('tr[data-agent-id]')
+      .evaluateAll((cards) => cards.map((card) => card.getAttribute('data-agent-id')));
     assert.equal(beforeOrder.length, 2, 'group filter must show both persistent Agents');
-    assert.deepEqual(beforeOrder, createdAgents.map((agent) => agent.id));
+    assert.deepEqual(
+      beforeOrder,
+      createdAgents.map((agent) => agent.id),
+    );
 
     const betaCard = page.locator(`tr[data-agent-id="${createdAgents[1].id}"]`);
     await betaCard.getByRole('button', { name: /More actions|Mais ações|Más acciones/i }).click();
@@ -270,10 +311,14 @@ async function main() {
       [createdAgents[1].id, createdAgents[0].id],
       'manual reorder must persist the stable Agent IDs in the new order',
     );
-    const afterOrder = await page.locator('tr[data-agent-id]').evaluateAll((cards) =>
-      cards.map((card) => card.getAttribute('data-agent-id')),
+    const afterOrder = await page
+      .locator('tr[data-agent-id]')
+      .evaluateAll((cards) => cards.map((card) => card.getAttribute('data-agent-id')));
+    assert.deepEqual(
+      afterOrder,
+      [createdAgents[1].id, createdAgents[0].id],
+      'visible list follows persisted order',
     );
-    assert.deepEqual(afterOrder, [createdAgents[1].id, createdAgents[0].id], 'visible list follows persisted order');
 
     const groupDetail = await jsonResponse(
       await context.request.get(
@@ -302,7 +347,10 @@ async function main() {
     const mobileDimensions = viewportEvidence.at(-1).dimensions;
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    const terminalButton = betaCard.getByRole('button', { name: createdAgents[1].name, exact: true });
+    const terminalButton = betaCard.getByRole('button', {
+      name: createdAgents[1].name,
+      exact: true,
+    });
     const terminalSocketPromise = page.waitForEvent('websocket', {
       predicate: (socket) => socket.url().includes(`/agents/${createdAgents[1].id}/terminal`),
       timeout: 15000,
@@ -310,15 +358,17 @@ async function main() {
     await terminalButton.click();
     const terminalSocket = await terminalSocketPromise;
     await page.locator('.nx-agent-terminal').waitFor({ state: 'visible', timeout: 15000 });
-    const terminalNotice = page.locator('[data-feature-discovery="agent-terminal"] [role="status"]');
+    const terminalNotice = page.locator(
+      '[data-feature-discovery="agent-terminal"] [role="status"]',
+    );
     if (await terminalNotice.count()) {
-      await terminalNotice
-        .getByRole('button', { name: /Dismiss|Dispensar|Descartar/i })
-        .click();
+      await terminalNotice.getByRole('button', { name: /Dismiss|Dispensar|Descartar/i }).click();
     }
     const terminalLayer = page.locator('.nx-tour-layer');
     if (await terminalLayer.count()) {
-      await terminalLayer.getByRole('button', { name: /Close tour|Fechar tour|Cerrar recorrido/i }).click();
+      await terminalLayer
+        .getByRole('button', { name: /Close tour|Fechar tour|Cerrar recorrido/i })
+        .click();
     }
     assert.ok(
       (await page.locator('.nx-agent-terminal__xterm .xterm').count()) > 0,
@@ -333,7 +383,11 @@ async function main() {
 
     for (const agent of createdAgents) {
       const detail = await readAgent(context, apiOrigin, agent.id);
-      assert.equal(detail.generations.length, 1, `${agent.name} must not receive a second generation`);
+      assert.equal(
+        detail.generations.length,
+        1,
+        `${agent.name} must not receive a second generation`,
+      );
       const generation = detail.generations[0];
       assert.equal(generation.id, beforeById.get(agent.id).id);
       assert.equal(generation.runtime_id, beforeById.get(agent.id).runtime_id);
@@ -344,13 +398,17 @@ async function main() {
       `Agents UI/filter/reorder/terminal callback must not call start: ${pageStartRequests.join(', ')}`,
     );
 
-    await page.screenshot({ path: path.join(artifacts, 'agent-groups-live-terminal.png'), fullPage: true });
+    await page.screenshot({
+      path: path.join(artifacts, 'agent-groups-live-terminal.png'),
+      fullPage: true,
+    });
     writeFileSync(
       path.join(artifacts, 'agent-groups-live-session-pass.json'),
       `${JSON.stringify(
         {
           result: 'PASS_LOCAL_E2E_NOT_RELEASE_CERTIFICATION',
-          providerFixture: 'OpenCode fixture binary execing local shell; no provider quota/network calls',
+          providerFixture:
+            'OpenCode fixture binary execing local shell; no provider quota/network calls',
           projectId: project.id,
           group: {
             id: confirmedGroup.id,
@@ -376,29 +434,47 @@ async function main() {
         2,
       )}\n`,
     );
-    console.log('PASS Core created two real supervised OpenCode fixture runtimes; no provider quota was called');
-    console.log('PASS UI created a task/worktree/feature group and persisted its ordered Agent IDs');
+    console.log(
+      'PASS Core created two real supervised OpenCode fixture runtimes; no provider quota was called',
+    );
+    console.log(
+      'PASS UI created a task/worktree/feature group and persisted its ordered Agent IDs',
+    );
     console.log(`PASS group worktree is a real linked Git worktree: ${groupWorktree}`);
-    console.log('PASS live terminal attached to the same Agent ID and runtime generation after reorder');
-    console.log(`PASS browser issued ${pageStartRequests.length} additional start calls after initial setup`);
+    console.log(
+      'PASS live terminal attached to the same Agent ID and runtime generation after reorder',
+    );
+    console.log(
+      `PASS browser issued ${pageStartRequests.length} additional start calls after initial setup`,
+    );
     console.log(`CAPTURE ${path.join(artifacts, 'agent-groups-1280x900.png')}`);
-    console.log(`CAPTURE ${path.join(artifacts, 'agent-groups-390x844.png')} ${JSON.stringify(mobileDimensions)}`);
+    console.log(
+      `CAPTURE ${path.join(artifacts, 'agent-groups-390x844.png')} ${JSON.stringify(mobileDimensions)}`,
+    );
     assert.equal(collectors.pageErrors.length, 0, collectors.pageErrors.join(' | '));
     assert.deepEqual(meaningfulFixtureRequestFailures(collectors.requestFailures), []);
   } catch (error) {
-    const redact = (value) => String(value).replace(/nexus_bootstrap=[a-f0-9]+/gi, 'nexus_bootstrap=[REDACTED]');
+    const redact = (value) =>
+      String(value).replace(/nexus_bootstrap=[a-f0-9]+/gi, 'nexus_bootstrap=[REDACTED]');
     writeFileSync(
       path.join(artifacts, 'agent-groups-live-session-failure.json'),
       `${JSON.stringify({ url: page?.url(), error: redact(error?.stack || error), server: redact(fixture?.getOutput() || '') }, null, 2)}\n`,
     );
     if (page) {
-      await page.screenshot({ path: path.join(artifacts, 'agent-groups-live-session-failure.png'), fullPage: true }).catch(() => {});
+      await page
+        .screenshot({
+          path: path.join(artifacts, 'agent-groups-live-session-failure.png'),
+          fullPage: true,
+        })
+        .catch(() => {});
     }
     throw error;
   } finally {
     if (context && fixture) {
       const apiOrigin = new URL(fixture.bootstrapUrl).origin;
-      const sessionResponse = await context.request.get(`${apiOrigin}/api/v1/session`).catch(() => null);
+      const sessionResponse = await context.request
+        .get(`${apiOrigin}/api/v1/session`)
+        .catch(() => null);
       if (sessionResponse?.ok()) {
         const session = await sessionResponse.json().catch(() => null);
         for (const agent of createdAgents) {
@@ -417,6 +493,11 @@ async function main() {
     process.env.PATH = previousPath;
     if (previousRealHome === undefined) delete process.env.NEXUS_REAL_HOME;
     else process.env.NEXUS_REAL_HOME = previousRealHome;
+    if (previousFixtureDataDir === undefined) delete process.env.NEXUS_E2E_DATA_DIR;
+    else process.env.NEXUS_E2E_DATA_DIR = previousFixtureDataDir;
+    // The fixture profile may contain local runtime state. Keep its lifetime
+    // scoped to this test and never leave imported credentials in /tmp.
+    rmSync(fixtureRoot, { recursive: true, force: true });
   }
 }
 

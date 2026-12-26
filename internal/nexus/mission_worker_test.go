@@ -383,6 +383,32 @@ func TestWaitMissionWorkerReturnsDurableTerminalRun(t *testing.T) {
 	}
 }
 
+func TestCancelMissionRunPersistsAfterCallerContextExpires(t *testing.T) {
+	repo := runner.NewMemoryRunRepository()
+	missionRunner := runner.NewMissionRunner(repo, nil)
+	run := &runner.MissionRun{
+		ID:             "run-cancel-after-request-timeout",
+		ExecutionOwner: runner.ExecutionOwnerNexus,
+		State:          runner.StateExecuting,
+	}
+	if err := repo.SaveRun(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	worker := &missionWorker{done: done, cancel: func() { close(done) }}
+	n := &Nexus{runner: missionRunner, workers: map[string]*missionWorker{run.ID: worker}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	got, err := n.CancelMissionRun(ctx, run.ID, "terminal promotion canceled by user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || got.State != runner.StateCanceledByUser {
+		t.Fatalf("canceled run was not persisted after request context expiry: %+v", got)
+	}
+}
+
 func TestWaitMissionWorkerReturnsWorkerFailureWithDurableState(t *testing.T) {
 	repo := runner.NewMemoryRunRepository()
 	missionRunner := runner.NewMissionRunner(repo, nil)

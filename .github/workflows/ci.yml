@@ -334,6 +334,24 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:workspace-snapshots 2>&1 | tee "$RUNNER_TEMP/nexus-browser-workspace-snapshots.log"
+      - id: mobile-flow-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:mobile-flow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-mobile-flow.log"
+      - id: pwa-lifecycle-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:pwa-lifecycle 2>&1 | tee "$RUNNER_TEMP/nexus-browser-pwa-lifecycle.log"
+      - id: agent-terminal-follow-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:agent-terminal-follow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-agent-terminal-follow.log"
       # browser-e2e runs Axe and visual assertions in e2e-hardening-verify.mjs.
       # Do not execute the same expensive browser suite three times.
       - name: Upload browser diagnostics
@@ -372,6 +390,9 @@ jobs:
           test '${{ steps.composer-spine-e2e.outcome }}' = success
           test '${{ steps.composer-vague-spine-e2e.outcome }}' = success
           test '${{ steps.composer-theme-e2e.outcome }}' = success
+          test '${{ steps.mobile-flow-e2e.outcome }}' = success
+          test '${{ steps.pwa-lifecycle-e2e.outcome }}' = success
+          test '${{ steps.agent-terminal-follow-e2e.outcome }}' = success
 
   test-linux:
     needs: workspace-sanitize

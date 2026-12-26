@@ -82,22 +82,6 @@ const CASCADE_OFFSET = 28;
 const MIN_W = 280;
 const MIN_H = 220;
 const FLOATING_TYPES = new Set(['terminal', 'project-shell', 'browser']);
-/** Bottom restore shelf when mosaic has minimized tiles. Must match CSS. */
-export const MOSAIC_MINIMIZED_SHELF_H = 42;
-
-export function hasMinimizedWindows(state: WorkspacePresentationState): boolean {
-  return Object.values(state.windows).some((win) => win.minimized);
-}
-
-/** Mosaic tiles leave a bottom strip for restore chips whenever anything is minimized. */
-export function layoutCanvas(state: WorkspacePresentationState): ArrangeBounds {
-  if (state.mode !== 'MOSAIC' || !hasMinimizedWindows(state)) return state.canvas;
-  return {
-    ...state.canvas,
-    height: Math.max(MIN_H, state.canvas.height - MOSAIC_MINIMIZED_SHELF_H),
-  };
-}
-
 export function isDesktopFloatingSurface(surface: WorkspaceSurface): boolean {
   return FLOATING_TYPES.has(surface.type);
 }
@@ -251,7 +235,7 @@ function snapshotLeavingMode(state: WorkspacePresentationState): WorkspacePresen
 
 function applyMosaicLayout(state: WorkspacePresentationState): WorkspacePresentationState {
   const snapshot = state.mosaicLayout;
-  const canvas = layoutCanvas(state);
+  const canvas = state.canvas;
   const visible = Object.values(state.windows).filter((win) => !win.minimized);
   if (visible.length === 0) return { ...state, tiled: true };
   if (visible.some((win) => !snapshot.windows[win.viewId])) {
@@ -385,7 +369,7 @@ export function tileMosaicWindows(
   viewIds?: string[],
 ): WorkspacePresentationState {
   const visible = visibleViewIds(state, viewIds);
-  const canvas = layoutCanvas(state);
+  const canvas = state.canvas;
   const tiles = arrangeSmart(canvas, visible);
   const windows = { ...state.windows };
   let nextZ = Math.max(1, state.nextZ);
@@ -408,7 +392,7 @@ export function tileMosaicWindows(
 /** Keep mosaic tiles covering the canvas without discarding relative sizes. */
 export function packMosaic(state: WorkspacePresentationState): WorkspacePresentationState {
   if (state.mode !== 'MOSAIC') return state;
-  const canvas = layoutCanvas(state);
+  const canvas = state.canvas;
   const visible = Object.values(state.windows).filter((win) => !win.minimized);
   if (visible.length === 0) return { ...state, tiled: true };
   if (visible.length === 1) {

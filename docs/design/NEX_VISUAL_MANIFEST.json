@@ -226,7 +226,7 @@
         },
         {
           "file": "web/public/nex/rig-v1/nex-rig-player.mjs",
-          "sha256": "ad3838f63a07101e93d0f0286f966753048c9629378737d57aa33317266c4db5",
+          "sha256": "9af9be425fbce416cff2fecd9f4511610e10a3992c1389ba90dc83220ed7313d",
           "source_branch_sha": "b7415ba4edb9b3abc3fba822c616449d2d312841 (PRs #175/#178 reconciled)"
         }
       ],

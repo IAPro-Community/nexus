@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { en, es, ptBR } from '../../i18n/resources';
 import {
+  announcementTargetForSurface,
   announcementsForSurface,
   announcementStorageKey,
   announcementTourIndex,
@@ -42,6 +43,7 @@ const sourcePaths = [
   '../agents/AgentsToolbar.tsx',
   '../agents/AgentRosterTable.tsx',
   '../agents/AgentRowMenu.tsx',
+  '../../workspace/terminals/TerminalsToolbar.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionReply.tsx',
   '../mobile/AgentInbox.tsx',
@@ -114,18 +116,19 @@ describe('release-aware contextual feature discovery', () => {
 
   it('only targets existing controls and matching guided steps', () => {
     for (const item of featureAnnouncements) {
-      const selector = item.target.match(/data-tour="([^"]+)"/)?.[1] || '';
-      const targetIsConditionalMonitoringControl =
-        selector === 'usage-monitoring-policy' &&
-        uiSources.includes("data-tour={canControl ? 'usage-monitoring-policy' : undefined}");
-      expect(
-        uiSources.includes(`data-tour="${selector}"`) || targetIsConditionalMonitoringControl,
-        item.id,
-      ).toBe(true);
       for (const surface of item.surfaces) {
+        const target = announcementTargetForSurface(item, surface);
+        const selector = target.match(/data-tour="([^"]+)"/)?.[1] || '';
+        const targetIsConditionalMonitoringControl =
+          selector === 'usage-monitoring-policy' &&
+          uiSources.includes("data-tour={canControl ? 'usage-monitoring-policy' : undefined}");
+        expect(
+          uiSources.includes(`data-tour="${selector}"`) || targetIsConditionalMonitoringControl,
+          item.id,
+        ).toBe(true);
         expect(
           featureTourSteps[surface].some(
-            (step) => step.target === item.target && step.id === item.tourStep,
+            (step) => step.target === target && step.id === item.tourStep,
           ),
           item.id,
         ).toBe(true);
@@ -164,15 +167,41 @@ describe('release-aware contextual feature discovery', () => {
     expect(key).not.toBe(announcementStorageKey(featureAnnouncements[1].id));
   });
 
-  it('invites previous mobile readers to discover direct typing and the optional editor', () => {
+  it('invites previous mobile readers to discover terminal recovery and direct typing', () => {
     const item = featureAnnouncements.find((entry) => entry.id === 'mobile-terminal');
     expect(item).toMatchObject({
-      revision: 2,
+      revision: 10,
       openSurface: 'terminals',
       phoneOnly: true,
       tourStep: 'watch-and-type',
     });
-    if (item) expect(isAnnouncementUnread(item, '1')).toBe(true);
+    if (item) expect(isAnnouncementUnread(item, '9')).toBe(true);
+  });
+
+  it('announces Mission admission recovery in both terminal surfaces', () => {
+    expect(
+      featureAnnouncements.find((entry) => entry.id === 'terminal-mission-admission-recovery'),
+    ).toMatchObject({
+      revision: 2,
+      openSurface: 'terminals',
+      surfaces: ['agent-terminal', 'mobile-terminal'],
+      target: '[data-tour="agent-terminal-follow"]',
+      targetsBySurface: { 'mobile-terminal': '[data-tour="mobile-terminal"]' },
+      tourStep: 'mission-admission-recovery',
+      title: 'discovery.terminalMissionRecoveryTitle',
+      summary: 'discovery.terminalMissionRecoveryBody',
+    });
+  });
+
+  it('announces the more specific mobile review outcomes', () => {
+    const item = featureAnnouncements.find((entry) => entry.id === 'mobile-start-review');
+    expect(item?.revision).toBe(4);
+    expect(ptBR.discovery.mobileStartBody).toContain('Uma recusa aparece separada');
+    expect(en.discovery.mobileStartBody).toContain('A refusal is shown separately');
+    expect(es.discovery.mobileStartBody).toContain('El rechazo se muestra por separado');
+    expect(ptBR.discovery.mobileStartBody).toContain('evidência de verificação');
+    expect(en.discovery.mobileStartBody).toContain('verification evidence');
+    expect(es.discovery.mobileStartBody).toContain('evidencia de verificación');
   });
 
   it('announces the separately opt-in preventive balancing control', () => {

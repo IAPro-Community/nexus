@@ -8,30 +8,33 @@ import {
 
 describe('Contextual feature tours', () => {
   it('provides real distinct step identifiers per surface', () => {
-    expect(Object.keys(featureTourSteps)).toEqual([
-      'composer-start',
-      'composer-session',
-      'composer-offline',
-      'direct-session',
-      'flow-library',
-      'flow-run',
-      'flow-editor',
-      'resources',
-      'agents',
-      'agent-terminal',
-      'browser-inspector',
-      'notifications',
-      'maestro',
-      'outputs',
-      'sessions',
-      'projects',
-      'mobile',
-      'mobile-terminal',
-      'overview',
-      'workspace',
-      'settings',
-      'chat',
-    ]);
+    expect(Object.keys(featureTourSteps).sort()).toEqual(
+      [
+        'composer-start',
+        'composer-session',
+        'composer-offline',
+        'direct-session',
+        'flow-library',
+        'flow-editor',
+        'flow-run',
+        'resources',
+        'agents',
+        'agent-terminal',
+        'browser-inspector',
+        'notifications',
+        'maestro',
+        'outputs',
+        'sessions',
+        'projects',
+        'mobile',
+        'mobile-terminal',
+        'overview',
+        'terminals',
+        'workspace',
+        'settings',
+        'chat',
+      ].sort(),
+    );
     for (const [surface, steps] of Object.entries(featureTourSteps)) {
       expect(steps.length, surface).toBeGreaterThan(0);
       const ids = new Set<string>();

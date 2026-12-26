@@ -173,13 +173,14 @@
 
 .watching {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nx-space-3);
+  display: block;
   padding: var(--nx-space-2) var(--nx-space-3);
   border-top: 1px solid var(--nx-border);
   background: var(--nx-bg-elevated);
+
+  > .tools {
+    padding: 0;
+  }
 
   p {
     min-width: 0;
@@ -203,15 +204,76 @@
 
 .typing {
   flex: 0 0 auto;
+  max-height: 60dvh;
+  overflow-y: auto;
   border-top: 1px solid var(--nx-border);
   background: var(--nx-bg-elevated);
 }
 
 .tools {
   display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  padding: var(--nx-space-1) var(--nx-space-2);
+}
+
+.toolsRow {
+  display: flex;
+  flex-wrap: nowrap;
   gap: var(--nx-space-1);
   align-items: center;
-  padding-inline-start: var(--nx-space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.primarySlot {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+}
+
+.typing .primarySlot,
+.typing .voice {
+  flex: 0 0 auto;
+}
+
+.extraKeys:not([hidden]) {
+  display: grid;
+  gap: var(--nx-space-1);
+}
+
+.extraTabs {
+  display: flex;
+  gap: var(--nx-space-1);
+}
+
+.extraTab {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface);
+  color: var(--nx-text-soft);
+  font: inherit;
+  font-size: var(--nx-font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  @include mixins.focus-visible-ring;
+
+  &[aria-selected='true'] {
+    border-color: var(--nx-accent);
+    background: var(--nx-accent-soft);
+    color: var(--nx-accent-text);
+    font-weight: 600;
+  }
+}
+
+.extraGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-1);
 }
 
 .voice button,
@@ -243,75 +305,75 @@
   margin: var(--nx-space-1) var(--nx-space-3) 0;
   color: var(--nx-text);
   font-size: var(--nx-font-size-sm);
+
+  &:empty {
+    margin-top: 0;
+  }
 }
 
-.keys,
-.suggestions {
-  min-width: 0;
-  display: flex;
-  gap: 6px;
-  padding: 6px var(--nx-space-2);
-  overflow-x: auto;
-  scrollbar-width: none;
+.draftPreview {
+  margin: var(--nx-space-2) var(--nx-space-3);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
 
-  button {
-    flex: 0 0 auto;
-    min-width: 46px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-    padding: 0 var(--nx-space-2);
-    border: 1px solid var(--nx-border);
-    border-radius: var(--nx-radius-md);
-    background: var(--nx-surface-2);
-    color: var(--nx-text);
-    font-family: inherit;
-    font-size: var(--nx-font-size-sm);
-    cursor: pointer;
-    touch-action: manipulation;
-    @include mixins.focus-visible-ring;
+  p {
+    max-height: 4.5rem;
+    margin: var(--nx-space-1) 0 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 
-    &:active {
-      background: var(--nx-surface-pressed);
-    }
+.key,
+.suggestions > button {
+  flex: 0 0 auto;
+  min-width: var(--nx-touch-min, 44px);
+  height: var(--nx-touch-min, 44px);
+  display: grid;
+  place-items: center;
+  padding: 0 var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-family: inherit;
+  font-size: var(--nx-font-size-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+  @include mixins.focus-visible-ring;
 
-    &[aria-pressed='true'] {
-      border-color: var(--nx-accent);
-      background: var(--nx-accent);
-      color: var(--nx-accent-contrast);
-    }
+  &:active {
+    background: var(--nx-surface-pressed);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--nx-accent);
+    background: var(--nx-accent);
+    color: var(--nx-accent-contrast);
   }
 }
 
 .draftLabel {
   flex: 1;
-  align-self: center;
-  font-size: var(--nx-font-size-sm);
   color: var(--nx-text-soft);
-  @include mixins.text-ellipsis;
-}
-
-.keys {
-  flex: 1;
-  padding-inline-start: 0;
-  scroll-snap-type: x proximity;
-
-  button {
-    scroll-snap-align: start;
-  }
+  font-size: var(--nx-font-size-sm);
 }
 
 .suggestions {
+  min-width: 0;
+  display: flex;
+  gap: var(--nx-space-1);
   flex-basis: 100%;
-  padding: 0;
+  overflow-x: auto;
 
   button {
     white-space: nowrap;
   }
-}
-
-.shiftTab {
-  white-space: nowrap;
 }
 
 .composer {
@@ -369,4 +431,19 @@
   border-color: var(--nx-accent);
   background: var(--nx-accent);
   color: var(--nx-accent-contrast);
+}
+
+@media (orientation: landscape) and (max-height: 450px) {
+  .header {
+    min-height: 44px;
+    padding: 0 var(--nx-space-1);
+  }
+
+  .switcher small {
+    display: none;
+  }
+
+  .tools {
+    padding: 2px var(--nx-space-2);
+  }
 }

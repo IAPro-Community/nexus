@@ -88,9 +88,9 @@ async function main() {
   await page.goto(`${apiOrigin}/p/${encodeURIComponent(project.id)}/work`, {
     waitUntil: 'domcontentloaded',
   });
-  await page
-    .getByLabel(/describe your idea|descreva sua ideia|describa su idea/i)
-    .fill('Improve authentication safely');
+  const goal = page.getByLabel(/describe your idea|descreva sua ideia|describa su idea/i);
+  await goal.waitFor({ state: 'visible', timeout: 30000 });
+  await goal.fill('Improve authentication safely');
   const createPromise = page.waitForResponse(
     (response) =>
       response.url().includes(`/api/v1/projects/${project.id}/composer-sessions`) &&

@@ -97,8 +97,10 @@ export class NexRigPlayer {
         throw new Error('NEX layer contract mismatch');
       }
       const moduleInfo = manifest.layers.filter((x) => x.role === 'floating-module');
-      const names = ['body_base.png', 'nex_source_original.png',
-        ...manifest.layers.map((x) => x.file)];
+      // The immutable original is provenance/reference artwork, not a layer
+      // used by this compositor. Loading it here made the whole approved rig
+      // fail when production correctly omitted source-only artwork.
+      const names = ['body_base.png', ...manifest.layers.map((x) => x.file)];
       const imagePairs = await Promise.all([...new Set(names)].map(async (name) =>
         [name, await loadImage(name)]));
       if (this.destroyed) return;

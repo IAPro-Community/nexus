@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -26,14 +27,13 @@ type HUDRuntimeAttention struct {
 // BuildHUDRuntimeAttention consumes only already-classified attention from
 // SessionHost/structured provider adapters. It does not regex terminal data,
 // start a provider probe or invent an interaction from the WAITING state alone.
+// Sessions opened with "nexus claude" outside a project count too: the person
+// who left one of them running needs the notice as much.
 func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID string) []HUDRuntimeAttention {
 	items := make([]HUDRuntimeAttention, 0)
 	projectID = strings.TrimSpace(projectID)
 	for _, session := range sessions {
 		if projectID != "" && session.ProjectID != projectID {
-			continue
-		}
-		if session.IsProviderScoped() {
 			continue
 		}
 		if session.State != registry.StateWaiting && session.State != registry.StateApproval {
@@ -43,12 +43,17 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 			continue
 		}
 		kind := strings.ToLower(strings.TrimSpace(session.PromptKind))
-		if kind != "yn" && kind != "choice" && kind != "free_text" {
+		// native_status: the agent itself said that it waits, without telling how
+		// to answer from outside the terminal.
+		if kind != "yn" && kind != "choice" && kind != "free_text" && kind != "native_status" {
 			continue
 		}
 		reason := strings.ToUpper(strings.TrimSpace(session.AttentionReason))
 		if session.AttentionKind != "needs_user" && reason != "QUESTION" && reason != "APPROVAL" {
 			continue
+		}
+		if session.AttentionRevision > 0 && session.AttentionSubmittedRevision >= session.AttentionRevision {
+			continue // answered; the agent has not reacted yet
 		}
 		if session.RuntimeID == "" || !session.HostLive() {
 			continue
@@ -61,7 +66,7 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 		}
 		items = append(items, HUDRuntimeAttention{
 			RuntimeID: session.RuntimeID, AgentID: session.AgentID,
-			ProjectID: session.ProjectID, ProjectName: session.ProjectName,
+			ProjectID: session.ProjectID, ProjectName: runtimeProjectName(session),
 			Provider: session.ProviderID, Reason: reason, PromptKind: kind,
 			Fingerprint: fp, UpdatedAt: session.UpdatedAt,
 		})
@@ -76,6 +81,19 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 		items = items[:50]
 	}
 	return items
+}
+
+// runtimeProjectName falls back to the folder name of sessions opened outside
+// a project. The full path stays on this computer.
+func runtimeProjectName(session registry.RuntimeSession) string {
+	if name := strings.TrimSpace(session.ProjectName); name != "" {
+		return name
+	}
+	name := filepath.Base(strings.TrimSpace(session.Workspace))
+	if name == "." || name == string(filepath.Separator) {
+		return ""
+	}
+	return name
 }
 
 // HUDAttentionPayload names the blocked task — project and agent/provider —

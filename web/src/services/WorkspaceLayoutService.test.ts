@@ -234,6 +234,72 @@ describe('WorkspaceLayoutService', () => {
     expect(service.listNamedSnapshots()[0].layout.model.root.kind).toBe('stack');
   });
 
+  it('removes one-shot Agent prompts from new and legacy named snapshots', () => {
+    const layout = service.load(fallback);
+    const terminal = {
+      id: 'agent:agent-one:terminal',
+      logicalKey: 'agent:agent-one:terminal',
+      viewId: 'view:agent:agent-one:terminal',
+      type: 'terminal' as const,
+      title: 'Agent terminal',
+      data: {
+        agentId: 'agent-one',
+        initialPrompt: 'private one-shot request',
+        initialPromptId: 'prompt-once',
+      },
+    };
+    layout.model = openSurface(layout.model, terminal);
+
+    const saved = service.saveNamedSnapshot('with pending request', layout);
+    expect(JSON.stringify(saved.layout)).not.toContain('private one-shot request');
+    expect(JSON.stringify(saved.layout)).not.toContain('prompt-once');
+
+    const legacy = {
+      ...saved,
+      id: 'snap_legacy_prompt',
+      layout: { ...layout, model: openSurface(fallback, terminal) },
+    };
+    mockLocalStorage.setItem(service.namedSnapshotsStorageKey, JSON.stringify([legacy]));
+    const migrated = service.listNamedSnapshots();
+    expect(JSON.stringify(migrated)).not.toContain('private one-shot request');
+    expect(mockLocalStorage.getItem(service.namedSnapshotsStorageKey)).not.toContain(
+      'private one-shot request',
+    );
+
+    const restored = service.restoreNamedSnapshot('snap_legacy_prompt', fallback);
+    expect(JSON.stringify(restored.model)).not.toContain('private one-shot request');
+    expect(JSON.stringify(restored.model)).not.toContain('prompt-once');
+  });
+
+  it('cleans one-shot prompts from alternate layouts before remote serialization', () => {
+    const layout = service.load(fallback);
+    const alternateModel = openSurface(layout.model, {
+      id: 'alternate-prompt-terminal',
+      logicalKey: 'alternate-prompt-terminal',
+      viewId: 'view:alternate-prompt-terminal',
+      type: 'terminal',
+      title: 'Agent terminal',
+      data: {
+        agentId: 'agent-one',
+        initialPrompt: 'pending private request',
+        initialPromptId: 'prompt-once',
+      },
+    });
+    const normalized = service.normalize({
+      ...layout,
+      alternateFeatureLayout: {
+        profile: 'full',
+        model: alternateModel,
+        presentation: layout.presentation,
+      },
+    });
+
+    expect(JSON.stringify(normalized.alternateFeatureLayout)).not.toContain(
+      'pending private request',
+    );
+    expect(JSON.stringify(normalized.alternateFeatureLayout)).not.toContain('prompt-once');
+  });
+
   it('restores a named snapshot as the current layout', () => {
     const layout = service.load(fallback);
     const snapshot = service.saveNamedSnapshot('before split', layout);

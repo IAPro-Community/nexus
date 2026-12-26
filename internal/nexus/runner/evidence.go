@@ -88,9 +88,6 @@ func mutationPaths(ctx context.Context, workspace string) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	if len(out) > maxReceiptFiles {
-		out = out[:maxReceiptFiles]
-	}
 	return out
 }
 

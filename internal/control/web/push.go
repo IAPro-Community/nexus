@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,6 +28,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // Web Push (VAPID + aes128gcm) is implemented on the standard library only:
@@ -103,7 +105,7 @@ func publicOnlyClient() *http.Client {
 			return err
 		}
 		ip := net.ParseIP(host)
-		if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		if !isPublicPushAddress(ip) {
 			return errPrivatePushAddress
 		}
 		return nil
@@ -112,6 +114,19 @@ func publicOnlyClient() *http.Client {
 		Timeout:   pushSendTimeout,
 		Transport: &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true},
 	}
+}
+
+// IsGlobalUnicast includes the shared carrier-grade NAT range used by
+// Tailscale. Remote push endpoints must be publicly routable, not merely
+// outside RFC 1918/private address space.
+func isPublicPushAddress(ip net.IP) bool {
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	if ipv4 := ip.To4(); ipv4 != nil && ipv4[0] == 100 && ipv4[1]&0xc0 == 0x40 {
+		return false // 100.64.0.0/10 shared address space
+	}
+	return true
 }
 
 func newPushService(storeDir string) (*pushService, error) {
@@ -295,6 +310,10 @@ func (p *pushService) NotifyEach(build func(PushSubscription) []byte) PushResult
 		}
 		result.Attempted++
 		status, err := p.deliver(sub, payload)
+		if err != nil {
+			// Never the endpoint or the transport error: both identify the device.
+			slog.Warn("push delivery failed", "status", status)
+		}
 		switch {
 		case err == nil:
 			result.Delivered++
@@ -348,6 +367,31 @@ func (p *pushService) deliver(sub PushSubscription, payload []byte) (int, error)
 	return resp.StatusCode, fmt.Errorf("push endpoint returned %d", resp.StatusCode)
 }
 
+// resolveVAPIDSubject returns a validated RFC 8292 subject from
+// NEXUS_VAPID_SUBJECT (mailto: or https://), falling back to the local default.
+func resolveVAPIDSubject() string {
+	rawEnv := os.Getenv("NEXUS_VAPID_SUBJECT")
+	if strings.IndexFunc(rawEnv, unicode.IsControl) >= 0 {
+		return pushVAPIDSubject
+	}
+	raw := strings.TrimSpace(rawEnv)
+	if raw == "" || strings.ContainsAny(raw, " \t\r\n") {
+		return pushVAPIDSubject
+	}
+	if strings.HasPrefix(raw, "mailto:") {
+		addr := strings.TrimPrefix(raw, "mailto:")
+		local, domain, ok := strings.Cut(addr, "@")
+		if ok && local != "" && domain != "" && !strings.Contains(domain, "@") {
+			return raw
+		}
+		return pushVAPIDSubject
+	}
+	if parsed, err := url.Parse(raw); err == nil && parsed.Scheme == "https" && parsed.Host != "" {
+		return raw
+	}
+	return pushVAPIDSubject
+}
+
 // vapidToken builds the ES256 JWT required by RFC 8292.
 func (p *pushService) vapidToken(endpoint string) (string, error) {
 	audience, err := url.Parse(endpoint)
@@ -362,7 +406,7 @@ func (p *pushService) vapidToken(endpoint string) (string, error) {
 	claims, err := json.Marshal(map[string]any{
 		"aud": audience.Scheme + "://" + audience.Host,
 		"exp": p.now().Add(pushVAPIDLifetime).Unix(),
-		"sub": pushVAPIDSubject,
+		"sub": resolveVAPIDSubject(),
 	})
 	if err != nil {
 		return "", err

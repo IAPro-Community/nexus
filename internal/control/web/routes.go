@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
@@ -31,11 +33,24 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 	if deps.server != nil && deps.api != nil && deps.api.runtimes != nil {
 		runtimes := deps.api.runtimes
 		deps.server.runtimeAttention = func(ctx context.Context) ([]registry.RuntimeSession, error) {
-			all, err := runtimes.ListVisible(ctx)
+			// Every session, also those opened with "nexus claude" outside a
+			// project: they are the ones left alone most often.
+			all, err := runtimes.List(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return namedPendingAgents(all), nil
+		}
+		deps.server.runtimeFinished = func(ctx context.Context) ([]nexus.FinishedRuntime, error) {
+			all, err := runtimes.List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			finished := nexus.DefaultAgentFinishWatcher().Observe(all, time.Now())
+			for i := range finished {
+				finished[i].Session = withAgentName(finished[i].Session)
+			}
+			return finished, nil
 		}
 	}
 	registerControlRoutes(mux, deps)

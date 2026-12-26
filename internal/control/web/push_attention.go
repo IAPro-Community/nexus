@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,9 +44,13 @@ type attentionSnapshot struct {
 	agent       string
 	project     string
 	projectID   string
+	finished    string // why the agent stopped; empty while it waits
 }
 
 func attentionKey(item attentionSnapshot) string {
+	if item.finished != "" {
+		return "finished|" + item.fingerprint
+	}
 	if item.runtimeID != "" {
 		return "runtime|" + item.runtimeID + "|" + item.fingerprint + "|" + strconv.FormatUint(item.revision, 10)
 	}
@@ -153,16 +159,76 @@ func namedPendingAgents(all []registry.RuntimeSession) []registry.RuntimeSession
 		if !runtimeNeedsUser(sess) {
 			continue
 		}
-		if agentID, err := nexus.Default().ResolveAgentByRuntimeID(sess.RuntimeID); err == nil {
-			if st, err := nexus.Default().OpenProject(); err == nil {
-				if agent, err := st.GetAgent(agentID, ""); err == nil && agent.Name != "" {
-					sess.Title = agent.Name
-				}
-			}
-		}
-		pending = append(pending, sess)
+		pending = append(pending, withAgentName(sess))
 	}
 	return pending
+}
+
+// withAgentName titles a session with the agent's own name. A session without
+// one gets its provider: the terminal title may quote what was asked.
+func withAgentName(sess registry.RuntimeSession) registry.RuntimeSession {
+	sess.Title = providerLabel(sess.ProviderID)
+	if sess.ProjectName == "" && sess.Workspace != "" {
+		sess.ProjectName = filepath.Base(sess.Workspace)
+	}
+	if agentID, err := nexus.Default().ResolveAgentByRuntimeID(sess.RuntimeID); err == nil {
+		if st, err := nexus.Default().OpenProject(); err == nil {
+			if agent, err := st.GetAgent(agentID, ""); err == nil && agent.Name != "" {
+				sess.Title = agent.Name
+			}
+		}
+	}
+	return sess
+}
+
+func providerLabel(provider string) string {
+	switch provider {
+	case "":
+		return "Nexus"
+	case "agy", "omp":
+		return strings.ToUpper(provider)
+	case "opencode":
+		return "OpenCode"
+	}
+	return strings.ToUpper(provider[:1]) + provider[1:]
+}
+
+func snapshotFromFinished(item nexus.FinishedRuntime) attentionSnapshot {
+	snapshot := snapshotFromRuntime(item.Session)
+	snapshot.fingerprint, snapshot.finished = item.Key, item.Reason
+	snapshot.approval, snapshot.summary = false, ""
+	return snapshot
+}
+
+func finishedCategory(reason string) notify.Category {
+	if reason == nexus.FinishReasonError {
+		return notify.CategoryCriticalFailure
+	}
+	return notify.CategoryCompletionRecovery
+}
+
+// announceFinished shows on this computer which agents ended. The notifier
+// applies the user's choices, keeps quiet while the HUD does it, and never
+// repeats an episode.
+func (s *Server) announceFinished(ctx context.Context) {
+	if s.runtimeFinished == nil {
+		return
+	}
+	finished, err := s.runtimeFinished(ctx)
+	if err != nil {
+		return
+	}
+	for _, item := range finished {
+		what := "terminou a atividade"
+		if item.Reason == nexus.FinishReasonError {
+			what = "parou com erro"
+		}
+		_ = notify.Default().Notify(notify.Payload{
+			Title:    "Nexus · " + item.Session.Title + " " + what,
+			Body:     firstNonEmpty(item.Session.ProjectName, "Abra o Nexus para ver."),
+			Category: finishedCategory(item.Reason), EpisodeKey: item.Key,
+		})
+	}
 }
 
 func snapshotFromRuntime(sess registry.RuntimeSession) attentionSnapshot {
@@ -216,6 +282,8 @@ func (s *Server) runAttentionPush(ctx context.Context) {
 			continue
 		case <-ticker.C:
 		}
+		// Also without a subscribed phone: the HUD shows the same ends.
+		s.announceFinished(ctx)
 		s.pollAttention(ctx, tracker)
 	}
 }
@@ -293,6 +361,17 @@ func (s *Server) pendingAttention(ctx context.Context) ([]attentionSnapshot, boo
 		for _, sess := range runtimes {
 			if runtimeNeedsUser(sess) {
 				pending = append(pending, snapshotFromRuntime(sess))
+			}
+		}
+	}
+	if s.runtimeFinished != nil {
+		finished, err := s.runtimeFinished(ctx)
+		if err != nil {
+			return nil, false
+		}
+		for _, item := range finished {
+			if notify.CategoryEnabled(finishedCategory(item.Reason)) {
+				pending = append(pending, snapshotFromFinished(item))
 			}
 		}
 	}

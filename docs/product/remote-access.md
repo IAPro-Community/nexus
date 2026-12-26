@@ -45,8 +45,11 @@ Nas próximas vezes, basta tocar em **Abrir**.
   permissões do dono, inclusive para adicionar projetos. Pedidos vindos de
   proxy ou túnel nunca contam como locais, e aparelhos pareados não adicionam
   projetos nem navegam nas pastas do computador.
-- **Notificações:** a inscrição do Web Push pertence ao endereço do túnel. Ela
-  deixa de valer quando esse endereço muda.
+- **Notificações:** avisos ativados pelo Connect (`push.subscribe`) usam o
+  endereço fixo e continuam válidos mesmo quando o link do túnel muda ou a
+  sessão do túnel expira, até que o aparelho seja revogado. Uma inscrição feita
+  diretamente no hostname temporário do Quick Tunnel deixa de valer quando esse
+  endereço muda ou quando a sessão expira (4 h ociosa / 24 h absoluta).
 
 ## A interface no celular
 
@@ -73,7 +76,7 @@ um por agente.
 
 - Ao tocar em **Digitar**, escreva diretamente no terminal. Se o teclado estiver
   fechado, toque na área do terminal. **Tab** pede ao programa aberto que complete
-  o texto. Deslize a barra lateralmente para ver mais teclas. **Ctrl** modifica a
+  o texto. Use **Mais teclas do terminal** para acessar setas, Shift+Tab e outros atalhos. **Ctrl** modifica a
   próxima letra, por exemplo **Ctrl** e depois **C** para interromper.
 - **Texto** abre um editor opcional. O botão de teclado volta ao terminal e guarda
   o rascunho. Digite `git st` ou, em um agente reconhecido, `/` para ver sugestões
@@ -92,9 +95,12 @@ por toque, porque o agente pode abrir com uma confirmação própria. As opçõe
 continuam em **Avançado**.
 
 **Ver alterações**, nos agentes concluídos, abre a pasta em que o agente trabalhou:
-lista de arquivos, depois um arquivo por vez em formato unificado. Dali é possível
-pedir um ajuste ao agente. O commit exige confirmação. Em um aparelho somente leitura,
-as alterações aparecem sem essas ações.
+lista de arquivos, depois um arquivo por vez em formato unificado. Abra **Pedir
+ajuste neste arquivo**, confira o destinatário e escreva o pedido. Ao trocar de
+arquivo ou de agente, o formulário guarda cada rascunho enquanto a revisão está
+aberta. Se a pasta do agente estiver indisponível, a revisão informa o erro. O
+commit exige confirmação. Em um aparelho somente leitura, as alterações aparecem
+sem essas ações.
 
 **Avisos** cobrem missões e perguntas ou aprovações dos agentes, com o mesmo critério
 da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
@@ -239,9 +245,9 @@ duas variáveis, ele roda no Quick Tunnel e reporta a mudança de origem.
 
 ## Notificações no celular (Web Push)
 
-Em **Configurações → Acesso remoto**, o card **Notificações no celular** ativa o Web Push no aparelho. O navegador pede a permissão, registra a assinatura (`PushManager.subscribe`) e o Nexus guarda apenas o material criptográfico necessário — a chave pública do aparelho e o segredo de autenticação — indexado pelo hash do endpoint, nunca pelo endpoint em claro.
+Em **Configurações → Acesso remoto**, o card **Notificações no celular** ativa o Web Push no aparelho. O navegador pede a permissão, registra a assinatura (`PushManager.subscribe`) e o Nexus guarda o material criptográfico necessário — a chave pública do aparelho e o segredo de autenticação — indexado pelo hash do endpoint e sem registrar o endpoint em logs; a URL do endpoint é persistida apenas localmente em `push.json` para que o servidor consiga entregar os pushes cifrados ao serviço do navegador.
 
-A notificação chega quando **um novo episódio de atenção** aparece na projeção que a própria tela de atenção lê. Um watcher de 30 s compara o estado pendente com o que já foi anunciado: o episódio novo notifica, a reconferência do mesmo episódio fica em silêncio, e um episódio resolvido e reaberto notifica de novo. O conteúdo enviado é a pergunta ou o resumo pendente — nunca o conteúdo do workspace. O payload é cifrado para o aparelho (RFC 8291, `aes128gcm`) e autenticado com VAPID (ES256).
+A notificação chega quando **um novo episódio de atenção** aparece na projeção que a própria tela de atenção lê. Um watcher de 5 s compara o estado pendente com o que já foi anunciado: o episódio novo notifica, a reconferência do mesmo episódio fica em silêncio, e um episódio resolvido e reaberto notifica de novo. O conteúdo enviado é a pergunta ou o resumo pendente — nunca o conteúdo do workspace. O payload é cifrado para o aparelho (RFC 8291, `aes128gcm`) e autenticado com VAPID (ES256). Para entrega real em serviços APNs/FCM, configure `NEXUS_VAPID_SUBJECT` com um endereço `mailto:contato@dominio` ou URL `https://` válida.
 
 O envio de teste (`Enviar teste`) fica disponível só na sessão do host, para que um celular pareado não use o canal para spam dos outros aparelhos.
 

@@ -1,0 +1,33 @@
+.state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+  font-weight: 650;
+  white-space: nowrap;
+
+  &[data-terminal-state='needs_user'] {
+    color: var(--nx-warning);
+  }
+
+  &[data-terminal-state='working'] {
+    color: var(--nx-accent-text);
+  }
+
+  &[data-terminal-state='completed'] {
+    color: var(--nx-success);
+  }
+
+  &[data-terminal-state='error'] {
+    color: var(--nx-danger);
+  }
+}
+
+.unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}

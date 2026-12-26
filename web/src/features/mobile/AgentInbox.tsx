@@ -5,6 +5,7 @@ import { Button, EmptyState, InlineAlert } from '../../design-system';
 import { FeatureTour } from '../work/FeatureTour';
 import { AgentInboxRow } from './AgentInboxRow';
 import { countNeedsYou, type AgentInboxItem, type AgentInboxSection } from './agentInboxModel';
+import { InstallAppInvite } from './InstallAppInvite';
 import { PushInvite } from './PushInvite';
 import { useSessionRole } from '../../shared/useSessionRole';
 import styles from './AgentInbox.module.scss';
@@ -39,7 +40,13 @@ export const AgentInbox: React.FC<{
         )}
       </header>
       {viewer ? <InlineAlert tone="info">{t('mobile.viewerNotice')}</InlineAlert> : null}
-      <PushInvite />
+      {/* Whoever is waiting comes first; the offer can follow. */}
+      {waiting === 0 && (
+        <>
+          <PushInvite />
+          <InstallAppInvite />
+        </>
+      )}
       {sections.length === 0 ? (
         <EmptyState
           icon={<Bot size={28} aria-hidden="true" />}
@@ -65,6 +72,12 @@ export const AgentInbox: React.FC<{
           </ul>
         </section>
       ))}
+      {waiting > 0 && (
+        <>
+          <PushInvite />
+          <InstallAppInvite />
+        </>
+      )}
     </div>
   );
 };

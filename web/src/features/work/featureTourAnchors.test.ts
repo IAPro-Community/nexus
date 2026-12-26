@@ -33,6 +33,7 @@ const sourceFiles = [
   '../usage/ManagerOverviewPanel.tsx',
   '../usage/ManagerReportsPanel.tsx',
   '../usage/UsageBalancingPanel.tsx',
+  '../../workspace/terminals/TerminalsToolbar.tsx',
   '../../nexus/AgentTerminal.tsx',
   '../../components/AttentionReply.tsx',
   '../mobile/AgentInbox.tsx',

@@ -3,7 +3,9 @@ package web
 import (
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/flags"
 	"github.com/IAPro-Community/nexus/internal/nexus"
@@ -45,6 +47,10 @@ func (h *NexusHandler) handleHUDState(w http.ResponseWriter, r *http.Request) {
 	state.RuntimeAttention = nexus.BuildHUDRuntimeAttention(
 		registry.DefaultRegistry().List(), strings.TrimSpace(r.URL.Query().Get("project_id")),
 	)
+	state.RuntimeFinished = []nexus.HUDRuntimeAttention{}
+	if notify.CategoryEnabled(notify.CategoryCompletionRecovery) {
+		state.RuntimeFinished = nexus.DefaultAgentFinishWatcher().Pending(state.ProjectID, time.Now())
+	}
 	recordNexHubFromRequest(r)
 	writeJSON(w, http.StatusOK, hudResponse{
 		Enabled: true,

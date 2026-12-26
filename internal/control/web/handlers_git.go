@@ -39,15 +39,18 @@ type ProjectGitDiffFilePatch struct {
 
 // ProjectGitDiffResponse is returned by GET /api/v1/projects/:id/git/diff.
 type ProjectGitDiffResponse struct {
-	ProjectID   string                    `json:"project_id"`
-	Dir         string                    `json:"dir"`
-	Branch      string                    `json:"branch"`
-	Files       []ProjectGitDiffFile      `json:"files"`
-	FilePatches []ProjectGitDiffFilePatch `json:"file_patches,omitempty"`
-	DiffText    string                    `json:"diff_text"`
-	Truncated   bool                      `json:"truncated"`
-	IsClean     bool                      `json:"is_clean"`
-	CommitDraft *gitops.CommitDraft       `json:"commit_draft,omitempty"`
+	ProjectID        string                      `json:"project_id"`
+	Dir              string                      `json:"dir"`
+	Branch           string                      `json:"branch"`
+	IndexHead        string                      `json:"index_head,omitempty"`
+	IndexFingerprint string                      `json:"index_fingerprint,omitempty"`
+	Files            []ProjectGitDiffFile        `json:"files"`
+	FilePatches      []ProjectGitDiffFilePatch   `json:"file_patches,omitempty"`
+	DiffText         string                      `json:"diff_text"`
+	Truncated        bool                        `json:"truncated"`
+	IsClean          bool                        `json:"is_clean"`
+	CommitDraft      *gitops.CommitDraft         `json:"commit_draft,omitempty"`
+	Verification     *ProjectGitDiffVerification `json:"verification,omitempty"`
 }
 
 // ProjectGitBranchesResponse is returned by GET /api/v1/projects/:id/git/branches
@@ -353,6 +356,11 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 	if branch == "" {
 		branch = proj.DefaultBranch
 	}
+	stagedPreview, stagedPreviewErr := projectGitClient().PreviewStaged(ctx, targetDir)
+	indexHead, indexFingerprint := "", ""
+	if stagedPreviewErr == nil {
+		indexHead, indexFingerprint = stagedPreview.Head, stagedPreview.Fingerprint
+	}
 
 	changes, err := projectGitClient().Status(ctx, targetDir)
 	if err != nil {
@@ -438,16 +446,25 @@ func (h *NexusHandler) handleProjectGitDiff(w http.ResponseWriter, r *http.Reque
 	if proposal, ok := gitops.SuggestStagedCommit(changes); ok && scope != "unstaged" {
 		draft = &proposal
 	}
+	isClean := len(changes) == 0 && len(diffOut) == 0
+	currentHead := indexHead
+	if currentHead == "" {
+		currentHead = readGitHeadSHA(ctx, targetDir)
+	}
+	verification := resolveProjectGitDiffVerification(st, proj.ID, targetDir, branch, currentHead)
 	writeJSON(w, http.StatusOK, ProjectGitDiffResponse{
-		ProjectID:   proj.ID,
-		Dir:         targetDir,
-		Branch:      branch,
-		Files:       files,
-		FilePatches: filePatches,
-		DiffText:    string(diffOut),
-		Truncated:   truncated,
-		IsClean:     len(changes) == 0 && len(diffOut) == 0,
-		CommitDraft: draft,
+		ProjectID:        proj.ID,
+		Dir:              targetDir,
+		Branch:           branch,
+		IndexHead:        indexHead,
+		IndexFingerprint: indexFingerprint,
+		Files:            files,
+		FilePatches:      filePatches,
+		DiffText:         string(diffOut),
+		Truncated:        truncated,
+		IsClean:          isClean,
+		CommitDraft:      draft,
+		Verification:     verification,
 	})
 }
 

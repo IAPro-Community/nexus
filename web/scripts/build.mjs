@@ -7,7 +7,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 import { scopeCssModule } from './css-module-scope.mjs';
-import { serviceWorkerBuildId } from './service-worker-build-id.mjs';
+import { stampServiceWorker } from './service-worker-build-id.mjs';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(webDir, '..');
@@ -35,6 +35,11 @@ const NON_RUNTIME_PUBLIC_PATHS = new Set([
   'nex/hybrid-v1/nex_source_original.png',
   'nex/hybrid-v1/reconstructed_idle.png',
   'nex/nex-site-hero.svg',
+  // Horizontal brand artwork remains in source/public for docs and brand
+  // handoff. The runtime has no consumer for these two duplicate logo files;
+  // logo.png remains the compatibility asset copied below.
+  'nexus-logo.png',
+  'nexus-logo-dark.png',
 ]);
 
 // esbuild never rewrites declaration values that carry a custom property
@@ -218,21 +223,27 @@ if (existsSync(publicDir)) {
       return !NON_RUNTIME_PUBLIC_PATHS.has(relative(publicDir, src).replaceAll('\\', '/'));
     },
   });
-}
-const serviceWorkerPath = resolve(distDir, 'sw.js');
-if (existsSync(serviceWorkerPath)) {
-  const serviceWorker = await readFile(serviceWorkerPath, 'utf8');
-  const buildAssets = await Promise.all(
-    (await readdir(distDir, { recursive: true }))
-      .filter((entry) => typeof entry === 'string' && entry.endsWith('.js'))
-      .map(async (entry) => ({ name: entry, content: await readFile(resolve(distDir, entry)) })),
-  );
-  const buildId = serviceWorkerBuildId(buildAssets);
-  if (!serviceWorker.includes('__NEXUS_BUILD_ID__')) {
-    throw new Error('Service worker is missing the build ID placeholder');
+
+// Validate the files the approved NEX rig actually paints after public assets
+// have been filtered. Keep provenance-only source art out of the runtime
+// bundle while guaranteeing that every composited layer is shipped.
+const nexRigRoot = resolve(distDir, 'nex/hybrid-v1');
+const nexRigManifest = JSON.parse(
+  await readFile(resolve(nexRigRoot, 'manifest.json'), 'utf8'),
+);
+const requiredNexRigAssets = new Set([
+  'nex/rig-v1/nex-rig-player.mjs',
+  'nex/rig-v1/nex-motion-core.mjs',
+  'nex/hybrid-v1/body_base.png',
+  ...nexRigManifest.layers.map((layer) => `nex/hybrid-v1/${layer.file}`),
+]);
+for (const asset of requiredNexRigAssets) {
+  if (!existsSync(resolve(distDir, asset))) {
+    throw new Error(`NEX rig runtime asset missing from production build: ${asset}`);
   }
-  await writeFile(serviceWorkerPath, serviceWorker.replaceAll('__NEXUS_BUILD_ID__', buildId));
 }
+}
+const serviceWorkerTemplate = resolve(publicDir, 'sw.js');
 // The HUD renders the locked NEX-ID-v1 hud-32bit idle atlas (see
 // web/src/features/hud/nexIdleAtlas.ts). The previous vector SVG export was
 // retired with the rejected vector direction; the raster asset is the
@@ -252,6 +263,10 @@ const logo = existsSync(resolve(webDir, 'public/logo.png'))
   ? resolve(webDir, 'public/logo.png')
   : resolve(repoDir, 'logo.png');
 if (existsSync(logo)) await cp(logo, resolve(distDir, 'logo.png'));
+// Stamped last: the worker is bound to every file the server will answer with.
+if (existsSync(serviceWorkerTemplate)) {
+  await stampServiceWorker(distDir, serviceWorkerTemplate);
+}
 
 const manifest = {
   files: [

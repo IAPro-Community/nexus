@@ -230,6 +230,10 @@ var ErrAttentionInput = errors.New("invalid quick response input")
 // be resent. Retrying it only reads the persisted delivery outcome.
 var ErrAttentionDeliveryUncertain = errors.New("attention delivery uncertain")
 
+// ErrAttentionHostIncompatible means the running SessionHost binary does not
+// support the dedicated attention-response RPC, so the revision stays usable.
+var ErrAttentionHostIncompatible = errors.New("runtime host does not support attention responses")
+
 func attentionOperationDigest(expected registry.AttentionResponseExpectation, operation registry.AttentionOperation, value string) string {
 	encoded, _ := json.Marshal(struct {
 		Expectation registry.AttentionResponseExpectation
@@ -276,6 +280,9 @@ func (s *RuntimeApplicationService) RespondToAttention(
 		if sess.PromptKind == "yn" && !strings.EqualFold(input, "y") && !strings.EqualFold(input, "n") {
 			return ErrAttentionInput
 		}
+		if err := registry.ValidateHostBinaryCompatibility(sess); err != nil {
+			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
+		}
 	}
 	digest := attentionOperationDigest(expected, registry.AttentionOperationResponse, input)
 	claim, err := s.registry.ClaimAttentionOperation(runtimeID, expected, registry.AttentionOperationResponse, digest, "")
@@ -293,8 +300,12 @@ func (s *RuntimeApplicationService) RespondToAttention(
 		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
 	}
 	defer client.Close()
-	_, err = client.SendContext(ctx, protocol.CmdInput, protocol.InputPayload{Data: input + "\n"})
+	resp, err := client.SendContext(ctx, protocol.CmdRespondToAttention, protocol.AttentionResponsePayload{Text: input})
 	if err != nil {
+		if resp.Version != 0 && !resp.OK && strings.Contains(strings.ToLower(resp.Error), "unknown command") {
+			_ = s.registry.ReleaseAttentionOperation(runtimeID, expected, digest)
+			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
+		}
 		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
 		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
 	}

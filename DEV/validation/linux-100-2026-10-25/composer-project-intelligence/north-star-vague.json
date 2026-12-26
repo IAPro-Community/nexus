@@ -1,11 +1,11 @@
 {
-  "project_id": "prj_06GYBG1XBS7VHPWM1S6BZYFBX4",
-  "composer_session_id": "cmp_06GYBG2XSKY79P0B341XYHAK58",
+  "project_id": "prj_06HB0MKV90FTNGG2FX733T9FD0",
+  "composer_session_id": "cmp_06HB0MM96AFAHDVJC3YKC28408",
   "initial_blocking_questions": 1,
   "resolved_blocking_questions": 1,
-  "grounded_frontend_test_command": "test=vitest run · observed 2026-11-16T19:05:50.74969552Z",
+  "grounded_frontend_test_command": "test=vitest run · observed 2026-12-26T03:08:47.902288986Z",
   "complete_prompt_blocking_questions": 0,
-  "plan_id": "plan_06GYBG3JN8C4GHGHSA92NZ42GR",
+  "plan_id": "plan_06HB0MMWC7WNSH9HMCV3A4D434",
   "revision": 1,
   "preview_ready": false,
   "step_count": 5,
@@ -17,7 +17,7 @@
     "Verification: no provider accounts discovered"
   ],
   "context_manifest": {
-    "fingerprint": "334ac8d24708a3ab9c2a6928d23e4db7bb5afd61abd5b848df44a035e20e02de",
+    "fingerprint": "9f9b579ea24d2e83e1c01f4e3e1299f828bc6f4b76c90518c7448f306741c5c5",
     "budget": {
       "max_estimated_tokens": 8000,
       "used_estimated_tokens": 153,

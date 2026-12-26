@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,5 +173,27 @@ func TestReceiptChangedFilesIncludesCommittedPathWithSpaces(t *testing.T) {
 	got := receiptChangedFiles(context.Background(), workspace, base, result, map[string]string{}, map[string]string{})
 	if len(got) != 1 || got[0] != "file with space.txt" {
 		t.Fatalf("committed change lost or path split: %#v", got)
+	}
+}
+
+func TestWorkspaceVerificationFingerprintIncludesPathsBeyondReceiptLimit(t *testing.T) {
+	workspace := t.TempDir()
+	if out, err := exec.Command("git", "init", "-b", "main", workspace).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	for i := 0; i <= maxReceiptFiles; i++ {
+		path := filepath.Join(workspace, fmt.Sprintf("untracked-%03d.txt", i))
+		if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := WorkspaceVerificationFingerprint(context.Background(), workspace)
+	lastPath := filepath.Join(workspace, fmt.Sprintf("untracked-%03d.txt", maxReceiptFiles))
+	if err := os.WriteFile(lastPath, []byte("after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := WorkspaceVerificationFingerprint(context.Background(), workspace)
+	if before == "" || after == "" || before == after {
+		t.Fatalf("verification fingerprint ignored a mutation after the %d-file receipt limit: before=%q after=%q", maxReceiptFiles, before, after)
 	}
 }

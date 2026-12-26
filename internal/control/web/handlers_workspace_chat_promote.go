@@ -49,7 +49,7 @@ var errPromotionCanceled = errors.New("workspace chat promotion was canceled")
 // errTeamExecutionDisabled reports that a NEW approval was attempted while the
 // Composer+Flow capability is off. It never applies to a replay of an approval
 // that already happened: replaying a durable record is not a new execution.
-var errTeamExecutionDisabled = errors.New("team execution is disabled: enable NEXUS_FEATURES_ENABLED=true with NEXUS_FEATURE_COMPOSER=true and NEXUS_FEATURE_FLOW=true")
+var errTeamExecutionDisabled = errors.New("team execution is turned off: turn on Composer, Flow and Missions in Settings > Features")
 
 // WorkspaceChatPromotionStep is one team step and its honest state.
 type WorkspaceChatPromotionStep struct {

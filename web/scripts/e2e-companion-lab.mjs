@@ -24,6 +24,8 @@ const evidenceDir =
   path.resolve(repoRoot, 'DEV', 'validation', 'current', 'companion-lab');
 const captureDir = path.join(evidenceDir, 'captures');
 if (!existsSync(captureDir)) mkdirSync(captureDir, { recursive: true });
+const rigRequired =
+  process.env.NEXUS_E2E_REQUIRE_RIG === '1' || process.env.NEXUS_E2E_ALLOW_RIG_FALLBACK !== '1';
 
 const emptyAttention = {
   needs_you: [],
@@ -79,6 +81,16 @@ async function main() {
     };
     attachCollectors(page);
     await seedFixtureProject(wailsContext, bootstrapUrl, isolatedProjectPath);
+    await context.route('**/api/v1/system/features', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          global: true,
+          features: { COMPOSER: true, FLOW: true, MISSIONS: true },
+        }),
+      }),
+    );
     await page.addInitScript(() => {
       window.localStorage.setItem(
         'iapro:nexus:hud:presentation:v1',
@@ -89,14 +101,16 @@ async function main() {
     // Explicitly fixture-isolated Core projection. The production runtime is
     // never touched: these routes only exist inside this browser context.
     let attentionFixture = emptyAttention;
+    let attentionRequestCount = 0;
     let hudOverride = null;
-    await context.route(/\/api\/v1\/attention/, (route) =>
-      route.fulfill({
+    await context.route(/\/api\/v1\/attention/, async (route) => {
+      attentionRequestCount += 1;
+      await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(attentionFixture),
-      }),
-    );
+      });
+    });
     await context.route(/\/api\/v1\/hud(\?|$)/, async (route) => {
       if (!hudOverride) return route.continue();
       return route.fulfill({
@@ -152,19 +166,30 @@ async function main() {
       hudOverride = hud;
       await openShell();
     };
+    const waitForAttentionRequests = async (target, label) => {
+      const started = Date.now();
+      while (attentionRequestCount < target && Date.now() - started < 50_000) {
+        await page.waitForTimeout(100);
+      }
+      assert.ok(
+        attentionRequestCount >= target,
+        `${label}: expected attention request ${target}, got ${attentionRequestCount}`,
+      );
+    };
     const capture = async (name) => {
       await page
         .locator('aside[aria-label="Nexus HUD"]')
         .screenshot({ path: path.join(captureDir, `${name}.png`) });
     };
     // Visual stillness (the data layer already asserts data-motion=off):
-    // the render surface must produce byte-identical frames while frozen.
-    // With the rig active the surface is the canvas; with the atlas fallback
-    // the CSS steps() loop is the surface, so a non-rig canvas skips honestly.
+    // strict runs must prove byte-identical frames on the actual rig canvas.
     const assertFrozenRender = async (label) => {
       const canvas = page.locator('[data-nex-art="rig-v1"] canvas');
       if ((await canvas.count()) === 0) {
-        console.log(`stillness: ${label} rendered the atlas fallback; canvas check skipped`);
+        if (rigRequired) {
+          throw new Error(`${label} expected the approved NEX rig canvas in the production build`);
+        }
+        console.log(`stillness: ${label} rendered the explicitly allowed atlas fallback`);
         return;
       }
       const frameA = await canvas.screenshot();
@@ -176,8 +201,7 @@ async function main() {
       );
     };
     // The rig player mirrors the composed behavior as a canvas expression
-    // attribute; with the atlas fallback that attribute never exists, so the
-    // check skips honestly instead of fabricating rig coverage.
+    // attribute. The atlas fallback is available only in explicit diagnostics.
     const rigCanvas = () => page.locator('[data-nex-art="rig-v1"] canvas');
     const assertExpression = async (expected, label) => {
       // First scenario can outrun the rig boot (dynamic import + layer load);
@@ -185,6 +209,11 @@ async function main() {
       try {
         await rigCanvas().waitFor({ state: 'attached', timeout: 6000 });
       } catch {
+        if (
+          rigRequired
+        ) {
+          throw new Error(`${label} expected the approved NEX rig in the production build`);
+        }
         console.log(`expression: ${label} rendered the atlas fallback; rig assertion skipped`);
         return;
       }
@@ -219,9 +248,9 @@ async function main() {
     assert.equal(await mascotRoot().getAttribute('data-mood'), 'idle');
     await assertBehavior(mascotRoot(), 'ambient', 'ambient idle must compose ambient');
     await assertExpression('ambient', 'ambient idle');
-    const guardianFilter = await page.locator('[data-hud-mascot] > [data-mood]').evaluate(
-      (element) => getComputedStyle(element).filter,
-    );
+    const guardianFilter = await page
+      .locator('[data-hud-mascot] > [data-mood]')
+      .evaluate((element) => getComputedStyle(element).filter);
     assert.equal(guardianFilter, 'none', 'idle animation must avoid a full-sprite shadow filter');
     await capture('01-ambient');
     assert.equal(
@@ -229,6 +258,11 @@ async function main() {
       0,
       'companion must never render invented progress',
     );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await assertBehavior(mascotRoot(), 'still', 'reduced motion must freeze ambient animation');
+    await assertFrozenRender('reduced-motion-ambient');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await assertBehavior(mascotRoot(), 'ambient', 'ambient animation resumes after reduced motion');
 
     // 2. greet — real pointer entry on the mascot button.
     await behaviorLocator().hover();
@@ -316,20 +350,20 @@ async function main() {
     await assertExpression('attention', 'agent waiting input attention');
     await capture('05-attention');
 
-    // 6. error — real critical evidence preempts every user gesture.
-    const failure = {
-      mission_id: 'fixture-mission-failed',
-      project_id: project.id,
-      state: 'FAILED',
-      level: 'REQUIRE_USER',
-      reason_code: 'EXECUTION_FAILED',
-      summary: 'Fixture mission failed',
-      question: '',
-      impact: 'Mission aborted',
-      recommended_actions: [],
-      age_seconds: 3,
-    };
-    attentionFixture = { ...emptyAttention, failed: [failure] };
+    // 6. error — canonical failed-agent evidence preempts every gesture.
+    // Keep this scenario on the HudState projection; the mission Attention
+    // endpoint is tested separately and can be stale across shell polling.
+    attentionFixture = emptyAttention;
+    hudOverride = envelopeWith((state) => {
+      state.agents = [
+        {
+          id: 'fixture-agent-failed',
+          name: 'Failed Agent',
+          status: 'FAILED',
+          availability: 'AVAILABLE',
+        },
+      ];
+    });
     await page_waitForAttribute(
       mascotRoot(),
       'data-mood',
@@ -347,7 +381,9 @@ async function main() {
     // 7. resolved — only from a newly observed, deduplicated completion ID.
     // The baseline reload must observe zero completions; a fresh page holds no
     // history, so the next poll observation is genuinely new.
+    const previousAttentionRequests = attentionRequestCount;
     await reloadWith();
+    await waitForAttentionRequests(previousAttentionRequests + 1, 'empty completion baseline');
     attentionFixture = {
       ...emptyAttention,
       completed: [
@@ -359,6 +395,7 @@ async function main() {
         },
       ],
     };
+    await waitForAttentionRequests(previousAttentionRequests + 2, 'new completion poll');
     await assertBehavior(
       mascotRoot(),
       'resolved',
@@ -441,7 +478,7 @@ async function main() {
         '- Comportamentos capturados: ambient, greet, look, thinking, attention, error, resolved, offline-still.',
         '- `rest` (drowse 180s): validado por `nexIdleDirector.test.ts` com clock injetado; sem captura visual em tempo real.',
         '- O mock vive apenas em `context.route`; nenhuma rota de produção é tocada e nenhum estado é inferido.',
-        '- Rig: expressões via canvas data-nex-expression asseguradas por comportamento (atlas fallback registra skip honesto).',
+        `- Rig: ${process.env.NEXUS_E2E_ALLOW_RIG_FALLBACK === '1' ? 'fallback explicitamente permitido' : 'obrigatório; expressão validada no canvas'}.`,
         '',
         '## Capturas',
         '',

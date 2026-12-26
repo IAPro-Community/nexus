@@ -225,6 +225,7 @@ export const InAppNotificationCenter: React.FC<{
         createPortal(
           <section
             className="nx-notification-center"
+            role="region"
             aria-label={t('notifications.recent', 'Notificações recentes')}
             aria-live="polite"
           >

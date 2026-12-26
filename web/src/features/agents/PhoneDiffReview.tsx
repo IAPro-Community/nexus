@@ -11,6 +11,7 @@ import {
   Spinner,
 } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
+import { NexusRequestError } from '../../api';
 import { nexus } from '../../nexus/api';
 import { useSessionRole } from '../../shared/useSessionRole';
 import type {
@@ -36,6 +37,7 @@ export const PhoneDiffReview: React.FC<{
   onSentToAgent?: (agent: Agent) => void;
 }> = ({ project, agentId, workspace, onClose, onSentToAgent }) => {
   const { t } = useTranslation();
+  const origin = workspace && workspace !== project.canonical_path ? workspace : '';
   const canChange = useSessionRole() === 'controller';
   const [agents, setAgents] = useState<Agent[]>([]);
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
@@ -56,17 +58,15 @@ export const PhoneDiffReview: React.FC<{
       const known =
         branches.status === 'fulfilled' ? asArray<GitWorktree>(branches.value.worktrees) : [];
       setWorktrees(known);
-      setWorktree(
-        workspace && workspace !== project.canonical_path
-          ? (known.find((entry) => entry.path === workspace)?.path ?? '')
-          : '',
-      );
+      // The Git API validates the requested folder. Never substitute the
+      // primary worktree when the agent's folder is absent from the list.
+      setWorktree(origin);
       if (list.status === 'fulfilled') setAgents(asArray<Agent>(list.value));
     });
     return () => {
       active = false;
     };
-  }, [project.canonical_path, project.id, workspace]);
+  }, [origin, project.id]);
 
   const load = useCallback(async () => {
     if (worktree === null) return;
@@ -76,9 +76,15 @@ export const PhoneDiffReview: React.FC<{
       const next = await nexus.getProjectGitDiff(project.id, worktree || undefined);
       if (id === request.current) setDiff(next);
     } catch (reason) {
-      if (id === request.current) setError(reason instanceof Error ? reason.message : `${reason}`);
+      if (id === request.current) {
+        setError(
+          reason instanceof NexusRequestError && reason.code === 'WORKTREE_NOT_REGISTERED'
+            ? t('mobile.review.worktreeUnavailable')
+            : t('mobile.review.loadFailed'),
+        );
+      }
     }
-  }, [project.id, worktree]);
+  }, [project.id, t, worktree]);
 
   useEffect(() => {
     void load();
@@ -88,21 +94,43 @@ export const PhoneDiffReview: React.FC<{
   }, [load]);
 
   const files = asArray<GitDiffFile>(diff?.files);
+  const totalAdditions = files.reduce((sum, entry) => sum + (entry.additions || 0), 0);
+  const totalDeletions = files.reduce((sum, entry) => sum + (entry.deletions || 0), 0);
   const index = files.findIndex((file) => file.path === path);
   const file = files[index];
   const patch = asArray<GitDiffFilePatch>(diff?.file_patches).find(
     (entry) => entry.path === path,
   )?.patch;
 
+  // A request quotes what was read: if that changed meanwhile, show it first.
+  const stillCurrent = async () => {
+    const id = request.current;
+    const next = await nexus.getProjectGitDiff(project.id, worktree || undefined);
+    const seen = (value: GitDiffResult | null) => {
+      const patches = asArray<GitDiffFilePatch>(value?.file_patches);
+      return JSON.stringify(path ? patches.find((entry) => entry.path === path) : patches);
+    };
+    if (seen(next) === seen(diff)) return true;
+    // Another folder or a refresh meanwhile owns the screen.
+    if (id === request.current) {
+      setDiff(next);
+      setError(t('mobile.review.diffChanged'));
+    }
+    return false;
+  };
+
   return (
     <Dialog open full title={t('mobile.review.title')} onClose={onClose}>
-      <div className={styles.review} data-tour="mobile-diff-review">
+      <div className={styles.review} data-feature-tour-scope data-tour="mobile-diff-review">
         {file ? (
           <div className={styles.fileBar}>
             <IconButton label={t('mobile.review.backToFiles')} onClick={() => setPath('')}>
               <ArrowLeft size={20} />
             </IconButton>
             <strong>{file.path}</strong>
+            <small>
+              {index + 1}/{files.length}
+            </small>
             <IconButton
               label={t('mobile.review.previous')}
               disabled={index === 0}
@@ -123,6 +151,13 @@ export const PhoneDiffReview: React.FC<{
             <p>
               {project.name}
               {diff?.branch ? `, ${diff.branch}` : ''}
+              {files.length > 0
+                ? ` · ${t('mobile.review.summaryCounts', {
+                    count: files.length,
+                    additions: totalAdditions,
+                    deletions: totalDeletions,
+                  })}`
+                : ''}
             </p>
             <IconButton label={t('common.refresh')} onClick={() => void load()}>
               <RefreshCw size={18} />
@@ -139,6 +174,9 @@ export const PhoneDiffReview: React.FC<{
             }}
             options={[
               { value: '', label: t('agents.diffDialog.primaryWorktree') },
+              ...(worktree && !worktrees.some((entry) => entry.path === worktree)
+                ? [{ value: worktree, label: worktree }]
+                : []),
               ...worktrees
                 .filter((entry) => entry.path !== project.canonical_path)
                 .map((entry) => ({ value: entry.path, label: entry.branch || entry.path })),
@@ -151,6 +189,42 @@ export const PhoneDiffReview: React.FC<{
           </InlineAlert>
         ) : null}
         {!diff && !error ? <Spinner /> : null}
+        {diff?.verification ? (
+          <div data-verification-status={diff.verification.status}>
+            <InlineAlert
+              tone={
+                diff.verification.status === 'passed'
+                  ? 'success'
+                  : diff.verification.status === 'failed'
+                    ? 'danger'
+                    : diff.verification.status === 'stale'
+                      ? 'warning'
+                      : 'info'
+              }
+            >
+              {diff.verification.status === 'passed'
+                ? t('mobile.review.verificationPassed', {
+                    count: diff.verification.passed_count ?? 0,
+                    command: diff.verification.command || '',
+                  })
+                : diff.verification.status === 'failed'
+                  ? t('mobile.review.verificationFailed', {
+                      failed: diff.verification.failed_count ?? 0,
+                      total:
+                        (diff.verification.passed_count ?? 0) +
+                        (diff.verification.failed_count ?? 0),
+                      command: diff.verification.command || '',
+                    })
+                  : diff.verification.status === 'pending'
+                    ? t('mobile.review.verificationPending')
+                    : diff.verification.status === 'stale'
+                      ? t('mobile.review.verificationStale', {
+                          sha: (diff.verification.commit_sha ?? '').slice(0, 7),
+                        })
+                      : t('mobile.review.verificationMissing')}
+            </InlineAlert>
+          </div>
+        ) : null}
         {diff?.truncated ? (
           <InlineAlert tone="warning">{t('agents.diffDialog.truncated')}</InlineAlert>
         ) : null}
@@ -187,28 +261,29 @@ export const PhoneDiffReview: React.FC<{
             })}
           </ul>
         ) : null}
-        {diff && files.length > 0 && canChange ? (
-          <>
-            <PhoneDiffAsk
-              diff={diff}
-              file={file?.path}
-              agents={agents}
-              agentId={agentId}
-              onSent={(agent) => {
-                onClose();
-                onSentToAgent?.(agent);
-              }}
-            />
-            {file ? null : (
-              <PhoneDiffCommit
-                diff={diff}
-                files={files}
-                projectId={project.id}
-                worktree={worktree || undefined}
-                onChanged={load}
-              />
-            )}
-          </>
+        {diff && files.length > 0 && canChange && (
+          <PhoneDiffAsk
+            key={`${worktree ?? ''}:${file?.path ?? ''}`}
+            diff={diff}
+            scope={`${project.id}:${worktree}`}
+            stillCurrent={stillCurrent}
+            file={file?.path}
+            agents={agents}
+            agentId={worktree === origin ? agentId : undefined}
+            onSent={(agent) => {
+              if (onSentToAgent) onSentToAgent(agent);
+              else onClose();
+            }}
+          />
+        )}
+        {diff && files.length > 0 && canChange && !file ? (
+          <PhoneDiffCommit
+            diff={diff}
+            files={files}
+            projectId={project.id}
+            worktree={worktree || undefined}
+            onChanged={load}
+          />
         ) : null}
       </div>
     </Dialog>

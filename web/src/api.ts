@@ -9,6 +9,11 @@ import {
 } from './types';
 import { shouldAttachWebSocketQueryToken } from './lib/networkHost';
 import { isDesktopApp, getPlatformBridge } from './platform';
+import {
+  clearLocalStorageNamespace,
+  DIFF_ASK_DRAFT_STORAGE_PREFIX,
+  MOBILE_TERMINAL_DRAFT_STORAGE_PREFIX,
+} from './shared/localStorageNamespace';
 
 let csrfToken = '';
 let csrfRefreshInFlight: Promise<boolean> | null = null;
@@ -25,7 +30,19 @@ export type BrowserSession = {
   expires_at?: string;
   idle_timeout?: number;
   role?: 'controller' | 'viewer' | 'manager';
+  /** Set by the client when nothing answered: the session may well be valid. */
+  unreachable?: boolean;
+  /** The computer answered and rejected the pairing link for this address. */
+  problem?: 'invalid_origin';
 };
+
+export type AccessCodePairResult =
+  | { status: 'paired'; session: BrowserSession }
+  | { status: 'invalid' }
+  | { status: 'misconfigured' }
+  | { status: 'unavailable' };
+
+const unreachableSession = (): BrowserSession => ({ authenticated: false, unreachable: true });
 
 export type APIErrorPayload = {
   error?: string;
@@ -129,15 +146,22 @@ function consumeBrowserBootstrapToken(): string {
 
 function notifySessionExpired() {
   clearDesktopAuth();
-  if (typeof window !== 'undefined') {
+  clearLocalStorageNamespace(MOBILE_TERMINAL_DRAFT_STORAGE_PREFIX);
+  clearLocalStorageNamespace(DIFF_ASK_DRAFT_STORAGE_PREFIX);
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent('nexus:session-expired'));
   }
 }
 
+// A pairing link whose exchange got no answer. The address bar no longer has it,
+// so the next attempt of this page needs it; it is never written anywhere.
+let unansweredBootstrapToken = '';
+
 export async function initSession(): Promise<BrowserSession> {
   try {
     // Always strip bearer fragments from the address bar before any early return.
-    const bootstrapToken = consumeBrowserBootstrapToken();
+    const bootstrapToken = consumeBrowserBootstrapToken() || unansweredBootstrapToken;
+    unansweredBootstrapToken = '';
     // Browsers cannot retain Secure auth cookies over plaintext LAN URLs.
     // Non-browser callers have no location and must not fail before the session probe.
     const browserLocation = typeof window === 'undefined' ? undefined : window.location;
@@ -161,6 +185,8 @@ export async function initSession(): Promise<BrowserSession> {
       const response = await fetch('/api/v1/session', {
         headers: { Accept: 'application/json' },
       });
+      // A gateway, manager policy or rate limit cannot prove the session ended.
+      if (!response.ok) return unreachableSession();
       if (response.ok) {
         const data = (await response.json()) as BrowserSession;
         if (data.authenticated && data.role === 'manager') {
@@ -168,16 +194,50 @@ export async function initSession(): Promise<BrowserSession> {
           return data;
         }
       }
+      notifySessionExpired();
       return { authenticated: false };
     }
     if (bootstrapToken && !isDesktopApp()) {
+      unansweredBootstrapToken = bootstrapToken;
       const bootstrapResponse = await fetch('/api/v1/auth/bootstrap', {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: bootstrapToken }),
       });
+      if (bootstrapResponse.status >= 500 || bootstrapResponse.status === 429)
+        return unreachableSession();
+      // An intermediary can answer 403 before the Nexus session endpoint is
+      // reached. Probe the cookie once, but do not treat a normal unauthenticated
+      // 200 as proof that the one-time link is invalid.
+      if (bootstrapResponse.status === 403) {
+        try {
+          const denial = (await bootstrapResponse.clone().json()) as APIErrorPayload;
+          if (denial.error?.trim().toLowerCase() === 'invalid origin') {
+            return { authenticated: false, problem: 'invalid_origin' };
+          }
+        } catch {
+          // Gateways may return non-JSON 403 pages; keep the retry behavior below.
+        }
+        const sessionResponse = await fetch('/api/v1/session', {
+          headers: { Accept: 'application/json' },
+        });
+        if (!sessionResponse.ok) return unreachableSession();
+        const sessionData = (await sessionResponse.json()) as BrowserSession;
+        if (sessionData.authenticated) {
+          if (sessionData.csrf_token) csrfToken = sessionData.csrf_token;
+          return sessionData;
+        }
+        return unreachableSession();
+      }
+      if (
+        !bootstrapResponse.ok &&
+        (bootstrapResponse.status === 400 || bootstrapResponse.status === 401)
+      ) {
+        unansweredBootstrapToken = '';
+      }
       if (bootstrapResponse.ok) {
         const bootstrapData = (await bootstrapResponse.json()) as BrowserSession;
+        unansweredBootstrapToken = '';
         if (bootstrapData.csrf_token) {
           csrfToken = bootstrapData.csrf_token;
         }
@@ -241,6 +301,10 @@ export async function initSession(): Promise<BrowserSession> {
     }
     const targetUrl = '/api/v1/session';
     const res = await fetch(targetUrl, { headers });
+    // Only the API's explicit 200 { authenticated: false } response proves
+    // that the saved session ended. A gateway or manager-network 403/429 can
+    // be temporary and must not erase private drafts during startup.
+    if (!res.ok) return unreachableSession();
     if (res.ok) {
       const data = (await res.json()) as BrowserSession;
       if (data.csrf_token) {
@@ -269,9 +333,12 @@ export async function initSession(): Promise<BrowserSession> {
         return reauth;
       }
     }
+    unansweredBootstrapToken = '';
+    notifySessionExpired();
     return { authenticated: false };
   } catch {
-    return { authenticated: false };
+    // A refusal arrives as a response; only a failed exchange lands here.
+    return unreachableSession();
   }
 }
 
@@ -294,44 +361,59 @@ export async function tryLoopbackReauth(): Promise<BrowserSession | null> {
 /**
  * Exchanges a human-typed remote access code (shown next to the tunnel QR
  * link in Settings) for a session cookie. Raw fetch on purpose: a wrong code
- * returns 401 and must not trip the session-expired machinery. Returns null
- * for invalid, expired, replayed or revoked codes.
+ * returns 401 and must not trip the session-expired machinery. Distinguishes
+ * a rejected code from a failed service/network so the UI can give useful
+ * recovery instructions.
  */
-export async function pairWithAccessCode(code: string): Promise<BrowserSession | null> {
+export async function pairWithAccessCode(code: string): Promise<AccessCodePairResult> {
   const trimmed = code.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return { status: 'invalid' };
   try {
     const res = await fetch('/api/v1/auth/pair', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: trimmed }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 400 || res.status === 401) return { status: 'invalid' };
+      if (res.status === 403) {
+        try {
+          const denial = (await res.json()) as APIErrorPayload;
+          if (denial.error?.trim().toLowerCase() === 'invalid origin')
+            return { status: 'misconfigured' };
+        } catch {
+          // Gateways can return non-JSON 403 pages unrelated to Nexus origin policy.
+        }
+        return { status: 'unavailable' };
+      }
+      if (res.status === 426) return { status: 'misconfigured' };
+      return { status: 'unavailable' };
+    }
     const data = (await res.json()) as BrowserSession;
-    if (!data.authenticated) return null;
+    if (!data.authenticated) return { status: 'invalid' };
     if (data.csrf_token) csrfToken = data.csrf_token;
-    return data;
+    return { status: 'paired', session: data };
   } catch {
-    return null;
+    return { status: 'unavailable' };
   }
 }
 
 // Revalidation is read-only and single-flight: if a cookie was rotated by
 // another tab/request while our old request was in flight, a single 401 must
-// not force the entire app into the unauthenticated state.
+// not force the entire app into the unauthenticated state. It rejects when the
+// server cannot be asked, which proves nothing about the session.
 async function probeCurrentSession(): Promise<BrowserSession | null> {
   if (!sessionProbeInFlight) {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (desktopAuthToken) headers.Authorization = `Bearer ${desktopAuthToken}`;
     sessionProbeInFlight = fetch('/api/v1/session', { headers })
       .then(async (res) => {
-        if (!res.ok) return null;
+        if (!res.ok) throw new Error(`Session probe failed: HTTP ${res.status}`);
         const current = (await res.json()) as BrowserSession;
         if (!current.authenticated) return null;
         if (current.csrf_token) csrfToken = current.csrf_token;
         return current;
       })
-      .catch(() => null)
       .finally(() => {
         sessionProbeInFlight = null;
       });
@@ -444,16 +526,24 @@ export async function request<T>(
   }
   if (!res.ok) {
     if (res.status === 401) {
-      if (!retried) {
-        // The old cookie may have become stale during concurrent rotation.
-        if (sessionRotationInFlight) {
-          await sessionRotationInFlight.catch(() => undefined);
-        }
-        if (await probeCurrentSession()) {
-          return request<T>(path, options, true);
-        }
+      // The old cookie may have become stale during concurrent rotation.
+      if (sessionRotationInFlight) {
+        await sessionRotationInFlight.catch(() => undefined);
       }
-      notifySessionExpired();
+      let current: BrowserSession | null | undefined;
+      try {
+        current = await probeCurrentSession();
+      } catch {
+        // A gateway, tunnel or network failure does not prove that auth ended.
+        current = undefined;
+      }
+      if (current && !retried) {
+        return request<T>(path, options, true);
+      }
+      if (current === null) {
+        // Only the API's explicit authenticated:false response clears drafts.
+        notifySessionExpired();
+      }
     }
     const errBody = (await res.json().catch(() => ({ error: res.statusText }))) as APIErrorPayload;
     throw new NexusRequestError(res.status, errBody, errBody.error || `HTTP ${res.status}`);

@@ -54,10 +54,27 @@ func IsWireControlFrame(data []byte) bool {
 // Provider JSON such as {"command":"npm test"} should render immediately,
 // rather than being indefinitely buffered as a hypothetical control message.
 func MayBeWireControlPrefix(data []byte) bool {
-	const start = "{\"version\":1"
+	var prefixes = [][]byte{
+		[]byte(`{"version":1,"id":"req-`),
+		[]byte(`{"version":1,"ok":`),
+	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
 		return false
 	}
-	return bytes.HasPrefix([]byte(start), trimmed) || bytes.HasPrefix(trimmed, []byte(start))
+	for _, prefix := range prefixes {
+		if bytes.HasPrefix(prefix, trimmed) || bytes.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsWireControlRequestPrefix recognizes the deterministic prefix emitted by
+// json.Marshal(Request). It lets an attached stream discard a truncated or
+// oversized RPC request instead of leaking its bytes into the provider PTY.
+func IsWireControlRequestPrefix(data []byte) bool {
+	trimmed := bytes.TrimSpace(data)
+	const requestPrefix = `{"version":1,"id":"req-`
+	return bytes.HasPrefix(trimmed, []byte(requestPrefix))
 }
