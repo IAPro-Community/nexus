@@ -51,6 +51,10 @@
   transform: translateX(16px);
   background: var(--nx-accent);
 }
+.nx-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .nx-switch-copy {
   display: grid;
   gap: 2px;

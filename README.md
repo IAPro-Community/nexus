@@ -74,27 +74,23 @@ classificações diferentes e não substituem certificação de plataforma.
 | Situação | Modo | Requisito |
 | --- | --- | --- |
 | correção pequena, debugging, exploração | **Direct** (Core padrão) | Ativo por padrão (sem flags adicionais) |
-| planejamento estruturado / intenção | **Composer** (Avançado) | `NEXUS_FEATURES_ENABLED=true` e `NEXUS_FEATURE_COMPOSER=true` |
-| revisão de etapas e dependências | **Flow** (Avançado) | `NEXUS_FEATURES_ENABLED=true` e `NEXUS_FEATURE_FLOW=true` |
-| execução supervisionada com gates | **Mission** (Avançado) | `NEXUS_FEATURES_ENABLED=true` e `NEXUS_FEATURE_MISSIONS=true` |
+| planejamento estruturado / intenção | **Composer** (Avançado) | ligado; Configurações → Recursos |
+| revisão de etapas e dependências | **Flow** (Avançado) | ligado; Configurações → Recursos |
+| execução supervisionada com gates | **Mission** (Avançado) | ligado; Configurações → Recursos |
 | metodologia, skills e gates externos | **Maestro** (Sidecar) | Opcional (runtime Maestro v1) |
 
-### Transparência de Funcionalidades: Core Direct vs Opt-in Avançado
+### Recursos ligados por padrão
 
-Por padrão, o Nexus opera em modo **Core Direct**, priorizando estabilidade, terminais supervisionados transparentes e baixa sobrecarga de recursos. Recursos avançados e experimentais exigem ativação explícita com a chave global `NEXUS_FEATURES_ENABLED=true` combinada com cada flag individual `NEXUS_FEATURE_<NOME>=true`:
+Todos os recursos vêm ligados. Em **Configurações → Recursos**, cada um tem a sua chave, e a escolha vale para o Nexus inteiro:
 
-- **Core Direct (Padrão: ATIVO):** Terminais supervisionados, roteamento de contas inteligente com quotas 5h/semanais, diagnósticos do sistema (`nexus doctor`), HUD desktop Nex 2.0 (reversível para o HUD legado com `NEXUS_FEATURE_NEX_V2=false`) e gerenciamento de projetos.
-- **Opt-in Avançado (`NEXUS_FEATURES_ENABLED=true` + `NEXUS_FEATURE_<NOME>=true`):** Habilita individualmente os módulos de orquestração avançada:
-  - `COMPOSER` (`NEXUS_FEATURE_COMPOSER=true`): Transformação de intenção em planos declarativos de trabalho.
-  - `FLOW` (`NEXUS_FEATURE_FLOW=true`): Projeção visual, edição e dependências do WorkPlan.
-  - `MISSIONS` (`NEXUS_FEATURE_MISSIONS=true`): Execução multi-agente autônoma com gates de evidência e isolamento.
-  - `PARALLEL_CHALLENGE` (`NEXUS_FEATURE_PARALLEL_CHALLENGE=true`) & `COMPARISON_LAB` (`NEXUS_FEATURE_COMPARISON_LAB=true`): Execuções paralelas comparativas entre múltiplos agentes/provedores.
-  - `VOICE_ACTIONS` (`NEXUS_FEATURE_VOICE_ACTIONS=true`): Comandos e interações controladas por voz.
-  - `NEX_PROACTIVITY` (`NEXUS_FEATURE_NEX_PROACTIVITY=true`): Comportamento proativo contextual do mascote NEX.
-  - `DESIGN_INSPECT` (`NEXUS_FEATURE_DESIGN_INSPECT=true`) & `VISUAL_DIFF` (`NEXUS_FEATURE_VISUAL_DIFF=true`): Ferramentas de inspeção de design e diff visual.
-  - `SMART_LAYOUTS` (`NEXUS_FEATURE_SMART_LAYOUTS=true`) & `DEVICE_PREVIEW` (`NEXUS_FEATURE_DEVICE_PREVIEW=true`): Layouts inteligentes e preview de dispositivos.
+- **Composer, Flow e Missions:** planejar, revisar em etapas e executar com vários agentes. Trabalham juntos: sem um deles, os três saem do menu.
+- **Parallel Challenge e Comparison Lab:** a mesma tarefa para mais de um agente ou provedor, para comparar.
+- **Voice Actions:** ditado e comandos de voz.
+- **NEX Proactivity:** sugestões do NEX no HUD.
+- **Design Inspect, Visual Diff e Device Preview:** ferramentas do navegador do Nexus.
+- **Smart Layouts:** organização automática das janelas.
 
-O status efetivo de cada um dos 11 recursos opcionais pode ser auditado na aba **Atualizações** das Configurações do Workspace ou via endpoint `GET /api/v1/system/features`.
+Quem inicia o Nexus pode fixar a escolha: `NEXUS_FEATURE_<NOME>=true` ou `=false` vence a tela, e `NEXUS_FEATURES_ENABLED=false` desliga todos. O estado de cada um também sai em `GET /api/v1/system/features`.
 
 ![Fluxo ponta a ponta](docs/assets/diagrams/nexus-v1-flow.svg)
 

@@ -27,6 +27,13 @@ export type OptionalFeatureKey = (typeof OPTIONAL_FEATURE_KEYS)[number];
 // One immutable, observable snapshot per frontend instance. The server remains
 // the only execution authority. Legacy exported bindings are compatibility
 // projections for callers not yet migrated, not independent configuration.
+export type OptionalFeatureSource = 'default' | 'settings' | 'environment';
+
+/** Features that decide which tabs and which saved layout the workspace opens. */
+export function isWorkspaceFeature(key: OptionalFeatureKey): boolean {
+  return key === 'COMPOSER' || key === 'FLOW' || key === 'MISSIONS';
+}
+
 function parseOptionalFeatures(snapshot: unknown) {
   const record =
     snapshot && typeof snapshot === 'object' ? (snapshot as Record<string, unknown>) : {};
@@ -42,7 +49,20 @@ function parseOptionalFeatures(snapshot: unknown) {
       boolean
     >,
   );
+  const sources =
+    record.sources && typeof record.sources === 'object'
+      ? (record.sources as Record<string, unknown>)
+      : {};
   return Object.freeze({
+    LOADED: 'features' in record,
+    SOURCES: Object.freeze(
+      Object.fromEntries(
+        OPTIONAL_FEATURE_KEYS.map((key) => {
+          const source = sources[key];
+          return [key, source === 'settings' || source === 'environment' ? source : 'default'];
+        }),
+      ) as Record<OptionalFeatureKey, OptionalFeatureSource>,
+    ),
     OPTIONAL_FEATURES_ENABLED: global,
     COMPOSER_FLOW_ENABLED: enabled('COMPOSER') && enabled('FLOW') && enabled('MISSIONS'),
     VOICE_ACTIONS_ENABLED: enabled('VOICE_ACTIONS'),
@@ -105,7 +125,16 @@ function publish(snapshot: unknown) {
   for (const listener of subscribers) listener();
 }
 
-export function applyOptionalFeatureSnapshot(snapshot: unknown): void {
+/** `keep` lists features whose new value only counts after a page reload. */
+export function applyOptionalFeatureSnapshot(
+  snapshot: unknown,
+  keep: readonly OptionalFeatureKey[] = [],
+): void {
+  if (keep.length > 0 && snapshot && typeof snapshot === 'object') {
+    const next = snapshot as { features?: Record<string, unknown> };
+    const kept = Object.fromEntries(keep.map((key) => [key, effective.FLAGS[key]]));
+    snapshot = { ...next, features: { ...next.features, ...kept } };
+  }
   // Explicit reset/update invalidates older in-flight authentication requests.
   loadGeneration++;
   publish(snapshot);
@@ -133,7 +162,7 @@ export function isExperimentalComposerFlowSurface(type: string): boolean {
 }
 
 /**
- * All Composer, Flow and Mission surfaces are disabled by default,
+ * Composer, Flow and Mission surfaces are hidden while turned off,
  * including deep links to historic runs; their data is not deleted.
  */
 export function isExperimentalRouteBlocked(type: string, _subId?: string): boolean {

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { formatLocaleDateTime } from '../../lib/localeDate';
 import { nexus, type SystemDoctorReport } from '../../nexus/api';
 import type { NexusSystemInfo } from '../../typeDefs/missions';
-import { OptionalFeaturesPanel } from './OptionalFeaturesPanel';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
 
 /** A build that was not stamped reports "unknown"; that is never shown as data. */
@@ -60,7 +59,6 @@ export const DiagnosticsSettings: React.FC = () => {
           onRefresh={() => void check()}
         />
       </div>
-      <OptionalFeaturesPanel />
     </>
   );
 };

@@ -7,6 +7,7 @@ export const SETTINGS_SECTIONS = [
   'hud',
   'intelligence',
   'extensions',
+  'features',
   'voice',
   'diagnostics',
 ] as const;

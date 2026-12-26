@@ -611,7 +611,7 @@ func TestQuotaUnknownLabelReturnsStatusAwarePlaceholder(t *testing.T) {
 	}
 }
 
-func TestGoalModeIsDisabledWithoutOptIn(t *testing.T) {
+func TestGoalModeCanBeTurnedOff(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 
@@ -620,16 +620,16 @@ func TestGoalModeIsDisabledWithoutOptIn(t *testing.T) {
 	previous := localization.Current()
 	t.Cleanup(func() { localization.Set(previous) })
 	for _, tc := range []struct{ locale, want string }{
-		{"pt-BR", "desativada"},
-		{"en", "disabled"},
+		{"pt-BR", "desligada"},
+		{"en", "is off"},
 	} {
 		localization.Set(tc.locale)
 		err := runGoalCmd([]string{"test goal"})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: expected disabled goal mode, got %v", tc.locale, err)
 		}
-		if err != nil && !strings.Contains(err.Error(), "NEXUS_FEATURE_MISSIONS=true") {
-			t.Fatalf("%s: refusal must name the enabling flag, got %v", tc.locale, err)
+		if err != nil && !strings.Contains(err.Error(), "Missions") {
+			t.Fatalf("%s: refusal must name what to turn on, got %v", tc.locale, err)
 		}
 	}
 }

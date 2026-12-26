@@ -8,6 +8,7 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { CapacityMonitorSettings } from './CapacityMonitorSettings';
 import { CostIntelligenceSettings } from './CostIntelligenceSettings';
 import { DiagnosticsSettings } from './DiagnosticsSettings';
+import { FeatureSwitches } from './FeatureSwitches';
 import { ExtensionSettings } from './extensions/ExtensionSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { IntelligenceSettings } from './IntelligenceSettings';
@@ -83,6 +84,7 @@ export const SettingsSurface: React.FC<{
             </div>
           )}
           {section === 'extensions' && <ExtensionSettings />}
+          {section === 'features' && <FeatureSwitches />}
           {visited.includes('voice') && (
             <div className={styles.kept} hidden={section !== 'voice'}>
               <VoiceSettings />

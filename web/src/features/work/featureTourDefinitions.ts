@@ -463,6 +463,18 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.notificationCategoriesTitle',
       body: 'tour.notificationCategoriesBody',
     },
+    {
+      id: 'agent-finished',
+      target: '[data-tour="notification-category-settings"]',
+      title: 'tour.agentFinishedTitle',
+      body: 'tour.agentFinishedBody',
+    },
+    {
+      id: 'feature-switches',
+      target: '[data-tour="feature-switches"]',
+      title: 'tour.featureSwitchesTitle',
+      body: 'tour.featureSwitchesBody',
+    },
   ],
   chat: [
     {

@@ -68,15 +68,8 @@ if kill -0 "$PID" 2>/dev/null; then
 fi
 
 # Fully detach: new session + redirect all std fds + disown.
-# Feature flags default-on for ready features (review item 6): the Composer/
-# Flow/Missions surfaces behind these flags are functional in this install,
-# so an install that never sets the env must not hide them behind 404s.
-# Individual NEXUS_FEATURE_*=false still turns any of them off.
-export NEXUS_FEATURES_ENABLED="${NEXUS_FEATURES_ENABLED:-true}"
-# Only set when the operator has not expressed a preference (unset, not false).
-[ -z "${NEXUS_FEATURE_COMPOSER+x}" ] && export NEXUS_FEATURE_COMPOSER=true
-[ -z "${NEXUS_FEATURE_FLOW+x}" ] && export NEXUS_FEATURE_FLOW=true
-[ -z "${NEXUS_FEATURE_MISSIONS+x}" ] && export NEXUS_FEATURE_MISSIONS=true
+# No feature flags here: every feature is on by default and Settings > Features
+# turns each one off. An exported NEXUS_FEATURE_* would lock its switch.
 # shellcheck disable=SC2086
 setsid "$BIN" web $FLAGS >/tmp/nexus-web.log 2>&1 </dev/null &
 NEWPID=$!

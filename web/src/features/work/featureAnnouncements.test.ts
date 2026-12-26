@@ -59,6 +59,7 @@ const sourcePaths = [
   '../chat/ChatThread.tsx',
   '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
+  '../settings/FeatureSwitches.tsx',
   '../settings/SettingsNav.tsx',
   '../sessions/SessionsSurface.tsx',
   '../outputs/OutputsSurface.tsx',

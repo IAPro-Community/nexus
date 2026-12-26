@@ -4,20 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
-func TestOptionalFeatureFlagsFailClosed(t *testing.T) {
+func TestOptionalFeatureEnvironment(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
+	t.Setenv("NEXUS_FEATURE_FLOW", "")
+	if !optionalFeatureEnabled(featureFlow) {
+		t.Fatal("features are on when nobody decided otherwise")
+	}
+	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_FLOW", "true")
 	if optionalFeatureEnabled(featureFlow) {
-		t.Fatal("individual opt-in must not bypass global default false")
+		t.Fatal("the global switch turns everything off")
 	}
 	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
-	t.Setenv("NEXUS_FEATURE_FLOW", "")
-	if optionalFeatureEnabled(featureFlow) {
-		t.Fatal("global opt-in alone must not enable features")
-	}
 	t.Setenv("NEXUS_FEATURE_FLOW", "true")
 	if !optionalFeatureEnabled(featureFlow) {
 		t.Fatal("global plus individual opt-in must enable feature")
@@ -29,8 +32,7 @@ func TestOptionalFeatureFlagsFailClosed(t *testing.T) {
 }
 
 func TestOptionalMutationGatePreservesHistoryAndCancellation(t *testing.T) {
-	t.Setenv("NEXUS_FEATURES_ENABLED", "")
-	t.Setenv("NEXUS_FEATURE_MISSIONS", "")
+	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	reached := 0
 	handler := requireOptionalMutation(featureMissions, func(w http.ResponseWriter, r *http.Request) {
 		reached++
@@ -70,7 +72,7 @@ func TestProjectOptionalRoutesAreScoped(t *testing.T) {
 	}
 }
 
-func TestEffectiveAdvancedFeaturesEndpointIsReadOnlyAndNotCached(t *testing.T) {
+func TestEffectiveAdvancedFeaturesEndpointIsNotCached(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	rec := httptest.NewRecorder()
@@ -91,7 +93,34 @@ func TestEffectiveAdvancedFeaturesEndpointIsReadOnlyAndNotCached(t *testing.T) {
 	rec = httptest.NewRecorder()
 	handleEffectiveAdvancedFeatures(rec, httptest.NewRequest(http.MethodPost, "/api/v1/system/features", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("feature writes must be rejected, got %d", rec.Code)
+		t.Fatalf("only GET and PUT exist, got %d", rec.Code)
+	}
+}
+
+func TestFeatureChoiceIsSavedAndApplied(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_FEATURES_ENABLED", "")
+	t.Setenv("NEXUS_FEATURE_FLOW", "")
+	t.Setenv("NEXUS_FEATURE_COMPOSER", "true")
+	put := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handleEffectiveAdvancedFeatures(rec, httptest.NewRequest(http.MethodPut, "/api/v1/system/features", strings.NewReader(body)))
+		return rec
+	}
+	if rec := put(`{"feature":"FLOW","enabled":false}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"FLOW":false`) {
+		t.Fatalf("turn off: %d %s", rec.Code, rec.Body)
+	}
+	if optionalFeatureEnabled(featureFlow) {
+		t.Fatal("the choice must apply at once, without a restart")
+	}
+	for body, want := range map[string]int{
+		`{"feature":"COMPOSER","enabled":false}`: http.StatusConflict,
+		`{"feature":"OTHER","enabled":true}`:     http.StatusBadRequest,
+		`{"feature":"FLOW"}`:                     http.StatusBadRequest,
+	} {
+		if rec := put(body); rec.Code != want {
+			t.Errorf("%s: %d, want %d", body, rec.Code, want)
+		}
 	}
 }
 

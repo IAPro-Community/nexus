@@ -918,6 +918,11 @@ export const nexus = {
     }),
 
   // Maestro Assist (Gate 6)
+  setFeature: (feature: string, enabled: boolean) =>
+    request<unknown>('/api/v1/system/features', {
+      method: 'PUT',
+      body: JSON.stringify({ feature, enabled }),
+    }),
   getMaestroStatus: () => request<MaestroStatus>('/api/v1/maestro'),
   getMaestroCatalog: () => request<MaestroCatalog>('/api/v1/maestro/catalog'),
   previewMaestroSync: () =>

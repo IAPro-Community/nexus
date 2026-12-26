@@ -539,6 +539,7 @@ export const es = {
       hud: 'HUD',
       intelligence: 'Inteligencia',
       extensions: 'Extensiones',
+      features: 'Funciones',
       voice: 'Voz',
       diagnostics: 'Diagnóstico',
     },
@@ -602,39 +603,42 @@ export const es = {
     replayTour: 'Repetir recorrido del producto',
     updates: 'Actualizaciones y mantenimiento',
     features: {
-      title: 'Funciones opcionales',
-      subtitle: 'Se activan con variables de entorno en el servidor; aquí solo puedes consultar.',
-      coreDirectMode: 'Todas desactivadas',
-      howToEnableTitle: 'Cómo activar las funciones opcionales',
-      howToEnableDesc:
-        'Inicie Nexus con NEXUS_FEATURES_ENABLED=true junto con cada bandera individual NEXUS_FEATURE_<NOMBRE>=true para habilitar las funciones deseadas.',
-      listAria: 'Lista de funciones opcionales',
-      active: 'Activo',
-      inactive: 'Desactivado',
+      title: 'Funciones',
+      subtitle:
+        'Todas vienen activadas. Desactiva lo que no uses. Composer, Flow y Missions trabajan juntos: sin uno de ellos, los tres salen del menú.',
+      saveError: 'No se pudo guardar',
+      loadError: 'Nexus no respondió qué funciones están activas. Recarga la página.',
+      reloadTitle: 'Elección guardada',
+      reloadBody:
+        'La elección ya está guardada. Al desactivar una función, las operaciones nuevas se bloquean de inmediato. Recarga para actualizar el menú y las pestañas.',
+      reload: 'Recargar ahora',
+      locked: 'Definido por quien inició Nexus, con una variable de entorno.',
       composerTitle: 'Composer',
-      composerDesc: 'Planificación de intención declarativa y sesiones estructuradas.',
+      composerDesc: 'Convierte un pedido en un plan que revisas antes de ejecutar.',
       flowTitle: 'Flow',
-      flowDesc: 'Proyección visual, edición y grafo de dependencias del WorkPlan.',
+      flowDesc: 'Muestra el plan en pasos, para editar y ver qué depende de qué.',
       missionsTitle: 'Missions',
-      missionsDesc: 'Ejecución multiagente supervisada con gates de evidencia y aislamiento.',
+      missionsDesc:
+        'Ejecuta el plan con varios agentes, cada uno en una copia aislada del proyecto.',
       parallelChallengeTitle: 'Parallel Challenge',
       parallelChallengeDesc:
-        'Despacho paralelo de la misma especificación a múltiples agentes aislados.',
+        'Da la misma tarea a más de un agente para que compares los resultados.',
       comparisonLabTitle: 'Comparison Lab',
-      comparisonLabDesc: 'Entorno para probar y comparar respuestas entre múltiples proveedores.',
+      comparisonLabDesc: 'Prueba y compara las respuestas de varios proveedores.',
       voiceActionsTitle: 'Voice Actions',
-      voiceActionsDesc: 'Comandos de voz y síntesis de audio integrados en el espacio de trabajo.',
+      voiceActionsDesc:
+        'Dicta mensajes y usa comandos de voz. El micrófono solo se activa cuando lo pides.',
       nexProactivityTitle: 'NEX Proactivity',
-      nexProactivityDesc: 'Asistencia proactiva contextual de la mascota NEX en el HUD.',
+      nexProactivityDesc: 'NEX sugiere próximos pasos en el HUD.',
       designInspectTitle: 'Design Inspect',
-      designInspectDesc: 'Herramienta de inspección de tokens de diseño y jerarquía visual.',
+      designInspectDesc:
+        'Muestra los estilos y la estructura de una página abierta en el navegador de Nexus.',
       visualDiffTitle: 'Visual Diff',
-      visualDiffDesc: 'Comparación visual perceptual de superficies y capturas de pantalla.',
+      visualDiffDesc: 'Compara dos imágenes de una pantalla y resalta lo que cambió.',
       smartLayoutsTitle: 'Smart Layouts',
-      smartLayoutsDesc:
-        'Organización inteligente automática de ventanas y divisiones del workspace.',
+      smartLayoutsDesc: 'Organiza automáticamente las ventanas de las terminales.',
       devicePreviewTitle: 'Device Preview',
-      devicePreviewDesc: 'Simulación y vista previa de viewport en múltiples dispositivos móviles.',
+      devicePreviewDesc: 'Muestra una página en tamaño de móviles y tabletas.',
     },
     maestroVersionUnknown: 'versión desconocida',
     viewReleasesOnGitHub: 'Ver releases en GitHub',
@@ -2170,6 +2174,12 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
+    featureSwitchesTitle: 'Activa y desactiva funciones en la pantalla',
+    featureSwitchesBody:
+      'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
+    agentFinishedTitle: 'Entérate cuando un agente termina',
+    agentFinishedBody:
+      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, también en los que abriste desde la terminal. Elige los avisos en esta sección.',
     agentRosterTitle: 'Todos los agentes en una lista',
     agentRosterBody:
       'Mira quién te espera y la tarea, la cuenta y la carpeta de cada agente. Toca el nombre para abrir el terminal; las demás acciones están en el menú de la fila. El worktree aislado ahora es una opción de Nuevo Agente.',
@@ -2340,6 +2350,12 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
+    featureSwitchesTitle: 'Activa y desactiva funciones en la pantalla',
+    featureSwitchesBody:
+      'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
+    agentFinishedTitle: 'Entérate cuando un agente termina',
+    agentFinishedBody:
+      'El HUD y el móvil avisan cuando un agente termina o pregunta algo, también en los que abriste desde la terminal. Elige los avisos en esta sección.',
     agentRosterTitle: 'Quien te necesita aparece primero',
     agentRosterBody:
       'Toca el nombre para abrir el terminal. El menú al final de la fila reúne tarea, seguimiento, grupo, configuración y eliminación.',
@@ -5552,6 +5568,12 @@ export const es = {
     evidencePartial: 'Parcial',
     evidenceUnknown: 'Sin lectura',
     sectionActionRequired: 'Requiere tu acción',
+    sectionFinished: 'Terminaron',
+    runtimeQuestion: 'Hizo una pregunta',
+    runtimeApproval: 'Pide aprobación',
+    runtimeAuth: 'Necesita que inicies sesión',
+    runtimeFinished: 'Terminó la actividad',
+    runtimeFailed: 'Se detuvo con un error',
     sectionUpdates: 'Actualizaciones del catálogo',
     severityCritical: 'Crítico',
     severityWarning: 'Atención',

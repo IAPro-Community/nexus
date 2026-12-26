@@ -8,12 +8,11 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
-func TestAdvancedFeatureRegistryRejectsUnknownAndImplicitFlags(t *testing.T) {
+func TestAdvancedFeatureRegistryRejectsUnknownFlags(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
 	t.Setenv("NEXUS_FEATURE_UNKNOWN", "true")
-	t.Setenv("NEXUS_FEATURE_MISSIONS", "")
-	if AdvancedFeatureEnabled("UNKNOWN") || AdvancedFeatureEnabled(FeatureMissions) {
-		t.Fatal("unregistered or unset features must remain disabled")
+	if AdvancedFeatureEnabled("UNKNOWN") {
+		t.Fatal("unregistered features must remain disabled")
 	}
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	if !AdvancedFeatureEnabled(FeatureMissions) || !AdvancedFeatureSnapshot().Features[FeatureMissions] {

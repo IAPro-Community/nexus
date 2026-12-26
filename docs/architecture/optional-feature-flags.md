@@ -1,4 +1,4 @@
-# Optional product capabilities — default OFF
+# Optional product capabilities — default ON
 
 ## Contract
 
@@ -11,9 +11,18 @@ The implementation and persisted records of optional capabilities are retained.
 No migration deletes their data. The server is authoritative; neither a
 client request, old frontend build, nor localStorage may grant execution.
 
-The only supported activation is a literal `true` for both
-`NEXUS_FEATURES_ENABLED` and the corresponding `NEXUS_FEATURE_<KEY>`.
-Every absent, malformed, unknown, or false flag remains disabled.
+Every registered capability is ON by default (owner decision, 2026-12-26). The
+effective value comes from the first rule that applies:
+
+1. `NEXUS_FEATURES_ENABLED` set to anything but `true`: everything is OFF.
+2. `NEXUS_FEATURE_<KEY>` set: `true` is ON, any other value is OFF. Settings
+   shows the switch locked.
+3. The choice saved in Settings > Features (`features.json` in the data folder).
+4. Default: ON.
+
+An unknown key is always OFF. A `features.json` that cannot be read turns the
+capabilities without an environment value OFF, so nothing the user turned off
+comes back by accident.
 
 | Key | Scope |
 | --- | --- |
@@ -29,27 +38,22 @@ Every absent, malformed, unknown, or false flag remains disabled.
 | SMART_LAYOUTS | Automatic arrangement, not manual splits or layout storage |
 | DEVICE_PREVIEW | Browser device presets/viewport action, not ordinary browsing |
 
-For example, opt into Composer/Flow/Missions explicitly in an isolated
-development or homologation host:
-
-```sh
-NEXUS_FEATURES_ENABLED=true
-NEXUS_FEATURE_COMPOSER=true
-NEXUS_FEATURE_FLOW=true
-NEXUS_FEATURE_MISSIONS=true
-```
-
-Do not put these opt-ins in installer defaults or production configuration.
+On the first start with MISSIONS on by default, runs and schedules left from
+when it was off are paused or closed for the user to decide. They never resume
+by themselves. The choice is then saved, and later restarts recover running
+missions as before.
 
 ## Runtime contract
 
-The authenticated read-only endpoint `GET /api/v1/system/features` returns
-the effective global switch and registered boolean capabilities with
-`Cache-Control: no-store`. Web, desktop and mobile use the same bundle and
+The authenticated endpoint `GET /api/v1/system/features` returns the effective
+global switch, the boolean capabilities and who decided each one (`sources`),
+with `Cache-Control: no-store`. `PUT {"feature": "FLOW", "enabled": false}`
+saves one choice; it needs the controller role and CSRF token, and answers 409
+for a value fixed by the environment. The server applies it at once. Web, desktop and mobile use the same bundle and
 load the snapshot before the authenticated workspace/HUD is mounted.
 An unavailable, older or malformed host fails closed for optional capabilities.
-Restart the host and reload/reconnect clients after changing its environment;
-no frontend rebuild is required. A stale client cannot authorize server mutations.
+Restart the host after changing its environment. Clients reload the page after
+Composer, Flow or Missions change, because those choose the saved layout. A stale client cannot authorize server mutations.
 The legacy UI groups Composer/Flow/Missions and requires all three opt-ins.
 
 Mission domain admission, resume, intervention, dispatch, scheduling and
@@ -63,9 +67,8 @@ provider or Maestro process. Stop those via their existing control paths.
 
 ## Validation and governance
 
-Legacy optional-feature tests use explicit, scoped opt-ins. Test the default
-OFF profile independently of the opt-in profile. No test-only default ON in
-production and no bypass of auth, CSRF, control ownership or entitlement.
+Test the default ON profile and the everything-OFF profile independently. No
+bypass of auth, CSRF, control ownership or entitlement.
 
 The existing 48-capability acceptance matrix remains preserved as the previous
 full-feature certification contract; its verifier still requires exact-SHA

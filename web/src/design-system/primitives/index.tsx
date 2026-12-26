@@ -176,7 +176,8 @@ export const Switch: React.FC<{
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
-}> = ({ checked, onChange, label, description }) => (
+  disabled?: boolean;
+}> = ({ checked, onChange, label, description, disabled }) => (
   <label className="nx-switch-row">
     <button
       type="button"
@@ -184,6 +185,7 @@ export const Switch: React.FC<{
       aria-checked={checked}
       className="nx-switch"
       data-checked={checked ? 'true' : 'false'}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
     >
       <span />
