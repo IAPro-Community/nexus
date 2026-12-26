@@ -312,12 +312,13 @@ func (s *Server) pollAttention(ctx context.Context, tracker *attentionTracker) i
 	// NEX announces on this computer. It cannot reach someone who is away.
 	nexActive := notify.ShouldSuppressFallback(notify.CategoryActionRequired)
 	reaches := func(sub PushSubscription) bool { return sub.remote() || !nexActive }
+	waiting := countWaiting(pending)
 	if len(fresh) > pushAttentionMaxSingle {
 		result := svc.NotifyEach(func(sub PushSubscription) []byte {
 			if !reaches(sub) {
 				return nil
 			}
-			return attentionSummaryPayload(len(fresh), sub)
+			return withWaiting(attentionSummaryPayload(len(fresh), sub), waiting)
 		})
 		if result.Attempted > result.Pruned && result.Delivered == 0 {
 			tracker.Retry(fresh)
@@ -330,7 +331,7 @@ func (s *Server) pollAttention(ctx context.Context, tracker *attentionTracker) i
 			if !reaches(sub) {
 				return nil
 			}
-			return attentionPushPayload(item, sub)
+			return withWaiting(attentionPushPayload(item, sub), waiting)
 		})
 		delivered += result.Delivered
 		if result.Attempted > result.Pruned && result.Delivered == 0 {
@@ -343,6 +344,38 @@ func (s *Server) pollAttention(ctx context.Context, tracker *attentionTracker) i
 // pendingAttention gathers what waits for the user. A source that fails makes
 // the cycle void: treating it as empty would announce everything again later.
 func (s *Server) pendingAttention(ctx context.Context) ([]attentionSnapshot, bool) {
+	pending, ok := s.waitingForUser(ctx)
+	if !ok {
+		return nil, false
+	}
+	if s.runtimeFinished != nil {
+		finished, err := s.runtimeFinished(ctx)
+		if err != nil {
+			return nil, false
+		}
+		for _, item := range finished {
+			if notify.CategoryEnabled(finishedCategory(item.Reason)) {
+				pending = append(pending, snapshotFromFinished(item))
+			}
+		}
+	}
+	return pending, true
+}
+
+// countWaiting is the number on the app icon: finished work is news, not
+// something that waits for an answer.
+func countWaiting(items []attentionSnapshot) int {
+	count := 0
+	for _, item := range items {
+		if item.finished == "" {
+			count++
+		}
+	}
+	return count
+}
+
+// waitingForUser lists only what needs an answer.
+func (s *Server) waitingForUser(ctx context.Context) ([]attentionSnapshot, bool) {
 	var pending []attentionSnapshot
 	if s.attentionSource != nil {
 		group, err := s.attentionSource(ctx)
@@ -361,17 +394,6 @@ func (s *Server) pendingAttention(ctx context.Context) ([]attentionSnapshot, boo
 		for _, sess := range runtimes {
 			if runtimeNeedsUser(sess) {
 				pending = append(pending, snapshotFromRuntime(sess))
-			}
-		}
-	}
-	if s.runtimeFinished != nil {
-		finished, err := s.runtimeFinished(ctx)
-		if err != nil {
-			return nil, false
-		}
-		for _, item := range finished {
-			if notify.CategoryEnabled(finishedCategory(item.Reason)) {
-				pending = append(pending, snapshotFromFinished(item))
 			}
 		}
 	}

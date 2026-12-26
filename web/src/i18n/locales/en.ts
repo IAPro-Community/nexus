@@ -2308,7 +2308,7 @@ export const en = {
       'Remote access now issues a read-only invitation by default. Full control requires an explicit consent, and each paired device can be revoked on its own.',
     remotePushTitle: 'Phone notifications for pending work',
     remotePushBody:
-      'Agent questions and approvals reach your phone with Nexus closed. Tapping the alert opens the agent.',
+      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you.',
     agentsDiffReviewTitle: 'Inline Git diff review to agent',
     agentsDiffReviewBody:
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
@@ -2447,7 +2447,7 @@ export const en = {
       'Read only just observes. Full control runs commands and changes files, and only applies if you choose it. Each device can be removed on its own.',
     remotePushTitle: 'Be alerted when a run needs you',
     remotePushBody:
-      'Agent questions and approvals reach your phone with Nexus closed. Tapping the alert opens the agent.',
+      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you.',
     composerPurposeTitle: 'What Composer does',
     composerPurposeBody: 'Composer turns an idea into a plan you review. Nothing runs here.',
     composerGoalTitle: 'Describe your goal',

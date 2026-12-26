@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isStandaloneMode } from '../../shared/standaloneMode';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -6,12 +7,6 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export type PwaInstallMode = 'hidden' | 'prompt' | 'ios';
-
-function isStandaloneMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (window.matchMedia?.('(display-mode: standalone)')?.matches) return true;
-  return (window.navigator as { standalone?: boolean }).standalone === true;
-}
 
 function isIosSafari(): boolean {
   if (typeof window === 'undefined') return false;

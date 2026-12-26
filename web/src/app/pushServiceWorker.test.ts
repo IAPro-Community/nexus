@@ -10,6 +10,7 @@ const showNotification = vi.fn(async (_title: string, _options: Record<string, u
 const getNotifications = vi.fn(async (): Promise<unknown[]> => []);
 const matchAll = vi.fn(async (): Promise<unknown[]> => []);
 const openWindow = vi.fn(async () => null);
+const setAppBadge = vi.fn(async (_count: number) => {});
 
 async function fire(type: string, event: Record<string, unknown>) {
   let work: unknown;
@@ -30,6 +31,7 @@ describe('notifications in the service worker', () => {
         addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
         registration: { showNotification, getNotifications },
         clients: { matchAll, openWindow },
+        navigator: { setAppBadge },
       },
       URL,
       Promise,
@@ -43,6 +45,21 @@ describe('notifications in the service worker', () => {
       expect(existsSync(new URL(`../../public${String(icon)}`, import.meta.url))).toBe(true);
     }
     expect(options.data).toEqual({ url: '/', group: 'r1' });
+  });
+
+  it('puts the number of waiting requests on the icon', async () => {
+    await push({ url: '/agents', tag: 'a', waiting: 2 });
+    await push({ url: '/agents', tag: 'b', waiting: 0 });
+    expect(setAppBadge.mock.calls).toEqual([[2], [0]]);
+    // A test notice says nothing about who waits.
+    for (const waiting of [undefined, -1, '3', 1.5]) await push({ tag: 'c', waiting });
+    expect(setAppBadge).toHaveBeenCalledTimes(2);
+  });
+
+  it('still notifies when the icon cannot show a number', async () => {
+    setAppBadge.mockRejectedValueOnce(new Error('unsupported'));
+    await push({ title: 'Revisor', tag: 'a', waiting: 1 });
+    expect(showNotification).toHaveBeenCalledTimes(1);
   });
 
   it('retires the previous request of the same agent only', async () => {

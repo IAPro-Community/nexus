@@ -61,6 +61,23 @@ func (s *Server) handlePushState(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handlePushWaiting reports how many requests wait for the user, so an open app
+// corrects the number on its icon. It is the same count the notices carry.
+func (s *Server) handlePushWaiting(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	pending, ok := s.waitingForUser(r.Context())
+	if !ok {
+		// Not zero: the app keeps the number it has.
+		writeError(w, http.StatusServiceUnavailable, "attention state unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]int{"waiting": countWaiting(pending)})
+}
+
 type pushSubscriptionPayload struct {
 	Endpoint string `json:"endpoint"`
 	Keys     struct {

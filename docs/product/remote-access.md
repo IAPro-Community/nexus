@@ -118,6 +118,14 @@ um terminal. Revogar o aparelho apaga a inscrição. Um celular inscrito nos doi
 endereços toca uma vez. Entregas a aparelhos nunca vão para a rede local. No iPhone,
 avisos exigem o Connect instalado na tela inicial.
 
+**Número no ícone.** Cada aviso leva `waiting`, a conta de perguntas, aprovações e missões
+que esperam você; "terminou" não entra. Com o app aberto, `GET /api/v1/push/waiting`
+corrige o número a cada 5 s, também quando a resposta foi dada no computador. Com o app
+fechado, o número só muda no próximo aviso ou ao abrir: o navegador não aceita uma
+atualização sem mostrar uma notificação. Aparece no iPhone (16.4 ou mais novo, com o Nexus
+na tela de início) e no app instalado pelo Chrome ou Edge no computador. O Chrome do Android
+não oferece esse recurso. No Nexus Connect, o número depende de o Connect ler `waiting`.
+
 Verificação: `npm --prefix web run test:e2e:mobile-flow`.
 
 ## URL estável para o app instalável (Named Tunnel)

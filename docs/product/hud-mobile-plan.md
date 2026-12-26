@@ -1,6 +1,6 @@
 # HUD no celular: plano
 
-**Estado:** etapa 1 implementada; falta conferir em iPhone e Android. As demais aguardam aprovação.
+**Estado:** etapas 1 e 2 implementadas; falta conferir em aparelhos reais. As demais aguardam aprovação.
 
 ## O que muda em relação ao computador
 
@@ -23,10 +23,10 @@ Pronto quando: tocar no aviso abre o terminal certo com o app fechado, em segund
 ## Etapa 2: contador no ícone
 
 - O aviso atualiza o número de agentes que esperam você (Badging API).
-- Abrir o app ou responder no computador corrige o número.
+- Abrir o app corrige o número. Uma resposta no computador também, na hora se o app estiver aberto; com ele fechado, no próximo aviso ou ao abrir.
 - "Terminou" não entra na conta: o número é só de quem precisa de você.
 
-Limite: o iPhone só mostra o número com o Nexus instalado na tela inicial. Navegadores sem suporte ficam sem ele, sem erro.
+Limites: o iPhone (16.4 ou mais novo) só mostra o número com o Nexus instalado na tela inicial. O Chrome do Android não oferece o número; ali resta o ponto que o sistema põe no ícone. No Nexus Connect, que é outro aplicativo, falta ler o campo `waiting` do aviso.
 
 ## Etapa 3: resumo no topo
 

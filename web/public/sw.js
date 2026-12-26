@@ -101,6 +101,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(asset(request, url.pathname));
 });
 
+// The number on the app icon. Browsers without the Badging API keep none.
+async function showWaiting(waiting) {
+  if (!Number.isInteger(waiting) || waiting < 0) return;
+  await self.navigator?.setAppBadge?.(waiting);
+}
+
 // Web Push arrives with an aes128gcm payload already decrypted by the browser.
 // The notification is always same-origin; nothing from the payload is executed.
 self.addEventListener('push', (event) => {
@@ -117,6 +123,7 @@ self.addEventListener('push', (event) => {
   const url = typeof data.url === 'string' && /^\/(?![/\\])/.test(data.url) ? data.url : '/';
   const tag = String(data.tag || 'nexus');
   const group = typeof data.group === 'string' ? data.group : '';
+  event.waitUntil(showWaiting(data.waiting).catch(() => undefined));
   event.waitUntil(
     self.registration
       .showNotification(String(data.title || 'Nexus'), {

@@ -1702,6 +1702,8 @@ export const nexus = {
       { method: 'DELETE' },
     ),
   pushState: () => request<PushState>('/api/v1/push/state'),
+  /** How many requests wait for the user; the number on the app icon. */
+  pushWaiting: () => request<{ waiting: number }>('/api/v1/push/waiting'),
   subscribePush: (subscription: PushSubscriptionPayload) =>
     request<{ subscribed: boolean; subscriptions: number }>('/api/v1/push/subscribe', {
       method: 'POST',

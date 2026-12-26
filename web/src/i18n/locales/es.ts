@@ -2329,7 +2329,7 @@ export const es = {
       'El acceso remoto ahora emite por defecto una invitación de solo lectura. El control total exige un consentimiento explícito y cada dispositivo emparejado se revoca por separado.',
     remotePushTitle: 'Notificaciones en el móvil para lo que depende de ti',
     remotePushBody:
-      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. Al tocar el aviso se abre el agente.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan.',
     agentsDiffReviewTitle: 'Revisión de Diff Git directa al agente',
     agentsDiffReviewBody:
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
@@ -2470,7 +2470,7 @@ export const es = {
       'Solo lectura permite únicamente observar. El control total ejecuta comandos y cambia archivos, y solo se aplica si eliges esa opción. Cada dispositivo puede quitarse por separado.',
     remotePushTitle: 'Recibe un aviso cuando una ejecución te necesite',
     remotePushBody:
-      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. Al tocar el aviso se abre el agente.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan.',
     composerPurposeTitle: 'Para qué sirve Composer',
     composerPurposeBody:
       'Composer convierte una idea en un plan que tú revisas. Aquí no se ejecuta nada.',

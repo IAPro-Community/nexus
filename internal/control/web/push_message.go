@@ -118,3 +118,18 @@ func encodePushPayload(title, body, route, tag, group string) []byte {
 	}
 	return payload
 }
+
+// withWaiting adds the number for the app icon. Notices without it, such as a
+// test, leave the number as it is.
+func withWaiting(payload []byte, waiting int) []byte {
+	var fields map[string]any
+	if payload == nil || json.Unmarshal(payload, &fields) != nil {
+		return payload
+	}
+	fields["waiting"] = waiting
+	counted, err := json.Marshal(fields)
+	if err != nil {
+		return payload
+	}
+	return counted
+}

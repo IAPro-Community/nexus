@@ -55,6 +55,7 @@ import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
 import { sweepExpiredDiffAskDrafts } from '../features/agents/diffAskDrafts';
 import { sweepExpiredTerminalDrafts } from '../features/mobile/terminalDraft';
 import { usePushSubscriptionChangeListener } from '../shared/usePushNotifications';
+import { useAppBadge } from '../shared/useAppBadge';
 
 const CommandPalette = React.lazy(() =>
   import('./commands/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -351,6 +352,7 @@ const NexusWorkspaceSessionBody: React.FC<{
   initialGlobalSurface?: GlobalSurfaceKind;
 }> = ({ popoutSurface: explicitPopout, initialGlobalSurface }) => {
   usePushSubscriptionChangeListener();
+  useAppBadge();
   const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
   const compact = useCompactViewport();
   const location = useLocation();

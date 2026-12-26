@@ -76,6 +76,7 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/session/logout", s.authMiddleware(s.handleSessionLogout))
 	mux.HandleFunc("/api/v1/remote/devices", s.authMiddleware(s.handleRemoteDevices))
 	mux.HandleFunc("/api/v1/push/state", s.authMiddleware(s.handlePushState))
+	mux.HandleFunc("/api/v1/push/waiting", s.authMiddleware(s.handlePushWaiting))
 	mux.HandleFunc("/api/v1/push/subscribe", s.authMiddleware(s.handlePushSubscribe))
 	mux.HandleFunc("/api/v1/push/unsubscribe", s.authMiddleware(s.handlePushUnsubscribe))
 	mux.HandleFunc("/api/v1/push/test", s.authMiddleware(s.handlePushTest))
