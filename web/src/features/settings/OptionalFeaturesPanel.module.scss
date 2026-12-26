@@ -1,81 +1,36 @@
-.card {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-spacing-4);
-}
-
-.globalStatus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--nx-spacing-2) var(--nx-spacing-4);
-  background: var(--nx-surface-2);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-sm);
-  font-size: var(--nx-font-size-sm);
-  color: var(--nx-text);
-}
-
-.featureList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-spacing-2);
+.features {
   list-style: none;
-  margin: 0;
-  padding: 0;
-}
 
-.featureItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nx-spacing-4);
-  padding: var(--nx-spacing-2) var(--nx-spacing-4);
-  background: var(--nx-surface);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-sm);
-}
+  li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--nx-space-3);
+    padding: var(--nx-space-2) 0;
 
-.featureInfo {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nx-spacing-1);
-}
+    + li {
+      border-top: 1px solid var(--nx-border);
+    }
 
-.featureHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nx-spacing-2);
-}
+    > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
 
-.featureName {
-  font-weight: 600;
-  font-size: var(--nx-font-size-sm);
-  color: var(--nx-text);
-}
+  strong {
+    font-size: var(--nx-font-size-sm);
+  }
 
-.envFlag {
-  font-family: var(--nx-font-mono, ui-monospace, monospace);
-  font-size: var(--nx-font-size-2xs);
-  color: var(--nx-text-muted);
-  background: var(--nx-surface-2);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-xs);
-  padding: 0 var(--nx-spacing-1);
-}
+  p {
+    margin: 2px 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
 
-.featureDesc {
-  margin: 0;
-  font-size: var(--nx-font-size-xs);
-  color: var(--nx-text-muted);
-}
-
-.iconEnabled {
-  color: var(--nx-success);
-}
-
-.iconDisabled {
-  color: var(--nx-subtle);
+  code {
+    color: var(--nx-muted);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-2xs);
+  }
 }

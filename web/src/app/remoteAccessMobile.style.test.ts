@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const settings = readFileSync(
-  new URL('../features/settings/SettingsSurface.module.scss', import.meta.url),
+  new URL('../features/settings/remote/RemoteTunnel.module.scss', import.meta.url),
   'utf8',
 );
 const gate = readFileSync(new URL('./AccessCodeGate.module.scss', import.meta.url), 'utf8');

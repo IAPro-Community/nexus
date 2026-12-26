@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { InlineAlert, Switch } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { CapacityPreferences } from '../../types';
-import { cacheNotificationCategories } from '../../notifications/notificationPrefs';
+import { cacheCapacityNotificationCategories } from '../../notifications/notificationPrefs';
 import { useNexHubStatus } from '../../notifications/nexHubRouting';
-import styles from './NotificationCategorySettings.module.scss';
+import { SettingsCard } from '../../shared/SettingsCard';
 
 const categoryFields = [
   ['notify_action_required', 'settings.notificationActionRequired'],
@@ -31,15 +31,7 @@ export const NotificationCategorySettings: React.FC = () => {
       setError('');
       const loaded = await nexus.getCapacityPreferences();
       setPreferences(loaded);
-      cacheNotificationCategories({
-        action_required: loaded.notify_action_required,
-        auth_permission: loaded.notify_auth_permission,
-        critical_failure: loaded.notify_critical_failure,
-        quota_exhausted: loaded.notify_quota_exhausted,
-        quota_low: loaded.notify_quota_low,
-        completion_recovery: loaded.notify_completion_recovery,
-        runtime_connection: loaded.notify_runtime_connection,
-      });
+      cacheCapacityNotificationCategories(loaded);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -56,15 +48,7 @@ export const NotificationCategorySettings: React.FC = () => {
     try {
       const saved = await nexus.patchNotificationCategories({ [field]: checked });
       setPreferences(saved);
-      cacheNotificationCategories({
-        action_required: saved.notify_action_required,
-        auth_permission: saved.notify_auth_permission,
-        critical_failure: saved.notify_critical_failure,
-        quota_exhausted: saved.notify_quota_exhausted,
-        quota_low: saved.notify_quota_low,
-        completion_recovery: saved.notify_completion_recovery,
-        runtime_connection: saved.notify_runtime_connection,
-      });
+      cacheCapacityNotificationCategories(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -73,48 +57,35 @@ export const NotificationCategorySettings: React.FC = () => {
   };
 
   return (
-    <section
-      className={styles.root}
-      data-tour="notification-category-settings"
-      aria-busy={savingField !== null}
-      aria-label={t('settings.notificationCategoriesTitle', 'Pop-ups by category')}
-    >
-      <div className={styles.heading}>
-        <h3>{t('settings.notificationCategoriesTitle', 'Pop-ups by category')}</h3>
-        <p>
-          {t(
-            'settings.notificationCategoriesDescription',
-            'Choose which events may open a system pop-up. Hidden pop-ups stay in the Attention Center.',
-          )}
-        </p>
-      </div>
-      <InlineAlert
-        tone={nexHubStatus.active ? 'info' : 'warning'}
-        title={
-          nexHubStatus.active
-            ? t('settings.notificationNexHubActiveTitle', 'NEX is centralizing notifications')
-            : t(
-                'settings.notificationNexHubFallbackTitle',
-                'Fallback pop-ups are active (NEX unavailable)',
-              )
-        }
+    <div data-tour="notification-category-settings">
+      <SettingsCard
+        title={t('settings.notificationCategoriesTitle')}
+        hint={t('settings.notificationCategoriesDescription')}
+        busy={savingField !== null}
       >
-        {nexHubStatus.active
-          ? t(
-              'settings.notificationNexHubActiveBody',
-              'System, browser and toast pop-ups are paused while NEX is active. Closing or hiding NEX restores these pop-ups automatically.',
-            )
-          : t(
-              'settings.notificationNexHubFallbackBody',
-              'Because NEX is offline, closed, paused or hidden, enabled pop-ups below will deliver alerts automatically.',
+        <div>
+          <InlineAlert
+            tone="info"
+            title={t(
+              nexHubStatus.active
+                ? 'settings.notificationNexHubActiveTitle'
+                : 'settings.notificationNexHubFallbackTitle',
             )}
-      </InlineAlert>
-      {error ? (
-        <InlineAlert tone="danger" title={t('common.error', 'Error')}>
-          {error}
-        </InlineAlert>
-      ) : null}
-      <div className={styles.categories}>
+          >
+            {t(
+              nexHubStatus.active
+                ? 'settings.notificationNexHubActiveBody'
+                : 'settings.notificationNexHubFallbackBody',
+            )}
+          </InlineAlert>
+        </div>
+        {error ? (
+          <div>
+            <InlineAlert tone="danger" title={t('settings.notificationCategoriesError')}>
+              {error}
+            </InlineAlert>
+          </div>
+        ) : null}
         {preferences
           ? categoryFields.map(([field, key]) => (
               <Switch
@@ -125,7 +96,7 @@ export const NotificationCategorySettings: React.FC = () => {
               />
             ))
           : null}
-      </div>
-    </section>
+      </SettingsCard>
+    </div>
   );
 };

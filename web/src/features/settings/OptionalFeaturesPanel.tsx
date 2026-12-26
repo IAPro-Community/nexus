@@ -1,15 +1,15 @@
-// Read-only system diagnostics panel inside Settings > Updates (alongside
+// Read-only system diagnostics panel inside Settings > Diagnostics (alongside
 // SystemDiagnosticsCard). Intentionally internal diagnostics rather than a
 // user-facing product feature announcement in featureAnnouncements.ts.
 import React from 'react';
-import { CheckCircle2, Circle, Sliders } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Card, InlineAlert } from '../../design-system';
+import { Badge, InlineAlert } from '../../design-system';
 import {
   OPTIONAL_FEATURE_KEYS,
   useOptionalFeatures,
   type OptionalFeatureKey,
 } from '../../app/composerFlowFlag';
+import { SettingsCard } from '../../shared/SettingsCard';
 import styles from './OptionalFeaturesPanel.module.scss';
 
 const FEATURE_LABEL_KEYS: Record<OptionalFeatureKey, { titleKey: string; descKey: string }> = {
@@ -67,55 +67,36 @@ export const OptionalFeaturesPanel: React.FC<{
   const features = snapshot ?? storeFeatures;
 
   return (
-    <Card className={`${styles.card} nx-settings-card`}>
-      <div className="nx-settings-card__title">
-        <Sliders size={17} />
+    <SettingsCard
+      title={t('settings.features.title')}
+      hint={t('settings.features.subtitle')}
+      badge={
+        features.OPTIONAL_FEATURES_ENABLED ? null : (
+          <Badge>{t('settings.features.coreDirectMode')}</Badge>
+        )
+      }
+    >
+      {!features.OPTIONAL_FEATURES_ENABLED ? (
         <div>
-          <strong>{t('settings.features.title')}</strong>
-          <small>{t('settings.features.subtitle')}</small>
+          <InlineAlert tone="info" title={t('settings.features.howToEnableTitle')}>
+            {t('settings.features.howToEnableDesc')}
+          </InlineAlert>
         </div>
-      </div>
-
-      <div className={styles.globalStatus}>
-        <span>{t('settings.features.globalMode')}</span>
-        <Badge tone={features.OPTIONAL_FEATURES_ENABLED ? 'brand' : 'default'}>
-          {features.OPTIONAL_FEATURES_ENABLED
-            ? t('settings.features.advancedMode')
-            : t('settings.features.coreDirectMode')}
-        </Badge>
-      </div>
-
-      {!features.OPTIONAL_FEATURES_ENABLED && (
-        <InlineAlert tone="info" title={t('settings.features.howToEnableTitle')}>
-          {t('settings.features.howToEnableDesc')}
-        </InlineAlert>
-      )}
-
-      <ul className={styles.featureList} role="list" aria-label={t('settings.features.listAria')}>
-        {OPTIONAL_FEATURE_KEYS.map((key) => {
-          const enabled = features.FLAGS[key];
-          const meta = FEATURE_LABEL_KEYS[key];
-          return (
-            <li key={key} className={styles.featureItem} data-testid={`feature-flag-${key}`}>
-              <div className={styles.featureInfo}>
-                <div className={styles.featureHeader}>
-                  {enabled ? (
-                    <CheckCircle2 size={15} className={styles.iconEnabled} aria-hidden="true" />
-                  ) : (
-                    <Circle size={15} className={styles.iconDisabled} aria-hidden="true" />
-                  )}
-                  <span className={styles.featureName}>{t(meta.titleKey)}</span>
-                  <code className={styles.envFlag}>{`NEXUS_FEATURE_${key}=true`}</code>
-                </div>
-                <p className={styles.featureDesc}>{t(meta.descKey)}</p>
-              </div>
-              <Badge tone={enabled ? 'success' : 'default'}>
-                {enabled ? t('settings.features.active') : t('settings.features.inactive')}
-              </Badge>
-            </li>
-          );
-        })}
+      ) : null}
+      <ul className={styles.features} aria-label={t('settings.features.listAria')}>
+        {OPTIONAL_FEATURE_KEYS.map((key) => (
+          <li key={key} data-testid={`feature-flag-${key}`}>
+            <div>
+              <strong>{t(FEATURE_LABEL_KEYS[key].titleKey)}</strong>
+              <p>{t(FEATURE_LABEL_KEYS[key].descKey)}</p>
+              <code>{`NEXUS_FEATURE_${key}=true`}</code>
+            </div>
+            <Badge tone={features.FLAGS[key] ? 'success' : 'default'}>
+              {t(features.FLAGS[key] ? 'settings.features.active' : 'settings.features.inactive')}
+            </Badge>
+          </li>
+        ))}
       </ul>
-    </Card>
+    </SettingsCard>
   );
 };

@@ -44,7 +44,7 @@ describe('OptionalFeaturesPanel', () => {
       React.createElement(OptionalFeaturesPanel, { snapshot: getOptionalFeatures() }),
     );
 
-    expect(html).toContain('Opt-in Avançado Ativo');
+    expect(html).not.toContain('Todos desligados');
     expect(html).toContain('Ativo');
     expect(html).toContain('Desativado');
     expect(html).not.toContain('Como ativar os recursos opcionais');

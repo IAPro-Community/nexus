@@ -29,6 +29,10 @@ import {
   type WorkspaceSurface,
 } from '../workspace/model';
 import { serializeWorkspace } from '../workspace/state';
+import {
+  requestSettingsSection,
+  settingsSectionFromKind,
+} from '../features/settings/settingsSections';
 import { countOverviewDecisions } from '../features/overview/overviewResumeModel';
 import { ProjectRail } from '../features/projects/ProjectRail';
 import { railToolFor } from '../features/projects/railTools';
@@ -574,9 +578,6 @@ const WorkspaceCoordinator: React.FC<{
       window.requestAnimationFrame(() => paletteOpenerRef.current?.focus());
     });
   }, []);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<
-    'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud' | 'notifications'
-  >('appearance');
   const [welcomeOpen, setWelcomeOpen] = useState(opensWelcomeByItself);
 
   // Surfaces deep in the tree (readiness banner) ask for the first-steps guide
@@ -726,11 +727,10 @@ const WorkspaceCoordinator: React.FC<{
         navigate('/agents');
         return;
       }
-      if (kind === 'settings-notifications' || kind === 'settings-extensions') {
-        open({
-          ...projectSurface(project.id, 'settings'),
-          data: { settingsTab: kind === 'settings-extensions' ? 'extensions' : 'notifications' },
-        });
+      const settingsSection = settingsSectionFromKind(kind);
+      if (settingsSection) {
+        requestSettingsSection(settingsSection);
+        open(projectSurface(project.id, 'settings'));
         return;
       }
       open(projectSurface(project.id, kind as any));
@@ -834,6 +834,7 @@ const WorkspaceCoordinator: React.FC<{
       const projectSurfaceKind = globalSurfaceToProjectSurface(parsedRoute.surface);
       if (projectSurfaceKind && routeChanged) {
         lastSyncedRouteRef.current = routeKey;
+        if (parsedRoute.surface === 'updates') requestSettingsSection('general');
         workspace.open(projectSurface(project.id, projectSurfaceKind));
       }
       if (parsedRoute.surface === 'welcome') setWelcomeOpen(true);
@@ -1265,8 +1266,7 @@ const WorkspaceCoordinator: React.FC<{
     async (transcript: string) => {
       const intent = interpretNexusVoiceCommand(transcript);
       if (intent.kind === 'voice-settings') {
-        setSettingsInitialTab('accessibility');
-        openKind('settings');
+        openKind('settings-voice');
         return;
       }
       if (intent.kind === 'palette') {
@@ -1461,7 +1461,6 @@ const WorkspaceCoordinator: React.FC<{
         updateSurface={workspace.updateSurface}
         closeSurface={workspace.close}
         onTour={() => setWelcomeOpen(true)}
-        settingsInitialTab={settingsInitialTab}
       />
     ),
     // ``data`` is a fresh hook result object every render, but every field it
@@ -1483,7 +1482,6 @@ const WorkspaceCoordinator: React.FC<{
       open,
       workspace.updateSurface,
       workspace.close,
-      settingsInitialTab,
     ],
   );
 
@@ -1909,10 +1907,7 @@ const WorkspaceCoordinator: React.FC<{
         onCommand={() => openPalette()}
         onOpenWelcome={() => setWelcomeOpen(true)}
         onOpenProjectManager={() => openKind('projects')}
-        onSettings={(tab) => {
-          setSettingsInitialTab(tab || 'appearance');
-          openKind('settings');
-        }}
+        onSettings={(section) => openKind(section ? `settings-${section}` : 'settings')}
         onVoiceTranscript={handleNexusVoiceTranscript}
         onNewAgent={() => setNewAgentOpen(true)}
         onNewAISession={openNewAISession}
@@ -1993,10 +1988,7 @@ const WorkspaceCoordinator: React.FC<{
           onOpenAgents={() => openKind('agents')}
           onOpenNewAgent={() => setNewAgentOpen(true)}
           onOpenMissions={COMPOSER_FLOW_ENABLED ? () => openKind('missions') : undefined}
-          onOpenSettings={() => {
-            setSettingsInitialTab('hud');
-            openKind('settings');
-          }}
+          onOpenSettings={() => openKind('settings-hud')}
         />
       </React.Suspense>
 

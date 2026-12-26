@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const folder = dirname(fileURLToPath(import.meta.url));
 const component = readFileSync(join(folder, 'NotificationCategorySettings.tsx'), 'utf8');
-const settings = readFileSync(join(folder, 'SettingsSurface.tsx'), 'utf8');
+const settings = readFileSync(join(folder, 'NotificationSettings.tsx'), 'utf8');
 
 describe('notification category settings screen contract', () => {
   it('exposes each API category as an accessible switch in the Notifications tab', () => {

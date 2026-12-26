@@ -20,6 +20,7 @@ import type {
 } from '../types';
 import type { WorkspaceSurface } from '../workspace/model';
 import { useTranslation } from 'react-i18next';
+import { requestSettingsSection } from '../features/settings/settingsSections';
 import { providerProfileLabel } from '../features/usage/loginCommand';
 import {
   agentConfigSurface,
@@ -133,8 +134,6 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface?: (surfaceId: string, patch: Partial<WorkspaceSurface>) => void;
   closeSurface: (surfaceId: string) => void;
   onTour: () => void;
-  settingsInitialTab?:
-    'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud' | 'notifications';
 }> = ({
   surface,
   project,
@@ -155,7 +154,6 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface,
   closeSurface,
   onTour,
-  settingsInitialTab,
 }) => {
   const { t } = useTranslation();
   const presentation = useWorkspacePresentation();
@@ -268,12 +266,10 @@ export const WorkspaceSurfaceHost: React.FC<{
             openSurface(flowRunSurface(run.id, `Flow Run · ${(run.id || '').slice(-6)}`))
           }
           onOpenFlowDrafts={() => open('missions')}
-          onOpenIntelligenceSettings={() =>
-            openSurface({
-              ...projectSurface(project.id, 'settings'),
-              data: { settingsTab: 'intelligence' },
-            })
-          }
+          onOpenIntelligenceSettings={() => {
+            requestSettingsSection('intelligence');
+            openSurface(projectSurface(project.id, 'settings'));
+          }}
         />
       );
     }
@@ -550,15 +546,7 @@ export const WorkspaceSurfaceHost: React.FC<{
     if (surface.type === 'sessions') return <SessionsSurface agents={agents} />;
 
     if (surface.type === 'settings')
-      return (
-        <SettingsSurface
-          onTour={onTour}
-          projectId={project.id}
-          initialTab={
-            isSettingsTab(surface.data?.settingsTab) ? surface.data.settingsTab : settingsInitialTab
-          }
-        />
-      );
+      return <SettingsSurface onTour={onTour} projectId={project.id} />;
 
     if (surface.type === 'legacy-providers') {
       return (
@@ -691,28 +679,3 @@ export const WorkspaceSurfaceHost: React.FC<{
     </Suspense>
   );
 };
-
-function isSettingsTab(
-  value: unknown,
-): value is
-  | 'appearance'
-  | 'accessibility'
-  | 'updates'
-  | 'intelligence'
-  | 'capacity'
-  | 'hud'
-  | 'notifications'
-  | 'extensions'
-  | 'remote' {
-  return (
-    value === 'appearance' ||
-    value === 'accessibility' ||
-    value === 'updates' ||
-    value === 'intelligence' ||
-    value === 'capacity' ||
-    value === 'hud' ||
-    value === 'notifications' ||
-    value === 'extensions' ||
-    value === 'remote'
-  );
-}

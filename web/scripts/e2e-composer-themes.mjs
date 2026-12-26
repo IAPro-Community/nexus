@@ -22,141 +22,96 @@ const themes = [
     preset: 'ember-studio',
     scheme: 'dark',
     finish: 'flat',
-    category: /Clássicos do Código/i,
-    label: /Ember Studio/i,
   },
   {
     preset: 'nexus-dusk',
     scheme: 'dark',
     finish: 'subtle-gradient',
-    category: /Grafites suaves/i,
-    label: /Nexus Dusk/i,
   },
   {
     preset: 'slate-flat',
     scheme: 'dark',
     finish: 'flat',
-    category: /Paletas minimalistas/i,
-    label: /Slate Flat/i,
   },
   {
     preset: 'paper-flat',
     scheme: 'light',
     finish: 'flat',
-    category: /Paletas minimalistas/i,
-    label: /Paper Flat/i,
   },
   {
     preset: 'clay-flat',
     scheme: 'light',
     finish: 'flat',
-    category: /Paletas minimalistas/i,
-    label: /Clay Flat/i,
   },
   {
     preset: 'nexus-dark',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Nexus Dark/i,
   },
   {
     preset: 'nexus-light',
     scheme: 'light',
-    category: /Light Clean/i,
-    label: /Nexus Light/i,
   },
   {
     preset: 'midnight',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Midnight/i,
   },
   {
     preset: 'nord',
     scheme: 'dark',
-    category: /Clássicos do Código/i,
-    label: /^Nord$/i,
   },
   {
     preset: 'dracula',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Dracula/i,
   },
   {
     preset: 'solarized-dark',
     scheme: 'dark',
-    category: /Clássicos do Código/i,
-    label: /Solarized Dark/i,
   },
   {
     preset: 'solarized-light',
     scheme: 'light',
-    category: /Light Clean/i,
-    label: /Solarized Light/i,
   },
   {
     preset: 'graphite-focus',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Graphite Focus/i,
   },
   {
     preset: 'vasco-noir',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Vasco Noir/i,
   },
   {
     preset: 'nord-light',
     scheme: 'light',
-    category: /Light Clean/i,
-    label: /Nord Light/i,
   },
   {
     preset: 'aurora-ops',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Aurora Ops/i,
   },
   {
     preset: 'monokai',
     scheme: 'dark',
-    category: /Clássicos do Código/i,
-    label: /Monokai Dark/i,
   },
   {
     preset: 'obsidian',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Obsidian/i,
   },
   {
     preset: 'high-contrast-dark',
     scheme: 'high-contrast',
-    category: /Acessibilidade Extrema/i,
-    label: /High Contrast Dark/i,
   },
   {
     preset: 'high-contrast-light',
     scheme: 'light',
-    category: /Acessibilidade Extrema/i,
-    label: /High Contrast Light/i,
   },
 ];
 
 let fixture;
 let browser;
 
-async function ensureThemeCategoryOpen(page, theme) {
-  let radio = page.getByRole('radio', { name: theme.label }).first();
+async function findTheme(page, theme) {
+  const radio = page.locator(`[data-theme-option="${theme.preset}"]`);
   if ((await radio.count()) === 0) {
-    const header = page.getByRole('button', { name: theme.category }).first();
-    await header.waitFor({ state: 'visible', timeout: 10000 });
-    if ((await header.getAttribute('aria-expanded')) !== 'true') {
-      await header.click();
-    }
-    radio = page.getByRole('radio', { name: theme.label }).first();
+    await page.getByRole('button', { name: /Ver todos os temas/i }).click();
   }
   await radio.waitFor({ state: 'visible', timeout: 10000 });
   return radio;
@@ -268,9 +223,9 @@ async function selectThemeThroughSettings(page, apiOrigin, theme) {
   // Cold start (first navigation in a fresh browser context) pays the bundle
   // decode and JIT warm-up cost, which can exceed 10s on a loaded machine.
   await page.goto(`${apiOrigin}/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
 
-  const radio = await ensureThemeCategoryOpen(page, theme);
+  const radio = await findTheme(page, theme);
   await radio.click();
 
   // Palette and visual finish are independent preferences. Select the finish
@@ -293,9 +248,9 @@ async function selectThemeThroughSettings(page, apiOrigin, theme) {
   // rather than surviving only in transient React state. Same 30s budget as
   // the cold path: a loaded machine can stall the reload render too.
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
   await assertThemeApplied(page, theme);
-  const persistedRadio = await ensureThemeCategoryOpen(page, theme);
+  const persistedRadio = await findTheme(page, theme);
   assert.equal(
     await persistedRadio.getAttribute('aria-checked'),
     'true',
@@ -344,7 +299,7 @@ async function validateComposerTheme(page, apiOrigin, project, theme) {
 
 async function assertAppearanceControlsPersist(page, apiOrigin) {
   await page.goto(`${apiOrigin}/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
 
   const fonts = page.getByRole('radiogroup', { name: /Fonte da interface/i });
   const icons = page.getByRole('radiogroup', { name: /Traço dos ícones/i });
@@ -357,7 +312,7 @@ async function assertAppearanceControlsPersist(page, apiOrigin) {
       document.documentElement.dataset.iconStyle === 'bold',
   );
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
   assert.equal(
     await fonts.getByRole('radio', { name: 'Leitura' }).getAttribute('aria-checked'),
     'true',

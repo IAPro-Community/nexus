@@ -1,0 +1,10 @@
+.state {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+  overflow-wrap: anywhere;
+
+  &[data-incident] {
+    color: var(--nx-warning);
+    font-weight: 600;
+  }
+}

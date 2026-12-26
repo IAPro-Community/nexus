@@ -8,6 +8,10 @@ import type { WorkspaceSurface } from '../workspace/model';
 import { ProjectOverviewSurface } from '../features/overview/ProjectOverviewSurface';
 import { WorkSurface } from '../features/work/WorkSurface';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
+import {
+  requestSettingsSection,
+  settingsSectionFromKind,
+} from '../features/settings/settingsSections';
 import { NexusShell } from './NexusShell';
 import { COMPOSER_FLOW_ENABLED, isExperimentalComposerFlowSurface } from './composerFlowFlag';
 import { CommandPalette } from './commands/CommandPalette';
@@ -93,11 +97,10 @@ const DemoCoordinator: React.FC = () => {
   const openKind = useCallback(
     (kind: string) => {
       if (!COMPOSER_FLOW_ENABLED && isExperimentalComposerFlowSurface(kind)) return;
-      if (kind === 'settings-notifications' || kind === 'settings-extensions') {
-        workspace.open({
-          ...projectSurface(project.id, 'settings'),
-          data: { settingsTab: kind === 'settings-extensions' ? 'extensions' : 'notifications' },
-        });
+      const settingsSection = settingsSectionFromKind(kind);
+      if (settingsSection) {
+        requestSettingsSection(settingsSection);
+        workspace.open(projectSurface(project.id, 'settings'));
         return;
       }
       workspace.open(projectSurface(project.id, kind as any));
@@ -130,13 +133,7 @@ const DemoCoordinator: React.FC = () => {
       );
     if (surface.type === 'work' && COMPOSER_FLOW_ENABLED)
       return <WorkSurface project={project} agents={agents} onDirect={() => openKind('agents')} />;
-    if (surface.type === 'settings')
-      return (
-        <SettingsSurface
-          onTour={() => setTour(true)}
-          initialTab={surface.data?.settingsTab === 'notifications' ? 'notifications' : undefined}
-        />
-      );
+    if (surface.type === 'settings') return <SettingsSurface onTour={() => setTour(true)} />;
     return (
       <div className="nx-surface-scroll">
         <div className="nx-page-header">

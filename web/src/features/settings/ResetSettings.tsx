@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { nexus } from '../../nexus/api';
-import { Switch } from '../../design-system';
+import { InlineAlert, Switch } from '../../design-system';
 import type { ResetPolicy } from '../../typeDefs/resets';
-import styles from './CapacityMonitorSettings.module.scss';
+import { SettingsCard } from '../../shared/SettingsCard';
 
 export function ResetSettings() {
   const { t } = useTranslation();
@@ -26,6 +26,7 @@ export function ResetSettings() {
     };
   }, []);
   const save = async (p: ResetPolicy) => {
+    if (busy) return;
     setBusy(true);
     setError(false);
     try {
@@ -37,12 +38,14 @@ export function ResetSettings() {
     }
   };
   return (
-    <section className={styles.section} aria-label={t('resets.automatic')} aria-busy={busy}>
-      <h3>{t('resets.automatic')}</h3>
-      {error ? <p role="alert">{t('resets.error')}</p> : null}
+    <SettingsCard title={t('resets.automatic')} hint={t('resets.saved')} busy={busy}>
+      {error ? (
+        <div>
+          <InlineAlert tone="danger">{t('resets.error')}</InlineAlert>
+        </div>
+      ) : null}
       {policy ? (
-        <fieldset disabled={busy} className={styles.section}>
-          <legend>{t('resets.saved')}</legend>
+        <>
           <Switch
             checked={policy.automatic}
             label={t('resets.enable')}
@@ -61,8 +64,8 @@ export function ResetSettings() {
             description={t('resets.browserRule')}
             onChange={(web) => void save({ ...policy, web })}
           />
-        </fieldset>
+        </>
       ) : null}
-    </section>
+    </SettingsCard>
   );
 }

@@ -17,6 +17,7 @@ import { useOptionalFeatures } from './composerFlowFlag';
 import { ProductUpdatesCenter } from './components/ProductUpdatesCenter';
 import { useVisibleViewport } from '../shared/useVisibleViewport';
 import styles from './NexusShell.module.scss';
+import type { SettingsSection } from '../features/settings/settingsSections';
 
 export const NexusShell: React.FC<{
   project: Project;
@@ -40,7 +41,7 @@ export const NexusShell: React.FC<{
   onCommand: () => void;
   onOpenWelcome: () => void;
   onOpenProjectManager: () => void;
-  onSettings: (tab?: 'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud') => void;
+  onSettings: (section?: SettingsSection) => void;
   onVoiceTranscript?: (text: string) => void | Promise<void>;
   onNewAgent?: () => void;
   onNewAISession?: () => void;
@@ -210,7 +211,7 @@ export const NexusShell: React.FC<{
                   {hasAvailableUpdates && (
                     <button
                       type="button"
-                      onClick={() => onSettings('updates')}
+                      onClick={() => onSettings('general')}
                       className="nx-update-indicator"
                       title={t('settings.updates')}
                       aria-label={t('settings.updates')}

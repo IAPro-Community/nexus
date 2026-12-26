@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button, Switch } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { LocalUsageStatus } from '../../types';
-import styles from './CostIntelligenceSettings.module.scss';
+import { SettingsCard } from '../../shared/SettingsCard';
+import { SettingsRow } from '../../shared/SettingsRow';
 
 /** Controls the token counters read from the local CLI transcripts. */
 export function LocalUsageSettings() {
@@ -53,8 +54,7 @@ export function LocalUsageSettings() {
     );
 
   return (
-    <section className={styles.section} aria-label={t('settings.localUsage')}>
-      <h3>{t('settings.localUsage')}</h3>
+    <SettingsCard title={t('settings.localUsage')} busy={busy}>
       {status ? (
         <>
           <Switch
@@ -63,8 +63,9 @@ export function LocalUsageSettings() {
             label={t('settings.localUsageEnabled')}
             description={t('settings.localUsageDescription')}
           />
-          <p className={styles.note}>
-            {t('settings.localUsageSummary', {
+          <SettingsRow
+            label={t('settings.localUsageStored')}
+            hint={t('settings.localUsageSummary', {
               days: status.days,
               messages: number(status.messages),
               tokens: number(
@@ -72,17 +73,16 @@ export function LocalUsageSettings() {
               ),
               cached: number(status.cache_read_tokens),
             })}
-          </p>
-          <div className={styles.actions}>
+          >
             <Button onClick={clear} disabled={busy}>
               {t('settings.localUsageClear')}
             </Button>
-          </div>
+          </SettingsRow>
         </>
       ) : null}
-      <p role="status" aria-live="polite">
+      <p role="status" aria-live="polite" hidden={!message}>
         {message}
       </p>
-    </section>
+    </SettingsCard>
   );
 }

@@ -1,58 +1,48 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { nexus } from '../../nexus/api';
+import { SettingsCard } from '../../shared/SettingsCard';
+import { SettingsRow } from '../../shared/SettingsRow';
 import type { PublicServiceStatus } from '../../types';
-import styles from './CapacityMonitorSettings.module.scss';
+import styles from './PublicProviderStatus.module.scss';
 
-interface PublicProviderStatusProps {
-  publicStatus: PublicServiceStatus[];
-  publicStatusUnavailable: boolean;
-}
-
-/** A provider's public incident status must be shown independently of quotas. */
-export const PublicProviderStatus: React.FC<PublicProviderStatusProps> = ({
-  publicStatus,
-  publicStatusUnavailable,
-}) => {
+/** A provider's public incidents, read and shown independently of quotas. */
+export const PublicProviderStatus: React.FC = () => {
   const { t } = useTranslation();
-  return (
-    <>
-      {publicStatus.length > 0 ? (
-        <section
-          className={styles.section}
-          aria-label={t('settings.publicStatus', 'Incidentes públicos dos provedores')}
-        >
-          <h3>{t('settings.publicStatus', 'Incidentes públicos dos provedores')}</h3>
-          <div className={styles.statusList}>
-            {publicStatus.map((item) => (
-              <div className={styles.statusItem} key={item.provider}>
-                <strong>{item.provider}</strong>
-                <span data-indicator={item.indicator}>
-                  {item.stale
-                    ? t('settings.publicStatusUnknown', 'Indisponível ou desatualizado')
-                    : item.indicator === 'none'
-                      ? t('settings.publicStatusHealthy', 'Sem incidentes reportados')
-                      : item.detail || item.indicator}
-                </span>
-              </div>
-            ))}
-          </div>
-          <small>
-            {t(
-              'settings.publicStatusHint',
-              'Estado público do serviço; não representa a quota da sua conta.',
-            )}
-          </small>
-        </section>
-      ) : null}
+  const [services, setServices] = useState<PublicServiceStatus[] | null>([]);
 
-      {publicStatusUnavailable ? (
-        <p className={styles.empty}>
-          {t(
-            'settings.publicStatusFetchFailed',
-            'Estado público indisponível. Isso não indica falha da sua quota.',
-          )}
-        </p>
-      ) : null}
-    </>
+  useEffect(() => {
+    let active = true;
+    nexus.getPublicServiceStatus().then(
+      (rows) => active && setServices(rows),
+      () => active && setServices(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (services?.length === 0) return null;
+  return (
+    <SettingsCard title={t('settings.publicStatus')} hint={t('settings.publicStatusHint')}>
+      {services ? (
+        services.map((item) => (
+          <SettingsRow key={item.provider} label={item.provider}>
+            <span
+              className={styles.state}
+              data-incident={!item.stale && item.indicator !== 'none' ? 'true' : undefined}
+            >
+              {item.stale
+                ? t('settings.publicStatusUnknown')
+                : item.indicator === 'none'
+                  ? t('settings.publicStatusHealthy')
+                  : item.detail || item.indicator}
+            </span>
+          </SettingsRow>
+        ))
+      ) : (
+        <p>{t('settings.publicStatusFetchFailed')}</p>
+      )}
+    </SettingsCard>
   );
 };

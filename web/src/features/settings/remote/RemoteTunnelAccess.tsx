@@ -6,7 +6,7 @@ import { Button, Card, InlineAlert } from '../../../design-system';
 import { asArray } from '../../../lib/safeArray';
 import { nexus } from '../../../nexus/api';
 import { formatAccessCode, remoteAccessMode, tunnelOriginKind } from '../remoteAccessModel';
-import styles from '../SettingsSurface.module.scss';
+import styles from './RemoteTunnel.module.scss';
 import { RemotePairedDevicesCard } from './RemotePairedDevicesCard';
 import type { TunnelConnection } from './useTunnelConnection';
 

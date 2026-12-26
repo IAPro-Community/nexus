@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, InlineAlert, Input, Switch } from '../../design-system';
+import { Button, InlineAlert, Spinner, Switch } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { CostPreferences } from '../../types';
-import styles from './CostIntelligenceSettings.module.scss';
 import { downloadAuthenticatedCsv } from '../../lib/downloadAuthenticatedCsv';
-import { LocalUsageSettings } from './LocalUsageSettings';
+import { SettingsCard } from '../../shared/SettingsCard';
+import { FieldGroup } from './FieldGroup';
+import { NumberField } from './NumberField';
+import styles from './SettingsForm.module.scss';
 
 const numberValue = (raw: string, fallback: number): number => {
   const value = Number.parseFloat(raw);
@@ -77,12 +79,7 @@ export const CostIntelligenceSettings: React.FC = () => {
     const emergency = dollarsToMicroUSD(draft.emergencyUSD, prefs.emergency_limit_microusd);
     const configured = [soft, hard, emergency].filter((value) => value > 0);
     if (configured.some((value, index) => index > 0 && value <= configured[index - 1])) {
-      setError(
-        t(
-          'settings.costInvalidBudgets',
-          'Configured limits must increase from soft to hard to emergency. Use 0 to disable a threshold.',
-        ),
-      );
+      setError(t('settings.costInvalidBudgets'));
       return;
     }
 
@@ -92,12 +89,7 @@ export const CostIntelligenceSettings: React.FC = () => {
       numberValue(draft.anomalyMinimumSamples, prefs.anomaly_minimum_samples),
     );
     if (windowDays < 1 || windowDays > 365 || multiplier < 1 || minimumSamples < 3) {
-      setError(
-        t(
-          'settings.costInvalidPolicy',
-          'Window must be 1–365 days, anomaly multiplier at least 1, and history at least 3 samples.',
-        ),
-      );
+      setError(t('settings.costInvalidPolicy'));
       return;
     }
 
@@ -127,166 +119,77 @@ export const CostIntelligenceSettings: React.FC = () => {
     }
   };
 
-  if (!prefs) {
-    return (
-      <Card className={styles.root}>
-        {error ? (
-          <InlineAlert tone="danger" title={t('common.error', 'Error')}>
-            {error}
-          </InlineAlert>
-        ) : (
-          <p className={styles.empty}>
-            {t('settings.costUnavailable', 'Cost Intelligence preferences unavailable.')}
-          </p>
-        )}
-      </Card>
-    );
-  }
+  const field = (key: keyof typeof draft, label: string, whole = false) => (
+    <NumberField
+      label={label}
+      whole={whole}
+      value={draft[key]}
+      onChange={(value) => {
+        setDraft((current) => ({ ...current, [key]: value }));
+        setSaved(false);
+      }}
+    />
+  );
 
   return (
-    <Card className={styles.root}>
-      <div className={styles.header}>
-        <strong>{t('settings.costIntelligence', 'Cost Intelligence')}</strong>
-        <p>
-          {t(
-            'settings.costIntelligenceDescription',
-            'Local attribution, budget warnings and anomaly detection. Unknown provider cost remains UNKNOWN, never zero.',
-          )}
-        </p>
-      </div>
-
+    <SettingsCard
+      title={t('settings.costIntelligence')}
+      hint={t('settings.costIntelligenceDescription')}
+      busy={saving}
+    >
       {error ? (
-        <InlineAlert tone="danger" title={t('common.error', 'Error')}>
-          {error}
-        </InlineAlert>
-      ) : null}
-      {saved ? (
-        <InlineAlert
-          tone="success"
-          title={t('settings.costSaved', 'Cost Intelligence preferences saved.')}
-        >
-          {t(
-            'settings.costSavedDescription',
-            'The policy applies to new local budget assessments.',
-          )}
-        </InlineAlert>
-      ) : null}
-
-      <Switch
-        checked={prefs.enabled}
-        onChange={(checked) => patch({ enabled: checked })}
-        label={t('settings.costEnabled', 'Cost Intelligence enabled')}
-        description={t(
-          'settings.costEnabledDescription',
-          'Keep local execution attribution and evaluate configured cost policy.',
-        )}
-      />
-
-      <section className={styles.section} aria-label={t('settings.costBudgets', 'Budgets')}>
-        <h3>{t('settings.costBudgets', 'Budgets')}</h3>
-        <p className={styles.note}>
-          {t(
-            'settings.costBudgetNote',
-            'Values are USD for the selected window. 0 disables a threshold. Hard and emergency levels require confirmation before new expensive work; they do not kill an in-flight process.',
-          )}
-        </p>
-        <div className={styles.grid}>
-          <label>
-            <span>{t('settings.costWindowDays', 'Window (days)')}</span>
-            <Input
-              value={draft.windowDays}
-              onChange={(value) => setDraft((current) => ({ ...current, windowDays: value }))}
-              inputMode="numeric"
-            />
-          </label>
-          <label>
-            <span>{t('settings.costSoftUSD', 'Soft limit (USD)')}</span>
-            <Input
-              value={draft.softUSD}
-              onChange={(value) => setDraft((current) => ({ ...current, softUSD: value }))}
-              inputMode="decimal"
-            />
-          </label>
-          <label>
-            <span>{t('settings.costHardUSD', 'Hard limit (USD)')}</span>
-            <Input
-              value={draft.hardUSD}
-              onChange={(value) => setDraft((current) => ({ ...current, hardUSD: value }))}
-              inputMode="decimal"
-            />
-          </label>
-          <label>
-            <span>{t('settings.costEmergencyUSD', 'Emergency limit (USD)')}</span>
-            <Input
-              value={draft.emergencyUSD}
-              onChange={(value) => setDraft((current) => ({ ...current, emergencyUSD: value }))}
-              inputMode="decimal"
-            />
-          </label>
+        <div>
+          <InlineAlert tone="danger" title={t('settings.costUnavailable')}>
+            {error}
+          </InlineAlert>
         </div>
-      </section>
-
-      <section
-        className={styles.section}
-        aria-label={t('settings.costAnomalyPolicy', 'Anomaly detection')}
-      >
-        <h3>{t('settings.costAnomalyPolicy', 'Anomaly detection')}</h3>
-        <p className={styles.note}>
-          {t(
-            'settings.costAnomalyNote',
-            'Only measured costs with the same provider, profile and cost evidence kind are compared.',
+      ) : null}
+      {!prefs ? (
+        <div>
+          {error ? (
+            <Button onClick={() => void refresh()}>{t('settings.tryAgain')}</Button>
+          ) : (
+            <Spinner />
           )}
-        </p>
-        <div className={styles.grid}>
-          <label>
-            <span>{t('settings.costAnomalyMultiplier', 'Baseline multiplier')}</span>
-            <Input
-              value={draft.anomalyMultiplier}
-              onChange={(value) =>
-                setDraft((current) => ({ ...current, anomalyMultiplier: value }))
-              }
-              inputMode="decimal"
-            />
-          </label>
-          <label>
-            <span>{t('settings.costAnomalySamples', 'Minimum historical samples')}</span>
-            <Input
-              value={draft.anomalyMinimumSamples}
-              onChange={(value) =>
-                setDraft((current) => ({ ...current, anomalyMinimumSamples: value }))
-              }
-              inputMode="numeric"
-            />
-          </label>
-          <label>
-            <span>{t('settings.costAnomalyMinUSD', 'Minimum anomaly cost (USD)')}</span>
-            <Input
-              value={draft.anomalyMinUSD}
-              onChange={(value) => setDraft((current) => ({ ...current, anomalyMinUSD: value }))}
-              inputMode="decimal"
-            />
-          </label>
         </div>
-      </section>
-
-      <LocalUsageSettings />
-      <div className={styles.actions}>
-        <Button
-          onClick={() =>
-            void downloadAuthenticatedCsv(
-              '/api/v1/cost/observations.csv?days=30',
-              'nexus-cost-observations.csv',
-            ).catch((err) => setError(err instanceof Error ? err.message : String(err)))
-          }
-        >
-          {t('settings.costExport', 'Exportar até 1.000 observações (CSV)')}
-        </Button>
-        <Button tone="brand" onClick={() => void save()} disabled={saving}>
-          {saving
-            ? t('settings.costSaving', 'Saving…')
-            : t('settings.costSave', 'Save Cost Intelligence')}
-        </Button>
-      </div>
-    </Card>
+      ) : (
+        <>
+          <Switch
+            checked={prefs.enabled}
+            onChange={(enabled) => patch({ enabled })}
+            label={t('settings.costEnabled')}
+            description={t('settings.costEnabledDescription')}
+          />
+          <FieldGroup title={t('settings.costBudgets')} hint={t('settings.costBudgetNote')}>
+            {field('windowDays', t('settings.costWindowDays'), true)}
+            {field('softUSD', t('settings.costSoftUSD'))}
+            {field('hardUSD', t('settings.costHardUSD'))}
+            {field('emergencyUSD', t('settings.costEmergencyUSD'))}
+          </FieldGroup>
+          <FieldGroup title={t('settings.costAnomalyPolicy')} hint={t('settings.costAnomalyNote')}>
+            {field('anomalyMultiplier', t('settings.costAnomalyMultiplier'))}
+            {field('anomalyMinimumSamples', t('settings.costAnomalySamples'), true)}
+            {field('anomalyMinUSD', t('settings.costAnomalyMinUSD'))}
+          </FieldGroup>
+          <div className={styles.actions}>
+            <Button
+              tone="ghost"
+              onClick={() =>
+                void downloadAuthenticatedCsv(
+                  '/api/v1/cost/observations.csv?days=30',
+                  'nexus-cost-observations.csv',
+                ).catch((err) => setError(err instanceof Error ? err.message : String(err)))
+              }
+            >
+              {t('settings.costExport')}
+            </Button>
+            <span role="status">{saved ? t('settings.costSaved') : ''}</span>
+            <Button tone="brand" onClick={() => void save()} disabled={saving}>
+              {saving ? t('settings.costSaving') : t('settings.costSave')}
+            </Button>
+          </div>
+        </>
+      )}
+    </SettingsCard>
   );
 };

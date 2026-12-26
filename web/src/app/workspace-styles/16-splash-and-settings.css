@@ -152,68 +152,6 @@
   }
 }
 
-/* Settings Surface Segmented Tabs & Controls */
-.nx-settings-tabs {
-  display: flex;
-  /* Seven tabs do not fit one row at common widths and the clipped tail hid
-     "Notificações"/"Acesso Remoto" behind an invisible horizontal scroll.
-     Wrapping keeps every section discoverable at any width. */
-  flex-wrap: wrap;
-  gap: var(--nx-space-2);
-  border-bottom: 1px solid var(--nx-border);
-  margin-bottom: var(--nx-space-4);
-  padding-bottom: var(--nx-space-2);
-}
-.nx-settings-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-  padding: 8px 14px;
-  border-radius: var(--nx-radius-lg);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--nx-muted);
-  font-size: var(--nx-font-size-sm);
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-.nx-settings-tab:hover {
-  color: var(--nx-text);
-  background: var(--nx-surface-2);
-}
-.nx-settings-tab--active {
-  color: var(--nx-accent-text);
-  background: var(--nx-accent-soft);
-  border-color: color-mix(in srgb, var(--nx-accent) 35%, transparent);
-}
-.nx-font-scale-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--nx-space-2);
-}
-.nx-font-scale-btn {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--nx-radius-md);
-  border: 1px solid var(--nx-border);
-  background: var(--nx-surface-2);
-  color: var(--nx-text);
-  font-size: var(--nx-font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.nx-font-scale-btn:hover {
-  background: var(--nx-surface-hover);
-  border-color: var(--nx-border-strong);
-}
-.nx-font-scale-btn[data-active="true"] {
-  border-color: var(--nx-accent);
-  background: var(--nx-accent-soft);
-  color: var(--nx-accent-text);
-}
-
 /* Project Create Menu (Dropdown) */
 .nx-create-menu {
   position: relative;

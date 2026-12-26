@@ -1,8 +1,8 @@
 import React from 'react';
-import { Languages } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Card, Segmented } from '../../design-system';
+import { Select } from '../../design-system';
 import { languageStorageKey } from '../../i18n';
+import { SettingsRow } from '../../shared/SettingsRow';
 
 const LANGUAGES = [
   { code: 'pt-BR', labelKey: 'language.ptBR' },
@@ -21,20 +21,13 @@ export const LanguageSettings: React.FC = () => {
   };
 
   return (
-    <Card className="nx-settings-card">
-      <div className="nx-settings-card__title">
-        <Languages size={17} aria-hidden="true" />
-        <div>
-          <strong>{t('language.title')}</strong>
-          <small>{t('language.description')}</small>
-        </div>
-      </div>
-      <Segmented
-        ariaLabel={t('language.title')}
+    <SettingsRow label={t('language.title')}>
+      <Select
+        aria-label={t('language.title')}
         value={current.code}
         onChange={change}
         options={LANGUAGES.map(({ code, labelKey }) => ({ value: code, label: t(labelKey) }))}
       />
-    </Card>
+    </SettingsRow>
   );
 };

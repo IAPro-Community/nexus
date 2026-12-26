@@ -48,6 +48,7 @@ const sourceFiles = [
   '../chat/ChatSurface.tsx',
   '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
+  '../settings/SettingsNav.tsx',
   '../settings/extensions/ExtensionSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
 ];

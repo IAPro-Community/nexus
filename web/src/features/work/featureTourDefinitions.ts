@@ -374,6 +374,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   settings: [
     {
+      id: 'settings-sections',
+      target: '[data-tour="settings-sections"]',
+      title: 'tour.settingsSectionsTitle',
+      body: 'tour.settingsSectionsBody',
+    },
+    {
       id: 'extension-library',
       target: '[data-tour="extension-library"]',
       title: 'tour.extensionsTitle',

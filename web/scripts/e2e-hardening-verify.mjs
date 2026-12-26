@@ -511,7 +511,7 @@ async function main() {
     };
     const updatesUrl = routeUrl('/updates');
     await page.goto(updatesUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(
       new URL(page.url()).pathname,
       '/updates',
@@ -554,6 +554,11 @@ async function main() {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       // Wait for shell to remain mounted after viewport change (deterministic).
       await page.waitForSelector('.nx-os-shell', { state: 'visible', timeout: 5000 });
+      // Crossing the phone breakpoint slides the side menu out; measure after it settles.
+      await page.evaluate(async () => {
+        const rail = document.querySelector('.nx-project-rail');
+        await Promise.allSettled((rail?.getAnimations() ?? []).map((motion) => motion.finished));
+      });
 
       const createBtn = page.locator('[data-testid="topbar-create-menu-btn"]').first();
       await createBtn.waitFor({ state: 'visible', timeout: 5000 });
@@ -764,11 +769,11 @@ async function main() {
     );
     console.log('  ✓ Shared Radix menus open, expose semantics and close with Escape');
 
-    console.log('6. Testing Settings Surface, Accordion WAI-ARIA and Density Delta...');
+    console.log('6. Testing Settings sections, themes and Density Delta...');
     await page.setViewportSize({ width: 1280, height: 800 });
     const settingsBtn = page
-      .getByRole('button', { name: /apar[eê]ncia|appearance|settings/i })
-      .first();
+      .locator('.nx-project-rail')
+      .getByRole('button', { name: /^(configurações|settings|ajustes)$/i });
     await settingsBtn.waitFor({ state: 'visible', timeout: 5000 });
     await settingsBtn.click();
 
@@ -782,8 +787,8 @@ async function main() {
           ?.getAttribute('aria-selected') === 'true',
     );
 
-    const settingsTabs = page.locator('.nx-settings-tabs [role="tab"]');
-    assert.ok((await settingsTabs.count()) >= 5, 'Settings must expose all five semantic tabs');
+    const settingsTabs = page.locator('[id^="settings-tab-"]');
+    assert.ok((await settingsTabs.count()) >= 5, 'Settings must expose its section tabs');
     for (let i = 0; i < (await settingsTabs.count()); i += 1) {
       const tab = settingsTabs.nth(i);
       assert.ok(await tab.getAttribute('aria-controls'), `settings tab ${i} must control a panel`);
@@ -804,31 +809,26 @@ async function main() {
     await settingsTabs.first().click();
     await page.waitForFunction(
       () =>
-        document.querySelector('.nx-settings-tabs [role="tab"]')?.getAttribute('aria-selected') ===
-        'true',
+        document.querySelector('[id^="settings-tab-"]')?.getAttribute('aria-selected') === 'true',
     );
 
-    // Validação do Accordion
-    const accordionHeader = page.locator('button[id^="theme-cat-hdr-"]').first();
-    await accordionHeader.waitFor({ state: 'visible', timeout: 15000 });
-    const ariaExpanded = await accordionHeader.getAttribute('aria-expanded');
-    assert.ok(
-      ariaExpanded === 'true' || ariaExpanded === 'false',
-      'aria-expanded must be boolean string',
+    // Temas: quatro à vista e todos sob demanda, com miniatura das cores.
+    await page.locator('#settings-tab-appearance').click();
+    const themeOptions = page.locator('[data-theme-option]');
+    await themeOptions.first().waitFor({ state: 'visible', timeout: 15000 });
+    const featured = await themeOptions.count();
+    await page.getByRole('button', { name: /Ver todos os temas|See all themes/i }).click();
+    assert.ok((await themeOptions.count()) > featured, 'All themes must be one click away');
+    const themeRadio = themeOptions.first();
+    assert.equal(
+      await themeRadio.locator('[aria-hidden="true"]').count(),
+      1,
+      'Theme radio must display a color preview',
     );
 
-    // Validação dos Radios com Swatches e navegação compartilhada do ChoiceGroup
-    const themeRadio = page.locator('.nx-theme-accordion-container button[role="radio"]').first();
-    await themeRadio.waitFor({ state: 'visible', timeout: 5000 });
-    assert.equal(await themeRadio.isVisible(), true, 'Theme radio must be visible');
-    const hasSwatches = await themeRadio
-      .locator('.nx-theme-palette, span[title^="Fundo:"]')
-      .count();
-    assert.ok(hasSwatches > 0, 'Theme radio must display color palette swatches');
-
-    const themeChoiceGroups = page.locator(
-      '.nx-theme-accordion-container .nx-choice-group:visible',
-    );
+    const themeChoiceGroups = page.locator('.nx-choice-group:visible', {
+      has: page.locator('[data-theme-option]'),
+    });
     const themeRovingState = await themeChoiceGroups.evaluateAll((groups) =>
       groups.map((group) => {
         const radios = [...group.querySelectorAll('button[role="radio"]:not(:disabled)')];
@@ -859,7 +859,7 @@ async function main() {
     await page.keyboard.press('ArrowLeft');
 
     // Validação Quantitativa de Densidade (Compact vs Comfortable)
-    const card = page.locator('.nx-settings-card').first();
+    const card = page.locator('#settings-panel section').nth(1);
     const densityCompBtn = page
       .locator('button:has-text("Compacta"), button:has-text("Compact")')
       .first();
@@ -867,12 +867,11 @@ async function main() {
       .locator('button:has-text("Confortável"), button:has-text("Comfortable")')
       .first();
 
-    await settingsTabs.nth(1).click();
     await densityComfBtn.waitFor({ state: 'visible', timeout: 5000 });
     await densityCompBtn.waitFor({ state: 'visible', timeout: 5000 });
     const readableMinHeight = () =>
       page.evaluate(() => {
-        const item = document.querySelector('.nx-settings-card .nx-segmented__item');
+        const item = document.querySelector('#settings-panel .nx-segmented__item');
         return item ? Number.parseFloat(getComputedStyle(item).minHeight) : Number.NaN;
       });
     await densityComfBtn.click();
@@ -945,9 +944,9 @@ async function main() {
       'system theme must leave the light palette when the OS switches to dark',
     );
 
-    const settingsShot = path.join(screenshotDir, 'e2e_settings_accordion.png');
+    const settingsShot = path.join(screenshotDir, 'e2e_settings.png');
     await page.screenshot({ path: settingsShot });
-    console.log(`  ✓ Settings, themes & Accordion verified (shot: ${settingsShot})`);
+    console.log(`  ✓ Settings and themes verified (shot: ${settingsShot})`);
 
     console.log('✓ All E2E Hardening assertions PASSED successfully!');
   } catch (error) {

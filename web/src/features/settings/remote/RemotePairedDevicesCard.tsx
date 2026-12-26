@@ -5,7 +5,7 @@ import { Button, Card, InlineAlert } from '../../../design-system';
 import { asArray } from '../../../lib/safeArray';
 import { nexus } from '../../../nexus/api';
 import type { RemoteDevice } from '../../../nexus/api';
-import styles from '../SettingsSurface.module.scss';
+import styles from './RemoteTunnel.module.scss';
 
 const formatDeviceSeen = (value: string, language: string): string => {
   const date = new Date(value);
