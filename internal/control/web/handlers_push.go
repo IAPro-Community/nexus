@@ -86,6 +86,8 @@ type pushSubscriptionPayload struct {
 	} `json:"keys"`
 	Language        string `json:"language"`
 	IncludeQuestion bool   `json:"include_question"`
+	// AnswerFromNotice only counts together with IncludeQuestion.
+	AnswerFromNotice bool `json:"answer_from_notice"`
 }
 
 // handlePushSubscribe stores one browser subscription. Both the host and a
@@ -109,6 +111,7 @@ func (s *Server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 	sub := PushSubscription{
 		Endpoint: payload.Endpoint, P256DH: payload.Keys.P256DH, Auth: payload.Keys.Auth,
 		Language: payload.Language, IncludeQuestion: payload.IncludeQuestion,
+		AnswerFromNotice: payload.AnswerFromNotice,
 	}
 	if sess := s.auth.AuthenticateRequest(r); sess != nil && sess.Remote {
 		sub.PushOwner = PushOwner{DeviceID: sess.DeviceID, ConnectDeviceID: sess.ConnectDeviceID}

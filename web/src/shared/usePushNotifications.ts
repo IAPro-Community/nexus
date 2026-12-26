@@ -14,6 +14,7 @@ const vapidKeyBytes = (base64url: string): Uint8Array<ArrayBuffer> => {
 };
 
 const QUESTION_KEY = 'iapro:nexus:push-question:v1';
+const ANSWER_KEY = 'iapro:nexus:push-answer:v1';
 const PUSH_AUTO_RESTORE_KEY = 'iapro:nexus:push-auto-restore:v1';
 // A worker that never installs would leave `ready` pending for good.
 const WORKER_WAIT_MS = 30_000;
@@ -49,12 +50,28 @@ async function currentSubscription(
   });
 }
 
-function readShowQuestion(): boolean {
+interface NoticeChoices {
+  showQuestion: boolean;
+  /** Yes and No on the notice. Never without the question itself. */
+  answer: boolean;
+}
+
+function readChoices(): NoticeChoices {
   try {
-    return window.localStorage.getItem(QUESTION_KEY) === 'true';
+    const showQuestion = window.localStorage.getItem(QUESTION_KEY) === 'true';
+    return {
+      showQuestion,
+      answer: showQuestion && window.localStorage.getItem(ANSWER_KEY) === 'true',
+    };
   } catch {
-    return false;
+    return { showQuestion: false, answer: false };
   }
+}
+
+/** Safari shows no buttons on web notices, so the choice would do nothing. */
+function noticeButtonsSupported(): boolean {
+  if (typeof Notification === 'undefined') return false;
+  return ((Notification as unknown as { maxActions?: number }).maxActions ?? 0) >= 2;
 }
 
 function readPushAutoRestore(): boolean {
@@ -111,12 +128,14 @@ async function syncCurrentPushSubscription(language: string): Promise<void> {
   if (!subscription) return;
   const { p256dh, auth } = subscription.toJSON().keys ?? {};
   if (!p256dh || !auth) return;
+  const choices = readChoices();
   const registered = await nexus
     .subscribePush({
       endpoint: subscription.endpoint,
       keys: { p256dh, auth },
       language,
-      include_question: readShowQuestion(),
+      include_question: choices.showQuestion,
+      answer_from_notice: choices.answer,
     })
     .then(() => true)
     .catch(() => false);
@@ -152,7 +171,7 @@ export function usePushSubscriptionChangeListener(): void {
 /** Notifications of the browser this page is open in. */
 export function usePushNotifications() {
   const { t, i18n } = useTranslation();
-  const [showQuestion, setShowQuestionState] = useState(readShowQuestion);
+  const [choices, setChoicesState] = useState(readChoices);
   const [pushInfo, setPushInfo] = useState<PushState | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -168,14 +187,15 @@ export function usePushNotifications() {
 
   const language = i18n.language;
   const register = useCallback(
-    async (subscription: PushSubscription, includeQuestion: boolean) => {
+    async (subscription: PushSubscription, wanted: NoticeChoices) => {
       const { p256dh, auth } = subscription.toJSON().keys ?? {};
       if (!p256dh || !auth) throw new Error('subscription keys missing');
       await nexus.subscribePush({
         endpoint: subscription.endpoint,
         keys: { p256dh, auth },
         language,
-        include_question: includeQuestion,
+        include_question: wanted.showQuestion,
+        answer_from_notice: wanted.answer,
       });
     },
     [language],
@@ -197,7 +217,7 @@ export function usePushNotifications() {
       const subscription = registration
         ? await currentSubscription(registration, info.public_key)
         : null;
-      if (subscription) await register(subscription, readShowQuestion());
+      if (subscription) await register(subscription, readChoices());
       setPushSubscribed(Boolean(subscription));
     } catch {
       setPushSubscribed(false);
@@ -209,16 +229,17 @@ export function usePushNotifications() {
   }, [loadPush]);
 
   // The lock screen text is written by the computer, so it must know the choice.
-  const setShowQuestion = useCallback(
-    async (next: boolean) => {
+  const setChoices = useCallback(
+    async (next: NoticeChoices) => {
       setPushBusy(true);
       setPushMessage('');
       try {
         const registration = await pushRegistration();
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription) await register(subscription, next);
-        window.localStorage.setItem(QUESTION_KEY, String(next));
-        setShowQuestionState(next);
+        window.localStorage.setItem(QUESTION_KEY, String(next.showQuestion));
+        window.localStorage.setItem(ANSWER_KEY, String(next.answer));
+        setChoicesState(next);
       } catch {
         setPushMessage(t('settings.remote.push.error'));
       } finally {
@@ -254,7 +275,7 @@ export function usePushNotifications() {
           userVisibleOnly: true,
           applicationServerKey: vapidKeyBytes(publicKey),
         }));
-      await register(subscription, showQuestion);
+      await register(subscription, choices);
       writePushAutoRestore(true);
       setPushSubscribed(true);
       setPushMessage(t('settings.remote.push.enabled'));
@@ -264,7 +285,7 @@ export function usePushNotifications() {
     } finally {
       setPushBusy(false);
     }
-  }, [pushBusy, pushInfo, pushRegistration, register, showQuestion, loadPush, t]);
+  }, [pushBusy, pushInfo, pushRegistration, register, choices, loadPush, t]);
 
   const disablePush = useCallback(async () => {
     if (pushBusy) return;
@@ -313,8 +334,17 @@ export function usePushNotifications() {
   return {
     /** Null until the computer answered. */
     info: pushInfo,
-    showQuestion,
-    setShowQuestion,
+    showQuestion: choices.showQuestion,
+    setShowQuestion: (next: boolean) =>
+      setChoices({ showQuestion: next, answer: next && choices.answer }),
+    /** Connect owns the notices of its phones, and a viewer cannot answer. */
+    canAnswer:
+      noticeButtonsSupported() &&
+      pushInfo?.role !== 'viewer' &&
+      pushInfo?.connect_subscribed !== true,
+    answer: choices.answer,
+    setAnswer: (next: boolean) =>
+      setChoices({ showQuestion: next || choices.showQuestion, answer: next }),
     supported: pushSupported,
     subscribed: pushSubscribed,
     busy: pushBusy,

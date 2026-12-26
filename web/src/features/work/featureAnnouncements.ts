@@ -420,7 +420,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'feature-switches',
-    revision: 1,
+    revision: 2,
     surfaces: ['settings'],
     openSurface: 'settings-features',
     target: '[data-tour="feature-switches"]',
@@ -540,7 +540,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'remote-access-push-notifications',
-    revision: 3,
+    revision: 4,
     surfaces: ['settings'],
     openSurface: 'settings-remote',
     target: '[data-tour="remote-push-card"]',

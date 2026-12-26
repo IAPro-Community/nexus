@@ -607,7 +607,17 @@ export const es = {
       subtitle:
         'Todas vienen activadas. Desactiva lo que no uses. Composer, Flow y Missions trabajan juntos: sin uno de ellos, los tres salen del menú.',
       saveError: 'No se pudo guardar',
-      loadError: 'Nexus no respondió qué funciones están activas. Recarga la página.',
+      saveErrorBody: 'No se guardó la elección. Comprueba la conexión e inténtalo de nuevo.',
+      loadErrorTitle: 'No se pudo leer la configuración de funciones',
+      loadErrorBody:
+        'Nexus no indicó qué funciones están activadas. Recarga la página e inténtalo de nuevo.',
+      retryLoad: 'Intentar de nuevo',
+      corruptSettingsBody:
+        'No se pueden leer las elecciones guardadas. Restablécelas para desactivar todas las funciones opcionales y vuelve a elegir cuáles activar.',
+      resetCorruptSettingsTitle: '¿Desactivar todas las funciones opcionales?',
+      resetCorruptSettingsBody:
+        'El archivo ilegible se reemplazará por una elección segura con todas las funciones opcionales desactivadas. Después podrás activarlas una por una.',
+      resetCorruptSettings: 'Restablecer elecciones desactivadas',
       reloadTitle: 'Elección guardada',
       reloadBody:
         'La elección ya está guardada. Al desactivar una función, las operaciones nuevas se bloquean de inmediato. Recarga para actualizar el menú y las pestañas.',
@@ -619,7 +629,18 @@ export const es = {
       flowDesc: 'Muestra el plan en pasos, para editar y ver qué depende de qué.',
       missionsTitle: 'Missions',
       missionsDesc:
-        'Ejecuta el plan con varios agentes, cada uno en una copia aislada del proyecto.',
+        'Ejecuta el plan con varios agentes, cada uno en una copia aislada. Al desactivar Missions, se bloquean ejecuciones nuevas y se pausan las activas.',
+      missionsHeldTitle: 'El trabajo existente de Missions necesita confirmación',
+      missionsHeldBody:
+        'El trabajo existente de Missions espera tu confirmación. Al activar Missions, las ejecuciones retenidas pueden continuar y los programas pendientes pueden iniciarse, lo que puede consumir cuota del proveedor. Las ejecuciones que pausaste seguirán pausadas.',
+      missionsPauseIncomplete:
+        'Missions está desactivado, pero Nexus no pudo confirmar que todas las ejecuciones activas estén pausadas. Revisa las ejecuciones existentes antes de volver a activarlo.',
+      missionsRecoveryFailed:
+        'Missions sigue desactivado porque no se pudieron recuperar las ejecuciones existentes de forma segura. Revisa el historial e inténtalo de nuevo.',
+      missionsEnableConfirmTitle: '¿Reanudar el trabajo existente de Missions?',
+      missionsEnableConfirmBody:
+        'Al activar Missions, las ejecuciones sin terminar pueden continuar y los programas pendientes pueden iniciarse ahora o a la hora prevista. Esto puede consumir cuota del proveedor. Continúa solo si quieres reanudar el trabajo existente.',
+      missionsEnableConfirm: 'Activar y reanudar el trabajo confirmado',
       parallelChallengeTitle: 'Parallel Challenge',
       parallelChallengeDesc:
         'Da la misma tarea a más de un agente para que compares los resultados.',
@@ -862,6 +883,9 @@ export const es = {
           'Solo el dispositivo principal de Nexus puede listar y revocar dispositivos emparejados.',
       },
       push: {
+        answer: 'Responder desde el aviso',
+        answerHint:
+          'Añade Sí y No a los avisos de preguntas simples y muestra la pregunta. Quien tenga este dispositivo, aunque esté bloqueado, podría responder.',
         showQuestion: 'Mostrar la pregunta en el aviso',
         showQuestionHint:
           'El texto puede contener código o datos y aparece en la pantalla bloqueada.',
@@ -2174,9 +2198,9 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
-    featureSwitchesTitle: 'Activa y desactiva funciones en la pantalla',
+    featureSwitchesTitle: 'Control seguro de funciones',
     featureSwitchesBody:
-      'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
+      'Cada función tiene su propio interruptor. Al desactivar Missions se pausan las ejecuciones activas; al volver a activarla, Nexus pide confirmación antes de reanudar el trabajo existente.',
     agentFinishedTitle: 'Entérate cuando un agente termina',
     agentFinishedBody:
       'El HUD y el móvil avisan cuando un agente termina o pregunta algo, siempre que se haya abierto en Nexus. Elige los avisos en esta sección.',
@@ -2329,7 +2353,7 @@ export const es = {
       'El acceso remoto ahora emite por defecto una invitación de solo lectura. El control total exige un consentimiento explícito y cada dispositivo emparejado se revoca por separado.',
     remotePushTitle: 'Notificaciones en el móvil para lo que depende de ti',
     remotePushBody:
-      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan. En Android, puedes activar Sí y No en el propio aviso.',
     agentsDiffReviewTitle: 'Revisión de Diff Git directa al agente',
     agentsDiffReviewBody:
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
@@ -2350,9 +2374,9 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
-    featureSwitchesTitle: 'Activa y desactiva funciones en la pantalla',
+    featureSwitchesTitle: 'Control seguro de funciones',
     featureSwitchesBody:
-      'Composer, Flow, Missions, voz y las demás funciones ya vienen activadas. En Configuración, Funciones, cada una tiene su interruptor.',
+      'Cada función tiene su propio interruptor. Al desactivar Missions se pausan las ejecuciones activas; al volver a activarla, Nexus pide confirmación antes de reanudar el trabajo existente.',
     agentFinishedTitle: 'Entérate cuando un agente termina',
     agentFinishedBody:
       'El HUD y el móvil avisan cuando un agente termina o pregunta algo, siempre que se haya abierto en Nexus. Elige los avisos en esta sección.',
@@ -2470,7 +2494,7 @@ export const es = {
       'Solo lectura permite únicamente observar. El control total ejecuta comandos y cambia archivos, y solo se aplica si eliges esa opción. Cada dispositivo puede quitarse por separado.',
     remotePushTitle: 'Recibe un aviso cuando una ejecución te necesite',
     remotePushBody:
-      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan.',
+      'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan. En Android, puedes activar Sí y No en el propio aviso.',
     composerPurposeTitle: 'Para qué sirve Composer',
     composerPurposeBody:
       'Composer convierte una idea en un plan que tú revisas. Aquí no se ejecuta nada.',
@@ -5339,6 +5363,28 @@ export const es = {
     },
 
     noNotifications: 'Nada requiere tu atención en este momento.',
+    pushCopy: {
+      error: 'Un agente informó de un error',
+      errorWithWho: '{{who}} informó de un error',
+      completed: 'Un agente completó una tarea',
+      completedWithWho: '{{who}} completó una tarea',
+      approval: 'Un agente solicita aprobación',
+      approvalWithWho: '{{who}} solicita aprobación',
+      auth: 'Un agente espera autenticación o permiso',
+      authWithWho: '{{who}} espera autenticación o permiso',
+      confirmation: 'Un agente solicita confirmación (Sí/No)',
+      confirmationWithWho: '{{who}} solicita confirmación (Sí/No)',
+      question: 'Un agente espera tu respuesta',
+      questionWithWho: '{{who}} espera tu respuesta',
+      leadOnly: '{{lead}}.',
+      body: '{{lead}}: {{context}} — {{action}}',
+      openAction: 'Abre Nexus y responde en el terminal.',
+      permissionTitle: 'Avisos de Nexus · {{project}}',
+      permissionBody: 'Los avisos están activados. Nexus te avisará cuando un agente te necesite.',
+      projectFallback: 'Proyecto',
+      errorTitle: 'Nexus · {{project}} · error',
+      title: 'Nexus · {{project}}',
+    },
   },
   agentConfig: {
     loading: 'Cargando configuración del agente…',

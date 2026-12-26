@@ -12,6 +12,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -45,6 +46,7 @@ type attentionSnapshot struct {
 	project     string
 	projectID   string
 	finished    string // why the agent stopped; empty while it waits
+	answer      *registry.AttentionResponseExpectation
 }
 
 func attentionKey(item attentionSnapshot) string {
@@ -219,13 +221,13 @@ func (s *Server) announceFinished(ctx context.Context) {
 		return
 	}
 	for _, item := range finished {
-		what := "terminou a atividade"
+		what := localization.T("hud.agent_finished")
 		if item.Reason == nexus.FinishReasonError {
-			what = "parou com erro"
+			what = localization.T("hud.agent_error")
 		}
 		_ = notify.Default().Notify(notify.Payload{
 			Title:    "Nexus · " + item.Session.Title + " " + what,
-			Body:     firstNonEmpty(item.Session.ProjectName, "Abra o Nexus para ver."),
+			Body:     firstNonEmpty(item.Session.ProjectName, localization.T("hud.open_to_review")),
 			Category: finishedCategory(item.Reason), EpisodeKey: item.Key,
 		})
 	}
@@ -241,6 +243,7 @@ func snapshotFromRuntime(sess registry.RuntimeSession) attentionSnapshot {
 		project:     sess.ProjectName,
 		projectID:   sess.ProjectID,
 		summary:     sess.AttentionContext,
+		answer:      noticeAnswer(sess),
 	}
 }
 

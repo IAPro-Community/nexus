@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"context"
+	"log/slog"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor"
@@ -51,29 +53,65 @@ func (n *Nexus) StartCapacityMonitor(ctx context.Context) {
 		}},
 		Dispatcher: gate,
 	})
-	runCtx, cancel := context.WithCancel(ctx)
+	n.startCapacityMonitorLoop(ctx, mon, mon.Run)
+}
+
+func (n *Nexus) startCapacityMonitorLoop(ctx context.Context, mon *capacitymonitor.Monitor, run func(context.Context)) bool {
+	n.capacityMonitorLifecycleMu.Lock()
+	defer n.capacityMonitorLifecycleMu.Unlock()
 	n.mu.Lock()
 	if n.capacityMonitorCancel != nil {
 		n.mu.Unlock()
-		cancel()
-		return
+		return false
 	}
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
 	n.capacityMonitor = mon
 	n.capacityMonitorCancel = cancel
+	n.capacityMonitorDone = done
 	n.mu.Unlock()
-	go mon.Run(runCtx)
+	go func() {
+		defer close(done)
+		run(runCtx)
+	}()
+	return true
 }
 
 // StopCapacityMonitor stops the hosted loop without affecting runtimes or
 // the legacy quota service. Safe to call when never started.
 func (n *Nexus) StopCapacityMonitor() {
-	n.mu.Lock()
-	cancel := n.capacityMonitorCancel
-	n.capacityMonitorCancel = nil
-	n.capacityMonitor = nil
-	n.mu.Unlock()
-	if cancel != nil {
-		cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := n.stopCapacityMonitor(ctx); err != nil {
+		slog.Warn("capacity monitor did not stop cleanly", "error", err)
+	}
+}
+
+func (n *Nexus) stopCapacityMonitor(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	n.capacityMonitorLifecycleMu.Lock()
+	defer n.capacityMonitorLifecycleMu.Unlock()
+	n.mu.RLock()
+	cancel, done := n.capacityMonitorCancel, n.capacityMonitorDone
+	n.mu.RUnlock()
+	if cancel == nil {
+		return nil
+	}
+	cancel()
+	select {
+	case <-done:
+		n.mu.Lock()
+		if n.capacityMonitorDone == done {
+			n.capacityMonitor = nil
+			n.capacityMonitorCancel = nil
+			n.capacityMonitorDone = nil
+		}
+		n.mu.Unlock()
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

@@ -29,6 +29,7 @@ import {
   HostSessionImportResult,
 } from '../types';
 import { request, setCSRFToken } from '../api';
+let featureWriteChain: Promise<void> = Promise.resolve();
 import type { ManagerProviderResource } from '../typeDefs/usage';
 import type {
   NexProactivitySettings,
@@ -193,6 +194,8 @@ export interface PushSubscriptionPayload {
   keys: { p256dh: string; auth: string };
   language?: string;
   include_question?: boolean;
+  /** Yes and No on the notice; only counts together with include_question. */
+  answer_from_notice?: boolean;
 }
 
 export type WorkspaceChatSession = {
@@ -948,11 +951,38 @@ export const nexus = {
     }),
 
   // Maestro Assist (Gate 6)
-  setFeature: (feature: string, enabled: boolean) =>
-    request<unknown>('/api/v1/system/features', {
-      method: 'PUT',
-      body: JSON.stringify({ feature, enabled }),
-    }),
+  setFeature: (
+    feature: string,
+    enabled: boolean,
+    options: { resumePendingSchedules?: boolean; confirmPendingWork?: boolean } = {},
+  ) => {
+    const write = featureWriteChain.then(() =>
+      request<unknown>('/api/v1/system/features', {
+        method: 'PUT',
+        body: JSON.stringify({
+          feature,
+          enabled,
+          ...(options.resumePendingSchedules ? { resume_pending_schedules: true } : {}),
+          ...(options.confirmPendingWork ? { confirm_pending_work: true } : {}),
+        }),
+      }),
+    );
+    featureWriteChain = write.then(
+      () => undefined,
+      () => undefined,
+    );
+    return write;
+  },
+  resetFeatures: () => {
+    const write = featureWriteChain.then(() =>
+      request<unknown>('/api/v1/system/features', { method: 'DELETE' }),
+    );
+    featureWriteChain = write.then(
+      () => undefined,
+      () => undefined,
+    );
+    return write;
+  },
   getMaestroStatus: () => request<MaestroStatus>('/api/v1/maestro'),
   getMaestroCatalog: () => request<MaestroCatalog>('/api/v1/maestro/catalog'),
   previewMaestroSync: () =>

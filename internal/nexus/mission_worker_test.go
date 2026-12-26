@@ -3,13 +3,158 @@ package nexus
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
+
+type cancelingStopLauncher struct {
+	registry *registry.Registry
+	cancel   context.CancelFunc
+}
+
+func (l cancelingStopLauncher) Launch(context.Context, launcher.LaunchOptions) (*registry.RuntimeSession, error) {
+	return nil, errors.New("fixture launcher must not start a runtime")
+}
+
+func (l cancelingStopLauncher) Stop(runtimeID string) error {
+	l.registry.Delete(runtimeID)
+	l.cancel()
+	return nil
+}
+
+type blockedAfterPauseAcquireRepo struct {
+	*runner.MemoryRunRepository
+}
+
+func TestPauseMissionRunFinishesPersistenceAfterClientDisconnect(t *testing.T) {
+	runtimeRegistry := registry.NewRegistry("")
+	if err := runtimeRegistry.Register(registry.RuntimeSession{
+		RuntimeID: "runtime-cancel-during-stop", ProviderID: "mock", ProfileID: "test",
+		PID: os.Getpid(), State: registry.StateRunning, Transport: "mock",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	requestCtx, cancel := context.WithCancel(context.Background())
+	repo := runner.NewMemoryRunRepository()
+	run := &runner.MissionRun{
+		ID: "run-cancel-during-stop", State: runner.StateExecuting, Contract: runner.DefaultAutonomyContract(),
+		PackageRuns: []runner.PackageRun{{ID: "package", PackageID: "package", AssignedRuntime: "runtime-cancel-during-stop"}},
+	}
+	if err := repo.SaveRun(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{
+		runner:     runner.NewMissionRunner(repo, nil),
+		launcher:   cancelingStopLauncher{registry: runtimeRegistry, cancel: cancel},
+		runtimeReg: runtimeRegistry,
+	}
+	paused, err := n.PauseMissionRun(requestCtx, run.ID, "manual pause")
+	if err != nil {
+		t.Fatalf("pause should complete after disconnect once runtime stop has begun: %v", err)
+	}
+	if paused == nil || paused.State != runner.StatePaused {
+		t.Fatalf("pause result state=%v, want PAUSED", paused)
+	}
+}
+
+func TestShutdownJoinsManualMissionStepBeforeClosingStore(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	st, err := store.Open(filepath.Join(t.TempDir(), "manual-step-shutdown.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{st: st}
+	stepCtx, finish, err := n.beginManualMissionStep(context.Background(), "run-manual-shutdown")
+	if err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+	var finishOnce sync.Once
+	finishStep := func(stepErr error) { finishOnce.Do(func() { finish(stepErr) }) }
+	allowFinalize := make(chan struct{})
+	stepCanceled := make(chan struct{})
+	stepFinished := make(chan error, 1)
+	go func() {
+		<-stepCtx.Done()
+		close(stepCanceled)
+		<-allowFinalize
+		_, stepErr := st.GetCapacityPreferences()
+		finishStep(stepErr)
+		stepFinished <- stepErr
+	}()
+
+	shutdownResult := make(chan error, 1)
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelShutdown()
+	go func() { shutdownResult <- n.ShutdownContext(shutdownCtx) }()
+
+	select {
+	case <-stepCanceled:
+	case <-time.After(time.Second):
+		close(allowFinalize)
+		finishStep(errors.New("test cleanup"))
+		<-stepFinished
+		select {
+		case <-shutdownResult:
+		default:
+		}
+		t.Fatal("shutdown did not cancel the active manual Mission step")
+	}
+	select {
+	case err := <-shutdownResult:
+		close(allowFinalize)
+		finishStep(errors.New("test cleanup"))
+		<-stepFinished
+		t.Fatalf("shutdown closed the store before the manual step joined: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	if _, err := st.GetCapacityPreferences(); err != nil {
+		close(allowFinalize)
+		finishStep(err)
+		<-stepFinished
+		t.Fatalf("store must stay open while the manual step finishes: %v", err)
+	}
+	close(allowFinalize)
+	if err := <-stepFinished; err != nil {
+		t.Fatalf("manual step could not persist its last work before shutdown: %v", err)
+	}
+	if err := <-shutdownResult; err != nil {
+		t.Fatalf("shutdown failed after manual step joined: %v", err)
+	}
+	if _, err := st.GetCapacityPreferences(); err == nil {
+		t.Fatal("store should be closed after all manual steps have joined")
+	}
+}
+
+func (repo *blockedAfterPauseAcquireRepo) AcquireLease(ctx context.Context, id, owner string, ttl time.Duration) (*runner.MissionRun, error) {
+	current, err := repo.GetRun(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current.State == runner.StateExecuting {
+		current.State = runner.StateBlockedNeedsUser
+		current.NeedsHuman = &runner.HumanIntervention{
+			ID: "intervention-takeover-race", Version: 1, MissionID: id, TaskID: "pkg",
+			ReasonCode: "DISPATCH_OUTCOME_UNKNOWN", Timestamp: time.Now().UTC(),
+		}
+		if err := repo.SaveRun(ctx, current); err != nil {
+			return nil, err
+		}
+	}
+	return repo.MemoryRunRepository.AcquireLease(ctx, id, owner, ttl)
+}
 
 func TestTakeControlMissionRunRefusesNonLocalOwnersWithoutMutation(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
@@ -72,6 +217,95 @@ func TestTakeControlMissionRunRefusesNonLocalOwnersWithoutMutation(t *testing.T)
 			assertManualControlRunUnchanged(t, repo, run.ID, runner.StateExecuting)
 			assertManualControlAgentUnchanged(t, st, agent.ID, store.AgentStopped)
 		})
+	}
+}
+
+func TestStartMissionWorkerDefersAdmissionBehindPauseBarrier(t *testing.T) {
+	pauseDone := make(chan struct{})
+	existing := &missionWorker{cancel: func() {}, done: make(chan struct{})}
+	n := &Nexus{
+		workers: map[string]*missionWorker{"run-pause-barrier": existing},
+		manualMissionPausing: map[string]chan struct{}{
+			"run-pause-barrier": pauseDone,
+		},
+	}
+
+	if worker, _, _ := n.startMissionWorkerAdmitted("run-pause-barrier"); worker != nil {
+		t.Fatalf("worker admission should wait for the active pause, got %+v", worker)
+	}
+
+	n.manualMissionStepsMu.Lock()
+	delete(n.manualMissionPausing, "run-pause-barrier")
+	close(pauseDone)
+	n.manualMissionStepsMu.Unlock()
+}
+
+func TestManualMissionPauseTimeoutFinishesRequestedTransitionAfterJoin(t *testing.T) {
+	step := &manualMissionStep{cancel: func(error) {}, done: make(chan struct{})}
+	n := &Nexus{
+		manualMissionSteps: map[string]map[*manualMissionStep]struct{}{
+			"run-deferred-pause": {step: {}},
+		},
+		manualMissionPausing: map[string]chan struct{}{},
+	}
+	transitionDone := make(chan struct{})
+	if _, err := n.beginManualMissionPause(context.Background(), "run-deferred-pause", 10*time.Millisecond, func() {
+		close(transitionDone)
+	}); err == nil {
+		t.Fatal("pause should report that the manual step exceeded its join timeout")
+	}
+	close(step.done)
+	select {
+	case <-transitionDone:
+	case <-time.After(time.Second):
+		t.Fatal("requested pause transition was not completed after the step joined")
+	}
+}
+
+func TestTakeControlRefusesUnresolvedMissionIntervention(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	repo := runner.NewMemoryRunRepository()
+	run := &runner.MissionRun{
+		ID: "run-takeover-blocked", ProjectID: "project", State: runner.StateBlockedNeedsUser,
+		Contract:    runner.DefaultAutonomyContract(),
+		PackageRuns: []runner.PackageRun{{ID: "pkg-run", PackageID: "pkg", State: runner.StateReviewing}},
+		NeedsHuman: &runner.HumanIntervention{
+			ID: "intv-takeover", ReasonCode: "REVIEW_OUTCOME_UNKNOWN", Version: 1,
+			MissionID: "run-takeover-blocked", TaskID: "pkg", Timestamp: time.Now().UTC(),
+			Options: []runner.InterventionOption{{ID: "retry-review", Operation: runner.InterventionRetryReview, PackageID: "pkg"}},
+		},
+	}
+	if err := repo.SaveRun(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{runner: runner.NewMissionRunner(repo, nil)}
+	if _, err := n.TakeControlMissionRun(context.Background(), run.ID, "manual inspection"); err == nil || !strings.Contains(err.Error(), "unresolved intervention") {
+		t.Fatalf("takeover should stop before starting an interactive runtime, got %v", err)
+	}
+}
+
+func TestTakeControlRefusesRunBlockedWhilePauseJoins(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	repo := &blockedAfterPauseAcquireRepo{MemoryRunRepository: runner.NewMemoryRunRepository()}
+	now := time.Now().UTC()
+	run := &runner.MissionRun{
+		ID: "run-takeover-blocks-during-pause", ProjectID: "project", ExecutionOwner: runner.ExecutionOwnerNexus,
+		State: runner.StateExecuting, Contract: runner.DefaultAutonomyContract(), StartedAt: now, UpdatedAt: now,
+		PackageRuns: []runner.PackageRun{{
+			ID: "pkg-run", PackageID: "pkg", State: runner.StateExecuting,
+			AssignedAgent: "agent-1", Workspace: t.TempDir(),
+		}},
+	}
+	if err := repo.SaveRun(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{runner: runner.NewMissionRunner(repo, nil)}
+	got, err := n.TakeControlMissionRun(context.Background(), run.ID, "manual inspection")
+	if err == nil || !strings.Contains(err.Error(), "cannot take interactive control while Mission run is BLOCKED_NEEDS_USER") {
+		t.Fatalf("takeover must refuse a run that became blocked while pausing: run=%+v err=%v", got, err)
 	}
 }
 
@@ -322,7 +556,7 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := &Nexus{runner: missionRunner, workers: map[string]*missionWorker{}}
-	old := n.startMissionWorker(run.ID, false)
+	old := n.startMissionWorker(run.ID)
 	select {
 	case <-exec.firstStarted:
 	case <-time.After(time.Second):
@@ -357,6 +591,85 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 	}
 	if final.State != runner.StateCompletedVerified || exec.allocations != 2 {
 		t.Fatalf("replacement did not recover to terminal state: state=%s allocations=%d", final.State, exec.allocations)
+	}
+}
+
+func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	ctx := context.Background()
+	repo := runner.NewMemoryRunRepository()
+	exec := &delayedHandoffExecutor{
+		firstStarted: make(chan struct{}), firstRelease: make(chan struct{}),
+		secondStart: make(chan struct{}), secondRelease: make(chan struct{}),
+	}
+	missionRunner := runner.NewMissionRunner(repo, exec)
+	contract := runner.DefaultAutonomyContract()
+	contract.RequireVerification = false
+	contract.MaxTotalIterations = 20
+	run := &runner.MissionRun{
+		ID: "run-worker-handoff-in-time", State: runner.StateExecuting, Contract: contract,
+		PackageRuns: []runner.PackageRun{{ID: "pkg", PackageID: "pkg", State: runner.StateAllocating}},
+		UpdatedAt:   time.Now().UTC(),
+	}
+	if err := repo.SaveRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{runner: missionRunner, workers: map[string]*missionWorker{}}
+	old := n.startMissionWorker(run.ID)
+	select {
+	case <-exec.firstStarted:
+	case <-time.After(time.Second):
+		t.Fatal("old worker did not reach the blocking allocator")
+	}
+
+	oldCancel := old.cancel
+	cancelCalled := make(chan struct{})
+	old.cancel = func() {
+		oldCancel()
+		close(cancelCalled)
+	}
+	handoffDone := make(chan *missionWorker, 1)
+	go func() { handoffDone <- n.startMissionWorkerWithHandoffTimeout(run.ID, true, time.Second) }()
+	select {
+	case <-cancelCalled:
+	case <-time.After(time.Second):
+		t.Fatal("handoff did not cancel the old worker")
+	}
+	close(exec.firstRelease)
+
+	var replacement *missionWorker
+	select {
+	case replacement = <-handoffDone:
+	case <-time.After(time.Second):
+		t.Fatal("handoff did not register a replacement after the old worker exited")
+	}
+	if replacement == nil || replacement == old {
+		t.Fatalf("handoff returned the wrong generation: got=%p old=%p", replacement, old)
+	}
+	select {
+	case <-exec.secondStart:
+	case <-time.After(time.Second):
+		t.Fatal("replacement worker did not start the resumed run")
+	}
+	n.workersMu.Lock()
+	current := n.workers[run.ID]
+	n.workersMu.Unlock()
+	if current != replacement {
+		t.Fatal("replacement worker was not the current run owner")
+	}
+	close(exec.secondRelease)
+	select {
+	case <-replacement.done:
+	case <-time.After(time.Second):
+		t.Fatal("replacement worker did not finish")
+	}
+	final, err := repo.GetRun(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.State != runner.StateCompletedVerified || exec.allocations != 2 {
+		t.Fatalf("replacement did not complete the resumed run: state=%s allocations=%d", final.State, exec.allocations)
 	}
 }
 

@@ -817,6 +817,20 @@ async function main() {
         document.querySelector('[id^="settings-tab-"]')?.getAttribute('aria-selected') === 'true',
     );
 
+    await page.locator('#settings-tab-features').click();
+    const featureSwitches = page.locator('[data-tour="feature-switches"]');
+    await featureSwitches.waitFor({ state: 'visible', timeout: 5000 });
+    const featureControls = featureSwitches.locator('[role="switch"]');
+    assert.equal(await featureControls.count(), 11, 'Settings must show the registered features');
+    assert.equal(
+      await featureControls.evaluateAll((controls) => controls.every((control) => control.disabled)),
+      true,
+      'environment-controlled features must stay read-only in this E2E fixture',
+    );
+    const featuresShot = path.join(screenshotDir, 'e2e_features.png');
+    await page.screenshot({ path: featuresShot });
+    console.log(`  ✓ Feature settings render and respect environment locks (shot: ${featuresShot})`);
+
     // Temas: quatro à vista e todos sob demanda, com miniatura das cores.
     await page.locator('#settings-tab-appearance').click();
     const themeOptions = page.locator('[data-theme-option]');

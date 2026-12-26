@@ -115,6 +115,7 @@ func DefaultAutonomyContract() AutonomyContract {
 			InterventionReplanPackage,
 			InterventionConfirmExternalOutcome,
 			InterventionVerifyCompletedWithoutReplay,
+			InterventionRetryReview,
 		},
 	}
 }
@@ -129,5 +130,45 @@ func (c AutonomyContract) AllowsHumanOperation(operation InterventionOperation) 
 			return true
 		}
 	}
+	// RETRY_REVIEW was added after durable Mission contracts had already been
+	// stored. Treat the exact former default operation set as the old default,
+	// while keeping purposefully restricted contracts restricted.
+	if operation == InterventionRetryReview && isLegacyDefaultHumanOperations(allowed) {
+		return true
+	}
 	return false
+}
+
+func isLegacyDefaultHumanOperations(allowed []InterventionOperation) bool {
+	legacySeptemberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+	}
+	legacyOctoberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+		InterventionVerifyCompletedWithoutReplay,
+	}
+	if exactInterventionOperationSet(allowed, legacySeptemberDefaults[:]) || exactInterventionOperationSet(allowed, legacyOctoberDefaults[:]) {
+		return true
+	}
+	return false
+}
+
+func exactInterventionOperationSet(allowed, expected []InterventionOperation) bool {
+	if len(allowed) != len(expected) {
+		return false
+	}
+	seen := make(map[InterventionOperation]struct{}, len(allowed))
+	for _, operation := range allowed {
+		seen[operation] = struct{}{}
+	}
+	for _, operation := range expected {
+		if _, ok := seen[operation]; !ok {
+			return false
+		}
+	}
+	return true
 }

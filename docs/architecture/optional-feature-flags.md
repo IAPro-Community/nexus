@@ -38,18 +38,25 @@ comes back by accident.
 | SMART_LAYOUTS | Automatic arrangement, not manual splits or layout storage |
 | DEVICE_PREVIEW | Browser device presets/viewport action, not ordinary browsing |
 
-On the first start with MISSIONS on by default, runs and schedules left from
-when it was off are paused or closed for the user to decide. They never resume
-by themselves. The choice is then saved, and later restarts recover running
-missions as before.
+On the first start with MISSIONS on by default, existing active runs are
+paused and pending schedules are preserved. If work exists or startup cannot
+verify it, Missions stays off and the Settings screen explains the hold. A
+failed settings write also applies an in-process hold so recovery and admission
+remain closed for that process. Enabling Missions requires explicit
+confirmation whenever an active run, a run held by this gate, or a pending
+schedule could resume and consume provider quota. Runs already paused remain
+paused and can be resumed from the Missions surface. Later restarts recover
+active work only after the user has enabled Missions.
 
 ## Runtime contract
 
 The authenticated endpoint `GET /api/v1/system/features` returns the effective
-global switch, the boolean capabilities and who decided each one (`sources`),
-with `Cache-Control: no-store`. `PUT {"feature": "FLOW", "enabled": false}`
+global switch, the boolean capabilities, who decided each one (`sources`),
+and whether Missions work is held for confirmation, with
+`Cache-Control: no-store`. `PUT {"feature": "FLOW", "enabled": false}`
 saves one choice; it needs the controller role and CSRF token, and answers 409
-for a value fixed by the environment. The server applies it at once. Web, desktop and mobile use the same bundle and
+for a value fixed by the environment. The server applies it at once. Web,
+desktop and mobile use the same bundle and
 load the snapshot before the authenticated workspace/HUD is mounted.
 An unavailable, older or malformed host fails closed for optional capabilities.
 Restart the host after changing its environment. Clients reload the page after
@@ -58,12 +65,30 @@ The legacy UI groups Composer/Flow/Missions and requires all three opt-ins.
 
 Mission domain admission, resume, intervention, dispatch, scheduling and
 worker startup enforce the same policy, including terminal WebSocket
-promotion. Recovery and scheduling do not start automatically when disabled.
+promotion. Turning Missions off closes admission first, then asks active
+workers to stop and persists them as paused. A partial pause is returned as an
+error and remains visibly held; turning Missions on asks before recovering
+active runs and starting pending schedules. Recovery and scheduling do not
+start automatically when disabled. Creating the durable run record is
+serialized with feature-setting changes, and resuming an existing run holds
+the same boundary through worker registration. Recovery and intervention
+resumes use that boundary too. A disable either wins before a start/resume
+boundary, or waits for it and then includes the run in the pause pass.
+HTTP-triggered pauses outlive a disconnected settings request so the saved-off
+state is followed by the complete pause attempt.
+Manual diagnostic steps also register at admission, allow only one active step
+per run, and are cancelled and joined with the worker before pause or cancel is
+reported complete. A per-run pause barrier prevents a new step from entering
+during that transition. Blocked runs are included if an independent manual step
+is active. If runtime termination cannot be confirmed, the operation returns an
+error and does not persist a successful pause.
 The CLI provider invocation and ordinary terminal session remain available.
 Existing authorized historical reads, pause/cancel of legacy runs, schedule
 cancellation, usage import, and Release Desk read-model contracts are retained.
-A flag is not an emergency kill switch for an already running external
-provider or Maestro process. Stop those via their existing control paths.
+Pausing a run requests cancellation and waits for its current provider or
+verification step to acknowledge it. It cannot forcibly stop an external
+provider process that ignores cancellation or a separately owned Maestro run;
+those still require their existing control paths.
 
 ## Validation and governance
 

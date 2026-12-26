@@ -12,13 +12,14 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func finishedSession(kind, reason string) registry.RuntimeSession {
 	return registry.RuntimeSession{
 		RuntimeID: "01FINISH", ProviderID: "claude", Workspace: "/home/someone/loja", Transport: "mock",
-		State: registry.StateRunning, AttentionKind: kind, AttentionReason: reason, AttentionSource: "SIGNALLED",
+		State: registry.StateRunning, AttentionKind: kind, AttentionReason: reason, AttentionSource: "SIGNALLED", //nolint:misspell // Canonical Registry protocol enum.
 		AttentionContext: "segredo da conversa", Title: "segredo da conversa", DynamicTitle: "segredo da conversa",
 		ProjectID: "p1",
 	}
@@ -67,6 +68,9 @@ func TestFinishedNoticeNamesOnlyAgentAndFolder(t *testing.T) {
 }
 
 func TestDesktopNoticeOfAFinishedAgent(t *testing.T) {
+	previous := localization.Current()
+	localization.Set("pt-BR")
+	t.Cleanup(func() { localization.Set(previous) })
 	recorder := &notify.Recorder{}
 	notify.SetDefault(notify.NewThrottled(recorder, 0))
 	defer notify.SetDefault(nil)
@@ -75,7 +79,7 @@ func TestDesktopNoticeOfAFinishedAgent(t *testing.T) {
 	}}
 	srv.announceFinished(context.Background())
 	srv.announceFinished(context.Background())
-	if len(recorder.Payloads) != 1 || recorder.Payloads[0].Title != "Nexus · Claude terminou a atividade" || recorder.Payloads[0].Body != "loja" {
+	if len(recorder.Payloads) != 1 || recorder.Payloads[0].Title != "Nexus · Claude concluiu a tarefa" || recorder.Payloads[0].Body != "loja" {
 		t.Fatalf("unexpected desktop notices: %+v", recorder.Payloads)
 	}
 }

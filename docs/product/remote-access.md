@@ -131,6 +131,13 @@ atualização sem mostrar uma notificação. Aparece no iPhone (16.4 ou mais nov
 na tela de início) e no app instalado pelo Chrome ou Edge no computador. O Chrome do Android
 não oferece esse recurso. No Nexus Connect, o número depende de o Connect ler `waiting`.
 
+**Resposta pelo aviso.** Desligada por padrão, em **Configurações → Acesso remoto →
+Responder pelo aviso**, por aparelho. O aviso de uma pergunta de sim ou não leva os botões
+e a identidade da pergunta; `POST /api/v1/push/answer` exige a sessão do próprio aparelho,
+com controle, e a escolha ainda ligada. O servidor aceita uma resposta por pergunta e recusa
+a atrasada. Não vale para aprovações, perguntas cortadas ou vagas, iPhone e avisos do
+Connect. Quem estiver com o aparelho bloqueado pode conseguir responder.
+
 Verificação: `npm --prefix web run test:e2e:mobile-flow`.
 
 ## URL estável para o app instalável (Named Tunnel)

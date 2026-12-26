@@ -4560,7 +4560,7 @@ Aceites de 08, 15 e 16 mantidos.
 - **T27 segue EXTERNO:** `docs-verify.mjs` exige manifesto ancorado em SHA publicado; estas capturas são locais e não substituem a certificação no SHA publicado.
 
 <!-- frontend-verify:latest -->
-## Frontend gate — 2026-12-26T04:53:08Z
+## Frontend gate — 2026-12-26T06:51:50Z
 
 Verdict: **PASS**. Relatório completo: [`DEV/validation/FRONTEND_LATEST.md`](validation/FRONTEND_LATEST.md).
 

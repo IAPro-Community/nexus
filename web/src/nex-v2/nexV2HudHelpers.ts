@@ -6,18 +6,98 @@ import type {
   NexV2TabId,
 } from './nexV2Types';
 
+const DISMISSED_ALERTS_STORAGE_KEY = 'iapro:nexus:nex-v2-dismissed-alerts:v1';
+const MAX_DISMISSED_ALERTS = 500;
+
+export function loadDismissedNexV2Alerts(): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = JSON.parse(
+      window.localStorage.getItem(DISMISSED_ALERTS_STORAGE_KEY) || '[]',
+    ) as unknown;
+    if (!Array.isArray(raw)) return {};
+    return Object.fromEntries(
+      raw.filter((item): item is string => typeof item === 'string').map((item) => [item, true]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function persistDismissedNexV2Alert(fingerprint: string): void {
+  if (!fingerprint || typeof window === 'undefined') return;
+  try {
+    const dismissed = loadDismissedNexV2Alerts();
+    const entries = Object.keys(dismissed).filter((item) => item !== fingerprint);
+    window.localStorage.setItem(
+      DISMISSED_ALERTS_STORAGE_KEY,
+      JSON.stringify([...entries.slice(-(MAX_DISMISSED_ALERTS - 1)), fingerprint]),
+    );
+  } catch {
+    // The notification bubble remains dismissible for this WebView session.
+  }
+}
+
+export function persistDismissedNexV2Alerts(dismissed: Record<string, boolean>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      DISMISSED_ALERTS_STORAGE_KEY,
+      JSON.stringify(
+        Object.keys(dismissed)
+          .filter((key) => dismissed[key])
+          .slice(-MAX_DISMISSED_ALERTS),
+      ),
+    );
+  } catch {
+    // The in-memory dismissal still applies for this WebView session.
+  }
+}
+
+/** Dismissals belong to a currently visible alert episode, not its next reuse. */
+export function pruneDismissedNexV2Alerts(
+  dismissed: Record<string, boolean>,
+  hudState: NexV2HudState,
+): Record<string, boolean> {
+  const current = new Set<string>();
+  for (const alert of hudState.alerts ?? []) {
+    if (!alert.acked) current.add(alert.fingerprint);
+  }
+  for (const runtime of hudState.runtime_attention ?? []) {
+    current.add(`runtime:${runtime.runtime_id}:${runtime.fingerprint}`);
+  }
+  for (const mission of hudState.missions ?? []) {
+    if (mission.needs_user) current.add(`mission:${mission.run_id}:${mission.current_stage}`);
+  }
+  for (const runtime of hudState.runtime_finished ?? []) {
+    current.add(`finished:${runtime.fingerprint}`);
+  }
+  return Object.fromEntries(
+    Object.keys(dismissed)
+      .filter((fingerprint) => dismissed[fingerprint] && current.has(fingerprint))
+      .map((fingerprint) => [fingerprint, true]),
+  );
+}
+
 export function countAttentionItems(hudState: NexV2HudState | null): number {
   if (!hudState) return 0;
   const activeAlerts = (hudState.alerts ?? []).filter((a) => !a.acked).length;
   const runtimeAttention = (hudState.runtime_attention ?? []).length;
+  const runtimeFinished = (hudState.runtime_finished ?? []).length;
   const blockedMissions = (hudState.missions ?? []).filter((m) => m.needs_user).length;
-  return activeAlerts + runtimeAttention + blockedMissions;
+  return activeAlerts + runtimeAttention + runtimeFinished + blockedMissions;
 }
 
 export function hasCriticalAttention(hudState: NexV2HudState | null): boolean {
   if (!hudState) return false;
-  return (hudState.alerts ?? []).some(
-    (a) => !a.acked && (a.severity || '').toUpperCase() === 'CRITICAL',
+  return (
+    (hudState.alerts ?? []).some(
+      (a) => !a.acked && (a.severity || '').toUpperCase() === 'CRITICAL',
+    ) ||
+    (hudState.runtime_attention ?? []).some(
+      (runtime) => runtime.reason.toUpperCase() === 'ERROR',
+    ) ||
+    (hudState.runtime_finished ?? []).some((runtime) => runtime.reason.toUpperCase() === 'ERROR')
   );
 }
 
@@ -148,7 +228,7 @@ export function resolveTopNexBubbleAlert(
     .map((r) => ({
       fingerprint: `finished:${r.fingerprint}`,
       category: 'runtime_finished',
-      severity: 'INFO',
+      severity: (r.reason || '').toUpperCase() === 'ERROR' ? 'CRITICAL' : 'INFO',
       provider: r.provider,
       profile: r.project_name || r.project_id,
       reason_key: runtimeReasonKey(r.reason),

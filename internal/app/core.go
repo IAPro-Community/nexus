@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -199,28 +200,45 @@ func (c *Core) NewRemoteInvitationURL() (string, error) {
 
 // Stop gracefully shuts down the Core server and clears loopback state.
 func (c *Core) Stop(ctx context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.stopped {
-		return nil
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	c.stopped = true
-	close(c.stopChan)
-	nexus.Default().StopQuotaMonitor()
+	c.mu.Lock()
+	if !c.stopped {
+		c.stopped = true
+		close(c.stopChan)
+	}
+	srv := c.server
+	c.mu.Unlock()
 
-	if c.server != nil {
+	return stopCoreServices(ctx, func(context.Context) error {
+		if srv == nil {
+			return nil
+		}
 		shutdownCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		if err := c.server.Shutdown(shutdownCtx); err != nil {
-			return err
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("shutdown Core HTTP server: %w", err)
 		}
+		return nil
+	}, func(context.Context) error {
+		// HTTP shutdown may use its own short deadline. Nexus still gets a fresh
+		// bounded window to join providers and close durable state safely.
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		return nexus.Default().ShutdownContext(shutdownCtx)
+	})
+}
+
+func stopCoreServices(ctx context.Context, stopServer, stopNexus func(context.Context) error) error {
+	var serverErr, nexusErr error
+	if stopServer != nil {
+		serverErr = stopServer(ctx)
 	}
-
-	// Shut down Nexus background services and close the SQLite store.
-	nexus.Default().Shutdown()
-
-	return nil
+	if stopNexus != nil {
+		nexusErr = stopNexus(ctx)
+	}
+	return errors.Join(serverErr, nexusErr)
 }
 
 // HasActiveWork returns true if any agent or mission is actively running.

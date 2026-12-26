@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkspace, openSurface, splitWithSurface } from '../workspace/model';
 import type { WorkspaceSurface } from '../workspace/model';
 import {
@@ -13,6 +13,9 @@ import {
   DEVICE_PREVIEW_ENABLED,
   applyOptionalFeatureSnapshot,
   getOptionalFeatures,
+  loadOptionalFeatures,
+  rememberWorkspaceFeatureBaseline,
+  setPendingWorkspaceFeature,
   subscribeOptionalFeatures,
   isExperimentalComposerFlowSurface,
   isExperimentalRouteBlocked,
@@ -28,7 +31,10 @@ const surface = (type: string, id = type): WorkspaceSurface => ({
 });
 
 describe('Composer/Flow release gate', () => {
-  afterEach(() => applyOptionalFeatureSnapshot(null));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    applyOptionalFeatureSnapshot(null);
+  });
 
   it('accepts only explicitly enabled capabilities from the server', () => {
     applyOptionalFeatureSnapshot({
@@ -70,6 +76,84 @@ describe('Composer/Flow release gate', () => {
     unsubscribe();
     applyOptionalFeatureSnapshot(null);
     expect(snapshots).toHaveLength(1);
+  });
+
+  it('reconciles a deferred workspace value when a later authoritative snapshot arrives', () => {
+    applyOptionalFeatureSnapshot({ global: true, features: { MISSIONS: true } });
+    rememberWorkspaceFeatureBaseline('MISSIONS');
+
+    applyOptionalFeatureSnapshot({ global: true, features: { MISSIONS: false } });
+    expect(getOptionalFeatures().FLAGS.MISSIONS).toBe(true);
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBe(false);
+
+    applyOptionalFeatureSnapshot({ global: true, features: { MISSIONS: true } });
+    expect(getOptionalFeatures().FLAGS.MISSIONS).toBe(true);
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBeUndefined();
+  });
+
+  it('reconciles the next successful refresh after an unavailable refresh', async () => {
+    applyOptionalFeatureSnapshot({ global: true, features: { MISSIONS: true } });
+    rememberWorkspaceFeatureBaseline('MISSIONS');
+    vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('network unavailable'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ global: true, features: { MISSIONS: false } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    await expect(loadOptionalFeatures()).resolves.toBeNull();
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBeUndefined();
+    await expect(loadOptionalFeatures()).resolves.toEqual({
+      global: true,
+      features: { MISSIONS: false },
+    });
+
+    expect(getOptionalFeatures().FLAGS.MISSIONS).toBe(true);
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBe(false);
+  });
+
+  it('reconciles other workspace features when Composer or Flow is saved', () => {
+    applyOptionalFeatureSnapshot({
+      global: true,
+      features: { COMPOSER: true, FLOW: true, MISSIONS: true },
+    });
+    rememberWorkspaceFeatureBaseline('MISSIONS');
+
+    setPendingWorkspaceFeature('FLOW', false, {
+      global: true,
+      features: { COMPOSER: true, FLOW: false, MISSIONS: false },
+    });
+
+    expect(getOptionalFeatures().FLAGS.MISSIONS).toBe(true);
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBe(false);
+    expect(getOptionalFeatures().PENDING.FLOW).toBe(false);
+  });
+
+  it('ignores a refresh that started before a newer workspace save', async () => {
+    applyOptionalFeatureSnapshot({ global: true, features: { MISSIONS: true } });
+    let resolveResponse!: (response: Response) => void;
+    const pendingResponse = new Promise<Response>((resolve) => {
+      resolveResponse = resolve;
+    });
+    vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(pendingResponse);
+
+    const oldRefresh = loadOptionalFeatures();
+    setPendingWorkspaceFeature('MISSIONS', false, {
+      global: true,
+      features: { MISSIONS: false },
+    });
+    resolveResponse(
+      new Response(JSON.stringify({ global: true, features: { MISSIONS: true } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(oldRefresh).resolves.toBeNull();
+    expect(getOptionalFeatures().FLAGS.MISSIONS).toBe(true);
+    expect(getOptionalFeatures().PENDING.MISSIONS).toBe(false);
   });
 
   it('exposes a frozen FLAGS map covering all 11 optional capabilities individually', () => {

@@ -250,28 +250,31 @@ func TestPurgeInactiveKeepsRecordWhileSessionHostIsAlive(t *testing.T) {
 	}
 }
 
-func TestPurgeInactiveUsesHostPIDNotSurvivingProviderPID(t *testing.T) {
+func TestPurgeInactiveKeepsInactiveRecordWhileProviderIsAlive(t *testing.T) {
 	tmpDir := t.TempDir()
 	reg := NewRegistry(filepath.Join(tmpDir, "runtimes.json"))
 
-	if err := reg.Register(RuntimeSession{
-		RuntimeID: "rt-inactive-dead-host",
-		PID:       os.Getpid(),
-		HostPID:   99999999,
-		State:     StateStopped,
-	}); err != nil {
-		t.Fatal(err)
+	for _, state := range []RuntimeState{StateStale, StateFailed, StateStopped} {
+		runtimeID := "rt-inactive-dead-host-" + strings.ToLower(string(state))
+		if err := reg.Register(RuntimeSession{
+			RuntimeID: runtimeID,
+			PID:       os.Getpid(),
+			HostPID:   99999999,
+			State:     state,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	purged, err := reg.PurgeInactive()
 	if err != nil {
 		t.Fatalf("purge failed: %v", err)
 	}
-	if purged != 1 {
-		t.Fatalf("dead SessionHost must allow purge even when provider PID survives, got %d", purged)
+	if purged != 0 {
+		t.Fatalf("inactive records must remain while their provider processes are alive, got %d purged", purged)
 	}
-	if _, ok := reg.Get("rt-inactive-dead-host"); ok {
-		t.Fatal("inactive runtime with dead SessionHost was not purged")
+	if len(reg.List()) != 3 {
+		t.Fatalf("expected all live provider records to remain available for reconciliation, got %+v", reg.List())
 	}
 }
 

@@ -1,6 +1,6 @@
 # HUD no celular: plano
 
-**Estado:** etapas 1, 2 e 3 implementadas; falta conferir em aparelhos reais. As demais aguardam aprovação.
+**Estado:** as quatro etapas estão implementadas; falta conferir em aparelhos reais.
 
 ## O que muda em relação ao computador
 
@@ -42,10 +42,14 @@ Limite: o Nexus guarda quem terminou na memória; reiniciá-lo apaga essa lista.
 
 ## Etapa 4: responder pelo aviso
 
-- Android: botões "Sim", "Não" e "Abrir" no próprio aviso.
+- Android: botões "Sim" e "Não" no próprio aviso; tocar no texto abre o terminal. O Chrome só aceita dois botões.
 - iPhone: só "Abrir", porque o Safari não oferece botões em avisos web.
 - Só para perguntas em que o Nexus conhece a resposta exata, com o aparelho pareado como controlador. O servidor recusa resposta repetida ou atrasada.
 - Desligado por padrão, com escolha por aparelho: quem pegar o celular bloqueado poderia responder.
+- Ligar mostra também a pergunta. Sem botões: aprovações, perguntas que não cabem inteiras no aviso e as que não dizem o que seria aprovado ("Do you want to proceed?").
+- O aviso some só quando o computador aceita a resposta. Se não der, ele diz isso e o toque abre o terminal.
+
+Limite: não vale para avisos recebidos pelo Nexus Connect, que é outro aplicativo e não tem sessão no Nexus para responder.
 
 ## Fora do plano
 
@@ -58,5 +62,4 @@ Etapa 1 primeiro: sem ela, o aviso não leva ao agente. Depois 2 e 3, que são s
 
 ## Decisões que faltam
 
-1. A etapa 4 vale o risco de responder com a tela bloqueada, ou basta "Abrir"?
-2. Os avisos de fim devem ter uma escolha separada por aparelho? Hoje a escolha vale para o Nexus inteiro.
+1. Os avisos de fim devem ter uma escolha separada por aparelho? Hoje a escolha vale para o Nexus inteiro.

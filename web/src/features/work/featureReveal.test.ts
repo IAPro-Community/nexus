@@ -154,6 +154,20 @@ describe('global feature announcement handoff', () => {
     expect(item?.id).toBe('remote-access-stable-url');
   });
 
+  it('reveals feature controls only inside the selected project Settings surface', () => {
+    expect(requestFeatureReveal('feature-switches', 'project-A', 1000)).toBe(true);
+    expect(consumeFeatureReveal('project-B', 'settings', () => true, 1001)).toBeNull();
+    expect(consumeFeatureReveal('project-A', 'resources', () => true, 1002)).toBeNull();
+    const item = consumeFeatureReveal(
+      'project-A',
+      'settings',
+      (target) => target === '[data-tour="feature-switches"]',
+      1003,
+    );
+    expect(item?.id).toBe('feature-switches');
+    expect(item?.openSurface).toBe('settings-features');
+  });
+
   it('reveals named workspace snapshots only in the selected project workspace', () => {
     requestFeatureReveal('workspace-named-snapshots', 'project-A', 1000);
     expect(consumeFeatureReveal('project-B', 'workspace', () => true, 1001)).toBeNull();

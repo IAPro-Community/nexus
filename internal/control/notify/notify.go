@@ -264,6 +264,19 @@ func CategoryEnabled(category Category) bool {
 	return !isQuietNow(policy.QuietHoursStartUTC, policy.QuietHoursEndUTC, time.Now().UTC())
 }
 
+// CategoryPreferenceEnabled reports the saved category preference without
+// applying quiet hours. HUD state remains available while routine popups are
+// suppressed, so clients do not mistake a temporary quiet period for dismissal.
+func CategoryPreferenceEnabled(category Category) bool {
+	if category == "" {
+		return true
+	}
+	policyMu.RLock()
+	enabled, known := nativePolicy.Categories[category]
+	policyMu.RUnlock()
+	return !known || enabled
+}
+
 func bypassesQuietHours(category Category, policy Policy) bool {
 	if category == CategoryQuotaExhausted {
 		return policy.ExhaustedBypassQuietHours

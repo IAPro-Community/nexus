@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func TestHUDStateFeatureFlagFailsClosed(t *testing.T) {
@@ -48,5 +50,21 @@ func TestHUDStateRejectsMutationMethods(t *testing.T) {
 	(&NexusHandler{}).handleHUDState(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status=%d, want 405", rec.Code)
+	}
+}
+
+func TestHUDFinishedItemsUseTheirNotificationCategory(t *testing.T) {
+	items := []nexus.HUDRuntimeAttention{
+		{RuntimeID: "done", Reason: nexus.FinishReasonDone},
+		{RuntimeID: "error", Reason: nexus.FinishReasonError},
+	}
+	if got := filterHUDRuntimeFinished(items, false, true); len(got) != 1 || got[0].RuntimeID != "error" {
+		t.Fatalf("critical-only preference should retain errors: %+v", got)
+	}
+	if got := filterHUDRuntimeFinished(items, true, false); len(got) != 1 || got[0].RuntimeID != "done" {
+		t.Fatalf("completion preference should retain successful ends: %+v", got)
+	}
+	if got := filterHUDRuntimeFinished(items, false, false); len(got) != 0 {
+		t.Fatalf("disabled categories should hide finished items: %+v", got)
 	}
 }

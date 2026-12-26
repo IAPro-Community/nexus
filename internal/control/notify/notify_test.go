@@ -85,6 +85,33 @@ func TestQuietHoursSuppressRoutineCategoriesButNotHumanAction(t *testing.T) {
 	}
 }
 
+func TestCategoryPreferenceIgnoresQuietHoursButHonorsDisabledCategories(t *testing.T) {
+	policyMu.RLock()
+	previous := nativePolicy
+	policyMu.RUnlock()
+	t.Cleanup(func() { SetCategoryPolicy(previous) })
+
+	now := time.Now().UTC()
+	SetCategoryPolicy(Policy{
+		Categories: map[Category]bool{
+			CategoryCompletionRecovery: true,
+			CategoryCriticalFailure:    false,
+		},
+		QuietHoursEnabled:  true,
+		QuietHoursStartUTC: now.Add(-time.Minute).Format("15:04"),
+		QuietHoursEndUTC:   now.Add(time.Minute).Format("15:04"),
+	})
+	if CategoryEnabled(CategoryCompletionRecovery) {
+		t.Fatal("routine completion popup should be suppressed during quiet hours")
+	}
+	if !CategoryPreferenceEnabled(CategoryCompletionRecovery) {
+		t.Fatal("quiet hours should not hide the saved completion preference from the HUD")
+	}
+	if CategoryPreferenceEnabled(CategoryCriticalFailure) {
+		t.Fatal("an explicitly disabled category must remain hidden from the HUD")
+	}
+}
+
 func TestThrottleAllowsRetryAfterTransportFailure(t *testing.T) {
 	inner := &flakyNotifier{failuresRemaining: 1}
 	n := NewThrottled(inner, time.Minute)

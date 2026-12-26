@@ -163,7 +163,11 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
             <section className={styles.group}>
               <h3 className={styles.sectionLabel}>{t('nexV2.sectionFinished')}</h3>
               {finished.map((item) => (
-                <div key={item.fingerprint} className={styles.card} data-severity="INFO">
+                <div
+                  key={item.fingerprint}
+                  className={styles.card}
+                  data-severity={item.reason.toUpperCase() === 'ERROR' ? 'CRITICAL' : 'INFO'}
+                >
                   <div className={styles.cardHeader}>
                     <strong>{item.provider}</strong>
                   </div>

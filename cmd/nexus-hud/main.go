@@ -9,8 +9,12 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/desktop"
 	"github.com/IAPro-Community/nexus/internal/hudlink"
+	"github.com/IAPro-Community/nexus/internal/localization"
+	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -28,6 +32,11 @@ func main() {
 		return
 	}
 
+	// A HUD attached to an already-running Web Core does not initialize its own
+	// app.Core, so resolve the saved language in this process before any toast.
+	appConfig, _ := config.LoadConfig()
+	localization.Set(localization.Resolve("", appConfig.Language))
+
 	// Linked mode: started as a companion of a Nexus workspace surface. The
 	// HUD follows its core out (see watchLinkedCore) and stays distinguishable
 	// from a standalone or login-autostart launch.
@@ -38,6 +47,29 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Failed to initialize shared Nexus backend: %v\n", err)
 		os.Exit(1)
 	}
+	preferencesStore, preferencesErr := nexus.OpenStore()
+	if preferencesErr != nil {
+		fmt.Fprintf(os.Stderr, "Failed to load Nexus HUD notification preferences: %v\n", preferencesErr)
+	} else {
+		defer preferencesStore.Close()
+		if err := nexus.ApplyNativeNotificationPreferencesFromStore(preferencesStore); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to apply Nexus HUD notification preferences: %v\n", err)
+		}
+	}
+	notificationCtx, stopNotifications := context.WithCancel(context.Background())
+	preferencesSyncDone := make(chan struct{})
+	if preferencesStore == nil {
+		close(preferencesSyncDone)
+	} else {
+		go func() {
+			defer close(preferencesSyncDone)
+			watchHUDNotificationPreferences(notificationCtx, preferencesStore)
+		}()
+	}
+	defer func() {
+		stopNotifications()
+		<-preferencesSyncDone
+	}()
 
 	stateManager := desktop.NewHUDWindowStateManager("")
 	windowState := stateManager.Load()
@@ -66,9 +98,6 @@ func main() {
 	var window application.Window
 	// Native attention monitoring must not depend on WebView visibility or
 	// requestAnimationFrame/timers when the HUD is in tray-only mode.
-	notificationCtx, stopNotifications := context.WithCancel(context.Background())
-	defer stopNotifications()
-
 	native := application.New(application.Options{
 		Name:        "Nexus HUD",
 		Description: "Nexus operational HUD",
@@ -170,6 +199,24 @@ func main() {
 	if err := native.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Nexus HUD Wails v3 error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+func watchHUDNotificationPreferences(ctx context.Context, preferencesStore *store.Store) {
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			preferences, err := preferencesStore.GetCapacityPreferences()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to refresh Nexus HUD notification preferences: %v\n", err)
+				continue
+			}
+			nexus.ApplyNativeNotificationPreferences(preferences)
+		}
 	}
 }
 

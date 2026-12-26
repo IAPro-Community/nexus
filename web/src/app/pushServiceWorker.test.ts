@@ -10,6 +10,8 @@ const showNotification = vi.fn(async (_title: string, _options: Record<string, u
 const getNotifications = vi.fn(async (): Promise<unknown[]> => []);
 const matchAll = vi.fn(async (): Promise<unknown[]> => []);
 const openWindow = vi.fn(async () => null);
+const getSubscription = vi.fn(async () => ({ endpoint: 'https://push.example/phone' }));
+const fetchMock = vi.fn();
 const setAppBadge = vi.fn(async (_count: number) => {});
 
 async function fire(type: string, event: Record<string, unknown>) {
@@ -25,16 +27,23 @@ const click = (url: string) =>
 describe('notifications in the service worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchMock.mockReset();
     runInNewContext(source, {
       self: {
         location: new URL('https://nexus.example/'),
         addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
-        registration: { showNotification, getNotifications },
+        registration: {
+          showNotification,
+          getNotifications,
+          pushManager: { getSubscription },
+        },
         clients: { matchAll, openWindow },
         navigator: { setAppBadge },
       },
       URL,
       Promise,
+      AbortSignal,
+      fetch: fetchMock,
     });
   });
 
@@ -89,5 +98,84 @@ describe('notifications in the service worker', () => {
     expect(openWindow).not.toHaveBeenCalled();
     await click('/p/loja/terminals/r1');
     expect(openWindow).toHaveBeenCalledWith('https://nexus.example/p/loja/terminals/r1');
+  });
+
+  const answer = {
+    runtime_id: 'r1',
+    guard: { attention_fingerprint: 'f', attention_revision: 4, attention_generation: '3:7' },
+    yes: 'Sim',
+    no: 'Não',
+    changed: 'Mudou',
+    unsent: 'Não confirmada',
+  };
+  const tap = (action: string) => {
+    const notification = {
+      tag: 'a',
+      title: 'Revisor',
+      close: vi.fn(),
+      data: { url: '/p/loja/terminals/r1', group: 'r1', answer },
+    };
+    return { notification, done: fire('notificationclick', { action, notification }) };
+  };
+  const reply = (status: number, body: unknown = {}) => ({ status, json: async () => body });
+
+  it('offers yes and no only for a question the computer can match', async () => {
+    await push({ tag: 'a', answer });
+    await push({ tag: 'b' });
+    await push({ tag: 'c', answer: { ...answer, guard: undefined } });
+    const actions = showNotification.mock.calls.map(([, options]) => options.actions);
+    expect(actions).toEqual([
+      [
+        { action: 'yes', title: 'Sim' },
+        { action: 'no', title: 'Não' },
+      ],
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('sends one answer and closes the notice only once it was taken', async () => {
+    let accept: (value: unknown) => void = () => undefined;
+    fetchMock
+      .mockResolvedValueOnce(reply(200, { csrf_token: 'csrf' }))
+      .mockReturnValueOnce(new Promise((resolve) => (accept = resolve)));
+    const first = tap('no');
+    const again = tap('no');
+    await again.done;
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(first.notification.close).not.toHaveBeenCalled();
+    accept(reply(202, { waiting: 1 }));
+    await first.done;
+    const [path, options] = fetchMock.mock.calls[1];
+    expect(path).toBe('/api/v1/push/answer');
+    expect(options.headers['X-CSRF-Token']).toBe('csrf');
+    expect(JSON.parse(options.body)).toEqual({
+      endpoint: 'https://push.example/phone',
+      runtime_id: 'r1',
+      guard: answer.guard,
+      answer: 'no',
+    });
+    expect(first.notification.close).toHaveBeenCalledOnce();
+    expect(setAppBadge).toHaveBeenCalledWith(1);
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['changed', () => Promise.resolve(reply(409)), 'Mudou'],
+    ['refused', () => Promise.resolve(reply(403)), 'Não confirmada'],
+    ['offline', () => Promise.reject(new Error('offline')), 'Não confirmada'],
+  ])('says so when the answer was not taken: %s', async (_name, outcome, text) => {
+    fetchMock.mockResolvedValueOnce(reply(200, { csrf_token: 'csrf' }));
+    fetchMock.mockImplementationOnce(outcome);
+    const { notification, done } = tap('yes');
+    await done;
+    expect(notification.close).not.toHaveBeenCalled();
+    const [title, options] = showNotification.mock.calls[0];
+    expect(title).toBe('Revisor');
+    expect(options).toMatchObject({ body: text, tag: 'a' });
+    // The next tap opens the terminal instead of answering again.
+    expect(options.actions).toBeUndefined();
+    expect(options.data).toEqual({ url: '/p/loja/terminals/r1', group: 'r1' });
   });
 });

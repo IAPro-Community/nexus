@@ -196,5 +196,65 @@
     "recuperacao_completa": "BLOCKED",
     "acessibilidade_integral": "FAIL",
     "publicacao": "BLOCKED"
+  },
+  "retomada_2026-12-26": {
+    "branch": "release/v1.0.0",
+    "head": "137054f86bcfa79963ad62ade0d8f22ff9e51852",
+    "origin": "137054f86bcfa79963ad62ade0d8f22ff9e51852",
+    "commits_externos": ["e2ef5b5f", "137054f8"],
+    "worktree": "DIRTY_PRESERVED; alterações locais concorrentes não foram descartadas",
+    "frontend": "PASS 10/10 em 05:47:51Z no SHA 137054f8; 277 arquivos/1726 testes; dist local gerada",
+    "go_web": "PASS go test -json -p 1 -count=1 ./internal/control/web; 775 eventos; exit 0",
+    "go_quality": "PASS vet, golangci-lint (0) e govulncheck (0); cmd/nexus-hud BLOCKED por bibliotecas GTK4/WebKitGTK",
+    "pwa": "PASS offline, instalação, atualização, rollback, duas abas e falha de instalação",
+    "mobile": "PASS E2E completo em 112s, 24 combinações de tela/idioma/tema, ditado, paste, envio e reconexão",
+    "hud_e2e": "PASS Radar de projeto e NEX 2 Guardian",
+    "docs": "PASS com defer visual; verificação completa BLOCKED por manifesto em ab2a706c e alterações visuais não commitadas",
+    "desktop_hud": "BLOCKED por dependências GTK4/WebKitGTK ausentes no host",
+    "claude_review": ".omx/artifacts/claude-superpowers-final-20261226.md",
+    "proxima_acao": "capturar prova visual somente no próximo SHA exato publicado/commitado, homologar em host GTK/WebKit e validar com usuários; não commit/push/deploy"
+  },
+  "hardening_missions_2026-12-26": {
+    "branch": "release/v1.0.0",
+    "head": "137054f86bcfa79963ad62ade0d8f22ff9e51852",
+    "claude_findings": {
+      "scheduler_claim_release": "IMPLEMENTED_AND_TESTED",
+      "attached_hud_notification_policy": "IMPLEMENTED_AND_TESTED; native Wails build BLOCKED by host GTK/WebKitGTK libraries",
+      "feature_switch_partial_pause": "IMPLEMENTED_AND_TESTED; preserves the open workspace and shows reload notice",
+      "reset_pauses_active_missions": "IMPLEMENTED_AND_TESTED",
+      "http_disconnect_does_not_cancel_pause": "IMPLEMENTED_AND_TESTED",
+      "resume_and_worker_admission_races": "IMPLEMENTED_AND_TESTED",
+      "intervention_and_recovery_worker_admission": "IMPLEMENTED_AND_TESTED; regression test covers intervention race",
+      "failed_off_server_still_on": "IMPLEMENTED_AND_TESTED; UI reflects authoritative server value"
+    },
+    "web": "PASS quality:full; 277 files/1741 tests; build 7837.8 KB / 8000 KB",
+    "pwa": "PASS update, CSS update, rollback, second tab and failed download",
+    "go": "PASS full internal/control/web and internal/nexus packages; targeted go vet PASS",
+    "docs": "PASS with visual provenance deferred; exact-SHA visual gate still blocked",
+    "desktop_hud": "BLOCKED; missing GTK4, WebKitGTK 6, GLib and libsoup packages",
+    "claude_final_review": "PASS .omx/artifacts/claude-superpowers-runner-final-20261226.md; no supported bug in reviewed runner/watchdog paths; other dirty service/web/HUD files outside Claude scope",
+    "worktree": "DIRTY_PRESERVED; no commit, push, merge or deploy",
+    "next_action": "review the complete dirty diff before deciding what to stage; release visual provenance, desktop GTK/WebKit and real-user product validation remain blocked"
+  },
+  "runner_watchdog_redteam_2026-12-26": {
+    "branch": "release/v1.0.0",
+    "head": "137054f86bcfa79963ad62ade0d8f22ff9e51852",
+    "claude_findings": {
+      "completed_dispatch_identity_through_remediation": "FIXED_AND_TESTED; dispatch ID, implementation runtime and reviewer runtime preserved",
+      "stale_implementation_intent_at_entry_watchdog": "FIXED_AND_TESTED; blocks with CONFIRM_EXTERNAL_COMPLETION and does not call provider",
+      "stale_review_intent_at_entry_watchdog": "FIXED_AND_TESTED; blocks with RETRY_REVIEW and does not call provider",
+      "unsent_review_during_stall": "FIXED_AND_TESTED; clears intent before classification",
+      "completed_replay_prohibited_stall": "FIXED_AND_TESTED; COMPLETED_DISPATCH_STALLED offers verification without replay",
+      "no_replay_recovery_pre_execution_states": "FIXED_AND_TESTED; ResolveIntervention resumes at testing from ALLOCATING, COMPILING and REMEDIATING"
+    },
+    "go_packages": "PASS go test -p 1 -count=1 ./internal/nexus ./internal/nexus/runner ./internal/nexus/store",
+    "runner_race": "PASS go test -race -p 1 -count=1 ./internal/nexus/runner",
+    "static_security": "PASS go vet on nexus/control/web/localization/app; golangci-lint 0 issues; govulncheck no vulnerabilities",
+    "format_docs": "PASS make format-check; git diff --check; docs-verify --defer-visual-provenance (326 Markdown, 33 assets)",
+    "claude_review": ".omx/artifacts/claude-superpowers-runner-final-20261226.md; no supported bug in reviewed runner/watchdog paths",
+    "coverage_file": "internal/nexus/runner/runner_cancellation_test.go; present but unstaged",
+    "unresolved_release_gates": "BLOCKED desktop HUD GTK4/WebKitGTK/GLib/libsoup host dependencies and exact-SHA visual provenance; product adoption NEEDS VALIDATION",
+    "worktree": "DIRTY_PRESERVED; no commit, push, merge or deploy",
+    "next_action": "owner reviews full worktree diff and chooses staging/commit scope; do not promote release until visual and desktop gates are resolved"
   }
 }

@@ -94,6 +94,8 @@ type Server struct {
 	attentionSource func(context.Context) (*runner.AttentionGroup, error)
 	// runtimeAttention lists the agents the interface shows, for the same use.
 	runtimeAttention func(context.Context) ([]registry.RuntimeSession, error)
+	// answerAttention sends one answer to the exact question it was given for.
+	answerAttention func(context.Context, string, registry.AttentionResponseExpectation, string) error
 	// runtimeFinished lists the agents that ended their work meanwhile.
 	runtimeFinished func(context.Context) ([]nexus.FinishedRuntime, error)
 	// runtimeEnded is the same for the phone summary, which looks further back.

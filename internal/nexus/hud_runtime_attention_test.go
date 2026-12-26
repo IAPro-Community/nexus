@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 func TestHUDRuntimeAttentionOnlyHonestLiveWaitsAcrossProjects(t *testing.T) {
@@ -87,6 +88,9 @@ func TestHUDRuntimeAttentionLeavesOutSessionsOpenedElsewhere(t *testing.T) {
 // Toasts must name the blocked task so the user decides without opening the
 // app — and must never carry AttentionContext (terminal question text).
 func TestHUDAttentionPayloadNamesProjectAndAgentWithoutLeaks(t *testing.T) {
+	previous := localization.Current()
+	localization.Set("pt-BR")
+	t.Cleanup(func() { localization.Set(previous) })
 	cases := []struct {
 		name string
 		item HUDRuntimeAttention

@@ -51,6 +51,14 @@ export const RemotePushCard: React.FC = () => {
           description={t('settings.remote.push.showQuestionHint')}
         />
       )}
+      {push.supported && push.subscribed && push.canAnswer && (
+        <Switch
+          checked={push.answer}
+          onChange={(next) => void push.setAnswer(next)}
+          label={t('settings.remote.push.answer')}
+          description={t('settings.remote.push.answerHint')}
+        />
+      )}
       {push.message && <InlineAlert tone="info">{push.message}</InlineAlert>}
     </Card>
   );

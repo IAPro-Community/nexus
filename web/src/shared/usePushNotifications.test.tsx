@@ -176,4 +176,39 @@ describe('push state of this device', () => {
     expect(subscribe).not.toHaveBeenCalled();
     expect(nexus.subscribePush).not.toHaveBeenCalled();
   });
+
+  it('answers from the notice only together with the question', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted', maxActions: 2 });
+    getSubscription.mockResolvedValue(subscription([1, 2, 3]));
+    await render();
+    const sent = () => {
+      const last = vi.mocked(nexus.subscribePush).mock.lastCall?.[0];
+      return [last?.include_question, last?.answer_from_notice];
+    };
+    expect(current.canAnswer).toBe(true);
+    expect(sent()).toEqual([false, false]);
+    await act(async () => current.setAnswer(true));
+    expect(sent()).toEqual([true, true]);
+    expect([current.showQuestion, current.answer]).toEqual([true, true]);
+    await act(async () => current.setShowQuestion(false));
+    expect(sent()).toEqual([false, false]);
+    expect(current.answer).toBe(false);
+  });
+
+  it.each([
+    ['a browser without notice buttons', undefined, {}],
+    ['a viewer', 2, { role: 'viewer' }],
+    ['a phone notified through Connect', 2, { connect_subscribed: true }],
+  ])('does not offer answers to %s', async (_name, maxActions, info) => {
+    vi.stubGlobal('Notification', { permission: 'granted', maxActions });
+    vi.mocked(nexus.pushState).mockResolvedValue({
+      enabled: true,
+      public_key: KEY,
+      subscriptions: 0,
+      ...info,
+    } as never);
+    getSubscription.mockResolvedValue(subscription([1, 2, 3]));
+    await render();
+    expect(current.canAnswer).toBe(false);
+  });
 });

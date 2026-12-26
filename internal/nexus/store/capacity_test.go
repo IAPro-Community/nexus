@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,8 +127,73 @@ func TestNotificationCategoryPatchCreatesDefaultPreferencesRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !prefs.NotifyQuotaLow || !prefs.NotifyActionRequired || !prefs.NotifyQuotaExhausted ||
-		prefs.NotifyCompletionRecovery || prefs.WarningThreshold != 20 || prefs.BackgroundEnabled {
+		!prefs.NotifyCompletionRecovery || prefs.WarningThreshold != 20 || prefs.BackgroundEnabled {
 		t.Fatalf("category patch did not preserve safe defaults: %+v", prefs)
+	}
+}
+
+func TestNotificationCategoryPatchUsesCompiledDefaultsForLegacySchema(t *testing.T) {
+	s := openTestStore(t)
+	var ddl string
+	if err := s.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='capacity_preferences'`).Scan(&ddl); err != nil {
+		t.Fatal(err)
+	}
+	legacyDDL := strings.Replace(
+		ddl,
+		"notify_completion_recovery INTEGER NOT NULL DEFAULT 1",
+		"notify_completion_recovery INTEGER NOT NULL DEFAULT 0",
+		1,
+	)
+	if !strings.Contains(legacyDDL, "notify_completion_recovery INTEGER NOT NULL DEFAULT 0") {
+		t.Fatal("could not construct the legacy false SQL default")
+	}
+	if _, err := s.db.Exec(`DROP TABLE capacity_preferences`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(legacyDDL); err != nil {
+		t.Fatal(err)
+	}
+	quotaLow := true
+	prefs, err := s.PatchNotificationCategories(NotificationCategoryPatch{QuotaLow: &quotaLow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.NotifyCompletionRecovery || !prefs.NotifyActionRequired || !prefs.NotifyQuotaLow {
+		t.Fatalf("legacy SQL defaults overrode compiled defaults: %+v", prefs)
+	}
+}
+
+func TestCompletionDefaultMigrationPreservesSavedOptOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "saved-completion-choice.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := DefaultCapacityPreferences()
+	prefs.NotifyCompletionRecovery = false
+	if err := s.PutCapacityPreferences(prefs); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE version=65`); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migrated.Close()
+	got, err := migrated.GetCapacityPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NotifyCompletionRecovery {
+		t.Fatal("migration overwrote a saved notification opt-out")
 	}
 }
 

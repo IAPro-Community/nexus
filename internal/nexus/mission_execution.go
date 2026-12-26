@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,7 +56,7 @@ type agentPromptPolicy struct {
 	// OnRuntimeLaunched fires as soon as the provider process exists, before
 	// any output is captured. Surfaces use it to expose the runtime for
 	// streaming/cancellation while the turn is still running.
-	OnRuntimeLaunched func(runtimeID string)
+	OnRuntimeLaunched func(runtimeID string) error
 	// VerifyIsolation answers whether the provider has a current verified OS
 	// sandbox enforcement record. Nil means "no OS-sandbox promotion".
 	VerifyIsolation isolationVerifier
@@ -230,8 +231,16 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 	if err != nil {
 		return nil, fmt.Errorf("launch autonomous agent runtime: %w", err)
 	}
+	if sess == nil || strings.TrimSpace(sess.RuntimeID) == "" {
+		return nil, fmt.Errorf("launcher returned no runtime identity")
+	}
 	if policy.OnRuntimeLaunched != nil {
-		policy.OnRuntimeLaunched(sess.RuntimeID)
+		if callbackErr := policy.OnRuntimeLaunched(sess.RuntimeID); callbackErr != nil {
+			if stopErr := n.stopRuntime(sess.RuntimeID); stopErr != nil {
+				callbackErr = errors.Join(callbackErr, fmt.Errorf("%w: %v", errMissionRuntimeStopFailed, stopErr))
+			}
+			return &agentPromptExecution{RuntimeID: sess.RuntimeID}, fmt.Errorf("persist launched runtime identity: %w", callbackErr)
+		}
 	}
 
 	revisionID := agent.CurrentRevisionID
@@ -274,7 +283,9 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 	_ = st.StopGeneration(generation.ID, stoppedAt)
 	agent.Status = store.AgentStopped
 	if runErr != nil {
-		n.stopRuntime(sess.RuntimeID)
+		if stopErr := n.stopRuntime(sess.RuntimeID); stopErr != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("%w: %v", errMissionRuntimeStopFailed, stopErr))
+		}
 		agent.Status = store.AgentFailed
 	}
 	_ = st.UpdateAgent(agent)

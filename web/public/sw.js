@@ -123,6 +123,7 @@ self.addEventListener('push', (event) => {
   const url = typeof data.url === 'string' && /^\/(?![/\\])/.test(data.url) ? data.url : '/';
   const tag = String(data.tag || 'nexus');
   const group = typeof data.group === 'string' ? data.group : '';
+  const answer = answerable(data.answer);
   event.waitUntil(showWaiting(data.waiting).catch(() => undefined));
   event.waitUntil(
     self.registration
@@ -131,7 +132,13 @@ self.addEventListener('push', (event) => {
         icon: '/nexus-icon-192.png',
         badge: '/nexus-icon-128.png',
         tag,
-        data: { url, group },
+        data: answer ? { url, group, answer } : { url, group },
+        ...(answer && {
+          actions: [
+            { action: 'yes', title: answer.yes },
+            { action: 'no', title: answer.no },
+          ],
+        }),
       })
       .then(() => self.registration.getNotifications())
       // A newer request of the same agent retires the previous one.
@@ -168,8 +175,68 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   );
 });
 
+// Yes and No of a question the computer accepts an answer for.
+function answerable(answer) {
+  if (!answer || typeof answer !== 'object' || !answer.guard) return undefined;
+  const texts = [answer.runtime_id, answer.yes, answer.no, answer.changed, answer.unsent];
+  return texts.every((text) => typeof text === 'string' && text) ? answer : undefined;
+}
+
+const ANSWER_WAIT_MS = 15_000;
+const answering = new Set();
+
+// The notice stays until the computer took the answer, so one that disappears
+// was delivered. Nothing is sent twice: the computer accepts one answer.
+async function sendAnswer(notification, choice) {
+  const { tag, title, data } = notification;
+  if (answering.has(tag)) return;
+  answering.add(tag);
+  let failure = data.answer.unsent;
+  try {
+    const signal = AbortSignal.timeout(ANSWER_WAIT_MS);
+    const options = { credentials: 'same-origin', cache: 'no-store', signal };
+    const [session, subscription] = await Promise.all([
+      fetch('/api/v1/session', options).then((response) => response.json()),
+      self.registration.pushManager.getSubscription(),
+    ]);
+    const response = await fetch('/api/v1/push/answer', {
+      ...options,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token || '' },
+      body: JSON.stringify({
+        endpoint: subscription?.endpoint || '',
+        runtime_id: data.answer.runtime_id,
+        guard: data.answer.guard,
+        answer: choice,
+      }),
+    });
+    if (response.status === 202) {
+      notification.close();
+      const { waiting } = await response.json().catch(() => ({}));
+      await showWaiting(waiting).catch(() => undefined);
+      return;
+    }
+    if (response.status === 409) failure = data.answer.changed;
+  } catch {
+    // Offline, too slow or signed out: the text asks to check in Nexus.
+  } finally {
+    answering.delete(tag);
+  }
+  await self.registration.showNotification(title, {
+    body: failure,
+    icon: '/nexus-icon-192.png',
+    badge: '/nexus-icon-128.png',
+    tag,
+    data: { url: data.url, group: data.group },
+  });
+}
+
 // Focus an existing Nexus tab when possible instead of opening another one.
 self.addEventListener('notificationclick', (event) => {
+  if ((event.action === 'yes' || event.action === 'no') && event.notification.data?.answer) {
+    event.waitUntil(sendAnswer(event.notification, event.action).catch(() => undefined));
+    return;
+  }
   event.notification.close();
   let parsedTarget;
   try {

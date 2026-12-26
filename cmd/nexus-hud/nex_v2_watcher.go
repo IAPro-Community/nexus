@@ -16,11 +16,13 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/web"
 	"github.com/IAPro-Community/nexus/internal/desktop"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 const (
 	defaultNexV2PollInterval    = 4 * time.Second
 	defaultNexV2IdleHibernate   = 5 * time.Minute
+	defaultNexV2OpenRetryDelay  = 30 * time.Second
 	minNexV2IdleHibernateEnvSec = 5
 )
 
@@ -84,6 +86,8 @@ type nexV2AlertWatcher struct {
 	mu             sync.Mutex
 	lastActivityAt time.Time
 	cooldownUntil  time.Time
+	openRetryAfter time.Time
+	seenWake       map[string]struct{}
 }
 
 func resolveIdleHibernateTimeout() time.Duration {
@@ -113,7 +117,7 @@ func newNexV2AlertWatcher(cfg nexV2WatcherConfig) *nexV2AlertWatcher {
 			return notify.Default().Notify(payload)
 		}
 	}
-	return &nexV2AlertWatcher{cfg: cfg}
+	return &nexV2AlertWatcher{cfg: cfg, seenWake: make(map[string]struct{})}
 }
 
 func (w *nexV2AlertWatcher) now() time.Time {
@@ -168,44 +172,86 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 
 	qualifying := extractQualifyingNexV2Alerts(payload, presence.NotificationLevel)
 	w.mu.Lock()
-	if len(qualifying) > 0 {
-		w.lastActivityAt = now
-		hasCritical := false
-		for _, alert := range qualifying {
-			if strings.EqualFold(alert.Severity, "CRITICAL") {
-				hasCritical = true
-				break
-			}
+	current := make(map[string]struct{}, len(qualifying))
+	fresh := make([]nexV2HudAlert, 0, len(qualifying))
+	for _, alert := range qualifying {
+		key := nexV2WakeKey(alert)
+		current[key] = struct{}{}
+		if _, seen := w.seenWake[key]; !seen {
+			fresh = append(fresh, alert)
 		}
-		cooldownBlocking := presence.NotificationCooldownSec > 0 && !w.cooldownUntil.IsZero() && now.Before(w.cooldownUntil)
-		shouldWake := !effectiveDnd && (hasCritical || !cooldownBlocking)
-		cooldownSec := presence.NotificationCooldownSec
-		w.mu.Unlock()
+	}
+	for key := range w.seenWake {
+		if _, present := current[key]; !present {
+			delete(w.seenWake, key)
+		}
+	}
 
-		if shouldWake && w.cfg.WindowHost != nil && !w.cfg.WindowHost.IsOpen() {
+	wakeFresh := make([]nexV2HudAlert, 0, len(fresh))
+	for _, alert := range fresh {
+		if notify.CategoryEnabled(mapNexAlertToNotifyCategory(alert)) {
+			wakeFresh = append(wakeFresh, alert)
+		}
+	}
+	hasCritical := false
+	for _, alert := range wakeFresh {
+		if strings.EqualFold(alert.Severity, "CRITICAL") {
+			hasCritical = true
+			break
+		}
+	}
+	cooldownBlocking := presence.NotificationCooldownSec > 0 && !w.cooldownUntil.IsZero() && now.Before(w.cooldownUntil)
+	openRetryBlocking := !w.openRetryAfter.IsZero() && now.Before(w.openRetryAfter)
+	shouldWake := len(wakeFresh) > 0 && !effectiveDnd && !openRetryBlocking && (hasCritical || !cooldownBlocking)
+	cooldownSec := presence.NotificationCooldownSec
+	w.mu.Unlock()
+
+	if len(fresh) > 0 && !effectiveDnd && w.cfg.WindowHost != nil {
+		if w.cfg.WindowHost.IsOpen() {
+			w.mu.Lock()
+			w.openRetryAfter = time.Time{}
+			w.mu.Unlock()
+			if len(wakeFresh) > 0 {
+				w.markAlertsSeen(wakeFresh)
+			}
+		} else if shouldWake {
 			if openErr := w.cfg.WindowHost.EnsureOpen(); openErr != nil {
+				w.mu.Lock()
+				w.openRetryAfter = now.Add(defaultNexV2OpenRetryDelay)
+				w.mu.Unlock()
 				if w.cfg.ReportHub != nil {
 					_ = w.cfg.ReportHub(ctx, false, false, "webview_open_failed")
 				}
-				if w.cfg.NotifyFallback != nil {
-					top := qualifying[0]
-					_ = w.cfg.NotifyFallback(buildFallbackPayload(top))
-				}
-				return
-			}
-			if !hasCritical && cooldownSec > 0 {
+				w.notifyFallbackForAlerts(wakeFresh)
+			} else {
 				w.mu.Lock()
-				w.cooldownUntil = now.Add(time.Duration(cooldownSec) * time.Second)
+				w.openRetryAfter = time.Time{}
 				w.mu.Unlock()
+				w.markAlertsSeen(wakeFresh)
+				if !hasCritical && cooldownSec > 0 {
+					w.mu.Lock()
+					w.cooldownUntil = now.Add(time.Duration(cooldownSec) * time.Second)
+					w.mu.Unlock()
+				}
 			}
+		} else if openRetryBlocking && len(wakeFresh) > 0 {
+			// Keep trying user-enabled OS fallback delivery while the native window
+			// host is in backoff, without repeating the failing window-open call.
+			w.notifyFallbackForAlerts(wakeFresh)
 		}
-		return
 	}
 
 	memMode := desktop.NormalizeHudMemoryMode(presence.HudMemoryMode)
 	isOpen := w.cfg.WindowHost != nil && w.cfg.WindowHost.IsOpen()
 	if memMode == desktop.NexV2HudMemoryOnDemand && isOpen {
-		if w.cfg.InteractionOpen != nil && w.cfg.InteractionOpen() {
+		interactionOpen := w.cfg.InteractionOpen != nil && w.cfg.InteractionOpen()
+		w.mu.Lock()
+		if interactionOpen {
+			w.lastActivityAt = now
+			w.mu.Unlock()
+			return
+		}
+		if hasUnresolvedNexV2Attention(payload) {
 			w.lastActivityAt = now
 			w.mu.Unlock()
 			return
@@ -221,8 +267,53 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 			_ = w.cfg.WindowHost.Close()
 			return
 		}
+		w.mu.Unlock()
 	}
-	w.mu.Unlock()
+}
+
+func hasUnresolvedNexV2Attention(payload *nexV2HudPayload) bool {
+	if payload == nil {
+		return false
+	}
+	if len(payload.RuntimeAttention) > 0 {
+		return true
+	}
+	for _, mission := range payload.Missions {
+		if mission.NeedsUser {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *nexV2AlertWatcher) notifyFallbackForAlerts(alerts []nexV2HudAlert) {
+	if w == nil || w.cfg.NotifyFallback == nil {
+		return
+	}
+	for _, alert := range alerts {
+		if !notify.CategoryEnabled(mapNexAlertToNotifyCategory(alert)) {
+			continue
+		}
+		if err := w.cfg.NotifyFallback(buildFallbackPayload(alert)); err == nil {
+			w.markAlertsSeen([]nexV2HudAlert{alert})
+		}
+	}
+}
+
+func nexV2WakeKey(alert nexV2HudAlert) string {
+	if alert.Fingerprint != "" {
+		return alert.Category + ":" + alert.Fingerprint
+	}
+	return strings.Join([]string{alert.Category, alert.Provider, alert.Profile, alert.Reason}, ":")
+}
+
+func (w *nexV2AlertWatcher) markAlertsSeen(alerts []nexV2HudAlert) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.lastActivityAt = w.now()
+	for _, alert := range alerts {
+		w.seenWake[nexV2WakeKey(alert)] = struct{}{}
+	}
 }
 
 func nexV2AlertQualifies(alert nexV2HudAlert, level string) bool {
@@ -318,12 +409,14 @@ func extractQualifyingNexV2Alerts(payload *nexV2HudPayload, level string) []nexV
 
 	finished := make([]nexV2HudAlert, 0, len(payload.RuntimeFinished))
 	for _, r := range payload.RuntimeFinished {
-		reason := "Terminou a atividade"
+		reason := localization.T("hud.agent_finished")
+		severity := "INFO"
 		if strings.EqualFold(r.Reason, "ERROR") {
-			reason = "Parou com erro"
+			reason = localization.T("hud.agent_error")
+			severity = "CRITICAL"
 		}
 		finished = append(finished, nexV2HudAlert{
-			Fingerprint: "finished:" + r.Fingerprint, Category: "runtime_finished", Severity: "INFO",
+			Fingerprint: "finished:" + r.Fingerprint, Category: "runtime_finished", Severity: severity,
 			Provider: r.Provider, Profile: firstNonBlank(r.ProjectName, r.ProjectID), Reason: reason,
 		})
 	}
@@ -347,6 +440,9 @@ func extractQualifyingNexV2Alerts(payload *nexV2HudPayload, level string) []nexV
 func mapNexAlertToNotifyCategory(alert nexV2HudAlert) notify.Category {
 	switch alert.Category {
 	case "runtime_finished":
+		if strings.EqualFold(alert.Severity, "CRITICAL") {
+			return notify.CategoryCriticalFailure
+		}
 		return notify.CategoryCompletionRecovery
 	case "runtime_attention", "mission_attention":
 		if strings.EqualFold(alert.Severity, "CRITICAL") {
@@ -377,7 +473,7 @@ func buildFallbackPayload(alert nexV2HudAlert) notify.Payload {
 	}
 	body := strings.TrimSpace(alert.Reason)
 	if body == "" {
-		body = "Atenção necessária no Nexus"
+		body = localization.T("hud.attention_needed")
 	}
 	return notify.Payload{
 		Title:         "Nexus · " + subject,

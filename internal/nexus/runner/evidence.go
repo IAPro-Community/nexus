@@ -403,7 +403,7 @@ func validateMissionRunLifecycle(run *MissionRun) error {
 			return fmt.Errorf("BLOCKED_NEEDS_USER intervention contains an invalid option")
 		}
 		switch option.Operation {
-		case InterventionRetrySafePackage, InterventionReplanPackage, InterventionConfirmExternalOutcome, InterventionVerifyCompletedWithoutReplay:
+		case InterventionRetrySafePackage, InterventionReplanPackage, InterventionConfirmExternalOutcome, InterventionVerifyCompletedWithoutReplay, InterventionRetryReview:
 		default:
 			return fmt.Errorf("BLOCKED_NEEDS_USER intervention contains unsupported option %q", option.Operation)
 		}

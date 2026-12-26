@@ -106,6 +106,16 @@ describe('release-aware contextual feature discovery', () => {
     });
   });
 
+  it('opens the feature controls in their own Settings section', () => {
+    expect(featureAnnouncements.find((entry) => entry.id === 'feature-switches')).toMatchObject({
+      revision: 2,
+      openSurface: 'settings-features',
+      surfaces: ['settings'],
+      target: '[data-tour="feature-switches"]',
+      tourStep: 'feature-switches',
+    });
+  });
+
   it('does not announce controls absent from a surface', () => {
     const items = announcementsForSurface(
       'flow-editor',

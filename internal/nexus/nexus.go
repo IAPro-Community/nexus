@@ -23,6 +23,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/device"
 	"github.com/IAPro-Community/nexus/internal/core/entitlement"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
@@ -67,13 +68,23 @@ type Nexus struct {
 	workersMu                  sync.Mutex
 	workers                    map[string]*missionWorker
 	workersStopped             bool
+	missionInterventionsMu     sync.Mutex
+	manualMissionStepsMu       sync.Mutex
+	manualMissionSteps         map[string]map[*manualMissionStep]struct{}
+	manualMissionStepsStopped  bool
+	manualMissionPausing       map[string]chan struct{}
 	storeCloseOnce             sync.Once
 	storeCloseErr              error
-	schedulerOnce              sync.Once
+	schedulerMu                sync.Mutex
+	schedulerStarted           bool
+	schedulerStopped           bool
 	scheduleCancel             context.CancelFunc
+	scheduleDone               chan struct{}
 	quotaMonitor               *QuotaMonitorService
 	capacityMonitor            *capacitymonitor.Monitor
 	capacityMonitorCancel      context.CancelFunc
+	capacityMonitorDone        chan struct{}
+	capacityMonitorLifecycleMu sync.Mutex
 	localUsageOnce             sync.Once
 	localUsageWake             chan struct{}
 	attentionOnce              sync.Once
@@ -155,8 +166,16 @@ func (n *Nexus) Runner() *runner.MissionRunner {
 	defer n.runnerMu.Unlock()
 	if n.runner == nil {
 		n.runner = runner.NewMissionRunner(newStoreRunRepository(n.st), newNexusPackageExecutor(n))
+		configureMissionAdmission(n.runner)
 	}
 	return n.runner
+}
+
+func configureMissionAdmission(missionRunner *runner.MissionRunner) {
+	missionRunner.SetAdmissionGate(func(context.Context) (bool, string, error) {
+		enabled, err := advancedFeatureEnabledWithError(FeatureMissions)
+		return enabled, missionFeatureDisabledReason, err
+	})
 }
 
 // NewWithStoreAndExecutor constructs an isolated Nexus service around a
@@ -182,6 +201,7 @@ func NewWithStoreAndExecutor(st *store.Store, executor runner.PackageExecutor) *
 	}
 	if executor != nil {
 		n.runner = runner.NewMissionRunner(newStoreRunRepository(st), executor)
+		configureMissionAdmission(n.runner)
 	}
 	return n
 }
@@ -202,17 +222,52 @@ func (n *Nexus) ResolveMissionIntervention(ctx context.Context, runID, intervent
 }
 
 func (n *Nexus) ResolveMissionInterventionWithOutcome(ctx context.Context, runID, interventionID string, version int, optionID, resolvedBy string) (*runner.MissionRun, bool, error) {
-	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
-		return nil, false, err
-	}
-	run, created, err := n.Runner().ResolveInterventionWithOutcome(ctx, runID, interventionID, version, optionID, resolvedBy)
+	// Runtime reconciliation and durable resolution form one local operation.
+	// Serialize duplicate requests so a second retry-review call cannot stop a
+	// reviewer launched immediately after the first request commits.
+	n.missionInterventionsMu.Lock()
+	defer n.missionInterventionsMu.Unlock()
+
+	// The runtime stop check belongs inside the same durable lease as the
+	// intervention transition. Otherwise another Core can own the run while
+	// this process stops its provider and only then discovers ErrLeaseHeld.
+	var run *runner.MissionRun
+	var created bool
+	var worker *missionWorker
+	var alreadyRegistered bool
+	err := withMissionFeatureAdmission(ctx, func() error {
+		var resolveErr error
+		run, created, resolveErr = n.Runner().ResolveInterventionWithOutcomeBeforeTransition(
+			ctx, runID, interventionID, version, optionID, resolvedBy,
+			func(transitionCtx context.Context, current *runner.MissionRun, option runner.InterventionOption) error {
+				if option.Operation != runner.InterventionRetryReview &&
+					option.Operation != runner.InterventionConfirmExternalOutcome &&
+					option.Operation != runner.InterventionVerifyCompletedWithoutReplay {
+					return nil
+				}
+				if err := n.confirmMissionRunRuntimesStoppedForRun(transitionCtx, current); err != nil {
+					return fmt.Errorf("stop uncertain Mission runtime before intervention: %w", err)
+				}
+				return nil
+			},
+		)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		worker, alreadyRegistered, resolveErr = n.startMissionWorkerAdmitted(runID)
+		return resolveErr
+	})
 	if err != nil {
-		return nil, false, err
+		return run, created, err
 	}
-	if created {
-		n.restartMissionWorker(runID)
-	} else {
-		n.StartMissionWorker(runID)
+	// Persist the user's choice and ensure a worker is registered under the same
+	// cross-process admission boundary. A canceled worker hands off outside it.
+	if created && alreadyRegistered {
+		if _, err := n.handoffMissionWorker(ctx, runID, worker, 15*time.Second); err != nil {
+			return run, created, fmt.Errorf("intervention resolved but Mission worker handoff failed: %w", err)
+		}
+	} else if alreadyRegistered {
+		n.restartMissionWorkerAfterExit(runID, worker)
 	}
 	return run, created, nil
 }
@@ -281,10 +336,14 @@ func Default() *Nexus {
 			NewUsageHistory(st).Observe()
 			// Missions are on by default, but what was left behind while they were
 			// off must not start spending by itself.
-			defaultNexus.holdLeftoverMissions(context.Background())
-			if AdvancedFeatureEnabled("MISSIONS") {
-				_ = defaultNexus.RecoverMissionRuns(context.Background())
+			safeToRecoverMissions := defaultNexus.holdLeftoverMissions(context.Background())
+			if AdvancedFeatureEnabled(FeatureMissions) && safeToRecoverMissions {
+				if err := defaultNexus.RecoverMissionRuns(context.Background()); err != nil {
+					slog.Warn("Mission startup recovery could not start every worker", "error", security.Redact(err.Error()))
+				}
 				defaultNexus.StartScheduleLoop()
+			} else if !safeToRecoverMissions {
+				slog.Warn("Mission recovery and scheduling are held until prior work is confirmed or checked safely")
 			}
 			// Purge expired events at startup (90d default).
 			go defaultNexus.purgeExpiredEvents()
@@ -455,12 +514,17 @@ func (n *Nexus) ShutdownContext(ctx context.Context) error {
 		return nil
 	}
 	n.StopQuotaMonitor()
-	n.StopCapacityMonitor()
+	if err := n.stopCapacityMonitor(ctx); err != nil {
+		return fmt.Errorf("stop capacity monitor: %w", err)
+	}
 
-	// Stop the schedule loop goroutine.
-	if n.scheduleCancel != nil {
-		n.scheduleCancel()
-		n.scheduleCancel = nil
+	// Cancel and join schedule processing before stopping workers or closing
+	// SQLite. A claimed schedule must finish its release/bind cleanup first.
+	if err := n.stopMissionScheduleLoop(ctx); err != nil {
+		return fmt.Errorf("stop Mission scheduler: %w", err)
+	}
+	if err := n.StopManualMissionSteps(ctx); err != nil {
+		return fmt.Errorf("stop manual Mission steps: %w", err)
 	}
 
 	if err := n.StopMissionWorkers(ctx); err != nil {
@@ -999,8 +1063,33 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 	}
 }
 
-func (n *Nexus) stopRuntime(runtimeID string) {
-	_ = n.launcher.Stop(runtimeID)
+func (n *Nexus) stopRuntime(runtimeID string) error {
+	stopErr := n.launcher.Stop(runtimeID)
+	sess, ok := n.runtimeRegistry().Get(runtimeID)
+	if !ok || (!sess.ProviderLive() && (sess.Transport == "mock" || !sess.HostLive())) {
+		return nil
+	}
+	if stopErr != nil && !strings.Contains(stopErr.Error(), "force-stopped runtime") {
+		return fmt.Errorf("runtime %s is still alive after stop request: %w", runtimeID, stopErr)
+	}
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		sess, ok := n.runtimeRegistry().Get(runtimeID)
+		if !ok || (!sess.ProviderLive() && (sess.Transport == "mock" || !sess.HostLive())) {
+			return nil
+		}
+		select {
+		case <-ticker.C:
+		case <-timer.C:
+			if stopErr != nil {
+				return fmt.Errorf("runtime %s is still alive after stop request: %w", runtimeID, stopErr)
+			}
+			return fmt.Errorf("runtime %s is still alive after stop request", runtimeID)
+		}
+	}
 }
 
 // runtimeAlive reports whether a runtime is currently usable: the process is

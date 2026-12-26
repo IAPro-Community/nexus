@@ -248,6 +248,9 @@ type PackageRun struct {
 	AssignedAgent            string               `json:"assigned_agent"`
 	AssignedAgentKind        string               `json:"assigned_agent_kind,omitempty"`
 	AssignedRuntime          string               `json:"assigned_runtime,omitempty"`
+	ReviewRuntimeID          string               `json:"review_runtime_id,omitempty"`
+	ReviewDispatchState      DispatchState        `json:"review_dispatch_state,omitempty"`
+	ReviewReplayProhibited   bool                 `json:"review_replay_prohibited,omitempty"`
 	DispatchID               string               `json:"dispatch_id,omitempty"`
 	DispatchState            DispatchState        `json:"dispatch_state,omitempty"`
 	ReplayProhibited         bool                 `json:"replay_prohibited,omitempty"`
@@ -298,6 +301,7 @@ const (
 	InterventionReplanPackage                InterventionOperation = "REPLAN_PACKAGE"
 	InterventionConfirmExternalOutcome       InterventionOperation = "CONFIRM_EXTERNAL_COMPLETION"
 	InterventionVerifyCompletedWithoutReplay InterventionOperation = "VERIFY_COMPLETED_WITHOUT_REPLAY"
+	InterventionRetryReview                  InterventionOperation = "RETRY_REVIEW"
 )
 
 type InterventionOption struct {

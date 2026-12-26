@@ -67,9 +67,9 @@ if kill -0 "$PID" 2>/dev/null; then
   sleep 0.2
 fi
 
-# Fully detach: new session + redirect all std fds + disown.
-# No feature flags here: every feature is on by default and Settings > Features
-# turns each one off. An exported NEXUS_FEATURE_* would lock its switch.
+# Fully detach: new session + redirect all std fds + disown. Inherit operator
+# environment as-is; the feature catalog owns defaults and Settings remains
+# able to apply the user's saved choices.
 # shellcheck disable=SC2086
 setsid "$BIN" web $FLAGS >/tmp/nexus-web.log 2>&1 </dev/null &
 NEWPID=$!

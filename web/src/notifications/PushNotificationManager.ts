@@ -1,5 +1,6 @@
 import { formatAttentionPushBody, shouldSendBrowserAttentionPush } from './attentionPushCopy';
 import { getPlatformBridge } from '../platform';
+import i18n from '../i18n';
 import {
   clearNotificationEpisode,
   isNotificationCategoryEnabled,
@@ -48,8 +49,9 @@ class PushNotificationService {
   public confirmEnabled(projectName?: string): void {
     if (!this.isSupported() || this.getPermission() !== 'granted') return;
     try {
-      new Notification(`Nexus · ${projectName || 'Projeto'}`, {
-        body: 'Notificações do navegador ativadas. Com a aba em segundo plano, o Nexus avisa quando um agente espera por você.',
+      const project = projectName || i18n.t('notifications.pushCopy.projectFallback');
+      new Notification(i18n.t('notifications.pushCopy.permissionTitle', { project }), {
+        body: i18n.t('notifications.pushCopy.permissionBody'),
         icon: './nexus-icon.png',
         tag: 'nexus-permission-ok',
       });
@@ -83,14 +85,20 @@ class PushNotificationService {
       `${payload.runtimeId}|${payload.promptKind || ''}|${payload.context.toLowerCase().replace(/\s+/g, ' ')}`;
     if (!markNotificationEpisodeDelivered(fingerprint)) return;
 
-    const proj = payload.projectName || 'Projeto';
-    const title = payload.reason === 'ERROR' ? `Nexus · ${proj} · erro` : `Nexus · ${proj}`;
+    const proj = payload.projectName || i18n.t('notifications.pushCopy.projectFallback');
+    const title = i18n.t(
+      payload.reason === 'ERROR'
+        ? 'notifications.pushCopy.errorTitle'
+        : 'notifications.pushCopy.title',
+      { project: proj },
+    );
     const body = formatAttentionPushBody({
       reason: payload.reason,
       context: payload.context,
       promptKind: payload.promptKind,
       agentName: payload.agentName,
       projectName: payload.projectName,
+      translate: (key, options) => String(i18n.t(key, options)),
     });
     if (!body) return;
 

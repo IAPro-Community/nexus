@@ -59,6 +59,8 @@ type PushSubscription struct {
 	// question may hold code or data, so it stays out unless asked for.
 	Language        string `json:"language,omitempty"`
 	IncludeQuestion bool   `json:"include_question,omitempty"`
+	// AnswerFromNotice puts Yes and No on the notice, also on a locked phone.
+	AnswerFromNotice bool `json:"answer_from_notice,omitempty"`
 	PushOwner
 }
 
@@ -222,7 +224,8 @@ func (p *pushService) SubscribeDevice(sub PushSubscription) error {
 		Language:  pushLanguage(sub.Language),
 		PushOwner: sub.PushOwner,
 
-		IncludeQuestion: sub.IncludeQuestion,
+		IncludeQuestion:  sub.IncludeQuestion,
+		AnswerFromNotice: sub.answersFromNotice(),
 	}
 	return p.persistLocked()
 }

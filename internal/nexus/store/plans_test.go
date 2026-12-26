@@ -331,3 +331,37 @@ func TestMissionRunSaveIsFencedByLeaseToken(t *testing.T) {
 		t.Fatalf("stale worker overwrote state: %s", got.State)
 	}
 }
+
+func TestMissionRunLeaseRejectsSameOwnerReacquisitionWhileLive(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "same-owner-fencing.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	proj, err := st.CreateProject(Project{CanonicalPath: t.TempDir(), Name: "Same-owner fence"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := st.CreateWorkPlan(WorkPlan{ProjectID: proj.ID, Title: "Plan", Phases: []PlanPhase{{ID: "p", Title: "P", Packages: []WorkPackage{{ID: "w", Title: "W", Goal: "G"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := MissionRunRecord{ID: "run-same-owner-fenced", PlanID: plan.ID, ProjectID: proj.ID, State: "EXECUTING", PayloadJSON: `{"id":"run-same-owner-fenced"}`}
+	if err := st.UpsertMissionRun(rec); err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.AcquireMissionLease(rec.ID, "nexus-process", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AcquireMissionLease(rec.ID, "nexus-process", time.Minute); err == nil {
+		t.Fatal("a duplicate request with the same process owner replaced a live lease")
+	}
+	current, err := st.GetMissionRun(rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.LeaseToken != first.LeaseToken {
+		t.Fatalf("duplicate acquisition replaced the active fencing token: got %q want %q", current.LeaseToken, first.LeaseToken)
+	}
+}

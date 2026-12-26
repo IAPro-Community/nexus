@@ -65,19 +65,15 @@ func (r *Registry) CleanupStale() (int, error) {
 // registry until a CleanupStale sweep relabelled it, so cleanup must treat it
 // as a purge candidate and let the continuity journal decide.
 //
-// A HANDOFF origin can also have a provider child that never stopped: a refused
-// handoff whose SessionHost died afterwards, a reconcile that restored HANDOFF
-// while the provider was still a possible writer, or a stop that timed out. A
-// terminal journal does not prove that writer is gone, so HANDOFF rows keep
-// blocking while their provider is still verifiably live. Other inactive states
-// keep their historical contract: the SessionHost is the owner and its death
-// allows purge even when a provider child survives.
+// An inactive runtime can still have a provider child that never stopped: a
+// refused handoff, host crash or timed-out stop can leave it as a possible
+// writer. Keep every inactive row while that provider process is verifiably
+// live so Mission reconciliation and operator cleanup retain its identity.
 func (r *Registry) PurgeInactive() (int, error) {
 	r.mu.Lock()
 	var candidates []RuntimeSession
 	for _, s := range r.sessions {
-		if (s.IsActive() && s.State != StateHandoff) ||
-			(s.State == StateHandoff && s.ProviderLive()) {
+		if (s.IsActive() && s.State != StateHandoff) || s.ProviderLive() {
 			continue
 		}
 		candidates = append(candidates, s)
@@ -92,14 +88,10 @@ func (r *Registry) PurgeInactive() (int, error) {
 			saveErr := r.saveLocked(func(fresh map[string]RuntimeSession) {
 				current, ok := fresh[s.RuntimeID]
 				// A row that another actor reactivated after this sweep snapshotted
-				// it must survive; HANDOFF is the exception, because that is where
-				// every settled handoff parks its dead origin and the journal below
-				// is what proves the handoff ended. A HANDOFF origin whose provider
-				// is still a verifiable writer is never purgeable, even with a
-				// terminal journal.
-				if !ok || current.HostLive() || hasUnresolvedContinuity(current) ||
-					(current.IsActive() && current.State != StateHandoff) ||
-					(current.State == StateHandoff && current.ProviderLive()) {
+				// it must survive. Any surviving provider child may still write to
+				// its workspace, regardless of the registry state.
+				if !ok || current.HostLive() || current.ProviderLive() || hasUnresolvedContinuity(current) ||
+					(current.IsActive() && current.State != StateHandoff) {
 					return
 				}
 				// saveLocked still owns the shared registry lock here, so a concurrent

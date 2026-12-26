@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -75,6 +76,44 @@ func TestStartCapacityMonitorEnabledWithoutBackground(t *testing.T) {
 	n.StartCapacityMonitor(ctx)
 	if n.CapacityMonitorRunning() {
 		t.Fatal("enabled alone must not start the loop without background opt-in")
+	}
+}
+
+func TestStopCapacityMonitorWaitsForLoopBeforeReturning(t *testing.T) {
+	n := &Nexus{}
+	started := make(chan struct{})
+	allowExit := make(chan struct{})
+	exited := make(chan struct{})
+	if !n.startCapacityMonitorLoop(context.Background(), nil, func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+		<-allowExit
+		close(exited)
+	}) {
+		t.Fatal("monitor loop did not start")
+	}
+	<-started
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := n.stopCapacityMonitor(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stop should report the loop has not joined yet, got %v", err)
+	}
+	if n.capacityMonitorCancel == nil {
+		t.Fatal("timed out stop must retain the running loop registration")
+	}
+	close(allowExit)
+	ctx, cancel = context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := n.stopCapacityMonitor(ctx); err != nil {
+		t.Fatalf("second stop should join the exited monitor: %v", err)
+	}
+	select {
+	case <-exited:
+	default:
+		t.Fatal("stop returned before monitor loop exited")
+	}
+	if n.capacityMonitorCancel != nil {
+		t.Fatal("joined monitor should be cleared")
 	}
 }
 

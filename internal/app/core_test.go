@@ -2,10 +2,30 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
 )
+
+func TestCoreStopRunsNexusShutdownAfterHTTPShutdownFailure(t *testing.T) {
+	serverErr := errors.New("http shutdown deadline")
+	nexusErr := errors.New("nexus shutdown deadline")
+	nexusCalled := false
+	err := stopCoreServices(context.Background(),
+		func(context.Context) error { return serverErr },
+		func(context.Context) error {
+			nexusCalled = true
+			return nexusErr
+		},
+	)
+	if !nexusCalled {
+		t.Fatal("Nexus shutdown must run even when HTTP shutdown fails")
+	}
+	if !errors.Is(err, serverErr) || !errors.Is(err, nexusErr) {
+		t.Fatalf("Core stop must preserve both shutdown errors, got %v", err)
+	}
+}
 
 func TestCoreLifecycle(t *testing.T) {
 	// Keep the lifecycle test hermetic: the default-on SDK composition would

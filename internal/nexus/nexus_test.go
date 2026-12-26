@@ -25,10 +25,67 @@ var mockRuntimeSeq uint64
 // returns true for mocked sessions, and tracks Stop calls.
 type mockLauncher struct{}
 
+type rejectingStopLauncher struct{}
+
+type delayedStopLauncher struct {
+	registry *registry.Registry
+	delay    time.Duration
+}
+
+func (rejectingStopLauncher) Launch(context.Context, launcher.LaunchOptions) (*registry.RuntimeSession, error) {
+	return nil, errors.New("fixture launcher must not start a runtime")
+}
+
+func (rejectingStopLauncher) Stop(string) error { return errors.New("fixture stop rejected") }
+
+func (l delayedStopLauncher) Launch(context.Context, launcher.LaunchOptions) (*registry.RuntimeSession, error) {
+	return nil, errors.New("fixture launcher must not start a runtime")
+}
+
+func (l delayedStopLauncher) Stop(runtimeID string) error {
+	time.AfterFunc(l.delay, func() { l.registry.Delete(runtimeID) })
+	return errors.New("force-stopped runtime; process exit is still converging")
+}
+
 func newMockLauncher() *mockLauncher {
 	// Reset the singleton so each test gets an isolated registry.
 	registry.ResetDefaultRegistryForTest()
 	return &mockLauncher{}
+}
+
+func TestStopRuntimeReportsProviderStillAliveAfterRejectedStop(t *testing.T) {
+	runtimeRegistry := registry.NewRegistry("")
+	if err := runtimeRegistry.Register(registry.RuntimeSession{
+		RuntimeID: "runtime-stop-rejected", ProviderID: "mock", ProfileID: "test",
+		PID: os.Getpid(), State: registry.StateRunning, Transport: "mock",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{launcher: rejectingStopLauncher{}, runtimeReg: runtimeRegistry}
+	if err := n.stopRuntime("runtime-stop-rejected"); err == nil || !strings.Contains(err.Error(), "still alive") {
+		t.Fatalf("stopRuntime error = %v, want live-process stop failure", err)
+	}
+}
+
+func TestStopRuntimeWaitsForForceKilledProviderToExit(t *testing.T) {
+	runtimeRegistry := registry.NewRegistry("")
+	if err := runtimeRegistry.Register(registry.RuntimeSession{
+		RuntimeID: "runtime-stop-converging", ProviderID: "mock", ProfileID: "test",
+		PID: os.Getpid(), State: registry.StateRunning, Transport: "mock",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nexus{
+		launcher:   delayedStopLauncher{registry: runtimeRegistry, delay: 100 * time.Millisecond},
+		runtimeReg: runtimeRegistry,
+	}
+	started := time.Now()
+	if err := n.stopRuntime("runtime-stop-converging"); err != nil {
+		t.Fatalf("successful force-stop should be confirmed after process exit: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed < 75*time.Millisecond {
+		t.Fatalf("stop returned before the provider exit was observable: %s", elapsed)
+	}
 }
 
 func (m *mockLauncher) Launch(_ context.Context, opts launcher.LaunchOptions) (*registry.RuntimeSession, error) {

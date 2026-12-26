@@ -3,7 +3,10 @@ package nexus
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -26,6 +29,88 @@ func TestAdvancedFeatureRegistryRejectsUnknownFlags(t *testing.T) {
 	}
 }
 
+func TestFeatureSettingsFileLockSerializesIndependentWriters(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	firstUnlock, err := lockFeatureSettingsFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStarted := make(chan struct{})
+	secondAcquired := make(chan error, 1)
+	go func() {
+		close(secondStarted)
+		unlock, lockErr := lockFeatureSettingsFile()
+		if lockErr == nil {
+			unlock()
+		}
+		secondAcquired <- lockErr
+	}()
+	<-secondStarted
+	select {
+	case err := <-secondAcquired:
+		firstUnlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Fatal("second writer acquired the feature settings lock before the first released it")
+	case <-time.After(50 * time.Millisecond):
+	}
+	firstUnlock()
+	select {
+	case err := <-secondAcquired:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("second writer did not acquire the feature settings lock after release")
+	}
+}
+
+func TestFeatureSettingsFileLockCreatesDataDirectory(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "nested", "nexus-state")
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	unlock, err := lockFeatureSettingsFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if info, err := os.Stat(filepath.Join(dataDir, "features.lock")); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("feature lock file was not created in the missing data directory: info=%v err=%v", info, err)
+	}
+}
+
+func TestFeatureSettingsFileLockHonorsContextCancellation(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	unlock, err := lockFeatureSettingsFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	lockDone := make(chan error, 1)
+	go func() {
+		close(started)
+		acquired, lockErr := lockFeatureSettingsFileContext(ctx)
+		if lockErr == nil {
+			acquired()
+		}
+		lockDone <- lockErr
+	}()
+	<-started
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-lockDone:
+		unlock()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled lock wait returned %v", err)
+		}
+	case <-time.After(time.Second):
+		unlock()
+		t.Fatal("file lock wait did not honor context cancellation")
+	}
+}
+
 func TestNexV2EnabledDefaultsTrueWithExplicitOptOut(t *testing.T) {
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
@@ -43,6 +128,7 @@ func TestNexV2EnabledDefaultsTrueWithExplicitOptOut(t *testing.T) {
 }
 
 func TestDisabledMissionsCannotReachDomainSideEffects(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
 	// No store or executor: all guarded paths must fail before touching either.
@@ -73,7 +159,7 @@ func TestDisabledMissionsCannotReachDomainSideEffects(t *testing.T) {
 	if !errors.Is(err, ErrAdvancedFeatureDisabled) {
 		t.Fatalf("schedule: %v", err)
 	}
-	if w := n.startMissionWorker("legacy", false); w != nil {
+	if w := n.startMissionWorker("legacy"); w != nil {
 		t.Fatal("disabled mission must not start a worker")
 	}
 	if err := n.RecoverMissionRuns(ctx); err != nil {

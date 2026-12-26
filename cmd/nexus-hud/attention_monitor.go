@@ -6,6 +6,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
@@ -36,14 +37,25 @@ func (m *hudAttentionMonitor) poll() {
 			continue
 		}
 		key := item.RuntimeID + ":" + item.Fingerprint
+		_, wasPresent := m.seen[key]
+		category := notify.CategoryActionRequired
+		if !notify.CategoryEnabled(category) || notify.ShouldSuppressFallback(category) {
+			// A user opt-out, quiet period, or active NEX hub is a temporary
+			// suppression, not delivery. Preserve already-attempted episodes, but
+			// leave new ones eligible when that suppression ends.
+			if wasPresent {
+				active[key] = struct{}{}
+			}
+			continue
+		}
 		active[key] = struct{}{}
-		if _, wasPresent := m.seen[key]; !wasPresent {
+		if !wasPresent {
 			// Failure to post an OS toast must not flood an inaccessible
 			// notification center. The HUD badge persists independently.
 			// The payload keeps names only (no terminal output, no secrets)
 			// and a stable episode key so repeated attention does not spam.
 			_ = m.deliver(notify.Payload{
-				Title:      "Nexus · Aguardando você",
+				Title:      localization.T("hud.waiting_for_you"),
 				Body:       nexus.HUDAttentionPayload(item),
 				Tag:        key,
 				Category:   notify.CategoryActionRequired,

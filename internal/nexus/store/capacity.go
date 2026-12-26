@@ -524,11 +524,35 @@ func (s *Store) PutCapacityPreferences(prefs CapacityPreferences) error {
 	return err
 }
 
-// PatchNotificationCategories updates only popup category choices. The insert
-// uses SQL defaults for older installations without a preferences row.
+// PatchNotificationCategories updates only popup category choices. Insert
+// compiled defaults explicitly because an older database keeps its original
+// SQL column defaults after CREATE TABLE IF NOT EXISTS is skipped.
 func (s *Store) PatchNotificationCategories(patch NotificationCategoryPatch) (CapacityPreferences, error) {
 	now := time.Now().UTC()
-	if _, err := s.db.Exec(`INSERT OR IGNORE INTO capacity_preferences(id, updated_at) VALUES(1, ?)`, formatStoreTime(now)); err != nil {
+	prefs := DefaultCapacityPreferences()
+	boolInt := func(value bool) int {
+		if value {
+			return 1
+		}
+		return 0
+	}
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO capacity_preferences(
+		id, enabled, background_enabled, warning_threshold, critical_threshold, exhausted_threshold, recovery_threshold,
+		reminder_interval_seconds, quiet_hours_enabled, quiet_hours_start_utc, quiet_hours_end_utc,
+		exhausted_bypass_quiet_hours, browser_notifications_enabled, native_notifications_enabled, lock_screen_safe_copy,
+		notify_action_required, notify_auth_permission, notify_critical_failure, notify_quota_exhausted,
+		notify_quota_low, notify_completion_recovery, notify_runtime_connection, updated_at
+	) VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		boolInt(prefs.Enabled), boolInt(prefs.BackgroundEnabled), prefs.WarningThreshold, prefs.CriticalThreshold,
+		prefs.ExhaustedThreshold, prefs.RecoveryThreshold, prefs.ReminderIntervalSeconds,
+		boolInt(prefs.QuietHoursEnabled), prefs.QuietHoursStartUTC, prefs.QuietHoursEndUTC,
+		boolInt(prefs.ExhaustedBypassQuietHours), boolInt(prefs.BrowserNotificationsEnabled),
+		boolInt(prefs.NativeNotificationsEnabled), boolInt(prefs.LockScreenSafeCopy),
+		boolInt(prefs.NotifyActionRequired), boolInt(prefs.NotifyAuthPermission),
+		boolInt(prefs.NotifyCriticalFailure), boolInt(prefs.NotifyQuotaExhausted),
+		boolInt(prefs.NotifyQuotaLow), boolInt(prefs.NotifyCompletionRecovery),
+		boolInt(prefs.NotifyRuntimeConnection), formatStoreTime(now))
+	if err != nil {
 		return CapacityPreferences{}, err
 	}
 	boolValue := func(value *bool) any {
@@ -540,7 +564,7 @@ func (s *Store) PatchNotificationCategories(patch NotificationCategoryPatch) (Ca
 		}
 		return 0
 	}
-	_, err := s.db.Exec(`UPDATE capacity_preferences SET
+	_, err = s.db.Exec(`UPDATE capacity_preferences SET
 		notify_action_required = COALESCE(?, notify_action_required),
 		notify_auth_permission = COALESCE(?, notify_auth_permission),
 		notify_critical_failure = COALESCE(?, notify_critical_failure),

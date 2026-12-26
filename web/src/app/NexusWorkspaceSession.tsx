@@ -134,7 +134,7 @@ import {
   loadNotificationPrefs,
   playAttentionSound,
 } from '../notifications/notificationPrefs';
-import { formatAttentionPushBody } from '../notifications/attentionPushCopy';
+import { attentionPushContext, formatAttentionPushBody } from '../notifications/attentionPushCopy';
 import { attentionPushKey, isPtyAttentionFocused } from '../notifications/attentionDelivery';
 import { useNexHubStatus } from '../notifications/nexHubRouting';
 import { interpretNexusVoiceCommand } from '../features/voice/voiceCommand';
@@ -1806,6 +1806,7 @@ const WorkspaceCoordinator: React.FC<{
         promptKind: runtime.prompt_kind,
         agentName,
         projectName: projName,
+        translate: (key, options) => String(t(key, options)),
         rich: false,
       });
       if (!body) continue;
@@ -1819,7 +1820,12 @@ const WorkspaceCoordinator: React.FC<{
             projectName: projName,
             agentName,
             reason,
-            context: runtime.attention_context || runtime.last_task_summary || body,
+            context: attentionPushContext(
+              reason,
+              runtime.attention_context || '',
+              runtime.last_task_summary || '',
+              body,
+            ),
             dynamicTitle: runtime.dynamic_title,
             fingerprint,
             promptKind: runtime.prompt_kind,
@@ -1843,6 +1849,7 @@ const WorkspaceCoordinator: React.FC<{
     presentation.state.activePtyViewId,
     handleFocusAttention,
     nexHubStatus.active,
+    t,
   ]);
 
   if (popout) return <div className="nx-popout-shell">{renderer}</div>;

@@ -60,6 +60,40 @@ func TestMissionExecutorClassifiesSetupFailureBeforeLauncherAsNotDispatched(t *t
 	}
 }
 
+func TestMissionReviewClassifiesSetupFailureBeforeLauncherAsNotDispatched(t *testing.T) {
+	n := openTestNexus(t)
+	st, err := n.OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := st.CreateProject(store.Project{Name: "Review pre-dispatch boundary", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := st.CreateAgent(store.Agent{ProjectID: project.ID, Name: "Unconfigured reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := &countingMissionLauncher{}
+	n.launcher = launch
+
+	executor := newNexusPackageExecutor(n).(*nexusPackageExecutor)
+	_, reviewErr := executor.Review(context.Background(), &runner.MissionRun{
+		ID: "run-review-pre-dispatch", ProjectID: project.ID,
+	}, &runner.PackageRun{
+		PackageID: "review-pre-dispatch", AssignedAgent: agent.ID, Workspace: t.TempDir(), PhaseType: "REVIEW",
+	})
+	if reviewErr == nil {
+		t.Fatal("expected local reviewer-configuration failure")
+	}
+	if !errors.Is(reviewErr, runner.ErrDispatchNotSent) {
+		t.Fatalf("reviewer setup failure must be proven not sent; got %v", reviewErr)
+	}
+	if launch.launchCalls != 0 {
+		t.Fatalf("review setup failure crossed the provider launch boundary %d times", launch.launchCalls)
+	}
+}
+
 func TestMissionExecutorKeepsLauncherFailuresAsUnknownDispatch(t *testing.T) {
 	seedCodexExecutionFixture(t)
 	n := openTestNexus(t)

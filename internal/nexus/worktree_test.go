@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,15 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
+
+func TestValidateWorktreeBasePreservesContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := validateWorktreeBase(ctx, store.Project{CanonicalPath: t.TempDir()})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("worktree validation must preserve shutdown cancellation, got %v", err)
+	}
+}
 
 func TestResolveExecutionWorkspaceDeveloperMapsToProject(t *testing.T) {
 	n := &Nexus{}

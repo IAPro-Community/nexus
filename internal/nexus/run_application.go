@@ -132,19 +132,30 @@ func (s *RunApplicationService) Routing(ctx context.Context, runID string) (Rout
 	return BuildRoutingDecisionReport(run)
 }
 
-func (s *RunApplicationService) Step(ctx context.Context, runID string) (*RunStepResult, error) {
+func (s *RunApplicationService) Step(ctx context.Context, runID string) (result *RunStepResult, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
+	stepCtx, finish, err := s.nexus.beginManualMissionStep(ctx, runID)
+	if err != nil {
 		return nil, err
 	}
-	before, _ := s.nexus.Runner().GetRun(ctx, runID)
+	defer func() { finish(err) }()
+	before, _ := s.nexus.Runner().GetRun(stepCtx, runID)
 	if before != nil {
 		s.publishRunEvent(before, events.EventMissionStepStarted, "Mission step started", map[string]any{"run_id": runID})
 	}
-	run, completed, err := s.nexus.Runner().ExecuteNextStep(ctx, runID)
+	run, completed, err := s.nexus.Runner().ExecuteNextStep(stepCtx, runID)
 	if err != nil {
+		if stepCtx.Err() != nil {
+			if errors.Is(err, errMissionRuntimeStopFailed) {
+				return nil, err
+			}
+			if cause := context.Cause(stepCtx); errors.Is(cause, errManualMissionStepInterrupted) {
+				return nil, cause
+			}
+			return nil, stepCtx.Err()
+		}
 		if run != nil {
 			if run.State == runner.StateBlockedNeedsUser && run.NeedsHuman != nil && (before == nil || before.NeedsHuman == nil || before.NeedsHuman.ID != run.NeedsHuman.ID) {
 				s.publishRunEvent(run, events.EventHumanInterventionCreated, "Human intervention created", map[string]any{
@@ -173,8 +184,9 @@ func (s *RunApplicationService) Pause(ctx context.Context, runID, reason string)
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
+	before, _ := s.nexus.Runner().GetRun(ctx, runID)
 	run, err := s.nexus.PauseMissionRun(ctx, runID, reason)
-	if err == nil {
+	if err == nil && run != nil && run.State == runner.StatePaused && (before == nil || before.State != runner.StatePaused) {
 		s.publishRunEvent(run, events.EventMissionPaused, "Mission run paused", map[string]any{"reason": reason})
 	}
 	return run, err
@@ -185,7 +197,7 @@ func (s *RunApplicationService) TakeControl(ctx context.Context, runID, reason s
 		return nil, err
 	}
 	run, err := s.nexus.TakeControlMissionRun(ctx, runID, reason)
-	if err == nil {
+	if err == nil && run != nil && run.State == runner.StatePaused {
 		s.publishRunEvent(run, events.EventMissionPaused, "Mission run taken under manual control", map[string]any{"reason": reason})
 	}
 	return run, err
@@ -229,6 +241,14 @@ func (s *RunApplicationService) ResolveIntervention(ctx context.Context, runID, 
 		return nil, err
 	}
 	run, created, err := s.nexus.ResolveMissionInterventionWithOutcome(ctx, runID, interventionID, version, optionID, resolvedBy)
+	if created && run != nil {
+		s.publishRunEvent(run, events.EventHumanInterventionResolved, "Mission intervention resolved", map[string]any{
+			"intervention_id": interventionID, "version": version, "option_id": security.Redact(optionID),
+		})
+		if run.ResumeRequest != nil {
+			s.publishRunEvent(run, events.EventMissionResumeRequested, "Mission resume requested", map[string]any{"idempotency_key": run.ResumeRequest.IdempotencyKey})
+		}
+	}
 	if err != nil {
 		if errors.Is(err, runner.ErrStaleIntervention) {
 			if current, getErr := s.nexus.Runner().GetRun(ctx, runID); getErr == nil {
@@ -237,17 +257,9 @@ func (s *RunApplicationService) ResolveIntervention(ctx context.Context, runID, 
 				})
 			}
 		}
-		return nil, err
+		return run, err
 	}
-	if err == nil && created {
-		s.publishRunEvent(run, events.EventHumanInterventionResolved, "Mission intervention resolved", map[string]any{
-			"intervention_id": interventionID, "version": version, "option_id": security.Redact(optionID),
-		})
-		if run.ResumeRequest != nil {
-			s.publishRunEvent(run, events.EventMissionResumeRequested, "Mission resume requested", map[string]any{"idempotency_key": run.ResumeRequest.IdempotencyKey})
-		}
-	}
-	return run, err
+	return run, nil
 }
 
 type RunCoordinationResult struct {

@@ -46,18 +46,39 @@ func (h *NexusHandler) handleHUDState(w http.ResponseWriter, r *http.Request) {
 	// must not be delayed by a stale HUD snapshot or focused project filter.
 	sessions := registry.DefaultRegistry().List()
 	state.RuntimeAttention = nexus.BuildHUDRuntimeAttention(sessions, strings.TrimSpace(r.URL.Query().Get("project_id")))
-	state.RuntimeFinished = []nexus.HUDRuntimeAttention{}
-	if notify.CategoryEnabled(notify.CategoryCompletionRecovery) {
-		// Observed again here, so an agent that went back to work or asked
-		// something is never shown as finished at the same time.
-		watcher, now := nexus.DefaultAgentFinishWatcher(), time.Now()
-		watcher.Observe(sessions, now)
-		state.RuntimeFinished = watcher.Pending(strings.TrimSpace(r.URL.Query().Get("project_id")), now)
-	}
+	// Observe regardless of notification preference so changing the preference
+	// does not lose an episode that is still inside its visibility window.
+	watcher, now := nexus.DefaultAgentFinishWatcher(), time.Now()
+	watcher.Observe(sessions, now)
+	state.RuntimeFinished = filterHUDRuntimeFinished(
+		watcher.Pending(strings.TrimSpace(r.URL.Query().Get("project_id")), now),
+		notify.CategoryPreferenceEnabled(notify.CategoryCompletionRecovery),
+		notify.CategoryPreferenceEnabled(notify.CategoryCriticalFailure),
+	)
 	recordNexHubFromRequest(r)
 	writeJSON(w, http.StatusOK, hudResponse{
 		Enabled: true,
 		Rollout: "experimental",
 		State:   &state,
 	})
+}
+
+func filterHUDRuntimeFinished(
+	items []nexus.HUDRuntimeAttention,
+	completionEnabled bool,
+	criticalEnabled bool,
+) []nexus.HUDRuntimeAttention {
+	filtered := make([]nexus.HUDRuntimeAttention, 0, len(items))
+	for _, item := range items {
+		if strings.EqualFold(item.Reason, nexus.FinishReasonError) {
+			if criticalEnabled {
+				filtered = append(filtered, item)
+			}
+			continue
+		}
+		if completionEnabled {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered
 }

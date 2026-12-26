@@ -39,6 +39,7 @@ func registerRoutes(mux *http.ServeMux, deps routeDependencies) {
 			}
 			return namedPendingAgents(nexus.OpenedInNexus(all)), nil
 		}
+		deps.server.answerAttention = runtimes.RespondToAttention
 		deps.server.runtimeFinished = func(ctx context.Context) ([]nexus.FinishedRuntime, error) {
 			all, err := runtimes.List(ctx)
 			if err != nil {
@@ -106,6 +107,7 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/push/waiting", s.authMiddleware(s.handlePushWaiting))
 	mux.HandleFunc("/api/v1/push/subscribe", s.authMiddleware(s.handlePushSubscribe))
 	mux.HandleFunc("/api/v1/push/unsubscribe", s.authMiddleware(s.handlePushUnsubscribe))
+	mux.HandleFunc("/api/v1/push/answer", s.authMiddleware(s.handlePushAnswer))
 	mux.HandleFunc("/api/v1/push/test", s.authMiddleware(s.handlePushTest))
 	mux.HandleFunc("/api/v1/workspaces", s.authMiddleware(api.handleWorkspaces))
 	mux.HandleFunc("/api/v1/runtimes", s.authMiddleware(api.handleRuntimes))

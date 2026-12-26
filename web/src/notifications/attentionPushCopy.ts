@@ -1,6 +1,16 @@
 export type AttentionPushReason =
   'QUESTION' | 'APPROVAL' | 'AUTH' | 'ERROR' | 'TASK_COMPLETED' | string;
 
+export function attentionPushContext(
+  reason: AttentionPushReason,
+  attentionContext: string,
+  taskSummary: string,
+  formattedBody: string,
+): string {
+  if (reason === 'TASK_COMPLETED') return '';
+  return attentionContext || taskSummary || formattedBody;
+}
+
 function truncate(text: string, max = 160): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
@@ -13,6 +23,7 @@ export function formatAttentionPushBody(input: {
   promptKind?: string;
   agentName?: string;
   projectName?: string;
+  translate: (key: string, options?: Record<string, string>) => string;
   /** Cross-project or hidden-tab copy includes project name explicitly. */
   rich?: boolean;
 }): string {
@@ -23,34 +34,29 @@ export function formatAttentionPushBody(input: {
   const agent = (input.agentName || '').trim();
   const project = (input.projectName || '').trim();
   const who = input.rich && project && agent ? `${project} · ${agent}` : agent || project;
-
-  const lead =
+  const leadKey =
     input.reason === 'ERROR'
-      ? who
-        ? `${who} reportou um erro`
-        : 'Um agente reportou um erro'
+      ? 'error'
       : input.reason === 'TASK_COMPLETED'
-        ? who
-          ? `${who} concluiu uma tarefa`
-          : 'Um agente concluiu uma tarefa'
+        ? 'completed'
         : input.reason === 'APPROVAL'
-          ? who
-            ? `${who} pede aprovação`
-            : 'Um agente pede aprovação'
+          ? 'approval'
           : input.reason === 'AUTH'
-            ? who
-              ? `${who} aguarda autenticação ou permissão`
-              : 'Um agente aguarda autenticação ou permissão'
+            ? 'auth'
             : input.promptKind === 'yn'
-              ? who
-                ? `${who} pede confirmação (Sim/Não)`
-                : 'Um agente pede confirmação (Sim/Não)'
-              : who
-                ? `${who} espera sua resposta`
-                : 'Um agente espera sua resposta';
+              ? 'confirmation'
+              : 'question';
+  const lead = input.translate(
+    `notifications.pushCopy.${leadKey}${who ? 'WithWho' : ''}`,
+    who ? { who } : undefined,
+  );
 
-  if (!context) return `${lead}.`;
-  return `${lead}: ${context} — Abra o Nexus e responda no terminal.`;
+  if (!context) return input.translate('notifications.pushCopy.leadOnly', { lead });
+  return input.translate('notifications.pushCopy.body', {
+    lead,
+    context,
+    action: input.translate('notifications.pushCopy.openAction'),
+  });
 }
 
 /** Browser push is only useful when the tab is not already in front. */
@@ -75,8 +81,9 @@ export function shouldSendBrowserAttentionPush(opts: {
     return false;
   }
   const context = (opts.context || '').trim();
-  if (!context) return false;
-  if (opts.promptKind === 'none') return false;
+  const completed = opts.reason === 'TASK_COMPLETED';
+  if (!context && !completed) return false;
+  if (opts.promptKind === 'none' && !completed) return false;
   if (/o agente requer atenção/i.test(context) || /atenção necessária no terminal/i.test(context)) {
     return false;
   }

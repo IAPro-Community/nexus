@@ -255,8 +255,13 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		Contract:             contract,
 		Review:               readOnly,
 		ObservationSessionID: req.ObservationSessionID,
-		OnRuntimeLaunched:    req.OnRuntimeLaunched,
-		VerifyIsolation:      verifyIsolation,
+		OnRuntimeLaunched: func(runtimeID string) error {
+			if req.OnRuntimeLaunched != nil {
+				req.OnRuntimeLaunched(runtimeID)
+			}
+			return nil
+		},
+		VerifyIsolation: verifyIsolation,
 	}
 	if readOnly {
 		// Read-only turns need a verified boundary: the provider's native

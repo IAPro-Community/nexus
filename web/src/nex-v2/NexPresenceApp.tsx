@@ -40,6 +40,10 @@ import {
 import {
   countAttentionItems,
   hasCriticalAttention,
+  loadDismissedNexV2Alerts,
+  persistDismissedNexV2Alert,
+  persistDismissedNexV2Alerts,
+  pruneDismissedNexV2Alerts,
   resolveDefaultNexV2Tab,
   resolveTopNexBubbleAlert,
 } from './nexV2HudHelpers';
@@ -107,7 +111,8 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
   const [panelOpen, setPanelOpen] = useState(initialPanelOpen);
   const [settingsOpen, setSettingsOpen] = useState(initialSettingsOpen);
   const [activeTab, setActiveTab] = useState<NexV2TabId>('resources');
-  const [dismissedAlerts, setDismissedAlerts] = useState<Record<string, boolean>>({});
+  const [dismissedAlerts, setDismissedAlerts] =
+    useState<Record<string, boolean>>(loadDismissedNexV2Alerts);
   const [chunkLoaded, setChunkLoaded] = useState(false);
   const [chatThinking, setChatThinking] = useState(false);
   const [chatResolvedTick, setChatResolvedTick] = useState(0);
@@ -191,6 +196,21 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
       active = false;
     };
   }, [pollHud]);
+
+  useEffect(() => {
+    if (!hudState) return;
+    const current = pruneDismissedNexV2Alerts(dismissedAlerts, hudState);
+    const currentKeys = Object.keys(current);
+    const dismissedKeys = Object.keys(dismissedAlerts);
+    if (
+      currentKeys.length === dismissedKeys.length &&
+      currentKeys.every((key) => dismissedAlerts[key])
+    ) {
+      return;
+    }
+    setDismissedAlerts(current);
+    persistDismissedNexV2Alerts(current);
+  }, [dismissedAlerts, hudState]);
 
   useEffect(() => {
     void reportNexHubStatus(
@@ -488,6 +508,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
           if (presence.notificationCooldownSec > 0) {
             cooldownUntilRef.current = Date.now() + presence.notificationCooldownSec * 1000;
           }
+          persistDismissedNexV2Alert(fp);
           setDismissedAlerts((prev) => ({ ...prev, [fp]: true }));
         }}
         onOpenAttention={() => setPanelVisibility(true, 'attention')}

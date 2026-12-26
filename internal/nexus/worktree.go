@@ -79,10 +79,16 @@ func (n *Nexus) resolveExecutionWorkspaceWithMode(ctx context.Context, project s
 }
 
 func validateWorktreeBase(ctx context.Context, project store.Project) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		return fmt.Errorf("worktree isolation requires git: %w", err)
 	}
 	if out, err := executil.GitCommandContext(ctx, "git", "-C", project.CanonicalPath, "rev-parse", "--is-inside-work-tree").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "true" {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("validate worktree base: %w", ctxErr)
+		}
 		return fmt.Errorf("worktree isolation requires a git repository at %s", project.CanonicalPath)
 	}
 	return nil

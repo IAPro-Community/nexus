@@ -603,7 +603,16 @@ export const en = {
       subtitle:
         'All of them start on. Turn off what you do not use. Composer, Flow and Missions work together: without one of them, all three leave the menu.',
       saveError: 'Could not save',
-      loadError: 'Nexus did not say which features are on. Reload the page.',
+      saveErrorBody: 'The choice was not saved. Check the connection and try again.',
+      loadErrorTitle: 'Could not read feature settings',
+      loadErrorBody: 'Nexus did not return its feature settings. Reload the page and try again.',
+      retryLoad: 'Try again',
+      corruptSettingsBody:
+        'Saved feature choices are unreadable. Reset them to turn every optional feature off, then choose what to turn on again.',
+      resetCorruptSettingsTitle: 'Turn off all optional features?',
+      resetCorruptSettingsBody:
+        'This replaces the unreadable settings file with a safe choice where every optional feature is off. You can turn features on one at a time.',
+      resetCorruptSettings: 'Reset choices to off',
       reloadTitle: 'Choice saved',
       reloadBody:
         'The choice is saved now. Turning a feature off blocks new operations immediately. Reload to update the menu and tabs.',
@@ -614,7 +623,19 @@ export const en = {
       flowTitle: 'Flow',
       flowDesc: 'Shows the plan as steps, to edit and see what depends on what.',
       missionsTitle: 'Missions',
-      missionsDesc: 'Runs the plan with several agents, each in an isolated copy of the project.',
+      missionsDesc:
+        'Runs the plan with several agents, each in an isolated copy. Turning Missions off pauses active runs and blocks new ones.',
+      missionsHeldTitle: 'Existing Mission work needs confirmation',
+      missionsHeldBody:
+        'Existing Mission work is waiting for your confirmation. Turning Missions on can resume guarded runs and start pending schedules, which may use provider quota. Runs paused by you stay paused.',
+      missionsPauseIncomplete:
+        'Missions is off, but Nexus could not confirm that every active run paused. Check existing Mission runs before turning it on again.',
+      missionsRecoveryFailed:
+        'Missions remains off because existing runs could not be recovered safely. Check the run history and try again.',
+      missionsEnableConfirmTitle: 'Resume existing Mission work?',
+      missionsEnableConfirmBody:
+        'Turning on Missions may resume unfinished runs and start pending schedules now or at their scheduled time. This can use provider quota. Continue only if you want existing Mission work to resume.',
+      missionsEnableConfirm: 'Turn on and resume confirmed work',
       parallelChallengeTitle: 'Parallel Challenge',
       parallelChallengeDesc:
         'Gives the same task to more than one agent so you can compare the results.',
@@ -851,6 +872,9 @@ export const en = {
         hostOnly: 'Only the main Nexus device can list and revoke paired devices.',
       },
       push: {
+        answer: 'Answer from the alert',
+        answerHint:
+          'Adds Yes and No to alerts for simple questions and shows the question. Anyone holding this device, even locked, may be able to answer.',
         showQuestion: 'Show the question in the alert',
         showQuestionHint: 'The text may contain code or data and appears on the lock screen.',
         title: 'Notifications on this device',
@@ -2155,9 +2179,9 @@ export const en = {
     settingsSectionsBody:
       'Choose the section on the side. Appearance, alerts, limits, budget and remote access each have their own place.',
     settingsSectionsTitle: 'Settings in sections',
-    featureSwitchesTitle: 'Turn features on and off on screen',
+    featureSwitchesTitle: 'Safer feature controls',
     featureSwitchesBody:
-      'Composer, Flow, Missions, voice and the other features now start on. In Settings, Features, each one has its own switch.',
+      'Each feature has its own switch. Turning off Missions pauses active runs; turning it back on asks before existing work can resume.',
     agentFinishedTitle: 'Know when an agent finishes',
     agentFinishedBody:
       'The HUD and your phone tell you when an agent finishes or asks something, as long as it was opened in Nexus. Choose the alerts in this section.',
@@ -2308,7 +2332,7 @@ export const en = {
       'Remote access now issues a read-only invitation by default. Full control requires an explicit consent, and each paired device can be revoked on its own.',
     remotePushTitle: 'Phone notifications for pending work',
     remotePushBody:
-      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you.',
+      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you. On Android, you can turn on Yes and No in the alert itself.',
     agentsDiffReviewTitle: 'Inline Git diff review to agent',
     agentsDiffReviewBody:
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
@@ -2329,9 +2353,9 @@ export const en = {
     settingsSectionsBody:
       'Choose the section on the side. Appearance, alerts, limits, budget and remote access each have their own place.',
     settingsSectionsTitle: 'Settings in sections',
-    featureSwitchesTitle: 'Turn features on and off on screen',
+    featureSwitchesTitle: 'Safer feature controls',
     featureSwitchesBody:
-      'Composer, Flow, Missions, voice and the other features now start on. In Settings, Features, each one has its own switch.',
+      'Each feature has its own switch. Turning off Missions pauses active runs; turning it back on asks before existing work can resume.',
     agentFinishedTitle: 'Know when an agent finishes',
     agentFinishedBody:
       'The HUD and your phone tell you when an agent finishes or asks something, as long as it was opened in Nexus. Choose the alerts in this section.',
@@ -2447,7 +2471,7 @@ export const en = {
       'Read only just observes. Full control runs commands and changes files, and only applies if you choose it. Each device can be removed on its own.',
     remotePushTitle: 'Be alerted when a run needs you',
     remotePushBody:
-      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you.',
+      'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you. On Android, you can turn on Yes and No in the alert itself.',
     composerPurposeTitle: 'What Composer does',
     composerPurposeBody: 'Composer turns an idea into a plan you review. Nothing runs here.',
     composerGoalTitle: 'Describe your goal',
@@ -5284,6 +5308,29 @@ export const en = {
     },
 
     noNotifications: 'Nothing needs your attention right now.',
+    pushCopy: {
+      error: 'An agent reported an error',
+      errorWithWho: '{{who}} reported an error',
+      completed: 'An agent completed a task',
+      completedWithWho: '{{who}} completed a task',
+      approval: 'An agent is asking for approval',
+      approvalWithWho: '{{who}} is asking for approval',
+      auth: 'An agent is waiting for authentication or permission',
+      authWithWho: '{{who}} is waiting for authentication or permission',
+      confirmation: 'An agent is asking for confirmation (Yes/No)',
+      confirmationWithWho: '{{who}} is asking for confirmation (Yes/No)',
+      question: 'An agent is waiting for your response',
+      questionWithWho: '{{who}} is waiting for your response',
+      leadOnly: '{{lead}}.',
+      body: '{{lead}}: {{context}} — {{action}}',
+      openAction: 'Open Nexus and respond in the terminal.',
+      permissionTitle: 'Nexus notifications · {{project}}',
+      permissionBody:
+        'Notifications are on. Nexus will let you know when an agent is waiting for you.',
+      projectFallback: 'Project',
+      errorTitle: 'Nexus · {{project}} · error',
+      title: 'Nexus · {{project}}',
+    },
   },
   agentConfig: {
     loading: 'Loading Agent configuration…',

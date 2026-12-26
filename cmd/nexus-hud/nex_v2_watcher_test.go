@@ -177,6 +177,197 @@ func TestNexV2AlertWatcherCooldownSuppressionAndCriticalBypass(t *testing.T) {
 	}
 }
 
+func TestNexV2FinishedAlertDoesNotReopenAfterDismissal(t *testing.T) {
+	host := &fakeWindowHost{}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+	state.NotificationCooldownSec = 30
+	now := time.Unix(1000, 0)
+	payload := &nexV2HudPayload{
+		RuntimeFinished: []nexV2RuntimeAttention{{
+			RuntimeID: "rt-finished", Provider: "codex", Reason: "TASK_COMPLETED", Fingerprint: "episode-1",
+		}},
+	}
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: func() desktop.NexV2PresenceState { return state },
+		WindowHost:  host,
+		FetchHUD:    func(context.Context, string, string) (*nexV2HudPayload, error) { return payload, nil },
+		Now:         func() time.Time { return now },
+	})
+	watcher.step(context.Background())
+	if host.openCalls != 1 {
+		t.Fatalf("new finish should open the HUD once, got %d", host.openCalls)
+	}
+	_ = host.Close()
+	now = now.Add(time.Minute)
+	watcher.step(context.Background())
+	if host.IsOpen() || host.openCalls != 1 {
+		t.Fatalf("the same finish must not reopen after cooldown: open=%v calls=%d", host.IsOpen(), host.openCalls)
+	}
+}
+
+func TestNexV2OnDemandWindowHibernatesWhileFinishedAlertRemains(t *testing.T) {
+	host := &fakeWindowHost{open: true}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+	now := time.Unix(1000, 0)
+	payload := &nexV2HudPayload{
+		RuntimeFinished: []nexV2RuntimeAttention{{
+			RuntimeID: "rt-finished", Provider: "claude", Reason: "TASK_COMPLETED", Fingerprint: "episode-1",
+		}},
+	}
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader:          func() desktop.NexV2PresenceState { return state },
+		WindowHost:           host,
+		FetchHUD:             func(context.Context, string, string) (*nexV2HudPayload, error) { return payload, nil },
+		IdleHibernateTimeout: 30 * time.Second,
+		Now:                  func() time.Time { return now },
+	})
+	watcher.step(context.Background())
+	now = now.Add(31 * time.Second)
+	watcher.step(context.Background())
+	if host.IsOpen() || host.closeCalls != 1 {
+		t.Fatalf("persistent finished item must not defeat on-demand hibernation: open=%v closes=%d", host.IsOpen(), host.closeCalls)
+	}
+}
+
+func TestNexV2OnDemandWindowStaysOpenForUnresolvedRuntimeAttention(t *testing.T) {
+	host := &fakeWindowHost{}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+	now := time.Unix(1100, 0)
+	payload := &nexV2HudPayload{
+		RuntimeAttention: []nexV2RuntimeAttention{{
+			RuntimeID: "rt-waiting", Reason: "APPROVAL_REQUIRED", Fingerprint: "approval-1",
+		}},
+	}
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader:          func() desktop.NexV2PresenceState { return state },
+		WindowHost:           host,
+		FetchHUD:             func(context.Context, string, string) (*nexV2HudPayload, error) { return payload, nil },
+		IdleHibernateTimeout: 30 * time.Second,
+		Now:                  func() time.Time { return now },
+	})
+
+	watcher.step(context.Background())
+	if !host.IsOpen() {
+		t.Fatal("runtime attention should open the on-demand HUD")
+	}
+	now = now.Add(31 * time.Second)
+	watcher.step(context.Background())
+	if !host.IsOpen() || host.closeCalls != 0 {
+		t.Fatalf("unresolved approval must keep the HUD available: open=%v closes=%d", host.IsOpen(), host.closeCalls)
+	}
+
+	payload.RuntimeAttention = nil
+	now = now.Add(31 * time.Second)
+	watcher.step(context.Background())
+	if host.IsOpen() || host.closeCalls != 1 {
+		t.Fatalf("resolved attention should allow idle hibernation: open=%v closes=%d", host.IsOpen(), host.closeCalls)
+	}
+}
+
+func TestNexV2OnDemandWindowKeepsUnresolvedAttentionAtCriticalAndQuietLevels(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		level   string
+		payload *nexV2HudPayload
+	}{
+		{
+			name:  "critical runtime approval",
+			level: desktop.NexV2NotifLevelCritical,
+			payload: &nexV2HudPayload{RuntimeAttention: []nexV2RuntimeAttention{{
+				RuntimeID: "rt-critical", Reason: "APPROVAL_REQUIRED", Fingerprint: "approval-critical",
+			}}},
+		},
+		{
+			name:  "quiet mission intervention",
+			level: desktop.NexV2NotifLevelQuiet,
+			payload: &nexV2HudPayload{Missions: []nexV2MissionAttention{{
+				RunID: "run-quiet", NeedsUser: true, InterventionReason: "approval",
+			}}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host := &fakeWindowHost{open: true}
+			state := desktop.DefaultNexV2PresenceState()
+			state.NotificationLevel = test.level
+			state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+			now := time.Unix(1200, 0)
+			watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+				StateReader:          func() desktop.NexV2PresenceState { return state },
+				WindowHost:           host,
+				FetchHUD:             func(context.Context, string, string) (*nexV2HudPayload, error) { return test.payload, nil },
+				IdleHibernateTimeout: 30 * time.Second,
+				Now:                  func() time.Time { return now },
+			})
+
+			watcher.step(context.Background())
+			now = now.Add(31 * time.Second)
+			watcher.step(context.Background())
+			if !host.IsOpen() || host.closeCalls != 0 {
+				t.Fatalf("pending attention must keep the HUD available: open=%v closes=%d", host.IsOpen(), host.closeCalls)
+			}
+		})
+	}
+}
+
+func TestNexV2QuietHoursKeepFinishedHUDItemsWithoutOpeningWindow(t *testing.T) {
+	now := time.Now().UTC()
+	quietPolicy := notify.Policy{
+		Categories:                map[notify.Category]bool{notify.CategoryCompletionRecovery: true},
+		QuietHoursEnabled:         true,
+		QuietHoursStartUTC:        now.Add(-time.Minute).Format("15:04"),
+		QuietHoursEndUTC:          now.Add(time.Minute).Format("15:04"),
+		ExhaustedBypassQuietHours: false,
+	}
+	notify.SetCategoryPolicy(quietPolicy)
+	t.Cleanup(func() {
+		notify.SetCategoryPolicy(notify.Policy{Categories: map[notify.Category]bool{
+			notify.CategoryActionRequired: true, notify.CategoryAuthPermission: true,
+			notify.CategoryCriticalFailure: true, notify.CategoryQuotaExhausted: true,
+			notify.CategoryQuotaLow: false, notify.CategoryCompletionRecovery: true,
+			notify.CategoryRuntimeConnection: false,
+		}})
+	})
+
+	host := &fakeWindowHost{}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+	clock := now
+	payload := &nexV2HudPayload{RuntimeFinished: []nexV2RuntimeAttention{{
+		RuntimeID: "rt-finished-quiet", Reason: "TASK_COMPLETED", Fingerprint: "quiet-completion",
+	}}}
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader:          func() desktop.NexV2PresenceState { return state },
+		WindowHost:           host,
+		FetchHUD:             func(context.Context, string, string) (*nexV2HudPayload, error) { return payload, nil },
+		IdleHibernateTimeout: 30 * time.Second,
+		Now:                  func() time.Time { return clock },
+	})
+
+	watcher.step(context.Background())
+	if host.openCalls != 0 {
+		t.Fatalf("quiet hours must suppress a completion-triggered wake, got %d opens", host.openCalls)
+	}
+	if !notify.CategoryPreferenceEnabled(notify.CategoryCompletionRecovery) {
+		t.Fatal("quiet hours must preserve the category preference for HUD display")
+	}
+
+	notify.SetCategoryPolicy(notify.Policy{Categories: map[notify.Category]bool{
+		notify.CategoryCompletionRecovery: true,
+	}})
+	clock = clock.Add(3 * time.Minute)
+	watcher.step(context.Background())
+	if host.openCalls != 1 || !host.IsOpen() {
+		t.Fatalf("a wake suppressed during quiet hours should remain eligible later: calls=%d open=%v", host.openCalls, host.IsOpen())
+	}
+}
+
 func TestNexV2AlertWatcherFailSafeFallbackWhenOpenFails(t *testing.T) {
 	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
 	state := desktop.DefaultNexV2PresenceState()
@@ -218,6 +409,152 @@ func TestNexV2AlertWatcherFailSafeFallbackWhenOpenFails(t *testing.T) {
 	}
 	if len(fallbacks) != 1 || !fallbacks[0].ForceFallback {
 		t.Fatalf("expected 1 forced OS fallback notification, got %+v", fallbacks)
+	}
+}
+
+func TestNexV2AlertWatcherRetriesFallbackAfterDeliveryFailure(t *testing.T) {
+	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	var fallbackAttempts int
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: func() desktop.NexV2PresenceState { return state },
+		WindowHost:  host,
+		FetchHUD: func(context.Context, string, string) (*nexV2HudPayload, error) {
+			return &nexV2HudPayload{RuntimeAttention: []nexV2RuntimeAttention{{
+				RuntimeID: "rt-retry", Reason: "QUESTION", Fingerprint: "fp-retry",
+			}}}, nil
+		},
+		NotifyFallback: func(notify.Payload) error {
+			fallbackAttempts++
+			if fallbackAttempts == 1 {
+				return errors.New("notification service unavailable")
+			}
+			return nil
+		},
+	})
+
+	watcher.step(context.Background())
+	watcher.step(context.Background())
+	if fallbackAttempts != 2 {
+		t.Fatalf("failed fallback should retry on the next poll, got %d attempts", fallbackAttempts)
+	}
+}
+
+func TestNexV2AlertWatcherFallbackDoesNotDiscardOtherEpisodes(t *testing.T) {
+	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	payload := &nexV2HudPayload{
+		RuntimeAttention: []nexV2RuntimeAttention{{
+			RuntimeID: "rt-one", Provider: "codex", Reason: "QUESTION", Fingerprint: "one",
+		}},
+		RuntimeFinished: []nexV2RuntimeAttention{{
+			RuntimeID: "rt-two", Provider: "claude", Reason: "TASK_COMPLETED", Fingerprint: "two",
+		}},
+		Alerts: []nexV2HudAlert{{
+			Fingerprint: "three", Category: "critical_failure", Severity: "CRITICAL", Provider: "codex",
+		}},
+	}
+	var attempts []string
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: func() desktop.NexV2PresenceState { return state },
+		WindowHost:  host,
+		FetchHUD: func(context.Context, string, string) (*nexV2HudPayload, error) {
+			return payload, nil
+		},
+		NotifyFallback: func(p notify.Payload) error {
+			attempts = append(attempts, p.Tag)
+			if len(attempts) == 1 {
+				return errors.New("first notification failed")
+			}
+			return nil
+		},
+	})
+
+	watcher.step(context.Background())
+	if len(attempts) != 3 {
+		t.Fatalf("fallback should attempt each enabled episode, got %v", attempts)
+	}
+	watcher.step(context.Background())
+	if len(attempts) != 4 || attempts[3] != attempts[0] {
+		t.Fatalf("only the undelivered episode should retry: %v", attempts)
+	}
+}
+
+func TestNexV2AlertWatcherDoesNotConsumeDisabledFallbackCategory(t *testing.T) {
+	notify.SetCategoryPolicy(notify.Policy{Categories: map[notify.Category]bool{
+		notify.CategoryActionRequired: false,
+	}})
+	t.Cleanup(func() {
+		notify.SetCategoryPolicy(notify.Policy{Categories: map[notify.Category]bool{
+			notify.CategoryActionRequired: true, notify.CategoryAuthPermission: true,
+			notify.CategoryCriticalFailure: true, notify.CategoryQuotaExhausted: true,
+			notify.CategoryQuotaLow: false, notify.CategoryCompletionRecovery: true,
+			notify.CategoryRuntimeConnection: false,
+		}})
+	})
+
+	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	deliveries := 0
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: func() desktop.NexV2PresenceState { return state },
+		WindowHost:  host,
+		FetchHUD: func(context.Context, string, string) (*nexV2HudPayload, error) {
+			return &nexV2HudPayload{RuntimeAttention: []nexV2RuntimeAttention{{
+				RuntimeID: "rt-opt-out", Reason: "QUESTION", Fingerprint: "fp-opt-out",
+			}}}, nil
+		},
+		NotifyFallback: func(notify.Payload) error { deliveries++; return nil },
+	})
+
+	watcher.step(context.Background())
+	if deliveries != 0 {
+		t.Fatalf("disabled category should not be delivered, got %d", deliveries)
+	}
+	if host.openCalls != 0 {
+		t.Fatalf("disabled category should not wake the HUD window, got %d calls", host.openCalls)
+	}
+	notify.SetCategoryPolicy(notify.Policy{Categories: map[notify.Category]bool{
+		notify.CategoryActionRequired: true,
+	}})
+	watcher.step(context.Background())
+	if deliveries != 1 {
+		t.Fatalf("disabled category should remain retryable if enabled later, got %d", deliveries)
+	}
+	if host.openCalls != 1 {
+		t.Fatalf("enabling the category should make the HUD wake eligible, got %d calls", host.openCalls)
+	}
+}
+
+func TestNexV2AlertWatcherRetriesWindowOpenAfterBackoff(t *testing.T) {
+	host := &fakeWindowHost{openErr: errors.New("window host unavailable")}
+	state := desktop.DefaultNexV2PresenceState()
+	state.NotificationLevel = desktop.NexV2NotifLevelImportant
+	now := time.Unix(4000, 0)
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: func() desktop.NexV2PresenceState { return state },
+		WindowHost:  host,
+		Now:         func() time.Time { return now },
+		FetchHUD: func(context.Context, string, string) (*nexV2HudPayload, error) {
+			return &nexV2HudPayload{RuntimeAttention: []nexV2RuntimeAttention{{
+				RuntimeID: "rt-open-retry", Reason: "QUESTION", Fingerprint: "open-retry",
+			}}}, nil
+		},
+		NotifyFallback: func(notify.Payload) error { return errors.New("fallback unavailable") },
+	})
+
+	watcher.step(context.Background())
+	watcher.step(context.Background())
+	if host.openCalls != 1 {
+		t.Fatalf("window host should be backed off between polls, got %d calls", host.openCalls)
+	}
+	now = now.Add(defaultNexV2OpenRetryDelay + time.Second)
+	watcher.step(context.Background())
+	if host.openCalls != 2 {
+		t.Fatalf("window host should retry after backoff, got %d calls", host.openCalls)
 	}
 }
 
@@ -281,6 +618,15 @@ func TestFinishedAgentsReachTheHUDQueue(t *testing.T) {
 	}
 	if mapNexAlertToNotifyCategory(got[1]) != notify.CategoryCompletionRecovery {
 		t.Fatal("an end follows the completion choice")
+	}
+	errorAlerts := extractQualifyingNexV2Alerts(&nexV2HudPayload{
+		RuntimeFinished: []nexV2RuntimeAttention{{
+			RuntimeID: "r2", Provider: "claude", Reason: "ERROR", Fingerprint: "f2",
+		}},
+	}, "critical")
+	if len(errorAlerts) != 1 || errorAlerts[0].Severity != "CRITICAL" ||
+		mapNexAlertToNotifyCategory(errorAlerts[0]) != notify.CategoryCriticalFailure {
+		t.Fatalf("agent errors must survive critical-only mode: %+v", errorAlerts)
 	}
 	if len(extractQualifyingNexV2Alerts(payload, "critical")) != 0 {
 		t.Fatal("critical-only level must stay quiet")

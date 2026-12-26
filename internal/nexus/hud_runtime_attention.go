@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 // HUDRuntimeAttention is a privacy-conscious read projection of the canonical
@@ -108,18 +109,18 @@ func HUDAttentionPayload(item HUDRuntimeAttention) string {
 	if project == "" {
 		project = item.ProjectID
 	}
-	what := "aguarda sua resposta"
+	what := localization.T("hud.awaiting_response")
 	if item.Reason == "APPROVAL" {
-		what = "aguarda sua aprovação"
+		what = localization.T("hud.awaiting_approval")
 	}
 	if subject != "" && project != "" {
-		return project + " · " + subject + " " + what + ". Abra o Nexus Guardian."
+		return localization.T("hud.attention.project_agent", map[string]any{"Project": project, "Subject": subject, "What": what})
 	}
 	if subject != "" {
-		return subject + " " + what + ". Abra o Nexus Guardian."
+		return localization.T("hud.attention.agent", map[string]any{"Subject": subject, "What": what})
 	}
 	if project != "" {
-		return project + ": um terminal " + what + ". Abra o Nexus Guardian."
+		return localization.T("hud.attention.project_terminal", map[string]any{"Project": project, "What": what})
 	}
-	return "Um terminal ou agente aguarda sua resposta. Abra o Nexus Guardian."
+	return localization.T("hud.attention.terminal")
 }
