@@ -38,6 +38,8 @@ func TestOnlyAFullyShownYesNoQuestionGetsButtons(t *testing.T) {
 		"vague":         {func(s *registry.RuntimeSession) { s.AttentionContext = "Do you want to proceed? [y/N]" }, false},
 		"vague short":   {func(s *registry.RuntimeSession) { s.AttentionContext = "Continue anyway? (y/n):" }, false},
 		"vague pt":      {func(s *registry.RuntimeSession) { s.AttentionContext = "Deseja continuar? [y/N]" }, false},
+		"reply typed":   {func(s *registry.RuntimeSession) { s.AttentionContext = "Apagar dist? [y/N] n" }, false},
+		"with a colon":  {func(s *registry.RuntimeSession) { s.AttentionContext = "Apagar dist? (y/n):" }, true},
 		"only a prompt": {func(s *registry.RuntimeSession) { s.AttentionContext = "[y/N]" }, false},
 	} {
 		sess := yesNoRuntime("r", 1)

@@ -5,6 +5,7 @@
 // browser vendor's relay is replaced, by a local receiver. Nothing leaves here.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,8 @@ writeFileSync(
   `#!/bin/bash
 case " $* " in *" --version "*) echo '2.1.301 (Claude Code)'; exit;; esac
 case "$1" in auth|mcp|config) echo '{"loggedIn":true}'; exit;; esac
+# No agent asks before Nexus has registered its terminal.
+sleep 2
 read -r -p "$(cat question)" reply
 printf 'got=%s' "$reply" > answer
 sleep 60
@@ -99,6 +102,7 @@ const endpoint = `http://127.0.0.1:${relay.address().port}/device`;
 
 const fixture = await startFixtureServer();
 let browser;
+let stopTerminals = async () => {};
 try {
   const launched = await launchFixtureBrowser(fixture.bootstrapUrl, { clearStorage: false });
   browser = launched.browser;
@@ -136,6 +140,13 @@ try {
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
       data,
     });
+  // Terminals outlive the server by design, so a test must end its own.
+  stopTerminals = async () => {
+    // Agents still waiting for an answer; the folder is unique to this run.
+    spawnSync('pkill', ['-KILL', '-f', path.join(bin, 'claude')]);
+    const running = await (await context.request.get(`${apiOrigin}/api/v1/runtimes`)).json();
+    await Promise.all(running.map((item) => post(`/runtimes/${item.runtime_id}/stop`, {})));
+  };
   const choose = async (answer) => {
     const response = await post('/push/subscribe', {
       endpoint,
@@ -153,7 +164,6 @@ try {
     const file = path.join(folder, 'answer');
     mkdirSync(folder);
     writeFileSync(path.join(folder, 'question'), question);
-    // One account each: Nexus asks before opening a second session on one.
     const account = await post('/providers', { provider: 'claude', profile: name });
     assert.ok(account.ok(), 'account');
     const started = await post(`/projects/${project.id}/shell`, {});
@@ -174,15 +184,28 @@ try {
       );
       throw new Error(`${error.message}\n${seen.join('\n')}`);
     });
-    const id = JSON.parse(payload).group;
-    await deliver(payload);
     const tag = JSON.parse(payload).tag;
     const shown = () =>
       worker.evaluate(async (wanted) => {
         const [notice] = await self.registration.getNotifications({ tag: wanted });
         return notice && { body: notice.body, actions: notice.actions.map((item) => item.title) };
       }, tag);
-    await until(`${name} shown`, shown);
+    // Chromium's debugging channel sometimes drops a push; the same tag makes
+    // a second one replace the first.
+    let sentAt = 0;
+    const deliverUntilShown = async () => {
+      if (Date.now() - sentAt > 3000) {
+        await deliver(payload);
+        sentAt = Date.now();
+      }
+      return shown();
+    };
+    await until(`${name} shown`, deliverUntilShown).catch(async (error) => {
+      const all = await worker.evaluate(async () =>
+        (await self.registration.getNotifications()).map((item) => `${item.tag} ${item.body}`),
+      );
+      throw new Error(`${error.message}\n${payload}\n${all.join('\n')}`);
+    });
     const tap = (action) =>
       worker.evaluate(
         async ([wanted, chosen]) => {
@@ -197,7 +220,13 @@ try {
         },
         [tag, action],
       );
-    return { id, shown, tap, answer: () => existsSync(file) && readFileSync(file, 'utf8') };
+    const asked = JSON.parse(payload).answer;
+    return {
+      question: asked,
+      shown,
+      tap,
+      answer: () => existsSync(file) && readFileSync(file, 'utf8'),
+    };
   };
 
   await choose(false);
@@ -218,10 +247,15 @@ try {
   await until('notice closed', async () => !(await asked.shown()));
   assert.equal(quiet.answer(), false, 'another terminal was answered');
   assert.equal(vague.answer(), false, 'another terminal was answered');
+  const before = received.length;
+  await new Promise((resolve) => setTimeout(resolve, 7000)); // one full watch cycle
+  assert.equal(received.length, before, 'the answered question was announced again');
   console.log('PASS "Não" reached that terminal only, and the notice closed');
 
   const late = await ask('late', 'Apagar a pasta late? [y/N] ');
-  assert.ok((await post(`/runtimes/${late.id}/respond`, { input: 'n' })).ok());
+  const { runtime_id: agent, guard } = late.question;
+  const onScreen = await post(`/runtimes/${agent}/respond-attention`, { input: 'n', ...guard });
+  assert.equal(onScreen.status(), 202, 'answer in the interface');
   assert.equal(await until('answered on the computer', late.answer), 'got=n');
   await late.tap('yes');
   const refused = await until('refusal', async () => {
@@ -231,9 +265,10 @@ try {
   assert.match(refused.body, /mudou ou já foi respondida/);
   console.log('PASS a late answer is refused and the notice says so');
 } finally {
+  await stopTerminals().catch(() => undefined);
   await browser?.close();
   await terminateProcess(fixture.server);
   relay.closeAllConnections();
   relay.close();
-  rmSync(home, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

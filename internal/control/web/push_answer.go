@@ -56,6 +56,11 @@ func answerableQuestion(text string) bool {
 	if utf8.RuneCountInString(full) > pushQuestionSize || strings.HasSuffix(full, "…") || strings.HasSuffix(full, "...") {
 		return false
 	}
+	// Something after [y/N] is a reply already typed; a terminal opened by an
+	// older Nexus still reports it as a question.
+	if at := yesNoToken.FindAllStringIndex(full, -1); len(at) > 0 && strings.Trim(full[at[len(at)-1][1]:], " ?:.>") != "" {
+		return false
+	}
 	asked := strings.Trim(yesNoToken.ReplaceAllString(full, " "), " ?:.!>")
 	return asked != "" && !vagueQuestion.MatchString(asked)
 }

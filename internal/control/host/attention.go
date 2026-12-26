@@ -42,6 +42,10 @@ var (
 
 	ynTokenPattern = regexp.MustCompile(`(?i)(\[[yY]/[nN]\]|\([yY]/[nN]\)|\byes\s*/\s*no\b|\by\s*/\s*n\b)`)
 
+	// The reply the terminal echoes next to a yes/no question. The line still
+	// holds the question, but it is not another one.
+	ynTypedReply = regexp.MustCompile(`(?i)((?:\[y/n|\(y/n|\byes\s*/\s*no|\by\s*/\s*n)[\s:?>\])]*)(?:y|n|yes|no|s|sim|si|sí|nao|não)$`)
+
 	questionPhrasePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)do you want to proceed\?`),
 		regexp.MustCompile(`(?i)por favor,?\s*revise o plano`),
@@ -409,14 +413,21 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
-		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, attentionCtx, time.Now()))
+		episode := errorFingerprintContext(kind, attentionCtx, time.Now())
+		if promptKind == PromptKindYN {
+			if count := answeredBefore(cleanText, attentionCtx); count > 0 {
+				episode += "|again " + strconv.Itoa(count)
+			}
+		}
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, episode)
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
 	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind {
 		return
 	}
-	if state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
+	askedAgain := promptKind == PromptKindYN && fingerprint != d.lastFingerprint
+	if !askedAgain && state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
 		return
 	}
 
@@ -715,6 +726,23 @@ func classifyQuestionnaire(lines []string) (context string, promptKind string) {
 	return "", PromptKindNone
 }
 
+func withoutTypedReply(line string) string {
+	return strings.TrimSpace(ynTypedReply.ReplaceAllString(line, "$1"))
+}
+
+// answeredBefore counts earlier answers to the same question, so asking it
+// again right after a reply is a new request and echoing the reply is not.
+func answeredBefore(cleanText, question string) int {
+	count := 0
+	lines := recentUsefulLines(cleanText, 64)
+	for i, line := range lines {
+		if asked := withoutTypedReply(line); i < len(lines)-1 && asked != line && strings.HasSuffix(question, asked) {
+			count++
+		}
+	}
+	return count
+}
+
 func classifyNeedsUser(lines []string) (context string, promptKind string) {
 	if ctx, pk := classifyQuestionnaire(lines); ctx != "" {
 		return ctx, pk
@@ -737,6 +765,10 @@ func classifyNeedsUser(lines []string) (context string, promptKind string) {
 	prev := ""
 	if len(filtered) > 1 {
 		prev = filtered[len(filtered)-2]
+	}
+	last = withoutTypedReply(last)
+	if withoutTypedReply(prev) != prev {
+		prev = "" // answered: what follows is the agent's reaction
 	}
 
 	// yn only when a real question phrase shares the line or the line above.

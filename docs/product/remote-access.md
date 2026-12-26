@@ -138,7 +138,7 @@ com controle, e a escolha ainda ligada. O servidor aceita uma resposta por pergu
 a atrasada. Não vale para aprovações, perguntas cortadas ou vagas, iPhone e avisos do
 Connect. Quem estiver com o aparelho bloqueado pode conseguir responder.
 
-Verificação: `npm --prefix web run test:e2e:mobile-flow`.
+Verificação: `npm --prefix web run test:e2e:mobile-flow` e `test:e2e:notice-answer`.
 
 ## URL estável para o app instalável (Named Tunnel)
 

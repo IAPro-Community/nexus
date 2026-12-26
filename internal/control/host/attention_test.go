@@ -459,6 +459,43 @@ func TestAttentionDetectorYNAnswerWaitsForProviderOutput(t *testing.T) {
 	}
 }
 
+func TestAttentionDetectorEchoedReplyIsNotANewQuestion(t *testing.T) {
+	for _, prompt := range []string{"Apagar a pasta dist? [y/N] ", "Delete dist? (y/n): ", "Remove it? yes/no ", "Remove it? [y/N]"} {
+		detector := NewAttentionDetector("rt-echo", "codex", "default", "/workspace/project", nil)
+		detector.ProcessChunk([]byte("\r\n" + prompt))
+		asked := detector.lastFingerprint
+		if detector.lastPrompt != PromptKindYN || asked == "" {
+			t.Fatalf("%q is not a question", prompt)
+		}
+		for _, echo := range []string{"n", "\r\n"} {
+			detector.ProcessChunk([]byte(echo))
+			if detector.lastFingerprint != asked {
+				t.Fatalf("%q: echoing %q asked again", prompt, echo)
+			}
+		}
+		// The same question right after the reply does need another one.
+		detector.ProcessChunk([]byte(prompt))
+		again := detector.lastFingerprint
+		if detector.lastPrompt != PromptKindYN || again == asked || again == "" {
+			t.Fatalf("%q asked again is not a new question", prompt)
+		}
+		detector.ProcessChunk([]byte("y"))
+		if detector.lastFingerprint != again {
+			t.Fatalf("%q: the second reply asked again", prompt)
+		}
+		detector.ProcessChunk([]byte("\r\nremoved 3 files\r\n"))
+		if detector.lastKind == AttentionNeedsUser {
+			t.Fatalf("%q: still waits after the agent went on", prompt)
+		}
+	}
+	detector := NewAttentionDetector("rt-phrase", "codex", "default", "/workspace/project", nil)
+	detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N] "))
+	detector.ProcessChunk([]byte("y\r\nok\r\n"))
+	if detector.lastKind == AttentionNeedsUser {
+		t.Fatal("the answered question was asked again as free text")
+	}
+}
+
 func TestAttentionDetectorNumberedListWithAskIsChoice(t *testing.T) {
 	detector := NewAttentionDetector("rt-choice-ask", "codex", "default", "/workspace/project", nil)
 	detector.ProcessChunk([]byte("\r\nSelect an option:\r\n1. Continue\r\n"))
