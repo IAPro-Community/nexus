@@ -121,4 +121,3 @@ test('rejects ambiguous duplicate paths in signed evidence', () => {
   f.signPayload();
   assert.throws(f.verify, /Duplicated evidence artifact path/);
 });
-

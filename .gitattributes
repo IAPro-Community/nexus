@@ -30,3 +30,12 @@
 *.webm binary
 *.ico binary
 *.zip binary
+
+# Diff-hygiene gate (`git diff --check`). Source files stay under the check.
+# Markdown uses trailing double spaces for intentional line breaks and
+# trailing blank lines in docs; those are not source defects.
+*.md whitespace=-blank-at-eol,-blank-at-eof
+# Captured validation evidence and binary golden fixtures must keep their
+# exact bytes. Later rules win, so these come after the Markdown rule.
+DEV/validation/** -whitespace
+internal/runtime/testdata/*.bin -whitespace
