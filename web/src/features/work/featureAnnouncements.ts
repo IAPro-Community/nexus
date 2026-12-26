@@ -336,6 +336,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'visual-diff',
   },
   {
+    id: 'outputs-newest-first',
+    revision: 1,
+    surfaces: ['outputs'],
+    openSurface: 'outputs',
+    target: '[data-tour="outputs-toolbar"]',
+    title: 'discovery.outputsNewestTitle',
+    summary: 'discovery.outputsNewestBody',
+    tourStep: 'outputs-toolbar',
+  },
+  {
     id: 'sessions-in-one-list',
     revision: 1,
     surfaces: ['sessions'],

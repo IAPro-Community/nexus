@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func makeTestRoot(t *testing.T) (*os.Root, string) {
@@ -102,6 +103,35 @@ func TestOutputScanAndFiles(t *testing.T) {
 	images, err := Scan(root, 0, 1, "image")
 	if err != nil || images.Total != 1 || len(images.Items) != 1 || images.Items[0].Name != "a.png" {
 		t.Fatalf("invalid images must be excluded: %+v %v", images, err)
+	}
+}
+func TestScanListsNewestFirst(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-time.Hour)
+	for name, age := range map[string]time.Duration{"a.txt": 0, "z.txt": 30 * time.Minute, "b.txt": 0} {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte("text"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, base.Add(age), base.Add(age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := Root(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var names []string
+	for offset := 0; offset < 3; offset++ {
+		page, err := Scan(root, offset, 1, "")
+		if err != nil || len(page.Items) != 1 {
+			t.Fatalf("page %d: %+v %v", offset, page, err)
+		}
+		names = append(names, page.Items[0].Name)
+	}
+	if got := strings.Join(names, " "); got != "z.txt a.txt b.txt" {
+		t.Fatalf("want newest first with path tie-break, got %q", got)
 	}
 }
 func TestServeAndThumbnail(t *testing.T) {

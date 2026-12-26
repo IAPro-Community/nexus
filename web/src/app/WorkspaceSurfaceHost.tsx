@@ -321,7 +321,7 @@ export const WorkspaceSurfaceHost: React.FC<{
     }
 
     if (surface.type === 'outputs') {
-      return <OutputsSurface projectId={project.id} />;
+      return <OutputsSurface projectId={project.id} agents={agents} />;
     }
     if (surface.type === 'browser') {
       return (

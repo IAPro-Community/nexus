@@ -302,14 +302,21 @@ func Scan(root *os.Root, offset, limit int, kind string) (List, error) {
 	}
 	sort.Strings(paths)
 	valid := make([]string, 0, len(paths))
+	modified := make(map[string]time.Time, len(paths))
 	for _, candidate := range paths {
-		f, _, _, _, err := inspected(root, candidate)
+		f, info, _, _, err := inspected(root, candidate)
 		if err != nil {
 			continue
 		}
 		_ = f.Close()
 		valid = append(valid, candidate)
+		modified[candidate] = info.ModTime()
 	}
+	// Newest first, so what an agent just produced is on the first page. The
+	// path order above breaks ties and keeps pagination deterministic.
+	sort.SliceStable(valid, func(i, j int) bool {
+		return modified[valid[i]].After(modified[valid[j]])
+	})
 	result.Total = len(valid)
 	if offset >= len(valid) {
 		return result, nil

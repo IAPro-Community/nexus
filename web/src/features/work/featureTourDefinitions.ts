@@ -24,6 +24,7 @@ export type FeatureTourSurface =
   | 'mobile-terminal'
   | 'chat'
   | 'sessions'
+  | 'outputs'
   | 'settings';
 
 export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
@@ -319,6 +320,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="focus-queue"]',
       title: 'tour.focusQueueTitle',
       body: 'tour.focusQueueBody',
+    },
+  ],
+  outputs: [
+    {
+      id: 'outputs-toolbar',
+      target: '[data-tour="outputs-toolbar"]',
+      title: 'tour.outputsNewestTitle',
+      body: 'tour.outputsNewestBody',
     },
   ],
   sessions: [

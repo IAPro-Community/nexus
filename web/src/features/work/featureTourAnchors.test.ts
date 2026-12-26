@@ -50,6 +50,7 @@ const sourceFiles = [
   '../settings/NotificationCategorySettings.tsx',
   '../settings/SettingsNav.tsx',
   '../sessions/SessionsSurface.tsx',
+  '../outputs/OutputsSurface.tsx',
   '../sessions/SessionsTable.tsx',
   '../settings/extensions/ExtensionSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',

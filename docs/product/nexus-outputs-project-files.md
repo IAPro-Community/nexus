@@ -4,7 +4,7 @@
 
 ## User experience
 
-Within an open project, choose **Outputs · Arquivos** from the left rail or command palette. The **Galeria** tab scans that project's authorized directory, displaying supported images, PDFs, media, and text files. **Arquivos** browses folders using project-relative paths; hidden directories and sensitive paths are not listed. Previews and downloads work through the same authenticated Nexus Web origin, on desktop or mobile.
+Within an open project, choose **Saídas** (Outputs) from the side menu or command palette. The gallery scans that project's authorized directory and lists supported images, PDFs, media and text files, newest first, with filters by kind. **Ver pastas** (Browse folders) browses folders using project-relative paths; hidden directories and sensitive paths are not listed. Previews and downloads work through the same authenticated Nexus Web origin, on desktop or mobile. Images, video, audio and text open in place (text as plain text, first 256 KB); PDF and SVG are download only, because the server's security headers refuse framing.
 
 An image generated on the host by OpenCode, AGY, Codex, or another provider is discoverable after the next bounded scan (the Workspace polls every 8 seconds), whether or not its agent calls the explicit publication tool. Nothing is automatically uploaded to a cloud service. The user may download the original and verify its SHA-256 when computed.
 
