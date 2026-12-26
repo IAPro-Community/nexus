@@ -44,7 +44,7 @@ describe('notification category policy', () => {
     expect(isNotificationCategoryEnabled('QUESTION', categories)).toBe(true);
     expect(isNotificationCategoryEnabled('QUOTA_EXHAUSTED', categories)).toBe(true);
     expect(isNotificationCategoryEnabled('QUOTA_LOW', categories)).toBe(false);
-    expect(isNotificationCategoryEnabled('TASK_COMPLETED', categories)).toBe(false);
+    expect(isNotificationCategoryEnabled('TASK_COMPLETED', categories)).toBe(true);
     expect(isNotificationCategoryEnabled('CONNECTED', categories)).toBe(false);
     expect(isNotificationCategoryEnabled('UNKNOWN', categories)).toBe(false);
   });

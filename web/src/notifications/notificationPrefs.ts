@@ -35,7 +35,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
     critical_failure: true,
     quota_exhausted: true,
     quota_low: false,
-    completion_recovery: false,
+    completion_recovery: true,
     runtime_connection: false,
   },
 };

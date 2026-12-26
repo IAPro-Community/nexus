@@ -33,6 +33,7 @@ type nexV2WindowHostControl interface {
 type nexV2HudPayload struct {
 	Alerts           []nexV2HudAlert         `json:"alerts"`
 	RuntimeAttention []nexV2RuntimeAttention `json:"runtime_attention"`
+	RuntimeFinished  []nexV2RuntimeAttention `json:"runtime_finished"`
 	Missions         []nexV2MissionAttention `json:"missions"`
 }
 
@@ -238,7 +239,7 @@ func nexV2AlertQualifies(alert nexV2HudAlert, level string) bool {
 	if normalized == desktop.NexV2NotifLevelAll {
 		return true
 	}
-	if alert.Category == "runtime_attention" || alert.Category == "mission_attention" {
+	if alert.Category == "runtime_attention" || alert.Category == "runtime_finished" || alert.Category == "mission_attention" {
 		return true
 	}
 	return alert.RemainingPercent != nil && *alert.RemainingPercent < 15
@@ -315,10 +316,23 @@ func extractQualifyingNexV2Alerts(payload *nexV2HudPayload, level string) []nexV
 		})
 	}
 
-	queue := make([]nexV2HudAlert, 0, len(critical)+len(runtimeAlerts)+len(missionAlerts)+len(standard))
+	finished := make([]nexV2HudAlert, 0, len(payload.RuntimeFinished))
+	for _, r := range payload.RuntimeFinished {
+		reason := "Terminou a atividade"
+		if strings.EqualFold(r.Reason, "ERROR") {
+			reason = "Parou com erro"
+		}
+		finished = append(finished, nexV2HudAlert{
+			Fingerprint: "finished:" + r.Fingerprint, Category: "runtime_finished", Severity: "INFO",
+			Provider: r.Provider, Profile: firstNonBlank(r.ProjectName, r.ProjectID), Reason: reason,
+		})
+	}
+
+	queue := make([]nexV2HudAlert, 0, len(critical)+len(runtimeAlerts)+len(missionAlerts)+len(finished)+len(standard))
 	queue = append(queue, critical...)
 	queue = append(queue, runtimeAlerts...)
 	queue = append(queue, missionAlerts...)
+	queue = append(queue, finished...)
 	queue = append(queue, standard...)
 
 	out := make([]nexV2HudAlert, 0, len(queue))
@@ -332,6 +346,8 @@ func extractQualifyingNexV2Alerts(payload *nexV2HudPayload, level string) []nexV
 
 func mapNexAlertToNotifyCategory(alert nexV2HudAlert) notify.Category {
 	switch alert.Category {
+	case "runtime_finished":
+		return notify.CategoryCompletionRecovery
 	case "runtime_attention", "mission_attention":
 		if strings.EqualFold(alert.Severity, "CRITICAL") {
 			return notify.CategoryCriticalFailure
@@ -343,6 +359,15 @@ func mapNexAlertToNotifyCategory(alert nexV2HudAlert) notify.Category {
 		}
 		return notify.CategoryQuotaLow
 	}
+}
+
+func firstNonBlank(values ...string) string {
+	for _, value := range values {
+		if value = strings.TrimSpace(value); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func buildFallbackPayload(alert nexV2HudAlert) notify.Payload {

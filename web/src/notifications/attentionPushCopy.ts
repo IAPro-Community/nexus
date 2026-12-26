@@ -17,7 +17,8 @@ export function formatAttentionPushBody(input: {
   rich?: boolean;
 }): string {
   const context = truncate(input.context || '');
-  if (!context) return '';
+  // An end has nothing to quote; a question without text is not one.
+  if (!context && input.reason !== 'TASK_COMPLETED') return '';
 
   const agent = (input.agentName || '').trim();
   const project = (input.projectName || '').trim();
@@ -48,6 +49,7 @@ export function formatAttentionPushBody(input: {
                 ? `${who} espera sua resposta`
                 : 'Um agente espera sua resposta';
 
+  if (!context) return `${lead}.`;
   return `${lead}: ${context} — Abra o Nexus e responda no terminal.`;
 }
 

@@ -13,6 +13,10 @@ O Guardian deve chamar atenção mesmo com a janela principal do Nexus minimizad
 5. O monitor **nativo Go** (`cmd/nexus-hud/attention_monitor.go`) verifica o mesmo Registry em intervalos de 5 segundos, inclusive quando o WebView está oculto, e envia **um aviso do sistema por transição**;
 6. Quando o usuário envia uma resposta ao PTY supervisionado, a espera anterior é removida. Se surgir outra pergunta, ela volta a ser exibida.
 
+7. Quando um agente termina, `runtime_finished` traz o agente e a pasta por até 10 minutos, ou até ele voltar a trabalhar. Só conta o estado que o próprio agente informa (OSC 7501 ou protocolo estruturado) depois de 30 segundos de trabalho; texto impresso não conta.
+
+O SessionHost responde à consulta `OSC 7501 ; ?`. Sem a resposta, agentes como o Claude Code não informam o estado. Sessões abertas antes desta versão só passam a responder depois de reabertas.
+
 Não é permitido autoaprovar comandos, responder perguntas por heurística, expor prompts privados em toasts, criar polling adicional dos provedores ou duplicar o MissionRunner.
 
 ## Como as fontes são detectadas

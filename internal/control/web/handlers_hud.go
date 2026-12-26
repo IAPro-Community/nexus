@@ -44,12 +44,15 @@ func (h *NexusHandler) handleHUDState(w http.ResponseWriter, r *http.Request) {
 	// Read the shared runtime registry on every HUD request, OUTSIDE the
 	// cached capacity/cost projection. A new Codex/Claude/OpenCode approval
 	// must not be delayed by a stale HUD snapshot or focused project filter.
-	state.RuntimeAttention = nexus.BuildHUDRuntimeAttention(
-		registry.DefaultRegistry().List(), strings.TrimSpace(r.URL.Query().Get("project_id")),
-	)
+	sessions := registry.DefaultRegistry().List()
+	state.RuntimeAttention = nexus.BuildHUDRuntimeAttention(sessions, strings.TrimSpace(r.URL.Query().Get("project_id")))
 	state.RuntimeFinished = []nexus.HUDRuntimeAttention{}
 	if notify.CategoryEnabled(notify.CategoryCompletionRecovery) {
-		state.RuntimeFinished = nexus.DefaultAgentFinishWatcher().Pending(state.ProjectID, time.Now())
+		// Observed again here, so an agent that went back to work or asked
+		// something is never shown as finished at the same time.
+		watcher, now := nexus.DefaultAgentFinishWatcher(), time.Now()
+		watcher.Observe(sessions, now)
+		state.RuntimeFinished = watcher.Pending(strings.TrimSpace(r.URL.Query().Get("project_id")), now)
 	}
 	recordNexHubFromRequest(r)
 	writeJSON(w, http.StatusOK, hudResponse{

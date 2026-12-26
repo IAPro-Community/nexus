@@ -616,6 +616,7 @@ export function normalizeHudState(
     missions: asSafeArray(raw.missions),
     alerts: asSafeArray(raw.alerts),
     runtime_attention: asSafeArray(raw.runtime_attention),
+    runtime_finished: asSafeArray(raw.runtime_finished),
     cost: raw.cost,
     primary: raw.primary ?? { kind: 'EMPTY' },
     system: {

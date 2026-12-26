@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import type { NexV2EventEnvelope, NexV2HudState } from './nexV2Types';
+import { runtimeReasonKey } from './nexV2HudHelpers';
 import styles from './NexAttentionTab.module.scss';
 
 export interface NexAttentionTabProps {
@@ -65,7 +66,8 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
 
   const hasUrgentItems =
     activeAlerts.length > 0 || runtimeAttention.length > 0 || missionsNeedingUser.length > 0;
-  const hasAnyItems = hasUrgentItems || modelEvents.length > 0;
+  const finished = hudState?.runtime_finished ?? [];
+  const hasAnyItems = hasUrgentItems || finished.length > 0 || modelEvents.length > 0;
 
   return (
     <div className={styles.stack} data-nex-attention>
@@ -132,7 +134,7 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
                     {privacyMode
                       ? t('nexV2.privacyMasked')
                       : item.project_name || item.project_id || ''}
-                    {item.reason ? ` · ${item.reason}` : ''}
+                    {` · ${t(runtimeReasonKey(item.reason))}`}
                   </p>
                 </div>
               ))}
@@ -152,6 +154,27 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
                   {mission.intervention_reason && (
                     <p className={styles.cardMeta}>{mission.intervention_reason}</p>
                   )}
+                </div>
+              ))}
+            </section>
+          )}
+
+          {finished.length > 0 && (
+            <section className={styles.group}>
+              <h3 className={styles.sectionLabel}>{t('nexV2.sectionFinished')}</h3>
+              {finished.map((item) => (
+                <div key={item.fingerprint} className={styles.card} data-severity="INFO">
+                  <div className={styles.cardHeader}>
+                    <strong>{item.provider}</strong>
+                  </div>
+                  <p className={styles.cardMeta}>
+                    {[
+                      privacyMode ? t('nexV2.privacyMasked') : item.project_name || item.project_id,
+                      t(runtimeReasonKey(item.reason)),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
                 </div>
               ))}
             </section>

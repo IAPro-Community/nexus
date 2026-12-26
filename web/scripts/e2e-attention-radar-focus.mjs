@@ -127,13 +127,24 @@ async function main() {
       await radarTab.click();
     };
     await openRadar();
-    const alphaRow = page.locator(`button[data-runtime-id="${alphaRuntimeId}"]`);
-    const betaRow = page.locator(`button[data-runtime-id="${betaRuntimeId}"]`);
+    const alphaRow = page.locator(
+      `.nx-attention-radar__group:not([data-tour="focus-queue"]) button[data-runtime-id="${alphaRuntimeId}"]`,
+    );
+    const betaRow = page.locator(
+      `.nx-attention-radar__group:not([data-tour="focus-queue"]) button[data-runtime-id="${betaRuntimeId}"]`,
+    );
     await alphaRow.waitFor({ state: 'visible', timeout: 10000 });
     await betaRow.waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await alphaRow.innerText(), await betaRow.innerText());
     assert.match(await betaRow.innerText(), /precisa de você/i);
-    assert.equal(await page.locator('button[data-runtime-id]').count(), 2);
+    assert.equal(
+      await page
+        .locator(
+          '.nx-attention-radar__group:not([data-tour="focus-queue"]) button[data-runtime-id]',
+        )
+        .count(),
+      2,
+    );
     await page.screenshot({ path: path.join(artifacts, 'attention-radar-two-runtimes.png') });
 
     await betaRow.click();
@@ -148,7 +159,11 @@ async function main() {
     await betaSurface.locator('.xterm').waitFor({ state: 'attached', timeout: 10000 });
     assert.equal(sockets.length, 1, 'focusing Beta must attach only Beta terminal');
     await openRadar();
-    await page.locator(`button[data-runtime-id="${alphaRuntimeId}"]`).click();
+    await page
+      .locator(
+        `.nx-attention-radar__group:not([data-tour="focus-queue"]) button[data-runtime-id="${alphaRuntimeId}"]`,
+      )
+      .click();
     const alphaSurface = page.locator(
       `.nx-project-shell-surface[data-runtime-id="${alphaRuntimeId}"]`,
     );

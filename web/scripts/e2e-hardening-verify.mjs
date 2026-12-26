@@ -732,6 +732,11 @@ async function main() {
     await windowsMode.waitFor({ state: 'visible', timeout: 5000 });
     await windowsMode.click();
 
+    // Arranging windows is only offered once there is a window.
+    await page
+      .getByRole('button', { name: /^(Novo terminal|New terminal)$/ })
+      .first()
+      .click();
     const arrangeTrigger = page.locator('.nx-arrange-menu__trigger').first();
     await arrangeTrigger.waitFor({ state: 'visible', timeout: 5000 });
     await arrangeTrigger.click();

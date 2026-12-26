@@ -248,7 +248,9 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle', timeout: 15000 });
     await page.waitForSelector('aside[role="status"]', { timeout: 5000 });
     const bubbleText = await page.locator('aside[role="status"]').innerText();
-    assert.ok(bubbleText.includes('work-primary'));
+    // A question comes before a quota warning, and is told in words.
+    assert.ok(bubbleText.includes('Guardian Demo'));
+    assert.doesNotMatch(bubbleText, /nexV2\.|QUESTION|free_text/);
 
     // Dismissing bubble prevents duplicate resurfacing.
     await page.locator('aside[role="status"] button[aria-label]').last().click();
@@ -260,22 +262,24 @@ async function main() {
     await page.waitForSelector('[data-nex-resources]', { timeout: 5000 });
     const resText = await page.locator('[data-nex-resources]').innerText();
     assert.ok(resText.includes('38%'));
-    assert.ok(resText.includes('UNKNOWN'));
-    assert.ok(!resText.includes('0%'));
-    assert.ok(resText.includes('PARTIAL'));
-    assert.ok(resText.includes('DEFAULT_CHANGED'));
+    assert.ok(resText.includes('Sem leitura'), 'a missing reading is said, never shown as 0%');
+    assert.doesNotMatch(resText, /(^|\D)0%/);
+    assert.ok(resText.includes('Parcial'));
+    assert.match(resText, /1 alteração/);
     await page.screenshot({ path: path.join(outDir, 'p3-guardian-resources.png') });
 
     // Enable Privacy Mode and verify sensitive identifiers are masked.
     await page.locator('[data-nex-panel-settings]').click();
     await page.waitForSelector('[data-nex-settings]', { timeout: 3000 });
     await page.locator('[data-nex-toggle="privacy-mode"]').click();
+    // Settings take the panel's place; the resources come back on closing them.
+    await page.locator('[data-nex-settings-close]').click();
+    await page.waitForSelector('[data-nex-resources]', { timeout: 5000 });
     const maskedResText = await page.locator('[data-nex-resources]').innerText();
     assert.ok(!maskedResText.includes('work-primary'), 'Profile must be masked under Privacy Mode');
     assert.ok(!maskedResText.includes('4.25'), 'Spend amount must be masked under Privacy Mode');
     assert.ok(maskedResText.includes('•••'));
     await page.screenshot({ path: path.join(outDir, 'p3-guardian-privacy.png') });
-    await page.locator('[data-nex-settings-close]').click();
 
     await page.locator('[data-nex-tab="attention"]').click();
     await page.waitForSelector('[data-nex-attention]', { timeout: 5000 });

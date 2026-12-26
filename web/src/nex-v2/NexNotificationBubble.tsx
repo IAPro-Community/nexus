@@ -49,7 +49,9 @@ export const NexNotificationBubble: React.FC<NexNotificationBubbleProps> = ({
           <span className={styles.title}>{title}</span>
           {pendingCount > 1 && <span className={styles.moreBadge}>+{pendingCount - 1}</span>}
         </div>
-        {alert.reason && <p className={styles.reason}>{alert.reason}</p>}
+        {(alert.reason_key || alert.reason) && (
+          <p className={styles.reason}>{alert.reason_key ? t(alert.reason_key) : alert.reason}</p>
+        )}
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.openBtn} onClick={onOpenAttention}>

@@ -12,6 +12,12 @@ nexus codex
 
 Na interface Web/Desktop, use **Projects → + New → AI Session → Provider → Terminal**. Para uma sessão supervisionada, o Core possui identidade de runtime e pode oferecer attach/stop/recovery conforme o estado. Consulte `nexus --help` e a [CLI](../cli/README.md) para comandos disponíveis no build usado.
 
+## Organizar a tela
+
+A barra do alto escolhe entre **Mosaico**, **Abas**, **Dividir** (dois terminais, lado a lado ou um sobre o outro) e **Janelas**. Dividir pede pelo menos dois terminais. **Arranjar** aparece no Mosaico e em Janelas.
+
+Cada terminal mostra o nome, a conta e o estado do agente: Trabalhando, Espera você, Pronto. O estado vem do próprio agente; um shell não tem estado. O menu do painel minimiza, renomeia e muda a cor. Os minimizados ficam na barra, ainda com o estado à vista.
+
 ## Modos de execução
 
 - **Direct** (`--direct`): inicia o provider fora do transporte supervisionado.

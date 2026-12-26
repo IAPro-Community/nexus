@@ -269,3 +269,20 @@ func TestShouldOpenNexV2OnSecondInstance(t *testing.T) {
 		t.Fatal("persistent mode should show window on second instance launch")
 	}
 }
+
+func TestFinishedAgentsReachTheHUDQueue(t *testing.T) {
+	payload := &nexV2HudPayload{
+		RuntimeFinished:  []nexV2RuntimeAttention{{RuntimeID: "r", Provider: "claude", ProjectName: "loja", Reason: "TASK_COMPLETED", Fingerprint: "f"}},
+		RuntimeAttention: []nexV2RuntimeAttention{{RuntimeID: "q", Provider: "codex", Reason: "QUESTION", Fingerprint: "g"}},
+	}
+	got := extractQualifyingNexV2Alerts(payload, "important")
+	if len(got) != 2 || got[0].Category != "runtime_attention" || got[1].Category != "runtime_finished" {
+		t.Fatalf("a question comes before an end, and both appear: %+v", got)
+	}
+	if mapNexAlertToNotifyCategory(got[1]) != notify.CategoryCompletionRecovery {
+		t.Fatal("an end follows the completion choice")
+	}
+	if len(extractQualifyingNexV2Alerts(payload, "critical")) != 0 {
+		t.Fatal("critical-only level must stay quiet")
+	}
+}

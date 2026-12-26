@@ -101,6 +101,8 @@ export interface NexV2HudAlert {
   provider?: string;
   profile?: string;
   reason?: string;
+  /** Translation key; wins over `reason`. */
+  reason_key?: string;
   remaining_percent?: number;
   acked: boolean;
   snoozed_until?: string;
@@ -127,6 +129,8 @@ export interface NexV2HudState {
   missions: NexV2HudMission[];
   alerts: NexV2HudAlert[];
   runtime_attention: NexV2HudRuntimeAttention[];
+  /** Agents that ended their turn while nobody watched. */
+  runtime_finished?: NexV2HudRuntimeAttention[];
   cost?: {
     evidence: string;
     token_evidence: string;

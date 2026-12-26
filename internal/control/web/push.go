@@ -40,9 +40,10 @@ const (
 	pushFileName       = "push.json"
 	pushRecordSize     = 4096
 	pushMaxSubscribers = 16
-	pushVAPIDSubject   = "mailto:nexus@localhost"
-	pushVAPIDLifetime  = 12 * time.Hour
-	pushSendTimeout    = 10 * time.Second
+	// A contact for the push services (RFC 8292). A localhost address is not one.
+	pushVAPIDSubject  = "https://github.com/IAPro-Community/nexus"
+	pushVAPIDLifetime = 12 * time.Hour
+	pushSendTimeout   = 10 * time.Second
 )
 
 // PushSubscription is one browser subscription. The endpoint is the delivery

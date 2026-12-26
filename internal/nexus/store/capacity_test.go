@@ -46,7 +46,7 @@ func TestCapacityPreferencesDefaultsAndRoundTrip(t *testing.T) {
 			got.WarningThreshold, got.CriticalThreshold, want.WarningThreshold, want.CriticalThreshold)
 	}
 	if !got.NotifyActionRequired || !got.NotifyAuthPermission || !got.NotifyCriticalFailure || !got.NotifyQuotaExhausted ||
-		got.NotifyQuotaLow || got.NotifyCompletionRecovery || got.NotifyRuntimeConnection {
+		got.NotifyQuotaLow || !got.NotifyCompletionRecovery || got.NotifyRuntimeConnection {
 		t.Fatalf("unexpected notification category defaults: %+v", got)
 	}
 

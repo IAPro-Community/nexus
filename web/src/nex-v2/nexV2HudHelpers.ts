@@ -80,10 +80,30 @@ export function alertQualifiesForNotificationLevel(
   if (level === 'critical') return false;
   if (level === 'all') return true;
   // Balanced ("important") mode: work-blocking attention, blocked missions, or <15% remaining quota.
-  if (alert.category === 'runtime_attention' || alert.category === 'mission_attention') {
+  if (
+    alert.category === 'runtime_attention' ||
+    alert.category === 'runtime_finished' ||
+    alert.category === 'mission_attention'
+  ) {
     return true;
   }
   return typeof alert.remaining_percent === 'number' && alert.remaining_percent < 15;
+}
+
+/** What happened, in words; the server sends a code. */
+export function runtimeReasonKey(reason: string | undefined): string {
+  switch ((reason || '').toUpperCase()) {
+    case 'APPROVAL':
+      return 'nexV2.runtimeApproval';
+    case 'AUTH':
+      return 'nexV2.runtimeAuth';
+    case 'TASK_COMPLETED':
+      return 'nexV2.runtimeFinished';
+    case 'ERROR':
+      return 'nexV2.runtimeFailed';
+    default:
+      return 'nexV2.runtimeQuestion';
+  }
 }
 
 export function resolveTopNexBubbleAlert(
@@ -104,7 +124,7 @@ export function resolveTopNexBubbleAlert(
       severity: (r.reason || '').toUpperCase() === 'ERROR' ? 'CRITICAL' : 'WARNING',
       provider: r.provider,
       profile: r.project_name || r.project_id,
-      reason: [r.reason, r.prompt_kind].filter(Boolean).join(' · ') || undefined,
+      reason_key: runtimeReasonKey(r.reason),
       acked: false,
       last_observed_at: r.updated_at || hudState.generated_at,
     }))
@@ -124,7 +144,26 @@ export function resolveTopNexBubbleAlert(
     }))
     .filter((a) => !dismissedAlerts[a.fingerprint]);
 
-  const queue = [...criticalAlerts, ...runtimeAlerts, ...missionAlerts, ...standardAlerts];
+  const finishedAlerts: NexV2HudAlert[] = (hudState.runtime_finished ?? [])
+    .map((r) => ({
+      fingerprint: `finished:${r.fingerprint}`,
+      category: 'runtime_finished',
+      severity: 'INFO',
+      provider: r.provider,
+      profile: r.project_name || r.project_id,
+      reason_key: runtimeReasonKey(r.reason),
+      acked: false,
+      last_observed_at: r.updated_at || hudState.generated_at,
+    }))
+    .filter((a) => !dismissedAlerts[a.fingerprint]);
+
+  const queue = [
+    ...criticalAlerts,
+    ...runtimeAlerts,
+    ...missionAlerts,
+    ...finishedAlerts,
+    ...standardAlerts,
+  ];
   const visible = queue.filter((a) => alertQualifiesForNotificationLevel(a, notificationLevel));
   return { alert: visible[0] ?? null, totalPending: queue.length };
 }
