@@ -22,6 +22,10 @@ describe('mobile terminal harness profiles', () => {
 
   it('resolves case-insensitively and falls back safely to shell', () => {
     expect(resolveHarnessProfile('Codex').id).toBe('codex');
+    expect(resolveHarnessProfile('codex:kivergmail').id).toBe('codex');
+    expect(resolveHarnessProfile('claude-code').id).toBe('claude');
+    expect(resolveHarnessProfile('antigravity').id).toBe('agy');
+    expect(resolveHarnessProfile('zsh').id).toBe('shell');
     expect(resolveHarnessProfile('OpenCode').id).toBe('opencode');
     expect(resolveHarnessProfile(undefined).id).toBe('shell');
     expect(resolveHarnessProfile('unknown').id).toBe('shell');

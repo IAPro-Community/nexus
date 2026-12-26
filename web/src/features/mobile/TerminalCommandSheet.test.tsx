@@ -34,6 +34,7 @@ describe('TerminalCommandSheet', () => {
     const onInsert = vi.fn();
     const onSendCommand = vi.fn();
     const onClose = vi.fn();
+    const onSelectHarness = vi.fn();
     await act(async () => {
       root.render(
         <TerminalCommandSheet
@@ -46,6 +47,7 @@ describe('TerminalCommandSheet', () => {
           onInsert={onInsert}
           onSendCommand={onSendCommand}
           onRunShortcut={vi.fn()}
+          onSelectHarness={onSelectHarness}
         />,
       );
     });
@@ -75,6 +77,7 @@ describe('TerminalCommandSheet', () => {
       (el) => el.textContent === 'AGY',
     );
     act(() => agyChip?.click());
+    expect(onSelectHarness).toHaveBeenCalledWith('agy');
     expect(document.body.textContent).toContain('/goal');
   });
 

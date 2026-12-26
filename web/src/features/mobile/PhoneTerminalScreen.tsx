@@ -19,7 +19,7 @@ import {
   pasteSequence,
   type TerminalKey,
 } from './terminalKeys';
-import { resolveHarnessProfile, type HarnessShortcut } from './terminalProfiles';
+import { resolveHarnessProfile, type HarnessId, type HarnessShortcut } from './terminalProfiles';
 import { usePhoneTerminal } from './usePhoneTerminal';
 import { usePhoneTerminalMission } from './usePhoneTerminalMission';
 import styles from './PhoneTerminal.module.scss';
@@ -67,7 +67,12 @@ export const PhoneTerminalScreen: React.FC<{
   onRestart,
 }) => {
   const { t } = useTranslation();
-  const profile = resolveHarnessProfile(provider);
+  const [harnessOverride, setHarnessOverride] = useState<HarnessId | null>(null);
+  useEffect(() => {
+    setHarnessOverride(null);
+  }, [runtimeId]);
+  const effectiveProvider = harnessOverride ?? provider;
+  const profile = resolveHarnessProfile(effectiveProvider);
   const [ctrl, setCtrl] = useState(false);
   const [alt, setAlt] = useState(false);
   const [draft, setDraft] = useTerminalDraft(draftKey, initialPrompt, onInitialPromptStored);
@@ -453,7 +458,7 @@ export const PhoneTerminalScreen: React.FC<{
           editing={editing}
           ctrl={ctrl}
           alt={alt}
-          provider={provider}
+          provider={effectiveProvider}
           minimal={!typing}
           onCtrl={toggleCtrl}
           onAlt={toggleAlt}
@@ -541,7 +546,7 @@ export const PhoneTerminalScreen: React.FC<{
         {typing && editing && (
           <TerminalComposer
             draft={draft}
-            provider={provider}
+            provider={effectiveProvider}
             ctrl={ctrl}
             sending={sending || missionCheckRequired}
             attaching={attaching}
@@ -562,10 +567,11 @@ export const PhoneTerminalScreen: React.FC<{
           <TerminalCommandSheet
             open={commandsOpen}
             onClose={() => setCommandsOpen(false)}
-            provider={provider}
+            provider={effectiveProvider}
             projectId={projectId}
             canSendDirect={typing && !busy && !missionCheckRequired}
             typing={typing}
+            onSelectHarness={setHarnessOverride}
             onInsert={(text) => {
               setDraft((currentText) => {
                 if (!currentText) return text;

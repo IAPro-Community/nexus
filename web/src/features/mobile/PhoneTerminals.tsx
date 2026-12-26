@@ -7,6 +7,7 @@ import { agentTitle, type AgentInboxSection } from './agentInboxModel';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import { rememberPhoneTerminal, type PhoneTerminalTarget } from './phoneTerminalRoute';
+import { findHarnessProfile } from './terminalProfiles';
 import { useSessionRole } from '../../shared/useSessionRole';
 
 /** The phone's Terminal area: the chosen session, or why there is none. */
@@ -101,7 +102,9 @@ export const PhoneTerminals: React.FC<{
       key={runtimeId}
       runtimeId={runtimeId}
       draftKey={stableAgentId || runtimeId}
-      provider={runtime?.provider_id || runtime?.provider}
+      provider={
+        runtime?.provider_id || runtime?.provider || findHarnessProfile(runtimeId.split('-')[0])?.id
+      }
       initialPrompt={initialPrompt}
       onInitialPromptStored={onInitialPromptStored}
       projectId={projectId}

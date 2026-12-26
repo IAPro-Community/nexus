@@ -83,98 +83,112 @@ export const TerminalKeyRow: React.FC<{
       role="group"
       aria-label={t(minimal ? 'mobile.terminal' : 'mobile.keys.label')}
     >
-      <div className={styles.toolsRow}>
-        {!minimal && !editing && (
-          <>
-            {key('tab', 'Tab', 'Tab')}
-            <button
-              type="button"
-              className={styles.key}
-              aria-pressed={ctrl}
-              onPointerDown={preventBlur}
-              onClick={() => onCtrl(!ctrl)}
-            >
-              Ctrl
-            </button>
-            {key('esc', 'Esc', 'Esc')}
-            <button
-              type="button"
-              className={styles.key}
-              aria-label={t('mobile.keys.more')}
-              aria-expanded={expanded}
-              aria-controls={extraId}
-              onPointerDown={preventBlur}
-              onClick={() => setExpanded((open) => !open)}
-            >
-              <Move size={18} aria-hidden="true" />
-            </button>
-          </>
-        )}
-        {!minimal && editing && (
-          <>
-            {onOpenCommands ? (
+      <div className={styles.toolsBar}>
+        <div className={styles.toolsRow}>
+          {!minimal && !editing && (
+            <>
+              {key('tab', 'Tab', 'Tab')}
               <button
                 type="button"
                 className={styles.key}
-                aria-label={t('mobile.commandsSheet.open')}
+                aria-pressed={ctrl}
                 onPointerDown={preventBlur}
-                onClick={onOpenCommands}
+                onClick={() => onCtrl(!ctrl)}
               >
-                <Zap size={18} aria-hidden="true" />
+                Ctrl
               </button>
-            ) : null}
-            {key('esc', 'Esc', 'Esc')}
-            {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
-            <button
-              type="button"
-              className={styles.key}
-              aria-pressed={ctrl}
-              onPointerDown={preventBlur}
-              onClick={() => onCtrl(!ctrl)}
-            >
-              Ctrl
-            </button>
-            {key('interrupt', 'Ctrl + C', '^C')}
-          </>
-        )}
-        {children}
-        {!minimal && !editing && (
-          <>
-            {onOpenCommands ? (
+              {key('esc', 'Esc', 'Esc')}
               <button
                 type="button"
                 className={styles.key}
-                aria-label={t('mobile.commandsSheet.open')}
+                aria-label={t('mobile.keys.more')}
+                aria-expanded={expanded}
+                aria-controls={extraId}
                 onPointerDown={preventBlur}
-                onClick={onOpenCommands}
+                onClick={() => setExpanded((open) => !open)}
               >
-                <Zap size={18} aria-hidden="true" />
+                <Move size={18} aria-hidden="true" />
               </button>
-            ) : null}
-            {onAlt ? (
+            </>
+          )}
+          {!minimal && editing && (
+            <>
+              {onOpenCommands ? (
+                <button
+                  type="button"
+                  className={styles.key}
+                  aria-label={t('mobile.commandsSheet.open')}
+                  onPointerDown={preventBlur}
+                  onClick={onOpenCommands}
+                >
+                  <Zap size={18} aria-hidden="true" />
+                </button>
+              ) : null}
+              {key('esc', 'Esc', 'Esc')}
+              {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
               <button
                 type="button"
                 className={styles.key}
-                aria-pressed={alt}
+                aria-pressed={ctrl}
                 onPointerDown={preventBlur}
-                onClick={() => onAlt(!alt)}
+                onClick={() => onCtrl(!ctrl)}
               >
-                Alt
+                Ctrl
               </button>
-            ) : null}
-            {key('shiftEnter', 'Shift + Enter', '⇧↵')}
-            {onHideKeyboard ? (
-              <button
-                type="button"
-                className={styles.key}
-                aria-label={t('mobile.hideKeyboard')}
-                onPointerDown={preventBlur}
-                onClick={onHideKeyboard}
-              >
-                <ArrowDownToLine size={18} aria-hidden="true" />
-              </button>
-            ) : null}
-          </>
+              {key('interrupt', 'Ctrl + C', '^C')}
+            </>
+          )}
+          {children}
+          {!minimal && !editing && (
+            <>
+              {onOpenCommands ? (
+                <button
+                  type="button"
+                  className={styles.key}
+                  aria-label={t('mobile.commandsSheet.open')}
+                  onPointerDown={preventBlur}
+                  onClick={onOpenCommands}
+                >
+                  <Zap size={18} aria-hidden="true" />
+                </button>
+              ) : null}
+              {onAlt ? (
+                <button
+                  type="button"
+                  className={styles.key}
+                  aria-pressed={alt}
+                  onPointerDown={preventBlur}
+                  onClick={() => onAlt(!alt)}
+                >
+                  Alt
+                </button>
+              ) : null}
+              {key('shiftEnter', 'Shift + Enter', '⇧↵')}
+              {onHideKeyboard ? (
+                <button
+                  type="button"
+                  className={styles.key}
+                  aria-label={t('mobile.hideKeyboard')}
+                  onPointerDown={preventBlur}
+                  onClick={onHideKeyboard}
+                >
+                  <ArrowDownToLine size={18} aria-hidden="true" />
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+        {!minimal && (
+          <button
+            type="button"
+            className={`${styles.key} ${styles.keyPrimary}`}
+            aria-label="Enter"
+            onPointerDown={preventBlur}
+            onClick={() => onKey('enter')}
+          >
+            <CornerDownLeft size={18} aria-hidden="true" />
+            <span className={styles.keyPrimaryLabel}>Enter</span>
+          </button>
         )}
       </div>
       {!minimal && !editing && (
@@ -218,7 +232,6 @@ export const TerminalKeyRow: React.FC<{
                 {key('shiftDown', 'Shift + ↓', '⇧ ↓')}
                 {key('shiftRight', 'Shift + →', '⇧ →')}
                 {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
-                {key('enter', 'Enter', <CornerDownLeft size={18} aria-hidden="true" />)}
                 {key('interrupt', 'Ctrl + C', '^C')}
                 {key('home', 'Home', 'Home')}
                 {key('end', 'End', 'End')}
@@ -230,17 +243,6 @@ export const TerminalKeyRow: React.FC<{
                 {key('reverseSearch', 'Ctrl + R', '^R')}
                 {key('killLine', 'Ctrl + U', '^U')}
                 {key('killWord', 'Ctrl + W', '^W')}
-                {onAlt ? (
-                  <button
-                    type="button"
-                    className={styles.key}
-                    aria-pressed={alt}
-                    onPointerDown={preventBlur}
-                    onClick={() => onAlt(!alt)}
-                  >
-                    Alt
-                  </button>
-                ) : null}
               </>
             ) : null}
             {extraTab === 'symbols' ? (

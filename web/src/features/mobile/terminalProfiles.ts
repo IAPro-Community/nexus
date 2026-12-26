@@ -990,10 +990,24 @@ const PROFILE_BY_ID = new Map<string, HarnessProfile>(
   SUPPORTED_HARNESS_PROFILES.map((profile) => [profile.id, profile]),
 );
 
+const HARNESS_ALIASES: Record<string, HarnessId> = {
+  'codex-cli': 'codex',
+  'openai-codex': 'codex',
+  'claude-code': 'claude',
+  antigravity: 'agy',
+  'gemini-cli': 'gemini',
+  'cursor-agent': 'cursor',
+  bash: 'shell',
+  zsh: 'shell',
+  sh: 'shell',
+};
+
 /** Returns the matching harness profile, or null for unknown/non-CLI providers. */
 export function findHarnessProfile(provider?: string): HarnessProfile | null {
   if (!provider) return null;
-  return PROFILE_BY_ID.get(provider.toLowerCase()) ?? null;
+  const base = provider.trim().toLowerCase().split(':')[0];
+  if (!base) return null;
+  return PROFILE_BY_ID.get(base) ?? PROFILE_BY_ID.get(HARNESS_ALIASES[base] ?? '') ?? null;
 }
 
 /** Always returns a valid profile, falling back to Shell for unrecognized providers. */

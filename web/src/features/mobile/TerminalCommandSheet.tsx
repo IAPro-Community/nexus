@@ -27,6 +27,7 @@ export const TerminalCommandSheet: React.FC<{
   onInsert: (text: string) => void;
   onSendCommand: (command: string) => void;
   onRunShortcut: (shortcut: HarnessShortcut) => void;
+  onSelectHarness?: (harness: HarnessId) => void;
 }> = ({
   open,
   onClose,
@@ -37,6 +38,7 @@ export const TerminalCommandSheet: React.FC<{
   onInsert,
   onSendCommand,
   onRunShortcut,
+  onSelectHarness,
 }) => {
   const { t } = useTranslation();
   const baseId = useId();
@@ -184,7 +186,10 @@ export const TerminalCommandSheet: React.FC<{
               type="button"
               className={styles.harnessChip}
               aria-pressed={selectedHarness === entry.id}
-              onClick={() => setSelectedHarness(entry.id)}
+              onClick={() => {
+                setSelectedHarness(entry.id);
+                onSelectHarness?.(entry.id);
+              }}
             >
               {entry.name}
             </button>

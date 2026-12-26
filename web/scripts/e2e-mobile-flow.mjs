@@ -843,7 +843,14 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
     await page.setViewportSize({ width: 320, height: 400 });
     const extraKeys = screen.getByRole('button', { name: 'Mais teclas do terminal' });
     const leftKey = screen.getByRole('button', { name: 'Seta para a esquerda' });
-    const visibleKeys = ['Tab', 'Ctrl', 'Esc', 'Mais teclas do terminal', 'Abrir editor de texto'];
+    const visibleKeys = [
+      'Tab',
+      'Ctrl',
+      'Esc',
+      'Mais teclas do terminal',
+      'Abrir editor de texto',
+      'Enter',
+    ];
     for (const name of visibleKeys) {
       const button = screen.getByRole('button', { name, exact: true });
       const box = await button.boundingBox();
@@ -864,7 +871,7 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
     await page.keyboard.type('echo NX_NA_OK');
     for (let step = 0; step < 3; step++) await leftKey.tap();
     await page.keyboard.type('V');
-    await page.keyboard.press('Enter');
+    await screen.getByRole('button', { name: 'Enter', exact: true }).tap();
     await until(
       async () => (await screenText(page)).split('\n').some((line) => line.trim() === 'NX_NAV_OK'),
       'touch cursor editing',

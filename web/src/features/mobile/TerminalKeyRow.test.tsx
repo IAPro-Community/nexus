@@ -49,6 +49,44 @@ describe('TerminalKeyRow', () => {
     expect(host.querySelector('button[aria-label="Tab"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="Esc"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="mobile.keys.more"]')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Enter"]')).not.toBeNull();
+  });
+
+  it('pins Enter prominently in both direct and editing modes and hides it when minimal', () => {
+    const onKey = vi.fn();
+    act(() =>
+      root.render(
+        <TerminalKeyRow editing={false} ctrl={false} onCtrl={vi.fn()} onKey={onKey}>
+          <span>slot</span>
+        </TerminalKeyRow>,
+      ),
+    );
+    const directEnter = host.querySelector<HTMLButtonElement>('button[aria-label="Enter"]');
+    expect(directEnter).not.toBeNull();
+    act(() => directEnter?.click());
+    expect(onKey).toHaveBeenCalledWith('enter');
+
+    onKey.mockClear();
+    act(() =>
+      root.render(
+        <TerminalKeyRow editing ctrl={false} onCtrl={vi.fn()} onKey={onKey}>
+          <span>slot</span>
+        </TerminalKeyRow>,
+      ),
+    );
+    const editingEnter = host.querySelector<HTMLButtonElement>('button[aria-label="Enter"]');
+    expect(editingEnter).not.toBeNull();
+    act(() => editingEnter?.click());
+    expect(onKey).toHaveBeenCalledWith('enter');
+
+    act(() =>
+      root.render(
+        <TerminalKeyRow editing={false} minimal ctrl={false} onCtrl={vi.fn()} onKey={onKey}>
+          <span>slot</span>
+        </TerminalKeyRow>,
+      ),
+    );
+    expect(host.querySelector('button[aria-label="Enter"]')).toBeNull();
   });
 
   it('switches extra drawer tabs to Symbols and active Harness shortcuts', () => {

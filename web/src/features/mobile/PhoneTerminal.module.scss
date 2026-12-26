@@ -217,7 +217,15 @@
   padding: var(--nx-space-1) var(--nx-space-2);
 }
 
+.toolsBar {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+}
+
 .toolsRow {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-wrap: nowrap;
   gap: var(--nx-space-1);
@@ -355,6 +363,35 @@
     border-color: var(--nx-accent);
     background: var(--nx-accent);
     color: var(--nx-accent-contrast);
+  }
+}
+
+.keyPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nx-space-1);
+  border-color: var(--nx-accent);
+  background: var(--nx-accent);
+  color: var(--nx-accent-contrast);
+  font-weight: 600;
+
+  &:active {
+    opacity: 0.88;
+  }
+}
+
+.keyPrimaryLabel {
+  display: none;
+}
+
+@media (min-width: 380px) {
+  .keyPrimary {
+    padding: 0 var(--nx-space-3);
+  }
+
+  .keyPrimaryLabel {
+    display: inline;
   }
 }
 
