@@ -543,7 +543,16 @@ export const WorkspaceSurfaceHost: React.FC<{
       );
     }
 
-    if (surface.type === 'sessions') return <SessionsSurface agents={agents} />;
+    if (surface.type === 'sessions')
+      return (
+        <SessionsSurface
+          projectId={project.id}
+          agents={agents}
+          runtimes={runtimes}
+          refresh={refreshAgents}
+          onTerminal={terminal}
+        />
+      );
 
     if (surface.type === 'settings')
       return <SettingsSurface onTour={onTour} projectId={project.id} />;

@@ -10,7 +10,7 @@ import type { Agent, AgentGroup } from '../../types';
 import { AgentRowMenu, type AgentRowActions } from './AgentRowMenu';
 import { parkingStatusKey } from './agentParkingModel';
 import type { RosterRow } from './agentRosterModel';
-import styles from './AgentRosterTable.module.scss';
+import styles from '../../shared/listTable.module.scss';
 
 export const AgentRosterTable: React.FC<{
   rows: RosterRow[];

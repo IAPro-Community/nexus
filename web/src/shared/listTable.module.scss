@@ -73,6 +73,12 @@
   color: var(--nx-muted);
 }
 
+.note {
+  display: block;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}
+
 .task,
 .compact {
   display: -webkit-box;

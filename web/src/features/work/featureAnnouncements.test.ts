@@ -53,6 +53,8 @@ const sourcePaths = [
   '../chat/ChatTeamProposalCard.tsx',
   '../settings/NotificationCategorySettings.tsx',
   '../settings/SettingsNav.tsx',
+  '../sessions/SessionsSurface.tsx',
+  '../sessions/SessionsTable.tsx',
   '../settings/extensions/ExtensionSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
 ];

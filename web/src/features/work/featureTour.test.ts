@@ -21,6 +21,7 @@ describe('Contextual feature tours', () => {
       'agent-terminal',
       'browser-inspector',
       'notifications',
+      'sessions',
       'projects',
       'mobile',
       'mobile-terminal',
