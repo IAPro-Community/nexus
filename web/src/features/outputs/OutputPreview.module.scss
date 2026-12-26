@@ -89,9 +89,8 @@
   font-size: var(--nx-font-size-sm);
 
   summary {
-    display: flex;
-    align-items: center;
-    min-height: var(--nx-touch-min);
+    padding: 12px 0;
+    line-height: 20px;
     cursor: pointer;
   }
 

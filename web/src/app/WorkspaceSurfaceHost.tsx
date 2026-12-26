@@ -525,7 +525,16 @@ export const WorkspaceSurfaceHost: React.FC<{
     }
 
     if (surface.type === 'maestro') {
-      return <MaestroSurface />;
+      return (
+        <MaestroSurface
+          projectId={project.id}
+          onCreateMission={
+            COMPOSER_FLOW_ENABLED
+              ? () => openSurface(projectSurface(project.id, 'work'))
+              : undefined
+          }
+        />
+      );
     }
 
     if (surface.type === 'chat') {

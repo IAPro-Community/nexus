@@ -30,6 +30,7 @@ export interface MaestroStatus {
   mode: string;
   capabilities?: {
     version: string;
+    installed_version?: string;
     modes: string[];
     skills: MaestroSkill[];
     gates?: string[];

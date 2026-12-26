@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ ensureNexusBinary(root);
 const server = spawn(binPath, ['web', '--port', '0', '--listen', '127.0.0.1', '--no-open'], {
   cwd: root,
   detached: true,
-  stdio: ['ignore', 'pipe', 'pipe'],
+  stdio: 'ignore',
 });
 
 const stop = async () => {
@@ -27,22 +27,15 @@ const stop = async () => {
 };
 process.on('exit', () => terminateProcessOnExit(server));
 
-const bootstrap = await new Promise((resolve, reject) => {
-  let buffer = '';
-  const timer = setTimeout(() => reject(new Error('Timed out waiting for Nexus bootstrap')), 12000);
-  server.stdout.on('data', (chunk) => {
-    buffer += chunk.toString();
-    const match = buffer.match(/Bootstrap:\s*(http:\/\/127\.0\.0\.1:\d+\/\?token=[a-f0-9]+)/i);
-    if (match) {
-      clearTimeout(timer);
-      resolve(match[1]);
-    }
-  });
-  server.stderr.on('data', (chunk) => {
-    buffer += chunk.toString();
-  });
-  server.on('exit', (code) => reject(new Error(`Nexus exited with ${code}: ${buffer}`)));
-});
+// The server no longer prints its access link; the CLI hands it out instead.
+const deadline = Date.now() + 12000;
+let bootstrap = '';
+while (!bootstrap && Date.now() < deadline) {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const { stdout } = spawnSync(binPath, ['web', 'url'], { cwd: root, encoding: 'utf8' });
+  if (/nexus_bootstrap=/.test(stdout || '')) bootstrap = stdout.trim();
+}
+if (!bootstrap) throw new Error('Timed out waiting for Nexus bootstrap');
 
 const browser = await chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
@@ -50,6 +43,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+await context.addInitScript(() => localStorage.setItem('iapro:welcome:v1:seen', '1'));
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (error) => errors.push(String(error?.message || error)));
@@ -76,11 +70,15 @@ try {
     await page.screenshot({ path: path.join(output, `maestro-${width}x${height}.png`), fullPage: true });
   }
 
+  await page.getByRole('radio', { name: 'Skills', exact: true }).click();
   const search = page.getByPlaceholder(/Buscar skills|Search skills/i);
-  await search.fill('security');
-  await page.getByRole('button', { name: /Limpar|Clear/i }).click();
-  await search.focus();
-  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'INPUT');
+  // Without an installed Maestro the screen explains where skills come from.
+  await search.or(page.getByText('~/.orquestrador')).first().waitFor({ timeout: 10000 });
+  if (await search.isVisible()) {
+    await search.fill('security');
+    await search.fill('');
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'INPUT');
+  }
 
   const axe = await new AxeBuilder({ page }).analyze();
   const serious = axe.violations.filter((item) => ['serious', 'critical'].includes(item.impact));

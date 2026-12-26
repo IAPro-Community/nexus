@@ -25,6 +25,7 @@ export type FeatureTourSurface =
   | 'chat'
   | 'sessions'
   | 'outputs'
+  | 'maestro'
   | 'settings';
 
 export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
@@ -320,6 +321,14 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="focus-queue"]',
       title: 'tour.focusQueueTitle',
       body: 'tour.focusQueueBody',
+    },
+  ],
+  maestro: [
+    {
+      id: 'maestro-toolbar',
+      target: '[data-tour="maestro-toolbar"]',
+      title: 'tour.maestroMissionsScreenTitle',
+      body: 'tour.maestroMissionsScreenBody',
     },
   ],
   outputs: [

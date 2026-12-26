@@ -336,6 +336,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'visual-diff',
   },
   {
+    id: 'maestro-missions-screen',
+    revision: 1,
+    surfaces: ['maestro'],
+    openSurface: 'maestro',
+    target: '[data-tour="maestro-toolbar"]',
+    title: 'discovery.maestroMissionsScreenTitle',
+    summary: 'discovery.maestroMissionsScreenBody',
+    tourStep: 'maestro-toolbar',
+  },
+  {
     id: 'outputs-newest-first',
     revision: 1,
     surfaces: ['outputs'],

@@ -51,6 +51,7 @@ const sourceFiles = [
   '../settings/SettingsNav.tsx',
   '../sessions/SessionsSurface.tsx',
   '../outputs/OutputsSurface.tsx',
+  '../maestro/MaestroSurface.tsx',
   '../sessions/SessionsTable.tsx',
   '../settings/extensions/ExtensionSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',

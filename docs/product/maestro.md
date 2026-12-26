@@ -35,6 +35,15 @@ consulta capacidades e skills, e integra determinadas políticas metodológicas.
 O Nexus possui persistência semântica legada (`IntelligenceMemory`), que **ainda
 não foi migrada**. Não declarar a arquitetura alvo como já implementada.
 
+### Tela Maestro
+
+A tela **Maestro** do menu tem duas partes. **Missões** lista as submissões
+duráveis do projeto aberto (`GET /projects/{id}/maestro/submissions`), separadas
+em paradas, em andamento e anteriores, com pedido de cancelamento. **Skills**
+lista o catálogo instalado. O contrato não informa título da missão, etapas,
+pausa nem limites, por isso a tela não os mostra. Sem resposta do Maestro, ela
+diz que não conseguiu consultar, em vez de mostrar uma fila vazia.
+
 ## Arquitetura alvo aprovada — ainda não entregue
 
 - O Maestro permanece utilizável de forma autônoma, sem instalar o Nexus.
