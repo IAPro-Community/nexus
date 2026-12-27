@@ -109,6 +109,8 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
   const usable = blocked
     ? asArray<{ provider: string; profile: string }>(resolved?.alternatives)
     : [];
+  // Nothing failed yet: the person only has to pick one.
+  const toChoose = usable.length > 0 && !provider && !profile;
   const reason = !blocked
     ? ''
     : /read_only_review/.test(resolved?.reason ?? '')
@@ -186,9 +188,10 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
           className={styles.resolved}
           data-chat-resolved-account
           data-eligible={activeLabel || resolved?.eligible !== false ? 'true' : 'false'}
+          data-choose={toChoose || undefined}
           title={resolved?.reason || undefined}
         >
-          {resolvedText}
+          {toChoose ? t('workspaceChat.accountToChoose') : resolvedText}
         </span>
         {reason ? <span data-chat-reason>{reason}</span> : null}
         {usable.length > 0 ? (

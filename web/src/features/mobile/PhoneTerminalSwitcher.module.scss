@@ -174,3 +174,19 @@
     display: none;
   }
 }
+
+// Upright phones: the name of the agent matters more than its CLI.
+@media (max-width: 480px) and (min-height: 600px) {
+  .switcher strong {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: var(--nx-font-size-sm);
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .switcher .harness {
+    display: none;
+  }
+}

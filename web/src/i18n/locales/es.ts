@@ -5146,6 +5146,7 @@ export const es = {
     responseStale:
       'La solicitud puede haber cambiado o la entrega es incierta. Abre la terminal para verificarlo.',
     submittedAwaitingProvider: 'Respuesta enviada. Esperando confirmación del agente.',
+    youAnswered: 'Tu respuesta: “{{answer}}”.',
   },
   terminal: {
     controlUnavailable: 'No se pudo tomar el control del terminal. Inténtelo de nuevo.',
@@ -5509,6 +5510,7 @@ export const es = {
   workspaceChat: {
     reasonQuotaUnknown:
       'El límite de las cuentas aún no se ha medido, así que la elección automática no usa ninguna. Elige la cuenta de esta conversación:',
+    accountToChoose: 'Ninguna cuenta elegida',
     reasonNoAccount:
       'El límite de las cuentas aún no se ha medido y ninguna cuenta sirve para este modo. Conecta otra cuenta o cambia el modo.',
     useAccount: 'Usar {{account}}',

@@ -5091,6 +5091,7 @@ export const en = {
     responseStale:
       'The request may have changed or the delivery is uncertain. Open the terminal to verify.',
     submittedAwaitingProvider: 'Response submitted. Awaiting confirmation from the agent.',
+    youAnswered: 'Your answer: “{{answer}}”.',
   },
   terminal: {
     controlUnavailable: 'Could not take control of the terminal. Try again.',
@@ -5454,6 +5455,7 @@ export const en = {
   workspaceChat: {
     reasonQuotaUnknown:
       'The account limits have not been measured yet, so the automatic choice uses none. Pick the account for this conversation:',
+    accountToChoose: 'No account chosen',
     reasonNoAccount:
       'The account limits have not been measured yet and no account fits this mode. Connect another account or change the mode.',
     useAccount: 'Use {{account}}',

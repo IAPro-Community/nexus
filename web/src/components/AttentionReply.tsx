@@ -21,6 +21,7 @@ export const AttentionReply: React.FC<{
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [answer, setAnswer] = useState('');
   const [responseError, setResponseError] = useState('');
   const promptKind = runtime.prompt_kind || 'free_text';
   const actions = attentionCardActions(runtime);
@@ -33,6 +34,7 @@ export const AttentionReply: React.FC<{
     try {
       await api.respondAttention(runtime.runtime_id, { input: text }, guard);
       setInputText('');
+      setAnswer(label);
       onAnswered?.(label);
       // 202 means submitted to the runtime, NOT confirmed by its provider.
       // Preserve the card until an authoritative new state arrives or the
@@ -57,6 +59,7 @@ export const AttentionReply: React.FC<{
     setResponseError('');
     try {
       await api.respondAttention(runtime.runtime_id, { option_id: optionId }, guard);
+      setAnswer(label);
       onAnswered?.(label);
       setSubmitted(true);
     } catch {
@@ -75,10 +78,7 @@ export const AttentionReply: React.FC<{
     <>
       {submitted ? (
         <p role="status" className="nx-uui-notification__hint">
-          {t(
-            'attention.submittedAwaitingProvider',
-            'Response submitted. Awaiting confirmation from the agent.',
-          )}
+          {t('attention.submittedAwaitingProvider')} {t('attention.youAnswered', { answer })}
         </p>
       ) : null}
       {responseError ? (

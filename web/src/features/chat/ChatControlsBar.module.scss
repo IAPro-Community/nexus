@@ -35,7 +35,7 @@
   line-height: 1.35;
 }
 
-.resolved[data-eligible='false'] {
+.resolved[data-eligible='false']:not([data-choose]) {
   color: var(--nx-warning-text, var(--nx-danger));
 }
 

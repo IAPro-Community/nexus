@@ -5136,6 +5136,7 @@ export const ptBR = {
     responseStale:
       'O pedido pode ter mudado ou a entrega é incerta. Abra o terminal para verificar.',
     submittedAwaitingProvider: 'Resposta enviada. Aguardando confirmação do agente.',
+    youAnswered: 'Sua resposta: “{{answer}}”.',
   },
   terminal: {
     controlUnavailable: 'Não foi possível assumir o terminal. Tente novamente.',
@@ -5498,6 +5499,7 @@ export const ptBR = {
   workspaceChat: {
     reasonQuotaUnknown:
       'O limite das contas ainda não foi medido, então a escolha automática não usa nenhuma. Escolha a conta desta conversa:',
+    accountToChoose: 'Nenhuma conta escolhida',
     reasonNoAccount:
       'O limite das contas ainda não foi medido e nenhuma conta serve para este modo. Conecte outra conta ou mude o modo.',
     useAccount: 'Usar {{account}}',
