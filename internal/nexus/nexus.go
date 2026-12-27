@@ -968,7 +968,20 @@ func (n *Nexus) StopAgent(ctx context.Context, agentID string) error {
 	}
 	defer unlock()
 
-	return n.stopAgentLocked(ctx, agentID)
+	if err := n.stopAgentLocked(ctx, agentID); err != nil {
+		return err
+	}
+	// A manual account handoff starts a process that no generation records.
+	// "Stopped" is said only when nothing of this agent is alive.
+	for _, sess := range n.runtimeRegistry().List() {
+		if sess.AgentID != agentID || !n.runtimeAlive(sess.RuntimeID) {
+			continue
+		}
+		if err := n.stopRuntime(sess.RuntimeID); err != nil {
+			return fmt.Errorf("stop agent %s: %w", agentID, err)
+		}
+	}
+	return nil
 }
 
 // stopAgentLocked performs a verified stop while the caller owns the Agent's
@@ -998,6 +1011,9 @@ func (n *Nexus) stopAgentLocked(ctx context.Context, agentID string) error {
 	n.notifyAgentState(agentID, "STOPPING")
 
 	gen, gerr := st.CurrentGeneration(agentID)
+	if gerr != nil && !errors.Is(gerr, store.ErrNotFound) {
+		return fmt.Errorf("stop agent %s: read its current runtime: %w", agentID, gerr)
+	}
 	if gerr != nil || gen.RuntimeID == "" {
 		// No runtime generation — agent is already stopped.
 		agent.Status = store.AgentStopped
