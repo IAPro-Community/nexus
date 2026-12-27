@@ -133,6 +133,7 @@ func registerNexusRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/execution-roles", s.authMiddleware(h.handleExecutionRoles))
 	mux.HandleFunc("/api/v1/agent-projections/", s.authMiddleware(h.handleAgentProjections))
 	mux.HandleFunc("/api/v1/agents/", s.routeAgent(h))
+	mux.HandleFunc("/api/v1/search/directory", s.authMiddleware(h.handleSearchDirectory))
 	mux.HandleFunc("/api/v1/resources", s.authMiddleware(h.handleResourcesList))
 	mux.HandleFunc("/api/v1/resources/refresh", s.authMiddleware(h.handleResourcesRefresh))
 	mux.HandleFunc("/api/v1/resources/select", s.authMiddleware(h.handleResourceSelect))
