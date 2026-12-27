@@ -2218,7 +2218,7 @@ export const ptBR = {
       'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo e a evidência de verificação vinculada à revisão. Ao abrir um diff, peça um ajuste no arquivo atual e confira o agente de destino antes de enviar. Uma recusa aparece separada de uma falha de conexão; pedidos não enviados ficam neste aparelho por até 24 horas.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
-      'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo. Em seguida vem quem terminou desde a sua última visita.',
+      'A lista prioriza agentes que esperam sua resposta. Acompanhe missões no projeto certo, veja quem terminou e monitore contas em uso. Dispensar mostra os próximos resultados em grupos de três.',
     terminalMissionRecoveryTitle: 'Retome ou cancele uma admissão de Mission',
     terminalMissionRecoveryBody:
       'Se o terminal reconectar enquanto a Mission está sendo admitida, o Nexus mostra o estado atual e permite cancelar explicitamente. O pedido não é reenviado automaticamente.',
@@ -2395,7 +2395,7 @@ export const ptBR = {
       'Novo inicia um agente com a última conta usada. Quando ele conclui, Ver alterações mostra os arquivos, a evidência de verificação vinculada à revisão e permite pedir um ajuste. Uma recusa aparece separada de uma falha de conexão; o comentário fica guardado por até 24 horas.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
-      'Primeiro, quem espera você: responda na própria lista ou toque no agente para abrir o terminal. Depois, quem terminou desde a última visita e a conta em uso que está acabando.',
+      'Primeiro, quem espera você: responda na própria lista ou toque no agente para abrir o terminal. Missões levam ao projeto certo. Depois aparecem conclusões e contas em uso no limite; dispensar revela os próximos três resultados.',
     managerUsageTitle: 'Veja como o uso evoluiu',
     managerUsageBody:
       'Os gráficos usam só leituras registradas. Lacunas aparecem como lacunas, e o período pode ser de 7, 30 ou 90 dias.',
@@ -4737,6 +4737,8 @@ export const ptBR = {
     nobodyWaits: 'Ninguém espera sua resposta',
     summary: {
       label: 'Resumo',
+      checking: 'Verificando quem precisa de você…',
+      unavailable: 'Não foi possível verificar agora.',
       missions: '{{count}} missões precisam de você',
       missions_one: '1 missão precisa de você',
       missions_other: '{{count}} missões precisam de você',

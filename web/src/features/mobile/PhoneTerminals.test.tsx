@@ -3,6 +3,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeSession } from '../../types';
+import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
+import type { PhoneTerminalFallback } from './phoneTerminalRoute';
 import { PhoneTerminals } from './PhoneTerminals';
 
 vi.mock('react-i18next', () => ({
@@ -12,11 +14,20 @@ vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => 'controlle
 vi.mock('./PhoneTerminalScreen', async () => {
   const ReactModule = await import('react');
   return {
-    PhoneTerminalScreen: (props: { runtimeId: string; draftKey: string }) =>
+    PhoneTerminalScreen: (props: {
+      runtimeId: string;
+      draftKey: string;
+      provider?: string;
+      projectId: string;
+      sessions: PhoneTerminalSession[];
+    }) =>
       ReactModule.createElement('output', {
         'data-testid': 'screen',
         'data-runtime': props.runtimeId,
         'data-draft-key': props.draftKey,
+        'data-provider': props.provider,
+        'data-project': props.projectId,
+        'data-sessions': JSON.stringify(props.sessions),
       }),
   };
 });
@@ -75,5 +86,45 @@ describe('phone terminal draft ownership', () => {
     expect(current()?.getAttribute('data-draft-key')).toBe('run-2');
     show(runtime('run-2', 'agent-2'));
     expect(current()?.getAttribute('data-draft-key')).toBe('agent-2');
+  });
+
+  it('keeps finished runtime metadata when the active runtime list has dropped it', () => {
+    const fallback: PhoneTerminalFallback = {
+      runtimeId: 'terminal-typed',
+      providerId: 'claude',
+      projectId: 'project-original',
+      projectName: 'Project Original',
+      title: 'Agente digitado',
+    };
+    act(() =>
+      root.render(
+        <PhoneTerminals
+          target={{ kind: 'runtime', runtimeId: fallback.runtimeId }}
+          projectId="project-current"
+          sections={[]}
+          runtimes={[]}
+          fallbackSession={fallback}
+          onBack={() => undefined}
+          onOpen={() => undefined}
+          onOpenAgent={() => undefined}
+        />,
+      ),
+    );
+    const screen = host.querySelector('[data-testid="screen"]');
+    expect(screen?.getAttribute('data-provider')).toBe('claude');
+    expect(screen?.getAttribute('data-project')).toBe('project-original');
+    const sessions = JSON.parse(
+      screen?.getAttribute('data-sessions') ?? '[]',
+    ) as PhoneTerminalSession[];
+    expect(sessions).toEqual([
+      {
+        runtimeId: 'terminal-typed',
+        projectId: 'project-original',
+        title: 'Agente digitado',
+        projectName: 'Project Original',
+        state: '',
+        needsYou: false,
+      },
+    ]);
   });
 });

@@ -2,7 +2,8 @@ import React from 'react';
 import { ChevronRight, CircleAlert, CircleCheck, Gauge, Hand, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../../design-system';
-import type { FinishedAgent, LowAccount } from '../../nexus/api';
+import { asArray } from '../../lib/safeArray';
+import type { FinishedAgent, LowAccount, MissionTarget } from '../../nexus/api';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import { findHarnessProfile } from './terminalProfiles';
 import styles from './AgentSummaryBand.module.scss';
@@ -12,20 +13,27 @@ const SHOWN = 3;
 /** What changed since the last look. Who waits is the first section below. */
 export const AgentSummaryBand: React.FC<{
   missions: number;
+  missionTargets?: MissionTarget[];
   finished: FinishedAgent[];
   account?: LowAccount;
-  onOpenMissions?: () => void;
+  onOpenMissions?: (target?: MissionTarget) => void;
   onOpen: (item: FinishedAgent) => void;
-  onDismiss: () => void;
-}> = ({ missions, finished, account, onOpenMissions, onOpen, onDismiss }) => {
+  onDismiss: (items: FinishedAgent[]) => void;
+}> = ({ missions, missionTargets = [], finished, account, onOpenMissions, onOpen, onDismiss }) => {
   const { t, i18n } = useTranslation();
   if (missions === 0 && finished.length === 0 && !account) return null;
+  const targets = asArray<MissionTarget>(missionTargets);
   const hidden = finished.length - SHOWN;
   const left = account?.remaining_percent;
   return (
     <section className={styles.band} aria-label={t('mobile.summary.label')}>
       {missions > 0 ? (
-        <button type="button" className={styles.line} data-kind="waiting" onClick={onOpenMissions}>
+        <button
+          type="button"
+          className={styles.line}
+          data-kind="waiting"
+          onClick={() => onOpenMissions?.(targets[0])}
+        >
           <Hand size={16} aria-hidden="true" />
           <strong>{t('mobile.summary.missions', { count: missions })}</strong>
           <ChevronRight size={16} className={styles.chevron} aria-hidden="true" />
@@ -34,7 +42,10 @@ export const AgentSummaryBand: React.FC<{
       {finished.length > 0 ? (
         <div className={styles.finished}>
           <h2>{t('mobile.summary.finished')}</h2>
-          <IconButton label={t('mobile.summary.dismiss')} onClick={onDismiss}>
+          <IconButton
+            label={t('mobile.summary.dismiss')}
+            onClick={() => onDismiss(finished.slice(0, SHOWN))}
+          >
             <X size={17} aria-hidden="true" />
           </IconButton>
           <ul>

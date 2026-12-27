@@ -26,20 +26,23 @@ const (
 // FinishedRuntime is one agent that stopped working and was left alone since.
 // It says that the turn ended, never that the result is right.
 type FinishedRuntime struct {
-	Session    registry.RuntimeSession
-	Reason     string
-	Key        string
-	FinishedAt time.Time
+	Session     registry.RuntimeSession
+	Reason      string
+	Key         string
+	FinishedAt  time.Time
+	RuntimeOpen bool
 }
 
 type finishTrack struct {
-	generation string
-	busy       bool
-	busySince  time.Time
-	reason     string
-	endedAt    time.Time
-	episode    int
-	finished   *FinishedRuntime
+	generation     string
+	lastObservedAt time.Time
+	runtimeOpen    bool
+	busy           bool
+	busySince      time.Time
+	reason         string
+	endedAt        time.Time
+	episode        int
+	finished       *FinishedRuntime
 }
 
 // AgentFinishWatcher turns the states agents report into "finished" episodes.
@@ -75,20 +78,37 @@ func (w *AgentFinishWatcher) Observe(sessions []registry.RuntimeSession, now tim
 		present[sess.RuntimeID] = true
 		generation := strconv.FormatInt(sess.HostGeneration, 10) + ":" + strconv.FormatInt(sess.ProviderGeneration, 10)
 		track := w.tracks[sess.RuntimeID]
+		// Fence out-of-order snapshots before considering a generation change;
+		// an older host snapshot must not replace a newer generation's episode.
+		if track != nil && !track.lastObservedAt.IsZero() && sess.UpdatedAt.Before(track.lastObservedAt) {
+			continue
+		}
 		if track == nil || track.generation != generation {
 			track = &finishTrack{generation: generation}
 			w.tracks[sess.RuntimeID] = track
 		}
+		track.runtimeOpen = true
 		track.observe(sess, now)
+		if sess.UpdatedAt.After(track.lastObservedAt) {
+			track.lastObservedAt = sess.UpdatedAt
+		}
 	}
 	finished := make([]FinishedRuntime, 0)
 	for id, track := range w.tracks {
 		if !present[id] {
-			delete(w.tracks, id)
+			track.runtimeOpen = false
+		}
+		if !track.runtimeOpen {
+			if track.finished == nil || now.Sub(track.finished.FinishedAt) >= finishKept {
+				delete(w.tracks, id)
+				continue
+			}
 			continue
 		}
 		if track.finished != nil && now.Sub(track.finished.FinishedAt) < finishVisible {
-			finished = append(finished, *track.finished)
+			end := *track.finished
+			end.RuntimeOpen = true
+			finished = append(finished, end)
 		}
 	}
 	sort.Slice(finished, func(i, j int) bool {
@@ -152,7 +172,9 @@ func (w *AgentFinishWatcher) Ended(now time.Time) []FinishedRuntime {
 	ended := make([]FinishedRuntime, 0)
 	for _, track := range w.tracks {
 		if track.finished != nil && now.Sub(track.finished.FinishedAt) < finishKept {
-			ended = append(ended, *track.finished)
+			end := *track.finished
+			end.RuntimeOpen = track.runtimeOpen
+			ended = append(ended, end)
 		}
 	}
 	sort.Slice(ended, func(i, j int) bool {
@@ -171,7 +193,7 @@ func (w *AgentFinishWatcher) Pending(projectID string, now time.Time) []HUDRunti
 	items := make([]HUDRuntimeAttention, 0)
 	for _, track := range w.tracks {
 		end := track.finished
-		if end == nil || now.Sub(end.FinishedAt) >= finishVisible ||
+		if end == nil || !track.runtimeOpen || now.Sub(end.FinishedAt) >= finishVisible ||
 			(projectID != "" && end.Session.ProjectID != projectID) {
 			continue
 		}

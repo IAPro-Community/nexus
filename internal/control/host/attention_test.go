@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -467,11 +468,10 @@ func TestAttentionDetectorEchoedReplyIsNotANewQuestion(t *testing.T) {
 		if detector.lastPrompt != PromptKindYN || asked == "" {
 			t.Fatalf("%q is not a question", prompt)
 		}
-		for _, echo := range []string{"n", "\r\n"} {
-			detector.ProcessChunk([]byte(echo))
-			if detector.lastFingerprint != asked {
-				t.Fatalf("%q: echoing %q asked again", prompt, echo)
-			}
+		sendAttentionTerminalInput(t, detector, []byte("n\n"))
+		detector.ProcessChunk([]byte("n\r\n"))
+		if detector.lastFingerprint != asked {
+			t.Fatalf("%q: echoing a submitted reply asked again", prompt)
 		}
 		// The same question right after the reply does need another one.
 		detector.ProcessChunk([]byte(prompt))
@@ -479,6 +479,7 @@ func TestAttentionDetectorEchoedReplyIsNotANewQuestion(t *testing.T) {
 		if detector.lastPrompt != PromptKindYN || again == asked || again == "" {
 			t.Fatalf("%q asked again is not a new question", prompt)
 		}
+		sendAttentionTerminalInput(t, detector, []byte("y\n"))
 		detector.ProcessChunk([]byte("y"))
 		if detector.lastFingerprint != again {
 			t.Fatalf("%q: the second reply asked again", prompt)
@@ -504,6 +505,144 @@ func TestAttentionDetectorNumberedListWithAskIsChoice(t *testing.T) {
 	}
 	if detector.lastPrompt != PromptKindChoice {
 		t.Fatalf("expected choice, got %q", detector.lastPrompt)
+	}
+}
+
+func TestAttentionDetectorPartialYNReplyDoesNotReviseQuestion(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{name: "english yes", reply: "yes"},
+		{name: "english no", reply: "no"},
+		{name: "portuguese nao", reply: "nao"},
+		{name: "portuguese não", reply: "não"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runtimeID := "rt-partial-" + strings.ReplaceAll(tc.name, " ", "-")
+			ownedRegistry := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+			if err := ownedRegistry.Register(registry.RuntimeSession{
+				RuntimeID: runtimeID, ProviderID: "codex", ProfileID: "default",
+				Workspace: "/workspace/project", State: registry.StateRunning,
+				ControlLevel: registry.ControlLevelTerminal,
+			}); err != nil {
+				t.Fatalf("register runtime: %v", err)
+			}
+
+			detector := NewAttentionDetector(runtimeID, "codex", "default", "/workspace/project", nil)
+			detector.SetRegistry(ownedRegistry)
+			detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]"))
+			before, ok := ownedRegistry.Get(runtimeID)
+			if !ok || before.AttentionRevision == 0 || before.AttentionFingerprint == "" {
+				t.Fatalf("question was not registered: %+v", before)
+			}
+
+			prefix := ""
+			for _, char := range tc.reply {
+				prefix += string(char)
+				detector.ProcessChunk([]byte(string(char)))
+				after, exists := ownedRegistry.Get(runtimeID)
+				if !exists || after.AttentionRevision != before.AttentionRevision || after.AttentionFingerprint != before.AttentionFingerprint {
+					t.Fatalf("partial reply %q changed the pending question: before=%+v after=%+v", prefix, before, after)
+				}
+			}
+		})
+	}
+}
+
+func TestAttentionDetectorRepaintAfterTrimKeepsFingerprint(t *testing.T) {
+	runtimeID := "rt-repaint-trim"
+	ownedRegistry := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	if err := ownedRegistry.Register(registry.RuntimeSession{
+		RuntimeID: runtimeID, ProviderID: "codex", ProfileID: "default",
+		Workspace: "/workspace/project", State: registry.StateRunning,
+		ControlLevel: registry.ControlLevelTerminal,
+	}); err != nil {
+		t.Fatalf("register runtime: %v", err)
+	}
+	detector := NewAttentionDetector(runtimeID, "codex", "default", "/workspace/project", nil)
+	detector.SetRegistry(ownedRegistry)
+	question := "Do you want to proceed? [y/N]"
+	detector.ProcessChunk([]byte("\r\n" + question))
+	sendAttentionTerminalInput(t, detector, []byte("y\n"))
+	detector.ProcessChunk([]byte(" y\r\n" + question))
+	firstReask := detector.lastFingerprint
+	if firstReask == "" {
+		t.Fatal("repeated question did not receive a fingerprint")
+	}
+	first, _ := ownedRegistry.Get(runtimeID)
+	if first.AttentionRevision != 2 {
+		t.Fatalf("expected initial prompt and one re-ask, got revision %d", first.AttentionRevision)
+	}
+
+	for range 300 {
+		detector.ProcessChunk([]byte("\r\n" + question))
+	}
+	after, _ := ownedRegistry.Get(runtimeID)
+	if detector.lastFingerprint != firstReask || after.AttentionRevision != first.AttentionRevision {
+		t.Fatalf("repaint/trim changed the pending episode: fingerprint=%q revision=%d", detector.lastFingerprint, after.AttentionRevision)
+	}
+
+	sendAttentionTerminalInput(t, detector, []byte("n\n"))
+	detector.ProcessChunk([]byte(" n\r\n" + question))
+	final, _ := ownedRegistry.Get(runtimeID)
+	if detector.lastFingerprint == firstReask || final.AttentionRevision != first.AttentionRevision+1 {
+		t.Fatalf("a new answer after buffer trim did not create a new episode: fingerprint=%q revision=%d", detector.lastFingerprint, final.AttentionRevision)
+	}
+}
+
+func TestAttentionDetectorLongQuestionAndRepaintedHistory(t *testing.T) {
+	ownedRegistry := registry.NewRegistry(filepath.Join(t.TempDir(), "runtimes.json"))
+	runtimeID := "rt-long-repaint"
+	if err := ownedRegistry.Register(registry.RuntimeSession{
+		RuntimeID: runtimeID, ProviderID: "codex", ProfileID: "default",
+		Workspace: "/workspace/project", State: registry.StateRunning,
+		ControlLevel: registry.ControlLevelTerminal,
+	}); err != nil {
+		t.Fatalf("register runtime: %v", err)
+	}
+	detector := NewAttentionDetector(runtimeID, "codex", "default", "/workspace/project", nil)
+	detector.SetRegistry(ownedRegistry)
+	question := "Do you want to proceed? " + strings.Repeat("with this detailed operation ", 12) + "[y/N]"
+	detector.ProcessChunk([]byte("\r\n" + question))
+	initial, _ := ownedRegistry.Get(runtimeID)
+	if detector.lastPrompt != PromptKindYN {
+		t.Fatal("long prompt was not classified as yes/no")
+	}
+
+	sendAttentionTerminalInput(t, detector, []byte("y\n"))
+	detector.ProcessChunk([]byte(" y\r\n" + question))
+	firstReask := detector.lastFingerprint
+	first, _ := ownedRegistry.Get(runtimeID)
+	if first.AttentionRevision != initial.AttentionRevision+1 || firstReask == initial.AttentionFingerprint {
+		t.Fatalf("long repeated prompt did not advance once: initial=%+v repeated=%+v", initial, first)
+	}
+
+	// A full-screen repaint can repeat the answered row but carries no new
+	// terminal input event, so it cannot mint another attention revision.
+	detector.ProcessChunk([]byte("\r\n" + question + " y\r\n" + question))
+	repainted, _ := ownedRegistry.Get(runtimeID)
+	if detector.lastFingerprint != firstReask || repainted.AttentionRevision != first.AttentionRevision {
+		t.Fatalf("repainted answer history created a false episode: before=%+v after=%+v", first, repainted)
+	}
+}
+
+func TestAttentionDetectorBackspaceCorrectsYNReply(t *testing.T) {
+	detector := NewAttentionDetector("rt-backspace", "codex", "default", "/workspace/project", nil)
+	detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]"))
+	question := detector.lastFingerprint
+	if question == "" {
+		t.Fatal("question was not detected")
+	}
+	sendAttentionTerminalInput(t, detector, []byte("y\b \bn\n"))
+	detector.ProcessChunk([]byte("y\b \bn"))
+	if detector.lastFingerprint != question {
+		t.Fatalf("editing a reply changed the pending question: %q != %q", detector.lastFingerprint, question)
+	}
+	detector.ProcessChunk([]byte("\r\nDo you want to proceed? [y/N]"))
+	if detector.lastFingerprint == question {
+		t.Fatal("new prompt after a corrected answer did not start a new episode")
 	}
 }
 

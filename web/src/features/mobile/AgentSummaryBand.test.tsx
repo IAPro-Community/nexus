@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
-import { nexus, type AgentSummary, type FinishedAgent } from '../../nexus/api';
+import { nexus, type AgentSummary, type FinishedAgent, type MissionTarget } from '../../nexus/api';
 import type { RuntimeSession } from '../../types';
 import { AgentSummaryBand } from './AgentSummaryBand';
 import { withWaitingAgents } from './agentSummaryModel';
@@ -14,13 +14,16 @@ const ended = (id: string, failed = false): FinishedAgent => ({
   runtime_id: id,
   project_id: 'p',
   project_name: 'Loja',
+  provider_id: 'codex',
   title: `Agente ${id}`,
   failed,
+  runtime_open: true,
   finished_at: new Date(Date.now() - 3_600_000).toISOString(),
 });
 const summaryOf = (...finished: FinishedAgent[]): AgentSummary => ({
   waiting: [],
   missions: 0,
+  mission_targets: [],
   finished,
 });
 
@@ -39,6 +42,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -62,6 +66,22 @@ describe('summary band', () => {
     expect(onOpen).toHaveBeenCalledWith(finished[0]);
     host.querySelector<HTMLButtonElement>('[aria-label="Dispensar"]')?.click();
     expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledWith(finished.slice(0, 3));
+  });
+
+  it('opens the project that owns the mission', async () => {
+    const onOpenMissions = vi.fn();
+    const target: MissionTarget = { mission_id: 'mission-b', project_id: 'project-b' };
+    await render(
+      <AgentSummaryBand
+        {...props}
+        missions={2}
+        missionTargets={[target]}
+        onOpenMissions={onOpenMissions}
+      />,
+    );
+    host.querySelector<HTMLButtonElement>('[data-kind="waiting"]')?.click();
+    expect(onOpenMissions).toHaveBeenCalledWith(target);
   });
 
   it('says how much of the account is left, and when it is out', async () => {
@@ -102,6 +122,139 @@ describe('what this phone already saw', () => {
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     expect(load).toHaveBeenCalledTimes(2);
     expect(left()).toEqual(['1']);
+  });
+
+  it('does not let an older summary request overwrite a newer response', async () => {
+    const pending: Array<(summary: AgentSummary) => void> = [];
+    vi.spyOn(nexus, 'agentSummary').mockImplementation(
+      () => new Promise((resolve) => pending.push(resolve)),
+    );
+    await render(<Probe />);
+    expect(pending).toHaveLength(1);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1](summaryOf(ended('newer')));
+    });
+    await act(async () => {
+      pending[0](summaryOf(ended('older')));
+    });
+    expect(left()).toEqual(['newer']);
+  });
+
+  it('uses a delayed response while the newest request is still pending', async () => {
+    const pending: Array<(summary: AgentSummary) => void> = [];
+    vi.spyOn(nexus, 'agentSummary').mockImplementation(
+      () => new Promise((resolve) => pending.push(resolve)),
+    );
+    await render(<Probe />);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[0](summaryOf(ended('available'))));
+    expect(left()).toEqual(['available']);
+    await act(async () => pending[1](summaryOf(ended('newest'))));
+    expect(left()).toEqual(['newest']);
+  });
+
+  it('marks a failed latest refresh unavailable while keeping known data', async () => {
+    const load = vi.spyOn(nexus, 'agentSummary').mockResolvedValue(summaryOf());
+    await render(<Probe />);
+    expect(current.summaryStatus).toBe('ready');
+    load.mockRejectedValue(new Error('offline'));
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(current.summaryStatus).toBe('unavailable');
+    expect(current.summary).not.toBeNull();
+  });
+
+  it('reports an unavailable summary instead of saying nobody waits', async () => {
+    vi.spyOn(nexus, 'agentSummary').mockRejectedValue(new Error('offline'));
+    await render(<Probe />);
+    expect(current.summaryStatus).toBe('unavailable');
+    expect(current.summary).toBeNull();
+  });
+
+  it('keeps the unavailable state while a retry is pending', async () => {
+    const load = vi
+      .spyOn(nexus, 'agentSummary')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(() => new Promise(() => undefined));
+    await render(<Probe />);
+    expect(current.summaryStatus).toBe('unavailable');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(current.summaryStatus).toBe('unavailable');
+  });
+
+  it('marks a request unavailable when its network promise never settles', async () => {
+    vi.useFakeTimers();
+    let requestSignal: AbortSignal | undefined;
+    const load = vi.spyOn(nexus, 'agentSummary').mockImplementation((signal) => {
+      requestSignal = signal;
+      // Simulate an intermediary that ignores AbortSignal and never settles.
+      return new Promise(() => undefined);
+    });
+    await render(<Probe />);
+    expect(current.summaryStatus).toBe('loading');
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(requestSignal?.aborted).toBe(true);
+      expect(current.summaryStatus).toBe('unavailable');
+    } finally {
+      delete (document as unknown as { hidden?: boolean }).hidden;
+    }
+  });
+
+  it('does not let an older failed request overwrite a newer success', async () => {
+    const pending: Array<{
+      resolve: (summary: AgentSummary) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    vi.spyOn(nexus, 'agentSummary').mockImplementation(
+      () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    );
+    await render(<Probe />);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(pending).toHaveLength(2);
+
+    await act(async () => pending[1].resolve(summaryOf(ended('newest-success'))));
+    expect(current.summaryStatus).toBe('ready');
+    await act(async () => pending[0].reject(new Error('older request failed')));
+    expect(current.summaryStatus).toBe('ready');
+    expect(left()).toEqual(['newest-success']);
+  });
+
+  it('marks a completion seen when it arrives after leaving its terminal', async () => {
+    let resolve: ((summary: AgentSummary) => void) | undefined;
+    vi.spyOn(nexus, 'agentSummary').mockImplementation(
+      () => new Promise((done) => (resolve = done)),
+    );
+    await render(<Probe open="terminal-left" />);
+    expect(current.finished).toEqual([]);
+    await render(<Probe />);
+    await act(async () => {
+      resolve?.(summaryOf(ended('terminal-left')));
+    });
+    expect(left()).toEqual([]);
   });
 });
 

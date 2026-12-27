@@ -9,6 +9,17 @@ export type PhoneTerminalTarget =
   /** Not a terminal, or an agent that must be started first. */
   | null;
 
+/** Small route-local identity fallback for a terminal missing from live lists. */
+export interface PhoneTerminalFallback {
+  runtimeId: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  providerId?: string;
+  state?: string;
+  needsYou?: boolean;
+}
+
 const isLive = (runtime: RuntimeSession) =>
   isLiveRuntimeState(runtime.state) || runtime.state === 'DETACHED';
 

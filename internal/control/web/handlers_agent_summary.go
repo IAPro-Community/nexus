@@ -17,6 +17,8 @@ const lowAccountPercent = 25
 type finishedAgentView struct {
 	Key         string    `json:"key"`
 	RuntimeID   string    `json:"runtime_id"`
+	RuntimeOpen bool      `json:"runtime_open"`
+	ProviderID  string    `json:"provider_id"`
 	ProjectID   string    `json:"project_id"`
 	ProjectName string    `json:"project_name"`
 	Title       string    `json:"title"`
@@ -31,11 +33,17 @@ type lowAccountView struct {
 	ResetAt          *time.Time `json:"reset_at,omitempty"`
 }
 
+type missionTargetView struct {
+	MissionID string `json:"mission_id"`
+	ProjectID string `json:"project_id"`
+}
+
 type agentSummaryView struct {
-	Waiting  []registry.RuntimeSession `json:"waiting"`
-	Missions int                       `json:"missions"`
-	Finished []finishedAgentView       `json:"finished"`
-	Account  *lowAccountView           `json:"account,omitempty"`
+	Waiting        []registry.RuntimeSession `json:"waiting"`
+	Missions       int                       `json:"missions"`
+	MissionTargets []missionTargetView       `json:"mission_targets"`
+	Finished       []finishedAgentView       `json:"finished"`
+	Account        *lowAccountView           `json:"account,omitempty"`
 }
 
 // handleAgentSummary answers what the phone shows above its agent list: who
@@ -47,18 +55,28 @@ func (s *Server) handleAgentSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	view := agentSummaryView{Waiting: []registry.RuntimeSession{}, Finished: []finishedAgentView{}}
+	view := agentSummaryView{
+		Waiting: []registry.RuntimeSession{}, MissionTargets: []missionTargetView{}, Finished: []finishedAgentView{},
+	}
 	pending, ok := s.waitingForUser(ctx)
 	if !ok {
 		// An empty answer would say that nobody waits.
 		writeError(w, http.StatusServiceUnavailable, "attention state unavailable")
 		return
 	}
+	missionTargets := make(map[string]struct{})
 	for _, item := range pending {
-		if item.runtimeID == "" {
-			view.Missions++
+		if item.runtimeID == "" && strings.TrimSpace(item.missionID) != "" {
+			key := strings.TrimSpace(item.projectID) + "\x00" + strings.TrimSpace(item.missionID)
+			if _, exists := missionTargets[key]; !exists {
+				missionTargets[key] = struct{}{}
+				view.MissionTargets = append(view.MissionTargets, missionTargetView{
+					MissionID: strings.TrimSpace(item.missionID), ProjectID: strings.TrimSpace(item.projectID),
+				})
+			}
 		}
 	}
+	view.Missions = len(view.MissionTargets)
 	if s.runtimeAttention != nil {
 		waiting, err := s.runtimeAttention(ctx)
 		if err != nil {
@@ -78,11 +96,12 @@ func (s *Server) handleAgentSummary(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, item := range ended {
-			if !notify.CategoryEnabled(finishedCategory(item.Reason)) {
+			if !notify.CategoryPreferenceEnabled(finishedCategory(item.Reason)) {
 				continue
 			}
 			view.Finished = append(view.Finished, finishedAgentView{
-				Key: item.Key, RuntimeID: item.Session.RuntimeID, ProjectID: item.Session.ProjectID,
+				Key: item.Key, RuntimeID: item.Session.RuntimeID, RuntimeOpen: item.RuntimeOpen,
+				ProviderID: item.Session.ProviderID, ProjectID: item.Session.ProjectID,
 				ProjectName: item.Session.ProjectName, Title: item.Session.Title,
 				Failed: item.Reason == nexus.FinishReasonError, FinishedAt: item.FinishedAt,
 			})

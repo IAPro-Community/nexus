@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
@@ -44,7 +46,7 @@ var (
 
 	// The reply the terminal echoes next to a yes/no question. The line still
 	// holds the question, but it is not another one.
-	ynTypedReply = regexp.MustCompile(`(?i)((?:\[y/n|\(y/n|\byes\s*/\s*no|\by\s*/\s*n)[\s:?>\])]*)(?:y|n|yes|no|s|sim|si|sí|nao|não)$`)
+	ynTypedReply = regexp.MustCompile(`(?i)(?:\[y/n|\(y/n|\byes\s*/\s*no|\by\s*/\s*n)[\s:?>\])]*(?:\([^()\r\n]{0,48}\)|default\s+[yn])?[\s:?>\])]*(?:yes|ye|y|no|não|nã|nao|na|n|sim|sí|si|s)(?:\s*(?:yes|ye|y|no|não|nã|nao|na|n|sim|sí|si|s))*$`)
 
 	questionPhrasePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)do you want to proceed\?`),
@@ -129,31 +131,36 @@ func ExtractOSCTitle(raw string) string {
 // PTY regex is only a TERMINAL-mode fallback: when ControlLevel is EVENTS/CONTROL_API
 // (structured provider events), ProcessChunk is a no-op for classification.
 type AttentionDetector struct {
-	mu                sync.Mutex
-	runtimeID         string
-	providerID        string
-	profileID         string
-	workspace         string
-	projectID         string
-	projectName       string
-	agentID           string
-	controlLevel      registry.ControlLevel
-	structuredEvents  bool
-	buffer            strings.Builder
-	lastState         registry.RuntimeState
-	lastReason        string
-	lastKind          string
-	lastPrompt        string
-	lastTitle         string
-	lastOSCTitle      string
-	oscTail           string
-	nativeStatus      bool
-	nativeRoot        bool // a report about the agent itself, not a sub-task, was seen
-	lastFingerprint   string
-	runtimeGeneration string
-	lastUpdateAt      time.Time
-	registry          *registry.Registry
-	onAttention       func(reason, context, dynamicTitle string, state registry.RuntimeState)
+	mu                    sync.Mutex
+	runtimeID             string
+	providerID            string
+	profileID             string
+	workspace             string
+	projectID             string
+	projectName           string
+	agentID               string
+	controlLevel          registry.ControlLevel
+	structuredEvents      bool
+	buffer                strings.Builder
+	lastState             registry.RuntimeState
+	lastReason            string
+	lastKind              string
+	lastPrompt            string
+	lastTitle             string
+	lastOSCTitle          string
+	oscTail               string
+	nativeStatus          bool
+	nativeRoot            bool // a report about the agent itself, not a sub-task, was seen
+	lastFingerprint       string
+	lastYNBaseFingerprint string
+	lastYNReaskCount      int
+	lastYNConsumedInput   uint64
+	ynInputSerial         uint64
+	ynInputBuffer         string
+	runtimeGeneration     string
+	lastUpdateAt          time.Time
+	registry              *registry.Registry
+	onAttention           func(reason, context, dynamicTitle string, state registry.RuntimeState)
 }
 
 // NewAttentionDetector creates an attention detector for a session.
@@ -205,6 +212,48 @@ func (d *AttentionDetector) SetRegistry(reg *registry.Registry) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.registry = reg
+}
+
+// ObserveTerminalInput records a complete yes/no answer without clearing the
+// pending prompt. A later unanswered prompt can then be distinguished from a
+// repaint of the already answered line, even after the output buffer rolls.
+func (d *AttentionDetector) ObserveTerminalInput(data []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.lastKind != AttentionNeedsUser || d.lastPrompt != PromptKindYN {
+		d.ynInputBuffer = ""
+		return
+	}
+
+	for _, char := range string(data) {
+		switch char {
+		case '\r', '\n':
+			if isYNAnswer(d.ynInputBuffer) {
+				d.ynInputSerial++
+			}
+			d.ynInputBuffer = ""
+		case '\b', 0x7f:
+			runes := []rune(d.ynInputBuffer)
+			if len(runes) > 0 {
+				d.ynInputBuffer = string(runes[:len(runes)-1])
+			}
+		default:
+			if unicode.IsPrint(char) && len([]rune(d.ynInputBuffer)) < 16 {
+				d.ynInputBuffer += string(char)
+			} else if unicode.IsControl(char) {
+				d.ynInputBuffer = ""
+			}
+		}
+	}
+}
+
+func isYNAnswer(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "y", "ye", "yes", "n", "na", "nao", "não", "nã", "no", "s", "si", "sí", "sim":
+		return true
+	default:
+		return false
+	}
 }
 
 // SetRuntimeGeneration binds this detector to one SessionHost incarnation.
@@ -306,8 +355,9 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	if d.buffer.Len() > 8192 {
 		s := d.buffer.String()
+		retained := s[len(s)-4096:]
 		d.buffer.Reset()
-		d.buffer.WriteString(s[len(s)-4096:])
+		d.buffer.WriteString(retained)
 	}
 
 	cleanText := stripANSIKeepNewlines(d.buffer.String())
@@ -415,11 +465,30 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	if kind == AttentionNeedsUser || kind == AttentionError {
 		episode := errorFingerprintContext(kind, attentionCtx, time.Now())
 		if promptKind == PromptKindYN {
-			if count := answeredBefore(cleanText, attentionCtx); count > 0 {
-				episode += "|again " + strconv.Itoa(count)
+			baseFingerprint := attentionFingerprint(d.runtimeID, promptKind, episode)
+			if baseFingerprint != d.lastYNBaseFingerprint {
+				d.lastYNBaseFingerprint = baseFingerprint
+				d.lastYNReaskCount = 0
+				d.lastYNConsumedInput = d.ynInputSerial
+			} else if d.ynInputSerial > d.lastYNConsumedInput && !ynTypedReply.MatchString(lastLine) {
+				d.lastYNReaskCount += int(d.ynInputSerial - d.lastYNConsumedInput)
+				d.lastYNConsumedInput = d.ynInputSerial
 			}
+			if d.lastYNReaskCount > 0 {
+				episode += "|again " + strconv.Itoa(d.lastYNReaskCount)
+			}
+		} else {
+			d.lastYNBaseFingerprint = ""
+			d.lastYNReaskCount = 0
+			d.lastYNConsumedInput = d.ynInputSerial
+			d.ynInputBuffer = ""
 		}
 		fingerprint = attentionFingerprint(d.runtimeID, promptKind, episode)
+	} else {
+		d.lastYNBaseFingerprint = ""
+		d.lastYNReaskCount = 0
+		d.lastYNConsumedInput = d.ynInputSerial
+		d.ynInputBuffer = ""
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
@@ -679,6 +748,11 @@ func (d *AttentionDetector) Clear() {
 	d.lastKind = AttentionIdle
 	d.lastPrompt = PromptKindNone
 	d.lastFingerprint = ""
+	d.lastYNBaseFingerprint = ""
+	d.lastYNReaskCount = 0
+	d.lastYNConsumedInput = d.ynInputSerial
+	d.ynInputBuffer = ""
+	d.ynInputSerial = 0
 	d.nativeStatus = false
 	d.nativeRoot = false
 	d.lastState = registry.StateStopped
@@ -727,20 +801,16 @@ func classifyQuestionnaire(lines []string) (context string, promptKind string) {
 }
 
 func withoutTypedReply(line string) string {
-	return strings.TrimSpace(ynTypedReply.ReplaceAllString(line, "$1"))
-}
-
-// answeredBefore counts earlier answers to the same question, so asking it
-// again right after a reply is a new request and echoing the reply is not.
-func answeredBefore(cleanText, question string) int {
-	count := 0
-	lines := recentUsefulLines(cleanText, 64)
-	for i, line := range lines {
-		if asked := withoutTypedReply(line); i < len(lines)-1 && asked != line && strings.HasSuffix(question, asked) {
-			count++
-		}
+	line = strings.TrimSpace(line)
+	markers := ynTokenPattern.FindAllStringIndex(line, -1)
+	if len(markers) == 0 {
+		return line
 	}
-	return count
+	marker := markers[len(markers)-1]
+	if strings.TrimSpace(line[marker[1]:]) == "" {
+		return line
+	}
+	return strings.TrimSpace(line[:marker[1]])
 }
 
 func classifyNeedsUser(lines []string) (context string, promptKind string) {
@@ -1029,7 +1099,7 @@ func formatDesktopAttentionBody(promptKind, context string) string {
 // stripANSIKeepNewlines removes CSI/OSC chrome but keeps line breaks so the
 // classifier can inspect only the last useful lines fail-closed.
 func stripANSIKeepNewlines(str string) string {
-	var b strings.Builder
+	out := make([]byte, 0, len(str))
 	inEsc := false
 	for i := 0; i < len(str); i++ {
 		c := str[i]
@@ -1043,10 +1113,26 @@ func stripANSIKeepNewlines(str string) string {
 			}
 			continue
 		}
-		if c == '\n' || c == '\t' || c >= 32 {
-			b.WriteByte(c)
+		switch c {
+		case '\n', '\t':
+			out = append(out, c)
+		case '\r':
+			if i+1 < len(str) && str[i+1] == '\n' {
+				continue
+			}
+			if lineStart := bytes.LastIndexByte(out, '\n') + 1; lineStart < len(out) {
+				out = out[:lineStart]
+			}
+		case '\b':
+			if lineStart := bytes.LastIndexByte(out, '\n') + 1; lineStart < len(out) {
+				_, size := utf8.DecodeLastRune(out[lineStart:])
+				out = out[:len(out)-size]
+			}
+		default:
+			if c >= 32 {
+				out = append(out, c)
+			}
 		}
-		// drop other controls including \r
 	}
-	return b.String()
+	return string(out)
 }

@@ -52,12 +52,17 @@ import { useAgentSummary } from '../features/mobile/useAgentSummary';
 import { MobileNav } from '../features/mobile/MobileNav';
 import { mobileMoreItems } from '../features/mobile/mobileMoreItems';
 import { PhoneTerminals } from '../features/mobile/PhoneTerminals';
-import { lastPhoneTerminal, phoneTerminalTarget } from '../features/mobile/phoneTerminalRoute';
+import {
+  lastPhoneTerminal,
+  phoneTerminalTarget,
+  type PhoneTerminalFallback,
+} from '../features/mobile/phoneTerminalRoute';
 import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
 import { sweepExpiredDiffAskDrafts } from '../features/agents/diffAskDrafts';
 import { sweepExpiredTerminalDrafts } from '../features/mobile/terminalDraft';
 import { usePushSubscriptionChangeListener } from '../shared/usePushNotifications';
 import { useAppBadge } from '../shared/useAppBadge';
+import { useSessionRole } from '../shared/useSessionRole';
 
 const CommandPalette = React.lazy(() =>
   import('./commands/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -599,6 +604,7 @@ const WorkspaceCoordinator: React.FC<{
   const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED } = useOptionalFeatures();
   const compact = useCompactViewport();
   const { t } = useTranslation();
+  const sessionRole = useSessionRole();
   const navigate = useNavigate();
   const location = useLocation();
   const workspace = useWorkspace();
@@ -641,10 +647,21 @@ const WorkspaceCoordinator: React.FC<{
   // as a desktop command. openKind is declared later in the component, so the
   // subscription reads it through a ref (no re-subscribe on every render).
   const openPhoneTerminal = useCallback(
-    (runtimeId: string, projectId = '', replace = false) => {
-      const known = data.projects.some((entry) => entry.id === projectId);
-      navigate(buildProjectRoute(known ? projectId : project.id, 'terminals', runtimeId), {
+    (
+      runtimeId: string,
+      projectId = '',
+      replace = false,
+      fallbackSession?: PhoneTerminalFallback,
+    ) => {
+      const requestedProjectId = projectId || fallbackSession?.projectId || '';
+      const known = data.projects.some((entry) => entry.id === requestedProjectId);
+      const targetProjectId = known ? requestedProjectId : project.id;
+      const terminalFallback = fallbackSession
+        ? { ...fallbackSession, projectId: targetProjectId }
+        : undefined;
+      navigate(buildProjectRoute(targetProjectId, 'terminals', runtimeId), {
         replace,
+        state: terminalFallback ? { terminalFallback } : null,
       });
     },
     [data.projects, navigate, project.id],
@@ -836,7 +853,9 @@ const WorkspaceCoordinator: React.FC<{
     : null;
   const agentSummary = useAgentSummary(
     compact,
-    phoneTerminal?.kind === 'runtime' ? phoneTerminal.runtimeId : '',
+    sessionRole === 'controller' && phoneTerminal?.kind === 'runtime'
+      ? phoneTerminal.runtimeId
+      : '',
   );
   const lastSyncedRouteRef = useRef<string>('');
   useEffect(() => {
@@ -1926,7 +1945,10 @@ const WorkspaceCoordinator: React.FC<{
   const mobileNav = compact ? (
     <MobileNav
       active={mobileTabForRoute(parsedRoute)}
-      needsYou={countNeedsYou(agentSections)}
+      needsYou={
+        countNeedsYou(agentSections) +
+        (COMPOSER_FLOW_ENABLED ? (agentSummary.summary?.missions ?? 0) : 0)
+      }
       onAgents={() => navigate('/agents')}
       onTerminal={openTerminals}
       onProject={() => openKind('overview')}
@@ -1996,16 +2018,58 @@ const WorkspaceCoordinator: React.FC<{
             <AgentInbox
               projectId={project.id}
               sections={agentSections}
-              onOpen={(item) => openPhoneTerminal(item.runtime.runtime_id, item.projectId)}
+              onOpen={(item) =>
+                openPhoneTerminal(item.runtime.runtime_id, item.projectId, false, {
+                  runtimeId: item.runtime.runtime_id,
+                  projectId: item.projectId,
+                  projectName: item.projectName,
+                  title: item.title,
+                  providerId: item.runtime.provider_id || item.runtime.provider || undefined,
+                  state: t(`notifications.radarState.${item.kind}`),
+                  needsYou: item.kind === 'needs_user',
+                })
+              }
               onNewAgent={() => setNewAgentOpen(true)}
               onReview={(item) =>
                 navigate('/agents', { state: { review: item.runtime.runtime_id } })
               }
               summary={agentSummary.summary}
+              summaryStatus={agentSummary.summaryStatus}
               finished={agentSummary.finished}
-              onOpenFinished={(item) => openPhoneTerminal(item.runtime_id, item.project_id)}
-              onDismissFinished={() => agentSummary.markSeen(agentSummary.finished)}
-              onOpenMissions={COMPOSER_FLOW_ENABLED ? () => openKind('missions') : undefined}
+              onOpenFinished={(item) => {
+                const targetProjectID = data.projects.some((entry) => entry.id === item.project_id)
+                  ? item.project_id
+                  : project.id;
+                if (item.runtime_open) {
+                  openPhoneTerminal(item.runtime_id, targetProjectID, false, {
+                    runtimeId: item.runtime_id,
+                    projectId: targetProjectID,
+                    projectName: item.project_name,
+                    title: item.title,
+                    providerId: item.provider_id,
+                    state: t(item.failed ? 'mobile.summary.failed' : 'mobile.summary.finished'),
+                    needsYou: false,
+                  });
+                  return;
+                }
+                agentSummary.markSeen([item]);
+                // A finished row can outlive its terminal. Return to that
+                // project's agents instead of opening a dead runtime route.
+                navigate(buildProjectRoute(targetProjectID, 'agents'));
+              }}
+              onDismissFinished={(items) => agentSummary.markSeen(items)}
+              onOpenMissions={
+                COMPOSER_FLOW_ENABLED
+                  ? (target) =>
+                      navigate(
+                        buildProjectRoute(
+                          target?.project_id || project.id,
+                          'missions',
+                          target?.mission_id,
+                        ),
+                      )
+                  : undefined
+              }
             />
           ) : phoneTerminal ? (
             <PhoneTerminals
@@ -2014,7 +2078,19 @@ const WorkspaceCoordinator: React.FC<{
               sections={agentSections}
               runtimes={data.runtimes}
               initialPrompt={(location.state as { prompt?: string } | null)?.prompt}
-              onInitialPromptStored={() => navigate(location, { replace: true, state: null })}
+              fallbackSession={
+                (location.state as { terminalFallback?: PhoneTerminalFallback } | null)
+                  ?.terminalFallback
+              }
+              onInitialPromptStored={() => {
+                const terminalFallback = (
+                  location.state as { terminalFallback?: PhoneTerminalFallback } | null
+                )?.terminalFallback;
+                navigate(location, {
+                  replace: true,
+                  state: terminalFallback ? { terminalFallback } : null,
+                });
+              }}
               onBack={() => navigate('/agents')}
               onOpen={openPhoneTerminal}
               onOpenAgent={openPhoneAgent}

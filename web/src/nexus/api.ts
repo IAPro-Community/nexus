@@ -152,15 +152,26 @@ export interface AgentSummary {
   waiting: RuntimeSession[];
   /** Missions that wait for a decision. */
   missions: number;
+  /** Project route for each mission, newest first. */
+  mission_targets: MissionTarget[];
   /** Ended their work and did not start again; newest first. */
   finished: FinishedAgent[];
   /** The tightest account in use, only when it is running low. */
   account?: LowAccount;
 }
 
+export interface MissionTarget {
+  mission_id: string;
+  project_id: string;
+}
+
 export interface FinishedAgent {
   key: string;
   runtime_id: string;
+  /** Whether the runtime session host is still live. */
+  runtime_open: boolean;
+  /** Provider for a finished runtime that is no longer in the active list. */
+  provider_id?: string;
   project_id: string;
   project_name: string;
   title: string;
@@ -1762,7 +1773,8 @@ export const nexus = {
       { method: 'DELETE' },
     ),
   /** What the phone shows above its agent list. */
-  agentSummary: () => request<AgentSummary>('/api/v1/agents/summary'),
+  agentSummary: (signal?: AbortSignal) =>
+    request<AgentSummary>('/api/v1/agents/summary', { signal }),
   pushState: () => request<PushState>('/api/v1/push/state'),
   /** How many requests wait for the user; the number on the app icon. */
   pushWaiting: () => request<{ waiting: number }>('/api/v1/push/waiting'),

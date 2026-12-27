@@ -2204,7 +2204,7 @@ export const en = {
       'Tap New to choose project, account and request. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
-      'Whoever is waiting for your answer comes first, and you can answer right there. Next comes who finished since your last visit.',
+      'Agents waiting for your answer come first. Follow missions in the right project, see who finished, and keep an eye on accounts in use. Dismissing shows the next results in groups of three.',
     terminalMissionRecoveryTitle: 'Resume or cancel Mission admission',
     terminalMissionRecoveryBody:
       'If the terminal reconnects while a Mission is being admitted, Nexus shows its current state and lets you cancel explicitly. The request is never resent automatically.',
@@ -2378,7 +2378,7 @@ export const en = {
       'New starts an agent with the last account you used. When it completes, View changes shows the files, verification evidence linked to the revision, and lets you ask for a change. A refusal is shown separately from a connection failure; the comment stays saved for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
-      'First, whoever waits for you: answer in the list or tap the agent to open its terminal. Then who finished since your last visit and the account in use that is running low.',
+      'First, whoever waits for you: answer in the list or open the agent. Missions take you to the right project. Then see finished work and low accounts in use; dismissing reveals the next three results.',
     managerUsageTitle: 'See how usage evolved',
     managerUsageBody:
       'The charts only use recorded readings. Gaps are shown as gaps, and the period can be 7, 30 or 90 days.',
@@ -4696,6 +4696,8 @@ export const en = {
     nobodyWaits: 'Nobody is waiting for your answer',
     summary: {
       label: 'Summary',
+      checking: 'Checking who needs you…',
+      unavailable: 'Could not check right now.',
       missions: '{{count}} missions need you',
       missions_one: '1 mission needs you',
       missions_other: '{{count}} missions need you',

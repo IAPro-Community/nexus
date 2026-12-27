@@ -3,7 +3,8 @@ import { Bot, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState, InlineAlert } from '../../design-system';
 import { FeatureTour } from '../work/FeatureTour';
-import type { AgentSummary, FinishedAgent } from '../../nexus/api';
+import { asArray } from '../../lib/safeArray';
+import type { AgentSummary, FinishedAgent, MissionTarget } from '../../nexus/api';
 import { AgentInboxRow } from './AgentInboxRow';
 import { AgentSummaryBand } from './AgentSummaryBand';
 import { countNeedsYou, type AgentInboxItem, type AgentInboxSection } from './agentInboxModel';
@@ -20,12 +21,13 @@ export const AgentInbox: React.FC<{
   onNewAgent: () => void;
   onReview: (item: AgentInboxItem) => void;
   summary: AgentSummary | null;
+  summaryStatus: 'loading' | 'ready' | 'unavailable';
   /** Ends not opened nor dismissed on this phone. */
   finished: FinishedAgent[];
   onOpenFinished: (item: FinishedAgent) => void;
-  onDismissFinished: () => void;
+  onDismissFinished: (items: FinishedAgent[]) => void;
   /** Absent while missions are turned off. */
-  onOpenMissions?: () => void;
+  onOpenMissions?: (target?: MissionTarget) => void;
 }> = ({
   projectId,
   sections,
@@ -33,6 +35,7 @@ export const AgentInbox: React.FC<{
   onNewAgent,
   onReview,
   summary,
+  summaryStatus,
   finished,
   onOpenFinished,
   onDismissFinished,
@@ -40,25 +43,33 @@ export const AgentInbox: React.FC<{
 }) => {
   const { t } = useTranslation();
   const role = useSessionRole();
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
   const viewer = role === 'viewer';
   const waiting = countNeedsYou(sections);
   const missions = onOpenMissions ? (summary?.missions ?? 0) : 0;
+  const missionTargets = asArray<MissionTarget>(summary?.mission_targets);
   // News never pushes down a question that waits for an answer.
   const band = (
     <AgentSummaryBand
       missions={missions}
+      missionTargets={missionTargets}
       finished={finished}
       account={summary?.account}
       onOpenMissions={onOpenMissions}
       onOpen={onOpenFinished}
-      onDismiss={onDismissFinished}
+      onDismiss={(items) => {
+        onDismissFinished(items);
+        requestAnimationFrame(() => titleRef.current?.focus());
+      }}
     />
   );
   return (
     <div className={styles.inbox} data-feature-tour-scope data-tour="mobile-agent-inbox">
       <header className={styles.header}>
         <div>
-          <h1>{t('nav.agents')}</h1>
+          <h1 ref={titleRef} tabIndex={-1}>
+            {t('nav.agents')}
+          </h1>
           <p className={styles.statusLine} role="status">
             <span
               className={styles.statusDot}
@@ -70,7 +81,11 @@ export const AgentInbox: React.FC<{
                 ? t('mobile.waitingForYou', { count: waiting })
                 : missions > 0
                   ? t('mobile.summary.missions', { count: missions })
-                  : t('mobile.nobodyWaits')}
+                  : summaryStatus === 'ready'
+                    ? t('mobile.nobodyWaits')
+                    : summaryStatus === 'loading'
+                      ? t('mobile.summary.checking')
+                      : t('mobile.summary.unavailable')}
             </span>
           </p>
         </div>

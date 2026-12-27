@@ -6,7 +6,11 @@ import type { RuntimeSession } from '../../types';
 import { agentTitle, type AgentInboxSection } from './agentInboxModel';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
-import { rememberPhoneTerminal, type PhoneTerminalTarget } from './phoneTerminalRoute';
+import {
+  rememberPhoneTerminal,
+  type PhoneTerminalFallback,
+  type PhoneTerminalTarget,
+} from './phoneTerminalRoute';
 import { findHarnessProfile } from './terminalProfiles';
 import { useSessionRole } from '../../shared/useSessionRole';
 
@@ -16,16 +20,23 @@ export const PhoneTerminals: React.FC<{
   projectId: string;
   sections: AgentInboxSection[];
   runtimes: RuntimeSession[];
+  fallbackSession?: PhoneTerminalFallback;
   initialPrompt?: string;
   onInitialPromptStored?: () => void;
   onBack: () => void;
-  onOpen: (runtimeId: string, projectId: string, replace?: boolean) => void;
+  onOpen: (
+    runtimeId: string,
+    projectId: string,
+    replace?: boolean,
+    fallbackSession?: PhoneTerminalFallback,
+  ) => void;
   onOpenAgent: (agentId: string, projectId: string) => void;
 }> = ({
   target,
   projectId,
   sections,
   runtimes,
+  fallbackSession,
   initialPrompt,
   onInitialPromptStored,
   onBack,
@@ -52,6 +63,19 @@ export const PhoneTerminals: React.FC<{
       })),
     );
     const listed = new Set(agents.map((session) => session.runtimeId));
+    const fallback =
+      fallbackSession?.runtimeId === runtimeId && !listed.has(runtimeId)
+        ? [
+            {
+              runtimeId,
+              projectId: fallbackSession.projectId || projectId,
+              title: fallbackSession.title,
+              projectName: fallbackSession.projectName,
+              state: fallbackSession.state || '',
+              needsYou: fallbackSession.needsYou ?? false,
+            },
+          ]
+        : [];
     const others = runtimes
       .filter(
         (runtime) =>
@@ -67,8 +91,8 @@ export const PhoneTerminals: React.FC<{
         state: '',
         needsYou: false,
       }));
-    return [...agents, ...others];
-  }, [projectId, runtimeId, runtimes, sections, t]);
+    return [...agents, ...fallback, ...others];
+  }, [fallbackSession, projectId, runtimeId, runtimes, sections, t]);
   const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
   const agentId = runtime?.agent_id;
   const stableAgentId =
@@ -103,14 +127,28 @@ export const PhoneTerminals: React.FC<{
       runtimeId={runtimeId}
       draftKey={stableAgentId || runtimeId}
       provider={
-        runtime?.provider_id || runtime?.provider || findHarnessProfile(runtimeId.split('-')[0])?.id
+        runtime?.provider_id ||
+        runtime?.provider ||
+        (fallbackSession?.runtimeId === runtimeId ? fallbackSession.providerId : undefined) ||
+        findHarnessProfile(runtimeId.split('-')[0])?.id
       }
       initialPrompt={initialPrompt}
       onInitialPromptStored={onInitialPromptStored}
-      projectId={projectId}
+      projectId={
+        fallbackSession?.runtimeId === runtimeId
+          ? fallbackSession.projectId || projectId
+          : projectId
+      }
       sessions={sessions}
       onBack={onBack}
-      onSelect={(session) => onOpen(session.runtimeId, session.projectId, true)}
+      onSelect={(session) =>
+        onOpen(
+          session.runtimeId,
+          session.projectId,
+          true,
+          session.runtimeId === fallbackSession?.runtimeId ? fallbackSession : undefined,
+        )
+      }
       onRuntimeChanged={(next) => onOpen(next, projectId, true)}
       onRestart={
         stableAgentId

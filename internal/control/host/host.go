@@ -520,10 +520,16 @@ func (sh *SessionHost) writeTerminalInput(data []byte) error {
 		nexusruntime.TraceTerminalBytes(sh.session.RuntimeID, "host.pty.write", data)
 		written, err = backend.Write(data)
 	}
-	if err == nil && written != len(data) {
+	if err != nil {
+		return err
+	}
+	if written != len(data) {
 		return io.ErrShortWrite
 	}
-	return err
+	if sh.detector != nil {
+		sh.detector.ObserveTerminalInput(data)
+	}
+	return nil
 }
 
 func (sh *SessionHost) normalizeShellPipeInputLocked(data []byte) []byte {

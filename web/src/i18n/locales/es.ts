@@ -2224,7 +2224,7 @@ export const es = {
       'Toca Nuevo para elegir proyecto, cuenta y petición. En los agentes completados, Ver cambios muestra cada archivo y la evidencia de verificación vinculada a la revisión. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar. El rechazo se muestra por separado de un fallo de conexión; las peticiones sin enviar quedan en este dispositivo hasta 24 horas.',
     mobileInboxTitle: 'Agentes en el móvil',
     mobileInboxBody:
-      'Quien espera tu respuesta aparece primero, y puedes responder ahí mismo. Después viene quien terminó desde tu última visita.',
+      'Primero aparecen los agentes que esperan tu respuesta. Sigue las misiones en el proyecto correcto, consulta quién terminó y vigila las cuentas en uso. Al descartar, aparecen los siguientes resultados en grupos de tres.',
     terminalMissionRecoveryTitle: 'Retomar o cancelar la admisión de Mission',
     terminalMissionRecoveryBody:
       'Si el terminal se reconecta mientras se admite una Mission, Nexus muestra el estado actual y permite cancelarla explícitamente. La solicitud nunca se reenvía automáticamente.',
@@ -2400,7 +2400,7 @@ export const es = {
       'Nuevo inicia un agente con la última cuenta usada. Cuando termina, Ver cambios muestra los archivos, la evidencia de verificación vinculada a la revisión y permite pedir un ajuste. El rechazo se muestra por separado de un fallo de conexión; el comentario queda guardado hasta 24 horas.',
     mobileInboxTitle: 'Agentes en el móvil',
     mobileInboxBody:
-      'Primero, quien te espera: responde en la lista o toca el agente para abrir su terminal. Después, quien terminó desde tu última visita y la cuenta en uso que se está agotando.',
+      'Primero, quien te espera: responde en la lista o abre el agente. Las misiones te llevan al proyecto correcto. Después verás los trabajos terminados y las cuentas en uso con poco saldo; al descartar aparecen los siguientes tres resultados.',
     managerUsageTitle: 'Mira cómo evolucionó el uso',
     managerUsageBody:
       'Los gráficos solo usan lecturas registradas. Los vacíos se muestran como vacíos y el período puede ser de 7, 30 o 90 días.',
@@ -4748,6 +4748,8 @@ export const es = {
     nobodyWaits: 'Nadie espera tu respuesta',
     summary: {
       label: 'Resumen',
+      checking: 'Comprobando quién necesita tu respuesta…',
+      unavailable: 'No se pudo comprobar ahora.',
       missions: '{{count}} misiones te necesitan',
       missions_one: '1 misión te necesita',
       missions_other: '{{count}} misiones te necesitan',

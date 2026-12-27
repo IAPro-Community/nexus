@@ -79,13 +79,59 @@ func TestThePhoneStillLearnsHoursLaterWhoFinished(t *testing.T) {
 	see(agentIn("working", "WORKING"), 0)
 	see(done, 40*time.Second)
 	see(done, 45*time.Second)
-	if later := see(done, 3*time.Hour); len(watcher.Pending("", later)) != 0 || len(watcher.Ended(later)) != 1 {
+	later := start.Add(3 * time.Hour)
+	watcher.Observe(nil, later) // the completed terminal was closed on the computer
+	if len(watcher.Pending("", later)) != 0 || len(watcher.Ended(later)) != 1 {
 		t.Fatal("hours later the notice is gone but the phone still tells it")
 	}
-	if later := see(done, 25*time.Hour); len(watcher.Ended(later)) != 0 {
+	later = start.Add(25 * time.Hour)
+	watcher.Observe(nil, later)
+	if len(watcher.Ended(later)) != 0 {
 		t.Fatal("an end is not news forever")
 	}
 	if later := see(agentIn("working", "WORKING"), 26*time.Hour); len(watcher.Ended(later)) != 0 {
 		t.Fatal("an agent that works again has not finished")
+	}
+}
+
+func TestAgentFinishWatcherIgnoresOlderSnapshots(t *testing.T) {
+	watcher, start := NewAgentFinishWatcher(), time.Unix(1000, 0)
+	working := agentIn("working", "WORKING")
+	working.UpdatedAt = start
+	done := agentIn("completed", "TASK_COMPLETED")
+	done.UpdatedAt = start.Add(40 * time.Second)
+	watcher.Observe([]registry.RuntimeSession{working}, start)
+	watcher.Observe([]registry.RuntimeSession{done}, start.Add(40*time.Second))
+	finished := watcher.Observe([]registry.RuntimeSession{done}, start.Add(45*time.Second))
+	if len(finished) != 1 || !finished[0].RuntimeOpen {
+		t.Fatalf("expected completion after settle interval, got %+v", finished)
+	}
+	olderWorking := working
+	olderWorking.UpdatedAt = start.Add(30 * time.Second)
+	olderWorking.HostGeneration = 1 // a delayed snapshot from a replaced host
+	finished = watcher.Observe([]registry.RuntimeSession{olderWorking}, start.Add(46*time.Second))
+	ended := watcher.Ended(start.Add(46 * time.Second))
+	if len(finished) != 1 || len(ended) != 1 || finished[0].Key != ended[0].Key {
+		t.Fatalf("an older working snapshot must not erase or recreate the completion: %+v", finished)
+	}
+}
+
+func TestAgentFinishWatcherSeparatesClosedRuntimeFromPhoneHistory(t *testing.T) {
+	watcher, start := NewAgentFinishWatcher(), time.Unix(1000, 0)
+	watcher.Observe([]registry.RuntimeSession{agentIn("working", "WORKING")}, start)
+	done := agentIn("completed", "TASK_COMPLETED")
+	watcher.Observe([]registry.RuntimeSession{done}, start.Add(40*time.Second))
+	watcher.Observe([]registry.RuntimeSession{done}, start.Add(45*time.Second))
+
+	closedAt := start.Add(46 * time.Second)
+	if got := watcher.Observe(nil, closedAt); len(got) != 0 {
+		t.Fatalf("closing a finished terminal must clear the HUD result: %+v", got)
+	}
+	if got := watcher.Pending("", closedAt); len(got) != 0 {
+		t.Fatalf("a closed terminal must not remain in the HUD queue: %+v", got)
+	}
+	ended := watcher.Ended(closedAt)
+	if len(ended) != 1 || ended[0].RuntimeOpen {
+		t.Fatalf("the phone keeps the result but marks its runtime closed: %+v", ended)
 	}
 }

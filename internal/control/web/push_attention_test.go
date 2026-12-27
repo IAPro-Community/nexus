@@ -55,12 +55,16 @@ func TestAttentionTrackerNotifiesOnlyNewEpisodes(t *testing.T) {
 
 func TestAttentionSnapshotPrefersQuestion(t *testing.T) {
 	item := attentionItem("run-a", runner.AttentionRequireUser)
+	item.ProjectID = "project-a"
 	snapshot := snapshotFromAttention(item)
 	if snapshot.summary != "Qual versão devo publicar?" {
 		t.Fatalf("summary = %q", snapshot.summary)
 	}
 	if snapshot.state != string(runner.StateBlockedNeedsUser) {
 		t.Fatalf("state = %q", snapshot.state)
+	}
+	if snapshot.projectID != "project-a" {
+		t.Fatalf("project id = %q", snapshot.projectID)
 	}
 	if got := snapshotFromAttention(nil); got.missionID != "" {
 		t.Fatal("nil item must not panic or invent an id")

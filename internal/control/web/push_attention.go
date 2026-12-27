@@ -126,6 +126,7 @@ func snapshotFromAttention(item *runner.AttentionItem) attentionSnapshot {
 		state:      string(item.State),
 		reasonCode: item.ReasonCode,
 		summary:    firstNonEmpty(item.Question, item.Summary, item.Impact),
+		projectID:  item.ProjectID,
 	}
 }
 
