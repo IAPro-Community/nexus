@@ -213,13 +213,18 @@ func TestRecoverMissionRunsReportsFeatureDisableAtWorkerAdmission(t *testing.T) 
 }
 
 func TestMissionAdmissionSettingsReadFailureDoesNotPersistFeatureOffPause(t *testing.T) {
-	dataPath := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(dataPath, []byte("file"), 0o600); err != nil {
+	// The settings are a folder: unreadable on every system. A data directory
+	// that is a file would mean "no settings saved" on Windows instead.
+	dataPath := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dataPath, "features.json"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("NEXUS_DATA_DIR", dataPath)
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
 	t.Setenv("NEXUS_FEATURE_MISSIONS", "")
+	if _, err := advancedFeatureEnabledWithError(FeatureMissions); err == nil {
+		t.Fatal("the fixture must make the settings unreadable")
+	}
 	repo := runner.NewMemoryRunRepository()
 	const runID = "run-settings-read-failure"
 	if err := repo.SaveRun(context.Background(), &runner.MissionRun{
