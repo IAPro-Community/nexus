@@ -207,6 +207,7 @@ export const en = {
 
       openPendingCount: '{{count}} items need you — open the radar',
       pendingCount: '{{count}} pending',
+      morePending: '+{{count}} more attention items',
     },
     shell: {
       sourceProvider: 'Reported by the provider',
@@ -253,6 +254,12 @@ export const en = {
         'The Core disabled the projection. Check the NEXUS_DISABLE_HUD configuration.',
       projectionPendingDetail:
         'The connection or projection is not ready yet. The HUD stays accessible.',
+      staleBadge: 'Stale',
+      attentionStale: 'Failed to refresh attention. Showing the last valid reading.',
+      attentionStaleAt: 'Failed to refresh attention. Last valid reading at {{time}}.',
+      paceEstimate: 'Estimated exhaustion trend: {{date}}',
+      paceStale: 'Failed to refresh consumption pace. Showing the last valid reading.',
+      paceStaleAt: 'Failed to refresh consumption pace. Last valid reading at {{time}}.',
       moveHint: 'Move Nexus HUD with the arrow keys or by dragging',
       activeAccount: 'Active account',
       featuredResource: 'Featured resource',

@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Segmented, Select, Switch } from '../../design-system';
+import { Badge, InlineAlert, Segmented, Select, Switch } from '../../design-system';
+import { nexus } from '../../nexus/api';
 import { SettingsCard } from '../../shared/SettingsCard';
 import { SettingsRow } from '../../shared/SettingsRow';
 import {
   loadHudPreferences,
+  resolveWebHudStatus,
   saveHudPreferences,
   type HudMode,
   type HudPresentationPreferences,
+  type WebHudStatus,
 } from './hudModel';
 
 const MODES: readonly HudMode[] = [
@@ -30,12 +33,33 @@ const CONTENT = [
 export const HudSettings: React.FC = () => {
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<HudPresentationPreferences>(() => loadHudPreferences());
+  const [serverStatus, setServerStatus] = useState<WebHudStatus>('hidden');
 
   useEffect(() => {
     const sync = () => setPrefs(loadHudPreferences());
     window.addEventListener('nexus:hud-preferences', sync);
     return () => window.removeEventListener('nexus:hud-preferences', sync);
   }, []);
+
+  useEffect(() => {
+    if (!prefs.enabled) {
+      setServerStatus('hidden');
+      return;
+    }
+    let active = true;
+    void nexus
+      .getHUDState()
+      .then((res) => {
+        if (!active) return;
+        setServerStatus(resolveWebHudStatus(true, res?.enabled, Boolean(res?.state), false));
+      })
+      .catch(() => {
+        if (active) setServerStatus('unavailable');
+      });
+    return () => {
+      active = false;
+    };
+  }, [prefs.enabled]);
 
   const patch = (changes: Partial<HudPresentationPreferences>) => {
     const next = { ...prefs, ...changes };
@@ -56,6 +80,20 @@ export const HudSettings: React.FC = () => {
           label={t('hud.settings.enable')}
           description={t('hud.settings.enableDescription')}
         />
+        {prefs.enabled && (serverStatus === 'disabled' || serverStatus === 'unavailable') ? (
+          <InlineAlert
+            tone="warning"
+            title={
+              serverStatus === 'disabled'
+                ? t('hud.shell.projectionDisabled')
+                : t('hud.shell.dataUnavailable')
+            }
+          >
+            {serverStatus === 'disabled'
+              ? t('hud.shell.projectionDisabledDetail')
+              : t('hud.shell.projectionPendingDetail')}
+          </InlineAlert>
+        ) : null}
         <SettingsRow label={t('hud.settings.modeLabel')}>
           <Select
             aria-label={t('hud.settings.modeLabel')}

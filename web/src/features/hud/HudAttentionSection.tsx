@@ -8,6 +8,8 @@ export interface HudAttentionSectionProps {
   groups: readonly MascotAttentionGroup[];
   items: readonly MascotAttention[];
   alertActionPending: boolean;
+  stale?: boolean;
+  lastUpdatedAt?: number | null;
   onOpen: (item: MascotAttention) => void;
   onSnooze: (item: MascotAttention) => void;
   onSnoozeAll: () => void;
@@ -22,6 +24,8 @@ export const HudAttentionSection: React.FC<HudAttentionSectionProps> = ({
   groups,
   items,
   alertActionPending,
+  stale = false,
+  lastUpdatedAt = null,
   onOpen,
   onSnooze,
   onSnoozeAll,
@@ -29,17 +33,36 @@ export const HudAttentionSection: React.FC<HudAttentionSectionProps> = ({
   const { t } = useTranslation();
   if (groups.length === 0) return null;
   const visible = groups.slice(0, 8);
+  const overflowCount = groups.length - visible.length;
+  const staleTitle = lastUpdatedAt
+    ? t('hud.shell.attentionStaleAt', {
+        time: new Intl.DateTimeFormat(undefined, {
+          timeStyle: 'short',
+        }).format(new Date(lastUpdatedAt)),
+      })
+    : t('hud.shell.attentionStale');
 
   return (
     <section
       className={styles.runtimeAttention}
       aria-label={t('hud.mascot.pendingCount', { count: items.length })}
       data-mascot-attention-list
+      data-stale={stale ? 'true' : undefined}
     >
       <div className={styles.mascotAttentionHeader}>
         <strong>
           <AlertTriangle size={14} aria-hidden="true" />
           {t('hud.mascot.pendingCount', { count: items.length })}
+          {stale && (
+            <span
+              className={styles.staleBadge}
+              data-hud-stale="attention"
+              title={staleTitle}
+              role="status"
+            >
+              {t('hud.shell.staleBadge')}
+            </span>
+          )}
         </strong>
         <button
           type="button"
@@ -49,6 +72,7 @@ export const HudAttentionSection: React.FC<HudAttentionSectionProps> = ({
           {t('hud.mascot.snoozeAll')}
         </button>
       </div>
+      {stale && <p className={styles.staleNote}>{staleTitle}</p>}
       <ul>
         {visible.map((group) => {
           const first = group.items[0];
@@ -78,7 +102,11 @@ export const HudAttentionSection: React.FC<HudAttentionSectionProps> = ({
           );
         })}
       </ul>
-      {groups.length > visible.length && <small>{groups.length - visible.length}</small>}
+      {overflowCount > 0 && (
+        <small className={styles.overflowNote} data-hud-attention-overflow>
+          {t('hud.mascot.morePending', { count: overflowCount })}
+        </small>
+      )}
     </section>
   );
 };

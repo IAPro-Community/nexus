@@ -27,6 +27,7 @@ import {
   normalizeAttentionGroup,
   normalizeHudResponse,
   resolveNativeHudStatus,
+  resolveWebHudStatus,
   saveHudPreferences,
   type HudPresentationPreferences,
   type HudResponse,
@@ -110,6 +111,8 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   const [prefs, setPrefs] = useState<HudPresentationPreferences>(() => loadHudPreferences());
   const [response, setResponse] = useState<HudResponse | null>(null);
   const [attentionGroup, setAttentionGroup] = useState<AttentionGroup | undefined>();
+  const [attentionStale, setAttentionStale] = useState(false);
+  const [attentionUpdatedAt, setAttentionUpdatedAt] = useState<number | null>(null);
   const [recentCompletionId, setRecentCompletionId] = useState<string | null>(null);
   const seenCompletions = useRef<{
     project: string | undefined;
@@ -137,6 +140,8 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   const [offline, setOffline] = useState(false);
   const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
   const [paceWarning, setPaceWarning] = useState<CapacityResourceStatus | null>(null);
+  const [paceStale, setPaceStale] = useState(false);
+  const [paceUpdatedAt, setPaceUpdatedAt] = useState<number | null>(null);
   const [alertActionPending, setAlertActionPending] = useState(false);
   const requestInFlight = useRef<Promise<void> | null>(null);
   const attentionRequestSequence = useRef(0);
@@ -162,16 +167,21 @@ export const NexusHud: React.FC<NexusHudProps> = ({
             .then((group) => {
               if (attentionRequest === attentionRequestSequence.current) {
                 setAttentionGroup(normalizeAttentionGroup(group));
+                setAttentionStale(false);
+                setAttentionUpdatedAt(Date.now());
               }
             })
             .catch(() => {
+              // Keep the last known questions/approvals visible and mark stale.
               if (attentionRequest === attentionRequestSequence.current) {
-                setAttentionGroup(undefined);
+                setAttentionStale(true);
               }
             });
         } else {
           attentionRequestSequence.current++;
           setAttentionGroup(undefined);
+          setAttentionStale(false);
+          setAttentionUpdatedAt(null);
         }
         setOffline(false);
         setLastSuccessAt(Date.now());
@@ -186,8 +196,13 @@ export const NexusHud: React.FC<NexusHudProps> = ({
                   Date.parse(a.pace?.exhausts_at || '') - Date.parse(b.pace?.exhausts_at || ''),
               );
             setPaceWarning(rising[0] || null);
+            setPaceStale(false);
+            setPaceUpdatedAt(Date.now());
           })
-          .catch(() => setPaceWarning(null));
+          .catch(() => {
+            // Keep the last known pace warning visible and mark stale.
+            setPaceStale(true);
+          });
       })
       .catch(() => setOffline(true))
       .finally(() => {
@@ -704,16 +719,21 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   };
 
   const nativeStatus = resolveNativeHudStatus(response?.enabled, Boolean(state), offline);
-  if (!native && !prefs.enabled) return null;
-  if (!native && (!response?.enabled || !state)) return null;
+  const webStatus = resolveWebHudStatus(prefs.enabled, response?.enabled, Boolean(state), offline);
+  if (!native && webStatus === 'hidden') return null;
   // Avoid flashing the wide BAR in a restored 108 DIP mascot window.
   if (native && !isDetachedPopup && !appearanceReady) return null;
 
-  const waiting = native && nativeStatus !== 'ready';
+  const waiting = native ? nativeStatus !== 'ready' : webStatus !== 'ready';
+  const effectiveStatus = native
+    ? nativeStatus
+    : webStatus === 'unavailable'
+      ? 'offline'
+      : webStatus;
   const mainLabel = waiting
-    ? nativeStatus === 'loading'
+    ? effectiveStatus === 'loading'
       ? t('common.loading')
-      : nativeStatus === 'disabled'
+      : effectiveStatus === 'disabled'
         ? t('common.hudDisabled')
         : t('common.hudUnavailable')
     : displayName;
@@ -751,6 +771,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       data-surface={native ? 'native' : prefs.surfaceMode}
       data-dock={prefs.dock}
       data-native={native ? 'true' : 'false'}
+      data-web-status={native ? undefined : webStatus}
       data-detached-view={isDetachedPopup ? 'popover' : undefined}
       style={floatingStyle}
       aria-label="Nexus HUD"
@@ -846,6 +867,8 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               groups={mascotAttentionGroups}
               items={mascotAttention}
               alertActionPending={alertActionPending}
+              stale={attentionStale || offline}
+              lastUpdatedAt={attentionUpdatedAt}
               onOpen={openMascotAttention}
               onSnooze={snoozeMascotItem}
               onSnoozeAll={snoozeAllMascotItems}
@@ -966,12 +989,31 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               )}
 
             {prefs.showCapacity && showDetails('CAPACITY') && paceWarning?.pace?.exhausts_at && (
-              <p className={styles.evidence}>
-                Tendência de esgotamento estimada:{' '}
-                {new Intl.DateTimeFormat(undefined, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                }).format(new Date(paceWarning.pace.exhausts_at))}
+              <p className={styles.evidence} data-stale={paceStale || offline ? 'true' : undefined}>
+                {t('hud.shell.paceEstimate', {
+                  date: new Intl.DateTimeFormat(undefined, {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  }).format(new Date(paceWarning.pace.exhausts_at)),
+                })}
+                {(paceStale || offline) && (
+                  <span
+                    className={styles.staleBadge}
+                    data-hud-stale="pace"
+                    title={
+                      paceUpdatedAt
+                        ? t('hud.shell.paceStaleAt', {
+                            time: new Intl.DateTimeFormat(undefined, {
+                              timeStyle: 'short',
+                            }).format(new Date(paceUpdatedAt)),
+                          })
+                        : t('hud.shell.paceStale')
+                    }
+                    role="status"
+                  >
+                    {t('hud.shell.staleBadge')}
+                  </span>
+                )}
               </p>
             )}
             {prefs.showAgents && showDetails('AGENT') && activeAgents.length > 0 && (
@@ -1097,12 +1139,14 @@ export const NexusHud: React.FC<NexusHudProps> = ({
               <CircleHelp size={18} aria-hidden="true" />
               <div>
                 <strong>
-                  {nativeStatus === 'disabled'
+                  {effectiveStatus === 'disabled'
                     ? t('hud.shell.projectionDisabled')
-                    : t('hud.shell.dataUnavailable')}
+                    : effectiveStatus === 'loading'
+                      ? t('common.loading')
+                      : t('hud.shell.dataUnavailable')}
                 </strong>
                 <span>
-                  {nativeStatus === 'disabled'
+                  {effectiveStatus === 'disabled'
                     ? t('hud.shell.projectionDisabledDetail')
                     : t('hud.shell.projectionPendingDetail')}
                 </span>

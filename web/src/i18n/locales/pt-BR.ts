@@ -208,6 +208,7 @@ export const ptBR = {
 
       openPendingCount: '{{count}} itens precisam de você — abrir o radar',
       pendingCount: '{{count}} pendente(s)',
+      morePending: '+{{count}} outros itens em atenção',
     },
     shell: {
       sourceProvider: 'Informado pelo provedor',
@@ -254,6 +255,12 @@ export const ptBR = {
         'O Core desativou a projeção. Verifique a configuração NEXUS_DISABLE_HUD.',
       projectionPendingDetail:
         'A conexão ou a projeção ainda não está pronta. O HUD continua acessível.',
+      staleBadge: 'Desatualizado',
+      attentionStale: 'Falha ao atualizar atenção. Exibindo a última leitura válida.',
+      attentionStaleAt: 'Falha ao atualizar atenção. Última leitura válida às {{time}}.',
+      paceEstimate: 'Tendência de esgotamento estimada: {{date}}',
+      paceStale: 'Falha ao atualizar o ritmo de consumo. Exibindo a última leitura válida.',
+      paceStaleAt: 'Falha ao atualizar o ritmo de consumo. Última leitura válida às {{time}}.',
       moveHint: 'Mover Nexus HUD com as setas ou arrastando',
       activeAccount: 'Conta ativa',
       featuredResource: 'Recurso em destaque',

@@ -182,6 +182,7 @@ export function normalizeAttentionGroup(
 }
 
 export type NativeHudStatus = 'loading' | 'offline' | 'disabled' | 'ready';
+export type WebHudStatus = 'hidden' | 'loading' | 'disabled' | 'unavailable' | 'ready';
 
 export function resolveNativeHudStatus(
   enabled: boolean | undefined,
@@ -193,6 +194,20 @@ export function resolveNativeHudStatus(
   if (offline) return 'offline';
   if (enabled && hasState) return 'ready';
   if (enabled === true) return 'offline';
+  return 'loading';
+}
+
+export function resolveWebHudStatus(
+  prefsEnabled: boolean,
+  responseEnabled: boolean | undefined,
+  hasState: boolean,
+  offline: boolean,
+): WebHudStatus {
+  if (!prefsEnabled) return 'hidden';
+  if (responseEnabled === false) return 'disabled';
+  if (offline) return 'unavailable';
+  if (responseEnabled === true && hasState) return 'ready';
+  if (responseEnabled === true) return 'unavailable';
   return 'loading';
 }
 
