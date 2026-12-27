@@ -29,4 +29,10 @@ describe('phone terminal address', () => {
     expect(target('/p/x/agents/a', [])).toBeNull();
     expect(target('/p/x/overview', [])).toBeNull();
   });
+
+  it('leaves an open browser on the screen, but a linked terminal still wins', () => {
+    const at = (path: string) => phoneTerminalTarget(parseRouteLocation(path), [], [], true);
+    expect(at('/p/a/terminals')).toBeNull();
+    expect(at('/p/a/terminals/rt-1')).toEqual({ kind: 'runtime', runtimeId: 'rt-1' });
+  });
 });

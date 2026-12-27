@@ -206,7 +206,7 @@ describe('release-aware contextual feature discovery', () => {
 
   it('announces the more specific mobile review outcomes', () => {
     const item = featureAnnouncements.find((entry) => entry.id === 'mobile-start-review');
-    expect(item?.revision).toBe(4);
+    expect(item?.revision).toBe(5);
     expect(ptBR.discovery.mobileStartBody).toContain('Uma recusa aparece separada');
     expect(en.discovery.mobileStartBody).toContain('A refusal is shown separately');
     expect(es.discovery.mobileStartBody).toContain('El rechazo se muestra por separado');

@@ -57,8 +57,8 @@ export const AccountsGlance: React.FC<{ onOpen: () => void }> = ({ onOpen }) => 
           <strong>{t('quotaGlance.title')}</strong>
           <span>
             {detail}
-            {tightest && unknown > 0 ? ` ${t('quotaGlance.others', { count: unknown })}` : ''}
-            {failed && accounts !== null ? ` ${t('quotaGlance.stale')}` : ''}
+            {tightest && unknown > 0 ? ` · ${t('quotaGlance.others', { count: unknown })}` : ''}
+            {failed && accounts !== null ? ` · ${t('quotaGlance.stale')}` : ''}
           </span>
         </span>
         <ChevronRight size={16} className={styles.chevron} aria-hidden="true" />

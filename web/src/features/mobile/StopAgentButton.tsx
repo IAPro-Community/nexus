@@ -2,7 +2,8 @@ import React from 'react';
 import { LoaderCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ConfirmDialog, IconButton } from '../../design-system';
+import { IconButton } from '../../design-system';
+import { StopAgentDialog } from './StopAgentDialog';
 import { useAgentStop } from './useAgentStop';
 import styles from './StopAgentButton.module.scss';
 
@@ -39,25 +40,16 @@ export const StopAgentButton: React.FC<{
         ) : (
           <Square size={16} strokeWidth={2} aria-hidden="true" />
         )}
+        <span className={styles.word} aria-hidden="true">
+          {t('mobile.stop.word')}
+        </span>
       </IconButton>
-      <ConfirmDialog
-        open={state === 'asking' || state === 'unconfirmed'}
-        title={
-          state === 'unconfirmed'
-            ? t('mobile.stop.unconfirmedTitle')
-            : t('mobile.stop.confirmTitle', { agent: name })
-        }
-        description={
-          state === 'unconfirmed'
-            ? t('mobile.stop.unconfirmed', { agent: name })
-            : t('mobile.stop.confirm', { project: projectName || '—' })
-        }
-        confirmLabel={state === 'unconfirmed' ? t('mobile.stop.again') : t('mobile.stop.yes')}
-        cancelLabel={t('common.cancel')}
+      <StopAgentDialog
+        state={state}
+        name={name}
+        projectName={projectName}
         onConfirm={() => void stop()}
-        onCancel={() => {
-          if (state !== 'stopping') dismiss();
-        }}
+        onDismiss={dismiss}
       />
     </>
   );

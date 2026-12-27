@@ -6,6 +6,7 @@ import '../../i18n';
 import { api } from '../../api';
 import { nexus } from '../../nexus/api';
 import { StopAgentButton } from './StopAgentButton';
+import { StopAgentRequest } from './StopAgentRequest';
 
 describe('stopping one agent', () => {
   let host: HTMLDivElement;
@@ -62,5 +63,41 @@ describe('stopping one agent', () => {
     expect(onStopped).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Parada não confirmada');
     expect(trigger().dataset.stopState).toBe('unconfirmed');
+  });
+
+  it('asked from the search, stops only after the same question', async () => {
+    const stop = vi.spyOn(nexus, 'stopAgent').mockResolvedValue(undefined as never);
+    const onClose = vi.fn();
+    const item = {
+      title: 'Emissor',
+      projectName: 'Loja',
+      runtime: { runtime_id: 'rt-1', agent_id: 'agent-1' },
+    } as never;
+    act(() =>
+      root.render(<StopAgentRequest item={item} onStopped={onStopped} onClose={onClose} />),
+    );
+    expect(document.body.textContent).toContain('Parar Emissor?');
+    expect(stop).not.toHaveBeenCalled();
+    await act(async () => confirm().click());
+    expect(stop).toHaveBeenCalledExactlyOnceWith('agent-1');
+    expect(onStopped).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asked from the search, stays to say that the stop was not confirmed', async () => {
+    vi.spyOn(nexus, 'stopAgent').mockRejectedValue(new Error('timeout'));
+    const onClose = vi.fn();
+    const item = {
+      title: 'Emissor',
+      projectName: 'Loja',
+      runtime: { runtime_id: 'rt-1', agent_id: 'agent-1' },
+    } as never;
+    act(() =>
+      root.render(<StopAgentRequest item={item} onStopped={onStopped} onClose={onClose} />),
+    );
+    await act(async () => confirm().click());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onStopped).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Parada não confirmada');
   });
 });

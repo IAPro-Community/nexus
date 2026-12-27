@@ -1099,6 +1099,7 @@ export const es = {
     moreResults: 'Mostrando {{shown}} de {{total}}. Escribe para encontrar el resto.',
     searchScopes: 'Ámbitos de búsqueda',
     scopeProjects: 'Proyectos',
+    newConversationIn: 'Nueva conversación en {{project}}',
     scopeAgents: 'Agentes',
     scopeResources: 'Recursos',
     scopeActions: 'Acciones',
@@ -2191,7 +2192,7 @@ export const es = {
   discovery: {
     mobileSearchTitle: 'Encuentra cualquier cosa',
     mobileSearchBody:
-      'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero.',
+      'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero. Con el nombre escrito, también puedes detener el agente o abrir una conversación nueva en el proyecto.',
     terminalsLayoutBody:
       'Cada panel muestra qué hace el agente, y en el mosaico puedes ampliar uno sin perder la disposición.',
     terminalsLayoutTitle: 'Mira quién te necesita en cada terminal',
@@ -2203,7 +2204,7 @@ export const es = {
     composerPlanTitle: 'El plan de Composer ahora es un documento',
     chatConversationsTitle: 'Conversaciones organizadas en el Chat',
     chatConversationsBody:
-      'Envía imágenes, documentos, código y audio con el mensaje. Cada conversación guarda sus archivos, agente, cuenta y modo, y la búsqueda también encuentra conversaciones de otros proyectos.',
+      'Envía imágenes, documentos, código y audio con el mensaje. Cada conversación guarda sus archivos, agente, cuenta y modo, y la búsqueda también encuentra conversaciones de otros proyectos. Una conversación nueva puede empezar en cualquier proyecto: elígelo encima del mensaje.',
     maestroMissionsScreenTitle: 'Misiones y skills del Maestro',
     maestroMissionsScreenBody:
       'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas.',
@@ -2239,7 +2240,7 @@ export const es = {
       'Toca Escribir para escribir directamente en el terminal, o Copiar en la parte superior para desplazarte y copiar fragmentos con calma. Abre Texto para revisar un mensaje, dictar o adjuntar imágenes y logs. Usa Más teclas para navegación, símbolos dev y atajos del harness activo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode y Shell), y el botón de rayo para comandos rápidos con Insertar o Enviar explícitos. La entrada se pausa durante la admisión de Mission. Toca el nombre para buscar otro terminal, o el cuadrado para detener el agente.',
     mobileStartTitle: 'Iniciar y revisar desde el móvil',
     mobileStartBody:
-      'Toca Nuevo para elegir proyecto, cuenta y petición. En los agentes completados, Ver cambios muestra cada archivo y la evidencia de verificación vinculada a la revisión. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar. El rechazo se muestra por separado de un fallo de conexión; las peticiones sin enviar quedan en este dispositivo hasta 24 horas.',
+      'Toca Nuevo para elegir proyecto, cuenta y petición. Para solo conversar, usa Solo conversar en este proyecto. En los agentes completados, Ver cambios muestra cada archivo y la evidencia de verificación vinculada a la revisión. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar. El rechazo se muestra por separado de un fallo de conexión; las peticiones sin enviar quedan en este dispositivo hasta 24 horas.',
     mobileInboxTitle: 'Agentes en el móvil',
     mobileInboxBody:
       'Quien te espera va primero, con lo que ya respondiste justo debajo. Filtra por estado, proyecto o programa, detén un agente desde la lista y mira la cuenta más cerca del límite.',
@@ -2379,7 +2380,7 @@ export const es = {
   tour: {
     mobileSearchTitle: 'Encuentra cualquier cosa',
     mobileSearchBody:
-      'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero.',
+      'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero. Con el nombre escrito, también puedes detener el agente o abrir una conversación nueva en el proyecto.',
     terminalsLayoutBody:
       'Mosaico muestra todos, Pestañas muestra uno, Dividir muestra dos y Ventanas permite mover cada uno. Cambiar la disposición no cierra ningún terminal.',
     terminalsLayoutTitle: 'Elige cómo ver los terminales',
@@ -2418,7 +2419,7 @@ export const es = {
       'Si el terminal se reconecta mientras se admite una Mission, Nexus muestra el estado actual y permite cancelarla explícitamente. La solicitud nunca se reenvía automáticamente.',
     mobileStartTitle: 'Iniciar y revisar desde el móvil',
     mobileStartBody:
-      'Nuevo inicia un agente con la última cuenta usada. Cuando termina, Ver cambios muestra los archivos, la evidencia de verificación vinculada a la revisión y permite pedir un ajuste. El rechazo se muestra por separado de un fallo de conexión; el comentario queda guardado hasta 24 horas.',
+      'Nuevo inicia un agente con la última cuenta usada. Para solo conversar, usa Solo conversar en este proyecto. Cuando termina, Ver cambios muestra los archivos, la evidencia de verificación vinculada a la revisión y permite pedir un ajuste. El rechazo se muestra por separado de un fallo de conexión; el comentario queda guardado hasta 24 horas.',
     mobileInboxTitle: 'Agentes en el móvil',
     mobileInboxBody:
       'Primero, quien te espera: responde en la lista o abre el agente. Las misiones te llevan al proyecto correcto. Después verás los trabajos terminados y las cuentas en uso con poco saldo; al descartar aparecen los siguientes tres resultados.',
@@ -4696,13 +4697,13 @@ export const es = {
     reading: 'Leyendo los límites',
     failed: 'No se pudieron leer los límites ahora.',
     none: 'Ninguna cuenta conectada',
-    unknown: 'sin medir',
-    allUnknown_one: '{{count}} cuenta, límite aún sin medir',
-    allUnknown_other: '{{count}} cuentas, límites aún sin medir',
-    allUnknown: '{{count}} cuentas, límites aún sin medir',
-    others_one: '{{count}} más sin medir.',
-    others_other: '{{count}} más sin medir.',
-    others: '{{count}} más sin medir.',
+    unknown: 'sin lectura actual',
+    allUnknown_one: '{{count}} cuenta, sin lectura actual del límite',
+    allUnknown_other: '{{count}} cuentas, sin lectura actual de los límites',
+    allUnknown: '{{count}} cuentas, sin lectura actual de los límites',
+    others_one: '{{count}} más sin lectura actual',
+    others_other: '{{count}} más sin lectura actual',
+    others: '{{count}} más sin lectura actual',
     stale: 'La última lectura falló.',
     signIn: 'necesita iniciar sesión de nuevo',
     unlimited: 'sin límite declarado por el proveedor',
@@ -4735,6 +4736,7 @@ export const es = {
       none: 'Ningún agente con esos filtros',
     },
     stop: {
+      word: 'Detener',
       action: 'Detener {{agent}}',
       stopping: 'Deteniendo {{agent}}',
       done: '{{agent}} se detuvo.',
@@ -4807,6 +4809,7 @@ export const es = {
       loading: 'Buscando cuentas…',
       noAccount: 'No hay ninguna cuenta disponible ahora. Revisa Más, Cuentas.',
       prompt: 'Petición',
+      chatInstead: 'Solo conversar en este proyecto',
       promptHint: 'Queda lista en el terminal; la envías cuando se abra el agente.',
       more: 'Especialidad y destino de ejecución',
       submit: 'Iniciar agente',
@@ -5566,6 +5569,8 @@ export const es = {
       'La conversación y todos sus mensajes se borrarán para siempre. Si un agente sigue trabajando en ella, se detendrá antes.',
     loading: 'Cargando conversaciones…',
     loadFailed: 'No se pudo cargar la conversación',
+    newInProject: 'Proyecto',
+    projectLocked: 'Quita los archivos para cambiar de proyecto.',
     composerEmpty: 'Pregunta algo sobre el proyecto o pide una tarea.',
     providerPreference: 'Agente del próximo mensaje',
     providerAuto: 'Nexus elige el agente',

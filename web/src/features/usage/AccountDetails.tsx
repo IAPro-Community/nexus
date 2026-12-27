@@ -5,7 +5,7 @@ import { translateStatus } from '../../i18n';
 import { formatLocaleTime } from '../../lib/localeDate';
 import type { CapacityResourceStatus, ProviderAccount } from '../../types';
 import { capacityProjection } from './capacityProjectionModel';
-import { capabilityLabelKey, displayLabelKey, relativeAge } from './usageModel';
+import { capabilityLabelKey, displayLabelKey, quotaReadAt, relativeAge } from './usageModel';
 import styles from './AccountLimitRow.module.scss';
 
 /** The evidence behind the row, for whoever wants to check it. */
@@ -19,7 +19,7 @@ export const AccountDetails: React.FC<{
   const { t, i18n } = useTranslation();
   const view = account.quota_view;
   const planKey = displayLabelKey(view?.plan);
-  const age = relativeAge(view?.fetched_at, now);
+  const age = relativeAge(quotaReadAt(view), now);
   const projection = capacityProjection(monitorState, now);
   const capabilities = Object.entries(account.capabilities || {})
     .filter(([, value]) => value && value !== 'false')

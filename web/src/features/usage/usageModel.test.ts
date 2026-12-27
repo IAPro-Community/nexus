@@ -19,6 +19,7 @@ import {
   windowDurationMinutes,
   windowKindLabelKey,
   windowResetsSoon,
+  quotaReadAt,
 } from './usageModel';
 import fixture from '../../../../testdata/usage-manager.json';
 
@@ -465,5 +466,19 @@ describe('accountQuotaState over time', () => {
       },
     });
     expect(accountQuotaState(exhausted, fixtureAt)).toBe('exhausted');
+  });
+});
+
+describe('when the limits were read', () => {
+  const at = '2026-12-27T12:00:00Z';
+  const view = (fields: object) => ({ fetched_at: at, model_groups: [], ...fields }) as never;
+
+  it('is the observation, even one that expired', () => {
+    expect(quotaReadAt(view({ source: 'OFFICIAL_API', status: 'CACHED' }))).toBe(at);
+    expect(quotaReadAt(view({ source: 'NONE', diagnostic_message: 'expired' }))).toBe(at);
+  });
+  it('is nothing for an account that nobody ever read', () => {
+    expect(quotaReadAt(view({ source: 'NONE', status: 'UNKNOWN' }))).toBeUndefined();
+    expect(quotaReadAt(undefined)).toBeUndefined();
   });
 });

@@ -11,8 +11,9 @@ export type AgentStopState = 'idle' | 'asking' | 'stopping' | 'unconfirmed';
 export function useAgentStop(
   target: { runtimeId: string; agentId?: string },
   onStopped: () => void,
+  initial: AgentStopState = 'idle',
 ) {
-  const [state, setState] = useState<AgentStopState>('idle');
+  const [state, setState] = useState<AgentStopState>(initial);
   const busy = useRef(false);
   const alive = useRef(true);
   useEffect(() => {

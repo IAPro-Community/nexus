@@ -9,7 +9,7 @@ import { AccountRowMenu } from './AccountRowMenu';
 import { accountLabel, type AccountRow, type AccountRowStatus } from './accountRowModel';
 import type { AccountInUse } from './accountsInUseModel';
 import { capacityProjection } from './capacityProjectionModel';
-import { relativeAge } from './usageModel';
+import { quotaReadAt, relativeAge } from './usageModel';
 import { useAccountActions } from './useAccountActions';
 import styles from './AccountLimitRow.module.scss';
 
@@ -52,7 +52,7 @@ export const AccountLimitRow: React.FC<
     onOpenTerminal: handlers.onOpenTerminal,
   });
   const exact = accountLabel(account);
-  const age = relativeAge(account.quota_view?.fetched_at, now);
+  const age = relativeAge(quotaReadAt(account.quota_view), now);
   const exhaustsAt = capacityProjection(monitorState, now)?.exhaustsAt;
   // Old percentages describe the past: say so once instead of on every window.
   const readable = meters.some(({ reading }) => !['expired', 'unmeasured'].includes(reading.state));

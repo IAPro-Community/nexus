@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play } from 'lucide-react';
+import { MessageSquarePlus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, InlineAlert, Input, Select } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
@@ -47,7 +47,9 @@ export const PhoneSessionLauncher: React.FC<{
   onStarted: (agent: Agent, projectId: string, prompt: string) => Promise<void>;
   /** The complete form, with specialties and execution targets. */
   onMoreOptions: () => void;
-}> = ({ project, projects, onClose, onStarted, onMoreOptions }) => {
+  /** Talking needs no agent: a conversation in the chosen project. */
+  onChat: (projectId: string, text: string) => void;
+}> = ({ project, projects, onClose, onStarted, onMoreOptions, onChat }) => {
   const { t } = useTranslation();
   const [last] = useState(lastPhoneSessionChoice);
   const [projectId, setProjectId] = useState(() =>
@@ -163,6 +165,13 @@ export const PhoneSessionLauncher: React.FC<{
             }))}
           />
         </label>
+        <Button
+          data-tour="mobile-new-chat"
+          onClick={() => onChat(target.id, prompt.trim())}
+          disabled={starting}
+        >
+          <MessageSquarePlus size={18} aria-hidden="true" /> {t('mobile.start.chatInstead')}
+        </Button>
         <label>
           <span>{t('mobile.start.account')}</span>
           <Select

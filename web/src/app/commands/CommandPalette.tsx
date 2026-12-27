@@ -8,6 +8,7 @@ import {
   Hand,
   MessageSquare,
   PanelsTopLeft,
+  Square,
   Workflow,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -105,7 +106,11 @@ export const CommandPalette: React.FC<{
           aria-label={t('commands.available')}
         >
           {shown.map((command, index) => {
-            const Icon = command.urgent ? Hand : ICONS[command.kind ?? 'action'];
+            const Icon = command.urgent
+              ? Hand
+              : command.stops
+                ? Square
+                : ICONS[command.kind ?? 'action'];
             return (
               <button
                 type="button"
@@ -114,6 +119,7 @@ export const CommandPalette: React.FC<{
                 data-active={index === safeActive ? 'true' : 'false'}
                 data-kind={command.kind ?? 'action'}
                 data-urgent={command.urgent || undefined}
+                data-stops={command.stops || undefined}
                 key={command.id}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => execute(command)}

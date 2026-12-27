@@ -55,3 +55,43 @@ it('falls back to the most recent one only when the linked one is gone', async (
   vi.spyOn(nexus, 'getWorkspaceChatSession').mockRejectedValue(new Error('404'));
   expect(new Set(await open('gone'))).toEqual(new Set(['recent']));
 });
+
+it('starts an empty conversation when the address asks for one, with the text already written', async () => {
+  const onSession = vi.fn();
+  const elsewhere = vi.fn();
+  const turns = vi.spyOn(nexus, 'listWorkspaceChatTurns').mockResolvedValue([]);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const render = (props: object) =>
+    act(async () =>
+      root.render(
+        <ChatSurface
+          projectId="prj"
+          onSession={onSession}
+          onOpenElsewhere={elsewhere}
+          projects={[
+            { id: 'prj', name: 'Loja' },
+            { id: 'api', name: 'API' },
+          ]}
+          {...props}
+        />,
+      ),
+    );
+  await render({ sessionId: 'new', draft: 'Resuma os pedidos' });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  // The address goes back to the plain chat; what was written stays.
+  expect(onSession).toHaveBeenCalledExactlyOnceWith('');
+  await render({ sessionId: undefined, draft: undefined });
+  expect(turns).not.toHaveBeenCalled();
+  expect(host.querySelector('textarea')?.value).toBe('Resuma os pedidos');
+
+  const project = host.querySelector<HTMLSelectElement>('[data-chat-project] select');
+  expect(project?.value).toBe('prj');
+  act(() => {
+    if (project) project.value = 'api';
+    project?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(elsewhere).toHaveBeenCalledWith('api', 'new', 'Resuma os pedidos');
+  act(() => root.unmount());
+  host.remove();
+});

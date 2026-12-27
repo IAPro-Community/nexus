@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button, ConfirmDialog, InlineAlert, SearchInput, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
+import { NEW_CONVERSATION } from '../../shared/chatLink';
 import { nexus, NexusAPIError, type SearchDirectory } from '../../nexus/api';
 import type { ProviderAccount } from '../../types';
 import { accountGlances } from '../usage/accountGlance';
@@ -16,19 +17,23 @@ import styles from './ChatSurface.module.scss';
 
 export type ChatSurfaceProps = {
   projectId: string;
-  /** Conversation of the address, such as a link or a search result. */
+  /** Conversation of the address: a link, a search result or a new one. */
   sessionId?: string;
   /** The address follows the open conversation, so reloading returns to it. */
   onSession?: (sessionId: string) => void;
   /** Conversations of every project, for the search that finds nothing here. */
   conversations?: SearchDirectory['conversations'];
-  onOpenElsewhere?: (projectId: string, sessionId: string) => void;
+  onOpenElsewhere?: (projectId: string, sessionId: string, draft?: string) => void;
+  /** Where a new conversation can start. */
+  projects?: { id: string; name: string }[];
+  /** Text already written for the new conversation of the address. */
+  draft?: string;
 };
 
 const ELSEWHERE = 8;
 
 /** `key` survives the moment a new conversation gets its id on the server. */
-type OpenThread = { key: string; sessionId: string };
+type OpenThread = { key: string; sessionId: string; draft?: string };
 
 /**
  * Durable project chat. Conversations and turns live in the Nexus store; each
@@ -40,6 +45,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   onSession,
   conversations = [],
   onOpenElsewhere,
+  projects = [],
+  draft = '',
 }) => {
   const { t } = useTranslation();
   const { sessions, error, refresh, add, replace, drop } = useChatSessions(projectId);
@@ -94,8 +101,13 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   }, []);
 
   // The list holds the most recent ones; a link may lead to an older one.
+  const startsNew = linked === NEW_CONVERSATION;
   const missing = Boolean(
-    linked && sessions && !sessions.some(({ id }) => id === linked) && linked !== notFound,
+    linked &&
+    !startsNew &&
+    sessions &&
+    !sessions.some(({ id }) => id === linked) &&
+    linked !== notFound,
   );
   useEffect(() => {
     if (!missing) return;
@@ -115,24 +127,24 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
 
   // Opens on the conversation being answered, or on the most recent one.
   useEffect(() => {
-    if (!sessions || thread || missing) return;
+    if (!sessions || thread || missing || startsNew) return;
     const first =
       sessions.find((session) => session.id === linked) ??
       sessions.find((session) => session.active_run) ??
       sessions[0];
     setThread(first ? { key: first.id, sessionId: first.id } : { key: 'new', sessionId: '' });
-  }, [linked, missing, sessions, thread]);
+  }, [linked, missing, sessions, startsNew, thread]);
 
   // A link followed while the chat is open. The answered one is not repeated:
   // the person may already have moved on to another conversation.
   const followed = useRef(linked);
   useEffect(() => {
-    if (!linked || linked === followed.current) return;
+    if (!linked || startsNew || linked === followed.current) return;
     if (!sessions?.some((session) => session.id === linked)) return;
     followed.current = linked;
     setThread({ key: linked, sessionId: linked });
     setListOpen(false);
-  }, [linked, sessions]);
+  }, [linked, sessions, startsNew]);
 
   const show = (next: OpenThread) => {
     followed.current = next.sessionId;
@@ -140,10 +152,20 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
     setListOpen(false);
     onSession?.(next.sessionId);
   };
-  const startNew = () => {
+  const startNew = (text = '') => {
     drafts.current += 1;
-    show({ key: `new-${drafts.current}`, sessionId: '' });
+    show({ key: `new-${drafts.current}`, sessionId: '', draft: text });
   };
+  // Asked for by the address, once: opening it then leaves the plain chat there.
+  const asked = useRef(false);
+  const ready = sessions !== null;
+  useEffect(() => {
+    if (!startsNew) asked.current = false;
+    else if (ready && !asked.current) {
+      asked.current = true;
+      startNew(draft);
+    }
+  });
   const change = async (work: Promise<unknown>) => {
     try {
       await work;
@@ -204,7 +226,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
       <h1 className="nx-sr-only">{t('nav.chat')}</h1>
       <div className={styles.layout} data-view={listOpen ? 'list' : 'thread'}>
         <aside className={styles.rail} aria-label={t('workspaceChat.threads')}>
-          <Button tone="brand" onClick={startNew}>
+          <Button tone="brand" onClick={() => startNew()}>
             <MessageSquarePlus size={15} aria-hidden="true" /> {t('workspaceChat.newThread')}
           </Button>
           {sessions.length > 0 ? (
@@ -276,6 +298,11 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
             session={current}
             providers={providers}
             accounts={accounts}
+            initialText={thread.draft}
+            projects={projects}
+            onProject={
+              onOpenElsewhere && ((target, text) => onOpenElsewhere(target, NEW_CONVERSATION, text))
+            }
             onCreated={(session) => {
               add(session);
               followed.current = session.id;

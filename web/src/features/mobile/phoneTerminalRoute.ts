@@ -28,6 +28,8 @@ export function phoneTerminalTarget(
   route: ParsedRoute,
   runtimes: RuntimeSession[],
   preferred: string[],
+  /** A browser is the open panel: it has no other place on a narrow screen. */
+  browserOpen = false,
 ): PhoneTerminalTarget {
   if (route.kind !== 'project') return null;
   if (route.surface === 'agents' && route.subId && route.action !== 'config') {
@@ -42,6 +44,7 @@ export function phoneTerminalTarget(
       runtime && !isLive(runtime) ? currentRuntimeForAgent(runtimes, runtime.agent_id) : undefined;
     return { kind: 'runtime', runtimeId: current?.runtime_id ?? route.subId };
   }
+  if (browserOpen) return null;
   const live = new Set(runtimes.filter(isLive).map((runtime) => runtime.runtime_id));
   const runtimeId = preferred.find((id) => live.has(id)) ?? [...live][0];
   return runtimeId ? { kind: 'runtime', runtimeId } : { kind: 'empty' };

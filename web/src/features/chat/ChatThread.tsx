@@ -11,6 +11,7 @@ import {
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
 import { ChatControlsBar, type ChatAccountOption } from './ChatControlsBar';
+import { ChatProjectChoice } from './ChatProjectChoice';
 import { ChatRunStatus } from './ChatRunStatus';
 import { ChatPendingFiles } from './ChatPendingFiles';
 import { ChatTeamProposalCard } from './ChatTeamProposalCard';
@@ -35,7 +36,23 @@ export const ChatThread: React.FC<{
   onCreated: (session: WorkspaceChatSession) => void;
   onSessionUpdated?: (session: WorkspaceChatSession) => void;
   onChanged: () => void;
-}> = ({ projectId, session, providers, accounts = [], onCreated, onSessionUpdated, onChanged }) => {
+  /** Written before this conversation was opened, such as in another project. */
+  initialText?: string;
+  projects?: { id: string; name: string }[];
+  /** Starts this new conversation in another project, with what was written. */
+  onProject?: (projectId: string, text: string) => void;
+}> = ({
+  projectId,
+  session,
+  providers,
+  accounts = [],
+  onCreated,
+  onSessionUpdated,
+  onChanged,
+  initialText = '',
+  projects = [],
+  onProject,
+}) => {
   const { t } = useTranslation();
   // Teams need the Mission spine on the server; questions never do.
   const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
@@ -243,6 +260,12 @@ export const ChatThread: React.FC<{
     [projectId, sentFiles],
   );
   const runtime = useNexusConversationRuntime({ events, isRunning: working, onSend });
+  const firstText = useRef(initialText);
+  useEffect(() => {
+    if (!firstText.current) return;
+    runtime.thread.composer.setText(firstText.current);
+    firstText.current = '';
+  }, [runtime]);
 
   // Writing is one step away: the field takes the focus unless something here has it.
   useEffect(() => {
@@ -261,7 +284,19 @@ export const ChatThread: React.FC<{
         onAddFiles={working ? undefined : chatFiles.add}
         acceptedFiles={ACCEPTED_FILES}
         messageExtra={messageExtra}
-        composerTop={<ChatPendingFiles chatFiles={chatFiles} disabled={working} />}
+        composerTop={
+          <>
+            {!session && !working && onProject && projects.length > 1 ? (
+              <ChatProjectChoice
+                projectId={projectId}
+                projects={projects}
+                locked={chatFiles.files.length > 0}
+                onProject={(next) => onProject(next, runtime.thread.composer.getState().text)}
+              />
+            ) : null}
+            <ChatPendingFiles chatFiles={chatFiles} disabled={working} />
+          </>
+        }
         emptyLabel={loading || loadError ? ' ' : t('workspaceChat.composerEmpty')}
         composerLeading={
           <ChatControlsBar

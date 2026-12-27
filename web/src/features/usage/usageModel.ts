@@ -309,6 +309,18 @@ export type RelativeAge = {
   count: number;
 };
 
+/**
+ * When the limits were read. The server stamps the current time on an account
+ * that nobody ever read, which is not a reading and must not look like one.
+ */
+export function quotaReadAt(view: ProviderAccount['quota_view']): string | undefined {
+  const never =
+    String(view?.source || '').toUpperCase() === 'NONE' &&
+    !view?.diagnostic_code &&
+    !view?.diagnostic_message;
+  return never ? undefined : view?.fetched_at;
+}
+
 export function relativeAge(fetchedAt: string | undefined, now = Date.now()): RelativeAge | null {
   if (!fetchedAt) return null;
   const ts = Date.parse(fetchedAt);

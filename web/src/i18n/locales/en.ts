@@ -1085,6 +1085,7 @@ export const en = {
     moreResults: 'Showing {{shown}} of {{total}}. Type to find the rest.',
     searchScopes: 'Search scopes',
     scopeProjects: 'Projects',
+    newConversationIn: 'New conversation in {{project}}',
     scopeAgents: 'Agents',
     scopeResources: 'Resources',
     scopeActions: 'Actions',
@@ -2172,7 +2173,7 @@ export const en = {
   discovery: {
     mobileSearchTitle: 'Find anything',
     mobileSearchBody:
-      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first.',
+      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first. Once you type a name, you can also stop the agent or open a new conversation in the project.',
     terminalsLayoutBody:
       'Each panel shows what the agent is doing, and in the mosaic you can expand one without losing the layout.',
     terminalsLayoutTitle: 'See who needs you in each terminal',
@@ -2184,7 +2185,7 @@ export const en = {
     composerPlanTitle: 'The Composer plan is now a document',
     chatConversationsTitle: 'Organized conversations in Chat',
     chatConversationsBody:
-      'Send images, documents, code and audio with your message. Each conversation keeps its files, agent, account and mode, and search also finds conversations in other projects.',
+      'Send images, documents, code and audio with your message. Each conversation keeps its files, agent, account and mode, and search also finds conversations in other projects. A new conversation can start in any project: choose it above the message.',
     maestroMissionsScreenTitle: 'Maestro missions and skills',
     maestroMissionsScreenBody:
       'Follow what was sent to the Maestro, see what stopped and look up the installed skills.',
@@ -2219,7 +2220,7 @@ export const en = {
       'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent.',
     mobileStartTitle: 'Start and review from your phone',
     mobileStartBody:
-      'Tap New to choose project, account and request. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
+      'Tap New to choose project, account and request. To just talk, use Just chat in this project. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'Whoever waits for you comes first, with what you already answered right below. Filter by state, project or program, stop an agent from the list, and see the account closest to its limit.',
@@ -2358,7 +2359,7 @@ export const en = {
   tour: {
     mobileSearchTitle: 'Find anything',
     mobileSearchBody:
-      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first.',
+      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first. Once you type a name, you can also stop the agent or open a new conversation in the project.',
     terminalsLayoutBody:
       'Mosaic shows all, Tabs shows one, Split shows two and Windows lets you move each one. Changing the layout does not end any terminal.',
     terminalsLayoutTitle: 'Choose how to view the terminals',
@@ -2396,7 +2397,7 @@ export const en = {
       'If the terminal reconnects while a Mission is being admitted, Nexus shows its current state and lets you cancel explicitly. The request is never resent automatically.',
     mobileStartTitle: 'Start and review from your phone',
     mobileStartBody:
-      'New starts an agent with the last account you used. When it completes, View changes shows the files, verification evidence linked to the revision, and lets you ask for a change. A refusal is shown separately from a connection failure; the comment stays saved for up to 24 hours.',
+      'New starts an agent with the last account you used. To just talk, use Just chat in this project. When it completes, View changes shows the files, verification evidence linked to the revision, and lets you ask for a change. A refusal is shown separately from a connection failure; the comment stays saved for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
       'First, whoever waits for you: answer in the list or open the agent. Missions take you to the right project. Then see finished work and low accounts in use; dismissing reveals the next three results.',
@@ -4645,13 +4646,13 @@ export const en = {
     reading: 'Reading the limits',
     failed: 'The limits could not be read right now.',
     none: 'No connected accounts',
-    unknown: 'not measured',
-    allUnknown_one: '{{count}} account, limit not measured yet',
-    allUnknown_other: '{{count}} accounts, limits not measured yet',
-    allUnknown: '{{count}} accounts, limits not measured yet',
-    others_one: '{{count}} more not measured.',
-    others_other: '{{count}} more not measured.',
-    others: '{{count}} more not measured.',
+    unknown: 'no current reading',
+    allUnknown_one: '{{count}} account, no current reading of its limit',
+    allUnknown_other: '{{count}} accounts, no current reading of their limits',
+    allUnknown: '{{count}} accounts, no current reading of their limits',
+    others_one: '{{count}} more with no current reading',
+    others_other: '{{count}} more with no current reading',
+    others: '{{count}} more with no current reading',
     stale: 'The last reading failed.',
     signIn: 'needs to sign in again',
     unlimited: 'no limit, as stated by the provider',
@@ -4684,6 +4685,7 @@ export const en = {
       none: 'No agents match these filters',
     },
     stop: {
+      word: 'Stop',
       action: 'Stop {{agent}}',
       stopping: 'Stopping {{agent}}',
       done: '{{agent}} stopped.',
@@ -4754,6 +4756,7 @@ export const en = {
       loading: 'Finding accounts…',
       noAccount: 'No account is available right now. Check More, Accounts.',
       prompt: 'Request',
+      chatInstead: 'Just chat in this project',
       promptHint: 'It waits in the terminal; you send it once the agent opens.',
       more: 'Specialty and execution target',
       submit: 'Start agent',
@@ -5511,6 +5514,8 @@ export const en = {
       'The conversation and all its messages will be deleted for good. If an agent is still working in it, it will be stopped first.',
     loading: 'Loading conversations…',
     loadFailed: 'Could not load the conversation',
+    newInProject: 'Project',
+    projectLocked: 'Remove the files to change the project.',
     composerEmpty: 'Ask something about the project or request a task.',
     providerPreference: 'Agent for the next message',
     providerAuto: 'Nexus chooses the agent',

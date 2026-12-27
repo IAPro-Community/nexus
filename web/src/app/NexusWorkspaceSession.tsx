@@ -46,7 +46,12 @@ import shellStyles from './NexusShell.module.scss';
 import { WorkspaceSurfaceHost } from './WorkspaceSurfaceHost';
 import { useCompactViewport } from '../shared/useCompactViewport';
 import { AgentInbox } from '../features/mobile/AgentInbox';
-import { buildAgentInbox, countNeedsYou, inboxFacets } from '../features/mobile/agentInboxModel';
+import {
+  buildAgentInbox,
+  countNeedsYou,
+  inboxFacets,
+  type AgentInboxItem,
+} from '../features/mobile/agentInboxModel';
 import { withWaitingAgents } from '../features/mobile/agentSummaryModel';
 import { useAgentSummary } from '../features/mobile/useAgentSummary';
 import { MobileNav } from '../features/mobile/MobileNav';
@@ -81,6 +86,11 @@ const NewAgentModal = React.lazy(() =>
 );
 // The floating HUD lives in its own lazy chunk: it mounts after the workspace
 // paints and never blocks the first render of the project shell.
+const StopAgentRequest = React.lazy(() =>
+  import('../features/mobile/StopAgentRequest').then((module) => ({
+    default: module.StopAgentRequest,
+  })),
+);
 const PhoneSessionLauncher = React.lazy(() =>
   import('../features/work/PhoneSessionLauncher').then((module) => ({
     default: module.PhoneSessionLauncher,
@@ -127,6 +137,7 @@ import { buildDocumentTitle, isHonestNeedsUser } from './documentTitle';
 import { planFocusAttention, type RadarRuntimeItem } from './attentionRadarModel';
 import { resolveProjectSelection, resolveStaleProjectRoute } from './projectSelection';
 import { searchEntries } from './commands/searchEntries';
+import { NEW_CONVERSATION } from '../shared/chatLink';
 import { useNexusData } from './useNexusData';
 import type { Agent, AttentionItem, ExecutionRole, MissionRun, Project } from '../types';
 import { currentRuntimeForAgent } from './runtimeAgentMapping';
@@ -640,6 +651,7 @@ const WorkspaceCoordinator: React.FC<{
   }, [welcomeOpen]);
   const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
+  const [stopping, setStopping] = useState<AgentInboxItem | null>(null);
   // The phone starts with a short form; this opens the complete one from it.
   const [completeAgentForm, setCompleteAgentForm] = useState(false);
 
@@ -678,12 +690,18 @@ const WorkspaceCoordinator: React.FC<{
     [data.agents, data.directory.agents],
   );
   const openConversation = useCallback(
-    (projectId: string, sessionId: string) =>
-      navigate(buildProjectRoute(projectId, 'chat', sessionId || undefined)),
+    (projectId: string, sessionId: string, draft = '') =>
+      navigate(buildProjectRoute(projectId, 'chat', sessionId || undefined), {
+        state: draft ? { draft } : null,
+      }),
     [navigate],
   );
+  // While another project opens, this one is still on screen for a moment: an
+  // address that belongs to the next must not be answered here.
   const linkedConversation =
-    parsedRoute.kind === 'project' && parsedRoute.surface === 'chat'
+    parsedRoute.kind === 'project' &&
+    parsedRoute.surface === 'chat' &&
+    parsedRoute.projectId === project.id
       ? parsedRoute.subId
       : undefined;
   const chatLink = useMemo(
@@ -693,8 +711,18 @@ const WorkspaceCoordinator: React.FC<{
       onSession: (sessionId: string) =>
         navigate(buildProjectRoute(project.id, 'chat', sessionId || undefined), { replace: true }),
       onOpenElsewhere: openConversation,
+      projects: data.projects,
+      draft: (location.state as { draft?: string } | null)?.draft,
     }),
-    [data.directory.conversations, linkedConversation, navigate, openConversation, project.id],
+    [
+      data.directory.conversations,
+      data.projects,
+      linkedConversation,
+      location.state,
+      navigate,
+      openConversation,
+      project.id,
+    ],
   );
   const openKindRef = useRef<((kind: string) => void) | null>(null);
   useEffect(
@@ -873,9 +901,25 @@ const WorkspaceCoordinator: React.FC<{
     [open],
   );
 
+  const browserOpen = listSurfaces(workspace.model.root).some(
+    (surface) =>
+      surface.type === 'browser' && surfaceViewId(surface) === presentation.state.activePtyViewId,
+  );
   const phoneTerminal = compact
-    ? phoneTerminalTarget(parsedRoute, data.runtimes, [lastPhoneTerminal()])
+    ? phoneTerminalTarget(parsedRoute, data.runtimes, [lastPhoneTerminal()], browserOpen)
     : null;
+  const openPhoneTerminals = () => {
+    // With a browser open the plain address shows it; the tab means a terminal.
+    const target = browserOpen
+      ? phoneTerminalTarget(
+          { kind: 'project', projectId: project.id, surface: 'terminals' },
+          data.runtimes,
+          [lastPhoneTerminal()],
+        )
+      : null;
+    if (target?.kind === 'runtime') openPhoneTerminal(target.runtimeId, project.id);
+    else openTerminals();
+  };
   const agentSummary = useAgentSummary(
     compact,
     sessionRole === 'controller' && phoneTerminal?.kind === 'runtime'
@@ -1996,7 +2040,7 @@ const WorkspaceCoordinator: React.FC<{
       }
       onAgents={() => navigate('/agents')}
       onChat={() => openKind('chat')}
-      onTerminal={openTerminals}
+      onTerminal={openPhoneTerminals}
       onProject={() => openKind('overview')}
       moreItems={mobileMoreItems({
         t,
@@ -2013,6 +2057,8 @@ const WorkspaceCoordinator: React.FC<{
         locale: i18n.language,
         sections: agentSections,
         directory: data.directory,
+        projects: data.projects,
+        onStopAgent: sessionRole === 'controller' ? setStopping : undefined,
         onAgent: (item) =>
           handleFocusAttention({
             runtimeId: item.runtime.runtime_id,
@@ -2211,6 +2257,17 @@ const WorkspaceCoordinator: React.FC<{
         </React.Suspense>
       )}
 
+      {stopping && (
+        <React.Suspense fallback={null}>
+          <StopAgentRequest
+            key={stopping.runtime.runtime_id}
+            item={stopping}
+            onStopped={() => void data.refreshGlobal()}
+            onClose={() => setStopping(null)}
+          />
+        </React.Suspense>
+      )}
+
       {welcomeOpen && (
         <React.Suspense fallback={null}>
           <WelcomeModal
@@ -2241,6 +2298,10 @@ const WorkspaceCoordinator: React.FC<{
             projects={data.projects}
             onClose={() => setNewAgentOpen(false)}
             onMoreOptions={() => setCompleteAgentForm(true)}
+            onChat={(projectId, text) => {
+              setNewAgentOpen(false);
+              openConversation(projectId, NEW_CONVERSATION, text);
+            }}
             onStarted={openStartedPhoneAgent}
           />
         </React.Suspense>

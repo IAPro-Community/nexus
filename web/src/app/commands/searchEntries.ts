@@ -2,18 +2,23 @@ import type { TFunction } from 'i18next';
 import type { AgentInboxItem, AgentInboxSection } from '../../features/mobile/agentInboxModel';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { SearchDirectory } from '../../nexus/api';
+import { NEW_CONVERSATION } from '../../shared/chatLink';
+import type { Project } from '../../types';
 import type { NexusCommand } from './registry';
 
 /**
  * What a person looks for by name, in every project: agents, plain terminals
- * and conversations. Whoever waits for an answer comes first.
+ * and conversations. Whoever waits for an answer comes first. Typing a name
+ * also offers what can be done with it: stop the agent, talk in the project.
  */
 export function searchEntries({
   t,
   locale,
   sections,
   directory,
+  projects,
   onAgent,
+  onStopAgent,
   onStoppedAgent,
   onConversation,
 }: {
@@ -21,7 +26,10 @@ export function searchEntries({
   locale: string;
   sections: AgentInboxSection[];
   directory: SearchDirectory;
+  projects: Project[];
   onAgent: (item: AgentInboxItem) => void;
+  /** Asks before stopping. Absent when this session only watches. */
+  onStopAgent?: (item: AgentInboxItem) => void;
   onStoppedAgent: (agentId: string, projectId: string) => void;
   onConversation: (projectId: string, sessionId: string) => void;
 }): NexusCommand[] {
@@ -68,5 +76,28 @@ export function searchEntries({
     keywords: ['chat'],
     run: () => onConversation(entry.project_id, entry.id),
   }));
-  return [...live, ...stopped, ...conversations];
+  const stops = onStopAgent
+    ? sections.flatMap((section) =>
+        section.items.map((item): NexusCommand => ({
+          id: `agent-stop-${item.runtime.runtime_id}`,
+          kind: 'agent',
+          label: t('mobile.stop.action', { agent: item.title }),
+          group: t('commands.scopeAgents'),
+          description: item.projectName,
+          onlyWhenTyped: true,
+          stops: true,
+          run: () => onStopAgent(item),
+        })),
+      )
+    : [];
+  const newConversations = projects.map((project): NexusCommand => ({
+    id: `conversation-new-${project.id}`,
+    kind: 'conversation',
+    label: t('commands.newConversationIn', { project: project.name || project.id }),
+    group: t('commands.scopeConversations'),
+    keywords: ['chat', t('nav.chat')],
+    onlyWhenTyped: true,
+    run: () => onConversation(project.id, NEW_CONVERSATION),
+  }));
+  return [...live, ...stopped, ...conversations, ...stops, ...newConversations];
 }

@@ -22,6 +22,10 @@ export interface NexusCommand {
   kind?: NexusCommandKind;
   /** Someone waits for an answer there: listed before everything else. */
   urgent?: boolean;
+  /** An action on one thing: listed only when its own name was typed, with no typo guessed. */
+  onlyWhenTyped?: boolean;
+  /** Shown with the stop sign. Its `run` must still ask before stopping. */
+  stops?: boolean;
   run: () => void;
 }
 
@@ -76,10 +80,14 @@ export function filterCommands(commands: NexusCommand[], query: string): NexusCo
   const terms = needle.split(/\s+/).filter(Boolean);
   return commands
     .filter((command) => !kind || (command.kind ?? 'action') === kind)
+    .filter((command) => !command.onlyWhenTyped || needle)
     .map((command, index) => {
       const label = normalizeSearch(command.label);
       const haystack = normalizeSearch(
-        [command.label, command.group, command.description, ...(command.keywords ?? [])]
+        (command.onlyWhenTyped
+          ? [command.label, ...(command.keywords ?? [])]
+          : [command.label, command.group, command.description, ...(command.keywords ?? [])]
+        )
           .filter(Boolean)
           .join(' '),
       );
@@ -87,6 +95,7 @@ export function filterCommands(commands: NexusCommand[], query: string): NexusCo
         return { command, index, score: 0 };
       }
       const exactTerms = terms.every((term) => haystack.includes(term));
+      if (command.onlyWhenTyped && !exactTerms) return { command, index, score: 0 };
       const score = !needle
         ? command.urgent
           ? 2
