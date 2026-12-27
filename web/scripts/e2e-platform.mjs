@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 export function nexusBinaryPath(repoRoot) {
+  // Compares two builds with the same script, such as before and after a change.
+  if (process.env.NEXUS_E2E_BINARY) return path.resolve(process.env.NEXUS_E2E_BINARY);
   return path.resolve(repoRoot, process.platform === 'win32' ? 'nexus.exe' : 'nexus');
 }
 
@@ -64,6 +66,7 @@ export function buildNexusForE2E(repoRoot, options = {}) {
 
 export function ensureNexusBinary(repoRoot, options = {}) {
   const binPath = nexusBinaryPath(repoRoot);
+  if (process.env.NEXUS_E2E_BINARY && existsSync(binPath)) return binPath;
   if (process.env.SKIP_BUILD !== '1') return buildNexusForE2E(repoRoot, options);
   if (!existsSync(binPath)) {
     throw new Error(
