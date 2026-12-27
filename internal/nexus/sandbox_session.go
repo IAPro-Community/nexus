@@ -121,7 +121,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		return "", fmt.Errorf("provider %s cannot start a verified read-only agent: %s", providerID, reason)
 	}
 	profile := model.Profile{Provider: providerID, Name: profileName}
-	compiled, err := n.CompileAgentPromptForProject(req.ProjectID, req.Prompt, req.SkillIDs)
+	compiled, err := n.CompileAgentPromptForProject(req.ProjectID, promptWithAttachments(req.Prompt, req.Attachments), req.SkillIDs)
 	if err != nil {
 		return "", fmt.Errorf("compile consult prompt: %w", err)
 	}
@@ -143,6 +143,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		}
 	}
 	kickoff = append(kickoff, providerSpec.ReviewMode...)
+	kickoff = append(kickoff, attachmentArgs(providerID, req.AttachmentDir, req.Attachments)...)
 	workspace := ""
 	if st, openErr := n.OpenProject(); openErr == nil {
 		if project, projectErr := st.GetProject(req.ProjectID); projectErr == nil {
@@ -153,7 +154,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		return "", fmt.Errorf("project workspace is required for a sandboxed consult")
 	}
 	profileHome, _ := launcher.ProviderProfileHome(providerID, profileName)
-	result, cleanup, runErr := launcher.RunSandboxedProvider(ctx, driver, profile, kickoff, workspace, sandbox.SandboxReadOnly, gatewayForwardPorts(profileHome))
+	result, cleanup, runErr := launcher.RunSandboxedProvider(ctx, driver, profile, kickoff, workspace, sandbox.SandboxReadOnly, gatewayForwardPorts(profileHome), attachmentMounts(req.AttachmentDir)...)
 	if cleanup != nil {
 		defer cleanup()
 	}

@@ -150,6 +150,9 @@ func (h *NexusHandler) handleProjectDetail(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
+		if st, storeErr := h.nexus.OpenProject(); storeErr == nil {
+			sweepChatAttachments(st)
+		}
 		writeJSON(w, http.StatusOK, res)
 
 	default:

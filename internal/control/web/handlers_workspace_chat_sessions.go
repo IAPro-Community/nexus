@@ -161,6 +161,7 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		sweepChatAttachments(st)
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	case http.MethodPatch:
 		var body struct {

@@ -67,6 +67,8 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		// the Lead; "YOLO" is the explicit consent to modify files without
 		// interactive approvals.
 		ExecutionMode *string `json:"execution_mode"`
+		// AttachmentIDs are files already stored in this conversation.
+		AttachmentIDs []string `json:"attachment_ids"`
 	}
 	if err := decodeWorkspaceChatBody(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -75,6 +77,11 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	content := strings.TrimSpace(body.Content)
 	if content == "" || utf8.RuneCountInString(content) > workspaceChatMaxPromptRunes {
 		writeError(w, http.StatusBadRequest, "content must be 1..65536 characters")
+		return
+	}
+	files, err := resolveChatTurnFiles(st, sessionID, body.AttachmentIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	preferProvider := session.Provider
@@ -131,7 +138,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 
 	run, replay, err := st.AdmitWorkspaceChatRunWithControls(
 		sessionID, body.IdempotencyKey, content,
-		admittedProvider, admittedProfile, admittedModel, executionMode, "",
+		admittedProvider, admittedProfile, admittedModel, executionMode, files.payloadJSON,
 	)
 	if errors.Is(err, store.ErrWorkspaceChatRunActive) {
 		writeJSON(w, http.StatusConflict, map[string]any{
@@ -154,7 +161,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// The cancel handle is registered before the 202 so an explicit cancel
 	// request always finds the live execution.
 	runCtx, finish := h.beginChatExecution(run.ID, run.SessionID)
-	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, preferProvider, preferProfile, admittedModel, executionMode)
+	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, files, preferProvider, preferProfile, admittedModel, executionMode)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -163,7 +170,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content, preferProvider, preferProfile, preferModel, executionMode string) {
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content string, files chatTurnFiles, preferProvider, preferProfile, preferModel, executionMode string) {
 	defer finish()
 	run := &admitted
 
@@ -202,6 +209,8 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 	result, runErr := h.nexus.DelegateSingleTurn(runCtx, nexus.SingleTurnDelegateRequest{
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
+		Attachments:    files.files,
+		AttachmentDir:  files.dir,
 		PreferProvider: preferProvider,
 		PreferProfile:  preferProfile,
 		PreferModel:    preferModel,
@@ -309,6 +318,12 @@ func workspaceChatHistory(st *store.Store, sessionID, currentUserTurnID string) 
 	if err != nil {
 		return nil
 	}
+	files := map[string]store.WorkspaceChatAttachment{}
+	if stored, err := st.ListWorkspaceChatAttachments(sessionID); err == nil {
+		for _, item := range stored {
+			files[item.ID] = item
+		}
+	}
 	out := make([]nexus.SingleTurnHistoryEntry, 0, len(turns))
 	for _, turn := range turns {
 		if turn.ID == currentUserTurnID {
@@ -323,7 +338,7 @@ func workspaceChatHistory(st *store.Store, sessionID, currentUserTurnID string) 
 		default:
 			continue
 		}
-		out = append(out, nexus.SingleTurnHistoryEntry{Role: role, Text: turn.Content})
+		out = append(out, nexus.SingleTurnHistoryEntry{Role: role, Text: chatTurnHistoryText(turn, files)})
 	}
 	return out
 }

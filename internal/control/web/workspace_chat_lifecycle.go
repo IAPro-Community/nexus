@@ -281,6 +281,7 @@ func (h *NexusHandler) ReconcileWorkspaceChatRuns() {
 		slog.Info("workspace chat: another Nexus server is running; its conversations were left alone")
 		return
 	}
+	sweepChatAttachments(st)
 	var pending sync.WaitGroup
 	if active, err := st.ListActiveWorkspaceChatRuns(); err != nil {
 		slog.Error("workspace chat: active runs not read", "error", err)

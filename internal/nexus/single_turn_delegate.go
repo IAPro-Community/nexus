@@ -41,6 +41,10 @@ type SingleTurnDelegateRequest struct {
 	// instead of amnesia. Providers with durable sessions still get fresh
 	// sessions per turn; history is the only durable continuity.
 	History []SingleTurnHistoryEntry
+	// Attachments came with this message. AttachmentDir holds every file of
+	// the conversation, so a follow-up can still open an earlier one.
+	Attachments   []SingleTurnAttachment
+	AttachmentDir string
 	// ObservationSessionID links the cost observation of this turn to the
 	// calling surface's session (workspace chat session id, composer session
 	// id). It is metadata only — never forwarded to the provider.
@@ -285,7 +289,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 			return nil, fmt.Errorf("resolve automatic skills: %w", err)
 		}
 	}
-	compiled, err := n.CompileAgentPromptForProject(req.ProjectID, req.Prompt, skills)
+	compiled, err := n.CompileAgentPromptForProject(req.ProjectID, promptWithAttachments(req.Prompt, req.Attachments), skills)
 	if err != nil {
 		return nil, fmt.Errorf("compile delegated prompt: %w", err)
 	}

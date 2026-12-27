@@ -20,7 +20,7 @@ type SandboxedRunResult struct {
 
 // RunSandboxedProvider runs one provider command inside the OS sandbox and
 // returns its output. The caller owns cleanup via the returned function.
-func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.Profile, args []string, workspace string, mode SandboxMode, forwardPorts []int) (*SandboxedRunResult, func(), error) {
+func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.Profile, args []string, workspace string, mode SandboxMode, forwardPorts []int, mounts ...sandbox.HostMount) (*SandboxedRunResult, func(), error) {
 	result := &SandboxedRunResult{ForwardedPorts: append([]int(nil), forwardPorts...)}
 	var bridge *sandbox.HostBridge
 	var bridgeDir string
@@ -47,6 +47,7 @@ func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.
 	}
 	spec, wrappedArgs, env, specCleanup, err := BuildSandboxedCommandWithOptions(ctx, d, profile, args, workspace, mode, sandbox.SandboxOptions{
 		BridgeSocket: result.BridgeSocket,
+		Mounts:       mounts,
 	})
 	if err != nil {
 		cleanup()
