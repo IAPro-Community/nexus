@@ -21,7 +21,9 @@ const expectedPrompt =
 const raw = readFileSync(fixturePath);
 assert.ok(raw.length > 0, `golden fixture must not be empty: ${fixturePath}`);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || undefined,
+});
 const page = await browser.newPage();
 const errors = [];
 page.on('console', (message) => {

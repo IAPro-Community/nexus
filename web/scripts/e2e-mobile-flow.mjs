@@ -1550,7 +1550,10 @@ async function checkReview(
       await route.fulfill({ status: 202, json: { agent_id: 'reviewer', accepted: true } });
     });
     await page.goto(`${apiOrigin}/agents`, { waitUntil: 'domcontentloaded' });
-    await page.locator('li[data-kind="completed"] button').nth(1).tap();
+    await page
+      .locator('li[data-kind="completed"] button:not([data-stop-state])')
+      .nth(1)
+      .tap();
     const review = page.locator('[data-tour="mobile-diff-review"]');
     const files = review.locator('ul button');
     if (missingWorkspace) {

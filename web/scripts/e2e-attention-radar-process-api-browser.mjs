@@ -59,7 +59,8 @@ async function main() {
     const websocketPaths = [];
     page.on('websocket', (socket) => websocketPaths.push(new URL(socket.url()).pathname));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${apiOrigin}/p/${encodeURIComponent(alphaProjectId)}`, {
+    // The overview shows its own questions; anywhere else they come as cards.
+    await page.goto(`${apiOrigin}/p/${encodeURIComponent(alphaProjectId)}/sessions`, {
       waitUntil: 'domcontentloaded',
       timeout: 15000,
     });
@@ -116,7 +117,12 @@ async function main() {
       await radarTab.click();
     };
     await openRadar();
-    const betaRow = page.locator(`button[data-runtime-id="${betaRuntimeId}"]`);
+    // The focus queue repeats who waits; the row under its project is the Radar's.
+    const betaRow = page
+      .locator('section')
+      .filter({ hasText: 'Attention Radar Beta' })
+      .locator(`button[data-runtime-id="${betaRuntimeId}"]`)
+      .last();
     await betaRow.waitFor({ state: 'visible', timeout: 10000 });
     assert.match(await betaRow.innerText(), /precisa de você/i);
     await page.screenshot({

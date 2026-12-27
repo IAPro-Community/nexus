@@ -20,9 +20,10 @@ for arg in "$@"; do
 done
 [ "$turn" = 1 ] || exit 1
 prompt="$*"
-ask="$(printf '%s' "$prompt" | tail -c 6000)"
-case "$ask" in *DEMORE*) echo "Trabalhando na resposta"; sleep 40;; *) sleep 1;; esac
-case "$ask" in *FALHE*) echo 'error: fixture provider refused the turn' >&2; exit 3;; esac
+# The history comes along: only the last order counts.
+ask="$(printf '%s' "$prompt" | grep -oE 'DEMORE|FALHE|SIGA' | tail -1)"
+case "$ask" in DEMORE) echo "Trabalhando na resposta"; sleep 40;; *) sleep 1;; esac
+case "$ask" in FALHE) echo 'error: fixture provider refused the turn' >&2; exit 3;; esac
 echo "Resposta do agente de teste."
 printf '%s' "$prompt" | grep -oE '/[^ "]*chat-attachments/[A-Za-z0-9_./-]+' | sort -u | while read -r file; do
   if [ -r "$file" ]; then echo "- li $(basename "$file") sha256=$(sha256sum "$file" | cut -c1-16)"; else echo "- sem acesso a $file"; fi

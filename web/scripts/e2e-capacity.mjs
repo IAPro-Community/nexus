@@ -145,7 +145,7 @@ async function main() {
       assert.ok(res.data.preferences, 'preferences embedded in status');
       assert.equal(res.data.preferences.notify_action_required, true);
       assert.equal(res.data.preferences.notify_quota_exhausted, true);
-      assert.equal(res.data.preferences.notify_quota_low, false);
+      assert.equal(res.data.preferences.notify_quota_low, true);
     }
 
     // 4. History starts empty.

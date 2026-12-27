@@ -1,0 +1,519 @@
+#!/usr/bin/env node
+// The daily journeys on a phone and a computer, with 12 projects and 32 agents.
+// Every step goes through the screen; every result is checked where it matters:
+// the agent's process, the server's record or the file the agent received.
+//
+//   NEXUS_E2E_BINARY=<nexus> node scripts/e2e-work-journeys.mjs
+import AxeBuilder from '@axe-core/playwright';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { startWorkBench } from './work-bench.mjs';
+
+const output = path.resolve(
+  process.env.NEXUS_E2E_ARTIFACTS_DIR ||
+    path.join(import.meta.dirname, '../../.tempmediaStorage/journeys'),
+);
+mkdirSync(output, { recursive: true });
+const only = new Set((process.env.NEXUS_JOURNEYS || '').split(',').filter(Boolean));
+
+const bench = await startWorkBench({ projects: 12, agents: 32 });
+const results = [];
+const journey = async (id, title, run) => {
+  if (only.size && !only.has(id)) return;
+  const started = Date.now();
+  const entry = { id, title };
+  try {
+    entry.evidence = (await run()) ?? '';
+    entry.result = 'PASS';
+  } catch (error) {
+    entry.result = 'FAIL';
+    entry.evidence = String(error.message).split('\n').slice(0, 4).join(' | ');
+    for (const context of bench.browser.contexts()) {
+      for (const page of context.pages().slice(-1)) {
+        await page.screenshot({ path: path.join(output, `${id}-failure.png`) }).catch(() => {});
+      }
+    }
+  }
+  entry.ms = Date.now() - started;
+  results.push(entry);
+  console.log(`${entry.result} ${id} ${title}: ${entry.evidence}`);
+};
+
+const pageErrors = [];
+const openPage = async ({ width = 390, height = 844, phone = true, prepare, start = '/' } = {}) => {
+  const context = await bench.browser.newContext({
+    storageState: await bench.context.storageState(),
+    viewport: { width, height },
+    isMobile: phone,
+    hasTouch: phone,
+    serviceWorkers: 'block',
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('iapro:nexus:language:v1', 'pt-BR');
+    localStorage.setItem('iapro:welcome:v1:seen', '1');
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await prepare?.(page);
+  await page.goto(`${bench.origin}${start}`);
+  return page;
+};
+const agent = (name) => bench.agents.find((entry) => entry.name === name);
+const until = async (check, what, ms = 8000) => {
+  const limit = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > limit) throw new Error(`not reached in ${ms} ms: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+};
+const row = (page, name) =>
+  page.locator('li', { has: page.getByText(name, { exact: true }) }).first();
+const search = async (page, words) => {
+  await page.getByRole('button', { name: /Buscar agente, conversa/ }).tap();
+  await page.locator('.nx-command-palette input').fill(words);
+  return page.locator('.nx-command-palette [role=option]');
+};
+const overflow = (page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const audit = async (page, where) => {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const bad = violations.filter(({ impact }) => ['critical', 'serious'].includes(impact));
+  assert.deepEqual(
+    bad.map(({ id, nodes }) => `${where}: ${id} ${nodes[0].target}`),
+    [],
+  );
+};
+const turnsOf = (projectId, sessionId) =>
+  bench.call('GET', `/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`);
+
+const home = await openPage();
+await home.locator('[data-tour="mobile-agent-inbox"]').first().waitFor();
+await home.getByText('Revisor de checkout', { exact: true }).waitFor();
+
+await journey('J01', 'who waits is on the home screen', async () => {
+  await home.getByText('Limpeza de matrículas', { exact: true }).waitFor();
+  const box = await home.getByRole('button', { name: 'Sim (y)' }).first().boundingBox();
+  assert.ok(box && box.y + box.height < 844, 'the answer must be on the first screen');
+  assert.equal(await overflow(home), 0);
+  await home.screenshot({ path: path.join(output, 'home.png') });
+  return '0 interactions, answer button in the first screen';
+});
+
+await journey('J14', '32 agents without an endless list', async () => {
+  const shown = await home.locator('[data-kind] li, li[data-kind]').count();
+  await home
+    .getByRole('button', { name: /Mostrar mais/ })
+    .first()
+    .waitFor();
+  await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  const working = bench.agents.filter(({ kind }) => kind === 'work').length;
+  await until(
+    async () => (await home.locator('[data-stop-state]').count()) >= working / 2,
+    'the whole group',
+  );
+  await home.getByRole('button', { name: /^Todos/ }).tap();
+  return `groups start with 5, ${shown} rows of 32`;
+});
+
+await journey('J17', 'the queue survives a 500 and a lost connection', async () => {
+  const before = await home.getByRole('button', { name: 'Sim (y)' }).count();
+  const route = /\/api\/v1\/runtimes(\?|$)/;
+  await home.route(route, (call) => call.fulfill({ status: 500, body: '{"error":"x"}' }));
+  await home.getByText('Lista desatualizada').waitFor({ timeout: 15_000 });
+  assert.equal(await home.getByRole('button', { name: 'Sim (y)' }).count(), before);
+  await home.unroute(route);
+  await home.route(/\/api\/v1\/events/, (call) => call.abort());
+  await home.getByRole('button', { name: 'Tentar novamente' }).first().tap();
+  await home.getByText('Lista desatualizada').waitFor({ state: 'detached', timeout: 15_000 });
+  await home.unroute(/\/api\/v1\/events/);
+  const cold = await openPage({
+    prepare: (page) => page.route(route, (call) => call.fulfill({ status: 500, body: '{}' })),
+  });
+  await cold.getByText('Ainda não foi possível ler os agentes.').waitFor({ timeout: 15_000 });
+  assert.equal(await cold.getByText(/Nenhum agente/).count(), 0);
+  await cold.context().close();
+  return 'kept and marked outdated; a failed first read never says "no agents"';
+});
+
+await journey('J03', 'approve and prove it ran', async () => {
+  const target = agent('Revisor de checkout');
+  await row(home, target.name).getByRole('button', { name: 'Sim (y)' }).tap();
+  await until(() => target.executed(), 'the approved action');
+  assert.equal(target.answer(), 'y');
+  return '1 interaction, action executed by the process';
+});
+
+await journey('J04', 'deny and prove it did not run', async () => {
+  const target = agent('Limpeza de matrículas');
+  await row(home, target.name).getByRole('button', { name: 'Não (n)' }).tap();
+  await until(() => target.answer() !== null, 'the denial');
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(target.answer(), 'n');
+  assert.equal(target.executed(), false);
+  return '1 interaction, action never executed';
+});
+
+await journey('J05', 'text answer, sent and then received', async () => {
+  const target = agent('Analista de estornos');
+  const card = row(home, target.name);
+  await card.getByRole('textbox').fill('Até 200 reais');
+  await card.getByRole('button', { name: /Enviar/ }).tap();
+  await until(() => target.answer() !== null, 'the answer');
+  assert.equal(target.answer(), 'Até 200 reais');
+  await until(
+    async () => (await home.getByRole('button', { name: /^Precisa de você/ }).count()) === 0,
+    'nobody left waiting',
+    15_000,
+  );
+  return 'the process read exactly the text, once';
+});
+
+await journey('J06', 'stop one agent and only that one', async () => {
+  const target = agent('Fila de e-mails');
+  const alive = bench.agents.filter((entry) => entry.alive()).length;
+  await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  await home.getByRole('button', { name: `Parar ${target.name}` }).tap();
+  await home.getByRole('button', { name: 'Parar agente' }).tap();
+  await until(() => !target.alive(), 'the end of the process', 15_000);
+  await home.getByText(`${target.name} parou.`).waitFor();
+  assert.equal(bench.agents.filter((entry) => entry.alive()).length, alive - 1);
+  await home.getByRole('button', { name: /^Todos/ }).tap();
+  return '2 interactions from the list, the other agents still run';
+});
+
+await journey('J02', 'open an agent of another project by name', async () => {
+  const found = await search(home, 'rastreador');
+  assert.match(await found.first().innerText(), /Rastreador de rotas/);
+  await found.first().tap();
+  const target = agent('Rastreador de rotas');
+  await until(() => home.url().includes(target.runtimeId), 'its terminal');
+  await home.getByRole('button', { name: 'Trocar de terminal' }).getByText(target.name).waitFor();
+  return '2 taps and the name; right project and right terminal';
+});
+
+await journey('J07', 'terminal, chat and back', async () => {
+  const before = new URL(home.url()).pathname;
+  await home.locator('[data-tab="chat"]').tap();
+  await home.locator('[data-workspace-chat]').waitFor();
+  await home.goBack();
+  await until(() => new URL(home.url()).pathname === before, 'the same terminal');
+  await home.reload();
+  await home.getByRole('button', { name: 'Trocar de terminal' }).waitFor();
+  assert.equal(new URL(home.url()).pathname, before);
+  return 'back and reload return to the same terminal';
+});
+
+await journey('J20', 'the terminal reconnects without repeating input', async () => {
+  const target = agent('Rastreador de rotas');
+  await home.context().setOffline(true);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await home.context().setOffline(false);
+  const type = home.getByRole('button', { name: 'Digitar', exact: true });
+  await until(async () => (await type.count()) && (await type.isEnabled()), 'control', 15_000);
+  await type.tap();
+  await home
+    .getByRole('button', { name: 'Pronto' })
+    .or(home.getByRole('button', { name: 'Concluir' }))
+    .waitFor();
+  await home.locator('.xterm-helper-textarea').first().focus();
+  await home.keyboard.type('uma vez');
+  await home.keyboard.press('Enter');
+  const { readFileSync } = await import('node:fs');
+  const file = path.join(bench.root, 'results', `${target.profile}.input`);
+  const lines = await until(() => {
+    try {
+      return readFileSync(file, 'utf8').trim().split('\n');
+    } catch {
+      return null;
+    }
+  }, 'the typed line');
+  assert.deepEqual(lines, ['uma vez']);
+  return 'one line typed, one line received';
+});
+
+await journey('J13', 'one search for everything', async () => {
+  await home.goto(`${bench.origin}/agents`);
+  const kinds = {};
+  for (const [words, kind] of [
+    ['conciliador', 'agent'],
+    ['502', 'conversation'],
+    ['portal do aluno', 'project'],
+    ['configurações', 'action'],
+  ]) {
+    const found = await search(home, words);
+    await found.first().waitFor();
+    kinds[words] = await home.locator(`.nx-command-palette [data-kind="${kind}"]`).count();
+    assert.ok(kinds[words] > 0, `${kind} for "${words}"`);
+    await home.keyboard.press('Escape');
+  }
+  return JSON.stringify(kinds);
+});
+
+const chatOf = bench.conversations.find(({ title }) => title === 'Erro 502 no gateway');
+await journey('J08', 'conversation by search, kept after reloading', async () => {
+  const found = await search(home, '502');
+  await found.first().tap();
+  await until(() => home.url().endsWith(chatOf.id), 'its address');
+  await home.getByText('Primeira nota: Erro 502 no gateway').first().waitFor();
+  await home.reload();
+  await home.getByText('Primeira nota: Erro 502 no gateway').first().waitFor();
+  assert.ok(home.url().endsWith(chatOf.id));
+  return '2 taps and the words; the address survives';
+});
+
+const chooseCodex = async (page) => {
+  const toggle = page.getByRole('button', { name: 'Agente, conta e modo' });
+  if (await toggle.count()) await toggle.tap();
+  const selects = page.locator('[data-chat-controls] select');
+  await selects.nth(0).selectOption('codex');
+  await selects.nth(1).selectOption('chat');
+  await page
+    .locator('[data-chat-resolved-account][data-eligible="true"]')
+    .getByText(/codex/)
+    .waitFor();
+  const hide = page.getByRole('button', { name: 'Ocultar opções' });
+  if (await hide.count()) await hide.tap();
+};
+const say = async (page, text) => {
+  await page.getByRole('textbox', { name: 'Escreva uma mensagem…' }).fill(text);
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+};
+const chatTurns = () => turnsOf(chatOf.project.id, chatOf.id);
+
+await journey('J11', 'another account, same history', async () => {
+  const before = (await chatTurns()).map(({ id }) => id);
+  await chooseCodex(home);
+  await home
+    .locator('[data-chat-quota]')
+    .getByText(/não medido/)
+    .waitFor();
+  await until(async () => {
+    const list = await bench.call('GET', `/projects/${chatOf.project.id}/workspace-chat/sessions`);
+    const saved = list.find(({ id }) => id === chatOf.id);
+    return saved.provider === 'codex' && saved.profile === 'chat';
+  }, 'the saved choice');
+  assert.deepEqual(
+    (await chatTurns()).map(({ id }) => id),
+    before,
+  );
+  return 'choice saved on the server, turns untouched';
+});
+
+await journey('J10', 'image, document and audio reach the agent and stay', async () => {
+  const note = Buffer.from('# Nota\nO erro 502 começou ontem.\n');
+  const picture = await home.screenshot({ clip: { x: 0, y: 0, width: 80, height: 60 } });
+  const sound = Buffer.alloc(2044);
+  sound.write('RIFF', 0);
+  sound.writeUInt32LE(2036, 4);
+  sound.write('WAVEfmt ', 8);
+  await home.locator('input[type=file]').setInputFiles([
+    { name: 'nota.md', mimeType: 'text/markdown', buffer: note },
+    { name: 'tela.png', mimeType: 'image/png', buffer: picture },
+    { name: 'recado.wav', mimeType: 'audio/wav', buffer: sound },
+  ]);
+  await home.getByText(/Os agentes não ouvem áudio/).waitFor();
+  await say(home, 'Leia os arquivos');
+  await home.getByText('Resposta do agente de teste.').first().waitFor({ timeout: 15_000 });
+  const turns = await chatTurns();
+  const answer = turns.at(-1).content;
+  for (const content of [note, sound]) {
+    const hash = createHash('sha256').update(content).digest('hex').slice(0, 16);
+    assert.ok(answer.includes(hash), `the agent read other bytes: ${answer}`);
+  }
+  assert.match(answer, /imagem recebida: .+\.png/);
+  const kept = JSON.parse(turns.at(-2).payload_json).attachments.map(({ kind }) => kind);
+  assert.deepEqual(kept, ['text', 'image', 'audio']);
+  await home.reload();
+  await home.getByRole('img', { name: 'tela.png' }).waitFor();
+  await home.getByText('Sem transcrição: o agente não ouviu este áudio.').waitFor();
+  assert.equal(await overflow(home), 0);
+  await home.screenshot({ path: path.join(output, 'chat-files.png') });
+  return 'hashes read by the agent match; files shown again after reload';
+});
+
+await journey('J15', 'an error is understood and recovered', async () => {
+  await say(home, 'FALHE por favor');
+  const again = home.getByRole('button', { name: 'Enviar de novo' });
+  await again.waitFor({ timeout: 15_000 });
+  await say(home, 'SIGA em frente');
+  await until(
+    async () => (await chatTurns()).at(-1).content.includes('Resposta do agente'),
+    'an answer after the error',
+    15_000,
+  );
+  return 'failure said on screen, next message answered';
+});
+
+await journey('J21', 'stop an answer in the middle', async () => {
+  await say(home, 'DEMORE bastante');
+  const stop = home.getByRole('button', { name: 'Parar resposta' });
+  await stop.waitFor();
+  await home.getByText(/está respondendo/).waitFor();
+  await stop.tap();
+  await home.getByText('Você parou esta resposta.').first().waitFor({ timeout: 15_000 });
+  const turns = await chatTurns();
+  assert.equal(turns.filter(({ content }) => content === 'DEMORE bastante').length, 1);
+  assert.equal(turns.at(-1).kind, 'cancelled');
+  return 'cancelled on the server, one message recorded';
+});
+
+await journey('J09', 'a new conversation belongs to the open project', async () => {
+  const base = `/projects/${chatOf.project.id}/workspace-chat/sessions`;
+  const before = (await bench.call('GET', base)).length;
+  await home.getByRole('button', { name: 'Conversas', exact: true }).tap();
+  await home.getByRole('button', { name: 'Nova conversa' }).first().tap();
+  await chooseCodex(home);
+  await say(home, 'Qual projeto é este?');
+  await until(async () => (await bench.call('GET', base)).length === before + 1, 'the new record');
+  await until(() => /\/chat\/wchat_/.test(home.url()), 'its own address');
+  assert.ok(home.url().includes(chatOf.project.id));
+  return 'saved in the right project with its own address';
+});
+
+await journey('J12', 'limits before running', async () => {
+  await home.goto(`${bench.origin}/agents`);
+  const line = home.locator('[data-kind="quota"]');
+  await line.getByText(/ainda não medido/).waitFor();
+  assert.equal(await line.getByText(/0\s?%|ilimitad/).count(), 0);
+  await line.tap();
+  await until(() => home.url().endsWith('/resources'), 'the accounts');
+  return '1 interaction; unmeasured is said, never shown as zero';
+});
+
+await journey('J18', 'a viewer sees and cannot act', async () => {
+  const viewer = await openPage({
+    prepare: (page) =>
+      page.route(/\/api\/v1\/session$/, async (call) => {
+        const response = await call.fetch();
+        await call.fulfill({ json: { ...(await response.json()), role: 'viewer' } });
+      }),
+  });
+  await viewer.getByText('Fechamento mensal', { exact: true }).waitFor();
+  assert.equal(await viewer.locator('[data-stop-state]').count(), 0);
+  assert.equal(await viewer.getByRole('button', { name: 'Sim (y)' }).count(), 0);
+  await viewer.context().close();
+  return 'screen only: the server side is covered by the Go suite';
+});
+
+await journey('J22', 'double taps and old answers act once', async () => {
+  const extra = agent('Conciliador bancário');
+  const list = await bench.call('GET', '/runtimes');
+  const done = list.find(({ agent_id: id }) => id === agent('Revisor de checkout').id);
+  const refused = await bench
+    .call('POST', `/runtimes/${done.runtime_id}/respond-attention`, {
+      text: 'y',
+      fingerprint: 'an-old-question',
+      revision: 1,
+    })
+    .then(
+      () => false,
+      (error) => /: 4\d\d /.test(error.message),
+    );
+  assert.ok(refused, 'an answer to an old question must be refused');
+  await home.goto(`${bench.origin}/agents`);
+  const stop = home.getByRole('button', { name: `Parar ${extra.name}` });
+  if (!(await stop.count())) await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  let calls = 0;
+  home.on('request', (request) => {
+    if (request.method() === 'POST' && /\/stop$/.test(request.url())) calls += 1;
+  });
+  await stop.tap();
+  await home.getByRole('button', { name: 'Parar agente' }).dblclick();
+  await until(() => !extra.alive(), 'the end of the process', 15_000);
+  assert.equal(calls, 1);
+  return 'old question refused by the server; double tap sent one stop';
+});
+
+await journey('J23', 'keyboard, names, contrast and small screens', async () => {
+  const desk = await openPage({ width: 1440, height: 900, phone: false });
+  await desk.locator('.nx-workspace-host').waitFor();
+  await desk.waitForTimeout(1500);
+  await desk.keyboard.press('Control+k');
+  await desk.locator('.nx-command-palette input').waitFor();
+  await audit(desk, 'desktop search');
+  await desk.keyboard.type('erro 502');
+  await desk.keyboard.press('Enter');
+  await until(() => desk.url().endsWith(chatOf.id), 'the conversation by keyboard');
+  await desk.context().close();
+  const widths = [];
+  await Promise.all(
+    [
+      [320, 640],
+      [360, 740],
+      [820, 1180],
+      [844, 390],
+    ].map(async ([width, height]) => {
+      const page = await openPage({ width, height });
+      await page.getByRole('button', { name: /Buscar agente, conversa/ }).waitFor();
+      await page.locator('[data-kind="quota"]').waitFor();
+      assert.equal(await overflow(page), 0, `overflow at ${width}`);
+      await audit(page, `home ${width}`);
+      await page.getByRole('button', { name: /Buscar agente, conversa/ }).tap();
+      await page.locator('.nx-command-palette input').waitFor();
+      await audit(page, `search ${width}`);
+      await page.context().close();
+      widths.push(width);
+    }),
+  );
+  const chat = await openPage({
+    width: 320,
+    height: 640,
+    start: `/p/${chatOf.project.id}/chat/${chatOf.id}`,
+  });
+  await chat.getByRole('img', { name: 'tela.png' }).waitFor();
+  assert.equal(await overflow(chat), 0, 'chat overflow at 320');
+  await audit(chat, 'chat 320');
+  await chat.context().close();
+  return `no serious violation, no overflow at ${widths.sort((a, b) => a - b).join(', ')}`;
+});
+
+await journey('J24', 'the chat and the queue do not depend on optional features', async () => {
+  const page = await openPage({
+    prepare: (target) =>
+      target.route(/system\/features/, (call) =>
+        call.request().resourceType() === 'fetch'
+          ? call.fulfill({ status: 500, body: '{}' })
+          : call.continue(),
+      ),
+  });
+  await page.getByText('Rastreador de rotas', { exact: true }).waitFor();
+  await page.locator('[data-tab="chat"]').tap();
+  await page.locator('[data-workspace-chat]').waitFor();
+  await page.context().close();
+  return 'flags off, and their read failing, keep both working';
+});
+
+await journey('P95', 'touch feedback', async () => {
+  await home.goto(`${bench.origin}/agents`);
+  await home.getByRole('button', { name: /^Todos/ }).waitFor();
+  await home.evaluate(() => {
+    window.__taps = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'click') window.__taps.push(entry.duration);
+      }
+    }).observe({ type: 'event', durationThreshold: 16, buffered: false });
+  });
+  for (let index = 0; index < 12; index += 1) {
+    await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+    await home.getByRole('button', { name: /^Todos/ }).tap();
+  }
+  await home.waitForTimeout(300);
+  const taps = (await home.evaluate(() => window.__taps)).sort((a, b) => a - b);
+  // Taps faster than the 16 ms floor of the browser API are not reported.
+  const p95 = taps[Math.ceil(24 * 0.95) - 1 - (24 - taps.length)] ?? 16;
+  assert.ok(p95 <= 100, `p95 ${p95} ms`);
+  return `p95 ${p95} ms in 24 taps with 30 agents`;
+});
+
+await bench.stop();
+if (pageErrors.length) console.log(`page errors: ${[...new Set(pageErrors)].join(' | ')}`);
+writeFileSync(path.join(output, 'journeys.json'), JSON.stringify({ results, pageErrors }, null, 1));
+const failed = results.filter(({ result }) => result === 'FAIL');
+console.log(`${results.length - failed.length}/${results.length} journeys passed`);
+process.exit(failed.length || pageErrors.length ? 1 : 0);
