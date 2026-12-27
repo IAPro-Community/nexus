@@ -1,0 +1,442 @@
+{
+  "browser": "159.0.8154.112",
+  "runtime": {
+    "pageErrors": 0,
+    "consoleErrors": 0,
+    "requestFailures": 0
+  },
+  "captures": [
+    {
+      "file": "hub-320x568.png",
+      "sha256": "efb67ff7aa89ba7a2a044ca978b6159a272ff2872b6d08177dd691ba0408f888",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-390x844.png",
+      "sha256": "bf1981f39c2118a359406aa6a9bbcbdf7827370a3037b1c5c785c2855a6a39c2",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-768x1024.png",
+      "sha256": "c7814d2f5a8ae914b49216a92187f6d56b7b7b2ee40a909f1892f8231ad66647",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-775x483.png",
+      "sha256": "a8549bf4cc3dc8ceafe663393a660fe96e6fa8d6fc968eb0d1e1cd50519af46e",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-820x900.png",
+      "sha256": "39764a45deb2324f93b834eda3da6ea920ab270eebfbd2351ccaf4472174aed9",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-821x900.png",
+      "sha256": "da7fe3beee3e507de03dc5abf3e6fd8ad24c0c6211683327ff605a9b5e283105",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-1024x768.png",
+      "sha256": "af5313f563b3bcd30782ec8553fcadc19a2144015ca5f78ec64ce8d82e0f6a66",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-1280x800.png",
+      "sha256": "f93b75947bea3441e51bbb006135985559e6fdfb64f8eabaacec0506f45df31c",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-1440x900.png",
+      "sha256": "7d4f1bbc98729bac901d3182eecd88de3077afd06f19ca6d41bdecd936fd1568",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-320x568.png",
+      "sha256": "73e1e87ef6ba321e8b7a77946f357d136e6229ec979ba7c627e8e97bd23387c0",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-390x844.png",
+      "sha256": "5cc3dc21e914109bf22a3c26f0f180b93997b11dc27fe06f42ff1b998732e364",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-768x1024.png",
+      "sha256": "a6b3d6e586d2c11db9014fe1e746baa3841d5f721ce5b83c18e7741c9e53d3ab",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-775x483.png",
+      "sha256": "74568c2afa85f05cfdd87377c31cba7d5ee40962158f6343dacf90c6f838e787",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-820x900.png",
+      "sha256": "b283225a4f63a97602a7cf091e17ee675a7e58e0dd7e96879a4b752514aa2f18",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-821x900.png",
+      "sha256": "afc5a1cd9201b9b6bee74a8869cbf878af93ed9458013f176d7c80ab6304efba",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-1024x768.png",
+      "sha256": "9d0119735d5d0c8fcd087ad0ae609a09500ba171439536ff49a8f363caa4632a",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-1280x800.png",
+      "sha256": "15d36fc77e96f344c85744480d87289a4f8e912b209f880c2b7522908034ce08",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-1440x900.png",
+      "sha256": "da3e3597fbd46c39a0b7d8fd57faeade88551549575192f58491933d0fa815ee",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-en-390x844.png",
+      "sha256": "59e8ef0920a6d7365cf83dba0cd26f8e6f9ae1857f32b9b5da32f07d320ac45b",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "en",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "dark"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-en-390x844.png",
+      "sha256": "46978b7c011e729967aead37354e18f6d8ae6cf5cc7a63f67241b7497e643bfa",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "en",
+        "fontScale": "1",
+        "preset": "nexus-dark",
+        "theme": "dark"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-es-768x1024.png",
+      "sha256": "62d8e3a65f6b4a87f07d6df0fba14bf173b39951cc08009d19fb3f52fb581d5e",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "es",
+        "fontScale": "1",
+        "preset": "high-contrast-dark",
+        "theme": "high-contrast"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-es-768x1024.png",
+      "sha256": "fc946e3fc66cf57da371d8a631dbb95f1d17f327396510dcd091a8fd63eb137e",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "es",
+        "fontScale": "1",
+        "preset": "high-contrast-dark",
+        "theme": "high-contrast"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "hub-pt-BR-1440x900.png",
+      "sha256": "23a8af944219bc9226c03bbadad23b150229bfcb59e39fb0a0b7a06cb960ed0b",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "2",
+        "preset": "nexus-light",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    },
+    {
+      "file": "overview-pt-BR-1440x900.png",
+      "sha256": "311acf0662922c20080a736797dfadc232ed85a60d0b48544027ed5779240ef8",
+      "layout": {
+        "viewportOverflow": 0,
+        "surfaceOverflow": 0,
+        "headingVisible": true,
+        "controls": 10,
+        "clipped": [],
+        "undersized": [],
+        "lang": "pt-BR",
+        "fontScale": "2",
+        "preset": "nexus-light",
+        "theme": "light"
+      },
+      "violations": [],
+      "errors": []
+    }
+  ]
+}

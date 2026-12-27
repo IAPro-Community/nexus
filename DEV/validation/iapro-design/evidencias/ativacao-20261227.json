@@ -1,0 +1,30 @@
+{
+  "claude-code": {
+    "SKILL.md": true,
+    "DESIGN.md": true,
+    "frontend": {
+      "completed": true,
+      "skill_read": true,
+      "design_read": true
+    },
+    "backend": {
+      "completed": true,
+      "skill_read": false,
+      "design_read": false
+    }
+  },
+  "antigravity": {
+    "SKILL.md": true,
+    "DESIGN.md": true,
+    "frontend": {
+      "completed": true,
+      "skill_read": true,
+      "design_read": true
+    },
+    "backend": {
+      "completed": true,
+      "skill_read": false,
+      "design_read": false
+    }
+  }
+}

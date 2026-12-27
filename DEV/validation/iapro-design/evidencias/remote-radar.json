@@ -1,0 +1,200 @@
+[
+  {
+    "name": "feed",
+    "width": 390,
+    "height": 844,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "feed",
+    "width": 768,
+    "height": 1024,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "feed",
+    "width": 1440,
+    "height": 900,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "feed",
+    "width": 320,
+    "height": 568,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "feed",
+    "width": 1024,
+    "height": 768,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "feed",
+    "width": 1280,
+    "height": 800,
+    "title": "IAPro Radar — Intelligence workspace",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "agency",
+    "width": 390,
+    "height": 844,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "agency",
+    "width": 768,
+    "height": 1024,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "agency",
+    "width": 1440,
+    "height": 900,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "agency",
+    "width": 320,
+    "height": 568,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "agency",
+    "width": 1024,
+    "height": 768,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "agency",
+    "width": 1280,
+    "height": 800,
+    "title": "Caixa de decisões da agência · IAPro Radar",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "studio",
+    "width": 390,
+    "height": 844,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "studio",
+    "width": 768,
+    "height": 1024,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "studio",
+    "width": 1440,
+    "height": 900,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "studio",
+    "width": 320,
+    "height": 568,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "studio",
+    "width": 1024,
+    "height": 768,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "studio",
+    "width": 1280,
+    "height": 800,
+    "title": "IAPro Studio — Editor visual",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  }
+]

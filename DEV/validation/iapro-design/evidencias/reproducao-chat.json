@@ -1,0 +1,110 @@
+[
+  {
+    "name": "panel",
+    "width": 320,
+    "height": 568,
+    "file": "panel-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "panel",
+    "width": 390,
+    "height": 844,
+    "file": "panel-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "panel",
+    "width": 768,
+    "height": 1024,
+    "file": "panel-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "panel",
+    "width": 1024,
+    "height": 768,
+    "file": "panel-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "panel",
+    "width": 1280,
+    "height": 800,
+    "file": "panel-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "panel",
+    "width": 1440,
+    "height": 900,
+    "file": "panel-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  },
+  {
+    "name": "manager",
+    "width": 320,
+    "height": 568,
+    "file": "manager-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "manager",
+    "width": 390,
+    "height": 844,
+    "file": "manager-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "manager",
+    "width": 768,
+    "height": 1024,
+    "file": "manager-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "manager",
+    "width": 1024,
+    "height": 768,
+    "file": "manager-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "manager",
+    "width": 1280,
+    "height": 800,
+    "file": "manager-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "manager",
+    "width": 1440,
+    "height": 900,
+    "file": "manager-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  }
+]

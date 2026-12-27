@@ -1,3 +1,7 @@
+## Adoção IAPro Design (2026-12-26)
+
+[Adoção IAPro Design](validation/iapro-design/README.md) reúne os contratos, a distribuição da Skill e a evidência visual.
+
 ## Red-Team pós-correção do terminal (2026-12-25)
 
 - [Revisão final e gates](validation/FINAL_REVIEW_2026-12-25.md) · [ADR](DECISIONS/ADR-20261225-TERMINAL-PROMPT-DELIVERY.md) · [saída integral do Nexus Claude](../.omx/artifacts/claude-terminal-postfix-review-20261225T173304Z.md) · [estado/retomada](HANDOFF.md) · [comandos](VERIFY.md). Seis achados acionáveis corrigidos; quality Go/Web (247 arquivos, 1.548 testes), security, build, race focado e E2Es (6/7/21) PASS. Visual exact-SHA e homologação externa ainda bloqueados.

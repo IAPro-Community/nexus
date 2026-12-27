@@ -1,0 +1,149 @@
+[
+  {
+    "name": "site",
+    "width": 390,
+    "height": 844,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-390-entrada.png",
+        "scrollWidth": 390,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-projects\" type=\"button\" role=\"tab\"",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-resources\" type=\"button\" role=\"tab",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-composer\" type=\"button\" role=\"tab\"",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-browser\" type=\"button\" role=\"tab\" "
+        ],
+        "problems": []
+      },
+      {
+        "image": "site-390-acao.png",
+        "scrollWidth": 390,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "width": 768,
+    "height": 1024,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-768-entrada.png",
+        "scrollWidth": 768,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-composer\" type=\"button\" role=\"tab\"",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-browser\" type=\"button\" role=\"tab\" ",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-attention\" type=\"button\" role=\"tab",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-remote\" type=\"button\" role=\"tab\" a"
+        ],
+        "problems": []
+      },
+      {
+        "image": "site-768-acao.png",
+        "scrollWidth": 768,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-1440-entrada.png",
+        "scrollWidth": 1440,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "site-1440-acao.png",
+        "scrollWidth": 1440,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "width": 320,
+    "height": 568,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-320-entrada.png",
+        "scrollWidth": 320,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-projects\" type=\"button\" role=\"tab\"",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-resources\" type=\"button\" role=\"tab",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-composer\" type=\"button\" role=\"tab\"",
+          "<button class=\"nx-action-option\" id=\"nx-action-tab-browser\" type=\"button\" role=\"tab\" "
+        ],
+        "problems": []
+      },
+      {
+        "image": "site-320-acao.png",
+        "scrollWidth": 320,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "width": 1024,
+    "height": 768,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-1024-entrada.png",
+        "scrollWidth": 1024,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "site-1024-acao.png",
+        "scrollWidth": 1024,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "width": 1280,
+    "height": 800,
+    "errors": [],
+    "screens": [
+      {
+        "image": "site-1280-entrada.png",
+        "scrollWidth": 1280,
+        "title": "Nexus — Seu workspace para agentes de IA",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "site-1280-acao.png",
+        "scrollWidth": 1280,
+        "title": "Seu primeiro projeto no Nexus — Nexus",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  }
+]

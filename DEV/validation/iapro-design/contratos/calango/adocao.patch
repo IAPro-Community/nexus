@@ -1,0 +1,132 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 192a144..e2a86da 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -41,3 +41,15 @@ Após integração do PR #114 (issue #51), executar na raiz `npm ci`, `npm run f
+ ## Após trabalhar
+ 
+ Registre escopo, comandos, resultados reais, limitações e próximos passos na issue/PR. Atualize ADR/especificações quando afetados. Não atualize rotineiramente ACTIVE/HANDOFF/WORKLOG/VERIFY globais ou checkboxes do roadmap; preservar legados durante transição. Solicite revisão humana independente para promoção à main. Na develop, a revisão humana é opcional e o quality-gate é obrigatório. Não encerre issue antes do aceite.
++
++<!-- iapro-design:start -->
++## IAPro Design
++
++Antes de criar, modificar ou revisar qualquer página, tela ou componente visual,
++use a Skill `skill-frontend-excellence` e leia `design.md` e o perfil de design aplicável.
++Preserve a identidade e os componentes locais. Se a Skill estiver ausente, siga
++o contrato local e informe a limitação. Para alterações visuais, renderize e
++inspecione capturas reais em celular, tablet e desktop. Corrija defeitos no
++escopo e repita a verificação antes de concluir. Em revisões, apenas relate.
++Não aplique este fluxo a tarefas exclusivas de backend.
++<!-- iapro-design:end -->
+diff --git a/design.md b/design.md
+index 6d43fd7..a2708e8 100644
+--- a/design.md
++++ b/design.md
+@@ -1,3 +1,15 @@
++---
++name: Calango
++colors: {brand: "#FDD838", day: "#FFFBEF", night: "#17130D", nightCard: "#241D14", action: "#42912E"}
++typography:
++  heading: {fontFamily: Bricolage Grotesque}
++  body: {fontFamily: Instrument Sans}
++  code: {fontFamily: JetBrains Mono}
++rounded: {small: 8px, medium: 14px, large: 22px}
++elevation: {paper: "0 1px 0 rgba(74,42,21,.08), 0 6px 14px -6px rgba(74,42,21,.25)"}
++motion: {fast: 160ms, base: 320ms, slow: 640ms}
++---
++
+ # design.md — Contrato obrigatório de interface Calango
+ 
+ Aplica-se a qualquer mudança de UI/UX no Web, Electron, Flutter, catálogo ou site. Leia antes de criar ou modificar telas. Este documento é um contrato de adoção, não um novo Design System. Vinculado à issue #175 e ao ADR 0025.
+@@ -58,3 +70,21 @@ Em divergência, preservar o contrato funcional e a implementação compartilhad
+ - [ ] Revisão técnica cruzada e gate humano conforme GOVERNANCE.md. Se ferramenta/ambiente impedir validação visual, registrar bloqueio: não declarar aceite #175.
+ 
+ Não modificar marca, contratos de segurança, tokens compartilhados ou governança para tornar um teste verde. Nenhum agente pode implementar interface fora deste contrato sem justificativa registrada e decisão do responsável.
++
++## Adoção IAPro
++
++Fluent 2 orienta a leitura de estados e a organização do desktop. Material 3
++complementa a adaptação mobile. Este espelho serve à proposta local. Os caminhos
++referem-se à raiz do Calango.
++
++```yaml iapro-check
++checks:
++  - {file: packages/ui/package.json, contains: '"name": "@calango/ui"'}
++  - {file: apps/desktop/design-profile.json, contains: '"themeDefault": "night"'}
++  - {file: packages/tokens/tokens.json, token: colors.brand, pattern: '"postit": { "value": "{value}"'}
++  - {file: packages/tokens/tokens.json, token: colors.night, pattern: '"night": { "value": "{value}"'}
++  - {file: packages/tokens/tokens.json, token: typography.body.fontFamily, pattern: '"body": { "value": "{value}"'}
++  - {file: packages/tokens/tokens.json, token: rounded.medium, pattern: '"md": { "value": "{value}"'}
++  - {file: packages/tokens/tokens.json, token: elevation.paper, pattern: '"paper": { "value": "{value}"'}
++  - {file: packages/tokens/tokens.json, token: motion.fast, pattern: '"fast": { "value": "{value}"'}
++```
+diff --git a/site/index.html b/site/index.html
+index c8e8547..9e3b843 100644
+--- a/site/index.html
++++ b/site/index.html
+@@ -315,7 +315,7 @@ nav.top ul a:hover{color:var(--ink)}
+ .ade li{display:flex;gap:12px;color:#E8DBC2}
+ .ade li::before{content:"";flex:none;margin-top:8px;width:10px;height:10px;background:var(--lime);clip-path:polygon(0 10%,100% 0,90% 100%,10% 90%)}
+ .ide{border-radius:14px;background:#1E1810;border:1px solid rgba(255,236,190,.12);overflow:hidden;font:400 13px/1.65 var(--mono);box-shadow:0 30px 60px -30px #000}
+-.ide-tabs{display:flex;gap:2px;padding:8px 8px 0;background:#16110A;overflow-x:auto;scrollbar-width:none}
++.ide-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 8px 0;background:#16110A;overflow-x:auto;scrollbar-width:none}
+ .ide-tabs span{white-space:nowrap}
+ .ide-tabs span{padding:8px 12px;border-radius:8px 8px 0 0;color:#B8A88C;font-size:12px}
+ .ide-tabs span.on{background:#1E1810;color:#FFF4DA}
+@@ -389,7 +389,7 @@ summary:focus-visible{outline:3px solid var(--tangerine);outline-offset:-3px;bor
+ 
+ /* ===== contribute ===== */
+ .term-card{max-width:100%}
+-.term-card pre{margin:0;padding:18px;font:500 14px/1.7 var(--mono);color:var(--ink);overflow-x:auto;white-space:pre;max-width:100%}
++.term-card pre{margin:0;padding:18px;font:500 14px/1.7 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+ .term-card .p{color:var(--moss-text)}
+ 
+ /* ===== final ===== */
+diff --git a/CLAUDE.md b/CLAUDE.md
+new file mode 100644
+index 0000000..43c994c
+--- /dev/null
++++ b/CLAUDE.md
+@@ -0,0 +1 @@
++@AGENTS.md
+diff --git a/design-profile.json b/design-profile.json
+new file mode 100644
+index 0000000..d85aaca
+--- /dev/null
++++ b/design-profile.json
+@@ -0,0 +1,35 @@
++{
++  "version": 1,
++  "product": {
++    "name": "Calango-develop",
++    "kind": "tooling"
++  },
++  "designSystem": {
++    "provider": "@calango/ui",
++    "metadataSource": "design.md"
++  },
++  "design": {
++    "creativity": "low",
++    "personality": [
++      "clear",
++      "productive"
++    ]
++  },
++  "responsive": {
++    "viewports": [
++      320,
++      390,
++      768,
++      1024,
++      1280,
++      1440
++    ]
++  },
++  "accessibility": {
++    "standard": "WCAG-AA"
++  },
++  "policy": {
++    "defaultPosture": "preserve",
++    "unsolicitedRedesign": "forbidden"
++  }
++}

@@ -1,0 +1,7 @@
+--- a/site/src/css/custom.css
++++ b/site/src/css/custom.css
+@@ -1786,3 +1786,3 @@
+   display:block;
+-  color:#687d8e;
++  color:var(--v2-muted);
+   font-size:.52rem;

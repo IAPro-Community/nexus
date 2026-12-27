@@ -175,3 +175,15 @@ Execute `node scripts/verify-nex-release-readiness.mjs` para verificar consistê
 - Commits diretos na release devem ser pequenos, testáveis e reversíveis. A branch de integração **não equivale a homologação ou publicação**: manter guardas de segurança, consentimento, integridade de memória, flags experimentais e evidências visuais verificáveis. Não forçar integração com falhas desconhecidas nem inventar screenshots.
 - **Maestro:** única branch de desenvolvimento de runtime `v1`. Nexus não duplica motor de execução, memória ou ledger do Maestro.
 - Não alterar `main` para desenvolvimento. Registrar o SHA testado e o estado de homologação de cada funcionalidade na release.
+
+<!-- iapro-design:start -->
+## IAPro Design
+
+Antes de criar, modificar ou revisar qualquer página, tela ou componente visual,
+use a Skill `skill-frontend-excellence` e leia `DESIGN.md` e o perfil de design aplicável.
+Preserve a identidade e os componentes locais. Se a Skill estiver ausente, siga
+o contrato local e informe a limitação. Para alterações visuais, renderize e
+inspecione capturas reais em celular, tablet e desktop. Corrija defeitos no
+escopo e repita a verificação antes de concluir. Em revisões, apenas relate.
+Não aplique este fluxo a tarefas exclusivas de backend.
+<!-- iapro-design:end -->

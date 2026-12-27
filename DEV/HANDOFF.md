@@ -1,3 +1,27 @@
+## IAPro Design — integração em branches locais (2026-12-27)
+
+Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](validation/iapro-design/README.md).
+
+## IAPro Design — entrega local concluída (2026-12-27)
+
+Muse retirado deste escopo a pedido do maestro. Calango entregue na branch local fix/175-iapro-design-adoption e site do Maestro na main local em worktree isolada. Contratos e patches conferidos. [Resultados, verificações e caminhos](validation/iapro-design/README.md).
+
+## IAPro Design — evidência de reprodução (2026-12-27)
+
+Nexus com 24 capturas, build, lint e 1.792 testes Vitest aprovados. O verificador de superfícies reproduziu 60 capturas. Corrigida a sobreposição do controle de áudio no título do site institucional do Maestro. O download do Muse ainda depende de resolução DNS. [Relatórios e reprodução](validation/iapro-design/README.md).
+
+## IAPro Design — verificação das bases remotas (2026-12-27)
+
+Propostas de Calango e do site do Maestro aplicadas em worktrees isoladas baseadas nas revisões remotas atuais. Build, E2E, capturas, patches completos e bloqueios em [adoção IAPro Design](validation/iapro-design/README.md). O Muse Code continua sem binário executável após expirar a consulta DNS do domínio de download.
+
+## IAPro Design (2026-12-27)
+
+Claude Code e Antigravity abriram a Skill e o DESIGN.md. Radar passou no E2E completo. Calango Electron passou com três larguras em cópia isolada. Muse Code segue dependente de acesso ao domínio de download. [Evidências e estado](validation/iapro-design/README.md).
+
+## Adoção IAPro Design (2026-12-26)
+
+IAPro Design ampliou a Skill compartilhada e corrigiu alvos de toque e hierarquia de título no Hub e na visão geral. A [adoção local](validation/iapro-design/README.md) registra verificação, perfis, limitações e propostas por projeto.
+
 ## Fechamento rodada 4 — terminal mobile completo (8 harnesses, anexos, leitor/cópia e E2Es verdes) (2026-12-26T04:33Z)
 
 - Concluído e verificado localmente na worktree compartilhada `release/v1.0.0` (sem commit/push/deploy/install): `POST /api/v1/runtimes/{id}/attachments` + botão de anexo 44×44 px, perfis explícitos dos **8 harnesses** (`codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell`), barra `TerminalKeyRow` rolável com abas `Navegação`/`Símbolos`/`Harness`, `TerminalCommandSheet` (`Inserir`/`Enviar`, `Skills`/`@Arquivos`), `TerminalReadCopySheet` (`Ler e copiar` até 500 linhas com fix de diálogo fullscreen em `06-responsive-core.css`), `usePhoneTerminalMission.ts`, `mobile-terminal` revisão `10` e fixes finais em `PhoneTerminal.module.scss:235-238` e `e2e-mobile-flow.mjs:1051-1066`.

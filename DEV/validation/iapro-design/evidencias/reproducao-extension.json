@@ -1,0 +1,56 @@
+[
+  {
+    "name": "ext",
+    "width": 320,
+    "height": 568,
+    "file": "ext-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "ext",
+    "width": 390,
+    "height": 844,
+    "file": "ext-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "ext",
+    "width": 768,
+    "height": 1024,
+    "file": "ext-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "ext",
+    "width": 1024,
+    "height": 768,
+    "file": "ext-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "ext",
+    "width": 1280,
+    "height": 800,
+    "file": "ext-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "ext",
+    "width": 1440,
+    "height": 900,
+    "file": "ext-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  }
+]

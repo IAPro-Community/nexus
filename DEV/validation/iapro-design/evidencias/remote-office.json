@@ -1,0 +1,134 @@
+[
+  {
+    "name": "office",
+    "width": 390,
+    "height": 844,
+    "title": "AiOffice",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "office",
+    "width": 768,
+    "height": 1024,
+    "title": "AiOffice",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "office",
+    "width": 1440,
+    "height": 900,
+    "title": "AiOffice",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "office",
+    "width": 320,
+    "height": 568,
+    "title": "AiOffice",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "office",
+    "width": 1024,
+    "height": 768,
+    "title": "AiOffice",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "office",
+    "width": 1280,
+    "height": 800,
+    "title": "AiOffice",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "height": 844,
+    "title": "AiOffice no celular",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "mobile",
+    "width": 768,
+    "height": 1024,
+    "title": "AiOffice no celular",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "mobile",
+    "width": 1440,
+    "height": 900,
+    "title": "AiOffice no celular",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "mobile",
+    "width": 320,
+    "height": 568,
+    "title": "AiOffice no celular",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "mobile",
+    "width": 1024,
+    "height": 768,
+    "title": "AiOffice no celular",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "mobile",
+    "width": 1280,
+    "height": 800,
+    "title": "AiOffice no celular",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  }
+]

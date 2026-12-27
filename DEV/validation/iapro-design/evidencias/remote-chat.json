@@ -1,0 +1,134 @@
+[
+  {
+    "name": "panel",
+    "width": 390,
+    "height": 844,
+    "title": "Chat Maestro",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "panel",
+    "width": 768,
+    "height": 1024,
+    "title": "Chat Maestro",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "panel",
+    "width": 1440,
+    "height": 900,
+    "title": "Chat Maestro",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "panel",
+    "width": 320,
+    "height": 568,
+    "title": "Chat Maestro",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "panel",
+    "width": 1024,
+    "height": 768,
+    "title": "Chat Maestro",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "panel",
+    "width": 1280,
+    "height": 800,
+    "title": "Chat Maestro",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "manager",
+    "width": 390,
+    "height": 844,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "manager",
+    "width": 768,
+    "height": 1024,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "manager",
+    "width": 1440,
+    "height": 900,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "manager",
+    "width": 320,
+    "height": 568,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "manager",
+    "width": 1024,
+    "height": 768,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "manager",
+    "width": 1280,
+    "height": 800,
+    "title": "Biblioteca — Chat Maestro",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  }
+]

@@ -1,3 +1,27 @@
+## IAPro Design — integração em branches locais (2026-12-27)
+
+Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](validation/iapro-design/README.md).
+
+## IAPro Design — entrega local concluída (2026-12-27)
+
+Muse retirado deste escopo a pedido do maestro. Calango entregue na branch local fix/175-iapro-design-adoption e site do Maestro na main local em worktree isolada. Contratos e patches conferidos. [Resultados, verificações e caminhos](validation/iapro-design/README.md).
+
+## IAPro Design — evidência de reprodução (2026-12-27)
+
+Nexus com 24 capturas, build, lint e 1.792 testes Vitest aprovados. O verificador de superfícies reproduziu 60 capturas. Corrigida a sobreposição do controle de áudio no título do site institucional do Maestro. O download do Muse ainda depende de resolução DNS. [Relatórios e reprodução](validation/iapro-design/README.md).
+
+## IAPro Design — verificação das bases remotas (2026-12-27)
+
+Propostas de Calango e do site do Maestro aplicadas em worktrees isoladas baseadas nas revisões remotas atuais. Build, E2E, capturas, patches completos e bloqueios em [adoção IAPro Design](validation/iapro-design/README.md). O Muse Code continua sem binário executável após expirar a consulta DNS do domínio de download.
+
+## IAPro Design (2026-12-27)
+
+Claude Code e Antigravity abriram a Skill e o DESIGN.md. Radar passou no E2E completo. Calango Electron passou com três larguras em cópia isolada. Muse Code segue dependente de acesso ao domínio de download. [Evidências e estado](validation/iapro-design/README.md).
+
+## Adoção IAPro Design (2026-12-26)
+
+Veja os relatórios [da adoção IAPro Design](validation/iapro-design/README.md). Piloto visual Nexus, E2E de hardening e testes da Skill passaram. O estado do gate completo consta no relatório da adoção.
+
 ## 2026-12-26T04:33Z — rodada 4 (terminal mobile: 8 harnesses, anexos, leitor/cópia e E2Es seriais)
 
 - **Backend:** `TestRuntimeAttachmentUpload` (`-race`) → **PASS 8/8 (`9.261s`)**; `golangci-lint run --allow-parallel-runners ./internal/control/web` → **PASS (`0 issues.`)**.

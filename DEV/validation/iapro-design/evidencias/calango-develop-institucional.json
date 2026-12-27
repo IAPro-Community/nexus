@@ -1,0 +1,134 @@
+[
+  {
+    "name": "institucional",
+    "width": 390,
+    "height": 844,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-390-entrada.png",
+        "scrollWidth": 390,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-390-acao.png",
+        "scrollWidth": 390,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "institucional",
+    "width": 768,
+    "height": 1024,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-768-entrada.png",
+        "scrollWidth": 768,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-768-acao.png",
+        "scrollWidth": 768,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "institucional",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-1440-entrada.png",
+        "scrollWidth": 1440,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-1440-acao.png",
+        "scrollWidth": 1440,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "institucional",
+    "width": 320,
+    "height": 568,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-320-entrada.png",
+        "scrollWidth": 320,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-320-acao.png",
+        "scrollWidth": 320,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "institucional",
+    "width": 1024,
+    "height": 768,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-1024-entrada.png",
+        "scrollWidth": 1024,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-1024-acao.png",
+        "scrollWidth": 1024,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "institucional",
+    "width": 1280,
+    "height": 800,
+    "errors": [],
+    "screens": [
+      {
+        "image": "institucional-1280-entrada.png",
+        "scrollWidth": 1280,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "institucional-1280-acao.png",
+        "scrollWidth": 1280,
+        "title": "Calango — seu agente de guarda",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  }
+]

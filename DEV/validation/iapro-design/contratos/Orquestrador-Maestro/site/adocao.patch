@@ -1,0 +1,154 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 2928506..d98ae4e 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -44,3 +44,8 @@ O cutover para uma única branch `main` foi executado e está documentado em [BR
+ - Estar na branch não prova homologação: a admissão durável está implementada e coberta por E2E com provider shim, mas não homologada para providers reais. Não habilite autonomia por padrão nem trate o ACK como prova de execução.
+ - A publicação npm depende de versionamento e gates próprios, não apenas de commits em `main`. Merge não é autorização de publicação.
+ - Em `.github/workflows/`, use SHA completo de 40 caracteres em toda referência `uses:` e anote a versão correspondente. O GitHub rejeita refs de Actions por tag neste repositório; confirme SHA e versão no repositório oficial antes de editar.
++
++## Trabalho no site
++
++Para criar, modificar ou revisar uma página ou componente de `site/`, siga
++`site/AGENTS.md` e leia `site/DESIGN.md` antes de começar.
+diff --git a/site/src/css/custom.css b/site/src/css/custom.css
+index b4e82f9..784ba96 100644
+--- a/site/src/css/custom.css
++++ b/site/src/css/custom.css
+@@ -1562,6 +1562,12 @@ body{
+   letter-spacing:.01em;
+   color:#f7f4eb;
+ }
++@media (max-width:360px){
++  .navbar__title{
++    white-space:normal;
++    line-height:1.2;
++  }
++}
+ .navbar__link{
+   font-size:.78rem;
+   font-weight:760;
+@@ -1784,7 +1790,7 @@ body{
+ }
+ .v2-node small{
+   display:block;
+-  color:#687d8e;
++  color:var(--v2-muted);
+   font-size:.52rem;
+   font-weight:900;
+ }
+diff --git a/CLAUDE.md b/CLAUDE.md
+new file mode 100644
+index 0000000..43c994c
+--- /dev/null
++++ b/CLAUDE.md
+@@ -0,0 +1 @@
++@AGENTS.md
+diff --git a/site/AGENTS.md b/site/AGENTS.md
+new file mode 100644
+index 0000000..397dd29
+--- /dev/null
++++ b/site/AGENTS.md
+@@ -0,0 +1,11 @@
++<!-- iapro-design:start -->
++## IAPro Design
++
++Antes de criar, modificar ou revisar qualquer página, tela ou componente visual,
++use a Skill `skill-frontend-excellence` e leia `DESIGN.md` e o perfil de design aplicável.
++Preserve a identidade e os componentes locais. Se a Skill estiver ausente, siga
++o contrato local e informe a limitação. Para alterações visuais, renderize e
++inspecione capturas reais em celular, tablet e desktop. Corrija defeitos no
++escopo e repita a verificação antes de concluir. Em revisões, apenas relate.
++Não aplique este fluxo a tarefas exclusivas de backend.
++<!-- iapro-design:end -->
+diff --git a/site/CLAUDE.md b/site/CLAUDE.md
+new file mode 100644
+index 0000000..43c994c
+--- /dev/null
++++ b/site/CLAUDE.md
+@@ -0,0 +1 @@
++@AGENTS.md
+diff --git a/site/DESIGN.md b/site/DESIGN.md
+new file mode 100644
+index 0000000..977ee01
+--- /dev/null
++++ b/site/DESIGN.md
+@@ -0,0 +1,37 @@
++---
++name: Documentação Orquestrador Maestro
++colors:
++  docs: {primary: "#d7a13a", text: "#f4f7fa"}
++  marketing: {bg: "#03070d", panel: "#081521", text: "#f4f1e8", muted: "#9badbb", accent: "#d6a746"}
++typography:
++  heading: {fontFamily: "Georgia, ui-serif, serif"}
++  code: {fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace"}
++spacing: {actionGap: 10px, heroGap: 74px}
++grid: {contentMax: 1220px, hero: "minmax(0,1.05fr) minmax(420px,.95fr)"}
++rounded: {action: 10px}
++elevation: {primaryAction: "0 12px 32px rgba(214,167,70,.16)"}
++components: {actionMin: 48px}
++breakpoints: {heroLayout: 1080px, simulatorStack: 820px, actionStack: 560px, narrowBrand: 360px}
++---
++# Site de documentação do Maestro
++
++Apple HIG orienta a leitura, a hierarquia tipográfica e a navegação consistente.
++O site usa Docusaurus e Infima. Use as variáveis Infima da folha local para marca
++e superfícies. Preserve a largura de leitura, o menu mobile, o link de salto e
++a ordem de foco. O contrato do terminal está em docs/product/DESIGN.md. Estas regras se aplicam à pasta site do Maestro.
++
++Rode o build do site, os testes de rotas e de paridade. Navegue da entrada à
++documentação em 320, 390, 768, 1024, 1280 e 1440 px. Confira teclado, contraste
++e temas disponíveis nas capturas.
++
++```yaml iapro-check
++checks:
++  - {file: src/css/custom.css, token: colors.docs.primary, pattern: '--ifm-color-primary:{value};'}
++  - {file: src/css/custom.css, token: colors.docs.text, pattern: '--ifm-font-color-base:{value};'}
++  - {file: src/css/custom.css, token: colors.marketing.bg, pattern: '--v2-ink:{value};'}
++  - {file: src/css/custom.css, token: colors.marketing.muted, pattern: '--v2-muted:{value};'}
++  - {file: src/css/custom.css, token: grid.hero, pattern: 'grid-template-columns:{value};'}
++  - {file: src/css/custom.css, token: components.actionMin, pattern: 'min-height:{value};'}
++  - {file: src/css/custom.css, token: elevation.primaryAction, pattern: 'box-shadow:{value};'}
++  - {file: src/css/custom.css, token: breakpoints.narrowBrand, pattern: '@media (max-width:{value})'}
++```
+diff --git a/site/design-profile.json b/site/design-profile.json
+new file mode 100644
+index 0000000..1c16536
+--- /dev/null
++++ b/site/design-profile.json
+@@ -0,0 +1,35 @@
++{
++  "version": 1,
++  "product": {
++    "name": "site",
++    "kind": "portal"
++  },
++  "designSystem": {
++    "provider": "Docusaurus Infima",
++    "metadataSource": "DESIGN.md"
++  },
++  "design": {
++    "creativity": "low",
++    "personality": [
++      "clear",
++      "productive"
++    ]
++  },
++  "responsive": {
++    "viewports": [
++      320,
++      390,
++      768,
++      1024,
++      1280,
++      1440
++    ]
++  },
++  "accessibility": {
++    "standard": "WCAG-AA"
++  },
++  "policy": {
++    "defaultPosture": "preserve",
++    "unsolicitedRedesign": "forbidden"
++  }
++}

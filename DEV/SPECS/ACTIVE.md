@@ -1,3 +1,27 @@
+## IAPro Design — integração em branches locais (2026-12-27)
+
+Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](../validation/iapro-design/README.md).
+
+## IAPro Design — entrega local concluída (2026-12-27)
+
+Muse retirado deste escopo a pedido do maestro. Calango entregue na branch local fix/175-iapro-design-adoption e site do Maestro na main local em worktree isolada. Contratos e patches conferidos. [Resultados, verificações e caminhos](../validation/iapro-design/README.md).
+
+## IAPro Design — evidência de reprodução (2026-12-27)
+
+Nexus com 24 capturas, build, lint e 1.792 testes Vitest aprovados. O verificador de superfícies reproduziu 60 capturas. Corrigida a sobreposição do controle de áudio no título do site institucional do Maestro. O download do Muse ainda depende de resolução DNS. [Relatórios e reprodução](../validation/iapro-design/README.md).
+
+## IAPro Design — verificação das bases remotas (2026-12-27)
+
+Propostas de Calango e do site do Maestro aplicadas em worktrees isoladas baseadas nas revisões remotas atuais. Build, E2E, capturas, patches completos e bloqueios em [adoção IAPro Design](../validation/iapro-design/README.md). O Muse Code continua sem binário executável após expirar a consulta DNS do domínio de download.
+
+## IAPro Design (2026-12-27)
+
+Claude Code e Antigravity abriram a Skill e o DESIGN.md. Radar passou no E2E completo. Calango Electron passou com três larguras em cópia isolada. Muse Code segue dependente de acesso ao domínio de download. [Evidências e estado](../validation/iapro-design/README.md).
+
+## Adoção IAPro Design (2026-12-26)
+
+IAPro Design em adoção local. Hub e visão geral passaram no E2E de design. Ativação de todos os clientes e aplicação definitiva dos overlays permanecem pendentes. Evidência em [adoção](../validation/iapro-design/README.md).
+
 - **Atualização 2026-12-26T04:33Z (rodada 4 concluída localmente):** terminal mobile completo com os **8 harnesses explícitos** (`codex`, `claude`, `agy`, `gemini`, `opencode`, `cursor`, `zcode`, `shell`; 91 comandos, 47 atalhos via `mobile.harnessDesc.*`), `POST /api/v1/runtimes/{id}/attachments` + botão de anexo 44×44 px, `TerminalReadCopySheet` (scroll/cópia simultâneos até 500 linhas + fix fullscreen `06-responsive-core.css`), `TerminalCommandSheet` (`Inserir`/`Enviar`, `Skills`/`@Arquivos`), `TerminalKeyRow` rolável (`Navegação`/`Símbolos`/`Harness`), `usePhoneTerminalMission.ts`, `mobile-terminal` rev `10` e fixes finais em `PhoneTerminal.module.scss:235-238` e `e2e-mobile-flow.mjs:1051-1066`. PASS: `TestRuntimeAttachmentUpload` (`-race` **8/8**), `golangci-lint` (`0 issues`), Prettier, `lint:styles`, `check:styles` (**6/6**), `tsc --noEmit`, `eslint`, Vitest focado, build (`dist/` **7826.2/8000.0 KB**, `bundle.css` **439.6/500.0 KB**, `bundle.js` **185.5/220.0 KB**), `test:e2e:mobile-flow` (**23/23, 137s**), `test:e2e:pwa-lifecycle` (**7/7**) e ambos subagentes (**zero defeitos concretos**). Gates externos pendentes (`NO-GO` para release/piloto público). Sem commit/push/deploy/install.
 - **Atualização 2026-12-26T03:45Z (rodada 3):** adicionados `acquire(): boolean` + timeout `5 s`, `readTerminalCopyText` + botão `Copiar texto do terminal` no header (PT-BR/EN/ES, `mobile-terminal` rev `9`, `tour` + `discovery.mobileTerminalBody`), `null-arrays` em `ChatTeamProposalCard.tsx:58`, `latest :=` em `handlers_git_verification.go:173`, 2 links históricos mortos removidos e asserções extras em `e2e-mobile-flow.mjs`. PASS: Vitest focado **88/88**, Node **24/24**, `check:styles` **6/6**, `lint:styles`, Prettier focado, `make version-check`, `make security GO_TAGS=gtk3`, `git diff --check`. Revisões: `Frontend PWA & Docs Verifier` (zero defeitos funcionais; P3 corrigido) e Nexus Claude ([artefato](../../.omx/artifacts/claude-goal-round3-final-20261226T033741Z.md): **`Veredito: OK`**). Reexecução de `web build`, E2Es e `docs-verify` aguarda término da refatoração concorrente em `web/src/features/work/` (`FlowEditor.module.scss`/`FlowPipeline.test.tsx`).
 - **Atualização 2026-12-26T03:22Z (rodada 2 `/goal` concluída localmente):** implementadas e confirmadas `U4` (ícone `maskable` 512×512 + `usePwaInstall` singleton / `InstallAppInvite`), `R4` (`ProjectGitDiffVerification` com `GlobalVerifications`, árvore limpa/HEAD, `missing` sem SHA e deduplicação por escopo `pkg:<idx>:<id>:` / `global:`), `R1` (`agent-terminal-follow-e2e` no CI), endurecimento de concorrência/nil (`broker.go`, `promotion.go`) e melhorias P0/P1 de terminal mobile (`^C` 1-tap no editor, `retryNow`, `acquiring`, `jump-bottom`, `clearDraft`, `TAP_DEADZONE_PX`, guarda `matchesActive` + `isTerminalMissionPending(draftKey)`). PASS: `golangci-lint` `0 issues`, `make security GO_TAGS=gtk3`, `-race` 3 pacotes + `TestProjectGitDiffVerification` **12/12**, Web `267/267` (`1.668` testes), Node `27/27`, build (`dist/` `7823.9/8000.0 KB`, `bundle.css` `449.4/500.0 KB`), E2Es seriais (`7/7`, `7/7`, `22/22`) e `git diff --check`. Confirmação tripla unânime: 2 subagentes (**zero defeitos concretos**) + Nexus Claude ([artefato](../../.omx/artifacts/claude-goal-round2-final-20261226T032218Z.md): **`Veredito: OK`**). Gates externos permanecem pendentes (`NO-GO` para release/piloto público). Sem commit/push/deploy/install.

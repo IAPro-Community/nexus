@@ -1,0 +1,6 @@
+PASS Chrome: approved seven-slide workflow carousel, Studio conversation edit/accept, persistent slide 2 and unchanged slide 1
+PASS Chrome: agency profiles, niches/audiences/policies, editable version retention, crop preview, multiselect/group/align, moderator queue, CC licensed import, SVG/PNG/ZIP and mobile layout
+PASS Chrome: agency first-use onboarding, UI-only restaurant campaign, SQLite restart, keyboard campaign link, preview-required decision and second-brand isolation
+ℹ tests 299
+ℹ pass 299
+ℹ fail 0
