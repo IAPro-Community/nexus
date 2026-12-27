@@ -170,18 +170,20 @@ export async function startFixtureServer({
   }
   const fakeBridgeDir = path.join(isolatedDataDir, 'fake-maestro-bin');
   mkdirSync(fakeBridgeDir, { recursive: true });
-  writeFileSync(path.join(fakeBridgeDir, 'orquestrador-maestro'), FAKE_MAESTRO_BRIDGE, {
-    mode: 0o755,
-  });
-  // Windows cannot execute shebang scripts through CreateProcessW: the SDK
-  // resolves PATHEXT candidates first, so publish an npm-style .cmd shim that
-  // delegates to the same POSIX script through node. Without it the Maestro
-  // submissions poll answers 503 only on Windows runners.
-  writeFileSync(
-    path.join(fakeBridgeDir, 'orquestrador-maestro.cmd'),
-    `@echo off\r\nnode "%~dp0orquestrador-maestro" %*\r\n`,
-    { mode: 0o755 },
-  );
+  // Under every name that Nexus looks for, first one first: otherwise a machine
+  // with Maestro installed runs the real one here, against this repository.
+  for (const name of ['maestro', 'orquestrador-maestro']) {
+    writeFileSync(path.join(fakeBridgeDir, name), FAKE_MAESTRO_BRIDGE, { mode: 0o755 });
+    // Windows cannot execute shebang scripts through CreateProcessW: the SDK
+    // resolves PATHEXT candidates first, so publish an npm-style .cmd shim that
+    // delegates to the same POSIX script through node. Without it the Maestro
+    // submissions poll answers 503 only on Windows runners.
+    writeFileSync(
+      path.join(fakeBridgeDir, `${name}.cmd`),
+      `@echo off\r\nnode "%~dp0${name}" %*\r\n`,
+      { mode: 0o755 },
+    );
+  }
   const serverEnv = {
     ...fixtureFeatureEnvironment(process.env, { composerFlow, features }),
     NEXUS_DATA_DIR: isolatedDataDir,
