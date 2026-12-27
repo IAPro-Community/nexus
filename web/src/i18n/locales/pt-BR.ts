@@ -2348,7 +2348,7 @@ export const ptBR = {
       'O acesso remoto agora emite um convite somente leitura por padrão. O controle completo exige consentimento explícito, e cada dispositivo pareado pode ser revogado individualmente.',
     remotePushTitle: 'Notificações no celular para o que depende de você',
     remotePushBody:
-      'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso.',
+      'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso. Você também é avisado quando o limite de uma conta em uso está acabando.',
     agentsDiffReviewTitle: 'Revisão de Diff Git direto para o agente',
     agentsDiffReviewBody:
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
@@ -2489,7 +2489,7 @@ export const ptBR = {
       'Somente leitura permite apenas observar. O controle completo executa comandos e altera arquivos, e só vale se você escolher essa opção. Cada dispositivo pode ser removido separadamente.',
     remotePushTitle: 'Seja avisado quando uma execução precisar de você',
     remotePushBody:
-      'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso.',
+      'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso. Você também é avisado quando o limite de uma conta em uso está acabando.',
     composerPurposeTitle: 'Para que serve o Composer',
     composerPurposeBody:
       'O Composer transforma uma ideia em um plano que você revisa. Nada é executado aqui.',

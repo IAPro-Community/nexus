@@ -27,9 +27,19 @@ type Report struct {
 	Recovered float64 `json:"recovered"`
 }
 
+// accountTitle says which account a notice is about. It can show on a locked
+// screen, so an account named after an e-mail keeps only the part before "@".
+func accountTitle(provider, account string) string {
+	account, _, _ = strings.Cut(account, "@")
+	if provider == "" || account == "" {
+		return localization.T("resets.title")
+	}
+	return strings.ToUpper(provider[:1]) + provider[1:] + " · " + account
+}
+
 func deliver(e Event) bool {
 	provider, account, _ := strings.Cut(e.Account, ":")
-	title := localization.T("resets.title")
+	title := accountTitle(provider, account)
 	body := localization.T("resets." + e.Kind)
 	tag := "resets-" + reset.Hash(e)[:24]
 	events.DefaultBus().Publish(events.NewEvent("", provider, account, events.EventQuotaReset, body, map[string]any{"kind": e.Kind, "account": e.Account, "tag": tag, "title": title}))

@@ -259,6 +259,7 @@ func (s *Server) runAttentionPush(ctx context.Context) {
 	stream, unsubscribe := events.DefaultBus().Subscribe("*")
 	defer unsubscribe()
 	tracker := newAttentionTracker()
+	quota, quotaAt := newQuotaPushTracker(), time.Time{}
 	ticker := time.NewTicker(pushAttentionInterval)
 	defer ticker.Stop()
 	for {
@@ -288,6 +289,10 @@ func (s *Server) runAttentionPush(ctx context.Context) {
 		// Also without a subscribed phone: the HUD shows the same ends.
 		s.announceFinished(ctx)
 		s.pollAttention(ctx, tracker)
+		if now := time.Now(); now.Sub(quotaAt) >= pushQuotaInterval {
+			quotaAt = now
+			s.pollQuota(ctx, quota, now)
+		}
 	}
 }
 

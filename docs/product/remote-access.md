@@ -109,6 +109,13 @@ mostra agente, projeto e tipo do pedido. O texto da pergunta é uma opção de c
 aparelho, desligada por padrão. Tocar abre `/p/:projeto/terminals/:runtime` na janela
 já aberta. O NEX ativo silencia só os avisos deste computador, não os do celular.
 
+**Cota.** O celular avisa uma vez quando uma conta em uso por agente aberto no Nexus fica
+abaixo de 25% e outra quando chega ao limite; só repete depois da renovação. Seguem os
+interruptores **Limite de uma conta acabando** e **Limite de uma conta esgotado**, em
+Configurações, ligados por padrão. No computador, eles valem para todas as contas. A
+leitura ocorre a cada minuto sobre a última medição, sem consultar o provedor. Os avisos
+de reset trazem a conta no título e dependem da verificação em segundo plano.
+
 Quem entrou pelo Nexus Connect ativa os avisos no próprio Connect. A inscrição fica no
 endereço fixo e chega ao computador pelo canal cifrado (`push.state`,
 `push.subscribe`, `push.unsubscribe`), por isso sobrevive à troca do link. O

@@ -213,7 +213,7 @@ var (
 		Categories: map[Category]bool{
 			CategoryActionRequired: true, CategoryAuthPermission: true,
 			CategoryCriticalFailure: true, CategoryQuotaExhausted: true,
-			CategoryQuotaLow: false, CategoryCompletionRecovery: true,
+			CategoryQuotaLow: true, CategoryCompletionRecovery: true,
 			CategoryRuntimeConnection: false,
 		},
 		QuietHoursStartUTC:        "22:00",

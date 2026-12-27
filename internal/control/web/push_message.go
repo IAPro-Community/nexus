@@ -99,10 +99,14 @@ func attentionPushPayload(item attentionSnapshot, sub PushSubscription) []byte {
 	if question := cleanPushText(item.summary, pushQuestionSize); sub.IncludeQuestion && question != "" {
 		body = question
 	}
-	key := sha256.Sum256([]byte(attentionKey(item)))
 	payload := encodePushPayload(title, joinPushText(cleanPushText(item.project, 60), body), route,
-		"nexus-"+hex.EncodeToString(key[:8]), firstNonEmpty(item.runtimeID, item.missionID))
+		"nexus-"+shortPushKey(attentionKey(item)), firstNonEmpty(item.runtimeID, item.missionID))
 	return withAnswer(payload, item, sub)
+}
+
+func shortPushKey(value string) string {
+	key := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(key[:8])
 }
 
 func attentionSummaryPayload(count int, sub PushSubscription) []byte {

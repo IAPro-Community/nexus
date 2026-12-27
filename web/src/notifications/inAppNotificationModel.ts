@@ -37,7 +37,7 @@ export function notificationFromQuotaEvent(
   if (event.type === 'QUOTA_RESET' && typeof event.data?.title === 'string') {
     return {
       id: event.id || String(event.data.tag),
-      projectName: String(event.data.account || 'Nexus'),
+      projectName: 'Nexus',
       title: event.data.title,
       message: event.summary || '',
       tone: event.data.kind === 'used' ? 'success' : 'warning',

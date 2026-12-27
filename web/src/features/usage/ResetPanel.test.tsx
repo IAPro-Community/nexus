@@ -109,8 +109,8 @@ describe('Quota resets', () => {
         type: 'QUOTA_RESET',
         summary: 'scheduled',
         timestamp: '',
-        data: { title: 'Resets', kind: 'planned', account: 'codex:work' },
-      })?.message,
-    ).toBe('scheduled');
+        data: { title: 'Codex · work', kind: 'planned', account: 'codex:work' },
+      }),
+    ).toMatchObject({ projectName: 'Nexus', title: 'Codex · work', message: 'scheduled' });
   });
 });
