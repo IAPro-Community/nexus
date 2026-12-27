@@ -181,12 +181,12 @@ describe('release-aware contextual feature discovery', () => {
   it('invites previous mobile readers to discover terminal recovery and direct typing', () => {
     const item = featureAnnouncements.find((entry) => entry.id === 'mobile-terminal');
     expect(item).toMatchObject({
-      revision: 10,
+      revision: 11,
       openSurface: 'terminals',
       phoneOnly: true,
       tourStep: 'watch-and-type',
     });
-    if (item) expect(isAnnouncementUnread(item, '9')).toBe(true);
+    if (item) expect(isAnnouncementUnread(item, '10')).toBe(true);
   });
 
   it('announces Mission admission recovery in both terminal surfaces', () => {

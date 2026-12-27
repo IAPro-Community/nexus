@@ -1,4 +1,16 @@
-export type NexusCommandKind = 'action' | 'project' | 'agent' | 'resource' | 'surface';
+export type NexusCommandKind =
+  'action' | 'project' | 'agent' | 'conversation' | 'mission' | 'resource' | 'surface';
+
+/** The first letter typed, or the chip tapped, that narrows the search. */
+export const SCOPES: readonly { prefix: string; kind: NexusCommandKind; labelKey: string }[] = [
+  { prefix: '@', kind: 'agent', labelKey: 'commands.scopeAgents' },
+  { prefix: '%', kind: 'conversation', labelKey: 'commands.scopeConversations' },
+  { prefix: '#', kind: 'project', labelKey: 'commands.scopeProjects' },
+  { prefix: '!', kind: 'mission', labelKey: 'commands.scopeMissions' },
+  { prefix: '$', kind: 'resource', labelKey: 'commands.scopeResources' },
+  { prefix: '>', kind: 'action', labelKey: 'commands.scopeActions' },
+  { prefix: '~', kind: 'surface', labelKey: 'commands.scopeSurfaces' },
+];
 
 export interface NexusCommand {
   id: string;
@@ -8,6 +20,8 @@ export interface NexusCommand {
   shortcut?: string;
   keywords?: string[];
   kind?: NexusCommandKind;
+  /** Someone waits for an answer there: listed before everything else. */
+  urgent?: boolean;
   run: () => void;
 }
 
@@ -57,18 +71,7 @@ function termMatches(term: string, haystack: string): boolean {
 export function filterCommands(commands: NexusCommand[], query: string): NexusCommand[] {
   const value = query.trim();
   const prefix = value[0];
-  const kind: NexusCommandKind | null =
-    prefix === '#'
-      ? 'project'
-      : prefix === '@'
-        ? 'agent'
-        : prefix === '>'
-          ? 'action'
-          : prefix === '$'
-            ? 'resource'
-            : prefix === '~'
-              ? 'surface'
-              : null;
+  const kind = SCOPES.find((scope) => scope.prefix === prefix)?.kind ?? null;
   const needle = normalizeSearch(kind ? value.slice(1) : value);
   const terms = needle.split(/\s+/).filter(Boolean);
   return commands
@@ -85,7 +88,9 @@ export function filterCommands(commands: NexusCommand[], query: string): NexusCo
       }
       const exactTerms = terms.every((term) => haystack.includes(term));
       const score = !needle
-        ? 1
+        ? command.urgent
+          ? 2
+          : 1
         : label === needle
           ? 100
           : label.startsWith(needle)

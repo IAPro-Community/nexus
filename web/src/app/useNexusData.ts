@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { nexus } from '../nexus/api';
+import { nexus, type SearchDirectory } from '../nexus/api';
 import { asArray } from '../lib/safeArray';
 import type {
   Agent,
@@ -53,6 +53,11 @@ function sameRuntimeSnapshot(a: RuntimeSession[], b: RuntimeSession[]): boolean 
       left.attention_fingerprint !== right.attention_fingerprint ||
       left.attention_generation !== right.attention_generation ||
       left.attention_revision !== right.attention_revision ||
+      left.attention_submitted_revision !== right.attention_submitted_revision ||
+      left.prompt_kind !== right.prompt_kind ||
+      left.project_id !== right.project_id ||
+      left.project_name !== right.project_name ||
+      left.title !== right.title ||
       left.dynamic_title !== right.dynamic_title ||
       left.provider_id !== right.provider_id ||
       left.profile_id !== right.profile_id
@@ -105,6 +110,16 @@ const runDeduped = <T>(
   return request;
 };
 
+/** How far the list of agents can be trusted right now. */
+export interface RuntimeReading {
+  /** `stale`: the last read failed; what is shown is what was known before. */
+  state: 'loading' | 'ready' | 'stale';
+  /** When the list was last read successfully; 0 means never. */
+  at: number;
+}
+
+const EMPTY_DIRECTORY: SearchDirectory = { agents: [], conversations: [] };
+
 export function useNexusData() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -112,6 +127,12 @@ export function useNexusData() {
   agentsRef.current = agents;
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [runtimes, setRuntimes] = useState<RuntimeSession[]>([]);
+  const runtimesRef = useRef(runtimes);
+  runtimesRef.current = runtimes;
+  const [reading, setReading] = useState<RuntimeReading>({ state: 'loading', at: 0 });
+  const [directory, setDirectory] = useState<SearchDirectory>(EMPTY_DIRECTORY);
+  const directoryJson = useRef('');
+  const directoryInFlight = useRef<Promise<void> | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [events, setEvents] = useState<EventRecord[]>([]);
@@ -126,18 +147,27 @@ export function useNexusData() {
   const refreshFast = useCallback(() => {
     return runDeduped(fastInFlight, async () => {
       try {
-        const [runtimeList, eventList] = await Promise.all([api.getRuntimes(), api.getEvents()]);
-        const nextRuntimes = asArray<RuntimeSession>(runtimeList);
-        const nextEvents = asArray<EventRecord>(eventList);
+        // The event feed is history: failing to read it must not hide who waits.
+        const eventRequest = api.getEvents().then(
+          (list) => {
+            const nextEvents = asArray<EventRecord>(list);
+            setEvents((current) => (sameEventSnapshot(current, nextEvents) ? current : nextEvents));
+          },
+          () => undefined,
+        );
+        const nextRuntimes = asArray<RuntimeSession>(await api.getRuntimes());
         setRuntimes((current) =>
           sameRuntimeSnapshot(current, nextRuntimes) ? current : nextRuntimes,
         );
-        setEvents((current) => (sameEventSnapshot(current, nextEvents) ? current : nextEvents));
+        setReading({ state: 'ready', at: Date.now() });
         setError('');
+        await eventRequest;
         return { runtimes: nextRuntimes };
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Unable to load Nexus data');
-        return { runtimes: [] };
+        setReading((current) => ({ ...current, state: 'stale' }));
+        // A failed read says nothing about the agents: keep what was known.
+        return { runtimes: runtimesRef.current };
       }
       // Only the metadata lane ends the initial load. This lane usually
       // answers first; ending the load here exposed an empty project list,
@@ -145,9 +175,28 @@ export function useNexusData() {
     });
   }, []);
 
+  const refreshDirectory = useCallback(() => {
+    return runDeduped(directoryInFlight, async () => {
+      try {
+        const next = await nexus.searchDirectory();
+        const value = {
+          agents: asArray<SearchDirectory['agents'][number]>(next?.agents),
+          conversations: asArray<SearchDirectory['conversations'][number]>(next?.conversations),
+        };
+        const json = JSON.stringify(value);
+        if (json === directoryJson.current) return;
+        directoryJson.current = json;
+        setDirectory(value);
+      } catch {
+        // Names already known stay valid; the terminal title covers the rest.
+      }
+    });
+  }, []);
+
   // Metadata lane (30s): projects, workspaces and profiles. Provider binary
   // discovery is decoupled onto PROVIDERS_POLL_MS to avoid background probe churn.
   const refreshMetadata = useCallback(() => {
+    void refreshDirectory();
     return runDeduped(metadataInFlight, async () => {
       try {
         const [projectList, workspaceList, profileList] = await Promise.all([
@@ -185,7 +234,7 @@ export function useNexusData() {
         setLoading(false);
       }
     });
-  }, []);
+  }, [refreshDirectory]);
 
   const refreshProviders = useCallback(() => {
     return runDeduped(providersInFlight, async () => {
@@ -269,6 +318,19 @@ export function useNexusData() {
     };
   }, [refreshFast, refreshGlobal, refreshMetadata, refreshProviders]);
 
+  // An agent created elsewhere gets its name now, not at the next slow read.
+  const unnamed = useRef(new Set<string>());
+  useEffect(() => {
+    const known = new Set(directory.agents.map((agent) => agent.id));
+    const missing = runtimes
+      .map((runtime) => runtime.agent_id)
+      .filter((id): id is string => Boolean(id && !known.has(id) && !unnamed.current.has(id)));
+    if (missing.length === 0) return;
+    // Asked once per agent: internal workers never get an entry.
+    missing.forEach((id) => unnamed.current.add(id));
+    void refreshDirectory();
+  }, [directory, refreshDirectory, runtimes]);
+
   return {
     projects,
     setProjects,
@@ -276,6 +338,9 @@ export function useNexusData() {
     setAgents,
     workspaces,
     runtimes,
+    reading,
+    directory,
+    refreshDirectory,
     providers,
     profiles,
     events,

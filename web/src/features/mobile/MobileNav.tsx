@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, FolderGit2, Menu, TerminalSquare } from 'lucide-react';
+import { Bot, FolderGit2, Menu, MessageSquare, TerminalSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DropdownMenu } from '../../design-system';
 import type { MobileTab } from './mobileNavModel';
@@ -18,9 +18,10 @@ export const MobileNav: React.FC<{
   needsYou: number;
   moreItems: MobileMoreItem[];
   onAgents: () => void;
+  onChat: () => void;
   onTerminal: () => void;
   onProject: () => void;
-}> = ({ active, needsYou, moreItems, onAgents, onTerminal, onProject }) => {
+}> = ({ active, needsYou, moreItems, onAgents, onChat, onTerminal, onProject }) => {
   const { t } = useTranslation();
   const current = (tab: MobileTab) => (active === tab ? ('page' as const) : undefined);
   const stroke = (tab: MobileTab) => (active === tab ? 2.15 : 1.75);
@@ -39,6 +40,18 @@ export const MobileNav: React.FC<{
         {needsYou > 0 ? (
           <span className={styles.srOnly}>{t('mobile.waitingForYou', { count: needsYou })}</span>
         ) : null}
+      </button>
+      <button
+        type="button"
+        data-tab="chat"
+        data-tour="mobile-chat"
+        aria-current={current('chat')}
+        onClick={onChat}
+      >
+        <span className={styles.icon}>
+          <MessageSquare size={20} strokeWidth={stroke('chat')} aria-hidden="true" />
+        </span>
+        <span>{t('nav.chat')}</span>
       </button>
       <button type="button" aria-current={current('terminal')} onClick={onTerminal}>
         <span className={styles.icon}>

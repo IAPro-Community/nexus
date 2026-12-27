@@ -73,6 +73,7 @@ describe('phone terminal draft ownership', () => {
             onBack={() => undefined}
             onOpen={() => undefined}
             onOpenAgent={() => undefined}
+            onStopped={() => undefined}
           />,
         ),
       );
@@ -107,6 +108,7 @@ describe('phone terminal draft ownership', () => {
           onBack={() => undefined}
           onOpen={() => undefined}
           onOpenAgent={() => undefined}
+          onStopped={() => undefined}
         />,
       ),
     );

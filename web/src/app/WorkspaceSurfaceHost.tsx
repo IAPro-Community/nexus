@@ -135,6 +135,9 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface?: (surfaceId: string, patch: Partial<WorkspaceSurface>) => void;
   closeSurface: (surfaceId: string) => void;
   onTour: () => void;
+  /** Phone only: a terminal is a screen of its own there. */
+  onPhoneTerminal?: (runtimeId: string, projectId: string) => void;
+  chatLink?: Omit<React.ComponentProps<typeof ChatSurface>, 'projectId'>;
 }> = ({
   surface,
   project,
@@ -155,6 +158,8 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface,
   closeSurface,
   onTour,
+  onPhoneTerminal,
+  chatLink,
 }) => {
   const { t } = useTranslation();
   const presentation = useWorkspacePresentation();
@@ -277,6 +282,10 @@ export const WorkspaceSurfaceHost: React.FC<{
           flowRuns={COMPOSER_FLOW_ENABLED ? flowRuns : []}
           onOpenAgent={(agent, runtimeId) => terminal(agent, '', runtimeId || '')}
           onAttachRuntime={(runtime) => {
+            if (onPhoneTerminal) {
+              onPhoneTerminal(runtime.runtime_id, project.id);
+              return;
+            }
             openSurface(
               projectShellSurface(
                 project.id,
@@ -567,7 +576,7 @@ export const WorkspaceSurfaceHost: React.FC<{
     }
 
     if (surface.type === 'chat') {
-      return <ChatSurface projectId={project.id} />;
+      return <ChatSurface projectId={project.id} {...chatLink} />;
     }
 
     if (surface.type === 'missions') {

@@ -1076,6 +1076,13 @@ export const en = {
     tip: 'After adding a Project, open New AI Session or Project Terminal. The radar notifies you when an Agent waits — even in another Project.',
   },
   commands: {
+    scopeConversations: 'Conversations',
+    scopeMissions: 'Missions',
+    agentStopped: 'Not running',
+    projectWaiting_one: '{{count}} agent is waiting for you',
+    projectWaiting_other: '{{count}} agents are waiting for you',
+    projectWaiting: '{{count}} agents are waiting for you',
+    moreResults: 'Showing {{shown}} of {{total}}. Type to find the rest.',
     searchScopes: 'Search scopes',
     scopeProjects: 'Projects',
     scopeAgents: 'Agents',
@@ -1083,10 +1090,10 @@ export const en = {
     scopeActions: 'Actions',
     scopeSurfaces: 'Surfaces',
     chooseAccountModel: 'Choose account and model',
-    title: 'Command Palette',
-    placeholder: 'Open Agent terminal, Project Terminal, switch Project…',
+    title: 'Search and commands',
+    placeholder: 'Agent, chat, project or command',
     available: 'Available commands',
-    none: 'No matching command.',
+    none: 'Nothing with that name.',
     open: 'Open {{name}}',
     configure: 'Configure {{name}}',
     tour: 'Take Product Tour',
@@ -1510,6 +1517,7 @@ export const en = {
     reviewGitDiff: 'Review changes',
   },
   conversation: {
+    attachFile: 'Attach file',
     empty: 'Start the conversation.',
     attachments: 'Attachments',
     removeAttachment: 'Remove attachment',
@@ -2162,6 +2170,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    mobileSearchTitle: 'Find anything',
+    mobileSearchBody:
+      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first.',
     terminalsLayoutBody:
       'Each panel shows what the agent is doing, and in the mosaic you can expand one without losing the layout.',
     terminalsLayoutTitle: 'See who needs you in each terminal',
@@ -2173,7 +2184,7 @@ export const en = {
     composerPlanTitle: 'The Composer plan is now a document',
     chatConversationsTitle: 'Organized conversations in Chat',
     chatConversationsBody:
-      'Each conversation gets a name and keeps its own progress, agent, account, model and mode. Before you send, see which account will run it.',
+      'Send images, documents, code and audio with your message. Each conversation keeps its files, agent, account and mode, and search also finds conversations in other projects.',
     maestroMissionsScreenTitle: 'Maestro missions and skills',
     maestroMissionsScreenBody:
       'Follow what was sent to the Maestro, see what stopped and look up the installed skills.',
@@ -2205,13 +2216,13 @@ export const en = {
     extensionsBody: 'Choose tools once for your accounts. Each profile keeps its own sign-in.',
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
-      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission.',
+      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent.',
     mobileStartTitle: 'Start and review from your phone',
     mobileStartBody:
       'Tap New to choose project, account and request. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
     mobileInboxTitle: 'Agents on your phone',
     mobileInboxBody:
-      'Agents waiting for your answer come first. Follow missions in the right project, see who finished, and keep an eye on accounts in use. Dismissing shows the next results in groups of three.',
+      'Whoever waits for you comes first, with what you already answered right below. Filter by state, project or program, stop an agent from the list, and see the account closest to its limit.',
     terminalMissionRecoveryTitle: 'Resume or cancel Mission admission',
     terminalMissionRecoveryBody:
       'If the terminal reconnects while a Mission is being admitted, Nexus shows its current state and lets you cancel explicitly. The request is never resent automatically.',
@@ -2345,6 +2356,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    mobileSearchTitle: 'Find anything',
+    mobileSearchBody:
+      'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first.',
     terminalsLayoutBody:
       'Mosaic shows all, Tabs shows one, Split shows two and Windows lets you move each one. Changing the layout does not end any terminal.',
     terminalsLayoutTitle: 'Choose how to view the terminals',
@@ -4625,7 +4639,60 @@ export const en = {
 
     eventsRecorded: '{{count}} events recorded',
   },
+  quotaGlance: {
+    title: 'Account limits',
+    reading: 'Reading the limits',
+    failed: 'The limits could not be read right now.',
+    none: 'No connected accounts',
+    unknown: 'not measured',
+    allUnknown_one: '{{count}} account, limit not measured yet',
+    allUnknown_other: '{{count}} accounts, limits not measured yet',
+    allUnknown: '{{count}} accounts, limits not measured yet',
+    others_one: '{{count}} more not measured.',
+    others_other: '{{count}} more not measured.',
+    others: '{{count}} more not measured.',
+    stale: 'The last reading failed.',
+    signIn: 'needs to sign in again',
+    unlimited: 'no limit, as stated by the provider',
+    left: '{{percent}} left',
+    leftIn: '{{percent}} left ({{window}})',
+    reset: 'renews {{when}}',
+    read: 'read {{when}}',
+  },
   mobile: {
+    search: 'Search agents, chats or projects',
+    showMore: 'Show {{count}} more',
+    replyTo: 'Answer {{agent}}, project {{project}}',
+    switchSearch: 'Search terminal or project',
+    switchNone: 'No terminal with that name.',
+    otherTerminals: 'Other terminals',
+    stale: {
+      title: 'Outdated list',
+      since: 'No contact with Nexus. State as of {{time}}.',
+      never: 'The agents could not be read yet.',
+    },
+    filter: {
+      label: 'Filter agents',
+      all: 'All',
+      project: 'Project',
+      allProjects: 'All projects',
+      projectWaiting: '{{project}} ({{count}} waiting)',
+      provider: 'Agent program',
+      allProviders: 'All programs',
+      clear: 'Clear filters',
+      none: 'No agents match these filters',
+    },
+    stop: {
+      action: 'Stop {{agent}}',
+      stopping: 'Stopping {{agent}}',
+      done: '{{agent}} stopped.',
+      confirmTitle: 'Stop {{agent}}?',
+      confirm: 'Project {{project}}. The work in progress is interrupted. Other agents keep going.',
+      yes: 'Stop agent',
+      again: 'Try again',
+      unconfirmedTitle: 'Stop not confirmed',
+      unconfirmed: 'Nexus did not confirm that {{agent}} stopped. The agent may still be working.',
+    },
     controlUnavailable: 'Could not take control of the terminal. Try again.',
     missionBlocked:
       'The Mission did not start. Your request stayed in the editor; check the terminal before trying again.',
@@ -4952,6 +5019,7 @@ export const en = {
     },
     section: {
       needs_user: 'Needs you',
+      answered: 'Answer sent',
       error: 'With errors',
       working: 'Working',
       completed: 'Completed',
@@ -5293,6 +5361,7 @@ export const en = {
     notificationsTab: 'Notifications',
     radarState: {
       needs_user: 'Needs you',
+      answered: 'Answer sent',
       working: 'Working',
       completed: 'Completed',
       error: 'Error',
@@ -5381,6 +5450,41 @@ export const en = {
     safeApply: 'Safe Apply',
   },
   workspaceChat: {
+    reasonQuotaUnknown:
+      'The account limits have not been measured yet, so the automatic choice uses none. Pick an account.',
+    elsewhere: 'In other projects',
+    showControls: 'Agent, account and mode',
+    hideControls: 'Hide options',
+    quota: 'Limit: {{quota}}',
+    reasonReadOnly:
+      'This choice cannot guarantee Safe mode. Pick another agent or Autonomous mode.',
+    removeFile: 'Remove {{name}}',
+    saveFile: 'Download {{name}}',
+    uploading: 'Sending {{name}}',
+    sendingFiles: 'Sending files to Nexus',
+    cancelUpload: 'Stop sending',
+    uploadFailed: 'A file did not reach Nexus. The message was not sent and nothing was lost.',
+    audioFailed:
+      'The audio {{name}} arrived but was not transcribed. The agent will not know what was said. Send again to go on anyway.',
+    audioNotHeard:
+      'Agents cannot hear audio and transcription is off. The file goes along without its words. Turn on voice in Settings to transcribe it.',
+    audioTranscribed:
+      'Agents cannot hear audio. {{service}} will receive the file to transcribe it, and the text goes with the message.',
+    listen: 'Listen',
+    transcript: 'Transcript by {{service}}',
+    noTranscript: 'No transcript: the agent did not hear this audio.',
+    fileUnavailable: '{{name}} is not available right now.',
+    fileState: {
+      uploading: 'Sending',
+      ready: 'In Nexus',
+      failed: 'Did not arrive',
+    },
+    fileProblem: {
+      type: '{{name}}: this type of file is not accepted.',
+      size: '{{name}}: too large. The limit is 8 MB, 25 MB for audio and 2 MB for text.',
+      empty: '{{name}}: the file is empty.',
+      count: '{{name}}: each message takes up to 10 files.',
+    },
     threads: 'Project conversations',
     showThreads: 'Conversations',
     newThread: 'New conversation',

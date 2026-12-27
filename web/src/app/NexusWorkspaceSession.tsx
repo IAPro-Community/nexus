@@ -46,7 +46,7 @@ import shellStyles from './NexusShell.module.scss';
 import { WorkspaceSurfaceHost } from './WorkspaceSurfaceHost';
 import { useCompactViewport } from '../shared/useCompactViewport';
 import { AgentInbox } from '../features/mobile/AgentInbox';
-import { buildAgentInbox, countNeedsYou } from '../features/mobile/agentInboxModel';
+import { buildAgentInbox, countNeedsYou, inboxFacets } from '../features/mobile/agentInboxModel';
 import { withWaitingAgents } from '../features/mobile/agentSummaryModel';
 import { useAgentSummary } from '../features/mobile/useAgentSummary';
 import { MobileNav } from '../features/mobile/MobileNav';
@@ -126,6 +126,7 @@ import {
 import { buildDocumentTitle, isHonestNeedsUser } from './documentTitle';
 import { planFocusAttention, type RadarRuntimeItem } from './attentionRadarModel';
 import { resolveProjectSelection, resolveStaleProjectRoute } from './projectSelection';
+import { searchEntries } from './commands/searchEntries';
 import { useNexusData } from './useNexusData';
 import type { Agent, AttentionItem, ExecutionRole, MissionRun, Project } from '../types';
 import { currentRuntimeForAgent } from './runtimeAgentMapping';
@@ -603,7 +604,7 @@ const WorkspaceCoordinator: React.FC<{
 }) => {
   const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED } = useOptionalFeatures();
   const compact = useCompactViewport();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sessionRole = useSessionRole();
   const navigate = useNavigate();
   const location = useLocation();
@@ -670,6 +671,30 @@ const WorkspaceCoordinator: React.FC<{
     (agentId: string, projectId: string, prompt = '') =>
       navigate(buildProjectRoute(projectId, 'agents', agentId), { state: { prompt } }),
     [navigate],
+  );
+  // Names of every project first; the open project knows its own changes sooner.
+  const knownAgents = useMemo(
+    () => [...data.agents, ...data.directory.agents],
+    [data.agents, data.directory.agents],
+  );
+  const openConversation = useCallback(
+    (projectId: string, sessionId: string) =>
+      navigate(buildProjectRoute(projectId, 'chat', sessionId || undefined)),
+    [navigate],
+  );
+  const linkedConversation =
+    parsedRoute.kind === 'project' && parsedRoute.surface === 'chat'
+      ? parsedRoute.subId
+      : undefined;
+  const chatLink = useMemo(
+    () => ({
+      sessionId: linkedConversation,
+      conversations: data.directory.conversations,
+      onSession: (sessionId: string) =>
+        navigate(buildProjectRoute(project.id, 'chat', sessionId || undefined), { replace: true }),
+      onOpenElsewhere: openConversation,
+    }),
+    [data.directory.conversations, linkedConversation, navigate, openConversation, project.id],
   );
   const openKindRef = useRef<((kind: string) => void) | null>(null);
   useEffect(
@@ -976,6 +1001,23 @@ const WorkspaceCoordinator: React.FC<{
     };
   }, [shell]);
 
+  const agentSections = useMemo(
+    () => buildAgentInbox(withWaitingAgents(data.runtimes, agentSummary.summary), knownAgents),
+    [agentSummary.summary, data.runtimes, knownAgents],
+  );
+  // The desktop cards and the bell say who asks, not which process runs.
+  const namedRuntimes = useMemo(() => {
+    const names = new Map(knownAgents.map(({ id, name }) => [id, name]));
+    return data.runtimes.map((runtime) => {
+      const name = runtime.agent_id ? names.get(runtime.agent_id) : undefined;
+      return name && name !== runtime.title ? { ...runtime, title: name } : runtime;
+    });
+  }, [data.runtimes, knownAgents]);
+  const waitingByProject = useMemo(
+    () => new Map(inboxFacets(agentSections).projects.map(({ id, waiting }) => [id, waiting])),
+    [agentSections],
+  );
+
   const commands = useMemo<NexusCommand[]>(
     () => [
       {
@@ -1049,7 +1091,9 @@ const WorkspaceCoordinator: React.FC<{
         kind: 'project' as const,
         label: entry.name || entry.id,
         group: t('commands.scopeProjects'),
-        description: entry.canonical_path,
+        description: waitingByProject.get(entry.id)
+          ? t('commands.projectWaiting', { count: waitingByProject.get(entry.id) })
+          : entry.canonical_path,
         keywords: [entry.id, entry.canonical_path || '', 'switch', 'workspace'],
         run: () => setProject(entry),
       })),
@@ -1073,24 +1117,14 @@ const WorkspaceCoordinator: React.FC<{
           },
         };
       }),
-      ...data.agents.flatMap((agent) => [
-        {
-          id: `terminal-${agent.id}`,
-          kind: 'agent' as const,
-          label: t('commands.open', { name: `${agent.name} terminal` }),
-          group: t('nav.agents'),
-          keywords: ['terminal', agent.role],
-          run: () => terminal(agent),
-        },
-        {
-          id: `config-${agent.id}`,
-          kind: 'agent' as const,
-          label: t('commands.configure', { name: agent.name }),
-          group: t('nav.agents'),
-          keywords: ['settings', agent.role],
-          run: () => config(agent),
-        },
-      ]),
+      ...data.agents.map((agent) => ({
+        id: `config-${agent.id}`,
+        kind: 'action' as const,
+        label: t('commands.configure', { name: agent.name }),
+        group: t('nav.agents'),
+        keywords: ['settings', agent.role],
+        run: () => config(agent),
+      })),
       ...(activeAgentRuntimeId
         ? executionRoles.map((role) => ({
             id: `execution-role-${role.id}`,
@@ -1215,12 +1249,23 @@ const WorkspaceCoordinator: React.FC<{
         keywords: ['provider'],
         run: () => openKind('legacy-providers'),
       },
-      ...(COMPOSER_FLOW_ENABLED ? flowRuns : []).map((run) => ({
+      ...(COMPOSER_FLOW_ENABLED ? allFlowRuns : []).map((run) => ({
         id: `flow-run-${run.id}`,
+        kind: 'mission' as const,
         label: `Flow Run · ${run.id.slice(-6)}`,
-        group: t('commands.project'),
-        keywords: ['flow', 'run', 'mission', run.state],
-        run: () => open(flowRunSurface(run.id, `Flow Run · ${run.id.slice(-6)}`)),
+        group: t('commands.scopeMissions'),
+        description: [
+          data.projects.find((entry) => entry.id === run.project_id)?.name,
+          t(`flow.state.${run.state}`, { defaultValue: run.state }),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        urgent: Boolean(run.needs_human),
+        keywords: ['flow', 'run', 'mission', run.id, run.state],
+        run: () =>
+          run.project_id && run.project_id !== project.id
+            ? navigate(buildProjectRoute(run.project_id, 'missions', run.id))
+            : open(flowRunSurface(run.id, `Flow Run · ${run.id.slice(-6)}`)),
       })),
       ...[
         {
@@ -1315,7 +1360,9 @@ const WorkspaceCoordinator: React.FC<{
       workspace.model.root,
       executionRoles,
       activeAgentRuntimeId,
-      flowRuns,
+      allFlowRuns,
+      waitingByProject,
+      navigate,
       COMPOSER_FLOW_ENABLED,
       SMART_LAYOUTS_ENABLED,
       t,
@@ -1323,7 +1370,6 @@ const WorkspaceCoordinator: React.FC<{
       open,
       openKind,
       openNewAISession,
-      terminal,
       config,
       shell,
     ],
@@ -1528,6 +1574,8 @@ const WorkspaceCoordinator: React.FC<{
         updateSurface={workspace.updateSurface}
         closeSurface={workspace.close}
         onTour={() => setWelcomeOpen(true)}
+        onPhoneTerminal={compact ? openPhoneTerminal : undefined}
+        chatLink={surface.type === 'chat' ? chatLink : undefined}
       />
     ),
     // ``data`` is a fresh hook result object every render, but every field it
@@ -1678,7 +1726,7 @@ const WorkspaceCoordinator: React.FC<{
       if (projectId && projectId !== project.id) return;
       const agentId = 'agentId' in item && item.agentId ? item.agentId : runtime?.agent_id;
       const agentName =
-        (agentId && data.agents.find((agent) => agent.id === agentId)?.name) ||
+        (agentId && knownAgents.find((agent) => agent.id === agentId)?.name) ||
         runtime?.dynamic_title ||
         runtime?.title;
 
@@ -1708,7 +1756,7 @@ const WorkspaceCoordinator: React.FC<{
         }
       }
     },
-    [data, open, project.id],
+    [data, knownAgents, open, project.id],
   );
   const handleFocusAttention = useCallback(
     (item: AttentionFocusSelection) => {
@@ -1813,7 +1861,7 @@ const WorkspaceCoordinator: React.FC<{
       notifiedFingerprints.current.add(fingerprint);
 
       const agentName =
-        data.agents.find((agent) => agent.id === runtime.agent_id)?.name ||
+        knownAgents.find((agent) => agent.id === runtime.agent_id)?.name ||
         runtime.dynamic_title ||
         runtime.title ||
         undefined;
@@ -1860,7 +1908,7 @@ const WorkspaceCoordinator: React.FC<{
     }
   }, [
     data.runtimes,
-    data.agents,
+    knownAgents,
     data.projects,
     project.id,
     project.name,
@@ -1918,9 +1966,6 @@ const WorkspaceCoordinator: React.FC<{
     handleFocusAttention({ runtimeId });
   };
 
-  const agentSections = compact
-    ? buildAgentInbox(withWaitingAgents(data.runtimes, agentSummary.summary), data.agents)
-    : [];
   const showAgentInbox =
     compact && parsedRoute.kind === 'global' && parsedRoute.surface === 'agents';
   // Kept in the history entry, so the Back button closes the review.
@@ -1950,6 +1995,7 @@ const WorkspaceCoordinator: React.FC<{
         (COMPOSER_FLOW_ENABLED ? (agentSummary.summary?.missions ?? 0) : 0)
       }
       onAgents={() => navigate('/agents')}
+      onChat={() => openKind('chat')}
       onTerminal={openTerminals}
       onProject={() => openKind('overview')}
       moreItems={mobileMoreItems({
@@ -1961,6 +2007,23 @@ const WorkspaceCoordinator: React.FC<{
     />
   ) : undefined;
 
+  const searchCommands = palette
+    ? searchEntries({
+        t,
+        locale: i18n.language,
+        sections: agentSections,
+        directory: data.directory,
+        onAgent: (item) =>
+          handleFocusAttention({
+            runtimeId: item.runtime.runtime_id,
+            projectId: item.projectId,
+            agentId: item.runtime.agent_id,
+          }),
+        onStoppedAgent: openPhoneAgent,
+        onConversation: openConversation,
+      })
+    : [];
+
   return (
     <>
       <NexusShell
@@ -1968,7 +2031,7 @@ const WorkspaceCoordinator: React.FC<{
         hideChrome={showAgentInbox || phoneTerminal?.kind === 'runtime'}
         project={project}
         agents={data.agents}
-        runtimes={data.runtimes}
+        runtimes={namedRuntimes}
         events={data.events}
         rail={rail}
         title={activeTool ? t(activeTool.labelKey) : undefined}
@@ -2018,6 +2081,10 @@ const WorkspaceCoordinator: React.FC<{
             <AgentInbox
               projectId={project.id}
               sections={agentSections}
+              reading={data.reading}
+              onRefresh={() => void data.refreshGlobal()}
+              onSearch={openPalette}
+              onOpenAccounts={() => openKind('resources')}
               onOpen={(item) =>
                 openPhoneTerminal(item.runtime.runtime_id, item.projectId, false, {
                   runtimeId: item.runtime.runtime_id,
@@ -2094,6 +2161,8 @@ const WorkspaceCoordinator: React.FC<{
               onBack={() => navigate('/agents')}
               onOpen={openPhoneTerminal}
               onOpenAgent={openPhoneAgent}
+              onStopped={() => void data.refreshGlobal()}
+              agents={knownAgents}
             />
           ) : (
             renderer
@@ -2134,7 +2203,11 @@ const WorkspaceCoordinator: React.FC<{
 
       {palette && (
         <React.Suspense fallback={null}>
-          <CommandPalette open={palette} onClose={closePalette} commands={commands} />
+          <CommandPalette
+            open={palette}
+            onClose={closePalette}
+            commands={[...searchCommands, ...commands]}
+          />
         </React.Suspense>
       )}
 

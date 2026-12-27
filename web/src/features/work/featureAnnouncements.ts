@@ -370,7 +370,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'chat-conversations',
-    revision: 2,
+    revision: 3,
     surfaces: ['chat'],
     openSurface: 'chat',
     target: '[data-tour="chat-composer"]',
@@ -560,7 +560,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-agent-inbox',
-    revision: 4,
+    revision: 5,
     surfaces: ['mobile'],
     openSurface: 'mobile-agents',
     target: '[data-tour="mobile-agent-inbox"]',
@@ -570,8 +570,19 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     phoneOnly: true,
   },
   {
+    id: 'mobile-global-search',
+    revision: 1,
+    surfaces: ['mobile'],
+    openSurface: 'mobile-agents',
+    target: '[data-tour="mobile-search"]',
+    title: 'discovery.mobileSearchTitle',
+    summary: 'discovery.mobileSearchBody',
+    tourStep: 'global-search',
+    phoneOnly: true,
+  },
+  {
     id: 'mobile-terminal',
-    revision: 10,
+    revision: 11,
     surfaces: ['mobile-terminal'],
     openSurface: 'terminals',
     target: '[data-tour="mobile-terminal"]',

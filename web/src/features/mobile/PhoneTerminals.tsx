@@ -3,7 +3,7 @@ import { TerminalSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../design-system';
 import type { RuntimeSession } from '../../types';
-import { agentTitle, type AgentInboxSection } from './agentInboxModel';
+import { agentTitle, type AgentInboxSection, type NamedAgent } from './agentInboxModel';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import {
@@ -13,6 +13,8 @@ import {
 } from './phoneTerminalRoute';
 import { findHarnessProfile } from './terminalProfiles';
 import { useSessionRole } from '../../shared/useSessionRole';
+
+const NO_AGENTS: NamedAgent[] = [];
 
 /** The phone's Terminal area: the chosen session, or why there is none. */
 export const PhoneTerminals: React.FC<{
@@ -31,6 +33,8 @@ export const PhoneTerminals: React.FC<{
     fallbackSession?: PhoneTerminalFallback,
   ) => void;
   onOpenAgent: (agentId: string, projectId: string) => void;
+  onStopped: () => void;
+  agents?: NamedAgent[];
 }> = ({
   target,
   projectId,
@@ -42,6 +46,8 @@ export const PhoneTerminals: React.FC<{
   onBack,
   onOpen,
   onOpenAgent,
+  onStopped,
+  agents: known = NO_AGENTS,
 }) => {
   const { t } = useTranslation();
   const role = useSessionRole();
@@ -86,13 +92,13 @@ export const PhoneTerminals: React.FC<{
       .map((runtime): PhoneTerminalSession => ({
         runtimeId: runtime.runtime_id,
         projectId: runtime.project_id || projectId,
-        title: agentTitle(runtime, []),
+        title: agentTitle(runtime, known),
         projectName: runtime.project_name || '',
         state: '',
         needsYou: false,
       }));
     return [...agents, ...fallback, ...others];
-  }, [fallbackSession, projectId, runtimeId, runtimes, sections, t]);
+  }, [fallbackSession, known, projectId, runtimeId, runtimes, sections, t]);
   const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
   const agentId = runtime?.agent_id;
   const stableAgentId =
@@ -141,6 +147,8 @@ export const PhoneTerminals: React.FC<{
       }
       sessions={sessions}
       onBack={onBack}
+      agentId={stableAgentId}
+      onStopped={onStopped}
       onSelect={(session) =>
         onOpen(
           session.runtimeId,

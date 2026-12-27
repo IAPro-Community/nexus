@@ -1,9 +1,12 @@
 import { buildAttentionRadar, type RadarBadge } from '../../app/attentionRadarModel';
 import { buildFocusQueue } from '../../app/focusQueueModel';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
-import type { Agent, RuntimeSession } from '../../types';
+import type { RuntimeSession } from '../../types';
 
-export type AgentInboxSectionKind = RadarBadge;
+/** `answered`: the reply left this screen and the agent has not reacted yet. */
+export type AgentInboxSectionKind = RadarBadge | 'answered';
+
+export type NamedAgent = { id: string; name: string };
 
 export interface AgentInboxItem {
   runtime: RuntimeSession;
@@ -24,6 +27,7 @@ export interface AgentInboxSection {
 
 const SECTION_ORDER: readonly AgentInboxSectionKind[] = [
   'needs_user',
+  'answered',
   'error',
   'working',
   'completed',
@@ -38,7 +42,7 @@ function changedAt(runtime: RuntimeSession): number {
   return Date.parse(runtime.updated_at || runtime.started_at || '') || 0;
 }
 
-export function agentTitle(runtime: RuntimeSession, agents: Agent[]): string {
+export function agentTitle(runtime: RuntimeSession, agents: NamedAgent[]): string {
   const agent = runtime.agent_id
     ? agents.find((entry) => entry.id === runtime.agent_id)
     : undefined;
@@ -52,7 +56,7 @@ export function agentTitle(runtime: RuntimeSession, agents: Agent[]): string {
  */
 export function buildAgentInbox(
   runtimes: RuntimeSession[],
-  agents: Agent[] = [],
+  agents: NamedAgent[] = [],
   now: number = Date.now(),
 ): AgentInboxSection[] {
   const active = (Array.isArray(runtimes) ? runtimes : []).filter((runtime) => !isShell(runtime));
@@ -67,7 +71,7 @@ export function buildAgentInbox(
       const answered = entry.badge === 'needs_user' && wasAttentionAnswered(runtime);
       items.push({
         runtime,
-        kind: answered ? 'working' : entry.badge,
+        kind: answered ? 'answered' : entry.badge,
         title: agentTitle(runtime, agents),
         projectId: entry.projectId,
         projectName: entry.projectName,
@@ -93,6 +97,56 @@ export function buildAgentInbox(
         return byChange || a.runtime.runtime_id.localeCompare(b.runtime.runtime_id);
       }),
   })).filter((section) => section.items.length > 0);
+}
+
+export interface AgentInboxFilter {
+  kind: AgentInboxSectionKind | '';
+  projectId: string;
+  provider: string;
+}
+
+export const NO_FILTER: AgentInboxFilter = { kind: '', projectId: '', provider: '' };
+
+const providerOf = (item: AgentInboxItem) =>
+  (item.runtime.provider_id || item.runtime.provider || '').toLowerCase();
+
+export function filterAgentInbox(
+  sections: AgentInboxSection[],
+  filter: AgentInboxFilter,
+): AgentInboxSection[] {
+  return sections
+    .filter((section) => !filter.kind || section.kind === filter.kind)
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(
+        (item) =>
+          (!filter.projectId || item.projectId === filter.projectId) &&
+          (!filter.provider || providerOf(item) === filter.provider),
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
+}
+
+/** Projects and providers present in the list, with who waits in each project. */
+export function inboxFacets(sections: AgentInboxSection[]) {
+  const projects = new Map<string, { id: string; name: string; waiting: number }>();
+  const providers = new Set<string>();
+  for (const item of sections.flatMap((section) => section.items)) {
+    const project = projects.get(item.projectId) ?? {
+      id: item.projectId,
+      name: item.projectName,
+      waiting: 0,
+    };
+    if (item.kind === 'needs_user') project.waiting += 1;
+    projects.set(item.projectId, project);
+    if (providerOf(item)) providers.add(providerOf(item));
+  }
+  return {
+    projects: [...projects.values()].sort(
+      (a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name),
+    ),
+    providers: [...providers].sort(),
+  };
 }
 
 /** How many agents wait for an answer: the number on the bottom bar. */

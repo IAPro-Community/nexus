@@ -1,0 +1,22 @@
+.button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--nx-danger);
+}
+
+.spinner {
+  animation: nx-stop-spin 900ms linear infinite;
+}
+
+@keyframes nx-stop-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

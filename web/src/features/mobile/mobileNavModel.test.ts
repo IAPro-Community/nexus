@@ -12,6 +12,8 @@ describe('bottom bar', () => {
     ['/p/x/terminals/rt-1', 'terminal'],
     ['/p/x/agents/a1', 'terminal'],
     ['/p/x/agents/a1/config', 'project'],
+    ['/p/x/chat', 'chat'],
+    ['/p/x/chat/wcs-1', 'chat'],
     ['/p/x/resources', 'more'],
   ])('%s belongs to %s', (path, tab) => {
     expect(mobileTabForRoute(parseRouteLocation(path))).toBe(tab);

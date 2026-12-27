@@ -54,6 +54,7 @@ describe('useNexusData polling lanes', () => {
     vi.spyOn(api, 'getProviders').mockResolvedValue([]);
     vi.spyOn(api, 'getProfiles').mockResolvedValue([]);
     vi.spyOn(api, 'getEvents').mockResolvedValue(null as never);
+    vi.spyOn(nexus, 'searchDirectory').mockResolvedValue({ agents: [], conversations: [] });
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
 
@@ -161,6 +162,57 @@ describe('useNexusData polling lanes', () => {
     // Go encodes empty slices as null; the hook must normalize to [].
     expect(snapshot).toEqual({ runtimes: [] });
     expect(hook.result.current.runtimes).toEqual([]);
+    hook.unmount();
+  });
+
+  it('keeps showing who waits when the event feed or a later read fails', async () => {
+    const waiting = { runtime_id: 'r1', agent_id: 'a1', state: 'WAITING' };
+    vi.mocked(api.getRuntimes).mockResolvedValue([waiting] as never);
+    vi.mocked(api.getEvents).mockRejectedValue(new Error('events down'));
+    const hook = renderHook(useNexusData);
+    await settle();
+    expect(hook.result.current.runtimes).toHaveLength(1);
+    expect(hook.result.current.reading.state).toBe('ready');
+    const at = hook.result.current.reading.at;
+
+    vi.mocked(api.getRuntimes).mockRejectedValue(new Error('HTTP 500'));
+    await wait(FAST_POLL_MS);
+    expect(hook.result.current.runtimes).toHaveLength(1);
+    expect(hook.result.current.reading).toEqual({ state: 'stale', at });
+    let snapshot: { runtimes: unknown[] } | undefined;
+    await act(async () => {
+      snapshot = await hook.result.current.refreshGlobal();
+    });
+    expect(snapshot?.runtimes).toHaveLength(1);
+
+    vi.mocked(api.getRuntimes).mockResolvedValue([waiting] as never);
+    await wait(FAST_POLL_MS);
+    expect(hook.result.current.reading.state).toBe('ready');
+    hook.unmount();
+  });
+
+  it('shows an answer that was submitted even when nothing else changed', async () => {
+    const waiting = { runtime_id: 'r1', state: 'WAITING', attention_revision: 2 };
+    vi.mocked(api.getRuntimes).mockResolvedValue([waiting] as never);
+    const hook = renderHook(useNexusData);
+    await settle();
+    vi.mocked(api.getRuntimes).mockResolvedValue([
+      { ...waiting, attention_submitted_revision: 2 },
+    ] as never);
+    await wait(FAST_POLL_MS);
+    expect(hook.result.current.runtimes[0]?.attention_submitted_revision).toBe(2);
+    hook.unmount();
+  });
+
+  it('asks for the name of an unknown agent once', async () => {
+    vi.mocked(api.getRuntimes).mockResolvedValue([
+      { runtime_id: 'r1', agent_id: 'worker', state: 'RUNNING' },
+    ] as never);
+    const hook = renderHook(useNexusData);
+    await settle();
+    const asked = vi.mocked(nexus.searchDirectory).mock.calls.length;
+    await wait(FAST_POLL_MS * 3);
+    expect(vi.mocked(nexus.searchDirectory).mock.calls.length - asked).toBeLessThanOrEqual(1);
     hook.unmount();
   });
 

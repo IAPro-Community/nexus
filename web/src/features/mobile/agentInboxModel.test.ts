@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSession } from '../../types';
-import { buildAgentInbox, countNeedsYou } from './agentInboxModel';
+import {
+  NO_FILTER,
+  buildAgentInbox,
+  countNeedsYou,
+  filterAgentInbox,
+  inboxFacets,
+} from './agentInboxModel';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 
@@ -63,7 +69,7 @@ describe('agent inbox', () => {
   it('stops asking once the answer was sent', () => {
     const sections = buildAgentInbox([asks('a', { attention_submitted_revision: 1 })], [], NOW);
     expect(sections).toHaveLength(1);
-    expect(sections[0].kind).toBe('working');
+    expect(sections[0].kind).toBe('answered');
     expect(sections[0].items[0]).toMatchObject({ answered: true, question: undefined });
     expect(countNeedsYou(sections)).toBe(0);
   });
@@ -82,6 +88,45 @@ describe('agent inbox', () => {
         NOW,
       ),
     ).toEqual([]);
+  });
+
+  it('keeps the answered agent right after those still waiting, until it reacts', () => {
+    const sections = buildAgentInbox(
+      [
+        runtime('busy', { attention_kind: 'working' }),
+        asks('sent', { attention_submitted_revision: 1 }),
+        asks('open'),
+      ],
+      [],
+      NOW,
+    );
+    expect(sections.map(({ kind }) => kind)).toEqual(['needs_user', 'answered', 'working']);
+  });
+
+  it('narrows by state, project and program, and says who waits in each project', () => {
+    const sections = buildAgentInbox(
+      [
+        asks('a'),
+        runtime('b', { attention_kind: 'working', provider_id: 'codex' }),
+        runtime('c', { attention_kind: 'working', project_id: 'p2', project_name: 'API' }),
+      ],
+      [],
+      NOW,
+    );
+    const ids = (filter: Partial<typeof NO_FILTER>) =>
+      filterAgentInbox(sections, { ...NO_FILTER, ...filter }).flatMap(({ items }) =>
+        items.map((item) => item.runtime.runtime_id),
+      );
+    expect(ids({ kind: 'working' })).toEqual(['b', 'c']);
+    expect(ids({ projectId: 'p2' })).toEqual(['c']);
+    expect(ids({ provider: 'codex', projectId: 'p2' })).toEqual([]);
+    expect(inboxFacets(sections)).toEqual({
+      projects: [
+        { id: 'p1', name: 'Loja', waiting: 1 },
+        { id: 'p2', name: 'API', waiting: 0 },
+      ],
+      providers: ['claude', 'codex'],
+    });
   });
 
   it('names the agent when it is known', () => {

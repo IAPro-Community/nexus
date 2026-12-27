@@ -104,6 +104,7 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
           onBack={() => undefined}
           onSelect={() => undefined}
           onRuntimeChanged={() => undefined}
+          onStopped={() => undefined}
         />,
       ),
     );

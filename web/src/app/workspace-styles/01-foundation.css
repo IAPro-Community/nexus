@@ -226,7 +226,13 @@ body,
   min-height: 100dvh;
   margin: 0;
 }
+/* The terminal keeps a very wide ruler in the body. Clipped by the body itself,
+   it cannot widen the page when a dialog locks the scroll on a phone. */
+html {
+  overflow: hidden;
+}
 body {
+  position: relative;
   overflow: hidden;
   background: var(--nx-bg);
   color: var(--nx-text);

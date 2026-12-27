@@ -5,6 +5,7 @@ import { Button, IconButton } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import { FeatureTour } from '../work/FeatureTour';
 import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
+import { StopAgentButton } from './StopAgentButton';
 import { PhoneTerminalSwitcher, type PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import { connectPhoneInput } from './phoneTerminalInput';
 import { TerminalComposer } from './TerminalComposer';
@@ -53,6 +54,8 @@ export const PhoneTerminalScreen: React.FC<{
   onRuntimeChanged: (runtimeId: string) => void;
   /** Leads to the screen that can start the agent again. */
   onRestart?: () => void;
+  agentId?: string;
+  onStopped: () => void;
 }> = ({
   runtimeId,
   draftKey,
@@ -65,6 +68,8 @@ export const PhoneTerminalScreen: React.FC<{
   onSelect,
   onRuntimeChanged,
   onRestart,
+  agentId,
+  onStopped,
 }) => {
   const { t } = useTranslation();
   const [harnessOverride, setHarnessOverride] = useState<HarnessId | null>(null);
@@ -386,6 +391,15 @@ export const PhoneTerminalScreen: React.FC<{
         ) : (
           <>
             <FeatureTour projectId={projectId} surface="mobile-terminal" compact />
+            {finished ? null : (
+              <StopAgentButton
+                runtimeId={runtimeId}
+                agentId={agentId}
+                name={current?.title ?? t('mobile.terminal')}
+                projectName={current?.projectName}
+                onStopped={onStopped}
+              />
+            )}
             <IconButton
               label={terminal.whole ? t('mobile.zoomIn') : t('mobile.zoomOut')}
               onClick={() => terminal.toggleWhole(!terminal.whole)}

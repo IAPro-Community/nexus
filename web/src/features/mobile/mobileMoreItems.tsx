@@ -5,7 +5,6 @@ import {
   FolderKanban,
   Gauge,
   History,
-  MessageSquare,
   PenLine,
   Settings,
   Workflow,
@@ -37,11 +36,7 @@ export function mobileMoreItems({
     surface('outputs', t('nav.outputs'), FileOutput),
     surface('projects', t('mobile.projects'), FolderKanban),
     ...(optionalFeatures
-      ? [
-          surface('work', t('nav.work'), PenLine),
-          surface('missions', t('nav.missions'), Workflow),
-          surface('chat', t('nav.chat'), MessageSquare),
-        ]
+      ? [surface('work', t('nav.work'), PenLine), surface('missions', t('nav.missions'), Workflow)]
       : []),
     {
       id: 'commands',

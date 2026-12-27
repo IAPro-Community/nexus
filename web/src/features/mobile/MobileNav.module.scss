@@ -2,7 +2,7 @@
 
 .nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   flex: 0 0 auto;
   padding-bottom: env(safe-area-inset-bottom, 0);
   border-top: 1px solid color-mix(in srgb, var(--nx-border-strong) 75%, transparent);

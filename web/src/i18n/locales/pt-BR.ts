@@ -1083,6 +1083,13 @@ export const ptBR = {
     tip: 'Depois de adicionar um Projeto, abra Nova sessão de IA ou Project Shell. O radar avisa quando um Agente espera — mesmo em outro Projeto.',
   },
   commands: {
+    scopeConversations: 'Conversas',
+    scopeMissions: 'Missões',
+    agentStopped: 'Desligado',
+    projectWaiting_one: '{{count}} agente espera você',
+    projectWaiting_other: '{{count}} agentes esperam você',
+    projectWaiting: '{{count}} agentes esperam você',
+    moreResults: 'Mostrando {{shown}} de {{total}}. Digite para encontrar o resto.',
     searchScopes: 'Escopos de busca',
     scopeProjects: 'Projetos',
     scopeAgents: 'Agentes',
@@ -1090,10 +1097,10 @@ export const ptBR = {
     scopeActions: 'Ações',
     scopeSurfaces: 'Superfícies',
     chooseAccountModel: 'Escolher conta e modelo',
-    title: 'Paleta de comandos',
-    placeholder: 'Abrir terminal de Agente, Project Shell, trocar Projeto…',
+    title: 'Buscar e comandar',
+    placeholder: 'Agente, conversa, projeto ou comando',
     available: 'Comandos disponíveis',
-    none: 'Nenhum comando correspondente.',
+    none: 'Nada com esse nome.',
     open: 'Abrir {{name}}',
     configure: 'Configurar {{name}}',
     tour: 'Fazer tour do produto',
@@ -1520,6 +1527,7 @@ export const ptBR = {
     reviewGitDiff: 'Revisar mudanças',
   },
   conversation: {
+    attachFile: 'Anexar arquivo',
     empty: 'Comece a conversa.',
     attachments: 'Anexos',
     removeAttachment: 'Remover anexo',
@@ -2175,6 +2183,9 @@ export const ptBR = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    mobileSearchTitle: 'Encontre qualquer coisa',
+    mobileSearchBody:
+      'Digite o nome de um agente, conversa, projeto ou missão. A busca cobre todos os projetos e quem espera você aparece primeiro.',
     terminalsLayoutBody:
       'Cada painel mostra o que o agente está fazendo, e no mosaico você pode ampliar um deles sem perder a disposição.',
     terminalsLayoutTitle: 'Veja quem precisa de você em cada terminal',
@@ -2186,7 +2197,7 @@ export const ptBR = {
     composerPlanTitle: 'O plano do Composer virou um documento',
     chatConversationsTitle: 'Conversas organizadas no Chat',
     chatConversationsBody:
-      'Cada conversa ganha nome e guarda o próprio andamento, agente, conta, modelo e modo. Antes de enviar, veja a conta que vai executar.',
+      'Envie imagens, documentos, código e áudio com a mensagem. Cada conversa guarda os arquivos, o agente, a conta e o modo, e a busca também encontra conversas de outros projetos.',
     maestroMissionsScreenTitle: 'Missões e skills do Maestro',
     maestroMissionsScreenBody:
       'Acompanhe o que foi enviado ao Maestro, veja o que parou e consulte as skills instaladas.',
@@ -2219,13 +2230,13 @@ export const ptBR = {
       'Escolha uma vez quais ferramentas usar nas suas contas. Cada perfil mantém seu próprio login.',
     mobileTerminalTitle: 'Terminal feito para o toque',
     mobileTerminalBody:
-      'Toque em Digitar para escrever direto no terminal, ou em Copiar no topo para rolar e copiar trechos com tranquilidade. Abra Texto para revisar uma mensagem, ditar ou anexar imagens e logs. Use Mais teclas para navegação, símbolos dev e atalhos do harness ativo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode e Shell), e o botão de raio para comandos rápidos com Inserir ou Enviar explícitos. A entrada fica pausada durante a admissão da Mission.',
+      'Toque em Digitar para escrever direto no terminal, ou em Copiar no topo para rolar e copiar trechos com tranquilidade. Abra Texto para revisar uma mensagem, ditar ou anexar imagens e logs. Use Mais teclas para navegação, símbolos dev e atalhos do harness ativo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode e Shell), e o botão de raio para comandos rápidos com Inserir ou Enviar explícitos. A entrada fica pausada durante a admissão da Mission. Toque no nome para buscar outro terminal, ou no quadrado para parar o agente.',
     mobileStartTitle: 'Iniciar e revisar pelo celular',
     mobileStartBody:
       'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo e a evidência de verificação vinculada à revisão. Ao abrir um diff, peça um ajuste no arquivo atual e confira o agente de destino antes de enviar. Uma recusa aparece separada de uma falha de conexão; pedidos não enviados ficam neste aparelho por até 24 horas.',
     mobileInboxTitle: 'Agentes no celular',
     mobileInboxBody:
-      'A lista prioriza agentes que esperam sua resposta. Acompanhe missões no projeto certo, veja quem terminou e monitore contas em uso. Dispensar mostra os próximos resultados em grupos de três.',
+      'Quem espera você vem primeiro, com o que já foi respondido logo abaixo. Filtre por estado, projeto ou programa, pare um agente pela própria lista e veja a conta mais perto do limite.',
     terminalMissionRecoveryTitle: 'Retome ou cancele uma admissão de Mission',
     terminalMissionRecoveryBody:
       'Se o terminal reconectar enquanto a Mission está sendo admitida, o Nexus mostra o estado atual e permite cancelar explicitamente. O pedido não é reenviado automaticamente.',
@@ -2361,6 +2372,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    mobileSearchTitle: 'Encontre qualquer coisa',
+    mobileSearchBody:
+      'Digite o nome de um agente, conversa, projeto ou missão. A busca cobre todos os projetos e quem espera você aparece primeiro.',
     terminalsLayoutBody:
       'Mosaico mostra todos, Abas mostra um, Dividir mostra dois e Janelas deixa mover cada um. Trocar a disposição não encerra nenhum terminal.',
     terminalsLayoutTitle: 'Escolha como ver os terminais',
@@ -4664,7 +4678,62 @@ export const ptBR = {
 
     eventsRecorded: '{{count}} eventos registrados',
   },
+  quotaGlance: {
+    title: 'Limites das contas',
+    reading: 'Lendo os limites',
+    failed: 'Não foi possível ler os limites agora.',
+    none: 'Nenhuma conta conectada',
+    unknown: 'não medido',
+    allUnknown_one: '{{count}} conta, limite ainda não medido',
+    allUnknown_other: '{{count}} contas, limites ainda não medidos',
+    allUnknown: '{{count}} contas, limites ainda não medidos',
+    others_one: 'Mais {{count}} sem medição.',
+    others_other: 'Mais {{count}} sem medição.',
+    others: 'Mais {{count}} sem medição.',
+    stale: 'A última leitura falhou.',
+    signIn: 'precisa entrar de novo',
+    unlimited: 'sem limite declarado pelo provedor',
+    left: 'restam {{percent}}',
+    leftIn: 'restam {{percent}} ({{window}})',
+    reset: 'renova {{when}}',
+    read: 'lido {{when}}',
+  },
   mobile: {
+    search: 'Buscar agente, conversa ou projeto',
+    showMore: 'Mostrar mais {{count}}',
+    replyTo: 'Responder a {{agent}}, projeto {{project}}',
+    switchSearch: 'Buscar terminal ou projeto',
+    switchNone: 'Nenhum terminal com esse nome.',
+    otherTerminals: 'Outros terminais',
+    stale: {
+      title: 'Lista desatualizada',
+      since: 'Sem contato com o Nexus. Estado das {{time}}.',
+      never: 'Ainda não foi possível ler os agentes.',
+    },
+    filter: {
+      label: 'Filtrar agentes',
+      all: 'Todos',
+      project: 'Projeto',
+      allProjects: 'Todos os projetos',
+      projectWaiting: '{{project}} ({{count}} esperando)',
+      provider: 'Programa do agente',
+      allProviders: 'Todos os programas',
+      clear: 'Limpar filtros',
+      none: 'Nenhum agente com esses filtros',
+    },
+    stop: {
+      action: 'Parar {{agent}}',
+      stopping: 'Parando {{agent}}',
+      done: '{{agent}} parou.',
+      confirmTitle: 'Parar {{agent}}?',
+      confirm:
+        'Projeto {{project}}. O trabalho em andamento é interrompido. Os outros agentes continuam.',
+      yes: 'Parar agente',
+      again: 'Tentar de novo',
+      unconfirmedTitle: 'Parada não confirmada',
+      unconfirmed:
+        'O Nexus não confirmou que {{agent}} parou. O agente pode ainda estar trabalhando.',
+    },
     controlUnavailable: 'Não foi possível assumir o terminal. Tente novamente.',
     missionBlocked:
       'A Mission não foi iniciada. O pedido foi mantido no editor; confira o terminal antes de tentar de novo.',
@@ -4994,6 +5063,7 @@ export const ptBR = {
     },
     section: {
       needs_user: 'Precisa de você',
+      answered: 'Resposta enviada',
       error: 'Com erro',
       working: 'Trabalhando',
       completed: 'Concluídos',
@@ -5336,6 +5406,7 @@ export const ptBR = {
     notificationsTab: 'Notificações',
     radarState: {
       needs_user: 'Precisa de você',
+      answered: 'Resposta enviada',
       working: 'Trabalhando',
       completed: 'Concluído',
       error: 'Erro',
@@ -5423,6 +5494,41 @@ export const ptBR = {
     safeApply: 'Aplicação Segura',
   },
   workspaceChat: {
+    reasonQuotaUnknown:
+      'O limite das contas ainda não foi medido, então a escolha automática não usa nenhuma. Escolha uma conta.',
+    elsewhere: 'Em outros projetos',
+    showControls: 'Agente, conta e modo',
+    hideControls: 'Ocultar opções',
+    quota: 'Limite: {{quota}}',
+    reasonReadOnly:
+      'Esta escolha não garante o modo Seguro. Escolha outro agente ou o modo Autônomo.',
+    removeFile: 'Remover {{name}}',
+    saveFile: 'Baixar {{name}}',
+    uploading: 'Enviando {{name}}',
+    sendingFiles: 'Enviando arquivos ao Nexus',
+    cancelUpload: 'Parar envio',
+    uploadFailed: 'Um arquivo não chegou ao Nexus. A mensagem não foi enviada e nada se perdeu.',
+    audioFailed:
+      'O áudio {{name}} chegou, mas não foi transcrito. O agente não vai saber o que foi dito. Envie de novo para continuar assim mesmo.',
+    audioNotHeard:
+      'Os agentes não ouvem áudio e a transcrição está desligada. O arquivo vai junto, sem o que foi dito. Ligue a voz em Configurações para transcrever.',
+    audioTranscribed:
+      'Os agentes não ouvem áudio. {{service}} vai receber o arquivo para transcrever, e o texto vai com a mensagem.',
+    listen: 'Ouvir',
+    transcript: 'Transcrição por {{service}}',
+    noTranscript: 'Sem transcrição: o agente não ouviu este áudio.',
+    fileUnavailable: '{{name}} não está disponível agora.',
+    fileState: {
+      uploading: 'Enviando',
+      ready: 'No Nexus',
+      failed: 'Não chegou',
+    },
+    fileProblem: {
+      type: '{{name}}: este tipo de arquivo não é aceito.',
+      size: '{{name}}: grande demais. O limite é 8 MB, 25 MB para áudio e 2 MB para texto.',
+      empty: '{{name}}: o arquivo está vazio.',
+      count: '{{name}}: cada mensagem leva até 10 arquivos.',
+    },
     threads: 'Conversas do projeto',
     showThreads: 'Conversas',
     newThread: 'Nova conversa',

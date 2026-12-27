@@ -224,6 +224,24 @@ export type WorkspaceChatSession = {
   active_run?: WorkspaceChatRunView;
 };
 
+export type SearchDirectory = {
+  agents: {
+    id: string;
+    name: string;
+    role?: string;
+    status: string;
+    project_id: string;
+    project_name: string;
+  }[];
+  conversations: {
+    id: string;
+    title: string;
+    project_id: string;
+    project_name: string;
+    updated_at: string;
+  }[];
+};
+
 export type WorkspaceChatResolvedResource = {
   provider: string;
   profile: string;
@@ -380,6 +398,8 @@ export const nexus = {
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/turns`,
       { method: 'POST', body: JSON.stringify({ content }) },
     ),
+  /** Names of the agents and conversations of every project. */
+  searchDirectory: () => request<SearchDirectory>('/api/v1/search/directory'),
   startWorkspaceChatRun: (
     projectId: string,
     sessionId: string,
@@ -388,7 +408,7 @@ export const nexus = {
     preferProvider?: string,
     signal?: AbortSignal,
     executionMode?: string,
-    controls?: { preferProfile?: string; preferModel?: string },
+    controls?: { preferProfile?: string; preferModel?: string; attachmentIds?: string[] },
   ) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
@@ -401,6 +421,7 @@ export const nexus = {
           prefer_provider: preferProvider,
           prefer_profile: controls?.preferProfile,
           prefer_model: controls?.preferModel,
+          ...(controls?.attachmentIds?.length ? { attachment_ids: controls.attachmentIds } : {}),
           ...(executionMode ? { execution_mode: executionMode } : {}),
         }),
         signal,
