@@ -22,7 +22,7 @@ func TestStopAgentAlsoStopsTheProcessOfAManualHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	neighbour, err := n.StartAgent(context.Background(), other.ID, "fake", "default")
+	neighbor, err := n.StartAgent(context.Background(), other.ID, "fake", "default")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestStopAgentAlsoStopsTheProcessOfAManualHandoff(t *testing.T) {
 	if n.runtimeAlive(moved.RuntimeID) {
 		t.Fatal("StopAgent said stopped while the agent kept running after a handoff")
 	}
-	if !n.runtimeAlive(neighbour.RuntimeID) {
+	if !n.runtimeAlive(neighbor.RuntimeID) {
 		t.Fatal("StopAgent ended another agent")
 	}
 }

@@ -332,7 +332,7 @@ func (h *NexusHandler) handleWorkspaceChatResolve(w http.ResponseWriter, r *http
 			writeError(w, http.StatusNotFound, "workspace chat session not found")
 			return
 		}
-	} else if !(len(parts) == 3 && parts[2] == "resolve") {
+	} else if len(parts) != 3 || parts[2] != "resolve" {
 		writeError(w, http.StatusNotFound, "invalid workspace chat route")
 		return
 	}

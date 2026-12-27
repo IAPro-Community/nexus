@@ -93,9 +93,9 @@ const turnsOf = (projectId, sessionId) =>
 
 const home = await openPage();
 await home.locator('[data-tour="mobile-agent-inbox"]').first().waitFor();
-await home.getByText('Revisor de checkout', { exact: true }).waitFor();
 
 await journey('J01', 'who waits is on the home screen', async () => {
+  await home.getByText('Revisor de checkout', { exact: true }).waitFor();
   await home.getByText('Limpeza de matrículas', { exact: true }).waitFor();
   const box = await home.getByRole('button', { name: 'Sim (y)' }).first().boundingBox();
   assert.ok(box && box.y + box.height < 844, 'the answer must be on the first screen');
