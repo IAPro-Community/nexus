@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { AgentInboxRow } from './AgentInboxRow';
+import type { RuntimeSession } from '../../types';
 import type { AgentInboxItem, AgentInboxSection as Section } from './agentInboxModel';
+
+export type InboxAnswers = Record<string, { text: string; revision?: number }>;
 
 const SHOWN = 5;
 /** Whoever needs a person is never folded away. */
@@ -16,7 +19,9 @@ export const AgentInboxSection: React.FC<{
   onOpen: (item: AgentInboxItem) => void;
   onReview: (item: AgentInboxItem) => void;
   onStopped: () => void;
-}> = ({ section, canControl, expanded, onOpen, onReview, onStopped }) => {
+  answers: InboxAnswers;
+  onAnswered: (runtime: RuntimeSession, text: string) => void;
+}> = ({ section, canControl, expanded, onOpen, onReview, onStopped, answers, onAnswered }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const all = open || expanded || ALWAYS_OPEN.has(section.kind);
@@ -37,6 +42,8 @@ export const AgentInboxSection: React.FC<{
             onOpen={onOpen}
             onReview={onReview}
             onStopped={onStopped}
+            answer={answers[item.runtime.runtime_id]}
+            onAnswered={onAnswered}
           />
         ))}
       </ul>

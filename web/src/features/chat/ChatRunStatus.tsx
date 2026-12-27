@@ -79,9 +79,18 @@ export const ChatRunStatus: React.FC<{
   return (
     <InlineAlert
       tone={chat.error ? 'danger' : 'warning'}
-      title={t(chat.error === 'timeout' ? 'workspaceChat.runTimeout' : 'workspaceChat.noAnswer')}
+      title={t(
+        chat.unsent
+          ? 'workspaceChat.notSent'
+          : chat.error === 'timeout'
+            ? 'workspaceChat.runTimeout'
+            : 'workspaceChat.noAnswer',
+      )}
     >
-      {chat.error === 'timeout' ? null : chat.error || t('workspaceChat.noAnswerHint')}{' '}
+      {chat.error === 'timeout'
+        ? null
+        : chat.error ||
+          t(chat.unsent ? 'workspaceChat.notSentHint' : 'workspaceChat.noAnswerHint')}{' '}
       {chat.retryText ? (
         <Button size="sm" onClick={onRetry}>
           {t('workspaceChat.retry')}

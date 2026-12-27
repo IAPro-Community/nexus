@@ -10,9 +10,13 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
-// attachmentTranscriptMaxRunes keeps the prompt within the argument size an
-// operating system accepts. The whole transcript stays in the conversation.
-const attachmentTranscriptMaxRunes = 12_000
+// attachmentTranscriptMaxBytes is shared by every audio of a message: Linux
+// refuses a single argument above 128 KiB, and the sandbox passes the whole
+// command as one. The whole transcript stays in the conversation.
+const attachmentTranscriptMaxBytes = 36_000
+
+// attachmentHistoryMaxBytes is the same limit for files of earlier messages.
+const attachmentHistoryMaxBytes = 1_200
 
 // SingleTurnAttachment is a file the person sent with the message.
 type SingleTurnAttachment struct {
@@ -27,8 +31,39 @@ type SingleTurnAttachment struct {
 // and what can be done with each. An audio file without a transcript is said
 // to be one, so the agent does not pretend to have heard it.
 func RenderSingleTurnAttachments(files []SingleTurnAttachment) string {
+	return renderAttachments(files, attachmentTranscriptMaxBytes)
+}
+
+// RenderHistoryMessage is what a later turn knows about an earlier message.
+// The files come whole, before the text, because history entries are cut at
+// their end.
+func RenderHistoryMessage(text string, files []SingleTurnAttachment) string {
+	block := renderAttachments(files, attachmentHistoryMaxBytes)
+	if block == "" {
+		return text
+	}
+	return block + "\n\n" + text
+}
+
+func cutUTF8(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
+	}
+	return text[:limit] + " […transcrição cortada]"
+}
+
+func renderAttachments(files []SingleTurnAttachment, transcriptBytes int) string {
 	if len(files) == 0 {
 		return ""
+	}
+	spoken := 0
+	for _, file := range files {
+		if strings.TrimSpace(file.Transcript) != "" {
+			spoken++
+		}
 	}
 	var out strings.Builder
 	out.WriteString("Arquivos enviados pela pessoa com esta mensagem (somente leitura). Abra os que forem necessários para responder:")
@@ -41,10 +76,7 @@ func RenderSingleTurnAttachments(files []SingleTurnAttachment) string {
 			out.WriteString("\n  Sem transcrição: o conteúdo falado não está disponível. Diga isso se a resposta depender dele.")
 			continue
 		}
-		transcript := file.Transcript
-		if utf8.RuneCountInString(transcript) > attachmentTranscriptMaxRunes {
-			transcript = string([]rune(transcript)[:attachmentTranscriptMaxRunes]) + " […transcrição cortada]"
-		}
+		transcript := cutUTF8(file.Transcript, transcriptBytes/spoken)
 		fmt.Fprintf(&out, "\n  Transcrição automática (%s): %q", file.Transcriber, transcript)
 	}
 	return out.String()

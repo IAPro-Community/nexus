@@ -251,3 +251,43 @@ func TestSearchDirectoryNamesAgentsAndConversationsOfEveryProject(t *testing.T) 
 		t.Fatalf("conversations = %+v", got.Conversations)
 	}
 }
+
+func TestRemovedChatFileLeavesOnlyWhileNoMessageCarriesIt(t *testing.T) {
+	client, srv, csrf, project := workspaceChatTestEnv(t)
+	thread := newChatThread(t, client, srv.URL(), csrf, project.ID, "Arquivos")
+	url := srv.URL() + "/api/v1/projects/" + project.ID + "/workspace-chat/sessions/" + thread.ID
+	_, unsent := uploadChatFile(t, client, url+"/attachments", csrf, "a.txt", []byte("desisti"))
+	_, sent := uploadChatFile(t, client, url+"/attachments", csrf, "b.txt", []byte("enviado"))
+	st, err := nexus.Default().OpenProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
+		SessionID: thread.ID, Role: "user", Content: "veja",
+		PayloadJSON: mustJSON(map[string]any{"attachments": []any{map[string]any{"id": sent.ID}}}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := chatAttachmentsDir(thread.ID)
+	for _, step := range []struct {
+		id   string
+		want int
+	}{{unsent.ID, http.StatusNoContent}, {unsent.ID, http.StatusNotFound}, {sent.ID, http.StatusConflict}} {
+		request, _ := http.NewRequest(http.MethodDelete, url+"/attachments/"+step.id, nil)
+		request.Header.Set("X-CSRF-Token", csrf)
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != step.want {
+			t.Fatalf("delete %s status=%d, want %d", step.id, response.StatusCode, step.want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, unsent.ID+".txt")); !os.IsNotExist(err) {
+		t.Fatal("the removed file is still on disk")
+	}
+	if _, err := os.Stat(filepath.Join(dir, sent.ID+".txt")); err != nil {
+		t.Fatal("the file of a sent message was lost")
+	}
+}

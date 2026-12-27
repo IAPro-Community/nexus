@@ -47,6 +47,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [deleting, setDeleting] = useState('');
+  const [notFound, setNotFound] = useState('');
   const [providers, setProviders] = useState<ProviderChoice[]>([]);
   const [accounts, setAccounts] = useState<ChatAccountOption[]>([]);
   const drafts = useRef(0);
@@ -92,15 +93,35 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
     };
   }, []);
 
+  // The list holds the most recent ones; a link may lead to an older one.
+  const missing = Boolean(
+    linked && sessions && !sessions.some(({ id }) => id === linked) && linked !== notFound,
+  );
+  useEffect(() => {
+    if (!missing) return;
+    let current = true;
+    nexus.getWorkspaceChatSession(projectId, linked).then(
+      (session) => current && add(session),
+      () => {
+        if (!current) return;
+        setNotFound(linked);
+        toast.error(t('workspaceChat.linkNotFound'));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [add, linked, missing, projectId, t]);
+
   // Opens on the conversation being answered, or on the most recent one.
   useEffect(() => {
-    if (!sessions || thread) return;
+    if (!sessions || thread || missing) return;
     const first =
       sessions.find((session) => session.id === linked) ??
       sessions.find((session) => session.active_run) ??
       sessions[0];
     setThread(first ? { key: first.id, sessionId: first.id } : { key: 'new', sessionId: '' });
-  }, [linked, sessions, thread]);
+  }, [linked, missing, sessions, thread]);
 
   // A link followed while the chat is open. The answered one is not repeated:
   // the person may already have moved on to another conversation.

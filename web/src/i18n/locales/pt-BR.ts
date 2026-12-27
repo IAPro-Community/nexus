@@ -3120,7 +3120,7 @@ export const ptBR = {
     signInHint: 'Entre nesta conta para o Nexus ler os limites e usá-la.',
     noReading: 'Ainda não há leitura de limite desta conta.',
     lastReading: {
-      seconds: 'Última leitura há {{count}} s, sem percentual informado.',
+      seconds: 'Consultada há {{count}} s, mas a conta não informou o limite.',
       minutes: 'Última leitura há {{count}} min. Leia de novo para ver o limite atual.',
       hours: 'Última leitura há {{count}} h. Leia de novo para ver o limite atual.',
     },
@@ -3680,6 +3680,7 @@ export const ptBR = {
     linkedFromHostTitle: 'Conta vinculada do terminal',
     loginCliAlternative: 'Prefere colar um comando no terminal?',
     refreshSuccess: 'Cota atualizada com sucesso',
+    refreshNoLimit: 'A conta foi consultada, mas não informou o limite.',
     registerSuccess: 'Perfil registrado com sucesso!',
     selectProviderRequired: 'Selecione um provedor instalado',
 
@@ -4828,6 +4829,7 @@ export const ptBR = {
     },
     newAgent: 'Novo',
     answered: 'Resposta enviada, aguardando o agente',
+    answeredWith: 'Você respondeu “{{answer}}”. Aguardando o agente.',
     viewerNotice:
       'Este aparelho é somente leitura: dá para acompanhar, mas não responder nem abrir terminais. O dono do computador muda isso em Acesso remoto.',
     emptyTitle: 'Nenhum agente em execução',
@@ -5495,7 +5497,13 @@ export const ptBR = {
   },
   workspaceChat: {
     reasonQuotaUnknown:
-      'O limite das contas ainda não foi medido, então a escolha automática não usa nenhuma. Escolha uma conta.',
+      'O limite das contas ainda não foi medido, então a escolha automática não usa nenhuma. Escolha a conta desta conversa:',
+    reasonNoAccount:
+      'O limite das contas ainda não foi medido e nenhuma conta serve para este modo. Conecte outra conta ou mude o modo.',
+    useAccount: 'Usar {{account}}',
+    notSent: 'Esta mensagem não foi enviada',
+    notSentHint: 'Você parou o envio. O texto e os arquivos continuam aqui.',
+    linkNotFound: 'Esta conversa não existe mais. Abrimos a mais recente.',
     elsewhere: 'Em outros projetos',
     showControls: 'Agente, conta e modo',
     hideControls: 'Ocultar opções',
@@ -5524,6 +5532,7 @@ export const ptBR = {
       failed: 'Não chegou',
     },
     fileProblem: {
+      full: '{{name}}: esta conversa já guarda o máximo de arquivos (50 ou 128 MB). Comece outra conversa.',
       type: '{{name}}: este tipo de arquivo não é aceito.',
       size: '{{name}}: grande demais. O limite é 8 MB, 25 MB para áudio e 2 MB para texto.',
       empty: '{{name}}: o arquivo está vazio.',

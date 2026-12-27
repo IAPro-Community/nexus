@@ -39,6 +39,17 @@
   color: var(--nx-warning-text, var(--nx-danger));
 }
 
+.usable {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+
+  button {
+    min-height: max(var(--nx-touch-min), 36px);
+  }
+}
+
 .consequence[data-mode='YOLO'] {
   color: var(--nx-warning-text, var(--nx-text));
   font-weight: 500;

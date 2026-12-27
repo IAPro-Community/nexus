@@ -14,7 +14,9 @@ import { attentionCardActions } from './attentionActions';
 export const AttentionReply: React.FC<{
   runtime: RuntimeSession;
   onOpenTerminal: (runtimeId: string) => void;
-}> = ({ runtime, onOpenTerminal }) => {
+  /** Receives what was sent, in the words of the person. */
+  onAnswered?: (answer: string) => void;
+}> = ({ runtime, onOpenTerminal, onAnswered }) => {
   const { t } = useTranslation();
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
@@ -23,7 +25,7 @@ export const AttentionReply: React.FC<{
   const promptKind = runtime.prompt_kind || 'free_text';
   const actions = attentionCardActions(runtime);
 
-  const handleSend = async (text: string) => {
+  const handleSend = async (text: string, label = text) => {
     const guard = attentionResponseGuardForRuntime(runtime);
     if (!text.trim() || sending || submitted || !guard) return;
     setSending(true);
@@ -31,6 +33,7 @@ export const AttentionReply: React.FC<{
     try {
       await api.respondAttention(runtime.runtime_id, { input: text }, guard);
       setInputText('');
+      onAnswered?.(label);
       // 202 means submitted to the runtime, NOT confirmed by its provider.
       // Preserve the card until an authoritative new state arrives or the
       // user explicitly dismisses it.
@@ -47,13 +50,14 @@ export const AttentionReply: React.FC<{
     }
   };
 
-  const handleChoose = async (optionId: string) => {
+  const handleChoose = async (optionId: string, label: string) => {
     const guard = attentionResponseGuardForRuntime(runtime);
     if (!optionId || sending || submitted || !guard) return;
     setSending(true);
     setResponseError('');
     try {
       await api.respondAttention(runtime.runtime_id, { option_id: optionId }, guard);
+      onAnswered?.(label);
       setSubmitted(true);
     } catch {
       setResponseError(
@@ -90,7 +94,7 @@ export const AttentionReply: React.FC<{
                 type="button"
                 // Same weight as "no": the screen must not suggest an approval.
                 className="nx-uui-btn nx-uui-btn--secondary"
-                onClick={() => handleSend('y')}
+                onClick={() => handleSend('y', t('attention.yes'))}
                 disabled={sending || submitted}
               >
                 <Check size={13} />
@@ -99,7 +103,7 @@ export const AttentionReply: React.FC<{
               <button
                 type="button"
                 className="nx-uui-btn nx-uui-btn--secondary"
-                onClick={() => handleSend('n')}
+                onClick={() => handleSend('n', t('attention.no'))}
                 disabled={sending || submitted}
               >
                 <span>{t('attention.no', 'No (n)')}</span>
@@ -113,7 +117,12 @@ export const AttentionReply: React.FC<{
                   type="button"
                   className="nx-uui-btn nx-uui-btn--secondary"
                   data-tour="attention-structured-choice"
-                  onClick={() => void handleChoose(option.option_id)}
+                  onClick={() =>
+                    void handleChoose(
+                      option.option_id,
+                      sanitizeAttentionText(option.name, option.option_id),
+                    )
+                  }
                   disabled={sending || submitted}
                 >
                   <span>{sanitizeAttentionText(option.name, option.option_id)}</span>

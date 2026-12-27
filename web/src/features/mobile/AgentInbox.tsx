@@ -8,7 +8,7 @@ import type { AgentSummary, FinishedAgent, MissionTarget } from '../../nexus/api
 import type { RuntimeReading } from '../../app/useNexusData';
 import { AccountsGlance } from './AccountsGlance';
 import { AgentInboxFilters } from './AgentInboxFilters';
-import { AgentInboxSection as InboxSection } from './AgentInboxSection';
+import { AgentInboxSection as InboxSection, type InboxAnswers } from './AgentInboxSection';
 import { AgentSummaryBand } from './AgentSummaryBand';
 import {
   countNeedsYou,
@@ -64,6 +64,7 @@ export const AgentInbox: React.FC<{
 }) => {
   const { t, i18n } = useTranslation();
   const { filter, change } = useInboxFilter();
+  const [answers, setAnswers] = React.useState<InboxAnswers>({});
   const known = reading.at > 0;
   const scrollRef = useKeptScroll<HTMLDivElement>('agents', known);
   const role = useSessionRole();
@@ -183,6 +184,13 @@ export const AgentInbox: React.FC<{
             onOpen={onOpen}
             onReview={onReview}
             onStopped={onRefresh}
+            answers={answers}
+            onAnswered={(runtime, text) =>
+              setAnswers((known) => ({
+                ...known,
+                [runtime.runtime_id]: { text, revision: runtime.attention_revision },
+              }))
+            }
           />
           {section.kind === 'needs_user' ? band : null}
         </React.Fragment>

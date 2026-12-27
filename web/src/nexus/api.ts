@@ -251,6 +251,8 @@ export type WorkspaceChatResolvedResource = {
   eligible: boolean;
   execution_mode: 'SAFE' | 'YOLO' | string;
   reason?: string;
+  /** Accounts that can run this turn when chosen by hand. */
+  alternatives?: { provider: string; profile: string }[] | null;
 };
 
 export type WorkspaceChatTurn = {

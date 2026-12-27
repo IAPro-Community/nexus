@@ -3097,7 +3097,7 @@ export const en = {
     signInHint: 'Log in to this account so Nexus can read its limits and use it.',
     noReading: 'There is no limit reading for this account yet.',
     lastReading: {
-      seconds: 'Last read {{count}} s ago, with no percentage reported.',
+      seconds: 'Checked {{count}} s ago, but the account did not report its limit.',
       minutes: 'Last read {{count}} min ago. Read again to see the current limit.',
       hours: 'Last read {{count}} h ago. Read again to see the current limit.',
     },
@@ -3648,6 +3648,7 @@ export const en = {
     linkedFromHostTitle: 'Account linked from the terminal',
     loginCliAlternative: 'Prefer to paste a command in the terminal?',
     refreshSuccess: 'Quota updated successfully',
+    refreshNoLimit: 'The account was checked but did not report its limit.',
     registerSuccess: 'Profile registered successfully!',
     selectProviderRequired: 'Select an installed provider',
 
@@ -4785,6 +4786,7 @@ export const en = {
     },
     newAgent: 'New',
     answered: 'Answer sent, waiting for the agent',
+    answeredWith: 'You answered “{{answer}}”. Waiting for the agent.',
     viewerNotice:
       'This device is read-only: you can follow along, but not answer or open terminals. The computer owner changes this in Remote access.',
     emptyTitle: 'No agent is running',
@@ -5451,7 +5453,13 @@ export const en = {
   },
   workspaceChat: {
     reasonQuotaUnknown:
-      'The account limits have not been measured yet, so the automatic choice uses none. Pick an account.',
+      'The account limits have not been measured yet, so the automatic choice uses none. Pick the account for this conversation:',
+    reasonNoAccount:
+      'The account limits have not been measured yet and no account fits this mode. Connect another account or change the mode.',
+    useAccount: 'Use {{account}}',
+    notSent: 'This message was not sent',
+    notSentHint: 'You stopped it. The text and the files are still here.',
+    linkNotFound: 'This conversation no longer exists. We opened the most recent one.',
     elsewhere: 'In other projects',
     showControls: 'Agent, account and mode',
     hideControls: 'Hide options',
@@ -5480,6 +5488,7 @@ export const en = {
       failed: 'Did not arrive',
     },
     fileProblem: {
+      full: '{{name}}: this conversation already holds the maximum of files (50 or 128 MB). Start another conversation.',
       type: '{{name}}: this type of file is not accepted.',
       size: '{{name}}: too large. The limit is 8 MB, 25 MB for audio and 2 MB for text.',
       empty: '{{name}}: the file is empty.',

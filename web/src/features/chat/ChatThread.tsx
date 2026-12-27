@@ -18,7 +18,7 @@ import { ChatTeamTracker } from './ChatTeamTracker';
 import { ChatTurnFiles } from './ChatTurnFiles';
 import { ACCEPTED_FILES } from './chatFiles';
 import { filesByTurn, isTeamRequest, titleFrom, turnsToEvents } from './chatTurns';
-import { UntranscribedAudioError, useChatFiles } from './useChatFiles';
+import { RefusedFileError, UntranscribedAudioError, useChatFiles } from './useChatFiles';
 import { useChatRun } from './useChatRun';
 import { useChatTeam } from './useChatTeam';
 import styles from './ChatThread.module.scss';
@@ -176,6 +176,10 @@ export const ChatThread: React.FC<{
     } catch (cause) {
       if (cause instanceof UntranscribedAudioError) {
         throw new Error(t('workspaceChat.audioFailed', { name: cause.message }), { cause });
+      }
+      if (cause instanceof RefusedFileError) {
+        const key = `workspaceChat.fileProblem.${cause.reason}`;
+        throw new Error(t(key, { name: cause.message }), { cause });
       }
       if (cause instanceof Error && cause.name === 'AbortError') throw cause;
       throw new Error(t('workspaceChat.uploadFailed'), { cause });

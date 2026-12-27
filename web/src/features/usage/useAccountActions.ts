@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { nexus } from '../../nexus/api';
 import type { CapacityResourceStatus, ProviderAccount } from '../../types';
+import { asArray } from '../../lib/safeArray';
+import { accountGlances } from './accountGlance';
 import { monitoringErrorKey } from './monitoringErrorKey';
 
 /** What a person can do to one account, with the outcome the server reported. */
@@ -30,9 +32,17 @@ export function useAccountActions(
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await nexus.refreshResources(account.provider, account.profile);
+      const result = await nexus.refreshResources(account.provider, account.profile);
       await onRefreshNeeded();
-      toast.success(t('usage.refreshSuccess', 'Cota atualizada com sucesso'));
+      const read = accountGlances(asArray<ProviderAccount>(result?.accounts), Date.now()).find(
+        (item) => item.provider === account.provider && item.profile === account.profile,
+      );
+      // Asking is not reading: an account may answer without a limit.
+      if (read && (read.remaining !== null || read.unlimited)) {
+        toast.success(t('usage.refreshSuccess'));
+      } else {
+        toast.warning(t('usage.refreshNoLimit'));
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {

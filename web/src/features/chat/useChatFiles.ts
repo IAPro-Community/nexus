@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { uploadChatAttachment, type ChatAttachment } from '../../nexus/chatAttachments';
+import {
+  removeChatAttachment,
+  uploadChatAttachment,
+  type ChatAttachment,
+} from '../../nexus/chatAttachments';
+import { NexusRequestError } from '../../api';
 import {
   MAX_FILES,
   chatFileKind,
@@ -19,6 +24,16 @@ export type PendingChatFile = {
 };
 
 export class UntranscribedAudioError extends Error {}
+/** The server read the file and will never take it: sending again is useless. */
+export class RefusedFileError extends Error {
+  constructor(
+    name: string,
+    readonly reason: ChatFileProblem | 'full',
+  ) {
+    super(name);
+  }
+}
+const REFUSED: Record<number, ChatFileProblem | 'full'> = { 400: 'type', 413: 'size', 429: 'full' };
 
 /**
  * Files chosen for the next message. They leave the computer only when the
@@ -81,15 +96,24 @@ export function useChatFiles(projectId: string) {
       if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       update(current.current.filter((item) => item.id !== id));
       setProblems([]);
+      // Best effort: an unsent file otherwise leaves with its conversation.
+      if (target?.uploaded) void removeChatAttachment(projectId, target.uploaded).catch(() => {});
+    },
+    [projectId, update],
+  );
+  /** Takes the files of an accepted message out of the composer, and only them. */
+  const clear = useCallback(
+    (sent: string[]) => {
+      const left: PendingChatFile[] = [];
+      for (const item of current.current) {
+        if (!item.uploaded || !sent.includes(item.uploaded.id)) left.push(item);
+        else if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      update(left);
+      setProblems([]);
     },
     [update],
   );
-  const clear = useCallback(() => {
-    current.current.forEach(({ previewUrl }) => previewUrl && URL.revokeObjectURL(previewUrl));
-    warned.current.clear();
-    update([]);
-    setProblems([]);
-  }, [update]);
 
   /** Sends what is still missing and returns every id, or fails as a whole. */
   const upload = useCallback(
@@ -110,6 +134,8 @@ export function useChatFiles(projectId: string) {
               });
             } catch (cause) {
               patch(item.id, { state: control.signal.aborted ? 'waiting' : 'failed' });
+              const reason = cause instanceof NexusRequestError ? REFUSED[cause.status] : undefined;
+              if (reason) throw new RefusedFileError(item.file.name, reason);
               throw cause;
             }
             patch(item.id, { state: 'ready', progress: 1, uploaded: stored });

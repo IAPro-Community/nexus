@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
+import { NexusRequestError } from '../../api';
 import { nexus } from '../../nexus/api';
 import * as attachments from '../../nexus/chatAttachments';
 import { applyOptionalFeatureSnapshot } from '../../app/composerFlowFlag';
@@ -150,6 +151,69 @@ describe('files in a project conversation', () => {
     expect(host.textContent).toContain('vazio.md: o arquivo está vazio.');
     expect(checkChatFile(new File([new Uint8Array(9 << 20)], 'x.png', { type: 'image/png' }))).toBe(
       'size',
+    );
+  });
+
+  it('keeps a file attached after a failed answer when the message is retried', async () => {
+    vi.spyOn(attachments, 'uploadChatAttachment').mockResolvedValue(
+      stored('att_1', 'a.md') as never,
+    );
+    vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue({ ...run, status: 'FAILED' } as never);
+    const start = vi
+      .spyOn(nexus, 'startWorkspaceChatRun')
+      .mockResolvedValue({ ...run, status: 'FAILED' } as never);
+    await pick(new File(['1'], 'a.md'));
+    await write('leia');
+    await act(async () => button('Enviar').click());
+    await flush();
+    await pick(new File(['2'], 'depois.md'));
+    await act(async () => button('Enviar de novo').click());
+    await flush();
+    expect(start.mock.calls[1]?.[7]).toMatchObject({ attachmentIds: ['att_1'] });
+    expect(host.querySelector('[data-state="waiting"]')?.textContent).toContain('depois.md');
+  });
+
+  it('says that a stopped upload was not sent, and why a refused file never will', async () => {
+    const upload = vi
+      .spyOn(attachments, 'uploadChatAttachment')
+      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+      .mockRejectedValueOnce(new NexusRequestError(429, {}, 'quota'));
+    await pick(new File(['1'], 'a.md'));
+    await write('leia');
+    await act(async () => button('Enviar').click());
+    await flush();
+    expect(host.textContent).toContain('Esta mensagem não foi enviada');
+    expect(host.textContent).not.toContain('ficou sem resposta');
+    await act(async () => button('Enviar de novo').click());
+    await flush();
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain('a.md: esta conversa já guarda o máximo de arquivos');
+  });
+
+  it('offers in one tap an account that can answer', async () => {
+    vi.spyOn(nexus, 'resolveWorkspaceChatResource').mockResolvedValue({
+      provider: '',
+      profile: '',
+      source: 'none',
+      eligible: false,
+      execution_mode: 'SAFE',
+      reason: 'quota unknown',
+      alternatives: [{ provider: 'codex', profile: 'chat' }],
+    });
+    const save = vi
+      .spyOn(nexus, 'updateWorkspaceChatSessionControls')
+      .mockResolvedValue(null as never);
+    const mode = [...host.querySelectorAll('select')].at(-1)!;
+    await act(async () => {
+      mode.value = 'YOLO';
+      mode.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+    await act(async () => button('Usar codex · chat').click());
+    expect(save).toHaveBeenLastCalledWith(
+      'prj',
+      'wcs1',
+      expect.objectContaining({ provider: 'codex', profile: 'chat' }),
     );
   });
 });

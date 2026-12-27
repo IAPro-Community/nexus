@@ -3,6 +3,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Select } from '../../design-system';
 import type { WorkspaceChatResolvedResource } from '../../nexus/api';
+import { asArray } from '../../lib/safeArray';
 import { useCompactViewport } from '../../shared/useCompactViewport';
 import type { AccountGlance } from '../usage/accountGlance';
 import { useQuotaText } from '../usage/useQuotaText';
@@ -105,12 +106,19 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
         : t('workspaceChat.resolvedPending');
 
   const blocked = !activeLabel && resolved?.eligible === false;
+  const usable = blocked
+    ? asArray<{ provider: string; profile: string }>(resolved?.alternatives)
+    : [];
   const reason = !blocked
     ? ''
     : /read_only_review/.test(resolved?.reason ?? '')
       ? t('workspaceChat.reasonReadOnly')
       : /quota unknown/i.test(resolved?.reason ?? '') && !profile
-        ? t('workspaceChat.reasonQuotaUnknown')
+        ? t(
+            usable.length > 0
+              ? 'workspaceChat.reasonQuotaUnknown'
+              : 'workspaceChat.reasonNoAccount',
+          )
         : resolved?.reason || '';
   const account = resolved?.eligible
     ? accounts.find(
@@ -183,6 +191,22 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
           {resolvedText}
         </span>
         {reason ? <span data-chat-reason>{reason}</span> : null}
+        {usable.length > 0 ? (
+          <span className={styles.usable} data-chat-alternatives>
+            {usable.map((option) => (
+              <Button
+                key={`${option.provider}/${option.profile}`}
+                size="sm"
+                disabled={disabled}
+                onClick={() => onAccount(option.profile, option.provider)}
+              >
+                {t('workspaceChat.useAccount', {
+                  account: `${providers.find(({ value }) => value === option.provider)?.label ?? option.provider} · ${option.profile}`,
+                })}
+              </Button>
+            ))}
+          </span>
+        ) : null}
         {account && !activeLabel ? (
           <span data-chat-quota>
             {t('workspaceChat.quota', { quota: quotaText(account.quota) })}

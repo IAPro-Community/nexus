@@ -94,6 +94,37 @@ func (s *Store) ListWorkspaceChatAttachments(sessionID string) ([]WorkspaceChatA
 	return out, rows.Err()
 }
 
+// ErrWorkspaceChatAttachmentSent refuses to remove a file of a sent message.
+var ErrWorkspaceChatAttachmentSent = errors.New("the file is part of a message already sent")
+
+// DeleteUnsentWorkspaceChatAttachment removes the record of a file that no
+// message carries and returns it, so its bytes can go too.
+func (s *Store) DeleteUnsentWorkspaceChatAttachment(sessionID, id string) (*WorkspaceChatAttachment, error) {
+	files, err := s.ListWorkspaceChatAttachments(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range files {
+		if files[i].ID != id {
+			continue
+		}
+		// One statement: a message recorded meanwhile keeps its file.
+		result, err := s.db.Exec(`DELETE FROM workspace_chat_attachments WHERE id=? AND session_id=? AND NOT EXISTS (
+			SELECT 1 FROM workspace_chat_turns WHERE session_id=? AND instr(payload_json, ?) > 0)`, id, sessionID, sessionID, `"`+id+`"`)
+		if err != nil {
+			return nil, fmt.Errorf("delete chat attachment: %w", err)
+		}
+		if count, err := result.RowsAffected(); err != nil || count == 0 {
+			if err != nil {
+				return nil, fmt.Errorf("delete chat attachment: %w", err)
+			}
+			return nil, ErrWorkspaceChatAttachmentSent
+		}
+		return &files[i], nil
+	}
+	return nil, ErrNotFound
+}
+
 // WorkspaceChatSessionExists distinguishes a removed conversation from a
 // failed read, so nothing is cleaned up on a database error.
 func (s *Store) WorkspaceChatSessionExists(id string) (bool, error) {

@@ -3,7 +3,11 @@ import { Download, FileText, Mic } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '../../design-system';
-import { readChatAttachment, type ChatAttachment } from '../../nexus/chatAttachments';
+import {
+  chatAttachmentUrl,
+  readChatAttachment,
+  type ChatAttachment,
+} from '../../nexus/chatAttachments';
 import { formatBytes } from './chatFiles';
 import styles from './ChatFiles.module.scss';
 
@@ -15,6 +19,7 @@ const ChatTurnFile: React.FC<{ projectId: string; file: ChatAttachment }> = ({
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(file.kind === 'image');
+  const direct = file.kind === 'audio' ? chatAttachmentUrl(file, projectId) : null;
   useEffect(() => {
     if (!wanted) return;
     let active = true;
@@ -73,8 +78,8 @@ const ChatTurnFile: React.FC<{ projectId: string; file: ChatAttachment }> = ({
         </Button>
       </span>
       {file.kind === 'audio' ? (
-        url ? (
-          <audio controls src={url} aria-label={file.name} />
+        url || direct ? (
+          <audio controls preload="none" src={url || direct || undefined} aria-label={file.name} />
         ) : (
           <Button size="sm" onClick={() => setWanted(true)} disabled={wanted}>
             {t('workspaceChat.listen')}

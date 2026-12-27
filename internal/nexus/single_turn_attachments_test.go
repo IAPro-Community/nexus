@@ -43,3 +43,25 @@ func TestPromptNamesFilesAndNeverPretendsToHaveHeardAudio(t *testing.T) {
 		t.Error("a message without files changed")
 	}
 }
+
+func TestManyLongTranscriptsStayWithinOneArgument(t *testing.T) {
+	files := make([]SingleTurnAttachment, 10)
+	for i := range files {
+		files[i] = SingleTurnAttachment{Name: "a.ogg", Kind: "audio", Path: "/d/a.ogg", Transcript: strings.Repeat("ção ", 20_000), Transcriber: "Groq"}
+	}
+	prompt := promptWithAttachments("Resuma", files)
+	if len(prompt) > 64_000 {
+		t.Fatalf("prompt has %d bytes; Linux refuses an argument of 128 KiB", len(prompt))
+	}
+	if !strings.Contains(prompt, "transcrição cortada") || strings.ContainsRune(prompt, '\uFFFD') {
+		t.Fatal("the cut must be said and must not break a character")
+	}
+}
+
+func TestLongEarlierMessageKeepsItsFiles(t *testing.T) {
+	text := RenderHistoryMessage(strings.Repeat("palavra ", 2_000), []SingleTurnAttachment{{Name: "tela.png", Kind: "image", Path: "/d/att_1.png"}})
+	history := renderSingleTurnHistory([]SingleTurnHistoryEntry{{Role: "user", Text: text}})
+	if !strings.Contains(history, "/d/att_1.png") || !strings.Contains(history, "palavra") {
+		t.Fatalf("history lost the file or the words: %.300s", history)
+	}
+}

@@ -266,18 +266,14 @@ await journey('J08', 'conversation by search, kept after reloading', async () =>
   return '2 taps and the words; the address survives';
 });
 
+// The automatic choice has no measured account to use here: the screen itself
+// offers, in one tap, an account that can answer.
 const chooseCodex = async (page) => {
-  const toggle = page.getByRole('button', { name: 'Agente, conta e modo' });
-  if (await toggle.count()) await toggle.tap();
-  const selects = page.locator('[data-chat-controls] select');
-  await selects.nth(0).selectOption('codex');
-  await selects.nth(1).selectOption('chat');
+  await page.locator('[data-chat-alternatives] button', { hasText: /codex.* chat/i }).tap();
   await page
     .locator('[data-chat-resolved-account][data-eligible="true"]')
     .getByText(/codex/)
     .waitFor();
-  const hide = page.getByRole('button', { name: 'Ocultar opções' });
-  if (await hide.count()) await hide.tap();
 };
 const say = async (page, text) => {
   await page.getByRole('textbox', { name: 'Escreva uma mensagem…' }).fill(text);
@@ -307,10 +303,20 @@ await journey('J11', 'another account, same history', async () => {
 await journey('J10', 'image, document and audio reach the agent and stay', async () => {
   const note = Buffer.from('# Nota\nO erro 502 começou ontem.\n');
   const picture = await home.screenshot({ clip: { x: 0, y: 0, width: 80, height: 60 } });
-  const sound = Buffer.alloc(2044);
+  // One second of silence: 8 kHz, 8 bits, mono.
+  const sound = Buffer.alloc(8044, 0x80);
   sound.write('RIFF', 0);
-  sound.writeUInt32LE(2036, 4);
+  sound.writeUInt32LE(8036, 4);
   sound.write('WAVEfmt ', 8);
+  sound.writeUInt32LE(16, 16);
+  sound.writeUInt16LE(1, 20);
+  sound.writeUInt16LE(1, 22);
+  sound.writeUInt32LE(8000, 24);
+  sound.writeUInt32LE(8000, 28);
+  sound.writeUInt16LE(1, 32);
+  sound.writeUInt16LE(8, 34);
+  sound.write('data', 36);
+  sound.writeUInt32LE(8000, 40);
   await home.locator('input[type=file]').setInputFiles([
     { name: 'nota.md', mimeType: 'text/markdown', buffer: note },
     { name: 'tela.png', mimeType: 'image/png', buffer: picture },
@@ -331,6 +337,17 @@ await journey('J10', 'image, document and audio reach the agent and stay', async
   await home.reload();
   await home.getByRole('img', { name: 'tela.png' }).waitFor();
   await home.getByText('Sem transcrição: o agente não ouviu este áudio.').waitFor();
+  const seconds = await home.locator('audio').evaluate(
+    (audio) =>
+      new Promise((resolve, reject) => {
+        audio.onloadedmetadata = () => resolve(audio.duration);
+        audio.onerror = () => reject(new Error(`audio blocked: ${audio.error?.message}`));
+        audio.load();
+        audio.preload = 'metadata';
+        setTimeout(() => reject(new Error('audio never loaded')), 5000);
+      }),
+  );
+  assert.equal(Math.round(seconds), 1);
   assert.equal(await overflow(home), 0);
   await home.screenshot({ path: path.join(output, 'chat-files.png') });
   return 'hashes read by the agent match; files shown again after reload';

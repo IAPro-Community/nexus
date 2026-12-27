@@ -70,6 +70,25 @@ export function uploadChatAttachment(
   });
 }
 
+/**
+ * Address the page itself can load. The desktop app signs each request, which
+ * an audio element cannot do.
+ */
+export function chatAttachmentUrl(file: ChatAttachment, projectId: string): string | null {
+  return getDesktopAuthToken()
+    ? null
+    : `${pathOf(projectId, file.session_id)}/${encodeURIComponent(file.id)}`;
+}
+
+/** Takes out a file that no message carries. */
+export async function removeChatAttachment(projectId: string, file: ChatAttachment): Promise<void> {
+  await fetch(`${pathOf(projectId, file.session_id)}/${encodeURIComponent(file.id)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+    credentials: 'include',
+  });
+}
+
 export async function readChatAttachment(
   projectId: string,
   sessionId: string,

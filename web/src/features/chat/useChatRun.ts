@@ -37,7 +37,7 @@ export function useChatRun({
   /** Hands the files of this message to the server and returns their ids. */
   prepareFiles?: (sessionId: string) => Promise<string[]>;
   /** The server took the message: nothing of it needs to stay in the composer. */
-  onAccepted?: () => void;
+  onAccepted?: (attachmentIds: string[]) => void;
   reload: (sessionId: string) => Promise<void>;
   /** The list of conversations should be read again. */
   onChanged: () => void;
@@ -50,6 +50,8 @@ export function useChatRun({
   /** Text the server did not keep yet, so it never leaves the screen. */
   const [pending, setPending] = useState('');
   const [retryText, setRetryText] = useState('');
+  /** The message never left this screen: there is no answer to wait for. */
+  const [unsent, setUnsent] = useState(false);
   /** Null while no message was accepted: the files are still in the composer. */
   const retryFiles = useRef<string[] | null>(null);
   const alive = useRef(true);
@@ -118,13 +120,16 @@ export function useChatRun({
       setBusy(true);
       setError('');
       setRetryText('');
+      setUnsent(false);
       setPending(text);
+      let prepared = false;
       retryFiles.current = attachmentIds ?? null;
       try {
         const sessionId = await latest.current.ensureSession(text);
         const files = attachmentIds ?? (await latest.current.prepareFiles?.(sessionId)) ?? [];
         // The same key only for the same message: a lost answer must not run
         // twice, and another message must not receive the previous run.
+        prepared = true;
         const content = JSON.stringify([text, files]);
         if (request.current?.text !== content) {
           request.current = { text: content, key: `msg_${crypto.randomUUID()}` };
@@ -141,7 +146,7 @@ export function useChatRun({
         );
         request.current = null;
         retryFiles.current = files;
-        latest.current.onAccepted?.();
+        latest.current.onAccepted?.(files);
         await latest.current.reload(sessionId);
         if (!alive.current) return;
         setPending('');
@@ -153,6 +158,7 @@ export function useChatRun({
         const other = (cause as { payload?: { active_run?: WorkspaceChatRunView } } | null)?.payload
           ?.active_run;
         setRetryText(text);
+        setUnsent(!prepared);
         if ((cause as Error | null)?.name === 'AbortError') return;
         if (other) await follow(other, text);
         else setError(messageOf(cause));
@@ -184,5 +190,5 @@ export function useChatRun({
       attachmentIds: retryFiles.current ?? undefined,
     });
 
-  return { run, busy, cancelling, offline, error, pending, retryText, send, retry, cancel };
+  return { run, busy, cancelling, offline, error, pending, retryText, unsent, send, retry, cancel };
 }

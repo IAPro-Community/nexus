@@ -196,6 +196,13 @@
   scrollbar-gutter: stable;
 }
 
+/* A phone has no room to reserve for a scrollbar. */
+@media (max-width: 820px) {
+  :root[data-nexus-platform="web"] .nx-workspace-panel[data-active="true"] {
+    scrollbar-gutter: auto;
+  }
+}
+
 /* 1366x768 laptops: preserve usable workspace area without shrinking controls below
    their keyboard and pointer-friendly hit targets. */
 @media (min-width: 821px) and (max-width: 1366px) and (max-height: 820px) {

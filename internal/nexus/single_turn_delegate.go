@@ -100,6 +100,77 @@ type SingleTurnResolvedResource struct {
 	Eligible      bool   `json:"eligible"`
 	ExecutionMode string `json:"execution_mode"`
 	Reason        string `json:"reason,omitempty"`
+	// Alternatives are accounts that could run this turn when chosen by hand.
+	// Only present when the current choice cannot.
+	Alternatives []SingleTurnAlternative `json:"alternatives,omitempty"`
+}
+
+// SingleTurnAlternative is one account the person may pick instead.
+type SingleTurnAlternative struct {
+	Provider string `json:"provider"`
+	Profile  string `json:"profile"`
+}
+
+const singleTurnMaxAlternatives = 3
+
+// singleTurnAlternatives applies the same rule as an explicit choice to every
+// registered account. Different providers come first: when one is refused, its
+// other accounts usually are too.
+func (n *Nexus) singleTurnAlternatives(ctx context.Context, req SingleTurnDelegateRequest, readOnly bool) []SingleTurnAlternative {
+	accounts, err := n.ListResourcesContext(ctx)
+	if err != nil {
+		return nil
+	}
+	req.ExplicitSelection = true
+	var first, others []SingleTurnAlternative
+	seen := map[string]bool{}
+	for _, account := range accounts {
+		if account.Profile == "" {
+			continue
+		}
+		req.PreferProvider = account.Provider
+		need, err := singleTurnRequirements(req, account.Provider, true, readOnly)
+		if err != nil {
+			return nil
+		}
+		if RecommendResources([]ProviderAccount{account}, need, PolicyPreferProvider).Recommended == nil {
+			continue
+		}
+		option := SingleTurnAlternative{Provider: account.Provider, Profile: account.Profile}
+		if seen[strings.ToLower(account.Provider)] {
+			others = append(others, option)
+			continue
+		}
+		seen[strings.ToLower(account.Provider)] = true
+		first = append(first, option)
+	}
+	all := append(first, others...)
+	if len(all) > singleTurnMaxAlternatives {
+		all = all[:singleTurnMaxAlternatives]
+	}
+	return all
+}
+
+func singleTurnRequirements(req SingleTurnDelegateRequest, preferProvider string, explicit, readOnly bool) (TaskRequirements, error) {
+	need := ClassifyTaskRequirements(req.Prompt)
+	need.PreferProvider = preferProvider
+	need.ExplicitSelection = explicit
+	if req.Consult {
+		need.TaskKind = "consultation"
+		need.Role = "reviewer"
+		need.AcceptableRoles = []string{"reviewer", "investigator"}
+		need.Confidence = "HIGH"
+	}
+	modeDef, ok := AgentModeForRole(need.Role)
+	if !ok {
+		return need, fmt.Errorf("delegated specialist role %q is not registered", need.Role)
+	}
+	need.Role = modeDef.Role
+	need.RequiredCapabilities = []string{"headless", "submit_prompt"}
+	if readOnly {
+		need.RequiredCapabilities = append(need.RequiredCapabilities, "read_only_review")
+	}
+	return need, nil
 }
 
 func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDelegateRequest, readOnly bool) (ProviderAccount, string, string, error) {
@@ -120,24 +191,9 @@ func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDeleg
 		}
 	}
 
-	taskReq := ClassifyTaskRequirements(req.Prompt)
-	taskReq.PreferProvider = preferProvider
-	taskReq.ExplicitSelection = selectorExplicit
-	if req.Consult {
-		taskReq.TaskKind = "consultation"
-		taskReq.Role = "reviewer"
-		taskReq.AcceptableRoles = []string{"reviewer", "investigator"}
-		taskReq.Confidence = "HIGH"
-	}
-	modeDef, ok := AgentModeForRole(taskReq.Role)
-	if !ok {
-		return ProviderAccount{}, "", "", fmt.Errorf("delegated specialist role %q is not registered", taskReq.Role)
-	}
-	taskReq.Role = modeDef.Role
-	resourceReq := taskReq
-	resourceReq.RequiredCapabilities = []string{"headless", "submit_prompt"}
-	if readOnly {
-		resourceReq.RequiredCapabilities = append(resourceReq.RequiredCapabilities, "read_only_review")
+	resourceReq, err := singleTurnRequirements(req, preferProvider, selectorExplicit, readOnly)
+	if err != nil {
+		return ProviderAccount{}, "", "", err
 	}
 
 	accounts, err := n.ListResourcesContext(ctx)
@@ -222,6 +278,7 @@ func (n *Nexus) ResolveSingleTurnResource(ctx context.Context, req SingleTurnDel
 			Eligible:      false,
 			ExecutionMode: mode,
 			Reason:        err.Error(),
+			Alternatives:  n.singleTurnAlternatives(ctx, req, readOnly),
 		}, nil
 	}
 	display := account.Provider

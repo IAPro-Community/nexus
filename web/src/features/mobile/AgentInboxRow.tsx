@@ -6,6 +6,7 @@ import { AttentionReply } from '../../components/AttentionReply';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import { findHarnessProfile } from './terminalProfiles';
 import { StopAgentButton } from './StopAgentButton';
+import type { RuntimeSession } from '../../types';
 import type { AgentInboxItem, AgentInboxSectionKind } from './agentInboxModel';
 import styles from './AgentInbox.module.scss';
 
@@ -24,7 +25,10 @@ export const AgentInboxRow: React.FC<{
   onOpen: (item: AgentInboxItem) => void;
   onReview: (item: AgentInboxItem) => void;
   onStopped: () => void;
-}> = ({ item, canControl, onOpen, onReview, onStopped }) => {
+  /** The answer given on this screen, to be shown until the agent reacts. */
+  answer?: { text: string; revision?: number };
+  onAnswered: (runtime: RuntimeSession, text: string) => void;
+}> = ({ item, canControl, onOpen, onReview, onStopped, answer, onAnswered }) => {
   const { t, i18n } = useTranslation();
   const Icon = ICONS[item.kind];
   const { runtime } = item;
@@ -51,7 +55,13 @@ export const AgentInboxRow: React.FC<{
             </span>
             {item.question ? <span className={styles.question}>{item.question}</span> : null}
             {!item.question && activity ? <span className={styles.meta}>{activity}</span> : null}
-            {item.answered ? <span className={styles.meta}>{t('mobile.answered')}</span> : null}
+            {item.answered ? (
+              <span className={styles.meta}>
+                {answer?.revision === runtime.attention_revision
+                  ? t('mobile.answeredWith', { answer: answer?.text })
+                  : t('mobile.answered')}
+              </span>
+            ) : null}
           </span>
         </button>
         {canControl ? (
@@ -75,6 +85,7 @@ export const AgentInboxRow: React.FC<{
             key={`${runtime.attention_fingerprint}:${runtime.attention_revision}`}
             runtime={runtime}
             onOpenTerminal={() => onOpen(item)}
+            onAnswered={(text) => onAnswered(runtime, text)}
           />
         </div>
       ) : null}

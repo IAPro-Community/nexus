@@ -3126,7 +3126,7 @@ export const es = {
     signInHint: 'Inicia sesión en esta cuenta para que Nexus lea sus límites y la use.',
     noReading: 'Aún no hay lectura de límite de esta cuenta.',
     lastReading: {
-      seconds: 'Última lectura hace {{count}} s, sin porcentaje informado.',
+      seconds: 'Consultada hace {{count}} s, pero la cuenta no informó su límite.',
       minutes: 'Última lectura hace {{count}} min. Lee de nuevo para ver el límite actual.',
       hours: 'Última lectura hace {{count}} h. Lee de nuevo para ver el límite actual.',
     },
@@ -3690,6 +3690,7 @@ export const es = {
     linkedFromHostTitle: 'Cuenta vinculada desde el terminal',
     loginCliAlternative: '¿Prefieres pegar un comando en el terminal?',
     refreshSuccess: 'Cuota actualizada con éxito',
+    refreshNoLimit: 'La cuenta se consultó, pero no informó su límite.',
     registerSuccess: '¡Perfil registrado con éxito!',
     selectProviderRequired: 'Selecciona un proveedor instalado',
 
@@ -4838,6 +4839,7 @@ export const es = {
     },
     newAgent: 'Nuevo',
     answered: 'Respuesta enviada, esperando al agente',
+    answeredWith: 'Respondiste “{{answer}}”. Esperando al agente.',
     viewerNotice:
       'Este dispositivo es de solo lectura: puedes seguir el trabajo, pero no responder ni abrir terminales. El dueño del ordenador lo cambia en Acceso remoto.',
     emptyTitle: 'Ningún agente en ejecución',
@@ -5506,7 +5508,13 @@ export const es = {
   },
   workspaceChat: {
     reasonQuotaUnknown:
-      'El límite de las cuentas aún no se ha medido, así que la elección automática no usa ninguna. Elige una cuenta.',
+      'El límite de las cuentas aún no se ha medido, así que la elección automática no usa ninguna. Elige la cuenta de esta conversación:',
+    reasonNoAccount:
+      'El límite de las cuentas aún no se ha medido y ninguna cuenta sirve para este modo. Conecta otra cuenta o cambia el modo.',
+    useAccount: 'Usar {{account}}',
+    notSent: 'Este mensaje no se envió',
+    notSentHint: 'Detuviste el envío. El texto y los archivos siguen aquí.',
+    linkNotFound: 'Esta conversación ya no existe. Abrimos la más reciente.',
     elsewhere: 'En otros proyectos',
     showControls: 'Agente, cuenta y modo',
     hideControls: 'Ocultar opciones',
@@ -5535,6 +5543,7 @@ export const es = {
       failed: 'No llegó',
     },
     fileProblem: {
+      full: '{{name}}: esta conversación ya guarda el máximo de archivos (50 o 128 MB). Empieza otra conversación.',
       type: '{{name}}: este tipo de archivo no se acepta.',
       size: '{{name}}: demasiado grande. El límite es 8 MB, 25 MB para audio y 2 MB para texto.',
       empty: '{{name}}: el archivo está vacío.',

@@ -119,7 +119,7 @@ func classifyChatAttachment(name string, raw []byte) (payload []byte, kind, mime
 }
 
 // handleWorkspaceChatAttachments stores a file for a conversation (POST) and
-// gives one back (GET .../attachments/{id}).
+// gives one back or takes one out (GET, DELETE .../attachments/{id}).
 func (h *NexusHandler) handleWorkspaceChatAttachments(w http.ResponseWriter, r *http.Request) {
 	parts := workspaceChatParts(r.URL.Path)
 	// .../projects/{id}/workspace-chat/sessions/{sid}/attachments[/{aid}]
@@ -143,6 +143,8 @@ func (h *NexusHandler) handleWorkspaceChatAttachments(w http.ResponseWriter, r *
 	switch {
 	case len(parts) == 6 && r.Method == http.MethodGet:
 		serveChatAttachment(w, r, st, session.ID, parts[5])
+	case len(parts) == 6 && r.Method == http.MethodDelete:
+		deleteChatAttachment(w, st, session.ID, parts[5])
 	case len(parts) == 5 && r.Method == http.MethodPost:
 		h.uploadChatAttachment(w, r, st, session.ID)
 	default:
@@ -202,6 +204,11 @@ func (h *NexusHandler) uploadChatAttachment(w http.ResponseWriter, r *http.Reque
 	out := chatAttachmentUpload{}
 	if kind == store.WorkspaceChatAttachmentAudio {
 		in.Transcript, in.Transcriber, out.TranscriptError = h.transcribeChatAudio(r.Context(), in, payload)
+	}
+	if r.Context().Err() != nil {
+		// The person stopped the upload: nothing of it stays behind.
+		_ = os.Remove(path)
+		return
 	}
 	saved, err := st.AddWorkspaceChatAttachment(in, chatAttachmentMaxPerSession, chatAttachmentMaxSessionBytes)
 	if err != nil {
@@ -287,6 +294,29 @@ func serveChatAttachment(w http.ResponseWriter, r *http.Request, st *store.Store
 		return
 	}
 	writeError(w, http.StatusNotFound, "attachment not found")
+}
+
+// deleteChatAttachment takes out a file that no message carries.
+func deleteChatAttachment(w http.ResponseWriter, st *store.Store, sessionID, id string) {
+	removed, err := st.DeleteUnsentWorkspaceChatAttachment(sessionID, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "attachment not found")
+		return
+	case errors.Is(err, store.ErrWorkspaceChatAttachmentSent):
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "could not remove the file")
+		return
+	}
+	if dir, err := chatAttachmentsDir(sessionID); err == nil {
+		if err := os.Remove(filepath.Join(dir, removed.StorageName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			// Without a row the periodic sweep removes the file later.
+			slog.Warn("workspace chat: attachment file not removed", "error", err)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // chatTurnFiles are the files of one message, ready to be recorded with it and
@@ -375,10 +405,7 @@ func chatTurnHistoryText(turn store.WorkspaceChatTurn, byID map[string]store.Wor
 			files = append(files, chatTurnFile(dir, stored))
 		}
 	}
-	if block := nexus.RenderSingleTurnAttachments(files); block != "" {
-		return turn.Content + "\n\n" + block
-	}
-	return turn.Content
+	return nexus.RenderHistoryMessage(turn.Content, files)
 }
 
 // sweepChatAttachments removes the files of conversations that no longer
