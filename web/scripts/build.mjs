@@ -25,8 +25,6 @@ const css = spawnSync(
 );
 if (css.status !== 0) process.exit(css.status ?? 1);
 
-const collectedStyles = [];
-
 // Contract/reference artwork that must never ship inside the runtime bundle:
 // these bytes are the NEX-ID-v1 reference sources kept under web/public/nex/
 // for human and automated comparison, not runtime assets. They are filtered
@@ -36,10 +34,13 @@ const NON_RUNTIME_PUBLIC_PATHS = new Set([
   'nex/hybrid-v1/reconstructed_idle.png',
   'nex/nex-site-hero.svg',
   // Horizontal brand artwork remains in source/public for docs and brand
-  // handoff. The runtime has no consumer for these two duplicate logo files;
-  // logo.png remains the compatibility asset copied below.
+  // handoff. Nothing in the app, the server or the manifest asks for it.
+  'logo.png',
   'nexus-logo.png',
   'nexus-logo-dark.png',
+  // Byte-identical to nexus-icon.png, which is the one the app and the
+  // manifest use.
+  'nexus-icon-512.png',
 ]);
 
 // esbuild never rewrites declaration values that carry a custom property
@@ -111,49 +112,47 @@ function createSassPlugin(targetStyles) {
   };
 }
 
-await build({
+// Two pages, one build: the workspace and the lightweight Nex 2.0 desktop
+// window. A chunk only ever holds modules that the same pages reach, so the
+// Nex window still loads no Workspace OS code; React and the few libraries
+// that both use are simply not shipped twice.
+const NEX_ENTRY = 'src/nex-v2/index.tsx';
+const allStyles = [];
+const { metafile } = await build({
   absWorkingDir: webDir,
-  entryPoints: { bundle: 'src/index.tsx' },
+  entryPoints: { bundle: 'src/index.tsx', 'nex-v2': NEX_ENTRY },
   outdir: 'dist',
   chunkNames: 'chunks/[name]-[hash]',
   bundle: true,
   splitting: true,
   treeShaking: true,
   minify: true,
+  // Every page declares UTF-8 and modules are always read as UTF-8: escaping
+  // each accent would only make the translations larger.
+  charset: 'utf8',
   format: 'esm',
   platform: 'browser',
   target: ['es2022'],
   jsx: 'automatic',
-  plugins: [createSassPlugin(collectedStyles)],
+  metafile: true,
+  plugins: [createSassPlugin(allStyles)],
   define: {
     'process.env.NODE_ENV': '"production"',
   },
   logLevel: 'info',
 });
 
-// Isolated lightweight Nex 2.0 desktop entrypoint (loads zero Workspace OS
-// chunks, terminal/Flow UI, or service worker).
-await rm(resolve(distDir, 'nex-v2-chunks'), { recursive: true, force: true });
-const nexV2Styles = [];
-await build({
-  absWorkingDir: webDir,
-  entryPoints: { 'nex-v2': 'src/nex-v2/index.tsx' },
-  outdir: 'dist',
-  chunkNames: 'nex-v2-chunks/[name]-[hash]',
-  bundle: true,
-  splitting: true,
-  treeShaking: true,
-  minify: true,
-  format: 'esm',
-  platform: 'browser',
-  target: ['es2022'],
-  jsx: 'automatic',
-  plugins: [createSassPlugin(nexV2Styles)],
-  define: {
-    'process.env.NODE_ENV': '"production"',
-  },
-  logLevel: 'info',
-});
+// Each page keeps its own stylesheet, with the styles that its code reaches.
+const stylesOf = (entry) => {
+  const reached = new Set([entry]);
+  for (const file of reached) {
+    for (const { path } of metafile.inputs[file]?.imports ?? []) reached.add(path);
+  }
+  const files = new Set([...reached].map((file) => resolve(webDir, file)));
+  return allStyles.filter(({ path }) => files.has(path));
+};
+const collectedStyles = stylesOf('src/index.tsx');
+const nexV2Styles = stylesOf(NEX_ENTRY);
 const nexV2CssPath = resolve(distDir, 'nex-v2.css');
 const existingNexV2Css = existsSync(nexV2CssPath) ? await readFile(nexV2CssPath, 'utf8') : '';
 const stableNexV2Css = nexV2Styles
@@ -224,24 +223,22 @@ if (existsSync(publicDir)) {
     },
   });
 
-// Validate the files the approved NEX rig actually paints after public assets
-// have been filtered. Keep provenance-only source art out of the runtime
-// bundle while guaranteeing that every composited layer is shipped.
-const nexRigRoot = resolve(distDir, 'nex/hybrid-v1');
-const nexRigManifest = JSON.parse(
-  await readFile(resolve(nexRigRoot, 'manifest.json'), 'utf8'),
-);
-const requiredNexRigAssets = new Set([
-  'nex/rig-v1/nex-rig-player.mjs',
-  'nex/rig-v1/nex-motion-core.mjs',
-  'nex/hybrid-v1/body_base.png',
-  ...nexRigManifest.layers.map((layer) => `nex/hybrid-v1/${layer.file}`),
-]);
-for (const asset of requiredNexRigAssets) {
-  if (!existsSync(resolve(distDir, asset))) {
-    throw new Error(`NEX rig runtime asset missing from production build: ${asset}`);
+  // Validate the files the approved NEX rig actually paints after public assets
+  // have been filtered. Keep provenance-only source art out of the runtime
+  // bundle while guaranteeing that every composited layer is shipped.
+  const nexRigRoot = resolve(distDir, 'nex/hybrid-v1');
+  const nexRigManifest = JSON.parse(await readFile(resolve(nexRigRoot, 'manifest.json'), 'utf8'));
+  const requiredNexRigAssets = new Set([
+    'nex/rig-v1/nex-rig-player.mjs',
+    'nex/rig-v1/nex-motion-core.mjs',
+    'nex/hybrid-v1/body_base.png',
+    ...nexRigManifest.layers.map((layer) => `nex/hybrid-v1/${layer.file}`),
+  ]);
+  for (const asset of requiredNexRigAssets) {
+    if (!existsSync(resolve(distDir, asset))) {
+      throw new Error(`NEX rig runtime asset missing from production build: ${asset}`);
+    }
   }
-}
 }
 const serviceWorkerTemplate = resolve(publicDir, 'sw.js');
 // The HUD renders the locked NEX-ID-v1 hud-32bit idle atlas (see
@@ -259,22 +256,13 @@ const nexAtlasHash = createHash('sha256').update(readFileSync(nexAtlasPath)).dig
 if (nexAtlasHash !== nexAtlasSha) {
   throw new Error(`Locked NEX hud atlas SHA mismatch in dist: ${nexAtlasHash}`);
 }
-const logo = existsSync(resolve(webDir, 'public/logo.png'))
-  ? resolve(webDir, 'public/logo.png')
-  : resolve(repoDir, 'logo.png');
-if (existsSync(logo)) await cp(logo, resolve(distDir, 'logo.png'));
 // Stamped last: the worker is bound to every file the server will answer with.
 if (existsSync(serviceWorkerTemplate)) {
   await stampServiceWorker(distDir, serviceWorkerTemplate);
 }
 
 const manifest = {
-  files: [
-    'index.html',
-    'bundle.css',
-    'bundle.js',
-    ...(existsSync(resolve(distDir, 'logo.png')) ? ['logo.png'] : []),
-  ],
+  files: ['index.html', 'bundle.css', 'bundle.js'],
   builder: 'node+esbuild+tailwind+code-splitting',
 };
 await writeFile(resolve(distDir, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -299,6 +287,10 @@ const SIZE_BUDGET = {
   bundleJs: 220_000,
   nexV2Js: 270_000,
   nexV2Css: 50_000,
+  // Entry plus every chunk it imports statically: what a page downloads before
+  // it can show anything, wherever the bundler decided to put the code.
+  workspaceStartup: 820_000,
+  nexStartup: 410_000,
 };
 const dirSize = async (dir) => {
   let total = 0;
@@ -312,6 +304,17 @@ const fileSize = async (name) => {
   const path = resolve(distDir, name);
   return existsSync(path) ? (await stat(path)).size : 0;
 };
+const startupSize = async (entry) => {
+  const files = new Set([`dist/${entry}`]);
+  for (const file of files) {
+    for (const { path, kind } of metafile.outputs[file]?.imports ?? []) {
+      if (kind === 'import-statement') files.add(path);
+    }
+  }
+  let total = 0;
+  for (const file of files) total += (await stat(resolve(webDir, file))).size;
+  return total;
+};
 const kb = (bytes) => `${(bytes / 1000).toFixed(1)} KB`;
 const sizeRows = [
   ['dist/', await dirSize(distDir), SIZE_BUDGET.distTotal],
@@ -319,6 +322,8 @@ const sizeRows = [
   ['bundle.js', await fileSize('bundle.js'), SIZE_BUDGET.bundleJs],
   ['nex-v2.js', await fileSize('nex-v2.js'), SIZE_BUDGET.nexV2Js],
   ['nex-v2.css', await fileSize('nex-v2.css'), SIZE_BUDGET.nexV2Css],
+  ['app startup', await startupSize('bundle.js'), SIZE_BUDGET.workspaceStartup],
+  ['Nex startup', await startupSize('nex-v2.js'), SIZE_BUDGET.nexStartup],
 ];
 const breached = sizeRows.filter(([, size, limit]) => size > limit);
 console.log('Web build size budget:');

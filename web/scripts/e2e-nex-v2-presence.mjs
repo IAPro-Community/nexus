@@ -46,7 +46,7 @@ async function main() {
     );
 
     const initialPanelChunks = requestedUrls.filter((u) =>
-      /nex-v2-chunks\/NexInteractionPanel-[A-Za-z0-9]+\.js/.test(u),
+      /chunks\/NexInteractionPanel-[A-Za-z0-9]+\.js/.test(u),
     );
     assert.equal(
       initialPanelChunks.length,
@@ -70,7 +70,7 @@ async function main() {
     });
 
     const postOpenPanelChunks = requestedUrls.filter((u) =>
-      /nex-v2-chunks\/NexInteractionPanel-[A-Za-z0-9]+\.js/.test(u),
+      /chunks\/NexInteractionPanel-[A-Za-z0-9]+\.js/.test(u),
     );
     assert.ok(postOpenPanelChunks.length >= 1, 'Expected lazy chunk load upon panel open');
 
@@ -130,7 +130,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-nex-panel]', { state: 'detached', timeout: 5000 });
 
-    // Execute 100 stability cycles covering panel open/close, tabs, settings, hide avatar, compact bar, DND
+    // Execute 100 stability cycles covering panel open/close, tabs, settings, reduced motion, DND
     for (let i = 0; i < 100; i += 1) {
       // Alternate opening via compact bar when hidden or avatar when visible
       const openBtn =
@@ -149,13 +149,12 @@ async function main() {
         await page.waitForSelector('[data-nex-settings]', { timeout: 3000 });
         await page.locator('[data-nex-toggle="dnd"]').click();
         assert.equal(await page.locator('aside[role="status"]').count(), 0);
-        await page.locator('[data-nex-toggle="compact-bar"]').click();
-        await page.locator('[data-nex-toggle="show-avatar"]').click();
+        await page.locator('[data-nex-toggle="reduced-motion"]').click();
         await page.locator('[data-nex-settings-close]').click();
       } else if (i % 10 === 5) {
-        // Restore avatar before next half of block
+        // Undo both before the next half of the block
         await page.locator('[data-nex-panel-settings]').click();
-        await page.locator('[data-nex-toggle="show-avatar"]').click();
+        await page.locator('[data-nex-toggle="reduced-motion"]').click();
         await page.locator('[data-nex-toggle="dnd"]').click();
         await page.locator('[data-nex-settings-close]').click();
       }
