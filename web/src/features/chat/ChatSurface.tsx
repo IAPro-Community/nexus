@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button, ConfirmDialog, InlineAlert, SearchInput, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
-import { nexus } from '../../nexus/api';
+import { nexus, NexusAPIError } from '../../nexus/api';
 import { FeatureTour } from '../work/FeatureTour';
 import { ChatThread, type ProviderChoice } from './ChatThread';
 import { ChatThreadRow } from './ChatThreadRow';
@@ -75,10 +75,16 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   };
   const remove = async (id: string) => {
     await change(
-      nexus.deleteWorkspaceChatSession(projectId, id).then(() => {
-        drop(id);
-        setThread((open) => (open?.sessionId === id ? null : open));
-      }),
+      nexus.deleteWorkspaceChatSession(projectId, id).then(
+        () => {
+          drop(id);
+          setThread((open) => (open?.sessionId === id ? null : open));
+        },
+        (cause: unknown) => {
+          const conflict = cause instanceof NexusAPIError && cause.status === 409;
+          throw conflict ? new Error(t('workspaceChat.deleteUnconfirmed')) : cause;
+        },
+      ),
     );
   };
 

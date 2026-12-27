@@ -5383,14 +5383,15 @@ export const en = {
     threadActions: 'Actions for conversation {{name}}',
     renameThread: 'Rename conversation',
     deleteThread: 'Delete conversation',
-    deleteConfirm: 'The conversation and all its messages will be deleted for good.',
+    deleteConfirm:
+      'The conversation and all its messages will be deleted for good. If an agent is still working in it, it will be stopped first.',
     loading: 'Loading conversations…',
     loadFailed: 'Could not load the conversation',
     composerEmpty: 'Ask something about the project or request a task.',
     providerPreference: 'Agent for the next message',
     providerAuto: 'Nexus chooses the agent',
     executionMode: 'Execution mode',
-    executionSafe: 'Safe',
+    executionSafe: 'Safe: reads only, changes no files',
     executionYolo: 'Autonomous: changes files without asking',
     progress: 'Answer in progress',
     choosing: 'Choosing the agent and the account',
@@ -5403,12 +5404,18 @@ export const en = {
     cancelling: 'Stopping…',
     noAnswer: 'This message got no answer',
     noAnswerHint:
-      'If the task changes files, choose Autonomous mode. If an account is missing, connect one in Accounts.',
+      'If an account is missing, connect one in Accounts. To let the agent change files, choose Autonomous mode.',
     runTimeout:
       'The answer passed the time limit. Open the conversation again to see how it ended.',
     retry: 'Send again',
     noteCancelled: 'You stopped this answer.',
     noteTimeout: 'The answer took more than 10 minutes and was stopped.',
+    noteInterrupted:
+      'The answer was interrupted because Nexus was closed or restarted. The agent was stopped.',
+    noteStopUnconfirmed:
+      'Nexus could not confirm that the agent stopped. It may still be changing files. Check the project before you send again.',
+    deleteUnconfirmed:
+      'Nexus could not confirm that the agent stopped, so the conversation was not deleted. Try again.',
     noteError: 'The agent did not answer. Detail: {{detail}}',
     team: 'Team',
     teamFailed: 'Could not prepare the team',

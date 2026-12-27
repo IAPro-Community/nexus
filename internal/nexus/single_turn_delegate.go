@@ -44,6 +44,10 @@ type SingleTurnDelegateRequest struct {
 	// it to show honest attribution ("running via codex") during the turn
 	// instead of "provider not chosen yet" for up to 10 minutes.
 	OnResourceSelected func(provider, profile string)
+	// OnAgentReady fires before the provider process is launched. It gives the
+	// caller an identity to stop even if the turn is lost during the launch.
+	// A consultation has no Agent and never calls it.
+	OnAgentReady func(agentID string)
 	// OnRuntimeLaunched fires when the provider process exists, before any
 	// output is captured. Surfaces use it to expose the runtime id for
 	// streaming and cancellation while the turn is still running.
@@ -270,6 +274,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		if _, native := nativeProviderIsolation(selected.Provider, true); !native && !providerSandboxCapable(selected.Provider) {
 			return nil, fmt.Errorf("%s", readOnlySessionMessage(selected.Provider))
 		}
+	}
+	if req.OnAgentReady != nil {
+		req.OnAgentReady(agent.ID)
 	}
 	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, promptPolicy)
 	if err != nil {

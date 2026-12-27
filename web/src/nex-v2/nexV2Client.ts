@@ -830,7 +830,10 @@ export async function sendNexV2Chat(
       body: JSON.stringify({
         project_id: projectId ?? '',
         message,
-        history: history.map((turn) => ({ role: turn.role, content: turn.content })),
+        // A saved conversation is read by the server from its own store.
+        history: persist
+          ? []
+          : history.slice(-8).map((turn) => ({ role: turn.role, content: turn.content })),
         include_project_context: false,
         persist,
         request_id: persist ? requestId : undefined,

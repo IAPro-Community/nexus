@@ -138,7 +138,19 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, session)
 	case http.MethodDelete:
-		if err := st.DeleteWorkspaceChatSession(id); err != nil {
+		// The conversation is the only place to follow and stop its agents, so
+		// they are stopped first. If that cannot be confirmed it stays.
+		if err := h.stopChatSession(st, id); errors.Is(err, errChatStopUnconfirmed) {
+			writeChatStopUnconfirmed(w)
+			return
+		} else if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if err := st.DeleteWorkspaceChatSession(id); errors.Is(err, store.ErrWorkspaceChatRunActive) {
+			writeChatStopUnconfirmed(w)
+			return
+		} else if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}

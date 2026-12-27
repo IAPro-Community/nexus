@@ -5437,14 +5437,15 @@ export const es = {
     threadActions: 'Acciones de la conversación {{name}}',
     renameThread: 'Renombrar conversación',
     deleteThread: 'Eliminar conversación',
-    deleteConfirm: 'La conversación y todos sus mensajes se borrarán para siempre.',
+    deleteConfirm:
+      'La conversación y todos sus mensajes se borrarán para siempre. Si un agente sigue trabajando en ella, se detendrá antes.',
     loading: 'Cargando conversaciones…',
     loadFailed: 'No se pudo cargar la conversación',
     composerEmpty: 'Pregunta algo sobre el proyecto o pide una tarea.',
     providerPreference: 'Agente del próximo mensaje',
     providerAuto: 'Nexus elige el agente',
     executionMode: 'Modo de ejecución',
-    executionSafe: 'Seguro',
+    executionSafe: 'Seguro: solo lee, no cambia archivos',
     executionYolo: 'Autónomo: cambia archivos sin preguntar',
     progress: 'Respuesta en curso',
     choosing: 'Eligiendo el agente y la cuenta',
@@ -5457,12 +5458,18 @@ export const es = {
     cancelling: 'Deteniendo…',
     noAnswer: 'Este mensaje quedó sin respuesta',
     noAnswerHint:
-      'Si la tarea cambia archivos, elige el modo Autónomo. Si falta una cuenta, conéctala en Cuentas.',
+      'Si falta una cuenta, conéctala en Cuentas. Para que el agente cambie archivos, elige el modo Autónomo.',
     runTimeout:
       'La respuesta superó el tiempo límite. Abre la conversación de nuevo para ver cómo terminó.',
     retry: 'Enviar de nuevo',
     noteCancelled: 'Detuviste esta respuesta.',
     noteTimeout: 'La respuesta superó los 10 minutos y se detuvo.',
+    noteInterrupted:
+      'La respuesta se interrumpió porque Nexus se cerró o se reinició. El agente se detuvo.',
+    noteStopUnconfirmed:
+      'No se pudo confirmar que el agente se detuvo. Puede seguir cambiando archivos. Revisa el proyecto antes de enviar de nuevo.',
+    deleteUnconfirmed:
+      'No se pudo confirmar que el agente se detuvo, así que la conversación no se borró. Inténtalo de nuevo.',
     noteError: 'El agente no respondió. Detalle: {{detail}}',
     team: 'Equipo',
     teamFailed: 'No se pudo preparar el equipo',

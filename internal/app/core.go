@@ -215,6 +215,7 @@ func (c *Core) Stop(ctx context.Context) error {
 		if srv == nil {
 			return nil
 		}
+		srv.StopChatAgents()
 		shutdownCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {

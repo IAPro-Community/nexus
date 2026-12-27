@@ -150,13 +150,19 @@ func (s *Store) UpdateWorkspaceChatSessionTitle(id, title string) error {
 	return nil
 }
 
-// DeleteWorkspaceChatSession removes one thread (turns cascade).
+// DeleteWorkspaceChatSession removes one thread (turns cascade). A thread with
+// a turn in flight is kept: its rows are the only way to reach that agent.
 func (s *Store) DeleteWorkspaceChatSession(id string) error {
-	res, err := s.db.Exec(`DELETE FROM workspace_chat_sessions WHERE id=?`, id)
+	res, err := s.db.Exec(`DELETE FROM workspace_chat_sessions WHERE id=? AND NOT EXISTS (
+		SELECT 1 FROM workspace_chat_runs WHERE session_id=? AND status IN (?,?))`,
+		id, id, WorkspaceChatRunQueued, WorkspaceChatRunRunning)
 	if err != nil {
 		return fmt.Errorf("delete workspace chat session: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if active, activeErr := s.ActiveWorkspaceChatRun(id); activeErr == nil && active != nil {
+			return ErrWorkspaceChatRunActive
+		}
 		return sql.ErrNoRows
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"os"
 	stdruntime "runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
@@ -49,11 +50,13 @@ type NexusHandler struct {
 	systemUpdatesMu       sync.Mutex
 	systemUpdatesCachedAt time.Time
 	systemUpdatesCache    map[string]any
-	// workspaceChatCancels holds the cancellation handle of every in-flight
-	// workspace chat run in this process, keyed by run id. The delegated turn
-	// runs in the background, so the HTTP cancel endpoint needs a way to reach
-	// the context that owns it.
+	// workspaceChatCancels holds the *chatExecution of every in-flight
+	// workspace chat run and team in this process, keyed by run id or
+	// "promotion:"+id. The delegated turn runs in the background, so the HTTP
+	// endpoints need a way to stop it and to know that it ended.
 	workspaceChatCancels sync.Map
+	// workspaceChatStopping refuses new turns while the server shuts down.
+	workspaceChatStopping atomic.Bool
 }
 
 // checkNexusUpdate is injectable so Web API tests never depend on the remote

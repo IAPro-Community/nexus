@@ -3,8 +3,14 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import '../../i18n';
-import { nexus, type WorkspaceChatRunView, type WorkspaceChatSession } from '../../nexus/api';
+import {
+  nexus,
+  NexusAPIError,
+  type WorkspaceChatRunView,
+  type WorkspaceChatSession,
+} from '../../nexus/api';
 import { ChatSurface } from './ChatSurface';
 import { titleFrom } from './chatTurns';
 
@@ -60,6 +66,21 @@ const button = (name: string) => {
   );
   if (!found) throw new Error(`no button "${name}"`);
   return found;
+};
+const deleteFirst = async () => {
+  const menu = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+  await act(async () => {
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1);
+  await act(async () => item?.click());
+  await tick(5);
+  const confirm = [
+    ...document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button'),
+  ];
+  const accept = confirm.find((node) => node.textContent?.includes('Excluir conversa'));
+  await act(async () => (accept as HTMLButtonElement | undefined)?.click());
+  await tick(5);
 };
 const thread = () => host.querySelector('[data-tour="chat-composer"]')?.textContent ?? '';
 const render = async () => {
@@ -127,6 +148,36 @@ describe('Chat conversations', () => {
     await act(async () => button('Tentar novamente').click());
     await tick(5);
     expect(host.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('says why an answer ended, without blaming the person for a restart', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'Primeira')]);
+    const note = (kind: string, content: string) => ({
+      ...turn('a', content),
+      role: 'SYSTEM' as const,
+      kind,
+    });
+    vi.spyOn(nexus, 'listWorkspaceChatTurns').mockResolvedValue([
+      note('cancelled', 'turn interrupted: Nexus was closed or restarted'),
+      note('error', 'the agent did not confirm that it stopped'),
+    ]);
+    await render();
+    expect(thread()).toContain('o Nexus foi fechado ou reiniciado');
+    expect(thread()).toContain('Não foi possível confirmar que o agente parou');
+    expect(thread()).not.toContain('Você parou esta resposta');
+  });
+
+  it('keeps a conversation whose agent did not confirm its stop', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'Primeira')]);
+    const error = vi.spyOn(toast, 'error').mockReturnValue('');
+    const remove = vi
+      .spyOn(nexus, 'deleteWorkspaceChatSession')
+      .mockRejectedValue(new NexusAPIError(409, { error: 'x' }, 'x'));
+    await render();
+    await deleteFirst();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('a conversa não foi excluída'));
+    expect(thread()).toContain('resposta de a');
   });
 
   it('keeps the progress of a conversation out of the others', async () => {

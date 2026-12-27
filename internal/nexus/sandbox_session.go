@@ -95,7 +95,13 @@ func providerReadOnlyAgentArgs(providerID, agentName string, args []string) []st
 	}
 }
 
-// runSandboxedConsult answers a question in a single read-only turn: the
+// readOnlyTurnNotice tells the agent what the sandbox enforces, so a request to
+// change files gets a useful answer instead of a series of refused writes.
+const readOnlyTurnNotice = "Este turno é somente leitura: você pode ler o projeto, mas não pode alterar arquivos. " +
+	"Se o pedido exigir alterações, explique o que mudaria e diga que, para aplicar, é preciso escolher o modo Autônomo e enviar de novo. " +
+	"Responda no idioma da pessoa."
+
+// runSandboxedConsult answers a message in a single read-only turn: the
 // provider's native read-only agent (OpenCode permissions) inside the OS
 // sandbox (read-only workspace, loopback-only network). Nothing is persisted
 // as an Agent/Generation; the provider's own session is not resumable by Nexus.
@@ -118,7 +124,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	if err != nil {
 		return "", fmt.Errorf("compile consult prompt: %w", err)
 	}
-	prompt := compiled.CompiledPrompt
+	prompt := readOnlyTurnNotice + "\n\n" + compiled.CompiledPrompt
 	if history := renderSingleTurnHistory(req.History); history != "" {
 		prompt = history + "\n\n---\n\n" + prompt
 	}
@@ -266,35 +272,4 @@ func (n *Nexus) PrepareSandboxedProvider(ctx context.Context, providerID, profil
 		return SandboxEnforcement{Provider: providerID, Mechanism: sandboxBinaryName(), ReadOnlyWrite: true, WorkspaceWrite: true, NetworkLocked: true}, nil
 	}
 	return n.ProbeSandboxEnforcement(ctx, providerID, profileName)
-}
-
-// IsConsultationPrompt reports whether a chat message is a question/message
-// rather than an implementation order. The heuristic is deliberately
-// conservative: anything that reads like an order to change code/UI/files
-// stays an implementation turn.
-func IsConsultationPrompt(content string) bool {
-	text := strings.ToLower(strings.TrimSpace(content))
-	if text == "" {
-		return false
-	}
-	for _, order := range consultationImplementationVerbs {
-		if strings.Contains(text, order) {
-			return false
-		}
-	}
-	if strings.HasSuffix(text, "?") {
-		return true
-	}
-	for _, opener := range []string{"explique", "explica", "explain", "o que ", "what ", "como ", "how ", "por que", "porque", "why ", "quais", "qual ", "which ", "onde ", "where ", "quem ", "who ", "mostre", "mostra", "describe", "descreva", "resuma", "what's", "o que é", "o que e"} {
-		if strings.HasPrefix(text, opener) {
-			return true
-		}
-	}
-	return false
-}
-
-// consultationImplementationVerbs are the orders that must never be treated as
-// a question, even when phrased politely or ending with "?".
-var consultationImplementationVerbs = []string{
-	"crie", "criar", "create", "implemente", "implementar", "implement", "adicione", "adicionar", "add ", "corrija", "corrigir", "fix ", "fixe", "altere", "alterar", "mude", "mudar", "change ", "edite", "editar", "edit ", "apague", "remova", "remover", "remove ", "delete ", "refatore", "refactor", "renomeie", "rename", "atualize", "update ", "instale", "install ", "rode ", "execute ", "run ", "faça", "faca", "make ", "escreva", "write ", "gere ", "generate ", "salve", "save ", "commit", "push", "publique", "deploy", "migre", "migrate",
 }

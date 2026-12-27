@@ -45,9 +45,12 @@ function parsePayload(json: string | undefined): Record<string, unknown> {
 /** Server notes arrive in English with their kind; the screen says them in its language. */
 function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
   if (turn.kind === 'cancelled') {
-    return t(
-      /budget/.test(turn.content) ? 'workspaceChat.noteTimeout' : 'workspaceChat.noteCancelled',
-    );
+    if (/budget/.test(turn.content)) return t('workspaceChat.noteTimeout');
+    if (/interrupted/.test(turn.content)) return t('workspaceChat.noteInterrupted');
+    return t('workspaceChat.noteCancelled');
+  }
+  if (turn.kind === 'error' && /did not confirm that it stopped/.test(turn.content)) {
+    return t('workspaceChat.noteStopUnconfirmed');
   }
   if (turn.kind === 'error') return t('workspaceChat.noteError', { detail: turn.content });
   return turn.content;

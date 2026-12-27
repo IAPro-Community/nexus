@@ -238,6 +238,7 @@ func TestManagerLANWritesRequireOriginCSRFJSONAndFetchMetadata(t *testing.T) {
 type recordingChatRunReconciler struct{ calls int }
 
 func (r *recordingChatRunReconciler) ReconcileWorkspaceChatRuns() { r.calls++ }
+func (r *recordingChatRunReconciler) StopWorkspaceChat()          { r.calls++ }
 
 func TestManagerLANStartIsPassive(t *testing.T) {
 	srv, _ := newManagerLANBoundaryServer(t)

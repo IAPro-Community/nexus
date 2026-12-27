@@ -162,6 +162,29 @@ type nexAssistantChatRequest struct {
 	RequestID             string             `json:"request_id,omitempty"`
 }
 
+const (
+	nexHistoryTurns = 8
+	nexHistoryBytes = 1000
+)
+
+// boundNexHistory keeps the recent end of a conversation. A long conversation
+// is normal use, so it is shortened instead of refused; only a turn from an
+// unknown author is invalid.
+func boundNexHistory(turns []nexAssistantTurn) ([]nexAssistantTurn, bool) {
+	turns = turns[max(0, len(turns)-nexHistoryTurns):]
+	bounded := make([]nexAssistantTurn, 0, len(turns))
+	for _, turn := range turns {
+		if turn.Role != "user" && turn.Role != "assistant" {
+			return nil, false
+		}
+		if len(turn.Content) > nexHistoryBytes {
+			turn.Content = strings.ToValidUTF8(turn.Content[:nexHistoryBytes], "")
+		}
+		bounded = append(bounded, turn)
+	}
+	return bounded, true
+}
+
 func nexDeterministicReply(message string, view nexAssistantOverview) (string, bool) {
 	return nexDeterministicReplyWithState(message, nexus.HUDState{}, view)
 }
@@ -324,23 +347,23 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, buildNexAssistantOverview(state, time.Now()))
 	case http.MethodPost:
 		var body nexAssistantChatRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&body); err != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid Nex request")
 			return
 		}
 		body.ProjectID = strings.TrimSpace(body.ProjectID)
 		body.Message = strings.TrimSpace(body.Message)
 		if len(body.Message) == 0 || len(body.Message) > 8000 ||
-			len(body.ProjectID) > 128 || len(body.History) > 8 {
+			len(body.ProjectID) > 128 {
 			writeError(w, http.StatusBadRequest, "Nex request limits exceeded")
 			return
 		}
-		for _, turn := range body.History {
-			if (turn.Role != "user" && turn.Role != "assistant") || len(turn.Content) > 1000 {
-				writeError(w, http.StatusBadRequest, "invalid Nex conversation history")
-				return
-			}
+		history, historyOK := boundNexHistory(body.History)
+		if !historyOK {
+			writeError(w, http.StatusBadRequest, "invalid Nex conversation history")
+			return
 		}
+		body.History = history
 		state, err := h.hud.State(r.Context(), body.ProjectID)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "Nex context unavailable")

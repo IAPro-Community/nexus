@@ -108,7 +108,7 @@ type Server struct {
 
 	// chatRuns reconciles workspace chat runs orphaned by a previous process;
 	// wired in NewServer and invoked once in Start.
-	chatRuns interface{ ReconcileWorkspaceChatRuns() }
+	chatRuns workspaceChatLifecycle
 }
 
 func (s *Server) tunnelManager() *tunnelManager {
@@ -1162,6 +1162,14 @@ func (s *Server) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) 
 		"csrfToken":     sess.CSRFToken,
 		"authenticated": true,
 	})
+}
+
+// StopChatAgents stops the agents started by the chat and waits for them. Call
+// it before Shutdown, whose deadline is too short to stop a process.
+func (s *Server) StopChatAgents() {
+	if s != nil && s.chatRuns != nil && !s.managerInternal {
+		s.chatRuns.StopWorkspaceChat()
+	}
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {

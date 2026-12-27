@@ -81,6 +81,10 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if h.workspaceChatStopping.Load() {
+		writeError(w, http.StatusServiceUnavailable, "Nexus is shutting down")
+		return
+	}
 	run, replay, err := st.AdmitWorkspaceChatRun(sessionID, body.IdempotencyKey, content)
 	if errors.Is(err, store.ErrWorkspaceChatRunActive) {
 		writeJSON(w, http.StatusConflict, map[string]any{
@@ -102,9 +106,8 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// cancel a dispatched provider turn (that would orphan the user turn).
 	// The cancel handle is registered before the 202 so an explicit cancel
 	// request always finds the live execution.
-	runCtx, cancelRun := context.WithCancel(context.Background())
-	h.workspaceChatCancels.Store(run.ID, cancelRun)
-	go h.executeWorkspaceChatRun(runCtx, cancelRun, st, run, content, strings.TrimSpace(body.PreferProvider), executionMode)
+	runCtx, finish := h.beginChatExecution(run.ID, run.SessionID)
+	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, strings.TrimSpace(body.PreferProvider), executionMode)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -113,11 +116,9 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun context.CancelFunc, st *store.Store, run *store.WorkspaceChatRun, content, preferProvider, executionMode string) {
-	defer func() {
-		h.workspaceChatCancels.Delete(run.ID)
-		cancelRun()
-	}()
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content, preferProvider, executionMode string) {
+	defer finish()
+	run := &admitted
 
 	// The turn completed (or failed) in a background goroutine: the user may
 	// be in another window. An OS notification closes the async loop — but
@@ -171,10 +172,11 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 		// approvals (the backend still verifies the provider's YOLO
 		// contract and fails closed when it cannot).
 		ExecutionMode: executionMode,
-		// A question is a consultation: it runs in a read-only sandboxed turn
-		// (provider-enforced read-only agent + OS boundary) and never needs
-		// write consent. Implementation orders keep the Agent path.
-		Consult: strings.EqualFold(executionMode, "SAFE") && nexus.IsConsultationPrompt(content),
+		// Without the explicit consent to change files, every message is a
+		// read-only sandboxed turn (provider-enforced read-only agent + OS
+		// boundary). The boundary decides what the agent can do, so nobody has
+		// to guess from the words whether a message is a question.
+		Consult: executionMode != "YOLO",
 		// Honest attribution during the turn: the scheduler fires this before
 		// the CLI launches, so the poll shows "running via codex" instead of
 		// "provider not chosen yet" for minutes.
@@ -182,33 +184,26 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 			currentProvider, currentProfile = provider, profile
 			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", provider, profile, "")
 		},
+		// Recorded before the launch: a server that dies while the process
+		// starts still leaves a way to find it.
+		OnAgentReady: func(agentID string) {
+			run.AgentID = agentID
+			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, agentID, currentProvider, currentProfile, "")
+		},
 		// Streaming + cancel while running: persist the runtime id as soon as
 		// the process exists so the poll (and the run view) can expose it
 		// before the turn completes.
 		OnRuntimeLaunched: func(runtimeID string) {
-			_ = st.MarkWorkspaceChatRun(run.ID, store.WorkspaceChatRunRunning, "", currentProvider, currentProfile, "")
+			run.RuntimeID = runtimeID
 			_ = st.SetWorkspaceChatRunRuntime(run.ID, runtimeID)
 		},
 	})
-	if runErr != nil || runCtx.Err() != nil {
-		// A canceled context means the user aborted the turn: report it as a
-		// cancellation, not as a provider failure.
-		if runCtx.Err() != nil {
-			message := "turn canceled by the user"
-			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-				message = "turn exceeded the 10 minute budget and was stopped"
-			}
-			won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCancelled, "", "", "", "", message)
-			if err == nil && won {
-				_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-					SessionID: run.SessionID,
-					Role:      store.WorkspaceChatSystem,
-					Content:   message,
-					Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
-				})
-			}
-			return
-		}
+	run.Provider, run.Profile = currentProvider, currentProfile
+	if runCtx.Err() != nil {
+		h.endInterruptedChatRun(st, run, context.Cause(runCtx))
+		return
+	}
+	if runErr != nil {
 		if failWorkspaceChatRun(st, run, "delegated turn", runErr.Error()) {
 			notifyWorkspaceChatCompletion(store.WorkspaceChatRunFailed, "falha na execução")
 		}
@@ -220,7 +215,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, cancelRun co
 
 // Only the winner of a terminal transition can publish an outcome.
 func failWorkspaceChatRun(st *store.Store, run *store.WorkspaceChatRun, stage, message string) bool {
-	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunFailed, "", "", "", "", message)
+	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunFailed, run.AgentID, run.Provider, run.Profile, run.RuntimeID, message)
 	if err != nil || !won {
 		return false
 	}
@@ -355,9 +350,9 @@ func (h *NexusHandler) handleWorkspaceChatRunStatus(w http.ResponseWriter, r *ht
 
 // handleWorkspaceChatRunCancel aborts the delegated turn of one run. It is
 // idempotent: canceling an already terminal run returns its final state
-// instead of failing. Cancellation stops the provider runtime through the
-// context that owns the background execution and records an honest SYSTEM
-// turn, so the thread never silently loses a request.
+// instead of failing. The answer is sent only after the agent stopped: the
+// background execution confirms it and records an honest SYSTEM turn, so the
+// thread never silently loses a request.
 func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *http.Request) {
 	parts := workspaceChatParts(r.URL.Path)
 	// .../sessions/{sid}/runs/{rid}/cancel -> 7 segments
@@ -393,65 +388,23 @@ func (h *NexusHandler) handleWorkspaceChatRunCancel(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// Stop the provider runtime first: canceling the context makes the
-	// background turn unwind and kills the launched process. Then claim the
-	// terminal state so the executor cannot turn the cancellation into a
-	// failure or a late success.
-	if handle, ok := h.workspaceChatCancels.Load(run.ID); ok {
-		if cancel, ok := handle.(context.CancelFunc); ok {
-			cancel()
+	if execution := h.chatExecution(run.ID); execution != nil {
+		execution.cancel(errChatCanceledByUser)
+		if !execution.wait(time.After(workspaceChatStopWait)) {
+			writeChatStopUnconfirmed(w)
+			return
 		}
 	} else {
-		writeError(w, http.StatusConflict, "run is not cancellable: its execution is not attached to this server process anymore")
-		return
-	}
-	won, err := st.FinishWorkspaceChatRun(run.ID, store.WorkspaceChatRunCancelled, run.AgentID, run.Provider, run.Profile, run.RuntimeID, "turn canceled by the user")
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if won {
-		_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-			SessionID: run.SessionID,
-			Role:      store.WorkspaceChatSystem,
-			Content:   "turn canceled by the user",
-			Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
-		})
+		// The server that started this run is gone, but its agent may not be.
+		if err := h.stopRunRuntime(run); err != nil {
+			writeChatStopUnconfirmed(w)
+			return
+		}
+		closeChatRun(st, run, store.WorkspaceChatRunCancelled, "cancelled", chatNoteCanceled) //nolint:misspell // persisted workspace chat event token
 	}
 	final, err := st.GetWorkspaceChatRun(run.ID)
 	if err != nil || final == nil {
 		final = run
 	}
 	writeJSON(w, http.StatusOK, workspaceRunView(final))
-}
-
-// ReconcileWorkspaceChatRuns closes runs left in-flight by a previous server
-// process. At startup no CancelFunc exists in memory, so a QUEUED/RUNNING row
-// is by definition orphaned: without this, the thread is permanently bricked
-// (POST /run 409s, POST /cancel 409s, no way out except deleting it). Each
-// orphaned run gets an honest SYSTEM cancellation turn.
-func (h *NexusHandler) ReconcileWorkspaceChatRuns() {
-	st, err := h.nexus.OpenProject()
-	if err != nil || st == nil {
-		return
-	}
-	active, err := st.ListActiveWorkspaceChatRuns()
-	if err != nil {
-		return
-	}
-	for _, run := range active {
-		won, ferr := st.FinishWorkspaceChatRun(
-			run.ID, store.WorkspaceChatRunCancelled,
-			run.AgentID, run.Provider, run.Profile, run.RuntimeID,
-			"turn interrupted: Nexus restarted while the delegated turn was running",
-		)
-		if ferr == nil && won {
-			_, _ = st.AppendWorkspaceChatTurn(store.WorkspaceChatTurn{
-				SessionID: run.SessionID,
-				Role:      store.WorkspaceChatSystem,
-				Content:   "turn interrupted: Nexus restarted while the delegated turn was running",
-				Kind:      "cancelled", //nolint:misspell // persisted workspace chat event token
-			})
-		}
-	}
 }

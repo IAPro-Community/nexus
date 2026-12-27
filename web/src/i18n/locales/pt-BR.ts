@@ -5425,14 +5425,15 @@ export const ptBR = {
     threadActions: 'Ações da conversa {{name}}',
     renameThread: 'Renomear conversa',
     deleteThread: 'Excluir conversa',
-    deleteConfirm: 'A conversa e todas as mensagens serão apagadas para sempre.',
+    deleteConfirm:
+      'A conversa e todas as mensagens serão apagadas para sempre. Se um agente ainda estiver trabalhando nela, ele será parado antes.',
     loading: 'Carregando conversas…',
     loadFailed: 'Não foi possível carregar a conversa',
     composerEmpty: 'Pergunte algo sobre o projeto ou peça uma tarefa.',
     providerPreference: 'Agente da próxima mensagem',
     providerAuto: 'O Nexus escolhe o agente',
     executionMode: 'Modo de execução',
-    executionSafe: 'Seguro',
+    executionSafe: 'Seguro: só lê, não altera arquivos',
     executionYolo: 'Autônomo: altera arquivos sem perguntar',
     progress: 'Resposta em andamento',
     choosing: 'Escolhendo o agente e a conta',
@@ -5445,12 +5446,18 @@ export const ptBR = {
     cancelling: 'Parando…',
     noAnswer: 'Esta mensagem ficou sem resposta',
     noAnswerHint:
-      'Se a tarefa altera arquivos, escolha o modo Autônomo. Se faltou conta, conecte uma em Contas.',
+      'Se faltou conta, conecte uma em Contas. Para o agente alterar arquivos, escolha o modo Autônomo.',
     runTimeout:
       'A resposta passou do tempo limite. Abra a conversa de novo para ver como terminou.',
     retry: 'Enviar de novo',
     noteCancelled: 'Você parou esta resposta.',
     noteTimeout: 'A resposta passou de 10 minutos e foi interrompida.',
+    noteInterrupted:
+      'A resposta foi interrompida porque o Nexus foi fechado ou reiniciado. O agente foi parado.',
+    noteStopUnconfirmed:
+      'Não foi possível confirmar que o agente parou. Ele pode ainda estar alterando arquivos. Confira o projeto antes de enviar de novo.',
+    deleteUnconfirmed:
+      'Não foi possível confirmar que o agente parou, então a conversa não foi excluída. Tente de novo.',
     noteError: 'O agente não respondeu. Detalhe: {{detail}}',
     team: 'Equipe',
     teamFailed: 'Não foi possível preparar a equipe',

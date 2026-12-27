@@ -1460,6 +1460,13 @@ func (n *Nexus) DeleteProjectWithOptions(ctx context.Context, projectID string, 
 	if err != nil {
 		return ProjectDeleteResult{}, err
 	}
+	// Specialists started by the chat are hidden from the agent list, but they
+	// can be changing the project's files just the same.
+	delegates, err := st.ListAgentsFiltered(projectID, string(runner.ExecutionIdentityEphemeralWorker))
+	if err != nil {
+		return ProjectDeleteResult{}, err
+	}
+	agents = append(agents, delegates...)
 
 	var liveAgents []ProjectLiveAgentInfo
 	for _, a := range agents {

@@ -111,3 +111,31 @@ func TestHandleProjectDeleteConflictAndResolutionModes(t *testing.T) {
 		t.Fatalf("unexpected detach result: %+v", detRes)
 	}
 }
+
+// A specialist started by the chat is hidden from the agent list, but its
+// project cannot disappear while it works.
+func TestHandleProjectDeleteSeesTheAgentOfTheChat(t *testing.T) {
+	n, handler, proj := openTestWebProjectHarness(t)
+	st, _ := n.OpenProject()
+	agent, err := st.CreateAgent(store.Agent{ProjectID: proj.ID, Name: "Delegate", IdentityKind: "EPHEMERAL_WORKER"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := registry.DefaultRegistry().Register(registry.RuntimeSession{
+		RuntimeID: "rt-chat-1", ProviderID: "codex", ProfileID: "demo", State: registry.StateRunning,
+		PID: os.Getpid(), StartedAt: now, Transport: "mock",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddGeneration(store.RuntimeGeneration{
+		AgentID: agent.ID, RevisionID: "rev-1", RuntimeID: "rt-chat-1", Provider: "codex", Profile: "demo", StartedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.handleProjectDetail(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/projects/"+proj.ID, nil))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
+	}
+}

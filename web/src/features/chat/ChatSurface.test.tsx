@@ -62,7 +62,7 @@ describe('ChatSurface first-use contract', () => {
     const options = [...(modeSelect?.querySelectorAll('option') || [])].map(
       (option) => option.textContent,
     );
-    expect(options).toContain('Seguro');
+    expect(options).toContain('Seguro: só lê, não altera arquivos');
     expect(options).toContain('Autônomo: altera arquivos sem perguntar');
     // First-use: the message field owns focus as soon as the surface is ready.
     const composer = host.querySelector('textarea, [contenteditable="true"]') as HTMLElement | null;

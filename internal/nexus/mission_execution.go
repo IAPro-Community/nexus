@@ -652,6 +652,11 @@ func (n *Nexus) captureRuntimeOutput(ctx context.Context, runtimeID string) (str
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
+		// The stream ended but the provider did not: this is lost contact, not
+		// an answer. The error makes the caller stop the process.
+		if sess, ok := n.runtimeRegistry().Get(runtimeID); ok && sess.ProviderLive() {
+			return output, fmt.Errorf("lost contact with the agent while it was still working")
+		}
 		return output, nil
 	}
 }

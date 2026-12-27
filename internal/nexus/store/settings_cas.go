@@ -85,3 +85,25 @@ func (s *Store) InsertSettingIfAbsent(key, value string) (bool, error) {
 	}
 	return inserted > 0, nil
 }
+
+// ListSettingsByPrefix returns the values of every setting whose key starts
+// with prefix.
+func (s *Store) ListSettingsByPrefix(prefix string) ([]string, error) {
+	if prefix == "" {
+		return nil, errors.New("setting prefix is required")
+	}
+	rows, err := s.db.Query(`SELECT value FROM nexus_settings WHERE substr(key,1,length(?))=? ORDER BY key`, prefix, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("list settings %s: %w", prefix, err)
+	}
+	defer rows.Close()
+	var values []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, fmt.Errorf("scan setting %s: %w", prefix, err)
+		}
+		values = append(values, value)
+	}
+	return values, rows.Err()
+}

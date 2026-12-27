@@ -61,6 +61,8 @@ type WorkspaceChatPromotionStep struct {
 	Status       string   `json:"status"` // PENDING | RUNNING | DONE | FAILED | SKIPPED
 	Provider     string   `json:"provider,omitempty"`
 	Profile      string   `json:"profile,omitempty"`
+	AgentID      string   `json:"agent_id,omitempty"`
+	RuntimeID    string   `json:"runtime_id,omitempty"`
 	Output       string   `json:"output,omitempty"`
 	Error        string   `json:"error,omitempty"`
 }
@@ -353,7 +355,7 @@ func chatPromotionStepsEqual(a, b []WorkspaceChatPromotionStep) bool {
 	for i := range a {
 		if a[i].ID != b[i].ID || a[i].Title != b[i].Title || a[i].Goal != b[i].Goal ||
 			a[i].Role != b[i].Role || a[i].Status != b[i].Status || a[i].Provider != b[i].Provider ||
-			a[i].Profile != b[i].Profile || a[i].Output != b[i].Output || a[i].Error != b[i].Error ||
+			a[i].Profile != b[i].Profile || a[i].AgentID != b[i].AgentID || a[i].RuntimeID != b[i].RuntimeID || a[i].Output != b[i].Output || a[i].Error != b[i].Error ||
 			!slices.Equal(a[i].Dependencies, b[i].Dependencies) {
 			return false
 		}
@@ -551,7 +553,7 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 	// this cancel owns CANCELED and the approval refuses. A terminal record is
 	// returned unchanged instead of being downgraded.
 	if parts[6] == "cancel" {
-		updated, applied, err := cancelChatPromotion(st, parts[5])
+		updated, _, err := cancelChatPromotion(st, parts[5])
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -560,14 +562,21 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 			writeError(w, http.StatusNotFound, "workspace chat promotion not found")
 			return
 		}
-		if applied {
+		if updated.Status == "CANCELED" {
 			// Stop the in-flight chain runtime too: the goroutine observes the
 			// durable status before each step, and the context cancellation
-			// unwinds the turn that is already running.
-			if handle, ok := h.workspaceChatCancels.Load("promotion:" + updated.ID); ok {
-				if cancel, ok := handle.(context.CancelFunc); ok {
-					cancel()
+			// unwinds the turn that is already running. Repeating the request
+			// tries again when the stop was not confirmed.
+			if execution := h.chatExecution("promotion:" + updated.ID); execution != nil {
+				execution.cancel(errChatCanceledByUser)
+				if !execution.wait(time.After(workspaceChatStopWait)) {
+					writeChatStopUnconfirmed(w)
+					return
 				}
+			}
+			if err := h.stopPromotionRuntimes(updated); err != nil {
+				writeChatStopUnconfirmed(w)
+				return
 			}
 		}
 		writeJSON(w, http.StatusOK, updated)
@@ -637,9 +646,8 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 		return
 	}
 	if started {
-		chainCtx, cancel := context.WithCancel(context.Background())
-		h.workspaceChatCancels.Store("promotion:"+approved.ID, cancel)
-		go h.executeChatTeam(chainCtx, cancel, projectID, sessionID, approved.ID)
+		chainCtx, finish := h.beginChatExecution("promotion:"+approved.ID, sessionID)
+		go h.executeChatTeam(chainCtx, finish, projectID, sessionID, approved.ID)
 	}
 	writeJSON(w, http.StatusOK, approved)
 }
@@ -649,11 +657,8 @@ func (h *NexusHandler) handleWorkspaceChatPromote(w http.ResponseWriter, r *http
 // previous step's output is carried as bounded context to the next (the
 // reviewer checks the analysis against the files). A cancel request flips the
 // durable record to CANCELED before the next step and the chain stops.
-func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.CancelFunc, projectID, sessionID, promotionID string) {
-	defer func() {
-		h.workspaceChatCancels.Delete("promotion:" + promotionID)
-		cancel()
-	}()
+func (h *NexusHandler) executeChatTeam(ctx context.Context, finish func(), projectID, sessionID, promotionID string) {
+	defer finish()
 	st := h.projectStoreFor(projectID)
 	if st == nil {
 		return
@@ -683,9 +688,15 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 		return applied
 	}
 	for {
-		if ctx.Err() != nil {
-			// The runtime was stopped: record the cancel and finalize the step
-			// that was in flight, exactly like an explicit cancel request.
+		if errors.Is(context.Cause(ctx), errChatServerStopping) {
+			interruptChatTeam(st, promotionID, sessionID, chatTeamStepInterrupted)
+			return
+		}
+		session, sessionErr := st.GetWorkspaceChatSession(sessionID)
+		if ctx.Err() != nil || (sessionErr == nil && session == nil) {
+			// The runtime was stopped or the conversation was deleted: record
+			// the cancel and finalize the step that was in flight, exactly like
+			// an explicit cancel request.
 			_, _, _ = cancelChatPromotion(st, promotionID)
 			return
 		}
@@ -770,9 +781,21 @@ func (h *NexusHandler) executeChatTeam(ctx context.Context, cancel context.Cance
 			PreferProvider:       record.PreferProvider,
 			ExplicitSelection:    record.PreferProvider != "",
 			ObservationSessionID: sessionID,
+			// The identities are durable so the agent can be stopped even
+			// after this server is gone.
+			OnAgentReady: func(agentID string) {
+				updateStep(next, func(step *WorkspaceChatPromotionStep) { step.AgentID = agentID })
+			},
+			OnRuntimeLaunched: func(runtimeID string) {
+				updateStep(next, func(step *WorkspaceChatPromotionStep) { step.RuntimeID = runtimeID })
+			},
 		})
 		current := load()
 		if current == nil {
+			return
+		}
+		if errors.Is(context.Cause(ctx), errChatServerStopping) && current.Status == "RUNNING" {
+			h.endInterruptedChatTeam(st, current)
 			return
 		}
 		if ctx.Err() != nil || current.Status == "CANCELED" {
