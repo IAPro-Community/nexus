@@ -6,6 +6,7 @@ import { ChromeOverflowMenu } from './components/ChromeOverflowMenu';
 import { WorkspaceTaskbar } from '../workspace/WorkspaceTaskbar';
 import { nexus } from '../nexus/api';
 import { ProjectHeadContext, useProjectHead } from '../nexus/useProjectHead';
+import { Toaster } from 'sonner';
 import { AttentionIntermediationBanner } from '../components/AttentionIntermediationBanner';
 import { pushNotifications } from '../notifications/PushNotificationManager';
 import { InAppNotificationCenter } from '../notifications/InAppNotificationCenter';
@@ -322,6 +323,14 @@ export const NexusShell: React.FC<{
         )}
       </div>
 
+      {phone ? (
+        <Toaster
+          position="top-center"
+          visibleToasts={2}
+          mobileOffset={{ top: 'max(12px, env(safe-area-inset-top))' }}
+          toastOptions={{ className: styles.phoneToast }}
+        />
+      ) : null}
       <InAppNotificationCenter
         runtimes={runtimes}
         events={events}

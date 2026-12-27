@@ -287,3 +287,14 @@ div.aboveKeyboard {
     border-radius: var(--nx-radius-md);
   }
 }
+
+// What an action just did, said above the page on a phone.
+.phoneToast.phoneToast {
+  border-color: var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  box-shadow: var(--nx-shadow-lg);
+  color: var(--nx-text);
+  font-family: var(--nx-font);
+  font-size: var(--nx-font-size-sm);
+}
