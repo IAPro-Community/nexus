@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { nexus } from '../../nexus/api';
 import { applyOptionalFeatureSnapshot } from '../../app/composerFlowFlag';
-import type { AttentionGroup } from '../../types';
+import type { AttentionGroup, CapacityStatus } from '../../types';
 import { defaultHudPreferences, HUD_PREFERENCES_KEY, type HudResponse } from './hudModel';
 import { HudAttentionSection } from './HudAttentionSection';
 import { NexusHud } from './NexusHud';
@@ -199,6 +199,45 @@ describe('HUD resilience (no silent disappearance)', () => {
     expect(host.querySelector('[data-hud-stale="pace"]')).not.toBeNull();
   });
 
+  it('ignores an older capacity failure after a newer capacity read succeeds', async () => {
+    vi.spyOn(nexus, 'getHUDState').mockResolvedValue(baseHudResponse() as never);
+    vi.spyOn(nexus, 'getAttention').mockResolvedValue({
+      needs_you: [],
+      completed: [],
+      failed: [],
+      all_items: [],
+      total_needs: 0,
+    });
+    let rejectFirst: (reason?: unknown) => void = () => undefined;
+    const firstCapacity = new Promise<CapacityStatus>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const getCapacity = vi
+      .spyOn(nexus, 'getCapacityStatus')
+      .mockImplementationOnce(() => firstCapacity)
+      .mockResolvedValueOnce(capacityWithPace() as never);
+
+    await render(<NexusHud projectId="proj-1" />);
+    await flushMicrotasks();
+    expect(getCapacity).toHaveBeenCalledTimes(2);
+
+    const capsule = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(capsule).not.toBeNull();
+    await act(async () => {
+      capsule!.click();
+    });
+    expect(host.textContent).toContain('Tendência de esgotamento estimada');
+
+    await act(async () => {
+      rejectFirst(new Error('older capacity request failed'));
+      await Promise.resolve();
+    });
+    await flushMicrotasks();
+
+    expect(host.textContent).toContain('Tendência de esgotamento estimada');
+    expect(host.querySelector('[data-hud-stale="pace"]')).toBeNull();
+  });
+
   it('shows the explicit reason instead of disappearing when web HUD is enabled but disabled on server or offline', async () => {
     vi.spyOn(nexus, 'getHUDState').mockResolvedValue({
       enabled: false,
@@ -234,23 +273,24 @@ describe('HUD resilience (no silent disappearance)', () => {
 
   it('renders localized text (not a bare number) for overflowed attention groups', async () => {
     const groups: MascotAttentionGroup[] = Array.from({ length: 11 }, (_, idx) => {
-      const item: MascotAttention = {
-        id: `m-${idx}`,
+      const count = idx >= 8 ? 2 : 1;
+      const groupedItems: MascotAttention[] = Array.from({ length: count }, (_, itemIndex) => ({
+        id: `m-${idx}-${itemIndex}`,
         target: 'agents',
         severity: 'warning',
         titleKey: 'hud.mascot.agentTitle',
         detailKey: 'hud.mascot.agentDetail',
         needsUser: true,
-        recordId: `rt-${idx}`,
-      };
+        recordId: `rt-${idx}-${itemIndex}`,
+      }));
       return {
         key: `k-${idx}`,
         target: 'agents',
         severity: 'warning',
         titleKey: 'hud.mascot.agentTitle',
         detailKey: 'hud.mascot.agentDetail',
-        count: 1,
-        items: [item],
+        count,
+        items: groupedItems,
       };
     });
     const items = groups.flatMap((group) => group.items);
@@ -269,7 +309,7 @@ describe('HUD resilience (no silent disappearance)', () => {
     const overflow = host.querySelector('[data-hud-attention-overflow]');
     expect(overflow).not.toBeNull();
     expect(overflow?.textContent?.trim()).not.toBe('3');
-    expect(overflow?.textContent).toContain('3');
+    expect(overflow?.textContent).toContain('6');
     expect(overflow?.textContent).toMatch(/outros|more|más/i);
   });
 });

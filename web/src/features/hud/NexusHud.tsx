@@ -145,6 +145,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
   const [alertActionPending, setAlertActionPending] = useState(false);
   const requestInFlight = useRef<Promise<void> | null>(null);
   const attentionRequestSequence = useRef(0);
+  const capacityRequestSequence = useRef(0);
   const dragState = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const nativeExpansionPending = useRef(false);
@@ -186,9 +187,11 @@ export const NexusHud: React.FC<NexusHudProps> = ({
         setOffline(false);
         setLastSuccessAt(Date.now());
         // Presentation reads existing capacity state; it never probes providers.
+        const capacityRequest = ++capacityRequestSequence.current;
         void nexus
           .getCapacityStatus()
           .then((capacity) => {
+            if (capacityRequest !== capacityRequestSequence.current) return;
             const rising = (capacity.resources || [])
               .filter((item) => item.pace?.status === 'RISING' && item.pace?.exhausts_at)
               .sort(
@@ -200,6 +203,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
             setPaceUpdatedAt(Date.now());
           })
           .catch(() => {
+            if (capacityRequest !== capacityRequestSequence.current) return;
             // Keep the last known pace warning visible and mark stale.
             setPaceStale(true);
           });

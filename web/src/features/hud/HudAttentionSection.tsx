@@ -33,7 +33,9 @@ export const HudAttentionSection: React.FC<HudAttentionSectionProps> = ({
   const { t } = useTranslation();
   if (groups.length === 0) return null;
   const visible = groups.slice(0, 8);
-  const overflowCount = groups.length - visible.length;
+  const overflowCount = groups
+    .slice(visible.length)
+    .reduce((total, group) => total + group.count, 0);
   const staleTitle = lastUpdatedAt
     ? t('hud.shell.attentionStaleAt', {
         time: new Intl.DateTimeFormat(undefined, {
