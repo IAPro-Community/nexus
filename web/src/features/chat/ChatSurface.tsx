@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button, ConfirmDialog, InlineAlert, SearchInput, Spinner } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
-import { nexus, NexusAPIError } from '../../nexus/api';
+import { nexus, NexusAPIError, type SearchDirectory } from '../../nexus/api';
+import type { ProviderAccount } from '../../types';
+import { accountGlances } from '../usage/accountGlance';
 import { FeatureTour } from '../work/FeatureTour';
 import { ChatThread, type ProviderChoice } from './ChatThread';
 import type { ChatAccountOption } from './ChatControlsBar';
@@ -12,7 +14,18 @@ import { ChatThreadRow } from './ChatThreadRow';
 import { useChatSessions } from './useChatSessions';
 import styles from './ChatSurface.module.scss';
 
-export type ChatSurfaceProps = { projectId: string };
+export type ChatSurfaceProps = {
+  projectId: string;
+  /** Conversation of the address, such as a link or a search result. */
+  sessionId?: string;
+  /** The address follows the open conversation, so reloading returns to it. */
+  onSession?: (sessionId: string) => void;
+  /** Conversations of every project, for the search that finds nothing here. */
+  conversations?: SearchDirectory['conversations'];
+  onOpenElsewhere?: (projectId: string, sessionId: string) => void;
+};
+
+const ELSEWHERE = 8;
 
 /** `key` survives the moment a new conversation gets its id on the server. */
 type OpenThread = { key: string; sessionId: string };
@@ -21,7 +34,13 @@ type OpenThread = { key: string; sessionId: string };
  * Durable project chat. Conversations and turns live in the Nexus store; each
  * message runs one turn of an agent CLI, and only what it answered is shown.
  */
-export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
+export const ChatSurface: React.FC<ChatSurfaceProps> = ({
+  projectId,
+  sessionId: linked = '',
+  onSession,
+  conversations = [],
+  onOpenElsewhere,
+}) => {
   const { t } = useTranslation();
   const { sessions, error, refresh, add, replace, drop } = useChatSessions(projectId);
   const [thread, setThread] = useState<OpenThread | null>(null);
@@ -50,6 +69,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
       .listResources?.()
       .then((res) => {
         if (!current) return;
+        const glances = accountGlances(asArray<ProviderAccount>(res?.accounts), Date.now());
         setAccounts(
           asArray<Record<string, unknown>>(res?.accounts)
             .filter((item) => typeof item.provider === 'string' && typeof item.profile === 'string')
@@ -60,7 +80,9 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
                 typeof item.display_name === 'string' && item.display_name
                   ? item.display_name
                   : `${String(item.provider)} · ${String(item.profile)}`,
-              availability: typeof item.availability === 'string' ? item.availability : undefined,
+              quota: glances.find(
+                (glance) => glance.provider === item.provider && glance.profile === item.profile,
+              ),
             })),
         );
       })
@@ -73,13 +95,29 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   // Opens on the conversation being answered, or on the most recent one.
   useEffect(() => {
     if (!sessions || thread) return;
-    const first = sessions.find((session) => session.active_run) ?? sessions[0];
+    const first =
+      sessions.find((session) => session.id === linked) ??
+      sessions.find((session) => session.active_run) ??
+      sessions[0];
     setThread(first ? { key: first.id, sessionId: first.id } : { key: 'new', sessionId: '' });
-  }, [sessions, thread]);
+  }, [linked, sessions, thread]);
+
+  // A link followed while the chat is open. The answered one is not repeated:
+  // the person may already have moved on to another conversation.
+  const followed = useRef(linked);
+  useEffect(() => {
+    if (!linked || linked === followed.current) return;
+    if (!sessions?.some((session) => session.id === linked)) return;
+    followed.current = linked;
+    setThread({ key: linked, sessionId: linked });
+    setListOpen(false);
+  }, [linked, sessions]);
 
   const show = (next: OpenThread) => {
+    followed.current = next.sessionId;
     setThread(next);
     setListOpen(false);
+    onSession?.(next.sessionId);
   };
   const startNew = () => {
     drafts.current += 1;
@@ -129,6 +167,15 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const visible = sessions.filter(({ title }) =>
     (title || t('workspaceChat.untitled')).toLowerCase().includes(needle),
   );
+  const elsewhere = needle
+    ? conversations
+        .filter(
+          (entry) =>
+            entry.project_id !== projectId &&
+            `${entry.title} ${entry.project_name}`.toLowerCase().includes(needle),
+        )
+        .slice(0, ELSEWHERE)
+    : [];
   const current = sessions.find(({ id }) => id === thread.sessionId);
 
   return (
@@ -170,6 +217,24 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
               {t(sessions.length ? 'workspaceChat.noMatch' : 'workspaceChat.emptyDescription')}
             </p>
           )}
+          {elsewhere.length > 0 && onOpenElsewhere ? (
+            <section className={styles.elsewhere} aria-labelledby="nx-chat-elsewhere">
+              <h2 id="nx-chat-elsewhere">{t('workspaceChat.elsewhere')}</h2>
+              <ul>
+                {elsewhere.map((entry) => (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenElsewhere(entry.project_id, entry.id)}
+                    >
+                      <strong>{entry.title || t('workspaceChat.untitled')}</strong>
+                      <small>{entry.project_name}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {error ? (
             <p className={styles.note} role="alert">
               {t('workspaceChat.listStale')}
@@ -192,6 +257,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
             accounts={accounts}
             onCreated={(session) => {
               add(session);
+              followed.current = session.id;
+              onSession?.(session.id);
               setThread((open) =>
                 open?.key === thread.key ? { ...open, sessionId: session.id } : open,
               );

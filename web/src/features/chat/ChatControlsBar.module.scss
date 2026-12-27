@@ -43,3 +43,8 @@
   color: var(--nx-warning-text, var(--nx-text));
   font-weight: 500;
 }
+
+.toggle {
+  justify-self: start;
+  min-height: 44px;
+}

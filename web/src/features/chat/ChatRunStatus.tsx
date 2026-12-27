@@ -12,7 +12,9 @@ export const ChatRunStatus: React.FC<{
   chat: ReturnType<typeof useChatRun>;
   providers: ProviderChoice[];
   onRetry: () => void;
-}> = ({ chat, providers, onRetry }) => {
+  /** Set while the files of the message are on their way. */
+  onCancelUpload?: () => void;
+}> = ({ chat, providers, onRetry, onCancelUpload }) => {
   const { t, i18n } = useTranslation();
   const { run } = chat;
   const output = useLiveOutput(run?.runtime_id ?? '');
@@ -58,6 +60,18 @@ export const ChatRunStatus: React.FC<{
             {chat.error}
           </p>
         ) : null}
+      </section>
+    );
+  }
+  if (chat.busy && onCancelUpload) {
+    return (
+      <section className={styles.notice} aria-label={t('workspaceChat.progress')}>
+        <div className={styles.line}>
+          <span role="status">{t('workspaceChat.sendingFiles')}</span>
+          <Button size="sm" onClick={onCancelUpload}>
+            {t('workspaceChat.cancelUpload')}
+          </Button>
+        </div>
       </section>
     );
   }

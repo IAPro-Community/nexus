@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next';
 import type { WorkspaceChatTurn } from '../../nexus/api';
 import type { NexusConversationEvent } from '../conversation';
+import { attachmentsOf } from './chatFiles';
+import type { ChatAttachment } from '../../nexus/chatAttachments';
 
 // A request for a team is a conversational imperative that names multiple
 // agents/roles explicitly. Simple questions stay in the direct chat (no
@@ -54,6 +56,15 @@ function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
   }
   if (turn.kind === 'error') return t('workspaceChat.noteError', { detail: turn.content });
   return turn.content;
+}
+
+/** Files of each message, by turn id. */
+export function filesByTurn(turns: readonly WorkspaceChatTurn[]): Map<string, ChatAttachment[]> {
+  return new Map(
+    turns
+      .map((turn) => [turn.id, attachmentsOf(parsePayload(turn.payload_json))] as const)
+      .filter(([, files]) => files.length > 0),
+  );
 }
 
 export function turnsToEvents(

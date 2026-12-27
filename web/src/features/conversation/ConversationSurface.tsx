@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
+  useAuiState,
   type AssistantRuntime,
 } from '@assistant-ui/react';
 import { Paperclip, Send, Square, X } from 'lucide-react';
@@ -19,6 +20,10 @@ import styles from './ConversationSurface.module.scss';
 
 export type ConversationInspectorVariant = 'split' | 'drawer' | 'responsive';
 
+/** Extra content under a message of the person, by message id. */
+type MessageExtra = (messageId: string) => React.ReactNode;
+const MessageExtraContext = createContext<MessageExtra | undefined>(undefined);
+
 export type ConversationSurfaceProps = {
   runtime: AssistantRuntime;
   emptyLabel?: string;
@@ -30,6 +35,11 @@ export type ConversationSurfaceProps = {
   inspectorTitle?: string;
   pendingAttachments?: NexusAttachment[];
   onAddFiles?: (files: File[]) => void;
+  /** Picker filter of an owner that validates the files itself. Default: images only. */
+  acceptedFiles?: string;
+  /** Sits right above the message field, such as the files to send. */
+  composerTop?: React.ReactNode;
+  messageExtra?: MessageExtra;
   onRemoveAttachment?: (id: string) => void;
   header?: React.ReactNode;
   footer?: React.ReactNode;
@@ -79,6 +89,9 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   inspectorTitle,
   pendingAttachments = [],
   onAddFiles,
+  acceptedFiles,
+  composerTop,
+  messageExtra,
   onRemoveAttachment,
   header,
   footer,
@@ -107,12 +120,15 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   const acceptFiles = useCallback(
     (list: FileList | File[] | null) => {
       if (!onAddFiles || !list) return;
-      const files = Array.from(list).filter((f) => isAllowedImageMime(f.type));
+      const files = Array.from(list).filter((f) => acceptedFiles || isAllowedImageMime(f.type));
       if (files.length) onAddFiles(files);
     },
-    [onAddFiles],
+    [acceptedFiles, onAddFiles],
   );
 
+  const attachLabel = acceptedFiles
+    ? t('conversation.attachFile')
+    : t('conversation.attachImage', 'Attach image');
   const placeholderText = placeholder || t('conversation.placeholder', 'Write a message…');
   const inspectorLabel = inspectorTitle || t('conversation.inspector', 'Details');
 
@@ -176,13 +192,15 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
                     {emptyLabel || t('conversation.empty', 'Start the conversation.')}
                   </p>
                 </ThreadPrimitive.Empty>
-                <ThreadPrimitive.Messages
-                  components={{
-                    UserMessage: UserMessage,
-                    AssistantMessage: AssistantMessage,
-                    SystemMessage: SystemMessage,
-                  }}
-                />
+                <MessageExtraContext.Provider value={messageExtra}>
+                  <ThreadPrimitive.Messages
+                    components={{
+                      UserMessage: UserMessage,
+                      AssistantMessage: AssistantMessage,
+                      SystemMessage: SystemMessage,
+                    }}
+                  />
+                </MessageExtraContext.Provider>
               </ThreadPrimitive.Viewport>
             )}
 
@@ -219,6 +237,8 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
               </ul>
             ) : null}
 
+            {composerTop}
+
             {readOnly ? null : (
               <div className={styles.composerDock}>
                 <ComposerPrimitive.Root
@@ -230,10 +250,10 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
                         <input
                           ref={fileRef}
                           type="file"
-                          accept="image/png,image/jpeg,image/webp"
+                          accept={acceptedFiles || 'image/png,image/jpeg,image/webp'}
                           multiple
                           className={styles.fileInput}
-                          aria-label={t('conversation.attachImage', 'Attach image')}
+                          aria-label={attachLabel}
                           tabIndex={-1}
                           onChange={(e) => {
                             acceptFiles(e.target.files);
@@ -241,7 +261,8 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
                           }}
                         />
                         <IconButton
-                          label={t('conversation.attachImage', 'Attach image')}
+                          label={attachLabel}
+                          data-attach
                           onClick={() => fileRef.current?.click()}
                         >
                           <Paperclip size={16} />
@@ -258,8 +279,8 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
                     submitOnEnter
                     onPaste={(e) => {
                       if (!onAddFiles) return;
-                      const files = Array.from(e.clipboardData.files).filter((f) =>
-                        isAllowedImageMime(f.type),
+                      const files = Array.from(e.clipboardData.files).filter(
+                        (f) => acceptedFiles || isAllowedImageMime(f.type),
                       );
                       if (files.length) {
                         e.preventDefault();
@@ -317,16 +338,21 @@ export const ConversationSurface: React.FC<ConversationSurfaceProps> = ({
   );
 };
 
-const UserMessage: React.FC = () => (
-  <MessagePrimitive.Root className={`${styles.message} ${styles.user}`}>
-    <span className={`${styles.avatar} ${styles.avatarUser}`} aria-hidden>
-      U
-    </span>
-    <div className={styles.bubble}>
-      <MessagePrimitive.Content />
-    </div>
-  </MessagePrimitive.Root>
-);
+const UserMessage: React.FC = () => {
+  const extra = useContext(MessageExtraContext);
+  const id = useAuiState((state) => state.message.id);
+  return (
+    <MessagePrimitive.Root className={`${styles.message} ${styles.user}`}>
+      <span className={`${styles.avatar} ${styles.avatarUser}`} aria-hidden>
+        U
+      </span>
+      <div className={styles.bubble}>
+        <MessagePrimitive.Content />
+        {extra?.(id)}
+      </div>
+    </MessagePrimitive.Root>
+  );
+};
 
 const SystemMessage: React.FC = () => (
   <MessagePrimitive.Root className={`${styles.message} ${styles.system}`}>

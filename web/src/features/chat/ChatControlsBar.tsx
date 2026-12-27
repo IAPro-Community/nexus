@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Input, Select } from '../../design-system';
+import { Button, Input, Select } from '../../design-system';
 import type { WorkspaceChatResolvedResource } from '../../nexus/api';
+import { useCompactViewport } from '../../shared/useCompactViewport';
+import type { AccountGlance } from '../usage/accountGlance';
+import { useQuotaText } from '../usage/useQuotaText';
 import type { ProviderChoice } from './ChatThread';
 import styles from './ChatControlsBar.module.scss';
 
@@ -9,7 +13,8 @@ export type ChatAccountOption = {
   provider: string;
   profile: string;
   label: string;
-  availability?: string;
+  /** What is left of the account's limits, when somebody measured it. */
+  quota?: AccountGlance;
 };
 
 export interface ChatControlsBarProps {
@@ -52,6 +57,11 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
   onMode,
 }) => {
   const { t } = useTranslation();
+  const quotaText = useQuotaText();
+  // On a phone the message comes first; the choices are one tap away.
+  const phone = useCompactViewport();
+  const [open, setOpen] = useState(false);
+  const showControls = !phone || open;
 
   const matchingAccounts = accounts.filter(
     (account) => !provider || account.provider.toLowerCase() === provider.toLowerCase(),
@@ -94,46 +104,75 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
           })
         : t('workspaceChat.resolvedPending');
 
+  const blocked = !activeLabel && resolved?.eligible === false;
+  const reason = !blocked
+    ? ''
+    : /read_only_review/.test(resolved?.reason ?? '')
+      ? t('workspaceChat.reasonReadOnly')
+      : /quota unknown/i.test(resolved?.reason ?? '') && !profile
+        ? t('workspaceChat.reasonQuotaUnknown')
+        : resolved?.reason || '';
+  const account = resolved?.eligible
+    ? accounts.find(
+        (item) =>
+          item.provider.toLowerCase() === resolved.provider?.toLowerCase() &&
+          item.profile === resolved.profile,
+      )
+    : undefined;
+
   return (
     <div className={styles.controls} data-chat-controls="v1">
-      <div className={styles.row}>
-        <Select
-          value={provider}
-          disabled={disabled}
-          onChange={onProvider}
-          aria-label={t('workspaceChat.providerPreference')}
-          options={[{ value: '', label: t('workspaceChat.providerAuto') }, ...providers]}
-        />
-        <Select
-          value={profile}
-          disabled={disabled}
-          onChange={(value) => {
-            const account = matchingAccounts.find((item) => valueOf(item) === value);
-            onAccount(account?.profile ?? '', account?.provider ?? provider);
-          }}
-          aria-label={t('workspaceChat.accountPreference')}
-          options={accountOptions}
-        />
-        <Input
-          value={model}
-          disabled={disabled}
-          maxLength={120}
-          aria-label={t('workspaceChat.modelPreference')}
-          placeholder={t('workspaceChat.modelAuto')}
-          onChange={onModel}
-          onBlur={onModelDone}
-        />
-        <Select
-          value={mode}
-          disabled={disabled}
-          onChange={(value) => onMode(value === 'YOLO' ? 'YOLO' : 'SAFE')}
-          aria-label={t('workspaceChat.executionMode')}
-          options={[
-            { value: 'SAFE', label: t('workspaceChat.executionSafe') },
-            { value: 'YOLO', label: t('workspaceChat.executionYolo') },
-          ]}
-        />
-      </div>
+      {phone ? (
+        <Button
+          size="sm"
+          className={styles.toggle}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          {t(open ? 'workspaceChat.hideControls' : 'workspaceChat.showControls')}
+        </Button>
+      ) : null}
+      {showControls ? (
+        <div className={styles.row}>
+          <Select
+            value={provider}
+            disabled={disabled}
+            onChange={onProvider}
+            aria-label={t('workspaceChat.providerPreference')}
+            options={[{ value: '', label: t('workspaceChat.providerAuto') }, ...providers]}
+          />
+          <Select
+            value={profile}
+            disabled={disabled}
+            onChange={(value) => {
+              const account = matchingAccounts.find((item) => valueOf(item) === value);
+              onAccount(account?.profile ?? '', account?.provider ?? provider);
+            }}
+            aria-label={t('workspaceChat.accountPreference')}
+            options={accountOptions}
+          />
+          <Input
+            value={model}
+            disabled={disabled}
+            maxLength={120}
+            aria-label={t('workspaceChat.modelPreference')}
+            placeholder={t('workspaceChat.modelAuto')}
+            onChange={onModel}
+            onBlur={onModelDone}
+          />
+          <Select
+            value={mode}
+            disabled={disabled}
+            onChange={(value) => onMode(value === 'YOLO' ? 'YOLO' : 'SAFE')}
+            aria-label={t('workspaceChat.executionMode')}
+            options={[
+              { value: 'SAFE', label: t('workspaceChat.executionSafe') },
+              { value: 'YOLO', label: t('workspaceChat.executionYolo') },
+            ]}
+          />
+        </div>
+      ) : null}
       <div className={styles.meta}>
         <span
           className={styles.resolved}
@@ -143,6 +182,12 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
         >
           {resolvedText}
         </span>
+        {reason ? <span data-chat-reason>{reason}</span> : null}
+        {account && !activeLabel ? (
+          <span data-chat-quota>
+            {t('workspaceChat.quota', { quota: quotaText(account.quota) })}
+          </span>
+        ) : null}
         <span className={styles.consequence} data-chat-mode-consequence data-mode={mode}>
           {t(
             mode === 'YOLO'

@@ -14,6 +14,7 @@ export type SendOptions = {
   profile?: string;
   model?: string;
   mode: 'SAFE' | 'YOLO';
+  /** Files of an earlier try, already with the server. */
   attachmentIds?: string[];
 };
 
@@ -25,12 +26,18 @@ export function useChatRun({
   projectId,
   initialRun,
   ensureSession,
+  prepareFiles,
+  onAccepted,
   reload,
   onChanged,
 }: {
   projectId: string;
   initialRun?: WorkspaceChatRunView;
   ensureSession: (text: string) => Promise<string>;
+  /** Hands the files of this message to the server and returns their ids. */
+  prepareFiles?: (sessionId: string) => Promise<string[]>;
+  /** The server took the message: nothing of it needs to stay in the composer. */
+  onAccepted?: () => void;
   reload: (sessionId: string) => Promise<void>;
   /** The list of conversations should be read again. */
   onChanged: () => void;
@@ -43,11 +50,13 @@ export function useChatRun({
   /** Text the server did not keep yet, so it never leaves the screen. */
   const [pending, setPending] = useState('');
   const [retryText, setRetryText] = useState('');
+  /** Null while no message was accepted: the files are still in the composer. */
+  const retryFiles = useRef<string[] | null>(null);
   const alive = useRef(true);
   const busyRef = useRef(Boolean(initialRun));
   const request = useRef<{ text: string; key: string } | null>(null);
-  const latest = useRef({ ensureSession, reload, onChanged });
-  latest.current = { ensureSession, reload, onChanged };
+  const latest = useRef({ ensureSession, prepareFiles, onAccepted, reload, onChanged });
+  latest.current = { ensureSession, prepareFiles, onAccepted, reload, onChanged };
 
   const follow = useCallback(
     async (started: WorkspaceChatRunView, text: string) => {
@@ -103,20 +112,23 @@ export function useChatRun({
   }, [follow, finish]);
 
   const send = useCallback(
-    async (text: string, { provider, profile, model, mode }: SendOptions) => {
+    async (text: string, { provider, profile, model, mode, attachmentIds }: SendOptions) => {
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
       setError('');
       setRetryText('');
       setPending(text);
-      // The same key only for the same text: a lost answer must not run twice,
-      // and another message must not receive the previous run.
-      if (request.current?.text !== text) {
-        request.current = { text, key: `msg_${crypto.randomUUID()}` };
-      }
+      retryFiles.current = attachmentIds ?? null;
       try {
         const sessionId = await latest.current.ensureSession(text);
+        const files = attachmentIds ?? (await latest.current.prepareFiles?.(sessionId)) ?? [];
+        // The same key only for the same message: a lost answer must not run
+        // twice, and another message must not receive the previous run.
+        const content = JSON.stringify([text, files]);
+        if (request.current?.text !== content) {
+          request.current = { text: content, key: `msg_${crypto.randomUUID()}` };
+        }
         const started = await nexus.startWorkspaceChatRun(
           projectId,
           sessionId,
@@ -125,9 +137,11 @@ export function useChatRun({
           provider,
           undefined,
           mode,
-          { preferProfile: profile ?? '', preferModel: model ?? '' },
+          { preferProfile: profile ?? '', preferModel: model ?? '', attachmentIds: files },
         );
         request.current = null;
+        retryFiles.current = files;
+        latest.current.onAccepted?.();
         await latest.current.reload(sessionId);
         if (!alive.current) return;
         setPending('');
@@ -139,6 +153,7 @@ export function useChatRun({
         const other = (cause as { payload?: { active_run?: WorkspaceChatRunView } } | null)?.payload
           ?.active_run;
         setRetryText(text);
+        if ((cause as Error | null)?.name === 'AbortError') return;
         if (other) await follow(other, text);
         else setError(messageOf(cause));
       } finally {
@@ -162,5 +177,12 @@ export function useChatRun({
     }
   };
 
-  return { run, busy, cancelling, offline, error, pending, retryText, send, cancel };
+  /** Sends the failed message again, with the files that went with it. */
+  const retry = (options: SendOptions) =>
+    send(retryText, {
+      ...options,
+      attachmentIds: retryFiles.current ?? undefined,
+    });
+
+  return { run, busy, cancelling, offline, error, pending, retryText, send, retry, cancel };
 }

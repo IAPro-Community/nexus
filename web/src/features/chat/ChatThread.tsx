@@ -12,9 +12,13 @@ import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
 import { ChatControlsBar, type ChatAccountOption } from './ChatControlsBar';
 import { ChatRunStatus } from './ChatRunStatus';
+import { ChatPendingFiles } from './ChatPendingFiles';
 import { ChatTeamProposalCard } from './ChatTeamProposalCard';
 import { ChatTeamTracker } from './ChatTeamTracker';
-import { isTeamRequest, titleFrom, turnsToEvents } from './chatTurns';
+import { ChatTurnFiles } from './ChatTurnFiles';
+import { ACCEPTED_FILES } from './chatFiles';
+import { filesByTurn, isTeamRequest, titleFrom, turnsToEvents } from './chatTurns';
+import { UntranscribedAudioError, useChatFiles } from './useChatFiles';
 import { useChatRun } from './useChatRun';
 import { useChatTeam } from './useChatTeam';
 import styles from './ChatThread.module.scss';
@@ -164,10 +168,25 @@ export const ChatThread: React.FC<{
     return sessionId.current;
   };
 
+  const chatFiles = useChatFiles(projectId);
+  const uploading = chatFiles.files.some(({ state }) => state === 'uploading');
+  const prepareFiles = async (id: string) => {
+    try {
+      return await chatFiles.upload(id);
+    } catch (cause) {
+      if (cause instanceof UntranscribedAudioError) {
+        throw new Error(t('workspaceChat.audioFailed', { name: cause.message }), { cause });
+      }
+      if (cause instanceof Error && cause.name === 'AbortError') throw cause;
+      throw new Error(t('workspaceChat.uploadFailed'), { cause });
+    }
+  };
   const chat = useChatRun({
     projectId,
     initialRun: session?.active_run,
     ensureSession,
+    prepareFiles,
+    onAccepted: chatFiles.clear,
     reload,
     onChanged,
   });
@@ -184,10 +203,13 @@ export const ChatThread: React.FC<{
         .join(' · ')
     : undefined;
 
-  const ask = (text: string) => chat.send(text, { provider, profile, model, mode });
+  const options = { provider, profile, model, mode };
+  const ask = (text: string) => chat.send(text, options);
   const onSend = async ({ text }: { text: string }) => {
     if (working || !text.trim()) return;
-    if (COMPOSER_FLOW_ENABLED && isTeamRequest(text)) await team.propose(text, provider);
+    // A team works from words only: a message with files goes to one agent.
+    if (COMPOSER_FLOW_ENABLED && chatFiles.files.length === 0 && isTeamRequest(text))
+      await team.propose(text, provider);
     else await ask(text);
   };
 
@@ -208,6 +230,14 @@ export const ChatThread: React.FC<{
         ]
       : known;
   }, [turns, chat.pending, providers, t]);
+  const sentFiles = useMemo(() => filesByTurn(turns), [turns]);
+  const messageExtra = useCallback(
+    (id: string) => {
+      const files = sentFiles.get(id);
+      return files ? <ChatTurnFiles projectId={projectId} files={files} /> : null;
+    },
+    [projectId, sentFiles],
+  );
   const runtime = useNexusConversationRuntime({ events, isRunning: working, onSend });
 
   // Writing is one step away: the field takes the focus unless something here has it.
@@ -224,6 +254,10 @@ export const ChatThread: React.FC<{
         variant="plain"
         runtime={runtime}
         loading={loading}
+        onAddFiles={working ? undefined : chatFiles.add}
+        acceptedFiles={ACCEPTED_FILES}
+        messageExtra={messageExtra}
+        composerTop={<ChatPendingFiles chatFiles={chatFiles} disabled={working} />}
         emptyLabel={loading || loadError ? ' ' : t('workspaceChat.composerEmpty')}
         composerLeading={
           <ChatControlsBar
@@ -282,7 +316,8 @@ export const ChatThread: React.FC<{
             <ChatRunStatus
               chat={chat}
               providers={providers}
-              onRetry={() => void ask(chat.retryText)}
+              onRetry={() => void chat.retry(options)}
+              onCancelUpload={uploading ? chatFiles.cancelUpload : undefined}
             />
           </>
         }

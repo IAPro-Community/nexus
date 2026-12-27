@@ -165,3 +165,48 @@
     }
   }
 }
+
+.elsewhere {
+  h2 {
+    margin: var(--nx-space-3) 0 var(--nx-space-2);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  button {
+    width: 100%;
+    min-height: 44px;
+    display: grid;
+    padding: var(--nx-space-2);
+    border: 0;
+    border-radius: var(--nx-radius-md);
+    background: transparent;
+    color: var(--nx-text);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nx-surface-hover, var(--nx-surface));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: -2px;
+    }
+  }
+
+  small {
+    color: var(--nx-muted);
+  }
+}
