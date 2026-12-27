@@ -24,6 +24,13 @@ export const StopAgentRequest: React.FC<{
       onClose();
     },
     'asking',
+    // Another project was opened meanwhile: the notice is what is left to say it.
+    () =>
+      toast.error(t('mobile.stop.unconfirmed', { agent: name }), {
+        id: notice.current,
+        duration: Infinity,
+        closeButton: true,
+      }),
   );
   useEffect(() => {
     if (state === 'stopping')

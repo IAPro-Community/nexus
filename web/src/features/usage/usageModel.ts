@@ -311,13 +311,13 @@ export type RelativeAge = {
 
 /**
  * When the limits were read. The server stamps the current time on an account
- * that nobody ever read, which is not a reading and must not look like one.
+ * that nobody ever read, or whose provider cannot be read: neither is a reading.
  */
 export function quotaReadAt(view: ProviderAccount['quota_view']): string | undefined {
   const never =
     String(view?.source || '').toUpperCase() === 'NONE' &&
-    !view?.diagnostic_code &&
-    !view?.diagnostic_message;
+    (String(view?.status || '').toUpperCase() === 'UNSUPPORTED' ||
+      (!view?.diagnostic_code && !view?.diagnostic_message));
   return never ? undefined : view?.fetched_at;
 }
 

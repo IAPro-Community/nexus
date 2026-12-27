@@ -533,15 +533,15 @@
   }
 }
 
-/* On a phone the address gets a line of its own instead of what the buttons leave. */
+/* On a phone the address shares the line only with back, forward and reload. */
 @media (max-width: 640px) {
   .toolbar {
     flex-wrap: wrap;
   }
 
   .addressForm {
-    flex-basis: 100%;
-    order: -1;
+    flex: 1 1 200px;
+    min-width: 200px;
   }
 }
 

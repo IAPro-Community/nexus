@@ -259,7 +259,14 @@ export const ChatThread: React.FC<{
     },
     [projectId, sentFiles],
   );
-  const runtime = useNexusConversationRuntime({ events, isRunning: working, onSend });
+  // Another project was chosen and is opening: nothing is sent from this one.
+  const [leaving, setLeaving] = useState(false);
+  const runtime = useNexusConversationRuntime({
+    events,
+    isRunning: working,
+    isDisabled: leaving,
+    onSend,
+  });
   const firstText = useRef(initialText);
   useEffect(() => {
     if (!firstText.current) return;
@@ -291,7 +298,14 @@ export const ChatThread: React.FC<{
                 projectId={projectId}
                 projects={projects}
                 locked={chatFiles.files.length > 0}
-                onProject={(next) => onProject(next, runtime.thread.composer.getState().text)}
+                onProject={(next) => {
+                  setLeaving(true);
+                  // A message that failed left the field, but was not sent either.
+                  onProject(
+                    next,
+                    runtime.thread.composer.getState().text || chat.retryText || team.unsentText,
+                  );
+                }}
               />
             ) : null}
             <ChatPendingFiles chatFiles={chatFiles} disabled={working} />

@@ -85,6 +85,7 @@ export function searchEntries({
           group: t('commands.scopeAgents'),
           description: item.projectName,
           onlyWhenTyped: true,
+          subject: item.title,
           stops: true,
           run: () => onStopAgent(item),
         })),
@@ -97,6 +98,7 @@ export function searchEntries({
     group: t('commands.scopeConversations'),
     keywords: ['chat', t('nav.chat')],
     onlyWhenTyped: true,
+    subject: project.name || project.id,
     run: () => onConversation(project.id, NEW_CONVERSATION),
   }));
   return [...live, ...stopped, ...conversations, ...stops, ...newConversations];

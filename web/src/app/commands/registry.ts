@@ -24,6 +24,8 @@ export interface NexusCommand {
   urgent?: boolean;
   /** An action on one thing: listed only when its own name was typed, with no typo guessed. */
   onlyWhenTyped?: boolean;
+  /** The name it acts on: with `onlyWhenTyped`, some word typed must be from here. */
+  subject?: string;
   /** Shown with the stop sign. Its `run` must still ask before stopping. */
   stops?: boolean;
   run: () => void;
@@ -95,7 +97,12 @@ export function filterCommands(commands: NexusCommand[], query: string): NexusCo
         return { command, index, score: 0 };
       }
       const exactTerms = terms.every((term) => haystack.includes(term));
-      if (command.onlyWhenTyped && !exactTerms) return { command, index, score: 0 };
+      if (command.onlyWhenTyped) {
+        // The words that every such entry shares ("stop", "new") name nothing.
+        const subject = normalizeSearch(command.subject ?? '');
+        const named = terms.some((term) => term.length > 1 && subject.includes(term));
+        if (!exactTerms || !named) return { command, index, score: 0 };
+      }
       const score = !needle
         ? command.urgent
           ? 2

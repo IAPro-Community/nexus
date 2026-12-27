@@ -6,12 +6,14 @@ export type AgentStopState = 'idle' | 'asking' | 'stopping' | 'unconfirmed';
 
 /**
  * Stops one agent. Both routes answer only after its process ended, so
- * anything but a success means that it may still be working.
+ * anything but a success means that it may still be working. `onLost` hears of
+ * it when the screen that asked is gone and can no longer say so.
  */
 export function useAgentStop(
   target: { runtimeId: string; agentId?: string },
   onStopped: () => void,
   initial: AgentStopState = 'idle',
+  onLost?: () => void,
 ) {
   const [state, setState] = useState<AgentStopState>(initial);
   const busy = useRef(false);
@@ -34,10 +36,11 @@ export function useAgentStop(
       if (alive.current) setState('idle');
     } catch {
       if (alive.current) setState('unconfirmed');
+      else onLost?.();
     } finally {
       busy.current = false;
     }
-  }, [onStopped, target.agentId, target.runtimeId]);
+  }, [onLost, onStopped, target.agentId, target.runtimeId]);
 
   return { state, stop, ask: () => setState('asking'), dismiss: () => setState('idle') };
 }

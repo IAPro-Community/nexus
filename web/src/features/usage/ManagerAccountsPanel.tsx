@@ -23,7 +23,7 @@ import {
   managerWindows,
   type ManagerObservedWindow,
 } from './managerAccountsModel';
-import { isRateLimitedStatus } from './usageModel';
+import { isRateLimitedStatus, quotaReadAt } from './usageModel';
 import { useWindowKindLabel } from './useWindowKindLabel';
 import { managerReadOnce } from './managerReadRequests';
 import styles from './ManagerAccountsPanel.module.scss';
@@ -942,7 +942,7 @@ export function ManagerAccountsPanel({
 
             <div className={styles.drawerSection}>
               <span className={styles.drawerCaption}>{t('usage.managerLastObserved')}</span>
-              <span>{formatDate(edit.account.quota_view?.fetched_at)}</span>
+              <span>{formatDate(quotaReadAt(edit.account.quota_view))}</span>
             </div>
 
             <form

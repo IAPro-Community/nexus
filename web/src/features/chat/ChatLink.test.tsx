@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { nexus } from '../../nexus/api';
+import { ChatProjectChoice } from './ChatProjectChoice';
 import { ChatSurface } from './ChatSurface';
 
 const session = (id: string) => ({ id, project_id: 'prj', title: id }) as never;
@@ -92,6 +93,66 @@ it('starts an empty conversation when the address asks for one, with the text al
     project?.dispatchEvent(new Event('change', { bubbles: true }));
   });
   expect(elsewhere).toHaveBeenCalledWith('api', 'new', 'Resuma os pedidos');
+  act(() => root.unmount());
+  host.remove();
+});
+
+it('takes a message that could not be sent along to the other project', async () => {
+  vi.spyOn(nexus, 'createWorkspaceChatSession').mockRejectedValue(new Error('offline'));
+  vi.spyOn(nexus, 'listWorkspaceChatTurns').mockResolvedValue([]);
+  const elsewhere = vi.fn();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <ChatSurface
+        projectId="prj"
+        sessionId="new"
+        draft="Resuma os pedidos"
+        onOpenElsewhere={elsewhere}
+        projects={[
+          { id: 'prj', name: 'Loja' },
+          { id: 'api', name: 'API' },
+        ]}
+      />,
+    ),
+  );
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Enviar"]')?.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(host.querySelector('textarea')?.value).toBe('');
+  const project = host.querySelector<HTMLSelectElement>('[data-chat-project] select')!;
+  act(() => {
+    project.value = 'api';
+    project.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(elsewhere).toHaveBeenCalledWith('api', 'new', 'Resuma os pedidos');
+  act(() => root.unmount());
+  host.remove();
+});
+
+it('goes through the projects with the arrow keys and opens the one chosen', () => {
+  const onProject = vi.fn();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const projects = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
+  act(() =>
+    root.render(
+      <ChatProjectChoice projectId="a" projects={projects} locked={false} onProject={onProject} />,
+    ),
+  );
+  const select = host.querySelector('select')!;
+  for (const next of ['b', 'c'])
+    act(() => {
+      select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      select.value = next;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  expect(onProject).not.toHaveBeenCalled();
+  act(() => {
+    select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  expect(onProject).toHaveBeenCalledExactlyOnceWith('c');
   act(() => root.unmount());
   host.remove();
 });

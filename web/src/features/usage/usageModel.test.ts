@@ -479,6 +479,9 @@ describe('when the limits were read', () => {
   });
   it('is nothing for an account that nobody ever read', () => {
     expect(quotaReadAt(view({ source: 'NONE', status: 'UNKNOWN' }))).toBeUndefined();
+    expect(
+      quotaReadAt(view({ source: 'NONE', status: 'UNSUPPORTED', diagnostic_code: 'UNSUPPORTED' })),
+    ).toBeUndefined();
     expect(quotaReadAt(undefined)).toBeUndefined();
   });
 });

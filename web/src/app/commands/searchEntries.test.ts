@@ -101,6 +101,13 @@ describe('global search', () => {
     expect(filterCommands(entries, 'entregas').some(({ stops }) => stops)).toBe(false);
   });
 
+  it('needs a name, not only the verb that every entry shares', () => {
+    const { entries } = build();
+    for (const words of ['s', 'stop', 'mobile stop', 'commands', 'newconversation'])
+      expect(filterCommands(entries, words).some(({ onlyWhenTyped }) => onlyWhenTyped)).toBe(false);
+    expect(filterCommands(entries, 'stop rota')[0].id).toBe('agent-stop-rt-rota');
+  });
+
   it('never offers to stop anything to a session that only watches', () => {
     const { entries } = build({ ...handlers(), onStopAgent: undefined });
     expect(filterCommands(entries, 'rota').some(({ stops }) => stops)).toBe(false);

@@ -2263,7 +2263,7 @@ const WorkspaceCoordinator: React.FC<{
             key={stopping.runtime.runtime_id}
             item={stopping}
             onStopped={() => void data.refreshGlobal()}
-            onClose={() => setStopping(null)}
+            onClose={() => setStopping((current) => (current === stopping ? null : current))}
           />
         </React.Suspense>
       )}

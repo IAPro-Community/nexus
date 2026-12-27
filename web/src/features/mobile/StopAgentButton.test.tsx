@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import '../../i18n';
 import { api } from '../../api';
 import { nexus } from '../../nexus/api';
@@ -99,5 +100,28 @@ describe('stopping one agent', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(onStopped).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Parada não confirmada');
+  });
+
+  it('says that a stop was not confirmed even after the screen that asked is gone', async () => {
+    let fail: (cause: Error) => void = () => undefined;
+    vi.spyOn(nexus, 'stopAgent').mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }) as never,
+    );
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('notice');
+    const item = {
+      title: 'Emissor',
+      projectName: 'Loja',
+      runtime: { runtime_id: 'rt-1', agent_id: 'agent-1' },
+    } as never;
+    act(() =>
+      root.render(<StopAgentRequest item={item} onStopped={onStopped} onClose={() => undefined} />),
+    );
+    act(() => confirm().click());
+    act(() => root.render(null));
+    await act(async () => fail(new Error('timeout')));
+    expect(notice).toHaveBeenCalledOnce();
+    expect(onStopped).not.toHaveBeenCalled();
   });
 });

@@ -49,6 +49,7 @@ export function useChatTeam({
   const [facts, setFacts] = useState<Pick<WorkspaceChatPromotionProposal, 'limits' | 'cost'>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [unsentText, setUnsentText] = useState('');
   const request = useRef<{ text: string; key: string; stored: boolean } | null>(null);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
@@ -104,7 +105,9 @@ export function useChatTeam({
 
   const propose = (text: string, provider: string) =>
     during(async () => {
+      setUnsentText(text);
       const id = await ensureSession(text);
+      setUnsentText('');
       if (request.current?.text !== text) {
         request.current = { text, key: `team_${crypto.randomUUID()}`, stored: false };
       }
@@ -155,7 +158,7 @@ export function useChatTeam({
     return done;
   };
 
-  return { promotion, facts, busy, error, propose, approve, cancel, decline, dismiss };
+  return { promotion, facts, busy, error, unsentText, propose, approve, cancel, decline, dismiss };
 }
 
 /** The proposal knows the permissions of each step; the record knows its state. */
