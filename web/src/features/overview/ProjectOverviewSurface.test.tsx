@@ -109,6 +109,13 @@ describe('home page', () => {
     );
   });
 
+  it('keeps a main heading on desktop even with no pending decision', async () => {
+    await render();
+    expect(card('overview-resume-title')?.querySelector('h1')?.textContent).toBe(
+      'Nenhuma decisão pendente',
+    );
+  });
+
   it('moves an answered question to the work in progress', async () => {
     await render({ runtimes: [question('q', { attention_submitted_revision: 2 })] });
     expect(card('overview-resume-title')?.textContent).toContain('Nenhuma decisão pendente');

@@ -1,3 +1,5 @@
+@use '../../styles/mixins';
+
 .card {
   min-width: 0;
   overflow: hidden;
@@ -28,6 +30,12 @@
 /* The title wraps; its actions keep their size beside it. */
 .head > :last-child:not(:first-child) {
   flex: none;
+}
+
+@include mixins.nx-coarse-pointer {
+  .head button {
+    @include mixins.nx-touch-target;
+  }
 }
 
 .title {

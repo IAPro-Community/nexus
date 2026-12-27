@@ -20,6 +20,7 @@
     "build:check-budget": "node scripts/build.mjs --check-budget",
     "verify": "node scripts/verify-report.mjs",
     "test:e2e": "node scripts/e2e-hardening-verify.mjs",
+    "test:e2e:design-review": "node scripts/e2e-design-review.mjs",
     "test:e2e:mobile-flow": "node scripts/e2e-mobile-flow.mjs",
     "test:e2e:pwa-lifecycle": "node scripts/e2e-pwa-lifecycle.mjs",
     "test:e2e:notice-answer": "node scripts/e2e-notice-answer.mjs",

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AttentionReply } from '../../components/AttentionReply';
 import { attentionCardActions } from '../../components/attentionActions';
 import { Button } from '../../design-system';
+import { useCompactViewport } from '../../shared/useCompactViewport';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { MissionRun } from '../../types';
 import { OverviewCard } from './OverviewCard';
@@ -19,12 +20,15 @@ export const DecisionsCard: React.FC<{
   action?: React.ReactNode;
 }> = ({ items, runs, canReply, onOpen, onOpenRun, action }) => {
   const { t, i18n } = useTranslation();
+  // The phone shell already provides the project's h1.
+  const compact = useCompactViewport();
   const total = items.length + runs.length;
   const ago = (value?: string) => formatOpenedAgo(value, i18n.language, '');
 
   return (
     <OverviewCard
       id="overview-resume-title"
+      primary={!compact}
       lead={total > 0}
       action={action}
       data-tour="overview-decisions"

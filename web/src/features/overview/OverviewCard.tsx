@@ -6,12 +6,13 @@ export const OverviewCard: React.FC<{
   id: string;
   title: string;
   action?: React.ReactNode;
-  /** The page's own question: one per page, larger, and its main heading. */
+  primary?: boolean;
+  /** Visual emphasis only when there is a pending question. */
   lead?: boolean;
   'data-tour'?: string;
   children: React.ReactNode;
-}> = ({ id, title, action, lead = false, children, ...anchor }) => {
-  const Heading = lead ? 'h1' : 'h2';
+}> = ({ id, title, action, primary = false, lead = false, children, ...anchor }) => {
+  const Heading = primary ? 'h1' : 'h2';
   return (
     <section className={styles.card} aria-labelledby={id} {...anchor}>
       <div className={styles.head}>
