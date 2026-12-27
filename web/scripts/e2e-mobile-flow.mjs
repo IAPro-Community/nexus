@@ -853,8 +853,11 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
     ];
     for (const name of visibleKeys) {
       const button = screen.getByRole('button', { name, exact: true });
-      const box = await button.boundingBox();
-      assert.ok(box && box.x >= 0 && box.x + box.width <= 320, name);
+      // Resizing and leaving the editor settle one render later, not at once.
+      await until(async () => {
+        const box = await button.boundingBox();
+        return Boolean(box && box.x >= 0 && box.x + box.width <= 320);
+      }, `${name} inside a 320 px screen`);
     }
     assert.equal(await extraKeys.getAttribute('aria-expanded'), 'false');
     assert.equal(await leftKey.count(), 0);

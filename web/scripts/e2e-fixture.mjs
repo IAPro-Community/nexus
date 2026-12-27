@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { ensureNexusBinary, fixtureFeatureEnvironment, nexusBinaryPath } from './e2e-platform.mjs';
 import { terminateProcess as baseTerminateProcess } from './process-termination.mjs';
 
@@ -313,16 +313,21 @@ export async function launchFixtureBrowser(
     fakeMicrophone = false,
   } = {},
 ) {
-  const browser = await chromium.launch({
-    executablePath: playwrightExecutablePath(),
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      ...(fakeMicrophone ? ['--use-fake-device-for-media-stream'] : []),
-    ],
-  });
+  // NEXUS_E2E_ENGINE=webkit runs the same script on the engine of Safari, with
+  // the build that Playwright installs.
+  const browser =
+    process.env.NEXUS_E2E_ENGINE === 'webkit'
+      ? await webkit.launch({ headless: true })
+      : await chromium.launch({
+          executablePath: playwrightExecutablePath(),
+          headless: true,
+          args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            ...(fakeMicrophone ? ['--use-fake-device-for-media-stream'] : []),
+          ],
+        });
   const context = await browser.newContext({
     serviceWorkers: blockServiceWorkers ? 'block' : 'allow',
   });

@@ -56,7 +56,16 @@ const openPage = async ({ width = 390, height = 844, phone = true, prepare, star
   });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('pageerror', (error) => {
+    // WebKit reports a request cancelled by a navigation this way. Everything
+    // here is same-origin, where access control cannot refuse a request.
+    const [, , host] = new URL(bench.origin).href.split('/');
+    const cancelled =
+      process.env.NEXUS_E2E_ENGINE === 'webkit' &&
+      error.message.includes(`/${host}/`) &&
+      error.message.endsWith('due to access control checks.');
+    if (!cancelled) pageErrors.push(error.message);
+  });
   await prepare?.(page);
   await page.goto(`${bench.origin}${start}`);
   return page;
@@ -286,7 +295,7 @@ await journey('J11', 'another account, same history', async () => {
   await chooseCodex(home);
   await home
     .locator('[data-chat-quota]')
-    .getByText(/não medido/)
+    .getByText(/sem leitura atual/)
     .waitFor();
   await until(async () => {
     const list = await bench.call('GET', `/projects/${chatOf.project.id}/workspace-chat/sessions`);
@@ -395,11 +404,115 @@ await journey('J09', 'a new conversation belongs to the open project', async () 
 await journey('J12', 'limits before running', async () => {
   await home.goto(`${bench.origin}/agents`);
   const line = home.locator('[data-kind="quota"]');
-  await line.getByText(/ainda não medido/).waitFor();
+  // Nobody read anything yet: said, and never shown as zero or unlimited.
+  await line.getByText(/sem leitura atual dos limites/).waitFor();
   assert.equal(await line.getByText(/0\s?%|ilimitad/).count(), 0);
+
+  // The three situations, through the provider's official read and the SDK.
+  await bench.addCodexAccount('medida', 28);
+  await bench.addCodexAccount('antiga', 60);
+  await bench.addCodexAccount('muda');
+  for (const profile of ['medida', 'antiga', 'muda']) await bench.readLimits(profile);
+  bench.setLimits('antiga', null);
+  bench.ageLimits('antiga', 3);
+  await home.reload();
+  await line
+    .getByText(/Codex · medida: restam 72\s?% .*renova .*lido .*sem leitura atual/)
+    .waitFor();
   await line.tap();
   await until(() => home.url().endsWith('/resources'), 'the accounts');
-  return '1 interaction; unmeasured is said, never shown as zero';
+  const account = (name) =>
+    home.locator('article', { has: home.getByText(`codex (${name})`, { exact: true }) }).first();
+  await account('medida').getByText('72% livre').waitFor();
+  await account('antiga').getByText('Última leitura há 3 h.', { exact: false }).waitFor();
+  await account('muda').getByText('Ainda não há leitura de limite desta conta.').waitFor();
+  for (const name of ['antiga', 'muda']) {
+    assert.equal(
+      await account(name)
+        .getByText(/\d\s?% livre/)
+        .count(),
+      0,
+      `${name} shows a number`,
+    );
+  }
+  await home.screenshot({ path: path.join(output, 'accounts.png'), fullPage: true });
+
+  // Reading again tells the truth in both directions.
+  bench.setLimits('antiga', 91);
+  await account('antiga').getByRole('button', { name: 'Ler limite' }).tap();
+  await account('antiga').getByText('9% livre').waitFor({ timeout: 20_000 });
+  await account('muda').getByRole('button', { name: 'Ler limite' }).tap();
+  await home.getByText('A conta foi consultada, mas não informou o limite.').waitFor();
+  return '1 interaction; measured with reset and time, expired without a number, never read said so';
+});
+
+await journey('J25', 'stop an agent found by name', async () => {
+  await home.goto(`${bench.origin}/agents`);
+  const target = agent('Guardião de sessões');
+  const others = bench.agents.filter((entry) => entry !== target && entry.alive());
+  const found = await search(home, 'guardiao');
+  assert.match(await found.first().innerText(), /^Guardião de sessões/, 'opening comes first');
+  await home.getByRole('option', { name: /^Parar Guardião/ }).tap();
+  assert.ok(target.alive(), 'nothing stops before the confirmation');
+  await home.getByText('Projeto Autenticação única.', { exact: false }).waitFor();
+  // The first try is lost on the way: the screen must say so, not close quietly.
+  const lost = (route) => (route.request().method() === 'GET' ? route.fallback() : route.abort());
+  await home.route(/\/agents\/[^/]+(\/stop)?$/, lost);
+  await home.getByRole('button', { name: 'Parar agente' }).tap();
+  await home.getByText('Parada não confirmada').waitFor();
+  assert.ok(target.alive(), 'the lost request stopped nothing');
+  await home.unroute(/\/agents\/[^/]+(\/stop)?$/, lost);
+  await home.getByRole('button', { name: 'Tentar de novo' }).tap();
+  await home.getByText('Guardião de sessões parou.', { exact: false }).waitFor({ timeout: 20_000 });
+  await until(() => !target.alive(), 'the process to end');
+  assert.ok(
+    others.every((entry) => entry.alive()),
+    'another agent was stopped',
+  );
+  return 'search, name, stop, confirm; a lost request is said; only that process ended';
+});
+
+await journey('J26', 'a new conversation in another project', async () => {
+  const projectOf = (name) => bench.projects.find((entry) => entry.name === name);
+  const count = async (project) =>
+    (await bench.call('GET', `/projects/${project.id}/workspace-chat/sessions`)).length;
+  // By search, straight from the home screen.
+  const reports = projectOf('Relatórios internos');
+  const before = await count(reports);
+  await home.goto(`${bench.origin}/agents`);
+  await search(home, 'relatórios');
+  await home.getByRole('option', { name: /^Nova conversa em Relatórios internos/ }).tap();
+  await until(() => home.url().endsWith(`/p/${reports.id}/chat`), 'the chat of the project');
+  assert.equal(await count(reports), before, 'nothing is saved before the first message');
+  await say(home, 'Quais relatórios existem?');
+  await until(async () => (await count(reports)) === before + 1, 'the conversation there');
+
+  // From "New", with what was already written.
+  const site = projectOf('Site institucional');
+  await home.goto(`${bench.origin}/agents`);
+  await home.locator('[data-tour="mobile-new-agent"]').tap();
+  const form = home.getByRole('dialog');
+  await form.getByLabel('Projeto').selectOption({ label: site.name });
+  await form.getByRole('textbox').first().fill('Revise a página inicial');
+  await form.getByRole('button', { name: 'Só conversar neste projeto' }).tap();
+  const field = home.getByRole('textbox', { name: 'Escreva uma mensagem…' });
+  await until(async () => (await field.inputValue()) === 'Revise a página inicial', 'the text');
+
+  // And from inside a new conversation, keeping the text.
+  const lab = projectOf('Laboratório de busca');
+  await home.locator('[data-chat-project] select').selectOption({ label: lab.name });
+  await until(() => home.url().includes(`/p/${lab.id}/chat`), 'the other project');
+  await until(async () => (await field.inputValue()) === 'Revise a página inicial', 'the text');
+  // The project left behind must not pull the person back.
+  await home.waitForTimeout(1500);
+  assert.ok(home.url().includes(`/p/${lab.id}/chat`), `pulled back to ${home.url()}`);
+  assert.equal(await field.inputValue(), 'Revise a página inicial');
+  assert.equal(await overflow(home), 0);
+  await home.screenshot({ path: path.join(output, 'chat-new.png') });
+  const had = await count(lab);
+  await home.getByRole('button', { name: 'Enviar', exact: true }).tap();
+  await until(async () => (await count(lab)) === had + 1, 'the conversation in the last one');
+  return 'by search 3 interactions, from New and inside the chat; text kept, project right';
 });
 
 await journey('J18', 'a viewer sees and cannot act', async () => {

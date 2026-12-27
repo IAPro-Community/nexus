@@ -213,6 +213,11 @@ async function main() {
     console.log('  ✓ taskbar opens the scoped shared ProductTour for workspace snapshots');
 
     await page.setViewportSize({ width: 390, height: 844 });
+    // The layout follows the resize one render later; it must still get there.
+    await page
+      .locator('[data-tour="workspace-snapshots"]')
+      .waitFor({ state: 'detached', timeout: 10000 })
+      .catch(() => undefined);
     const mobileBounds = await page.evaluate(() => ({
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,

@@ -14,6 +14,22 @@ const repoRoot = path.resolve(import.meta.dirname, '../..');
  */
 const CHAT_CLI = String.raw`#!/bin/bash
 case " $* " in *" --version "*) echo 'codex-cli 0.150.0'; exit;; esac
+# The limits come through the official read of the real CLI, so the SDK checks
+# the identity, parses and caches them exactly as it does for a person.
+if [ "$1" = app-server ]; then
+  bench="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+  account="$(grep -oE '"account_id": *"[^"]+"' "$CODEX_HOME/auth.json" | cut -d'"' -f4)"
+  while read -r line; do
+    id="$(printf '%s' "$line" | grep -oE '"id": *[0-9]+' | grep -oE '[0-9]+$')"
+    case "$line" in
+      *'"initialize"'*) printf '{"id":%s,"result":{"platformFamily":"unix","codexHome":"%s"}}\n' "$id" "$CODEX_HOME";;
+      *'"account/rateLimits/read"'*)
+        if [ -f "$bench/limits/$account" ]; then printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$bench/limits/$account")"
+        else printf '{"id":%s,"error":{"code":-32603,"message":"fixture has no reading"}}\n' "$id"; fi;;
+    esac
+  done
+  exit
+fi
 turn=0
 for arg in "$@"; do
   case "$arg" in exec) turn=1;; --image=*) echo "imagem recebida: $(basename "$(printf '%s' "$arg" | cut -d= -f2-)")";; esac
@@ -180,7 +196,7 @@ export async function startWorkBench({
   const parent = path.join(repoRoot, '.tempmediaStorage');
   mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(path.join(parent, 'bench-'));
-  for (const folder of ['bin', 'scenes', 'results', 'home', 'data', 'projects']) {
+  for (const folder of ['bin', 'scenes', 'results', 'limits', 'home', 'data', 'projects']) {
     mkdirSync(path.join(root, folder));
   }
   writeFileSync(path.join(root, 'bin/claude'), AGENT_CLI, { mode: 0o755 });
@@ -300,27 +316,68 @@ export async function startWorkBench({
     await Promise.all(scenes.slice(index, index + 4).map((s, n) => startOne(s, index + n)));
   }
 
-  const conversations = [];
-  if (chats) {
-    await call('POST', '/providers', { provider: 'codex', profile: 'chat' });
-    const account = path.join(root, 'data/profiles/codex/chat/home');
-    mkdirSync(account, { recursive: true });
+  /** A Codex account, with the limits the provider reports, or none. */
+  const addCodexAccount = async (profile, usedPercent) => {
+    await call('POST', '/providers', { provider: 'codex', profile });
+    const folder = path.join(root, 'data/profiles/codex', profile);
+    mkdirSync(path.join(folder, 'home'), { recursive: true });
+    const id = `bench-${profile}`;
     const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
     const identity = part({
-      email: 'bench@example.invalid',
-      'https://api.openai.com/auth': { chatgpt_account_id: 'bench', chatgpt_plan_type: 'plus' },
+      email: `${profile}@example.invalid`,
+      'https://api.openai.com/auth': { chatgpt_account_id: id, chatgpt_plan_type: 'plus' },
     });
     writeFileSync(
-      path.join(account, 'auth.json'),
+      path.join(folder, 'home/auth.json'),
       JSON.stringify({
+        auth_mode: 'chatgpt',
         tokens: {
           id_token: `${part({ alg: 'none' })}.${identity}.none`,
           access_token: 'bench-not-a-token',
           refresh_token: 'bench-not-a-token',
+          account_id: id,
         },
       }),
       { mode: 0o600 },
     );
+    if (usedPercent !== undefined) setLimits(profile, usedPercent);
+  };
+  /** What account/rateLimits/read answers for this account from now on. */
+  const setLimits = (profile, usedPercent) => {
+    const file = path.join(root, 'limits', `bench-${profile}`);
+    if (usedPercent === null) return rmSync(file, { force: true });
+    const now = Math.floor(Date.now() / 1000);
+    const bucket = {
+      limitId: 'codex',
+      planType: 'plus',
+      spendControlReached: false,
+      rateLimitReachedType: null,
+      primary: { usedPercent, windowDurationMins: 300, resetsAt: now + 7200 },
+      secondary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: now + 259200 },
+    };
+    return writeFileSync(
+      file,
+      JSON.stringify({
+        accountId: `bench-${profile}`,
+        rateLimits: bucket,
+        rateLimitsByLimitId: { codex: bucket },
+      }),
+    );
+  };
+  const readLimits = (profile) =>
+    call('POST', '/resources/refresh', { provider: 'codex', profile });
+  /** Moves the reading that Nexus itself stored into the past. */
+  const ageLimits = (profile, hours) => {
+    const file = path.join(root, 'data/profiles/codex', profile, 'usage.json');
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    stored.fetched_at = new Date(Date.now() - hours * 3_600_000).toISOString();
+    delete stored.expires_at;
+    writeFileSync(file, JSON.stringify(stored));
+  };
+
+  const conversations = [];
+  if (chats) {
+    await addCodexAccount('chat');
     const titles = ['Plano de testes do checkout', 'Erro 502 no gateway', 'Importação de turmas'];
     for (let index = 0; index < Math.max(projects, 3); index += 1) {
       const project = created[index % projects];
@@ -361,6 +418,10 @@ export async function startWorkBench({
     projects: created,
     agents: started,
     conversations,
+    addCodexAccount,
+    setLimits,
+    readLimits,
+    ageLimits,
     stop,
   };
 }
