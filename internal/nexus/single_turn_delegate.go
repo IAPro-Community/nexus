@@ -17,6 +17,12 @@ type SingleTurnDelegateRequest struct {
 	ProjectID      string
 	Prompt         string
 	PreferProvider string
+	// PreferProfile pins an exact account profile (paired with PreferProvider
+	// or uniquely matched across registered accounts). An explicit profile
+	// fails closed if ineligible instead of silently switching accounts.
+	PreferProfile string
+	// PreferModel overrides the provider model when the CLI declares support.
+	PreferModel string
 	// ExplicitSelection: true when the provider came from a user-facing
 	// selector (not a soft hint). Relaxes only quota evidence (UNKNOWN/
 	// UNSUPPORTED); auth, health, capabilities and rate limits stay hard gates.
@@ -78,6 +84,158 @@ type SingleTurnDelegateResult struct {
 	RuntimeID string `json:"runtime_id,omitempty"`
 }
 
+// SingleTurnResolvedResource is the canonical pre-turn resource resolution
+// shared by the chat preview endpoint and DelegateSingleTurn so the account
+// displayed before a turn never differs from the account actually executed.
+type SingleTurnResolvedResource struct {
+	Provider      string `json:"provider"`
+	Profile       string `json:"profile"`
+	Model         string `json:"model,omitempty"`
+	DisplayName   string `json:"display_name,omitempty"`
+	Source        string `json:"source"` // "explicit_profile" | "explicit_provider" | "scheduler" | "none"
+	Eligible      bool   `json:"eligible"`
+	ExecutionMode string `json:"execution_mode"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDelegateRequest, readOnly bool) (ProviderAccount, string, string, error) {
+	preferProvider := strings.ToLower(strings.TrimSpace(req.PreferProvider))
+	preferProfile := strings.TrimSpace(req.PreferProfile)
+	explicitProvider := ""
+	selectorExplicit := req.ExplicitSelection && (preferProvider != "" || preferProfile != "")
+	if req.Prompt != "" {
+		if provider, ok, resolveErr := n.ResolveRegisteredProviderPreference(req.Prompt, req.CurrentProvider); resolveErr != nil {
+			return ProviderAccount{}, "", "", resolveErr
+		} else if ok {
+			explicitProvider = strings.ToLower(strings.TrimSpace(provider))
+			if preferProvider != "" && !strings.EqualFold(preferProvider, explicitProvider) {
+				preferProfile = ""
+			}
+			preferProvider = explicitProvider
+			selectorExplicit = false
+		}
+	}
+
+	taskReq := ClassifyTaskRequirements(req.Prompt)
+	taskReq.PreferProvider = preferProvider
+	taskReq.ExplicitSelection = selectorExplicit
+	if req.Consult {
+		taskReq.TaskKind = "consultation"
+		taskReq.Role = "reviewer"
+		taskReq.AcceptableRoles = []string{"reviewer", "investigator"}
+		taskReq.Confidence = "HIGH"
+	}
+	modeDef, ok := AgentModeForRole(taskReq.Role)
+	if !ok {
+		return ProviderAccount{}, "", "", fmt.Errorf("delegated specialist role %q is not registered", taskReq.Role)
+	}
+	taskReq.Role = modeDef.Role
+	resourceReq := taskReq
+	resourceReq.RequiredCapabilities = []string{"headless", "submit_prompt"}
+	if readOnly {
+		resourceReq.RequiredCapabilities = append(resourceReq.RequiredCapabilities, "read_only_review")
+	}
+
+	accounts, err := n.ListResourcesContext(ctx)
+	if err != nil {
+		return ProviderAccount{}, "", "", err
+	}
+	policy := PolicyBalanced
+	if preferProfile != "" {
+		matched := make([]ProviderAccount, 0, len(accounts))
+		for _, account := range accounts {
+			if !strings.EqualFold(account.Profile, preferProfile) {
+				continue
+			}
+			if preferProvider != "" && !strings.EqualFold(account.Provider, preferProvider) {
+				continue
+			}
+			matched = append(matched, account)
+		}
+		if len(matched) == 0 {
+			return ProviderAccount{}, "explicit_profile", "", fmt.Errorf("explicitly requested account %s is not registered for this provider", preferProfile)
+		}
+		rec := RecommendResources(matched, resourceReq, PolicyPreferProvider)
+		if rec.Recommended == nil {
+			return ProviderAccount{}, "explicit_profile", "", fmt.Errorf("explicitly requested account %s is not eligible: %s", preferProfile, rec.Explanation)
+		}
+		return rec.Recommended.Account, "explicit_profile", rec.Explanation, nil
+	}
+
+	candidateAccounts := accounts
+	source := "scheduler"
+	if preferProvider != "" {
+		policy = PolicyPreferProvider
+		preferred := make([]ProviderAccount, 0, len(accounts))
+		for _, account := range accounts {
+			if strings.EqualFold(account.Provider, preferProvider) {
+				preferred = append(preferred, account)
+			}
+		}
+		preferredRecommendation := RecommendResources(preferred, resourceReq, policy)
+		if preferredRecommendation.Recommended != nil {
+			candidateAccounts = preferred
+			source = "explicit_provider"
+		} else if explicitProvider != "" {
+			capability := "write-capable"
+			if readOnly {
+				capability = "read-only"
+			}
+			return ProviderAccount{}, "explicit_provider", "", fmt.Errorf("explicitly requested provider %s has no eligible registered %s resource: %s", explicitProvider, capability, preferredRecommendation.Explanation)
+		} else if selectorExplicit {
+			return ProviderAccount{}, "explicit_provider", "", fmt.Errorf("explicitly requested provider %s has no eligible resource: %s", preferProvider, preferredRecommendation.Explanation)
+		}
+	}
+	recommendation := RecommendResources(candidateAccounts, resourceReq, policy)
+	if recommendation.Recommended == nil && explicitProvider == "" && !selectorExplicit && preferProvider != "" && len(candidateAccounts) != len(accounts) {
+		recommendation = RecommendResources(accounts, resourceReq, policy)
+		source = "scheduler"
+	}
+	if recommendation.Recommended == nil {
+		return ProviderAccount{}, "none", "", fmt.Errorf("no eligible registered resource for delegated turn: %s", recommendation.Explanation)
+	}
+	return recommendation.Recommended.Account, source, recommendation.Explanation, nil
+}
+
+// ResolveSingleTurnResource computes the exact account that would run a turn
+// without launching a CLI, calling an LLM, or spending quota.
+func (n *Nexus) ResolveSingleTurnResource(ctx context.Context, req SingleTurnDelegateRequest) (*SingleTurnResolvedResource, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	mode := strings.ToUpper(strings.TrimSpace(req.ExecutionMode))
+	if mode != "YOLO" {
+		mode = "SAFE"
+	}
+	readOnly := mode != "YOLO" || req.Consult
+	account, source, explanation, err := n.selectSingleTurnAccount(ctx, req, readOnly)
+	if err != nil {
+		return &SingleTurnResolvedResource{
+			Provider:      strings.ToLower(strings.TrimSpace(req.PreferProvider)),
+			Profile:       strings.TrimSpace(req.PreferProfile),
+			Model:         strings.TrimSpace(req.PreferModel),
+			Source:        source,
+			Eligible:      false,
+			ExecutionMode: mode,
+			Reason:        err.Error(),
+		}, nil
+	}
+	display := account.Provider
+	if account.Profile != "" {
+		display = account.Provider + " · " + account.Profile
+	}
+	return &SingleTurnResolvedResource{
+		Provider:      account.Provider,
+		Profile:       account.Profile,
+		Model:         strings.TrimSpace(req.PreferModel),
+		DisplayName:   display,
+		Source:        source,
+		Eligible:      true,
+		ExecutionMode: mode,
+		Reason:        explanation,
+	}, nil
+}
+
 // DelegateSingleTurn selects a registered resource through the canonical
 // scheduler, creates/reuses a dedicated specialist Agent, executes exactly one
 // headless turn, and returns its output. It never creates a Mission.
@@ -107,17 +265,16 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	}
 
 	preferProvider := strings.ToLower(strings.TrimSpace(req.PreferProvider))
-	explicitProvider := ""
-	// A provider chosen in the surface selector is an explicit user choice too
-	// (chat selectbox, workspace binding). It is honored as a provider
-	// preference and may relax only the quota-evidence gate, never auth/health.
-	selectorExplicit := req.ExplicitSelection && preferProvider != ""
+	selectorExplicit := req.ExplicitSelection && (preferProvider != "" || strings.TrimSpace(req.PreferProfile) != "")
 	if provider, ok, resolveErr := n.ResolveRegisteredProviderPreference(req.Prompt, req.CurrentProvider); resolveErr != nil {
 		return nil, resolveErr
 	} else if ok {
-		explicitProvider = strings.ToLower(strings.TrimSpace(provider))
-		// The explicit user request is authoritative over any softer caller hint.
+		explicitProvider := strings.ToLower(strings.TrimSpace(provider))
+		if preferProvider != "" && !strings.EqualFold(preferProvider, explicitProvider) {
+			req.PreferProfile = ""
+		}
 		preferProvider = explicitProvider
+		req.PreferProvider = explicitProvider
 		selectorExplicit = false
 	}
 
@@ -155,50 +312,10 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	if _, err := validateSingleTurnExecutionMode(readOnly, req.ExecutionMode); err != nil {
 		return nil, err
 	}
-	// Agent specialization owns semantic capabilities. Provider allocation only
-	// hard-gates the transport/runtime capabilities needed for one headless turn.
-	resourceReq := taskReq
-	resourceReq.RequiredCapabilities = []string{"headless", "submit_prompt"}
-	if readOnly {
-		resourceReq.RequiredCapabilities = append(resourceReq.RequiredCapabilities, "read_only_review")
-	}
-
-	accounts, err := n.ListResourcesContext(ctx)
+	selected, _, _, err := n.selectSingleTurnAccount(ctx, req, readOnly)
 	if err != nil {
 		return nil, err
 	}
-	policy := PolicyBalanced
-	candidateAccounts := accounts
-	if preferProvider != "" {
-		policy = PolicyPreferProvider
-		preferred := make([]ProviderAccount, 0, len(accounts))
-		for _, account := range accounts {
-			if strings.EqualFold(account.Provider, preferProvider) {
-				preferred = append(preferred, account)
-			}
-		}
-		preferredRecommendation := RecommendResources(preferred, resourceReq, policy)
-		if preferredRecommendation.Recommended != nil {
-			candidateAccounts = preferred
-		} else if explicitProvider != "" {
-			capability := "write-capable"
-			if readOnly {
-				capability = "read-only"
-			}
-			return nil, fmt.Errorf("explicitly requested provider %s has no eligible registered %s resource: %s", explicitProvider, capability, preferredRecommendation.Explanation)
-		}
-	}
-	recommendation := RecommendResources(candidateAccounts, resourceReq, policy)
-	if recommendation.Recommended == nil && explicitProvider == "" && preferProvider != "" && len(candidateAccounts) != len(accounts) {
-		// A soft preference may reopen the registered pool. An explicit provider
-		// request never does: it fails closed rather than pretending another
-		// provider satisfied the user's instruction.
-		recommendation = RecommendResources(accounts, resourceReq, policy)
-	}
-	if recommendation.Recommended == nil {
-		return nil, fmt.Errorf("no eligible registered resource for delegated turn: %s", recommendation.Explanation)
-	}
-	selected := recommendation.Recommended.Account
 	if req.OnResourceSelected != nil {
 		req.OnResourceSelected(selected.Provider, selected.Profile)
 	}
@@ -233,6 +350,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		}
 		return &SingleTurnDelegateResult{
 			Provider: selected.Provider, Profile: selected.Profile,
+			Model:    strings.TrimSpace(req.PreferModel),
 			SkillIDs: append([]string(nil), skills...), Output: output,
 		}, nil
 	}
@@ -244,6 +362,9 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	cfg, _ := currentAgentConfig(st, agent)
 	cfg.Provider = selected.Provider
 	cfg.Profile = selected.Profile
+	if modelName := strings.TrimSpace(req.PreferModel); modelName != "" {
+		cfg.Model = modelName
+	}
 	cfg.Isolation = "project"
 	cfg.AgentSpec = missionAgentSpec(modeDef.Role, taskReq)
 	if _, err := n.SafeApply(ctx, agent.ID, cfg); err != nil {

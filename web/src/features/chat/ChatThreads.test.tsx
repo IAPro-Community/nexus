@@ -242,7 +242,11 @@ describe('Chat conversations', () => {
       .mockRejectedValue(new Error('caiu a rede'));
     await render();
     await send('Por que falha?');
-    expect(create).toHaveBeenCalledWith('p', 'Por que falha?');
+    expect(create).toHaveBeenCalledWith('p', 'Por que falha?', '', {
+      execution_mode: 'SAFE',
+      model: '',
+      profile: '',
+    });
     expect(thread()).toContain('Por que falha?');
     expect(thread()).toContain('caiu a rede');
 

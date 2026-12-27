@@ -576,9 +576,7 @@
     gap: var(--nx-space-2);
 
     > * {
-      flex: 0 1 auto;
-      width: auto;
-      max-width: min(100%, 240px);
+      min-width: 0;
       min-height: var(--nx-touch-min);
     }
   }

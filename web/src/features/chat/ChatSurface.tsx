@@ -7,6 +7,7 @@ import { asArray } from '../../lib/safeArray';
 import { nexus, NexusAPIError } from '../../nexus/api';
 import { FeatureTour } from '../work/FeatureTour';
 import { ChatThread, type ProviderChoice } from './ChatThread';
+import type { ChatAccountOption } from './ChatControlsBar';
 import { ChatThreadRow } from './ChatThreadRow';
 import { useChatSessions } from './useChatSessions';
 import styles from './ChatSurface.module.scss';
@@ -22,13 +23,13 @@ type OpenThread = { key: string; sessionId: string };
  */
 export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
   const { t } = useTranslation();
-  const { sessions, error, refresh, add, drop } = useChatSessions(projectId);
+  const { sessions, error, refresh, add, replace, drop } = useChatSessions(projectId);
   const [thread, setThread] = useState<OpenThread | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [deleting, setDeleting] = useState('');
   const [providers, setProviders] = useState<ProviderChoice[]>([]);
-  const [provider, setProvider] = useState('');
+  const [accounts, setAccounts] = useState<ChatAccountOption[]>([]);
   const drafts = useRef(0);
 
   useEffect(() => {
@@ -44,6 +45,25 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
         );
       })
       // Without the names the automatic choice still works.
+      .catch(() => undefined);
+    nexus
+      .listResources?.()
+      .then((res) => {
+        if (!current) return;
+        setAccounts(
+          asArray<Record<string, unknown>>(res?.accounts)
+            .filter((item) => typeof item.provider === 'string' && typeof item.profile === 'string')
+            .map((item) => ({
+              provider: String(item.provider),
+              profile: String(item.profile),
+              label:
+                typeof item.display_name === 'string' && item.display_name
+                  ? item.display_name
+                  : `${String(item.provider)} · ${String(item.profile)}`,
+              availability: typeof item.availability === 'string' ? item.availability : undefined,
+            })),
+        );
+      })
       .catch(() => undefined);
     return () => {
       current = false;
@@ -169,14 +189,14 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({ projectId }) => {
             projectId={projectId}
             session={current}
             providers={providers}
-            provider={provider}
-            onProvider={setProvider}
+            accounts={accounts}
             onCreated={(session) => {
               add(session);
               setThread((open) =>
                 open?.key === thread.key ? { ...open, sessionId: session.id } : open,
               );
             }}
+            onSessionUpdated={replace}
             onChanged={() => void refresh()}
           />
         </div>

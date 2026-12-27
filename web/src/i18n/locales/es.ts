@@ -2192,7 +2192,7 @@ export const es = {
     composerPlanTitle: 'El plan de Composer ahora es un documento',
     chatConversationsTitle: 'Conversaciones organizadas en el Chat',
     chatConversationsBody:
-      'Cada conversación recibe un nombre y guarda su propio avance. Elige el agente y el modo junto a Enviar.',
+      'Cada conversación recibe un nombre y guarda su propio avance, agente, cuenta, modelo y modo. Antes de enviar, mira qué cuenta la ejecutará.',
     maestroMissionsScreenTitle: 'Misiones y skills del Maestro',
     maestroMissionsScreenBody:
       'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas.',
@@ -2416,7 +2416,7 @@ export const es = {
       'Los indicadores separan datos observados, previsiones y costos declarados. La falta de muestras no significa cero.',
     chatComposerTitle: 'Escribe tu primera pregunta',
     chatComposerBody:
-      'Cada conversación recibe un nombre y guarda su propio avance. Elige el agente y el modo junto a Enviar.',
+      'Cada conversación recibe un nombre y guarda su propio avance, agente, cuenta, modelo y modo. Antes de enviar, mira qué cuenta la ejecutará.',
     chatTeamProposalTitle: 'Invita a un equipo por el chat',
     chatTeamProposalBody:
       'Pide a agentes distintos analizar y revisar: el chat muestra roles, dependencias, límites y costo antes de aprobar la ejecución.',
@@ -5453,9 +5453,22 @@ export const es = {
     composerEmpty: 'Pregunta algo sobre el proyecto o pide una tarea.',
     providerPreference: 'Agente del próximo mensaje',
     providerAuto: 'Nexus elige el agente',
+    accountPreference: 'Cuenta de esta conversación',
+    accountAuto: 'Cuenta automática',
+    accountUnknown: 'sin definir',
+    modelPreference: 'Modelo de esta conversación',
+    modelAuto: 'Modelo automático',
+    resolvedAccount: 'Cuenta que ejecutará: {{account}}',
+    runningAccount: 'Ejecutando en: {{account}}',
+    resolvedIneligible: 'Cuenta no disponible: {{account}}',
+    resolvedPending: 'Verificando cuenta elegible antes de enviar…',
     executionMode: 'Modo de ejecución',
     executionSafe: 'Seguro: solo lee, no cambia archivos',
     executionYolo: 'Autónomo: cambia archivos sin preguntar',
+    executionSafeConsequence:
+      'Solo lectura — analiza y responde sin modificar archivos del proyecto.',
+    executionYoloConsequence:
+      'Edición directa — puede modificar archivos del proyecto sin pedir confirmación en cada paso.',
     progress: 'Respuesta en curso',
     choosing: 'Eligiendo el agente y la cuenta',
     answering: '{{provider}} está respondiendo',

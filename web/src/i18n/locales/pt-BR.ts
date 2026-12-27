@@ -2186,7 +2186,7 @@ export const ptBR = {
     composerPlanTitle: 'O plano do Composer virou um documento',
     chatConversationsTitle: 'Conversas organizadas no Chat',
     chatConversationsBody:
-      'Cada conversa ganha nome e guarda o próprio andamento. Escolha o agente e o modo ao lado de Enviar.',
+      'Cada conversa ganha nome e guarda o próprio andamento, agente, conta, modelo e modo. Antes de enviar, veja a conta que vai executar.',
     maestroMissionsScreenTitle: 'Missões e skills do Maestro',
     maestroMissionsScreenBody:
       'Acompanhe o que foi enviado ao Maestro, veja o que parou e consulte as skills instaladas.',
@@ -2411,7 +2411,7 @@ export const ptBR = {
       'Os indicadores separam dados observados, projeções e mensalidades declaradas. Sem amostras não significa zero.',
     chatComposerTitle: 'Escreva a primeira pergunta',
     chatComposerBody:
-      'Cada conversa ganha nome e guarda o próprio andamento. Escolha o agente e o modo ao lado de Enviar.',
+      'Cada conversa ganha nome e guarda o próprio andamento, agente, conta, modelo e modo. Antes de enviar, veja a conta que vai executar.',
     chatTeamProposalTitle: 'Convide uma equipe pelo chat',
     chatTeamProposalBody:
       'Peça análise e revisão a agentes diferentes: o chat mostra papéis, dependências, limites e custo antes de você aprovar a execução.',
@@ -5441,9 +5441,22 @@ export const ptBR = {
     composerEmpty: 'Pergunte algo sobre o projeto ou peça uma tarefa.',
     providerPreference: 'Agente da próxima mensagem',
     providerAuto: 'O Nexus escolhe o agente',
+    accountPreference: 'Conta desta conversa',
+    accountAuto: 'Conta automática',
+    accountUnknown: 'não definida',
+    modelPreference: 'Modelo desta conversa',
+    modelAuto: 'Modelo automático',
+    resolvedAccount: 'Conta que vai executar: {{account}}',
+    runningAccount: 'Executando em: {{account}}',
+    resolvedIneligible: 'Conta indisponível: {{account}}',
+    resolvedPending: 'Verificando conta elegível antes de enviar…',
     executionMode: 'Modo de execução',
     executionSafe: 'Seguro: só lê, não altera arquivos',
     executionYolo: 'Autônomo: altera arquivos sem perguntar',
+    executionSafeConsequence:
+      'Somente leitura — analisa e responde sem alterar arquivos do projeto.',
+    executionYoloConsequence:
+      'Edição direta — pode alterar arquivos do projeto sem pedir confirmação a cada passo.',
     progress: 'Resposta em andamento',
     choosing: 'Escolhendo o agente e a conta',
     answering: '{{provider}} está respondendo',

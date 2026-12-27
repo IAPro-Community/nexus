@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -83,17 +84,23 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 		writeJSON(w, http.StatusOK, out)
 	case http.MethodPost:
 		var body struct {
-			Title    string `json:"title"`
-			Provider string `json:"provider"`
+			Title         string `json:"title"`
+			Provider      string `json:"provider"`
+			Profile       string `json:"profile"`
+			Model         string `json:"model"`
+			ExecutionMode string `json:"execution_mode"`
 		}
 		if err := decodeWorkspaceChatBody(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{
-			ProjectID: projectID,
-			Title:     strings.TrimSpace(body.Title),
-			Provider:  strings.TrimSpace(body.Provider),
+			ProjectID:     projectID,
+			Title:         strings.TrimSpace(body.Title),
+			Provider:      strings.TrimSpace(body.Provider),
+			Profile:       strings.TrimSpace(body.Profile),
+			Model:         strings.TrimSpace(body.Model),
+			ExecutionMode: strings.TrimSpace(body.ExecutionMode),
 		})
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -157,20 +164,52 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	case http.MethodPatch:
 		var body struct {
-			Title string `json:"title"`
+			Title         *string `json:"title"`
+			Provider      *string `json:"provider"`
+			Profile       *string `json:"profile"`
+			Model         *string `json:"model"`
+			ExecutionMode *string `json:"execution_mode"`
 		}
 		if err := decodeWorkspaceChatBody(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		title := strings.TrimSpace(body.Title)
-		if title == "" || utf8.RuneCountInString(title) > workspaceChatMaxTitleRunes {
-			writeError(w, http.StatusBadRequest, "title must be 1..200 characters")
+		if body.Title == nil && body.Provider == nil && body.Profile == nil && body.Model == nil && body.ExecutionMode == nil {
+			writeError(w, http.StatusBadRequest, "no fields to update")
 			return
 		}
-		if err := st.UpdateWorkspaceChatSessionTitle(id, title); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
+		if body.Title != nil {
+			title := strings.TrimSpace(*body.Title)
+			if title == "" || utf8.RuneCountInString(title) > workspaceChatMaxTitleRunes {
+				writeError(w, http.StatusBadRequest, "title must be 1..200 characters")
+				return
+			}
+			if err := st.UpdateWorkspaceChatSessionTitle(id, title); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+		}
+		if body.Provider != nil || body.Profile != nil || body.Model != nil || body.ExecutionMode != nil {
+			nextProvider := session.Provider
+			nextProfile := session.Profile
+			nextModel := session.Model
+			nextMode := session.ExecutionMode
+			if body.Provider != nil {
+				nextProvider = strings.TrimSpace(*body.Provider)
+			}
+			if body.Profile != nil {
+				nextProfile = strings.TrimSpace(*body.Profile)
+			}
+			if body.Model != nil {
+				nextModel = strings.TrimSpace(*body.Model)
+			}
+			if body.ExecutionMode != nil {
+				nextMode = strings.TrimSpace(*body.ExecutionMode)
+			}
+			if err := st.UpdateWorkspaceChatSessionControls(id, nextProvider, nextProfile, nextModel, nextMode); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		updated, err := st.GetWorkspaceChatSession(id)
 		if err != nil || updated == nil {
@@ -259,4 +298,100 @@ func (h *NexusHandler) handleWorkspaceChatTurns(w http.ResponseWriter, r *http.R
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "GET or POST required")
 	}
+}
+
+// handleWorkspaceChatResolve previews the exact resource that would run a turn
+// for either a project draft (.../workspace-chat/resolve) or an existing
+// session (.../workspace-chat/sessions/{sid}/resolve) without launching a CLI
+// or spending quota.
+func (h *NexusHandler) handleWorkspaceChatResolve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	parts := workspaceChatParts(r.URL.Path)
+	if len(parts) < 3 || parts[0] == "" || parts[1] != "workspace-chat" {
+		writeError(w, http.StatusNotFound, "invalid workspace chat route")
+		return
+	}
+	projectID := parts[0]
+	var session *store.WorkspaceChatSession
+	if len(parts) == 5 && parts[2] == "sessions" && parts[3] != "" && parts[4] == "resolve" {
+		st := h.projectStore(w)
+		if st == nil {
+			return
+		}
+		var err error
+		session, err = st.GetWorkspaceChatSession(parts[3])
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if session == nil || session.ProjectID != projectID {
+			writeError(w, http.StatusNotFound, "workspace chat session not found")
+			return
+		}
+	} else if !(len(parts) == 3 && parts[2] == "resolve") {
+		writeError(w, http.StatusNotFound, "invalid workspace chat route")
+		return
+	}
+
+	var body struct {
+		Provider      *string `json:"provider"`
+		Profile       *string `json:"profile"`
+		Model         *string `json:"model"`
+		ExecutionMode *string `json:"execution_mode"`
+		Content       string  `json:"content"`
+	}
+	if err := decodeWorkspaceChatBody(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	provider := ""
+	profile := ""
+	model := ""
+	mode := "SAFE"
+	if session != nil {
+		provider = session.Provider
+		profile = session.Profile
+		model = session.Model
+		if session.ExecutionMode != "" {
+			mode = session.ExecutionMode
+		}
+	}
+	if body.Provider != nil {
+		provider = strings.TrimSpace(*body.Provider)
+	}
+	if body.Profile != nil {
+		profile = strings.TrimSpace(*body.Profile)
+	}
+	if body.Model != nil {
+		model = strings.TrimSpace(*body.Model)
+	}
+	if body.ExecutionMode != nil {
+		mode = strings.ToUpper(strings.TrimSpace(*body.ExecutionMode))
+		if mode == "" {
+			mode = "SAFE"
+		}
+		if mode != "SAFE" && mode != "YOLO" {
+			writeError(w, http.StatusBadRequest, "execution_mode must be SAFE or YOLO")
+			return
+		}
+	}
+
+	resolved, err := h.nexus.ResolveSingleTurnResource(r.Context(), nexus.SingleTurnDelegateRequest{
+		ProjectID:         projectID,
+		Prompt:            strings.TrimSpace(body.Content),
+		PreferProvider:    provider,
+		PreferProfile:     profile,
+		PreferModel:       model,
+		ExplicitSelection: provider != "" || profile != "",
+		ExecutionMode:     mode,
+		Consult:           mode != "YOLO",
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, resolved)
 }

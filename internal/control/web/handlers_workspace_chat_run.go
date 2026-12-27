@@ -58,13 +58,15 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	}
 
 	var body struct {
-		Content        string `json:"content"`
-		PreferProvider string `json:"prefer_provider"`
-		IdempotencyKey string `json:"idempotency_key"`
-		// ExecutionMode: "" (SAFE default) keeps write tasks with the Lead;
-		// "YOLO" is the explicit consent to let the delegated specialist
-		// modify files without interactive approvals.
-		ExecutionMode string `json:"execution_mode"`
+		Content        string  `json:"content"`
+		PreferProvider *string `json:"prefer_provider"`
+		PreferProfile  *string `json:"prefer_profile"`
+		PreferModel    *string `json:"prefer_model"`
+		IdempotencyKey string  `json:"idempotency_key"`
+		// ExecutionMode: "" (session default or SAFE) keeps write tasks with
+		// the Lead; "YOLO" is the explicit consent to modify files without
+		// interactive approvals.
+		ExecutionMode *string `json:"execution_mode"`
 	}
 	if err := decodeWorkspaceChatBody(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -75,8 +77,26 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "content must be 1..65536 characters")
 		return
 	}
-	executionMode := strings.ToUpper(strings.TrimSpace(body.ExecutionMode))
-	if executionMode != "" && executionMode != "SAFE" && executionMode != "YOLO" {
+	preferProvider := session.Provider
+	preferProfile := session.Profile
+	preferModel := session.Model
+	executionMode := session.ExecutionMode
+	if body.PreferProvider != nil {
+		preferProvider = strings.TrimSpace(*body.PreferProvider)
+	}
+	if body.PreferProfile != nil {
+		preferProfile = strings.TrimSpace(*body.PreferProfile)
+	}
+	if body.PreferModel != nil {
+		preferModel = strings.TrimSpace(*body.PreferModel)
+	}
+	if body.ExecutionMode != nil {
+		executionMode = strings.ToUpper(strings.TrimSpace(*body.ExecutionMode))
+	}
+	if executionMode == "" {
+		executionMode = "SAFE"
+	}
+	if executionMode != "SAFE" && executionMode != "YOLO" {
 		writeError(w, http.StatusBadRequest, "execution_mode must be SAFE or YOLO")
 		return
 	}
@@ -85,7 +105,34 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusServiceUnavailable, "Nexus is shutting down")
 		return
 	}
-	run, replay, err := st.AdmitWorkspaceChatRun(sessionID, body.IdempotencyKey, content)
+	// Resolve the executing resource before returning 202 so the account
+	// displayed to the user matches the exact account pinned for execution.
+	admittedProvider := preferProvider
+	admittedProfile := preferProfile
+	admittedModel := preferModel
+	if resolved, rerr := h.nexus.ResolveSingleTurnResource(r.Context(), nexus.SingleTurnDelegateRequest{
+		ProjectID:         session.ProjectID,
+		Prompt:            content,
+		PreferProvider:    preferProvider,
+		PreferProfile:     preferProfile,
+		PreferModel:       preferModel,
+		ExplicitSelection: preferProvider != "" || preferProfile != "",
+		ExecutionMode:     executionMode,
+		Consult:           executionMode != "YOLO",
+	}); rerr == nil && resolved != nil && resolved.Eligible {
+		admittedProvider = resolved.Provider
+		admittedProfile = resolved.Profile
+		if resolved.Model != "" {
+			admittedModel = resolved.Model
+		}
+		preferProvider = resolved.Provider
+		preferProfile = resolved.Profile
+	}
+
+	run, replay, err := st.AdmitWorkspaceChatRunWithControls(
+		sessionID, body.IdempotencyKey, content,
+		admittedProvider, admittedProfile, admittedModel, executionMode, "",
+	)
 	if errors.Is(err, store.ErrWorkspaceChatRunActive) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      store.ErrWorkspaceChatRunActive.Error(),
@@ -107,7 +154,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// The cancel handle is registered before the 202 so an explicit cancel
 	// request always finds the live execution.
 	runCtx, finish := h.beginChatExecution(run.ID, run.SessionID)
-	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, strings.TrimSpace(body.PreferProvider), executionMode)
+	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, preferProvider, preferProfile, admittedModel, executionMode)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -116,7 +163,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content, preferProvider, executionMode string) {
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content, preferProvider, preferProfile, preferModel, executionMode string) {
 	defer finish()
 	run := &admitted
 
@@ -156,10 +203,12 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
 		PreferProvider: preferProvider,
-		// The provider selector in the chat is an explicit user choice: a
-		// provider without quota evidence (UNSUPPORTED/UNKNOWN) is allowed
+		PreferProfile:  preferProfile,
+		PreferModel:    preferModel,
+		// The provider/profile selector in the chat is an explicit user choice:
+		// a resource without quota evidence (UNSUPPORTED/UNKNOWN) is allowed
 		// for this turn; auth/health/capabilities remain hard gates.
-		ExplicitSelection: strings.TrimSpace(preferProvider) != "",
+		ExplicitSelection: strings.TrimSpace(preferProvider) != "" || strings.TrimSpace(preferProfile) != "",
 		// Multi-turn memory: the delegated turn sees the prior conversation.
 		// Providers get fresh sessions per turn (durable continuity is the
 		// persisted thread + this transcript), so "e depois disso?" works.
@@ -291,18 +340,20 @@ func workspaceChatProjectID(st *store.Store, sessionID string) string {
 // workspaceRunView is the JSON shape clients poll.
 func workspaceRunView(run *store.WorkspaceChatRun) map[string]any {
 	return map[string]any{
-		"id":           run.ID,
-		"session_id":   run.SessionID,
-		"user_turn_id": run.UserTurnID,
-		"seq":          run.Seq,
-		"status":       run.Status,
-		"agent_id":     run.AgentID,
-		"provider":     run.Provider,
-		"profile":      run.Profile,
-		"runtime_id":   run.RuntimeID,
-		"error":        run.Error,
-		"created_at":   run.CreatedAt,
-		"updated_at":   run.UpdatedAt,
+		"id":             run.ID,
+		"session_id":     run.SessionID,
+		"user_turn_id":   run.UserTurnID,
+		"seq":            run.Seq,
+		"status":         run.Status,
+		"agent_id":       run.AgentID,
+		"provider":       run.Provider,
+		"profile":        run.Profile,
+		"model":          run.Model,
+		"execution_mode": run.ExecutionMode,
+		"runtime_id":     run.RuntimeID,
+		"error":          run.Error,
+		"created_at":     run.CreatedAt,
+		"updated_at":     run.UpdatedAt,
 	}
 }
 

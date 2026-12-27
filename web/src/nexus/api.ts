@@ -214,11 +214,25 @@ export type WorkspaceChatSession = {
   project_id: string;
   title: string;
   provider: string;
+  profile?: string;
+  model?: string;
+  execution_mode?: 'SAFE' | 'YOLO' | string;
   status: 'READY' | 'BLOCKED' | string;
   created_at: string;
   updated_at: string;
   /** In-flight run of this thread, when one is QUEUED/RUNNING. */
   active_run?: WorkspaceChatRunView;
+};
+
+export type WorkspaceChatResolvedResource = {
+  provider: string;
+  profile: string;
+  model?: string;
+  display_name?: string;
+  source: 'explicit_profile' | 'explicit_provider' | 'scheduler' | 'none' | string;
+  eligible: boolean;
+  execution_mode: 'SAFE' | 'YOLO' | string;
+  reason?: string;
 };
 
 export type WorkspaceChatTurn = {
@@ -285,6 +299,8 @@ export type WorkspaceChatRunView = {
   agent_id?: string;
   provider?: string;
   profile?: string;
+  model?: string;
+  execution_mode?: 'SAFE' | 'YOLO' | string;
   runtime_id?: string;
   error?: string;
   created_at: string;
@@ -294,10 +310,21 @@ export type WorkspaceChatRunView = {
 export const nexus = {
   listWorkspaceChatSessions: (projectId: string) =>
     request<WorkspaceChatSession[]>(`/api/v1/projects/${projectId}/workspace-chat/sessions`),
-  createWorkspaceChatSession: (projectId: string, title?: string, provider?: string) =>
+  createWorkspaceChatSession: (
+    projectId: string,
+    title?: string,
+    provider?: string,
+    controls?: { profile?: string; model?: string; execution_mode?: string },
+  ) =>
     request<WorkspaceChatSession>(`/api/v1/projects/${projectId}/workspace-chat/sessions`, {
       method: 'POST',
-      body: JSON.stringify({ title, provider }),
+      body: JSON.stringify({
+        title,
+        provider,
+        ...(controls?.profile ? { profile: controls.profile } : {}),
+        ...(controls?.model ? { model: controls.model } : {}),
+        ...(controls?.execution_mode ? { execution_mode: controls.execution_mode } : {}),
+      }),
     }),
   getWorkspaceChatSession: (projectId: string, sessionId: string) =>
     request<WorkspaceChatSession>(
@@ -307,6 +334,37 @@ export const nexus = {
     request<WorkspaceChatSession>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
       { method: 'PATCH', body: JSON.stringify({ title }) },
+    ),
+  updateWorkspaceChatSessionControls: (
+    projectId: string,
+    sessionId: string,
+    controls: {
+      provider?: string;
+      profile?: string;
+      model?: string;
+      execution_mode?: 'SAFE' | 'YOLO';
+    },
+  ) =>
+    request<WorkspaceChatSession>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
+      { method: 'PATCH', body: JSON.stringify(controls) },
+    ),
+  resolveWorkspaceChatResource: (
+    projectId: string,
+    sessionId: string,
+    controls: {
+      provider?: string;
+      profile?: string;
+      model?: string;
+      execution_mode?: 'SAFE' | 'YOLO';
+      content?: string;
+    },
+  ) =>
+    request<WorkspaceChatResolvedResource>(
+      sessionId
+        ? `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/resolve`
+        : `/api/v1/projects/${projectId}/workspace-chat/resolve`,
+      { method: 'POST', body: JSON.stringify(controls) },
     ),
   deleteWorkspaceChatSession: (projectId: string, sessionId: string) =>
     request<{ deleted: boolean }>(
@@ -330,6 +388,7 @@ export const nexus = {
     preferProvider?: string,
     signal?: AbortSignal,
     executionMode?: string,
+    controls?: { preferProfile?: string; preferModel?: string },
   ) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
@@ -338,7 +397,10 @@ export const nexus = {
         body: JSON.stringify({
           content,
           idempotency_key: idempotencyKey,
-          ...(preferProvider ? { prefer_provider: preferProvider } : {}),
+          // Empty means "automatic"; leaving it out means "as saved".
+          prefer_provider: preferProvider,
+          prefer_profile: controls?.preferProfile,
+          prefer_model: controls?.preferModel,
           ...(executionMode ? { execution_mode: executionMode } : {}),
         }),
         signal,

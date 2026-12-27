@@ -37,10 +37,19 @@ export function useChatSessions(projectId: string) {
     setSessions((current) => [session, ...(current ?? [])]);
   }, []);
 
+  const replace = useCallback((updated: WorkspaceChatSession) => {
+    turn.current += 1;
+    setSessions((current) =>
+      (current ?? []).map((session) =>
+        session.id === updated.id ? { ...session, ...updated } : session,
+      ),
+    );
+  }, []);
+
   const drop = useCallback((id: string) => {
     turn.current += 1;
     setSessions((current) => (current ?? []).filter((session) => session.id !== id));
   }, []);
 
-  return { sessions, error, refresh, add, drop };
+  return { sessions, error, refresh, add, replace, drop };
 }

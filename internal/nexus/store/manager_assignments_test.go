@@ -347,12 +347,12 @@ func managerPre0052Store(t *testing.T, path string, seed []ManagerAssignment) *S
 	if _, err := s.db.Exec(`PRAGMA wal_autocheckpoint=0`); err != nil {
 		t.Fatalf("disable WAL auto-checkpoint: %v", err)
 	}
-	for _, stmt := range []string{
+	for _, stmt := range append([]string{
 		`DROP TABLE IF EXISTS manager_assignment_history`,
 		`DROP TABLE IF EXISTS manager_manual_subscription_history`,
 		`DROP TABLE IF EXISTS manager_manual_subscriptions`,
 		`DELETE FROM schema_migrations WHERE version >= 52`,
-	} {
+	}, dropWorkspaceChatControls...) {
 		if _, err := s.db.Exec(stmt); err != nil {
 			t.Fatalf("prepare pre-0052 database (%s): %v", stmt, err)
 		}

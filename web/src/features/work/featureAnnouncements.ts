@@ -370,7 +370,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'chat-conversations',
-    revision: 1,
+    revision: 2,
     surfaces: ['chat'],
     openSurface: 'chat',
     target: '[data-tour="chat-composer"]',

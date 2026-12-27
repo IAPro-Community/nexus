@@ -18,7 +18,12 @@ export const ChatRunStatus: React.FC<{
   const output = useLiveOutput(run?.runtime_id ?? '');
 
   if (run) {
-    const name = providers.find(({ value }) => value === run.provider)?.label ?? run.provider;
+    const baseName = providers.find(({ value }) => value === run.provider)?.label ?? run.provider;
+    const name = baseName
+      ? [run.profile ? `${baseName} · ${run.profile}` : baseName, run.model || '']
+          .filter(Boolean)
+          .join(' · ')
+      : '';
     return (
       <section className={styles.notice} aria-label={t('workspaceChat.progress')}>
         <div className={styles.line}>

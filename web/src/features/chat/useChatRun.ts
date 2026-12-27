@@ -9,7 +9,13 @@ const isOver = (run: WorkspaceChatRunView) =>
   run.status === 'COMPLETED' || run.status === 'FAILED' || run.status === 'CANCELLED';
 const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export type SendOptions = { provider: string; mode: 'SAFE' | 'YOLO' };
+export type SendOptions = {
+  provider: string;
+  profile?: string;
+  model?: string;
+  mode: 'SAFE' | 'YOLO';
+  attachmentIds?: string[];
+};
 
 /**
  * One conversation, one turn at a time. The server owns the turn: leaving the
@@ -97,7 +103,7 @@ export function useChatRun({
   }, [follow, finish]);
 
   const send = useCallback(
-    async (text: string, { provider, mode }: SendOptions) => {
+    async (text: string, { provider, profile, model, mode }: SendOptions) => {
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
@@ -116,9 +122,10 @@ export function useChatRun({
           sessionId,
           text,
           request.current.key,
-          provider || undefined,
+          provider,
           undefined,
           mode,
+          { preferProfile: profile ?? '', preferModel: model ?? '' },
         );
         request.current = null;
         await latest.current.reload(sessionId);

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	controldriver "github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -134,6 +135,12 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	}
 	if agentName != "" {
 		kickoff = providerReadOnlyAgentArgs(providerID, agentName, kickoff)
+	}
+	if modelName := strings.TrimSpace(req.PreferModel); modelName != "" {
+		kickoff, err = controldriver.ApplyLaunchConfiguration(providerID, modelName, nil, kickoff)
+		if err != nil {
+			return "", fmt.Errorf("apply model override for %s: %w", providerID, err)
+		}
 	}
 	kickoff = append(kickoff, providerSpec.ReviewMode...)
 	workspace := ""

@@ -35,13 +35,27 @@ const (
 // the turn shape with the Composer so the ConversationSurface runtime maps
 // events 1:1, but the Composer never reads or writes these rows.
 type WorkspaceChatSession struct {
-	ID        string    `json:"id"`
-	ProjectID string    `json:"project_id"`
-	Title     string    `json:"title"`
-	Provider  string    `json:"provider"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID            string    `json:"id"`
+	ProjectID     string    `json:"project_id"`
+	Title         string    `json:"title"`
+	Provider      string    `json:"provider"`
+	Profile       string    `json:"profile,omitempty"`
+	Model         string    `json:"model,omitempty"`
+	ExecutionMode string    `json:"execution_mode"`
+	Status        string    `json:"status"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+func normalizeWorkspaceChatMode(raw string) (string, error) {
+	mode := strings.ToUpper(strings.TrimSpace(raw))
+	if mode == "" {
+		return "SAFE", nil
+	}
+	if mode != "SAFE" && mode != "YOLO" {
+		return "", fmt.Errorf("execution_mode must be SAFE or YOLO")
+	}
+	return mode, nil
 }
 
 // WorkspaceChatTurn is one append-only conversation entry.
@@ -61,6 +75,14 @@ func (s *Store) CreateWorkspaceChatSession(in WorkspaceChatSession) (*WorkspaceC
 	if _, err := s.GetProject(in.ProjectID); err != nil {
 		return nil, fmt.Errorf("workspace chat project: %w", err)
 	}
+	mode, err := normalizeWorkspaceChatMode(in.ExecutionMode)
+	if err != nil {
+		return nil, err
+	}
+	in.ExecutionMode = mode
+	in.Provider = strings.TrimSpace(in.Provider)
+	in.Profile = strings.TrimSpace(in.Profile)
+	in.Model = strings.TrimSpace(in.Model)
 	if in.ID == "" {
 		in.ID = "wchat_" + ids.NewRuntimeID()
 	}
@@ -70,8 +92,8 @@ func (s *Store) CreateWorkspaceChatSession(in WorkspaceChatSession) (*WorkspaceC
 	now := time.Now().UTC()
 	in.CreatedAt, in.UpdatedAt = now, now
 	if _, err := s.db.Exec(
-		`INSERT INTO workspace_chat_sessions(id,project_id,title,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`,
-		in.ID, in.ProjectID, in.Title, in.Provider, in.Status,
+		`INSERT INTO workspace_chat_sessions(id,project_id,title,provider,profile,model,execution_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		in.ID, in.ProjectID, in.Title, in.Provider, in.Profile, in.Model, in.ExecutionMode, in.Status,
 		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	); err != nil {
 		return nil, fmt.Errorf("create workspace chat session: %w", err)
@@ -84,13 +106,16 @@ func (s *Store) GetWorkspaceChatSession(id string) (*WorkspaceChatSession, error
 	var out WorkspaceChatSession
 	var createdAt, updatedAt string
 	err := s.db.QueryRow(
-		`SELECT id,project_id,title,provider,status,created_at,updated_at FROM workspace_chat_sessions WHERE id=?`, id,
-	).Scan(&out.ID, &out.ProjectID, &out.Title, &out.Provider, &out.Status, &createdAt, &updatedAt)
+		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),status,created_at,updated_at FROM workspace_chat_sessions WHERE id=?`, id,
+	).Scan(&out.ID, &out.ProjectID, &out.Title, &out.Provider, &out.Profile, &out.Model, &out.ExecutionMode, &out.Status, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get workspace chat session: %w", err)
+	}
+	if out.ExecutionMode == "" {
+		out.ExecutionMode = "SAFE"
 	}
 	if out.CreatedAt, err = parseWorkspaceChatTime(createdAt, "created_at"); err != nil {
 		return nil, err
@@ -107,7 +132,7 @@ func (s *Store) ListWorkspaceChatSessions(projectID string, limit int) ([]Worksp
 		limit = 50
 	}
 	rows, err := s.db.Query(
-		`SELECT id,project_id,title,provider,status,created_at,updated_at FROM workspace_chat_sessions WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`,
+		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),status,created_at,updated_at FROM workspace_chat_sessions WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`,
 		projectID, limit,
 	)
 	if err != nil {
@@ -118,8 +143,11 @@ func (s *Store) ListWorkspaceChatSessions(projectID string, limit int) ([]Worksp
 	for rows.Next() {
 		var item WorkspaceChatSession
 		var createdAt, updatedAt string
-		if err := rows.Scan(&item.ID, &item.ProjectID, &item.Title, &item.Provider, &item.Status, &createdAt, &updatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.ProjectID, &item.Title, &item.Provider, &item.Profile, &item.Model, &item.ExecutionMode, &item.Status, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan workspace chat session: %w", err)
+		}
+		if item.ExecutionMode == "" {
+			item.ExecutionMode = "SAFE"
 		}
 		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "created_at"); err != nil {
 			return nil, err
@@ -133,6 +161,27 @@ func (s *Store) ListWorkspaceChatSessions(projectID string, limit int) ([]Worksp
 		return nil, fmt.Errorf("list workspace chat sessions: %w", err)
 	}
 	return out, nil
+}
+
+// UpdateWorkspaceChatSessionControls updates the per-conversation provider,
+// account profile, model and execution mode without affecting other threads.
+func (s *Store) UpdateWorkspaceChatSessionControls(id, provider, profile, model, executionMode string) error {
+	mode, err := normalizeWorkspaceChatMode(executionMode)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.Exec(
+		`UPDATE workspace_chat_sessions SET provider=?, profile=?, model=?, execution_mode=?, updated_at=? WHERE id=?`,
+		strings.TrimSpace(provider), strings.TrimSpace(profile), strings.TrimSpace(model), mode,
+		time.Now().UTC().Format(time.RFC3339Nano), id,
+	)
+	if err != nil {
+		return fmt.Errorf("update workspace chat session controls: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // UpdateWorkspaceChatSessionTitle renames a thread and bumps updated_at.
@@ -272,6 +321,8 @@ type WorkspaceChatRun struct {
 	AgentID        string    `json:"agent_id,omitempty"`
 	Provider       string    `json:"provider,omitempty"`
 	Profile        string    `json:"profile,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	ExecutionMode  string    `json:"execution_mode,omitempty"`
 	RuntimeID      string    `json:"runtime_id,omitempty"`
 	Error          string    `json:"error,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
@@ -285,9 +336,29 @@ var ErrWorkspaceChatRunActive = errors.New("a turn is already running in this co
 // A retry returns the original run with replay=true, even if another run
 // has since started. Only a successful new admission should be dispatched.
 func (s *Store) AdmitWorkspaceChatRun(sessionID, key, content string) (*WorkspaceChatRun, bool, error) {
+	return s.AdmitWorkspaceChatRunWithControls(sessionID, key, content, "", "", "", "SAFE", "")
+}
+
+// AdmitWorkspaceChatRunWithControls admits a turn with its resolved execution
+// resource and optional user-turn payload metadata (e.g., attachments).
+func (s *Store) AdmitWorkspaceChatRunWithControls(sessionID, key, content, provider, profile, model, executionMode, userPayloadJSON string) (*WorkspaceChatRun, bool, error) {
+	mode, err := normalizeWorkspaceChatMode(executionMode)
+	if err != nil {
+		return nil, false, err
+	}
 	return s.createWorkspaceChatRun(WorkspaceChatRun{
-		SessionID: sessionID, IdempotencyKey: strings.TrimSpace(key),
-	}, &WorkspaceChatTurn{SessionID: sessionID, Role: WorkspaceChatUser, Content: content})
+		SessionID:      sessionID,
+		IdempotencyKey: strings.TrimSpace(key),
+		Provider:       strings.TrimSpace(provider),
+		Profile:        strings.TrimSpace(profile),
+		Model:          strings.TrimSpace(model),
+		ExecutionMode:  mode,
+	}, &WorkspaceChatTurn{
+		SessionID:   sessionID,
+		Role:        WorkspaceChatUser,
+		Content:     content,
+		PayloadJSON: userPayloadJSON,
+	})
 }
 
 // CreateWorkspaceChatRun retains the existing API for an already stored turn.
@@ -342,12 +413,15 @@ func (s *Store) createWorkspaceChatRun(in WorkspaceChatRun, user *WorkspaceChatT
 	).Scan(&in.Seq); err != nil {
 		return nil, false, fmt.Errorf("next workspace chat run seq: %w", err)
 	}
+	if in.ExecutionMode == "" {
+		in.ExecutionMode = "SAFE"
+	}
 	now := time.Now().UTC()
 	in.CreatedAt, in.UpdatedAt = now, now
 	_, err = tx.Exec(
-		`INSERT INTO workspace_chat_runs(id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO workspace_chat_runs(id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,model,execution_mode,runtime_id,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.SessionID, in.UserTurnID, in.Seq, in.IdempotencyKey, in.Status,
-		in.AgentID, in.Provider, in.Profile, in.RuntimeID, in.Error,
+		in.AgentID, in.Provider, in.Profile, in.Model, in.ExecutionMode, in.RuntimeID, in.Error,
 		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	)
 	if err != nil {
@@ -363,18 +437,21 @@ type workspaceChatRunReader interface {
 	QueryRow(string, ...any) *sql.Row
 }
 
-const workspaceChatRunSelect = `SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs `
+const workspaceChatRunSelect = `SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,COALESCE(model,''),COALESCE(execution_mode,'SAFE'),runtime_id,error,created_at,updated_at FROM workspace_chat_runs `
 
 func scanWorkspaceChatRun(row *sql.Row) (*WorkspaceChatRun, error) {
 	var out WorkspaceChatRun
 	var createdAt, updatedAt string
 	err := row.Scan(&out.ID, &out.SessionID, &out.UserTurnID, &out.Seq, &out.IdempotencyKey, &out.Status,
-		&out.AgentID, &out.Provider, &out.Profile, &out.RuntimeID, &out.Error, &createdAt, &updatedAt)
+		&out.AgentID, &out.Provider, &out.Profile, &out.Model, &out.ExecutionMode, &out.RuntimeID, &out.Error, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get workspace chat run: %w", err)
+	}
+	if out.ExecutionMode == "" {
+		out.ExecutionMode = "SAFE"
 	}
 	if out.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
 		return nil, err
@@ -503,7 +580,7 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 		limit = 100
 	}
 	rows, err := s.db.Query(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? ORDER BY seq DESC LIMIT ?`,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,COALESCE(model,''),COALESCE(execution_mode,'SAFE'),runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE session_id=? ORDER BY seq DESC LIMIT ?`,
 		sessionID, limit,
 	)
 	if err != nil {
@@ -515,8 +592,11 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 		var item WorkspaceChatRun
 		var createdAt, updatedAt string
 		if err := rows.Scan(&item.ID, &item.SessionID, &item.UserTurnID, &item.Seq, &item.IdempotencyKey, &item.Status,
-			&item.AgentID, &item.Provider, &item.Profile, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
+			&item.AgentID, &item.Provider, &item.Profile, &item.Model, &item.ExecutionMode, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan workspace chat run: %w", err)
+		}
+		if item.ExecutionMode == "" {
+			item.ExecutionMode = "SAFE"
 		}
 		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
 			return nil, err
@@ -534,7 +614,7 @@ func (s *Store) ListWorkspaceChatRuns(sessionID string, limit int) ([]WorkspaceC
 // a previous process.
 func (s *Store) ListActiveWorkspaceChatRuns() ([]WorkspaceChatRun, error) {
 	rows, err := s.db.Query(
-		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE status IN (?,?) ORDER BY created_at`,
+		`SELECT id,session_id,user_turn_id,seq,idempotency_key,status,agent_id,provider,profile,COALESCE(model,''),COALESCE(execution_mode,'SAFE'),runtime_id,error,created_at,updated_at FROM workspace_chat_runs WHERE status IN (?,?) ORDER BY created_at`,
 		WorkspaceChatRunQueued, WorkspaceChatRunRunning,
 	)
 	if err != nil {
@@ -546,8 +626,11 @@ func (s *Store) ListActiveWorkspaceChatRuns() ([]WorkspaceChatRun, error) {
 		var item WorkspaceChatRun
 		var createdAt, updatedAt string
 		if err := rows.Scan(&item.ID, &item.SessionID, &item.UserTurnID, &item.Seq, &item.IdempotencyKey, &item.Status,
-			&item.AgentID, &item.Provider, &item.Profile, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
+			&item.AgentID, &item.Provider, &item.Profile, &item.Model, &item.ExecutionMode, &item.RuntimeID, &item.Error, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan active workspace chat run: %w", err)
+		}
+		if item.ExecutionMode == "" {
+			item.ExecutionMode = "SAFE"
 		}
 		if item.CreatedAt, err = parseWorkspaceChatTime(createdAt, "run created_at"); err != nil {
 			return nil, err

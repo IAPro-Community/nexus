@@ -281,6 +281,16 @@ func TestTokenBarUsageSchemaRecoversMissingTables(t *testing.T) {
 	}
 }
 
+// dropWorkspaceChatControls takes back the columns of migration 0066: a
+// database from before it does not have them.
+var dropWorkspaceChatControls = []string{
+	"ALTER TABLE workspace_chat_sessions DROP COLUMN profile",
+	"ALTER TABLE workspace_chat_sessions DROP COLUMN model",
+	"ALTER TABLE workspace_chat_sessions DROP COLUMN execution_mode",
+	"ALTER TABLE workspace_chat_runs DROP COLUMN model",
+	"ALTER TABLE workspace_chat_runs DROP COLUMN execution_mode",
+}
+
 // TestManualClaudeImportMovesToLocalUsage covers databases that already hold
 // counters from the former manual import.
 func TestManualClaudeImportMovesToLocalUsage(t *testing.T) {
@@ -289,11 +299,11 @@ func TestManualClaudeImportMovesToLocalUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range []string{
+	for _, statement := range append([]string{
 		"INSERT INTO external_claude_messages VALUES('LOCAL_DEFAULT_UNVERIFIED','hash','claude-test',7,3,2,1,'" + formatStoreTime(time.Now().UTC()) + "')",
 		"DROP TABLE local_usage_events", "DROP TABLE local_usage_files", "DROP TABLE local_usage_runs", "DROP TABLE local_usage_preferences",
 		"DELETE FROM schema_migrations WHERE version>=56",
-	} {
+	}, dropWorkspaceChatControls...) {
 		if _, err := st.DB().Exec(statement); err != nil {
 			t.Fatal(err)
 		}

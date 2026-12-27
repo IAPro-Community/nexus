@@ -2173,7 +2173,7 @@ export const en = {
     composerPlanTitle: 'The Composer plan is now a document',
     chatConversationsTitle: 'Organized conversations in Chat',
     chatConversationsBody:
-      'Each conversation gets a name and keeps its own progress. Choose the agent and the mode next to Send.',
+      'Each conversation gets a name and keeps its own progress, agent, account, model and mode. Before you send, see which account will run it.',
     maestroMissionsScreenTitle: 'Maestro missions and skills',
     maestroMissionsScreenBody:
       'Follow what was sent to the Maestro, see what stopped and look up the installed skills.',
@@ -2394,7 +2394,7 @@ export const en = {
       'Indicators keep observed data, forecasts, and declared monthly costs separate. Missing samples do not mean zero.',
     chatComposerTitle: 'Write your first question',
     chatComposerBody:
-      'Each conversation gets a name and keeps its own progress. Choose the agent and the mode next to Send.',
+      'Each conversation gets a name and keeps its own progress, agent, account, model and mode. Before you send, see which account will run it.',
     chatTeamProposalTitle: 'Invite a team through the chat',
     chatTeamProposalBody:
       'Ask different agents to analyze and review: the chat shows roles, dependencies, limits and cost before you approve the run.',
@@ -5399,9 +5399,21 @@ export const en = {
     composerEmpty: 'Ask something about the project or request a task.',
     providerPreference: 'Agent for the next message',
     providerAuto: 'Nexus chooses the agent',
+    accountPreference: 'Account for this conversation',
+    accountAuto: 'Automatic account',
+    accountUnknown: 'unset',
+    modelPreference: 'Model for this conversation',
+    modelAuto: 'Automatic model',
+    resolvedAccount: 'Account that will run: {{account}}',
+    runningAccount: 'Running on: {{account}}',
+    resolvedIneligible: 'Account unavailable: {{account}}',
+    resolvedPending: 'Checking eligible account before sending…',
     executionMode: 'Execution mode',
     executionSafe: 'Safe: reads only, changes no files',
     executionYolo: 'Autonomous: changes files without asking',
+    executionSafeConsequence: 'Read-only — analyzes and answers without modifying project files.',
+    executionYoloConsequence:
+      'Direct editing — may modify project files without asking confirmation at each step.',
     progress: 'Answer in progress',
     choosing: 'Choosing the agent and the account',
     answering: '{{provider}} is answering',

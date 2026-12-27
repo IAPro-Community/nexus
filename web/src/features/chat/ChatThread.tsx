@@ -1,10 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineAlert, Select } from '../../design-system';
+import { Button, InlineAlert } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
-import { nexus, type WorkspaceChatSession, type WorkspaceChatTurn } from '../../nexus/api';
+import {
+  nexus,
+  type WorkspaceChatResolvedResource,
+  type WorkspaceChatSession,
+  type WorkspaceChatTurn,
+} from '../../nexus/api';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
+import { ChatControlsBar, type ChatAccountOption } from './ChatControlsBar';
 import { ChatRunStatus } from './ChatRunStatus';
 import { ChatTeamProposalCard } from './ChatTeamProposalCard';
 import { ChatTeamTracker } from './ChatTeamTracker';
@@ -21,21 +27,102 @@ export const ChatThread: React.FC<{
   /** Absent until the first message: an empty conversation is not worth keeping. */
   session?: WorkspaceChatSession;
   providers: ProviderChoice[];
-  provider: string;
-  onProvider: (id: string) => void;
+  accounts?: ChatAccountOption[];
   onCreated: (session: WorkspaceChatSession) => void;
+  onSessionUpdated?: (session: WorkspaceChatSession) => void;
   onChanged: () => void;
-}> = ({ projectId, session, providers, provider, onProvider, onCreated, onChanged }) => {
+}> = ({ projectId, session, providers, accounts = [], onCreated, onSessionUpdated, onChanged }) => {
   const { t } = useTranslation();
   // Teams need the Mission spine on the server; questions never do.
   const { COMPOSER_FLOW_ENABLED } = useOptionalFeatures();
   const [turns, setTurns] = useState<WorkspaceChatTurn[]>([]);
   const [loading, setLoading] = useState(Boolean(session));
   const [loadError, setLoadError] = useState('');
-  const [mode, setMode] = useState<'SAFE' | 'YOLO'>('SAFE');
+  const [provider, setProvider] = useState(session?.provider ?? '');
+  const [profile, setProfile] = useState(session?.profile ?? '');
+  const [model, setModel] = useState(session?.model ?? '');
+  const [mode, setMode] = useState<'SAFE' | 'YOLO'>(
+    session?.execution_mode === 'YOLO' ? 'YOLO' : 'SAFE',
+  );
+  const [resolved, setResolved] = useState<WorkspaceChatResolvedResource | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const sessionId = useRef(session?.id ?? '');
   const alive = useRef(true);
+
+  // One save at a time: a slow older one must not overwrite the newer choice.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const persistControls = useCallback(
+    (next: { provider: string; profile: string; model: string; mode: 'SAFE' | 'YOLO' }) => {
+      if (!sessionId.current || !nexus.updateWorkspaceChatSessionControls) return;
+      const id = sessionId.current;
+      saving.current = saving.current
+        .then(() =>
+          nexus.updateWorkspaceChatSessionControls(projectId, id, {
+            provider: next.provider,
+            profile: next.profile,
+            model: next.model,
+            execution_mode: next.mode,
+          }),
+        )
+        .then((updated) => {
+          if (alive.current && updated) onSessionUpdated?.(updated);
+        })
+        .catch(() => undefined);
+    },
+    [projectId, onSessionUpdated],
+  );
+
+  const handleProvider = (nextProvider: string) => {
+    const keepProfile =
+      profile &&
+      accounts.some(
+        (account) =>
+          account.provider.toLowerCase() === nextProvider.toLowerCase() &&
+          account.profile === profile,
+      );
+    const next = { provider: nextProvider, profile: keepProfile ? profile : '', model, mode };
+    setProvider(next.provider);
+    setProfile(next.profile);
+    persistControls(next);
+  };
+  const handleAccount = (nextProfile: string, nextProvider: string) => {
+    const next = { provider: nextProvider, profile: nextProfile, model, mode };
+    setProvider(nextProvider);
+    setProfile(nextProfile);
+    persistControls(next);
+  };
+  const handleModelDone = () => {
+    if (model !== (session?.model ?? '')) persistControls({ provider, profile, model, mode });
+  };
+  const handleMode = (nextMode: 'SAFE' | 'YOLO') => {
+    const next = { provider, profile, model, mode: nextMode };
+    setMode(nextMode);
+    persistControls(next);
+  };
+
+  useEffect(() => {
+    if (!nexus.resolveWorkspaceChatResource) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void nexus
+        .resolveWorkspaceChatResource(projectId, sessionId.current, {
+          provider,
+          profile,
+          model,
+          execution_mode: mode,
+        })
+        .then((result) => {
+          if (active && result) setResolved(result);
+        })
+        .catch(() => {
+          if (active) setResolved(null);
+        });
+    }, 150);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [projectId, provider, profile, model, mode]);
 
   const reload = useCallback(
     async (id: string) => {
@@ -66,7 +153,11 @@ export const ChatThread: React.FC<{
 
   const ensureSession = async (text: string) => {
     if (!sessionId.current) {
-      const created = await nexus.createWorkspaceChatSession(projectId, titleFrom(text));
+      const created = await nexus.createWorkspaceChatSession(projectId, titleFrom(text), provider, {
+        profile,
+        model,
+        execution_mode: mode,
+      });
       sessionId.current = created.id;
       if (alive.current) onCreated(created);
     }
@@ -84,7 +175,16 @@ export const ChatThread: React.FC<{
   const working = chat.busy || team.busy;
   const proposed = team.promotion?.status === 'PREPARED' ? team.promotion : null;
 
-  const ask = (text: string) => chat.send(text, { provider, mode });
+  const activeRunLabel = chat.run?.provider
+    ? [
+        chat.run.profile ? `${chat.run.provider} · ${chat.run.profile}` : chat.run.provider,
+        chat.run.model || '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : undefined;
+
+  const ask = (text: string) => chat.send(text, { provider, profile, model, mode });
   const onSend = async ({ text }: { text: string }) => {
     if (working || !text.trim()) return;
     if (COMPOSER_FLOW_ENABLED && isTeamRequest(text)) await team.propose(text, provider);
@@ -126,23 +226,22 @@ export const ChatThread: React.FC<{
         loading={loading}
         emptyLabel={loading || loadError ? ' ' : t('workspaceChat.composerEmpty')}
         composerLeading={
-          <>
-            <Select
-              value={provider}
-              onChange={onProvider}
-              aria-label={t('workspaceChat.providerPreference')}
-              options={[{ value: '', label: t('workspaceChat.providerAuto') }, ...providers]}
-            />
-            <Select
-              value={mode}
-              onChange={(value) => setMode(value === 'YOLO' ? 'YOLO' : 'SAFE')}
-              aria-label={t('workspaceChat.executionMode')}
-              options={[
-                { value: 'SAFE', label: t('workspaceChat.executionSafe') },
-                { value: 'YOLO', label: t('workspaceChat.executionYolo') },
-              ]}
-            />
-          </>
+          <ChatControlsBar
+            providers={providers}
+            accounts={accounts}
+            provider={provider}
+            profile={profile}
+            model={model}
+            mode={mode}
+            resolved={resolved}
+            activeLabel={activeRunLabel}
+            disabled={working}
+            onProvider={handleProvider}
+            onAccount={handleAccount}
+            onModel={setModel}
+            onModelDone={handleModelDone}
+            onMode={handleMode}
+          />
         }
         threadEnd={
           <>
