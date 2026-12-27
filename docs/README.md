@@ -145,6 +145,7 @@ estender o Nexus.
 - [ADR-008: Projeção do HUD Guardian](architecture/ADR-nexus-hud-projection.md)
 - [ADR-009: Congelamento do Provider Contract](architecture/ADR-provider-contract-freeze.md)
 - [ADR-010: Arquitetura do Serviço de Atualizações](architecture/ADR-update-architecture.md)
+- [ADR-011: Navegação no celular](architecture/ADR-phone-navigation.md)
 
 ### 8. Referência & CLI
 
