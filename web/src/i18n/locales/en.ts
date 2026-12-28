@@ -4339,7 +4339,11 @@ export const en = {
     slashContinue: 'Handoff context across different AI providers',
     localAddressTitle: 'Local access on this computer',
     localAddressDescription:
-      'Open this address in a browser on this computer. You do not need to edit the hosts file.',
+      'Use this link in a browser on this computer. No hosts file changes needed.',
+    localSetupTitle: 'Nexus access and startup',
+    localAddressCopy: 'Copy',
+    localAddressCopied: 'Copied',
+    localAddressCopyError: 'Could not copy the address. Select and copy the link manually.',
     autoStartLabel: 'Start when I sign in',
     autoStartDescription: 'Nexus will be available when you sign in to this computer.',
     autoStartError: 'Could not change the startup setting. Try again.',

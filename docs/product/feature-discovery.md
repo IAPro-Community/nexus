@@ -169,8 +169,8 @@ o contrato de catálogo/notificações não deve depender do renderer.
 
 ## Preferências de primeiro uso do Desktop
 
-O endereço local e a opção **Iniciar com o computador** ficam na guia
-**Sistema e versões** do Welcome existente. Não recebem um aviso separado em
-`featureAnnouncements.ts`: são preferências locais do shell nativo, já
-explicadas e acionáveis no próprio fluxo de primeiro uso, sem uma nova área
-de trabalho ou etapa de tour.
+O endereço local, a ação de copiar e a opção **Iniciar com o computador**
+ficam visíveis na **Guia Rápido** do Welcome existente. Não recebem um aviso
+separado em `featureAnnouncements.ts`: são preferências globais do shell e
+atalhos de primeiro uso, não funções de uma superfície de projeto. O próprio
+Welcome mostra e explica os controles sem iniciar uma segunda camada de tour.

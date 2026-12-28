@@ -40,14 +40,31 @@ try {
   browser = session.browser;
   const { page, collectors } = session;
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.__nexusCopiedText = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value) => {
+          window.__nexusCopiedText = value;
+        },
+      },
+    });
+  });
   await page.goto(bootstrapUrl, { waitUntil: 'domcontentloaded' });
   const dialog = page.getByRole('dialog');
   await dialog.waitFor({ state: 'visible' });
-  await page.getByRole('tab').nth(3).click();
+  assert.equal(await page.getByRole('tab').nth(1).getAttribute('aria-selected'), 'true');
+  await dialog.getByRole('heading', { name: 'Provedores nesta máquina' }).waitFor({
+    state: 'visible',
+  });
   const localLink = page.getByRole('link', { name: /nexus\.localhost/i });
   await localLink.waitFor({ state: 'visible' });
   const localAddress = await localLink.getAttribute('href');
   assert.match(localAddress, /^http:\/\/nexus\.localhost(?::\d+)?\/?$/);
+  await page.getByRole('button', { name: 'Copiar' }).click();
+  await page.getByRole('button', { name: 'Copiado' }).waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => window.__nexusCopiedText), localAddress);
   const localAddressResponse = await page.request.get(localAddress);
   assert.equal(localAddressResponse.status(), 200, 'nexus.localhost must reach the local server');
 
@@ -59,26 +76,22 @@ try {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    const imagePath = path.join(output, `welcome-system-${width}x${height}.png`);
+    const imagePath = path.join(output, `welcome-quickstart-${width}x${height}.png`);
     const image = await page.screenshot({ path: imagePath, animations: 'disabled' });
     const layout = await page.evaluate(() => {
       const dialogElement = document.querySelector('[role="dialog"]');
       const link = dialogElement?.querySelector('a[href*="nexus.localhost"]');
       const dialogRect = dialogElement?.getBoundingClientRect();
       const linkRect = link?.getBoundingClientRect();
-      const successBadge = dialogElement?.querySelector('.nx-version-row:nth-child(3) > .nx-badge');
-      const successBadgeStyle = successBadge ? getComputedStyle(successBadge) : null;
+      const copy = dialogElement?.querySelector('[data-tour="welcome-local-setup"] button');
+      const copyRect = copy?.getBoundingClientRect();
       return {
         viewport: [innerWidth, innerHeight],
         theme: document.documentElement.dataset.theme,
         documentWidth: document.documentElement.scrollWidth,
         dialog: dialogRect && [dialogRect.x, dialogRect.y, dialogRect.width, dialogRect.height],
         localLink: linkRect && [linkRect.x, linkRect.y, linkRect.width, linkRect.height],
-        statusBadge: successBadgeStyle && {
-          tone: successBadge?.getAttribute('data-tone'),
-          color: successBadgeStyle.color,
-          background: successBadgeStyle.backgroundColor,
-        },
+        copyButton: copyRect && [copyRect.x, copyRect.y, copyRect.width, copyRect.height],
       };
     });
     const axe = await new AxeBuilder({ page }).analyze();
@@ -95,6 +108,13 @@ try {
         layout.localLink[0] >= 0 &&
         layout.localLink[0] + layout.localLink[2] <= width + 1,
       `local address extends beyond viewport at ${width}px: ${JSON.stringify(layout.localLink)}`,
+    );
+    assert.ok(
+      layout.copyButton &&
+        layout.copyButton[0] >= 0 &&
+        layout.copyButton[0] + layout.copyButton[2] <= width + 1 &&
+        layout.copyButton[3] >= 44,
+      `copy button is clipped or below the touch target at ${width}px: ${JSON.stringify(layout.copyButton)}`,
     );
     assert.equal(
       serious.length,

@@ -8,6 +8,7 @@ import {
   AlertCircle,
   ArrowRight,
   ShieldCheck,
+  Copy,
 } from 'lucide-react';
 import { Dialog, Button, Badge, Switch } from '../../design-system';
 import { OnboardingGuide } from './OnboardingGuide';
@@ -60,10 +61,13 @@ export const WelcomeModal: React.FC<{
     update_available: boolean;
   } | null>(null);
   const [localWebAddress, setLocalWebAddress] = useState<string | null>(null);
+  const [localAddressCopied, setLocalAddressCopied] = useState(false);
+  const [localAddressCopyError, setLocalAddressCopyError] = useState(false);
   const [desktopAutoStart, setDesktopAutoStart] = useState(false);
   const [desktopAutoStartSupported, setDesktopAutoStartSupported] = useState(false);
   const [desktopAutoStartPending, setDesktopAutoStartPending] = useState(false);
   const [desktopAutoStartError, setDesktopAutoStartError] = useState(false);
+  const localAddressLabel = localWebAddress?.replace(/^https?:\/\//, '') ?? '';
 
   useEffect(() => {
     if (!open) return;
@@ -76,7 +80,11 @@ export const WelcomeModal: React.FC<{
         url.pathname = '/';
         url.search = '';
         url.hash = '';
-        if (mounted) setLocalWebAddress(url.origin);
+        if (mounted) {
+          setLocalWebAddress(url.origin);
+          setLocalAddressCopied(false);
+          setLocalAddressCopyError(false);
+        }
       } catch {
         // A remote or malformed origin must not be presented as a local URL.
       }
@@ -124,6 +132,17 @@ export const WelcomeModal: React.FC<{
       setDesktopAutoStartError(true);
     } finally {
       setDesktopAutoStartPending(false);
+    }
+  };
+
+  const copyLocalAddress = async () => {
+    if (!localWebAddress) return;
+    setLocalAddressCopyError(false);
+    try {
+      await navigator.clipboard.writeText(localWebAddress);
+      setLocalAddressCopied(true);
+    } catch {
+      setLocalAddressCopyError(true);
     }
   };
 
@@ -202,6 +221,66 @@ export const WelcomeModal: React.FC<{
             className={styles.panel}
           >
             <div className="nx-welcome-panel">
+              {(localWebAddress || desktopAutoStartSupported) && (
+                <section
+                  className={styles.localSetup}
+                  data-tour="welcome-local-setup"
+                  aria-label={t('welcome.localSetupTitle')}
+                >
+                  {localWebAddress && (
+                    <div className={styles.localAddressCard} data-tour="welcome-local-address">
+                      <strong>{t('welcome.localAddressTitle')}</strong>
+                      <div className={styles.localAddressRow}>
+                        <a className={styles.localAddressLink} href={localWebAddress}>
+                          {localAddressLabel}
+                        </a>
+                        <Button
+                          className={styles.copyButton}
+                          onClick={() => void copyLocalAddress()}
+                        >
+                          {localAddressCopied ? (
+                            <CheckCircle2 aria-hidden="true" size={14} />
+                          ) : (
+                            <Copy aria-hidden="true" size={14} />
+                          )}
+                          {t(
+                            localAddressCopied
+                              ? 'welcome.localAddressCopied'
+                              : 'welcome.localAddressCopy',
+                          )}
+                        </Button>
+                      </div>
+                      <p>{t('welcome.localAddressDescription')}</p>
+                      {localAddressCopyError && (
+                        <p className={styles.setupError} role="alert">
+                          {t('welcome.localAddressCopyError')}
+                        </p>
+                      )}
+                      {localAddressCopied && (
+                        <span className={styles.srOnly} role="status" aria-live="polite">
+                          {t('welcome.localAddressCopied')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {desktopAutoStartSupported && (
+                    <div className={styles.autoStartCard} data-tour="welcome-desktop-autostart">
+                      <Switch
+                        checked={desktopAutoStart}
+                        onChange={(enabled) => void toggleDesktopAutoStart(enabled)}
+                        label={t('welcome.autoStartLabel')}
+                        description={t('welcome.autoStartDescription')}
+                        disabled={desktopAutoStartPending}
+                      />
+                      {desktopAutoStartError && (
+                        <p className={styles.setupError} role="alert">
+                          {t('welcome.autoStartError')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
               <OnboardingGuide
                 providers={providers}
                 readiness={readiness}
@@ -271,29 +350,6 @@ export const WelcomeModal: React.FC<{
           >
             <div className="nx-welcome-panel">
               <h3>{t('welcome.systemTitle')}</h3>
-              {localWebAddress && (
-                <div className={styles.localAddressCard} data-tour="welcome-local-address">
-                  <strong>{t('welcome.localAddressTitle')}</strong>
-                  <a href={localWebAddress}>{localWebAddress}</a>
-                  <p>{t('welcome.localAddressDescription')}</p>
-                </div>
-              )}
-              {desktopAutoStartSupported && (
-                <div className={styles.autoStartCard} data-tour="welcome-desktop-autostart">
-                  <Switch
-                    checked={desktopAutoStart}
-                    onChange={(enabled) => void toggleDesktopAutoStart(enabled)}
-                    label={t('welcome.autoStartLabel')}
-                    description={t('welcome.autoStartDescription')}
-                    disabled={desktopAutoStartPending}
-                  />
-                  {desktopAutoStartError && (
-                    <p className={styles.autoStartError} role="alert">
-                      {t('welcome.autoStartError')}
-                    </p>
-                  )}
-                </div>
-              )}
               <div className="nx-system-versions-card" role="status" aria-live="polite">
                 <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
                 <p>{t(readiness.descriptionKey)}</p>

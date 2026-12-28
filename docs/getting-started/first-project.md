@@ -18,12 +18,14 @@ Sem CLI, o Nexus ainda permite criar o projeto e usar o **Project Shell**. Em pr
 No Web local, use `http://nexus.localhost:13000`. O nome termina em `.localhost`,
 por isso aponta para este computador sem alterar o arquivo `hosts` ou pedir
 permissão de administrador. Se o servidor foi iniciado numa porta personalizada,
-use o link mostrado em **Bem-vindo → Sistema e versões**.
+use o link mostrado em **Bem-vindo → Guia Rápido**; o botão **Copiar**
+coloca o endereço completo na área de transferência.
 
 No Desktop nativo, a mesma tela mostra o endereço local e a opção
-**Iniciar com o computador**. Ela fica desligada até você ativá-la. Quando
-ativada, o Nexus entra em segundo plano e pode ser aberto pela área de
-notificações. O controle funciona no Linux, Windows e macOS Apple Silicon.
+**Iniciar com o computador** na guia **Guia Rápido**. Ela fica desligada até
+você ativá-la. Quando ativada, o Nexus entra em segundo plano e pode ser aberto
+pela área de notificações. O controle funciona no Linux, Windows e macOS Apple
+Silicon.
 
 O primeiro uso não instala ferramentas de IA nem autentica contas por conta
 própria. O guia mostra o que falta e deixa cada instalação, login e execução

@@ -4388,7 +4388,12 @@ export const es = {
     slashContinue: 'Handoff de contexto entre diferentes proveedores de IA',
     localAddressTitle: 'Acceso local en este equipo',
     localAddressDescription:
-      'Abra esta dirección en un navegador de este equipo. No necesita editar el archivo hosts.',
+      'Use este enlace en un navegador de este equipo. No hace falta editar el archivo hosts.',
+    localSetupTitle: 'Acceso e inicio de Nexus',
+    localAddressCopy: 'Copiar',
+    localAddressCopied: 'Copiado',
+    localAddressCopyError:
+      'No se pudo copiar la dirección. Seleccione y copie el enlace manualmente.',
     autoStartLabel: 'Iniciar al entrar al equipo',
     autoStartDescription: 'Nexus estará disponible cuando inicie sesión en este equipo.',
     autoStartError: 'No se pudo cambiar la configuración de inicio. Inténtelo de nuevo.',
