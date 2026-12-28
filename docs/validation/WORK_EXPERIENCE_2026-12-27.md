@@ -14,7 +14,7 @@ teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 | E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado; `remote-access` não foi executada |
 | Aparelho físico | **NÃO VERIFICADO** | o WebKit usado é o do Playwright em Linux, não um iPhone |
 | Desktop Windows e macOS | **NÃO VERIFICADO** | só análise estática cruzada de quatro pacotes; o fluxo de Windows precisa rodar de novo no CI |
-| CI no código final | **NÃO VERIFICADO** | as correções abaixo ainda não foram enviadas |
+| CI no código final | **NÃO VERIFICADO** | o envio de `7dfcce58` falhou por um teste; a correção ainda não foi enviada |
 | Distribuição | **BLOCKED** | nada foi publicado nem assinado |
 
 ## Segunda fase: itens que estavam pendentes
@@ -25,7 +25,7 @@ teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 | Motores | só Chromium | 25/25 jornadas em Chromium e em WebKit |
 | `browser-design-inspect` | falhava | passa sem mudar o teste: o telefone mostra o navegador que está aberto |
 | `docs-search` | não executado | passa contra o site local |
-| `web/dist` | 7999,3 de 8000 KB | 7431,4 de 8000 KB (7% livres), mesmo limite |
+| `web/dist` | 7999,3 de 8000 KB | 7538,9 de 8000 KB (6% livres), mesmo limite |
 | Conversa em outro projeto | exigia trocar de projeto antes | pela busca, pelo botão Novo ou pelo seletor acima da mensagem; o texto escrito vai junto |
 | Parar um agente | 5 ações na avaliação cega | 4 ações, contando digitar o nome; visível com a palavra "Parar" (2 toques) ou pela busca; a confirmação continua |
 | Limite de conta | nunca exercitado | medido, vencido e nunca lido, pela leitura oficial `account/rateLimits/read` de um servidor Codex de teste e pelo SDK real |
@@ -61,7 +61,19 @@ execução das jornadas e dos avaliadores.
 | CI, teste de navegador | `workspace-snapshots` e `mobile-flow` mediam antes de a tela se ajustar ao novo tamanho | esperam o ajuste; a exigência é a mesma |
 | Homologação Windows, `TestMissionAdmissionSettingsReadFailure…` | o cenário do teste não produz erro de leitura no Windows | o cenário agora vale nos dois sistemas e verifica a si mesmo |
 
-Nenhuma verificação foi desligada. O resultado no CI só existe depois do envio.
+Nenhuma verificação foi desligada.
+
+### Falhas do CI em `7dfcce58`
+
+Cinco fluxos falharam pelo mesmo teste, `export-nex-art.test.mjs`: a redução do
+pacote tinha retirado `logo.png`, que o contrato do build mantém por
+compatibilidade. O arquivo voltou (107 KB) e o teste não mudou. A verificação
+de navegador, o CodeQL, o AgentWire e o Remote Connect passaram nesse commit.
+A falha interrompeu a homologação do Windows e impediu, no CI principal, os
+testes de navegador e o desktop Linux: esses resultados ainda não existem.
+
+O defeito passou aqui porque `make web-verify` roda só o `vitest`; os testes
+Node e `check:styles` só rodam em `npm run quality:full`, que é o que o CI usa.
 
 ## Primeira fase: diagnóstico e correções
 
@@ -112,6 +124,7 @@ bancada agora usa sempre o Maestro de teste.
 | Comando | Saída |
 |---|---|
 | `make web-verify` | 0 |
+| `npm run quality:full`, após devolver `logo.png` | 0 |
 | `go test`, 78 pacotes com teste | 0 |
 | `go build`, `go vet` e `go test` de `cmd/nexus-desktop`, `cmd/nexus-hud` e `internal/desktop`, GTK3 e GTK4 | 0 |
 | `golangci-lint`, sem os três pacotes acima | 0 |
