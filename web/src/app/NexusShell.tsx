@@ -338,6 +338,7 @@ export const NexusShell: React.FC<{
         isQuestionOnPage={(runtimeId) =>
           runtimes.some((runtime) => runtime.runtime_id === runtimeId && isOnPage(runtime))
         }
+        aboveTabs={phone && Boolean(questionsOnPage)}
         drawerOpen={notificationDrawerOpen}
         onCloseDrawer={() => setNotificationDrawerOpen(false)}
         onFocusRuntime={(runtimeId) => onFocusRuntime?.(runtimeId)}

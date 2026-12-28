@@ -41,6 +41,8 @@ export const InAppNotificationCenter: React.FC<{
   focusedProjectId?: string;
   /** The page already lists this question: keep it in the history, without a toast. */
   isQuestionOnPage?: (runtimeId: string) => boolean;
+  /** A phone page that is a list: its header has the controls, its end scrolls. */
+  aboveTabs?: boolean;
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
   onFocusRuntime: (runtimeId: string) => void;
@@ -52,6 +54,7 @@ export const InAppNotificationCenter: React.FC<{
   events,
   focusedProjectId,
   isQuestionOnPage,
+  aboveTabs = false,
   drawerOpen = false,
   onCloseDrawer,
   onFocusRuntime,
@@ -225,6 +228,7 @@ export const InAppNotificationCenter: React.FC<{
         createPortal(
           <section
             className="nx-notification-center"
+            data-above-tabs={aboveTabs || undefined}
             role="region"
             aria-label={t('notifications.recent', 'Notificações recentes')}
             aria-live="polite"

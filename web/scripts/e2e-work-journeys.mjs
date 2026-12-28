@@ -617,7 +617,7 @@ await journey('J23', 'keyboard, names, contrast and small screens', async () => 
   return `no serious violation, no overflow at ${widths.sort((a, b) => a - b).join(', ')}`;
 });
 
-await journey('J27', 'the notice of a finished task leaves Send and the tabs free', async () => {
+await journey('J27', 'the notice of a finished task leaves the main controls free', async () => {
   const done = agent('Importador de fotos');
   const start = `/p/${done.projectId}/chat/new`;
   const screens = await Promise.all(
@@ -627,24 +627,35 @@ await journey('J27', 'the notice of a finished task leaves Send and the tabs fre
       { width: 844, height: 390 },
       { width: 820, height: 1180 },
       { width: 1440, height: 900, phone: false },
-    ].map(async (size) => {
+      { width: 390, height: 844, list: '/agents' },
+      { width: 390, height: 844, list: `/p/${done.projectId}` },
+    ].map(async ({ list, ...size }, index) => {
       const page = await openPage({ ...size, start });
-      await page.getByRole('button', { name: 'Enviar', exact: true }).waitFor();
-      return { page, width: size.width };
+      const send = page.getByRole('button', { name: 'Enviar', exact: true });
+      await send.waitFor({ timeout: 20_000 });
+      if (list) {
+        await page.goto(`${bench.origin}${list}`);
+        await page.locator('[data-tab="more"]').waitFor();
+      }
+      return { page, width: size.width, name: `${index}-${size.width}` };
     }),
   );
   // A notice is only for what finishes while the page is open.
   await bench.call('POST', `/agents/${done.id}/stop`, {});
   await bench.call('POST', `/agents/${done.id}/start`, {});
   const covered = await Promise.all(
-    screens.map(async ({ page, width }) => {
+    screens.map(async ({ page, width, name: screen }) => {
       const notice = page.locator('.nx-notification-toast', { hasText: 'Tarefa concluída' });
       await notice.waitFor({ timeout: 20_000 });
       const box = await notice.boundingBox();
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width, `cut at ${width}`);
       const under = await page.evaluate(
         ({ x, y, width: w, height: h }) =>
-          [...document.querySelectorAll('button[aria-label="Enviar"], [data-tab]')]
+          [
+            ...document.querySelectorAll(
+              'button[aria-label="Enviar"], [data-tab], [data-tour="mobile-new-agent"]',
+            ),
+          ]
             .filter((control) => {
               const own = control.getBoundingClientRect();
               return (
@@ -654,13 +665,13 @@ await journey('J27', 'the notice of a finished task leaves Send and the tabs fre
             .map((control) => control.getAttribute('aria-label') || control.textContent),
         box,
       );
-      await page.screenshot({ path: path.join(output, `notice-${width}.png`) });
+      await page.screenshot({ path: path.join(output, `notice-${screen}.png`) });
       await page.context().close();
-      return under.map((name) => `${width}: ${name}`);
+      return under.map((name) => `${screen}: ${name}`);
     }),
   );
   assert.equal(covered.flat().length, 0, `controls under the notice: ${covered.flat().join(', ')}`);
-  return `nothing covered at ${screens.map(({ width }) => width).join(', ')}`;
+  return `nothing covered on ${screens.length} screens: chat at five sizes, both phone lists`;
 });
 
 await journey('J24', 'the chat and the queue do not depend on optional features', async () => {

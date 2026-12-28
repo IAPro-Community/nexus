@@ -91,6 +91,11 @@
   margin-inline: auto;
   pointer-events: none;
 }
+/* The phone's lists keep their buttons at the top: stay above the tabs there. */
+.nx-notification-center[data-above-tabs] {
+  top: auto;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
 .nx-notification-toast {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
