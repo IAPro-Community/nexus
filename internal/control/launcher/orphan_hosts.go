@@ -3,7 +3,9 @@ package launcher
 import (
 	"context"
 	"os"
+	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,9 @@ type HostProcess struct {
 	PID        int
 	RuntimeID  string
 	Executable string
+	// RegistryPaths are the runtime registries this host may belong to, taken
+	// from its own environment rather than from the caller's.
+	RegistryPaths []string
 }
 
 var nexusHostBinaryNames = map[string]struct{}{
@@ -125,7 +130,9 @@ func orphanHostProcesses(hosts []HostProcess, sessions []registry.RuntimeSession
 		if host.PID <= 0 || strings.TrimSpace(host.RuntimeID) == "" {
 			continue
 		}
-		if active[host.RuntimeID] {
+		if active[host.RuntimeID] || slices.ContainsFunc(sessions, func(sess registry.RuntimeSession) bool {
+			return sessionClaimsHost(sess, host)
+		}) {
 			continue
 		}
 		orphans = append(orphans, host)
@@ -148,19 +155,26 @@ func reapLiveHost(host HostProcess) {
 	_ = os.Remove(protocol.EndpointPath(host.RuntimeID))
 }
 
-// ReapOrphanHosts terminates SessionHost processes whose runtime ID is not in
-// an active registry row. Registered RUNNING/STARTING/DETACHED hosts are kept.
+// ReapOrphanHosts terminates SessionHost processes that no registry claims:
+// neither the caller's sessions nor the registry the host itself belongs to.
 func ReapOrphanHosts(sessions []registry.RuntimeSession) int {
 	return ReapOrphanHostsFrom(listControlHostProcesses(), sessions)
 }
 
 // ReapOrphanHostsFrom is the testable entry point for orphan reaping.
 func ReapOrphanHostsFrom(hosts []HostProcess, sessions []registry.RuntimeSession) int {
-	orphans := orphanHostProcesses(hosts, sessions)
-	for _, host := range orphans {
+	reaped := 0
+	for _, host := range orphanHostProcesses(hosts, sessions) {
+		// Checked right before the kill so that a session registered after the
+		// caller took its snapshot is seen too.
+		if hostClaimedByOwner(host) {
+			continue
+		}
+		recordOrphanReap(host)
 		reapLiveHost(host)
+		reaped++
 	}
-	return len(orphans)
+	return reaped
 }
 
 func listControlHostProcesses() []HostProcess {
@@ -178,6 +192,11 @@ func listControlHostProcesses() []HostProcess {
 		strings.TrimSpace(os.Getenv("NEXUS_STATE_DIR")) != "" ||
 		strings.TrimSpace(os.Getenv("AI_MANAGER_DATA_DIR")) != "" ||
 		strings.TrimSpace(os.Getenv("AI_CLI_DATA_DIR")) != ""
+
+	accountHome := ""
+	if account, err := user.Current(); err == nil {
+		accountHome = account.HomeDir
+	}
 
 	self := os.Getpid()
 	var hosts []HostProcess
@@ -207,15 +226,18 @@ func listControlHostProcesses() []HostProcess {
 		if !ok {
 			continue
 		}
-		if envBytes, envErr := os.ReadFile("/proc/" + entry.Name() + "/environ"); envErr == nil {
-			scope := parseHostEnvScope(envBytes)
-			if !hostScopeMatches(scope, curDataDir, curStateDir, explicitIsolated) {
-				continue
-			}
-		} else if explicitIsolated {
+		envBytes, err := os.ReadFile("/proc/" + entry.Name() + "/environ")
+		if err != nil {
+			// Without its environment the owner is unknown; never reap on a guess.
 			continue
 		}
-		hosts = append(hosts, HostProcess{PID: pid, RuntimeID: runtimeID, Executable: normalizeProcExePath(executable)})
+		if !hostScopeMatches(parseHostEnvScope(envBytes), curDataDir, curStateDir, explicitIsolated) {
+			continue
+		}
+		hosts = append(hosts, HostProcess{
+			PID: pid, RuntimeID: runtimeID, Executable: normalizeProcExePath(executable),
+			RegistryPaths: hostRegistryPaths(envBytes, accountHome),
+		})
 	}
 	return hosts
 }
