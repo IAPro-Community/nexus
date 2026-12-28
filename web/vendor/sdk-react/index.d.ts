@@ -19,13 +19,21 @@ export interface HUDProvider {
   source?: string;
   windows?: HUDWindow[];
 }
+export interface HUDCostKindTotal {
+  kind: string;
+  microusd: number;
+  count: number;
+}
 export interface HUDCostSummary {
   evidence: string;
+  token_evidence?: string;
   known_microusd?: number | null;
   known_observation_count?: number;
   estimated_microusd?: number | null;
   unknown_observation_count?: number;
   budget_level?: string;
+  by_kind?: HUDCostKindTotal[];
+  generated_at?: string;
 }
 export interface HUDState {
   providers?: HUDProvider[];
@@ -47,6 +55,7 @@ export interface Labels {
 }
 export interface DisplayProps {
   locale?: string;
+  currency?: string;
   labels?: Partial<Labels>;
 }
 export function ProviderCard(props: DisplayProps & { provider: HUDProvider }): ReactElement;

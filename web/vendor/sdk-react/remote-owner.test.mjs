@@ -47,3 +47,14 @@ test("owner panel has no network or secret rendering during SSR", () => {
   assert.match(html, /Owner settings/);
   assert.doesNotMatch(html, /#rc1=|Approve device/);
 });
+
+test("an accepted owner decision remains unconfirmed until the exact durable grant appears", async () => {
+  const { reconcileOwnerDecision } = await import("./remote-owner-panel.js");
+  const decision = { deviceID: device, scope: "viewer", expiresAt: 200 };
+  const empty = { devices: [], pending: [] };
+  assert.deepEqual(reconcileOwnerDecision(decision, empty, 100), { ...decision, expired: false });
+  assert.deepEqual(reconcileOwnerDecision(decision, { devices: [{ id, scope: "viewer" }] }, 100), { ...decision, expired: false });
+  assert.deepEqual(reconcileOwnerDecision(decision, { devices: [{ id: device, scope: "controller" }] }, 100), { ...decision, expired: false });
+  assert.deepEqual(reconcileOwnerDecision(decision, undefined, 201), { ...decision, expired: true });
+  assert.equal(reconcileOwnerDecision(decision, { devices: [{ id: device, scope: "viewer" }] }, 201), undefined);
+});

@@ -48,45 +48,45 @@ export function ProviderCard({ provider, labels, locale }) {
   );
 }
 
-function money(value, unknown, locale) {
+function money(value, unknown, locale, currency = "USD") {
   if (!Number.isSafeInteger(value) || value < 0) return unknown;
-  return new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 6 }).format(value / 1_000_000);
+  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 6 }).format(value / 1_000_000);
 }
 
-export function CostPanel({ summary, labels, locale }) {
+export function CostPanel({ summary, labels, locale, currency = "USD" }) {
   const l = labelsFor(labels);
   return h("section", { className: "iapro-cost", "aria-label": l.cost },
     h("h3", null, l.cost),
     summary == null || ["EMPTY", "ATTRIBUTION_ONLY", "UNKNOWN"].includes(summary.evidence)
       ? h("p", null, l.unknown)
       : h("dl", null,
-          h("dt", null, l.knownCost), h("dd", null, summary.evidence === "MEASURED" || summary.known_observation_count > 0 || summary.known_microusd > 0 ? money(summary.known_microusd, l.unknown, locale) : l.unknown),
+          h("dt", null, l.knownCost), h("dd", null, summary.evidence === "MEASURED" || summary.known_observation_count > 0 || summary.known_microusd > 0 ? money(summary.known_microusd, l.unknown, locale, currency) : l.unknown),
           summary.estimated_microusd == null ? null : h("dt", null, l.estimatedCost),
-          summary.estimated_microusd == null ? null : h("dd", null, money(summary.estimated_microusd, l.unknown, locale)),
+          summary.estimated_microusd == null ? null : h("dd", null, money(summary.estimated_microusd, l.unknown, locale, currency)),
           h("dt", null, l.unknownCost), h("dd", null, summary.unknown_observation_count ?? l.unknown),
           h("dt", null, l.budget), h("dd", null, summary.budget_level || l.unknown)),
   );
 }
 
-export function AIControl({ state, labels, locale }) {
+export function AIControl({ state, labels, locale, currency = "USD" }) {
   const l = labelsFor(labels);
   const accounts = state.providers || [];
   return h("section", { className: "iapro-control", "aria-label": l.control },
     h("h2", null, l.control),
     accounts.length === 0 ? h("p", null, l.noAccounts) : accounts.map((provider) =>
       h(ProviderCard, { key: JSON.stringify([provider.provider, provider.profile]), provider, labels: l, locale })),
-    h(CostPanel, { summary: state.cost, labels: l, locale }),
+    h(CostPanel, { summary: state.cost, labels: l, locale, currency }),
   );
 }
 
-export function HUD({ state, labels, locale }) {
+export function HUD({ state, labels, locale, currency = "USD" }) {
   const l = labelsFor(labels);
   const focus = state.primary || { kind: "EMPTY" };
   // Focus is chosen by the backend; never recalculate quota or routing here.
   return h("section", { className: "iapro-hud", "aria-label": l.hud },
     h("h2", null, l.hud),
     h("p", { role: "status" }, focus.kind === "EMPTY" ? l.noActivity : [focus.kind, focus.id].filter(Boolean).join(" · ")),
-    h(AIControl, { state, labels: l, locale }),
+    h(AIControl, { state, labels: l, locale, currency }),
   );
 }
 
