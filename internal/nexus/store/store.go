@@ -81,9 +81,6 @@ func (s *Store) migrate() error {
 		if _, err := fmt.Sscanf(name, "%d_", &version); err != nil {
 			continue
 		}
-		applied := false
-		_ = s.db.QueryRow(`SELECT 1 FROM schema_migrations WHERE version=?`, version).Scan(&applied)
-		_ = applied
 		var exists int
 		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, version).Scan(&exists)
 		if err != nil {
@@ -135,7 +132,40 @@ func (s *Store) migrate() error {
 	if err := s.repairAuditLogSchema(); err != nil {
 		return err
 	}
+	if err := s.repairMissionLeaseSchema(); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (s *Store) repairMissionLeaseSchema() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin mission lease repair: %w", err)
+	}
+	defer tx.Rollback()
+
+	cols, exists, err := tableColumns(tx, "mission_runs")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	if !cols["lease_expires_at_unix_ns"] {
+		if _, err := tx.Exec(`ALTER TABLE mission_runs ADD COLUMN lease_expires_at_unix_ns INTEGER`); err != nil {
+			return fmt.Errorf("add mission_runs.lease_expires_at_unix_ns: %w", err)
+		}
+	}
+	if !cols["lease_fence"] {
+		if _, err := tx.Exec(`ALTER TABLE mission_runs ADD COLUMN lease_fence INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add mission_runs.lease_fence: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_mission_runs_lease_ns ON mission_runs(lease_expires_at_unix_ns)`); err != nil {
+		return fmt.Errorf("index mission_runs.lease_expires_at_unix_ns: %w", err)
+	}
+	return tx.Commit()
 }
 
 // splitSQLStatements splits a migration file into executable statements.

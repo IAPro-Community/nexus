@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -654,12 +655,12 @@ func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bo
 			Email     string `json:"email"`
 			ModelName string `json:"model_name"`
 			FiveHour  struct {
-				PercentLeft float64 `json:"percent_left"`
-				ResetsIn    string  `json:"resets_in"`
+				PercentLeft *float64 `json:"percent_left"`
+				ResetsIn    string   `json:"resets_in"`
 			} `json:"five_hour"`
 			Weekly struct {
-				PercentLeft float64 `json:"percent_left"`
-				ResetsIn    string  `json:"resets_in"`
+				PercentLeft *float64 `json:"percent_left"`
+				ResetsIn    string   `json:"resets_in"`
 			} `json:"weekly"`
 			ClaudeFiveHour struct {
 				PercentLeft *float64 `json:"percent_left"`
@@ -670,68 +671,48 @@ func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bo
 				ResetsIn    string   `json:"resets_in"`
 			} `json:"claude_weekly"`
 		}
-		if json.Unmarshal(data, &leg) == nil && (leg.FiveHour.PercentLeft > 0 || leg.Weekly.PercentLeft > 0 || leg.FiveHour.ResetsIn != "" || leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil || leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != "") {
+		if json.Unmarshal(data, &leg) == nil && (leg.FiveHour.PercentLeft != nil || leg.Weekly.PercentLeft != nil || leg.FiveHour.ResetsIn != "" || leg.Weekly.ResetsIn != "" || leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil || leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != "") {
+			legAccount := firstNonEmpty(leg.Account, leg.Email)
+			if authEmail != "" && legAccount != "" && !strings.EqualFold(authEmail, legAccount) {
+				if debug {
+					slog.Debug("AGY readCachedQuotaFiles: legacy account mismatch rejected", "profile", p.Name, "file", file, "cacheAccount", legAccount, "authEmail", authEmail)
+				}
+				continue
+			}
 			if debug {
-				slog.Debug("AGY readCachedQuotaFiles: found legacy format", "profile", p.Name, "file", file, "account", firstNonEmpty(leg.Account, leg.Email), "gemini5h", leg.FiveHour.PercentLeft, "geminiWeekly", leg.Weekly.PercentLeft)
-			}
-			p5h := agyClampPercent(leg.FiveHour.PercentLeft)
-			u5h := 100 - p5h
-			pWk := agyClampPercent(leg.Weekly.PercentLeft)
-			uWk := 100 - pWk
-
-			windows := []model.UsageWindow{
-				{
-					Kind:             "5h",
-					Group:            "gemini",
-					RemainingPercent: &p5h,
-					UsedPercent:      &u5h,
-					ResetDescription: leg.FiveHour.ResetsIn,
-				},
-				{
-					Kind:             "weekly",
-					Group:            "gemini",
-					RemainingPercent: &pWk,
-					UsedPercent:      &uWk,
-					ResetDescription: leg.Weekly.ResetsIn,
-				},
+				slog.Debug("AGY readCachedQuotaFiles: found legacy format", "profile", p.Name, "file", file, "account", legAccount)
 			}
 
-			// Exhausted (0%) is not absent: emit Claude when the legacy section exists.
-			hasClaude := leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil ||
-				leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != ""
-			if hasClaude {
-				c5hVal := 0.0
-				if leg.ClaudeFiveHour.PercentLeft != nil {
-					c5hVal = *leg.ClaudeFiveHour.PercentLeft
+			var windows []model.UsageWindow
+			appendLegacyWindow := func(kind, group string, rawPct *float64, resetsIn string) {
+				if rawPct == nil && resetsIn == "" {
+					return
 				}
-				pC5h := agyClampPercent(c5hVal)
-				uC5h := 100 - pC5h
-				windows = append(windows, model.UsageWindow{
-					Kind:             "claude_5h",
-					Group:            "claude_gpt",
-					RemainingPercent: &pC5h,
-					UsedPercent:      &uC5h,
-					ResetDescription: leg.ClaudeFiveHour.ResetsIn,
-				})
-				cWkVal := 0.0
-				if leg.ClaudeWeekly.PercentLeft != nil {
-					cWkVal = *leg.ClaudeWeekly.PercentLeft
+				w := model.UsageWindow{
+					Kind:             kind,
+					Group:            group,
+					ResetDescription: resetsIn,
 				}
-				pCWk := agyClampPercent(cWkVal)
-				uCWk := 100 - pCWk
-				windows = append(windows, model.UsageWindow{
-					Kind:             "claude_weekly",
-					Group:            "claude_gpt",
-					RemainingPercent: &pCWk,
-					UsedPercent:      &uCWk,
-					ResetDescription: leg.ClaudeWeekly.ResetsIn,
-				})
+				if rawPct != nil && !math.IsNaN(*rawPct) && !math.IsInf(*rawPct, 0) {
+					rem := agyClampPercent(*rawPct)
+					used := 100 - rem
+					w.RemainingPercent = &rem
+					w.UsedPercent = &used
+				}
+				windows = append(windows, w)
 			}
+			appendLegacyWindow("5h", "gemini", leg.FiveHour.PercentLeft, leg.FiveHour.ResetsIn)
+			appendLegacyWindow("weekly", "gemini", leg.Weekly.PercentLeft, leg.Weekly.ResetsIn)
+			appendLegacyWindow("claude_5h", "claude_gpt", leg.ClaudeFiveHour.PercentLeft, leg.ClaudeFiveHour.ResetsIn)
+			appendLegacyWindow("claude_weekly", "claude_gpt", leg.ClaudeWeekly.PercentLeft, leg.ClaudeWeekly.ResetsIn)
 
+			if len(windows) == 0 {
+				continue
+			}
 			snap := model.UsageSnapshot{
 				ProviderID: string(a.ID()),
 				ProfileID:  p.Name,
-				Account:    firstNonEmpty(leg.Account, leg.Email),
+				Account:    legAccount,
 				Status:     model.UsageCached,
 				Source:     model.SourceLocalFiles,
 				ModelName:  leg.ModelName,
@@ -934,7 +915,7 @@ func parseAgyQuotaOutput(output string) ([]model.UsageWindow, bool) {
 		groupName := strings.ToLower(strings.TrimSpace(fields[0]))
 		label := strings.ToLower(strings.TrimSpace(fields[1]))
 		pct, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(fields[2]), "%"), 64)
-		if err != nil {
+		if err != nil || math.IsNaN(pct) || math.IsInf(pct, 0) {
 			continue
 		}
 		pct = agyClampPercent(pct)

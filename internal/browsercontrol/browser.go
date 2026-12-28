@@ -239,9 +239,10 @@ func NormalizeURL(raw string) string {
 	if strings.HasPrefix(lower, "//") {
 		return "https:" + raw
 	}
-	// If it already has an explicit scheme (e.g. ftp://, file://, javascript:, data:, about:)
+	// If it already has an explicit scheme (e.g. ftp://, file://, javascript:, vbscript:, data:, about:)
 	if strings.Contains(raw, "://") ||
 		strings.HasPrefix(lower, "javascript:") ||
+		strings.HasPrefix(lower, "vbscript:") ||
 		strings.HasPrefix(lower, "data:") ||
 		strings.HasPrefix(lower, "about:") ||
 		strings.HasPrefix(lower, "mailto:") {
