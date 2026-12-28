@@ -1,20 +1,69 @@
 # Experiência de trabalho no celular e no computador — evidências de 27/12/2026
 
-Base `9448d9f2`. Código homologado localmente em `318504091c09`; os commits
-seguintes mudam só capturas e documentos. Decisão de navegação:
-[ADR](../architecture/ADR-phone-navigation.md).
+Primeira fase: base `9448d9f2`, código homologado em `318504091c09`. Segunda
+fase, que fechou os itens pendentes: base `b9327483`, código homologado em
+`fb6c3e60`. Os commits seguintes mudam só capturas, documentos e a espera de um
+teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 
 ## Veredictos
 
 | Escopo | Veredicto | Motivo |
 |---|---|---|
-| Técnico local | **GO com ressalvas** | testes e gates da web e do Go passam; os pacotes desktop não compilam nesta máquina (faltam GTK/WebKit de desenvolvimento) e 2 de 30 suítes E2E falham, ver abaixo |
-| UX automatizada | **GO** | 23/23 jornadas; 18/18 objetivos cegos que a bancada permite atingir |
-| E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado |
-| Aparelho físico e WebKit | **NÃO VERIFICADO** | só Chromium emulado |
-| Distribuição | **BLOCKED** | nada foi publicado; falta homologação nativa |
+| Técnico local | **GO** | web, Go, desktop Linux nativo, análise estática e 30 suítes E2E passam no mesmo código |
+| UX automatizada | **GO** | 25/25 jornadas em dois motores; 27/27 objetivos cegos, conferidos no servidor |
+| E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado; `remote-access` não foi executada |
+| Aparelho físico | **NÃO VERIFICADO** | o WebKit usado é o do Playwright em Linux, não um iPhone |
+| Desktop Windows e macOS | **NÃO VERIFICADO** | só análise estática cruzada de quatro pacotes; o fluxo de Windows precisa rodar de novo no CI |
+| CI no código final | **NÃO VERIFICADO** | as correções abaixo ainda não foram enviadas |
+| Distribuição | **BLOCKED** | nada foi publicado nem assinado |
 
-## Diagnóstico e correções
+## Segunda fase: itens que estavam pendentes
+
+| Item | Antes | Agora |
+|---|---|---|
+| Desktop nativo | não compilava nesta máquina | compila, passa em `go vet` e nos testes em contêiner, com GTK3 e GTK4; abre e desenha a tela inicial em tela virtual |
+| Motores | só Chromium | 25/25 jornadas em Chromium e em WebKit |
+| `browser-design-inspect` | falhava | passa sem mudar o teste: o telefone mostra o navegador que está aberto |
+| `docs-search` | não executado | passa contra o site local |
+| `web/dist` | 7999,3 de 8000 KB | 7431,4 de 8000 KB (7% livres), mesmo limite |
+| Conversa em outro projeto | exigia trocar de projeto antes | pela busca, pelo botão Novo ou pelo seletor acima da mensagem; o texto escrito vai junto |
+| Parar um agente | 5 ações na avaliação cega | 4 ações, contando digitar o nome; visível com a palavra "Parar" (2 toques) ou pela busca; a confirmação continua |
+| Limite de conta | nunca exercitado | medido, vencido e nunca lido, pela leitura oficial `account/rateLimits/read` de um servidor Codex de teste e pelo SDK real |
+
+O espaço veio de não publicar ícones repetidos e de compartilhar bibliotecas
+entre a página e a janela do Nex. O custo: a janela do Nex passou a carregar
+373,3 KB ao abrir, eram 337,6 KB. A página principal caiu de 745 para 740,6 KB.
+O build agora também limita o que é carregado ao abrir.
+
+### Defeitos achados nesta fase
+
+| Prioridade | Defeito | Prova |
+|---|---|---|
+| P1 | Parar uma resposta logo depois de enviar não parava o agente: o pedido era recusado enquanto ele abria, e o erro era descartado. Falhava em todas as primeiras tentativas medidas | `sandbox_early_stop_linux_test.go`: 20 s antes, 0,05 s depois; J21 para três vezes no primeiro instante |
+| P1 | Parada pedida pela busca fechava antes da resposta; uma falha passaria em silêncio | `StopAgentButton.test.tsx`; J25 perde o primeiro pedido de propósito |
+| P1 | O resultado de uma segunda tentativa de parar podia não aparecer | visto só no WebKit; J25 |
+| P2 | Ao abrir conversa de outro projeto, a tela podia voltar ao projeto anterior | J26 |
+| P2 | Mensagem que falhou ao enviar se perdia ao trocar de projeto | `ChatLink.test.tsx` |
+| P2 | Conta nunca lida mostrava horário de leitura | `usageModel.test.ts`; J12 |
+| P3 | O seletor de projeto trocava na primeira seta do teclado | `ChatLink.test.tsx` |
+
+| P3 | A idade da leitura do limite ficava escondida em "Detalhes" | três avaliadores; J12 |
+| P3 | "Copiar" aparecia sob uma resposta ainda vazia | `assistantMarkdown.test.tsx` |
+
+Uma revisão independente do código encontrou parte deles; os outros vieram da
+execução das jornadas e dos avaliadores.
+
+### Falhas do CI em `b9327483`
+
+| Falha | Causa | Correção |
+|---|---|---|
+| Community PR Checks, testes de isolamento | o Ubuntu 24.04 do executor bloqueia namespaces sem privilégio | o fluxo libera no executor descartável, como o CI principal já fazia |
+| CI, teste de navegador | `workspace-snapshots` e `mobile-flow` mediam antes de a tela se ajustar ao novo tamanho | esperam o ajuste; a exigência é a mesma |
+| Homologação Windows, `TestMissionAdmissionSettingsReadFailure…` | o cenário do teste não produz erro de leitura no Windows | o cenário agora vale nos dois sistemas e verifica a si mesmo |
+
+Nenhuma verificação foi desligada. O resultado no CI só existe depois do envio.
+
+## Primeira fase: diagnóstico e correções
 
 | Prioridade | Defeito | Situação |
 |---|---|---|
@@ -34,52 +83,58 @@ seguintes mudam só capturas e documentos. Decisão de navegação:
 **Jornadas determinísticas** (`npm --prefix web run test:e2e:work-journeys`):
 servidor, SQLite, Git e PTY reais, 12 projetos e 32 agentes, CLIs de teste.
 
-| Jornadas | Resultado | Observação |
+| | Chromium | WebKit |
 |---|---|---|
-| J01–J18, J20–J24 | PASS | J18 confere só a tela, com papel simulado; a autorização é coberta pelos testes Go |
-| J19 atualização do PWA | PASS | em `test:e2e:pwa-lifecycle` |
-| Resposta ao toque | PASS | p95 de 64 ms com 30 agentes |
+| Jornadas | 25/25 | 25/25 |
+| Resposta ao toque, p95 com 30 agentes | 56 a 96 ms | 48 a 72 ms |
+
+O maior valor veio com os dois motores rodando ao mesmo tempo. J18 confere só a
+tela, com papel simulado; a autorização é coberta pelos testes Go. J19, a
+atualização do PWA, está em `test:e2e:pwa-lifecycle`. Numa execução com três
+bancadas simultâneas, o WebKit passou de 8 s para abrir uma página em J23; passou
+nas execuções com menos carga.
 
 Acessibilidade: nenhuma violação crítica ou séria do axe no início e na busca (320,
 360, 820 e 844 px), na busca do computador e no chat (320 px). Estouro horizontal:
 zero no início nessas larguras e no chat em 320 e 390 px.
 
-O mesmo roteiro no binário de base dá 0/23. **Esse número não compara
-produtos**: o roteiro usa controles que a base não tem e uma falha derruba as
-seguintes. A comparação válida é a dos avaliadores cegos, na tabela do ADR. O
-binário avaliado por eles é anterior a três ajustes finais de tela: repetir a
-resposta enviada no cartão, nome do agente em duas linhas e texto neutro quando
-falta escolher a conta.
+**Demais suítes E2E locais:** as 30 passam em Chromium. Na rodada final, 28 passaram
+de primeira. `smart-layouts` recarregava antes de o servidor gravar o modo
+dividido; agora espera por isso e passou 4 de 4. `hardening-verify` exige que o
+foco volte em 250 ms; falhou uma vez com cinco suítes em paralelo e passou 7 de 7 ao
+repetir, sem mudança. Outras duas (`project-intelligence`
+e `composer-vague`) falharam antes disso porque a bancada encontrava o Maestro
+instalado na máquina, preso numa trava deixada por um processo encerrado. A
+bancada agora usa sempre o Maestro de teste.
 
-**Demais suítes E2E locais:** 27 de 29 passam.
-
-- `browser-design-inspect` falha também na base. Ele encolhe a janela até 390 px
-  com um navegador aberto dentro de Terminais, e no telefone essa aba é a tela de
-  terminal.
-- `docs-search` precisa do site de documentação no ar. Não verificado.
-- `remote-access` não foi executada: exige ambiente externo.
-- Três suítes tinham expectativas vencidas e foram ajustadas ao comportamento
-  atual: `capacity`, `attention-radar-process-api-focus` e `mobile-flow`.
-
-## Gates
+## Gates em `fb6c3e60`
 
 | Comando | Saída |
 |---|---|
 | `make web-verify` | 0 |
-| `vitest run` (3 partes) | 0, 1818 testes |
-| `go test ./...` | 1: só `cmd/nexus-desktop`, `cmd/nexus-hud` e `internal/desktop`, que não compilam aqui; os demais 78 pacotes com teste passam |
-| `golangci-lint`, sem os três pacotes acima | 3 avisos, corrigidos; repetido nos dois pacotes afetados: 0 |
+| `go test`, 78 pacotes com teste | 0 |
+| `go build`, `go vet` e `go test` de `cmd/nexus-desktop`, `cmd/nexus-hud` e `internal/desktop`, GTK3 e GTK4 | 0 |
+| `golangci-lint`, sem os três pacotes acima | 0 |
 | `govulncheck`, sem os três pacotes acima | 0, nenhuma vulnerabilidade |
-| `node scripts/docs-verify.mjs` | 0 |
-| `make quality`, `make security` | não concluem nesta máquina, pelos mesmos três pacotes |
+| `node scripts/docs-verify.mjs`, depois das novas capturas | 0 |
 
 ## Limites conhecidos
 
-- Nenhum provedor de IA real foi chamado: a recepção de arquivos foi provada com
-  CLIs de teste que leem os bytes e devolvem o hash.
-- `web/dist` tem 7999,3 KB de 8000 KB. A próxima mudança na web precisa liberar
-  espaço ou revisar o limite.
-- Começar conversa em outro projeto ainda pede a troca de projeto antes.
+- No telefone, o aviso de tarefa concluída cobre por alguns segundos o botão
+  Enviar e a barra inferior. Visto nas duas rodadas de avaliação; ainda não corrigido.
+- A aba Chat abre a última conversa; uma nova exige "Conversas" e "Nova conversa".
+- Nomes de projeto são cortados no cabeçalho do telefone.
+- A divisão da tela é gravada no servidor meio segundo depois da mudança.
+  Recarregar antes disso volta à divisão anterior.
+
+- Nenhum provedor de IA real foi chamado: arquivos e limites foram provados com
+  CLIs de teste que falam o mesmo protocolo.
+- Uma trava órfã do Maestro 1.3.1 no projeto (`.orquestrador/runtime/*.lock*`)
+  faz cada consulta de estado esperar 5 s, e criar um plano passou de 30 s. A
+  correção cabe ao Maestro.
+- `SandboxAvailable()` responde que há isolamento quando o `bwrap` existe, mesmo
+  que o sistema o bloqueie, como o Ubuntu 24.04 faz por padrão.
+- A janela do Nex não se recupera sozinha se um arquivo da versão anterior sumir.
 - `:global(...)` aninhado em SCSS Modules não funciona neste build. Há usos
   antigos sem efeito em `UsageDiagnosticsPanel`, `AccessCodeGate`,
   `ComposerSurface`, `DirectorAgentPanel` e `NexusShell`.
@@ -93,4 +148,4 @@ NEXUS_E2E_BINARY=$PWD/nexus npm --prefix web run test:e2e:work-journeys
 ```
 
 Avaliação cega: `node web/scripts/usability-driver.mjs serve <pasta> phone <0|1|2>`
-abre a bancada; quem avalia usa só `look`, `tap`, `type` e `report`.
+abre a bancada. WebKit: `NEXUS_E2E_ENGINE=webkit`. Quem avalia usa só `look`, `tap`, `type` e `report`.

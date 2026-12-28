@@ -57,7 +57,22 @@ Mesmos objetivos, nomes e limite de 18 ações; avaliadores novos em cada rodada
 | Achar conversa | 1/3 (21, 12, 14) | 3/3 (3, 3, 3) |
 | Responder com texto | 3/3 (3, 5, 3) | 3/3 (4, 4, 3) |
 | Mandar imagem no chat | 0/3 (18, 14, 12) | 3/3 (18, 9, 14) |
-| Limite restante de uma conta | 0/3 | 0/3: a bancada não tem limite medido |
+| Limite restante de uma conta | 0/3 | 0/3: a bancada não tinha limite medido |
+
+Segunda rodada, em `fb6c3e60`, com contas medida e vencida e conversa em outro
+projeto. O resultado foi conferido no servidor, não só no relato.
+
+| Objetivo | Resultado |
+|---|---|
+| Aprovar o pedido certo | 3/3 (2, 2, 2) |
+| Abrir agente pelo nome | 3/3 (3, 3, 3) |
+| Parar só um agente | 3/3 (4, 4, 4), com confirmação |
+| Achar conversa | 3/3 (3, 3, 3) |
+| Responder com texto | 3/3 (3, 3, 4) |
+| Mandar imagem no chat | 3/3 (13, 8, 13) |
+| Limite restante de uma conta medida | 3/3 (2, 2, 2) |
+| Conta com leitura vencida: a tela não inventa número | 3/3 (7, 6, 7) |
+| Conversa nova em outro projeto | 3/3 (9, 9, 9) |
 
 São três rodadas por versão, com avaliadores automáticos. Mostram direção, não
 significância estatística, e não substituem pessoas com um telefone na mão.
@@ -68,5 +83,9 @@ significância estatística, e não substituem pessoas com um telefone na mão.
   `web/src/app/commands/searchEntries.ts`.
 - O servidor passa a fornecer nomes de agentes e conversas de todos os projetos
   em uma leitura só.
-- Criar uma conversa em outro projeto ainda exige trocar de projeto antes. É o
-  passo mais longo que restou.
+- Uma conversa nova tem endereço próprio, `/p/<projeto>/chat/new`, usado pela
+  busca, pelo botão Novo e pelo seletor de projeto acima da mensagem.
+- "Parar" só aparece na busca quando o nome do agente foi digitado, e abre a
+  mesma confirmação da lista.
+- Mandar imagem e começar conversa continuam os caminhos mais longos: a aba Chat
+  abre a última conversa.
