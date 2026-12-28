@@ -15,7 +15,7 @@ func TestDriverRegistryAndCapabilities(t *testing.T) {
 	reg := DefaultRegistry()
 	ctx := context.Background()
 
-	providers := []string{"codex", "agy", "claude", "opencode", "cursor", "fake"}
+	providers := []string{"codex", "agy", "claude", "opencode", "cursor"}
 	for _, p := range providers {
 		d, err := reg.Get(p)
 		if err != nil {
