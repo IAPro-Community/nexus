@@ -26,6 +26,13 @@ if (first !== 'serve') {
   mkdirSync(dir, { recursive: true });
   const { startWorkBench } = await import('./work-bench.mjs');
   const bench = await startWorkBench({ projects: 12, agents: 32, seed: Number(seed) });
+  // One account read now and one whose last reading is old, both through the
+  // provider's own protocol: what Nexus knows, and what it no longer knows.
+  await bench.addCodexAccount('principal', 28);
+  await bench.readLimits('principal');
+  await bench.addCodexAccount('reserva', 40);
+  await bench.readLimits('reserva');
+  bench.ageLimits('reserva', 3);
   const phone = device === 'phone';
   const context = await bench.browser.newContext({
     storageState: await bench.context.storageState(),
@@ -89,7 +96,18 @@ if (first !== 'serve') {
     });
     return `picture: ${file}\ncontrols on screen (x,y kind words):\n${seen.join('\n')}\n`;
   };
-  const truth = () => ({
+  const chats = async () => {
+    const found = [];
+    for (const { id, name } of bench.projects) {
+      const base = `/projects/${id}/workspace-chat/sessions`;
+      for (const { id: chat, title } of await bench.call('GET', base)) {
+        const turns = await bench.call('GET', `${base}/${chat}/turns`);
+        found.push({ project: name, title, turns: (turns ?? []).map(({ content }) => content) });
+      }
+    }
+    return found;
+  };
+  const truth = async () => ({
     agents: bench.agents.map(({ name, kind, projectId, runtimeId, answer, executed, alive }) => ({
       name,
       kind,
@@ -99,7 +117,7 @@ if (first !== 'serve') {
       executed: executed(),
       alive: alive(),
     })),
-    conversations: bench.conversations.map(({ id, title }) => ({ id, title })),
+    conversations: await chats(),
   });
   const actions = {
     look: async () => '',
@@ -159,10 +177,10 @@ if (first !== 'serve') {
           record({ verb });
           res.end(await look());
         } else if (verb === 'report') {
-          record({ verb, args, truth: truth() });
+          record({ verb, args, truth: await truth() });
           res.end('recorded\n');
         } else if (verb === 'quit') {
-          writeFileSync(path.join(dir, 'truth.json'), JSON.stringify(truth(), null, 1));
+          writeFileSync(path.join(dir, 'truth.json'), JSON.stringify(await truth(), null, 1));
           res.end('bye\n');
           await bench.stop();
           process.exit(0);
