@@ -89,15 +89,17 @@ export class PhoneTerminalViewport {
     private readonly frame: HTMLElement,
     private readonly stage: HTMLElement,
     private readonly host: HTMLElement,
-    private readonly onScale: (whole: boolean) => void,
+    private readonly onScale: (whole: boolean, canZoom?: boolean) => void,
     private readonly onTap?: () => void,
     private readonly onScrollAway?: (away: boolean) => void,
+    private readonly onAlternateScroll?: (lines: number) => boolean,
   ) {
     const options = { capture: true, passive: false } as const;
     frame.addEventListener('touchstart', this.start, options);
     frame.addEventListener('touchmove', this.move, options);
     frame.addEventListener('touchend', this.end, options);
     frame.addEventListener('touchcancel', this.end, options);
+    frame.addEventListener('wheel', this.wheel, { passive: false });
     if (typeof term.onScroll === 'function') {
       this.scrollSub = term.onScroll(() => this.reportScroll());
     }
@@ -110,12 +112,15 @@ export class PhoneTerminalViewport {
     this.frame.removeEventListener('touchmove', this.move, true);
     this.frame.removeEventListener('touchend', this.end, true);
     this.frame.removeEventListener('touchcancel', this.end, true);
+    this.frame.removeEventListener('wheel', this.wheel);
   }
 
   layout(): void {
     if (this.native) {
+      this.scale = 1;
       this.stage.style.cssText = '';
       this.host.style.cssText = '';
+      this.onScale(true, false);
       return;
     }
     const screen = this.host.querySelector<HTMLElement>('.xterm-screen');
@@ -129,7 +134,7 @@ export class PhoneTerminalViewport {
     this.host.style.transform = `scale(${this.scale})`;
     this.stage.style.width = `${width * this.scale}px`;
     this.stage.style.height = `${height * this.scale}px`;
-    this.onScale(this.scale <= fit + 0.001);
+    this.onScale(this.scale <= fit + 0.001, fit < 0.99);
   }
 
   /** The same as pinching, for one finger and for assistive technology. */
@@ -159,6 +164,25 @@ export class PhoneTerminalViewport {
     this.reportScroll();
   }
 
+  isAlternateOrMouseMode(): boolean {
+    if (this.term.buffer?.active?.type === 'alternate') return true;
+    const tracking = this.term.modes?.mouseTrackingMode;
+    return Boolean(tracking && tracking !== 'none');
+  }
+
+  scrollPage(direction: -1 | 1): boolean {
+    if (this.isAlternateOrMouseMode()) {
+      return Boolean(this.onAlternateScroll?.(direction * 5));
+    }
+    if (typeof this.term.scrollPages === 'function') {
+      this.term.scrollPages(direction);
+    } else {
+      this.term.scrollLines(direction * Math.max(1, this.term.rows - 2));
+    }
+    this.reportScroll();
+    return true;
+  }
+
   private zoomTo(scale: number, x: number, y: number): void {
     const box = this.frame.getBoundingClientRect();
     const before = this.scale;
@@ -177,15 +201,27 @@ export class PhoneTerminalViewport {
     const before = this.frame.scrollTop;
     this.frame.scrollTop -= dy;
     const left = -dy - (this.frame.scrollTop - before);
-    const row = (this.host.offsetHeight / Math.max(1, this.term.rows)) * (this.scale || 1);
+    const row =
+      (this.host.offsetHeight / Math.max(1, this.term.rows)) * (this.native ? 1 : this.scale || 1);
     this.carry += left / Math.max(1, row);
     const lines = Math.trunc(this.carry);
     if (lines !== 0) {
       this.carry -= lines;
-      this.term.scrollLines(lines);
+      if (this.isAlternateOrMouseMode()) {
+        this.onAlternateScroll?.(lines);
+      } else {
+        this.term.scrollLines(lines);
+      }
     }
     this.reportScroll();
   }
+
+  private readonly wheel = (event: WheelEvent) => {
+    if (event.ctrlKey || event.metaKey) return;
+    if (event.deltaX === 0 && event.deltaY === 0) return;
+    event.preventDefault();
+    this.pan(-event.deltaX, -event.deltaY);
+  };
 
   private readonly start = (event: TouchEvent) => {
     cancelAnimationFrame(this.frameRequest);

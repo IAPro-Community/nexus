@@ -22,7 +22,7 @@
   padding: 38px 46px;
   border: 1px solid color-mix(in srgb, var(--nx-border-strong) 65%, transparent);
   border-radius: 20px;
-  background: color-mix(in srgb, var(--nx-surface) 72%, transparent);
+  background: var(--nx-surface);
   backdrop-filter: blur(20px);
   box-shadow:
     var(--nx-shadow-modal),
@@ -61,9 +61,7 @@
   font-size: 1.857rem;
   font-weight: 800;
   letter-spacing: -0.03em;
-  background: linear-gradient(135deg, var(--nx-text) 0%, var(--nx-text-soft) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--nx-text);
 }
 .nx-splash-eyebrow {
   font-size: 0.75rem;

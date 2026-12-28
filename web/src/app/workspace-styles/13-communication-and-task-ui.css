@@ -42,6 +42,9 @@
 
 .nx-uui-notification {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: var(--nx-radius-xl);
   border: 1px solid var(--nx-border-strong);
   background: var(--nx-bg-elevated);
@@ -185,8 +188,14 @@
   line-height: 1.5;
   color: var(--nx-text-soft);
   word-break: break-word;
-  max-height: 96px;
+  max-height: 76px;
   overflow-y: auto;
+}
+
+.nx-uui-notification__hint {
+  margin: 4px 0 0;
+  font-size: var(--nx-font-size-2xs);
+  color: var(--nx-muted);
 }
 
 .nx-uui-notification__footer {
@@ -261,6 +270,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
+  min-width: 0;
 }
 
 .nx-uui-input {

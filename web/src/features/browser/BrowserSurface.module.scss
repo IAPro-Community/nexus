@@ -522,7 +522,7 @@
   padding: 0 4px;
   border-radius: var(--nx-radius-md);
   background: var(--nx-accent);
-  color: var(--nx-surface);
+  color: var(--nx-accent-contrast);
   font-size: var(--nx-font-size-caption);
   font-weight: 700;
 }
@@ -1250,5 +1250,27 @@
     &:focus-visible {
       outline: 2px solid var(--nx-focus);
     }
+  }
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .navGroup button,
+  .goButton,
+  .actionsGroup button,
+  .terminalOwnerButton,
+  .addTabButton,
+  .tabCloseButton {
+    min-width: var(--nx-touch-min, 44px);
+    min-height: var(--nx-touch-min, 44px);
+  }
+
+  .addressWrapper {
+    min-height: var(--nx-touch-min, 44px);
+    height: auto;
+  }
+
+  .tabItem {
+    height: auto;
+    min-height: var(--nx-touch-min, 44px);
   }
 }

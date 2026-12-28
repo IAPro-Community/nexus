@@ -34,6 +34,10 @@ import { useNexHubStatus } from './nexHubRouting';
 import { useOptionalFeatures } from '../app/composerFlowFlag';
 
 const DISMISS_AFTER_MS = 7_000;
+const DISMISS_INFO_MS = 5_000;
+
+export type NoticePlacement =
+  'below-topbar' | 'below-terminal-header' | 'below-chat-bar' | 'above-tabs';
 
 export const InAppNotificationCenter: React.FC<{
   runtimes: RuntimeSession[];
@@ -43,6 +47,8 @@ export const InAppNotificationCenter: React.FC<{
   isQuestionOnPage?: (runtimeId: string) => boolean;
   /** A phone page that is a list: its header has the controls, its end scrolls. */
   aboveTabs?: boolean;
+  /** Explicit placement that keeps transient notices clear of headers, Send and tabs. */
+  placement?: NoticePlacement;
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
   onFocusRuntime: (runtimeId: string) => void;
@@ -55,6 +61,7 @@ export const InAppNotificationCenter: React.FC<{
   focusedProjectId,
   isQuestionOnPage,
   aboveTabs = false,
+  placement,
   drawerOpen = false,
   onCloseDrawer,
   onFocusRuntime,
@@ -204,15 +211,20 @@ export const InAppNotificationCenter: React.FC<{
 
   useEffect(() => {
     if (notifications.length === 0) return;
+    const oldest = notifications[notifications.length - 1];
+    const delay = oldest?.tone === 'success' && !oldest.action ? DISMISS_INFO_MS : DISMISS_AFTER_MS;
     const timer = window.setTimeout(
       () => setNotifications((current) => current.slice(0, -1)),
-      DISMISS_AFTER_MS,
+      delay,
     );
     return () => window.clearTimeout(timer);
   }, [notifications]);
 
   const dismiss = (id: string) =>
     setNotifications((current) => current.filter((notification) => notification.id !== id));
+
+  const resolvedPlacement: NoticePlacement =
+    placement ?? (aboveTabs ? 'above-tabs' : 'below-topbar');
 
   const toasts = notifications.filter(
     (notification) =>
@@ -228,7 +240,8 @@ export const InAppNotificationCenter: React.FC<{
         createPortal(
           <section
             className="nx-notification-center"
-            data-above-tabs={aboveTabs || undefined}
+            data-above-tabs={resolvedPlacement === 'above-tabs' || undefined}
+            data-placement={resolvedPlacement}
             role="region"
             aria-label={t('notifications.recent', 'Notificações recentes')}
             aria-live="polite"

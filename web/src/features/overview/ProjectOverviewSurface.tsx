@@ -5,6 +5,7 @@ import { Button, Dialog, InlineAlert } from '../../design-system';
 import { ResourcePicker } from '../../nexus/ResourcePicker';
 import { ProjectHeadContext } from '../../nexus/useProjectHead';
 import { useSessionRole } from '../../shared/useSessionRole';
+import { useCompactViewport } from '../../shared/useCompactViewport';
 import type { Agent, MissionRun, Project, RuntimeSession } from '../../types';
 import { ProjectDiffDialog } from '../agents/ProjectDiffDialog';
 import { ProjectCreateActions } from '../projects/ProjectCreateActions';
@@ -65,6 +66,7 @@ export const ProjectOverviewSurface: React.FC<{
   const { t } = useTranslation();
   const head = useContext(ProjectHeadContext);
   const role = useSessionRole();
+  const compact = useCompactViewport();
   const [stopping, setStopping] = useState('');
   const [diffOpen, setDiffOpen] = useState(false);
   const [diffRevision, setDiffRevision] = useState(0);
@@ -106,7 +108,9 @@ export const ProjectOverviewSurface: React.FC<{
             canReply={role === 'controller'}
             onOpen={open}
             onOpenRun={(run) => onOpenRun?.(run)}
-            action={<FeatureTour projectId={project.id} surface="overview" compact />}
+            action={
+              <FeatureTour projectId={project.id} surface="overview" compact headless={compact} />
+            }
           />
           <OngoingWorkCard
             items={ongoing}

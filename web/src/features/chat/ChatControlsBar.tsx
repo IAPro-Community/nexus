@@ -193,7 +193,7 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
         >
           {toChoose ? t('workspaceChat.accountToChoose') : resolvedText}
         </span>
-        {reason ? <span data-chat-reason>{reason}</span> : null}
+        {reason && (showControls || blocked) ? <span data-chat-reason>{reason}</span> : null}
         {usable.length > 0 ? (
           <span className={styles.usable} data-chat-alternatives>
             {usable.map((option) => (
@@ -215,13 +215,15 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
             {t('workspaceChat.quota', { quota: quotaText(account.quota) })}
           </span>
         ) : null}
-        <span className={styles.consequence} data-chat-mode-consequence data-mode={mode}>
-          {t(
-            mode === 'YOLO'
-              ? 'workspaceChat.executionYoloConsequence'
-              : 'workspaceChat.executionSafeConsequence',
-          )}
-        </span>
+        {showControls || mode === 'YOLO' ? (
+          <span className={styles.consequence} data-chat-mode-consequence data-mode={mode}>
+            {t(
+              mode === 'YOLO'
+                ? 'workspaceChat.executionYoloConsequence'
+                : 'workspaceChat.executionSafeConsequence',
+            )}
+          </span>
+        ) : null}
       </div>
     </div>
   );

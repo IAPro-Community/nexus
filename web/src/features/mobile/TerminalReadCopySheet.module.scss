@@ -95,9 +95,9 @@
   gap: var(--nx-space-2);
   padding: var(--nx-space-1) var(--nx-space-2);
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--nx-border) 50%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--nx-terminal-border) 80%, transparent);
   background: transparent;
-  color: var(--nx-text);
+  color: var(--nx-terminal-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -106,14 +106,14 @@
   @include mixins.focus-visible-ring;
 
   &[data-selected='true'] {
-    background: var(--nx-accent-soft);
-    color: var(--nx-text);
+    background: var(--nx-terminal-selection);
+    color: var(--nx-terminal-text);
   }
 }
 
 .lineNo {
   flex: 0 0 3.5ch;
-  color: var(--nx-muted);
+  color: var(--nx-terminal-muted);
   font-variant-numeric: tabular-nums;
   text-align: right;
   user-select: none;

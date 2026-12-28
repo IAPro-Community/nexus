@@ -7,7 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   CornerDownLeft,
-  Move,
+  SlidersHorizontal,
   Zap,
 } from 'lucide-react';
 import { DEV_SYMBOLS, type TerminalKey } from './terminalKeys';
@@ -115,7 +115,7 @@ export const TerminalKeyRow: React.FC<{
                 onPointerDown={preventBlur}
                 onClick={() => setExpanded((open) => !open)}
               >
-                <Move size={18} strokeWidth={1.75} aria-hidden="true" />
+                <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             </>
           )}
@@ -149,6 +149,12 @@ export const TerminalKeyRow: React.FC<{
           {children}
           {!minimal && !editing && (
             <>
+              {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
+              {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
+              {key('interrupt', 'Ctrl + C', '^C')}
+              {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
+              {key('pageUp', 'Page Up', 'PgUp')}
+              {key('pageDown', 'Page Down', 'PgDn')}
               {onOpenCommands ? (
                 <button
                   type="button"
@@ -232,19 +238,13 @@ export const TerminalKeyRow: React.FC<{
             {extraTab === 'nav' ? (
               <>
                 {key('left', t('mobile.keys.left'), <ArrowLeft size={18} aria-hidden="true" />)}
-                {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
-                {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
                 {key('right', t('mobile.keys.right'), <ArrowRight size={18} aria-hidden="true" />)}
                 {key('shiftLeft', 'Shift + ←', '⇧ ←')}
                 {key('shiftUp', 'Shift + ↑', '⇧ ↑')}
                 {key('shiftDown', 'Shift + ↓', '⇧ ↓')}
                 {key('shiftRight', 'Shift + →', '⇧ →')}
-                {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
-                {key('interrupt', 'Ctrl + C', '^C')}
                 {key('home', 'Home', 'Home')}
                 {key('end', 'End', 'End')}
-                {key('pageUp', 'Page Up', 'PgUp')}
-                {key('pageDown', 'Page Down', 'PgDn')}
                 {key('doubleEsc', 'Esc Esc', 'Esc×2')}
                 {key('eof', 'Ctrl + D', '^D')}
                 {key('clearScreen', 'Ctrl + L', '^L')}

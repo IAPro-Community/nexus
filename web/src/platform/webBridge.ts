@@ -1,5 +1,6 @@
 import { PlatformBridge } from './platformBridge';
 import { safeExternalUrl } from './externalUrl';
+import { isStandaloneMode } from '../shared/standaloneMode';
 import { PlatformCapabilities, FilePickerOptions, NotificationOptions } from './capabilities';
 
 export class WebBridge implements PlatformBridge {
@@ -44,9 +45,19 @@ export class WebBridge implements PlatformBridge {
 
   async openExternal(url: string): Promise<void> {
     const safeUrl = safeExternalUrl(url);
-    if (safeUrl && typeof window !== 'undefined') {
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    if (!safeUrl || typeof window === 'undefined') return;
+    if (isStandaloneMode()) {
+      try {
+        const parsed = new URL(safeUrl, window.location.origin);
+        if (parsed.origin === window.location.origin) {
+          window.location.assign(parsed.href);
+          return;
+        }
+      } catch {
+        // Fall through to window.open for unparseable values.
+      }
     }
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
   }
 
   async getSystemTheme(): Promise<'light' | 'dark' | 'unknown'> {

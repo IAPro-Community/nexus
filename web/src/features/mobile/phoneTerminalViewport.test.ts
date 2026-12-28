@@ -114,6 +114,90 @@ describe('terminal drawn on a phone', () => {
     viewport.dispose();
   });
 
+  it('delegates pan and scrollPage to onAlternateScroll in alternate screen or mouse tracking', () => {
+    const frame = document.createElement('div');
+    Object.defineProperty(frame, 'scrollTop', { get: () => 0, set: () => undefined });
+    const stage = document.createElement('div');
+    const host = document.createElement('div');
+    Object.defineProperty(host, 'offsetHeight', { value: 240, configurable: true });
+    const onAlt = vi.fn(() => true);
+    const scrollLines = vi.fn();
+    const term = {
+      rows: 24,
+      buffer: { active: { type: 'alternate', baseY: 0, viewportY: 0 } },
+      modes: { mouseTrackingMode: 'none' },
+      scrollLines,
+      scrollToBottom: vi.fn(),
+    } as unknown as Terminal;
+    const viewport = new PhoneTerminalViewport(
+      term,
+      frame,
+      stage,
+      host,
+      vi.fn(),
+      undefined,
+      undefined,
+      onAlt,
+    );
+    viewport.native = true;
+    viewport.layout();
+
+    frame.dispatchEvent(touchEvent('touchstart', 50, 100));
+    frame.dispatchEvent(touchEvent('touchmove', 50, 140));
+    frame.dispatchEvent(touchEvent('touchend', 50, 140, false));
+    expect(scrollLines).not.toHaveBeenCalled();
+    expect(onAlt).toHaveBeenCalledWith(-4);
+
+    onAlt.mockClear();
+    expect(viewport.scrollPage(-1)).toBe(true);
+    expect(onAlt).toHaveBeenCalledWith(-5);
+    viewport.dispose();
+  });
+
+  it('scrolls normal buffer with wheel and scrollPage and resets scale when native', () => {
+    const frame = document.createElement('div');
+    Object.defineProperty(frame, 'scrollTop', { get: () => 0, set: () => undefined });
+    const stage = document.createElement('div');
+    const host = document.createElement('div');
+    const screen = document.createElement('div');
+    screen.className = 'xterm-screen';
+    Object.defineProperty(screen, 'offsetWidth', { value: 1000, configurable: true });
+    Object.defineProperty(screen, 'offsetHeight', { value: 240, configurable: true });
+    host.appendChild(screen);
+    Object.defineProperty(frame, 'clientWidth', { value: 390, configurable: true });
+    Object.defineProperty(host, 'offsetHeight', { value: 240, configurable: true });
+    const scrollLines = vi.fn();
+    const scrollPages = vi.fn();
+    const onScale = vi.fn();
+    const term = {
+      rows: 24,
+      buffer: { active: { type: 'normal', baseY: 50, viewportY: 50 } },
+      modes: { mouseTrackingMode: 'none' },
+      scrollLines,
+      scrollPages,
+      scrollToBottom: vi.fn(),
+    } as unknown as Terminal;
+    const viewport = new PhoneTerminalViewport(term, frame, stage, host, onScale);
+
+    viewport.layout();
+    expect(onScale).toHaveBeenLastCalledWith(false, true);
+
+    viewport.native = true;
+    viewport.layout();
+    expect(onScale).toHaveBeenLastCalledWith(true, false);
+
+    const wheelEvent = new Event('wheel', { cancelable: true, bubbles: true }) as WheelEvent;
+    Object.defineProperty(wheelEvent, 'deltaX', { value: 0 });
+    Object.defineProperty(wheelEvent, 'deltaY', { value: -50 });
+    frame.dispatchEvent(wheelEvent);
+    expect(wheelEvent.defaultPrevented).toBe(true);
+    expect(scrollLines).toHaveBeenCalledWith(-5);
+
+    expect(viewport.scrollPage(-1)).toBe(true);
+    expect(scrollPages).toHaveBeenCalledWith(-1);
+    viewport.dispose();
+  });
+
   describe('readTerminalCopyText', () => {
     it('returns empty string for null or empty terminal', () => {
       expect(readTerminalCopyText(null)).toBe('');

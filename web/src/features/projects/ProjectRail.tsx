@@ -28,6 +28,10 @@ export const ProjectRail: React.FC<{
   activeSurface?: string;
   /** Agents and plans of the selected project waiting for an answer. */
   decisions?: number;
+  /** Installed Nexus version reported by the backend; never fabricated. */
+  version?: string;
+  updateAvailable?: boolean;
+  onOpenVersion?: () => void;
   open: boolean;
   onClose: () => void;
   onSelect: (project: Project) => void;
@@ -42,6 +46,9 @@ export const ProjectRail: React.FC<{
   selected,
   activeSurface,
   decisions,
+  version,
+  updateAvailable = false,
+  onOpenVersion,
   open,
   onClose,
   onSelect,
@@ -116,6 +123,11 @@ export const ProjectRail: React.FC<{
     ];
   };
 
+  const knownVersion = version && version !== 'unknown' ? version : '';
+  const versionLabel = updateAvailable
+    ? t('shell.versionPillUpdateLabel', { version: knownVersion })
+    : t('shell.versionPillLabel', { version: knownVersion });
+
   return (
     <>
       <aside
@@ -127,6 +139,23 @@ export const ProjectRail: React.FC<{
         <div className={styles.brand}>
           <img src="./nexus-icon.png" alt="" className={styles.logo} />
           <strong>Nexus</strong>
+          {knownVersion ? (
+            <button
+              type="button"
+              className={styles.versionPill}
+              data-update={updateAvailable ? 'true' : undefined}
+              data-testid="rail-version-pill"
+              title={versionLabel}
+              aria-label={versionLabel}
+              onClick={() => {
+                onOpenVersion?.();
+                onClose();
+              }}
+            >
+              {updateAvailable ? <span className={styles.updateDot} aria-hidden="true" /> : null}
+              <span className={styles.versionText}>{`v${knownVersion}`}</span>
+            </button>
+          ) : null}
           <IconButton className={styles.close} label={t('rail.close')} onClick={onClose}>
             <X size={15} />
           </IconButton>

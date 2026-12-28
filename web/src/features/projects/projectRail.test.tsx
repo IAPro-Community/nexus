@@ -120,4 +120,22 @@ describe('Project rail', () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(document.querySelector('[role="treeitem"]')?.getAttribute('aria-expanded')).toBe('true');
   });
+
+  it('shows the version pill only for a known version and opens general settings', async () => {
+    const onOpenVersion = vi.fn();
+    await render({ version: 'unknown', onOpenVersion });
+    expect(document.querySelector('[data-testid="rail-version-pill"]')).toBeNull();
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+
+    await render({ version: '1.0.1', updateAvailable: true, onOpenVersion });
+    const pill = document.querySelector<HTMLButtonElement>('[data-testid="rail-version-pill"]')!;
+    expect(pill).not.toBeNull();
+    expect(pill.textContent).toBe('v1.0.1');
+    expect(pill.getAttribute('data-update')).toBe('true');
+    expect(pill.getAttribute('aria-label')).toContain('atualização disponível');
+    await click(pill);
+    expect(onOpenVersion).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
+  });
 });

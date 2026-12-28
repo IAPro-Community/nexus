@@ -18,6 +18,7 @@ export const AgentsToolbar: React.FC<{
   onCreateGroup: () => void;
   onReviewDiff: () => void;
   onRefresh: () => void;
+  onNewAgent?: () => void;
 }> = ({
   counts,
   filter,
@@ -30,6 +31,7 @@ export const AgentsToolbar: React.FC<{
   onCreateGroup,
   onReviewDiff,
   onRefresh,
+  onNewAgent,
 }) => {
   const { t } = useTranslation();
   // An empty state is noise, unless it is the one being filtered.
@@ -84,6 +86,11 @@ export const AgentsToolbar: React.FC<{
         <Button data-tour="project-diff-review" onClick={onReviewDiff}>
           <FileDiff size={14} aria-hidden="true" /> {t('agents.reviewDiff')}
         </Button>
+        {onNewAgent ? (
+          <Button tone="brand" onClick={onNewAgent}>
+            <Plus size={14} aria-hidden="true" /> {t('agents.new')}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

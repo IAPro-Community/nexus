@@ -196,6 +196,39 @@ bancada agora usa sempre o Maestro de teste.
   antigos sem efeito em `UsageDiagnosticsPanel`, `AccessCodeGate`,
   `ComposerSurface`, `DirectorAgentPanel` e `NexusShell`.
 
+## Adendo de 28/12/2026 — Pílula da versão e remoção dos limites conhecidos
+
+Todas as alterações foram aplicadas na `release/v1.0.0` preservando o WIP pré-existente do workspace (`internal/core/provider/adapters/codex/`, `nex-v2/`, `browser/`, `auto-restore` e `remote-recovery`).
+
+| Item | Antes | Agora |
+|---|---|---|
+| Pílula da versão | removida do cabeçalho | restaurada no cabeçalho do menu lateral (`ProjectRail`, `[data-testid="rail-version-pill"]`), clicável para *Configurações → Geral*, ocultando `unknown`, com indicador de atualização e leitura unificada via `useSystemInfo()`; a versão na taskbar também ficou clicável |
+| Deck de Atenção no desktop | até 4 cartões expandidos empilhados podiam cobrir `Enviar` | `AttentionNotificationManager` exibe no máximo 1 cartão expandido (`APPROVAL` > `QUESTION` > `ERROR`) + barra compacta de fila (`Anterior`/`Próxima`/`Recolher`), mantendo o `<Toaster>` do Sonner intacto; `Enviar` livre em `1280×720`, `1440×900` e zoom `200%` |
+| Aviso de tarefa concluída | podia cobrir a barra do topo no chat e no terminal do celular | `noticePlacement` explícito (`below-topbar`, `below-terminal-header`, `below-chat-bar`, `above-tabs`), timeout de 5 s para avisos de sucesso sem ação e `X` com alvo de 44 px no mobile; Sonner alinhado ao mesmo deslocamento |
+| Nomes longos no celular | cortados por `max-width: 130px` (`90px` em 360 px) | removidos os limites fixos em `06-responsive-core.css` e `15-context-and-responsive.css`, corrigida a especificidade de `.nx-topbar__context.nx-topbar__context`, `flex: 0 0 auto` em `.nx-topbar__status`, avatar oculto em `<= 480 px`, chevrons ocultos em `<= 360 px`, `ProductUpdatesCenter` movido para o menu `...` (`ProductUpdatesDialog`) no celular e quebra em até 2 linhas (`114 px` úteis em `320 px`, `179 px` em `390 px`, zero corte dos botões da direita) |
+| Nova conversa no chat do celular | exigia *Conversas → Nova conversa* | botão direto `+ Nova` (`[data-tour="chat-phone-new"]`) na `.phoneBar` (ícone com `aria-label` em `< 380 px`), abrindo nova conversa em 1 toque |
+| `:global(...)` em SCSS Modules | 8 arquivos com regras descartadas no build | `web/scripts/css-module-scope.mjs` agora desempacota `:global(...)` sem hashear classes globais nem vazar `:global(` (asserção adicionada em `build.mjs`; 0 ocorrências em `bundle.css` e `nex-v2.css`) |
+| Minificação de `calc()` | `.replace(/ ?\) ?/g, ')')` em `build.mjs` removia espaço antes de `+`/`-`, invalidando 6 regras (incluindo `top:` do Deck) | regex corrigida para preservar espaço antes de `+`/`-` + asserção de build contra `/(?:var|env)\([^)]*\)[+-]/` (`broken calc ops: 0`) |
+| Outros atritos corrigidos | contraste de `.badgeCount` e alvos `< 44 px` no Browser interno; ausência de *Novo Agente* na barra de Agentes com lista populada; erro global sem botão fechar; persistência de split aguardando 500 ms; clipping da taskbar e da pílula em zoom `200%` | todos corrigidos no escopo |
+
+### Evidências executadas em 28/12/2026
+
+> **Nota sobre compilação Go:** o `go build` direto no working tree falhou por erro pré-existente no WIP não commitado em `internal/core/provider/adapters/codex/shared_store.go` e `shared_sqlite.go` (não alterado por esta tarefa). O binário de verificação foi compilado de forma isolada a partir de `HEAD` limpo + `internal/control/web/embedded` recém-gerado (`IAPro Nexus 1.0.1`).
+
+| Verificação | Resultado |
+|---|---|
+| `check:styles`, `lint`, `lint:styles`, `typecheck` | **0 erros** (1 aviso pré-existente em `BrowserSurface.tsx:921`; 0 regressões de token parity) |
+| `format:check` | passou nos arquivos desta tarefa; 5 arquivos alterados simultaneamente no WIP (`nex-v2` e `locales`) não foram reformatados |
+| `npm --prefix web run test` | **31/31** testes Node e **297/297** arquivos Vitest (**1866/1866** testes) |
+| `npm --prefix web run build:check-budget` | **PASS** (`dist/` `7619.0 KB / 8000.0 KB`, `0` `:global(`, `0` `calc()` quebrado) |
+| `test:e2e:design-review` | **24/24** capturas, 0 overflow, 0 recorte, 0 alvo `< 44 px`, 0 violação axe |
+| `test:e2e:mobile-flow` | **23/23 PASS** |
+| `test:e2e:smart-layouts` | **PASS** (split e isolamento persistidos após reload) |
+| `test:e2e:composer-themes` | **20/20 temas PASS** |
+| `test:e2e:notice-answer` | **4/4 PASS** |
+| `test:e2e:work-journeys` | **26/26** jornadas funcionais/acessibilidade/layout **PASS**, incluindo **J27** (8 telas com terminal mobile e chat `+ Nova`) e **J28** (`v1.0.1`, Deck `<= 1` cartão e `Enviar` livre, `+ Nova` em 1 toque, topbar mobile `320`/`390`). `P95`: `64 ms` na rodada anterior e `152–184 ms` sob carga do host (`load average: 33.60`) |
+| Visual QA (`320–1440 px`, zoom `200%`, `flat`, `light`, `high-contrast`) | **34/34** capturas, 0 overflow, 0 erros de página/console; capturas inspecionadas visualmente |
+
 ## Como reproduzir
 
 ```bash

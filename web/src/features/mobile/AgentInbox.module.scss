@@ -234,7 +234,8 @@
 
 .projectName {
   min-width: 0;
-  @include mixins.text-ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .providerBadge {

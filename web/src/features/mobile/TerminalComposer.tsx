@@ -125,16 +125,18 @@ export const TerminalComposer: React.FC<{
           </button>
         </>
       ) : null}
-      <button
-        type="button"
-        className={styles.insert}
-        disabled={!draft || sending}
-        onPointerDown={(event) => event.preventDefault()}
-        onClick={() => onSend(false)}
-        title={t('mobile.composer.insertHint')}
-      >
-        {t('mobile.composer.insert')}
-      </button>
+      {draft.length > 0 ? (
+        <button
+          type="button"
+          className={styles.insert}
+          disabled={sending}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => onSend(false)}
+          title={t('mobile.composer.insertHint')}
+        >
+          {t('mobile.composer.insert')}
+        </button>
+      ) : null}
       <button
         type="submit"
         className={styles.send}

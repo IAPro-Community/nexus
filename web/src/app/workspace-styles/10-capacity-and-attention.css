@@ -77,11 +77,11 @@
 /* Attention & Intermediation Alert Banner */
 
 /* Transient events never change the Workspace grid or block interaction. */
-/* At the top: the bottom edge holds what people press while an agent works,
-   the chat's Send and the phone's tabs. */
+/* Placed below headers on desktop/terminal/chat and above tabs on phone lists
+   so they never cover Back, New, Send or the bottom navigation. */
 .nx-notification-center {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top, 0px));
+  top: calc(8px + var(--nx-topbar) + env(safe-area-inset-top, 0px));
   right: 0;
   left: 0;
   z-index: var(--nx-z-toast);
@@ -91,8 +91,17 @@
   margin-inline: auto;
   pointer-events: none;
 }
+/* Phone terminal has its own 52px header without the workspace topbar. */
+.nx-notification-center[data-placement="below-terminal-header"] {
+  top: calc(58px + env(safe-area-inset-top, 0px));
+}
+/* Phone chat shows both the 52px topbar and its 52px phoneBar. */
+.nx-notification-center[data-placement="below-chat-bar"] {
+  top: calc(110px + env(safe-area-inset-top, 0px));
+}
 /* The phone's lists keep their buttons at the top: stay above the tabs there. */
-.nx-notification-center[data-above-tabs] {
+.nx-notification-center[data-above-tabs],
+.nx-notification-center[data-placement="above-tabs"] {
   top: auto;
   bottom: calc(68px + env(safe-area-inset-bottom, 0px));
 }
@@ -132,8 +141,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 560px) {
+@media (max-width: 820px) {
   .nx-notification-toast {
-    padding: var(--nx-space-2);
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .nx-notification-toast .nx-icon-button {
+    width: 44px;
+    height: 44px;
   }
 }

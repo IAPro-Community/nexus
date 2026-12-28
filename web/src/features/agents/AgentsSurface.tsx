@@ -92,6 +92,7 @@ export const AgentsSurface: React.FC<{
             setScanRevision((value) => value + 1);
             void refresh();
           }}
+          onNewAgent={agents.length > 0 ? onNewAgent : undefined}
         />
 
         {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}

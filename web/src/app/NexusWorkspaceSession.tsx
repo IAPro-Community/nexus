@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, X } from 'lucide-react';
 import {
   api,
   request,
@@ -43,6 +43,7 @@ import type { NexusCommand } from './commands/registry';
 import type { DirectSessionRequest } from '../features/work/DirectSessionLauncher';
 import { NexusShell } from './NexusShell';
 import shellStyles from './NexusShell.module.scss';
+import { useSystemInfo } from './useSystemInfo';
 import { WorkspaceSurfaceHost } from './WorkspaceSurfaceHost';
 import { useCompactViewport } from '../shared/useCompactViewport';
 import { AgentInbox } from '../features/mobile/AgentInbox';
@@ -622,6 +623,7 @@ const WorkspaceCoordinator: React.FC<{
   const workspace = useWorkspace();
   const presentation = useWorkspacePresentation();
   const [railOpen, setRailOpen] = useState(false);
+  const sysInfo = useSystemInfo();
   const [palette, setPalette] = useState(false);
   const paletteOpenerRef = useRef<HTMLElement | null>(null);
   const openPalette = useCallback(() => {
@@ -1967,6 +1969,9 @@ const WorkspaceCoordinator: React.FC<{
 
   const activeSurface = railSurfaceForRoute(parsedRoute);
   const activeTool = railToolFor(activeSurface);
+  const versionUpdateAvailable = Boolean(
+    sysInfo?.nexus_update_available || sysInfo?.update_available,
+  );
   const rail = (
     <ProjectRail
       projects={data.projects}
@@ -1978,6 +1983,9 @@ const WorkspaceCoordinator: React.FC<{
         data.agents,
         COMPOSER_FLOW_ENABLED ? flowRuns : [],
       )}
+      version={sysInfo?.nexus_version}
+      updateAvailable={versionUpdateAvailable}
+      onOpenVersion={() => openKind('settings-general')}
       open={railOpen}
       onClose={() => setRailOpen(false)}
       onSelect={setProject}
@@ -2070,6 +2078,14 @@ const WorkspaceCoordinator: React.FC<{
       })
     : [];
 
+  const noticePlacement = !compact
+    ? 'below-topbar'
+    : phoneTerminal?.kind === 'runtime'
+      ? 'below-terminal-header'
+      : activeSurface === 'chat'
+        ? 'below-chat-bar'
+        : 'above-tabs';
+
   return (
     <>
       <NexusShell
@@ -2080,6 +2096,8 @@ const WorkspaceCoordinator: React.FC<{
         runtimes={namedRuntimes}
         events={data.events}
         rail={rail}
+        sysInfo={sysInfo}
+        noticePlacement={noticePlacement}
         title={activeTool ? t(activeTool.labelKey) : undefined}
         questionsOnPage={
           activeSurface === 'overview'
@@ -2119,7 +2137,15 @@ const WorkspaceCoordinator: React.FC<{
       >
         {shellError && (
           <div className="nx-workspace-global-error" role="alert">
-            {shellError}
+            <span>{shellError}</span>
+            <button
+              type="button"
+              className="nx-workspace-global-error__close"
+              aria-label={t('common.close')}
+              onClick={() => setShellError('')}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
           </div>
         )}
         <div className={shellStyles.workspaceContent} aria-busy={!layoutReady}>

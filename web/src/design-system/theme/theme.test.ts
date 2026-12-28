@@ -535,4 +535,46 @@ describe('WCAG AA contrast automation for every registered preset', () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it('keeps panel borders and strong dividers clearly visible in every preset', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      const bg = def.vars['--nx-bg'];
+      const surface = def.vars['--nx-surface'];
+      const border = def.vars['--nx-border'];
+      const borderStrong = def.vars['--nx-border-strong'];
+
+      expect(
+        contrastRatio(border, surface),
+        `Preset ${id} border/surface contrast must be >= 1.6:1`,
+      ).toBeGreaterThanOrEqual(1.6);
+      expect(
+        contrastRatio(border, bg),
+        `Preset ${id} border/bg contrast must be >= 1.5:1`,
+      ).toBeGreaterThanOrEqual(1.5);
+      expect(
+        contrastRatio(borderStrong, surface),
+        `Preset ${id} border-strong/surface contrast must be >= 2.5:1`,
+      ).toBeGreaterThanOrEqual(2.5);
+    }
+  });
+
+  it('keeps primary text at AAA (>= 7:1) and secondary text readable on elevated surface-2 in every preset', () => {
+    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+      const surface = def.vars['--nx-surface'];
+      const surface2 = def.vars['--nx-surface-2'];
+
+      expect(
+        contrastRatio(def.vars['--nx-text'], surface),
+        `Preset ${id} text/surface contrast must be >= 7.0:1`,
+      ).toBeGreaterThanOrEqual(7.0);
+      expect(
+        contrastRatio(def.vars['--nx-muted'], surface2),
+        `Preset ${id} muted/surface-2 contrast must be >= 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(def.vars['--nx-subtle'], surface2),
+        `Preset ${id} subtle/surface-2 contrast must be >= 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

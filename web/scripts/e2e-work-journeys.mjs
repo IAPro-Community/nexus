@@ -622,48 +622,55 @@ await journey('J27', 'the notice of a finished task leaves the main controls fre
   const start = `/p/${done.projectId}/chat/new`;
   const screens = await Promise.all(
     [
-      { width: 390, height: 844 },
-      { width: 320, height: 640 },
-      { width: 844, height: 390 },
-      { width: 820, height: 1180 },
-      { width: 1440, height: 900, phone: false },
-      { width: 390, height: 844, list: '/agents' },
-      { width: 390, height: 844, list: `/p/${done.projectId}` },
-    ].map(async ({ list, ...size }, index) => {
+      { width: 390, height: 844, kind: 'chat' },
+      { width: 320, height: 640, kind: 'chat' },
+      { width: 844, height: 390, kind: 'chat' },
+      { width: 820, height: 1180, kind: 'chat' },
+      { width: 1440, height: 900, phone: false, kind: 'desktop-chat' },
+      { width: 390, height: 844, list: '/agents', kind: 'list' },
+      { width: 390, height: 844, list: `/p/${done.projectId}`, kind: 'list' },
+      {
+        width: 390,
+        height: 844,
+        list: `/p/${done.projectId}/terminals/${done.runtimeId}`,
+        kind: 'terminal',
+      },
+    ].map(async ({ list, kind, ...size }, index) => {
       const page = await openPage({ ...size, start });
       const send = page.getByRole('button', { name: 'Enviar', exact: true });
       await send.waitFor({ timeout: 20_000 });
       if (list) {
         await page.goto(`${bench.origin}${list}`);
-        await page.locator('[data-tab="more"]').waitFor();
+        await page.locator(kind === 'terminal' ? '[data-tour="mobile-terminal"]' : '[data-tab="more"]').waitFor();
       }
-      return { page, width: size.width, name: `${index}-${size.width}` };
+      return { page, width: size.width, kind, name: `${index}-${size.width}-${kind}` };
     }),
   );
   // A notice is only for what finishes while the page is open.
   await bench.call('POST', `/agents/${done.id}/stop`, {});
   await bench.call('POST', `/agents/${done.id}/start`, {});
   const covered = await Promise.all(
-    screens.map(async ({ page, width, name: screen }) => {
+    screens.map(async ({ page, width, kind, name: screen }) => {
       const notice = page.locator('.nx-notification-toast', { hasText: 'Tarefa concluída' });
       await notice.waitFor({ timeout: 20_000 });
       const box = await notice.boundingBox();
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width, `cut at ${width}`);
       const under = await page.evaluate(
-        ({ x, y, width: w, height: h }) =>
-          [
-            ...document.querySelectorAll(
-              'button[aria-label="Enviar"], [data-tab], [data-tour="mobile-new-agent"]',
-            ),
-          ]
+        ({ x, y, width: w, height: h, kind: screenKind }) => {
+          const selector =
+            screenKind === 'terminal'
+              ? '[data-tour="mobile-terminal"] header button, [data-tour="mobile-terminal"] footer button, [data-tab]'
+              : 'button[aria-label="Enviar"], [data-tab], [data-tour="mobile-new-agent"], [data-tour="chat-phone-new"], .nx-topbar';
+          return [...document.querySelectorAll(selector)]
             .filter((control) => {
               const own = control.getBoundingClientRect();
               return (
                 own.width && own.left < x + w && own.right > x && own.top < y + h && own.bottom > y
               );
             })
-            .map((control) => control.getAttribute('aria-label') || control.textContent),
-        box,
+            .map((control) => control.getAttribute('aria-label') || control.className || control.textContent);
+        },
+        { ...box, kind },
       );
       await page.screenshot({ path: path.join(output, `notice-${screen}.png`) });
       await page.context().close();
@@ -671,7 +678,92 @@ await journey('J27', 'the notice of a finished task leaves the main controls fre
     }),
   );
   assert.equal(covered.flat().length, 0, `controls under the notice: ${covered.flat().join(', ')}`);
-  return `nothing covered on ${screens.length} screens: chat at five sizes, both phone lists`;
+  return `nothing covered on ${screens.length} screens: chat at five sizes, both phone lists, phone terminal`;
+});
+
+await journey('J28', 'version pill, one-tap new chat, compact attention deck and mobile header', async () => {
+  const firstChat = bench.conversations[0];
+  const anyProject = bench.projects[0];
+
+  // 1. Desktop rail version pill + Attention deck (1280x720)
+  const desktop = await openPage({
+    width: 1280,
+    height: 720,
+    phone: false,
+    start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
+  });
+  const pill = desktop.getByTestId('rail-version-pill');
+  await pill.waitFor();
+  const pillText = (await pill.textContent())?.trim() || '';
+  assert.match(pillText, /^v\d+\.\d+\.\d+/, `unexpected version pill text: ${pillText}`);
+  const deck = desktop.locator('[data-attention-deck]');
+  if ((await deck.count()) > 0) {
+    assert.equal(await desktop.locator('.nx-uui-notification').count(), 1, 'at most one expanded card');
+    const sendBox = await desktop.getByRole('button', { name: 'Enviar', exact: true }).boundingBox();
+    const deckBox = await deck.boundingBox();
+    if (sendBox && deckBox) {
+      const overlaps =
+        sendBox.x < deckBox.x + deckBox.width &&
+        sendBox.x + sendBox.width > deckBox.x &&
+        sendBox.y < deckBox.y + deckBox.height &&
+        sendBox.y + sendBox.height > deckBox.y;
+      assert.equal(overlaps, false, 'attention deck overlaps chat Send button');
+    }
+    const nextBtn = desktop.getByRole('button', { name: 'Próxima pergunta' });
+    if ((await nextBtn.count()) > 0) await nextBtn.click();
+    await desktop.getByRole('button', { name: 'Recolher perguntas' }).click();
+    assert.equal(await desktop.locator('.nx-uui-notification').count(), 0, 'collapsed hides card');
+  }
+  await pill.click();
+  await desktop.getByText('Versões').first().waitFor({ timeout: 8000 });
+  await desktop.context().close();
+
+  // 2. Phone chat 1-tap new conversation
+  const phoneChat = await openPage({
+    width: 390,
+    height: 844,
+    start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
+  });
+  const newBtn = phoneChat.locator('[data-tour="chat-phone-new"]');
+  await newBtn.waitFor();
+  await newBtn.tap();
+  await until(() => phoneChat.url().endsWith(`/p/${firstChat.project.id}/chat`), 'new chat opened');
+  assert.equal(await newBtn.count(), 0, 'new button hides while already in a new draft');
+  await phoneChat.context().close();
+
+  // 3. Mobile topbar project button width, right controls visible & zero overflow at 320px and 390px
+  for (const [width, minWidth] of [
+    [320, 100],
+    [390, 150],
+  ]) {
+    const mobile = await openPage({
+      width,
+      height: 844,
+      start: `/p/${anyProject.id}/overview`,
+    });
+    await mobile.locator('.nx-topbar__project-btn').waitFor();
+    const metrics = await mobile.evaluate(() => {
+      const btn = document.querySelector('.nx-topbar__project-btn');
+      const status = document.querySelector('.nx-topbar__status');
+      const rect = btn?.getBoundingClientRect();
+      const statusRect = status?.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        btnWidth: rect?.width ?? 0,
+        statusRight: statusRect?.right ?? 0,
+        viewportWidth: window.innerWidth,
+      };
+    });
+    assert.equal(metrics.overflow, 0, `overflow at ${width}`);
+    assert.ok(metrics.btnWidth >= minWidth, `project btn width ${metrics.btnWidth} < ${minWidth} at ${width}`);
+    assert.ok(
+      metrics.statusRight > 0 && metrics.statusRight <= metrics.viewportWidth + 1,
+      `topbar right controls clipped at ${width}: right=${metrics.statusRight}`,
+    );
+    await mobile.context().close();
+  }
+
+  return `pill ${pillText}, deck <= 1 card & Send free, 1-tap new chat, roomy mobile header`;
 });
 
 await journey('J24', 'the chat and the queue do not depend on optional features', async () => {

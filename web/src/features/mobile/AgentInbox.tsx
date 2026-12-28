@@ -122,7 +122,7 @@ export const AgentInbox: React.FC<{
             </span>
           </p>
         </div>
-        <FeatureTour projectId={projectId} surface="mobile" compact />
+        <FeatureTour projectId={projectId} surface="mobile" headless />
         {viewer ? null : (
           <Button tone="brand" onClick={onNewAgent} data-tour="mobile-new-agent">
             <Plus size={16} strokeWidth={2.2} aria-hidden="true" />

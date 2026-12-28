@@ -15,7 +15,7 @@
   --nx-text: #f5f5f5;
   --nx-text-soft: #d6d6d6;
   --nx-muted: #adadad;
-  --nx-subtle: #949494;
+  --nx-subtle: #9c9c9c;
   --nx-accent: #2879b8;
   --nx-accent-hover: #2676b5;
   --nx-accent-soft: rgba(40, 121, 184, 0.18);
@@ -117,12 +117,12 @@
   --nx-surface-3: #e6e6e6;
   --nx-surface-hover: #f0f0f0;
   --nx-surface-pressed: #e6e6e6;
-  --nx-border: #d1d1d1;
+  --nx-border: #c2c2c2;
   --nx-border-strong: #737373;
   --nx-border-hover: #525252;
   --nx-text: #242424;
   --nx-text-soft: #424242;
-  --nx-muted: #616161;
+  --nx-muted: #4a4a4a;
   --nx-subtle: #707070;
   --nx-accent: #0f6cbd;
   --nx-accent-hover: #115ea3;

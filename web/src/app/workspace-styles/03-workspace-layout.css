@@ -345,9 +345,20 @@
   border-color: transparent;
   background: transparent;
 }
-.nx-button:disabled,
+.nx-button:disabled {
+  border-color: var(--nx-border);
+  background: var(--nx-surface-3);
+  color: var(--nx-muted);
+  cursor: not-allowed;
+}
+.nx-button[data-tone="ghost"]:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--nx-muted);
+  opacity: 0.72;
+}
 .nx-icon-button:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 .nx-badge {

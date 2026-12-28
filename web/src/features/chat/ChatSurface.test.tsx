@@ -281,4 +281,58 @@ describe('team collaboration in the chat', () => {
     root.unmount();
     host.remove();
   });
+
+  it('opens a new conversation in one tap from the narrow phoneBar button', async () => {
+    Object.defineProperty(window, 'ResizeObserver', {
+      writable: true,
+      value: class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    });
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+    });
+    const now = new Date().toISOString();
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      {
+        id: 'wchat_existing',
+        project_id: 'prj_test',
+        title: 'Conversa antiga',
+        provider: '',
+        status: 'READY',
+        created_at: now,
+        updated_at: now,
+      },
+    ]);
+    vi.spyOn(nexus, 'listWorkspaceChatTurns').mockResolvedValue([]);
+    vi.spyOn(nexus, 'listProviderInstallations').mockResolvedValue([]);
+    const onSession = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(React.createElement(ChatSurface, { projectId: 'prj_test', onSession }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const newBtn = host.querySelector<HTMLButtonElement>('[data-tour="chat-phone-new"]');
+    expect(newBtn).not.toBeNull();
+    await act(async () => {
+      newBtn!.click();
+    });
+    expect(onSession).toHaveBeenCalledWith('');
+    expect(host.querySelector('[data-tour="chat-phone-new"]')).toBeNull();
+    root.unmount();
+    host.remove();
+  });
 });

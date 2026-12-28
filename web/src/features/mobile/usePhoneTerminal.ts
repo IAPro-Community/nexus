@@ -50,6 +50,7 @@ export function usePhoneTerminal(
   const connectionRef = useRef<PhoneTerminalConnection | null>(null);
   const [status, setStatus] = useState<PhoneTerminalStatus>('connecting');
   const [whole, setWhole] = useState(false);
+  const [canZoom, setCanZoom] = useState(false);
   const [scrolledUp, setScrolledUp] = useState(false);
   const [promotion, setPromotion] = useState<PhoneTerminalPromotion | null>(null);
   const [errorCode, setErrorCode] = useState('');
@@ -74,16 +75,33 @@ export function usePhoneTerminal(
     const { term, fit } = bundle;
     setPhoneInputMode(term, false);
     let typing = false;
+    const sendAlternateScroll = (lines: number): boolean => {
+      if (!typing) return false;
+      const steps = Math.min(5, Math.max(1, Math.abs(Math.trunc(lines))));
+      const up = lines < 0;
+      const tracking = term.modes?.mouseTrackingMode;
+      if (tracking && tracking !== 'none') {
+        const button = up ? 64 : 65;
+        return connection.send(`\x1b[<${button};1;1M`.repeat(steps));
+      }
+      const prefix = term.modes?.applicationCursorKeysMode ? '\x1bO' : '\x1b[';
+      const dir = up ? 'A' : 'B';
+      return connection.send(`${prefix}${dir}`.repeat(steps));
+    };
     const viewport = new PhoneTerminalViewport(
       term,
       frame,
       stage,
       host,
-      setWhole,
+      (isWhole, zoomable) => {
+        setWhole(isWhole);
+        if (zoomable !== undefined) setCanZoom(zoomable);
+      },
       () => {
         if (typing && !term.options.disableStdin && !term.hasSelection()) term.focus();
       },
       setScrolledUp,
+      sendAlternateScroll,
     );
     bundleRef.current = bundle;
     viewportRef.current = viewport;
@@ -211,11 +229,16 @@ export function usePhoneTerminal(
     hostRef,
     status,
     whole,
+    canZoom,
     scrolledUp,
     promotion,
     errorCode,
     send,
     scrollToEnd: useCallback(() => viewportRef.current?.showEnd(), []),
+    scrollPage: useCallback(
+      (direction: -1 | 1) => viewportRef.current?.scrollPage(direction) ?? false,
+      [],
+    ),
     answerPromotion: useCallback((answer: 'y' | 'n') => {
       return connectionRef.current?.answerPromotion(answer) ?? false;
     }, []),

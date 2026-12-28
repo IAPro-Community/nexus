@@ -22,6 +22,7 @@ const testState = vi.hoisted(() => ({
     errorCode: '',
     promotion: null as null | { role: string; code: string; id?: string; prompt?: string },
     whole: false,
+    canZoom: true,
     scrolledUp: false,
     frameRef: { current: null },
     stageRef: { current: null },
@@ -36,6 +37,7 @@ const testState = vi.hoisted(() => ({
     release: vi.fn(),
     retry: vi.fn(),
     scrollToEnd: vi.fn(),
+    scrollPage: vi.fn(() => true),
     toggleWhole: vi.fn(),
     answerPromotion: vi.fn(() => true),
     cancelMissionAdmission: vi.fn(() => true),
@@ -122,6 +124,7 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     testState.terminal.scrollbackLines.mockReset().mockReturnValue([]);
     testState.terminal.retry.mockReset();
     testState.terminal.scrollToEnd.mockReset();
+    testState.terminal.scrollPage.mockReset().mockReturnValue(true);
     testState.terminal.send.mockReset().mockReturnValue(true);
     testState.terminal.cancelMissionAdmission.mockReset().mockReturnValue(true);
     testState.terminal.deliver.mockReset().mockResolvedValue('delivered');
@@ -431,5 +434,35 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain('mobile.reader.title');
     });
+  });
+
+  it('exposes watch-mode scroll buttons and hints when alternate screen needs control', () => {
+    testState.terminal.status = 'watching';
+    testState.terminal.scrollPage.mockReturnValue(false);
+    show('');
+    const upBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="pt-BR:mobile.scrollUp"]',
+    );
+    const downBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="pt-BR:mobile.scrollDown"]',
+    );
+    expect(upBtn).not.toBeNull();
+    expect(downBtn).not.toBeNull();
+    act(() => upBtn?.click());
+    expect(testState.terminal.scrollPage).toHaveBeenCalledWith(-1);
+    expect(host.textContent).toContain('pt-BR:mobile.scrollNeedsControl');
+
+    testState.terminal.scrollPage.mockReturnValue(true);
+    act(() => downBtn?.click());
+    expect(testState.terminal.scrollPage).toHaveBeenCalledWith(1);
+  });
+
+  it('hides the zoom toggle when the terminal already fits at 1:1', () => {
+    testState.terminal.status = 'watching';
+    testState.terminal.canZoom = false;
+    show('');
+    expect(host.querySelector('button[aria-label="pt-BR:mobile.zoomOut"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="pt-BR:mobile.zoomIn"]')).toBeNull();
+    testState.terminal.canZoom = true;
   });
 });

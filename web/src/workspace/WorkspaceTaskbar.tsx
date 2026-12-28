@@ -7,6 +7,7 @@ import { BranchSwitcherModal } from '../features/projects/BranchSwitcherModal';
 import { FeatureTour } from '../features/work/FeatureTour';
 import { Tooltip } from '../design-system';
 import type { Agent, Project } from '../types';
+import type { SystemUpdateInfo } from '../app/useSystemInfo';
 import { WorkspaceSnapshotsControl } from './WorkspaceSnapshotsControl';
 import styles from './WorkspaceTaskbar.module.scss';
 
@@ -14,16 +15,15 @@ export const WorkspaceTaskbar: React.FC<{
   project: Project;
   head: ProjectHead;
   agents?: Agent[];
+  sysInfo?: SystemUpdateInfo | null;
+  onOpenUpdates?: () => void;
   onFocusAgent?: (agentId: string) => void;
-}> = ({ project, head, agents = [], onFocusAgent }) => {
+}> = ({ project, head, agents = [], sysInfo: externalSysInfo, onOpenUpdates, onFocusAgent }) => {
   const { t } = useTranslation();
   const [branchModalProject, setBranchModalProject] = useState<string | null>(null);
   const closeBranchModal = React.useCallback(() => setBranchModalProject(null), []);
-  const [sysInfo, setSysInfo] = useState<{
-    nexus_version: string;
-    maestro_version: string;
-    maestro_available: boolean;
-  } | null>(null);
+  const [localSysInfo, setLocalSysInfo] = useState<SystemUpdateInfo | null>(null);
+  const sysInfo = externalSysInfo !== undefined ? externalSysInfo : localSysInfo;
 
   const [intelligence, setIntelligence] = useState<{
     available: boolean;
@@ -31,15 +31,17 @@ export const WorkspaceTaskbar: React.FC<{
   } | null>(null);
 
   useEffect(() => {
-    nexus
-      .getSystemUpdates()
-      .then(setSysInfo)
-      .catch(() => undefined);
+    if (externalSysInfo === undefined) {
+      nexus
+        .getSystemUpdates()
+        .then(setLocalSysInfo)
+        .catch(() => undefined);
+    }
     nexus
       .getIntelligence(project?.id)
       .then(setIntelligence)
       .catch(() => undefined);
-  }, [project?.id]);
+  }, [externalSysInfo, project?.id]);
 
   useEffect(() => {
     setBranchModalProject(null);
@@ -133,14 +135,29 @@ export const WorkspaceTaskbar: React.FC<{
       {/* Right: Versions & Connection */}
       <div className="nx-statusbar-right">
         <Tooltip content={t('statusBar.coreRuntimeTooltip')} side="top">
-          <span className="nx-statusbar-item nx-statusbar-version">
-            <strong>Nexus</strong>
-            {/* Never render "vunknown": the server reports that before a build
-                stamps its version. */}
-            {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
-              ? ` v${sysInfo.nexus_version}`
-              : ''}
-          </span>
+          {onOpenUpdates ? (
+            <button
+              type="button"
+              className="nx-statusbar-item nx-statusbar-btn nx-statusbar-version"
+              onClick={onOpenUpdates}
+            >
+              <strong>Nexus</strong>
+              {/* Never render "vunknown": the server reports that before a build
+                  stamps its version. */}
+              {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+                ? ` v${sysInfo.nexus_version}`
+                : ''}
+            </button>
+          ) : (
+            <span className="nx-statusbar-item nx-statusbar-version">
+              <strong>Nexus</strong>
+              {/* Never render "vunknown": the server reports that before a build
+                  stamps its version. */}
+              {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+                ? ` v${sysInfo.nexus_version}`
+                : ''}
+            </span>
+          )}
         </Tooltip>
         {intelligence?.available && (
           <Tooltip

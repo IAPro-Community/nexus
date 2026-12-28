@@ -429,17 +429,17 @@
 .nx-agent-terminal__controls > button {
   min-height: 27px;
   padding: 0 7px;
-  border: 1px solid var(--nx-border);
+  border: 1px solid var(--nx-terminal-border);
   border-radius: 5px;
-  background: var(--nx-surface-2);
+  background: var(--nx-terminal-surface);
   color: var(--nx-terminal-text-soft);
   cursor: pointer;
   font-size: 0.786rem;
   white-space: nowrap;
 }
 .nx-agent-terminal__controls > button:hover {
-  border-color: var(--nx-border-strong);
-  color: var(--nx-text);
+  border-color: var(--nx-terminal-muted);
+  color: var(--nx-terminal-text);
 }
 .nx-agent-terminal__xterm {
   min-width: 0;

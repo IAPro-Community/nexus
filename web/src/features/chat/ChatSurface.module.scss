@@ -153,16 +153,29 @@
   .phoneBar {
     display: flex;
     align-items: center;
-    gap: var(--nx-space-3);
+    gap: var(--nx-space-2);
     padding: var(--nx-space-2) var(--nx-space-3);
     border-bottom: 1px solid var(--nx-border);
 
     strong {
+      flex: 1 1 auto;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+  }
+
+  .phoneNew {
+    flex: 0 0 auto;
+    min-width: var(--nx-touch-min, 44px);
+    min-height: var(--nx-touch-min, 44px);
+  }
+}
+
+@container (max-width: 379px) {
+  .phoneNewLabel {
+    display: none;
   }
 }
 

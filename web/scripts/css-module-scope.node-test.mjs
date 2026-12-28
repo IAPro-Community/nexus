@@ -18,3 +18,45 @@ test('scopes CSS classes without rewriting asset URLs or declaration values', ()
   assert.equal(Object.hasOwn(result.classMap, 'svg'), false);
   assert.equal(Object.hasOwn(result.classMap, 'literal'), false);
 });
+
+test('unwraps :global() without hashing global classes or leaking :global into output', () => {
+  const source = `
+:global(:root[data-finish='flat']) .shell::before { background: none; }
+.form :global(.nx-button) { width: 100%; }
+.observationRow > :global(.nx-icon-button) { margin-left: auto; }
+.compactToolbar :global(.nx-agent-terminal__controls) > .followBtn { width: 24px; }
+.compactToolbar :global(.nx-agent-terminal__controls > button),
+.compactToolbar :global(.nx-agent-terminal__ask-btn) { min-height: 24px; }
+.card :global(.nx-settings-card__title) > svg { flex-shrink: 0; }
+:global(.alpha, .beta) .item { color: red; }
+`;
+  const result = scopeCssModule(source, 'src/components/GlobalExample.module.scss');
+
+  assert.doesNotMatch(result.css, /:global\(/);
+  assert.match(result.css, /:root\[data-finish='flat'\] \.shell_[a-f0-9]{6}::before/);
+  assert.match(result.css, /\.form_[a-f0-9]{6} \.nx-button\b/);
+  assert.match(result.css, /\.observationRow_[a-f0-9]{6} > \.nx-icon-button\b/);
+  assert.match(
+    result.css,
+    /\.compactToolbar_[a-f0-9]{6} \.nx-agent-terminal__controls > \.followBtn_[a-f0-9]{6}/,
+  );
+  assert.match(result.css, /\.compactToolbar_[a-f0-9]{6} \.nx-agent-terminal__controls > button/);
+  assert.match(result.css, /\.compactToolbar_[a-f0-9]{6} \.nx-agent-terminal__ask-btn\b/);
+  assert.match(result.css, /\.card_[a-f0-9]{6} \.nx-settings-card__title > svg/);
+  assert.match(result.css, /\.alpha \.item_[a-f0-9]{6}, \.beta \.item_[a-f0-9]{6}/);
+
+  for (const globalName of [
+    'nx-button',
+    'nx-icon-button',
+    'nx-agent-terminal__controls',
+    'nx-agent-terminal__ask-btn',
+    'nx-settings-card__title',
+    'alpha',
+    'beta',
+  ]) {
+    assert.equal(Object.hasOwn(result.classMap, globalName), false, `should not map ${globalName}`);
+  }
+  for (const localName of ['shell', 'form', 'observationRow', 'compactToolbar', 'followBtn', 'card', 'item']) {
+    assert.equal(Object.hasOwn(result.classMap, localName), true, `should map ${localName}`);
+  }
+});

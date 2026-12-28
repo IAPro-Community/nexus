@@ -147,6 +147,10 @@ export const WorkspaceProvider: React.FC<{
     service: WorkspaceLayoutService;
     envelope: ReturnType<WorkspaceLayoutService['normalize']>;
   } | null>(null);
+  const pendingRemoteSaveRef = useRef<(() => void) | null>(null);
+  const lastPresentationKeyRef = useRef(
+    `${initialPersisted.presentation.mode}:${initialPersisted.presentation.splitOrientation}`,
+  );
 
   useEffect(() => {
     if (typeof initialRevision === 'number' && initialRevision > 0) {
@@ -180,6 +184,11 @@ export const WorkspaceProvider: React.FC<{
         pending.service.save(pending.envelope);
         pendingLocalLayoutRef.current = null;
       }
+      const remoteFlush = pendingRemoteSaveRef.current;
+      if (remoteFlush) {
+        pendingRemoteSaveRef.current = null;
+        remoteFlush();
+      }
     };
     window.addEventListener('pagehide', flushOnPageHide);
     return () => {
@@ -202,42 +211,59 @@ export const WorkspaceProvider: React.FC<{
     // state every frame, so coalesce writes while flushing on pagehide.
     const pending = { service: layoutService, envelope };
     pendingLocalLayoutRef.current = pending;
-    const localTimer = window.setTimeout(() => {
-      layoutService.save(envelope);
-      if (pendingLocalLayoutRef.current === pending) pendingLocalLayoutRef.current = null;
-    }, 200);
+    const presentationKey = `${presentation.mode}:${presentation.splitOrientation}`;
+    const presentationChanged = presentationKey !== lastPresentationKeyRef.current;
+    lastPresentationKeyRef.current = presentationKey;
+    const localTimer = window.setTimeout(
+      () => {
+        layoutService.save(envelope);
+        if (pendingLocalLayoutRef.current === pending) pendingLocalLayoutRef.current = null;
+      },
+      presentationChanged ? 0 : 200,
+    );
     const remoteSave = saveLayoutRef.current;
     if (!remoteSave) return () => window.clearTimeout(localTimer);
-    const timer = window.setTimeout(() => {
-      const saveEnvelope = async () => {
-        try {
-          const res = (await remoteSave(JSON.stringify(envelope), revisionRef.current)) as
-            { revision?: number } | undefined;
-          if (res && typeof res.revision === 'number') {
-            revisionRef.current = res.revision;
-          }
-        } catch (error) {
-          const currentRevision = (error as { payload?: { current_revision?: number } })?.payload
-            ?.current_revision;
-          if (typeof currentRevision !== 'number') return;
-          revisionRef.current = currentRevision;
-          try {
-            const retried = (await remoteSave(
-              JSON.stringify(latestEnvelopeRef.current ?? envelope),
-              currentRevision,
-            )) as { revision?: number } | undefined;
-            if (retried && typeof retried.revision === 'number') {
-              revisionRef.current = retried.revision;
-            }
-          } catch {
-            // Retry failed; the next layout change retries again.
-          }
+    const saveEnvelope = async () => {
+      try {
+        const res = (await remoteSave(JSON.stringify(envelope), revisionRef.current)) as
+          { revision?: number } | undefined;
+        if (res && typeof res.revision === 'number') {
+          revisionRef.current = res.revision;
         }
-      };
+      } catch (error) {
+        const currentRevision = (error as { payload?: { current_revision?: number } })?.payload
+          ?.current_revision;
+        if (typeof currentRevision !== 'number') return;
+        revisionRef.current = currentRevision;
+        try {
+          const retried = (await remoteSave(
+            JSON.stringify(latestEnvelopeRef.current ?? envelope),
+            currentRevision,
+          )) as { revision?: number } | undefined;
+          if (retried && typeof retried.revision === 'number') {
+            revisionRef.current = retried.revision;
+          }
+        } catch {
+          // Retry failed; the next layout change retries again.
+        }
+      }
+    };
+    const triggerRemoteSave = () => {
       remoteSaveChainRef.current = remoteSaveChainRef.current
         .then(saveEnvelope, saveEnvelope)
         .catch(() => undefined);
-    }, 500);
+    };
+    if (presentationChanged) {
+      pendingRemoteSaveRef.current = null;
+      triggerRemoteSave();
+      return () => window.clearTimeout(localTimer);
+    }
+    const remoteRunner = () => {
+      if (pendingRemoteSaveRef.current === remoteRunner) pendingRemoteSaveRef.current = null;
+      triggerRemoteSave();
+    };
+    pendingRemoteSaveRef.current = remoteRunner;
+    const timer = window.setTimeout(remoteRunner, 500);
     return () => {
       window.clearTimeout(localTimer);
       window.clearTimeout(timer);

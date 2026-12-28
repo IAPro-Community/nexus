@@ -372,6 +372,18 @@
   }
 }
 
+.scrollControls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+
+  button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .insert,
 .send {
   display: grid;
@@ -388,7 +400,7 @@
   @include mixins.focus-visible-ring;
 
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.6;
     cursor: not-allowed;
   }
 }

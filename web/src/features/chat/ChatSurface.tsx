@@ -291,6 +291,19 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
               <ArrowLeft size={15} aria-hidden="true" /> {t('workspaceChat.showThreads')}
             </Button>
             <strong>{current?.title || t('workspaceChat.newThread')}</strong>
+            {current ? (
+              <Button
+                className={styles.phoneNew}
+                tone="brand"
+                size="sm"
+                aria-label={t('workspaceChat.newThread')}
+                data-tour="chat-phone-new"
+                onClick={() => startNew()}
+              >
+                <MessageSquarePlus size={16} aria-hidden="true" />
+                <span className={styles.phoneNewLabel}>{t('workspaceChat.newShort')}</span>
+              </Button>
+            ) : null}
           </div>
           <ChatThread
             key={thread.key}

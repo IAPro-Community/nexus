@@ -45,7 +45,8 @@ export const FeatureTour: React.FC<{
   projectId: string;
   surface: FeatureTourSurface;
   compact?: boolean;
-}> = ({ projectId, surface, compact = false }) => {
+  headless?: boolean;
+}> = ({ projectId, surface, compact = false, headless = false }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -206,86 +207,95 @@ export const FeatureTour: React.FC<{
         className={styles.root}
         data-feature-discovery={surface}
         data-compact={compact ? 'true' : 'false'}
+        data-headless={headless ? 'true' : undefined}
+        hidden={headless}
       >
-        <Tooltip content={t('discovery.helpHint', 'Passo a passo interativo desta área')}>
-          <Button
-            size="sm"
-            className={compact ? styles.compactIconBtn : undefined}
-            aria-label={t('tour.featureOpen', 'Conhecer esta área')}
-            onClick={() => begin()}
-          >
-            <Compass size={compact ? 13 : 14} aria-hidden="true" />
-            {!compact && t('tour.featureOpen', 'Conhecer esta área')}
-          </Button>
-        </Tooltip>
-        {updates.length > 0 && (
-          <DropdownMenu.Root
-            onOpenChange={(next) => {
-              if (next) refreshUpdates();
-            }}
-          >
-            <DropdownMenu.Trigger asChild>
+        {!headless && (
+          <>
+            <Tooltip content={t('discovery.helpHint', 'Passo a passo interativo desta área')}>
               <Button
                 size="sm"
                 className={compact ? styles.compactIconBtn : undefined}
-                aria-label={t('discovery.updates', 'Novidades desta área')}
+                aria-label={t('tour.featureOpen', 'Conhecer esta área')}
+                onClick={() => begin()}
               >
-                <Bell size={compact ? 13 : 14} aria-hidden="true" />
-                {!compact && t('discovery.updates', 'Novidades')}
-                {unread.length > 0 &&
-                  (compact ? (
-                    <span className={styles.compactUnreadDot} aria-hidden="true" />
-                  ) : (
-                    <Badge tone="brand">{unread.length}</Badge>
-                  ))}
+                <Compass size={compact ? 13 : 14} aria-hidden="true" />
+                {!compact && t('tour.featureOpen', 'Conhecer esta área')}
               </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className={styles.menu} align="end" sideOffset={8}>
-                <div className={styles.menuHeading}>
-                  {t('discovery.updates', 'Novidades desta área')}
-                </div>
-                {updates.map((item) => (
-                  <DropdownMenu.Item
-                    key={item.id}
-                    className={styles.menuItem}
-                    onSelect={() => begin(item)}
+            </Tooltip>
+            {updates.length > 0 && (
+              <DropdownMenu.Root
+                onOpenChange={(next) => {
+                  if (next) refreshUpdates();
+                }}
+              >
+                <DropdownMenu.Trigger asChild>
+                  <Button
+                    size="sm"
+                    className={compact ? styles.compactIconBtn : undefined}
+                    aria-label={t('discovery.updates', 'Novidades desta área')}
                   >
-                    <span className={styles.menuTitle}>
-                      {t(item.title)}
-                      {!seen(item) && (
-                        <span
-                          className={styles.unreadDot}
-                          aria-label={t('discovery.unread', 'Não lida')}
-                        />
-                      )}
-                    </span>
-                    <span className={styles.menuSummary}>{t(item.summary)}</span>
-                    <span className={styles.menuAction}>
-                      {t('discovery.showLocation', 'Mostrar no componente')}
-                    </span>
-                  </DropdownMenu.Item>
-                ))}
-                {unread.length > 0 && (
-                  <DropdownMenu.Item className={styles.markRead} onSelect={() => markRead(unread)}>
-                    {t('discovery.markAllRead', 'Marcar todas como lidas')}
-                  </DropdownMenu.Item>
-                )}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
-        {!compact && first && (
-          <div className={styles.notice} role="status">
-            <Sparkles size={14} aria-hidden="true" />
-            <span>{t(first.title)}</span>
-            <Button size="sm" onClick={() => begin(first)}>
-              {t('discovery.showLocation', 'Mostrar no componente')}
-            </Button>
-            <Button size="sm" onClick={() => markRead([first])}>
-              {t('discovery.dismiss', 'Dispensar')}
-            </Button>
-          </div>
+                    <Bell size={compact ? 13 : 14} aria-hidden="true" />
+                    {!compact && t('discovery.updates', 'Novidades')}
+                    {unread.length > 0 &&
+                      (compact ? (
+                        <span className={styles.compactUnreadDot} aria-hidden="true" />
+                      ) : (
+                        <Badge tone="brand">{unread.length}</Badge>
+                      ))}
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className={styles.menu} align="end" sideOffset={8}>
+                    <div className={styles.menuHeading}>
+                      {t('discovery.updates', 'Novidades desta área')}
+                    </div>
+                    {updates.map((item) => (
+                      <DropdownMenu.Item
+                        key={item.id}
+                        className={styles.menuItem}
+                        onSelect={() => begin(item)}
+                      >
+                        <span className={styles.menuTitle}>
+                          {t(item.title)}
+                          {!seen(item) && (
+                            <span
+                              className={styles.unreadDot}
+                              aria-label={t('discovery.unread', 'Não lida')}
+                            />
+                          )}
+                        </span>
+                        <span className={styles.menuSummary}>{t(item.summary)}</span>
+                        <span className={styles.menuAction}>
+                          {t('discovery.showLocation', 'Mostrar no componente')}
+                        </span>
+                      </DropdownMenu.Item>
+                    ))}
+                    {unread.length > 0 && (
+                      <DropdownMenu.Item
+                        className={styles.markRead}
+                        onSelect={() => markRead(unread)}
+                      >
+                        {t('discovery.markAllRead', 'Marcar todas como lidas')}
+                      </DropdownMenu.Item>
+                    )}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
+            {!compact && first && (
+              <div className={styles.notice} role="status">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>{t(first.title)}</span>
+                <Button size="sm" onClick={() => begin(first)}>
+                  {t('discovery.showLocation', 'Mostrar no componente')}
+                </Button>
+                <Button size="sm" onClick={() => markRead([first])}>
+                  {t('discovery.dismiss', 'Dispensar')}
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
       <ProductTour

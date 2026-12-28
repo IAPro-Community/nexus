@@ -1,5 +1,15 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Eye, Hand, Keyboard, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Eye,
+  Hand,
+  Keyboard,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton } from '../../design-system';
 import { nexus } from '../../nexus/api';
@@ -23,6 +33,7 @@ import {
 import { resolveHarnessProfile, type HarnessId, type HarnessShortcut } from './terminalProfiles';
 import { usePhoneTerminal } from './usePhoneTerminal';
 import { usePhoneTerminalMission } from './usePhoneTerminalMission';
+import terminalPalette from '../../workspace/terminals/terminalPalette.module.scss';
 import styles from './PhoneTerminal.module.scss';
 
 const TerminalCommandSheet = lazy(() => import('./TerminalCommandSheet'));
@@ -362,7 +373,7 @@ export const PhoneTerminalScreen: React.FC<{
 
   return (
     <section
-      className={styles.screen}
+      className={`${styles.screen} ${terminalPalette.palette}`}
       data-status={status}
       data-runtime-id={runtimeId}
       data-feature-tour-scope
@@ -390,7 +401,7 @@ export const PhoneTerminalScreen: React.FC<{
           </Button>
         ) : (
           <>
-            <FeatureTour projectId={projectId} surface="mobile-terminal" compact />
+            <FeatureTour projectId={projectId} surface="mobile-terminal" headless />
             {finished ? null : (
               <StopAgentButton
                 runtimeId={runtimeId}
@@ -400,16 +411,18 @@ export const PhoneTerminalScreen: React.FC<{
                 onStopped={onStopped}
               />
             )}
-            <IconButton
-              label={terminal.whole ? t('mobile.zoomIn') : t('mobile.zoomOut')}
-              onClick={() => terminal.toggleWhole(!terminal.whole)}
-            >
-              {terminal.whole ? (
-                <ZoomIn size={19} strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <ZoomOut size={19} strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </IconButton>
+            {terminal.canZoom ? (
+              <IconButton
+                label={terminal.whole ? t('mobile.zoomIn') : t('mobile.zoomOut')}
+                onClick={() => terminal.toggleWhole(!terminal.whole)}
+              >
+                {terminal.whole ? (
+                  <ZoomIn size={19} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <ZoomOut size={19} strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </IconButton>
+            ) : null}
           </>
         )}
       </header>
@@ -527,6 +540,30 @@ export const PhoneTerminalScreen: React.FC<{
             >
               {t('mobile.joinLines')}
             </button>
+          )}
+          {!typing && (
+            <div className={styles.scrollControls}>
+              <IconButton
+                label={t('mobile.scrollUp')}
+                onClick={() => {
+                  if (!terminal.scrollPage(-1)) {
+                    setFeedback(t('mobile.scrollNeedsControl'));
+                  }
+                }}
+              >
+                <ChevronUp size={18} strokeWidth={2} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label={t('mobile.scrollDown')}
+                onClick={() => {
+                  if (!terminal.scrollPage(1)) {
+                    setFeedback(t('mobile.scrollNeedsControl'));
+                  }
+                }}
+              >
+                <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
+              </IconButton>
+            </div>
           )}
           {!typing &&
             (finished ? (

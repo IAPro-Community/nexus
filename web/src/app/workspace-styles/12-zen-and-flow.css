@@ -174,19 +174,43 @@
 }
 
 .nx-workspace-global-error {
-  position: absolute;
-  top: 52px;
+  position: fixed;
+  top: calc(8px + var(--nx-topbar) + env(safe-area-inset-top, 0px));
   left: 50%;
-  z-index: 900;
-  max-width: min(720px, 80vw);
+  z-index: var(--nx-z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  max-width: min(720px, calc(100vw - 24px));
   transform: translateX(-50%);
-  padding: 8px 12px;
+  padding: 8px 8px 8px 12px;
   border: 1px solid var(--nx-danger);
   border-radius: 7px;
   background: var(--nx-danger-soft);
   color: var(--nx-danger);
   font-size: var(--nx-font-size-xs);
   box-shadow: var(--nx-shadow-overlay);
+}
+.nx-workspace-global-error__close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nx-radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.nx-workspace-global-error__close:hover {
+  background: color-mix(in srgb, var(--nx-danger) 18%, transparent);
+}
+.nx-workspace-global-error__close:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 1px;
 }
 .nx-composer-surface {
   max-width: 1320px;

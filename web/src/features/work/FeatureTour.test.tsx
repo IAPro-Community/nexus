@@ -31,4 +31,18 @@ describe('FeatureTour compact mode', () => {
     expect(html).not.toContain('role="status"');
     expect(html).not.toContain('>Conhecer esta área<');
   });
+
+  it('renders no trigger buttons in headless mode while preserving discovery scope hook', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FeatureTour, {
+        projectId: 'proj-1',
+        surface: 'mobile-terminal',
+        headless: true,
+      }),
+    );
+
+    expect(html).toContain('data-feature-discovery="mobile-terminal"');
+    expect(html).toContain('data-headless="true"');
+    expect(html).not.toContain('<button');
+  });
 });

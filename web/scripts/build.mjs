@@ -54,7 +54,8 @@ const compressCss = (source) =>
     .map((chunk, index) => (index % 2 === 1 ? chunk : chunk.replace(/\s+/g, ' ')))
     .join('')
     .replace(/ ?([{};,>]) ?/g, '$1')
-    .replace(/ ?\) ?/g, ')')
+    .replace(/ ?\) (?![+-]\s)/g, ')')
+    .replace(/ ?\)/g, ')')
     .replace(/\( ?/g, '(');
 
 // Sass and the Tailwind CLI keep a space after the colon of a declaration and
@@ -207,6 +208,18 @@ const shippedCss = await readFile(resolve(distDir, 'bundle.css'), 'utf8');
 const missingTokens = requiredTokens.filter((token) => !shippedCss.includes(token));
 if (missingTokens.length > 0) {
   throw new Error(`bundle.css is missing semantic tokens: ${missingTokens.join(', ')}`);
+}
+const shippedNexV2Css = await readFile(nexV2CssPath, 'utf8');
+for (const [name, cssText] of [
+  ['bundle.css', shippedCss],
+  ['nex-v2.css', shippedNexV2Css],
+]) {
+  if (cssText.includes(':global(')) {
+    throw new Error(`${name} contains an unscoped :global( selector`);
+  }
+  if (/(?:var|env)\([^)]*\)[+-]/.test(cssText)) {
+    throw new Error(`${name} contains a broken calc() operator missing whitespace after )`);
+  }
 }
 
 await cp(resolve(webDir, 'index.html'), resolve(distDir, 'index.html'));

@@ -15,10 +15,16 @@ import type { Agent, AttentionItem, EventRecord, Project, RuntimeSession } from 
 import type { RadarRuntimeItem } from './attentionRadarModel';
 import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
 import { useOptionalFeatures } from './composerFlowFlag';
-import { ProductUpdatesCenter } from './components/ProductUpdatesCenter';
+import {
+  ProductUpdatesCenter,
+  ProductUpdatesDialog,
+  useProductAnnouncements,
+} from './components/ProductUpdatesCenter';
 import { useVisibleViewport } from '../shared/useVisibleViewport';
+import type { SystemUpdateInfo } from './useSystemInfo';
 import styles from './NexusShell.module.scss';
 import type { SettingsSection } from '../features/settings/settingsSections';
+import type { NoticePlacement } from '../notifications/InAppNotificationCenter';
 
 export const NexusShell: React.FC<{
   project: Project;
@@ -28,6 +34,10 @@ export const NexusShell: React.FC<{
   rail: React.ReactNode;
   /** Name of the surface on screen, shown where the side menu has the project. */
   title?: string;
+  /** Shared system info fetched once by the workspace coordinator. */
+  sysInfo?: SystemUpdateInfo | null;
+  /** Explicit placement for transient notices so headers, Send and tabs stay clear. */
+  noticePlacement?: NoticePlacement;
   /**
    * Questions the page already lists, so no card floats over them: every one of
    * this project, or only those asked by its agents.
@@ -62,6 +72,8 @@ export const NexusShell: React.FC<{
   events,
   rail,
   title,
+  sysInfo: externalSysInfo,
+  noticePlacement,
   questionsOnPage,
   children,
   zenMode = false,
@@ -91,20 +103,18 @@ export const NexusShell: React.FC<{
   const visible = useVisibleViewport(phone);
   const keyboardOpen = Boolean(visible?.keyboardOpen);
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
+  const [updatesDialogOpen, setUpdatesDialogOpen] = useState(false);
   const [missionNeedsCount, setMissionNeedsCount] = useState(0);
-  const [sysInfo, setSysInfo] = useState<{
-    nexus_version: string;
-    maestro_version: string;
-    maestro_available: boolean;
-    update_available: boolean;
-    nexus_update_available?: boolean;
-  } | null>(null);
+  const [localSysInfo, setLocalSysInfo] = useState<SystemUpdateInfo | null>(null);
+  const sysInfo = externalSysInfo !== undefined ? externalSysInfo : localSysInfo;
+  const { unread: unreadAnnouncements } = useProductAnnouncements(phone && discoveryEnabled);
 
   useEffect(() => {
+    if (externalSysInfo !== undefined) return;
     const load = () => {
       nexus
         .getSystemUpdates()
-        .then(setSysInfo)
+        .then(setLocalSysInfo)
         .catch(() => undefined);
     };
     load();
@@ -118,7 +128,7 @@ export const NexusShell: React.FC<{
       window.removeEventListener('focus', load);
       window.clearInterval(refreshInterval);
     };
-  }, []);
+  }, [externalSysInfo]);
 
   const hasAvailableUpdates = Boolean(sysInfo?.nexus_update_available || sysInfo?.update_available);
 
@@ -242,11 +252,13 @@ export const NexusShell: React.FC<{
                   </button>
                 </div>
 
-                <ProductUpdatesCenter
-                  enabled={discoveryEnabled}
-                  projectId={project.id}
-                  onOpenSurface={onOpenSurface}
-                />
+                {!phone ? (
+                  <ProductUpdatesCenter
+                    enabled={discoveryEnabled}
+                    projectId={project.id}
+                    onOpenSurface={onOpenSurface}
+                  />
+                ) : null}
                 <div className={styles.notificationWrap}>
                   <IconButton
                     label={t('shell.notificationsAndRadar', 'Central de Notificações e Radar')}
@@ -281,10 +293,14 @@ export const NexusShell: React.FC<{
                 <ChromeOverflowMenu
                   zenMode={zenMode}
                   updateAvailable={hasAvailableUpdates}
+                  unreadAnnouncements={phone && discoveryEnabled ? unreadAnnouncements.length : 0}
+                  onOpenAnnouncements={
+                    phone && discoveryEnabled ? () => setUpdatesDialogOpen(true) : undefined
+                  }
                   onCommand={onCommand}
                   onOpenWelcome={onOpenWelcome}
                   onSettings={onSettings}
-                  onToggleZenMode={onToggleZenMode}
+                  onToggleZenMode={phone ? undefined : onToggleZenMode}
                 />
               </div>
             </header>
@@ -318,18 +334,43 @@ export const NexusShell: React.FC<{
             head={head}
             project={project}
             agents={agents}
+            sysInfo={sysInfo}
+            onOpenUpdates={() => onSettings('general')}
             onFocusAgent={onFocusAgent}
           />
         )}
       </div>
 
       {phone ? (
-        <Toaster
-          position="top-center"
-          visibleToasts={2}
-          mobileOffset={{ top: 'max(12px, env(safe-area-inset-top))' }}
-          toastOptions={{ className: styles.phoneToast }}
-        />
+        <>
+          <Toaster
+            position={
+              (noticePlacement ?? (questionsOnPage ? 'above-tabs' : 'below-topbar')) ===
+              'above-tabs'
+                ? 'bottom-center'
+                : 'top-center'
+            }
+            visibleToasts={2}
+            mobileOffset={
+              (noticePlacement ?? (questionsOnPage ? 'above-tabs' : 'below-topbar')) ===
+              'above-tabs'
+                ? { bottom: 'calc(68px + env(safe-area-inset-bottom, 0px))' }
+                : noticePlacement === 'below-terminal-header'
+                  ? { top: 'calc(58px + env(safe-area-inset-top, 0px))' }
+                  : noticePlacement === 'below-chat-bar'
+                    ? { top: 'calc(110px + env(safe-area-inset-top, 0px))' }
+                    : { top: 'calc(8px + var(--nx-topbar) + env(safe-area-inset-top, 0px))' }
+            }
+            toastOptions={{ className: styles.phoneToast }}
+          />
+          <ProductUpdatesDialog
+            open={updatesDialogOpen}
+            enabled={discoveryEnabled}
+            projectId={project.id}
+            onClose={() => setUpdatesDialogOpen(false)}
+            onOpenSurface={onOpenSurface}
+          />
+        </>
       ) : null}
       <InAppNotificationCenter
         runtimes={runtimes}
@@ -339,6 +380,10 @@ export const NexusShell: React.FC<{
           runtimes.some((runtime) => runtime.runtime_id === runtimeId && isOnPage(runtime))
         }
         aboveTabs={phone && Boolean(questionsOnPage)}
+        placement={
+          noticePlacement ??
+          (phone ? (questionsOnPage ? 'above-tabs' : 'below-topbar') : 'below-topbar')
+        }
         drawerOpen={notificationDrawerOpen}
         onCloseDrawer={() => setNotificationDrawerOpen(false)}
         onFocusRuntime={(runtimeId) => onFocusRuntime?.(runtimeId)}
