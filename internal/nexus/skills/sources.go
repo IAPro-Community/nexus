@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	sdkskillscan "github.com/IAPro-Community/IAPro-SDK/skillscan"
 )
 
 const (
@@ -220,9 +222,11 @@ func parseSkillMarkdown(path string, source SourceID) (Skill, error) {
 	if len(data) > 256*1024 {
 		return Skill{}, fmt.Errorf("skill %s exceeds size limit", path)
 	}
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	frontmatter, body := splitFrontmatter(text)
-	fields := parseFrontmatter(frontmatter)
+	fields, body, err := sdkskillscan.ParseFrontmatter(data)
+	if err != nil {
+		fields = map[string]string{}
+		body = strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
 	id := fields["id"]
 	if id == "" {
 		id = filepath.Base(filepath.Dir(path))
@@ -236,30 +240,6 @@ func parseSkillMarkdown(path string, source SourceID) (Skill, error) {
 		Provenance: Provenance{SourceID: string(source), Path: filepath.ToSlash(path), ObservedAt: time.Now().UTC()},
 	}
 	return normalizeSkill(item, string(source))
-}
-
-func splitFrontmatter(text string) (string, string) {
-	if !strings.HasPrefix(text, "---\n") {
-		return "", text
-	}
-	remaining := strings.TrimPrefix(text, "---\n")
-	index := strings.Index(remaining, "\n---\n")
-	if index < 0 {
-		return "", text
-	}
-	return remaining[:index], remaining[index+len("\n---\n"):]
-}
-
-func parseFrontmatter(text string) map[string]string {
-	fields := map[string]string{}
-	for _, line := range strings.Split(text, "\n") {
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		fields[strings.TrimSpace(key)] = strings.Trim(strings.TrimSpace(value), "\"'")
-	}
-	return fields
 }
 
 func splitList(value string) []string {
