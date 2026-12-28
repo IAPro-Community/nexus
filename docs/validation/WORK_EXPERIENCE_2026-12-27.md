@@ -97,6 +97,18 @@ no Chromium e, no WebKit, o botão Enviar desativado por 8 s depois de uma parad
 segunda falha não foi provada. As execuções cegas não foram refeitas: valem para
 `fb6c3e60`, e a única mudança de tela desde então é a posição da barra de teclas.
 
+### Aviso de tarefa concluída sobre o Enviar
+
+O aviso ficava embaixo, à direita, em todas as telas, sobre o Enviar do chat e as
+abas do telefone. Agora fica no topo. Nas listas do telefone, Agentes e Projeto,
+fica acima das abas: no topo ele cobria o botão Novo, falha achada pela J26 na
+primeira tentativa de correção. A nova jornada J27 termina uma tarefa de verdade
+e confere o Enviar, o Novo e as abas em sete telas; falhou antes e passa depois.
+As 26 jornadas passaram no Chromium (p95 do toque 72 ms) e no WebKit (56 ms), e
+`npm run quality:full` passou com 1834 testes. Duas execuções do WebKit ao lado
+de outra tarefa pesada não abriram a primeira página em 8 s; sozinhas, abriram.
+O CI ainda não rodou nesta mudança.
+
 ### CI em `f6794df2`
 
 Todos os fluxos passaram, inclusive o E2E de navegador que tinha acusado a tecla
@@ -162,8 +174,11 @@ bancada agora usa sempre o Maestro de teste.
 
 ## Limites conhecidos
 
-- No telefone, o aviso de tarefa concluída cobre por alguns segundos o botão
-  Enviar e a barra inferior. Visto nas duas rodadas de avaliação; ainda não corrigido.
+- No chat e no terminal do telefone, o aviso de tarefa concluída cobre por até
+  7 s a barra do topo. Dá para fechá-lo antes.
+- No computador, os cartões de pergunta de outros agentes ficam à direita até
+  serem respondidos ou fechados. Com três deles, cobrem o Enviar do chat. Ainda
+  não corrigido.
 - A aba Chat abre a última conversa; uma nova exige "Conversas" e "Nova conversa".
 - Nomes de projeto são cortados no cabeçalho do telefone.
 - A divisão da tela é gravada no servidor meio segundo depois da mudança.
