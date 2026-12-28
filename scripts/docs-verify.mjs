@@ -145,6 +145,9 @@ if (existsSync(manifestPath)) {
     const isRenderingChange = (name) =>
       !/\.(?:test|spec)\.(?:ts|tsx)$/.test(name) &&
       !/_test\.go$/.test(name) &&
+      // The API client enforces request-path safety and does not affect
+      // rendered UI or the synthetic screenshot scenarios.
+      name !== 'web/src/api.ts' &&
       // These source candidates are not imported by the live HUD or current
       // screenshot scenarios. Their own hash + browser QA gate is separate.
       !name.startsWith('web/public/nex/hybrid-v1/');
