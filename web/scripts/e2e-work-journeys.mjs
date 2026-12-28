@@ -617,6 +617,52 @@ await journey('J23', 'keyboard, names, contrast and small screens', async () => 
   return `no serious violation, no overflow at ${widths.sort((a, b) => a - b).join(', ')}`;
 });
 
+await journey('J27', 'the notice of a finished task leaves Send and the tabs free', async () => {
+  const done = agent('Importador de fotos');
+  const start = `/p/${done.projectId}/chat/new`;
+  const screens = await Promise.all(
+    [
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+      { width: 844, height: 390 },
+      { width: 820, height: 1180 },
+      { width: 1440, height: 900, phone: false },
+    ].map(async (size) => {
+      const page = await openPage({ ...size, start });
+      await page.getByRole('button', { name: 'Enviar', exact: true }).waitFor();
+      return { page, width: size.width };
+    }),
+  );
+  // A notice is only for what finishes while the page is open.
+  await bench.call('POST', `/agents/${done.id}/stop`, {});
+  await bench.call('POST', `/agents/${done.id}/start`, {});
+  const covered = await Promise.all(
+    screens.map(async ({ page, width }) => {
+      const notice = page.locator('.nx-notification-toast', { hasText: 'Tarefa concluída' });
+      await notice.waitFor({ timeout: 20_000 });
+      const box = await notice.boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width, `cut at ${width}`);
+      const under = await page.evaluate(
+        ({ x, y, width: w, height: h }) =>
+          [...document.querySelectorAll('button[aria-label="Enviar"], [data-tab]')]
+            .filter((control) => {
+              const own = control.getBoundingClientRect();
+              return (
+                own.width && own.left < x + w && own.right > x && own.top < y + h && own.bottom > y
+              );
+            })
+            .map((control) => control.getAttribute('aria-label') || control.textContent),
+        box,
+      );
+      await page.screenshot({ path: path.join(output, `notice-${width}.png`) });
+      await page.context().close();
+      return under.map((name) => `${width}: ${name}`);
+    }),
+  );
+  assert.equal(covered.flat().length, 0, `controls under the notice: ${covered.flat().join(', ')}`);
+  return `nothing covered at ${screens.map(({ width }) => width).join(', ')}`;
+});
+
 await journey('J24', 'the chat and the queue do not depend on optional features', async () => {
   const page = await openPage({
     prepare: (target) =>

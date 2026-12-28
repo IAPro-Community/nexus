@@ -77,14 +77,18 @@
 /* Attention & Intermediation Alert Banner */
 
 /* Transient events never change the Workspace grid or block interaction. */
+/* At the top: the bottom edge holds what people press while an agent works,
+   the chat's Send and the phone's tabs. */
 .nx-notification-center {
   position: fixed;
-  right: 14px;
-  bottom: calc(12px + var(--nx-taskbar));
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: 0;
+  left: 0;
   z-index: var(--nx-z-toast);
   display: grid;
   gap: var(--nx-space-2);
-  width: min(390px, calc(100vw - 28px));
+  width: min(390px, calc(100vw - 16px));
+  margin-inline: auto;
   pointer-events: none;
 }
 .nx-notification-toast {
@@ -124,11 +128,6 @@
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .nx-notification-center {
-    right: 8px;
-    bottom: calc(8px + var(--nx-taskbar));
-    width: calc(100vw - 16px);
-  }
   .nx-notification-toast {
     padding: var(--nx-space-2);
   }

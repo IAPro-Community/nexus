@@ -48,6 +48,12 @@ describe('workspace surface layering and responsive resource layout', () => {
       /@media \(max-width:\s*680px\)\s*\{[\s\S]*?\.nx-resource-account-list\s*\{[\s\S]*?grid-template-columns:\s*1fr;/,
     );
   });
+  it('keeps notices at the top, away from Send and the phone tabs', () => {
+    const rules = [...styles.matchAll(/\.nx-notification-center\s*\{([^}]*)\}/g)];
+    expect(rules).toHaveLength(1);
+    expect(rules[0][1]).toMatch(/\btop:/);
+    expect(rules[0][1]).not.toMatch(/\bbottom:/);
+  });
   it('never writes calc() with var() as the first operand', () => {
     // The production minifier drops the space before "+"/"-" after var(),
     // which makes the declaration invalid (e.g. the drawer lost its z-index
