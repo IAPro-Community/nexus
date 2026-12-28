@@ -56,6 +56,25 @@ describe('api request layer', () => {
     expect(init.headers.get('X-CSRF-Token')).toBe('shared-csrf');
   });
 
+  it('rejects external and traversal paths before fetch', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(request('https://attacker.invalid/api/v1/workspaces')).rejects.toThrow(
+      'same-origin /api/v1 path',
+    );
+    await expect(request('//attacker.invalid/api/v1/workspaces')).rejects.toThrow(
+      'same-origin /api/v1 path',
+    );
+    await expect(request('/api/v1/runtimes/../../tunnel/start')).rejects.toThrow(
+      'escapes its API route',
+    );
+    await expect(request('/api/v1/runtimes/%2e%2e/tunnel/start')).rejects.toThrow(
+      'escapes its API route',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('accepts a no-content mutation without parsing an empty JSON body', async () => {
     const json = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json });

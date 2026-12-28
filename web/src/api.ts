@@ -502,6 +502,7 @@ export async function request<T>(
   options: RequestInit = {},
   retried = false,
 ): Promise<T> {
+  assertAPIPath(path);
   const headers = new Headers(options.headers || {});
   headers.set('Accept', 'application/json');
 
@@ -550,6 +551,24 @@ export async function request<T>(
   }
   if (res.status === 204 || res.status === 205) return undefined as T;
   return res.json();
+}
+
+function assertAPIPath(path: string): void {
+  if (typeof path !== 'string' || (!path.startsWith('/api/v1/') && path !== '/api/v1')) {
+    throw new TypeError('Nexus API requests must use a same-origin /api/v1 path');
+  }
+  const hasControlCharacter = Array.from(path).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+  });
+  if (hasControlCharacter || path.includes('\\') || path.includes('#')) {
+    throw new TypeError('Nexus API request path contains invalid characters');
+  }
+  const pathname = path.split(/[?#]/, 1)[0];
+  const resolved = new URL(path, 'http://nexus.local');
+  if (resolved.origin !== 'http://nexus.local' || resolved.pathname !== pathname) {
+    throw new TypeError('Nexus API request path escapes its API route');
+  }
 }
 
 export const api = {
