@@ -3121,6 +3121,7 @@ export const es = {
   usage: {
     areaResets: 'Restablecimientos',
     readAt: 'Leído a las {{time}}',
+    readAgo: 'Límites leídos {{ago}}',
     readNow: 'Leer límite',
     accountActions: 'Acciones de {{name}}',
     defaultAccount: 'Predeterminada',

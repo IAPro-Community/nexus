@@ -10,6 +10,7 @@ import { accountLabel, type AccountRow, type AccountRowStatus } from './accountR
 import type { AccountInUse } from './accountsInUseModel';
 import { capacityProjection } from './capacityProjectionModel';
 import { quotaReadAt, relativeAge } from './usageModel';
+import { formatOpenedAgo } from '../../shared/relativeTime';
 import { useAccountActions } from './useAccountActions';
 import styles from './AccountLimitRow.module.scss';
 
@@ -52,7 +53,8 @@ export const AccountLimitRow: React.FC<
     onOpenTerminal: handlers.onOpenTerminal,
   });
   const exact = accountLabel(account);
-  const age = relativeAge(quotaReadAt(account.quota_view), now);
+  const readAt = quotaReadAt(account.quota_view);
+  const age = relativeAge(readAt, now);
   const exhaustsAt = capacityProjection(monitorState, now)?.exhaustsAt;
   // Old percentages describe the past: say so once instead of on every window.
   const readable = meters.some(({ reading }) => !['expired', 'unmeasured'].includes(reading.state));
@@ -92,6 +94,11 @@ export const AccountLimitRow: React.FC<
           {meters.map((meter) => (
             <AccountMeterBar key={meter.key} meter={meter} />
           ))}
+          {readAt ? (
+            <p className={styles.readAt}>
+              {t('usage.readAgo', { ago: formatOpenedAgo(readAt, i18n.language, '') })}
+            </p>
+          ) : null}
         </div>
       ) : (
         <p className={styles.note}>

@@ -3092,6 +3092,7 @@ export const en = {
   usage: {
     areaResets: 'Resets',
     readAt: 'Read at {{time}}',
+    readAgo: 'Limits read {{ago}}',
     readNow: 'Read limit',
     accountActions: 'Actions for {{name}}',
     defaultAccount: 'Default',

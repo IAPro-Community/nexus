@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { renderAssistantMarkdown, stripAnsiEscapeSequences } from './assistantMarkdown';
+import '../../i18n';
+import {
+  AssistantMarkdown,
+  renderAssistantMarkdown,
+  stripAnsiEscapeSequences,
+} from './assistantMarkdown';
 
 describe('stripAnsiEscapeSequences', () => {
   it('removes color, cursor and OSC sequences while keeping text', () => {
@@ -44,5 +51,12 @@ describe('renderAssistantMarkdown', () => {
   it('keeps the original newline structure in paragraphs', () => {
     const html = renderAssistantMarkdown('line one\nline two');
     expect(html).toContain('<br');
+  });
+});
+
+describe('copying an answer', () => {
+  it('is offered only when there is something to copy', () => {
+    expect(renderToStaticMarkup(<AssistantMarkdown text="pronto" />)).toContain('<button');
+    expect(renderToStaticMarkup(<AssistantMarkdown text=" " />)).not.toContain('<button');
   });
 });

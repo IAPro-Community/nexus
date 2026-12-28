@@ -3115,6 +3115,7 @@ export const ptBR = {
   usage: {
     areaResets: 'Resets',
     readAt: 'Lido às {{time}}',
+    readAgo: 'Limites lidos {{ago}}',
     readNow: 'Ler limite',
     accountActions: 'Ações de {{name}}',
     defaultAccount: 'Padrão',

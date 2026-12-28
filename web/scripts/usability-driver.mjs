@@ -32,6 +32,8 @@ if (first !== 'serve') {
   await bench.readLimits('principal');
   await bench.addCodexAccount('reserva', 40);
   await bench.readLimits('reserva');
+  // The provider stops answering for this one: only the old reading is left.
+  bench.setLimits('reserva', null);
   bench.ageLimits('reserva', 3);
   const phone = device === 'phone';
   const context = await bench.browser.newContext({

@@ -436,6 +436,9 @@ await journey('J12', 'limits before running', async () => {
   const account = (name) =>
     home.locator('article', { has: home.getByText(`codex (${name})`, { exact: true }) }).first();
   await account('medida').getByText('72% livre').waitFor();
+  await account('medida')
+    .getByText(/^Limites lidos (há|agora)/)
+    .waitFor();
   await account('antiga').getByText('Última leitura há 3 h.', { exact: false }).waitFor();
   await account('muda').getByText('Ainda não há leitura de limite desta conta.').waitFor();
   for (const name of ['antiga', 'muda']) {

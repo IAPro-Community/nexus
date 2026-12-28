@@ -78,9 +78,11 @@ export const AssistantMarkdown: React.FC<{ text: string; className?: string }> =
 
   return (
     <div className={className ? `${styles.markdownPart} ${className}` : styles.markdownPart}>
-      <button type="button" className={styles.copyButton} onClick={handleCopy}>
-        {copied ? t('common.copied') : t('common.copy')}
-      </button>
+      {text.trim() ? (
+        <button type="button" className={styles.copyButton} onClick={handleCopy}>
+          {copied ? t('common.copied') : t('common.copy')}
+        </button>
+      ) : null}
       <div dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   );
