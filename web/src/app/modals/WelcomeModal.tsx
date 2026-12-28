@@ -9,9 +9,11 @@ import {
   ArrowRight,
   ShieldCheck,
 } from 'lucide-react';
-import { Dialog, Button, Badge } from '../../design-system';
+import { Dialog, Button, Badge, Switch } from '../../design-system';
 import { OnboardingGuide } from './OnboardingGuide';
 import { nexus } from '../../nexus/api';
+import { appV3 } from '../../platform/wailsV3';
+import { isLoopbackHostname } from '../../lib/networkHost';
 import { useProviderReadiness } from '../../shared/useProviderReadiness';
 import styles from './WelcomeModal.module.scss';
 
@@ -57,6 +59,73 @@ export const WelcomeModal: React.FC<{
     maestro_available: boolean;
     update_available: boolean;
   } | null>(null);
+  const [localWebAddress, setLocalWebAddress] = useState<string | null>(null);
+  const [desktopAutoStart, setDesktopAutoStart] = useState(false);
+  const [desktopAutoStartSupported, setDesktopAutoStartSupported] = useState(false);
+  const [desktopAutoStartPending, setDesktopAutoStartPending] = useState(false);
+  const [desktopAutoStartError, setDesktopAutoStartError] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let mounted = true;
+    const setAddress = (rawURL: string) => {
+      try {
+        const url = new URL(rawURL);
+        if (!isLoopbackHostname(url.hostname)) return;
+        url.hostname = 'nexus.localhost';
+        url.pathname = '/';
+        url.search = '';
+        url.hash = '';
+        if (mounted) setLocalWebAddress(url.origin);
+      } catch {
+        // A remote or malformed origin must not be presented as a local URL.
+      }
+    };
+
+    if (typeof window !== 'undefined' && isLoopbackHostname(window.location.hostname)) {
+      setAddress(window.location.origin);
+    } else {
+      setLocalWebAddress(null);
+    }
+
+    void (async () => {
+      try {
+        const bootstrap = await appV3.getBootstrapInfo();
+        if (bootstrap?.serverUrl) setAddress(bootstrap.serverUrl);
+      } catch {
+        // Ordinary browser sessions do not expose the native Wails bridge.
+      }
+      try {
+        const capabilities = await appV3.getCapabilities();
+        if (!capabilities.autoStart) return;
+        const enabled = await appV3.getDesktopAutoStartEnabled();
+        if (mounted) {
+          setDesktopAutoStart(enabled);
+          setDesktopAutoStartSupported(true);
+        }
+      } catch {
+        // Native setup controls stay hidden if the platform bridge is unavailable.
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [open]);
+
+  const toggleDesktopAutoStart = async (enabled: boolean) => {
+    if (desktopAutoStartPending) return;
+    setDesktopAutoStartPending(true);
+    setDesktopAutoStartError(false);
+    try {
+      await appV3.setDesktopAutoStartEnabled(enabled);
+      setDesktopAutoStart(enabled);
+    } catch {
+      setDesktopAutoStartError(true);
+    } finally {
+      setDesktopAutoStartPending(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +271,29 @@ export const WelcomeModal: React.FC<{
           >
             <div className="nx-welcome-panel">
               <h3>{t('welcome.systemTitle')}</h3>
+              {localWebAddress && (
+                <div className={styles.localAddressCard} data-tour="welcome-local-address">
+                  <strong>{t('welcome.localAddressTitle')}</strong>
+                  <a href={localWebAddress}>{localWebAddress}</a>
+                  <p>{t('welcome.localAddressDescription')}</p>
+                </div>
+              )}
+              {desktopAutoStartSupported && (
+                <div className={styles.autoStartCard} data-tour="welcome-desktop-autostart">
+                  <Switch
+                    checked={desktopAutoStart}
+                    onChange={(enabled) => void toggleDesktopAutoStart(enabled)}
+                    label={t('welcome.autoStartLabel')}
+                    description={t('welcome.autoStartDescription')}
+                    disabled={desktopAutoStartPending}
+                  />
+                  {desktopAutoStartError && (
+                    <p className={styles.autoStartError} role="alert">
+                      {t('welcome.autoStartError')}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="nx-system-versions-card" role="status" aria-live="polite">
                 <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
                 <p>{t(readiness.descriptionKey)}</p>
@@ -225,13 +317,19 @@ export const WelcomeModal: React.FC<{
                 </div>
                 <div className="nx-version-row">
                   <span>{t('welcome.maestroVer')}</span>
-                  <Badge tone={sysInfo?.maestro_available ? 'success' : 'warning'}>
+                  <Badge
+                    className={styles.statusBadge}
+                    tone={sysInfo?.maestro_available ? 'success' : 'warning'}
+                  >
                     {versionBadge(sysInfo?.maestro_version)}
                   </Badge>
                 </div>
                 <div className="nx-version-row">
                   <span>{t('welcome.maestroStatus')}</span>
-                  <Badge tone={sysInfo?.maestro_available ? 'success' : 'warning'}>
+                  <Badge
+                    className={styles.statusBadge}
+                    tone={sysInfo?.maestro_available ? 'success' : 'warning'}
+                  >
                     {sysInfo === null ? null : sysInfo.maestro_available ? (
                       <CheckCircle2 size={12} />
                     ) : (

@@ -109,55 +109,15 @@ jobs:
           echo "ci-run-id=$run_id" >> "$GITHUB_OUTPUT"
 
           RELEASE_VERSION="${{ inputs.version || github.ref_name }}"
-          case "$RELEASE_VERSION" in
-            v1.0.0-beta.3|v1.0.0-beta.*|v1.0.0-rc.*|v1.0.0)
-              native_policy=all
-              native_required=('Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence')
-              ;;
-            *)
-              # Unknown future lines default to the strictest policy.
-              native_policy=all
-              native_required=('Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence')
-              ;;
-          esac
-          # Owner waiver (2026-12-08, recorded in DEV/RELEASE_OWNER_CREDENTIALS.md §2):
-          # platform signing is waived this round. The waiver is explicit and
-          # fail-closed: it only applies when the repository variable
-          # NEXUS_NATIVE_CERT_POLICY is exactly "waived-2026-12-08". The value is
-          # injected from the workflow context: reading it through the API needs
-          # a permission the release token does not carry, and a failed read
-          # would silently fall back to the strict policy.
-          repo_policy="${{ vars.NEXUS_NATIVE_CERT_POLICY }}"
-          if [ "$repo_policy" = "waived-2026-12-08" ]; then
-            native_policy=waived
-            native_required=()
-            echo "Native certification WAIVED for $RELEASE_VERSION by NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08" >&2
-          fi
+          # Consumer releases include the native installers. Windows and
+          # macOS certification are mandatory; a repository waiver must never
+          # silently turn a three-platform release into Linux-only.
+          native_policy=all
+          native_required=('Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence')
           echo "native-policy=$native_policy" >> "$GITHUB_OUTPUT"
 
           native_run_id=''
-          if [ "$native_policy" = "waived" ]; then
-            # The exact-SHA CI run already selected by the gate is the native
-            # evidence: under the waiver the three native jobs must be present
-            # and either skipped (no signing secrets) or successful. A missing
-            # job, a failure or a cancellation blocks the release.
-            native_run_id="$run_id"
-            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${native_run_id}/jobs?per_page=50" \
-              > "$RUNNER_TEMP/native-job-states.json"
-            for expected in 'Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence'; do
-              conclusion="$(jq -r --arg expected "$expected" '[.jobs[] | select(.name == $expected) | .conclusion // ""] | first // ""' "$RUNNER_TEMP/native-job-states.json")"
-              case "$conclusion" in
-                skipped|success) ;;
-                *)
-                  echo "Native job $expected must be skipped or success under the waiver (got '${conclusion:-missing}')" >&2
-                  exit 1
-                  ;;
-              esac
-            done
-            echo "native-ci-run-id=$native_run_id" >> "$GITHUB_OUTPUT"
-            echo "Native certification run: $native_run_id (policy=waived, native jobs skipped or successful)" >&2
-          else
-            while IFS= read -r candidate_id; do
+          while IFS= read -r candidate_id; do
             [ -n "$candidate_id" ] || continue
             native_jobs="$(gh run view "$candidate_id" --json jobs)"
             ok=true
@@ -184,7 +144,6 @@ jobs:
           }
           echo "native-ci-run-id=$native_run_id" >> "$GITHUB_OUTPUT"
           echo "Native certification run: $native_run_id (policy=$native_policy)"
-          fi
 
           case "$RELEASE_VERSION" in
             *-alpha.*|*-beta.*|*-rc.*)
@@ -229,7 +188,6 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
           CI_RUN_ID: ${{ steps.verify.outputs.ci-run-id }}
           NATIVE_CI_RUN_ID: ${{ steps.verify.outputs.native-ci-run-id }}
-          NATIVE_POLICY: ${{ steps.verify.outputs.native-policy }}
         run: |
           set -euo pipefail
           # Artifacts must come from the same verified exact-SHA CI runs. Never
@@ -237,24 +195,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nexus-v1-workspace-acceptance"
           gh run download "$CI_RUN_ID" --name "nexus-v1-workspace-acceptance-$EXPECTED_SHA" \
             --dir "$RUNNER_TEMP/nexus-v1-workspace-acceptance"
-          if [ "$NATIVE_POLICY" = "waived" ]; then
-            # The native certification jobs were skipped by the owner waiver,
-            # so Windows/macOS acceptance evidence cannot exist. The evidence
-            # names the waiver instead of pretending those platforms passed.
-            node scripts/workspace-acceptance-e2e.mjs assemble \
-              --sha "$EXPECTED_SHA" \
-              --ci-run-id "$CI_RUN_ID" \
-              --linux-amd64 "$RUNNER_TEMP/nexus-v1-workspace-acceptance/workspace-acceptance-linux-amd64.json" \
-              --native-waiver waived-2026-12-08 \
-              --workspace-waiver waived-2026-12-08 \
-              --out "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" > /dev/null
-            node scripts/verify-agent-workspace-v1.mjs --release \
-              --sha "$EXPECTED_SHA" --ci-run-id "$CI_RUN_ID" \
-              --evidence "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" \
-              --native-waiver waived-2026-12-08 \
-              --workspace-waiver waived-2026-12-08
-            exit 0
-          fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-certification-$EXPECTED_SHA" \
             --dir "$RUNNER_TEMP/native-certification"
           test -f "$RUNNER_TEMP/native-certification/native-acceptance-records.jsonl"
@@ -374,41 +314,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE_CI_RUN_ID: ${{ needs.same-sha-gate.outputs.native-ci-run-id }}
-          NATIVE_POLICY: ${{ needs.same-sha-gate.outputs.native-policy }}
         run: |
           set -euo pipefail
           rm -rf native-staging
           mkdir -p native-staging/windows native-staging/macos native-artifacts
-          if [ "$NATIVE_POLICY" != "all" ]; then
-            # policy=waived: the native certification jobs were skipped, so no
-            # Windows/macOS binaries exist for this release. The signed
-            # manifest below publishes the Linux slice only.
-            echo "Native stage skipped by policy=$NATIVE_POLICY" >&2
-            exit 0
-          fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-windows-${GITHUB_SHA}" --dir native-staging/windows
           grep -Fxq 'wails-v3.0.0-beta.25' native-staging/windows/native-framework.txt
           cp native-staging/windows/nexus_Windows_x86_64.zip native-artifacts/
           cp native-staging/windows/nexus-desktop_Windows_x86_64.zip native-artifacts/
           cp native-staging/windows/nexus-hud_Windows_x86_64.zip native-artifacts/
           cp native-staging/windows/nexus-setup-Windows_x86_64.exe native-artifacts/
-          if [ "$NATIVE_POLICY" = all ]; then
-            gh run download "$NATIVE_CI_RUN_ID" --name "native-macos-${GITHUB_SHA}" --dir native-staging/macos
-            grep -Fxq 'wails-v3.0.0-beta.25' native-staging/macos/native-framework.txt
-            cp native-staging/macos/nexus_Darwin_arm64.tar.gz native-artifacts/
-            cp native-staging/macos/nexus-desktop_Darwin_arm64.zip native-artifacts/
-            cp native-staging/macos/nexus-hud_Darwin_arm64.zip native-artifacts/
-            cp native-staging/macos/nexus-installer_Darwin_arm64.pkg native-artifacts/
-          fi
+          gh run download "$NATIVE_CI_RUN_ID" --name "native-macos-${GITHUB_SHA}" --dir native-staging/macos
+          grep -Fxq 'wails-v3.0.0-beta.25' native-staging/macos/native-framework.txt
+          cp native-staging/macos/nexus_Darwin_arm64.tar.gz native-artifacts/
+          cp native-staging/macos/nexus-desktop_Darwin_arm64.zip native-artifacts/
+          cp native-staging/macos/nexus-hud_Darwin_arm64.zip native-artifacts/
+          cp native-staging/macos/nexus-installer_Darwin_arm64.pkg native-artifacts/
       - name: Stage cross-platform installers before manifest signing
-        env:
-          NATIVE_POLICY: ${{ needs.same-sha-gate.outputs.native-policy }}
         run: |
           set -euo pipefail
           cp install.sh uninstall.sh dist/
-          if [ "$NATIVE_POLICY" = "all" ]; then
-            cp install.ps1 uninstall.ps1 dist/
-          fi
+          cp install.ps1 uninstall.ps1 dist/
       - name: Resolve public distribution identity
         env:
           RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
@@ -447,7 +373,7 @@ jobs:
             --private-key "$NEXUS_UPDATE_PRIVATE_KEY" \
             --public-key "$NEXUS_UPDATE_PUBLIC_KEY" \
             --base-url "https://github.com/${DIST_REPO}/releases/download/${PUBLIC_RELEASE_TAG}"
-          NATIVE_POLICY="${{ needs.same-sha-gate.outputs.native-policy }}" python3 - <<'PY'
+          python3 - <<'PY'
           import json
           import os
           manifest = json.load(open('dist/update-manifest.json'))
@@ -460,40 +386,23 @@ jobs:
               'linux_amd64',
               'desktop_linux_amd64',
               'hud_linux_amd64',
+              'windows_amd64',
+              'desktop_windows_amd64',
+              'hud_windows_amd64',
+              'windows_amd64_nsis',
+              'darwin_arm64',
+              'desktop_darwin_arm64',
+              'hud_darwin_arm64',
+              'darwin_arm64_pkg',
           ]
-          if os.environ.get('NATIVE_POLICY') == 'all':
-              required.extend([
-                  'windows_amd64',
-                  'desktop_windows_amd64',
-                  'hud_windows_amd64',
-                  'windows_amd64_nsis',
-                  'darwin_arm64',
-                  'desktop_darwin_arm64',
-                  'hud_darwin_arm64',
-                  'darwin_arm64_pkg',
-              ])
           missing = [key for key in required if key not in manifest.get('artifacts', {})]
           if missing:
               raise SystemExit(f'signed manifest missing keys: {missing}')
-          if os.environ.get('NATIVE_POLICY') != 'all':
-              foreign = [
-                  key for key in manifest.get('artifacts', {})
-                  if 'windows' in key or 'darwin' in key or 'macos' in key
-              ]
-              if foreign:
-                  raise SystemExit(f'Linux-only release carries foreign platform artifacts: {foreign}')
           PY
       - name: Stage legal documents before provenance attestation
         run: |
           set -euo pipefail
           cp docs/legal/BETA_TERMS.md docs/legal/PRIVACY.md dist/
-      - name: Resolve native waiver note
-        run: |
-          if [ "${{ needs.same-sha-gate.outputs.native-policy }}" = "waived" ]; then
-            echo "NATIVE_WAIVER_NOTE=Native certification waived for this release (NEXUS_NATIVE_CERT_POLICY=waived-2026-12-08). Published artifacts cover Linux amd64 only; Windows and macOS builds are not part of this release." >> "$GITHUB_ENV"
-          else
-            echo "NATIVE_WAIVER_NOTE=" >> "$GITHUB_ENV"
-          fi
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -532,7 +441,7 @@ jobs:
             Current signed internal version: ${{ inputs.version || github.ref_name }}
             Source SHA: ${{ github.sha }}
             Distribution entry: ${{ env.PUBLIC_RELEASE_TITLE }}. The exact version and source provenance remain in the signed manifest.
-            ${{ env.NATIVE_WAIVER_NOTE }}
+            Installers are provided for Linux, Windows, and macOS Apple Silicon.
       - name: Publish stable channel pointer
         env:
           GH_TOKEN: ${{ github.token }}

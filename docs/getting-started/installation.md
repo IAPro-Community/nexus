@@ -43,20 +43,29 @@ mostra como verificar o destino e retomar uma sessão ativa.
 
 ## Windows e macOS
 
-Os requisitos abaixo descrevem a certificação de futuros pacotes nativos.
-A [matriz de suporte](../operations/platform-support.md) registra as pendências.
+A v1.0.1 publicada continua limitada a Linux amd64. O fluxo de release do source
+agora exige evidência nativa e os quatro instaladores/plataformas no manifesto;
+ele não aceita mais a exceção anterior que publicava somente Linux. A
+[matriz de suporte](../operations/platform-support.md) continua marcando como
+pendente qualquer plataforma cujo SHA não tenha passado pela certificação.
 
 ### Windows amd64
 
-O instalador previsto é `nexus-setup-Windows_x86_64.exe`. A certificação exige
+O instalador preparado pelo source é `nexus-setup-Windows_x86_64.exe`. A certificação exige
 Authenticode válido, timestamp, build Wails nativo, testes ConPTY/Named Pipe
 e validação da instalação, versão, diagnóstico e desinstalação.
 
 ### macOS arm64
 
-O pacote previsto é `nexus-installer_Darwin_arm64.pkg`. A certificação exige
+O pacote preparado pelo source é `nexus-installer_Darwin_arm64.pkg`. Ele cobre
+macOS Apple Silicon (arm64). A certificação exige
 Developer ID, notarização Apple, stapling, Gatekeeper, build Wails nativo,
 testes PTY/socket e validação do ciclo de instalação.
+
+Para distribuir a versão seguinte, a release deve incluir esse PKG assinado e
+notarizado. Depois de instalado, abra IAPro Nexus em **Aplicativos**; o endereço
+local é exibido em **Bem-vindo → Sistema e versões**. A inicialização automática
+é opcional e pode ser habilitada nessa mesma tela.
 
 ## O que o instalador verifica
 

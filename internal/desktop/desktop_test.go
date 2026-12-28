@@ -143,6 +143,19 @@ func TestAutoStartOptionsHaveIndependentIdentity(t *testing.T) {
 	}
 }
 
+func TestDesktopAutoStartUsesStableIdentityAndHiddenLaunch(t *testing.T) {
+	manager := newDesktopAutoStartManager()
+	if manager.AppName != "IAPro Nexus" || manager.AppID != "com.iapro.nexus.desktop" {
+		t.Fatalf("desktop auto-start identity=%+v", manager)
+	}
+	if len(manager.Args) != 1 || manager.Args[0] != "--minimized" {
+		t.Fatalf("desktop auto-start args=%v, want --minimized", manager.Args)
+	}
+	if manager.ExecPath == "" {
+		t.Fatal("desktop auto-start executable path is empty")
+	}
+}
+
 func TestEmbeddedBrandAndHUDIcons(t *testing.T) {
 	nexusApp := NexusAppIcon()
 	hudApp := NexHUDAppIcon()

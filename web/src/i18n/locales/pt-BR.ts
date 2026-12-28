@@ -4376,6 +4376,12 @@ export const ptBR = {
     slashHelp: 'Controle do Nexus dentro de qualquer sessão de agente',
     slashHandoff: 'Handoff transacional de conta no mesmo provedor',
     slashContinue: 'Handoff de contexto entre provedores de IA diferentes',
+    localAddressTitle: 'Acesso local neste computador',
+    localAddressDescription:
+      'Abra este endereço no navegador deste computador. Não precisa editar o arquivo hosts.',
+    autoStartLabel: 'Iniciar com o computador',
+    autoStartDescription: 'O Nexus fica disponível quando você entrar no computador.',
+    autoStartError: 'Não foi possível alterar a inicialização automática. Tente novamente.',
     systemTitle: 'Versões Instaladas do Sistema',
     nexusVer: 'Versão do Núcleo Nexus',
     maestroVer: 'Versão do Orquestrador Maestro',

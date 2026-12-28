@@ -13,6 +13,22 @@ Pré-requisito: Nexus instalado — [instalação nativa](installation.md), [pac
 
 Sem CLI, o Nexus ainda permite criar o projeto e usar o **Project Shell**. Em projetos existentes, a **Visão geral** informa quando uma conta precisa de configuração e oferece **Contas de IA**. Também há um caminho em **Primeiros passos → Configurar contas de IA**.
 
+## Abrir pelo endereço local e iniciar com o computador
+
+No Web local, use `http://nexus.localhost:13000`. O nome termina em `.localhost`,
+por isso aponta para este computador sem alterar o arquivo `hosts` ou pedir
+permissão de administrador. Se o servidor foi iniciado numa porta personalizada,
+use o link mostrado em **Bem-vindo → Sistema e versões**.
+
+No Desktop nativo, a mesma tela mostra o endereço local e a opção
+**Iniciar com o computador**. Ela fica desligada até você ativá-la. Quando
+ativada, o Nexus entra em segundo plano e pode ser aberto pela área de
+notificações. O controle funciona no Linux, Windows e macOS Apple Silicon.
+
+O primeiro uso não instala ferramentas de IA nem autentica contas por conta
+própria. O guia mostra o que falta e deixa cada instalação, login e execução
+para uma ação sua.
+
 ## HUD desligado
 
 O HUD é um painel opcional de observabilidade. Detecção de CLIs, cadastro de perfis, login e atualização de recursos usam as APIs de providers e recursos, independentes do HUD. Ele não precisa estar habilitado para gerenciar contas ou iniciar sessões.

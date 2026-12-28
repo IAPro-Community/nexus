@@ -35,10 +35,13 @@ import (
 const DefaultPort = 13000
 
 type ServerOptions struct {
-	Host   string
-	Port   int
-	NoOpen bool
-	Remote bool
+	Host string
+	Port int
+	// URLHost is a loopback-only display/advertisement host that can differ
+	// from Host, the address actually bound by the listener.
+	URLHost string
+	NoOpen  bool
+	Remote  bool
 	// ManagerInternal enables passwordless access to the standalone Manager
 	// surface for clients inside the explicit private CIDR allowlist only.
 	ManagerInternal   bool
@@ -167,6 +170,13 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	if err := ValidateBind(opts.Host, opts.Remote); err != nil {
 		return nil, err
 	}
+	urlHost := opts.Host
+	if opts.URLHost != "" {
+		if !isLoopbackHost(opts.Host) || !isLoopbackHost(opts.URLHost) {
+			return nil, errors.New("URL host override is allowed only for loopback servers")
+		}
+		urlHost = opts.URLHost
+	}
 
 	addr := net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port))
 	l, err := net.Listen("tcp", addr)
@@ -215,7 +225,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		chatRuns:           nexusHandler,
 		browsers:           browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
 		bootstrap:          bootstrapToken,
-		url:                "http://" + net.JoinHostPort(opts.Host, portStr),
+		url:                "http://" + net.JoinHostPort(urlHost, portStr),
 		pid:                os.Getpid(),
 		loopback:           loopback,
 		tunnel:             &tunnelManager{},

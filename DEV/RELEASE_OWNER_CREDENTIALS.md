@@ -70,6 +70,16 @@ bloqueado por credencial ausente.
 > repositório nesta sessão. Para reverter à exigência de assinatura, basta
 > alterar ou apagar `NEXUS_NATIVE_CERT_POLICY`.
 
+**Estado atual do workflow (2026-12-28):** a entrega dos instaladores Windows
+e macOS substituiu a dispensa anterior por `native_policy=all`. O workflow
+`release.yml` não lê mais `NEXUS_NATIVE_CERT_POLICY` como dispensa e exige
+certificação nativa no SHA exato, inclusive pacote macOS Apple Silicon
+assinado e notarizado. A decisão de 08/12 permanece registrada como histórico,
+mas não libera a publicação multiplataforma atual. Como os secrets da tabela
+abaixo ainda estão ausentes no inventário deste documento, esta branch pode
+preparar a entrega, mas o release fica bloqueado até as credenciais e os
+registros de certificação serem fornecidos.
+
 Os jobs `Windows native certification` e `macOS arm64 native certification`
 falham closed quando os certificados não existem no repositório. Hoje existem
 apenas três secrets: `NEXUS_DIST_TOKEN`, `NEXUS_UPDATE_KEY_ID`,

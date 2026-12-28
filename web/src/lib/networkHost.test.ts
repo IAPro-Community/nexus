@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { isLoopbackHostname, shouldAttachWebSocketQueryToken } from './networkHost';
 
 describe('networkHost', () => {
-  it('treats localhost and nexus.local as loopback', () => {
+  it('treats localhost and nexus.localhost as loopback', () => {
     expect(isLoopbackHostname('localhost')).toBe(true);
     expect(isLoopbackHostname('localhost:13000')).toBe(true);
-    expect(isLoopbackHostname('nexus.local')).toBe(true);
+    expect(isLoopbackHostname('nexus.localhost')).toBe(true);
+    expect(isLoopbackHostname('nexus.localhost:13000')).toBe(true);
     expect(isLoopbackHostname('127.0.0.1:13000')).toBe(true);
   });
 

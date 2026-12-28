@@ -28,6 +28,16 @@ func main() {
 		}
 		return
 	}
+	filteredArgs := os.Args[:1]
+	launchMinimized := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--minimized" {
+			launchMinimized = true
+			continue
+		}
+		filteredArgs = append(filteredArgs, arg)
+	}
+	os.Args = filteredArgs
 
 	backend, err := desktop.OpenSharedBackend("Nexus Desktop")
 	if err != nil {
@@ -113,6 +123,7 @@ func main() {
 		URL:                        "/",
 		BackgroundColour:           application.NewRGBA(15, 17, 23, 255),
 		DefaultContextMenuDisabled: true,
+		Hidden:                     launchMinimized,
 		ZoomControlEnabled:         true,
 	}
 	if windowState.Maximized {

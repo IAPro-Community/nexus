@@ -38,9 +38,11 @@ avaliado em cada plataforma.
 
 ## Política de publicação da v1
 
-O fluxo de publicação exige evidência vinculada ao SHA. A exceção da v1.0.1
-tem o escopo registrado acima. Para uma nova versão, confira a política efetiva
-no [workflow de release](../../.github/workflows/release.yml).
+A exceção da v1.0.1 permanece como fato histórico da distribuição já publicada.
+Para a próxima publicação, o [workflow de release](../../.github/workflows/release.yml)
+exige evidência vinculada ao mesmo SHA para Linux, Windows e macOS arm64, e
+recusa manifesto sem os instaladores nativos. A publicação fica bloqueada até
+que as credenciais de assinatura/notarização e os gates nativos estejam prontos.
 
 ## Homologação local quando GitHub Actions estiver indisponível
 

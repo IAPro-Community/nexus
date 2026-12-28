@@ -42,3 +42,38 @@
     color: var(--nx-text);
   }
 }
+
+.statusBadge[data-tone='success'] {
+  color: var(--nx-text);
+}
+
+.localAddressCard,
+.autoStartCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2, 8px);
+  padding: var(--nx-space-3, 12px);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text);
+}
+
+.localAddressCard {
+  a {
+    color: var(--nx-accent-text);
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    margin: 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.autoStartError {
+  margin: 0;
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-sm);
+}

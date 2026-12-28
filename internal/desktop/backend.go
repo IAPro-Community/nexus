@@ -54,6 +54,7 @@ func OpenSharedBackend(surfaceName string) (*SharedBackend, error) {
 	core, err := app.NewCore(app.CoreConfig{
 		Host:             "127.0.0.1",
 		Port:             0,
+		URLHost:          "nexus.localhost",
 		NoOpen:           true,
 		DisableHostsFile: true,
 	})

@@ -8,6 +8,7 @@ const web = JSON.parse(read('web/package.json'));
 const notices = read('docs/legal/THIRD_PARTY_NOTICES.md');
 const platform = read('docs/operations/platform-support.md');
 const hud = read('docs/product/hud.md');
+const releaseWorkflow = read('.github/workflows/release.yml');
 const errors = [];
 const wails = go.match(/github\.com\/wailsapp\/wails\/v3\s+(\S+)/);
 if (!wails) errors.push('source lacks expected Wails v3 module; re-audit desktop');
@@ -36,6 +37,17 @@ const sdk = go.match(/github\.com\/IAPro-Community\/IAPro-SDK\s+(\S+)/);
 if (sdk && !notices.includes('| `github.com/IAPro-Community/IAPro-SDK` | `' + sdk[1] + '` |')) errors.push('IAPro-SDK pin missing from third party notices');
 if (sdk && !notices.includes('revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18`')) errors.push('IAPro-SDK license/NOTICE evidence missing');
 if (!hud.includes('release/v1.0.0')) errors.push('HUD doc must reference canonical release branch');
+if (!releaseWorkflow.includes('native_policy=all')) {
+  errors.push('consumer release must require exact-SHA Windows and macOS certification');
+}
+for (const artifact of ['windows_amd64_nsis', 'darwin_arm64_pkg']) {
+  if (!releaseWorkflow.includes(`'${artifact}'`)) {
+    errors.push('consumer release manifest must require installer artifact: ' + artifact);
+  }
+}
+if (releaseWorkflow.includes('NEXUS_NATIVE_CERT_POLICY')) {
+  errors.push('consumer release must not accept a Linux-only native certification waiver');
+}
 if (web.version !== read('VERSION').trim()) errors.push('Web/source VERSION mismatch');
 if (read('README.md').includes('O repositório continua privado')) errors.push('README has stale repository visibility claim');
 // The distribution record and source VERSION can diverge. Check each independently.

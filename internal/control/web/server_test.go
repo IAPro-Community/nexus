@@ -81,6 +81,37 @@ func TestServerCanDisableHostsFileForEmbeddedDesktop(t *testing.T) {
 	}
 }
 
+func TestServerAdvertisesLoopbackAliasWithoutChangingListener(t *testing.T) {
+	srv, err := NewServer(ServerOptions{
+		Host:             "127.0.0.1",
+		Port:             0,
+		URLHost:          "nexus.localhost",
+		NoOpen:           true,
+		DisableHostsFile: true,
+	})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+	if !strings.HasPrefix(srv.URL(), "http://nexus.localhost:") {
+		t.Fatalf("server URL=%q, want nexus.localhost with assigned port", srv.URL())
+	}
+	if !srv.loopback {
+		t.Fatal("friendly URL alias must retain loopback exposure")
+	}
+}
+
+func TestServerRejectsNonLoopbackURLHostOverride(t *testing.T) {
+	_, err := NewServer(ServerOptions{
+		Host:    "127.0.0.1",
+		Port:    0,
+		URLHost: "example.com",
+	})
+	if err == nil || !strings.Contains(err.Error(), "loopback") {
+		t.Fatalf("NewServer error=%v, want loopback URL host validation", err)
+	}
+}
+
 func TestServerStartReturnsNilAfterGracefulShutdown(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

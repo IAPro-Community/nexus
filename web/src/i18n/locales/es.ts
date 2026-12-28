@@ -4386,6 +4386,12 @@ export const es = {
     slashHelp: 'Control de Nexus dentro de cualquier sesión de agente',
     slashHandoff: 'Handoff transaccional de cuenta en el mismo proveedor',
     slashContinue: 'Handoff de contexto entre diferentes proveedores de IA',
+    localAddressTitle: 'Acceso local en este equipo',
+    localAddressDescription:
+      'Abra esta dirección en un navegador de este equipo. No necesita editar el archivo hosts.',
+    autoStartLabel: 'Iniciar al entrar al equipo',
+    autoStartDescription: 'Nexus estará disponible cuando inicie sesión en este equipo.',
+    autoStartError: 'No se pudo cambiar la configuración de inicio. Inténtelo de nuevo.',
     systemTitle: 'Versiones Instaladas del Sistema',
     nexusVer: 'Versión del Núcleo Nexus',
     maestroVer: 'Versión de Orquestrador Maestro',

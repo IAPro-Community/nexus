@@ -15,7 +15,7 @@ export function isLoopbackHostname(host: string): boolean {
     }
   }
   if (!hostName) return false;
-  if (hostName === 'localhost' || hostName === 'nexus.local') return true;
+  if (hostName === 'localhost' || hostName === 'nexus.localhost') return true;
   if (hostName === '127.0.0.1' || hostName === '::1') return true;
   // IPv4 loopback range 127.0.0.0/8
   if (/^127(?:\.\d{1,3}){3}$/.test(hostName)) return true;

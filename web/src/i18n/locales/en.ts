@@ -4337,6 +4337,12 @@ export const en = {
     slashHelp: 'Nexus terminal control inside any agent session',
     slashHandoff: 'Transactionally switch accounts on same provider',
     slashContinue: 'Handoff context across different AI providers',
+    localAddressTitle: 'Local access on this computer',
+    localAddressDescription:
+      'Open this address in a browser on this computer. You do not need to edit the hosts file.',
+    autoStartLabel: 'Start when I sign in',
+    autoStartDescription: 'Nexus will be available when you sign in to this computer.',
+    autoStartError: 'Could not change the startup setting. Try again.',
     systemTitle: 'Installed System Versions',
     nexusVer: 'Nexus Core Version',
     maestroVer: 'Orquestrador Maestro Version',

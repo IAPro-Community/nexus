@@ -224,6 +224,29 @@ func (a *App) GetCapabilities() Capabilities {
 	return capabilities
 }
 
+// GetDesktopAutoStartEnabled reports whether the native Desktop shell is
+// configured to start at user login. This preference is opt-in and applies to
+// the main shell, which starts the shared local Core and linked HUD.
+func (a *App) GetDesktopAutoStartEnabled() bool {
+	return newDesktopAutoStartManager().IsEnabled()
+}
+
+// SetDesktopAutoStartEnabled enables or disables login startup for the native
+// Desktop shell without requiring administrator privileges.
+func (a *App) SetDesktopAutoStartEnabled(enabled bool) error {
+	return newDesktopAutoStartManager().SetEnabled(enabled)
+}
+
+func newDesktopAutoStartManager() *AutoStartManager {
+	execPath, _ := os.Executable()
+	return NewAutoStartManagerWithOptions(AutoStartOptions{
+		AppName:  "IAPro Nexus",
+		AppID:    "com.iapro.nexus.desktop",
+		ExecPath: execPath,
+		Args:     []string{"--minimized"},
+	})
+}
+
 // SelectDirectory opens Wails v3's native OS directory picker.
 func (a *App) SelectDirectory(title string) (string, error) {
 	a.mu.RLock()

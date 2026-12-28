@@ -81,6 +81,9 @@ function call<T>(service: 'App' | 'HUDController', method: string, ...args: unkn
 export const appV3 = {
   getBootstrapInfo: () => call<DesktopBootstrapInfo>('App', 'GetBootstrapInfo'),
   getCapabilities: () => call<PlatformCapabilities>('App', 'GetCapabilities'),
+  getDesktopAutoStartEnabled: () => call<boolean>('App', 'GetDesktopAutoStartEnabled'),
+  setDesktopAutoStartEnabled: (enabled: boolean) =>
+    call<void>('App', 'SetDesktopAutoStartEnabled', enabled),
   selectDirectory: (title = '') => call<string>('App', 'SelectDirectory', title),
   selectFile: (options: FilePickerOptions = { title: '', defaultPath: '', filters: [] }) =>
     call<string>('App', 'SelectFile', options),

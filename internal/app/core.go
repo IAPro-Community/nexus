@@ -23,6 +23,7 @@ import (
 type CoreConfig struct {
 	Host              string
 	Port              int
+	URLHost           string
 	NoOpen            bool
 	Remote            bool
 	ManagerInternal   bool
@@ -84,6 +85,7 @@ func (c *Core) Start(ctx context.Context) error {
 	srv, err := web.NewServer(web.ServerOptions{
 		Host:               c.cfg.Host,
 		Port:               c.cfg.Port,
+		URLHost:            c.cfg.URLHost,
 		NoOpen:             c.cfg.NoOpen,
 		Remote:             c.cfg.Remote,
 		ManagerInternal:    c.cfg.ManagerInternal,

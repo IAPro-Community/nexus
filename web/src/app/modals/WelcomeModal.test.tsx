@@ -9,6 +9,7 @@ import { deriveFirstRunReadiness } from '../../shared/firstRunReadiness';
 import { WelcomeModal } from './WelcomeModal';
 import { ProjectHub } from '../../features/projects/ProjectHub';
 import { DirectSessionLauncher } from '../../features/work/DirectSessionLauncher';
+import { setWailsV3InvokerForTests } from '../../platform/wailsV3';
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -100,6 +101,31 @@ describe('local first run', () => {
     );
     expect(container.textContent).not.toContain('Iniciar o tour');
     expect(button('Fechar').disabled).toBe(false);
+  });
+
+  it('shows the friendly local address and lets Desktop opt into login startup', async () => {
+    const calls: Array<{ method: string; args: unknown[] }> = [];
+    setWailsV3InvokerForTests(async (method, ...args) => {
+      calls.push({ method, args });
+      if (method.endsWith('.App.GetBootstrapInfo')) {
+        return { serverUrl: 'http://127.0.0.1:13000', sessionToken: 'session', csrfToken: 'csrf' };
+      }
+      if (method.endsWith('.App.GetCapabilities')) return { autoStart: true };
+      if (method.endsWith('.App.GetDesktopAutoStartEnabled')) return false;
+      return undefined;
+    });
+
+    await act(async () =>
+      root.render(<WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} />),
+    );
+    await act(async () => button('Sistema & Versões').click());
+    expect(document.body.textContent).toContain('http://nexus.localhost:13000');
+    const startup = document.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(startup).not.toBeNull();
+    await act(async () => startup?.click());
+    expect(calls.some((call) => call.method.endsWith('.App.SetDesktopAutoStartEnabled'))).toBe(
+      true,
+    );
   });
 
   it('keeps provider setup opt-in and navigable after an import is refused', async () => {
