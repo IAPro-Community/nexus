@@ -39,6 +39,25 @@ func TestSandboxOpaqueMode(t *testing.T) {
 	}
 }
 
+func TestSeatbeltProfileRejectsUnrepresentablePaths(t *testing.T) {
+	for _, path := range []string{
+		`/tmp/work" (allow default) (deny file-write*) (allow file-write*) (subpath "/") (`,
+		"/tmp/work\\escape",
+		"/tmp/work\n(allow default)",
+	} {
+		if _, err := seatbeltProfile(SandboxWorkspaceWrite, path, "/tmp/profile"); err == nil {
+			t.Fatalf("seatbeltProfile accepted policy-breaking path %q", path)
+		}
+	}
+	profile, err := seatbeltProfile(SandboxWorkspaceWrite, "/tmp/work space", "/tmp/profile home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(profile, `(subpath "/tmp/work space")`) || !strings.Contains(profile, `(subpath "/tmp/profile home")`) {
+		t.Fatalf("valid path literals missing from profile:\n%s", profile)
+	}
+}
+
 func TestSandboxAvailableFailsClosedWithoutBinary(t *testing.T) {
 	original := sandboxBinaryLookup
 	t.Cleanup(func() { sandboxBinaryLookup = original })

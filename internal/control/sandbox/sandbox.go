@@ -29,6 +29,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // SandboxMode describes the OS-level filesystem/network boundary applied to a
@@ -336,7 +338,10 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		return spec, args, wrappedEnv, nil
 	case "darwin":
 		spec.Mechanism = "sandbox-exec"
-		profile := seatbeltProfile(mode, absWorkspace, profileHome)
+		profile, err := seatbeltProfile(mode, absWorkspace, profileHome)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		args := append([]string{"-p", profile, providerBinary}, providerArgs...)
 		spec.Args = args
 		return spec, args, env, nil
@@ -376,7 +381,18 @@ func intsToStrings(values []int) []string {
 	return out
 }
 
-func seatbeltProfile(mode SandboxMode, workspace, profileHome string) string {
+func seatbeltProfile(mode SandboxMode, workspace, profileHome string) (string, error) {
+	workspaceLiteral, err := seatbeltPathLiteral(workspace, "workspace")
+	if err != nil {
+		return "", err
+	}
+	profileHomeLiteral := ""
+	if profileHome != "" {
+		profileHomeLiteral, err = seatbeltPathLiteral(filepath.Clean(profileHome), "profile home")
+		if err != nil {
+			return "", err
+		}
+	}
 	var b strings.Builder
 	b.WriteString("(version 1)\n(deny default)\n")
 	b.WriteString("(allow process*)\n(allow sysctl-read)\n(allow mach-lookup)\n")
@@ -385,16 +401,31 @@ func seatbeltProfile(mode SandboxMode, workspace, profileHome string) string {
 	if mode == SandboxReadOnly {
 		writeRule += " (subpath \"/dev\")"
 	} else {
-		writeRule += " (subpath \"" + workspace + "\") (subpath \"/dev\")"
+		writeRule += " (subpath " + workspaceLiteral + ") (subpath \"/dev\")"
 	}
-	if profileHome != "" && strings.HasPrefix(filepath.Clean(profileHome), "/") {
-		writeRule += " (subpath \"" + filepath.Clean(profileHome) + "\")"
+	if profileHomeLiteral != "" && strings.HasPrefix(filepath.Clean(profileHome), "/") {
+		writeRule += " (subpath " + profileHomeLiteral + ")"
 	}
 	writeRule += ")"
 	b.WriteString(writeRule + "\n")
 	b.WriteString("(allow network* (local ip \"localhost:*\" \"127.0.0.1:*\" \"::1:*\"))\n")
 	b.WriteString("(deny network*)\n")
-	return b.String()
+	return b.String(), nil
+}
+
+// SBPL path literals cannot safely include quotes, backslashes, or control
+// characters. Refuse the sandbox launch instead of interpolating those bytes
+// into policy source where they could change the policy structure.
+func seatbeltPathLiteral(value, label string) (string, error) {
+	if !utf8.ValidString(value) {
+		return "", fmt.Errorf("sandbox %s path is not valid UTF-8", label)
+	}
+	for _, r := range value {
+		if r == '"' || r == '\\' || unicode.IsControl(r) {
+			return "", fmt.Errorf("sandbox %s path contains a character unsupported by the macOS sandbox profile", label)
+		}
+	}
+	return `"` + value + `"`, nil
 }
 
 func freeLoopbackPort() (int, error) {
