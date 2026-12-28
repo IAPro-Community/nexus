@@ -14,7 +14,7 @@ teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 | E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado; `remote-access` não foi executada |
 | Aparelho físico | **NÃO VERIFICADO** | o WebKit usado é o do Playwright em Linux, não um iPhone |
 | Desktop Windows e macOS | **NÃO VERIFICADO** | só análise estática cruzada de quatro pacotes; o fluxo de Windows precisa rodar de novo no CI |
-| CI no código final | **NÃO VERIFICADO** | o envio de `7dfcce58` falhou por um teste; a correção ainda não foi enviada |
+| CI no código final | **NÃO VERIFICADO** | `13043dc6` falhou só em `mobile-flow`, entre os fluxos já concluídos; a correção ainda não foi enviada |
 | Distribuição | **BLOCKED** | nada foi publicado nem assinado |
 
 ## Segunda fase: itens que estavam pendentes
@@ -58,7 +58,7 @@ execução das jornadas e dos avaliadores.
 | Falha | Causa | Correção |
 |---|---|---|
 | Community PR Checks, testes de isolamento | o Ubuntu 24.04 do executor bloqueia namespaces sem privilégio | o fluxo libera no executor descartável, como o CI principal já fazia |
-| CI, teste de navegador | `workspace-snapshots` e `mobile-flow` mediam antes de a tela se ajustar ao novo tamanho | esperam o ajuste; a exigência é a mesma |
+| CI, teste de navegador | `workspace-snapshots` media antes de a tela se ajustar; em `mobile-flow` a causa era outra (ver `13043dc6`) | o primeiro espera o ajuste e passou no CI |
 | Homologação Windows, `TestMissionAdmissionSettingsReadFailure…` | o cenário do teste não produz erro de leitura no Windows | o cenário agora vale nos dois sistemas e verifica a si mesmo |
 
 Nenhuma verificação foi desligada.
@@ -68,12 +68,21 @@ Nenhuma verificação foi desligada.
 Cinco fluxos falharam pelo mesmo teste, `export-nex-art.test.mjs`: a redução do
 pacote tinha retirado `logo.png`, que o contrato do build mantém por
 compatibilidade. O arquivo voltou (107 KB) e o teste não mudou. A verificação
-de navegador, o CodeQL, o AgentWire e o Remote Connect passaram nesse commit.
+do navegador interno (que não roda os E2E), o CodeQL, o AgentWire e o Remote Connect passaram nesse commit.
 A falha interrompeu a homologação do Windows e impediu, no CI principal, os
 testes de navegador e o desktop Linux: esses resultados ainda não existem.
 
 O defeito passou aqui porque `make web-verify` roda só o `vitest`; os testes
 Node e `check:styles` só rodam em `npm run quality:full`, que é o que o CI usa.
+
+### Falha do CI em `13043dc6`
+
+`mobile-flow` acusou a tecla Tab fora de uma tela de 320 px. Era defeito do
+produto: as teclas diretas e as do editor dividem a mesma barra rolável, e sair
+do editor mantinha a rolagem. Com as fontes daqui, Tab ficava a 1 px da borda e
+o teste passava; com as do CI, sumia. A barra agora volta ao início ao trocar de
+modo, e o teste força a rolagem para não depender da fonte. A espera colocada
+antes nesse ponto partia de um diagnóstico errado.
 
 ## Primeira fase: diagnóstico e correções
 
