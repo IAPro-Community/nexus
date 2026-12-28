@@ -44,6 +44,10 @@ function parsePayload(json: string | undefined): Record<string, unknown> {
   }
 }
 
+/** The server could not prove that the agent stopped. */
+export const isStopUnconfirmed = (message: string) =>
+  /did not confirm that it stopped/.test(message);
+
 /** Server notes arrive in English with their kind; the screen says them in its language. */
 function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
   if (turn.kind === 'cancelled') {
@@ -51,7 +55,7 @@ function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
     if (/interrupted/.test(turn.content)) return t('workspaceChat.noteInterrupted');
     return t('workspaceChat.noteCancelled');
   }
-  if (turn.kind === 'error' && /did not confirm that it stopped/.test(turn.content)) {
+  if (turn.kind === 'error' && isStopUnconfirmed(turn.content)) {
     return t('workspaceChat.noteStopUnconfirmed');
   }
   if (turn.kind === 'error') return t('workspaceChat.noteError', { detail: turn.content });

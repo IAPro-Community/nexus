@@ -5,6 +5,7 @@ import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { ProviderChoice } from './ChatThread';
 import type { useChatRun } from './useChatRun';
 import { useLiveOutput } from './useLiveOutput';
+import { isStopUnconfirmed } from './chatTurns';
 import styles from './ChatThread.module.scss';
 
 /** The turn in progress, or what to do about the one that gave no answer. */
@@ -57,7 +58,7 @@ export const ChatRunStatus: React.FC<{
         ) : null}
         {chat.error ? (
           <p className={styles.error} role="alert">
-            {chat.error}
+            {isStopUnconfirmed(chat.error) ? t('workspaceChat.noteStopUnconfirmed') : chat.error}
           </p>
         ) : null}
       </section>

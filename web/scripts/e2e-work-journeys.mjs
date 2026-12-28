@@ -376,16 +376,28 @@ await journey('J15', 'an error is understood and recovered', async () => {
 });
 
 await journey('J21', 'stop an answer in the middle', async () => {
-  await say(home, 'DEMORE bastante');
   const stop = home.getByRole('button', { name: 'Parar resposta' });
+  // The instant after sending, while the agent is still opening, three times.
+  for (let turn = 1; turn <= 3; turn += 1) {
+    await say(home, `DEMORE ${turn}`);
+    await stop.tap();
+    await until(
+      async () => (await chatTurns()).at(-1).kind === 'cancelled',
+      'the stop of an agent that was opening',
+      8000,
+    );
+    await stop.waitFor({ state: 'detached' });
+  }
+  await say(home, 'DEMORE bastante');
   await stop.waitFor();
   await home.getByText(/está respondendo/).waitFor();
   await stop.tap();
-  await home.getByText('Você parou esta resposta.').first().waitFor({ timeout: 15_000 });
+  await until(async () => (await chatTurns()).at(-1).kind === 'cancelled', 'the stop', 15_000);
+  await home.getByText('Você parou esta resposta.').last().waitFor();
   const turns = await chatTurns();
   assert.equal(turns.filter(({ content }) => content === 'DEMORE bastante').length, 1);
   assert.equal(turns.at(-1).kind, 'cancelled');
-  return 'cancelled on the server, one message recorded';
+  return 'cancelled on the server while opening and while working, one message recorded';
 });
 
 await journey('J09', 'a new conversation belongs to the open project', async () => {

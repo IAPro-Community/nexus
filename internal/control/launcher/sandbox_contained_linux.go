@@ -124,19 +124,28 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 			timedOut = true
 			// Ask the supervisor to drain and attest; never kill it here, since
 			// a killed supervisor loses its proof and orphans descendants.
-			if err := stopContainedSupervisor(sup); err != nil {
-				// Stop may fail if the supervisor already exited; Wait below
-				// resolves the real outcome.
-				_ = err
-			}
-			select {
-			case waitErr = <-waitDone:
-			case <-time.After(stopGracePeriod):
-				// Grace expired: force-kill so the caller is not stuck. A killed
-				// supervisor writes no attestation, so the reservation stays
-				// blocked (fail-closed).
-				_ = sup.Kill()
-				waitErr = <-waitDone
+			// The request is refused until the supervisor publishes its
+			// identity, so repeat it: dropping it would leave the agent working.
+			grace := time.After(stopGracePeriod)
+			retry := time.NewTicker(stopRetryInterval)
+			defer retry.Stop()
+			delivered := stopContainedSupervisor(sup) == nil
+			for {
+				select {
+				case waitErr = <-waitDone:
+					return
+				case <-retry.C:
+					if !delivered {
+						delivered = stopContainedSupervisor(sup) == nil
+					}
+				case <-grace:
+					// Grace expired: force-kill so the caller is not stuck. A killed
+					// supervisor writes no attestation, so the reservation stays
+					// blocked (fail-closed).
+					_ = sup.Kill()
+					waitErr = <-waitDone
+					return
+				}
 			}
 		}
 	}
@@ -221,3 +230,6 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 // drain and attest before forcing a kill. A forced kill loses proof, so the
 // reservation stays blocked.
 var stopGracePeriod = 35 * time.Second
+
+// stopRetryInterval spaces the requests to stop a supervisor that is starting.
+const stopRetryInterval = 20 * time.Millisecond
