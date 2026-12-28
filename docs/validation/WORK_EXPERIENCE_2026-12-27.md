@@ -2,8 +2,8 @@
 
 Primeira fase: base `9448d9f2`, código homologado em `318504091c09`. Segunda
 fase, que fechou os itens pendentes: base `b9327483`, código homologado em
-`fb6c3e60`. Os commits seguintes mudam só capturas, documentos e a espera de um
-teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
+`fb6c3e60`. Depois do envio, o CI levou a duas correções: `logo.png` de volta ao
+pacote (`bbdc27a8`) e a barra de teclas do terminal (`d652bf82`). Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 
 ## Veredictos
 
@@ -13,8 +13,8 @@ teste. Decisão de navegação: [ADR](../architecture/ADR-phone-navigation.md).
 | UX automatizada | **GO** | 25/25 jornadas em dois motores; 27/27 objetivos cegos, conferidos no servidor |
 | E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado; `remote-access` não foi executada |
 | Aparelho físico | **NÃO VERIFICADO** | o WebKit usado é o do Playwright em Linux, não um iPhone |
-| Desktop Windows e macOS | **NÃO VERIFICADO** | só análise estática cruzada de quatro pacotes; o fluxo de Windows precisa rodar de novo no CI |
-| CI no código final | **NÃO VERIFICADO** | `13043dc6` falhou só em `mobile-flow`, entre os fluxos já concluídos; a correção ainda não foi enviada |
+| Desktop Windows e macOS | **NÃO VERIFICADO** | a homologação local do Windows, sem assinatura, passou no CI em `13043dc6`; a certificação nativa dos dois sistemas foi pulada |
+| CI no código final | **NÃO VERIFICADO** | em `13043dc6` tudo passou, menos `mobile-flow`; a correção (`d652bf82`) ainda não foi enviada |
 | Distribuição | **BLOCKED** | nada foi publicado nem assinado |
 
 ## Segunda fase: itens que estavam pendentes
@@ -70,7 +70,7 @@ pacote tinha retirado `logo.png`, que o contrato do build mantém por
 compatibilidade. O arquivo voltou (107 KB) e o teste não mudou. A verificação
 do navegador interno (que não roda os E2E), o CodeQL, o AgentWire e o Remote Connect passaram nesse commit.
 A falha interrompeu a homologação do Windows e impediu, no CI principal, os
-testes de navegador e o desktop Linux: esses resultados ainda não existem.
+testes de navegador e o desktop Linux, que só rodaram em `13043dc6`.
 
 O defeito passou aqui porque `make web-verify` roda só o `vitest`; os testes
 Node e `check:styles` só rodam em `npm run quality:full`, que é o que o CI usa.
@@ -83,6 +83,19 @@ do editor mantinha a rolagem. Com as fontes daqui, Tab ficava a 1 px da borda e
 o teste passava; com as do CI, sumia. A barra agora volta ao início ao trocar de
 modo, e o teste força a rolagem para não depender da fonte. A espera colocada
 antes nesse ponto partia de um diagnóstico errado.
+
+No mesmo commit passaram a homologação do Windows (sem assinatura), o desktop
+Linux, os testes de isolamento e a suíte Go com detector de corrida.
+
+### Repetição após `d652bf82`
+
+As 25 jornadas passaram no Chromium (p95 do toque 48 ms) e duas vezes no WebKit
+(48 e 56 ms). Antes disso, com a máquina em carga 30 a 46 para 10 núcleos por
+causa de outro projeto, houve duas falhas que não se repetiram: toque de 152 ms
+no Chromium e, no WebKit, o botão Enviar desativado por 8 s depois de uma parada
+(J21). Em 24 repetições dirigidas ele voltou em cerca de 1,5 s. A causa dessa
+segunda falha não foi provada. As execuções cegas não foram refeitas: valem para
+`fb6c3e60`, e a única mudança de tela desde então é a posição da barra de teclas.
 
 ## Primeira fase: diagnóstico e correções
 
