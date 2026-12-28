@@ -425,7 +425,7 @@ func seatbeltPathLiteral(value, label string) (string, error) {
 			return "", fmt.Errorf("sandbox %s path contains a character unsupported by the macOS sandbox profile", label)
 		}
 	}
-	return `"` + value + `"`, nil
+	return strconv.Quote(value), nil
 }
 
 func freeLoopbackPort() (int, error) {
