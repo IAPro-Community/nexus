@@ -21,10 +21,8 @@ func (s *Store) repairTokenBarUsageSchema() error {
 		if err != nil {
 			return fmt.Errorf("read tokenbar migration %s: %w", name, err)
 		}
-		for _, stmt := range splitSQLStatements(string(body)) {
-			if _, err := tx.Exec(stmt); err != nil {
-				return fmt.Errorf("repair tokenbar migration %s: %w", name, err)
-			}
+		if _, err := tx.Exec(string(body)); err != nil {
+			return fmt.Errorf("repair tokenbar migration %s: %w", name, err)
 		}
 	}
 

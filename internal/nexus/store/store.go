@@ -10,9 +10,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
-	"io/fs"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -63,55 +61,8 @@ func (s *Store) DB() *sql.DB { return s.db }
 // migrate applies embedded migrations in filename order, recording each
 // applied version in schema_migrations. Re-runs are no-ops.
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-		version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-	)`); err != nil {
-		return fmt.Errorf("create schema_migrations: %w", err)
-	}
-
-	entries, err := fs.Glob(migrationsFS, "migrations/*.sql")
-	if err != nil {
+	if err := s.applyMigrations(migrationsFS); err != nil {
 		return err
-	}
-	sort.Strings(entries)
-
-	for _, entry := range entries {
-		name := filepath.Base(entry)
-		var version int
-		if _, err := fmt.Sscanf(name, "%d_", &version); err != nil {
-			continue
-		}
-		var exists int
-		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, version).Scan(&exists)
-		if err != nil {
-			return err
-		}
-		if exists == 1 {
-			continue
-		}
-
-		body, err := migrationsFS.ReadFile(entry)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", name, err)
-		}
-
-		tx, err := s.db.Begin()
-		if err != nil {
-			return err
-		}
-		for _, stmt := range splitSQLStatements(string(body)) {
-			if _, err := tx.Exec(stmt); err != nil {
-				_ = tx.Rollback()
-				return fmt.Errorf("apply migration %s: %w", name, err)
-			}
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES(?)`, version); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
 	}
 	// Migration numbers alone are insufficient: databases can have a recorded
 	// migration with a missing or incompatible table (for example after a
@@ -166,31 +117,6 @@ func (s *Store) repairMissionLeaseSchema() error {
 		return fmt.Errorf("index mission_runs.lease_expires_at_unix_ns: %w", err)
 	}
 	return tx.Commit()
-}
-
-// splitSQLStatements splits a migration file into executable statements.
-// modernc.org/sqlite Exec accepts only one statement per call; multi-statement
-// files were previously marked applied after running only the first clause.
-func splitSQLStatements(body string) []string {
-	var cleaned strings.Builder
-	for _, line := range strings.Split(body, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "--") {
-			continue
-		}
-		cleaned.WriteString(line)
-		cleaned.WriteByte('\n')
-	}
-	parts := strings.Split(cleaned.String(), ";")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		stmt := strings.TrimSpace(part)
-		if stmt == "" {
-			continue
-		}
-		out = append(out, stmt)
-	}
-	return out
 }
 
 func (s *Store) repairComposerConversationSchema() error {

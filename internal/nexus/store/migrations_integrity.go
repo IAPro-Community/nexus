@@ -1,0 +1,97 @@
+package store
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
+)
+
+// Versions 0060–0064 are reserved gaps. 0068–0070 belong to independent
+// upgrades. Check every file, even when the maximum recorded version is higher.
+func (s *Store) applyMigrations(files fs.FS) error {
+	names, err := fs.Glob(files, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	seen := map[int]string{}
+	versions := make([]int, len(names))
+	for i, name := range names {
+		prefix, _, ok := strings.Cut(path.Base(name), "_")
+		v, err := strconv.Atoi(prefix)
+		if err != nil || !ok || len(prefix) != 4 || v < 1 || v >= 60 && v <= 64 {
+			return fmt.Errorf("invalid or reserved migration %s", name)
+		}
+		if other := seen[v]; other != "" {
+			return fmt.Errorf("duplicate migration %d: %s and %s", v, other, name)
+		}
+		seen[v], versions[i] = name, v
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := prepareMigrationHistory(tx); err != nil {
+		return fmt.Errorf("prepare migration history: %w", err)
+	}
+	for i, name := range names {
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		sum := fmt.Sprintf("%x", sha256.Sum256(body))
+		version := versions[i]
+		var old sql.NullString
+		err = tx.QueryRow("SELECT checksum FROM schema_migrations WHERE version=?", version).Scan(&old)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// The pinned modernc SQLite driver prepares the entire script, including
+			// quoted semicolons and trigger bodies. The ledger shares this transaction.
+			if _, err := tx.Exec(string(body)); err != nil {
+				return fmt.Errorf("apply migration %s: %w", name, err)
+			}
+			if _, err := tx.Exec("INSERT INTO schema_migrations(version,checksum) VALUES(?,?)", version, sum); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case !old.Valid:
+			// A pre-checksum database can establish a baseline only at first upgrade.
+			if _, err := tx.Exec("UPDATE schema_migrations SET checksum=? WHERE version=?", sum, version); err != nil {
+				return err
+			}
+		case old.String != sum:
+			return fmt.Errorf("migration checksum mismatch: %s", name)
+		}
+	}
+	return tx.Commit()
+}
+
+func prepareMigrationHistory(tx *sql.Tx) error {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+ version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')), checksum TEXT)`); err != nil {
+		return err
+	}
+	cols, _, err := tableColumns(tx, "schema_migrations")
+	if err != nil {
+		return err
+	}
+	if cols["checksum"] {
+		return nil
+	}
+	if _, err := tx.Exec("ALTER TABLE schema_migrations ADD COLUMN checksum TEXT"); err != nil {
+		return err
+	}
+	// The unpublished fencing preview used 0069 for a no-op marker. Only move
+	// its row when the actual lease columns exist and no thread schema exists.
+	_, err = tx.Exec(`UPDATE schema_migrations SET version=71 WHERE version=69
+ AND NOT EXISTS(SELECT 1 FROM schema_migrations WHERE version=71)
+ AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('nex_threads','nex_turn_references'))
+ AND (SELECT count(*) FROM pragma_table_info('mission_runs') WHERE name IN ('lease_fence','lease_expires_at_unix_ns'))=2`)
+	return err
+}
