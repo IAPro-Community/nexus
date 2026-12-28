@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -283,7 +284,7 @@ func comparisonFileDiff(ctx context.Context, workspace, baseRevision, file strin
 	if err == nil && strings.TrimSpace(string(tracked)) != "" {
 		return gitOutputBytes(ctx, workspace, "diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=2", baseRevision, "--", file)
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--no-index", "--no-color", "--no-ext-diff", "--unified=2", "--", os.DevNull, file)
+	cmd := executil.GitCommandContext(ctx, "git", "-C", workspace, "diff", "--no-index", "--no-color", "--no-ext-diff", "--unified=2", "--", os.DevNull, file)
 	output, diffErr := cmd.Output()
 	if diffErr == nil {
 		return output, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -33,9 +34,15 @@ func CommandNoConsole(name string, args ...string) *exec.Cmd {
 
 // GitCommandContext preserves platform subprocess behavior while removing
 // inherited Git overrides that could redirect a command to another repository
-// or index. Repository configuration itself is still trusted by host policy.
+// or index, and prepends hardened -c configuration flags to block untrusted
+// repository hooks, fsmonitor, pagers, credential helpers, and ext protocols.
+// For `diff` subcommands it injects `--no-ext-diff` and `--no-textconv`.
 func GitCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
-	cmd := CommandContext(ctx, name, args...)
+	finalArgs := args
+	if isGitExecutable(name) {
+		finalArgs = hardenGitArgs(args)
+	}
+	cmd := CommandContext(ctx, name, finalArgs...)
 	cmd.Env = make([]string, 0)
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -44,4 +51,49 @@ func GitCommandContext(ctx context.Context, name string, args ...string) *exec.C
 		}
 	}
 	return cmd
+}
+
+func isGitExecutable(name string) bool {
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(name)))
+	return base == "git" || base == "git.exe"
+}
+
+func hardenGitArgs(args []string) []string {
+	prefix := []string{
+		"-c", "core.fsmonitor=",
+		"-c", "core.hooksPath=" + os.DevNull,
+		"-c", "core.alternateRefsCommand=",
+		"-c", "core.sshCommand=",
+		"-c", "core.gitProxy=",
+		"-c", "core.pager=cat",
+		"-c", "protocol.ext.allow=never",
+		"-c", "credential.helper=",
+		"-c", "commit.gpgsign=false",
+		"-c", "tag.gpgSign=false",
+	}
+	out := make([]string, 0, len(prefix)+len(args)+2)
+	out = append(out, prefix...)
+	insertedDiffFlags := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		out = append(out, arg)
+		if insertedDiffFlags {
+			continue
+		}
+		if arg == "-C" || arg == "-c" || arg == "--git-dir" || arg == "--work-tree" || arg == "--namespace" {
+			if i+1 < len(args) {
+				i++
+				out = append(out, args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		if arg == "diff" {
+			out = append(out, "--no-ext-diff", "--no-textconv")
+		}
+		insertedDiffFlags = true
+	}
+	return out
 }

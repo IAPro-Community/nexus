@@ -102,7 +102,7 @@ func (h *NexusHandler) handleProjectReleaseDesk(w http.ResponseWriter, r *http.R
 func gitResolveRef(parent context.Context, dir, ref string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
-	output, err := executil.CommandContext(ctx, "git", "-C", dir, "rev-parse", ref).Output()
+	output, err := executil.GitCommandContext(ctx, "git", "-C", dir, "rev-parse", ref).Output()
 	if err != nil {
 		return "", normalizeCollisionScanError(err)
 	}
@@ -117,7 +117,7 @@ func gitResolveRef(parent context.Context, dir, ref string) (string, error) {
 func gitMergeBase(parent context.Context, dir, left, right string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
-	output, err := executil.CommandContext(ctx, "git", "-C", dir, "merge-base", left, right).Output()
+	output, err := executil.GitCommandContext(ctx, "git", "-C", dir, "merge-base", left, right).Output()
 	if err != nil {
 		return "", normalizeCollisionScanError(err)
 	}
@@ -132,7 +132,7 @@ func gitMergeBase(parent context.Context, dir, left, right string) (string, erro
 func gitLogRange(parent context.Context, dir, from, to string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
-	output, err := executil.CommandContext(ctx, "git", "-C", dir,
+	output, err := executil.GitCommandContext(ctx, "git", "-C", dir,
 		"log", from+".."+to, "--format=%H%x00%s").Output()
 	if err != nil {
 		return nil, normalizeCollisionScanError(err)

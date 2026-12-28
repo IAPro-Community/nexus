@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
@@ -258,7 +258,7 @@ func recreateDetachedIntegrationWorktree(ctx context.Context, canonical, integra
 		return fmt.Errorf("integration target escapes Nexus integration root")
 	}
 	if _, err := os.Stat(target); err == nil {
-		_ = exec.CommandContext(ctx, "git", "-C", canonical, "worktree", "remove", "--force", target).Run()
+		_ = executil.GitCommandContext(ctx, "git", "-C", canonical, "worktree", "remove", "--force", target).Run()
 		if err := os.RemoveAll(target); err != nil {
 			return fmt.Errorf("remove stale integration workspace: %w", err)
 		}
@@ -268,7 +268,7 @@ func recreateDetachedIntegrationWorktree(ctx context.Context, canonical, integra
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	out, err := exec.CommandContext(ctx, "git", "-C", canonical, "worktree", "add", "--detach", target, base).CombinedOutput()
+	out, err := executil.GitCommandContext(ctx, "git", "-C", canonical, "worktree", "add", "--detach", target, base).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("create integration worktree: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -515,7 +515,7 @@ func gitOutput(ctx context.Context, workspace string, args ...string) (string, e
 
 func gitOutputBytes(ctx context.Context, workspace string, args ...string) ([]byte, error) {
 	all := append([]string{"-C", workspace}, args...)
-	out, err := exec.CommandContext(ctx, "git", all...).Output()
+	out, err := executil.GitCommandContext(ctx, "git", all...).Output()
 	if err != nil {
 		return nil, err
 	}

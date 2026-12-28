@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
 const gitIdentityCommandTimeout = 5 * time.Second
@@ -49,7 +51,7 @@ type CodeIdentity struct {
 func gitOutput(root string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitIdentityCommandTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	command := executil.GitCommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
 	return commandOutput(ctx, command)
 }
 

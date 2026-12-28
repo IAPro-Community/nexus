@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -293,7 +293,7 @@ func cloneComparisonFacts(facts map[string]string) map[string]string {
 
 func comparisonGitOutput(ctx context.Context, workspace string, args ...string) (string, error) {
 	cmdArgs := append([]string{"-C", workspace}, args...)
-	cmd := exec.CommandContext(ctx, "git", cmdArgs...)
+	cmd := executil.GitCommandContext(ctx, "git", cmdArgs...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
