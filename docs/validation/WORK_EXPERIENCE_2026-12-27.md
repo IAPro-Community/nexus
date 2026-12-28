@@ -13,8 +13,8 @@ pacote (`bbdc27a8`) e a barra de teclas do terminal (`d652bf82`). Decisão de na
 | UX automatizada | **GO** | 25/25 jornadas em dois motores; 27/27 objetivos cegos, conferidos no servidor |
 | E2E remoto controlado | **NÃO VERIFICADO** | exige ambiente externo autorizado; `remote-access` não foi executada |
 | Aparelho físico | **NÃO VERIFICADO** | o WebKit usado é o do Playwright em Linux, não um iPhone |
-| Desktop Windows e macOS | **NÃO VERIFICADO** | a homologação local do Windows, sem assinatura, passou no CI em `13043dc6`; a certificação nativa dos dois sistemas foi pulada |
-| CI no código final | **NÃO VERIFICADO** | em `13043dc6` tudo passou, menos `mobile-flow`; a correção (`d652bf82`) ainda não foi enviada |
+| Desktop Windows e macOS | **NÃO VERIFICADO** | a homologação local do Windows, sem assinatura, passou no CI em `13043dc6` e `f6794df2`; a certificação nativa dos dois sistemas foi pulada |
+| CI no código final | **GO** | todos os fluxos passaram em `f6794df2`; só foram pulados a certificação nativa e a prévia de publicação |
 | Distribuição | **BLOCKED** | nada foi publicado nem assinado |
 
 ## Segunda fase: itens que estavam pendentes
@@ -96,6 +96,13 @@ no Chromium e, no WebKit, o botão Enviar desativado por 8 s depois de uma parad
 (J21). Em 24 repetições dirigidas ele voltou em cerca de 1,5 s. A causa dessa
 segunda falha não foi provada. As execuções cegas não foram refeitas: valem para
 `fb6c3e60`, e a única mudança de tela desde então é a posição da barra de teclas.
+
+### CI em `f6794df2`
+
+Todos os fluxos passaram, inclusive o E2E de navegador que tinha acusado a tecla
+escondida. Um job do Community PR Checks (`Windows Web TypeScript`) estourou o
+tempo baixando o repositório, antes de verificar qualquer coisa, e passou na
+segunda tentativa, no mesmo commit.
 
 ## Primeira fase: diagnóstico e correções
 
