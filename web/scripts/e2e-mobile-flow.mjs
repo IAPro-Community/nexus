@@ -837,7 +837,27 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
       window.__restoreMissionBlock();
     });
     await field.fill('');
-    await screen.getByRole('button', { name: 'Voltar à digitação direta' }).tap();
+    const backToTyping = screen.getByRole('button', { name: 'Voltar à digitação direta' });
+    // Fonts decide whether the row overflows here; a narrow screen always does.
+    const editorPhone = page.viewportSize();
+    await page.setViewportSize({ width: 240, height: 700 });
+    await until(
+      () =>
+        backToTyping.evaluate((button) => {
+          let row = button.parentElement;
+          while (row && getComputedStyle(row).overflowX !== 'auto') row = row.parentElement;
+          if (row) row.scrollLeft = row.scrollWidth;
+          return Boolean(row && row.scrollLeft > 0);
+        }),
+      'editor keys scrolled sideways',
+    );
+    await backToTyping.tap();
+    const firstKey = screen.getByRole('button', { name: 'Tab', exact: true });
+    await until(async () => {
+      const box = await firstKey.boundingBox();
+      return Boolean(box && box.x >= 0);
+    }, 'first key in view after leaving the editor');
+    await page.setViewportSize(editorPhone);
     console.log('PASS a blocked Mission keeps the complete prompt in the phone editor');
     const phoneSize = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 400 });

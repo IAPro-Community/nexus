@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
@@ -53,7 +53,15 @@ export const TerminalKeyRow: React.FC<{
   const [extraTab, setExtraTab] = useState<ExtraTab>('nav');
   const extraId = useId();
   const tabRefs = useRef<Partial<Record<ExtraTab, HTMLButtonElement | null>>>({});
+  const rowRef = useRef<HTMLDivElement>(null);
   const profile = resolveHarnessProfile(provider);
+
+  // Both modes share one scrollable row: without this, the other mode's keys
+  // open already scrolled, with the first ones out of a narrow screen.
+  useLayoutEffect(() => {
+    if (rowRef.current) rowRef.current.scrollLeft = 0;
+  }, [editing, minimal]);
+
   const preventBlur = (event: React.PointerEvent) => event.preventDefault();
 
   const handleTabKeyDown = (event: React.KeyboardEvent, index: number) => {
@@ -84,7 +92,7 @@ export const TerminalKeyRow: React.FC<{
       aria-label={t(minimal ? 'mobile.terminal' : 'mobile.keys.label')}
     >
       <div className={styles.toolsBar}>
-        <div className={styles.toolsRow}>
+        <div ref={rowRef} className={styles.toolsRow}>
           {!minimal && !editing && (
             <>
               {key('tab', 'Tab', 'Tab')}

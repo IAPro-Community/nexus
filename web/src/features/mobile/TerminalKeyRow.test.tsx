@@ -143,4 +143,23 @@ describe('TerminalKeyRow', () => {
     act(() => altLtBtn?.click());
     expect(onShortcut).toHaveBeenCalledWith(expect.objectContaining({ label: 'Alt + <' }));
   });
+
+  it('shows the first keys again when the editor opens or closes', () => {
+    const render = (editing: boolean) =>
+      act(() =>
+        root.render(
+          <TerminalKeyRow editing={editing} ctrl={false} onCtrl={vi.fn()} onKey={vi.fn()}>
+            <span>slot</span>
+          </TerminalKeyRow>,
+        ),
+      );
+    render(true);
+    const row = host.querySelector('button[aria-label="Esc"]')?.parentElement as HTMLElement;
+    row.scrollLeft = 40;
+    render(true);
+    expect(row.scrollLeft).toBe(40);
+    render(false);
+    expect(host.querySelector('button[aria-label="Tab"]')?.parentElement).toBe(row);
+    expect(row.scrollLeft).toBe(0);
+  });
 });
