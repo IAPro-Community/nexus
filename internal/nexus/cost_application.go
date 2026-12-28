@@ -84,8 +84,9 @@ type CostSummary struct {
 	ProjectID     string                        `json:"project_id,omitempty"`
 	Aggregate     store.CostAggregate           `json:"aggregate"`
 	ByProvider    []store.ProviderCostAggregate `json:"by_provider"`
-	CostEvidence  CostEvidenceState             `json:"cost_evidence"`
-	TokenEvidence CostEvidenceState             `json:"token_evidence"`
+	CostEvidence         CostEvidenceState             `json:"cost_evidence"`
+	ReportedCostEvidence CostEvidenceState             `json:"reported_cost_evidence,omitempty"`
+	TokenEvidence        CostEvidenceState             `json:"token_evidence"`
 	Preferences   store.CostPreferences         `json:"preferences"`
 	Budget        CostBudgetAssessment          `json:"budget"`
 	Anomaly       CostAnomalyAssessment         `json:"anomaly"`
@@ -152,17 +153,19 @@ func (s *CostApplicationService) Summary(ctx context.Context, projectID string, 
 	if err != nil {
 		return CostSummary{}, err
 	}
+	budget := evaluateCostBudget(costBreakdown, prefs)
 	return CostSummary{
-		Since:         since,
-		GeneratedAt:   now,
-		ProjectID:     filter.ProjectID,
-		Aggregate:     aggregate,
-		ByProvider:    byProvider,
-		CostEvidence:  costEvidence,
-		TokenEvidence: tokenEvidence,
-		Preferences:   prefs,
-		Budget:        evaluateCostBudget(costBreakdown, prefs),
-		Anomaly:       evaluateCostAnomaly(observations, prefs),
+		Since:                since,
+		GeneratedAt:          now,
+		ProjectID:            filter.ProjectID,
+		Aggregate:            aggregate,
+		ByProvider:           byProvider,
+		CostEvidence:         costEvidence,
+		ReportedCostEvidence: budget.Evidence,
+		TokenEvidence:        tokenEvidence,
+		Preferences:          prefs,
+		Budget:               budget,
+		Anomaly:              evaluateCostAnomaly(observations, prefs),
 	}, nil
 }
 

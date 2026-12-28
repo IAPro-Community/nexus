@@ -29,7 +29,7 @@
   "review_mode": null,
   "autonomous_isolation": "UNVERIFIED",
   "review_isolation": "UNVERIFIED",
-  "quota": "LIVE_HTTP",
+  "quota": "UNSUPPORTED",
   "known_versions": [
     "1.18.30"
   ]

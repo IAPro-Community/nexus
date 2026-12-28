@@ -41,31 +41,27 @@ type RemoteConnectSession struct {
 type RemoteConnectSessionOpener func(role, connectDeviceID, route string) (RemoteConnectSession, error)
 
 func remoteSessionOpen(ctx context.Context, grant remoteconnect.DeviceGrant, payload json.RawMessage, open RemoteConnectSessionOpener) (json.RawMessage, error) {
-	if ctx == nil || ctx.Err() != nil || open == nil ||
-		(grant.Scope != RoleViewer && grant.Scope != RoleController) ||
-		grant.RevokedAt != 0 || grant.DeviceID == "" {
+	if open == nil {
 		return nil, errors.New("remote session operation denied")
 	}
-	// A tapped notification says which screen it is about. The device sends a
-	// route, never an address, and only the known ones are accepted.
-	var request struct {
-		Route string `json:"route"`
-	}
-	if err := decodeOperationPayload(payload, &request); err != nil {
-		return nil, errors.New("remote session operation denied")
-	}
-	// Notifications about missions lead to the start, like opening without one.
-	if request.Route == "/" {
-		request.Route = ""
-	}
-	if request.Route != "" && !validPushRoute(request.Route) {
-		return nil, errors.New("remote session operation denied")
-	}
-	session, err := open(grant.Scope, grant.DeviceID, request.Route)
+	op, err := remoteconnect.NewSessionOpenOperation([]string{RoleViewer, RoleController}, func(_ context.Context, g remoteconnect.DeviceGrant, route string) (remoteconnect.SessionOpenResponse, error) {
+		// Notifications about missions lead to the start, like opening without one.
+		if route == "/" {
+			route = ""
+		}
+		if route != "" && !validPushRoute(route) {
+			return remoteconnect.SessionOpenResponse{}, errors.New("remote session operation denied")
+		}
+		session, openErr := open(g.Scope, g.DeviceID, route)
+		if openErr != nil {
+			return remoteconnect.SessionOpenResponse{}, openErr
+		}
+		return remoteconnect.SessionOpenResponse{URL: session.URL, Machine: session.Machine}, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(session)
+	return op.Handle(ctx, grant, payload)
 }
 
 // decodeOperationPayload accepts null or an object with only known fields.

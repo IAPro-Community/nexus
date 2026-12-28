@@ -51,43 +51,11 @@ const (
 // authorization, lineage and MissionRunner materialization.
 type CoordinationRequest = sdkcoordination.CoordinationRequest
 
-func isCoordinationTemplatePlaceholder(value string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(value))
-	switch normalized {
-	case "concise question or exact memory key", "what is needed", "your question", "placeholder", "todo", "tbd":
-		return true
-	}
-	return (strings.HasPrefix(normalized, "<") && strings.HasSuffix(normalized, ">")) ||
-		(strings.HasPrefix(normalized, "{{") && strings.HasSuffix(normalized, "}}"))
-}
-
 // ValidateCoordinationRequest enforces the architectural boundary before a
-// request can become durable Mission state.
+// request can become durable Mission state. It delegates envelope and
+// placeholder validation directly to IAPro-SDK/coordination.
 func ValidateCoordinationRequest(req CoordinationRequest) error {
-	if err := sdkcoordination.ValidateCoordinationRequest(req); err != nil {
-		return err
-	}
-	for name, value := range map[string]string{
-		"subject":            req.Subject,
-		"objective":          req.Objective,
-		"preferred_role":     req.PreferredRole,
-		"preferred_provider": req.PreferredProvider,
-	} {
-		if isCoordinationTemplatePlaceholder(value) {
-			return fmt.Errorf("coordination %s must contain a concrete value, not a template placeholder", name)
-		}
-	}
-	for name, values := range map[string][]string{
-		"required_capabilities": req.RequiredCapabilities,
-		"artifact_refs":         req.ArtifactRefs,
-	} {
-		for _, value := range values {
-			if isCoordinationTemplatePlaceholder(value) {
-				return fmt.Errorf("coordination %s must contain concrete values, not template placeholders", name)
-			}
-		}
-	}
-	return nil
+	return sdkcoordination.ValidateConcreteRequest(req)
 }
 
 func coordinationSemanticallyEqual(left, right CoordinationRequest) bool {

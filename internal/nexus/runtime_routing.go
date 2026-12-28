@@ -169,6 +169,19 @@ func ResolveRuntimeRouting(req TaskRequirements, policy RuntimeAffinityPolicy, a
 	if len(filtered) == 0 {
 		return decision, fmt.Errorf("%w: no eligible provider profile", ErrBlockedResource)
 	}
+	if policy.Model.Value != "" && (policy.Model.Mode == AffinityPin || policy.Model.Mode == AffinityPrefer) {
+		supporting := make([]ProviderAccount, 0, len(filtered))
+		for _, acct := range filtered {
+			if accountSupportsModel(acct, policy.Model.Value, models) {
+				supporting = append(supporting, acct)
+			}
+		}
+		if len(supporting) > 0 {
+			filtered = supporting
+		} else if policy.Model.Mode == AffinityPin {
+			return decision, fmt.Errorf("%w: no eligible account supports pinned model %q", ErrBlockedResource, policy.Model.Value)
+		}
+	}
 	sort.SliceStable(filtered, func(i, j int) bool {
 		if filtered[i].Available != filtered[j].Available {
 			return filtered[i].Available
@@ -351,6 +364,18 @@ func containsAccount(accounts []ProviderAccount, field, value string) bool {
 func containsModel(models []ModelCandidate, value string) bool {
 	for _, model := range models {
 		if model.Model == value && model.Healthy && model.Authenticated && model.QuotaAvailable {
+			return true
+		}
+	}
+	return false
+}
+
+func accountSupportsModel(acct ProviderAccount, want string, models []ModelCandidate) bool {
+	for _, candidate := range models {
+		if strings.EqualFold(candidate.Provider, acct.Provider) &&
+			strings.EqualFold(candidate.Profile, acct.Profile) &&
+			strings.EqualFold(candidate.Model, want) &&
+			candidate.Healthy && candidate.Authenticated && candidate.QuotaAvailable {
 			return true
 		}
 	}

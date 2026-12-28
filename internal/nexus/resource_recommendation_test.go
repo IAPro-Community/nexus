@@ -544,7 +544,7 @@ func TestResourceRecommendation_RejectsUnsupportedQuotaForAutomaticChoice(t *tes
 	if res.Recommended != nil {
 		t.Fatalf("unsupported quota must not authorize automatic recommendation: %+v", res.Recommended)
 	}
-	if len(res.Candidates) != 1 || res.Candidates[0].Eligible || !strings.Contains(res.Candidates[0].RejectionReason, "Quota não suportada") {
+	if len(res.Candidates) != 1 || res.Candidates[0].Eligible || !strings.Contains(res.Candidates[0].RejectionReason, "Quota not supported") {
 		t.Fatalf("expected explicit unsupported-quota rejection, got %+v", res.Candidates)
 	}
 }
