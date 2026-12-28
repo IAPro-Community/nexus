@@ -10,6 +10,11 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      publish_docs:
+        description: Publish the documentation for this release to GitHub Pages
+        type: boolean
+        required: false
+        default: false
       native_target_sha:
         description: Full commit SHA to certify natively (leave empty for regular CI)
         required: false
@@ -38,6 +43,17 @@ env:
   NEXUS_UPDATE_PUBLIC_KEY: ${{ vars.NEXUS_UPDATE_PUBLIC_KEY }}
 
 jobs:
+  publish-docs:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_docs && github.ref == 'refs/heads/release/v1.0.0'
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs-site.yml
+    with:
+      publish_docs: true
+
   workspace-sanitize:
     name: Sanitize self-hosted workspace
     runs-on: ubuntu-24.04

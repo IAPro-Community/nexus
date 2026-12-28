@@ -800,6 +800,7 @@ func TestRequiredNativeReleasePolicy(t *testing.T) {
 		"'windows_amd64_nsis'",
 		"'darwin_arm64_pkg'",
 		`--source-sha "$GITHUB_SHA"`,
+		`for expected in "${native_required[@]}"; do`,
 		"manifest.get('source_sha')",
 	} {
 		if !strings.Contains(release, required) {
@@ -1000,5 +1001,22 @@ func TestNSISUsesOwnershipBeforeRemovingPayload(t *testing.T) {
 	write := strings.Index(script, `File "payload\nexus.exe"`)
 	if guard < 0 || write < 0 || guard >= write {
 		t.Fatal("check for an unrelated uninstaller must run before any payload is copied")
+	}
+}
+
+func TestDocsDeploymentRequiresExplicitManualInput(t *testing.T) {
+	for path, required := range map[string][]string{
+		"ci.yml":        {"publish_docs:", "github.event_name == 'workflow_dispatch' && inputs.publish_docs && github.ref == 'refs/heads/release/v1.0.0'", "uses: ./.github/workflows/docs-site.yml"},
+		"docs-site.yml": {"workflow_call:", "if: github.event_name == 'workflow_dispatch' && inputs.publish_docs && github.ref == 'refs/heads/release/v1.0.0'", "run: npm run check:docs", "run: npm audit --audit-level=high"},
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range required {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s missing %q", path, want)
+			}
+		}
 	}
 }
