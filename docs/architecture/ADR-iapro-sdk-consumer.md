@@ -1,16 +1,18 @@
 # ADR: Consuming shared IAPro-SDK contracts
 
-- Status: Proposed; implementation is local and awaits independent review
-- Date: 2026-11-24
+- Status: Accepted (active consumer; release candidate `v0.1.0` pending tag & exact-SHA verification)
+- Date: 2026-11-24 (updated 2026-12-28)
 - Related: Nexus #235, #237–#242; SDK #1–#6; `DEV/SPECS/IAPRO_SDK_INTEGRATION.md`
 
 ## Context
 
 Nexus and Calango share provider-neutral contracts, but Nexus also owns mature
 runtime, quota evidence, resource scheduling, handoff transactions, durable
-Mission coordination, cost ledgers, user interface, and Wails lifecycle. The
-SDK is a Go 1.23 pre-alpha library. Its current `main` SHA has green CI, but no
-tag; some packages remain narrower than Nexus behavior.
+Mission coordination, cost ledgers, user interface, and Wails lifecycle. As of
+2026-12-28, Nexus actively imports 24 `IAPro-SDK` packages across 87 Go files
+(including `remoteconnect` default-on and `externalusage`), while keeping
+product orchestration, policy, and storage inside Nexus. The SDK remains a
+Go 1.23 library pending its first SemVer tag (`v0.1.0`).
 
 ## Decision proposed
 

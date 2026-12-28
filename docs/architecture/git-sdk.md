@@ -20,7 +20,7 @@ The existing Nexus agent-worktree creation path now delegates new-branch creatio
 
 ## Index and cleanup pin
 
-Pin updated to `v0.0.0-20261201014408-028ae3a56c48` with all SDK matrix jobs successful (https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46555695634). Stage, unstage, normal commit and conservative cleanup are now available to the host through SDK contracts. New user-facing write routes remain disabled pending full host authorization, coordinated exclusion and UI review. Linux/Windows exact-SHA gates and full consumer CI must be checked again.
+Pin updated to `v0.0.0-20261201014408-028ae3a56c48` with all SDK matrix jobs successful (https://github.com/IAPro-Community/IAPro-SDK/actions/runs/46555695634). Stage, unstage, normal commit and conservative cleanup are now available to the host through SDK contracts. As of 2026-12-28, Nexus consumes 24 `IAPro-SDK` packages across 87 Go files (including live `gitops` index/worktree operations and `remoteconnect` default-on). All direct `git` subprocess calls are routed through hardened `executil.GitCommandContext`. Linux/Windows exact-SHA gates must still be verified on release candidates.
 
 ## Source Control review slice
 

@@ -24,15 +24,13 @@
 
 A relicença não é retroativa a artefatos distribuídos anteriormente sob PolyForm Strict: cada release mantém os termos vigentes na sua data.
 
-## O que é considerado uso comercial?
+## Uso comercial e modificações
 
-A licença concede permissões específicas e contém exceções para determinadas organizações. Não presumir que *toda atividade corporativa* ou *toda instituição financiada* seja automaticamente proibida; consulte os itens “Noncommercial Purposes”, “Personal Uses” e “Noncommercial Organizations” do texto integral. Para casos não cobertos, solicite autorização comercial separada ao titular dos direitos.
-
-O projeto não oferece por esta licença permissão para redistribuir builds, versões modificadas ou produtos concorrentes baseados em alterações do source. **A licença não impede tecnicamente cópias**; as restrições são jurídicas.
+Sob a Apache License 2.0, uso comercial, estudo, modificação, criação de obras derivadas, redistribuição e sublicenciamento são permitidos, observadas as condições da licença (manutenção de avisos de copyright, licença, `NOTICE` e marcação de alterações relevantes). A cláusula de patentes da Apache-2.0 aplica-se nos termos do texto oficial em [LICENSE](../../LICENSE).
 
 ## GitHub e forks
 
-Um repositório público pode ser visualizado e bifurcado no GitHub nos limites dos Termos de Serviço da plataforma. Isso não equivale a autorização geral para modificar, republicar, sublicenciar ou comercializar o software. Se o objetivo for impedir qualquer cópia técnica, **não publique o código**.
+O repositório pode ser visualizado, bifurcado (fork) e modificado nos termos da Apache License 2.0. O uso da marca, nome, logotipo e identidade visual permanece regido pela [TRADEMARK_POLICY](TRADEMARK_POLICY.md) — a licença de código não concede licença de marca.
 
 ## Builds, binários beta antigos e terceiros
 
@@ -41,21 +39,21 @@ Um repositório público pode ser visualizado e bifurcado no GitHub nos limites 
   Strict mantêm seus termos originais — a relicença não é retroativa.
 - Distribuições beta previamente entregues sob termos proprietários não são automaticamente relicenciadas de forma retroativa; consulte o acordo efetivamente fornecido com cada distribuição.
 - [Termos beta históricos](BETA_TERMS.md) são mantidos para contexto de distribuição anterior. Não constituem autorização para publicar artefatos novos.
-- Bibliotecas, assets e componentes de terceiros permanecem sob suas próprias licenças. Veja [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) e faça auditoria completa de licença/SBOM antes de abrir o repositório.
+- O SDK compartilhado `IAPro-SDK` é licenciado sob **MIT**, compatível com Apache-2.0 (veja [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)).
+- Bibliotecas, assets e componentes de terceiros permanecem sob suas próprias licenças. Veja [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) e mantenha a auditoria de licença/SBOM atualizada por release.
 
 ## Contribuições
 
-A licença **não autoriza o público a modificar o Nexus**, inclusive por meio de PRs. Durante a fase inicial são bem-vindos relatos, sugestões e documentação descritiva via issues; patches de terceiros exigem autorização/contribuição jurídica separada antes de serem solicitados ou integrados. Leia [CONTRIBUTING](../../CONTRIBUTING.md).
+Contribuições (PRs, patches, documentação e código) enviadas a partir de 2026-12-08 são licenciadas sob a Apache License 2.0, salvo indicação explícita em contrário conforme o fluxo em [CONTRIBUTING](../../CONTRIBUTING.md).
 
 ## Marca e exploração comercial
 
-A disponibilização do código não licencia a marca, logotipo, nomes comerciais ou identidade visual do Nexus. Para redistribuição, integração comercial, customização ou licenciamento empresarial, obtenha autorização escrita específica do titular. Este repositório não contém, por si só, uma oferta de licença comercial.
+A disponibilização do código sob Apache-2.0 não licencia a marca, logotipo, nomes comerciais ou identidade visual do Nexus. Para uso da marca oficial, endosso ou contratos corporativos de suporte/serviços, obtenha autorização escrita específica do titular conforme [TRADEMARK_POLICY](TRADEMARK_POLICY.md).
 
-## Pendências legais da exposição pública já realizada
+## Follow-ups de governança
 
-1. Identificar e documentar o titular real dos direitos (a indicação anterior “IAPro” era provisória).
-2. Verificar autoria, contribuições, direitos sobre imagens/fontes/assets e obrigações das dependências.
-3. Revisar com assessoria jurídica o enquadramento de usos pretendidos e a política para contribuições.
-4. Não afirmar que a licença previne clonagem, forks ou reprodução técnica.
+1. Consolidar o registro formal do titular jurídico definitivo dos direitos patrimoniais.
+2. Manter inventário contínuo de autoria, contribuições, direitos sobre imagens/fontes/assets e obrigações das dependências (SBOM por release).
+3. Realizar revisão jurídica externa quando aplicável à expansão comercial ou novas marcas.
 
-Referência oficial: https://polyformproject.org/licenses/strict/1.0.0
+Referência oficial: https://www.apache.org/licenses/LICENSE-2.0
