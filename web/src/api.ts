@@ -502,7 +502,7 @@ export async function request<T>(
   options: RequestInit = {},
   retried = false,
 ): Promise<T> {
-  assertAPIPath(path);
+  const requestPath = assertAPIPath(path);
   const headers = new Headers(options.headers || {});
   headers.set('Accept', 'application/json');
 
@@ -521,7 +521,7 @@ export async function request<T>(
     }
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(requestPath, { ...options, headers });
   if (res.status === 403 && mutating && !retried && (await refreshCSRFToken())) {
     return request<T>(path, options, true);
   }
@@ -553,7 +553,7 @@ export async function request<T>(
   return res.json();
 }
 
-function assertAPIPath(path: string): void {
+function assertAPIPath(path: string): string {
   if (typeof path !== 'string' || (!path.startsWith('/api/v1/') && path !== '/api/v1')) {
     throw new TypeError('Nexus API requests must use a same-origin /api/v1 path');
   }
@@ -569,6 +569,9 @@ function assertAPIPath(path: string): void {
   if (resolved.origin !== 'http://nexus.local' || resolved.pathname !== pathname) {
     throw new TypeError('Nexus API request path escapes its API route');
   }
+  // Pass only a URL-relative path to fetch so a caller-controlled value can
+  // never select a different origin, even if a future caller skips validation.
+  return `${resolved.pathname}${resolved.search}`;
 }
 
 export const api = {

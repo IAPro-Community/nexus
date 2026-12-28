@@ -56,6 +56,16 @@ describe('api request layer', () => {
     expect(init.headers.get('X-CSRF-Token')).toBe('shared-csrf');
   });
 
+  it('passes only a normalized URL-relative path to fetch', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await request('/api/v1/shared-contract?scope=workspace');
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/shared-contract?scope=workspace');
+    expect(fetchMock.mock.calls[0][0]).not.toMatch(/^https?:\/\//i);
+  });
+
   it('rejects external and traversal paths before fetch', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
