@@ -54,6 +54,7 @@ async function waitForServerLayoutSurfaces(
   apiOrigin,
   projectId,
   minimum,
+  mode = '',
   timeout = 20000,
 ) {
   const deadline = Date.now() + timeout;
@@ -67,7 +68,8 @@ async function waitForServerLayoutSurfaces(
     lastTabs = tabs;
     if (
       tabs.filter((tab) => tab.type === 'project-shell' || tab.type === 'terminal').length >=
-      minimum
+        minimum &&
+      (!mode || layout.presentation?.mode === mode)
     ) {
       return tabs;
     }
@@ -378,7 +380,7 @@ async function main() {
     // Wait until the server-side layout snapshot contains the second surface
     // (windows persist only inside terminal/workspace tab models), so the
     // reload restore is proven against the persisted layout.
-    await waitForServerLayoutSurfaces(context, apiOrigin, project.id, 2);
+    await waitForServerLayoutSurfaces(context, apiOrigin, project.id, 2, 'SPLIT');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitFor(page, '.nx-os-shell', 'workspace shell after split reload');
