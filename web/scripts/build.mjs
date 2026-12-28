@@ -34,8 +34,8 @@ const NON_RUNTIME_PUBLIC_PATHS = new Set([
   'nex/hybrid-v1/reconstructed_idle.png',
   'nex/nex-site-hero.svg',
   // Horizontal brand artwork remains in source/public for docs and brand
-  // handoff. Nothing in the app, the server or the manifest asks for it.
-  'logo.png',
+  // handoff. The runtime has no consumer for these two duplicate logo files;
+  // logo.png remains the compatibility asset copied below.
   'nexus-logo.png',
   'nexus-logo-dark.png',
   // Byte-identical to nexus-icon.png, which is the one the app and the
@@ -256,13 +256,22 @@ const nexAtlasHash = createHash('sha256').update(readFileSync(nexAtlasPath)).dig
 if (nexAtlasHash !== nexAtlasSha) {
   throw new Error(`Locked NEX hud atlas SHA mismatch in dist: ${nexAtlasHash}`);
 }
+const logo = existsSync(resolve(webDir, 'public/logo.png'))
+  ? resolve(webDir, 'public/logo.png')
+  : resolve(repoDir, 'logo.png');
+if (existsSync(logo)) await cp(logo, resolve(distDir, 'logo.png'));
 // Stamped last: the worker is bound to every file the server will answer with.
 if (existsSync(serviceWorkerTemplate)) {
   await stampServiceWorker(distDir, serviceWorkerTemplate);
 }
 
 const manifest = {
-  files: ['index.html', 'bundle.css', 'bundle.js'],
+  files: [
+    'index.html',
+    'bundle.css',
+    'bundle.js',
+    ...(existsSync(resolve(distDir, 'logo.png')) ? ['logo.png'] : []),
+  ],
   builder: 'node+esbuild+tailwind+code-splitting',
 };
 await writeFile(resolve(distDir, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
