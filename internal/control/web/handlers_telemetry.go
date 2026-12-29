@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/telemetry"
@@ -63,6 +64,27 @@ func (h *NexusHandler) handleTelemetryHistory(w http.ResponseWriter, r *http.Req
 			}
 		}
 		events = filtered
+	}
+
+	if h.nexus != nil {
+		if st := h.nexus.Store(); st != nil {
+			if assignments, listErr := st.ListManagerAssignments(r.Context()); listErr == nil && len(assignments) > 0 {
+				byScope := make(map[string]string, len(assignments))
+				for _, a := range assignments {
+					if name := strings.TrimSpace(a.AssignedTo); name != "" {
+						byScope[a.ScopeKey] = name
+					}
+				}
+				for i := range events {
+					if events[i].AccountName == "" && events[i].AccountScope.Verifiable() {
+						events[i].AccountName = byScope[events[i].AccountScope.Key()]
+					}
+					if events[i].FallbackAccountName == "" && events[i].FallbackAccountScope.Verifiable() {
+						events[i].FallbackAccountName = byScope[events[i].FallbackAccountScope.Key()]
+					}
+				}
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, events)

@@ -42,6 +42,18 @@ func TestManagerAssignmentCASAndIdentityIsolation(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].AssignedTo != "" || rows[1].AssignedTo != "Dev A" {
 		t.Fatalf("identity separation: %+v %v", rows, err)
 	}
+	if got, found, err := s.GetManagerAssignmentByScope(ctx, "codex/opaque/1"); err != nil || !found || got.AssignedTo != "" {
+		t.Fatalf("GetManagerAssignmentByScope(opaque/1) = %+v found=%v err=%v", got, found, err)
+	}
+	if got, found, err := s.GetManagerAssignmentByScope(ctx, "codex/opaque/2"); err != nil || !found || got.AssignedTo != "Dev A" {
+		t.Fatalf("GetManagerAssignmentByScope(opaque/2) = %+v found=%v err=%v", got, found, err)
+	}
+	if name := s.LookupManagerAssignedName(ctx, "codex/opaque/2"); name != "Dev A" {
+		t.Fatalf("LookupManagerAssignedName = %q, want Dev A", name)
+	}
+	if name := s.LookupManagerAssignedName(ctx, "codex/missing/1"); name != "" {
+		t.Fatalf("expected empty name for missing scope, got %q", name)
+	}
 	a.ScopeKey = "codex/invalid/1"
 	a.Ownership = "invalid"
 	if _, err := s.PutManagerAssignment(ctx, a, time.Now()); !errors.Is(err, ErrInvalidManagerAssignment) {

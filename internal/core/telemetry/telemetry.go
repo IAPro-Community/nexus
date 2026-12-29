@@ -24,16 +24,19 @@ const (
 
 // Event records local audit information.
 type Event struct {
-	Timestamp       time.Time          `json:"timestamp"`
-	Type            EventType          `json:"type"`
-	ProviderID      string             `json:"provider_id"`
-	ProfileID       string             `json:"profile_id"`
-	Workspace       string             `json:"workspace,omitempty"`
-	Reason          string             `json:"reason,omitempty"`
-	DurationMs      int64              `json:"duration_ms,omitempty"`
-	FailureKind     model.FailureKind  `json:"failure_kind,omitempty"`
-	FallbackProfile string             `json:"fallback_profile,omitempty"`
-	AccountScope    model.AccountScope `json:"account_scope,omitempty"`
+	Timestamp            time.Time          `json:"timestamp"`
+	Type                 EventType          `json:"type"`
+	ProviderID           string             `json:"provider_id"`
+	ProfileID            string             `json:"profile_id"`
+	AccountName          string             `json:"account_name,omitempty"`
+	Workspace            string             `json:"workspace,omitempty"`
+	Reason               string             `json:"reason,omitempty"`
+	DurationMs           int64              `json:"duration_ms,omitempty"`
+	FailureKind          model.FailureKind  `json:"failure_kind,omitempty"`
+	FallbackProfile      string             `json:"fallback_profile,omitempty"`
+	FallbackAccountName  string             `json:"fallback_account_name,omitempty"`
+	AccountScope         model.AccountScope `json:"account_scope,omitempty"`
+	FallbackAccountScope model.AccountScope `json:"fallback_account_scope,omitempty"`
 }
 
 // StatsSummary aggregates local metrics for the given lookback period.

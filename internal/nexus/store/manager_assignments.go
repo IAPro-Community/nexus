@@ -82,6 +82,38 @@ func (s *Store) ListManagerAssignments(ctx context.Context) ([]ManagerAssignment
 	return out, rows.Err()
 }
 
+// GetManagerAssignmentByScope loads the declared Manager allocation for one
+// verified opaque scope key. Missing keys return found=false without error.
+func (s *Store) GetManagerAssignmentByScope(ctx context.Context, scopeKey string) (ManagerAssignment, bool, error) {
+	scopeKey = strings.TrimSpace(scopeKey)
+	if scopeKey == "" || s == nil || s.db == nil {
+		return ManagerAssignment{}, false, nil
+	}
+	var a ManagerAssignment
+	var subscription ManagerSubscription
+	err := s.db.QueryRowContext(ctx, `SELECT scope_key, ownership, assigned_to, team, plan_label, revision, updated_at, assigned_at, target_percent, monthly_cost_minor, currency, renewal_date
+		FROM manager_assignments WHERE scope_key = ? LIMIT 1`, scopeKey).
+		Scan(&a.ScopeKey, &a.Ownership, &a.AssignedTo, &a.Team, &a.PlanLabel, &a.Revision, &a.UpdatedAt, &a.AssignedAt, &a.TargetPercent, &subscription.MonthlyCostMinor, &subscription.Currency, &subscription.RenewalDate)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ManagerAssignment{}, false, nil
+	}
+	if err != nil {
+		return ManagerAssignment{}, false, err
+	}
+	a.Subscription = &subscription
+	return a, true, nil
+}
+
+// LookupManagerAssignedName returns the trimmed human name assigned by Manager
+// for the given scope key, or "" when absent or unavailable.
+func (s *Store) LookupManagerAssignedName(ctx context.Context, scopeKey string) string {
+	a, found, err := s.GetManagerAssignmentByScope(ctx, scopeKey)
+	if err != nil || !found {
+		return ""
+	}
+	return strings.TrimSpace(a.AssignedTo)
+}
+
 func validManagerLabel(s string) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 120 &&
 		strings.IndexFunc(s, unicode.IsControl) == -1

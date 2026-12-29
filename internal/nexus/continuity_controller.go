@@ -21,6 +21,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
+	"github.com/IAPro-Community/nexus/internal/core/telemetry"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -324,35 +325,89 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 		c.nexus.notifyContinuity(source.AgentID, next.Labels["continuity"])
 	}
 
+	sourceName := c.lookupManagerName(ctx, source.AccountScope)
+	targetScope := next.AccountScope
+	if !targetScope.Verifiable() {
+		targetScope = target.Scope
+	}
+	targetName := c.lookupManagerName(ctx, targetScope)
+	sourceLabel := formatAccountWithManagerName(source.ProviderID, source.ProfileID, sourceName)
+	targetLabel := formatAccountWithManagerName(next.ProviderID, next.ProfileID, targetName)
+
+	replaceSummary := fmt.Sprintf("Runtime replaced %s -> %s", source.RuntimeID, next.RuntimeID)
+	if sourceName != "" || targetName != "" {
+		replaceSummary = fmt.Sprintf("Runtime replaced %s -> %s (%s -> %s)", source.RuntimeID, next.RuntimeID, sourceLabel, targetLabel)
+	}
+	replaceData := map[string]any{
+		"old_runtime_id":  source.RuntimeID,
+		"new_runtime_id":  next.RuntimeID,
+		"reason":          string(reason),
+		"continuity_mode": decision.Mode,
+		"provider":        next.ProviderID,
+		"profile":         next.ProfileID,
+		"agent_id":        source.AgentID,
+	}
+	if sourceName != "" {
+		replaceData["source_account_name"] = sourceName
+	}
+	if targetName != "" {
+		replaceData["target_account_name"] = targetName
+	}
 	bus.Publish(events.NewEventWithCorrelation(
 		next.LineageID,
 		next.RuntimeID,
 		next.ProviderID,
 		next.ProfileID,
 		events.EventRuntimeReplaced,
-		fmt.Sprintf("Runtime replaced %s -> %s", source.RuntimeID, next.RuntimeID),
-		map[string]any{
-			"old_runtime_id":  source.RuntimeID,
-			"new_runtime_id":  next.RuntimeID,
-			"reason":          string(reason),
-			"continuity_mode": decision.Mode,
-			"provider":        next.ProviderID,
-			"profile":         next.ProfileID,
-			"agent_id":        source.AgentID,
-		},
+		replaceSummary,
+		replaceData,
 	))
+	failoverData := map[string]any{
+		"source_runtime_id": source.RuntimeID,
+		"source_provider":   source.ProviderID,
+		"source_profile":    source.ProfileID,
+		"target_provider":   next.ProviderID,
+		"target_profile":    next.ProfileID,
+		"reason":            string(reason),
+		"mode":              decision.Mode,
+	}
+	if sourceName != "" {
+		failoverData["source_account_name"] = sourceName
+	}
+	if targetName != "" {
+		failoverData["target_account_name"] = targetName
+	}
 	bus.Publish(events.NewEvent(
 		next.RuntimeID,
 		next.ProviderID,
 		next.ProfileID,
 		events.EventQuotaFailoverCompleted,
-		fmt.Sprintf("Continuity completed on %s:%s", next.ProviderID, next.ProfileID),
-		map[string]any{
-			"source_runtime_id": source.RuntimeID,
-			"reason":            string(reason),
-			"mode":              decision.Mode,
-		},
+		fmt.Sprintf("Continuity completed on %s", targetLabel),
+		failoverData,
 	))
+	slog.Info("account switch completed",
+		"runtime_id", next.RuntimeID,
+		"from", sourceLabel,
+		"to", targetLabel,
+		"from_account_name", sourceName,
+		"to_account_name", targetName,
+		"reason", string(reason),
+		"mode", decision.Mode,
+	)
+	if source.Transport != "mock" && next.Transport != "mock" {
+		_ = telemetry.LogEvent(telemetry.Event{
+			Type:                 telemetry.EventFallbackTriggered,
+			ProviderID:           source.ProviderID,
+			ProfileID:            source.ProfileID,
+			AccountName:          sourceName,
+			FallbackProfile:      next.ProfileID,
+			FallbackAccountName:  targetName,
+			Workspace:            next.Workspace,
+			Reason:               string(reason),
+			AccountScope:         source.AccountScope,
+			FallbackAccountScope: targetScope,
+		})
+	}
 
 	// Account switches are governance decisions: record them in the append-only
 	// chain, with the reason and the proof the resume actually produced. A
@@ -361,6 +416,25 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 	c.auditContinuitySwitch(source, *next, decision, reason)
 
 	return next, decision, nil
+}
+
+func formatAccountWithManagerName(provider, profile, managerName string) string {
+	base := fmt.Sprintf("%s:%s", provider, profile)
+	if name := strings.TrimSpace(managerName); name != "" {
+		return fmt.Sprintf("%s (%s)", base, name)
+	}
+	return base
+}
+
+func (c *ContinuityController) lookupManagerName(ctx context.Context, scope model.AccountScope) string {
+	if c == nil || c.nexus == nil || !scope.Verifiable() {
+		return ""
+	}
+	st := c.nexus.Store()
+	if st == nil {
+		return ""
+	}
+	return st.LookupManagerAssignedName(ctx, scope.Key())
 }
 
 // auditContinuitySwitch appends the account/context switch to the governance
@@ -379,14 +453,23 @@ func (c *ContinuityController) auditContinuitySwitch(source registry.RuntimeSess
 	if proofLevel == "" {
 		proofLevel = "NONE"
 	}
+	ctx := context.Background()
+	sourceName := c.lookupManagerName(ctx, source.AccountScope)
+	targetScope := successor.AccountScope
+	if !targetScope.Verifiable() {
+		targetScope = registeredAccountScope(successor.ProviderID, successor.ProfileID)
+	}
+	targetName := c.lookupManagerName(ctx, targetScope)
 	if _, err := st.AppendAuditEntry(store.AuditAppendRequest{
 		Actor:    "continuity-controller",
 		Action:   "continuity.switch",
 		Subject:  successor.RuntimeID,
 		Decision: decision.Mode,
-		Reason: fmt.Sprintf("reason=%s from=%s:%s to=%s:%s proof=%s",
-			reason, source.ProviderID, source.ProfileID,
-			successor.ProviderID, successor.ProfileID, proofLevel),
+		Reason: fmt.Sprintf("reason=%s from=%s to=%s proof=%s",
+			reason,
+			formatAccountWithManagerName(source.ProviderID, source.ProfileID, sourceName),
+			formatAccountWithManagerName(successor.ProviderID, successor.ProfileID, targetName),
+			proofLevel),
 	}); err != nil {
 		slog.Warn("continuity switch audit append failed",
 			"runtime_id", successor.RuntimeID, "error", security.Redact(err.Error()))

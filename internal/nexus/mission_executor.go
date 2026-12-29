@@ -1029,21 +1029,32 @@ func (e *nexusPackageExecutor) Execute(ctx context.Context, run *runner.MissionR
 		}
 	}
 	if pkg.Attempt > 1 && isQuotaOrRateLimitFailure(pkg.FailureKind) {
+		var accountName string
+		if e.n != nil && e.n.Store() != nil {
+			if scope := registeredAccountScope(pkg.Provider, pkg.Profile); scope.Verifiable() {
+				accountName = e.n.Store().LookupManagerAssignedName(ctx, scope.Key())
+			}
+		}
+		targetLabel := formatAccountWithManagerName(pkg.Provider, pkg.Profile, accountName)
+		data := map[string]any{
+			"package_id": pkg.PackageID,
+			"provider":   pkg.Provider,
+			"profile":    pkg.Profile,
+			"attempt":    pkg.Attempt,
+			"workspace":  pkg.Workspace,
+			"runtime_id": result.RuntimeID,
+		}
+		if accountName != "" {
+			data["account_name"] = accountName
+		}
 		events.DefaultBus().Publish(events.NewEventWithCorrelation(
 			run.ID,
 			run.ID,
 			pkg.Provider,
 			pkg.Profile,
 			events.EventQuotaFailoverCompleted,
-			fmt.Sprintf("Auto-failover confirmado para %s:%s após execução bem-sucedida no destino.", pkg.Provider, pkg.Profile),
-			map[string]any{
-				"package_id": pkg.PackageID,
-				"provider":   pkg.Provider,
-				"profile":    pkg.Profile,
-				"attempt":    pkg.Attempt,
-				"workspace":  pkg.Workspace,
-				"runtime_id": result.RuntimeID,
-			},
+			fmt.Sprintf("Auto-failover confirmado para %s após execução bem-sucedida no destino.", targetLabel),
+			data,
 		))
 	}
 	return runner.ExecutionResult{

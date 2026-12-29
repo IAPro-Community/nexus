@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/telemetry"
+	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 func TestTelemetryEndpoints(t *testing.T) {
@@ -88,6 +91,56 @@ func TestTelemetryEndpoints(t *testing.T) {
 			if ev.ProviderID != "codex" {
 				t.Errorf("expected provider 'codex', got %s", ev.ProviderID)
 			}
+		}
+	})
+
+	t.Run("GET /api/v1/telemetry/history enriches Manager account names", func(t *testing.T) {
+		st, err := nexus.Default().OpenProject()
+		if err != nil {
+			t.Fatalf("open project store: %v", err)
+		}
+		srcScope := model.AccountScope{ProviderID: "codex", ProfileID: "p1", AccountID: "acc-1", IdentityVersion: "v1"}
+		dstScope := model.AccountScope{ProviderID: "codex", ProfileID: "p2", AccountID: "acc-2", IdentityVersion: "v1"}
+		if _, err := st.PutManagerAssignment(t.Context(), store.ManagerAssignment{
+			ScopeKey: srcScope.Key(), Ownership: "company", AssignedTo: "Carlos",
+		}, time.Now().UTC()); err != nil {
+			t.Fatalf("put src assignment: %v", err)
+		}
+		if _, err := st.PutManagerAssignment(t.Context(), store.ManagerAssignment{
+			ScopeKey: dstScope.Key(), Ownership: "company", AssignedTo: "Maria",
+		}, time.Now().UTC()); err != nil {
+			t.Fatalf("put dst assignment: %v", err)
+		}
+		_ = telemetry.LogEvent(telemetry.Event{
+			Timestamp:            time.Now(),
+			Type:                 telemetry.EventFallbackTriggered,
+			ProviderID:           "codex",
+			ProfileID:            "p1",
+			FallbackProfile:      "p2",
+			AccountScope:         srcScope,
+			FallbackAccountScope: dstScope,
+		})
+
+		resp, err := client.Get(srv.URL() + "/api/v1/telemetry/history?limit=10")
+		if err != nil {
+			t.Fatalf("get history: %v", err)
+		}
+		defer resp.Body.Close()
+		var events []telemetry.Event
+		if err := json.NewDecoder(resp.Body).Decode(&events); err != nil {
+			t.Fatalf("decode history: %v", err)
+		}
+		var found bool
+		for _, ev := range events {
+			if ev.Type == telemetry.EventFallbackTriggered && ev.ProfileID == "p1" {
+				found = true
+				if ev.AccountName != "Carlos" || ev.FallbackAccountName != "Maria" {
+					t.Fatalf("expected enriched names Carlos -> Maria, got %q -> %q", ev.AccountName, ev.FallbackAccountName)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("expected fallback event in history")
 		}
 	})
 }
