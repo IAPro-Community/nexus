@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -106,7 +107,8 @@ func TestPersistentBrowserProfileDirectoryAndClosePreservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o700 {
+	// Windows has no Unix permission bits; Go always reports 0777 for directories.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
 		t.Fatalf("profile directory mode = %04o, want 0700", info.Mode().Perm())
 	}
 	if !strings.HasPrefix(dir, filepath.Clean(root)+string(os.PathSeparator)) {
@@ -445,7 +447,8 @@ func TestPersistentBrowserProfileRepairsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o700 {
+	// Windows has no Unix permission bits; Go always reports 0777 for directories.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
 		t.Fatalf("existing profile directory mode = %04o, want 0700", info.Mode().Perm())
 	}
 }
