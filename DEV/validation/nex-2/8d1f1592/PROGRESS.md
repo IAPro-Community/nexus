@@ -101,3 +101,7 @@ O único acesso do usuário é Linux Wayland. A próxima validação precisa usa
 ### 2026-12-29 15:29Z — preflight do host e proveniência do HUD
 
 No HEAD `f79debf78c2047f0edc16f402bad8793e10a786e`, a árvore está limpa. O host não tem metadados `pkg-config` para GTK3/WebKitGTK 4, GTK4/WebKitGTK 6, GLib, libsoup ou AppIndicator necessários ao build HUD. O binário local disponível no caminho de build foi compilado em 2026-11-24 com `production,gtk3` e `-buildvcs=false`; SHA-256 `c24778a3cd2df679c477a6617497a342a5878f068bd14a490e0a1a0f3d0a97b2`, sem revisão de origem verificável. Não reutilizar como artefato do candidato. O serviço de soak antigo segue ativo no PID `3870054`; nenhuma GUI/HUD foi iniciada.
+
+### 2026-12-29 15:40Z — build híbrido candidato
+
+O host tem GNOME 50.1 e GTK4/PyGObject para dirigir o compositor; a imagem `nexus-native-check:latest` tem libs de desenvolvimento GTK3/WebKitGTK 4.1/Soup, mas não toolchain Go/Node nem runtime GNOME. O host já tem Go/Node e dependências Web. O caminho viável a validar depois da soak é compilar `production,gtk3` numa worktree limpa, montando essa worktree e o toolchain/cache Go do host na imagem, gravar o binário em diretório temporário e executá-lo diretamente no host com o runner existente. Isso mantém o PID visível ao Mutter e evita substituir o binário do HUD instalado. Não foi compilado nem executado.
