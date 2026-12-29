@@ -3,11 +3,12 @@ package scheduler
 import (
 	"context"
 	"errors"
-	"github.com/IAPro-Community/IAPro-SDK/lease"
-	"github.com/IAPro-Community/nexus/internal/core/model"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/IAPro-Community/IAPro-SDK/lease"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
 func TestSimultaneousLaunchesTakeDifferentAccounts(t *testing.T) {
@@ -15,7 +16,6 @@ func TestSimultaneousLaunchesTakeDifferentAccounts(t *testing.T) {
 	f.add(t, "alpha", 80, nil)
 	f.add(t, "beta", 70, nil)
 	pick := func() string {
-
 		res, err := f.selector.SelectReserved(context.Background(), "agy", f.candidates, f.accounts, func() (*SelectionResult, error) {
 			return f.selector.SelectBestProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, nil)
 		})

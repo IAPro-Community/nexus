@@ -142,3 +142,38 @@ func TestBrowserRuntimeRejectsEmptyScope(t *testing.T) {
 		t.Fatal("unscoped browser provisioning accepted")
 	}
 }
+
+func TestRuntimeCapabilityReissuePublishesFreshPrivateFile(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	const runtimeID = "runtime-reissue"
+	if _, err := IssueRuntimeCapability(runtimeID, "first"); err != nil {
+		t.Fatal(err)
+	}
+	path, err := capFile(runtimeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := IssueRuntimeCapability(runtimeID, "second"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(first, second) {
+		t.Fatal("reissue must replace the capability atomically")
+	}
+	RevokeRuntimeCapability(runtimeID)
+}
+
+func capFile(id string) (string, error) {
+	dir, err := browserDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, capabilityName(id)), nil
+}

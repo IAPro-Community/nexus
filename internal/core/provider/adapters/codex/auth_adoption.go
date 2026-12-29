@@ -2,15 +2,11 @@ package codex
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 )
-
-// authSourceFileName stores credential provenance inside the profile root.
-const authSourceFileName = "auth-source.json"
 
 // hostAuthFile is the Codex CLI login file owned by the real user home.
 func hostAuthFile() string {
@@ -29,21 +25,6 @@ func HostAuthAccountID() string {
 		return ""
 	}
 	return readCodexAuthAccountID(path)
-}
-
-// profileAuthPath reports the profile credential, if any, and whether it
-// already exists. Both the canonical and the legacy location are accepted.
-func profileAuthPath(home string) (string, bool) {
-	candidates := []string{
-		filepath.Join(home, "auth.json"),
-		filepath.Join(home, ".codex", "auth.json"),
-	}
-	for _, candidate := range candidates {
-		if st, err := os.Stat(candidate); err == nil && st.Size() > 0 {
-			return candidate, true
-		}
-	}
-	return candidates[0], false
 }
 
 // AdoptHostAuth is disabled per security policy (D3 / P0-02): Nexus never

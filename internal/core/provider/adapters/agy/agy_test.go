@@ -417,3 +417,39 @@ func TestClassifyErrorAgyIndividualWeeklyQuota(t *testing.T) {
 		t.Fatalf("expected reset within a weekly window, got %v", delta)
 	}
 }
+
+func TestLogoutUsesPrivateProfileHome(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("NEXUS_DATA_DIR", data)
+	a := &Adapter{}
+	for _, name := range []string{"", ".", "..", "two/components"} {
+		if err := a.Logout(context.Background(), model.Profile{Name: name}); err == nil {
+			t.Errorf("invalid profile name accepted: %q", name)
+		}
+	}
+	p := model.Profile{Name: "isolated"}
+	if err := a.Logout(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"google_accounts.json", "keep.txt"} {
+		if err := os.WriteFile(filepath.Join(home, ".gemini", file), []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Logout(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini", "google_accounts.json")); !os.IsNotExist(err) {
+		t.Fatal("logout did not remove account metadata")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini", "keep.txt")); err != nil {
+		t.Fatal(err)
+	}
+}

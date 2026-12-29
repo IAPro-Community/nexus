@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	sdkagy "github.com/IAPro-Community/IAPro-SDK/providers/parsers/agy"
 	"log/slog"
 	"math"
 	"net/url"
@@ -17,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	sdkagy "github.com/IAPro-Community/IAPro-SDK/providers/parsers/agy"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/historysync"
@@ -77,17 +77,63 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	return versionprobe.Detect(ctx, bin)
 }
 
+// Open each directory relative to its parent. Do not follow a profile or
+// home alias into a different account, even inside the same data directory.
+func (a *Adapter) profileHome(name string, create bool) (*os.Root, error) {
+	if err := config.ValidateProfileName(name); err != nil {
+		return nil, err
+	}
+	if name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return nil, errors.New("invalid AGY profile directory")
+	}
+	data, err := config.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	if create {
+		if err := os.MkdirAll(data, 0700); err != nil {
+			return nil, err
+		}
+	}
+	root, err := os.OpenRoot(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range []string{"profiles", string(a.ID()), name, "home"} {
+		if create {
+			if err := root.Mkdir(part, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+				root.Close()
+				return nil, err
+			}
+		}
+		info, err := root.Lstat(part)
+		if err != nil {
+			root.Close()
+			return nil, err
+		}
+		if !info.IsDir() {
+			root.Close()
+			return nil, errors.New("expected a private AGY profile directory")
+		}
+		child, err := root.OpenRoot(part)
+		root.Close()
+		if err != nil {
+			return nil, err
+		}
+		root = child
+	}
+	return root, nil
+}
+
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
-	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	dir, err := a.profileHome(p.Name, true)
 	if err != nil {
 		return err
 	}
-	home := filepath.Join(root, "home")
-	keyrings := filepath.Join(home, ".local", "share", "keyrings")
-	geminiDir := filepath.Join(home, ".gemini")
-
-	for _, d := range []string{root, home, keyrings, geminiDir} {
-		if err := os.MkdirAll(d, 0700); err != nil {
+	defer dir.Close()
+	home := dir.Name()
+	for _, d := range []string{".local/share/keyrings", ".gemini"} {
+		if err := dir.MkdirAll(d, 0700); err != nil {
 			return err
 		}
 	}
@@ -164,18 +210,30 @@ func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 }
 
 func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
-	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	home, err := a.profileHome(p.Name, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	home := filepath.Join(root, "home")
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "google_accounts.json"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-oauth-token"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "jetski_state.pbtxt"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", agyUnifiedTokenName))
-	_ = os.RemoveAll(filepath.Join(home, ".local", "share", "keyrings"))
-	return nil
+	defer home.Close()
+	var failures []error
+	for _, file := range []string{
+		".gemini/google_accounts.json",
+		".gemini/antigravity-oauth-token",
+		".gemini/antigravity-cli/jetski_state.pbtxt",
+		".gemini/antigravity-cli/antigravity-oauth-token",
+		".gemini/antigravity-cli/" + agyUnifiedTokenName,
+	} {
+		if err := home.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failures = append(failures, err)
+		}
+	}
+	if err := home.RemoveAll(".local/share/keyrings"); err != nil {
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
 }
 
 // DetectHostAuth inspects the host machine for AGY credentials and installation.
