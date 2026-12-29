@@ -121,3 +121,9 @@ Revisão do plano e do código atual confirmou que o apontamento G0 sobre `getAt
 No HEAD `dd658eac`, as suítes isoladas do runner Wayland, agregador, guard de árvore e controlador passaram (15/15, 11/11, 7/7 e 6/6). O `docs-verify --defer-visual-provenance` passou (331 Markdown/33 itens). A auditoria P2/P3 confirmou que os arquivos NEX específicos não mudaram desde o candidato `3c94036f`, mas runtime/soak continuam sem evidência no SHA atual. A auditoria cruzada confirmou o espelho do Site byte-a-byte alinhado ao manifesto e ambos permanecem fail-closed. Não foi encontrado gap adicional de implementação P2/P3 seguro para alterar durante a soak.
 
 No mesmo HEAD, os testes unitários P0 de Research/consentimento passaram em `internal/browsercontrol` e `internal/control/web`, sem executar o teste que lança Chromium; os testes NEX default-off/opt-in também passaram. `vitest run src/nex-v2` passou em 35 arquivos/376 testes, incluindo movimento, presença e Guardian. Esses testes reforçam cobertura do código atual; não substituem E2E de browser, build/HUD nativo, soak no SHA atual ou as plataformas indisponíveis.
+
+### 2026-12-29 15:58Z — coleta intacta e teste Go desktop sem toolchain
+
+A unidade da soak continua ativa no PID `3870054` para `3c94036f`. Resumo `15:58:20.884Z`: PARTIAL, 273 samples/`16239719 ms` idle, 6988 API reads, 2056 polls em cada uma das três rotas, 9 posts de presença, 4 recibos de wake inalterados, zero domain writes, zero falhas inesperadas e 4 falhas esperadas durante simulações offline. O recibo final segue não validado.
+
+A tentativa de rodar localmente os testes de `internal/desktop` falhou antes de executar casos por falta dos pacotes `pkg-config` GTK4/WebKitGTK 6, GLib e libsoup usados pelo Wails v3. Registrar como limitação de toolchain do host; os testes de NEX desktop precisam do ambiente/container nativo após a janela. Não foi iniciado compositor, HUD, Chromium, build ou nova soak.

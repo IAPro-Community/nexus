@@ -281,3 +281,7 @@ Esta confirmação não produz evidência nativa para o SHA atual. Manter a soak
 ### Checkpoint 2026-12-29T15:55Z — regressão unitária no HEAD, sem GUI
 
 No código do HEAD `dd658eac`, passaram os testes unitários NEX sem iniciar Chromium: consentimento, expiração de grant, URL segura, IP público, recursos de frame, vínculo de consentimento e guards em `internal/browsercontrol`/`internal/control/web`; também passaram os dois testes de default-off/opt-in em `internal/nexus`. A suíte Vitest `web/src/nex-v2` passou em 35 arquivos/376 testes. As suítes do probe Wayland/agregador/guard/controlador passaram em 15/11/7/6 testes. Estes resultados não são build nativo, E2E real, nem nova homologação visual e não validam a soak em outro SHA.
+
+### Checkpoint 2026-12-29T15:58Z — limitação de toolchain do host
+
+A tentativa de executar localmente os testes Go de NEX desktop (`go test ./internal/desktop -run 'NexV2|ResolveNexV2Lifecycle'`) não compilou: o host não possui metadados `pkg-config` para GTK4/WebKitGTK 6, GLib e libsoup exigidos pelo Wails v3. Nenhum teste desktop foi executado. A unidade da soak segue ativa no SHA `3c94036f`; o último resumo disponível (`15:58:20.884Z`) permanece PARTIAL, com 273 amostras idle, 6988 leituras API, 2056 polls em cada rota, 9 posts de presença, zero writes, zero falhas inesperadas e quatro falhas esperadas nas checagens offline. Nenhum compositor, HUD ou navegador adicional foi iniciado.
