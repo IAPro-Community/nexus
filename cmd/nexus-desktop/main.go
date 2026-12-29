@@ -99,7 +99,6 @@ func main() {
 		},
 		Linux: application.LinuxOptions{
 			DisableQuitOnLastWindowClosed: true,
-			ProgramName:                   "nexus-desktop",
 			ApplicationID:                 "com.iapro.nexus.desktop",
 		},
 		OnShutdown: func() {

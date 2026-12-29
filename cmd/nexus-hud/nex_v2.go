@@ -317,7 +317,6 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		},
 		Linux: application.LinuxOptions{
 			DisableQuitOnLastWindowClosed: true,
-			ProgramName:                   "nexus-hud",
 			ApplicationID:                 "com.iapro.nexus.hud",
 		},
 		OnShutdown: func() {

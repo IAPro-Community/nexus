@@ -127,7 +127,6 @@ func main() {
 		},
 		Linux: application.LinuxOptions{
 			DisableQuitOnLastWindowClosed: true,
-			ProgramName:                   "nexus-hud",
 			ApplicationID:                 "com.iapro.nexus.hud",
 		},
 		OnShutdown: func() {

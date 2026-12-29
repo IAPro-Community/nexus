@@ -2,6 +2,7 @@ BINARY=nexus
 MODULE=github.com/IAPro-Community/nexus
 REAL_HOME ?= $(shell printf '%s' "$${NEXUS_REAL_HOME:-$$HOME}" | sed -e 's|/.local/share/nexus/profiles/.*||' -e 's|/.local/share/ai-manager/profiles/.*||' -e 's|/.local/share/ai-cli/profiles/.*||')
 LOCAL_BIN ?= $(REAL_HOME)/.local/bin
+export REAL_HOME LOCAL_BIN
 DESKTOP_TAGS = production
 GO_TAGS ?=
 WAILS_VERSION ?= v3.0.0-beta.25
@@ -10,7 +11,7 @@ DESKTOP_TAGS = production,gtk3
 GO_TAGS = gtk3
 endif
 
-.PHONY: all build build-desktop build-desktop-wails build-hud build-hud-wails web web-verify docs-verify test race vet install install-local release-local bump clean format format-check lint-frontend lint-styles lint-styles-fix lint-fix lint-go typecheck test-frontend test-go test-e2e security quality quality-full golangci-lint version-check test-updater-negative test-update-integration release-dry-run browser-functional browser-a11y browser-visual browser-all verify-update coverage e2e attention-e2e overnight-smoke overnight-soak release-proof smoke-providers
+.PHONY: all build build-desktop build-desktop-wails build-hud build-hud-wails web web-verify docs-verify test race vet install install-local install-local-launchers release-local bump clean format format-check lint-frontend lint-styles lint-styles-fix lint-fix lint-go typecheck test-frontend test-go test-e2e security quality quality-full golangci-lint version-check test-updater-negative test-update-integration release-dry-run browser-functional browser-a11y browser-visual browser-all verify-update coverage e2e attention-e2e overnight-smoke overnight-soak release-proof smoke-providers
 
 all: build
 
@@ -158,35 +159,32 @@ build: web
 
 install-local: build
 	@set -e; \
-	mkdir -p $(LOCAL_BIN); \
-	rm -f $(LOCAL_BIN)/$(BINARY).tmp; \
-	cp -f $(BINARY) $(LOCAL_BIN)/$(BINARY).tmp; \
-	chmod +x $(LOCAL_BIN)/$(BINARY).tmp; \
-	mv -f $(LOCAL_BIN)/$(BINARY).tmp $(LOCAL_BIN)/$(BINARY); \
-	rm -f $(LOCAL_BIN)/ai; \
-	echo "Installed $(BINARY) to $(LOCAL_BIN)/$(BINARY)"
-	@if [ -x "$(LOCAL_BIN)/nexus-desktop" ]; then $(MAKE) build-desktop; fi
-	@set -e; if [ -x "$(LOCAL_BIN)/nexus-desktop" ]; then \
-		rm -f $(LOCAL_BIN)/nexus-desktop.tmp; \
-		cp -f nexus-desktop $(LOCAL_BIN)/nexus-desktop.tmp; \
-		chmod +x $(LOCAL_BIN)/nexus-desktop.tmp; \
-		mv -f $(LOCAL_BIN)/nexus-desktop.tmp $(LOCAL_BIN)/nexus-desktop; \
-		mkdir -p "$(REAL_HOME)/.local/share/icons/hicolor/256x256/apps"; \
-		install -m 0644 internal/desktop/assets/brand/nexus-icon-256.png "$(REAL_HOME)/.local/share/icons/hicolor/256x256/apps/iapro-nexus.png"; \
-		echo "Synced nexus-desktop to $(LOCAL_BIN)/nexus-desktop"; \
+	mkdir -p "$$LOCAL_BIN"; \
+	rm -f "$$LOCAL_BIN/$(BINARY).tmp"; \
+	cp -f $(BINARY) "$$LOCAL_BIN/$(BINARY).tmp"; \
+	chmod +x "$$LOCAL_BIN/$(BINARY).tmp"; \
+	mv -f "$$LOCAL_BIN/$(BINARY).tmp" "$$LOCAL_BIN/$(BINARY)"; \
+	rm -f "$$LOCAL_BIN/ai"; \
+	echo "Installed $(BINARY) to $$LOCAL_BIN/$(BINARY)"
+	@if [ -x "$$LOCAL_BIN/nexus-desktop" ]; then $(MAKE) build-desktop; fi
+	@set -e; if [ -x "$$LOCAL_BIN/nexus-desktop" ]; then \
+		rm -f "$$LOCAL_BIN/nexus-desktop.tmp"; \
+		cp -f nexus-desktop "$$LOCAL_BIN/nexus-desktop.tmp"; \
+		chmod +x "$$LOCAL_BIN/nexus-desktop.tmp"; \
+		mv -f "$$LOCAL_BIN/nexus-desktop.tmp" "$$LOCAL_BIN/nexus-desktop"; \
+		echo "Synced nexus-desktop to $$LOCAL_BIN/nexus-desktop"; \
 	fi
-	@if [ -x "$(LOCAL_BIN)/nexus-hud" ]; then $(MAKE) build-hud; fi
-	@set -e; if [ -x "$(LOCAL_BIN)/nexus-hud" ]; then \
-		rm -f $(LOCAL_BIN)/nexus-hud.tmp; \
-		cp -f nexus-hud $(LOCAL_BIN)/nexus-hud.tmp; \
-		chmod +x $(LOCAL_BIN)/nexus-hud.tmp; \
-		mv -f $(LOCAL_BIN)/nexus-hud.tmp $(LOCAL_BIN)/nexus-hud; \
-		mkdir -p "$(REAL_HOME)/.local/share/icons/hicolor/256x256/apps"; \
-		install -m 0644 internal/desktop/assets/brand/nex-hud-icon-256.png "$(REAL_HOME)/.local/share/icons/hicolor/256x256/apps/iapro-nexus-hud.png"; \
-		echo "Synced nexus-hud to $(LOCAL_BIN)/nexus-hud"; \
+	@if [ -x "$$LOCAL_BIN/nexus-hud" ]; then $(MAKE) build-hud; fi
+	@set -e; if [ -x "$$LOCAL_BIN/nexus-hud" ]; then \
+		rm -f "$$LOCAL_BIN/nexus-hud.tmp"; \
+		cp -f nexus-hud "$$LOCAL_BIN/nexus-hud.tmp"; \
+		chmod +x "$$LOCAL_BIN/nexus-hud.tmp"; \
+		mv -f "$$LOCAL_BIN/nexus-hud.tmp" "$$LOCAL_BIN/nexus-hud"; \
+		echo "Synced nexus-hud to $$LOCAL_BIN/nexus-hud"; \
 	fi
+	@bash scripts/install-local-desktop-launchers.sh
 	@set -e; \
-	for profiles_root in "$(REAL_HOME)/.local/share/ai-manager/profiles" "$(REAL_HOME)/.local/share/nexus/profiles" "$(REAL_HOME)/.local/share/ai-cli/profiles"; do \
+	for profiles_root in "$$REAL_HOME/.local/share/ai-manager/profiles" "$$REAL_HOME/.local/share/nexus/profiles" "$$REAL_HOME/.local/share/ai-cli/profiles"; do \
 		[ -d "$$profiles_root" ] || continue; \
 		for bin_dir in "$$profiles_root"/*/*/home/.local/bin; do \
 			[ -d "$$bin_dir" ] || continue; \
@@ -200,6 +198,9 @@ install-local: build
 		done; \
 	done
 	@./scripts/restart-web.sh "$(LOCAL_BIN)/$(BINARY)"
+
+install-local-launchers:
+	@bash scripts/install-local-desktop-launchers.sh
 
 build-desktop: web
 	@set -e; VERSION=$$(cat VERSION 2>/dev/null || echo "dev"); \
