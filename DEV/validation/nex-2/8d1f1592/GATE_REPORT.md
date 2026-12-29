@@ -200,3 +200,19 @@ Este candidato supersede o SHA e o estado de soak da seção `750dc2cd` acima. O
 
 Logs do quality gate e build ficam no host em `/tmp/nex-quality-full-9d6e685a.log` e `/tmp/nex-build-9d6e685a.log`; não são capturas de homologação publicada. O soak é a única validação longa ainda em andamento.
 
+## Follow-up de segurança de sessões NEX — `3c94036fc1f6e376a58285032b00dba68a0d0fc8`
+
+Este candidato supersede o código e a soak de `9d6e685a`. O commit `3c94036f` removeu mudanças de presença por headers em GET `/api/v1/hud` e `/api/v1/nex/events`; a presença agora é reportada somente pelo POST autenticado `/api/v1/nex/hub-status`. As rotas de memória `@personal` e conversas salvas, listas e exports NEX exigem `Session.CanControl()`. Owner local e controller continuam autorizados; viewer e manager recebem 403. Testes incluem headers falsificados, DND, marcadores privados e rotas padrão/nomeadas.
+
+| Verificação no SHA `3c94036f` | Estado | Evidência / limite |
+|---|---|---|
+| Testes de rota Go | **PASS (worktree limpo)** | `go test ./internal/control/web -run 'Test(ReadOnlyNexGetsIgnoreSpoofedHubHeaders\|NexPersonalMemoryRouteRequiresController\|NexConversationRoutesRequireController\|NexCompatibilityRouteProtection\|NexCompatibilityNamedRoutes\|NexMemoryEndpointAuthCSRFAndRedaction)' -count=1`. A suíte completa do pacote também passou no checkout compartilhado (`164.530s`), que continha outras alterações locais fora deste commit. |
+| Web quality e build | **PASS (worktree limpo)** | `npm --prefix web run quality:full`: format, ESLint, Stylelint, allowlist, TypeScript, 320 arquivos Vitest / 2.207 testes, Node tests e build. Limites: `7881.7/8000 KB`; NEX CSS `49.2/50 KB`; NEX startup `404.3/410 KB`. |
+| Smoke combinado | **PASS** | Binário e bundle exatos do SHA, `NEX_SOAK_SECONDS=25`, 3 ciclos, zero erros e zero domain writes. Binário SHA-256 `4edf83f6049b54fb5b93cb536c02a6114e31a166f6f86b769959574dedf4a105`; `nex-v2.js` `dbd2949d4a7a518f1fca3ae67d4c1355920d28a744b7c2896ca7b09fb35398f8`. |
+| Verificadores de identidade | **PASS (estrutural)** | `verify-nex-visual.mjs` e `verify-nex-identity-lock.mjs` passaram. Nenhum master ou sprite foi alterado. |
+| Soak 72h do SHA exato | **RUNNING / PARTIAL** | Unit `nex-soak-72h-3c94036f.service`, iniciada em `2026-12-29T11:08:26.731Z`, requer `259200` s. Artefatos: `/home/desenvolvedor/.local/share/nexus-validation/nex-soak-72h-3c94036fc1f6e376a58285032b00dba68a0d0fc8-20261229T1107Z/artifacts`; metadados em `runner-info.json`. |
+| E2E P1–P3 por SHA, Wails e Windows/macOS | **PENDING / BLOCKED** | O smoke de 25 s não substitui os E2Es P1–P3 completos. Wails/WebKitGTK real e hardware Windows/macOS não foram validados. |
+| Gate conjunto HUD + Site e aceite visual atual | **BLOCKED** | `verify-nex-release-readiness.mjs --require-ready` falhou como esperado: continuam 4 `PASSED`, 7 `WAIVED_BY_OWNER`, sem evidência/aceite no SHA atual. `public_site_allowed=false` e `replace_hud_allowed=false`. |
+
+A execução de `9d6e685a` foi encerrada manualmente como **CANCELLED_INCOMPLETE** ao ser supersedida; seu relatório bruto termina `FAIL` por causa do stop controlado, mas tinha 27 amostras, zero writes, zero falhas inesperadas e zero polls offline falhos. A anotação de encerramento está em `/home/desenvolvedor/.local/share/nexus-validation/nex-soak-72h-9d6e685aad2607b6b6a27e33bb272ceed6e61c5a-20261229T1039Z/logs/manual-stop-note.json`. Não conta como PASS nem como falha do candidato.
+

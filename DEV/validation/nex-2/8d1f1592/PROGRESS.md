@@ -42,6 +42,14 @@ A soak anterior `ea2edefc` foi encerrada parcial após 7 amostras idle, zero fal
 
 Limites ainda abertos: oclusão de janela Wails/WebKitGTK; validação nativa em Windows/macOS; aceite visual do owner e as evidências conjuntas HUD + Site. O `RELEASE_READINESS.json` continua BLOCKED (4 PASSED, 7 WAIVED_BY_OWNER; site público e substituição do HUD desautorizados pelo próprio gate). Não declarar homologação, promoção ou release concluída.
 
+### Follow-up de segurança NEX — `3c94036fc1f6e376a58285032b00dba68a0d0fc8`
+
+Fechadas três leituras/escritas indevidas por viewer: headers de GET não renovam nem alteram a lease global do Guardian; memória NEX `@personal` e histórico/lista/exportação de conversas exigem `CanControl()`. Cobertura de rota confirma owner/controller com acesso e viewer/manager negados; a suite Web completa passou com 320 arquivos / 2.207 testes e o smoke exato passou em 3 ciclos.
+
+A soak anterior de `9d6e685a` foi encerrada incompleta e preservada. A soak exata de `3c94036f` está ativa desde `2026-12-29T11:08:26.731Z`, sob `nex-soak-72h-3c94036f.service`, com 259.200 s exigidos em `/home/desenvolvedor/.local/share/nexus-validation/nex-soak-72h-3c94036fc1f6e376a58285032b00dba68a0d0fc8-20261229T1107Z/`.
+
+Ainda faltam E2Es P1–P3 completos no SHA atual, QA Wails/WebKitGTK, Windows/macOS, evidência do Site e aceite visual no SHA atual. O gate conjunto HUD + Site permanece BLOCKED; não promover nem publicar.
+
 ### Candidato P0–P3 final — `750dc2cde5a6bf3824db16ab5885335480d0e9d3`
 
 O candidate final foi validado em archive limpo desse SHA. P0 default-off/dedupe limitada, Research DNS absoluto + SSRF, P1 lab, P2 presença/tray/autostart/hotkey/lifecycle e P3 Guardian/Model Watch passaram nos testes focados, E2Es Chromium e `-race` descritos em `GATE_REPORT.md`. Corrigi três gaps encontrados na revisão independente: segmentos de notificação colidindo a 320 px, atalho global colidindo com atalhos de outros apps e reconciliação/lifecycle do hibernate. Uma segunda revisão encontrou e ajudou a corrigir a reentrada de mutex; a revisão final passou. O modo lab não persiste reconciliação de tela em `WindowShow` repetido.
