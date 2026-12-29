@@ -1,0 +1,7 @@
+{
+  "uuid": "nex-wayland-probe@iapro",
+  "name": "Nexus Wayland Native Probe",
+  "description": "Private, temporary GNOME compositor test driver for Nexus HUD acceptance.",
+  "version": 1,
+  "shell-version": ["50"]
+}
