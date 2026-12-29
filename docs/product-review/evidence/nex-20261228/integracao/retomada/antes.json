@@ -1,0 +1,338 @@
+{
+  "status": "PASS",
+  "method": "Chromium CDP Debugger.pause/resume + offline network, isolated Core",
+  "browser": "159.0.8154.112",
+  "completed": 10,
+  "baseline": {
+    "Nodes": 372,
+    "TaskDuration": 0.765251,
+    "JSHeapUsedSize": 7789648
+  },
+  "cycles": [
+    {
+      "cycle": 1,
+      "width": 320,
+      "saved": false,
+      "frozenMs": 8312,
+      "firstPaintMs": 81,
+      "offlineMs": 144,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1791,
+      "queryMs": 34,
+      "reconnectMs": 1848,
+      "feedbackMs": 97,
+      "polls": 6,
+      "Nodes": 431,
+      "TaskDuration": 9.398446,
+      "JSHeapUsedSize": 8022056
+    },
+    {
+      "cycle": 2,
+      "width": 520,
+      "saved": true,
+      "frozenMs": 365,
+      "firstPaintMs": 50,
+      "offlineMs": 6964,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1990,
+      "queryMs": 78,
+      "reconnectMs": 2076,
+      "feedbackMs": 65,
+      "polls": 6,
+      "Nodes": 493,
+      "TaskDuration": 10.42422,
+      "JSHeapUsedSize": 9548848
+    },
+    {
+      "cycle": 3,
+      "width": 520,
+      "saved": false,
+      "frozenMs": 353,
+      "firstPaintMs": 55,
+      "offlineMs": 7188,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1895,
+      "queryMs": 10,
+      "reconnectMs": 1952,
+      "feedbackMs": 134,
+      "polls": 6,
+      "Nodes": 550,
+      "TaskDuration": 11.388639,
+      "JSHeapUsedSize": 10075880
+    },
+    {
+      "cycle": 4,
+      "width": 520,
+      "saved": true,
+      "frozenMs": 359,
+      "firstPaintMs": 42,
+      "offlineMs": 6941,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1873,
+      "queryMs": 38,
+      "reconnectMs": 1950,
+      "feedbackMs": 107,
+      "polls": 6,
+      "Nodes": 278,
+      "TaskDuration": 12.422427,
+      "JSHeapUsedSize": 8390956
+    },
+    {
+      "cycle": 5,
+      "width": 768,
+      "saved": false,
+      "frozenMs": 354,
+      "firstPaintMs": 32,
+      "offlineMs": 7086,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1808,
+      "queryMs": 6,
+      "reconnectMs": 1853,
+      "feedbackMs": 89,
+      "polls": 6,
+      "Nodes": 254,
+      "TaskDuration": 13.399427,
+      "JSHeapUsedSize": 7815304
+    },
+    {
+      "cycle": 6,
+      "width": 520,
+      "saved": true,
+      "frozenMs": 371,
+      "firstPaintMs": 50,
+      "offlineMs": 6748,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1805,
+      "queryMs": 63,
+      "reconnectMs": 1881,
+      "feedbackMs": 111,
+      "polls": 6,
+      "Nodes": 309,
+      "TaskDuration": 14.363427,
+      "JSHeapUsedSize": 8564000
+    },
+    {
+      "cycle": 7,
+      "width": 520,
+      "saved": false,
+      "frozenMs": 387,
+      "firstPaintMs": 41,
+      "offlineMs": 6969,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1763,
+      "queryMs": 37,
+      "reconnectMs": 1812,
+      "feedbackMs": 100,
+      "polls": 6,
+      "Nodes": 256,
+      "TaskDuration": 15.346175,
+      "JSHeapUsedSize": 7977488
+    },
+    {
+      "cycle": 8,
+      "width": 520,
+      "saved": true,
+      "frozenMs": 393,
+      "firstPaintMs": 47,
+      "offlineMs": 7002,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1896,
+      "queryMs": 26,
+      "reconnectMs": 2022,
+      "feedbackMs": 149,
+      "polls": 6,
+      "Nodes": 241,
+      "TaskDuration": 16.327842,
+      "JSHeapUsedSize": 8150916
+    },
+    {
+      "cycle": 9,
+      "width": 520,
+      "saved": false,
+      "frozenMs": 358,
+      "firstPaintMs": 43,
+      "offlineMs": 6840,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1797,
+      "queryMs": 33,
+      "reconnectMs": 1882,
+      "feedbackMs": 117,
+      "polls": 6,
+      "Nodes": 298,
+      "TaskDuration": 17.19175,
+      "JSHeapUsedSize": 8224012
+    },
+    {
+      "cycle": 10,
+      "width": 1440,
+      "saved": true,
+      "frozenMs": 354,
+      "firstPaintMs": 34,
+      "offlineMs": 6851,
+      "offlineLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "restoredLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "editedLayout": {
+        "overflowPx": 0,
+        "sendPercent": 100,
+        "inputPercent": 100
+      },
+      "nextSnapshotMs": 1824,
+      "queryMs": 11,
+      "reconnectMs": 1908,
+      "feedbackMs": 138,
+      "polls": 6,
+      "Nodes": 255,
+      "TaskDuration": 18.121192,
+      "JSHeapUsedSize": 8367296
+    }
+  ],
+  "assistantPosts": 1,
+  "actionPosts": 0,
+  "savedTurns": 2,
+  "disconnectedRequests": 40,
+  "unexpectedFailures": 0,
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "p95Ms": {
+    "firstPaintMs": 81,
+    "offlineMs": 7188,
+    "nextSnapshotMs": 1990,
+    "queryMs": 78,
+    "reconnectMs": 2076,
+    "feedbackMs": 149
+  }
+}
