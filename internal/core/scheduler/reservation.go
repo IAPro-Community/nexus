@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"maps"
 	"os"
@@ -74,7 +73,7 @@ func (s *Selector) SelectReserved(ctx context.Context, provider string, profiles
 		if err != nil {
 			return nil, err
 		}
-		if record.Holder != "" {
+		if record.Holder != "" && !orphanedLaunch(record, time.Now()) {
 			load[provider+":"+p.Name]++
 		}
 	}
@@ -109,5 +108,14 @@ func ReserveLaunch(ctx context.Context, provider, name string, profiles []model.
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return nil, err
 	}
-	return coordinator.AcquireManaged(ctx, key, "nexus-"+hex.EncodeToString(nonce[:]), lease.ManagedOptions{TTL: 30 * time.Second, RenewEvery: 8 * time.Second, StoreTimeout: 3 * time.Second})
+	holder := launchHolder(nonce[:])
+	options := lease.ManagedOptions{TTL: 30 * time.Second, RenewEvery: 8 * time.Second, StoreTimeout: 3 * time.Second}
+	guard, err := coordinator.AcquireManaged(ctx, key, holder, options)
+	if !errors.Is(err, lease.ErrReconcile) {
+		return guard, err
+	}
+	if err := reclaimOrphanedLaunch(ctx, store, coordinator, key); err != nil {
+		return nil, err
+	}
+	return coordinator.AcquireManaged(ctx, key, holder, options)
 }
