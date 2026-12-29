@@ -45,3 +45,6 @@ func applySDKAvailability(view *QuotaView, now time.Time) {
 		AllOK:            shared.AvailReasons.AllOK,
 	}
 }
+
+// RoutingView projects observed quota without synthesizing a new snapshot.
+func RoutingView(view QuotaView) sdkquota.QuotaView { return sdkView(view) }

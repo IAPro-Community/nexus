@@ -213,19 +213,7 @@ func (s *Selector) SelectNextBalancedProfile(
 	}
 
 	now := time.Now()
-	targetModel := ""
-	if providerSpec, ok := spec.Get(provider); ok && modelName != "" {
-		if _, mapped := providerSpec.ResolveGroupForModel(modelName); mapped {
-			targetModel = modelName
-		}
-	}
-	req := sdkrouting.SelectionRequest{
-		ProviderID:  provider,
-		TargetModel: targetModel,
-		Balanced:    true,
-		TieEpsilon:  0.01,
-		Now:         now,
-	}
+	req := rankRequest(provider, modelName, true, now)
 	decision := sdkrouting.RankAndSelect(req, routingCandidates)
 	for _, scope := range refresh {
 		decision.NeedsRefresh = appendRefreshScope(decision.NeedsRefresh, scope)
@@ -532,4 +520,20 @@ func writeRotationState(path string, state rotationState) error {
 		return fmt.Errorf("replace account rotation state: %w", err)
 	}
 	return nil
+}
+
+func rankRequest(provider, modelName string, balanced bool, now time.Time) sdkrouting.SelectionRequest {
+	targetModel := ""
+	if providerSpec, ok := spec.Get(provider); ok && modelName != "" {
+		if _, mapped := providerSpec.ResolveGroupForModel(modelName); mapped {
+			targetModel = modelName
+		}
+	}
+	return sdkrouting.SelectionRequest{
+		ProviderID:  provider,
+		TargetModel: targetModel,
+		Balanced:    balanced,
+		TieEpsilon:  0.01,
+		Now:         now,
+	}
 }

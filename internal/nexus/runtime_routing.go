@@ -3,6 +3,7 @@ package nexus
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -192,6 +193,13 @@ func ResolveRuntimeRouting(req TaskRequirements, policy RuntimeAffinityPolicy, a
 		return filtered[i].Provider+":"+filtered[i].Profile < filtered[j].Provider+":"+filtered[j].Profile
 	})
 	chosenAccount := filtered[0]
+	if shared, comparable := rankRuntimeAccounts(filtered, policy.Model.Value, decision.CreatedAt); comparable {
+		if shared == chosenAccount.Profile {
+			slog.Debug("runtime account agrees with SDK", "policy", "runtime")
+		} else {
+			slog.Debug("runtime account differs from SDK", "policy", "runtime")
+		}
+	}
 
 	modelPool, modelFallback, modelReason, err := resolveTaskModelPool(req, policy.Model, chosenAccount, models)
 	if err != nil {
@@ -385,4 +393,30 @@ func accountSupportsModel(acct ProviderAccount, want string, models []ModelCandi
 func affinitySummary(policy RuntimeAffinityPolicy) string {
 	parts := []string{string(policy.Provider.Mode), string(policy.Profile.Mode), string(policy.Model.Mode)}
 	return strings.Join(parts, "/")
+}
+
+// Only compare homogeneous pools carrying real quota views. Host affinity
+// and model capability filtering precede ranking, including pinned models.
+func rankRuntimeAccounts(accounts []ProviderAccount, target string, now time.Time) (string, bool) {
+	if len(accounts) == 0 {
+		return "", false
+	}
+	provider := accounts[0].Provider
+	candidates := make([]sdkrouting.SelectionCandidate, 0, len(accounts))
+	for _, account := range accounts {
+		if account.Provider != provider || account.QuotaView == nil {
+			return "", false
+		}
+		view := quota.RoutingView(*account.QuotaView)
+		candidates = append(candidates, sdkrouting.SelectionCandidate{
+			ProviderID: provider, ProfileID: account.Profile, Scope: account.Scope, View: &view,
+			Authenticated: account.Authenticated, Health: account.Health, Disabled: account.MonitoringOnly,
+			InCooldown: account.RateLimited || account.CooldownUntil != nil && now.Before(*account.CooldownUntil), IsDefault: account.IsDefault,
+		})
+	}
+	result := sdkrouting.RankAndSelect(sdkrouting.SelectionRequest{ProviderID: provider, TargetModel: target, Now: now}, candidates)
+	if result.Selected == nil {
+		return "", true
+	}
+	return result.Selected.ProfileID, true
 }
