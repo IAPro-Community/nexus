@@ -4,7 +4,7 @@ const pt = {
   browser: 'Escolher página do Nexus Browser',
   inspect: 'Ver título e endereço da página {{number}}',
   disclosure:
-    'Ler até 12 mil caracteres visíveis. Por 90 s, Browser ignora Service Workers e bloqueia novas conexões P2P. Dados recebidos antes da prévia podem permanecer. Conteúdo não confiável; a busca não envia dados ao site.',
+    'Ler até 12 mil caracteres visíveis. Por 90 s, Browser ignora Service Workers e bloqueia P2P novo. Dados recebidos antes da prévia podem permanecer. Conteúdo não confiável; nada é enviado ao site.',
   readOnce: 'Ler uma vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura em {{date}}',
@@ -50,7 +50,7 @@ const en: typeof pt = {
   browser: 'Choose a Nexus Browser page',
   inspect: 'Preview title and address of page {{number}}',
   disclosure:
-    'Read up to 12k visible characters. For 90 sec, Browser bypasses Service Workers and blocks new P2P connections. Data received before preview may remain visible. Untrusted content; search sends no data to the site.',
+    'Read up to 12k visible chars. For 90 sec, Browser bypasses Service Workers and blocks new P2P. Data received before preview may remain. Untrusted content; nothing is sent to the site.',
   readOnce: 'Read once',
   cancelResearch: 'Cancel',
   captured: 'Captured {{date}}',
@@ -96,7 +96,7 @@ const es: typeof pt = {
   browser: 'Elegir página de Nexus Browser',
   inspect: 'Ver título y dirección de la página {{number}}',
   disclosure:
-    'Leer hasta 12 mil caracteres visibles. Por 90 s, Browser omite los Service Workers y bloquea nuevas conexiones P2P. Los datos recibidos antes de la vista previa pueden permanecer visibles. Contenido no confiable; la búsqueda no envía datos al sitio.',
+    'Leer hasta 12 mil caracteres visibles. Por 90 s, Browser omite Service Workers y bloquea P2P nuevo. Datos recibidos antes de la vista previa pueden permanecer. Contenido no confiable; no se envía nada al sitio.',
   readOnce: 'Leer una vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura del {{date}}',
