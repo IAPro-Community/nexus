@@ -299,3 +299,7 @@ Na raiz correta `web/`, `vitest run src/nex-v2 src/features/hud` passou em 54 ar
 ### Gate estático e suíte Web completos — HEAD `c3e2d58f`
 
 `format:check`, `lint:styles`, `check:styles` e `typecheck` passaram; `lint` terminou com zero erros e um warning existente em `BrowserSurface.tsx:921` (`session` ausente nas dependências do `useEffect`). `npm --prefix web run test` passou nos 47 testes Node e em 325 arquivos/2225 testes Vitest. Nenhum build de bundle, Chromium, compositor ou HUD foi executado. Logo, os gates estáticos e unitários Web estão verdes, mas build e validação runtime continuam separados e pendentes.
+
+No mesmo HEAD, `go vet ./internal/browsercontrol ./internal/control/web ./internal/nexus ./cmd/nexus` passou. Uma tentativa de executar o pacote inteiro `go test -race ./internal/nexus -count=1` foi interrompida após o binário de testes usar cerca de 72% de um core por mais de 50 segundos durante a soak; ela não produziu resultado e não é contada. As seleções focadas com `-race` registradas acima continuam passando. A soak não foi interrompida.
+
+`node scripts/verify-nex-visual.mjs` passou em paridade estrutural, e `node scripts/verify-nex-identity-lock.mjs` confirmou `FROZEN`. O próprio verificador informa que a referência binária selecionada não está versionada e que o master pixel-art de produção segue pendente; portanto, esses resultados validam integridade do lock, não substituem o master editável nem a revisão visual final.

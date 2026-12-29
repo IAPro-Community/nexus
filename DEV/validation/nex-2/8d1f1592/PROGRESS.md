@@ -155,3 +155,13 @@ Snapshot `2026-12-29T16:41:11.024Z`: a soak antiga `3c94036f` permanece PARTIAL 
 No HEAD `c3e2d58f`, passaram `format:check`, `lint:styles`, `check:styles` e `typecheck`. ESLint terminou sem erros e com um warning em `web/src/features/browser/BrowserSurface.tsx:921` por dependência `session` ausente; o aviso é fora das mudanças NEX desta rodada. `npm --prefix web run test` passou em 47 testes Node e 325 arquivos/2225 testes Vitest. Os gates cobrem código e testes locais sem build, Chromium ou compositor; não comprovam o HUD nativo nem substituem a homologação do SHA final.
 
 Snapshot `2026-12-29T16:46:13.834Z`: a soak `3c94036f` segue PARTIAL e ativa, com 321 amostras/`19078495 ms` idle, 8209 API reads, 2415 polls em cada uma das três rotas, 11 posts de hub-status, 5 recibos de wake inalterados, zero domain writes, zero falhas inesperadas e 5 polls falhos esperados durante interrupções offline. O recibo final ainda não está validado; a soak não cobre `c3e2d58f`.
+
+### 2026-12-29 16:49Z — Go vet do escopo e limite de race geral
+
+`go vet ./internal/browsercontrol ./internal/control/web ./internal/nexus ./cmd/nexus` passou. Uma tentativa do pacote amplo `go test -race ./internal/nexus -count=1` foi cancelada após mais de 50 s e ~72% de um core observados no binário de teste durante a soak; por isso, nenhum resultado da suíte ampla é alegado. As seleções Go focadas de Research/consentimento, opt-in e lock de perfil com `-race` passaram. A coleta 72h permaneceu ativa.
+
+Snapshot `2026-12-29T16:48:14.907Z`: soak antiga `3c94036f` PARTIAL, 323 amostras/`19198560 ms` idle, 8260 API reads, 2430 polls em cada rota, zero writes de domínio, zero falhas inesperadas, 5 polls falhos esperados durante as interrupções offline e recibo final não verificado. Esses números não certificam o HEAD `c37a7dc7`.
+
+### 2026-12-29 16:50Z — integridade dos locks visuais NEX
+
+No HEAD `c37a7dc7`, `node scripts/verify-nex-visual.mjs` passou em paridade estrutural; `node scripts/verify-nex-identity-lock.mjs` confirmou o lock `NEX-ID-v1 FROZEN`; `docs-verify --defer-visual-provenance` passou em 331 Markdown/33 itens. O verificador também informa explicitamente que o binário de referência selecionado não está versionado e que o master pixel-art de produção ainda está pendente. Nenhuma arte ou identidade foi alterada. Esses checks não são revisão visual, homologação nativa, nem aprovação de produção retro HD.
