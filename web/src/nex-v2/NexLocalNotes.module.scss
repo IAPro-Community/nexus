@@ -2,6 +2,10 @@
   min-width: 0;
   overflow-wrap: anywhere;
 
+  button {
+    min-height: var(--nx-spacing-8);
+  }
+
   summary {
     cursor: pointer;
     padding-block: var(--nx-space-1);

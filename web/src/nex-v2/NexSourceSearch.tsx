@@ -14,9 +14,15 @@ import { NexSourceResults } from './NexSourceResults';
 import styles from './NexAttentionTab.module.scss';
 import notes from './NexLocalNotes.module.scss';
 import './nexSourceMessages';
+import NexResearchPicker, { type ResearchPage } from './NexResearchPicker';
 
 type Slot =
-  | { file: NexDocument; date: number; version: number }
+  | {
+      file: NexDocument;
+      date: number;
+      version: number;
+      page?: Pick<ResearchPage, 'project' | 'url' | 'truncated'>;
+    }
   | { error: 'invalid' | 'limit' | 'empty' | 'loading' }
   | null;
 export default function NexSourceSearch({ projectId }: { projectId: string }) {
@@ -28,6 +34,11 @@ export default function NexSourceSearch({ projectId }: { projectId: string }) {
   const [slots, setSlots] = useState<Slot[]>([null, null]);
   const [projects, setProjects] = useState<SourceEntry[] | 'loading' | 'unavailable' | null>(null);
   const [notebook, setNotebook] = useState<SourceEntry[] | 'noNotes' | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const pinned =
+    projectId ||
+    slots.flatMap((s) => (s && 'file' in s && s.page ? [s.page.project] : []))[0] ||
+    '';
   const scope = notebookKey(projectId);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -92,6 +103,7 @@ export default function NexSourceSearch({ projectId }: { projectId: string }) {
     }
   }
   function reset() {
+    setEpoch((n) => n + 1);
     versions.current.forEach((_, i) => versions.current[i]++);
     setQuery('');
     setSlots([null, null]);
@@ -186,6 +198,32 @@ export default function NexSourceSearch({ projectId }: { projectId: string }) {
                 }}
               />
             </label>
+            {!slot && (
+              <NexResearchPicker
+                key={JSON.stringify([epoch, pinned])}
+                projectId={pinned}
+                onPage={({ project, title, url, text, truncated, date }) => {
+                  const version = ++versions.current[i];
+                  const file: NexDocument = {
+                    kind: 'txt',
+                    name: title || url,
+                    totals: [],
+                    entries: text
+                      .split(/\r?\n/)
+                      .map((text, n) => ({ ref: 'L' + (n + 1), text, unreadable: false })),
+                  };
+                  setSlots((previous) =>
+                    previous.some((s) => s && 'file' in s && s.page && s.page.project !== project)
+                      ? previous
+                      : previous.map((item, j) =>
+                          i === j
+                            ? { file, date, version, page: { project, url, truncated } }
+                            : item,
+                        ),
+                  );
+                }}
+              />
+            )}
             {slot && (
               <>
                 <span role="status">
@@ -249,9 +287,22 @@ export default function NexSourceSearch({ projectId }: { projectId: string }) {
             'file' in slot && (
               <div key={i} data-source-file={i}>
                 <span className={styles.cardMeta}>
-                  {Number.isFinite(new Date(slot.date).getTime())
-                    ? t('modified', { date: fmt.format(slot.date) })
-                    : t('unknown')}
+                  {slot.page ? (
+                    <>
+                      <bdi>{slot.page.url}</bdi> ·{' '}
+                      {t('captured', {
+                        date: new Intl.DateTimeFormat(i18n.language, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        }).format(slot.date),
+                      })}{' '}
+                      {slot.page.truncated && t('partialPage')}
+                    </>
+                  ) : Number.isFinite(new Date(slot.date).getTime()) ? (
+                    t('modified', { date: fmt.format(slot.date) })
+                  ) : (
+                    t('unknown')
+                  )}
                 </span>
                 <NexSourceResults
                   key={JSON.stringify([slot.version, query])}

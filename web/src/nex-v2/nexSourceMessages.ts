@@ -1,13 +1,21 @@
 import i18n from './i18n';
 
 const pt = {
+  browser: 'Escolher página do Nexus Browser',
+  inspect: 'Ver título e endereço da página {{number}}',
+  disclosure:
+    'Ler até 12.000 caracteres visíveis desta página aberta. Conteúdo não confiável. A busca não envia arquivos, notas ou termos ao site.',
+  readOnce: 'Ler uma vez',
+  cancelResearch: 'Cancelar',
+  captured: 'Captura em {{date}}',
+  partialPage: 'Texto parcial',
   title: 'Buscar e comparar · Ctrl+K',
   search: 'Buscar texto ou link',
   notes: 'Incluir notas deste escopo',
   projects: 'Incluir nomes de projetos do Core',
   unavailable: 'Fonte indisponível. Verifique o acesso.',
   noNotes: 'Ative as notas deste escopo para incluí-las.',
-  hint: 'Escolha até dois arquivos. O texto fica nesta aba, sem envio à IA. Fechar a busca descarta a seleção.',
+  hint: 'Escolha até duas fontes. O texto fica nesta aba, sem envio à IA. Fechar a busca descarta a seleção.',
   formats:
     'TXT, CSV ou PDF textual até 1 MiB. A leitura de PDF é parcial, sem OCR. Confira o original.',
   file: 'Arquivo {{slot}}',
@@ -36,16 +44,24 @@ const pt = {
   note: 'Nota',
   project: 'Projeto',
   allRows: 'Totais do arquivo inteiro',
-  links: 'Links no texto são referências. Nenhum site foi consultado.',
+  links: 'Links no texto são referências. A busca não abre links.',
 };
 const en: typeof pt = {
+  browser: 'Choose a Nexus Browser page',
+  inspect: 'Preview title and address of page {{number}}',
+  disclosure:
+    'Read up to 12,000 visible characters from this open page. Untrusted content. Search sends no files, notes or terms to the site.',
+  readOnce: 'Read once',
+  cancelResearch: 'Cancel',
+  captured: 'Captured {{date}}',
+  partialPage: 'Partial text',
   title: 'Find and compare · Ctrl+K',
   search: 'Find text or a link',
   notes: 'Include notes in this scope',
   projects: 'Include project names from Core',
   unavailable: 'Source unavailable. Check access.',
   noNotes: 'Enable notes in this scope to include them.',
-  hint: 'Choose up to two files. Text stays in this tab and is never sent to AI. Closing search clears the selection.',
+  hint: 'Choose up to two sources. Text stays in this tab and is never sent to AI. Closing search clears the selection.',
   formats:
     'TXT, CSV or text PDF up to 1 MiB. PDF reading is partial, without OCR. Check the original.',
   file: 'File {{slot}}',
@@ -74,16 +90,24 @@ const en: typeof pt = {
   note: 'Note',
   project: 'Project',
   allRows: 'Whole file totals',
-  links: 'Links in the text are references. No websites were contacted.',
+  links: 'Links in the text are references. Search does not open links.',
 };
 const es: typeof pt = {
+  browser: 'Elegir página de Nexus Browser',
+  inspect: 'Ver título y dirección de la página {{number}}',
+  disclosure:
+    'Leer hasta 12.000 caracteres visibles de esta página abierta. Contenido no confiable. La búsqueda no envía archivos, notas ni términos al sitio.',
+  readOnce: 'Leer una vez',
+  cancelResearch: 'Cancelar',
+  captured: 'Captura del {{date}}',
+  partialPage: 'Texto parcial',
   title: 'Buscar y comparar · Ctrl+K',
   search: 'Buscar texto o enlace',
   notes: 'Incluir notas de este ámbito',
   projects: 'Incluir nombres de proyectos del Core',
   unavailable: 'Fuente no disponible. Comprueba el acceso.',
   noNotes: 'Activa las notas de este ámbito para incluirlas.',
-  hint: 'Elige hasta dos archivos. El texto se queda en esta pestaña y no se envía a la IA. Cerrar la búsqueda borra la selección.',
+  hint: 'Elige hasta dos fuentes. El texto se queda en esta pestaña y no se envía a la IA. Cerrar la búsqueda borra la selección.',
   formats:
     'TXT, CSV o PDF de texto de hasta 1 MiB. Lectura parcial de PDF sin OCR. Consulta el original.',
   file: 'Archivo {{slot}}',
@@ -112,7 +136,7 @@ const es: typeof pt = {
   note: 'Nota',
   project: 'Proyecto',
   allRows: 'Totales de todo el archivo',
-  links: 'Los enlaces del texto son referencias. No se consultó ningún sitio web.',
+  links: 'Los enlaces del texto son referencias. La búsqueda no abre enlaces.',
 };
 for (const [locale, messages] of Object.entries({ 'pt-BR': pt, en, es }))
   i18n.addResourceBundle(locale, 'nexSources', messages);
