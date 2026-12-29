@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Versions 0060–0064 are reserved gaps. 0068–0070 belong to independent
+// Versions 0060–0064 are reserved gaps. 0068–0071 belong to independent
 // upgrades. Check every file, even when the maximum recorded version is higher.
 func (s *Store) applyMigrations(files fs.FS) error {
 	names, err := fs.Glob(files, "migrations/*.sql")
@@ -81,17 +81,21 @@ func prepareMigrationHistory(tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if cols["checksum"] {
-		return nil
-	}
-	if _, err := tx.Exec("ALTER TABLE schema_migrations ADD COLUMN checksum TEXT"); err != nil {
-		return err
-	}
-	// The unpublished fencing preview used 0069 for a no-op marker. Only move
-	// its row when the actual lease columns exist and no thread schema exists.
-	_, err = tx.Exec(`UPDATE schema_migrations SET version=71 WHERE version=69
- AND NOT EXISTS(SELECT 1 FROM schema_migrations WHERE version=71)
+	if !cols["checksum"] {
+		if _, err := tx.Exec("ALTER TABLE schema_migrations ADD COLUMN checksum TEXT"); err != nil {
+			return err
+		}
+		// Retire the pre-checksum 0069 preview only when both fencing columns
+		// exist and there is no evidence of the real thread migration.
+		if _, err := tx.Exec(`DELETE FROM schema_migrations WHERE version=69
  AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('nex_threads','nex_turn_references'))
- AND (SELECT count(*) FROM pragma_table_info('mission_runs') WHERE name IN ('lease_fence','lease_expires_at_unix_ns'))=2`)
+ AND (SELECT count(*) FROM pragma_table_info('mission_runs') WHERE name IN ('lease_fence','lease_expires_at_unix_ns'))=2`); err != nil {
+			return err
+		}
+	}
+	// The second preview used a no-op marker. Lease columns are already
+	// maintained by repairMissionLeaseSchema. Never claim a version for it.
+	const preview = "1174e8fc2dbddbebbe2bbe44506a40210dacb2714dc83cef4f128a430d5d9a75"
+	_, err = tx.Exec("DELETE FROM schema_migrations WHERE version=71 AND checksum=?", preview)
 	return err
 }

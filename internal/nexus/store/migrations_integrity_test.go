@@ -37,12 +37,12 @@ func TestMigrationLegacyLeaseAndThreads(t *testing.T) {
 		if err := s.migrate(); err != nil {
 			t.Fatal(err)
 		}
-		var old, marker int
-		if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=69), EXISTS(SELECT 1 FROM schema_migrations WHERE version=71 AND length(checksum)=64)").Scan(&old, &marker); err != nil {
+		var old int
+		if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=69)").Scan(&old); err != nil {
 			t.Fatal(err)
 		}
-		if marker != 1 || (old == 1) != threads && !hasThreadMigration() {
-			t.Fatalf("threads=%v old=%d marker=%d", threads, old, marker)
+		if (old == 1) != (threads || hasThreadMigration()) {
+			t.Fatalf("threads=%v old=%d", threads, old)
 		}
 	}
 }
@@ -76,5 +76,31 @@ func TestMigrationScriptAndDuplicateVersion(t *testing.T) {
 	var n int
 	if err := s.db.QueryRow("SELECT count(*) FROM probe").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("partial commit: %d %v", n, err)
+	}
+}
+
+// The preview wrote a checksum for a SELECT 1 marker. A real migration may
+// later occupy that version. Only the known preview checksum can be retired.
+func TestMigrationLeasePreviewDoesNotMaskRecovery(t *testing.T) {
+	s := openTestStore(t)
+	if _, err := s.db.Exec(`INSERT OR REPLACE INTO schema_migrations(version,checksum)
+        VALUES(71,'1174e8fc2dbddbebbe2bbe44506a40210dacb2714dc83cef4f128a430d5d9a75')`); err != nil {
+		t.Fatal(err)
+	}
+	scripts := fstest.MapFS{"migrations/0071_recovery.sql": {Data: []byte("CREATE TABLE recovery_probe(id INTEGER);")}}
+	if err := s.applyMigrations(scripts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("INSERT INTO recovery_probe VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.applyMigrations(scripts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("UPDATE schema_migrations SET checksum='unexpected' WHERE version=71"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.applyMigrations(scripts); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("unexpected checksum accepted: %v", err)
 	}
 }
