@@ -22,7 +22,10 @@ func TestProviderSmokeHarnessFailsClosed(t *testing.T) {
 		t.Skip("python3 is unavailable")
 	}
 
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	fake := filepath.Join(root, "fake-nexus")
 	script := `#!/usr/bin/env bash
 set -eu
@@ -102,7 +105,10 @@ func TestProviderSmokePrefersWorkingTreeBinary(t *testing.T) {
 		t.Skip("python3 is unavailable")
 	}
 
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	marker := filepath.Join(root, "certified-binary.txt")
 	workdir := filepath.Join(root, "worktree")
 	pathDir := filepath.Join(root, "pathbin")

@@ -119,6 +119,8 @@ func TestRuntimeLauncherCustomTargetDoesNotRequireProviderBinaryOnHost(t *testin
 
 func TestRuntimeLauncher_StandaloneLaunchAndHandshake(t *testing.T) {
 	l := NewLauncher()
+	l.drivers = driver.NewRegistry()
+	l.drivers.Register(driver.NewFakeDriver())
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
