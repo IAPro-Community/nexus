@@ -47,6 +47,7 @@ const (
 )
 
 type HUDCostSummary struct {
+	RequiresConfirmation    bool               `json:"requires_confirmation,omitempty"`
 	Evidence                CostEvidenceState  `json:"evidence"`
 	TokenEvidence           CostEvidenceState  `json:"token_evidence"`
 	KnownMicroUSD           int64              `json:"known_microusd"`
@@ -660,6 +661,7 @@ func buildHUDCost(summary CostSummary, observations []store.CostObservation) *HU
 		KnownMicroUSD:           summary.Aggregate.CostMicroUSD,
 		UnknownObservationCount: summary.Aggregate.UnknownCostObservations,
 		BudgetLevel:             summary.Budget.Level,
+		RequiresConfirmation:    summary.Budget.RequiresConfirmation,
 		ByKind:                  present,
 		GeneratedAt:             summary.GeneratedAt,
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -248,7 +249,11 @@ func (n *Nexus) cliIntelligenceProvider(ctx context.Context, projectID string, c
 			if err != nil {
 				return "", err
 			}
-			return executeCLIProfileFailover(runCtx, d, providerID, cwd, candidates, args)
+			// Only the scheduler-selected profile may receive this conversation.
+			if err := ensureIntelligenceExecution(providerID, profileName); err != nil {
+				return "", err
+			}
+			return executeCLIProfileFailover(runCtx, d, providerID, cwd, []model.Profile{prof}, args)
 		}
 		return intelligence.NewCLIProviderWithReadOnly(providerID, profileName, true, runner, readOnlyRunner), nil
 	}
@@ -310,7 +315,7 @@ func executeCLIProfileFailover(
 		slog.Warn("intelligence profile execution failed, attempting failover",
 			"provider", providerID,
 			"profile", cand.Name,
-			"error", lastErr,
+			"canceled", runCtx.Err() != nil,
 			"has_more_candidates", i+1 < len(candidates))
 	}
 	return "", lastErr
@@ -353,50 +358,57 @@ type AutoConfigureIntelligenceRequest struct {
 	APIKeyFile string                      `json:"api_key_file,omitempty"`
 }
 
-// ResolveNexChatProvider returns a configured OpenAI/read-only CLI provider,
-// automatically falls back to a ready read-only CLI profile when possible, or
-// returns structured setup assistance so the UI can guide/auto-fix configuration.
+// NexChatRoute records whether a request was routed to an alternate profile.
+// Pricing may be unknown, so fallback requires explicit paid-fallback consent.
+type NexChatRoute struct {
+	Provider, Profile, Model string
+	Fallback                 bool
+	AllowPaidFallback        bool
+}
+
+// ResolveNexChatProvider limits automatic routing to authorized read-only profiles.
 func (n *Nexus) ResolveNexChatProvider(ctx context.Context, projectID string) (intelligence.IntelligenceProvider, string, *NexChatSetupAssistance, error) {
+	provider, source, assistance, _, err := n.ResolveNexChatProviderWithRoute(ctx, projectID)
+	return provider, source, assistance, err
+}
+
+// ResolveNexChatProviderWithRoute also returns the route used by the spend guard.
+func (n *Nexus) ResolveNexChatProviderWithRoute(ctx context.Context, projectID string) (intelligence.IntelligenceProvider, string, *NexChatSetupAssistance, NexChatRoute, error) {
 	if n != nil && n.intelligenceProviderForTest != nil {
-		return n.intelligenceProviderForTest, "configured_model", nil, nil
+		return n.intelligenceProviderForTest, "configured_model", nil, NexChatRoute{}, nil
 	}
 	cfg, err := n.GetIntelligenceConfig()
 	if err != nil {
-		return nil, "", n.InspectNexSetupAssistance(ctx, "intelligence_config_unreadable"), err
+		return nil, "", n.InspectNexSetupAssistance(ctx, "intelligence_config_unreadable"), NexChatRoute{}, err
 	}
 
 	switch cfg.Mode {
 	case coreconfig.IntelligenceOpenAICompatible:
 		provider, provErr := intelligence.ProviderFromConfig(cfg)
 		if provErr == nil && provider != nil && provider.Available(ctx) {
-			return provider, "configured_model", nil, nil
+			return provider, "configured_model", nil, NexChatRoute{Provider: "openai-compatible", Model: cfg.Model}, nil
 		}
-		return nil, "", n.InspectNexSetupAssistance(ctx, "openai_config_invalid"), firstError(provErr, intelligence.ErrIntelligenceUnavailable)
+		return nil, "", n.InspectNexSetupAssistance(ctx, "openai_config_invalid"), NexChatRoute{}, firstError(provErr, intelligence.ErrIntelligenceUnavailable)
 
 	case coreconfig.IntelligenceCLI:
-		provider, provErr := n.cliIntelligenceProvider(ctx, projectID, cfg)
-		if provErr == nil && provider != nil {
-			if cliProv, ok := provider.(*intelligence.CLIProvider); ok && cliProv.SupportsNexReadOnly() {
-				return cliProv, "configured_model", nil, nil
+		selected, ok := n.selectNexCLI(ctx, cfg)
+		if ok {
+			route := NexChatRoute{
+				Provider: strings.ToLower(strings.TrimSpace(cfg.Provider)), Profile: selected, Model: strings.TrimSpace(cfg.Model),
+				Fallback: selected != strings.TrimSpace(cfg.Profile), AllowPaidFallback: cfg.NexAllowPaidFallback,
+			}
+			cfg.Profile = selected
+			provider, err := n.cliIntelligenceProvider(ctx, projectID, cfg)
+			if cli, ok := provider.(*intelligence.CLIProvider); err == nil && ok && cli.SupportsNexReadOnly() {
+				return cli, "configured_model", nil, route, nil
 			}
 		}
-		if fallback, found := n.findReadyNexCLIProvider(ctx, projectID, cfg.Model); found {
-			return fallback, "auto_cli_readonly", nil, nil
-		}
-		reason := "cli_missing_readonly_sandbox"
-		if provErr != nil {
-			reason = "configured_cli_unavailable"
-		}
-		return nil, "", n.InspectNexSetupAssistance(ctx, reason), firstError(provErr, intelligence.ErrNexChatRequiresReadOnly)
-
+		return nil, "", n.InspectNexSetupAssistance(ctx, "configured_cli_unavailable"), NexChatRoute{}, intelligence.ErrIntelligenceUnavailable
 	case "", coreconfig.IntelligenceOff:
-		if autoProv, found := n.findReadyNexCLIProvider(ctx, projectID, cfg.Model); found {
-			return autoProv, "auto_cli_readonly", nil, nil
-		}
-		return nil, "", n.InspectNexSetupAssistance(ctx, "intelligence_unconfigured"), intelligence.ErrIntelligenceUnavailable
+		return nil, "", &NexChatSetupAssistance{Reason: "intelligence_disabled", RecommendedAction: "configure_openai_or_cli"}, NexChatRoute{}, intelligence.ErrIntelligenceUnavailable
 
 	default:
-		return nil, "", n.InspectNexSetupAssistance(ctx, "unsupported_intelligence_mode"), fmt.Errorf("unsupported intelligence mode %q", cfg.Mode)
+		return nil, "", n.InspectNexSetupAssistance(ctx, "unsupported_intelligence_mode"), NexChatRoute{}, fmt.Errorf("unsupported intelligence mode %q", cfg.Mode)
 	}
 }
 
@@ -407,30 +419,38 @@ func firstError(primary, fallback error) error {
 	return fallback
 }
 
-func (n *Nexus) findReadyNexCLIProvider(ctx context.Context, projectID, modelName string) (intelligence.IntelligenceProvider, bool) {
-	candidates := n.inspectNexCLICandidates(ctx)
-	for _, cand := range candidates {
-		if !cand.Ready || !cand.ReadOnly {
-			continue
-		}
-		prov, err := n.cliIntelligenceProvider(ctx, projectID, coreconfig.IntelligenceConfig{
-			Mode:     coreconfig.IntelligenceCLI,
-			Provider: cand.Provider,
-			Profile:  cand.Profile,
-			Model:    strings.TrimSpace(modelName),
-		})
-		if err != nil {
-			continue
-		}
-		if cliProv, ok := prov.(*intelligence.CLIProvider); ok && cliProv.SupportsNexReadOnly() {
-			return cliProv, true
+func (n *Nexus) selectNexCLI(ctx context.Context, cfg coreconfig.IntelligenceConfig) (string, bool) {
+	provider := strings.ToLower(strings.TrimSpace(cfg.Provider))
+	primary := strings.TrimSpace(cfg.Profile)
+	if provider == "" || primary == "" {
+		return "", false
+	}
+	ready := map[string]bool{}
+	for _, c := range n.inspectNexCLICandidates(ctx) {
+		if c.Provider == provider && c.ReadOnly && c.Ready {
+			ready[c.Profile] = true
 		}
 	}
-	return nil, false
+	if ready[primary] {
+		return primary, true
+	}
+	if len(cfg.NexFallbackProfiles) == 0 {
+		return "", false
+	}
+	accounts, err := n.ListManagerResourcesContext(ctx)
+	if err != nil {
+		return "", false
+	}
+	var eligible []ProviderAccount
+	for _, account := range accounts {
+		if account.Provider == provider && ready[account.Profile] && !account.MonitoringOnly && slices.Contains(cfg.NexFallbackProfiles, account.Profile) {
+			eligible = append(eligible, account)
+		}
+	}
+	decision := NewResourceScheduler(eligible, PolicyBalanced).Select(provider, "", "", nil)
+	return decision.Selected.Profile, decision.Selected.Profile != ""
 }
 
-// InspectNexSetupAssistance inspects local CLI profiles and returns safe,
-// secret-free guidance explaining what can be auto-activated or configured.
 func (n *Nexus) InspectNexSetupAssistance(ctx context.Context, reason string) *NexChatSetupAssistance {
 	candidates := n.inspectNexCLICandidates(ctx)
 	assistance := &NexChatSetupAssistance{
@@ -469,8 +489,15 @@ func (n *Nexus) AutoConfigureNexIntelligence(ctx context.Context, req AutoConfig
 	mode := coreconfig.IntelligenceMode(strings.ToUpper(strings.TrimSpace(string(req.Mode))))
 	switch mode {
 	case "", "AUTO":
+		// A setup card approves the candidate shown at rendering time.
+		// Availability may change before the click, never substitute another account.
+		providerID := strings.ToLower(strings.TrimSpace(req.Provider))
+		profileName := strings.TrimSpace(req.Profile)
 		candidates := n.inspectNexCLICandidates(ctx)
 		for _, cand := range candidates {
+			if (providerID != "" && cand.Provider != providerID) || (profileName != "" && cand.Profile != profileName) {
+				continue
+			}
 			if cand.Ready && cand.ReadOnly {
 				next := coreconfig.IntelligenceConfig{
 					Mode:     coreconfig.IntelligenceCLI,
@@ -538,7 +565,7 @@ func (n *Nexus) inspectNexCLICandidates(ctx context.Context) []NexChatSetupCandi
 	drivers := n.controlDrivers()
 	out := make([]NexChatSetupCandidate, 0, len(profiles))
 	for _, prof := range profiles {
-		if prof.Disabled {
+		if prof.Disabled || monitoringProfileExcluded(prof) {
 			continue
 		}
 		providerID := strings.ToLower(strings.TrimSpace(prof.Provider))

@@ -21,3 +21,27 @@ func TestEvaluateNexSpendGuard(t *testing.T) {
 		t.Fatalf("expected within-cap non-fallback request to succeed, got %+v", d)
 	}
 }
+
+func TestNexBudgetLevels(t *testing.T) {
+	for _, cost := range []*HUDCostSummary{nil, {}, {BudgetLevel: "future"}, {BudgetLevel: CostBudgetHard}, {BudgetLevel: CostBudgetEmergency}, {BudgetLevel: CostBudgetUnknown}, {BudgetLevel: CostBudgetSoft, RequiresConfirmation: true}} {
+		if d := EvaluateNexSpendGuard(cost, NexSpendPolicy{}, false); d.Allowed {
+			t.Errorf("allowed %+v", cost)
+		}
+	}
+	for _, level := range []CostBudgetLevel{CostBudgetDisabled, CostBudgetSoft, CostBudgetOK} {
+		if d := EvaluateNexSpendGuard(&HUDCostSummary{BudgetLevel: level}, NexSpendPolicy{}, false); !d.Allowed {
+			t.Errorf("blocked %s", level)
+		}
+	}
+}
+
+func TestNexChatSpendMissingServiceDeniesDispatch(t *testing.T) {
+	for _, service := range []*CostApplicationService{nil, NewCostApplicationService(nil)} {
+		if got := service.CheckNexChatSpend(t.Context(), "", NexChatRoute{}); got.Allowed || got.Code != "spend_confirmation_required" {
+			t.Fatalf("unexpected decision without cost service: %+v", got)
+		}
+		if got := service.CheckNexChatSpend(t.Context(), "", NexChatRoute{Fallback: true}); got.Allowed || got.Code != "paid_fallback_denied" {
+			t.Fatalf("fallback policy must still apply without cost service: %+v", got)
+		}
+	}
+}

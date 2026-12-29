@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	coreconfig "github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/profile"
 	"github.com/IAPro-Community/nexus/internal/testutil"
@@ -86,19 +88,34 @@ func seedAuthenticatedCodexProfile(t *testing.T, profileName string) {
 	}
 }
 
-func TestResolveNexChatProviderAutoUsesReadyReadOnlyCodexAndEnforcesSandboxArgs(t *testing.T) {
+func TestResolveNexChatProviderRequiresOptInForReadyReadOnlyCodexAndEnforcesSandboxArgs(t *testing.T) {
 	argsFile := filepath.Join(t.TempDir(), "codex-args.txt")
 	binDir := installFakeCodexCLI(t, argsFile, "Cotas normais em codex:work.")
 	setupIsolatedNexIntelligenceEnv(t, binDir)
 	seedAuthenticatedCodexProfile(t, "work")
 
 	n := NewWithStoreAndExecutor(nil, nil)
+	if prov, _, _, err := n.ResolveNexChatProvider(context.Background(), ""); prov != nil || !errors.Is(err, intelligence.ErrIntelligenceUnavailable) {
+		t.Fatal("OFF must deny even a ready CLI")
+	}
+	if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
+		t.Fatal("OFF ran CLI")
+	}
+	if err := n.SetIntelligenceConfig(coreconfig.IntelligenceConfig{Mode: coreconfig.IntelligenceCLI, Provider: "codex", Profile: "missing"}); err != nil {
+		t.Fatal(err)
+	}
+	if prov, _, _, _ := n.ResolveNexChatProvider(context.Background(), ""); prov != nil {
+		t.Fatal("unauthorized fallback")
+	}
+	if err := n.SetIntelligenceConfig(coreconfig.IntelligenceConfig{Mode: coreconfig.IntelligenceCLI, Provider: "codex", Profile: "work"}); err != nil {
+		t.Fatal(err)
+	}
 	prov, source, assistance, err := n.ResolveNexChatProvider(context.Background(), "")
 	if err != nil {
 		t.Fatalf("expected auto resolution to succeed, got err=%v assistance=%+v", err, assistance)
 	}
-	if source != "auto_cli_readonly" {
-		t.Fatalf("expected auto_cli_readonly source, got %q", source)
+	if source != "configured_model" {
+		t.Fatalf("expected configured_model source, got %q", source)
 	}
 	if assistance != nil {
 		t.Fatalf("expected nil assistance when resolved, got %+v", assistance)
@@ -141,6 +158,10 @@ func TestResolveNexChatProviderReturnsSetupAssistanceWhenNoReadyProvider(t *test
 	if assistance.CanAutoConfigure {
 		t.Fatalf("expected CanAutoConfigure=false when binary is absent, got %+v", assistance)
 	}
+	if assistance.Reason != "intelligence_disabled" {
+		t.Fatal(assistance)
+	}
+	assistance = n.InspectNexSetupAssistance(context.Background(), "diagnostic")
 	if len(assistance.Candidates) != 1 || assistance.Candidates[0].Reason != "cli_not_installed" {
 		t.Fatalf("unexpected setup candidates: %+v", assistance.Candidates)
 	}
@@ -163,6 +184,17 @@ func TestAutoConfigureNexIntelligenceAutoAndOpenAI(t *testing.T) {
 		t.Fatalf("unexpected AUTO status: %+v", status)
 	}
 
+	for _, stale := range []AutoConfigureIntelligenceRequest{
+		{Mode: "AUTO", Provider: "codex", Profile: "no-longer-available", Model: "must-not-apply"},
+		{Mode: "AUTO", Provider: "other", Profile: "auto-prof", Model: "must-not-apply"},
+	} {
+		if _, err := n.AutoConfigureNexIntelligence(context.Background(), stale); err == nil {
+			t.Fatal("a stale card must not fall back to another profile")
+		}
+		if cfg, err := n.GetIntelligenceConfig(); err != nil || cfg.Profile != "auto-prof" || cfg.Model != "" {
+			t.Fatal("stale selection changed the configuration", err)
+		}
+	}
 	// Empty OpenAI base_url must fail validation cleanly.
 	if _, err := n.AutoConfigureNexIntelligence(context.Background(), AutoConfigureIntelligenceRequest{
 		Mode: coreconfig.IntelligenceOpenAICompatible,
@@ -181,5 +213,66 @@ func TestAutoConfigureNexIntelligenceAutoAndOpenAI(t *testing.T) {
 	}
 	if oaiStatus.Mode != coreconfig.IntelligenceOpenAICompatible || oaiStatus.BaseURL != "http://127.0.0.1:11434/v1" {
 		t.Fatalf("unexpected OpenAI status: %+v", oaiStatus)
+	}
+}
+
+func TestNexFallbackRouteReportsPaidConsent(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "codex-args.txt")
+	binDir := installFakeCodexCLI(t, argsFile, "ok")
+	setupIsolatedNexIntelligenceEnv(t, binDir)
+	seedAuthenticatedCodexProfile(t, "work")
+	scope, err := profile.AccountScope("codex", "work", "acc-nex-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remaining := 75.0
+	usagePath := filepath.Join(os.Getenv("NEXUS_DATA_DIR"), "profiles", "codex", "work", "usage.json")
+	if err := writeMonitoringSelectionJSON(usagePath, model.UsageSnapshot{
+		ProviderID: "codex", ProfileID: "work", Status: model.UsageLive, Source: model.SourceCLIOutput,
+		FetchedAt: time.Now().UTC(), Account: "acc-nex-test", AccountScope: scope,
+		Windows: []model.UsageWindow{{Kind: "5h", Group: "claude_gpt", RemainingPercent: &remaining}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n := NewWithStoreAndExecutor(nil, nil)
+	cfg := coreconfig.IntelligenceConfig{Mode: coreconfig.IntelligenceCLI, Provider: "codex", Profile: "missing", NexFallbackProfiles: []string{"work"}}
+	if err := n.SetIntelligenceConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	_, _, assistance, route, err := n.ResolveNexChatProviderWithRoute(context.Background(), "")
+	if err != nil {
+		t.Fatalf("fallback resolution failed: %v, assistance=%+v", err, assistance)
+	}
+	if !route.Fallback || route.AllowPaidFallback {
+		t.Fatalf("unexpected route: %+v", route)
+	}
+	if decision := EvaluateNexSpendGuard(&HUDCostSummary{BudgetLevel: CostBudgetOK}, NexSpendPolicy{AllowPaidFallback: route.AllowPaidFallback}, route.Fallback); decision.Allowed {
+		t.Fatalf("fallback allowed without paid consent: %+v", decision)
+	}
+	cfg.NexAllowPaidFallback = true
+	if err := n.SetIntelligenceConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, route, err = n.ResolveNexChatProviderWithRoute(context.Background(), "")
+	if err != nil || !route.Fallback || !route.AllowPaidFallback {
+		t.Fatalf("authorized route: %+v, err=%v", route, err)
+	}
+	if decision := EvaluateNexSpendGuard(&HUDCostSummary{BudgetLevel: CostBudgetOK}, NexSpendPolicy{AllowPaidFallback: route.AllowPaidFallback}, route.Fallback); !decision.Allowed {
+		t.Fatalf("fallback should honor paid consent: %+v", decision)
+	}
+	if decision := EvaluateNexSpendGuard(nil, NexSpendPolicy{AllowPaidFallback: route.AllowPaidFallback}, route.Fallback); decision.Allowed {
+		t.Fatalf("unknown budget must remain blocked: %+v", decision)
+	}
+	if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
+		t.Fatal("routing and budget inspection must not dispatch a prompt")
+	}
+	cfg.Profile = "work"
+	cfg.NexAllowPaidFallback = false
+	if err := n.SetIntelligenceConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, route, err = n.ResolveNexChatProviderWithRoute(context.Background(), "")
+	if err != nil || route.Fallback {
+		t.Fatalf("primary route: %+v, err=%v", route, err)
 	}
 }

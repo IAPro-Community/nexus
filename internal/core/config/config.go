@@ -35,13 +35,17 @@ const (
 // IntelligenceConfig stores non-secret routing metadata for Nexus Intelligence.
 // API keys are resolved at runtime from APIKeyEnv or APIKeyFile; raw secrets are never persisted here.
 type IntelligenceConfig struct {
-	Mode       IntelligenceMode `json:"mode"`
-	Provider   string           `json:"provider,omitempty"`
-	Profile    string           `json:"profile,omitempty"`
-	BaseURL    string           `json:"base_url,omitempty"`
-	Model      string           `json:"model,omitempty"`
-	APIKeyEnv  string           `json:"api_key_env,omitempty"`
-	APIKeyFile string           `json:"api_key_file,omitempty"`
+	// Additional profiles of the configured CLI provider explicitly authorized for NEX.
+	NexFallbackProfiles []string `json:"nex_fallback_profiles,omitempty"`
+	// Allows a listed fallback profile to incur a potentially paid request.
+	NexAllowPaidFallback bool             `json:"nex_allow_paid_fallback,omitempty"`
+	Mode                 IntelligenceMode `json:"mode"`
+	Provider             string           `json:"provider,omitempty"`
+	Profile              string           `json:"profile,omitempty"`
+	BaseURL              string           `json:"base_url,omitempty"`
+	Model                string           `json:"model,omitempty"`
+	APIKeyEnv            string           `json:"api_key_env,omitempty"`
+	APIKeyFile           string           `json:"api_key_file,omitempty"`
 }
 
 // IntelligenceMemory is a visible, deletable habit fact for this Nexus installation.
@@ -75,7 +79,10 @@ type Config struct {
 	MaxConcurrency      int     `json:"max_concurrency"`
 	// RemoteAutoConnect starts the Remote Connect tunnel together with Nexus.
 	// It publishes this computer, so it stays off until the owner opts in.
-	RemoteAutoConnect     bool                           `json:"remote_auto_connect,omitempty"`
+	RemoteAutoConnect bool `json:"remote_auto_connect,omitempty"`
+	// NexHistoryExchanges limits saved question/reply pairs per conversation.
+	// Zero preserves the existing default of 80 pairs.
+	NexHistoryExchanges   int                            `json:"nex_history_exchanges,omitempty"`
 	Language              string                         `json:"language,omitempty"`
 	Intelligence          IntelligenceConfig             `json:"intelligence,omitempty"`
 	IntelligenceMemories  []IntelligenceMemory           `json:"intelligence_memories,omitempty"`
