@@ -113,6 +113,35 @@ try {
     await panel.locator('summary').first().click();
     assert.equal(await search.inputValue(), '');
     assert.equal(await panel.locator('[data-source-file]').count(), 0);
+    // A source must disappear immediately when its owner revokes access.
+    const notes = page.locator('[data-nex-notes]');
+    await notes.locator('summary').click();
+    await notes.locator('[data-note-enable]').click();
+    await notes.locator('[data-note-new]').click();
+    await notes.locator('[data-note-text]').fill(marker);
+    await notes.locator('[data-note-save]').click();
+    await notes.locator('[data-note-item]').waitFor();
+    await search.fill(marker);
+    assert.ok(!(await panel.innerText()).includes(marker));
+    await panel.locator('[data-source-notes]').check();
+    await panel.locator('td summary').filter({ hasText: marker }).waitFor();
+    await notes.locator('[data-note-revoke]').click();
+    await notes.locator('[data-note-confirm]').click();
+    await panel.locator('td summary').filter({ hasText: marker }).waitFor({ state: 'detached' });
+    assert.ok(!(await panel.innerText()).includes(marker));
+    await panel.locator('[data-source-notes]').uncheck();
+    await search.fill('');
+    const projects = panel.locator('[data-source-projects]');
+    await projects.check();
+    await panel.locator('td summary').first().waitFor();
+    await projects.uncheck();
+    await panel.locator('table').waitFor({ state: 'detached' });
+    await files.first().setInputFiles(packet('discard.txt', marker));
+    await panel.locator('[data-source-file]').waitFor();
+    await panel.locator('summary').first().click();
+    await panel.locator('[data-source-file]').waitFor({ state: 'detached' });
+    await panel.locator('summary').first().click();
+    assert.ok(!(await panel.innerText()).includes(marker));
   }
   assert.deepEqual(leaks, []);
   assert.deepEqual(collectors.pageErrors, []);
