@@ -39,6 +39,7 @@ import { NexCopyReplyButton } from './NexCopyReplyButton';
 import { NexChatRecoveryCard } from './NexChatRecoveryCard';
 import { NexChatSetupCard } from './NexChatSetupCard';
 import { NexReceiptsPanel } from './NexReceiptsPanel';
+import { NexMaestroPanel } from './NexMaestroPanel';
 import { buildNexWorkspaceChatDraft } from './nexChatHandoff';
 import styles from './NexChatTab.module.scss';
 
@@ -142,6 +143,15 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const [memValue, setMemValue] = useState('');
   const [receipts, setReceipts] = useState<NexV2ActionReceipt[]>(initialReceipts ?? []);
   const [receiptsOpen, setReceiptsOpen] = useState(initialReceiptsOpen);
+  const [maestroScope, setMaestroScope] = useState<string | null>(null);
+  const maestroTrigger = useRef<HTMLButtonElement>(null);
+  const restoreMaestroFocus = useRef(false);
+  const visibleReceipts = receipts.filter(
+    (receipt) =>
+      receipt &&
+      (receipt.owner !== 'maestro' ||
+        (!privacyMode && projectId && receipt.params?.project_id === projectId)),
+  );
   const [runningAction, setRunningAction] = useState(false);
   const [openingWorkspaceChat, setOpeningWorkspaceChat] = useState(false);
   const [workspaceChatError, setWorkspaceChatError] = useState(false);
@@ -153,6 +163,13 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const loadedScopeRef = useRef(scopeKey);
   const activeScopeRef = useRef(scopeKey);
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    if (privacyMode || maestroScope !== scopeKey) setMaestroScope(null);
+    if (!maestroScope && restoreMaestroFocus.current) {
+      restoreMaestroFocus.current = false;
+      maestroTrigger.current?.focus();
+    }
+  }, [maestroScope, privacyMode, scopeKey]);
   useLayoutEffect(() => {
     if (privacyMode && costReview) {
       setCostReview(null);
@@ -624,6 +641,19 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       />
     );
 
+  if (maestroScope === scopeKey && projectId && !privacyMode)
+    return (
+      <NexMaestroPanel
+        key={scopeKey}
+        projectId={projectId}
+        onReceipt={recordReceipt}
+        onClose={() => {
+          restoreMaestroFocus.current = true;
+          setMaestroScope(null);
+        }}
+      />
+    );
+
   if (picking && onSelectThread && !privacyMode)
     return (
       <NexConversationPicker
@@ -685,7 +715,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           >
             <History size={12} aria-hidden="true" />
             <span>
-              {t('nexV2.receiptsToggleShort')} ({receipts.length})
+              {t('nexV2.receiptsToggleShort')} ({visibleReceipts.length})
             </span>
           </button>
           <button
@@ -807,10 +837,16 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
 
       {receiptsOpen && (
         <NexReceiptsPanel
-          receipts={receipts}
+          receipts={visibleReceipts}
           privacyMode={privacyMode}
           runningAction={runningAction}
           onRunReadHud={() => void handleRunReadHud()}
+          maestroTrigger={maestroTrigger}
+          onOpenMaestro={
+            projectId && !privacyMode && !sending && !clearing
+              ? () => setMaestroScope(scopeKey)
+              : undefined
+          }
         />
       )}
 

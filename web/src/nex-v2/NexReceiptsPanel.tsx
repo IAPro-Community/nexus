@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NexV2ActionReceipt } from './nexV2Types';
+import { nexMaestroObservedStatus } from './nexMaestroClient';
+import './nexMaestroMessages';
 import styles from './NexReceiptsPanel.module.scss';
 
 export interface NexReceiptsPanelProps {
@@ -8,6 +10,8 @@ export interface NexReceiptsPanelProps {
   privacyMode: boolean;
   runningAction: boolean;
   onRunReadHud: () => void;
+  onOpenMaestro?: () => void;
+  maestroTrigger?: React.Ref<HTMLButtonElement>;
 }
 
 function resolveReceiptStatusLabel(status: string, t: (k: string) => string): string {
@@ -32,8 +36,11 @@ export const NexReceiptsPanel: React.FC<NexReceiptsPanelProps> = ({
   privacyMode,
   runningAction,
   onRunReadHud,
+  onOpenMaestro,
+  maestroTrigger,
 }) => {
   const { t } = useTranslation();
+  const { t: maestro } = useTranslation('nexMaestro');
   const ordered = [...receipts].reverse();
 
   return (
@@ -52,34 +59,63 @@ export const NexReceiptsPanel: React.FC<NexReceiptsPanelProps> = ({
         >
           {t('nexV2.actionReadHud')}
         </button>
+        {!privacyMode && onOpenMaestro && (
+          <button
+            ref={maestroTrigger}
+            type="button"
+            className={styles.actionBtn}
+            data-tour="nex-maestro"
+            data-nex-maestro-open
+            disabled={runningAction}
+            onClick={onOpenMaestro}
+          >
+            {maestro('title')}
+          </button>
+        )}
       </div>
 
       {ordered.length === 0 ? (
         <p className={styles.emptyText}>{t('nexV2.receiptsEmpty')}</p>
       ) : (
         <ul className={styles.receiptList} data-nex-receipts-list>
-          {ordered.map((receipt) => (
-            <li
-              key={receipt.receipt_id}
-              className={styles.receiptItem}
-              data-nex-receipt={receipt.receipt_id}
-              data-receipt-status={receipt.status}
-            >
-              <div className={styles.receiptHeader}>
-                <strong>{receipt.action_id}</strong>
-                <span className={styles.statusBadge} data-status={receipt.status}>
-                  {t('nexV2.receiptStatusLabel', {
-                    status: resolveReceiptStatusLabel(receipt.status, t),
-                  })}
-                </span>
-              </div>
-              {receipt.summary && (
-                <p className={styles.receiptSummary}>
-                  {privacyMode ? t('nexV2.privacyMasked') : receipt.summary}
-                </p>
-              )}
-            </li>
-          ))}
+          {ordered.map((receipt) => {
+            const fromMaestro = receipt.owner === 'maestro';
+            const observed = fromMaestro && nexMaestroObservedStatus(receipt);
+            const status = observed
+              ? maestro(observed)
+              : fromMaestro && receipt.status === 'FAILED'
+                ? maestro('actionFailed')
+                : resolveReceiptStatusLabel(receipt.status, t);
+            const summary = fromMaestro ? receipt.params?.submission_id : receipt.summary;
+            return (
+              <li
+                key={receipt.receipt_id}
+                className={styles.receiptItem}
+                data-nex-receipt={receipt.receipt_id}
+                data-receipt-status={receipt.status}
+              >
+                <div className={styles.receiptHeader}>
+                  <strong>
+                    {fromMaestro
+                      ? maestro(
+                          receipt.action_id === 'cancel_maestro_submission'
+                            ? 'cancelTitle'
+                            : 'readTitle',
+                        )
+                      : receipt.action_id}
+                  </strong>
+                  <span className={styles.statusBadge} data-status={receipt.status}>
+                    {t('nexV2.receiptStatusLabel', { status })}
+                  </span>
+                </div>
+                {summary && (
+                  <p className={styles.receiptSummary}>
+                    {privacyMode ? t('nexV2.privacyMasked') : summary}
+                  </p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
