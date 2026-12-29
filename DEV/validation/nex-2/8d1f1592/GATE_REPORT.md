@@ -295,3 +295,7 @@ A matriz de gates classifica `master_source`, `site_hero` e `hud_compact` como a
 ### Reexecução de testes unitários UI e P0 — HEAD `41cc65b8`
 
 Na raiz correta `web/`, `vitest run src/nex-v2 src/features/hud` passou em 54 arquivos/486 testes. Os testes P0 Research/consentimento em `internal/browsercontrol` e `internal/control/web` e os testes default-off/opt-in de `internal/nexus` também passaram com `-race`. Isso cobre unitariamente os estados NEX e as guardas P0 no HEAD, sem iniciar Chromium. Não substitui os E2E do navegador, os 20 ciclos do HUD nativo ou a revisão visual no SHA final.
+
+### Gate estático e suíte Web completos — HEAD `c3e2d58f`
+
+`format:check`, `lint:styles`, `check:styles` e `typecheck` passaram; `lint` terminou com zero erros e um warning existente em `BrowserSurface.tsx:921` (`session` ausente nas dependências do `useEffect`). `npm --prefix web run test` passou nos 47 testes Node e em 325 arquivos/2225 testes Vitest. Nenhum build de bundle, Chromium, compositor ou HUD foi executado. Logo, os gates estáticos e unitários Web estão verdes, mas build e validação runtime continuam separados e pendentes.

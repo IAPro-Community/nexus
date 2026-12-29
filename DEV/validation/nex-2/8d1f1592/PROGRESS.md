@@ -149,3 +149,9 @@ Snapshot atualizado `2026-12-29T16:37:08.696Z`: a unidade `nex-soak-72h-3c94036f
 No HEAD `41cc65b8`, `vitest run src/nex-v2 src/features/hud` passou em 54 arquivos/486 testes a partir do diretório `web/`. Os testes P0 Research/consentimento de `internal/browsercontrol`/`internal/control/web` e default-off/opt-in de `internal/nexus` passaram novamente com `-race`. Nenhum browser, compositor ou HUD foi iniciado; build, E2E real e QA nativo continuam fora dessa evidência.
 
 Snapshot `2026-12-29T16:41:11.024Z`: a soak antiga `3c94036f` permanece PARTIAL e ativa, 316 amostras/`18778309 ms` idle, 8080 leituras API, 2377 polls em cada rota, 11 posts de hub-status, 5 recibos de wake inalterados, zero writes de domínio, zero falhas inesperadas e 5 polls falhos esperados nas interrupções offline. O recibo final segue não validado; não certifica `41cc65b8`.
+
+### 2026-12-29 16:46Z — gates estáticos Web e suíte completa
+
+No HEAD `c3e2d58f`, passaram `format:check`, `lint:styles`, `check:styles` e `typecheck`. ESLint terminou sem erros e com um warning em `web/src/features/browser/BrowserSurface.tsx:921` por dependência `session` ausente; o aviso é fora das mudanças NEX desta rodada. `npm --prefix web run test` passou em 47 testes Node e 325 arquivos/2225 testes Vitest. Os gates cobrem código e testes locais sem build, Chromium ou compositor; não comprovam o HUD nativo nem substituem a homologação do SHA final.
+
+Snapshot `2026-12-29T16:46:13.834Z`: a soak `3c94036f` segue PARTIAL e ativa, com 321 amostras/`19078495 ms` idle, 8209 API reads, 2415 polls em cada uma das três rotas, 11 posts de hub-status, 5 recibos de wake inalterados, zero domain writes, zero falhas inesperadas e 5 polls falhos esperados durante interrupções offline. O recibo final ainda não está validado; a soak não cobre `c3e2d58f`.
