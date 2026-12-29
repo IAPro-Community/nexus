@@ -48,7 +48,7 @@ Fechadas três leituras/escritas indevidas por viewer: headers de GET não renov
 
 A soak anterior de `9d6e685a` foi encerrada incompleta e preservada. A soak exata de `3c94036f` está ativa desde `2026-12-29T11:08:26.731Z`, sob `nex-soak-72h-3c94036f.service`, com 259.200 s exigidos em `/home/desenvolvedor/.local/share/nexus-validation/nex-soak-72h-3c94036fc1f6e376a58285032b00dba68a0d0fc8-20261229T1107Z/`.
 
-Ainda faltam E2Es P1–P3 completos no SHA atual, QA Wails/WebKitGTK, Windows/macOS, evidência do Site e aceite visual no SHA atual. O gate conjunto HUD + Site permanece BLOCKED; não promover nem publicar.
+O smoke Wails GTK3 no Xvfb passou no SHA atual (Core iniciou, cápsula 160×160 e painel 440×620), mas a captura sem compositor não certifica alpha, Wayland, foco, oclusão ou hotplug. Ainda faltam E2Es P1–P3 completos no SHA atual, QA em compositor real, Windows/macOS, evidência do Site e aceite visual no SHA atual. O gate conjunto HUD + Site permanece BLOCKED; não promover nem publicar.
 
 ### Candidato P0–P3 final — `750dc2cde5a6bf3824db16ab5885335480d0e9d3`
 
