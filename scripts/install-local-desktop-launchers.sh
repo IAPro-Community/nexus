@@ -88,6 +88,7 @@ EOF
     install_managed_launcher "$temporary" "$desktop_path"
     rm -f -- "$temporary"
     launcher_is_managed "$desktop_path" || return 0
+    migrate_legacy_launcher "$APPLICATIONS_DIR/$icon_name.desktop" "$desktop_path" "$LOCAL_BIN" "$USER_DATA_HOME"
     printf 'Installed launcher: %s\n' "$desktop_path"
 }
 
