@@ -39,6 +39,28 @@ test('requires a matching footer after eight hours and uses nearest-rank p95', (
   });
 });
 
+test('requires explicit 72-hour coverage for the NEX promotion soak', () => {
+  const eightHourReport = summarizeNexSoak(full + '\n' + footer + '\n', {
+    requiredSeconds: 72 * 60 * 60,
+  });
+  assert.equal(eightHourReport.status, 'PARTIAL');
+  assert.equal(eightHourReport.requiredMs, 72 * 60 * 60 * 1000);
+
+  const durationSeconds = 72 * 60 * 60;
+  const cycles = durationSeconds / 60 + 1;
+  const durationSamples = Array.from({ length: cycles }, (_, index) => {
+    const cycle = index + 1;
+    const elapsedMs = 1000 + index * 60_000;
+    return sample(cycle, { elapsedMs, utc: new Date(elapsedMs).toISOString() });
+  });
+  const report = summarizeNexSoak(
+    durationSamples.join('\n') + `\nPASS ${durationSeconds} seconds ${cycles} cycles\n`,
+    { requiredSeconds: durationSeconds },
+  );
+  assert.equal(report.status, 'PASS');
+  assert.equal(report.requiredMs, durationSeconds * 1000);
+});
+
 test('live and short completed runs stay partial, even if they observed eight hours', () => {
   for (const log of [
     '',
@@ -131,4 +153,11 @@ test('CLI returns distinct machine-readable exit codes and preserves the input',
     assert.equal(JSON.parse(result.stdout).status, status);
     assert.equal(readFileSync(file, 'utf8'), log);
   }
+
+  writeFileSync(file, full + '\n' + footer);
+  const eightHourOnly = spawnSync(process.execPath, [cli, file, '--required-seconds', '259200'], {
+    encoding: 'utf8',
+  });
+  assert.equal(eightHourOnly.status, 2);
+  assert.equal(JSON.parse(eightHourOnly.stdout).requiredMs, 259_200_000);
 });

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// node web/scripts/nex-soak-report.mjs /path/to/hud.log
-// Exit 0 for a completed 8h soak, 2 for partial coverage, 1 for invalid evidence.
+// node web/scripts/nex-soak-report.mjs /path/to/hud.log [--required-seconds 259200]
+// Exit 0 for the requested coverage (8h by default), 2 for partial coverage,
+// and 1 for invalid evidence. The maximum supported target is 72 hours.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const requiredMs = 8 * 60 * 60 * 1000;
+const defaultRequiredSeconds = 8 * 60 * 60;
+const maxSoakSeconds = 72 * 60 * 60;
 // The runner samples every minute plus a UI cycle. Allow one extra minute
 // for contention, including for the first cycle. The final delay may be shorter.
 const gapLimitMs = 120_000;
@@ -53,7 +55,15 @@ function taskOccupancy(rows) {
   };
 }
 
-export function summarizeNexSoak(log) {
+export function summarizeNexSoak(log, { requiredSeconds = defaultRequiredSeconds } = {}) {
+  if (
+    !Number.isSafeInteger(requiredSeconds) ||
+    requiredSeconds < 10 ||
+    requiredSeconds > maxSoakSeconds
+  ) {
+    throw new RangeError(`requiredSeconds must be an integer between 10 and ${maxSoakSeconds}`);
+  }
+  const requiredMs = requiredSeconds * 1000;
   const rows = [];
   const issues = [];
   let footer = null;
@@ -117,7 +127,7 @@ export function summarizeNexSoak(log) {
     if (!rows.length || footer.cycles !== rows.length) issues.push('Final cycle count mismatch');
     if (
       footer.seconds < 10 ||
-      footer.seconds > 86_400 ||
+      footer.seconds > maxSoakSeconds ||
       elapsedMs < footer.seconds * 1000 ||
       (rows.at(-2)?.elapsedMs ?? 0) >= footer.seconds * 1000
     ) {
@@ -148,8 +158,18 @@ export function summarizeNexSoak(log) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    if (process.argv.length !== 3) throw new Error('Expected a single HUD soak log path');
-    const report = summarizeNexSoak(readFileSync(process.argv[2], 'utf8'));
+    const args = process.argv.slice(2);
+    if (args.length !== 1 && args.length !== 3) {
+      throw new Error('Expected a HUD soak log path and optional --required-seconds value');
+    }
+    let requiredSeconds = defaultRequiredSeconds;
+    if (args.length === 3) {
+      if (args[1] !== '--required-seconds') {
+        throw new Error('Expected --required-seconds after the HUD soak log path');
+      }
+      requiredSeconds = Number(args[2]);
+    }
+    const report = summarizeNexSoak(readFileSync(args[0], 'utf8'), { requiredSeconds });
     console.log(JSON.stringify(report, null, 2));
     process.exitCode = { PASS: 0, PARTIAL: 2, FAIL: 1 }[report.status];
   } catch (error) {

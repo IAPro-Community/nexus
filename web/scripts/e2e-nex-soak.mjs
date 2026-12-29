@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // NEX_SOAK_COMBINED=1 adds hourly CDP pause/offline checks and Linux idle metrics.
 // Set NEXUS_E2E_BINARY and NEXUS_E2E_DIST_DIR to matching artifacts, and
-// NEXUS_E2E_ARTIFACTS_DIR to a fresh directory. NEX_SOAK_SECONDS=25 is a smoke.
+// NEXUS_E2E_ARTIFACTS_DIR to a fresh directory. NEX_SOAK_SECONDS=25 is a smoke;
+// NEX_SOAK_SECONDS=259200 runs the documented 72-hour NEX promotion soak.
 // Keep stdout separate from stderr for nex-soak-report.mjs. No provider or mission calls.
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,7 +19,7 @@ import {
 
 const seconds = Number(process.env.NEX_SOAK_SECONDS ?? 28800);
 const combined = process.env.NEX_SOAK_COMBINED === '1';
-assert.ok(Number.isInteger(seconds) && seconds >= 10 && seconds <= 86400);
+assert.ok(Number.isInteger(seconds) && seconds >= 10 && seconds <= 259200);
 assert.ok(
   !process.env.NEXUS_E2E_DATA_DIR && !process.env.NEXUS_E2E_PROJECT_PATH,
   'Use an isolated test profile',
