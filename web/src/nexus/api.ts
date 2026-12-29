@@ -955,11 +955,23 @@ export const nexus = {
       },
     );
   },
-  startProjectShell: (projectId: string) =>
-    request<{ runtime: RuntimeSession }>(`/api/v1/projects/${projectId}/shell`, {
-      method: 'POST',
-      body: '{}',
-    }),
+  startProjectShell: (
+    projectId: string,
+    options?: {
+      slot_id?: string;
+      title?: string;
+      cwd?: string;
+      startup_command?: string;
+      restore_snapshot?: boolean;
+    },
+  ) =>
+    request<{ runtime: RuntimeSession; restored_cwd?: string }>(
+      `/api/v1/projects/${projectId}/shell`,
+      {
+        method: 'POST',
+        body: JSON.stringify(options || {}),
+      },
+    ),
 
   // Agent config (Gate 3)
   getAgentConfig: (id: string) =>
@@ -1843,6 +1855,21 @@ export const nexus = {
       method: 'PUT',
       body: JSON.stringify(preferences),
     }),
+  saveNamedTunnelConfig: (body: { hostname: string; token?: string }) =>
+    request<{
+      named_tunnel_configured: boolean;
+      named_hostname: string;
+      named_tunnel_source: 'saved';
+    }>('/api/v1/tunnel/named-config', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteNamedTunnelConfig: () =>
+    request<{ named_tunnel_configured: boolean }>('/api/v1/tunnel/named-config', {
+      method: 'DELETE',
+    }),
+  getSystemServiceStatus: () =>
+    request<import('../types').SystemServiceStatus>('/api/v1/system/service'),
   createTunnelInvite: (role: 'controller' | 'viewer' | 'manager' = 'controller') =>
     request<{
       url: string;

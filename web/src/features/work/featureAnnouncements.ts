@@ -28,6 +28,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'workspace-auto-restore',
+    revision: 2,
+    surfaces: ['settings'],
+    openSurface: 'settings-general',
+    target: '[data-tour="workspace-auto-restore"]',
+    title: 'discovery.workspaceAutoRestoreTitle',
+    summary: 'discovery.workspaceAutoRestoreBody',
+    tourStep: 'workspace-auto-restore',
+  },
+  {
     id: 'home-decisions-and-side-menu',
     revision: 1,
     surfaces: ['overview'],
@@ -547,6 +557,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     title: 'discovery.remotePushTitle',
     summary: 'discovery.remotePushBody',
     tourStep: 'remote-push',
+  },
+  {
+    id: 'remote-connect-recovery',
+    revision: 1,
+    surfaces: ['settings'],
+    openSurface: 'settings-remote',
+    target: '[data-tour="remote-recovery-card"]',
+    title: 'discovery.remoteRecoveryTitle',
+    summary: 'discovery.remoteRecoveryBody',
+    tourStep: 'remote-recovery',
   },
   {
     id: 'agents-git-diff-review',

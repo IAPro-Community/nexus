@@ -78,6 +78,7 @@ export const es = {
     confirm: 'Confirmar',
     cancel: 'Cancelar',
     refresh: 'Actualizar',
+    save: 'Guardar',
     closePanel: 'Cerrar panel',
     openTerminal: 'Abrir terminal',
     changeLanguage: 'Cambiar idioma',
@@ -521,6 +522,9 @@ export const es = {
     resetTitle: '¿Restablecer el diseño de este proyecto?',
     layoutLabel: 'Pestañas y divisiones',
     tourHint: 'El recorrido muestra dónde está cada parte de Nexus.',
+    autoRestoreLabel: 'Restaurar workspace automáticamente',
+    autoRestoreHint:
+      'Activa esta opción para reabrir shells en su última carpeta, reanudar agentes en espera (sin enviar prompts) y restaurar pestañas del navegador tras reiniciar. Está desactivada por defecto.',
     tourLabel: 'Conocer la pantalla',
     versions: {
       title: 'Versiones',
@@ -881,6 +885,53 @@ export const es = {
         'Esta invitación es de solo lectura: el dispositivo emparejado no puede ejecutar comandos ni modificar el workspace.',
       fullControlWarning:
         'Esta invitación concede acceso completo al workspace. Compártala solo con alguien de confianza.',
+      recovery: {
+        title: 'Recuperación tras reinicio',
+        description:
+          'Mantén Nexus activo en segundo plano y usa una dirección fija para reconectar sin volver a emparejar tras reiniciar.',
+        serviceTitle: 'Servicio en segundo plano',
+        serviceHint:
+          'Instala el supervisor del sistema (systemd --user / launchd / Programador de tareas) para reiniciar Nexus automáticamente tras fallos o reinicios.',
+        serviceInstalled: 'Instalado',
+        serviceNotInstalled: 'No instalado',
+        serviceRunning: 'Activo',
+        serviceStopped: 'Detenido',
+        lingerOn: 'Linger activo',
+        lingerOff: 'Linger desactivado',
+        vaultSealed: 'Bóveda headless sellada',
+        vaultKeyringOnly: 'Solo llavero local',
+        serviceErr: 'No se pudo consultar el estado del servicio.',
+        copyCommand: 'Copiar comando de instalación',
+        copySealCommand: 'Copiar comando de bóveda headless',
+        namedTitle: 'Dirección fija (Named Tunnel)',
+        namedHint:
+          'Configura un subdominio estable de Cloudflare para evitar URLs temporales (*.trycloudflare.com) y habilitar la reanudación silenciosa de sesión.',
+        namedSourceEnv: 'Configurado por entorno',
+        namedSourceSaved: 'Guardado en este equipo',
+        namedSourceQuick: 'Quick Tunnel temporal',
+        namedEnvOverride:
+          'Las variables NEXUS_TUNNEL_HOSTNAME y NEXUS_TUNNEL_TOKEN tienen prioridad sobre la configuración guardada.',
+        hostnameLabel: 'Hostname estable',
+        hostnameHint: 'Solo el nombre DNS, por ejemplo nexus.tudominio.com.',
+        tokenLabel: 'Token del túnel',
+        tokenPlaceholder: 'Pega el token generado en el panel de Cloudflare',
+        tokenKeepPlaceholder: 'Déjalo en blanco para conservar el token guardado',
+        tokenHint:
+          'Guardado con permisos 0600 en un archivo privado; nunca se muestra ni se registra.',
+        hostnameRequired: 'Introduce el hostname estable.',
+        tokenRequired: 'Introduce el token del túnel de Cloudflare.',
+        save: 'Guardar dirección fija',
+        saving: 'Guardando…',
+        saved: 'Dirección fija guardada. Reinicia el túnel para aplicarla.',
+        saveErr: 'No se pudo guardar la dirección fija.',
+        remove: 'Eliminar configuración',
+        removing: 'Eliminando…',
+        removed: 'Configuración de dirección fija eliminada.',
+        removeErr: 'No se pudo eliminar la configuración.',
+        removeConfirmTitle: '¿Eliminar dirección fija?',
+        removeConfirmBody:
+          'Se eliminarán el hostname y el token guardados. Nexus volverá a usar Quick Tunnels temporales.',
+      },
       devices: {
         title: 'Dispositivos emparejados',
         subtitle: 'Revoque un dispositivo sin cerrar las demás sesiones.',
@@ -2193,6 +2244,9 @@ export const es = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    workspaceAutoRestoreTitle: 'Restauración automática tras reinicio',
+    workspaceAutoRestoreBody:
+      'Activa esta opción para que Nexus reabra shells en su último directorio, reanude agentes guardados en espera sin enviar prompts y restaure pestañas del navegador tras reiniciar. Está desactivada por defecto.',
     mobileSearchTitle: 'Encuentra cualquier cosa',
     mobileSearchBody:
       'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero. Con el nombre escrito, también puedes detener el agente o abrir una conversación nueva en el proyecto.',
@@ -2376,6 +2430,9 @@ export const es = {
     remotePushTitle: 'Notificaciones en el móvil para lo que depende de ti',
     remotePushBody:
       'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan. En Android, puedes activar Sí y No en el propio aviso. También te avisa cuando el límite de una cuenta en uso se agota.',
+    remoteRecoveryTitle: 'Recuperación tras reinicio',
+    remoteRecoveryBody:
+      'Consulta el servicio en segundo plano y configura una dirección fija (Named Tunnel) para recuperar el acceso remoto tras reiniciar.',
     agentsDiffReviewTitle: 'Revisión de Diff Git directa al agente',
     agentsDiffReviewBody:
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
@@ -2399,6 +2456,9 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
+    workspaceAutoRestoreTitle: 'Restauración automática tras reinicio',
+    workspaceAutoRestoreBody:
+      'Activa esta opción para restaurar terminales, agentes en espera (sin enviar prompts) y pestañas del navegador al reabrir Nexus. Está desactivada por defecto.',
     featureSwitchesTitle: 'Control seguro de funciones',
     featureSwitchesBody:
       'Cada función tiene su propio interruptor. Al desactivar Missions se pausan las ejecuciones activas; al volver a activarla, Nexus pide confirmación antes de reanudar el trabajo existente.',
@@ -2520,6 +2580,9 @@ export const es = {
     remotePushTitle: 'Recibe un aviso cuando una ejecución te necesite',
     remotePushBody:
       'Las preguntas y aprobaciones de los agentes llegan al móvil con Nexus cerrado. En iPhone, con Nexus en la pantalla de inicio, el icono muestra cuántos te esperan. En Android, puedes activar Sí y No en el propio aviso. También te avisa cuando el límite de una cuenta en uso se agota.',
+    remoteRecoveryTitle: 'Recuperación tras reinicio',
+    remoteRecoveryBody:
+      'Consulta el servicio en segundo plano y configura una dirección fija (Named Tunnel) para recuperar el acceso remoto tras reiniciar.',
     composerPurposeTitle: 'Para qué sirve Composer',
     composerPurposeBody:
       'Composer convierte una idea en un plan que tú revisas. Aquí no se ejecuta nada.',
@@ -4206,6 +4269,8 @@ export const es = {
     layout: 'Disposición de los terminales',
     splitNeedsTwo: 'Abre dos terminales para dividir el área',
     newTerminal: 'Nuevo terminal',
+    restoreAll: 'Restaurar todo ({{count}})',
+    restoring: 'Restaurando…',
     more: 'Más acciones de {{name}}',
     expand: 'Ampliar {{name}}',
     backToMosaic: 'Devolver {{name}} al mosaico',
@@ -4326,6 +4391,14 @@ export const es = {
     closeAgent: 'Cerrar {{agent}}',
     customizeWindow: 'Personalizar ventana',
     newBrowser: 'Nuevo navegador',
+    autoRestore: {
+      restored_one: '{{count}} sesión restaurada.',
+      restored_other: '{{count}} sesiones restauradas.',
+      partial: '{{restored}} restauradas, {{failed}} fallaron.',
+      failed_one: 'No se pudo restaurar {{count}} sesión.',
+      failed_other: 'No se pudieron restaurar {{count}} sesiones.',
+      taskbarAction: 'Restaurar todo',
+    },
   },
   status: {
     IDLE: 'Inactivo',
@@ -4617,6 +4690,13 @@ export const es = {
     unreachableHint:
       'Compruebe que el ordenador esté encendido con Nexus abierto y que este dispositivo tenga red. La conexión vuelve sola.',
     retryConnection: 'Reintentar ahora',
+    reopenViaConnect: 'Reabrir con Connect',
+    reopenViaConnectHint:
+      'Si este ordenador se reinició, Nexus Connect encuentra automáticamente la dirección actual sin nuevo código QR.',
+    quickTunnelRotatedTitle: 'Esta dirección temporal puede haber cambiado',
+    quickTunnelRotatedHint:
+      'Los túneles temporales (*.trycloudflare.com) cambian de URL cuando Nexus se reinicia. Reabre con Nexus Connect para ir a la dirección actual.',
+    retryingAttempt: 'Reintentando conexión (intento {{count}})…',
     accessCodeTitle: 'Parear por Código de Acceso',
     accessCodeHint:
       'Escriba el código de acceso mostrado junto al código QR en el Nexus principal.',
@@ -5181,6 +5261,20 @@ export const es = {
   },
   terminal: {
     controlUnavailable: 'No se pudo tomar el control del terminal. Inténtelo de nuevo.',
+    deadHostDesc:
+      'El proceso que aloja este terminal ya no está en ejecución. Inicie una sesión nueva aquí o vuelva a intentarlo si no lo esperaba.',
+    restartHere: 'Iniciar una sesión nueva aquí',
+    startupCommand: {
+      buttonTitle: 'Configurar comando de inicio',
+      clear: 'Quitar comando',
+      configuredTooltip: 'Comando de inicio: {{command}}',
+      description: 'Ejecute este comando de una línea cada vez que se abra Project Shell.',
+      invalid: 'Use una sola línea con un máximo de 1024 caracteres.',
+      label: 'Comando',
+      menuItem: 'Comando de inicio',
+      placeholder: 'npm run dev',
+      title: 'Comando de inicio de Project Shell',
+    },
     initialPromptLegacyNotResent:
       'No se reenviará una solicitud inicial guardada por una versión anterior para evitar duplicados. Reenvíela manualmente si el agente no la recibió.',
     initialPromptDeliveryUnknown:
@@ -5675,6 +5769,8 @@ export const es = {
     },
   },
   browser: {
+    reloadNow: 'Recargar ahora',
+    waitingLocalServer: 'Esperando al servidor local en {{url}}.',
     agentOperating: 'Agente operando en esta pestaña',
     closeTab: 'Cerrar pestaña',
     grantCopied: 'Configuración copiada al portapapeles.',

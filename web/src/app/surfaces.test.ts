@@ -39,12 +39,22 @@ describe('workspace surfaces', () => {
     expect(s.logicalKey).toBe('agent:agt_9:config');
     expect(s.viewId).toBe('view:agent:agt_9:config');
   });
-  it('keys independent Project Shell views by runtime id', () => {
-    const shell = projectShellSurface('prj_1', 'rt_shell_1', 'Shell 1');
+  it('keys independent Project Shell views by stable slot id', () => {
+    const shell = projectShellSurface('prj_1', 'rt_shell_1', 'Shell 1', {
+      slotId: 'slot-1',
+      cwd: '/projetos/nexus/web',
+      startupCommand: 'npm run dev',
+    });
     expect(shell.type).toBe('project-shell');
-    expect(shell.logicalKey).toBe('shell:rt_shell_1');
-    expect(shell.viewId).toBe('view:shell:rt_shell_1');
-    expect(shell.data).toMatchObject({ projectId: 'prj_1', runtimeId: 'rt_shell_1' });
+    expect(shell.logicalKey).toBe('shell-slot:slot-1');
+    expect(shell.viewId).toBe('view:shell-slot:slot-1');
+    expect(shell.data).toMatchObject({
+      projectId: 'prj_1',
+      runtimeId: 'rt_shell_1',
+      slotId: 'slot-1',
+      cwd: '/projetos/nexus/web',
+      startupCommand: 'npm run dev',
+    });
   });
 
   it('carries the owning project through a cross-project Agent terminal focus', () => {

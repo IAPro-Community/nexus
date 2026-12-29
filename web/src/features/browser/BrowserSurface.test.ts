@@ -3,6 +3,8 @@ import {
   applyBrowserActionViewport,
   BROWSER_VIEWPORT_PRESETS,
   formatTabTitle,
+  isLikelyBrowserErrorTitle,
+  isLoopbackPreviewUrl,
   nextBrowserViewport,
   normalizeBrowserURL,
   shouldUserControlTab,
@@ -42,6 +44,24 @@ describe('normalizeBrowserURL', () => {
   it('handles empty or whitespace strings', () => {
     expect(normalizeBrowserURL('')).toBe('');
     expect(normalizeBrowserURL('   ')).toBe('');
+  });
+});
+
+describe('loopback preview retry helpers', () => {
+  it('identifies loopback URLs only', () => {
+    expect(isLoopbackPreviewUrl('http://localhost:3000')).toBe(true);
+    expect(isLoopbackPreviewUrl('http://127.0.0.1:8080/app')).toBe(true);
+    expect(isLoopbackPreviewUrl('http://[::1]:5173')).toBe(true);
+    expect(isLoopbackPreviewUrl('https://example.org')).toBe(false);
+    expect(isLoopbackPreviewUrl('not a url')).toBe(false);
+  });
+
+  it('detects empty and browser error titles', () => {
+    expect(isLikelyBrowserErrorTitle('')).toBe(true);
+    expect(isLikelyBrowserErrorTitle('localhost')).toBe(true);
+    expect(isLikelyBrowserErrorTitle('ERR_CONNECTION_REFUSED')).toBe(true);
+    expect(isLikelyBrowserErrorTitle('Não é possível acessar esse site')).toBe(true);
+    expect(isLikelyBrowserErrorTitle('Nexus App')).toBe(false);
   });
 });
 

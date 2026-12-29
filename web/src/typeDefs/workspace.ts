@@ -324,13 +324,33 @@ export interface TunnelStatus {
   cloudflared_version?: string;
   /** True when the public origin survives a restart (Named Tunnel). */
   stable_url?: boolean;
-  /** Configured stable hostname, when the Named Tunnel transport is active. */
+  /** Configured stable hostname, when the Named Tunnel transport is active or configured. */
   named_hostname?: string;
+  /** True when a Named Tunnel hostname+token pair is configured via env or saved settings. */
+  named_tunnel_configured?: boolean;
+  /** Source of the Named Tunnel configuration ("env" or "saved"). */
+  named_tunnel_source?: 'env' | 'saved' | '';
   /** Published private origin (tailnet or private DNS), when configured. */
   remote_origin?: string;
   /** Owner preference: connect whenever Nexus starts. */
   auto_connect?: boolean;
   error?: string;
+}
+
+export interface SystemServiceStatus {
+  supported: boolean;
+  platform: string;
+  manager: string;
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  linger_enabled?: boolean;
+  unit_path?: string;
+  binary_path?: string;
+  log_path?: string;
+  warnings?: string[];
+  install_command: string;
+  headless_vault_sealed: boolean;
 }
 
 export interface TelemetryStats {
@@ -348,11 +368,13 @@ export interface TelemetryHistoryEvent {
   type: string;
   provider_id: string;
   profile_id: string;
+  account_name?: string;
   workspace?: string;
   duration_ms?: number;
   reason?: string;
   failure_kind?: string;
   fallback_profile?: string;
+  fallback_account_name?: string;
   account_scope?: {
     provider_id: string;
     profile_id: string;

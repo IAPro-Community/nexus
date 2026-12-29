@@ -1,27 +1,38 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ThemeProvider } from '../design-system';
+import { CONNECT_ORIGIN } from '../shared/nexusConnect';
+import { isLoopbackHostname, shouldEscalateQuickTunnel } from './remoteRecovery';
 import styles from './NexusUnauthorized.module.scss';
 
 const RETRY_MS = 5_000;
 
-/** The computer did not answer. Asks again by itself; nothing has to be paired. */
+/** The computer did not answer. Asks again by itself; remote hosts also offer Connect recovery. */
 export const NexusUnreachable: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
   const { t } = useTranslation();
+  const [attempts, setAttempts] = useState(0);
+  const hostname = typeof window === 'undefined' ? '' : window.location.hostname;
+  const remoteHost = Boolean(hostname) && !isLoopbackHostname(hostname);
+  const escalateQuickTunnel = shouldEscalateQuickTunnel(hostname, attempts);
+
+  const handleRetry = useCallback(() => {
+    setAttempts((prev) => prev + 1);
+    onRetry();
+  }, [onRetry]);
 
   useEffect(() => {
     const whenVisible = () => {
-      if (document.visibilityState === 'visible') onRetry();
+      if (document.visibilityState === 'visible') handleRetry();
     };
     const timer = window.setInterval(whenVisible, RETRY_MS);
-    window.addEventListener('online', onRetry);
+    window.addEventListener('online', handleRetry);
     document.addEventListener('visibilitychange', whenVisible);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('online', onRetry);
+      window.removeEventListener('online', handleRetry);
       document.removeEventListener('visibilitychange', whenVisible);
     };
-  }, [onRetry]);
+  }, [handleRetry]);
 
   return (
     <ThemeProvider>
@@ -32,9 +43,42 @@ export const NexusUnreachable: React.FC<{ onRetry: () => void }> = ({ onRetry })
           </span>
           <h2 className={styles.title}>{t('auth.unreachableTitle')}</h2>
           <p className={styles.hint}>{t('auth.unreachableHint')}</p>
-          <button type="button" className="nx-button" data-tone="brand" onClick={onRetry}>
-            {t('auth.retryConnection')}
-          </button>
+          {escalateQuickTunnel && (
+            <div className={styles.recoveryNotice} role="note">
+              <strong>{t('auth.quickTunnelRotatedTitle')}</strong>
+              <p>{t('auth.quickTunnelRotatedHint')}</p>
+            </div>
+          )}
+          {attempts > 0 && (
+            <p className={styles.attemptStatus}>{t('auth.retryingAttempt', { count: attempts })}</p>
+          )}
+          <div className={styles.actions}>
+            {escalateQuickTunnel ? (
+              <>
+                <a
+                  href={CONNECT_ORIGIN}
+                  className={`nx-button ${styles.actionLink}`}
+                  data-tone="brand"
+                >
+                  {t('auth.reopenViaConnect')}
+                </a>
+                <button type="button" className="nx-button" onClick={handleRetry}>
+                  {t('auth.retryConnection')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="nx-button" data-tone="brand" onClick={handleRetry}>
+                  {t('auth.retryConnection')}
+                </button>
+                {remoteHost && (
+                  <a href={CONNECT_ORIGIN} className={`nx-button ${styles.actionLink}`}>
+                    {t('auth.reopenViaConnect')}
+                  </a>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </ThemeProvider>

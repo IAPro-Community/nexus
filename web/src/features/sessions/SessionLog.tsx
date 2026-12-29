@@ -96,9 +96,20 @@ export const SessionLog: React.FC = () => {
               </strong>
               <span>
                 {[
-                  [event.provider_id, event.profile_id].filter(Boolean).join(', '),
+                  [
+                    event.provider_id,
+                    event.profile_id && event.account_name
+                      ? `${event.profile_id} (${event.account_name})`
+                      : event.profile_id || event.account_name || '',
+                  ]
+                    .filter(Boolean)
+                    .join(', '),
                   event.fallback_profile &&
-                    t('sessions.log.changedTo', { profile: event.fallback_profile }),
+                    t('sessions.log.changedTo', {
+                      profile: event.fallback_account_name
+                        ? `${event.fallback_profile} (${event.fallback_account_name})`
+                        : event.fallback_profile,
+                    }),
                   event.duration_ms && formatDuration(event.duration_ms, i18n.language),
                   folderName(event.workspace || ''),
                 ]

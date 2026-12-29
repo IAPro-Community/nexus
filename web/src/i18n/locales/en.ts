@@ -77,6 +77,7 @@ export const en = {
     confirm: 'Confirm',
     cancel: 'Cancel',
     refresh: 'Refresh',
+    save: 'Save',
     closePanel: 'Close panel',
     openTerminal: 'Open terminal',
     changeLanguage: 'Change language',
@@ -516,6 +517,9 @@ export const en = {
     resetTitle: 'Reset the layout of this project?',
     layoutLabel: 'Tabs and splits',
     tourHint: 'The tour shows where each part of Nexus is.',
+    autoRestoreLabel: 'Auto-restore workspace after restart',
+    autoRestoreHint:
+      'Turn this on to reopen shells in their last folder, resume agents idle (without sending prompts), and restore browser tabs after a restart. It is off by default.',
     tourLabel: 'See around the app',
     versions: {
       title: 'Versions',
@@ -870,6 +874,52 @@ export const en = {
         'This invitation is read-only: the paired device cannot run commands or change the workspace.',
       fullControlWarning:
         'This invitation grants full access to the workspace. Share it only with someone you trust.',
+      recovery: {
+        title: 'Restart recovery',
+        description:
+          'Keep Nexus running in the background and configure a stable address so paired devices reconnect cleanly after restarts.',
+        serviceTitle: 'Background service',
+        serviceHint:
+          'Install the OS supervisor (systemd --user / launchd / Task Scheduler) so Nexus restarts automatically after crashes or reboots.',
+        serviceInstalled: 'Installed',
+        serviceNotInstalled: 'Not installed',
+        serviceRunning: 'Running',
+        serviceStopped: 'Stopped',
+        lingerOn: 'Linger enabled',
+        lingerOff: 'Linger disabled',
+        vaultSealed: 'Headless vault sealed',
+        vaultKeyringOnly: 'Keyring only',
+        serviceErr: 'Could not read service status.',
+        copyCommand: 'Copy install command',
+        copySealCommand: 'Copy headless vault command',
+        namedTitle: 'Stable address (Named Tunnel)',
+        namedHint:
+          'Configure a stable Cloudflare hostname to avoid rotating temporary URLs (*.trycloudflare.com) and enable silent session resumption.',
+        namedSourceEnv: 'Set via environment',
+        namedSourceSaved: 'Saved on this computer',
+        namedSourceQuick: 'Temporary Quick Tunnel',
+        namedEnvOverride:
+          'NEXUS_TUNNEL_HOSTNAME and NEXUS_TUNNEL_TOKEN environment variables take precedence over the saved configuration.',
+        hostnameLabel: 'Stable hostname',
+        hostnameHint: 'DNS name only, for example nexus.yourdomain.com.',
+        tokenLabel: 'Tunnel token',
+        tokenPlaceholder: 'Paste the token from the Cloudflare dashboard',
+        tokenKeepPlaceholder: 'Leave blank to keep the saved token',
+        tokenHint: 'Stored with 0600 permissions in a private file; never shown or logged.',
+        hostnameRequired: 'Enter a stable hostname.',
+        tokenRequired: 'Enter the Cloudflare tunnel token.',
+        save: 'Save stable address',
+        saving: 'Saving…',
+        saved: 'Stable address saved. Restart the tunnel to apply.',
+        saveErr: 'Could not save the stable address.',
+        remove: 'Remove configuration',
+        removing: 'Removing…',
+        removed: 'Stable address configuration removed.',
+        removeErr: 'Could not remove the configuration.',
+        removeConfirmTitle: 'Remove stable address?',
+        removeConfirmBody:
+          'The saved hostname and token will be removed. Nexus will fall back to temporary Quick Tunnels.',
+      },
       devices: {
         title: 'Paired devices',
         subtitle: 'Revoke one device without ending the other sessions.',
@@ -2173,6 +2223,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    workspaceAutoRestoreTitle: 'Automatic restore after restart',
+    workspaceAutoRestoreBody:
+      'Turn this on to let Nexus reopen shells in their last directory, resume saved agents idle without sending prompts, and restore browser tabs after a restart. It is off by default.',
     mobileSearchTitle: 'Find anything',
     mobileSearchBody:
       'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first. Once you type a name, you can also stop the agent or open a new conversation in the project.',
@@ -2354,6 +2407,9 @@ export const en = {
     remotePushTitle: 'Phone notifications for pending work',
     remotePushBody:
       'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you. On Android, you can turn on Yes and No in the alert itself. You are also warned when an account in use is running out.',
+    remoteRecoveryTitle: 'Restart recovery',
+    remoteRecoveryBody:
+      'Check background service status and configure a stable Named Tunnel address so remote access recovers cleanly after restarts.',
     agentsDiffReviewTitle: 'Inline Git diff review to agent',
     agentsDiffReviewBody:
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
@@ -2377,6 +2433,9 @@ export const en = {
     settingsSectionsBody:
       'Choose the section on the side. Appearance, alerts, limits, budget and remote access each have their own place.',
     settingsSectionsTitle: 'Settings in sections',
+    workspaceAutoRestoreTitle: 'Automatic restore after restart',
+    workspaceAutoRestoreBody:
+      'Turn this on to restore shells, idle agents (without sending prompts), and browser tabs when Nexus reopens. It is off by default.',
     featureSwitchesTitle: 'Safer feature controls',
     featureSwitchesBody:
       'Each feature has its own switch. Turning off Missions pauses active runs; turning it back on asks before existing work can resume.',
@@ -2496,6 +2555,9 @@ export const en = {
     remotePushTitle: 'Be alerted when a run needs you',
     remotePushBody:
       'Agent questions and approvals reach your phone with Nexus closed. On iPhone, with Nexus on the Home Screen, the icon shows how many are waiting for you. On Android, you can turn on Yes and No in the alert itself. You are also warned when an account in use is running out.',
+    remoteRecoveryTitle: 'Restart recovery',
+    remoteRecoveryBody:
+      'Check background service status and configure a stable Named Tunnel address so remote access recovers cleanly after restarts.',
     composerPurposeTitle: 'What Composer does',
     composerPurposeBody: 'Composer turns an idea into a plan you review. Nothing runs here.',
     composerGoalTitle: 'Describe your goal',
@@ -4155,6 +4217,8 @@ export const en = {
     layout: 'Terminal layout',
     splitNeedsTwo: 'Open two terminals to split the area',
     newTerminal: 'New terminal',
+    restoreAll: 'Restore all ({{count}})',
+    restoring: 'Restoring…',
     more: 'More actions for {{name}}',
     expand: 'Expand {{name}}',
     backToMosaic: 'Return {{name}} to the mosaic',
@@ -4275,6 +4339,14 @@ export const en = {
     closeAgent: 'Close {{agent}}',
     customizeWindow: 'Customize window',
     newBrowser: 'New browser',
+    autoRestore: {
+      restored_one: '{{count}} session restored.',
+      restored_other: '{{count}} sessions restored.',
+      partial: '{{restored}} restored, {{failed}} failed.',
+      failed_one: 'Could not restore {{count}} session.',
+      failed_other: 'Could not restore {{count}} sessions.',
+      taskbarAction: 'Restore all',
+    },
   },
   status: {
     IDLE: 'Idle',
@@ -4566,6 +4638,13 @@ export const en = {
     unreachableHint:
       'Check that the computer is on with Nexus open, and that this device has a network. The connection comes back by itself.',
     retryConnection: 'Try now',
+    reopenViaConnect: 'Reopen via Connect',
+    reopenViaConnectHint:
+      'If this computer restarted, Nexus Connect locates the current address automatically without a new QR code.',
+    quickTunnelRotatedTitle: 'This temporary address may have changed',
+    quickTunnelRotatedHint:
+      'Temporary tunnels (*.trycloudflare.com) rotate URLs when Nexus restarts. Reopen via Nexus Connect to jump straight to the current address.',
+    retryingAttempt: 'Retrying connection (attempt {{count}})…',
     accessCodeTitle: 'Pair with Access Code',
     accessCodeHint: 'Type the access code displayed next to the QR code on the main Nexus device.',
     accessCodePlaceholder: '8-character code',
@@ -5124,6 +5203,20 @@ export const en = {
   },
   terminal: {
     controlUnavailable: 'Could not take control of the terminal. Try again.',
+    deadHostDesc:
+      'The process hosting this terminal is no longer running. Start a new session here, or retry if this was unexpected.',
+    restartHere: 'Start a new session here',
+    startupCommand: {
+      buttonTitle: 'Configure startup command',
+      clear: 'Remove command',
+      configuredTooltip: 'Startup command: {{command}}',
+      description: 'Run this one-line command whenever this Project Shell opens.',
+      invalid: 'Use one line with no more than 1024 characters.',
+      label: 'Command',
+      menuItem: 'Startup command',
+      placeholder: 'npm run dev',
+      title: 'Project Shell startup command',
+    },
     initialPromptLegacyNotResent:
       'A saved startup request from an older version was not resent to prevent duplication. Send it manually if the agent never received it.',
     initialPromptDeliveryUnknown:
@@ -5617,6 +5710,8 @@ export const en = {
     },
   },
   browser: {
+    reloadNow: 'Reload now',
+    waitingLocalServer: 'Waiting for the local server at {{url}}.',
     agentOperating: 'Agent operating in this tab',
     closeTab: 'Close tab',
     grantCopied: 'Configuration copied to the clipboard.',

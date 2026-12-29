@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderGit2, GitBranch, Wifi, AlertTriangle } from 'lucide-react';
+import { FolderGit2, GitBranch, Wifi, AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
 import { nexus } from '../nexus/api';
 import type { ProjectHead } from '../nexus/useProjectHead';
 import { BranchSwitcherModal } from '../features/projects/BranchSwitcherModal';
@@ -18,7 +18,18 @@ export const WorkspaceTaskbar: React.FC<{
   sysInfo?: SystemUpdateInfo | null;
   onOpenUpdates?: () => void;
   onFocusAgent?: (agentId: string) => void;
-}> = ({ project, head, agents = [], sysInfo: externalSysInfo, onOpenUpdates, onFocusAgent }) => {
+  onRestoreWorkspace?: () => void;
+  restoringWorkspace?: boolean;
+}> = ({
+  project,
+  head,
+  agents = [],
+  sysInfo: externalSysInfo,
+  onOpenUpdates,
+  onFocusAgent,
+  onRestoreWorkspace,
+  restoringWorkspace = false,
+}) => {
   const { t } = useTranslation();
   const [branchModalProject, setBranchModalProject] = useState<string | null>(null);
   const closeBranchModal = React.useCallback(() => setBranchModalProject(null), []);
@@ -102,23 +113,44 @@ export const WorkspaceTaskbar: React.FC<{
       {/* Center: Agents status */}
       <div className="nx-statusbar-center">
         {degraded > 0 ? (
-          <Tooltip content={t('statusBar.focusDegradedTooltip')} side="top">
-            <button
-              type="button"
-              className={`nx-statusbar-item nx-statusbar-btn ${styles.degradedButton}`}
-              onClick={() => {
-                const degradedAgent = agents.find((a) =>
-                  ['FAILED', 'STALE', 'RECOVERABLE', 'RATE_LIMITED'].includes(a.status),
-                );
-                if (degradedAgent && onFocusAgent) {
-                  onFocusAgent(degradedAgent.id);
-                }
-              }}
-            >
-              <AlertTriangle size={12} />
-              <span>{t('statusBar.degraded', { count: degraded })}</span>
-            </button>
-          </Tooltip>
+          <>
+            <Tooltip content={t('statusBar.focusDegradedTooltip')} side="top">
+              <button
+                type="button"
+                className={`nx-statusbar-item nx-statusbar-btn ${styles.degradedButton}`}
+                onClick={() => {
+                  const degradedAgent = agents.find((a) =>
+                    ['FAILED', 'STALE', 'RECOVERABLE', 'RATE_LIMITED'].includes(a.status),
+                  );
+                  if (degradedAgent && onFocusAgent) {
+                    onFocusAgent(degradedAgent.id);
+                  }
+                }}
+              >
+                <AlertTriangle size={12} />
+                <span>{t('statusBar.degraded', { count: degraded })}</span>
+              </button>
+            </Tooltip>
+            {onRestoreWorkspace && (
+              <button
+                type="button"
+                className="nx-statusbar-item nx-statusbar-btn"
+                disabled={restoringWorkspace}
+                onClick={onRestoreWorkspace}
+              >
+                {restoringWorkspace ? (
+                  <RefreshCw size={11} className="nx-spin-slow" aria-hidden="true" />
+                ) : (
+                  <RotateCcw size={11} aria-hidden="true" />
+                )}
+                <span>
+                  {restoringWorkspace
+                    ? t('terminalsView.restoring')
+                    : t('workspace.autoRestore.taskbarAction')}
+                </span>
+              </button>
+            )}
+          </>
         ) : working > 0 ? (
           <span className="nx-statusbar-item nx-statusbar-working">
             <span className="nx-status-dot nx-status-dot--working" />

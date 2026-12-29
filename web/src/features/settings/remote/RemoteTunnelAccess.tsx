@@ -8,6 +8,8 @@ import { nexus } from '../../../nexus/api';
 import { formatAccessCode, remoteAccessMode, tunnelOriginKind } from '../remoteAccessModel';
 import styles from './RemoteTunnel.module.scss';
 import { RemotePairedDevicesCard } from './RemotePairedDevicesCard';
+import { RemoteRecoveryCard } from './RemoteRecoveryCard';
+import { isLoopbackHostname } from '../../../app/remoteRecovery';
 import type { TunnelConnection } from './useTunnelConnection';
 
 type InviteRole = 'controller' | 'viewer' | 'manager';
@@ -321,6 +323,9 @@ export const RemoteTunnelAccess: React.FC<{ connection: TunnelConnection }> = ({
         </Card>
       )}
       <RemotePairedDevicesCard />
+      {typeof window !== 'undefined' && isLoopbackHostname(window.location.hostname) && (
+        <RemoteRecoveryCard connection={connection} />
+      )}
 
       <Card className={`nx-settings-card ${styles.gridFullWidth}`}>
         <div className="nx-settings-card__title">

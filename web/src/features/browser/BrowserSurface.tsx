@@ -209,14 +209,45 @@ export type NexusBrowserDesignInspection = {
   crop_jpeg?: string;
 };
 
+export function isLoopbackPreviewUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function isLikelyBrowserErrorTitle(title?: string): boolean {
+  const normalized = (title || '').trim().toLowerCase();
+  if (!normalized) return true;
+  return (
+    normalized.includes('err_connection') ||
+    normalized.includes('chrome-error') ||
+    normalized.includes('this site can’t be reached') ||
+    normalized.includes("this site can't be reached") ||
+    normalized.includes('não é possível acessar') ||
+    normalized.includes('no se puede acceder') ||
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1'
+  );
+}
+
 const endpoint = '/api/v1/browser/sessions';
 const browserRoute = (id: string) => `${endpoint}/${encodeURIComponent(id)}`;
 
 export const browserAPI = {
-  create: (projectId: string, url: string) =>
+  create: (projectId: string, url: string, profileId?: string) =>
     request<NexusBrowserInfo>(endpoint, {
       method: 'POST',
-      body: JSON.stringify({ project_id: projectId, url }),
+      body: JSON.stringify(
+        profileId
+          ? { project_id: projectId, url, profile_id: profileId }
+          : { project_id: projectId, url },
+      ),
     }),
   get: (id: string) => request<NexusBrowserInfo>(browserRoute(id)),
   list: (projectId: string) =>
@@ -267,10 +298,19 @@ export const browserAPI = {
 
 export const BrowserSurface: React.FC<{
   projectId: string;
+  profileId?: string;
   initialSessionId?: string;
   initialUrl?: string;
   onSessionReady?: (id: string) => void;
-}> = ({ projectId, initialSessionId, initialUrl = 'http://localhost:3000', onSessionReady }) => {
+  onUrlChange?: (url: string) => void;
+}> = ({
+  projectId,
+  profileId,
+  initialSessionId,
+  initialUrl = 'http://localhost:3000',
+  onSessionReady,
+  onUrlChange,
+}) => {
   const { DESIGN_INSPECT_ENABLED, DEVICE_PREVIEW_ENABLED, VISUAL_DIFF_ENABLED } =
     useOptionalFeatures();
   const { t, i18n } = useTranslation();
@@ -281,6 +321,11 @@ export const BrowserSurface: React.FC<{
   const [frame, setFrame] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [waitingLocalServer, setWaitingLocalServer] = useState(false);
+  const localRetryCountRef = useRef(0);
+  const lastReportedUrlRef = useRef(initialUrl);
+  const onUrlChangeRef = useRef(onUrlChange);
+  onUrlChangeRef.current = onUrlChange;
   const [controller, setController] = useState(false);
   const [wantsControl, setWantsControl] = useState(true);
   const [live, setLive] = useState(false);
@@ -396,7 +441,7 @@ export const BrowserSurface: React.FC<{
               next = await browserAPI.get(initialSessionId);
               if (next.project_id !== projectId) throw new Error('stale project session');
             } catch {
-              next = await browserAPI.create(projectId, initialUrl);
+              next = await browserAPI.create(projectId, initialUrl, profileId);
               createdNew = true;
             }
           } else {
@@ -405,7 +450,7 @@ export const BrowserSurface: React.FC<{
             if (agentOwned) {
               next = agentOwned;
             } else {
-              next = await browserAPI.create(projectId, initialUrl);
+              next = await browserAPI.create(projectId, initialUrl, profileId);
               createdNew = true;
             }
           }
@@ -433,7 +478,7 @@ export const BrowserSurface: React.FC<{
     return () => {
       mounted.current = false;
     };
-  }, [initialSessionId, projectId, initialUrl]);
+  }, [initialSessionId, projectId, initialUrl, profileId]);
 
   const selectBrowser = useCallback(
     (id: string, isManual = true) => {
@@ -599,6 +644,21 @@ export const BrowserSurface: React.FC<{
 
           if (browserInfo.url && !isAddressFocused.current) {
             setAddress(browserInfo.url);
+          }
+          if (
+            browserInfo.url &&
+            (browserInfo.url.startsWith('http://') || browserInfo.url.startsWith('https://')) &&
+            browserInfo.url !== lastReportedUrlRef.current
+          ) {
+            lastReportedUrlRef.current = browserInfo.url;
+            onUrlChangeRef.current?.(browserInfo.url);
+          }
+          if (browserInfo.title !== undefined) {
+            setSession((prev) =>
+              prev && prev.id === browserInfo.id
+                ? { ...prev, url: browserInfo.url || prev.url, title: browserInfo.title }
+                : prev,
+            );
           }
           if (status.status === 'human_active') setPrivateInput(true);
           if (status.status === 'completed' || status.status === 'cancelled')
@@ -832,6 +892,33 @@ export const BrowserSurface: React.FC<{
     },
     [processQueue],
   );
+
+  useEffect(() => {
+    if (!session || !visible || !isLoopbackPreviewUrl(session.url)) {
+      setWaitingLocalServer(false);
+      localRetryCountRef.current = 0;
+      return;
+    }
+    const needsRetry =
+      isLikelyBrowserErrorTitle(session.title) || /err_connection|refused/i.test(error);
+    if (!needsRetry) {
+      setWaitingLocalServer(false);
+      localRetryCountRef.current = 0;
+      return;
+    }
+    if (localRetryCountRef.current >= 24) {
+      setWaitingLocalServer(false);
+      return;
+    }
+    setWaitingLocalServer(true);
+    const delay =
+      localRetryCountRef.current < 3 ? 2000 : localRetryCountRef.current < 8 ? 3000 : 5000;
+    const timer = window.setTimeout(() => {
+      localRetryCountRef.current += 1;
+      perform({ type: 'reload' });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [session?.id, session?.url, session?.title, error, visible, perform]);
 
   const toViewportCoords = (clientX: number, clientY: number, target: HTMLElement | null) => {
     if (!session || !target) return null;
@@ -1537,6 +1624,22 @@ export const BrowserSurface: React.FC<{
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {waitingLocalServer && session && (
+        <div className={styles.localWaitBanner} role="status" aria-live="polite">
+          <span>{t('browser.waitingLocalServer', { url: session.url })}</span>
+          <button
+            type="button"
+            className={styles.localWaitButton}
+            onClick={() => {
+              localRetryCountRef.current = 0;
+              perform({ type: 'reload' });
+            }}
+          >
+            {t('browser.reloadNow')}
+          </button>
         </div>
       )}
 

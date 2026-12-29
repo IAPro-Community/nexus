@@ -78,6 +78,7 @@ export const ptBR = {
     confirm: 'Confirmar',
     cancel: 'Cancelar',
     refresh: 'Atualizar',
+    save: 'Salvar',
     closePanel: 'Fechar painel',
     openTerminal: 'Abrir terminal',
     changeLanguage: 'Mudar idioma',
@@ -519,6 +520,9 @@ export const ptBR = {
     resetTitle: 'Redefinir o layout deste projeto?',
     layoutLabel: 'Abas e divisões',
     tourHint: 'O tour mostra onde fica cada parte do Nexus.',
+    autoRestoreLabel: 'Restaurar workspace automaticamente',
+    autoRestoreHint:
+      'Ative esta opção para reabrir terminais no último diretório, retomar agentes em modo ocioso (sem enviar prompts) e restaurar abas do navegador após um reinício. Ela vem desativada por padrão.',
     tourLabel: 'Conhecer a tela',
     versions: {
       title: 'Versões',
@@ -876,6 +880,52 @@ export const ptBR = {
         'Este convite é somente leitura: o dispositivo pareado não pode executar comandos nem alterar o workspace.',
       fullControlWarning:
         'Este convite concede acesso completo ao workspace. Compartilhe somente com alguém de confiança.',
+      recovery: {
+        title: 'Recuperação após reinício',
+        description:
+          'Mantenha o Nexus ativo em segundo plano e use um endereço fixo para reconectar sem re-parear após reiniciar a máquina.',
+        serviceTitle: 'Serviço em segundo plano',
+        serviceHint:
+          'Instale o supervisor do sistema (systemd --user / launchd / Agendador de Tarefas) para reiniciar o Nexus automaticamente após quedas ou reboot.',
+        serviceInstalled: 'Instalado',
+        serviceNotInstalled: 'Não instalado',
+        serviceRunning: 'Ativo',
+        serviceStopped: 'Parado',
+        lingerOn: 'Linger ativo',
+        lingerOff: 'Linger desativado',
+        vaultSealed: 'Cofre headless selado',
+        vaultKeyringOnly: 'Somente chaveiro local',
+        serviceErr: 'Não foi possível consultar o estado do serviço.',
+        copyCommand: 'Copiar comando de instalação',
+        copySealCommand: 'Copiar comando do cofre headless',
+        namedTitle: 'Endereço fixo (Named Tunnel)',
+        namedHint:
+          'Configure um subdomínio Cloudflare estável para evitar a troca de URL temporária (*.trycloudflare.com) e permitir retomada silenciosa de sessão.',
+        namedSourceEnv: 'Ativo via variáveis de ambiente',
+        namedSourceSaved: 'Salvo neste computador',
+        namedSourceQuick: 'Quick Tunnel temporário',
+        namedEnvOverride:
+          'As variáveis NEXUS_TUNNEL_HOSTNAME e NEXUS_TUNNEL_TOKEN têm prioridade sobre a configuração salva aqui.',
+        hostnameLabel: 'Hostname estável',
+        hostnameHint: 'Apenas o nome DNS, por exemplo nexus.seudominio.com.',
+        tokenLabel: 'Token do túnel',
+        tokenPlaceholder: 'Cole o token gerado no painel Cloudflare',
+        tokenKeepPlaceholder: 'Deixe em branco para manter o token salvo',
+        tokenHint: 'Armazenado com permissão 0600 em arquivo privado; nunca é exibido ou logado.',
+        hostnameRequired: 'Informe o hostname estável.',
+        tokenRequired: 'Informe o token do túnel Cloudflare.',
+        save: 'Salvar endereço fixo',
+        saving: 'Salvando…',
+        saved: 'Configuração de endereço fixo salva. Reinicie o túnel para aplicar.',
+        saveErr: 'Não foi possível salvar o endereço fixo.',
+        remove: 'Remover configuração',
+        removing: 'Removendo…',
+        removed: 'Configuração de endereço fixo removida.',
+        removeErr: 'Não foi possível remover a configuração.',
+        removeConfirmTitle: 'Remover endereço fixo?',
+        removeConfirmBody:
+          'O hostname e o token salvos serão removidos. O Nexus voltará a usar Quick Tunnel temporário.',
+      },
       devices: {
         title: 'Dispositivos pareados',
         subtitle: 'Revogue um dispositivo sem encerrar as outras sessões.',
@@ -2187,6 +2237,9 @@ export const ptBR = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    workspaceAutoRestoreTitle: 'Restauração automática após reinício',
+    workspaceAutoRestoreBody:
+      'Ative esta opção para o Nexus reabrir shells no último diretório, retomar agentes salvos em modo ocioso sem enviar prompts e restaurar abas do navegador após um reinício. Ela vem desativada por padrão.',
     mobileSearchTitle: 'Encontre qualquer coisa',
     mobileSearchBody:
       'Digite o nome de um agente, conversa, projeto ou missão. A busca cobre todos os projetos e quem espera você aparece primeiro. Com o nome digitado, dá também para parar o agente ou abrir uma conversa nova no projeto.',
@@ -2371,6 +2424,9 @@ export const ptBR = {
     remotePushTitle: 'Notificações no celular para o que depende de você',
     remotePushBody:
       'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso. Você também é avisado quando o limite de uma conta em uso está acabando.',
+    remoteRecoveryTitle: 'Recuperação após reinício',
+    remoteRecoveryBody:
+      'Veja o status do serviço em segundo plano e configure um endereço fixo (Named Tunnel) para voltar online após reiniciar.',
     agentsDiffReviewTitle: 'Revisão de Diff Git direto para o agente',
     agentsDiffReviewBody:
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
@@ -2394,6 +2450,9 @@ export const ptBR = {
     settingsSectionsBody:
       'Escolha a seção ao lado. Aparência, avisos, limites, orçamento e acesso remoto têm cada um o seu lugar.',
     settingsSectionsTitle: 'Configurações em seções',
+    workspaceAutoRestoreTitle: 'Restauração automática após reinício',
+    workspaceAutoRestoreBody:
+      'Ative esta opção para restaurar terminais, agentes ociosos (sem enviar prompts) e abas do navegador ao reabrir o Nexus. Ela vem desativada por padrão.',
     featureSwitchesTitle: 'Controle seguro dos recursos',
     featureSwitchesBody:
       'Cada recurso tem a própria chave. Desligar Missions pausa as execuções ativas; ao ligar de novo, o Nexus pede confirmação antes de retomar trabalhos existentes.',
@@ -2515,6 +2574,9 @@ export const ptBR = {
     remotePushTitle: 'Seja avisado quando uma execução precisar de você',
     remotePushBody:
       'Perguntas e aprovações dos agentes chegam ao celular com o Nexus fechado. No iPhone, com o Nexus na tela de início, o ícone mostra quantos esperam você. No Android, você pode ativar Sim e Não no próprio aviso. Você também é avisado quando o limite de uma conta em uso está acabando.',
+    remoteRecoveryTitle: 'Recuperação após reinício',
+    remoteRecoveryBody:
+      'Veja o status do serviço em segundo plano e configure um endereço fixo (Named Tunnel) para voltar online após reiniciar.',
     composerPurposeTitle: 'Para que serve o Composer',
     composerPurposeBody:
       'O Composer transforma uma ideia em um plano que você revisa. Nada é executado aqui.',
@@ -4195,6 +4257,8 @@ export const ptBR = {
     layout: 'Disposição dos terminais',
     splitNeedsTwo: 'Abra dois terminais para dividir a área',
     newTerminal: 'Novo terminal',
+    restoreAll: 'Restaurar tudo ({{count}})',
+    restoring: 'Restaurando…',
     more: 'Mais ações de {{name}}',
     expand: 'Ampliar {{name}}',
     backToMosaic: 'Voltar {{name}} ao mosaico',
@@ -4315,6 +4379,14 @@ export const ptBR = {
     closeAgent: 'Fechar {{agent}}',
     customizeWindow: 'Personalizar janela',
     newBrowser: 'Novo navegador',
+    autoRestore: {
+      restored_one: '{{count}} sessão restaurada.',
+      restored_other: '{{count}} sessões restauradas.',
+      partial: '{{restored}} restauradas, {{failed}} falharam.',
+      failed_one: 'Não foi possível restaurar {{count}} sessão.',
+      failed_other: 'Não foi possível restaurar {{count}} sessões.',
+      taskbarAction: 'Restaurar tudo',
+    },
   },
   status: {
     IDLE: 'Ocioso',
@@ -4607,6 +4679,13 @@ export const ptBR = {
     unreachableHint:
       'Confira se o computador está ligado, com o Nexus aberto, e se este aparelho tem rede. A conexão volta sozinha.',
     retryConnection: 'Tentar agora',
+    reopenViaConnect: 'Reabrir pelo Connect',
+    reopenViaConnectHint:
+      'Se este computador reiniciou, o Nexus Connect localiza automaticamente o endereço atual sem novo QR code.',
+    quickTunnelRotatedTitle: 'Este endereço temporário pode ter mudado',
+    quickTunnelRotatedHint:
+      'Túneis temporários (*.trycloudflare.com) mudam de URL quando o Nexus reinicia. Reabra pelo Nexus Connect para ir direto ao endereço atual.',
+    retryingAttempt: 'Tentando reconectar (tentativa {{count}})…',
     accessCodeTitle: 'Parear por Código de Acesso',
     accessCodeHint: 'Digite o código de acesso exibido ao lado do QR code no Nexus principal.',
     accessCodePlaceholder: 'Código de 8 caracteres',
@@ -5171,6 +5250,20 @@ export const ptBR = {
   },
   terminal: {
     controlUnavailable: 'Não foi possível assumir o terminal. Tente novamente.',
+    deadHostDesc:
+      'O processo que hospeda este terminal não está mais em execução. Inicie uma nova sessão aqui ou tente novamente se isso foi inesperado.',
+    restartHere: 'Iniciar nova sessão aqui',
+    startupCommand: {
+      buttonTitle: 'Configurar comando de inicialização',
+      clear: 'Remover comando',
+      configuredTooltip: 'Comando de inicialização: {{command}}',
+      description: 'Execute este comando de uma linha sempre que a Project Shell abrir.',
+      invalid: 'Use uma única linha com até 1024 caracteres.',
+      label: 'Comando',
+      menuItem: 'Comando de inicialização',
+      placeholder: 'npm run dev',
+      title: 'Comando de inicialização da Project Shell',
+    },
     initialPromptLegacyNotResent:
       'Um pedido inicial salvo por uma versão antiga não foi reenviado para evitar duplicidade. Reenvie manualmente se ele não chegou ao agente.',
     initialPromptDeliveryUnknown:
@@ -5664,6 +5757,8 @@ export const ptBR = {
     },
   },
   browser: {
+    reloadNow: 'Recarregar agora',
+    waitingLocalServer: 'Aguardando o servidor local em {{url}}.',
     agentOperating: 'Agente operando nesta aba',
     closeTab: 'Fechar aba',
     grantCopied: 'Configuração copiada para a área de transferência.',

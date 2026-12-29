@@ -55,6 +55,7 @@ const sourcePaths = [
   '../settings/remote/RemoteConnectionCard.tsx',
   '../settings/remote/RemoteDevicesCard.tsx',
   '../settings/remote/RemotePushCard.tsx',
+  '../settings/remote/RemoteRecoveryCard.tsx',
   '../chat/ChatSurface.tsx',
   '../chat/ChatThread.tsx',
   '../chat/ChatTeamProposalCard.tsx',
@@ -66,6 +67,7 @@ const sourcePaths = [
   '../maestro/MaestroSurface.tsx',
   '../sessions/SessionsTable.tsx',
   '../settings/extensions/ExtensionSettings.tsx',
+  '../settings/GeneralSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
 ];
 const uiSources = sourcePaths.map((path) => readFileSync(join(folder, path), 'utf8')).join('\n');
@@ -84,6 +86,21 @@ describe('release-aware contextual feature discovery', () => {
       expect(item.summary).toMatch(/^discovery\./);
       expect(item.target).toMatch(/^\[data-tour="[a-z0-9-]+"\]$/);
     }
+  });
+
+  it('announces workspace auto-restore as an explicit opt-in setting', () => {
+    expect(
+      featureAnnouncements.find((entry) => entry.id === 'workspace-auto-restore'),
+    ).toMatchObject({
+      revision: 2,
+      openSurface: 'settings-general',
+      surfaces: ['settings'],
+      target: '[data-tour="workspace-auto-restore"]',
+      tourStep: 'workspace-auto-restore',
+    });
+    expect(en.discovery.workspaceAutoRestoreBody).toMatch(/off by default/i);
+    expect(ptBR.discovery.workspaceAutoRestoreBody).toMatch(/desativada por padrão/i);
+    expect(es.discovery.workspaceAutoRestoreBody).toMatch(/desactivada por defecto/i);
   });
 
   it('announces the home page and side menu on the decisions they lead to', () => {

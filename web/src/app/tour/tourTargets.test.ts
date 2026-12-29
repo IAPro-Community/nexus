@@ -96,6 +96,7 @@ describe('contextual tour target resolution', () => {
       '[data-tour="remote-tunnel-card"]',
       '[data-tour="remote-devices-card"]',
       '[data-tour="remote-push-card"]',
+      '[data-tour="remote-recovery-card"]',
     ];
     for (const selector of selectors) {
       const remoteControl = target(true);
@@ -122,6 +123,13 @@ describe('contextual tour target resolution', () => {
     const selector = '[data-tour="workspace-snapshots"]';
     const snapshotControl = target(true);
     expect(findTourTarget(scope(snapshotControl), selector)).toBe(snapshotControl);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
+
+  it('keeps workspace auto-restore toggle discovery inside the Settings surface scope', () => {
+    const selector = '[data-tour="workspace-auto-restore"]';
+    const toggle = target(true);
+    expect(findTourTarget(scope(toggle), selector)).toBe(toggle);
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
 

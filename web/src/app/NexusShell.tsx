@@ -61,6 +61,8 @@ export const NexusShell: React.FC<{
   onFocusAttention?: (item: RadarRuntimeItem) => void;
   onOpenMissionAttention?: (item: AttentionItem) => void;
   onFocusAgent?: (agentId: string) => void;
+  onRestoreWorkspace?: () => void;
+  restoringWorkspace?: boolean;
   /** Phone layout: this bar replaces the status bar and the floating cards. */
   mobileNav?: React.ReactNode;
   /** Phone screens with their own header, such as the terminal. */
@@ -93,6 +95,8 @@ export const NexusShell: React.FC<{
   onFocusAttention,
   onOpenMissionAttention,
   onFocusAgent,
+  onRestoreWorkspace,
+  restoringWorkspace,
   mobileNav,
   hideChrome = false,
 }) => {
@@ -337,6 +341,8 @@ export const NexusShell: React.FC<{
             sysInfo={sysInfo}
             onOpenUpdates={() => onSettings('general')}
             onFocusAgent={onFocusAgent}
+            onRestoreWorkspace={onRestoreWorkspace}
+            restoringWorkspace={restoringWorkspace}
           />
         )}
       </div>

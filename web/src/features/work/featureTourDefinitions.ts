@@ -428,6 +428,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   settings: [
     {
+      id: 'workspace-auto-restore',
+      target: '[data-tour="workspace-auto-restore"]',
+      title: 'tour.workspaceAutoRestoreTitle',
+      body: 'tour.workspaceAutoRestoreBody',
+    },
+    {
       id: 'settings-sections',
       target: '[data-tour="settings-sections"]',
       title: 'tour.settingsSectionsTitle',
@@ -462,6 +468,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       target: '[data-tour="remote-push-card"]',
       title: 'tour.remotePushTitle',
       body: 'tour.remotePushBody',
+    },
+    {
+      id: 'remote-recovery',
+      target: '[data-tour="remote-recovery-card"]',
+      title: 'tour.remoteRecoveryTitle',
+      body: 'tour.remoteRecoveryBody',
     },
     {
       id: 'notification-categories',

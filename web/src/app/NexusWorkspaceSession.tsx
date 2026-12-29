@@ -14,8 +14,11 @@ import { loadInitialNativeTheme, saveNativeTheme } from '../platform/nativeTheme
 import { NexusSplashScreen } from './NexusSplashScreen';
 import { AccessCodeGate } from './AccessCodeGate';
 import { NexusUnreachable } from './NexusUnreachable';
+import { isLoopbackHostname } from './remoteRecovery';
+import { CONNECT_ORIGIN } from '../shared/nexusConnect';
 import unauthorizedStyles from './NexusUnauthorized.module.scss';
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceProvider';
+import { useWorkspaceAutoRestore } from '../workspace/useWorkspaceAutoRestore';
 import {
   WorkspacePresentationProvider,
   useWorkspacePresentation,
@@ -260,15 +263,7 @@ export const NexusWorkspaceSession: React.FC<{
   }
 
   if (!authenticated) {
-    const hostname = window.location.hostname.toLowerCase();
-    const loopbackHost = [
-      'localhost',
-      '127.0.0.1',
-      '[::1]',
-      'nexus.localhost',
-      'nexus.dev',
-      'wails.localhost',
-    ].includes(hostname);
+    const loopbackHost = isLoopbackHostname(window.location.hostname);
     return (
       <ThemeProvider>
         <div className={`nx-app-unauthorized ${unauthorizedStyles.container}`}>
@@ -280,28 +275,42 @@ export const NexusWorkspaceSession: React.FC<{
             <p className={unauthorizedStyles.hint}>
               {invalidOrigin
                 ? t('auth.accessCodeMisconfigured')
-                : window.location.protocol === 'http:' && !loopbackHost
-                  ? t('auth.networkHttpsRequired', {
-                      defaultValue:
-                        'Acesso LAN por HTTP não permite autenticação segura. Configure HTTPS confiável ou utilize o túnel HTTPS.',
-                    })
-                  : t('auth.remoteInvitationNotice', {
-                      defaultValue:
-                        'Sessão inválida, expirada ou convite já utilizado. Para um novo dispositivo, gere um convite de acesso no Nexus principal.',
-                    })}
+                : loopbackHost
+                  ? t('auth.sessionExpiredDesc')
+                  : window.location.protocol === 'http:'
+                    ? t('auth.networkHttpsRequired', {
+                        defaultValue:
+                          'Acesso LAN por HTTP não permite autenticação segura. Configure HTTPS confiável ou utilize o túnel HTTPS.',
+                      })
+                    : t('auth.remoteInvitationNotice', {
+                        defaultValue:
+                          'Sessão inválida, expirada ou convite já utilizado. Para um novo dispositivo, gere um convite de acesso no Nexus principal.',
+                      })}
             </p>
             {!loopbackHost && (
-              <AccessCodeGate
-                onPaired={(csrfToken) => {
-                  if (csrfToken) setNexusCSRF(csrfToken);
-                  refreshSession();
-                }}
-              />
+              <>
+                <div className={unauthorizedStyles.actions}>
+                  <a
+                    href={CONNECT_ORIGIN}
+                    className={`nx-button ${unauthorizedStyles.actionLink}`}
+                    data-tone="brand"
+                  >
+                    {t('auth.reopenViaConnect')}
+                  </a>
+                </div>
+                <p className={unauthorizedStyles.connectHint}>{t('auth.reopenViaConnectHint')}</p>
+                <AccessCodeGate
+                  onPaired={(csrfToken) => {
+                    if (csrfToken) setNexusCSRF(csrfToken);
+                    refreshSession();
+                  }}
+                />
+              </>
             )}
             <button
               type="button"
               className="nx-button"
-              data-tone="brand"
+              data-tone={loopbackHost ? 'brand' : undefined}
               onClick={() => {
                 void (async () => {
                   const reauth = await tryLoopbackReauth();
@@ -618,13 +627,13 @@ const WorkspaceCoordinator: React.FC<{
   const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED } = useOptionalFeatures();
   const compact = useCompactViewport();
   const { t, i18n } = useTranslation();
+  const sysInfo = useSystemInfo();
   const sessionRole = useSessionRole();
   const navigate = useNavigate();
   const location = useLocation();
   const workspace = useWorkspace();
   const presentation = useWorkspacePresentation();
   const [railOpen, setRailOpen] = useState(false);
-  const sysInfo = useSystemInfo();
   const [palette, setPalette] = useState(false);
   const paletteOpenerRef = useRef<HTMLElement | null>(null);
   const openPalette = useCallback(() => {
@@ -1005,21 +1014,25 @@ const WorkspaceCoordinator: React.FC<{
     shellInFlight.current = true;
     setShellError('');
     try {
-      const result = await nexus.startProjectShell(project.id);
+      const slotId = globalThis.crypto?.randomUUID?.() || `slot-${Date.now().toString(36)}`;
+      const result = await nexus.startProjectShell(project.id, { slot_id: slotId });
       if (compact) {
-        openPhoneTerminal(result.runtime.runtime_id, project.id);
         await data.refreshGlobal().catch(() => undefined);
+        openPhoneTerminal(result.runtime.runtime_id, project.id);
         return;
       }
+      // Hydrate runtimes before mounting the shell window so TerminalPane sees
+      // the new runtime as live immediately instead of flashing dead-host UI.
+      await data.refreshGlobal().catch(() => undefined);
       workspace.open(
         projectShellSurface(
           project.id,
           result.runtime.runtime_id,
           result.runtime.title || 'Terminal',
+          { slotId },
         ),
       );
       workspace.open(projectSurface(project.id, 'terminals'));
-      await data.refreshGlobal().catch(() => undefined);
     } catch (error) {
       setShellError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1606,6 +1619,27 @@ const WorkspaceCoordinator: React.FC<{
 
   // Stable callback identity keeps the memoized WorkspaceRenderer (and every
   // mounted surface inside it) from re-rendering when only window chrome or
+  const refreshProjectAgents = useCallback(
+    () => data.refreshAgents(project.id),
+    [data, project.id],
+  );
+  const workspaceSurfaces = useMemo(
+    () => listSurfaces(workspace.model.root),
+    [workspace.model.root],
+  );
+  const runtimesReady = !data.loading && data.reading.state === 'ready';
+  const autoRestore = useWorkspaceAutoRestore({
+    projectId: project.id,
+    layoutReady,
+    dataLoaded: runtimesReady,
+    surfaces: workspaceSurfaces,
+    agents: data.agents,
+    runtimes: data.runtimes,
+    updateSurface: workspace.updateSurface,
+    refreshAgents: refreshProjectAgents,
+    refreshGlobal: data.refreshGlobal,
+  });
+
   // z-index changes.
   const renderSurface = useCallback(
     (surface: WorkspaceSurface) => (
@@ -1616,6 +1650,8 @@ const WorkspaceCoordinator: React.FC<{
         agents={data.agents}
         workspaces={data.workspaces}
         runtimes={data.runtimes}
+        runtimesLoaded={runtimesReady}
+        restoringWorkspace={autoRestore.restoring}
         flowRuns={allFlowRuns.filter((run) => !run.project_id || run.project_id === project.id)}
         providers={data.providers}
         profiles={data.profiles}
@@ -1645,6 +1681,7 @@ const WorkspaceCoordinator: React.FC<{
       data.agents,
       data.workspaces,
       data.runtimes,
+      data.reading.state,
       data.providers,
       data.profiles,
       data.events,
@@ -1655,6 +1692,7 @@ const WorkspaceCoordinator: React.FC<{
       open,
       workspace.updateSurface,
       workspace.close,
+      autoRestore.restoring,
     ],
   );
 
@@ -1674,6 +1712,9 @@ const WorkspaceCoordinator: React.FC<{
         onProjectShell: () => {
           void shell();
         },
+        restorableCount: autoRestore.restorableCount,
+        restoringWorkspace: autoRestore.restoring,
+        onRestoreWorkspace: autoRestore.restoreAll,
       }}
     />
   );
@@ -2134,6 +2175,12 @@ const WorkspaceCoordinator: React.FC<{
           void shell();
         }}
         onFocusRuntime={handleFocusRuntime}
+        onRestoreWorkspace={
+          autoRestore.restorableCount > 0 || autoRestore.restoring
+            ? autoRestore.restoreAll
+            : undefined
+        }
+        restoringWorkspace={autoRestore.restoring}
         onFocusAttention={handleFocusAttention}
         onOpenMissionAttention={(item: AttentionItem) => {
           open(flowRunSurface(item.mission_id));

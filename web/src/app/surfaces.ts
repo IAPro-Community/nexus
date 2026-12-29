@@ -126,12 +126,23 @@ export function agentConfigSurface(agentId: string, agentName: string): Workspac
   };
 }
 
+export interface ProjectShellSurfaceOptions {
+  slotId?: string;
+  cwd?: string;
+  startupCommand?: string;
+}
+
 export function projectShellSurface(
   projectId: string,
   runtimeId: string,
   title = 'Project Shell',
+  options?: ProjectShellSurfaceOptions,
 ): WorkspaceSurface {
-  const logicalKey = `shell:${runtimeId}`;
+  const slotId = options?.slotId?.trim() || globalThis.crypto?.randomUUID?.() || runtimeId;
+  const logicalKey = `shell-slot:${slotId}`;
+  const data: Record<string, string> = { projectId, runtimeId, slotId };
+  if (options?.cwd?.trim()) data.cwd = options.cwd.trim();
+  if (options?.startupCommand?.trim()) data.startupCommand = options.startupCommand.trim();
   return {
     id: logicalKey,
     viewId: `view:${logicalKey}`,
@@ -139,7 +150,7 @@ export function projectShellSurface(
     type: 'project-shell',
     title,
     subtitle: 'Project shell',
-    data: { projectId, runtimeId },
+    data,
     closable: true,
   };
 }

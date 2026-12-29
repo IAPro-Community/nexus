@@ -13,6 +13,7 @@ import {
   Check,
   Play,
   RefreshCw,
+  TerminalSquare,
   Unplug,
   Minus,
   Plus,
@@ -62,6 +63,13 @@ interface TerminalPaneProps {
   hideHeader?: boolean;
   /** Workspace view id so Janelas/Mosaico can mirror OSC settitle. */
   liveTitleKey?: string;
+  /** True when the backend confirms this runtime process is no longer alive. */
+  hostDefinitelyDead?: boolean;
+  /** True while automatic workspace restore is actively replacing this runtime. */
+  restoring?: boolean;
+  /** Optional pinned startup command executed on shell restore. */
+  startupCommand?: string;
+  onConfigureStartupCommand?: () => void;
   onUpdateTitle?: (id: string, newTitle: string) => void | Promise<void>;
   onClose?: () => void;
   onRestart?: () => void | Promise<void>;
@@ -74,6 +82,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   profile,
   hideHeader = false,
   liveTitleKey,
+  hostDefinitelyDead = false,
+  restoring = false,
+  startupCommand,
+  onConfigureStartupCommand,
   onUpdateTitle,
   onClose,
   onRestart,
@@ -171,6 +183,20 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   useEffect(() => {
     const terminalContainer = containerRef.current;
     if (!terminalContainer) return;
+    if (hostDefinitelyDead && connectNonce === 0) {
+      if (restoring) {
+        setConnecting(true);
+        setDisconnected(false);
+        setDiagnosticCode('');
+        setErrorMsg('');
+      } else {
+        setConnecting(false);
+        setDisconnected(true);
+        setDiagnosticCode('TERMINAL_HOST_NOT_RUNNING');
+        setErrorMsg(tRef.current('terminal.hostNotRunning'));
+      }
+      return;
+    }
     if (recoveryNoticeKeyRef.current) {
       setPromotionStatus(tRef.current(recoveryNoticeKeyRef.current));
     }
@@ -681,7 +707,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       searchAddonRef.current = null;
       bundle.dispose();
     };
-  }, [runtimeId, recoveryScope, connectNonce]);
+  }, [runtimeId, recoveryScope, connectNonce, hostDefinitelyDead, restoring]);
 
   const answerPromotion = (answer: 'y' | 'n') => {
     const socket = wsRef.current;
@@ -966,6 +992,23 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               <Search size={11} />
             </button>
 
+            {onConfigureStartupCommand && (
+              <button
+                type="button"
+                className={styles.zoomBtn}
+                onClick={onConfigureStartupCommand}
+                title={
+                  startupCommand
+                    ? t('terminal.startupCommand.configuredTooltip', { command: startupCommand })
+                    : t('terminal.startupCommand.buttonTitle')
+                }
+                aria-label={t('terminal.startupCommand.buttonTitle')}
+                aria-pressed={Boolean(startupCommand)}
+              >
+                <TerminalSquare size={11} />
+              </button>
+            )}
+
             {/* Terminal Font Size Zoom Controls */}
             <div className={styles.zoomGroup} role="group" aria-label="Terminal font size">
               <button
@@ -1203,7 +1246,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           <div className={styles.disconnectedHeader}>
             <RefreshCw size={18} className="nx-spin-slow" />
             <strong className={styles.disconnectedTitle}>
-              {t('terminal.connectingTransport', { defaultValue: 'Conectando terminal…' })}
+              {restoring
+                ? t('terminalsView.restoring')
+                : t('terminal.connectingTransport', { defaultValue: 'Conectando terminal…' })}
             </strong>
           </div>
           <p className={styles.disconnectedDesc}>
@@ -1224,7 +1269,11 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             <Unplug size={18} />
             <strong className={styles.disconnectedTitle}>{t('terminal.disconnected')}</strong>
           </div>
-          <p className={styles.disconnectedDesc}>{t('terminal.disconnectedDesc')}</p>
+          <p className={styles.disconnectedDesc}>
+            {hostDefinitelyDead && onRestart
+              ? t('terminal.deadHostDesc')
+              : t('terminal.disconnectedDesc')}
+          </p>
           {errorMsg && <p className={styles.errorMessage}>{errorMsg}</p>}
           {diagnosticCode && (
             <details className={styles.errorMessage}>
@@ -1237,26 +1286,56 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               </p>
             </details>
           )}
-          <button
-            type="button"
-            className="nx-button"
-            data-tone="brand"
-            disabled={restarting || connecting}
-            onClick={handleRestart}
-          >
-            <RefreshCw size={13} />
-            <span>{t('terminal.retry', { defaultValue: 'Tentar novamente' })}</span>
-          </button>
-          {onRestart && (
-            <button
-              type="button"
-              className="nx-button"
-              disabled={restarting || connecting}
-              onClick={() => void handleStartNew()}
-            >
-              {restarting ? <RefreshCw size={13} className="nx-spin-slow" /> : <Play size={13} />}
-              <span>{t('terminal.startNewTerminal')}</span>
-            </button>
+          {hostDefinitelyDead && onRestart ? (
+            <>
+              <button
+                type="button"
+                className="nx-button"
+                data-tone="brand"
+                disabled={restarting || connecting}
+                onClick={() => void handleStartNew()}
+              >
+                {restarting ? <RefreshCw size={13} className="nx-spin-slow" /> : <Play size={13} />}
+                <span>{t('terminal.restartHere')}</span>
+              </button>
+              <button
+                type="button"
+                className="nx-button"
+                disabled={restarting || connecting}
+                onClick={handleRestart}
+              >
+                <RefreshCw size={13} />
+                <span>{t('terminal.retry', { defaultValue: 'Tentar novamente' })}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="nx-button"
+                data-tone="brand"
+                disabled={restarting || connecting}
+                onClick={handleRestart}
+              >
+                <RefreshCw size={13} />
+                <span>{t('terminal.retry', { defaultValue: 'Tentar novamente' })}</span>
+              </button>
+              {onRestart && (
+                <button
+                  type="button"
+                  className="nx-button"
+                  disabled={restarting || connecting}
+                  onClick={() => void handleStartNew()}
+                >
+                  {restarting ? (
+                    <RefreshCw size={13} className="nx-spin-slow" />
+                  ) : (
+                    <Play size={13} />
+                  )}
+                  <span>{t('terminal.startNewTerminal')}</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

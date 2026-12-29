@@ -1,5 +1,5 @@
 import React from 'react';
-import { Columns2, Globe, Plus, Rows2 } from 'lucide-react';
+import { Columns2, Globe, Plus, RefreshCw, RotateCcw, Rows2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, Segmented } from '../../design-system';
 import { FeatureTour } from '../../features/work/FeatureTour';
@@ -77,6 +77,24 @@ export const TerminalsToolbar: React.FC<{
       <div className={styles.create}>
         {createActions?.projectId ? (
           <FeatureTour projectId={createActions.projectId} surface="terminals" compact />
+        ) : null}
+        {createActions?.onRestoreWorkspace &&
+        ((createActions.restorableCount ?? 0) > 0 || createActions.restoringWorkspace) ? (
+          <Button
+            size="sm"
+            data-tour="terminals-restore"
+            disabled={createActions.restoringWorkspace}
+            onClick={createActions.onRestoreWorkspace}
+          >
+            {createActions.restoringWorkspace ? (
+              <RefreshCw size={14} className="nx-spin-slow" aria-hidden="true" />
+            ) : (
+              <RotateCcw size={14} aria-hidden="true" />
+            )}{' '}
+            {createActions.restoringWorkspace
+              ? t('terminalsView.restoring')
+              : t('terminalsView.restoreAll', { count: createActions.restorableCount ?? 0 })}
+          </Button>
         ) : null}
         {createActions?.onNewBrowser ? (
           <Button size="sm" onClick={createActions.onNewBrowser}>

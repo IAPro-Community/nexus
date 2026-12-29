@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Minus, Paintbrush, X } from 'lucide-react';
+import { Maximize2, Minimize2, Minus, Paintbrush, TerminalSquare, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   ContextMenu,
@@ -129,6 +129,20 @@ export const TerminalWindows: React.FC<{
         onSelect: () => minimize(viewId),
       },
     ];
+    if (surface.type === 'project-shell') {
+      items.push({
+        type: 'item',
+        id: 'startup-cmd',
+        label: t('terminal.startupCommand.menuItem'),
+        icon: <TerminalSquare size={15} aria-hidden="true" />,
+        onSelect: () =>
+          window.dispatchEvent(
+            new CustomEvent('nexus:configure-shell-startup', {
+              detail: { surfaceId: surface.id },
+            }),
+          ),
+      });
+    }
     if (!mosaic) {
       items.push({
         type: 'item',

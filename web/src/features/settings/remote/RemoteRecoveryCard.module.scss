@@ -1,0 +1,140 @@
+.card {
+  grid-column: 1 / -1;
+  container: remote-recovery-card / inline-size;
+
+  :global(.nx-settings-card__title) > svg {
+    flex-shrink: 0;
+  }
+}
+
+.wrap {
+  .card & {
+    overflow: visible;
+    line-height: var(--nx-line-height-normal);
+    white-space: normal;
+  }
+}
+
+.section {
+  display: grid;
+  gap: var(--nx-space-3);
+  padding-top: var(--nx-space-4);
+  border-top: 1px solid var(--nx-border);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+
+  h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nx-space-2);
+    margin: 0;
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-md);
+    font-weight: 600;
+  }
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+.description {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+  line-height: var(--nx-line-height-normal);
+}
+
+.commandRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-bg-elevated);
+
+  code {
+    color: var(--nx-text);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-sm);
+    overflow-wrap: anywhere;
+  }
+}
+
+.form {
+  display: grid;
+  gap: var(--nx-space-3);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--nx-space-3);
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-1);
+
+  label {
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-sm);
+    font-weight: 500;
+  }
+
+  small {
+    color: var(--nx-text-muted);
+    font-size: var(--nx-font-size-xs);
+    line-height: var(--nx-line-height-normal);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}
+
+.warnings {
+  display: grid;
+  gap: var(--nx-space-2);
+}
+
+@container remote-recovery-card (max-width: 640px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .commandRow {
+    align-items: stretch;
+    flex-direction: column;
+
+    button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
+  .actions {
+    flex-direction: column;
+
+    button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+}

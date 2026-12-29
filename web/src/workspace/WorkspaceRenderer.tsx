@@ -56,6 +56,9 @@ export type WorkspaceCreateActions = {
   onNewAISession?: () => void;
   onNewBrowser?: () => void;
   onProjectShell?: () => void;
+  restorableCount?: number;
+  restoringWorkspace?: boolean;
+  onRestoreWorkspace?: () => void;
 };
 
 interface WorkspaceRendererProps {

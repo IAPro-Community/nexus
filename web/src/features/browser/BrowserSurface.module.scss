@@ -1253,13 +1253,47 @@
   }
 }
 
+.localWaitBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2, 8px);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--nx-border);
+  background: var(--nx-surface-2);
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs, 0.786rem);
+  flex-shrink: 0;
+}
+
+.localWaitButton {
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--nx-radius-sm, 4px);
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  cursor: pointer;
+  padding: 3px 8px;
+  font-size: var(--nx-font-size-xs, 0.786rem);
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--nx-surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: 1px;
+  }
+}
+
 @media (max-width: 820px), (pointer: coarse) {
   .navGroup button,
   .goButton,
   .actionsGroup button,
   .terminalOwnerButton,
   .addTabButton,
-  .tabCloseButton {
+  .tabCloseButton,
+  .localWaitButton {
     min-width: var(--nx-touch-min, 44px);
     min-height: var(--nx-touch-min, 44px);
   }

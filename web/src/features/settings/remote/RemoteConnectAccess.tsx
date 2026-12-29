@@ -1,6 +1,7 @@
 import React from 'react';
 import { RemoteConnectionCard } from './RemoteConnectionCard';
 import { RemoteDevicesCard } from './RemoteDevicesCard';
+import { RemoteRecoveryCard } from './RemoteRecoveryCard';
 import { useRemoteOwner } from './useRemoteOwner';
 import type { TunnelConnection } from './useTunnelConnection';
 
@@ -19,7 +20,10 @@ export const RemoteConnectAccess: React.FC<{ connection: TunnelConnection; origi
         manageable={!owner.forbidden}
       />
       {!owner.forbidden && (
-        <RemoteDevicesCard owner={owner} origin={origin} connected={connection.active} />
+        <>
+          <RemoteDevicesCard owner={owner} origin={origin} connected={connection.active} />
+          <RemoteRecoveryCard connection={connection} />
+        </>
       )}
     </>
   );

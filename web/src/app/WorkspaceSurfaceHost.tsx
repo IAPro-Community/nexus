@@ -122,6 +122,9 @@ export const WorkspaceSurfaceHost: React.FC<{
   agents: Agent[];
   workspaces: Workspace[];
   runtimes: RuntimeSession[];
+  /** True once the backend runtimes list has been hydrated at least once. */
+  runtimesLoaded?: boolean;
+  restoringWorkspace?: boolean;
   flowRuns?: MissionRun[];
   providers: ProviderInfo[];
   profiles: ProfileInfo[];
@@ -145,6 +148,8 @@ export const WorkspaceSurfaceHost: React.FC<{
   agents,
   workspaces,
   runtimes,
+  runtimesLoaded = true,
+  restoringWorkspace = false,
   flowRuns = [],
   providers,
   profiles,
@@ -371,37 +376,67 @@ export const WorkspaceSurfaceHost: React.FC<{
       return (
         <BrowserSurface
           projectId={project.id}
+          profileId={surface.id}
           initialUrl={surface.data?.initialUrl}
           initialSessionId={surface.data?.browserSessionId}
           onSessionReady={(id) => {
             if (surface.data?.browserSessionId !== id) {
-              updateSurface?.(surface.id, { data: { ...surface.data, browserSessionId: id } });
+              updateSurfaceData((data) => ({ ...data, browserSessionId: id }));
+            }
+          }}
+          onUrlChange={(url) => {
+            if (surface.data?.initialUrl !== url) {
+              updateSurfaceData((data) => ({ ...data, initialUrl: url }));
             }
           }}
         />
       );
     }
     if (surface.type === 'project-shell') {
-      return surface.data?.runtimeId ? (
+      const shellRuntimeId = surface.data?.runtimeId;
+      const shellLive = shellRuntimeId
+        ? runtimes.some(
+            (item) => item.runtime_id === shellRuntimeId && isLiveRuntimeState(item.state),
+          )
+        : false;
+      const slotId = surface.data?.slotId || surface.id;
+      return shellRuntimeId ? (
         <ProjectShellSurface
-          runtimeId={surface.data.runtimeId}
+          surfaceId={surface.id}
+          runtimeId={shellRuntimeId}
           title={surface.title}
           liveTitleKey={surfaceViewId(surface)}
+          hostDefinitelyDead={runtimesLoaded && !shellLive}
+          restoring={restoringWorkspace}
+          startupCommand={surface.data?.startupCommand}
+          onSetStartupCommand={(command) => {
+            updateSurfaceData((data) => {
+              const next: Record<string, string> = { ...data, slotId };
+              if (command) next.startupCommand = command;
+              else delete next.startupCommand;
+              return next;
+            });
+          }}
           onRuntimeChanged={async (nextTitle) => {
             updateSurface?.(surface.id, { title: nextTitle });
             await refreshGlobal();
           }}
           onRestart={async () => {
-            const result = await nexus.startProjectShell(project.id);
-            closeSurface(surface.id);
-            openSurface(
-              projectShellSurface(
-                project.id,
-                result.runtime.runtime_id,
-                result.runtime.title || surface.title || 'Terminal',
-              ),
-            );
+            const result = await nexus.startProjectShell(project.id, {
+              slot_id: slotId,
+              title: surface.title,
+              cwd: surface.data?.cwd,
+              startup_command: surface.data?.startupCommand,
+              restore_snapshot: true,
+            });
             await refreshGlobal();
+            updateSurfaceData((data) => ({
+              ...data,
+              projectId: project.id,
+              slotId,
+              runtimeId: result.runtime.runtime_id,
+              ...(result.restored_cwd ? { cwd: result.restored_cwd } : {}),
+            }));
           }}
         />
       ) : (
