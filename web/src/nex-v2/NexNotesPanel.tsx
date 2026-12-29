@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NexNoteEditor } from './NexNoteEditor';
 import { NexNoteItem } from './NexNoteItem';
@@ -13,14 +13,19 @@ import {
 } from './nexNoteStorage';
 import styles from './NexAttentionTab.module.scss';
 import notes from './NexLocalNotes.module.scss';
+import './nexMeetingMessages';
+
+const NexMeetingPanel = lazy(() => import('./NexMeetingPanel'));
 
 type Intent =
+  | { type: 'meeting' }
   | { type: 'edit'; item: LocalNote; version: string | null }
   | { type: 'delete'; item: LocalNote }
   | { type: 'revoke' };
 
 export function NexNotesPanel({ scope, personal }: { scope: string; personal: boolean }) {
   const { t, i18n } = useTranslation('nexNotes');
+  const { t: meeting } = useTranslation('nexMeeting');
   const [book, setBook] = useState(() => readNotes(scope));
   const [query, setQuery] = useState('');
   const [intent, setIntent] = useState<Intent>();
@@ -127,7 +132,7 @@ export function NexNotesPanel({ scope, personal }: { scope: string; personal: bo
       return;
     }
     setError(undefined);
-    if (intent?.type === 'edit') setQuery('');
+    if (intent?.type === 'edit' || intent?.type === 'meeting') setQuery('');
     if (intent || !ready) close();
   }
 
@@ -172,7 +177,21 @@ export function NexNotesPanel({ scope, personal }: { scope: string; personal: bo
           {t(personal ? 'personalScope' : 'projectScope')}
         </p>
         {error && <div role="alert">{t(error)}</div>}
-        {intent?.type === 'edit' ? (
+        {ready && intent?.type === 'meeting' ? (
+          <Suspense fallback={<span role="status">{meeting('open')}</span>}>
+            <NexMeetingPanel
+              remaining={noteLimit - book.items.length}
+              busy={busy}
+              onSave={(tasks) =>
+                void commit([
+                  ...tasks.map((task) => ({ ...task, id: newNexRequestId() })),
+                  ...book.items,
+                ])
+              }
+              onCancel={close}
+            />
+          </Suspense>
+        ) : intent?.type === 'edit' ? (
           <NexNoteEditor
             initial={intent.item}
             busy={busy}
@@ -260,6 +279,19 @@ export function NexNotesPanel({ scope, personal }: { scope: string; personal: bo
                     {t('limit', { total: format.format(noteLimit) })}
                   </p>
                 )}
+                <button
+                  type="button"
+                  data-meeting-open
+                  data-tour="nex-local-meeting"
+                  className={styles.secondaryBtn}
+                  disabled={busy}
+                  onClick={() => {
+                    setError(undefined);
+                    setIntent({ type: 'meeting' });
+                  }}
+                >
+                  {meeting('open')}
+                </button>
                 {!results.length && <span role="status">{t(query ? 'noMatch' : 'empty')}</span>}
                 {results.map(({ item, excerpt, due }) => (
                   <NexNoteItem

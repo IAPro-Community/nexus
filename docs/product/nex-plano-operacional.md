@@ -58,6 +58,18 @@ Esses controles experimentais pertencem ao HUD sem destino no catálogo do Works
 | 768 px | [Atenção](../product-review/evidence/nex-20261228/integracao/fontes/antes-768.png) | [Trechos](../product-review/evidence/nex-20261228/integracao/fontes/depois-768.png) |
 | 1440 px | [Atenção](../product-review/evidence/nex-20261228/integracao/fontes/antes-1440.png) | [Trechos](../product-review/evidence/nex-20261228/integracao/fontes/depois-1440.png) |
 
+### Reuniões e agenda local · D06
+
+Em Notas locais, escolha um arquivo iCalendar 2.0 UTF-8 de até 256 KiB e 200 eventos. A leitura é local e ignora anexos e alarmes. Eventos cancelados, recorrentes ou incompatíveis são contabilizados e omitidos. A interface apresenta propostas editáveis com decisão, responsável e prazo a partir das anotações fornecidas. Selecione e revise até 12 itens antes de confirmar a gravação no caderno. Não há acesso ao microfone ou sincronização com agenda remota. O controle interno está restrito ao HUD experimental sem destino no Workspace.
+
+O [E2E local](../../web/scripts/e2e-nex-meeting.mjs) verificou seleção, edição, confirmação e revogação. O navegador controla o idioma do campo nativo de data. A revisão segue o idioma do HUD.
+
+| Largura | Antes | Agenda | Edição | Revisão |
+| --- | --- | --- | --- | --- |
+| 320 px | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/antes-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/calendar-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/edit-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/review-320.png) |
+| 768 px | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/antes-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/calendar-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/edit-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/review-768.png) |
+| 1440 px | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/antes-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/calendar-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/edit-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/review-1440.png) |
+
 ### Rodada após a correção de reconexão
 
 O [gate web de 13a0c705](../product-review/evidence/nex-20261228/integracao/web-13a0c705.md) passou nas dez etapas com 2.022 testes Vitest. O relatório omite o caminho temporário do checkout. Também passaram os 38 testes Node, incluindo sete do relatório de estabilidade, e a verificação de estilos. Os dez roteiros de navegador listados acima passaram novamente usando o binário de `d45b7f2e` e os scripts de `3dbbdb6a`. Os controles de acesso e as transições de custo e Maestro no navegador continuam com dados sintéticos.
