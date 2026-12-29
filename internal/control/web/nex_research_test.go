@@ -78,6 +78,9 @@ func TestNexResearchConsent(t *testing.T) {
 		api.expect(t, r, 403)
 	}
 	api.expect(t, request(owner, `{"operation":"list","project_id":"other","query":"secret"}`), 400)
+	withQuery := request(owner, `{"operation":"list","project_id":"`+project+`"}`)
+	withQuery.URL.RawQuery = "q=secret"
+	api.expect(t, withQuery, 400)
 	api.expect(t, request(owner, `{"operation":"list","project_id":"other"}`), 404)
 	api.expect(t, request(api.session(t, "controller"), "{}"), 403)
 	ticket := send(owner, "preview", "", 200)

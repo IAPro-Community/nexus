@@ -100,7 +100,7 @@ func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
 	var req nexResearchRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil || decoder.Decode(&struct{}{}) != io.EOF || len(req.Project) == 0 || len(req.Project) > 128 || len(req.Ticket) > 128 {
+	if r.URL.RawQuery != "" || decoder.Decode(&req) != nil || decoder.Decode(&struct{}{}) != io.EOF || len(req.Project) == 0 || len(req.Project) > 128 || len(req.Ticket) > 128 {
 		writeError(w, 400, "invalid request")
 		return
 	}
@@ -157,7 +157,7 @@ func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Operation == "cancel" {
-		writeJSON(w, 200, map[string]bool{"cancelled": true})
+		writeJSON(w, 200, map[string]bool{"canceled": true})
 		return
 	}
 	tab := s.get(req.Browser)
