@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -88,6 +90,143 @@ func TestManagerEmptyAndClose(t *testing.T) {
 		t.Fatal("closing unknown session returned true")
 	}
 	m.Shutdown()
+}
+
+func TestPersistentBrowserProfileDirectoryAndClosePreservation(t *testing.T) {
+	root := t.TempDir()
+	m := NewManager()
+	m.SetProfileRoot(root)
+
+	dir, ok, release, err := m.reservePersistentProfileDir("../proj/a", "browser:proj:slot/1")
+	if err != nil || !ok {
+		t.Fatalf("reservePersistentProfileDir failed: ok=%v err=%v", ok, err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("profile directory mode = %04o, want 0700", info.Mode().Perm())
+	}
+	if !strings.HasPrefix(dir, filepath.Clean(root)+string(os.PathSeparator)) {
+		t.Fatalf("profile dir escaped root: %s", dir)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SingletonLock"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Cookies"), []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	// Re-opening after reboot clears stale SingletonLock but preserves Cookies.
+	dir2, ok, release, err := m.reservePersistentProfileDir("../proj/a", "browser:proj:slot/1")
+	if err != nil || !ok || dir2 != dir {
+		t.Fatalf("expected same persistent dir, got %q ok=%v err=%v", dir2, ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "SingletonLock")); !os.IsNotExist(err) {
+		t.Fatalf("expected stale SingletonLock to be cleared")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Cookies")); err != nil {
+		t.Fatalf("expected Cookies to be preserved: %v", err)
+	}
+	release()
+
+	// Active session keeps its persistent dir intact and blocks duplicate reuse
+	// without deleting files that might belong to the running Chromium process.
+	m.sessions["sess-persistent"] = &Session{info: Info{ID: "sess-persistent"}, directory: dir, persistent: true}
+	activeLock := filepath.Join(dir, "SingletonLock")
+	if err := os.WriteFile(activeLock, []byte("active"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, reused, _, err := m.reservePersistentProfileDir("../proj/a", "browser:proj:slot/1"); err != nil || reused {
+		t.Fatalf("expected in-use persistent profile to refuse concurrent reuse")
+	}
+	if _, err := os.Stat(activeLock); err != nil {
+		t.Fatalf("in-use profile lock was removed: %v", err)
+	}
+	if !m.Close("sess-persistent") {
+		t.Fatal("expected Close to return true")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Cookies")); err != nil {
+		t.Fatalf("expected persistent profile to survive Close: %v", err)
+	}
+
+	// Ephemeral session directory is removed on Close.
+	ephDir := t.TempDir()
+	m.sessions["sess-ephemeral"] = &Session{info: Info{ID: "sess-ephemeral"}, directory: ephDir, persistent: false}
+	if !m.Close("sess-ephemeral") {
+		t.Fatal("expected Close on ephemeral session to return true")
+	}
+	if _, err := os.Stat(ephDir); !os.IsNotExist(err) {
+		t.Fatalf("expected ephemeral dir to be removed on Close")
+	}
+}
+
+func TestPersistentBrowserProfileReservationIsAtomic(t *testing.T) {
+	m := NewManager()
+	m.SetProfileRoot(t.TempDir())
+
+	const contenders = 24
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var acquired int
+	var releases []func()
+	var firstErr error
+	for range contenders {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, ok, release, err := m.reservePersistentProfileDir("project", "profile")
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil && firstErr == nil {
+				firstErr = err
+			}
+			if ok {
+				acquired++
+				releases = append(releases, release)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for _, release := range releases {
+		release()
+	}
+	if firstErr != nil {
+		t.Fatalf("profile reservation failed: %v", firstErr)
+	}
+	if acquired != 1 {
+		t.Fatalf("concurrent reservations acquired profile %d times, want exactly once", acquired)
+	}
+}
+
+func TestPersistentBrowserProfileRepairsPermissions(t *testing.T) {
+	root := t.TempDir()
+	m := NewManager()
+	m.SetProfileRoot(root)
+
+	profileDir := filepath.Join(root, sanitizeProfileSegment("project"), sanitizeProfileSegment("profile"))
+	if err := os.MkdirAll(profileDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(profileDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir, ok, release, err := m.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok {
+		t.Fatalf("reserve existing profile failed: ok=%v err=%v", ok, err)
+	}
+	defer release()
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("existing profile directory mode = %04o, want 0700", info.Mode().Perm())
+	}
 }
 
 // A remote session cannot mutate the viewport while the desktop holds a lease.

@@ -45,15 +45,21 @@ no projeto correto.
 **Causa provável:** o terminal recebeu modos privados de teclado de uma TUI
 interrompida, ou o runtime persistido pertence a uma geração antiga do Nexus.
 
-**Solução:** execute `nexus doctor terminal` para ver os modos, a geração e a
-compatibilidade do runtime. Para emitir o reset seguro imediatamente, use
-`nexus doctor terminal --recover`; depois anexe novamente. Se o diagnóstico
-marcar a sessão como incompatível, recrie-a com `nexus codex --yolo`. O Nexus
-não encerra automaticamente o processo antigo.
+**Solução:** execute `nexus doctor terminal` para ver os modos, a geração, se o
+host/provider estão vivos (`process_status`) e se o attach é possível. Para
+emitir o reset seguro imediatamente, use `nexus doctor terminal --recover`;
+depois anexe novamente. Se o diagnóstico marcar `host-not-live` ou
+`provider-not-live`, recrie a sessão com `nexus codex --yolo`; o Nexus não
+encerra automaticamente o processo antigo. Uma linha `STALE` com host e provider
+vivos aparece como `recoverable-stale` e é recuperada ao anexar ou ao reiniciar
+o `nexus web`, sem exigir recriação. Fingerprints de binário são proveniência
+diagnóstica, não um bloqueio de attach: a identidade do processo vivo é provada
+por IPC (runtime ID, PIDs e gerações).
 
 **Como validar:** as setas, `Ctrl+C`, colagem e texto UTF-8 devem chegar ao
 provider sem relatórios de foco/CPR; `nexus doctor terminal --json` deve mostrar
-o runtime como `current-and-compatible` antes do attach.
+`host_live: true`, `process_status: live` (ou `recoverable-stale`) e
+`attachable: true` antes do attach.
 
 
 ### Se ainda aparecer `[A`, `[C`, `OA`, `[<...M` ou outro lixo no prompt

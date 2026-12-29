@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	stdruntime "runtime"
 	"strings"
 	"sync"
 	"time"
@@ -74,8 +73,8 @@ func storeBinaryFingerprint(path string, info os.FileInfo, fingerprint string) {
 // BinaryFingerprint is a content identity, not a timestamp. It detects an
 // in-place upgrade at the same path as well as a removed executable. The
 // content hash is memoized per on-disk version (path, size, mtime and file
-// identity) so repeated attach validations of the same executable do not
-// re-read a multi-megabyte binary on every WebSocket connection.
+// identity) so repeated identity recordings of the same executable do not
+// re-read a multi-megabyte binary.
 func BinaryFingerprint(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -119,96 +118,16 @@ func normalizedExecutablePath(path string) string {
 	return filepath.Clean(path)
 }
 
-func sameExecutablePath(left, right string) bool {
-	left = normalizedExecutablePath(left)
-	right = normalizedExecutablePath(right)
-	if left == "" || right == "" {
-		return false
-	}
-	if stdruntime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
-}
-
-// ValidateBinaryIdentity verifies both existence and recorded content. A
-// missing fingerprint is intentionally incompatible: sessions created before
-// binary identity was persisted must be recreated rather than attached
-// silently.
-func ValidateBinaryIdentity(path, fingerprint string) error {
-	if strings.TrimSpace(path) == "" || strings.TrimSpace(fingerprint) == "" {
-		return errors.New("binary identity is missing")
-	}
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("binary %q is unavailable: %w", path, err)
-	}
-	actual, err := BinaryFingerprint(path)
-	if err != nil {
-		return fmt.Errorf("read binary %q: %w", path, err)
-	}
-	if !strings.EqualFold(actual, strings.TrimSpace(fingerprint)) {
-		return fmt.Errorf("binary %q changed since the runtime was created", path)
-	}
-	return nil
-}
-
-// validateHostBinaryIdentity compares the recorded host identity to the running
-// Nexus binary. When both paths are the same, currentFingerprint already proves
-// the on-disk identity, so avoid reading a large executable twice per attach.
-func validateHostBinaryIdentity(currentPath, currentFingerprint, hostPath, hostFingerprint string) error {
-	if !sameExecutablePath(currentPath, hostPath) {
-		if err := ValidateBinaryIdentity(hostPath, hostFingerprint); err != nil {
-			return fmt.Errorf("runtime host binary is incompatible: %w", err)
-		}
-		return errors.New("runtime host uses an older or different Nexus binary")
-	}
-	if strings.TrimSpace(hostFingerprint) == "" {
-		return errors.New("binary identity is missing")
-	}
-	if !strings.EqualFold(currentFingerprint, strings.TrimSpace(hostFingerprint)) {
-		return fmt.Errorf("binary %q changed since the runtime was created", hostPath)
-	}
-	return nil
-}
-
-// ValidateHostBinaryCompatibility checks whether a recorded SessionHost binary
-// matches the running Nexus binary without rejecting legacy mock/unrecorded
-// fixtures. It is called before claiming attention revisions so incompatible
-// hosts fail without consuming the revision.
-func ValidateHostBinaryCompatibility(session RuntimeSession) error {
-	if session.Transport == "mock" {
-		return nil
-	}
-	if strings.TrimSpace(session.HostBinaryPath) == "" && strings.TrimSpace(session.HostBinaryFingerprint) == "" {
-		return nil
-	}
-	if err := ValidateBinaryIdentity(session.HostBinaryPath, session.HostBinaryFingerprint); err != nil {
-		return fmt.Errorf("runtime host binary is incompatible: %w", err)
-	}
-	currentHost, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("resolve current Nexus binary: %w", err)
-	}
-	currentFingerprint, err := BinaryFingerprint(currentHost)
-	if err != nil {
-		return fmt.Errorf("read current Nexus binary: %w", err)
-	}
-	return validateHostBinaryIdentity(
-		currentHost,
-		currentFingerprint,
-		session.HostBinaryPath,
-		session.HostBinaryFingerprint,
-	)
-}
-
-// ValidateAttachCompatibility is the fail-closed attach gate shared by CLI
-// and Web. It never kills the runtime; callers mark it stale and ask the user
-// to recreate the session when it fails.
+// ValidateAttachCompatibility performs registry-local liveness checks for
+// diagnostics and test fixtures. Cross-process attach must still prove the
+// live SessionHost process identity through IPC (ValidateLiveProcessIdentity);
+// recorded binary fingerprints are diagnostic provenance, not a compatibility
+// gate, so upgrading Nexus never invalidates an already-running session.
 func ValidateAttachCompatibility(session RuntimeSession) error {
 	if session.Transport == "mock" {
 		return nil
 	}
-	if !session.IsActive() {
+	if !session.IsActive() && session.State != StateStale {
 		return fmt.Errorf("runtime state is %s", session.State)
 	}
 	if !session.HostLive() {
@@ -219,34 +138,6 @@ func ValidateAttachCompatibility(session RuntimeSession) error {
 	}
 	if session.PID <= 0 || !IsProcessAlive(session.PID) {
 		return errors.New("runtime provider PID is not alive")
-	}
-	if err := ValidateBinaryIdentity(session.HostBinaryPath, session.HostBinaryFingerprint); err != nil {
-		return fmt.Errorf("runtime host binary is incompatible: %w", err)
-	}
-	currentHost, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("resolve current Nexus binary: %w", err)
-	}
-	currentFingerprint, err := BinaryFingerprint(currentHost)
-	if err != nil {
-		return fmt.Errorf("read current Nexus binary: %w", err)
-	}
-	if err := validateHostBinaryIdentity(
-		currentHost,
-		currentFingerprint,
-		session.HostBinaryPath,
-		session.HostBinaryFingerprint,
-	); err != nil {
-		return err
-	}
-	if processPath, err := ProcessExecutablePath(session.HostPID); err == nil && processPath != "" && !sameExecutablePath(processPath, session.HostBinaryPath) {
-		return fmt.Errorf("runtime host PID %d belongs to a different binary", session.HostPID)
-	}
-	if session.ProviderBinaryPath == "" || session.ProviderBinaryFingerprint == "" {
-		return errors.New("provider binary identity is missing")
-	}
-	if err := ValidateBinaryIdentity(session.ProviderBinaryPath, session.ProviderBinaryFingerprint); err != nil {
-		return fmt.Errorf("provider binary is incompatible: %w", err)
 	}
 	return nil
 }

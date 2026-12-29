@@ -295,8 +295,34 @@ func TestAttentionResponseLeavesRevisionAvailableOnUnknownCommandHost(t *testing
 	}
 }
 
-func TestAttentionResponseRejectsIncompatibleHostBinaryBeforeClaim(t *testing.T) {
-	runtimeID := fmt.Sprintf("attention-bin-mismatch-%d", time.Now().UnixNano())
+func TestAttentionResponseAllowsHostWithStaleRecordedBinaryFingerprint(t *testing.T) {
+	runtimeID := fmt.Sprintf("attention-bin-upgraded-%d", time.Now().UnixNano())
+	listener, err := protocol.Listen(runtimeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer conn.Close()
+		var request protocol.Request
+		if err := json.NewDecoder(conn).Decode(&request); err != nil {
+			return
+		}
+		if request.Command != protocol.CmdRespondToAttention {
+			response := protocol.NewErrorResponse("unexpected command")
+			response.ID = request.ID
+			_ = json.NewEncoder(conn).Encode(response)
+			return
+		}
+		_ = json.NewEncoder(conn).Encode(protocol.Response{
+			Version: protocol.ProtocolVersion, ID: request.ID, OK: true,
+		})
+	}()
+
 	path := t.TempDir() + "/runtimes.json"
 	reg := registry.NewRegistry(path)
 	session, expected := attentionRetrySession(runtimeID, false)
@@ -306,16 +332,15 @@ func TestAttentionResponseRejectsIncompatibleHostBinaryBeforeClaim(t *testing.T)
 		t.Fatal(err)
 	}
 	service := NewRuntimeApplicationService(reg, nil, nil)
-	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); !errors.Is(err, ErrAttentionHostIncompatible) {
-		t.Fatalf("incompatible host binary error=%v, want ErrAttentionHostIncompatible", err)
+	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); err != nil {
+		t.Fatalf("response to upgraded host with old recorded binary failed: %v", err)
 	}
 	stored, ok := reg.Get(runtimeID)
 	if !ok {
 		t.Fatal("runtime vanished from registry")
 	}
-	if stored.AttentionSubmittedRevision != 0 || stored.AttentionSubmission != nil {
-		t.Fatalf("incompatible host consumed revision: submitted=%d submission=%+v",
-			stored.AttentionSubmittedRevision, stored.AttentionSubmission)
+	if stored.AttentionSubmittedRevision != expected.Revision {
+		t.Fatalf("submitted revision = %d, want %d", stored.AttentionSubmittedRevision, expected.Revision)
 	}
 }
 
@@ -340,6 +365,73 @@ func TestAttentionResponseIdempotentReplaySucceedsAfterHostBinaryUpgrade(t *test
 	service := NewRuntimeApplicationService(reg, nil, nil)
 	if err := service.RespondToAttention(context.Background(), runtimeID, expected, "y"); err != nil {
 		t.Fatalf("idempotent replay after host binary upgrade failed: %v", err)
+	}
+}
+
+func TestAttentionChoiceLeavesRevisionAvailableOnUnsupportedHost(t *testing.T) {
+	for _, legacyError := range []string{
+		`unknown command "choose_interaction"`,
+		"STRUCTURED_INTERACTION_UNAVAILABLE",
+	} {
+		t.Run(legacyError, func(t *testing.T) {
+			runtimeID := fmt.Sprintf("attention-choice-legacy-%d", time.Now().UnixNano())
+			listener, err := protocol.Listen(runtimeID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+
+			var legacyPhase atomic.Bool
+			legacyPhase.Store(true)
+			go func() {
+				for {
+					conn, acceptErr := listener.Accept()
+					if acceptErr != nil {
+						return
+					}
+					go func() {
+						defer conn.Close()
+						var request protocol.Request
+						if err := json.NewDecoder(conn).Decode(&request); err != nil {
+							return
+						}
+						if legacyPhase.Load() {
+							response := protocol.NewErrorResponse(legacyError)
+							response.ID = request.ID
+							_ = json.NewEncoder(conn).Encode(response)
+							return
+						}
+						_ = json.NewEncoder(conn).Encode(protocol.Response{
+							Version: protocol.ProtocolVersion, ID: request.ID, OK: true,
+						})
+					}()
+				}
+			}()
+
+			path := t.TempDir() + "/runtimes.json"
+			reg := registry.NewRegistry(path)
+			session, expected := attentionRetrySession(runtimeID, true)
+			if err := reg.Register(session); err != nil {
+				t.Fatal(err)
+			}
+			service := NewRuntimeApplicationService(reg, nil, nil)
+			if err := service.ChooseAttention(context.Background(), runtimeID, expected, "deny"); !errors.Is(err, ErrAttentionHostIncompatible) {
+				t.Fatalf("legacy structured host error=%v, want ErrAttentionHostIncompatible", err)
+			}
+			stored, ok := reg.Get(runtimeID)
+			if !ok {
+				t.Fatal("runtime vanished from registry")
+			}
+			if stored.AttentionSubmittedRevision != 0 || stored.AttentionSubmission != nil {
+				t.Fatalf("legacy unsupported choice consumed revision: submitted=%d submission=%+v",
+					stored.AttentionSubmittedRevision, stored.AttentionSubmission)
+			}
+
+			legacyPhase.Store(false)
+			if err := service.ChooseAttention(context.Background(), runtimeID, expected, "deny"); err != nil {
+				t.Fatalf("retry against compatible host failed: %v", err)
+			}
+		})
 	}
 }
 

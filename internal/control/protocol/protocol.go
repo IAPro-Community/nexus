@@ -12,6 +12,11 @@ const ProtocolVersion = 1
 // request, excluding the line terminator.
 const MaxFrameSize = 64 * 1024
 
+// MaxTerminalHistoryBytes bounds the terminal output a SessionHost retains
+// for attach replay. The replay travels as one JSON-encoded RPC response, so
+// clients sizing their response buffer must account for JSON escaping.
+const MaxTerminalHistoryBytes = 3 * 1024 * 1024
+
 type CommandType string
 
 const (

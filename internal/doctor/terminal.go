@@ -13,16 +13,20 @@ import (
 )
 
 type TerminalRuntimeReport struct {
-	RuntimeID        string                 `json:"runtime_id"`
-	State            string                 `json:"state"`
-	HostPID          int                    `json:"host_pid,omitempty"`
-	HostGeneration   int64                  `json:"host_generation,omitempty"`
-	HostLive         bool                   `json:"host_live"`
-	BinaryGeneration string                 `json:"binary_generation,omitempty"`
-	BinaryStatus     string                 `json:"binary_status"`
-	Attachable       bool                   `json:"attachable"`
-	RecoveryAction   string                 `json:"recovery_action"`
-	Health           registry.RuntimeHealth `json:"health"`
+	RuntimeID        string `json:"runtime_id"`
+	State            string `json:"state"`
+	HostPID          int    `json:"host_pid,omitempty"`
+	HostGeneration   int64  `json:"host_generation,omitempty"`
+	HostLive         bool   `json:"host_live"`
+	BinaryGeneration string `json:"binary_generation,omitempty"`
+	// BinaryStatus reports only whether fingerprint provenance was recorded.
+	// It is never a compatibility gate; ProcessStatus and the live IPC
+	// handshake decide attachability.
+	BinaryStatus   string                 `json:"binary_status"`
+	ProcessStatus  string                 `json:"process_status"`
+	Attachable     bool                   `json:"attachable"`
+	RecoveryAction string                 `json:"recovery_action"`
+	Health         registry.RuntimeHealth `json:"health"`
 }
 
 type TerminalReport struct {
@@ -75,13 +79,16 @@ func BuildTerminalReport(fd int, sessions []registry.RuntimeSession) TerminalRep
 		if !session.IsActive() && session.State != registry.StateStale {
 			continue
 		}
+		hostLive := session.HostLive()
+		providerLive := session.Transport == "mock" || session.ProviderLive()
 		item := TerminalRuntimeReport{
 			RuntimeID:      session.RuntimeID,
 			State:          string(session.State),
 			HostPID:        session.HostPID,
 			HostGeneration: session.HostGeneration,
-			HostLive:       session.HostLive(),
-			BinaryStatus:   "incompatible",
+			HostLive:       hostLive,
+			BinaryStatus:   "missing",
+			ProcessStatus:  "inactive",
 			RecoveryAction: "recreate with nexus codex --yolo; old process is not terminated automatically",
 			Health:         registry.DiagnoseRuntimeHealth(session, time.Now().UTC()),
 		}
@@ -91,13 +98,25 @@ func BuildTerminalReport(fd int, sessions []registry.RuntimeSession) TerminalRep
 				fingerprint = fingerprint[:12]
 			}
 			item.BinaryGeneration = fingerprint
+			item.BinaryStatus = "recorded"
+		}
+		switch {
+		case !hostLive:
+			item.ProcessStatus = "host-not-live"
+		case !providerLive:
+			item.ProcessStatus = "provider-not-live"
+		case session.State == registry.StateStale:
+			item.ProcessStatus = "recoverable-stale"
+		case session.IsActive():
+			item.ProcessStatus = "live"
 		}
 		if err := registry.ValidateAttachCompatibility(session); err == nil {
-			item.BinaryStatus = "current-and-compatible"
 			item.Attachable = true
-			item.RecoveryAction = "none; attach is safe"
-		} else if !item.HostLive {
-			item.BinaryStatus = "stale-host-or-generation"
+			if item.ProcessStatus == "recoverable-stale" {
+				item.RecoveryAction = "none; attach or restart nexus web recovers the live STALE runtime"
+			} else {
+				item.RecoveryAction = "none; attach proves live process identity over IPC"
+			}
 		}
 		report.Runtimes = append(report.Runtimes, item)
 	}

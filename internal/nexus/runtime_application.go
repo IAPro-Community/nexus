@@ -76,6 +76,47 @@ func (s *RuntimeApplicationService) List(ctx context.Context) ([]registry.Runtim
 	return s.registry.List(), nil
 }
 
+// RecoverLiveStaleRuntimes verifies STALE rows whose SessionHost process is
+// still alive and restores the operational state reported by that host. The
+// process identity is proven over IPC (RuntimeID, PID and generations), so a
+// row marked STALE only because the Nexus binary changed can be recovered
+// without recreating the running provider session. It is best-effort and
+// bounded by ctx; dead or unresponsive hosts remain STALE.
+func (s *RuntimeApplicationService) RecoverLiveStaleRuntimes(ctx context.Context) int {
+	if s == nil || s.registry == nil {
+		return 0
+	}
+	recovered := 0
+	for _, sess := range s.registry.List() {
+		if sess.State != registry.StateStale || sess.Transport == "mock" || !sess.HostLive() {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			break
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		client, err := protocol.NewClientContext(probeCtx, sess.RuntimeID)
+		if err != nil {
+			cancel()
+			continue
+		}
+		status, statusErr := client.PingStatusContext(probeCtx)
+		_ = client.Close()
+		cancel()
+		if statusErr != nil || registry.ValidateLiveProcessIdentity(sess, status) != nil {
+			continue
+		}
+		hostState := registry.RuntimeState(status.State)
+		if !hostState.IsActive() {
+			continue
+		}
+		if ok, err := s.registry.RecoverStaleLiveRuntime(sess.RuntimeID, sess, hostState); err == nil && ok {
+			recovered++
+		}
+	}
+	return recovered
+}
+
 // ListVisible returns runtime sessions meant for dashboards and HUD surfaces.
 // Provider-scoped terminal plumbing is excluded; List keeps every record for
 // CLI, TUI and diagnostics.
@@ -107,6 +148,17 @@ func (s *RuntimeApplicationService) Cleanup(ctx context.Context) (cleaned, purge
 	cleaned += launcher.ReapOrphanHosts(s.registry.List())
 	if err := ctx.Err(); err != nil {
 		return cleaned, 0, err
+	}
+	// Persist any discovered provider session IDs into SQLite before inactive
+	// registry rows are purged, so post-reboot recovery never loses continuity.
+	if s.registry != nil && Default() != nil && Default().st != nil {
+		st := Default().st
+		for _, sess := range s.registry.List() {
+			if sess.IsActive() || strings.TrimSpace(sess.ProviderSessionID) == "" || strings.TrimSpace(sess.RuntimeID) == "" {
+				continue
+			}
+			_ = st.UpdateGenerationProviderSession(sess.RuntimeID, sess.ProviderSessionID)
+		}
 	}
 	purged, err = s.registry.PurgeInactive()
 	return cleaned, purged, err
@@ -230,8 +282,8 @@ var ErrAttentionInput = errors.New("invalid quick response input")
 // be resent. Retrying it only reads the persisted delivery outcome.
 var ErrAttentionDeliveryUncertain = errors.New("attention delivery uncertain")
 
-// ErrAttentionHostIncompatible means the running SessionHost binary does not
-// support the dedicated attention-response RPC, so the revision stays usable.
+// ErrAttentionHostIncompatible means the running SessionHost does not support
+// the requested attention-response command, so the revision stays usable.
 var ErrAttentionHostIncompatible = errors.New("runtime host does not support attention responses")
 
 func attentionOperationDigest(expected registry.AttentionResponseExpectation, operation registry.AttentionOperation, value string) string {
@@ -242,6 +294,25 @@ func attentionOperationDigest(expected registry.AttentionResponseExpectation, op
 	}{expected, operation, value})
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:])
+}
+
+// attentionCommandUnsupported reports whether a failed attention RPC means
+// the live host predates that command. Older hosts reply "unknown command";
+// structured interactions may additionally reply that the feature is
+// unavailable. Neither outcome proves the answer was delivered, so callers
+// must release the pending claim and leave the revision usable.
+func attentionCommandUnsupported(resp protocol.Response, err error, structured bool) bool {
+	if err == nil || resp.OK || resp.Version == 0 {
+		return false
+	}
+	message := strings.ToLower(resp.Error)
+	if message == "" {
+		message = strings.ToLower(err.Error())
+	}
+	if strings.Contains(message, "unknown command") {
+		return true
+	}
+	return structured && strings.Contains(message, "structured_interaction_unavailable")
 }
 
 func replayAttentionOutcome(claim registry.AttentionSubmissionClaim) error {
@@ -280,9 +351,10 @@ func (s *RuntimeApplicationService) RespondToAttention(
 		if sess.PromptKind == "yn" && !strings.EqualFold(input, "y") && !strings.EqualFold(input, "n") {
 			return ErrAttentionInput
 		}
-		if err := registry.ValidateHostBinaryCompatibility(sess); err != nil {
-			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
-		}
+		// Compatibility with an upgraded or older SessionHost is decided by the
+		// live RPC outcome below. A pre-response-command host returns
+		// "unknown command", which releases the revision without consuming it;
+		// recorded binary fingerprints are provenance, not a gate.
 	}
 	digest := attentionOperationDigest(expected, registry.AttentionOperationResponse, input)
 	claim, err := s.registry.ClaimAttentionOperation(runtimeID, expected, registry.AttentionOperationResponse, digest, "")
@@ -302,7 +374,7 @@ func (s *RuntimeApplicationService) RespondToAttention(
 	defer client.Close()
 	resp, err := client.SendContext(ctx, protocol.CmdRespondToAttention, protocol.AttentionResponsePayload{Text: input})
 	if err != nil {
-		if resp.Version != 0 && !resp.OK && strings.Contains(strings.ToLower(resp.Error), "unknown command") {
+		if attentionCommandUnsupported(resp, err, false) {
 			_ = s.registry.ReleaseAttentionOperation(runtimeID, expected, digest)
 			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
 		}
@@ -350,6 +422,10 @@ func (s *RuntimeApplicationService) ChooseAttention(
 		OptionID:      optionID,
 	})
 	if err != nil {
+		if attentionCommandUnsupported(response, err, true) {
+			_ = s.registry.ReleaseAttentionOperation(runtimeID, expected, digest)
+			return fmt.Errorf("%w: %v", ErrAttentionHostIncompatible, err)
+		}
 		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
 		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)
 	}

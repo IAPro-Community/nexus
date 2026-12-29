@@ -122,14 +122,19 @@ type RuntimeSession struct {
 	DynamicTitle               string               `json:"dynamic_title,omitempty"`
 }
 
-// IsActive returns true if the runtime is in an operational lifecycle state.
-func (s RuntimeSession) IsActive() bool {
-	switch s.State {
+// IsActive reports whether the state is an operational lifecycle state.
+func (s RuntimeState) IsActive() bool {
+	switch s {
 	case StateStarting, StateRunning, StateWaiting, StateApproval, StateDetached, StateHandoff:
 		return true
 	default:
 		return false
 	}
+}
+
+// IsActive returns true if the runtime is in an operational lifecycle state.
+func (s RuntimeSession) IsActive() bool {
+	return s.State.IsActive()
 }
 
 // ProviderLive reports provider-process liveness using the provider generation
@@ -183,6 +188,13 @@ const (
 	ScopeProject  = "project"
 	// The project terminal an agent was typed into.
 	LabelOpenedIn = "nexus.opened_in"
+	// Persistent shell window slot identity used to survive restarts/reboots.
+	LabelShellSlot = "nexus.shell_slot"
+	// Opt-in startup command pinned to a project shell slot.
+	LabelStartupCommand = "nexus.startup_command"
+	// Internal per-launch directives for shell restoration.
+	LabelRestoreSnapshot   = "nexus.restore_snapshot"
+	LabelRunStartupCommand = "nexus.run_startup_command"
 )
 
 // IsProviderScoped reports whether the session is provider plumbing only.

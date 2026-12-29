@@ -56,4 +56,11 @@ func TestBrowserRoutesUseSessionAndCSRF(t *testing.T) {
 	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "[]") {
 		t.Fatalf("authenticated list failed: %d (%s)", list.Code, list.Body.String())
 	}
+
+	// profile_id is accepted by the strict JSON decoder; an invalid URL still fails at validation (400).
+	withProfile := httptest.NewRecorder()
+	handler(withProfile, newRequest(http.MethodPost, `{"project_id":"p1","profile_id":"browser:p1:slot1","url":"file:///etc/passwd"}`, true, true))
+	if withProfile.Code != http.StatusBadRequest || strings.Contains(withProfile.Body.String(), "invalid browser session request") {
+		t.Fatalf("profile_id was rejected by request decoder: %d (%s)", withProfile.Code, withProfile.Body.String())
+	}
 }

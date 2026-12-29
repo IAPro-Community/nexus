@@ -286,6 +286,83 @@ func (r *Registry) UpdateState(runtimeID string, state RuntimeState) error {
 	return nil
 }
 
+// RecoverStaleLiveRuntime restores a STALE row to the operational state
+// reported by its live SessionHost after the caller verified the host's
+// process identity over IPC. It only applies when the row is still STALE and
+// still carries the exact recorded process identity, so a concurrent
+// transition or replacement generation is never overwritten.
+func (r *Registry) RecoverStaleLiveRuntime(runtimeID string, expected RuntimeSession, state RuntimeState) (bool, error) {
+	if !state.IsActive() {
+		return false, fmt.Errorf("runtime state %s is not active", state)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	recovered := false
+	notFound := false
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		if s.State != StateStale ||
+			s.PID != expected.PID ||
+			s.ProviderGeneration != expected.ProviderGeneration ||
+			s.HostPID != expected.HostPID ||
+			s.HostGeneration != expected.HostGeneration {
+			return
+		}
+		s.State = state
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+		recovered = true
+	})
+	if err != nil {
+		return false, err
+	}
+	if notFound {
+		return false, fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return recovered, nil
+}
+
+// MarkStaleIfProcessIdentity marks an active row STALE only while it still
+// carries the exact recorded process identity. A concurrent replacement or
+// transition is never overwritten, and terminal states are left untouched.
+func (r *Registry) MarkStaleIfProcessIdentity(runtimeID string, expected RuntimeSession) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	marked := false
+	notFound := false
+	err := r.saveLocked(func(fresh map[string]RuntimeSession) {
+		s, ok := fresh[runtimeID]
+		if !ok {
+			notFound = true
+			return
+		}
+		if !s.IsActive() ||
+			s.PID != expected.PID ||
+			s.ProviderGeneration != expected.ProviderGeneration ||
+			s.HostPID != expected.HostPID ||
+			s.HostGeneration != expected.HostGeneration {
+			return
+		}
+		s.State = StateStale
+		s.UpdatedAt = time.Now()
+		fresh[runtimeID] = s
+		marked = true
+	})
+	if err != nil {
+		return false, err
+	}
+	if notFound {
+		return false, fmt.Errorf("runtime %q not found", runtimeID)
+	}
+	return marked, nil
+}
+
 // TransitionState applies the runtime lifecycle contract. UpdateState remains
 // available for backward-compatible administrative reconciliation, while new
 // application paths should use this method to reject invalid jumps.

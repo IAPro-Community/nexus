@@ -243,7 +243,32 @@ func (h *NexusHandler) handleProjectShell(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "missing project id")
 		return
 	}
-	sess, err := h.nexus.StartProjectShell(r.Context(), projectID)
+	var body struct {
+		SlotID          string `json:"slot_id"`
+		Title           string `json:"title"`
+		Cwd             string `json:"cwd"`
+		StartupCommand  string `json:"startup_command"`
+		RestoreSnapshot bool   `json:"restore_snapshot"`
+	}
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "invalid shell launch body")
+			return
+		}
+	}
+	startupCmd := strings.TrimSpace(body.StartupCommand)
+	if len(startupCmd) > 1024 || strings.ContainsAny(startupCmd, "\r\n\x00") {
+		writeError(w, http.StatusBadRequest, "invalid startup_command")
+		return
+	}
+	sess, restoredCwd, err := h.nexus.StartProjectShellWithOptions(r.Context(), projectID, nexus.ProjectShellOptions{
+		SlotID:          strings.TrimSpace(body.SlotID),
+		Title:           strings.TrimSpace(body.Title),
+		Cwd:             strings.TrimSpace(body.Cwd),
+		StartupCommand:  startupCmd,
+		RestoreSnapshot: body.RestoreSnapshot,
+	})
 	if err != nil {
 		// A shell launch failure is an unavailable local runtime, not a
 		// resource conflict. Preserve the concrete error for the UI while
@@ -251,7 +276,7 @@ func (h *NexusHandler) handleProjectShell(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"runtime": sess})
+	writeJSON(w, http.StatusCreated, map[string]any{"runtime": sess, "restored_cwd": restoredCwd})
 }
 
 // handleProjectLayout GET/PUT /api/v1/projects/{id}/layout

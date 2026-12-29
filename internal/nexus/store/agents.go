@@ -348,6 +348,21 @@ func (s *Store) GenerationByRuntimeID(runtimeID string) (RuntimeGeneration, erro
 	return gens[0], nil
 }
 
+// UpdateGenerationProviderSession persists a provider session ID discovered
+// after launch so post-restart recovery can resume the real conversation.
+func (s *Store) UpdateGenerationProviderSession(runtimeID, providerSession string) error {
+	runtimeID = strings.TrimSpace(runtimeID)
+	providerSession = strings.TrimSpace(providerSession)
+	if runtimeID == "" || providerSession == "" {
+		return nil
+	}
+	_, err := s.db.Exec(
+		`UPDATE runtime_generations SET provider_session = ? WHERE runtime_id = ? AND (provider_session = '' OR provider_session != ?)`,
+		providerSession, runtimeID, providerSession,
+	)
+	return err
+}
+
 // AddLineage records an account/context handoff edge for an agent.
 func (s *Store) AddLineage(l LineageEntry) error {
 	if l.ID == "" {

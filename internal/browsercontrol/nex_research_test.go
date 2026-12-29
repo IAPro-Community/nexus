@@ -116,7 +116,7 @@ window.__nexP2PPromise = (async () => {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
 	createResearch := func(targetURL string) (*Session, error) {
-		info, createErr := m.createWithProxyPolicy(ctx, "fixture", targetURL, "", "", nil, true, localResearchFixtureProxyPolicy(t, server.URL))
+		info, createErr := m.createWithProxyPolicy(ctx, "fixture", targetURL, "", "", "", nil, true, localResearchFixtureProxyPolicy(t, server.URL))
 		if createErr != nil {
 			return nil, createErr
 		}
@@ -262,7 +262,7 @@ window.__nexP2PPromise = (async () => {
 	if err != nil {
 		t.Fatalf("source URL was not available without reading page content: %v", err)
 	}
-	researchInfo, err := p2pManager.createWithProxyPolicy(ctx, "fixture", sourceURL, "", "", nil, true, localResearchFixtureProxyPolicy(t, plainServer.URL))
+	researchInfo, err := p2pManager.createWithProxyPolicy(ctx, "fixture", sourceURL, "", "", "", nil, true, localResearchFixtureProxyPolicy(t, plainServer.URL))
 	if err != nil {
 		t.Fatal(err)
 	}

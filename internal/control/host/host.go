@@ -24,6 +24,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/control/terminal"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/profile"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
@@ -130,7 +131,7 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 		cfg:          cfg,
 		cmd:          cmd,
 		termBackend:  termBackend,
-		ringBuffer:   NewRingBuffer(3 * 1024 * 1024), // preserves bounded WebSocket output backlogs on reconnect
+		ringBuffer:   NewRingBuffer(protocol.MaxTerminalHistoryBytes), // preserves bounded WebSocket output backlogs on reconnect
 		fanout:       NewBoundedFanout(256),
 		clients:      make(map[net.Conn]bool),
 		clientIDs:    make(map[net.Conn]string),
@@ -303,6 +304,18 @@ func (sh *SessionHost) Start() error {
 	generation := time.Now().UnixNano()
 	sh.detector.SetRuntimeGeneration(generation, generation)
 
+	// Pre-seed previous scrollback for restored project shells before the
+	// stream reader starts so attaching clients see prior context above the
+	// new prompt.
+	if sh.isSlottedShell() && sh.session.Labels[registry.LabelRestoreSnapshot] == "1" {
+		if dataDir, dirErr := config.DataDir(); dirErr == nil {
+			if _, scrollback, loadErr := LoadTerminalSnapshot(dataDir, sh.session.Labels[registry.LabelShellSlot]); loadErr == nil && len(scrollback) > 0 {
+				sh.ringBuffer.Write(scrollback)
+				sh.ringBuffer.Write([]byte(RestoredSessionMarker))
+			}
+		}
+	}
+
 	// Drain terminal output independently and let lifecycle finalization wait for
 	// the reader to observe EOF. This prevents Windows cleanup from racing live
 	// ConPTY/pipe handles after the provider process has already exited.
@@ -354,6 +367,17 @@ func (sh *SessionHost) Start() error {
 
 	// Monitor process termination.
 	go sh.waitProcess()
+
+	// Periodically persist shell slot checkpoints (last CWD + bounded scrollback)
+	// so machine restarts restore terminal context seamlessly.
+	if sh.isSlottedShell() {
+		go sh.runShellSnapshotLoop()
+		if sh.session.Labels[registry.LabelRunStartupCommand] == "1" {
+			if startupCmd := strings.TrimSpace(sh.session.Labels[registry.LabelStartupCommand]); startupCmd != "" {
+				go sh.runShellStartupCommand(startupCmd)
+			}
+		}
+	}
 
 	// Session continuity discovery (PTY runtimes). Structured backends learn
 	// the provider session id from the provider protocol; terminal runtimes
@@ -742,6 +766,83 @@ func (sh *SessionHost) removeClient(conn net.Conn) {
 	sh.publishTerminalAuditEvents(auditEvents)
 }
 
+func (sh *SessionHost) isSlottedShell() bool {
+	return strings.EqualFold(strings.TrimSpace(sh.session.ProviderID), "shell") &&
+		sh.session.Labels != nil &&
+		strings.TrimSpace(sh.session.Labels[registry.LabelShellSlot]) != ""
+}
+
+func (sh *SessionHost) saveShellSnapshot() {
+	slotID := strings.TrimSpace(sh.session.Labels[registry.LabelShellSlot])
+	if slotID == "" {
+		return
+	}
+	dataDir, err := config.DataDir()
+	if err != nil {
+		return
+	}
+	cwd := ReadProcessCwd(sh.session.PID)
+	if cwd == "" {
+		cwd = sh.session.Workspace
+	}
+	meta := TerminalSnapshotMeta{
+		SlotID:    slotID,
+		ProjectID: sh.session.ProjectID,
+		Title:     sh.session.Title,
+		LastCwd:   cwd,
+		UpdatedAt: time.Now().UTC(),
+	}
+	_ = SaveTerminalSnapshot(dataDir, slotID, meta, sh.ringBuffer.ReplaySnapshot())
+}
+
+func (sh *SessionHost) runShellSnapshotLoop() {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	var lastLen int
+	var lastCwd string
+	for {
+		select {
+		case <-sh.doneChan:
+			return
+		case <-sh.stopChan:
+			sh.saveShellSnapshot()
+			return
+		case <-ticker.C:
+			scrollback := sh.ringBuffer.ReplaySnapshot()
+			cwd := ReadProcessCwd(sh.session.PID)
+			if len(scrollback) == lastLen && cwd == lastCwd {
+				continue
+			}
+			lastLen = len(scrollback)
+			lastCwd = cwd
+			sh.saveShellSnapshot()
+		}
+	}
+}
+
+func (sh *SessionHost) runShellStartupCommand(startupCmd string) {
+	if strings.ContainsAny(startupCmd, "\r\n\x00") || len(startupCmd) > 1024 {
+		return
+	}
+	timer := time.NewTimer(350 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-sh.stopChan:
+		return
+	case <-sh.doneChan:
+		return
+	}
+	sh.mu.RLock()
+	backend := sh.termBackend
+	state := sh.session.State
+	sh.mu.RUnlock()
+	if backend == nil || state != registry.StateRunning {
+		return
+	}
+	_, _ = backend.Write([]byte(startupCmd + "\r"))
+}
+
 func (sh *SessionHost) waitProcess() {
 	err := sh.termBackend.Wait()
 	<-sh.streamDone
@@ -757,6 +858,11 @@ func (sh *SessionHost) waitProcess() {
 	// Close the stateful input boundary before the terminal backend is torn down.
 	if sh.terminalInput != nil {
 		_ = sh.terminalInput.Close()
+	}
+
+	// Persist final shell checkpoint before closing the backend handle.
+	if sh.isSlottedShell() {
+		sh.saveShellSnapshot()
 	}
 
 	sh.mu.Lock()

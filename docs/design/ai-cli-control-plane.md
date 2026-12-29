@@ -168,7 +168,7 @@ sequenceDiagram
 | Preset | Shared Paths / Envs | Denied / Isolated Paths | Target Use Case |
 |---|---|---|---|
 | `strict` | Git user name/email config (read-only), `SSH_AUTH_SOCK` | `~/.ssh/*`, `~/.git-credentials`, `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.npmrc` | Hardened environments, untrusted models |
-| `developer` *(default)* | `.gitconfig`, `SSH_AUTH_SOCK`, `.npmrc` (read-only), development config directories | `~/.ssh` private key files, `.git-credentials`, `.kube`, `.docker` | Standard software development workflow |
+| `developer` *(default)* | `.gitconfig`, `SSH_AUTH_SOCK`, `.npmrc` (read-only), non-credential development config directories, allowlisted regenerable caches | `~/.ssh` private key files, `.git-credentials`, `.kube`, `.docker`, credential-bearing `~/.config` directories, non-allowlisted caches | Standard software development workflow |
 | `compat` | Host dotfiles (`.gitconfig`, `.ssh`, `.npmrc`, `.bashrc`) | Isolated profile keyrings & OAuth storage | Maximum backward compatibility |
 
 ---

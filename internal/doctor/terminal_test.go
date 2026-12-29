@@ -13,7 +13,7 @@ func TestBuildTerminalReportDescribesRecoveryContract(t *testing.T) {
 	t.Setenv("NEXUS_RUNTIME_ID", "rt-current")
 
 	report := BuildTerminalReport(-1, []registry.RuntimeSession{
-		{RuntimeID: "rt-current", State: registry.StateStale, HostPID: 1234},
+		{RuntimeID: "rt-current", State: registry.StateStale, HostPID: 99999999},
 		{RuntimeID: "rt-stopped", State: registry.StateStopped},
 	})
 
@@ -31,8 +31,47 @@ func TestBuildTerminalReportDescribesRecoveryContract(t *testing.T) {
 	if len(report.Runtimes) != 1 || report.Runtimes[0].RuntimeID != "rt-current" {
 		t.Fatalf("stale runtime should remain diagnosable, got %#v", report.Runtimes)
 	}
-	if report.Runtimes[0].Attachable || report.Runtimes[0].RecoveryAction == "" {
-		t.Fatalf("incompatible runtime must have an actionable recovery: %#v", report.Runtimes[0])
+	item := report.Runtimes[0]
+	if item.Attachable || item.RecoveryAction == "" || item.ProcessStatus != "host-not-live" || item.BinaryStatus != "missing" {
+		t.Fatalf("dead runtime must have an actionable recovery and truthful provenance: %#v", item)
+	}
+}
+
+func TestBuildTerminalReportReportsLiveProcessNotBinaryGate(t *testing.T) {
+	fingerprint := "deadbeefcafebabefeedface1234567890"
+	live := registry.RuntimeSession{
+		RuntimeID:             "rt-live",
+		State:                 registry.StateRunning,
+		PID:                   os.Getpid(),
+		HostPID:               os.Getpid(),
+		HostBinaryPath:        "/missing/old-nexus",
+		HostBinaryFingerprint: fingerprint,
+	}
+	recoverable := live
+	recoverable.RuntimeID = "rt-stale-live"
+	recoverable.State = registry.StateStale
+	deadProvider := live
+	deadProvider.RuntimeID = "rt-dead-provider"
+	deadProvider.PID = 99999999
+
+	report := BuildTerminalReport(-1, []registry.RuntimeSession{live, recoverable, deadProvider})
+	if len(report.Runtimes) != 3 {
+		t.Fatalf("expected three diagnosable runtimes, got %#v", report.Runtimes)
+	}
+
+	gotLive := report.Runtimes[0]
+	if !gotLive.Attachable || gotLive.ProcessStatus != "live" || gotLive.BinaryStatus != "recorded" ||
+		gotLive.BinaryGeneration != fingerprint[:12] || strings.Contains(gotLive.RecoveryAction, "recreate") {
+		t.Fatalf("live runtime with stale fingerprint must remain attachable: %#v", gotLive)
+	}
+	gotRecoverable := report.Runtimes[1]
+	if !gotRecoverable.Attachable || gotRecoverable.ProcessStatus != "recoverable-stale" ||
+		!strings.Contains(gotRecoverable.RecoveryAction, "recovers") {
+		t.Fatalf("live STALE runtime should be recoverable by attach: %#v", gotRecoverable)
+	}
+	gotDeadProvider := report.Runtimes[2]
+	if gotDeadProvider.Attachable || gotDeadProvider.ProcessStatus != "provider-not-live" {
+		t.Fatalf("dead provider must not be attachable: %#v", gotDeadProvider)
 	}
 }
 

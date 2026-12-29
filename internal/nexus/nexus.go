@@ -15,6 +15,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/events"
+	"github.com/IAPro-Community/nexus/internal/control/host"
 	"github.com/IAPro-Community/nexus/internal/control/ids"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
@@ -760,47 +761,135 @@ func traceProjectShellStage(stage string, started time.Time) {
 	}
 }
 
+// ProjectShellOptions configures restorable project shell launches without
+// creating an Agent or RuntimeGeneration.
+type ProjectShellOptions struct {
+	SlotID          string
+	Title           string
+	Cwd             string
+	StartupCommand  string
+	RestoreSnapshot bool
+}
+
 // StartProjectShell launches an ordinary shell rooted at the Project canonical
 // path. It does not create an Agent, ConfigRevision, lineage or RuntimeGeneration.
 func (n *Nexus) StartProjectShell(ctx context.Context, projectID string) (*registry.RuntimeSession, error) {
+	sess, _, err := n.StartProjectShellWithOptions(ctx, projectID, ProjectShellOptions{})
+	return sess, err
+}
+
+// StartProjectShellWithOptions launches a supervised project shell and
+// optionally binds it to a persistent slot with snapshot restore, validated
+// working directory recovery, and an opt-in startup command.
+func (n *Nexus) StartProjectShellWithOptions(ctx context.Context, projectID string, opts ProjectShellOptions) (*registry.RuntimeSession, string, error) {
 	started := time.Now()
 	traceProjectShellStage("start", started)
 	n.StartQuotaMonitor(ctx)
 	traceProjectShellStage("quota-monitor-started", started)
 	st, err := n.OpenProject()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	traceProjectShellStage("project-opened", started)
 	project, err := st.GetProject(projectID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	traceProjectShellStage("project-loaded", started)
 	if strings.TrimSpace(project.CanonicalPath) == "" {
-		return nil, fmt.Errorf("project canonical path is empty")
+		return nil, "", fmt.Errorf("project canonical path is empty")
 	}
 	info, err := os.Stat(project.CanonicalPath)
 	if err != nil {
-		return nil, fmt.Errorf("project canonical directory %q does not exist: %w", project.CanonicalPath, err)
+		return nil, "", fmt.Errorf("project canonical directory %q does not exist: %w", project.CanonicalPath, err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("project canonical path %q is not a directory", project.CanonicalPath)
+		return nil, "", fmt.Errorf("project canonical path %q is not a directory", project.CanonicalPath)
 	}
 	traceProjectShellStage("workspace-validated", started)
+
+	slotID := strings.TrimSpace(opts.SlotID)
+	title := strings.TrimSpace(opts.Title)
+	candidateCwd := strings.TrimSpace(opts.Cwd)
+	if slotID != "" && opts.RestoreSnapshot {
+		if dataDir, dirErr := config.DataDir(); dirErr == nil {
+			if meta, _, loadErr := host.LoadTerminalSnapshot(dataDir, slotID); loadErr == nil {
+				if candidateCwd == "" && strings.TrimSpace(meta.LastCwd) != "" {
+					candidateCwd = strings.TrimSpace(meta.LastCwd)
+				}
+				if title == "" && strings.TrimSpace(meta.Title) != "" {
+					title = strings.TrimSpace(meta.Title)
+				}
+			}
+		}
+	}
+	resolvedCwd := resolveShellCwdInsideProject(project.CanonicalPath, candidateCwd)
+	if title == "" {
+		title = "Shell · " + project.Name
+	}
+
+	var labels map[string]string
+	startupCmd := strings.TrimSpace(opts.StartupCommand)
+	if slotID != "" || opts.RestoreSnapshot || startupCmd != "" {
+		labels = make(map[string]string, 4)
+		if slotID != "" {
+			labels[registry.LabelShellSlot] = slotID
+		}
+		if opts.RestoreSnapshot {
+			labels[registry.LabelRestoreSnapshot] = "1"
+		}
+		if startupCmd != "" {
+			labels[registry.LabelStartupCommand] = startupCmd
+			labels[registry.LabelRunStartupCommand] = "1"
+		}
+	}
+
 	sess, err := n.launcher.Launch(ctx, launcher.LaunchOptions{
-		Title:       "Shell · " + project.Name,
+		Title:       title,
 		ProviderID:  "shell",
 		ProfileID:   "local",
-		Workspace:   project.CanonicalPath,
+		Workspace:   resolvedCwd,
 		ProjectID:   project.ID,
 		ProjectName: project.Name,
+		Labels:      labels,
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	traceProjectShellStage("launch-complete", started)
-	return sess, nil
+	return sess, resolvedCwd, nil
+}
+
+// resolveShellCwdInsideProject accepts candidateCwd only when it exists and
+// stays equal to or inside projectRoot (preventing traversal outside the
+// registered project directory). Otherwise it falls back to projectRoot.
+func resolveShellCwdInsideProject(projectRoot, candidateCwd string) string {
+	rootClean := filepath.Clean(strings.TrimSpace(projectRoot))
+	cand := strings.TrimSpace(candidateCwd)
+	if cand == "" {
+		return rootClean
+	}
+	candClean := filepath.Clean(cand)
+	if !filepath.IsAbs(candClean) {
+		candClean = filepath.Join(rootClean, candClean)
+	}
+	rootEval, err := filepath.EvalSymlinks(rootClean)
+	if err != nil {
+		rootEval = rootClean
+	}
+	candEval, err := filepath.EvalSymlinks(candClean)
+	if err != nil {
+		return rootClean
+	}
+	rel, err := filepath.Rel(rootEval, candEval)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return rootClean
+	}
+	info, err := os.Stat(candEval)
+	if err != nil || !info.IsDir() {
+		return rootClean
+	}
+	return candEval
 }
 
 // StartAgent launches a supervised runtime for an agent, records a config
@@ -866,6 +955,7 @@ func (n *Nexus) StartAgent(ctx context.Context, agentID, provider, profile strin
 	var previousGen *store.RuntimeGeneration
 	if prior, priorErr := st.CurrentGeneration(agentID); priorErr == nil {
 		previousGen = &prior
+		n.syncGenerationProviderSession(st, previousGen)
 	}
 	continuityLaunch, err := n.continuityForNextGeneration(ctx, agentCfg, previousGen)
 	if err != nil {
@@ -1196,6 +1286,25 @@ func (n *Nexus) EffectiveAgentState(agentID string) (string, error) {
 // CONTROL_API adapter) or starts a NEW SESSION (CONTEXT_RECOVERED_NEW_SESSION)
 // when no provider session is known. Without a prior generation, recovery is
 // refused — the caller must use StartAgent (P1).
+// syncGenerationProviderSession copies a provider session ID discovered by
+// SessionHost in runtimes.json back into runtime_generations so recovery after
+// a reboot or cleanup can still resume the real conversation.
+func (n *Nexus) syncGenerationProviderSession(st *store.Store, gen *store.RuntimeGeneration) {
+	if st == nil || gen == nil || strings.TrimSpace(gen.RuntimeID) == "" {
+		return
+	}
+	sess, ok := n.runtimeRegistry().Get(gen.RuntimeID)
+	if !ok {
+		return
+	}
+	discovered := strings.TrimSpace(sess.ProviderSessionID)
+	if discovered == "" || discovered == strings.TrimSpace(gen.ProviderSession) {
+		return
+	}
+	gen.ProviderSession = discovered
+	_ = st.UpdateGenerationProviderSession(gen.RuntimeID, discovered)
+}
+
 func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.RuntimeSession, error) {
 	unlock, err := n.lockAgentLifecycle(ctx, agentID)
 	if err != nil {
@@ -1214,6 +1323,7 @@ func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.Run
 
 	gen, gerr := st.CurrentGeneration(agentID)
 	if gerr == nil && gen.RuntimeID != "" {
+		n.syncGenerationProviderSession(st, &gen)
 		if n.runtimeAlive(gen.RuntimeID) {
 			// Idempotent recover: return the live session so clients can rebind
 			// the terminal without stop+start or an opaque 409.
@@ -1236,7 +1346,6 @@ func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.Run
 
 	provider := gen.Provider
 	profile := gen.Profile
-	sessionID := gen.ProviderSession
 
 	// If the agent was explicitly STOPPED, do not auto-recover (P0-5).
 	if agent.Status == store.AgentStopped {
@@ -1271,24 +1380,24 @@ func (n *Nexus) RecoverAgent(ctx context.Context, agentID string) (*registry.Run
 		agentCfg, _ = ParseAgentConfig(rev.Config)
 	}
 
-	var args []string
-	continuity := store.ContinuityNewSession
-	providerSessionID := ""
-
-	// When recovering after a process termination / host reboot, start a clean
-	// session unless the agent was explicitly configured with ContinuityPolicy == "native".
-	if strings.EqualFold(agentCfg.ContinuityPolicy, "native") && sessionID != "" {
-		if d, derr := n.controlDrivers().Get(provider); derr == nil {
-			prof := model.Profile{Name: profile, Provider: provider}
-			if can, _ := d.CanResume(ctx, prof, sessionID); can {
-				if ra, rerr := d.BuildResumeArgs(ctx, prof, sessionID); rerr == nil {
-					args = ra
-					continuity = store.ContinuityNativeResumeUnverified
-					providerSessionID = sessionID
-				}
-			}
-		}
+	if agentCfg.Provider == "" {
+		agentCfg.Provider = provider
 	}
+	if agentCfg.Profile == "" {
+		agentCfg.Profile = profile
+	}
+	continuityLaunch, cerr := n.continuityForNextGeneration(ctx, agentCfg, &gen)
+	if cerr != nil {
+		if strings.EqualFold(agentCfg.ContinuityPolicy, "native") {
+			agent.Status = store.AgentRecoverable
+			_ = st.UpdateAgent(agent)
+			return nil, fmt.Errorf("recover agent continuity: %w", cerr)
+		}
+		continuityLaunch = continuityLaunchFallback()
+	}
+	args := continuityLaunch.Args
+	continuity := continuityLaunch.Status
+	providerSessionID := continuityLaunch.ProviderSessionID
 
 	executionWorkspace, werr := n.resolveExecutionWorkspace(ctx, proj, agent, agentCfg)
 	if werr != nil {
@@ -1383,6 +1492,7 @@ func (n *Nexus) DeleteAgent(agentID, projectID string) error {
 	// Check for a live runtime generation.
 	gen, gerr := st.CurrentGeneration(agentID)
 	if gerr == nil && gen.RuntimeID != "" {
+		n.syncGenerationProviderSession(st, &gen)
 		if n.runtimeAlive(gen.RuntimeID) {
 			return fmt.Errorf("cannot delete agent %q: runtime %s is live (stop the agent first)", agent.Name, gen.RuntimeID)
 		}

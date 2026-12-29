@@ -453,9 +453,9 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	// PID/STARTING row is not enough on Windows when the named pipe was never
 	// created or its host is gone; prefer a fast HTTP 404 over a WebSocket
 	// error overlay ("Runtime do Agente desconectado"). Dialing first keeps
-	// the cheap liveness proof ahead of the multi-second binary identity
-	// checks, so a dead host fails fast instead of burning the client's lease
-	// budget on validation.
+	// the cheap liveness proof ahead of the IPC process identity handshake
+	// and history replay, so a dead host fails fast instead of burning the
+	// client's lease budget on validation.
 	traceDocsCaptureTerminalStage("pipe-dial-start")
 	client, err := dialAttachControl(sess, runtimeID)
 	if err != nil {
@@ -493,19 +493,20 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 
 	compatibilityStarted := time.Now()
 	traceDocsCaptureTerminalStage("attach-validation-start")
-	if err := registry.ValidateAttachCompatibility(sess); err != nil {
+	validatedSession, attachFailure := validateTerminalAttachSession(sess, client, reg)
+	if attachFailure != nil {
 		// Validate the WebSocket origin before changing registry state. Browser
 		// WebSocket errors hide HTTP response bodies, so return a structured
 		// protocol error after the upgrade for the UI to explain safe recovery.
 		_ = client.Close()
-		_ = reg.UpdateState(runtimeID, registry.StateStale)
 		_ = ws.WriteJSON(TerminalMessage{
 			Type: "error",
-			Code: "RUNTIME_ATTACH_INCOMPATIBLE",
-			Data: "Runtime compatibility validation failed.",
+			Code: attachFailure.code,
+			Data: attachFailure.data,
 		})
 		return
 	}
+	sess = validatedSession
 	if os.Getenv("NEXUS_DOCS_CAPTURE") == "1" {
 		log.Printf("nexus_docs_capture_diagnostic=attach_validation_elapsed=%s", time.Since(compatibilityStarted))
 	}
@@ -1454,6 +1455,23 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		}
 	}()
 	close(controlReady)
+
+	// Legacy SessionHosts ignore Observe on CmdAttach and hand the first
+	// attached stream the implicit writer lease. A passive/VIEW_ONLY browser
+	// stream must give that lease back explicitly; epoch 0 is a no-op on hosts
+	// that honor Observe and clears only this connection's implicit lease on
+	// older hosts. Keep this serialized with promotions through inputMu.
+	if clientIdentity.Observe {
+		inputMu.Lock()
+		if !broker.IsWriter(agentID, ws) {
+			if _, releaseErr := terminalControl.send(protocol.CmdLeaseRelease, terminalLeaseCommand{}); releaseErr != nil {
+				inputMu.Unlock()
+				stop()
+				return
+			}
+		}
+		inputMu.Unlock()
+	}
 
 	// A socket write only confirms that the request entered the pipe. Wait for
 	// SessionHost's correlated response before showing CONTROL to the browser.

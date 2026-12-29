@@ -29,6 +29,7 @@ func (s *Server) handleBrowserSessions(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ProjectID string `json:"project_id"`
 			URL       string `json:"url"`
+			ProfileID string `json:"profile_id,omitempty"`
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
 		d := json.NewDecoder(r.Body)
@@ -50,7 +51,9 @@ func (s *Server) handleBrowserSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx, cancel := contextWithTimeout(r, 35*time.Second)
 		defer cancel()
-		info, err := s.browsers.Create(ctx, req.ProjectID, req.URL)
+		info, err := s.browsers.CreateWithOptions(ctx, req.ProjectID, req.URL, browsercontrol.CreateOptions{
+			ProfileID: strings.TrimSpace(req.ProfileID),
+		})
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, err.Error())
 			return

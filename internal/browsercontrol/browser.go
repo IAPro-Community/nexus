@@ -5,6 +5,7 @@ package browsercontrol
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -24,15 +25,22 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/gorilla/websocket"
 )
 
 const MaxSessions = 4
 const chromiumDisableExtensionsFlag = "--disable-extensions"
 
+// CreateOptions configures optional browser session creation settings.
+type CreateOptions struct {
+	ProfileID string
+}
+
 type Info struct {
 	ID             string    `json:"id"`
 	ProjectID      string    `json:"project_id"`
+	ProfileID      string    `json:"profile_id,omitempty"`
 	URL            string    `json:"url"`
 	Title          string    `json:"title,omitempty"`
 	Width          int       `json:"width"`
@@ -145,6 +153,7 @@ type Session struct {
 	cmd                          *exec.Cmd
 	done                         chan struct{}
 	directory                    string
+	persistent                   bool
 	researchOnly                 bool
 	researchP2PBlocked           bool
 	researchProxy                *researchEgressProxy
@@ -181,13 +190,146 @@ type cdpProtocolError struct {
 func (e cdpProtocolError) Error() string { return e.message }
 
 type Manager struct {
-	runtimeMu       sync.Mutex
-	mu              sync.RWMutex
-	sessions        map[string]*Session
-	pending         int
-	closing         bool
-	grants          map[[32]byte]grantEntry
-	previewRegistry *RuntimePreviewRegistry
+	runtimeMu           sync.Mutex
+	mu                  sync.RWMutex
+	sessions            map[string]*Session
+	pending             int
+	closing             bool
+	profileRoot         string
+	profileReservations map[string]struct{}
+	grants              map[[32]byte]grantEntry
+	previewRegistry     *RuntimePreviewRegistry
+}
+
+// SetProfileRoot overrides where persistent browser profiles are stored.
+// Tests use this to isolate profile directories from the user's DataDir.
+func (m *Manager) SetProfileRoot(dir string) {
+	m.mu.Lock()
+	m.profileRoot = strings.TrimSpace(dir)
+	m.mu.Unlock()
+}
+
+func (m *Manager) resolveProfileRoot() (string, error) {
+	m.mu.RLock()
+	root := m.profileRoot
+	m.mu.RUnlock()
+	if root != "" {
+		return root, nil
+	}
+	dataDir, err := config.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "browser-profiles"), nil
+}
+
+func sanitizeProfileSegment(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	changed := false
+	for _, r := range trimmed {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+			changed = true
+		}
+	}
+	stem := b.String()
+	if stem == "" || stem == "." || stem == ".." || strings.Contains(stem, "..") || strings.HasPrefix(stem, ".") || len(stem) > 80 || changed {
+		sum := sha256.Sum256([]byte(trimmed))
+		prefix := stem
+		if len(prefix) > 32 {
+			prefix = prefix[:32]
+		}
+		prefix = strings.Trim(strings.ReplaceAll(prefix, "..", "_"), "._")
+		if prefix == "" {
+			prefix = "profile"
+		}
+		return prefix + "-" + hex.EncodeToString(sum[:8])
+	}
+	return stem
+}
+
+func ensurePrivateProfileDirectory(path string) error {
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("browser profile path must be a real directory: %s", path)
+	}
+	if err := os.Chmod(path, 0700); err != nil {
+		return err
+	}
+	return nil
+}
+
+// reservePersistentProfileDir atomically reserves a profile path for this
+// manager until the caller has either registered its live session or failed.
+// The release function must be called on every return path.
+func (m *Manager) reservePersistentProfileDir(projectID, profileID string) (string, bool, func(), error) {
+	projSeg := sanitizeProfileSegment(projectID)
+	profSeg := sanitizeProfileSegment(profileID)
+	if projSeg == "" || profSeg == "" {
+		return "", false, nil, nil
+	}
+	root, err := m.resolveProfileRoot()
+	if err != nil {
+		return "", false, nil, err
+	}
+	dir := filepath.Join(root, projSeg, profSeg)
+	m.mu.Lock()
+	inUse := false
+	for _, existing := range m.sessions {
+		if existing.directory == dir {
+			inUse = true
+			break
+		}
+	}
+	if _, reserved := m.profileReservations[dir]; reserved {
+		inUse = true
+	}
+	if inUse {
+		m.mu.Unlock()
+		return "", false, nil, nil
+	}
+	if m.profileReservations == nil {
+		m.profileReservations = make(map[string]struct{})
+	}
+	m.profileReservations[dir] = struct{}{}
+	m.mu.Unlock()
+
+	var releaseOnce sync.Once
+	release := func() {
+		releaseOnce.Do(func() {
+			m.mu.Lock()
+			delete(m.profileReservations, dir)
+			m.mu.Unlock()
+		})
+	}
+	for _, path := range []string{root, filepath.Dir(dir), dir} {
+		if err := ensurePrivateProfileDirectory(path); err != nil {
+			release()
+			return "", false, nil, err
+		}
+	}
+	clearStaleProfileLocks(dir)
+	return dir, true, release, nil
+}
+
+func clearStaleProfileLocks(dir string) {
+	for _, name := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket", "DevToolsActivePort"} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
 }
 
 func NewManager() *Manager { return NewManagerWithRuntimePreviewInspector(nil) }
@@ -579,7 +721,11 @@ func resolveChromeUserAgent(binary string) string {
 }
 
 func (m *Manager) Create(ctx context.Context, projectID, initialURL string) (Info, error) {
-	return m.create(ctx, projectID, initialURL, "", "", nil)
+	return m.CreateWithOptions(ctx, projectID, initialURL, CreateOptions{})
+}
+
+func (m *Manager) CreateWithOptions(ctx context.Context, projectID, initialURL string, opts CreateOptions) (Info, error) {
+	return m.createWithProfile(ctx, projectID, initialURL, opts.ProfileID, "", "", nil)
 }
 
 // CreateNexResearchSession starts a disposable, empty-profile Browser session
@@ -590,7 +736,7 @@ func (m *Manager) CreateNexResearchSession(ctx context.Context, projectID, initi
 	if cleanURL == "" {
 		return Info{}, ErrNexResearchUnavailable
 	}
-	info, err := m.createWithProxyPolicy(ctx, projectID, cleanURL, "", "", nil, true, researchProxyPolicy{})
+	info, err := m.createWithProxyPolicy(ctx, projectID, cleanURL, "", "", "", nil, true, researchProxyPolicy{})
 	if err != nil {
 		return Info{}, err
 	}
@@ -599,10 +745,18 @@ func (m *Manager) CreateNexResearchSession(ctx context.Context, projectID, initi
 }
 
 func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry) (Info, error) {
-	return m.createWithProxyPolicy(ctx, projectID, initialURL, ownerRuntimeID, previewOrigin, previewRegistry, false, researchProxyPolicy{})
+	return m.createWithProfile(ctx, projectID, initialURL, "", ownerRuntimeID, previewOrigin, previewRegistry)
 }
 
-func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialURL, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry, researchOnly bool, proxyPolicy researchProxyPolicy) (Info, error) {
+func (m *Manager) createWithProfile(ctx context.Context, projectID, initialURL, profileID, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry) (Info, error) {
+	return m.createWithPolicy(ctx, projectID, initialURL, profileID, ownerRuntimeID, previewOrigin, previewRegistry, false)
+}
+
+func (m *Manager) createWithPolicy(ctx context.Context, projectID, initialURL, profileID, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry, researchOnly bool) (Info, error) {
+	return m.createWithProxyPolicy(ctx, projectID, initialURL, profileID, ownerRuntimeID, previewOrigin, previewRegistry, researchOnly, researchProxyPolicy{})
+}
+
+func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialURL, profileID, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry, researchOnly bool, proxyPolicy researchProxyPolicy) (Info, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return Info{}, errors.New("project_id required")
 	}
@@ -638,19 +792,42 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 	if err != nil {
 		return Info{}, err
 	}
-	directory, err := os.MkdirTemp("", "nexus-chromium-")
-	if err != nil {
-		return Info{}, err
+	var directory string
+	var persistent bool
+	if ownerRuntimeID == "" && !researchOnly && strings.TrimSpace(profileID) != "" {
+		pDir, ok, release, pErr := m.reservePersistentProfileDir(projectID, profileID)
+		if pErr != nil {
+			return Info{}, fmt.Errorf("reserve browser profile: %w", pErr)
+		}
+		if !ok {
+			return Info{}, errors.New("browser profile is already in use")
+		}
+		defer release()
+		directory = pDir
+		persistent = true
 	}
-	if err := os.Chmod(directory, 0700); err != nil {
+	if directory == "" {
+		directory, err = os.MkdirTemp("", "nexus-chromium-")
+		if err != nil {
+			return Info{}, err
+		}
+		if err := os.Chmod(directory, 0700); err != nil {
+			_ = os.RemoveAll(directory)
+			return Info{}, err
+		}
+	}
+	removeDirOnExit := func() {
+		if persistent {
+			clearStaleProfileLocks(directory)
+			return
+		}
 		_ = os.RemoveAll(directory)
-		return Info{}, err
 	}
 	var researchProxy *researchEgressProxy
 	if researchOnly {
 		researchProxy, err = newResearchEgressProxy(proxyPolicy)
 		if err != nil {
-			_ = os.RemoveAll(directory)
+			removeDirOnExit()
 			return Info{}, fmt.Errorf("start Research egress proxy: %w", err)
 		}
 	}
@@ -675,7 +852,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		if researchProxy != nil {
 			researchProxy.Close()
 		}
-		_ = os.RemoveAll(directory)
+		removeDirOnExit()
 		return Info{}, err
 	}
 	done := make(chan struct{})
@@ -686,7 +863,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		if researchProxy != nil {
 			researchProxy.Close()
 		}
-		_ = os.RemoveAll(directory)
+		removeDirOnExit()
 	}
 	deadline := time.NewTimer(25 * time.Second)
 	defer deadline.Stop()
@@ -702,7 +879,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 			if researchProxy != nil {
 				researchProxy.Close()
 			}
-			_ = os.RemoveAll(directory)
+			removeDirOnExit()
 			return Info{}, errors.New("chromium exited before DevTools became ready")
 		case <-deadline.C:
 			cleanup()
@@ -722,11 +899,11 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		}
 	}
 	s := &Session{
-		info:          Info{ID: id, ProjectID: projectID, URL: initialURL, Width: 1280, Height: 800, OwnerRuntimeID: ownerRuntimeID, LastActiveAt: time.Now()},
+		info:          Info{ID: id, ProjectID: projectID, ProfileID: strings.TrimSpace(profileID), URL: initialURL, Width: 1280, Height: 800, OwnerRuntimeID: ownerRuntimeID, LastActiveAt: time.Now()},
 		previewOrigin: previewOrigin, previewRegistry: previewRegistry,
 		wsURL: ws, researchMainTargetID: researchPageTargetID(ws), researchExtensionsDisabled: true,
-		cmd: cmd, done: done, directory: directory, researchOnly: researchOnly,
-		researchP2PBlocked: researchOnly, researchProxy: researchProxy,
+		cmd: cmd, done: done, directory: directory, persistent: persistent, researchOnly: researchOnly,
+		researchProxy: researchProxy,
 	}
 	if ownerRuntimeID != "" {
 		s.onPreviewViolation = func() { m.Close(id) }
@@ -749,6 +926,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		}
 		s.researchNetworkGuard = true
 		s.researchNetworkGuardReady = true
+		s.researchP2PBlocked = true
 	}
 	s.researchTargetsSeen = setupResearchTargetMonitor(ctx, port, s)
 	_ = s.call(ctx, "Network.setUserAgentOverride", map[string]any{
@@ -875,7 +1053,9 @@ func (m *Manager) Close(id string) bool {
 	if s.researchProxy != nil {
 		s.researchProxy.Close()
 	}
-	if s.directory != "" {
+	if s.persistent {
+		clearStaleProfileLocks(s.directory)
+	} else if s.directory != "" {
 		_ = os.RemoveAll(s.directory)
 	}
 	s.mu.Unlock()
