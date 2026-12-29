@@ -92,7 +92,7 @@ Checkpoint de segurança: commit 879dffa0fe2c76114284e5a0d82939a180e050a atualiz
 
 ### 2026-12-29 15:17Z — runner Wayland e guard do agregador
 
-Entregues o runner GNOME 50 funcional, testes de contrato, integração no CI e documentação do limite headless. A revisão independente encontrou e corrigiu três falsos caminhos: fechar popup destacado sem comprovar seu desaparecimento, deixar o agregador aceitar matriz Wayland sem recibo e retornar sucesso com perfil privado ainda montado. O entry point interno bloqueia chamadas diretas sem o marcador do controlador; o marcador evita uso acidental, sem ser uma fronteira de segurança.
+Entregues no commit `432d4753d4a14f28c281ffd32489fb3c887fb138` o runner GNOME 50 funcional, testes de contrato, integração no CI e documentação do limite headless. A revisão independente encontrou e corrigiu três falsos caminhos: fechar popup destacado sem comprovar seu desaparecimento, deixar o agregador aceitar matriz Wayland sem recibo e retornar sucesso com perfil privado ainda montado. O entry point interno bloqueia chamadas diretas sem o marcador do controlador; o marcador evita uso acidental, sem ser uma fronteira de segurança. A árvore limpa e os testes foram confirmados nesse SHA após o commit.
 
 Passaram: 15 testes do runner, 11 do agregador, 7 do guard de fonte, 6 do controlador, sintaxe da extensão, YAML CI, `git diff --check` e `docs-verify --defer-visual-provenance` (331 Markdown/33 arquivos). Nada foi executado em compositor/HUD; sem build nativo nem evidência funcional.
 
