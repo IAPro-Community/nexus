@@ -83,6 +83,52 @@ func TestSharedObservationsViewerFlow(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSharingTwoAuthenticatedClientsObserveRevocation(t *testing.T) {
+	owner, srv, csrf := csrfClient(t)
+	viewer, viewerCSRF := authenticatedTestClient(t, srv)
+	if csrf == viewerCSRF {
+		t.Fatal("expected independent authenticated sessions")
+	}
+	base := srv.URL()
+	project := createCollisionProject(t, owner, base, t.TempDir(), csrf)
+	grant := createShareGrant(t, owner, base, project, csrf)
+	check := func(want int) {
+		t.Helper()
+		resp, err := viewer.Get(base + "/api/v1/shared/observations?grant=" + grant.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("viewer got %d, want %d", resp.StatusCode, want)
+		}
+		if want == http.StatusOK {
+			var body struct {
+				ProjectID string `json:"project_id"`
+				Role      string `json:"role"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.ProjectID != project || body.Role != nexus.ShareRoleViewer {
+				t.Fatal("viewer received wrong project or permissions")
+			}
+		}
+	}
+	check(http.StatusOK)
+	req, err := http.NewRequest(http.MethodDelete, base+"/api/v1/projects/"+project+"/shares/"+grant.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(csrfHeaderName, csrf)
+	resp, err := owner.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("revoke returned %d", resp.StatusCode)
+	}
+	check(http.StatusForbidden)
+}
+
 func TestSharedObservationsRejectsUnknownGrantAndMissingParam(t *testing.T) {
 	client, srv, _ := csrfClient(t)
 	res, err := http.Get(srv.URL() + "/api/v1/shared/observations?grant=deadbeef")
