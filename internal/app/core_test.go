@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func TestCoreStopRunsNexusShutdownAfterHTTPShutdownFailure(t *testing.T) {
@@ -32,6 +34,14 @@ func TestCoreLifecycle(t *testing.T) {
 	// otherwise touch the real OS keyring and the developer installation lock.
 	t.Setenv("NEXUS_REMOTE_CONNECT_SDK", "0")
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_STATE_DIR", t.TempDir())
+	nexus.ResetDefaultForTest()
+	t.Cleanup(nexus.ResetDefaultForTest)
+	// Account for a fresh database and all migrations before timing the HTTP lifecycle.
+	if nexus.Default().Store() == nil {
+		t.Fatal("failed to initialize isolated store")
+	}
 	core, err := NewCore(CoreConfig{
 		Host:   "127.0.0.1",
 		Port:   0, // ephemeral port
@@ -52,6 +62,8 @@ func TestCoreLifecycle(t *testing.T) {
 	select {
 	case <-core.Ready():
 		// Core is listening
+	case err := <-errChan:
+		t.Fatalf("Core exited before readiness: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for Core to be ready")
 	}
