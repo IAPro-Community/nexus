@@ -1277,9 +1277,12 @@ func (h *NexusHandler) resolveNexAssistantReference(
 	if !found {
 		return nexAssistantReferenceUnavailable(language, projectID, "REFERENCE_CONTEXT_MISSING"), true
 	}
-	previousBase, previousWindow := parseNexAssistantQueryWindow(strings.TrimPrefix(normalizeNexIntent(previousMessage), "nex "), timeZone, time.Now())
-	previousKind, matched := nexAssistantCoreQueryKind(previousBase)
-	if !matched && !nexNextAgentPage(previousBase) {
+	// Use the same parser as the original query so compound questions and
+	// courtesy suffixes retain their time window when a citation is revisited.
+	previousPrompt := strings.TrimPrefix(normalizeNexIntent(previousMessage), "nex ")
+	previousKind, previousWindow, matched := parseNexLocalQuestion(previousPrompt, timeZone, time.Now())
+	previousPage := nexNextAgentPage(previousPrompt)
+	if !matched && !previousPage {
 		return nexAssistantReferenceUnavailable(language, projectID, "REFERENCE_CONTEXT_UNSUPPORTED"), true
 	}
 	var previousIDs []string
@@ -1302,7 +1305,7 @@ func (h *NexusHandler) resolveNexAssistantReference(
 	selectedID := previousIDs[reference.index]
 	var current nexAssistantCoreQueryResult
 	var err error
-	if previousWindow == nil && (previousKind == "agents" || nexNextAgentPage(previousBase)) {
+	if previousWindow == nil && (previousKind == "agents" || previousPage) {
 		// A cited agent can move to another page without leaving this scope.
 		_, err = h.nexAssistantQueryStore(ctx, projectID)
 		matched = state.ProjectID == projectID
