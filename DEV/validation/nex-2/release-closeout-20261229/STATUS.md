@@ -195,3 +195,12 @@ Still open: active soak completion, final candidate/version decision, same-SHA q
 ## Update — local workflow fix committed (2026-12-29 20:34 UTC)
 
 The workflow and closeout changes above are now recorded in a local Conventional Commit, `fix(release): gate NEX binary artifact uploads`, on `release/v1.0.0`. It has not been pushed. The four concurrent Go changes remain outside the commit and unchanged. No tag, release, public deployment, artifact deletion, readiness change, or owner approval was performed.
+
+## Update — pushed workflow gate and exact-SHA CI result (2026-12-29 21:29 UTC)
+
+- `fix(release): gate NEX binary artifact uploads` is now the remote `release/v1.0.0` head at `c3b6c2e3a24fb3d7169910d39e4c0841bbb787e5`. The 20:34 UTC entry above records the state at that time; it was pushed later.
+- GitHub Actions run `52609672327` completed successfully on that exact SHA. Security, frontend format/lint/styles/typecheck/unit/build, cross-platform compile guard, Linux E2E, browser E2E/Axe/visual smoke, Linux desktop build, GoReleaser snapshot build, and DEB installation smoke passed. Windows/macOS native certification and native seal were skipped because NEX readiness did not pass.
+- The run produced `nexus-v1-workspace-acceptance-c3b6c2e3a24fb3d7169910d39e4c0841bbb787e5`. Its Linux record is `blocked`: 47 features passed, zero failed, and only `cross-platform-exact-sha` is blocked. This is Linux Agent Workspace evidence, not NEX native HUD certification or cross-platform release approval.
+- Artifacts are the workspace acceptance JSON, CLI-only `snapshot-dist`, HUD Web test evidence, and documentation visual captures. There is no `desktop-linux`, `native-windows`, or `native-macos` binary artifact for this SHA; the NEX upload gate held them back.
+- The readiness verifier still reports `BLOCKED` (4 `PASSED`, 7 `WAIVED_BY_OWNER`) and public Site false. The user-scoped soak remains active on older SHA `3c94036f`; it does not certify `c3b6c2e`.
+- No NEX readiness, release target/version, identity, approval, tag, release, or Site deployment was changed. The local branch has since advanced beyond `c3b6c2e` with concurrent quota/web work; those changes are outside this snapshot and must be validated before any later candidate freeze.
