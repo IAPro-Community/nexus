@@ -23,6 +23,20 @@ function browserTimeZone(): string {
   }
 }
 
+// Legacy Cores ignore conversation_id. A named operation must fail on those
+// Cores even if one replaced a compatible Core after we loaded the thread list.
+export function nexConversationPath(conversationId: string) {
+  return conversationId ? '/api/v1/nex/threads/conversation' : '/api/v1/nex/conversation';
+}
+
+function conversationURL(projectId: string, conversationId: string) {
+  const q =
+    projectId || conversationId
+      ? '?' + new URLSearchParams({ project_id: projectId, conversation_id: conversationId })
+      : '';
+  return nexConversationPath(conversationId) + q;
+}
+
 // An empty transcript is authoritative. A failed read must leave any
 // previously displayed conversation intact, especially after an edit conflict.
 export async function loadNexV2Conversation(
@@ -30,11 +44,7 @@ export async function loadNexV2Conversation(
   conversationId = '',
 ): Promise<NexV2ChatTurn[] | null> {
   try {
-    const q =
-      projectId || conversationId
-        ? '?' + new URLSearchParams({ project_id: projectId, conversation_id: conversationId })
-        : '';
-    const res = await authedFetch(`/api/v1/nex/conversation${q}`);
+    const res = await authedFetch(conversationURL(projectId, conversationId));
     if (res.status !== 200) return null;
     const payload = (await res.json()) as {
       turns?: NexV2ChatTurn[] | null;
@@ -84,14 +94,13 @@ export async function clearNexV2Conversation(
   conversationId = '',
 ): Promise<boolean> {
   try {
-    const q =
-      projectId || conversationId
-        ? '?' + new URLSearchParams({ project_id: projectId, conversation_id: conversationId })
-        : '';
-    const res = await authedFetch(`/api/v1/nex/conversation${q}`, {
+    const res = await authedFetch(conversationURL(projectId, conversationId), {
       method: 'DELETE',
+      retryAuth: false,
     });
-    return res.ok;
+    if (res.status !== 200) return false;
+    const result = (await res.json()) as { status?: string } | null;
+    return result?.status === 'deleted';
   } catch {
     return false;
   }
@@ -179,7 +188,7 @@ export async function reconcileNexReply(
       request_id: requestId,
       conversation_id: conversationId,
     });
-    const res = await authedFetch('/api/v1/nex/conversation?' + params.toString(), {
+    const res = await authedFetch(nexConversationPath(conversationId) + '?' + params, {
       signal,
       retryAuth: false,
     });
@@ -310,7 +319,9 @@ export async function sendNexV2Chat(
     return { answer, incomplete: true, source: 'unavailable' };
   };
   try {
-    const res = await authedFetch('/api/v1/nex/assistant', {
+    const endpoint =
+      persist && options.conversationId ? '/api/v1/nex/threads/assistant' : '/api/v1/nex/assistant';
+    const res = await authedFetch(endpoint, {
       method: 'POST',
       retryAuth: false,
       includeJson: true,
@@ -556,7 +567,9 @@ export async function nexThreads(projectId: string, search: string) {
   const params = new URLSearchParams({ project_id: projectId, list: 'true', q: search });
   const res = await authedFetch('/api/v1/nex/conversation?' + params);
   if (!res.ok) throw new Error('Conversation list unavailable');
-  const data = (await res.json()) as { conversations: NexThread[] };
+  const data = (await res.json()) as { conversations?: NexThread[] | null };
+  if (data?.conversations !== null && !Array.isArray(data?.conversations))
+    throw new Error('Conversation list unavailable');
   return asSafeArray(data.conversations);
 }
 
@@ -566,16 +579,27 @@ export async function changeNexThread(
   operation: 'create' | 'rename' | 'archive' | 'restore' | 'delete' | 'export',
   title: string,
 ) {
-  const params = new URLSearchParams({ project_id: projectId, conversation_id: id });
+  const conversationId = operation === 'create' ? '' : id;
+  const params = new URLSearchParams({ project_id: projectId, conversation_id: conversationId });
   if (operation === 'export') params.set('export', 'true');
   const res = await authedFetch(
-    '/api/v1/nex/conversation?' + params,
+    nexConversationPath(conversationId) + '?' + params,
     operation === 'export'
       ? {}
-      : { method: 'POST', includeJson: true, body: JSON.stringify({ operation, title }) },
+      : {
+          method: 'POST',
+          retryAuth: false,
+          includeJson: true,
+          body: JSON.stringify({ operation, title }),
+        },
   );
-  if (!res.ok) throw new Error('Conversation operation failed');
+  if (res.status !== 200) throw new Error('Conversation operation failed');
   if (operation === 'export') {
+    if (
+      !res.headers.get('Content-Disposition')?.startsWith('attachment;') ||
+      !res.headers.get('Content-Type')?.startsWith('application/json')
+    )
+      throw new Error('Invalid conversation export');
     const url = URL.createObjectURL(await res.blob());
     const link = document.createElement('a');
     link.download = 'nex-conversation.json';
@@ -585,5 +609,11 @@ export async function changeNexThread(
     return id;
   }
   const result = (await res.json()) as { conversation_id: string };
+  if (
+    typeof result?.conversation_id !== 'string' ||
+    !result.conversation_id ||
+    (operation !== 'create' && result.conversation_id !== id)
+  )
+    throw new Error('Invalid conversation response');
   return result.conversation_id;
 }

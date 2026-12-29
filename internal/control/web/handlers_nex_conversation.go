@@ -35,7 +35,15 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusServiceUnavailable, "Nex unavailable")
 		return
 	}
-	projectID := strings.TrimSpace(r.URL.Query().Get("project_id"))
+	query := r.URL.Query()
+	conversationID := query.Get("conversation_id")
+	named := r.URL.Path == nexNamedConversationPath
+	if named && (len(query["conversation_id"]) != 1 || strings.TrimSpace(conversationID) == "" ||
+		len(conversationID) > 128 || query.Get("list") == "true" || query.Get("import") == "true") {
+		writeError(w, http.StatusBadRequest, "named Nex conversation required")
+		return
+	}
+	projectID := strings.TrimSpace(query.Get("project_id"))
 	if len(projectID) > 128 {
 		writeError(w, http.StatusBadRequest, "invalid project id")
 		return
@@ -55,8 +63,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	conversationID := r.URL.Query().Get("conversation_id")
-	if r.URL.Query().Get("import") == "true" {
+	if query.Get("import") == "true" {
 		if r.Method != http.MethodPost || conversationID != "" {
 			writeError(w, http.StatusBadRequest, "import requires a new conversation")
 			return
@@ -64,12 +71,12 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 		importNexConversation(w, r, st, projectID)
 		return
 	}
-	if r.URL.Query().Get("recovery") == "true" && r.Method != http.MethodPost {
+	if query.Get("recovery") == "true" && r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	key := [2]string{projectID, conversationID}
-	if r.Method == http.MethodDelete || (r.Method == http.MethodPost && (conversationID != "" || r.URL.Query().Get("recovery") == "true")) {
+	if r.Method == http.MethodDelete || (r.Method == http.MethodPost && (conversationID != "" || query.Get("recovery") == "true")) {
 		if _, busy := h.nexPendingRequests.LoadOrStore(key, ""); busy {
 			writeError(w, http.StatusConflict, "Nex request in progress")
 			return
@@ -77,7 +84,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 		defer h.nexPendingRequests.Delete(key)
 	}
 	if r.Method == http.MethodPost {
-		if r.URL.Query().Get("recovery") == "true" {
+		if query.Get("recovery") == "true" {
 			changeNexRecovery(w, r, st, projectID, conversationID)
 			return
 		}
@@ -86,7 +93,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 			Title     string `json:"title"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF || (named && body.Operation == "create") {
 			writeError(w, http.StatusBadRequest, "invalid conversation request")
 			return
 		}
@@ -106,8 +113,8 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 	switch r.Method {
 	case http.MethodGet:
 		w.Header().Set("Cache-Control", "no-store")
-		if r.URL.Query().Get("list") == "true" {
-			threads, err := st.ListNexThreads(projectID, r.URL.Query().Get("q"))
+		if query.Get("list") == "true" {
+			threads, err := st.ListNexThreads(projectID, query.Get("q"))
 			if err != nil {
 				writeError(w, http.StatusServiceUnavailable, "Nex conversations unavailable")
 				return
@@ -119,8 +126,8 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 		if !ok {
 			return
 		}
-		if r.URL.Query().Has("request_id") {
-			id := r.URL.Query().Get("request_id")
+		if query.Has("request_id") {
+			id := query.Get("request_id")
 			if len(id) < 8 || len(id) > 128 || strings.TrimSpace(id) != id {
 				writeError(w, http.StatusBadRequest, "invalid request id")
 				return
@@ -141,7 +148,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusOK, map[string]any{"status": "completed", "source": "stored", "answer": answer, "user_sequence": sequence})
 			return
 		}
-		if r.URL.Query().Get("export") == "true" {
+		if query.Get("export") == "true" {
 			backup, err := thread.ConversationSnapshot(store.MaxNexHistoryExchanges)
 			if err != nil {
 				writeNexSaveError(w, err)
@@ -151,7 +158,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusOK, backup)
 			return
 		}
-		if r.URL.Query().Get("preview") == "true" {
+		if query.Get("preview") == "true" {
 			previewNexConversation(w, thread, exchanges)
 			return
 		}
@@ -162,7 +169,7 @@ func (h *NexusHandler) handleNexConversation(w http.ResponseWriter, r *http.Requ
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"turns": turns, "persisted": true})
 	case http.MethodDelete:
-		if rawSequence, ok := r.URL.Query()["user_sequence"]; ok {
+		if rawSequence, ok := query["user_sequence"]; ok {
 			if len(rawSequence) != 1 {
 				writeError(w, http.StatusBadRequest, "invalid user sequence")
 				return

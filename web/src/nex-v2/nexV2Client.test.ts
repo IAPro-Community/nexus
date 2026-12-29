@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  changeNexThread,
+  clearNexV2Conversation,
   loadNexV2Conversation,
   loadNexV2Memories,
+  nexThreads,
   openWorkspaceChatFromNex,
   sendNexV2Chat,
 } from './nexV2Client';
@@ -156,6 +159,74 @@ describe('NEX transport recovery', () => {
     return calls;
   }
 
+  it.each([404, 405, 200])(
+    'never falls back to default history on old Core HTTP %i',
+    async (status) => {
+      const defaults: string[] = [];
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (path === '/api/v1/session') return Response.json({ authenticated: true });
+        const url = new URL(path, 'https://example.test');
+        const request = init?.method + ' ' + url.pathname;
+        if (url.pathname.startsWith('/api/v1/nex/threads/')) {
+          requests.push(request);
+          return new Response('<html>legacy shell</html>', { status });
+        }
+        defaults.push(request);
+        // The original API ignores conversation_id, including on DELETE.
+        if (init?.method === 'DELETE') return Response.json({ status: 'deleted' });
+        if (init?.method === 'POST')
+          return Response.json({ answer: 'wrong scope', source: 'nexus_snapshot' });
+        return Response.json({ turns: [], persisted: true });
+      });
+      const id = options.conversationId;
+      expect(await loadNexV2Conversation('p', id)).toBeNull();
+      expect(await clearNexV2Conversation('p', id)).toBe(false);
+      expect(await sendNexV2Chat('ask', [], 'p', options)).toMatchObject({ source: 'unavailable' });
+      for (const operation of ['archive', 'delete', 'export'] as const)
+        await expect(changeNexThread('p', id, operation, '')).rejects.toThrow();
+      expect(defaults).toEqual([]);
+      expect(requests.filter((request) => request.startsWith('DELETE'))).toEqual([
+        'DELETE /api/v1/nex/threads/conversation',
+      ]);
+      expect(requests.filter((request) => request.endsWith('/assistant'))).toEqual([
+        'POST /api/v1/nex/threads/assistant',
+      ]);
+      await expect(nexThreads('p', '')).rejects.toThrow();
+      expect(await clearNexV2Conversation('p')).toBe(true);
+      expect(defaults).toEqual(['GET /api/v1/nex/conversation', 'DELETE /api/v1/nex/conversation']);
+    },
+  );
+
+  it('uses the named path for deletes and never retries without an acknowledgement', async () => {
+    const replies = [
+      Response.json({ status: 'deleted' }),
+      Response.json({ status: 'exchange_removed' }),
+      Response.json({ status: 'deleted' }, { status: 401 }),
+    ];
+    const calls = transport(
+      () => Response.error(),
+      () => replies.shift() ?? Response.error(),
+    );
+    for (const expected of [true, false, false])
+      expect(await clearNexV2Conversation('p', options.conversationId)).toBe(expected);
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(call.method).toBe('DELETE');
+      const url = new URL(call.path, 'https://example.test');
+      expect(url.pathname).toBe('/api/v1/nex/threads/conversation');
+      expect(url.searchParams.get('conversation_id')).toBe(options.conversationId);
+    }
+  });
+
+  it('keeps temporary prompts on the original route without any saved thread identifier', async () => {
+    const calls = transport(() => Response.json({ answer: 'welcome', source: 'nexus_snapshot' }));
+    await sendNexV2Chat('ask', [], 'p', { ...options, persist: false });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].path).toBe('/api/v1/nex/assistant');
+    expect(JSON.parse(String(calls[0].body))).not.toHaveProperty('conversation_id');
+  });
+
   it.each([
     ['missing done', partial],
     ['corrupt JSON', () => new Response('{')],
@@ -185,7 +256,8 @@ describe('NEX transport recovery', () => {
     expect(reply).toEqual({ answer: 'confirmed', source: 'stored', user_sequence: 9 });
     expect(calls.map((call) => call.method)).toEqual(['POST', 'GET']);
     const query = new URL(calls[1].path, 'https://example.test');
-    expect(query.pathname).toBe('/api/v1/nex/conversation');
+    expect(calls[0].path).toBe('/api/v1/nex/threads/assistant');
+    expect(query.pathname).toBe('/api/v1/nex/threads/conversation');
     expect(Object.fromEntries(query.searchParams)).toEqual({
       project_id: 'project #1',
       request_id: options.requestId,

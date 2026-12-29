@@ -618,6 +618,11 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusServiceUnavailable, "Nex context unavailable")
 		return
 	}
+	named := r.URL.Path == nexNamedAssistantPath
+	if named && r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		projectID := strings.TrimSpace(r.URL.Query().Get("project_id"))
@@ -632,6 +637,10 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 		if err := decoder.Decode(&body); err != nil || decoder.Decode(&struct{}{}) != io.EOF || body.ReplaceSequence < 0 || (!body.Persist && body.ReplaceSequence != 0) {
 			writeError(w, http.StatusBadRequest, "invalid Nex request")
+			return
+		}
+		if named && (!body.Persist || body.CostPreview || strings.TrimSpace(body.ConversationID) == "") {
+			writeError(w, http.StatusBadRequest, "named Nex conversation required")
 			return
 		}
 		body.ProjectID = strings.TrimSpace(body.ProjectID)

@@ -19,6 +19,13 @@ type routeDependencies struct {
 	nexusHandler *NexusHandler
 }
 
+// Older Cores ignore conversation_id on the original routes. Separate paths
+// prevent a named write or delete from touching the default history on downgrade.
+const (
+	nexNamedAssistantPath    = "/api/v1/nex/threads/assistant"
+	nexNamedConversationPath = "/api/v1/nex/threads/conversation"
+)
+
 // registerRoutes composes the versioned API from cohesive route groups. The
 // handlers remain in their existing packages and contracts; this boundary only
 // owns transport registration and middleware placement.
@@ -223,6 +230,8 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/nex/assistant", s.authMiddleware(h.handleNexAssistant))
 	mux.HandleFunc("/api/v1/nex/intelligence/auto-configure", s.authMiddleware(h.handleNexIntelligenceAutoConfigure))
 	mux.HandleFunc("/api/v1/nex/conversation", s.authMiddleware(h.handleNexConversation))
+	mux.HandleFunc(nexNamedAssistantPath, s.authMiddleware(h.handleNexAssistant))
+	mux.HandleFunc(nexNamedConversationPath, s.authMiddleware(h.handleNexConversation))
 	mux.HandleFunc("/api/v1/nex/events", s.authMiddleware(h.handleNexEvents))
 	mux.HandleFunc("/api/v1/nex/hub-status", s.authMiddleware(h.handleNexHubStatus))
 	mux.HandleFunc("/api/v1/nex/models/watch", s.authMiddleware(h.handleNexModelWatch))

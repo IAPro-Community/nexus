@@ -114,8 +114,9 @@ async function main() {
     // 2. Durable chat & proposal confirm/dismiss in /nex-v2.html
     const chatApiResponses = [];
     page.on('response', (response) => {
-      if (/\/api\/v1\/nex\/(conversation|assistant)/.test(response.url())) {
-        chatApiResponses.push({ method: response.request().method(), status: response.status() });
+      const endpoint = new URL(response.url()).pathname;
+      if (/^\/api\/v1\/nex\/(?:threads\/)?(?:conversation|assistant)$/.test(endpoint)) {
+        chatApiResponses.push({ endpoint, method: response.request().method(), status: response.status() });
       }
     });
     await page.route('**/api/v1/hud', async (route) => {
@@ -660,6 +661,10 @@ async function main() {
     await page.locator('[data-nex-chat-send]').click();
     await page.locator('[data-nex-chat-source="nexus_snapshot"]').waitFor();
     assert.equal(await page.locator('[data-role="user"]').count(),1);
+    assert.deepEqual(
+      chatApiResponses.filter(({ endpoint }) => endpoint === '/api/v1/nex/threads/assistant'),
+      [{ endpoint: '/api/v1/nex/threads/assistant', method: 'POST', status: 200 }],
+    );
     await page.locator('[data-nex-threads]').click();
     await threads.selectOption('');
     await page.locator('[data-nex-thread-open]').click();

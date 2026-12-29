@@ -1,4 +1,5 @@
 import { authedFetch } from './nexTransport';
+import { nexConversationPath } from './nexV2Client';
 
 export interface NexHistoryScope {
   projectId: string;
@@ -31,7 +32,7 @@ export interface NexHistoryPreview {
 function historyURL(scope: NexHistoryScope, operation: 'preview' | 'recovery' | 'import') {
   const params = new URLSearchParams({ project_id: scope.projectId, [operation]: 'true' });
   if (operation !== 'import') params.set('conversation_id', scope.conversationId);
-  return '/api/v1/nex/conversation?' + params;
+  return nexConversationPath(operation === 'import' ? '' : scope.conversationId) + '?' + params;
 }
 
 export async function previewNexHistory(scope: NexHistoryScope, signal: AbortSignal) {

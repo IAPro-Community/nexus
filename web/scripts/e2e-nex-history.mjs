@@ -44,11 +44,18 @@ try {
   assert.equal(send.status(), 200);
   assert.equal((await send.json()).source, 'nexus_snapshot');
   const posts = [];
+  const namedReads = new Set();
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (request.method() === 'POST' && url.pathname === '/api/v1/nex/conversation')
-      posts.push(url.searchParams.has('import') ? 'import' : request.postDataJSON().operation);
-    if (url.pathname === '/api/v1/nex/assistant') posts.push('unexpected model request');
+    if (/^\/api\/v1\/nex\/(?:threads\/)?conversation$/.test(url.pathname)) {
+      if (request.method() === 'POST')
+        posts.push(url.searchParams.has('import') ? 'import' : request.postDataJSON().operation);
+      const id = url.searchParams.get('conversation_id');
+      if (id && request.method() === 'GET' && url.pathname === '/api/v1/nex/threads/conversation')
+        namedReads.add(id);
+    }
+    if (/^\/api\/v1\/nex\/(?:threads\/)?assistant$/.test(url.pathname))
+      posts.push('unexpected model request');
   });
   page.setDefaultTimeout(10000);
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -178,6 +185,7 @@ try {
       assert.equal(transcript.turns.length, 0);
       continue;
     }
+    assert.ok(namedReads.has(copy.conversation_id), 'named history must use a scoped Core route');
     assert.deepEqual(
       transcript.turns.map((turn) => turn.content),
       backup.turns.map((turn) => turn.content),

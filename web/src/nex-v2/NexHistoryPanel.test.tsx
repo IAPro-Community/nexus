@@ -70,7 +70,7 @@ afterEach(async () => {
 it('loads a scoped local preview and requires confirmation before importing anything', async () => {
   await render(preview);
   expect(fetchHistory.mock.calls[0]?.[0]).toBe(
-    '/api/v1/nex/conversation?project_id=project+a&preview=true&conversation_id=thread-a',
+    '/api/v1/nex/threads/conversation?project_id=project+a&preview=true&conversation_id=thread-a',
   );
   expect(host.textContent).toContain('#5 · status');
   expect(host.textContent).toContain('#8 · Done');
