@@ -50,6 +50,40 @@ launchers em um compositor GNOME headless. Ele não cobre clique, hit regions,
 sombra, transparência nem oclusão e não pode preencher a evidência Wayland do
 agregador.
 
+### Linux Wayland (sonda funcional GNOME 50)
+
+O runner `scripts/homologate-hud-native-wayland.py` inicia uma sessão privada
+`dbus-run-session` com GNOME Shell 50 em Wayland headless e monitor virtual
+1440×900. Ele confere o SHA completo da `HEAD`, exige checkout limpo e binário
+executável, inicia uma instância isolada do binário informado e observa ID da
+aplicação e geometria. Depois executa 20 ciclos de abrir/fechar o painel,
+verifica um recibo de clique no cliente de fundo e salva capturas PNG.
+
+No checkout limpo da release, com um build HUD produzido desse mesmo SHA:
+
+    sha=$(git rev-parse HEAD)
+    python3 scripts/homologate-hud-native-wayland.py \
+      "$PWD/cmd/nexus-hud/build/bin/nexus-hud" \
+      "$PWD/hud-evidence/linux-wayland" --sha "$sha" --cycles 20
+
+O runner requer `gnome-shell` 50, `dbus-run-session`, GTK4/PyGObject e
+`findmnt`. Use um diretório de evidência novo, pertencente ao usuário e modo
+0700. Não reutilize o HUD que já está aberto: o runner inicia o executável
+fornecido em ambiente e diretórios temporários isolados. O script falha fechado
+se o SHA divergir, a árvore estiver suja, o aplicativo/geometria não puder ser
+observado ou a interação falhar.
+
+`PASS_FUNCTIONAL_PENDING_VISUAL` comprova somente os ciclos e observações
+funcionais desse compositor virtual. O JSON registra o SHA-256 do binário, mas
+não cria `build_attestation` nem aprova a revisão visual ou o click-through
+completo; esses campos ficam `NOT_TESTED`. O agregador exige o recibo de clique
+Wayland e ao menos um ponto com contagem crescente, além da revisão humana. A
+amostra cobre um ponto da borda da janela e não substitui inspeção manual de
+todas as hit regions, sombra, oclusão, DPI, hotplug e arraste. Portanto, o agregador continua
+`INCONCLUSIVE` até que essas evidências e a revisão humana do binário exato
+sejam adicionadas. O runner headless não certifica GPU, compositor físico ou
+outras distribuições Wayland.
+
 ## macOS
 
 Após compilar o .app via scripts/build-wails-v3-macos-app.sh (conforme a
@@ -108,7 +142,8 @@ explicitamente aprovadas, e atestado binário compatível. Falha funcional
 confirmada retorna NO_GO. Qualquer evidência ausente retorna INCONCLUSIVE.
 O relatório `linux-wayland` precisa vir de uma sessão Wayland real e de uma
 sonda interativa adequada ao compositor; evidência X11/Xvfb não é substituta.
-Enquanto não houver essa sonda e relatório, o agregador permanece INCONCLUSIVE.
+Enquanto não houver execução e relatório Wayland válidos, o agregador permanece
+INCONCLUSIVE.
 
 O gate acima não certifica assinatura/notarização, instalador,
 todas as combinações de monitores ou permissões corporativas. Estes são
@@ -117,7 +152,9 @@ de qualquer uma das quatro plataformas para o mesmo commit.
 
 ## CI e limites
 
-Os workflows agora verificam sintaxe das automações nativas, o contrato
-de janela Wails e testes do agregador. Runner headless ou execução de
-aplicativo por oito segundos não equivalem a homologação visual.
+Os workflows verificam sintaxe das automações nativas, o contrato de janela
+Wails e os testes fail-closed do agregador e das ferramentas de controle e
+homologação Wayland. Testes unitários não executam compositor ou HUD. Runner
+headless e execução de aplicativo por oito segundos não equivalem a
+homologação visual.
 Não publicar tag ou afirmar paridade visual apenas pelo CI.

@@ -70,6 +70,29 @@ def validate(root: pathlib.Path, platform: str, sha: str, min_cycles: int) -> di
     if type(data.get("cycles_requested")) is not int or completed != data.get("cycles_requested"):
         results["issues"].append("not all requested cycles were completed")
 
+    if platform == "linux-wayland":
+        receipt = data.get("click_through_receipt")
+        points = data.get("click_through_points")
+        valid_points = (
+            isinstance(points, list)
+            and bool(points)
+            and all(
+                isinstance(point, dict)
+                and type(point.get("x")) is int
+                and point["x"] >= 0
+                and type(point.get("y")) is int
+                and point["y"] >= 0
+                and type(point.get("receipt_count")) is int
+                and point["receipt_count"] >= 2
+                for point in points
+            )
+        )
+        if receipt == "FAIL":
+            results["status"] = "NO_GO"
+            results["issues"].append("Wayland background click-through receipt failed")
+        elif receipt != "PASS_FUNCTIONAL_PENDING_VISUAL" or not valid_points:
+            results["issues"].append("Wayland background click-through receipt missing/invalid")
+
     captures = {}
     for image in ("HUD_BEFORE.png", "HUD_EXPANDED.png"):
         file = root / image

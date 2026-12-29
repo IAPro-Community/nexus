@@ -89,3 +89,11 @@ Fechamento local de homologação nativa: 9 testes do agregador e 7 testes do gu
 
 
 Checkpoint de segurança: commit 879dffa0fe2c76114284e5a0d82939a180e050a atualiza fixtures para separar TLS direto, proxy loopback HTTPS confiável e loopback local nos fluxos bootstrap/pair. O teste focado de internal/control/web passou; não houve build ou race gate geral. Snapshot do código Nexus: `1d37f27f0f3e2cc08cf482b6fd2c32a4cd166ea2`; Nexus-Site HEAD: `3b8776237f8409082b78b36e5ebcb794ab1c97a6`. O commit `1d37f27f` integra os guards de evidência nativa, testes e CI. Nenhum push ou publicação foi feito.
+
+### 2026-12-29 15:17Z — runner Wayland e guard do agregador
+
+Entregues o runner GNOME 50 funcional, testes de contrato, integração no CI e documentação do limite headless. A revisão independente encontrou e corrigiu três falsos caminhos: fechar popup destacado sem comprovar seu desaparecimento, deixar o agregador aceitar matriz Wayland sem recibo e retornar sucesso com perfil privado ainda montado. O entry point interno bloqueia chamadas diretas sem o marcador do controlador; o marcador evita uso acidental, sem ser uma fronteira de segurança.
+
+Passaram: 15 testes do runner, 11 do agregador, 7 do guard de fonte, 6 do controlador, sintaxe da extensão, YAML CI, `git diff --check` e `docs-verify --defer-visual-provenance` (331 Markdown/33 arquivos). Nada foi executado em compositor/HUD; sem build nativo nem evidência funcional.
+
+O único acesso do usuário é Linux Wayland. A próxima validação precisa usar binário produzido a partir do SHA imutável, num ambiente limpo, e ainda requer revisão humana/atestado do mesmo binário. Windows/macOS ficam sem cobertura disponível. A soak ativa ainda pertence ao SHA `3c94036f`, está parcial e não certifica o novo HEAD. O gate conjunto segue BLOCKED (4/11 gates, site/HUD desautorizados); não publicar.

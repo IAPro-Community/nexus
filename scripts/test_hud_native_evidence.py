@@ -63,6 +63,9 @@ class HUDNativeEvidenceTests(unittest.TestCase):
             "visual_shadow_review": "PASS" if review else "NOT_TESTED",
             "transparent_click_through": "PASS" if review else "NOT_TESTED",
         }
+        if platform == "linux-wayland":
+            data["click_through_receipt"] = "PASS_FUNCTIONAL_PENDING_VISUAL"
+            data["click_through_points"] = [{"x": 4, "y": 4, "receipt_count": 2}]
         if review:
             data["review"] = {
                 "reviewer": "native-platform-reviewer",
@@ -127,6 +130,36 @@ class HUDNativeEvidenceTests(unittest.TestCase):
         proc, report = self.verify()
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(report["verdict"], "GO")
+
+    def test_wayland_receipt_is_required_for_go(self):
+        for platform in self.platforms:
+            self.create_report(platform, review=True)
+        path = self.platforms["linux-wayland"] / "HUD_NATIVE_RESULTS.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.pop("click_through_receipt")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        proc, report = self.verify()
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn(
+            "Wayland background click-through receipt missing/invalid",
+            report["platforms"][2]["issues"],
+        )
+
+    def test_failed_wayland_receipt_is_no_go(self):
+        for platform in self.platforms:
+            self.create_report(platform, review=True)
+        path = self.platforms["linux-wayland"] / "HUD_NATIVE_RESULTS.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["click_through_receipt"] = "FAIL"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        proc, report = self.verify()
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(report["verdict"], "NO_GO")
+        self.assertIn(
+            "Wayland background click-through receipt failed",
+            report["platforms"][2]["issues"],
+        )
 
     def test_corrupt_screenshot_cannot_be_certified(self):
         for platform in self.platforms:
