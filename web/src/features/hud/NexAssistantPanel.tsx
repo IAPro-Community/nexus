@@ -432,6 +432,7 @@ export const NexAssistantPanel: React.FC<NexAssistantPanelProps> = ({
           />
           {NEX_PROACTIVITY_ENABLED && (
             <NexProactivityControls
+              onOpenAgents={onOpenAgents}
               active={expanded}
               projectId={projectId}
               revision={revision}

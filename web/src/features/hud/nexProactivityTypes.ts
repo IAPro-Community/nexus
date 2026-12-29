@@ -12,8 +12,8 @@ export interface NexProactivityCandidate {
   fingerprint: string;
   title: string;
   description: string;
-  target: 'missions' | 'usage';
-  evidence: 'mission_needs_user' | 'hud_alert';
+  target: 'missions' | 'usage' | 'agents';
+  evidence: 'mission_needs_user' | 'hud_alert' | 'runtime_attention';
   observed_at: string;
 }
 

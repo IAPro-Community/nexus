@@ -9,6 +9,7 @@ export interface NexProactivityControlsProps {
   revision?: string;
   active: boolean;
   privacyMode: boolean;
+  onOpenAgents?: () => void;
   onOpenMissions?: () => void;
   onOpenUsage?: () => void;
 }
@@ -31,6 +32,7 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
   revision,
   active,
   privacyMode,
+  onOpenAgents,
   onOpenMissions,
   onOpenUsage,
 }) => {
@@ -136,10 +138,12 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
     }
   };
 
-  const navigate = (candidate: NexProactivityCandidate) => {
-    if (candidate.target === 'missions') onOpenMissions?.();
-    if (candidate.target === 'usage') onOpenUsage?.();
-  };
+  const destinations = { missions: onOpenMissions, agents: onOpenAgents, usage: onOpenUsage };
+  const navigate = (candidate: NexProactivityCandidate) => destinations[candidate.target]?.();
+  const suggestionTitle = (item: NexProactivityCandidate) =>
+    item.target === 'agents' ? t('hud.mascot.agentTitle') : item.title;
+  const suggestionDetail = (item: NexProactivityCandidate) =>
+    item.target === 'agents' ? t('hud.mascot.agentDetail') : item.description;
 
   if (!active || privacyMode) return null;
 
@@ -246,22 +250,22 @@ export const NexProactivityControls: React.FC<NexProactivityControlsProps> = ({
             type="button"
             className={styles.action}
             key={candidate.fingerprint}
-            disabled={busy || (candidate.target === 'missions' ? !onOpenMissions : !onOpenUsage)}
+            disabled={busy || !destinations[candidate.target]}
             onClick={() => navigate(candidate)}
           >
-            <strong>{candidate.title}</strong>
-            <small>{candidate.description}</small>
+            <strong>{suggestionTitle(candidate)}</strong>
+            <small>{suggestionDetail(candidate)}</small>
           </button>
         ))}
       {settings?.mode === 'proactive' && proposed && (
         <div className={styles.scheduleBox} aria-live="polite">
-          <strong>{proposed.title}</strong>
-          <span>{proposed.description}</span>
+          <strong>{suggestionTitle(proposed)}</strong>
+          <span>{suggestionDetail(proposed)}</span>
           <div className={styles.historyActions}>
             <button
               type="button"
               className={styles.send}
-              disabled={busy || (proposed.target === 'missions' ? !onOpenMissions : !onOpenUsage)}
+              disabled={busy || !destinations[proposed.target]}
               onClick={() => navigate(proposed)}
             >
               {t('hud.proactivity.review')}
