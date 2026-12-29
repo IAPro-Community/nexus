@@ -293,10 +293,7 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 			}
 		}
 	}
-	unsafe := false
-	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache || !proxyVerified {
-		unsafe = true
-	}
+	unsafe := event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache || !proxyVerified
 	if unsafe && s.researchUnsafe == (researchUnsafeResponse{}) {
 		s.researchUnsafe = researchUnsafeResponse{source: "response did not use the owned Research proxy", unverifiable: true}
 	}

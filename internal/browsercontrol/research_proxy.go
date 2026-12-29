@@ -164,7 +164,7 @@ func (p *researchEgressProxy) serveHTTP(w http.ResponseWriter, r *http.Request) 
 				return nil, err
 			}
 			if !strings.EqualFold(strings.TrimSuffix(dialHost, "."), strings.TrimSuffix(host, ".")) || dialPort != strconv.Itoa(int(portNum)) {
-				return nil, errors.New("Research proxy request destination changed")
+				return nil, errors.New("research proxy request destination changed")
 			}
 			return p.policy.dial(ctx, network, net.JoinHostPort(pinnedAddr.String(), dialPort))
 		},
@@ -197,7 +197,7 @@ func (p *researchEgressProxy) dialTarget(ctx context.Context, host, port string)
 		return nil, errors.New("invalid Research destination port")
 	}
 	if _, ok := p.policy.allowedPorts[portNum]; !ok {
-		return nil, errors.New("Research destination port is blocked")
+		return nil, errors.New("research destination port is blocked")
 	}
 	addr, err := p.resolveTarget(ctx, host)
 	if err != nil {
@@ -209,18 +209,18 @@ func (p *researchEgressProxy) dialTarget(ctx context.Context, host, port string)
 func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string) (netip.Addr, error) {
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(rawHost)), ".")
 	if host == "" || strings.ContainsAny(host, "%/\\\x00") || researchPrivate.MatchString(host) {
-		return netip.Addr{}, errors.New("Research destination host is blocked")
+		return netip.Addr{}, errors.New("research destination host is blocked")
 	}
 	addresses := make([]netip.Addr, 0, 4)
 	if addr, err := netip.ParseAddr(host); err == nil {
 		// Never let a literal IPv6 destination reach a network-specific Pref64.
 		if !addr.Is4() {
-			return netip.Addr{}, errors.New("Research proxy rejected IPv6 destination")
+			return netip.Addr{}, errors.New("research proxy rejected IPv6 destination")
 		}
 		addresses = append(addresses, addr)
 	} else {
 		if !researchHost.MatchString(host) {
-			return netip.Addr{}, errors.New("Research destination host is invalid")
+			return netip.Addr{}, errors.New("research destination host is invalid")
 		}
 		// Keep the name absolute so the system resolver cannot append local
 		// search domains and route this request into a split-horizon zone.
@@ -231,16 +231,16 @@ func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string)
 		addresses = append(addresses, resolved...)
 	}
 	if len(addresses) == 0 {
-		return netip.Addr{}, errors.New("Research destination host had no addresses")
+		return netip.Addr{}, errors.New("research destination host had no addresses")
 	}
 	var selected netip.Addr
 	seen := make(map[netip.Addr]struct{}, len(addresses))
 	for _, addr := range addresses {
 		if !addr.Is4() {
-			return netip.Addr{}, errors.New("Research resolver returned a non-IPv4 address")
+			return netip.Addr{}, errors.New("research resolver returned a non-IPv4 address")
 		}
 		if !p.policy.allowIP(addr) {
-			return netip.Addr{}, errors.New("Research destination resolved to a non-public address")
+			return netip.Addr{}, errors.New("research destination resolved to a non-public address")
 		}
 		if _, ok := seen[addr]; ok {
 			continue
@@ -251,7 +251,7 @@ func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string)
 		}
 	}
 	if !selected.IsValid() {
-		return netip.Addr{}, errors.New("Research destination host had no usable address")
+		return netip.Addr{}, errors.New("research destination host had no usable address")
 	}
 	return selected, nil
 }

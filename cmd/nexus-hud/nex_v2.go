@@ -305,7 +305,7 @@ func registerNexV2GlobalShortcut(
 	callback func(),
 ) error {
 	if controller == nil {
-		return fmt.Errorf("Nex 2.0 controller unavailable")
+		return fmt.Errorf("nex 2.0 controller unavailable")
 	}
 	if !controller.GetCapabilities().GlobalHotkey {
 		return nil
