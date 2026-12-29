@@ -15,3 +15,14 @@ func TestNexResearchDummyIPv6PrefixIsNotPublic(t *testing.T) {
 		}
 	}
 }
+
+func TestNexResearchSiteLocalIPv6PrefixIsNotPublic(t *testing.T) {
+	for _, raw := range []string{
+		"fec0::1",
+		"feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+	} {
+		if publicResearchAddr(netip.MustParseAddr(raw)) {
+			t.Errorf("publicResearchAddr(%q) = true, want false", raw)
+		}
+	}
+}

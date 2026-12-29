@@ -68,6 +68,8 @@ var researchNonPublicRanges = []netip.Prefix{
 	netip.MustParsePrefix("100::/64"),
 	// IANA Dummy IPv6 Prefix (RFC 9780); it is not valid as a destination.
 	netip.MustParsePrefix("100:0:0:1::/64"),
+	// Deprecated site-local unicast can still be routed by existing deployments (RFC 3879).
+	netip.MustParsePrefix("fec0::/10"),
 	netip.MustParsePrefix("2001::/23"),
 	netip.MustParsePrefix("2001:20::/28"),
 	netip.MustParsePrefix("2001:db8::/32"),
