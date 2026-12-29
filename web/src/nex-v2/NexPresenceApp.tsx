@@ -5,6 +5,7 @@ import { NexAvatarView } from './NexAvatarView';
 import { NexCompactBar } from './NexCompactBar';
 import { NexNotificationBubble } from './NexNotificationBubble';
 import { NexSettingsDrawer } from './NexSettingsDrawer';
+import { useNexTheme } from './useNexTheme';
 import type { NexOperationalMood } from './motion/nexBehaviorState';
 import {
   ackCapacityAlert,
@@ -139,9 +140,11 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
     void openWorkspaceChatFromNex();
   }, []);
 
+  const { refreshTheme, reducedMotion } = useNexTheme();
   const pollHud = useCallback(async () => {
     if (pollInFlightRef.current) return;
     pollInFlightRef.current = true;
+    void refreshTheme();
     try {
       const [hudRes, evRes, watchRes] = await Promise.all([
         fetchNexV2Hud(presenceRef.current),
@@ -182,7 +185,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
     } finally {
       pollInFlightRef.current = false;
     }
-  }, []);
+  }, [refreshTheme]);
 
   useEffect(() => {
     let active = true;
@@ -541,7 +544,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
           )}
           <NexAvatarView
             mood={mood}
-            motionEnabled={!presence.paused && !presence.reducedMotion}
+            motionEnabled={!presence.paused && !presence.reducedMotion && !reducedMotion}
             presetSizePx={presetPx}
             thinkingActive={chatThinking}
             resolvedSignal={chatResolvedTick}

@@ -10,6 +10,7 @@ import {
 } from '../api';
 import { setNexusCSRF, nexus } from '../nexus/api';
 import { ThemeProvider } from '../design-system';
+import { loadInitialNativeTheme, saveNativeTheme } from '../platform/nativeTheme';
 import { NexusSplashScreen } from './NexusSplashScreen';
 import { AccessCodeGate } from './AccessCodeGate';
 import { NexusUnreachable } from './NexusUnreachable';
@@ -322,7 +323,7 @@ export const NexusWorkspaceSession: React.FC<{
   }
 
   return (
-    <ThemeProvider>
+    <ThemeProvider onPreferencesChange={saveNativeTheme} loadFallback={loadInitialNativeTheme}>
       <NexusWorkspaceSessionBody
         popoutSurface={popoutSurface}
         initialGlobalSurface={initialGlobalSurface}
