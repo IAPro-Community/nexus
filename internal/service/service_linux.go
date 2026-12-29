@@ -107,3 +107,27 @@ func getStatusLinux(ctx context.Context, runner CommandRunner, home, userName st
 	}
 	return st
 }
+
+func parseLingerOutput(out string) (bool, bool) {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Linger=") {
+			val := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(line, "Linger=")))
+			return val == "yes", true
+		}
+	}
+	return false, false
+}
+
+func parseSystemdExecStart(unitContent string) string {
+	for _, line := range strings.Split(unitContent, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ExecStart=") {
+			raw := strings.TrimSpace(strings.TrimPrefix(line, "ExecStart="))
+			if fields := strings.Fields(raw); len(fields) > 0 {
+				return fields[0]
+			}
+		}
+	}
+	return ""
+}
