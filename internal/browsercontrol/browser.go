@@ -154,6 +154,7 @@ type Session struct {
 	done                         chan struct{}
 	directory                    string
 	persistent                   bool
+	profileRelease               func()
 	researchOnly                 bool
 	researchP2PBlocked           bool
 	researchProxy                *researchEgressProxy
@@ -308,9 +309,13 @@ func (m *Manager) reservePersistentProfileDir(projectID, profileID string) (stri
 	m.profileReservations[dir] = struct{}{}
 	m.mu.Unlock()
 
+	var profileLock *os.File
 	var releaseOnce sync.Once
 	release := func() {
 		releaseOnce.Do(func() {
+			if profileLock != nil {
+				_ = profileLock.Close()
+			}
 			m.mu.Lock()
 			delete(m.profileReservations, dir)
 			m.mu.Unlock()
@@ -322,14 +327,36 @@ func (m *Manager) reservePersistentProfileDir(projectID, profileID string) (stri
 			return "", false, nil, err
 		}
 	}
-	clearStaleProfileLocks(dir)
+	lockPath := filepath.Join(dir, ".nexus-profile.lock")
+	profileLock, err = openExclusiveLockFile(lockPath)
+	if err != nil {
+		release()
+		return "", false, nil, fmt.Errorf("open persistent browser profile lock: %w", err)
+	}
+	if err := profileLock.Chmod(0o600); err != nil {
+		release()
+		return "", false, nil, fmt.Errorf("secure persistent browser profile lock: %w", err)
+	}
+	if err := tryExclusiveFileLock(profileLock); err != nil {
+		release()
+		return "", false, nil, fmt.Errorf("persistent browser profile is already locked: %w", err)
+	}
+	// DevToolsActivePort is only a discovery hint and must not survive into a
+	// new launch. Leave Chromium's Singleton* markers to Chromium: an orphaned
+	// browser may still own them after its Nexus manager exits.
+	if err := removeStaleDevToolsPort(dir); err != nil {
+		release()
+		return "", false, nil, fmt.Errorf("clear stale browser DevTools port: %w", err)
+	}
 	return dir, true, release, nil
 }
 
-func clearStaleProfileLocks(dir string) {
-	for _, name := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket", "DevToolsActivePort"} {
-		_ = os.Remove(filepath.Join(dir, name))
+func removeStaleDevToolsPort(dir string) error {
+	err := os.Remove(filepath.Join(dir, "DevToolsActivePort"))
+	if os.IsNotExist(err) {
+		return nil
 	}
+	return err
 }
 
 func NewManager() *Manager { return NewManagerWithRuntimePreviewInspector(nil) }
@@ -794,6 +821,12 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 	}
 	var directory string
 	var persistent bool
+	var profileRelease func()
+	defer func() {
+		if profileRelease != nil {
+			profileRelease()
+		}
+	}()
 	if ownerRuntimeID == "" && !researchOnly && strings.TrimSpace(profileID) != "" {
 		pDir, ok, release, pErr := m.reservePersistentProfileDir(projectID, profileID)
 		if pErr != nil {
@@ -802,7 +835,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		if !ok {
 			return Info{}, errors.New("browser profile is already in use")
 		}
-		defer release()
+		profileRelease = release
 		directory = pDir
 		persistent = true
 	}
@@ -818,7 +851,7 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 	}
 	removeDirOnExit := func() {
 		if persistent {
-			clearStaleProfileLocks(directory)
+			_ = removeStaleDevToolsPort(directory)
 			return
 		}
 		_ = os.RemoveAll(directory)
@@ -981,7 +1014,9 @@ func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialU
 		cleanup()
 		return Info{}, errors.New("browser manager is shutting down")
 	}
+	s.profileRelease = profileRelease
 	m.sessions[id] = s
+	profileRelease = nil
 	m.mu.Unlock()
 	return s.Info(), nil
 }
@@ -1054,11 +1089,16 @@ func (m *Manager) Close(id string) bool {
 		s.researchProxy.Close()
 	}
 	if s.persistent {
-		clearStaleProfileLocks(s.directory)
+		_ = removeStaleDevToolsPort(s.directory)
 	} else if s.directory != "" {
 		_ = os.RemoveAll(s.directory)
 	}
+	profileRelease := s.profileRelease
+	s.profileRelease = nil
 	s.mu.Unlock()
+	if profileRelease != nil {
+		profileRelease()
+	}
 	return true
 }
 

@@ -82,12 +82,12 @@ func usageWindowTarget(provider, digest string) (string, error) {
 // The OS releases this lock on process exit. Chromium's own lock also
 // protects sessions that outlive a Nexus restart.
 func reserveUsageDir(dir string) (func(), error) {
-	f, err := os.OpenFile(filepath.Join(dir, ".nexus-usage.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	f, err := openExclusiveLockFile(filepath.Join(dir, ".nexus-usage.lock"))
 	if err != nil {
 		return nil, err
 	}
 	release := func() { _ = f.Close() }
-	if err = tryUsageLock(f); err != nil {
+	if err = tryExclusiveFileLock(f); err != nil {
 		release()
 		return nil, err
 	}

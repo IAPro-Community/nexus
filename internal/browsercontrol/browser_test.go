@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -117,14 +118,21 @@ func TestPersistentBrowserProfileDirectoryAndClosePreservation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "Cookies"), []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "DevToolsActivePort"), []byte("9222\n/stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	release()
-	// Re-opening after reboot clears stale SingletonLock but preserves Cookies.
+	// A new reservation clears the stale DevTools discovery hint, preserves
+	// Chromium singleton markers, and keeps the rest of the profile intact.
 	dir2, ok, release, err := m.reservePersistentProfileDir("../proj/a", "browser:proj:slot/1")
 	if err != nil || !ok || dir2 != dir {
 		t.Fatalf("expected same persistent dir, got %q ok=%v err=%v", dir2, ok, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "SingletonLock")); !os.IsNotExist(err) {
-		t.Fatalf("expected stale SingletonLock to be cleared")
+	if _, err := os.Stat(filepath.Join(dir, "SingletonLock")); err != nil {
+		t.Fatalf("expected Chromium SingletonLock marker to be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "DevToolsActivePort")); !os.IsNotExist(err) {
+		t.Fatalf("expected stale DevToolsActivePort to be cleared")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "Cookies")); err != nil {
 		t.Fatalf("expected Cookies to be preserved: %v", err)
@@ -200,6 +208,219 @@ func TestPersistentBrowserProfileReservationIsAtomic(t *testing.T) {
 	}
 	if acquired != 1 {
 		t.Fatalf("concurrent reservations acquired profile %d times, want exactly once", acquired)
+	}
+}
+
+func TestPersistentBrowserProfileReservationCoordinatesManagers(t *testing.T) {
+	root := t.TempDir()
+	first := NewManager()
+	second := NewManager()
+	first.SetProfileRoot(root)
+	second.SetProfileRoot(root)
+
+	dir, ok, releaseFirst, err := first.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok {
+		t.Fatalf("first manager could not reserve profile: ok=%v err=%v", ok, err)
+	}
+	t.Cleanup(releaseFirst)
+	first.sessions["persistent"] = &Session{
+		info:           Info{ID: "persistent"},
+		directory:      dir,
+		persistent:     true,
+		profileRelease: releaseFirst,
+	}
+
+	activeChromiumLock := filepath.Join(dir, "SingletonLock")
+	if err := os.WriteFile(activeChromiumLock, []byte("active"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _, err := second.reservePersistentProfileDir("project", "profile"); err == nil || ok {
+		t.Fatalf("second manager acquired a profile while the first held its OS lock: ok=%v err=%v", ok, err)
+	}
+	if _, err := os.Stat(activeChromiumLock); err != nil {
+		t.Fatalf("second manager removed a Chromium lock owned by the first: %v", err)
+	}
+
+	if !first.Close("persistent") {
+		t.Fatal("first manager did not close its persistent session")
+	}
+	secondDir, ok, releaseSecond, err := second.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok || secondDir != dir {
+		t.Fatalf("second manager could not reserve released profile: dir=%q ok=%v err=%v", secondDir, ok, err)
+	}
+	defer releaseSecond()
+	if _, err := os.Stat(activeChromiumLock); err != nil {
+		t.Fatalf("Chromium singleton marker was removed after manager close: %v", err)
+	}
+}
+
+func TestPersistentBrowserProfileLockHelper(t *testing.T) {
+	root := os.Getenv("NEXUS_TEST_BROWSER_PROFILE_LOCK_ROOT")
+	ready := os.Getenv("NEXUS_TEST_BROWSER_PROFILE_LOCK_READY")
+	if root == "" || ready == "" {
+		t.Skip("subprocess helper only")
+	}
+
+	manager := NewManager()
+	manager.SetProfileRoot(root)
+	_, ok, release, err := manager.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok {
+		t.Fatalf("child manager could not reserve profile: ok=%v err=%v", ok, err)
+	}
+	defer release()
+	if err := os.WriteFile(ready, []byte("ready"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var releaseSignal [1]byte
+	_, _ = os.Stdin.Read(releaseSignal[:])
+}
+
+func TestPersistentBrowserProfileLockCoordinatesProcesses(t *testing.T) {
+	root := t.TempDir()
+	ready := filepath.Join(root, "child-ready")
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPersistentBrowserProfileLockHelper$")
+	command.Env = append(os.Environ(),
+		"NEXUS_TEST_BROWSER_PROFILE_LOCK_ROOT="+root,
+		"NEXUS_TEST_BROWSER_PROFILE_LOCK_READY="+ready,
+	)
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- command.Wait() }()
+	waited := false
+	defer func() {
+		_ = stdin.Close()
+		if !waited {
+			if command.Process != nil {
+				_ = command.Process.Kill()
+			}
+			<-done
+		}
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			waited = true
+			t.Fatalf("profile-lock child exited before acquiring lock: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("profile-lock child did not acquire the lock in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	dir := filepath.Join(root, sanitizeProfileSegment("project"), sanitizeProfileSegment("profile"))
+	activeChromiumLock := filepath.Join(dir, "SingletonLock")
+	if err := os.WriteFile(activeChromiumLock, []byte("active"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager()
+	manager.SetProfileRoot(root)
+	if _, ok, _, err := manager.reservePersistentProfileDir("project", "profile"); err == nil || ok {
+		t.Fatalf("parent manager acquired a profile locked by another process: ok=%v err=%v", ok, err)
+	}
+	if _, err := os.Stat(activeChromiumLock); err != nil {
+		t.Fatalf("parent removed a Chromium lock owned by another process: %v", err)
+	}
+
+	if err := command.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = stdin.Close()
+	if err := <-done; err == nil {
+		waited = true
+		t.Fatal("profile-lock child unexpectedly exited cleanly instead of simulating manager death")
+	}
+	waited = true
+	_, ok, release, err := manager.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok {
+		t.Fatalf("parent could not reserve a released profile: ok=%v err=%v", ok, err)
+	}
+	defer release()
+	if _, err := os.Stat(activeChromiumLock); err != nil {
+		t.Fatalf("orphaned Chromium singleton marker was removed after manager death: %v", err)
+	}
+}
+
+func TestPersistentBrowserProfileRejectsLockSymlink(t *testing.T) {
+	root := t.TempDir()
+	manager := NewManager()
+	manager.SetProfileRoot(root)
+	profileDir := filepath.Join(root, sanitizeProfileSegment("project"), sanitizeProfileSegment("profile"))
+	if err := os.MkdirAll(profileDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "outside-lock-target")
+	if err := os.Symlink(target, filepath.Join(profileDir, ".nexus-profile.lock")); err != nil {
+		t.Skipf("symlinks are unavailable in this environment: %v", err)
+	}
+	if _, ok, release, err := manager.reservePersistentProfileDir("project", "profile"); err == nil || ok {
+		if release != nil {
+			release()
+		}
+		t.Fatalf("profile lock symlink was accepted: ok=%v err=%v", ok, err)
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatalf("opening a dangling lock symlink created its target: %v", err)
+	}
+}
+
+func TestPersistentBrowserProfileFailsClosedWhenDevToolsPortCannotBeRemoved(t *testing.T) {
+	root := t.TempDir()
+	manager := NewManager()
+	manager.SetProfileRoot(root)
+	dir, ok, release, err := manager.reservePersistentProfileDir("project", "profile")
+	if err != nil || !ok {
+		t.Fatalf("initial reservation failed: ok=%v err=%v", ok, err)
+	}
+	t.Cleanup(release)
+	profileLock := filepath.Join(dir, "SingletonLock")
+	if err := os.WriteFile(profileLock, []byte("live chromium"), 0o600); err != nil {
+		release()
+		t.Fatal(err)
+	}
+	release()
+
+	portPath := filepath.Join(dir, "DevToolsActivePort")
+	if err := os.Mkdir(portPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(portPath, "held"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, release, err := manager.reservePersistentProfileDir("project", "profile"); err == nil || ok {
+		if release != nil {
+			release()
+		}
+		t.Fatalf("reservation succeeded with an unremovable DevToolsActivePort path: ok=%v err=%v", ok, err)
+	}
+	if _, err := os.Stat(profileLock); err != nil {
+		t.Fatalf("Chromium SingletonLock marker was removed on failed reservation: %v", err)
+	}
+
+	if err := os.RemoveAll(portPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, release, err := manager.reservePersistentProfileDir("project", "profile"); err != nil || !ok {
+		if release != nil {
+			release()
+		}
+		t.Fatalf("reservation did not recover after stale DevTools path removal: ok=%v err=%v", ok, err)
+	} else {
+		release()
 	}
 }
 
