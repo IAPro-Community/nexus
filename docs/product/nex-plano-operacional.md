@@ -56,7 +56,7 @@ Em `8ef61df6`, as conversas nomeadas passaram a usar rotas próprias. Os testes 
 
 ### Privacidade do Chat e janelas Linux · verificação parcial
 
-Em `7e8315d7`, o modo privado remove mensagens, rascunhos, recibos e controles do DOM do Chat. A volta exige nova confirmação de custo. Uma chamada interrompida pode já ter chegado ao provedor. O Chat não a repete automaticamente. O E2E em Chromium usou dados sintéticos em oito larguras. A referência anterior usa `71833982` com D01 e a posterior usa `a0825cb3` com a correção de privacidade. Trata-se de proteção interna do HUD, sem nova superfície de anúncio no Workspace.
+Em `7e8315d7`, o modo privado remove mensagens, rascunhos, recibos e controles do DOM do Chat. A volta exige nova confirmação de custo. Uma chamada interrompida pode já ter chegado ao provedor. O Chat não a repete automaticamente. O E2E em Chromium usou dados sintéticos em oito larguras. Em `82a39818`, o teste passou a servir explicitamente o pacote HUD indicado e a aguardar a resposta HTTP da conversa antes de validar o recibo. A rodada integrada consta no [registro do build](../product-review/evidence/nex-20261228/integracao/integrado-67ba393d.txt). Trata-se de proteção interna do HUD, sem nova superfície de anúncio no Workspace.
 
 | Largura | Antes | Depois |
 | --- | --- | --- |
@@ -409,3 +409,7 @@ Antes de fixar preços, entrevistar usuários individuais e equipes sobre a últ
 3. Para mudanças visíveis, atualizar o [catálogo de descoberta](../../web/src/features/work/featureAnnouncements.ts), traduções, seletores e testes de anúncio, revelação e alvos. Tour opt-in sem executar ações. A exceção do HUD independente está documentada na execução local.
 4. Em cada SHA registrar sistema, método de instalação, modelo ou substituto, resultados, capturas, limitações e decisão GO/NO_GO. Separar navegador de Wails nativo. Respeitar [NEX-ID-v1 e os gates conjuntos](../design/nex/COMPLETE_DELIVERY_PLAN.md). Preservar arte, estados e site público enquanto o gate estiver bloqueado.
 5. Desligar o recurso problemático por capacidade, preservar o histórico e voltar ao transporte anterior. Migrações aditivas com cópia verificada e restauração ensaiada. Em perda de confirmação, reconciliar o recibo antes de qualquer nova tentativa. Nenhum lote exige apagar dados pessoais para reverter.
+
+### Verificação do IP remoto de pesquisa em 3667fdb6 · NO_GO
+
+O [registro do build](../product-review/evidence/nex-20261228/integracao/integrado-3667fdb6.txt) vincula a proteção contra acesso a endereços internos à fonte compilada e identifica os pacotes, o teste com Chromium e os limites da evidência. As [capturas da pesquisa](../product-review/evidence/nex-20261228/integracao/pesquisa-conexao/report.json) registram o fluxo com rota simulada. A captura pública continua exigindo consentimento e homologação no mesmo SHA.
