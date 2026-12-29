@@ -38,3 +38,19 @@ func TestNexProactiveCandidatesAreGroundedAndStable(t *testing.T) {
 		t.Fatal("empty HUD must not fabricate opportunities")
 	}
 }
+
+func TestNexProactiveInterventionIsScoped(t *testing.T) {
+	state := nexus.HUDState{ProjectID: "p", RuntimeAttention: []nexus.HUDRuntimeAttention{
+		{RuntimeID: "r", ProjectID: "p", Fingerprint: "prompt1"},
+		{RuntimeID: "other", ProjectID: "q", Fingerprint: "prompt2"},
+		{RuntimeID: "no-signal", ProjectID: "p"},
+	}}
+	got := nexProactiveCandidates(state, time.Now())
+	if len(got) != 1 || got[0].Target != "agents" || got[0].Evidence != "runtime_attention" {
+		t.Fatal(got)
+	}
+	state.RuntimeAttention[0].Fingerprint = "prompt3"
+	if got[0].Fingerprint == nexProactiveCandidates(state, time.Now())[0].Fingerprint {
+		t.Fatal("new request reused the old fingerprint")
+	}
+}

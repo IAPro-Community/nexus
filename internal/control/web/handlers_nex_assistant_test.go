@@ -120,7 +120,7 @@ func TestNexDeterministicQuickPromptsUseHUDState(t *testing.T) {
 			{ID: "ag-2", Name: "Idle Beta", Provider: "claude", Status: "IDLE"},
 		},
 		Missions: []nexus.HUDMission{
-			{RunID: "run-1", State: "BLOCKED_NEEDS_USER", NeedsUser: true},
+			{RunID: "run-1", State: "BLOCKED_NEEDS_USER", NeedsUser: true, CurrentTaskTitle: "Revisar migração", InterventionReason: "approval_required"},
 		},
 		RuntimeAttention: []nexus.HUDRuntimeAttention{
 			{RuntimeID: "rt-1"},
@@ -134,13 +134,56 @@ func TestNexDeterministicQuickPromptsUseHUDState(t *testing.T) {
 	}
 
 	attAns, ok := nexDeterministicReplyWithState("O que precisa da minha atenção?", state, view)
-	if !ok || !strings.Contains(attAns, "1 decisão(ões)") || !strings.Contains(attAns, "1 evento(s) de runtime") {
+	if !ok || !strings.Contains(attAns, "1 decisão(ões)") ||
+		!strings.Contains(attAns, "1 evento(s) de runtime") ||
+		!strings.Contains(attAns, "Revisar migração") ||
+		!strings.Contains(attAns, "approval_required") {
 		t.Fatalf("unexpected attention reply: ok=%v ans=%q", ok, attAns)
 	}
 
 	agAns, ok := nexDeterministicReplyWithState("Resumo dos agentes ativos", state, view)
 	if !ok || !strings.Contains(agAns, "1 ativo(s) de 2 registrado(s)") || !strings.Contains(agAns, "Worker Alpha") {
 		t.Fatalf("unexpected agents reply: ok=%v ans=%q", ok, agAns)
+	}
+
+	manyAgents := make([]nexus.HUDAgent, 10)
+	for idx := range manyAgents {
+		manyAgents[idx] = nexus.HUDAgent{
+			ID: fmt.Sprintf("agent-%d", idx), Name: fmt.Sprintf("Worker %d", idx),
+			Status: "WORKING", ProjectID: "project-123456789",
+		}
+	}
+	manyState := nexus.HUDState{Agents: manyAgents}
+	manyView := buildNexAssistantOverview(manyState, time.Now())
+	manyReply, ok := nexDeterministicReplyWithState("Resumo dos agentes ativos", manyState, manyView)
+	if !ok || !strings.Contains(manyReply, "10 ativo(s) de 10 registrado(s)") ||
+		!strings.Contains(manyReply, "Worker 7") || !strings.Contains(manyReply, "mais 2 agente(s)") {
+		t.Fatalf("agent summary must name the first eight and report the rest: %q", manyReply)
+	}
+	if strings.Contains(manyReply, "Worker 8") {
+		t.Fatalf("agent summary exceeded its bounded list: %q", manyReply)
+	}
+
+	englishAgents, ok := nexDeterministicReplyForLanguage("active agents summary", state, view, "en-US")
+	if !ok || !strings.Contains(englishAgents, "Agents: 1 active of 2 registered") ||
+		!strings.Contains(englishAgents, "Worker Alpha") {
+		t.Fatalf("unexpected English agent summary: ok=%v answer=%q", ok, englishAgents)
+	}
+	spanishQuota, ok := nexDeterministicReplyForLanguage("como estan mis cuotas", state, view, "es-MX")
+	if !ok || !strings.Contains(spanishQuota, "Cuota de 2 cuenta(s)") || !strings.Contains(spanishQuota, "codex:work (72%)") {
+		t.Fatalf("unexpected Spanish quota summary: ok=%v answer=%q", ok, spanishQuota)
+	}
+	englishAttention, ok := nexDeterministicReplyForLanguage("what needs my attention", state, view, "en")
+	if !ok || !strings.Contains(englishAttention, "Pending decisions") ||
+		!strings.Contains(englishAttention, "Revisar migração") ||
+		!strings.Contains(englishAttention, "Review them in Attention") {
+		t.Fatalf("unexpected English attention summary: ok=%v answer=%q", ok, englishAttention)
+	}
+	if got := nexProposalReply("es"); !strings.Contains(got, "confírmala") {
+		t.Fatalf("expected the proposal prompt in Spanish, got %q", got)
+	}
+	if got := nexUnavailableReply("en", false); !strings.Contains(got, "No AI provider") {
+		t.Fatalf("expected the unavailable state in English, got %q", got)
 	}
 
 	if _, ok := nexDeterministicReplyWithState("analise meu código", state, view); ok {
@@ -187,7 +230,20 @@ func TestNexAssistantSetupAssistanceAndAutoConfigureFlow(t *testing.T) {
 	}
 
 	// Wire fake OpenAI server via /api/v1/nex/intelligence/auto-configure.
+	modelSawEnglish := false
 	aiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err == nil {
+			for _, message := range payload.Messages {
+				if strings.Contains(message.Content, `"language":"en"`) {
+					modelSawEnglish = true
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Resposta via auto-configure."}}]}`))
 	}))
@@ -205,9 +261,14 @@ func TestNexAssistantSetupAssistanceAndAutoConfigureFlow(t *testing.T) {
 		t.Fatalf("expected 200 from auto-configure, got %d body=%s", autoRec.Code, autoRec.Body.String())
 	}
 
-	// Repeating the same open question now succeeds cleanly.
+	// Repeating the same open question now succeeds and carries the UI locale
+	// into the model context.
+	localizedReqBody, _ := json.Marshal(map[string]string{
+		"message":  "Explique o motivo da fila atual",
+		"language": "en",
+	})
 	rec2 := httptest.NewRecorder()
-	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/nex/assistant", bytes.NewReader(reqBody))
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/nex/assistant", bytes.NewReader(localizedReqBody))
 	handler.handleNexAssistant(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("expected 200 after auto-configure, got %d body=%s", rec2.Code, rec2.Body.String())
@@ -221,5 +282,66 @@ func TestNexAssistantSetupAssistanceAndAutoConfigureFlow(t *testing.T) {
 	}
 	if okResp.Answer != "Resposta via auto-configure." || okResp.Source != "configured_model" {
 		t.Fatalf("unexpected chat response after auto-configure: %+v", okResp)
+	}
+	if !modelSawEnglish {
+		t.Fatal("configured model context must include the normalized UI language")
+	}
+}
+
+func TestNexAssistantStreamTemporaryWithoutPersonalMemory(t *testing.T) {
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("NEXUS_REAL_HOME", "")
+	t.Setenv("PATH", t.TempDir())
+	st, err := nexus.OpenStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	n := nexus.NewWithStoreAndExecutor(st, nil)
+	memory := nexus.NewNexPersonalMemoryStore(t.TempDir() + "/memory.json")
+	if _, err = memory.Upsert("color", "private-canary", "explicit", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	h := &NexusHandler{nexus: n, hud: nexus.NewHUDApplicationService(n), nexMemory: memory}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+			Stream bool `json:"stream"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || !payload.Stream || len(payload.Messages) < 2 {
+			t.Error("unexpected request")
+			return
+		}
+		if strings.Contains(payload.Messages[1].Content, "private-canary") {
+			t.Error("temporary mode sent personal memory")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	if err = n.SetIntelligenceConfig(coreconfig.IntelligenceConfig{Mode: coreconfig.IntelligenceOpenAICompatible, BaseURL: srv.URL, Model: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/nex/assistant", strings.NewReader(`{"message":"Explain this concept"}`))
+	req.Header.Set("Accept", "application/x-ndjson")
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	h.handleNexAssistant(rec, req)
+	if rec.Code != 200 || !rec.Flushed || rec.Header().Get("Content-Type") != "application/x-ndjson" {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	decoder := json.NewDecoder(rec.Body)
+	for _, kind := range []string{"start", "delta", "done"} {
+		var event struct{ Type, Answer string }
+		if err := decoder.Decode(&event); err != nil || event.Type != kind || (kind == "done" && event.Answer != "hello") {
+			t.Fatal(event, err)
+		}
+	}
+	if turns, err := st.ListNexConversation(""); err != nil || len(turns) != 0 {
+		t.Fatal(turns, err)
 	}
 }

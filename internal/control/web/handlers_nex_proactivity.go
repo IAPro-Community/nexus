@@ -48,6 +48,16 @@ func nexProactiveCandidates(hud nexus.HUDState, now time.Time) []nexProactiveCan
 			Target:      "missions", Evidence: "mission_needs_user", ObservedAt: mission.UpdatedAt,
 		})
 	}
+	for _, item := range hud.RuntimeAttention {
+		if item.RuntimeID == "" || item.Fingerprint == "" || (hud.ProjectID != "" && item.ProjectID != hud.ProjectID) {
+			continue
+		}
+		out = append(out, nexProactiveCandidate{
+			Fingerprint: nexCandidateFingerprint(hud.ProjectID, "runtime", item.RuntimeID+"|"+item.Fingerprint),
+			Title:       "Agente aguardando intervenção", Description: "Uma sessão aguarda sua resposta. Confira o pedido em Agentes.",
+			Target: "agents", Evidence: "runtime_attention", ObservedAt: item.UpdatedAt,
+		})
+	}
 	for _, alert := range hud.Alerts {
 		if alert.Acked || alert.Fingerprint == "" ||
 			(alert.SnoozedUntil != nil && alert.SnoozedUntil.After(now)) {
@@ -62,7 +72,7 @@ func nexProactiveCandidates(hud nexus.HUDState, now time.Time) []nexProactiveCan
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Evidence != out[j].Evidence {
-			return out[i].Evidence == "mission_needs_user"
+			return out[i].Evidence == "mission_needs_user" || (out[i].Evidence == "runtime_attention" && out[j].Evidence == "hud_alert")
 		}
 		return out[i].ObservedAt.After(out[j].ObservedAt)
 	})

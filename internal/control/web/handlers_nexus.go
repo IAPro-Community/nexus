@@ -22,6 +22,7 @@ import (
 // NexusHandler serves the Nexus product API (projects, agents, generations,
 // lineage, layouts) on top of the shared control core.
 type NexusHandler struct {
+	nexPendingRequests    sync.Map // [project, conversation] -> active request ID, or "" for mutations
 	maestroReviews        maestroReviews
 	auth                  *AuthManager
 	nexus                 *nexus.Nexus
@@ -39,6 +40,8 @@ type NexusHandler struct {
 	nexEvents             *nexus.NexEventStream
 	nexMemory             *nexus.NexPersonalMemoryStore
 	nexActions            *nexus.NexActionService
+	nexModelLimiter       nexAssistantModelLimiter
+	nexCosts              nexCostConfirmations
 	voice                 *voice.Service
 	hostFilesystemEnabled bool
 	// remoteExposure reports whether this server is reachable beyond the

@@ -14,6 +14,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
 const nexPersonaV1 = `Você é o Nex, assistente pessoal do Nexus.
@@ -31,7 +32,8 @@ Fatos do scanner estático de projeto são evidências parciais, não prova de d
 ou execução. Sugestões de melhoria devem ser rotuladas como hipóteses a verificar.
 Você não tem acesso a arquivos, navegador, rede, memória pessoal nem ferramentas
 adicionais por esta conversa. Se precisaria delas, diga isso explicitamente.
-Não divulgue segredos nem invente informações ausentes. Responda no idioma do usuário.`
+Não divulgue segredos nem invente informações ausentes. Responda no idioma indicado
+no campo language dos dados enviados pelo Core.`
 
 type nexAssistantSuggestion struct {
 	ID          string `json:"id"`
@@ -149,13 +151,20 @@ func boundedNexProjectFacts(view *nexus.ProjectIntelligenceView) []nexProjectFac
 }
 
 type nexAssistantTurn struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	EvidenceIDs []string `json:"evidence_ids,omitempty"`
+	Role        string   `json:"role"`
+	Content     string   `json:"content"`
 }
 
 type nexAssistantChatRequest struct {
+	CostPreview           bool               `json:"cost_preview,omitempty"`
+	CostConfirmationToken string             `json:"cost_confirmation_token,omitempty"`
+	ConversationID        string             `json:"conversation_id,omitempty"`
+	ReplaceSequence       int64              `json:"replace_user_sequence,omitempty"`
 	ProjectID             string             `json:"project_id"`
 	Message               string             `json:"message"`
+	Language              string             `json:"language,omitempty"`
+	TimeZone              string             `json:"time_zone,omitempty"`
 	History               []nexAssistantTurn `json:"history,omitempty"`
 	IncludeProjectContext bool               `json:"include_project_context,omitempty"`
 	Persist               bool               `json:"persist,omitempty"`
@@ -163,9 +172,26 @@ type nexAssistantChatRequest struct {
 }
 
 const (
-	nexHistoryTurns = 8
-	nexHistoryBytes = 1000
+	nexMessageBytes    = 8000
+	nexModelReplyBytes = 6000
+	nexHistoryTurns    = 8
+	nexHistoryBytes    = 1000
 )
+
+// Redact before checking size. A short credential can expand to a longer
+// marker. Compact those markers only when necessary to preserve the rest
+// of the answer within the store and streaming client's byte limits.
+func nexPersistedAnswer(answer, source string) string {
+	limit := nexMessageBytes
+	if source == "configured_model" {
+		limit = nexModelReplyBytes
+	}
+	safe := security.Redact(answer)
+	if len(safe) > limit {
+		safe = strings.ReplaceAll(safe, "[REDACTED]", "*")
+	}
+	return safe
+}
 
 // boundNexHistory keeps the recent end of a conversation. A long conversation
 // is normal use, so it is shortened instead of refused; only a turn from an
@@ -176,6 +202,14 @@ func boundNexHistory(turns []nexAssistantTurn) ([]nexAssistantTurn, bool) {
 	for _, turn := range turns {
 		if turn.Role != "user" && turn.Role != "assistant" {
 			return nil, false
+		}
+		if len(turn.EvidenceIDs) > 8 {
+			return nil, false
+		}
+		for _, id := range turn.EvidenceIDs {
+			if len(id) > 512 {
+				return nil, false
+			}
 		}
 		if len(turn.Content) > nexHistoryBytes {
 			turn.Content = strings.ToValidUTF8(turn.Content[:nexHistoryBytes], "")
@@ -190,27 +224,135 @@ func nexDeterministicReply(message string, view nexAssistantOverview) (string, b
 }
 
 func nexDeterministicReplyWithState(message string, state nexus.HUDState, view nexAssistantOverview) (string, bool) {
+	return nexDeterministicReplyForLanguage(message, state, view, "pt-BR")
+}
+
+func normalizeNexLanguage(language string) string {
+	language = strings.ToLower(strings.TrimSpace(language))
+	switch {
+	case strings.HasPrefix(language, "en"):
+		return "en"
+	case strings.HasPrefix(language, "es"):
+		return "es"
+	default:
+		return "pt-BR"
+	}
+}
+
+func nexProposalReply(language string) string {
+	switch normalizeNexLanguage(language) {
+	case "en":
+		return "I can open that Nexus area. Review the proposal and confirm it in the interface; I have not run any operation."
+	case "es":
+		return "Puedo abrir esa sección de Nexus. Revisa la propuesta y confírmala en la interfaz; no ejecuté ninguna operación."
+	default:
+		return "Posso abrir essa área do Nexus. Revise a proposta e confirme na interface; não executei nenhuma operação."
+	}
+}
+
+func nexUnavailableReply(language string, cliReady bool) string {
+	switch normalizeNexLanguage(language) {
+	case "en":
+		if cliReady {
+			return "A read-only CLI profile is ready. Enable it with the option below or configure another model."
+		}
+		return "No AI provider is ready for open questions. Use the options below to enable one or configure an endpoint."
+	case "es":
+		if cliReady {
+			return "Hay un perfil CLI de solo lectura disponible. Actívalo con la opción de abajo o configura otro modelo."
+		}
+		return "No hay un proveedor de IA disponible para preguntas abiertas. Usa las opciones de abajo para activar uno o configurar un endpoint."
+	default:
+		if cliReady {
+			return "Encontrei um perfil CLI somente leitura pronto. Ative pela opção abaixo ou configure outro modelo."
+		}
+		return "Nenhum provedor de IA está pronto para perguntas abertas. Use as opções abaixo para ativar um ou configurar um endpoint."
+	}
+}
+
+func nexUnsupportedProviderReply(language string) string {
+	switch normalizeNexLanguage(language) {
+	case "en":
+		return "The selected provider does not support safe read-only Nex chat."
+	case "es":
+		return "El proveedor seleccionado no admite el chat seguro de solo lectura de Nex."
+	default:
+		return "O provedor selecionado não oferece suporte ao chat seguro somente leitura do Nex."
+	}
+}
+
+func nexModelFailureReply(language string) string {
+	switch normalizeNexLanguage(language) {
+	case "en":
+		return "I could not reach the configured model."
+	case "es":
+		return "No pude consultar el modelo configurado."
+	default:
+		return "Não consegui consultar o modelo configurado."
+	}
+}
+
+func nexModelRateLimitedReply(language string) string {
+	switch normalizeNexLanguage(language) {
+	case "en":
+		return "The model chat is temporarily at its request limit. Wait for the indicated time or use a local Nexus question."
+	case "es":
+		return "El chat con el modelo alcanzó temporalmente su límite de solicitudes. Espera el tiempo indicado o consulta los datos locales de Nexus."
+	default:
+		return "O chat com o modelo atingiu temporariamente o limite de solicitações. Aguarde o tempo indicado ou consulte os dados locais do Nexus."
+	}
+}
+
+func nexDeterministicReplyForLanguage(
+	message string,
+	state nexus.HUDState,
+	view nexAssistantOverview,
+	language string,
+) (string, bool) {
+	language = normalizeNexLanguage(language)
 	switch normalizeNexIntent(message) {
 	case "ajuda", "help", "o que voce faz":
-		return "Posso resumir cotas das contas, explicar pendências e alertas, listar agentes ativos e ajudar a navegar pelo Nexus. Para perguntas abertas, uso automaticamente um modelo OpenAI-compatible configurado ou um perfil CLI read-only pronto.", true
+		switch language {
+		case "en":
+			return "I can summarize account quotas, explain pending decisions and alerts, list active agents and current sessions, separate provider-reported costs from estimates, and show recently recorded changes. Open-ended questions use the configured model or a ready read-only CLI profile.", true
+		case "es":
+			return "Puedo resumir las cuotas de las cuentas, explicar decisiones pendientes y alertas, listar agentes y sesiones actuales, separar los costos informados por el proveedor de las estimaciones y mostrar cambios registrados recientemente. Las preguntas abiertas usan el modelo configurado o un perfil CLI de solo lectura disponible.", true
+		default:
+			return "Posso resumir cotas das contas, explicar pendências e alertas, listar agentes ativos e sessões atuais, separar custos reportados pelos provedores de estimativas e mostrar mudanças registradas recentemente. Para perguntas abertas, uso um modelo configurado ou um perfil CLI somente leitura pronto.", true
+		}
 	case "status", "resumo", "resumo do nexus", "situacao do nexus":
-		return fmt.Sprintf("No último snapshot: %d agentes ativos, %d execuções não terminais, %d pendências de decisão e %d alertas não reconhecidos. Consulte as respectivas áreas para detalhes.", view.AgentCount, view.RunCount, view.NeedsUser, view.Alerts), true
+		switch language {
+		case "en":
+			return fmt.Sprintf("In the latest snapshot: %d active agents, %d non-terminal runs, %d pending decisions, and %d unacknowledged alerts.", view.AgentCount, view.RunCount, view.NeedsUser, view.Alerts), true
+		case "es":
+			return fmt.Sprintf("En la última instantánea: %d agentes activos, %d ejecuciones no terminales, %d decisiones pendientes y %d alertas sin reconocer.", view.AgentCount, view.RunCount, view.NeedsUser, view.Alerts), true
+		default:
+			return fmt.Sprintf("No snapshot mais recente: %d agentes ativos, %d execuções não terminais, %d decisões pendentes e %d alertas não reconhecidos. Consulte as áreas correspondentes.", view.AgentCount, view.RunCount, view.NeedsUser, view.Alerts), true
+		}
 	case "como estao minhas cotas", "como estao as cotas", "cotas", "resumo de cotas", "status das cotas",
 		"what are my quotas", "how are my quotas", "quota status", "cual es mi cuota", "como estan mis cuotas":
-		return formatNexQuotaReply(state), true
+		return formatNexQuotaReplyForLanguage(state, language), true
 	case "o que precisa da minha atencao", "precisa de atencao", "o que precisa de atencao", "pendencias",
 		"what needs my attention", "needs attention", "que necesita mi atencion":
-		return formatNexAttentionReply(state, view), true
+		return formatNexAttentionReplyForLanguage(state, view, language), true
 	case "resumo dos agentes ativos", "agentes ativos", "como estao os agentes",
 		"active agents summary", "active agents", "resumen de agentes activos":
-		return formatNexAgentsReply(state, view), true
+		return formatNexAgentsReplyForLanguage(state, view, language), true
 	}
 	return "", false
 }
 
-func formatNexQuotaReply(state nexus.HUDState) string {
+func formatNexQuotaReplyForLanguage(state nexus.HUDState, language string) string {
+	language = normalizeNexLanguage(language)
 	if len(state.Providers) == 0 {
-		return "Nenhuma conta de provedor está conectada neste snapshot. Abra Recursos para conectar uma conta e monitorar cotas."
+		switch language {
+		case "en":
+			return "No provider accounts are connected in this snapshot. Open Resources to connect an account and monitor quotas."
+		case "es":
+			return "No hay cuentas de proveedores conectadas en esta instantánea. Abre Recursos para conectar una cuenta y consultar las cuotas."
+		default:
+			return "Nenhuma conta de provedor está conectada neste snapshot. Abra Recursos para conectar uma conta e monitorar cotas."
+		}
 	}
 	rateLimited := 0
 	lowQuota := 0
@@ -241,54 +383,194 @@ func formatNexQuotaReply(state nexus.HUDState) string {
 			highlights = append(highlights, fmt.Sprintf("%s (%s)", name, pct))
 		}
 	}
-	return fmt.Sprintf(
-		"Cotas de %d conta(s): [%s]; %d limitada(s) ou indisponível(is), %d com cota baixa (<=20%%).",
-		len(state.Providers),
-		strings.Join(highlights, ", "),
-		rateLimited,
-		lowQuota,
-	)
+	switch language {
+	case "en":
+		return fmt.Sprintf("Quota for %d account(s): [%s]; %d limited or unavailable, %d with low remaining quota (<=20%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+	case "es":
+		return fmt.Sprintf("Cuota de %d cuenta(s): [%s]; %d limitadas o no disponibles, %d con poca cuota restante (<=20%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+	default:
+		return fmt.Sprintf("Cotas de %d conta(s): [%s]; %d limitada(s) ou indisponível(is), %d com cota baixa (<=20%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+	}
 }
 
-func formatNexAttentionReply(state nexus.HUDState, view nexAssistantOverview) string {
+func formatNexAttentionReplyForLanguage(state nexus.HUDState, view nexAssistantOverview, language string) string {
+	language = normalizeNexLanguage(language)
 	runtimeCount := len(state.RuntimeAttention)
 	if view.NeedsUser == 0 && view.Alerts == 0 && runtimeCount == 0 {
-		return "Nada bloqueando sua atenção neste snapshot: 0 decisões pendentes, 0 alertas ativos e 0 avisos de runtime."
+		switch language {
+		case "en":
+			return "Nothing needs your attention in this snapshot: 0 pending decisions, 0 active alerts, and 0 runtime notices."
+		case "es":
+			return "Nada requiere tu atención en esta instantánea: 0 decisiones pendientes, 0 alertas activas y 0 avisos de ejecución."
+		default:
+			return "Nada bloqueando sua atenção neste snapshot: 0 decisões pendentes, 0 alertas ativos e 0 avisos de runtime."
+		}
 	}
 	parts := []string{
-		fmt.Sprintf("%d decisão(ões) de missão", view.NeedsUser),
-		fmt.Sprintf("%d alerta(s) operacional(is)", view.Alerts),
+		fmt.Sprintf("%d decision(s)", view.NeedsUser),
+		fmt.Sprintf("%d alert(s)", view.Alerts),
+	}
+	switch language {
+	case "pt-BR":
+		parts = []string{
+			fmt.Sprintf("%d decisão(ões) de missão", view.NeedsUser),
+			fmt.Sprintf("%d alerta(s) operacional(is)", view.Alerts),
+		}
+	case "es":
+		parts = []string{
+			fmt.Sprintf("%d decisión(es)", view.NeedsUser),
+			fmt.Sprintf("%d alerta(s)", view.Alerts),
+		}
+	}
+	pending := make([]string, 0, 3)
+	for _, mission := range state.Missions {
+		if !mission.NeedsUser || len(pending) >= 3 {
+			continue
+		}
+		label := strings.TrimSpace(mission.CurrentTaskTitle)
+		if label == "" {
+			label = "Missão " + shortNexIdentifier(mission.RunID)
+		}
+		detail := label
+		if mission.InterventionReason != "" {
+			detail += " — " + mission.InterventionReason
+		}
+		pending = append(pending, detail)
 	}
 	if runtimeCount > 0 {
-		parts = append(parts, fmt.Sprintf("%d evento(s) de runtime aguardando revisão", runtimeCount))
+		switch language {
+		case "en":
+			parts = append(parts, fmt.Sprintf("%d runtime event(s) awaiting review", runtimeCount))
+		case "es":
+			parts = append(parts, fmt.Sprintf("%d evento(s) de ejecución pendientes de revisión", runtimeCount))
+		default:
+			parts = append(parts, fmt.Sprintf("%d evento(s) de runtime aguardando revisão", runtimeCount))
+		}
 	}
-	return "Itens que pedem atenção agora: " + strings.Join(parts, ", ") + ". Use a aba Atenção ou Alertas para revisar."
+	heading := "Items needing attention now: "
+	ending := " Review them in Attention or Alerts."
+	switch language {
+	case "pt-BR":
+		heading = "Itens que pedem atenção agora: "
+		ending = " Use a aba Atenção ou Alertas para revisar."
+	case "es":
+		heading = "Elementos que requieren atención ahora: "
+		ending = " Revísalos en Atención o Alertas."
+	}
+	reply := heading + strings.Join(parts, ", ") + "."
+	if len(pending) > 0 {
+		pendingHeading := " Pending decisions: "
+		switch language {
+		case "pt-BR":
+			pendingHeading = " Decisões pendentes: "
+		case "es":
+			pendingHeading = " Decisiones pendientes: "
+		}
+		reply += pendingHeading + strings.Join(pending, "; ") + "."
+	}
+	reply += ending
+	return reply
 }
 
-func formatNexAgentsReply(state nexus.HUDState, view nexAssistantOverview) string {
+func formatNexAgentsReplyForLanguage(state nexus.HUDState, view nexAssistantOverview, language string) string {
+	language = normalizeNexLanguage(language)
 	total := len(state.Agents)
 	if total == 0 {
-		return "Não há agentes registrados no snapshot atual."
+		switch language {
+		case "en":
+			return "No agents are registered in the current snapshot."
+		case "es":
+			return "No hay agentes registrados en la instantánea actual."
+		default:
+			return "Não há agentes registrados no snapshot atual."
+		}
 	}
-	activeNames := make([]string, 0, 4)
+	activeNames := make([]string, 0, 8)
+	activeOmitted := 0
 	for _, agent := range state.Agents {
 		if strings.EqualFold(agent.Status, "WORKING") || strings.EqualFold(agent.Status, "RUNNING") {
-			if len(activeNames) < 4 {
+			if len(activeNames) < 8 {
 				label := agent.Name
 				if label == "" {
-					label = agent.ID
+					label = nexAgentLabel(language) + " " + shortNexIdentifier(agent.ID)
 				}
 				if agent.Provider != "" {
-					label += " [" + agent.Provider + "]"
+					label += " · " + agent.Provider
+				}
+				if agent.ProjectID != "" && state.ProjectID == "" {
+					label += " · " + nexProjectLabel(language) + " " + shortNexIdentifier(agent.ProjectID)
 				}
 				activeNames = append(activeNames, label)
+			} else {
+				activeOmitted++
 			}
 		}
 	}
 	if view.AgentCount == 0 {
-		return fmt.Sprintf("Há %d agente(s) registrado(s), mas nenhum em execução ativa neste momento.", total)
+		switch language {
+		case "en":
+			return fmt.Sprintf("There are %d registered agent(s), but none are active right now.", total)
+		case "es":
+			return fmt.Sprintf("Hay %d agente(s) registrado(s), pero ninguno está activo ahora.", total)
+		default:
+			return fmt.Sprintf("Há %d agente(s) registrado(s), mas nenhum está em execução agora.", total)
+		}
 	}
-	return fmt.Sprintf("Agentes: %d ativo(s) de %d registrado(s) (%s).", view.AgentCount, total, strings.Join(activeNames, ", "))
+	var reply string
+	switch language {
+	case "en":
+		reply = fmt.Sprintf("Agents: %d active of %d registered (%s).", view.AgentCount, total, strings.Join(activeNames, ", "))
+	case "es":
+		reply = fmt.Sprintf("Agentes: %d activo(s) de %d registrado(s) (%s).", view.AgentCount, total, strings.Join(activeNames, ", "))
+	default:
+		reply = fmt.Sprintf("Agentes: %d ativo(s) de %d registrado(s) (%s).", view.AgentCount, total, strings.Join(activeNames, ", "))
+	}
+	if activeOmitted > 0 {
+		switch language {
+		case "en":
+			reply += fmt.Sprintf(" Plus %d more active agent(s).", activeOmitted)
+		case "es":
+			reply += fmt.Sprintf(" Y %d agente(s) activo(s) más.", activeOmitted)
+		default:
+			reply += fmt.Sprintf(" E mais %d agente(s) ativo(s).", activeOmitted)
+		}
+	}
+	return reply
+}
+
+func nexAgentLabel(language string) string {
+	switch language {
+	case "en":
+		return "Agent"
+	case "es":
+		return "Agente"
+	default:
+		return "Agente"
+	}
+}
+
+func nexProjectLabel(language string) string {
+	if language == "en" {
+		return "project"
+	}
+	if language == "es" {
+		return "proyecto"
+	}
+	return "projeto"
+}
+
+func shortNexIdentifier(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) > 12 {
+		return id[:12]
+	}
+	if id == "" {
+		return "sem identificador"
+	}
+	return id
 }
 
 type nexProviderSummary struct {
@@ -347,14 +629,19 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, buildNexAssistantOverview(state, time.Now()))
 	case http.MethodPost:
 		var body nexAssistantChatRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&body); err != nil {
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
+		if err := decoder.Decode(&body); err != nil || decoder.Decode(&struct{}{}) != io.EOF || body.ReplaceSequence < 0 || (!body.Persist && body.ReplaceSequence != 0) {
 			writeError(w, http.StatusBadRequest, "invalid Nex request")
 			return
 		}
 		body.ProjectID = strings.TrimSpace(body.ProjectID)
 		body.Message = strings.TrimSpace(body.Message)
-		if len(body.Message) == 0 || len(body.Message) > 8000 ||
-			len(body.ProjectID) > 128 {
+		if body.CostPreview && len(body.ProjectID) <= 128 {
+			h.previewNexCost(w, r, body.ProjectID)
+			return
+		}
+		if len(body.CostConfirmationToken) > 128 || len(body.RequestID) > 128 || len(body.Message) == 0 || len(body.Message) > nexMessageBytes ||
+			len(body.ProjectID) > 128 || len(body.ConversationID) > 128 || (!body.Persist && body.ConversationID != "") || len(body.TimeZone) > 128 {
 			writeError(w, http.StatusBadRequest, "Nex request limits exceeded")
 			return
 		}
@@ -372,7 +659,9 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		overview := buildNexAssistantOverview(state, time.Now())
 		// Persist only after explicit opt-in from the client. The normal
 		// conversation mode remains transient and sends no store writes.
-		var persistExchange func(string, string) (string, error)
+		var evidenceIDs []string
+		var modelThread *store.NexThread
+		var persistExchange func(string, string) (string, int64, error)
 		if body.Persist {
 			if len(body.RequestID) < 8 || len(body.RequestID) > 128 ||
 				strings.TrimSpace(body.RequestID) != body.RequestID {
@@ -390,66 +679,197 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 					return
 				}
 			}
+			// Two HUD windows may regenerate the same answer using distinct
+			// request IDs. Reserve the thread before validating or calling a model.
+			key := [2]string{body.ProjectID, body.ConversationID}
+			if _, busy := h.nexPendingRequests.LoadOrStore(key, body.RequestID); busy {
+				writeError(w, http.StatusConflict, "Nex request in progress")
+				return
+			}
+			defer h.nexPendingRequests.Delete(key)
+			thread, openErr := st.OpenNexThread(body.ProjectID, body.ConversationID, true)
+			if openErr != nil {
+				writeNexSaveError(w, openErr)
+				return
+			}
+			exchanges, ok := nexHistoryLimit(w)
+			if !ok {
+				return
+			}
 			persistUser := security.Redact(body.Message)
-			if saved, found, lookupErr := st.FindNexConversationReply(body.ProjectID, body.RequestID, persistUser); lookupErr != nil {
+			if len(persistUser) > nexMessageBytes {
+				writeError(w, http.StatusBadRequest, "Nex request limits exceeded")
+				return
+			}
+			if saved, found, lookupErr := thread.FindNexConversationReply(body.RequestID, persistUser); lookupErr != nil {
 				writeError(w, http.StatusConflict, "Nex request id conflict")
 				return
 			} else if found {
-				writeJSON(w, http.StatusOK, map[string]any{"answer": saved, "source": "stored"})
+				userSequence, _, sequenceErr := thread.NexConversationExchangeSequences(body.RequestID)
+				if sequenceErr != nil {
+					writeError(w, http.StatusServiceUnavailable, "Nex conversation unavailable")
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]any{
+					"answer": saved, "source": "stored", "user_sequence": userSequence,
+				})
 				return
 			}
-			stored, loadErr := st.ListNexConversation(body.ProjectID)
+			modelThread = thread
+			// An edit may need an extra pair to validate the latest sequence,
+			// but it must never resurrect history hidden by a lowered limit.
+			historyLimit := nexHistoryTurns
+			if body.ReplaceSequence != 0 {
+				historyLimit += 2
+			}
+			stored, loadErr := thread.ListNexConversation(min(historyLimit, 2*exchanges))
 			if loadErr != nil {
 				writeError(w, http.StatusServiceUnavailable, "Nex conversation unavailable")
 				return
 			}
+			if body.ReplaceSequence != 0 {
+				count := len(stored)
+				if count < 2 || stored[count-2].Role != "user" || stored[count-2].Sequence != body.ReplaceSequence || stored[count-1].Role != "assistant" {
+					writeError(w, http.StatusConflict, "Nex conversation changed")
+					return
+				}
+				stored = stored[:count-2]
+			}
 			body.History = []nexAssistantTurn{}
 			for _, turn := range stored {
-				body.History = append(body.History, nexAssistantTurn{Role: turn.Role, Content: turn.Content})
+				body.History = append(body.History, nexAssistantTurn{Role: turn.Role, Content: turn.Content, EvidenceIDs: turn.EvidenceIDs})
 			}
-			if len(body.History) > 8 {
-				body.History = body.History[len(body.History)-8:]
+			body.History, historyOK = boundNexHistory(body.History)
+			if !historyOK {
+				writeError(w, http.StatusBadRequest, "invalid Nex conversation history")
+				return
 			}
-			persistExchange = func(answer, source string) (string, error) {
-				return st.StoreNexConversationExchange(body.ProjectID, body.RequestID,
-					persistUser, security.Redact(answer), source)
+			persistExchange = func(answer, source string) (string, int64, error) {
+				saved, saveErr := thread.SaveExchange(body.RequestID, persistUser, nexPersistedAnswer(answer, source), source, store.NexExchangeOptions{
+					ReplaceSequence:  body.ReplaceSequence,
+					EvidenceIDs:      evidenceIDs,
+					HistoryExchanges: exchanges,
+				})
+				if saveErr != nil {
+					return "", 0, saveErr
+				}
+				userSequence, _, sequenceErr := thread.NexConversationExchangeSequences(body.RequestID)
+				return saved, userSequence, sequenceErr
 			}
 		}
+		language := normalizeNexLanguage(body.Language)
 		if proposal, matched := resolveNexActionIntent(body.Message); matched {
-			answer := "Posso abrir essa área do Nexus. Revise a proposta e confirme na interface; não executei nenhuma operação."
+			answer := nexProposalReply(language)
+			var userSequence int64
 			if persistExchange != nil {
-				saved, saveErr := persistExchange(answer, "nexus_snapshot")
+				saved, sequence, saveErr := persistExchange(answer, "nexus_snapshot")
 				if saveErr != nil {
-					writeError(w, http.StatusServiceUnavailable, "Nex conversation not saved")
+					writeNexSaveError(w, saveErr)
 					return
 				}
-				answer = saved
+				answer, userSequence = saved, sequence
 			}
-			writeJSON(w, http.StatusOK, map[string]any{
-				"answer": answer, "source": "nexus_snapshot", "proposal": proposal,
-			})
+			response := map[string]any{"answer": answer, "source": "nexus_snapshot", "proposal": proposal}
+			if userSequence > 0 {
+				response["user_sequence"] = userSequence
+			}
+			writeJSON(w, http.StatusOK, response)
 			return
 		}
-		if answer, matched := nexDeterministicReplyWithState(body.Message, state, overview); matched {
+		if reference, matched := h.resolveNexAssistantReference(
+			r.Context(), body.ProjectID, body.Message, language, body.TimeZone, body.History, state,
+		); matched {
+			for _, item := range reference.Evidence {
+				evidenceIDs = append(evidenceIDs, item.ID)
+			}
+			answer := reference.Answer
+			var userSequence int64
 			if persistExchange != nil {
-				saved, saveErr := persistExchange(answer, "nexus_snapshot")
+				saved, sequence, saveErr := persistExchange(answer, "nexus_snapshot")
 				if saveErr != nil {
-					writeError(w, http.StatusServiceUnavailable, "Nex conversation not saved")
+					writeNexSaveError(w, saveErr)
 					return
 				}
-				answer = saved
+				answer, userSequence = saved, sequence
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"answer": answer, "source": "nexus_snapshot"})
+			response := map[string]any{
+				"answer": answer, "source": "nexus_snapshot", "query": reference.Kind,
+				"scope": reference.Scope, "generated_at": reference.GeneratedAt,
+				"query_source": reference.Source, "query_status": reference.Status,
+				"query_reason": reference.Reason, "evidence": reference.Evidence, "evidence_ids": evidenceIDs,
+				"range_start": reference.RangeStart, "range_end": reference.RangeEnd,
+				"time_zone": reference.TimeZone,
+			}
+			if userSequence > 0 {
+				response["user_sequence"] = userSequence
+			}
+			writeJSON(w, http.StatusOK, response)
+			return
+		}
+		if query, matched, queryErr := h.runNexAssistantCoreQuery(r.Context(), body.ProjectID, body.Message, language, body.TimeZone, state); matched {
+			if queryErr != nil {
+				if errors.Is(queryErr, errNexAssistantProjectNotFound) {
+					writeError(w, http.StatusNotFound, "Nex project not found")
+					return
+				}
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+					"error":  "nex_data_unavailable",
+					"detail": nexLocalDataUnavailableReply(language),
+				})
+				return
+			}
+			for _, item := range query.Evidence {
+				evidenceIDs = append(evidenceIDs, item.ID)
+			}
+			answer := query.Answer
+			var userSequence int64
+			if persistExchange != nil {
+				saved, sequence, saveErr := persistExchange(answer, "nexus_snapshot")
+				if saveErr != nil {
+					writeNexSaveError(w, saveErr)
+					return
+				}
+				answer, userSequence = saved, sequence
+			}
+			response := map[string]any{
+				"answer": answer, "source": "nexus_snapshot", "query": query.Kind,
+				"scope": query.Scope, "generated_at": query.GeneratedAt,
+				"query_source": query.Source, "query_status": query.Status,
+				"query_reason": query.Reason, "evidence": query.Evidence, "evidence_ids": evidenceIDs,
+				"range_start": query.RangeStart, "range_end": query.RangeEnd,
+				"time_zone": query.TimeZone,
+			}
+			if userSequence > 0 {
+				response["user_sequence"] = userSequence
+			}
+			writeJSON(w, http.StatusOK, response)
+			return
+		}
+		if answer, matched := nexDeterministicReplyForLanguage(body.Message, state, overview, language); matched {
+			var userSequence int64
+			if persistExchange != nil {
+				saved, sequence, saveErr := persistExchange(answer, "nexus_snapshot")
+				if saveErr != nil {
+					writeNexSaveError(w, saveErr)
+					return
+				}
+				answer, userSequence = saved, sequence
+			}
+			response := map[string]any{"answer": answer, "source": "nexus_snapshot"}
+			if userSequence > 0 {
+				response["user_sequence"] = userSequence
+			}
+			writeJSON(w, http.StatusOK, response)
 			return
 		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 		defer cancel()
-		provider, replySource, setupAssistance, err := h.nexus.ResolveNexChatProvider(ctx, body.ProjectID)
+		provider, replySource, setupAssistance, route, err := h.nexus.ResolveNexChatProviderWithRoute(ctx, body.ProjectID)
 		if err != nil {
-			detail := "Nenhum provedor de IA pronto para perguntas abertas. Use as opções abaixo para ativar automaticamente ou configurar um endpoint."
+			detail := nexUnavailableReply(language, false)
 			if setupAssistance != nil && setupAssistance.CanAutoConfigure {
-				detail = "Encontrei um perfil CLI read-only pronto; ative com 1 clique abaixo ou configure outro modelo."
+				detail = nexUnavailableReply(language, true)
 			}
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 				"error":            "nex_model_unavailable",
@@ -462,22 +882,32 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		if !ok {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 				"error":            "nex_model_unavailable",
-				"detail":           "O provedor selecionado não suporta chat read-only seguro do Nex.",
+				"detail":           nexUnsupportedProviderReply(language),
 				"setup_assistance": h.nexus.InspectNexSetupAssistance(ctx, "chat_unsupported"),
 			})
 			return
 		}
 
-		spendDecision := nexus.EvaluateNexSpendGuard(state.Cost, nexus.NexSpendPolicy{}, false)
-		if !spendDecision.Allowed {
-			writeJSON(w, http.StatusPaymentRequired, map[string]any{
-				"error":  spendDecision.Code,
-				"detail": spendDecision.Reason,
-			})
+		sessionID, controller := "", ""
+		if h.auth != nil {
+			if session := h.auth.AuthenticateRequest(r); session != nil {
+				sessionID = session.ID
+				if session.CanControl() && session.CSRFToken != "" && r.Header.Get(csrfHeaderName) == session.CSRFToken {
+					controller = session.ID
+				}
+			}
+		}
+		costService, _ := h.costService() // A nil service also denies dispatch.
+		quote := costService.QuoteNexChatSpend(ctx, body.ProjectID, route)
+		if !h.allowNexCost(w, body, quote, controller) {
 			return
 		}
+		// Citation identifiers are for local resolution only.
+		for i := range body.History {
+			body.History[i].EvidenceIDs = nil
+		}
 		personalSummary := ""
-		if h.nexMemory != nil {
+		if body.Persist && h.nexMemory != nil {
 			personalSummary = h.nexMemory.BoundedSummary(400)
 		}
 		// Optional static project context comes from the Nexus scanner only.
@@ -497,6 +927,7 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 			Providers               []nexProviderSummary `json:"providers,omitempty"`
 			History                 []nexAssistantTurn   `json:"history"`
 			Message                 string               `json:"message"`
+			Language                string               `json:"language"`
 			PersonalSummary         string               `json:"personal_summary,omitempty"`
 			ProjectContextRequested bool                 `json:"project_context_requested"`
 			ProjectFacts            []nexProjectFact     `json:"project_facts"`
@@ -506,36 +937,113 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 			Providers:               boundedNexProviders(state.Providers),
 			History:                 body.History,
 			Message:                 body.Message,
+			Language:                language,
 			PersonalSummary:         personalSummary,
 			ProjectContextRequested: body.IncludeProjectContext,
 			ProjectFacts:            projectFacts,
 		})
-		answer, err := chat.NexReply(ctx, nexPersonaV1, string(data))
+		releaseModelCall, retryAfter, admitted := h.nexModelLimiter.acquire(sessionID)
+		if !admitted {
+			retrySeconds := int((retryAfter + time.Second - 1) / time.Second)
+			if retrySeconds < 1 {
+				retrySeconds = 1
+			}
+			w.Header().Set("Retry-After", fmt.Sprintf("%d", retrySeconds))
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":               "nex_model_rate_limited",
+				"detail":              nexModelRateLimitedReply(language),
+				"retry_after_seconds": retrySeconds,
+			})
+			return
+		}
+		defer releaseModelCall()
+		if modelThread != nil {
+			if err := modelThread.ReserveModelRequest(body.RequestID, time.Now()); err != nil {
+				writeNexSaveError(w, err)
+				return
+			}
+		}
+		var answer string
+		stream := newNexReplyStream(w, r)
+		if stream != nil {
+			streaming, canStream := chat.(intelligence.NexStreamingProvider)
+			if err := stream.send(map[string]any{"type": "start", "streaming": canStream}); err != nil {
+				return
+			}
+			if canStream {
+				answer, err = streaming.StreamNexReply(ctx, nexPersonaV1, string(data), stream.delta)
+			} else {
+				answer, err = chat.NexReply(ctx, nexPersonaV1, string(data))
+			}
+		} else {
+			answer, err = chat.NexReply(ctx, nexPersonaV1, string(data))
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
+				return
+			}
+			if stream != nil {
+				_ = stream.send(map[string]any{"type": "error", "error": "nex_reply_failed", "detail": nexModelFailureReply(language)})
 				return
 			}
 			// Never echo raw provider errors: CLI/API errors may contain tokens
 			// or prompt material.
 			writeJSON(w, http.StatusBadGateway, map[string]any{
 				"error":  "nex_reply_failed",
-				"detail": "Não consegui consultar o modelo configurado.",
+				"detail": nexModelFailureReply(language),
 			})
 			return
 		}
 		if replySource == "" {
 			replySource = "configured_model"
 		}
+		var userSequence int64
 		if persistExchange != nil {
-			saved, saveErr := persistExchange(answer, replySource)
+			saved, sequence, saveErr := persistExchange(answer, replySource)
 			if saveErr != nil {
-				writeError(w, http.StatusServiceUnavailable, "Nex conversation not saved")
+				if stream != nil {
+					code := "save_failed"
+					if errors.Is(saveErr, store.ErrNexConversationConflict) {
+						code = "request_conflict"
+					}
+					_ = stream.send(map[string]any{"type": "error", "error": code})
+					return
+				}
+				writeNexSaveError(w, saveErr)
 				return
 			}
-			answer = saved
+			answer, userSequence = saved, sequence
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"answer": answer, "source": replySource})
+		response := map[string]any{"answer": answer, "source": replySource}
+		if userSequence > 0 {
+			response["user_sequence"] = userSequence
+		}
+		response["provider"] = provider.Name()
+		if stream != nil {
+			response["type"] = "done"
+			_ = stream.send(response)
+			return
+		}
+		writeJSON(w, http.StatusOK, response)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
+
+func writeNexSaveError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "Nex conversation not found")
+		return
+	}
+	if errors.Is(err, store.ErrNexConversationConflict) {
+		writeError(w, http.StatusConflict, "Nex conversation changed")
+		return
+	}
+	writeError(w, http.StatusServiceUnavailable, "Nex conversation not saved")
+}
+
+const nexSpanishDecisions = "decisiones"
+const nexSpanishDecisionHistory = "historial de " + nexSpanishDecisions
