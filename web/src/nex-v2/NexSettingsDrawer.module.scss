@@ -216,6 +216,12 @@
   font-size: var(--nx-font-size-caption);
 }
 
+@media (max-width: 360px) {
+  .segmented4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .iconBtn:focus-visible,
 .segmentBtn:focus-visible,
 .switchTrack:focus-visible {
