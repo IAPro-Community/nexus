@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.14.0'
+          node-version: '22.22.3'
 
       - name: Parse browser test harnesses
         shell: bash
