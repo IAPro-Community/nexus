@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/desktop"
@@ -28,5 +31,111 @@ func TestNexV2WindowOptionsFixedBoundsAndTransparentChrome(t *testing.T) {
 	lab := nexV2WindowOptions(state, rect, true)
 	if lab.URL != "/nex-v2.html?lab=1" || lab.Width < 380 || lab.Height < 340 {
 		t.Fatalf("unexpected Nex 2.0 lab options: %+v", lab)
+	}
+}
+
+func TestNexV2GlobalShortcutRegistrationPolicy(t *testing.T) {
+	t.Run("supported platform registers the requested shortcut", func(t *testing.T) {
+		controller := desktop.NewNexV2Controller(
+			desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+			desktop.NexV2PlatformCapabilities{Platform: "windows", GlobalHotkey: true},
+			desktop.NexV2WindowHooks{},
+		)
+		var gotAccelerator string
+		var gotCallback func()
+		callbackCalled := false
+		calls := 0
+		err := registerNexV2GlobalShortcut(controller, func(accelerator string, callback func()) error {
+			calls++
+			gotAccelerator = accelerator
+			gotCallback = callback
+			return nil
+		}, func() { callbackCalled = true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calls != 1 || gotAccelerator != "CmdOrCtrl+Shift+N" || gotCallback == nil {
+			t.Fatalf("registration calls=%d accelerator=%q callbackNil=%v", calls, gotAccelerator, gotCallback == nil)
+		}
+		gotCallback()
+		if !callbackCalled {
+			t.Fatal("registered global shortcut callback was not forwarded")
+		}
+	})
+
+	t.Run("Wayland keeps the tray and focused-window fallback", func(t *testing.T) {
+		controller := desktop.NewNexV2Controller(
+			desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+			desktop.NexV2PlatformCapabilities{
+				Platform:           "linux",
+				Session:            "wayland",
+				GlobalHotkeyReason: "use tray or focused-window shortcut",
+			},
+			desktop.NexV2WindowHooks{},
+		)
+		calls := 0
+		err := registerNexV2GlobalShortcut(controller, func(string, func()) error {
+			calls++
+			return nil
+		}, func() {})
+		if err != nil || calls != 0 {
+			t.Fatalf("unsupported session attempted registration: calls=%d err=%v", calls, err)
+		}
+		caps := controller.GetCapabilities()
+		if caps.GlobalHotkey || !strings.Contains(caps.GlobalHotkeyReason, "tray") {
+			t.Fatalf("Wayland fallback capability is not honest: %+v", caps)
+		}
+	})
+
+	t.Run("registration error downgrades UI capability and retains fallback", func(t *testing.T) {
+		controller := desktop.NewNexV2Controller(
+			desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+			desktop.NexV2PlatformCapabilities{Platform: "darwin", GlobalHotkey: true},
+			desktop.NexV2WindowHooks{},
+		)
+		registerErr := errors.New("shortcut already registered")
+		err := registerNexV2GlobalShortcut(controller, func(string, func()) error {
+			return registerErr
+		}, func() {})
+		if !errors.Is(err, registerErr) {
+			t.Fatalf("registration error=%v, want %v", err, registerErr)
+		}
+		caps := controller.GetCapabilities()
+		if caps.GlobalHotkey || !strings.Contains(caps.GlobalHotkeyReason, "tray recovery") {
+			t.Fatalf("registration failure did not expose fallback: %+v", caps)
+		}
+
+		asyncController := desktop.NewNexV2Controller(
+			desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state-async.json")),
+			desktop.NexV2PlatformCapabilities{Platform: "linux", Session: "x11", GlobalHotkey: true},
+			desktop.NexV2WindowHooks{},
+		)
+		if !handleNexV2GlobalShortcutError(asyncController, errors.New(`failed to register global shortcut "Ctrl+Shift+n": conflict`)) {
+			t.Fatal("deferred Wails OS registration failure was not recognized")
+		}
+		if asyncController.GetCapabilities().GlobalHotkey {
+			t.Fatal("deferred OS registration failure must downgrade the UI capability")
+		}
+		if handleNexV2GlobalShortcutError(asyncController, errors.New("unrelated Wails error")) {
+			t.Fatal("unrelated Wails error was treated as a shortcut failure")
+		}
+	})
+}
+
+func TestReconcileNexV2DisplayUsesControllerDisplayChange(t *testing.T) {
+	controller := desktop.NewNexV2Controller(
+		desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+		desktop.NexV2PlatformCapabilities{Platform: "linux", Session: "x11", GlobalPositioning: true},
+		desktop.NexV2WindowHooks{},
+	)
+
+	reconcileNexV2Display(controller, []desktop.DisplayDescriptor{{
+		ID:          "DP-2",
+		WorkArea:    application.Rect{X: 1920, Y: 0, Width: 1920, Height: 1080},
+		ScaleFactor: 1.5,
+		Primary:     true,
+	}})
+	if got := controller.GetPresenceState().Placement.DisplayID; got != "DP-2" {
+		t.Fatalf("reconciled display id=%q, want DP-2", got)
 	}
 }

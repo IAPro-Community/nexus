@@ -54,6 +54,14 @@ type NexV2PlatformCapabilities struct {
 	Session            string `json:"session,omitempty"`
 }
 
+type NexV2HotkeyToggleAction string
+
+const (
+	NexV2HotkeyShowAndFocus NexV2HotkeyToggleAction = "show_focus"
+	NexV2HotkeyHide         NexV2HotkeyToggleAction = "hide"
+	NexV2HotkeyHibernate    NexV2HotkeyToggleAction = "hibernate"
+)
+
 func DefaultNexV2PresenceState() NexV2PresenceState {
 	memMode := NexV2HudMemoryOnDemand
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("NEXUS_HUD_MODE")), NexV2HudMemoryPersistent) {
@@ -66,7 +74,7 @@ func DefaultNexV2PresenceState() NexV2PresenceState {
 		DoNotDisturb:            false,
 		Paused:                  false,
 		ReducedMotion:           false,
-		Hotkey:                  "Ctrl+Shift+N",
+		Hotkey:                  NexV2HotkeyLabel(runtime.GOOS),
 		RespectFullscreen:       true,
 		NotificationLevel:       NexV2NotifLevelImportant,
 		NotificationCooldownSec: 30,
@@ -101,6 +109,21 @@ func NormalizeHudMemoryMode(mode string) string {
 	}
 }
 
+// NexV2HotkeyLabel formats the persisted shortcut using the platform modifier
+// that Wails resolves for CmdOrCtrl.
+func NexV2HotkeyLabel(platform string) string {
+	if strings.EqualFold(strings.TrimSpace(platform), "darwin") {
+		return "Cmd+Shift+N"
+	}
+	return "Ctrl+Shift+N"
+}
+
+func normalizeNexV2HotkeyLabel(platform, _ string) string {
+	// NEX 2.0 currently exposes one fixed shortcut. Ignore stale or manually
+	// edited labels so the UI and focused-window fallback match Wails' binding.
+	return NexV2HotkeyLabel(platform)
+}
+
 func normalizeNexV2PresenceState(state NexV2PresenceState) NexV2PresenceState {
 	if _, ok := ResolveNexV2Preset(state.Placement.PresetID); !ok {
 		state.Placement.PresetID = "standard"
@@ -111,9 +134,7 @@ func normalizeNexV2PresenceState(state NexV2PresenceState) NexV2PresenceState {
 		state.Placement.Anchor = NexV2AnchorBottomRight
 	}
 	state.Placement.ScaleFactor = NormalizeScaleFactor(state.Placement.ScaleFactor)
-	if strings.TrimSpace(state.Hotkey) == "" {
-		state.Hotkey = "Ctrl+Shift+N"
-	}
+	state.Hotkey = normalizeNexV2HotkeyLabel(runtime.GOOS, state.Hotkey)
 	state.NotificationLevel = NormalizeNotificationLevel(state.NotificationLevel)
 	// Preserve explicit 0 ("immediate"), normalize invalid negative or unconfigured values.
 	switch state.NotificationCooldownSec {
@@ -142,22 +163,43 @@ func DefaultNexV2Capabilities() NexV2PlatformCapabilities {
 	case "windows", "darwin":
 		caps.GlobalPositioning = true
 		caps.ClickThrough = runtime.GOOS == "darwin" || hudHitTestingSupported()
-		caps.GlobalHotkeyReason = "Use tray or in-app shortcut; native global hotkey hook requires platform registration."
 	case "linux":
 		caps.Session = hudSession()
 		if caps.Session == "wayland" {
 			caps.GlobalPositioning = false
 			caps.ClickThrough = false
 			caps.SecondaryWindow = false
-			caps.GlobalHotkey = false
 			caps.GlobalHotkeyReason = "Global hotkeys, positioning, and click-through are restricted by the Wayland compositor; use tray recovery or anchored panel."
 		} else {
 			caps.GlobalPositioning = true
 			caps.SecondaryWindow = true
-			caps.GlobalHotkeyReason = "Use tray menu or window shortcut; global X11 hotkey hook is not registered by default."
 		}
 	}
+	caps.GlobalHotkey, caps.GlobalHotkeyReason = NexV2GlobalHotkeyCapability(caps.Platform, caps.Session)
 	return caps
+}
+
+// NexV2GlobalHotkeyCapability reports whether the native Wails global shortcut
+// backend is supported on the requested platform/session. Linux is deliberately
+// limited to X11; Wayland and unknown sessions keep the tray/window fallback.
+func NexV2GlobalHotkeyCapability(platform, session string) (bool, string) {
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	session = strings.ToLower(strings.TrimSpace(session))
+	switch platform {
+	case "windows", "darwin":
+		return true, ""
+	case "linux":
+		switch session {
+		case "x11":
+			return true, ""
+		case "wayland":
+			return false, "Global hotkeys are unavailable on Wayland; use tray recovery or the focused-window shortcut."
+		default:
+			return false, "Global hotkeys are unavailable for the unknown Linux display session; use tray recovery or the focused-window shortcut."
+		}
+	default:
+		return false, "Global hotkeys are unavailable on this platform; use tray recovery or the focused-window shortcut."
+	}
 }
 
 // NexV2StateManager reads and writes nex-v2-state.json atomically.
@@ -257,6 +299,33 @@ func (c *NexV2Controller) GetCapabilities() NexV2PlatformCapabilities {
 		_ = c.hooks.GetDisplays()
 	}
 	return caps
+}
+
+// RecordGlobalHotkeyRegistrationFailure makes the reported capability reflect
+// a native registration failure while preserving tray and focused-window
+// recovery. It can only downgrade the preflight platform capability.
+func (c *NexV2Controller) RecordGlobalHotkeyRegistrationFailure(reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.caps.GlobalHotkey = false
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		_, reason = NexV2GlobalHotkeyCapability(c.caps.Platform, c.caps.Session)
+	}
+	c.caps.GlobalHotkeyReason = reason
+}
+
+// GlobalHotkeyToggleAction resolves the native hotkey's visibility action.
+// A visible unfocused window is focused; a visible focused window is hidden,
+// or hibernated when the user selected on-demand memory mode.
+func (c *NexV2Controller) GlobalHotkeyToggleAction(visible, focused bool) NexV2HotkeyToggleAction {
+	if !visible || !focused {
+		return NexV2HotkeyShowAndFocus
+	}
+	if NormalizeHudMemoryMode(c.GetPresenceState().HudMemoryMode) == NexV2HudMemoryOnDemand {
+		return NexV2HotkeyHibernate
+	}
+	return NexV2HotkeyHide
 }
 
 func (c *NexV2Controller) GetPanelOpen() bool {

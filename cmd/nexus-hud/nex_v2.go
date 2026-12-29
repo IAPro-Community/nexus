@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
+
+const nexV2GlobalHotkeyAccelerator = "CmdOrCtrl+Shift+N"
+
+type nexV2GlobalShortcutRegister func(accelerator string, callback func()) error
 
 func nexV2WindowOptions(state desktop.NexV2PlacementState, rect application.Rect, labMode bool) application.WebviewWindowOptions {
 	url := "/nex-v2.html"
@@ -68,6 +73,7 @@ func nexV2WindowOptions(state desktop.NexV2PlacementState, rect application.Rect
 
 type nexV2WindowHost struct {
 	mu                  sync.Mutex
+	hotkeyMu            sync.Mutex
 	native              *application.App
 	stateManager        *desktop.NexV2StateManager
 	controller          *desktop.NexV2Controller
@@ -98,18 +104,10 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 				return
 			}
 			screens := h.native.Screen.GetAll()
-			primary := h.native.Screen.GetPrimary()
-			displays := make([]desktop.DisplayDescriptor, 0, len(screens))
-			for _, s := range screens {
-				if s == nil {
-					continue
-				}
-				displays = append(displays, desktop.DisplayDescriptor{
-					ID:          s.ID,
-					WorkArea:    s.WorkArea,
-					ScaleFactor: s.ScaleFactor,
-					Primary:     primary != nil && s.ID == primary.ID,
-				})
+			displays := nexV2DisplayDescriptors(h.native, screens)
+			if h.controller != nil && len(displays) > 0 {
+				reconcileNexV2Display(h.controller, displays)
+				return
 			}
 			currentPresence := h.stateManager.Load()
 			panelOpen := h.controller != nil && h.controller.GetPanelOpen()
@@ -119,6 +117,9 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 				win.SetPosition(resolved.X, resolved.Y)
 			}
 		})
+	})
+	win.OnWindowEvent(events.Common.WindowDPIChanged, func(_ *application.WindowEvent) {
+		h.reconcileDisplayLayout()
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		st := h.stateManager.Load()
@@ -137,6 +138,54 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 		win.Hide()
 		event.Cancel()
 	})
+}
+
+func nexV2DisplayDescriptors(native *application.App, screens []*application.Screen) []desktop.DisplayDescriptor {
+	if native == nil || len(screens) == 0 {
+		return nil
+	}
+	primary := native.Screen.GetPrimary()
+	displays := make([]desktop.DisplayDescriptor, 0, len(screens))
+	for _, screen := range screens {
+		if screen == nil {
+			continue
+		}
+		displays = append(displays, desktop.DisplayDescriptor{
+			ID:          screen.ID,
+			WorkArea:    screen.WorkArea,
+			ScaleFactor: screen.ScaleFactor,
+			Primary:     primary != nil && screen.ID == primary.ID,
+		})
+	}
+	return displays
+}
+
+func (h *nexV2WindowHost) reconcileDisplayLayout() {
+	if h == nil || h.native == nil || h.controller == nil {
+		return
+	}
+	reconcileNexV2Display(h.controller, nexV2DisplayDescriptors(h.native, h.native.Screen.GetAll()))
+}
+
+func reconcileNexV2Display(controller *desktop.NexV2Controller, displays []desktop.DisplayDescriptor) {
+	if controller == nil || len(displays) == 0 {
+		return
+	}
+	controller.HandleDisplayChange(displays)
+}
+
+func registerNexV2DisplayLifecycleHooks(native *application.App, host *nexV2WindowHost) {
+	if native == nil || host == nil {
+		return
+	}
+	native.Event.OnApplicationEvent(events.Common.SystemDidWake, func(_ *application.ApplicationEvent) {
+		host.reconcileDisplayLayout()
+	})
+	// Wails v3 listeners for macOS display-topology events run concurrently
+	// with its internal screen-cache refresh, so there is no safe post-refresh
+	// callback here. WindowShow and per-window DPI changes remain safe refresh
+	// points; macOS/Linux topology changes without those lifecycle events cannot
+	// be observed through the public Wails API in this version.
 }
 
 func (h *nexV2WindowHost) newWindowDirect() (application.Window, error) {
@@ -159,32 +208,30 @@ func (h *nexV2WindowHost) newWindowDirect() (application.Window, error) {
 }
 
 func (h *nexV2WindowHost) EnsureOpen() error {
+	return application.InvokeSyncWithError(h.ensureOpenDirect)
+}
+
+func (h *nexV2WindowHost) ensureOpenDirect() error {
 	if win := h.Current(); win != nil {
-		application.InvokeSync(func() {
-			win.Show()
-			win.Restore()
-			win.Focus()
-		})
-		return nil
-	}
-	return application.InvokeSyncWithError(func() error {
-		if win := h.Current(); win != nil {
-			win.Show()
-			win.Restore()
-			win.Focus()
-			return nil
-		}
-		win, err := h.newWindowDirect()
-		if err != nil {
-			return err
-		}
 		win.Show()
+		win.Restore()
 		win.Focus()
 		return nil
-	})
+	}
+	win, err := h.newWindowDirect()
+	if err != nil {
+		return err
+	}
+	win.Show()
+	win.Focus()
+	return nil
 }
 
 func (h *nexV2WindowHost) Close() error {
+	return application.InvokeSyncWithError(h.closeDirect)
+}
+
+func (h *nexV2WindowHost) closeDirect() error {
 	win := h.Current()
 	if win == nil {
 		return nil
@@ -200,6 +247,74 @@ func (h *nexV2WindowHost) Close() error {
 	h.closingForHibernate = false
 	h.mu.Unlock()
 	return nil
+}
+
+func (h *nexV2WindowHost) ToggleFromGlobalHotkey() error {
+	h.hotkeyMu.Lock()
+	defer h.hotkeyMu.Unlock()
+	return application.InvokeSyncWithError(func() error {
+		win := h.Current()
+		visible := win != nil && win.IsVisible()
+		focused := win != nil && win.IsFocused()
+		if h.controller == nil {
+			return h.ensureOpenDirect()
+		}
+		switch h.controller.GlobalHotkeyToggleAction(visible, focused) {
+		case desktop.NexV2HotkeyShowAndFocus:
+			return h.ensureOpenDirect()
+		case desktop.NexV2HotkeyHide:
+			if win != nil {
+				win.Hide()
+			}
+			return nil
+		case desktop.NexV2HotkeyHibernate:
+			return h.closeDirect()
+		default:
+			return fmt.Errorf("unknown Nex 2.0 hotkey toggle action")
+		}
+	})
+}
+
+func registerNexV2GlobalShortcut(
+	controller *desktop.NexV2Controller,
+	register nexV2GlobalShortcutRegister,
+	callback func(),
+) error {
+	if controller == nil {
+		return fmt.Errorf("Nex 2.0 controller unavailable")
+	}
+	if !controller.GetCapabilities().GlobalHotkey {
+		return nil
+	}
+	if register == nil {
+		err := fmt.Errorf("native global shortcut registrar unavailable")
+		controller.RecordGlobalHotkeyRegistrationFailure(nexV2GlobalHotkeyFallbackReason(err))
+		return err
+	}
+	if err := register(nexV2GlobalHotkeyAccelerator, callback); err != nil {
+		controller.RecordGlobalHotkeyRegistrationFailure(nexV2GlobalHotkeyFallbackReason(err))
+		return err
+	}
+	return nil
+}
+
+func nexV2GlobalHotkeyFallbackReason(err error) string {
+	if err == nil {
+		return "Global shortcut unavailable; use tray recovery or the focused-window shortcut."
+	}
+	return fmt.Sprintf("Global shortcut registration failed: %v; use tray recovery or the focused-window shortcut.", err)
+}
+
+func handleNexV2GlobalShortcutError(controller *desktop.NexV2Controller, err error) bool {
+	if controller == nil || err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	if !strings.Contains(message, "global shortcut") || !strings.Contains(message, "shift+n") {
+		return false
+	}
+	controller.RecordGlobalHotkeyRegistrationFailure(nexV2GlobalHotkeyFallbackReason(err))
+	return true
 }
 
 func shouldOpenNexV2OnSecondInstance(args []string, mode string, labMode bool) bool {
@@ -219,6 +334,10 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 	stateManager := desktop.NewNexV2StateManager("")
 	presence := stateManager.Load()
 	caps := desktop.DefaultNexV2Capabilities()
+	if labMode {
+		caps.GlobalHotkey = false
+		caps.GlobalHotkeyReason = "Global hotkey registration is disabled in the NEX lab; use tray recovery or the focused-window shortcut."
+	}
 
 	host := &nexV2WindowHost{
 		stateManager: stateManager,
@@ -230,21 +349,7 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		if native == nil {
 			return nil
 		}
-		screens := native.Screen.GetAll()
-		primary := native.Screen.GetPrimary()
-		displays := make([]desktop.DisplayDescriptor, 0, len(screens))
-		for _, s := range screens {
-			if s == nil {
-				continue
-			}
-			displays = append(displays, desktop.DisplayDescriptor{
-				ID:          s.ID,
-				WorkArea:    s.WorkArea,
-				ScaleFactor: s.ScaleFactor,
-				Primary:     primary != nil && s.ID == primary.ID,
-			})
-		}
-		return displays
+		return nexV2DisplayDescriptors(native, native.Screen.GetAll())
 	}
 	controller := desktop.NewNexV2Controller(stateManager, caps, desktop.NexV2WindowHooks{
 		ApplyRect: func(rect application.Rect) {
@@ -319,6 +424,13 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 			DisableQuitOnLastWindowClosed: true,
 			ApplicationID:                 "com.iapro.nexus.hud",
 		},
+		ErrorHandler: func(err error) {
+			if handleNexV2GlobalShortcutError(controller, err) {
+				fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey unavailable; tray/window fallback remains active: %v\n", err)
+				return
+			}
+			fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 Wails warning: %v\n", err)
+		},
 		OnShutdown: func() {
 			stopWatcher()
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -331,6 +443,16 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		},
 	})
 	host.native = native
+	registerNexV2DisplayLifecycleHooks(native, host)
+	if !labMode {
+		if err := registerNexV2GlobalShortcut(controller, native.GlobalShortcut.Register, func() {
+			if err := host.ToggleFromGlobalHotkey(); err != nil {
+				fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey toggle failed: %v\n", err)
+			}
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey unavailable; tray/window fallback remains active: %v\n", err)
+		}
+	}
 
 	if labMode || desktop.NormalizeHudMemoryMode(presence.HudMemoryMode) == desktop.NexV2HudMemoryPersistent {
 		if _, err := host.newWindowDirect(); err != nil {

@@ -159,6 +159,132 @@ func TestNexV2ControllerNotificationAndMemoryControls(t *testing.T) {
 	}
 }
 
+func TestNexV2GlobalHotkeyCapabilityMatrix(t *testing.T) {
+	tests := []struct {
+		name     string
+		platform string
+		session  string
+		want     bool
+	}{
+		{name: "windows", platform: "windows", want: true},
+		{name: "macOS", platform: "darwin", want: true},
+		{name: "linux X11", platform: "linux", session: "x11", want: true},
+		{name: "linux Wayland", platform: "linux", session: "wayland", want: false},
+		{name: "linux unknown session", platform: "linux", want: false},
+		{name: "unknown platform", platform: "freebsd", want: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, reason := NexV2GlobalHotkeyCapability(test.platform, test.session)
+			if got != test.want {
+				t.Fatalf("capability=%v, want %v (reason=%q)", got, test.want, reason)
+			}
+			if test.want && reason != "" {
+				t.Fatalf("supported platform has fallback reason %q", reason)
+			}
+			if !test.want && reason == "" {
+				t.Fatal("unsupported platform/session must explain fallback")
+			}
+		})
+	}
+}
+
+func TestNexV2HotkeyLabelMatchesCmdOrCtrlPlatformMapping(t *testing.T) {
+	if got := NexV2HotkeyLabel("darwin"); got != "Cmd+Shift+N" {
+		t.Fatalf("macOS hotkey label=%q, want Cmd+Shift+N", got)
+	}
+	if got := NexV2HotkeyLabel("windows"); got != "Ctrl+Shift+N" {
+		t.Fatalf("Windows hotkey label=%q, want Ctrl+Shift+N", got)
+	}
+	if got := normalizeNexV2HotkeyLabel("darwin", ""); got != "Cmd+Shift+N" {
+		t.Fatalf("empty macOS hotkey label=%q, want Cmd+Shift+N", got)
+	}
+	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Shift+N"); got != "Cmd+Shift+N" {
+		t.Fatalf("legacy macOS hotkey label=%q, want Cmd+Shift+N", got)
+	}
+	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Alt+K"); got != "Cmd+Shift+N" {
+		t.Fatalf("custom macOS hotkey label=%q, want the registered default chord", got)
+	}
+	if got := normalizeNexV2HotkeyLabel("windows", "Ctrl+Alt+K"); got != "Ctrl+Shift+N" {
+		t.Fatalf("custom Windows hotkey label=%q, want the registered default chord", got)
+	}
+}
+
+func TestNexV2ControllerGlobalHotkeyTogglePolicy(t *testing.T) {
+	ctrl := NewNexV2Controller(
+		NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+		NexV2PlatformCapabilities{Platform: "windows", GlobalHotkey: true},
+		NexV2WindowHooks{},
+	)
+
+	for _, test := range []struct {
+		name    string
+		visible bool
+		focused bool
+		want    NexV2HotkeyToggleAction
+	}{
+		{name: "closed window opens", want: NexV2HotkeyShowAndFocus},
+		{name: "hidden window opens", visible: false, focused: false, want: NexV2HotkeyShowAndFocus},
+		{name: "visible unfocused window focuses", visible: true, focused: false, want: NexV2HotkeyShowAndFocus},
+		{name: "focused on-demand window hibernates", visible: true, focused: true, want: NexV2HotkeyHibernate},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ctrl.GlobalHotkeyToggleAction(test.visible, test.focused); got != test.want {
+				t.Fatalf("action=%q, want %q", got, test.want)
+			}
+		})
+	}
+
+	if _, err := ctrl.SetHudMemoryMode(NexV2HudMemoryPersistent); err != nil {
+		t.Fatal(err)
+	}
+	if got := ctrl.GlobalHotkeyToggleAction(true, true); got != NexV2HotkeyHide {
+		t.Fatalf("focused persistent window action=%q, want %q", got, NexV2HotkeyHide)
+	}
+}
+
+func TestNexV2ControllerGlobalHotkeyRegistrationFailureDowngradesCapability(t *testing.T) {
+	ctrl := NewNexV2Controller(
+		NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+		NexV2PlatformCapabilities{Platform: "linux", Session: "x11", GlobalHotkey: true},
+		NexV2WindowHooks{},
+	)
+
+	ctrl.RecordGlobalHotkeyRegistrationFailure("shortcut already registered")
+	caps := ctrl.GetCapabilities()
+	if caps.GlobalHotkey {
+		t.Fatal("registration failure must report global hotkey unavailable")
+	}
+	if caps.GlobalHotkeyReason != "shortcut already registered" {
+		t.Fatalf("reason=%q, want the native registration failure", caps.GlobalHotkeyReason)
+	}
+}
+
+func TestNexV2ControllerTrayDNDAndPausePersistEnableAndDisable(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "nex-v2-state.json")
+	controller := NewNexV2Controller(
+		NewNexV2StateManager(statePath),
+		NexV2PlatformCapabilities{Tray: true, Platform: "linux", Session: "x11"},
+		NexV2WindowHooks{},
+	)
+
+	for _, enabled := range []bool{true, false} {
+		state, err := controller.SetDoNotDisturb(enabled)
+		if err != nil || state.DoNotDisturb != enabled {
+			t.Fatalf("SetDoNotDisturb(%v): state=%+v err=%v", enabled, state, err)
+		}
+		state, err = controller.SetPaused(enabled)
+		if err != nil || state.Paused != enabled {
+			t.Fatalf("SetPaused(%v): state=%+v err=%v", enabled, state, err)
+		}
+		persisted := NewNexV2StateManager(statePath).Load()
+		if persisted.DoNotDisturb != enabled || persisted.Paused != enabled {
+			t.Fatalf("tray backing state not persisted for enabled=%v: %+v", enabled, persisted)
+		}
+	}
+}
+
 func TestNexV2ControllerSurfaceRectTransitions(t *testing.T) {
 	displays := []DisplayDescriptor{
 		{
@@ -280,5 +406,61 @@ func TestNexV2ControllerSurfaceRectTransitions(t *testing.T) {
 	}
 	if reloaded := ctrl.GetPresenceState(); !reloaded.PrivacyMode {
 		t.Fatalf("expected persisted PrivacyMode=true, got %+v", reloaded)
+	}
+}
+
+func TestNexV2ControllerDisplayTopologyRemovalFallsBackAndClamps(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "nex-v2-state.json")
+	manager := NewNexV2StateManager(statePath)
+	state := DefaultNexV2PresenceState()
+	state.Placement = NexV2PlacementState{
+		DisplayID:   "left-monitor",
+		Anchor:      NexV2AnchorCustom,
+		OffsetX:     1800,
+		OffsetY:     900,
+		PresetID:    "standard",
+		AlwaysOnTop: true,
+		ScaleFactor: 2.0,
+	}
+	if err := manager.Save(state); err != nil {
+		t.Fatal(err)
+	}
+
+	var lastRect application.Rect
+	controller := NewNexV2Controller(
+		manager,
+		NexV2PlatformCapabilities{Platform: "linux", Session: "x11", GlobalPositioning: true},
+		NexV2WindowHooks{ApplyRect: func(rect application.Rect) { lastRect = rect }},
+	)
+	leftMonitor := DisplayDescriptor{
+		ID:          "left-monitor",
+		WorkArea:    application.Rect{X: -1920, Y: 0, Width: 1920, Height: 1080},
+		ScaleFactor: 2.0,
+	}
+	primary := DisplayDescriptor{
+		ID:          "primary",
+		WorkArea:    application.Rect{X: 0, Y: 0, Width: 1920, Height: 1080},
+		ScaleFactor: 1.25,
+		Primary:     true,
+	}
+
+	controller.HandleDisplayChange([]DisplayDescriptor{leftMonitor, primary})
+	initial := controller.GetPresenceState().Placement
+	if initial.DisplayID != "left-monitor" || initial.ScaleFactor != 2.0 {
+		t.Fatalf("initial mixed-DPI display state=%+v, want left monitor at 2.0x", initial)
+	}
+	if lastRect.X < leftMonitor.WorkArea.X || lastRect.X+lastRect.Width > leftMonitor.WorkArea.X+leftMonitor.WorkArea.Width {
+		t.Fatalf("initial rect escaped negative-origin display: %+v", lastRect)
+	}
+
+	controller.HandleDisplayChange([]DisplayDescriptor{primary})
+	fallback := controller.GetPresenceState().Placement
+	if fallback.DisplayID != "primary" || fallback.ScaleFactor != primary.ScaleFactor {
+		t.Fatalf("fallback display state=%+v, want primary at %.2fx", fallback, primary.ScaleFactor)
+	}
+	if lastRect.X < primary.WorkArea.X || lastRect.Y < primary.WorkArea.Y ||
+		lastRect.X+lastRect.Width > primary.WorkArea.X+primary.WorkArea.Width ||
+		lastRect.Y+lastRect.Height > primary.WorkArea.Y+primary.WorkArea.Height {
+		t.Fatalf("fallback rect escaped primary work area: %+v", lastRect)
 	}
 }
