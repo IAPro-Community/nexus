@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import type { NexV2EventEnvelope, NexV2HudState } from './nexV2Types';
 import { runtimeReasonKey } from './nexV2HudHelpers';
+import { NexDailyRoutines } from './NexDailyRoutines';
 import styles from './NexAttentionTab.module.scss';
 
 export interface NexAttentionTabProps {
   hudState: NexV2HudState | null;
   events: NexV2EventEnvelope[];
   privacyMode: boolean;
+  offline?: boolean;
   onAckAlert: (fingerprint: string) => void;
   onSnoozeAlert: (fingerprint: string) => void;
 }
@@ -39,6 +41,7 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
   hudState,
   events,
   privacyMode,
+  offline = false,
   onAckAlert,
   onSnoozeAlert,
 }) => {
@@ -203,6 +206,14 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
             </section>
           )}
         </>
+      )}
+      {hudState && (
+        <NexDailyRoutines
+          key={hudState.project_id ?? ''}
+          hud={hudState}
+          offline={offline}
+          privacy={privacyMode}
+        />
       )}
     </div>
   );

@@ -246,6 +246,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
 
         {activeTab === 'attention' && (
           <NexAttentionTab
+            offline={offline}
             hudState={hudState}
             events={events}
             privacyMode={privacyMode}
