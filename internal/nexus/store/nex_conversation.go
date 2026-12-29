@@ -44,10 +44,15 @@ func (s *Store) ListNexConversation(projectID string) ([]NexConversationTurn, er
 	return s.initialThread(projectID).ListNexConversation(nexConversationHistoryLimit)
 }
 
-func (s *NexThread) ListNexConversation(limit int) ([]NexConversationTurn, error) {
-	rows, err := s.db.Query(`SELECT seq,role,content,source,created_at,COALESCE(ref.evidence_ids,'[]')
+const nexTurnQuery = `SELECT seq,role,content,source,created_at,COALESCE(ref.evidence_ids,'[]')
         FROM nex_conversation_turns LEFT JOIN nex_turn_references ref ON ref.turn_seq=seq WHERE project_scope=?
-		ORDER BY seq DESC LIMIT ?`, s.scope, limit)
+		ORDER BY seq DESC LIMIT ?`
+
+func (s *NexThread) ListNexConversation(limit int) ([]NexConversationTurn, error) {
+	return scanNexTurns(s.db.Query(nexTurnQuery, s.scope, limit))
+}
+
+func scanNexTurns(rows *sql.Rows, err error) ([]NexConversationTurn, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -213,42 +218,22 @@ func (s *NexThread) SaveExchange(requestID, user, reply, source string, options 
 			return "", err
 		}
 	}
-	projectID := s.projectID
-	var linkedProject any
-	if projectID != "" {
+	if s.projectID != "" {
 		var count int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM projects WHERE id=?`, projectID).Scan(&count); err != nil {
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM projects WHERE id=?`, s.projectID).Scan(&count); err != nil {
 			return "", err
 		}
 		if count != 1 {
 			return "", ErrNotFound
 		}
-		linkedProject = projectID
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, turn := range []struct{ role, content, source string }{
-		{"user", user, ""},
-		{"assistant", reply, source},
+	now := time.Now().UTC()
+	for _, turn := range []NexConversationTurn{
+		{Role: "user", Content: user, CreatedAt: now},
+		{Role: "assistant", Content: reply, Source: source, EvidenceIDs: ids, CreatedAt: now},
 	} {
-		result, err := tx.Exec(`INSERT INTO nex_conversation_turns
-			(project_scope,project_id,request_id,role,content,source,created_at)
-			VALUES(?,?,?,?,?,?,?)`, scope, linkedProject, requestID,
-			turn.role, turn.content, turn.source, now)
-		if err != nil {
+		if err := s.insertTurn(tx, requestID, turn); err != nil {
 			return "", err
-		}
-		if turn.role == "assistant" && source == "nexus_snapshot" && len(ids) > 0 {
-			seq, err := result.LastInsertId()
-			if err != nil {
-				return "", err
-			}
-			encoded, err := json.Marshal(ids)
-			if err != nil {
-				return "", err
-			}
-			if _, err := tx.Exec("INSERT INTO nex_turn_references(turn_seq,evidence_ids) VALUES(?,?)", seq, string(encoded)); err != nil {
-				return "", err
-			}
 		}
 	}
 	// Prune complete pairs only when the new exchange commits in this scope.
@@ -260,10 +245,39 @@ func (s *NexThread) SaveExchange(requestID, user, reply, source string, options 
 		ORDER BY seq DESC LIMIT -1 OFFSET ?)`, scope, 2*limit); err != nil {
 		return "", err
 	}
+	if err := s.captureRecoveryPoint(tx, limit); err != nil {
+		return "", err
+	}
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
 	return reply, nil
+}
+
+func (s *NexThread) insertTurn(tx *sql.Tx, requestID string, turn NexConversationTurn) error {
+	result, err := tx.Exec(`INSERT INTO nex_conversation_turns
+		(project_scope,project_id,request_id,role,content,source,created_at)
+		VALUES(?,NULLIF(?,''),?,?,?,?,?)`, s.scope, s.projectID, requestID,
+		turn.Role, turn.Content, turn.Source, turn.CreatedAt.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return err
+	}
+	if count, err := result.RowsAffected(); err != nil || count != 1 {
+		return ErrNexConversationConflict
+	}
+	if turn.Role != "assistant" || turn.Source != "nexus_snapshot" || len(turn.EvidenceIDs) == 0 {
+		return nil
+	}
+	seq, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(turn.EvidenceIDs)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("INSERT INTO nex_turn_references(turn_seq,evidence_ids) VALUES(?,?)", seq, string(encoded))
+	return err
 }
 
 // DeleteNexConversation permanently removes operational dialog for one scope.

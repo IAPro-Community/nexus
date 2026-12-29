@@ -36,7 +36,7 @@ func (s *Store) RecordEventMetadata(e EventMetadata) (EventMetadata, error) {
 
 	_, err := s.db.Exec(`INSERT INTO events_metadata (id, agent_id, project_id, correlation_id, source, runtime_id, runtime_generation_id, kind, ts, summary, account_provider_id, account_id, identity_version)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.AgentID, e.ProjectID, e.CorrelationID, e.Source, e.RuntimeID, e.RuntimeGenerationID, e.Kind, e.Timestamp.Format(time.RFC3339Nano), e.Summary,
+		e.ID, e.AgentID, e.ProjectID, e.CorrelationID, e.Source, e.RuntimeID, e.RuntimeGenerationID, e.Kind, formatStoreTime(e.Timestamp), e.Summary,
 		e.AccountScope.ProviderID, e.AccountScope.AccountID, e.AccountScope.IdentityVersion)
 	if err != nil {
 		return EventMetadata{}, fmt.Errorf("record event metadata: %w", err)
@@ -56,6 +56,22 @@ const (
 
 // ListEventsMetadata retrieves activity events optionally filtered by project or agent.
 func (s *Store) ListEventsMetadata(projectID, agentID string, limit int) ([]EventMetadata, error) {
+	return s.listEventsMetadata(projectID, agentID, time.Time{}, time.Time{}, limit)
+}
+
+// ListEventsMetadataSince returns recorded activity metadata at or after the
+// supplied timestamp. It does not imply complete history before that timestamp.
+func (s *Store) ListEventsMetadataSince(projectID, agentID string, since time.Time, limit int) ([]EventMetadata, error) {
+	return s.listEventsMetadata(projectID, agentID, since, time.Time{}, limit)
+}
+
+// ListEventsMetadataRange returns events with timestamps in [since, until).
+// A zero boundary is unbounded on that side.
+func (s *Store) ListEventsMetadataRange(projectID, agentID string, since, until time.Time, limit int) ([]EventMetadata, error) {
+	return s.listEventsMetadata(projectID, agentID, since, until, limit)
+}
+
+func (s *Store) listEventsMetadata(projectID, agentID string, since, until time.Time, limit int) ([]EventMetadata, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -75,6 +91,14 @@ func (s *Store) ListEventsMetadata(projectID, agentID string, limit int) ([]Even
 	if agentID != "" {
 		conditions = append(conditions, timelineAgentExpr+" = ?")
 		args = append(args, agentID)
+	}
+	if !since.IsZero() {
+		conditions = append(conditions, "e.ts >= ?")
+		args = append(args, formatStoreTime(since))
+	}
+	if !until.IsZero() {
+		conditions = append(conditions, "e.ts < ?")
+		args = append(args, formatStoreTime(until))
 	}
 
 	if len(conditions) > 0 {

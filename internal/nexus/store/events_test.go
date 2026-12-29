@@ -123,4 +123,20 @@ func TestEventsMetadata_RecordAndList(t *testing.T) {
 	if eventsLimit[0].Kind != "APPROVAL_REQUIRED" {
 		t.Errorf("expected event kind APPROVAL_REQUIRED, got %s", eventsLimit[0].Kind)
 	}
+
+	recent, err := st.ListEventsMetadataSince(p.ID, "", now.Add(-90*time.Second), 10)
+	if err != nil {
+		t.Fatalf("ListEventsMetadataSince failed: %v", err)
+	}
+	if len(recent) != 1 || recent[0].Kind != "APPROVAL_REQUIRED" {
+		t.Fatalf("since-filter should retain only events in range, got %+v", recent)
+	}
+
+	rangeEvents, err := st.ListEventsMetadataRange(p.ID, "", now.Add(-90*time.Second), now, 10)
+	if err != nil {
+		t.Fatalf("ListEventsMetadataRange failed: %v", err)
+	}
+	if len(rangeEvents) != 1 || rangeEvents[0].Kind != "APPROVAL_REQUIRED" {
+		t.Fatalf("bounded range should include its lower bound and exclude its upper bound, got %+v", rangeEvents)
+	}
 }
