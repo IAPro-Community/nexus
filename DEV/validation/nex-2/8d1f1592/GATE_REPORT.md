@@ -124,7 +124,7 @@
 
 - **Código Research isolado:** `428708661bebb9082be6d48e2f51da517d8826c8`
 - **Estado do gate conjunto HUD + Site:** **BLOCKED** (`RELEASE_READINESS.json` preservado em 4 `PASSED`, 7 `WAIVED_BY_OWNER`; `public_site_allowed=false`, `replace_hud_allowed=false`)
-- **Estado do soak de 72h:** **PENDING**; requer build e execução com `requiredSeconds=259200` no SHA exato.
+- **Estado do soak de 72h:** **RUNNING desde 2026-12-29T06:07Z**; build SHA `428708661bebb9082be6d48e2f51da517d8826c8`, `requiredSeconds=259200`; artefatos em `/home/desenvolvedor/.local/share/nexus-validation/nex-soak-72h-428708661bebb9082be6d48e2f51da517d8826c8-20261229T060346Z/artifacts`. Sem PASS enquanto não completar e passar análise.
 
 | Critério revalidado | Estado | Evidência / limite |
 |---|---|---|
@@ -137,5 +137,5 @@
 | Manifesto visual e `docs-verify` | **BLOCKED** | Manifesto ainda aponta ao SHA visual anterior e não certifica alterações visuais locais. `docs-verify --defer-visual-provenance` passou. Não há recaptura oficial neste registro. |
 | Homologação nativa Windows/macOS, aceite visual do owner e publicação | **BLOCKED** | Exige dispositivos nativos, evidências visuais do candidato imutável e aceite explícito do owner. O gate `--require-ready` continua falhando deliberadamente. |
 
-O runner combinado grava e exige a duração solicitada: `498b104d` impede que um relatório de 8 horas satisfaça a janela de 72 horas. O resultado ainda depende da execução real e não foi presumido como PASS.
+O runner combinado grava e exige a duração solicitada: `498b104d` impede que um relatório de 8 horas satisfaça a janela de 72 horas. A execução está ativa e o resumo permanece `PARTIAL`; o resultado ainda não é PASS.
 
