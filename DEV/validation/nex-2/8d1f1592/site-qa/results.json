@@ -1,0 +1,122 @@
+[
+  {
+    "browser": "chrome",
+    "viewports": [
+      {
+        "width": 320,
+        "overflowPx": 0
+      },
+      {
+        "width": 390,
+        "overflowPx": 0
+      },
+      {
+        "width": 768,
+        "overflowPx": 0
+      },
+      {
+        "width": 1024,
+        "overflowPx": 0
+      },
+      {
+        "width": 1440,
+        "overflowPx": 0
+      }
+    ],
+    "behaviors": [
+      "greet->greet",
+      "look->look",
+      "thinking->thinking",
+      "attention->attention",
+      "bubble:shown",
+      "error->error",
+      "resolved->resolved",
+      "rest->rest",
+      "rest-holds->rest",
+      "rest-interaction->greet",
+      "offline->offline"
+    ],
+    "reducedMotion": "data-live=off",
+    "lcpMs": 124
+  },
+  {
+    "browser": "firefox",
+    "viewports": [
+      {
+        "width": 320,
+        "overflowPx": 0
+      },
+      {
+        "width": 390,
+        "overflowPx": 0
+      },
+      {
+        "width": 768,
+        "overflowPx": 0
+      },
+      {
+        "width": 1024,
+        "overflowPx": 0
+      },
+      {
+        "width": 1440,
+        "overflowPx": 0
+      }
+    ],
+    "behaviors": [
+      "greet->greet",
+      "look->look",
+      "thinking->thinking",
+      "attention->attention",
+      "bubble:shown",
+      "error->error",
+      "resolved->resolved",
+      "rest->rest",
+      "rest-holds->rest",
+      "rest-interaction->greet",
+      "offline->offline"
+    ],
+    "reducedMotion": "data-live=off",
+    "lcpMs": 103
+  },
+  {
+    "browser": "webkit",
+    "viewports": [
+      {
+        "width": 320,
+        "overflowPx": 0
+      },
+      {
+        "width": 390,
+        "overflowPx": 0
+      },
+      {
+        "width": 768,
+        "overflowPx": 0
+      },
+      {
+        "width": 1024,
+        "overflowPx": 0
+      },
+      {
+        "width": 1440,
+        "overflowPx": 0
+      }
+    ],
+    "behaviors": [
+      "greet->greet",
+      "look->look",
+      "thinking->thinking",
+      "attention->attention",
+      "bubble:shown",
+      "error->error",
+      "resolved->resolved",
+      "rest->rest",
+      "rest-holds->rest",
+      "rest-interaction->greet",
+      "offline->offline"
+    ],
+    "reducedMotion": "data-live=off",
+    "lcpMs": 75
+  }
+]

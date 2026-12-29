@@ -1,26 +1,28 @@
 {
-  "coldNavigationToPaintMs": 670,
-  "rigFirstPaintMs": 328.9,
+  "coldNavigationToPaintMs": 427,
+  "rigFirstPaintMs": 205.8,
   "resizeCountDelta": 0,
   "idleMetrics": {
     "mode": "idle",
     "targetFps": 20,
-    "frameCount": 271,
+    "frameCount": 226,
     "p50FrameMs": 16.7,
-    "p95FrameMs": 33.4,
-    "maxFrameMs": 50.1,
+    "p95FrameMs": 16.8,
+    "maxFrameMs": 50,
     "longStuttersOver100ms": 0
   },
   "reducedMotionFramesDelta": 0,
+  "offscreenFramesDelta": 0,
+  "viewportResumeFramesDelta": 1,
   "moodResults": {
     "idle": {
       "ok": true,
-      "nonZero": 3768,
+      "nonZero": 69438,
       "edgeClip": 0,
-      "width": 192,
-      "height": 192,
+      "width": 420,
+      "height": 420,
       "metrics": {
-        "firstPaintMs": 328.9,
+        "firstPaintMs": 205.8,
         "rigReady": true,
         "atlasFallback": false,
         "resizeCount": 0,
@@ -32,22 +34,22 @@
         "clock": {
           "mode": "idle",
           "targetFps": 20,
-          "frameCount": 9,
-          "p50FrameMs": 50,
-          "p95FrameMs": 66.6,
-          "maxFrameMs": 66.6,
+          "frameCount": 15,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 50.1,
+          "maxFrameMs": 50.1,
           "longStuttersOver100ms": 0
         }
       }
     },
     "working": {
       "ok": true,
-      "nonZero": 3558,
+      "nonZero": 65412,
       "edgeClip": 0,
-      "width": 192,
-      "height": 192,
+      "width": 420,
+      "height": 420,
       "metrics": {
-        "firstPaintMs": 328.9,
+        "firstPaintMs": 205.8,
         "rigReady": true,
         "atlasFallback": false,
         "resizeCount": 0,
@@ -59,22 +61,22 @@
         "clock": {
           "mode": "interactive",
           "targetFps": 60,
-          "frameCount": 24,
-          "p50FrameMs": 49.9,
+          "frameCount": 30,
+          "p50FrameMs": 16.7,
           "p95FrameMs": 50.1,
-          "maxFrameMs": 66.6,
+          "maxFrameMs": 50.1,
           "longStuttersOver100ms": 0
         }
       }
     },
     "attention": {
       "ok": true,
-      "nonZero": 3515,
+      "nonZero": 66193,
       "edgeClip": 0,
-      "width": 192,
-      "height": 192,
+      "width": 420,
+      "height": 420,
       "metrics": {
-        "firstPaintMs": 328.9,
+        "firstPaintMs": 205.8,
         "rigReady": true,
         "atlasFallback": false,
         "resizeCount": 0,
@@ -89,19 +91,19 @@
           "frameCount": 47,
           "p50FrameMs": 16.7,
           "p95FrameMs": 50,
-          "maxFrameMs": 66.6,
+          "maxFrameMs": 50.1,
           "longStuttersOver100ms": 0
         }
       }
     },
     "critical": {
       "ok": true,
-      "nonZero": 3709,
+      "nonZero": 68790,
       "edgeClip": 0,
-      "width": 192,
-      "height": 192,
+      "width": 420,
+      "height": 420,
       "metrics": {
-        "firstPaintMs": 328.9,
+        "firstPaintMs": 205.8,
         "rigReady": true,
         "atlasFallback": false,
         "resizeCount": 0,
@@ -113,22 +115,22 @@
         "clock": {
           "mode": "interactive",
           "targetFps": 60,
-          "frameCount": 70,
+          "frameCount": 66,
           "p50FrameMs": 16.7,
-          "p95FrameMs": 50,
-          "maxFrameMs": 66.6,
+          "p95FrameMs": 49.9,
+          "maxFrameMs": 50.1,
           "longStuttersOver100ms": 0
         }
       }
     },
     "offline": {
       "ok": true,
-      "nonZero": 3768,
+      "nonZero": 69952,
       "edgeClip": 0,
-      "width": 192,
-      "height": 192,
+      "width": 420,
+      "height": 420,
       "metrics": {
-        "firstPaintMs": 328.9,
+        "firstPaintMs": 205.8,
         "rigReady": true,
         "atlasFallback": false,
         "resizeCount": 0,
@@ -140,10 +142,10 @@
         "clock": {
           "mode": "paused",
           "targetFps": 0,
-          "frameCount": 81,
+          "frameCount": 73,
           "p50FrameMs": 16.7,
-          "p95FrameMs": 50,
-          "maxFrameMs": 66.6,
+          "p95FrameMs": 49.9,
+          "maxFrameMs": 50.1,
           "longStuttersOver100ms": 0
         }
       }
@@ -154,12 +156,12 @@
       "behavior": "ambient",
       "expression": "ambient",
       "clock": {
-        "mode": "idle",
-        "targetFps": 20,
-        "frameCount": 95,
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 86,
         "p50FrameMs": 16.7,
-        "p95FrameMs": 50,
-        "maxFrameMs": 66.6,
+        "p95FrameMs": 49.9,
+        "maxFrameMs": 50.1,
         "longStuttersOver100ms": 0
       }
     },
@@ -169,10 +171,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 115,
+        "frameCount": 102,
         "p50FrameMs": 16.7,
-        "p95FrameMs": 50,
-        "maxFrameMs": 66.6,
+        "p95FrameMs": 49.9,
+        "maxFrameMs": 50.1,
         "longStuttersOver100ms": 0
       }
     },
@@ -182,10 +184,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 138,
+        "frameCount": 119,
         "p50FrameMs": 16.7,
-        "p95FrameMs": 16.8,
-        "maxFrameMs": 50,
+        "p95FrameMs": 49.9,
+        "maxFrameMs": 50.1,
         "longStuttersOver100ms": 0
       }
     },
@@ -195,10 +197,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 172,
+        "frameCount": 138,
         "p50FrameMs": 16.7,
-        "p95FrameMs": 33.3,
-        "maxFrameMs": 50,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 33.3,
         "longStuttersOver100ms": 0
       }
     },
@@ -208,10 +210,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 194,
+        "frameCount": 156,
         "p50FrameMs": 16.7,
-        "p95FrameMs": 33.3,
-        "maxFrameMs": 50,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 33.3,
         "longStuttersOver100ms": 0
       }
     },
@@ -221,10 +223,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 219,
+        "frameCount": 174,
         "p50FrameMs": 16.7,
         "p95FrameMs": 16.8,
-        "maxFrameMs": 33.4,
+        "maxFrameMs": 33.3,
         "longStuttersOver100ms": 0
       }
     },
@@ -234,10 +236,10 @@
       "clock": {
         "mode": "interactive",
         "targetFps": 60,
-        "frameCount": 238,
+        "frameCount": 191,
         "p50FrameMs": 16.7,
         "p95FrameMs": 16.8,
-        "maxFrameMs": 33.4,
+        "maxFrameMs": 33.3,
         "longStuttersOver100ms": 0
       }
     },
@@ -247,10 +249,10 @@
       "clock": {
         "mode": "idle",
         "targetFps": 20,
-        "frameCount": 255,
+        "frameCount": 208,
         "p50FrameMs": 16.7,
         "p95FrameMs": 16.8,
-        "maxFrameMs": 33.4,
+        "maxFrameMs": 16.8,
         "longStuttersOver100ms": 0
       }
     }

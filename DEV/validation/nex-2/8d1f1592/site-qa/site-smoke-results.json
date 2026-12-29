@@ -1,0 +1,203 @@
+{
+  "results": [
+    {
+      "locale": "pt",
+      "width": 320,
+      "scroll": 320,
+      "viewport": 320,
+      "hero": 272,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 390,
+      "scroll": 390,
+      "viewport": 390,
+      "hero": 342,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 768,
+      "scroll": 768,
+      "viewport": 768,
+      "hero": 720,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 1024,
+      "scroll": 1024,
+      "viewport": 1024,
+      "hero": 812,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 1440,
+      "scroll": 1440,
+      "viewport": 1440,
+      "hero": 601.671875,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 320,
+      "scroll": 320,
+      "viewport": 320,
+      "hero": 272,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "scroll": 390,
+      "viewport": 390,
+      "hero": 342,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 768,
+      "scroll": 768,
+      "viewport": 768,
+      "hero": 720,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 1024,
+      "scroll": 1024,
+      "viewport": 1024,
+      "hero": 812,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 1440,
+      "scroll": 1440,
+      "viewport": 1440,
+      "hero": 601.671875,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 390,
+      "path": "comecar/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 1440,
+      "path": "comecar/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "path": "en/get-started/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 1440,
+      "path": "en/get-started/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 390,
+      "path": "jornadas/direct/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 1440,
+      "path": "jornadas/direct/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "path": "en/journeys/planning/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 1440,
+      "path": "en/journeys/planning/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 390,
+      "path": "recursos/resources/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "pt",
+      "width": 1440,
+      "path": "recursos/resources/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "path": "en/features/browser/",
+      "viewport": 390,
+      "scroll": 390,
+      "jsErrors": 0,
+      "ok": true
+    },
+    {
+      "locale": "en",
+      "width": 1440,
+      "path": "en/features/browser/",
+      "viewport": 1440,
+      "scroll": 1440,
+      "jsErrors": 0,
+      "ok": true
+    }
+  ],
+  "violations": []
+}
