@@ -1895,7 +1895,6 @@ export const es = {
     schedulerNoCandidate:
       'Ninguna cuenta elegible recomendada. Seleccione una cuenta explícitamente.',
     recommended: 'Recomendado',
-    schedulerRank: 'Posición #{{rank}}',
     invalidModel: 'Escriba un identificador de modelo de hasta 128 caracteres, sin espacios.',
     title: 'Iniciar sesión de IA',
     assistedTitle: 'Iniciar sesión asistida de IA',
@@ -2381,7 +2380,7 @@ export const es = {
       'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
     accountEntryOrderTitle: 'Orden de entrada de las cuentas',
     accountEntryOrderBody:
-      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él.',
+      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él. Al abrir, las lecturas vencidas se actualizan antes, así que puede elegirse una cuenta que figure fuera.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -2531,7 +2530,7 @@ export const es = {
       'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
     accountEntryOrderTitle: 'Orden de entrada de las cuentas',
     accountEntryOrderBody:
-      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él.',
+      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él. Al abrir, las lecturas vencidas se actualizan antes, así que puede elegirse una cuenta que figure fuera.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -3205,6 +3204,8 @@ export const es = {
         COOLDOWN: 'Fuera de la fila: en pausa tras un límite',
         NOT_AUTHENTICATED: 'Fuera de la fila: necesita iniciar sesión',
         same_account: 'Fuera de la fila: misma cuenta que otro perfil',
+        DISABLED: 'Fuera de la fila: desactivada',
+        MONITORING_ONLY: 'Fuera de la fila: solo monitoreo',
       },
     },
     areaResets: 'Restablecimientos',

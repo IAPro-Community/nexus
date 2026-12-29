@@ -1,7 +1,10 @@
 package nexus
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
@@ -118,41 +121,83 @@ func AccountEntryOrder(ctx context.Context, workspace string) ([]EntryOrderItem,
 }
 
 // ApplyEntryOrder makes the recommendation point at the account a launch would
-// open: the recommended provider keeps being chosen by the resource ranking, the
-// account within it by the entry order.
+// open: the resource ranking keeps choosing the provider, the entry order the
+// account within it.
 func ApplyEntryOrder(result *RecommendationResult, order []EntryOrderItem) {
-	first := map[string]string{}
-	queued := map[string]bool{}
+	queues := map[string][]EntryOrderItem{}
 	for _, item := range order {
-		queued[item.Provider] = true
-		if item.Position == 1 {
-			first[item.Provider] = item.Profile
-		}
+		queues[item.Provider] = append(queues[item.Provider], item)
 	}
-	ranked := result.Recommended
+	walk := result.Candidates
+	previous := ""
+	if ranked := result.Recommended; ranked != nil {
+		walk = append([]ResourceCandidate{*ranked}, walk...)
+		previous = ranked.Account.Provider + ":" + ranked.Account.Profile
+	}
 	result.Recommended = nil
-	if ranked == nil {
-		return
-	}
-	for _, candidate := range append([]ResourceCandidate{*ranked}, result.Candidates...) {
+	tried := map[string]bool{}
+	for _, candidate := range walk {
 		provider := candidate.Account.Provider
-		if !queued[provider] {
+		queue, queued := queues[provider]
+		if !queued {
 			if candidate.Eligible {
-				chosen := candidate
-				result.Recommended = &chosen
-				return
+				result.Recommended = &candidate
+				break
 			}
 			continue
 		}
-		if name, ok := first[provider]; ok {
-			for _, other := range result.Candidates {
-				if other.Account.Provider == provider && other.Account.Profile == name {
-					chosen := other
-					chosen.Eligible, chosen.RejectionReason = true, ""
-					result.Recommended = &chosen
-					return
-				}
+		if tried[provider] {
+			continue
+		}
+		tried[provider] = true
+		if chosen, ok := firstOfQueue(queue, result); ok {
+			result.Recommended = &chosen
+			break
+		}
+	}
+	switch r := result.Recommended; {
+	case r == nil:
+		result.Explanation = "Nenhum recurso elegível na ordem de entrada das contas."
+	case r.Account.Provider+":"+r.Account.Profile != previous:
+		result.Explanation = fmt.Sprintf("Recomendado %s (%s): primeiro elegível na ordem de entrada das contas.", r.Account.DisplayName, r.Account.Provider)
+	}
+}
+
+// firstOfQueue returns the earliest queued account that the resource ranking
+// does not refuse for a reason the entry order cannot see.
+func firstOfQueue(queue []EntryOrderItem, result *RecommendationResult) (ResourceCandidate, bool) {
+	queue = slices.Clone(queue)
+	slices.SortStableFunc(queue, func(a, b EntryOrderItem) int { return cmp.Compare(a.Position, b.Position) })
+	for _, item := range queue {
+		if item.Position == 0 {
+			continue
+		}
+		for _, candidate := range result.Candidates {
+			if candidate.Account.Provider != item.Provider || candidate.Account.Profile != item.Profile {
+				continue
+			}
+			if candidate.Eligible || refusedOnlyForQuotaReading(candidate.Account, result.Requirements) {
+				candidate.Eligible, candidate.RejectionReason = true, ""
+				return candidate, true
 			}
 		}
 	}
+	return ResourceCandidate{}, false
+}
+
+// refusedOnlyForQuotaReading is true when the sole objection is the quota
+// evidence, which the entry order judged with the launch's own reading.
+// Availability, pins and required capabilities stay refusals.
+func refusedOnlyForQuotaReading(acc ProviderAccount, req TaskRequirements) bool {
+	switch accountEligibility(acc, req.ExplicitSelection).Reason {
+	case quota.ReasonUnknownQuota, quota.ReasonStaleQuota:
+	default:
+		return false
+	}
+	for _, required := range req.RequiredCapabilities {
+		if !capSupported(acc, required) {
+			return false
+		}
+	}
+	return pinnedAffinityRejection(acc, req) == ""
 }

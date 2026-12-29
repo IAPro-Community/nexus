@@ -21,6 +21,7 @@ import {
   directAccountTitle,
   directQuotaDisplay,
   eligibleDirectResources,
+  entryPosition,
   quotaTruthState,
   recommendedDirectAccountId,
   directSchedulerContext,
@@ -394,10 +395,12 @@ export const DirectSessionLauncher: React.FC<{
                     const checked = resource.id === selectedID;
                     const quota = directQuotaDisplay(resource);
                     const quotaState = quotaTruthState(resource);
-                    const candidate = recommendation?.candidates?.find(
-                      (item) => item.account.id === resource.id,
-                    );
                     const recommended = recommendation?.recommended?.account.id === resource.id;
+                    const position = entryPosition(
+                      recommendation?.entry_order,
+                      resource.provider,
+                      resource.profile,
+                    );
                     return (
                       <ChoiceOption
                         selected={checked}
@@ -420,10 +423,8 @@ export const DirectSessionLauncher: React.FC<{
                             {recommended && (
                               <Badge tone="success">{t('directSession.recommended')}</Badge>
                             )}
-                            {candidate && (
-                              <Badge>
-                                {t('directSession.schedulerRank', { rank: candidate.rank })}
-                              </Badge>
+                            {position > 0 && (
+                              <Badge>{t('usage.entryOrder.position', { position })}</Badge>
                             )}
                             <Badge
                               tone={

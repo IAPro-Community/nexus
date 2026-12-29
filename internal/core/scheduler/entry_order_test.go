@@ -86,3 +86,43 @@ func TestDefaultOnlyBreaksTies(t *testing.T) {
 	f.add(t, "mid", 87.5, nil)
 	wantEntryOrder(t, f, "mid", "zeta", "alpha")
 }
+
+func TestRejectedAccountsCarryWhy(t *testing.T) {
+	f := newOrderFixture(t, nil)
+	f.add(t, "ok", 50, nil)
+	f.add(t, "loggedout", 90, nil)
+	f.add(t, "off", 90, nil)
+	f.add(t, "watch", 90, nil)
+	f.accounts["loggedout"] = model.AccountInfo{Health: model.HealthHealthy}
+	f.candidates[2].Disabled = true
+	f.candidates[3].MonitoringOnly = true
+	res, err := f.selector.SelectBestProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"loggedout": "NOT_AUTHENTICATED", "off": "DISABLED", "watch": "MONITORING_ONLY"}
+	for _, ev := range res.Evaluations {
+		if code, ok := want[ev.Profile.Name]; ok && string(ev.RejectReasonCode) != code {
+			t.Fatalf("%s code=%q, want %s", ev.Profile.Name, ev.RejectReasonCode, code)
+		}
+	}
+}
+
+func TestBalancedRotatesTiedAccountsWithNegativePriority(t *testing.T) {
+	f := newOrderFixture(t, func(cfg *config.Config) {
+		cfg.Priorities = map[string]map[string]int{"agy": {"a": -1, "b": -1}}
+	})
+	f.add(t, "a", 80, nil)
+	f.add(t, "b", 80, nil)
+	var got []string
+	for range 4 {
+		res, err := f.selector.SelectNextBalancedProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, res.SelectedProfile.Name)
+	}
+	if !slices.Equal(got, []string{"a", "b", "a", "b"}) {
+		t.Fatalf("rotation=%v", got)
+	}
+}

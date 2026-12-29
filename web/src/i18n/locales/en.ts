@@ -1876,7 +1876,6 @@ export const en = {
     schedulerNoCandidate:
       'No eligible account recommended for this task. Select an eligible account explicitly.',
     recommended: 'Recommended',
-    schedulerRank: 'Rank #{{rank}}',
     invalidModel: 'Use a model identifier of at most 128 characters, without spaces.',
     title: 'Start AI session',
     assistedTitle: 'Start assisted AI session',
@@ -2358,7 +2357,7 @@ export const en = {
       'See what is left in each window, when it resets and which account is in use. Actions are in the row menu.',
     accountEntryOrderTitle: 'Account entry order',
     accountEntryOrderBody:
-      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project.',
+      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project. A launch first refreshes stale readings, so it may pick an account shown as out.',
     agentTerminalFollowTitle: 'Follow an Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -2506,7 +2505,7 @@ export const en = {
       'See what is left in each window, when it resets and which account is in use. Actions are in the row menu.',
     accountEntryOrderTitle: 'Account entry order',
     accountEntryOrderBody:
-      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project.',
+      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project. A launch first refreshes stale readings, so it may pick an account shown as out.',
     agentTerminalFollowTitle: 'Follow the Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -3174,6 +3173,8 @@ export const en = {
         COOLDOWN: 'Out of line: cooling down after a limit',
         NOT_AUTHENTICATED: 'Out of line: needs login',
         same_account: 'Out of line: same account as another profile',
+        DISABLED: 'Out of line: disabled',
+        MONITORING_ONLY: 'Out of line: monitoring only',
       },
     },
     areaResets: 'Resets',

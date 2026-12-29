@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -36,29 +37,68 @@ func TestEntryOrderNumbersQueueAndExplainsTheRest(t *testing.T) {
 	}
 }
 
-func TestApplyEntryOrderPicksFirstOfTheQueue(t *testing.T) {
-	candidate := func(provider, profile string) ResourceCandidate {
-		return ResourceCandidate{Account: ProviderAccount{Provider: provider, Profile: profile}, Eligible: true}
-	}
-	rejected := candidate("claude", "ia1")
-	rejected.Eligible, rejected.RejectionReason = false, "unknown"
-	result := RecommendationResult{Candidates: []ResourceCandidate{candidate("claude", "ia5"), candidate("codex", "x"), rejected}}
-	first := result.Candidates[0]
-	result.Recommended = &first
+// staleAccount is rejected by the resource ranking only for its quota reading.
+func staleAccount(provider, profile string) ProviderAccount {
+	return ProviderAccount{Provider: provider, Profile: profile, DisplayName: profile, Authenticated: true, Available: true, Health: "healthy"}
+}
 
-	ApplyEntryOrder(&result, []EntryOrderItem{{Provider: "claude", Profile: "ia1", Position: 1}, {Provider: "claude", Profile: "ia5", Position: 2}})
-	if r := result.Recommended; r == nil || r.Account.Profile != "ia1" || !r.Eligible || r.RejectionReason != "" {
-		t.Fatalf("recommended=%+v, want ia1", result.Recommended)
+func queueItem(provider, profile string, position int) EntryOrderItem {
+	return EntryOrderItem{Provider: provider, Profile: profile, Position: position}
+}
+
+func TestApplyEntryOrderPicksFirstOfTheQueue(t *testing.T) {
+	ok := func(provider, profile string) ResourceCandidate {
+		return ResourceCandidate{Account: staleAccount(provider, profile), Eligible: true}
+	}
+	stale := ResourceCandidate{Account: staleAccount("claude", "ia1"), RejectionReason: "unknown"}
+	fresh := func(ranked bool) RecommendationResult {
+		result := RecommendationResult{Candidates: []ResourceCandidate{ok("claude", "ia5"), ok("codex", "x"), stale}, Explanation: "old"}
+		if ranked {
+			first := result.Candidates[0]
+			result.Recommended = &first
+		}
+		return result
+	}
+	order := []EntryOrderItem{queueItem("claude", "ia1", 1), queueItem("claude", "ia5", 2)}
+	for _, ranked := range []bool{true, false} {
+		result := fresh(ranked)
+		ApplyEntryOrder(&result, order)
+		if r := result.Recommended; r == nil || r.Account.Profile != "ia1" || !r.Eligible || r.RejectionReason != "" {
+			t.Fatalf("ranked=%v recommended=%+v, want ia1", ranked, result.Recommended)
+		}
+		if !strings.Contains(result.Explanation, "ia1") {
+			t.Fatalf("explanation=%q", result.Explanation)
+		}
 	}
 
 	// Nobody in the claude queue: the next ranked provider answers.
-	ApplyEntryOrder(&result, []EntryOrderItem{{Provider: "claude", Profile: "ia5"}})
+	result := fresh(true)
+	ApplyEntryOrder(&result, []EntryOrderItem{queueItem("claude", "ia5", 0)})
 	if r := result.Recommended; r == nil || r.Account.Provider != "codex" {
 		t.Fatalf("recommended=%+v, want codex", r)
 	}
 
-	ApplyEntryOrder(&result, []EntryOrderItem{{Provider: "claude", Profile: "ia5"}, {Provider: "codex", Profile: "x"}})
-	if result.Recommended != nil {
-		t.Fatalf("recommended=%+v, want none", result.Recommended)
+	result = fresh(true)
+	ApplyEntryOrder(&result, []EntryOrderItem{queueItem("claude", "ia5", 0), queueItem("codex", "x", 0)})
+	if result.Recommended != nil || result.Explanation == "old" {
+		t.Fatalf("recommended=%+v explanation=%q, want none", result.Recommended, result.Explanation)
+	}
+}
+
+func TestApplyEntryOrderKeepsHardRejections(t *testing.T) {
+	unavailable := staleAccount("claude", "gone")
+	unavailable.Available, unavailable.Health = false, "unavailable"
+	result := RecommendationResult{
+		Requirements: TaskRequirements{RuntimeAffinity: &RuntimeAffinityPolicy{}},
+		Candidates: []ResourceCandidate{
+			{Account: unavailable, RejectionReason: "not installed"},
+			{Account: staleAccount("claude", "other"), RejectionReason: "pin"},
+			{Account: staleAccount("claude", "pinned"), RejectionReason: "stale"},
+		},
+	}
+	result.Requirements.RuntimeAffinity.Profile.Mode, result.Requirements.RuntimeAffinity.Profile.Value = AffinityPin, "pinned"
+	ApplyEntryOrder(&result, []EntryOrderItem{queueItem("claude", "gone", 1), queueItem("claude", "other", 2), queueItem("claude", "pinned", 3)})
+	if r := result.Recommended; r == nil || r.Account.Profile != "pinned" {
+		t.Fatalf("recommended=%+v, want pinned", result.Recommended)
 	}
 }

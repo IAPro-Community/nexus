@@ -52,9 +52,11 @@ export function useAccountsData() {
   );
   const [costSummary, setCostSummary] = useState<CostSummary | null>(null);
 
-  const loadRecommend = useCallback(async (activePolicy: string) => {
-    setRecommendLoading(true);
-    setRecommendError('');
+  const loadRecommend = useCallback(async (activePolicy: string, quiet = false) => {
+    if (!quiet) {
+      setRecommendLoading(true);
+      setRecommendError('');
+    }
     try {
       const result = await nexus.recommendResources(
         { task_kind: 'general', role: 'developer' },
@@ -62,6 +64,8 @@ export function useAccountsData() {
       );
       setRecommend(result);
     } catch (err) {
+      // A failed background reload keeps the last order on screen.
+      if (quiet) return;
       setRecommend(null);
       setRecommendError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -128,7 +132,7 @@ export function useAccountsData() {
   const applyPayload = useCallback(
     (
       data: { accounts?: ProviderAccount[]; policy?: string; can_control?: boolean },
-      options?: { recommend?: boolean },
+      options?: { quiet?: boolean },
     ) => {
       const nextAccounts = asArray<ProviderAccount>(data.accounts);
       const nextPolicy = data.policy || 'BALANCED';
@@ -138,9 +142,7 @@ export function useAccountsData() {
       setPolicy(nextPolicy);
       setLoadedAt(Date.now());
       setNow(Date.now());
-      if (options?.recommend !== false) {
-        void loadRecommend(nextPolicy);
-      }
+      void loadRecommend(nextPolicy, options?.quiet);
     },
     [loadRecommend, announceLinkedAccounts],
   );
@@ -178,7 +180,7 @@ export function useAccountsData() {
   const softReload = useCallback(async () => {
     if (document.hidden) return;
     try {
-      applyPayload(await nexus.listResources(), { recommend: false });
+      applyPayload(await nexus.listResources(), { quiet: true });
     } catch {
       // Keep last good snapshot
     }

@@ -64,6 +64,8 @@ export const PhoneSessionLauncher: React.FC<{
   // An agent that may be running must not be created a second time.
   const [uncertain, setUncertain] = useState(false);
   const busy = useRef(false);
+  // A suggestion follows the project; a choice made by hand stays.
+  const manualChoice = useRef(false);
   const target = projects.find((entry) => entry.id === projectId) ?? project;
   const policy = target.resource_policy;
 
@@ -95,12 +97,20 @@ export const PhoneSessionLauncher: React.FC<{
         ranking.status === 'fulfilled' ? ranking.value : null,
       );
       setAccounts(eligible);
-      setAccountId((current) => current || initialAccountId(eligible, last.accountId, suggested));
+      setAccountId((current) =>
+        manualChoice.current && eligible.some((entry) => entry.id === current)
+          ? current
+          : initialAccountId(
+              eligible,
+              last.projectId === target.id ? last.accountId : '',
+              suggested,
+            ),
+      );
     });
     return () => {
       active = false;
     };
-  }, [last.accountId, policy]);
+  }, [last.accountId, last.projectId, policy, target.id, target.canonical_path]);
 
   const account = accounts?.find((entry) => entry.id === accountId);
   const modelValid = !model.trim() || MODEL_ID.test(model.trim());
@@ -177,7 +187,10 @@ export const PhoneSessionLauncher: React.FC<{
           <span>{t('mobile.start.account')}</span>
           <Select
             value={accountId}
-            onChange={setAccountId}
+            onChange={(value) => {
+              manualChoice.current = true;
+              setAccountId(value);
+            }}
             options={[
               ...(accountId
                 ? []

@@ -11,6 +11,7 @@ import {
   directResourcePolicy,
   directSchedulerContext,
   quotaTruthState,
+  entryPosition,
 } from './directSessionModel';
 
 describe('direct session model', () => {
@@ -248,5 +249,17 @@ describe('effective Direct scheduler context', () => {
         ],
       }),
     ).toBe(5);
+  });
+});
+
+describe('entry position', () => {
+  it('reads the place of an account in the launch queue', () => {
+    const order = [
+      { provider: 'claude', profile: 'a', position: 2, open_sessions: 0 },
+      { provider: 'claude', profile: 'b', position: 0, open_sessions: 0 },
+    ];
+    expect(entryPosition(order, 'claude', 'a')).toBe(2);
+    expect(entryPosition(order, 'claude', 'b')).toBe(0);
+    expect(entryPosition(null, 'claude', 'a')).toBe(0);
   });
 });

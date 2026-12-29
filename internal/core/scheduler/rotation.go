@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -138,14 +139,11 @@ func (s *Selector) rotateLoadAwareSelection(provider string, result *SelectionRe
 }
 
 func bestScoreFor(evals []CandidateEvaluation) float64 {
-	best := -1.0
+	best := math.Inf(-1)
 	for _, ev := range evals {
 		if ev.Eligible && ev.Score > best {
 			best = ev.Score
 		}
-	}
-	if best < 0 {
-		return 0
 	}
 	return best
 }

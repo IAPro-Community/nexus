@@ -27,6 +27,12 @@ const (
 	defaultBoost    = 0.001
 )
 
+// Refusals of the profile itself, which are not quota eligibility reasons.
+const (
+	reasonDisabled       quota.EligibilityReason = "DISABLED"
+	reasonMonitoringOnly quota.EligibilityReason = "MONITORING_ONLY"
+)
+
 // bindingMinRemaining is the remaining-quota floor, in percent, below which a
 // workspace binding stops overriding capacity ranking.
 func (s *Selector) bindingMinRemaining() float64 {
@@ -400,6 +406,10 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		if p.Disabled || p.MonitoringOnly || (s.cfg.Disabled[provider] != nil && s.cfg.Disabled[provider][p.Name]) {
 			ev.Eligible = false
 			ev.RejectReason = "profile is disabled"
+			ev.RejectReasonCode = reasonDisabled
+			if p.MonitoringOnly {
+				ev.RejectReasonCode = reasonMonitoringOnly
+			}
 			evals = append(evals, ev)
 			continue
 		}
@@ -407,6 +417,7 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		if !acc.Authenticated {
 			ev.Eligible = false
 			ev.RejectReason = "authentication required"
+			ev.RejectReasonCode = quota.ReasonNotAuthenticated
 			evals = append(evals, ev)
 			continue
 		}

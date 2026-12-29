@@ -1,3 +1,4 @@
+import type { EntryOrderItem } from '../../types';
 import { asArray } from '../../lib/safeArray';
 import { canManuallySelectResourceAccount } from '../../nexus/resourceSelectionModel';
 import type { ManualResourceCandidate } from '../../nexus/resourceSelectionModel';
@@ -300,4 +301,16 @@ export function directSchedulerContext(
       ? 'BALANCED'
       : configured;
   return { policy, preferProvider };
+}
+
+/** Place of an account in the order the terminal launches them; 0 when out. */
+export function entryPosition(
+  order: EntryOrderItem[] | null | undefined,
+  provider: string,
+  profile: string,
+): number {
+  const item = asArray<EntryOrderItem>(order).find(
+    (entry) => entry.provider === provider && entry.profile === profile,
+  );
+  return item?.position ?? 0;
 }

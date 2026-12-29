@@ -1888,7 +1888,6 @@ export const ptBR = {
     schedulerNoCandidate:
       'Nenhuma conta elegível recomendada para esta tarefa. Escolha uma conta explicitamente.',
     recommended: 'Recomendado',
-    schedulerRank: 'Posição #{{rank}}',
     invalidModel: 'Informe um identificador de modelo de até 128 caracteres, sem espaços.',
     title: 'Iniciar sessão de IA',
     assistedTitle: 'Iniciar sessão assistida de IA',
@@ -2375,7 +2374,7 @@ export const ptBR = {
       'Veja o que resta em cada janela, quando renova e qual conta está em uso. As ações ficam no menu da linha.',
     accountEntryOrderTitle: 'Ordem de entrada das contas',
     accountEntryOrderBody:
-      'Cada conta mostra sua posição na fila do provedor. É a mesma ordem do terminal; um vínculo de projeto pode mudá-la dentro dele.',
+      'Cada conta mostra sua posição na fila do provedor. É a mesma ordem do terminal; um vínculo de projeto pode mudá-la dentro dele. Ao abrir, as leituras vencidas são atualizadas antes, então pode entrar uma conta que aparece fora.',
     agentTerminalFollowTitle: 'Acompanhe o terminal do Agent no seu ritmo',
     agentTerminalFollowBody:
       'Pause a rolagem automática enquanto a saída continua chegando e retome o acompanhamento ao vivo quando quiser.',
@@ -2525,7 +2524,7 @@ export const ptBR = {
       'Veja o que resta em cada janela, quando renova e qual conta está em uso. As ações ficam no menu da linha.',
     accountEntryOrderTitle: 'Ordem de entrada das contas',
     accountEntryOrderBody:
-      'Cada conta mostra sua posição na fila do provedor. É a mesma ordem do terminal; um vínculo de projeto pode mudá-la dentro dele.',
+      'Cada conta mostra sua posição na fila do provedor. É a mesma ordem do terminal; um vínculo de projeto pode mudá-la dentro dele. Ao abrir, as leituras vencidas são atualizadas antes, então pode entrar uma conta que aparece fora.',
     agentTerminalFollowTitle: 'Acompanhe o terminal do Agent no seu ritmo',
     agentTerminalFollowBody:
       'Pause a rolagem automática enquanto a saída continua chegando e retome o acompanhamento ao vivo quando quiser.',
@@ -3198,6 +3197,8 @@ export const ptBR = {
         COOLDOWN: 'Fora da fila: em pausa após limite',
         NOT_AUTHENTICATED: 'Fora da fila: precisa de login',
         same_account: 'Fora da fila: mesma conta de outro perfil',
+        DISABLED: 'Fora da fila: desativada',
+        MONITORING_ONLY: 'Fora da fila: somente monitoramento',
       },
     },
     areaResets: 'Resets',

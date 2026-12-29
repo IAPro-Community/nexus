@@ -111,4 +111,12 @@ describe('Accounts limits area', () => {
     expect(nexus.listResources).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain('Importação concluída');
   });
+  it('asks for the order again when the accounts are reloaded in the background', async () => {
+    await render();
+    const before = nexus.recommendResources.mock.calls.length;
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(nexus.recommendResources.mock.calls.length).toBe(before + 1);
+  });
 });
