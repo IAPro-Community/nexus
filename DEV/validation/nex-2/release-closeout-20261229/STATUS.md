@@ -66,10 +66,10 @@ The aggregate release verdict is `NO-GO` because required evidence is unavailabl
 
 ## Release target and Site preview
 
-- `docs/design/nex/RELEASE_READINESS.json` and `VERSION` say `v1.0.1`, while the existing `v1.0.1` tag points to the older certified history. Do not move/reuse that tag. The owner must choose the next version before release packaging.
+- `VERSION`, `web/package.json`, and `RELEASE_READINESS.json.release_target` consistently say `1.0.1`/`v1.0.1`. That tag already exists and peels to `7e110c64456309a8a8eb59259165fb8c45a1996c`; no `v1.0.2` or `v1.1.0` tag exists locally or remotely. Do not reuse or move `v1.0.1`. The next target remains undecided because the post-tag change set includes user-visible features; the owner must choose patch versus minor before the candidate freeze.
 - Approval and `reference_commit` still name `1b588fdf`; neither approves the current candidate.
-- The Site production refs inspected (`origin/main` and `origin/release/v1.0.0`) do not mount `NexShowcase`.
-- The remote Site preview ref `origin/feat/nex-companion-integration-20261113` still mounts `NexShowcase` from `src/layouts/Base.astro`; `pages-preview.yml` deploys on pushes to that ref. The local Site branch is 12 commits ahead and contains `09e7321` removing the blocked showcase, but Site work must be reconciled through the required release branch before any external update. A read-only GitHub check found no recent run for this preview branch and no Pages deployment record; the Pages API returned 404. A live preview is therefore **not confirmed**. Keep the code path treated as a potential exposure and prevent a new preview deployment until the safe removal is reconciled.
+- The production Site at `https://nexus.iapro.club/` responds with HTTP 200 and its rendered home page has no NEX HUD markup. The Site release ref also has `public_enabled: false` and gates NEX components behind READY. No live GitHub Pages preview was found: the Pages API and expected preview URL return 404, with no recent run/deployment record.
+- The remote Site preview ref `origin/feat/nex-companion-integration-20261113` still mounts `NexShowcase` from `src/layouts/Base.astro`; `pages-preview.yml` can deploy on pushes to that ref. The local Site feature checkout is 12 commits ahead and contains `09e7321` removing the showcase, but it is not a release checkout and its full diff includes unrelated work. Do not cherry-pick all 12 commits or push this branch. The remaining latent risk needs repo-admin handling (disable/retire that preview workflow/ref) or a narrowly scoped, validated reconciliation through the Site release process. A live exposure is not confirmed.
 
 ## Ordered next steps
 
@@ -79,3 +79,33 @@ The aggregate release verdict is `NO-GO` because required evidence is unavailabl
 4. On that SHA, run the real Linux Wayland HUD homologation and visual review; start a new 72-hour soak for that exact candidate.
 5. Obtain real Linux X11, Windows, and macOS environments and physical mobile Site QA, or leave each explicitly `NOT_TESTED / BLOCKED` and retain `NO-GO`.
 6. Obtain explicit owner visual approval for the exact candidate and the joint HUD + Site package. Only then can the 11 gates be reconsidered. Do not publish or set `READY` before that gate.
+
+## Closeout update after the second audit
+
+The Nexus Claude sub-session could only read source: its permission mode denied command execution and access to `/projetos/Nexus-Site`. Codex then rechecked the branch, soak, tests, remote tags, and Site state directly; the statements below are the combined verified result.
+
+### Version target stays undecided
+
+- `git ls-remote --tags origin` confirms `v1.0.1` exists and no `v1.0.2` or `v1.1.0` tag is present. Local tags show the same.
+- `8d5a0b95` is 538 commits after `v1.0.1`, including user-visible feature work. Patch versus minor is a product-version decision; no version was changed and no tag was created.
+- `release.yml` requires the release version to match `VERSION`. Any future version choice must update `VERSION`, `web/package.json` (and the root entries of `web/package-lock.json`), and `release_target` together before candidate freeze.
+
+### `release.yml` prerequisites missing from the steps above
+
+These apply to the candidate SHA in addition to the 11 NEX gates:
+
+- A successful exact-SHA `ci.yml` run with the required jobs; the release event SHA must also equal the remote canonical `release/v1.0.0` HEAD.
+- Exact-SHA Windows and macOS native certification (`native_policy=all`). A Linux-only release does not pass the workflow as written.
+- A successful `Stable Certification` run for a stable version.
+- Agent Workspace v1 evidence for all three platforms. The nominal waiver recorded for `v1.0.1` does not extend to a later version.
+- `reference_commit` equal to the release SHA, or differing only under `docs/` and `DEV/`. A version bump touches `VERSION` and `web/package.json`, so it must land before the candidate is frozen and approved.
+- The self-hosted `nexus-ci` runner online (`release.yml`, `stable-certification.yml`).
+
+At SHA `8d5a0b95`, `release.yml` did not call `verify-nex-release-readiness.mjs --require-ready`; it only read `reference_commit`. The Codex follow-up now adds a conditional fail-closed step for releases whose version equals the manifest's declared NEX `release_target`. This keeps unrelated release versions out of that gate while preventing the declared NEX package from shipping unless all 11 gates and exact-SHA approval pass. The current target is still the already-used `v1.0.1`; the owner must select the next target before candidate freeze. This new workflow step is local and has not been pushed or published.
+
+## Update — 2026-12-29 19:15 UTC
+
+- The upstream `release/v1.0.0` advanced to `3ceaf767` with `758b5c76` and `3ceaf767`, both test reliability fixes. The local docs and release-gate commits were rebased onto that head; the release branch is clean and two local commits ahead. Nothing was pushed.
+- Focused tests passed for the ZCode admission regression and both mission-worker handoff cases. The earlier focused systemd and browser-profile tests also passed.
+- The NEX-target workflow branch was exercised: matching `release_target` invokes `--require-ready` and fails while readiness is BLOCKED; a non-target release skips that NEX-specific gate. Review found and closed a malformed-target bypass: the step now requires a string matching a v-prefixed SemVer tag before comparing. Invalid boolean/object/string targets fail closed. `docs-verify` and a YAML parse pass; `actionlint` is not installed.
+- Site audit confirmed the live production home page has no NEX HUD markup and no GitHub Pages preview deployment was found. The old remote feature ref remains a latent deploy path only; it was left untouched under the release-only branch rule.
