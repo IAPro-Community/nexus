@@ -236,3 +236,13 @@ func TestRunRemoteVaultOperationClosesPartiallyOpenedStore(t *testing.T) {
 		t.Fatalf("partially opened store must be closed once, got %d", got)
 	}
 }
+
+func TestNativeDuplicateRaceDoesNotReconcileAsOwnWrite(t *testing.T) {
+	store := &testIdentityKeyring{values: map[string][]byte{}, setErr: remoteconnect.ErrIdentityExists}
+	err := createRemoteIdentity(context.Background(), t.TempDir(), []byte("race"),
+		func(string) (identityKeyring, error) { return store, nil },
+		func(context.Context, string) (func(), error) { return func() {}, nil })
+	if !errors.Is(err, remoteconnect.ErrIdentityExists) || store.getCalls != 1 {
+		t.Fatalf("duplicate: %v, reads=%d", err, store.getCalls)
+	}
+}

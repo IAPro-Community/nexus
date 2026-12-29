@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -175,7 +176,9 @@ func runRemoteVaultOperation(ctx context.Context, request remoteVaultRequest, op
 		if !nativeRemoteKeyringMissing(err) || ctx.Err() != nil {
 			return remoteVaultResponse{Status: "error"}
 		}
-		if err := store.Set(ctx, account, request.Payload); err != nil || ctx.Err() != nil {
+		if err := store.Set(ctx, account, request.Payload); errors.Is(err, remoteconnect.ErrIdentityExists) {
+			return remoteVaultResponse{Status: "exists"}
+		} else if err != nil || ctx.Err() != nil {
 			return remoteVaultResponse{Status: "uncertain"}
 		}
 		return remoteVaultResponse{Status: "ok"}

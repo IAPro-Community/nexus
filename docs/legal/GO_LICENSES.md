@@ -4,14 +4,15 @@
 > parecer jurídico. `REVIEW` significa licença copyleft, ausente, ilegível ou
 > não reconhecida: exige decisão humana antes de distribuir.
 
-Escopo: módulos efetivamente usados pelo build (`go list -deps ./...`), sem o módulo principal. A licença vem do arquivo publicado no diretório do módulo.
+Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e windows/amd64 (`go list -deps ./...`), sem o módulo principal. A licença vem do arquivo publicado no diretório do módulo.
 
-- Componentes: 41
-- Precisam de revisão: 0
+- Componentes: 48
+- Precisam de revisão: 1
 
 | Componente | Versão | Licença | Arquivo | Estado |
 | --- | --- | --- | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261223124929-8148a0df4219` | MIT | LICENSE | OK |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.1.0` | MIT | LICENSE | OK |
+| `github.com/Microsoft/go-winio` | `v0.6.2` | MIT | LICENSE | OK |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` | Apache-2.0 | LICENSE | OK |
 | `github.com/adrg/xdg` | `v0.5.3` | MIT | LICENSE | OK |
 | `github.com/atotto/clipboard` | `v0.1.4` | BSD-3-Clause | LICENSE | OK |
@@ -29,15 +30,21 @@ Escopo: módulos efetivamente usados pelo build (`go list -deps ./...`), sem o m
 | `github.com/coder/websocket` | `v1.8.14` | ISC | LICENSE.txt | OK |
 | `github.com/creack/pty` | `v1.1.24` | MIT | LICENSE | OK |
 | `github.com/dustin/go-humanize` | `v1.0.1` | MIT | LICENSE | OK |
+| `github.com/ebitengine/purego` | `v0.11.1` | Apache-2.0 | LICENSE | OK |
+| `github.com/erikgeiser/coninput` | `v0.0.0-20211004153227-1c3628e74d0f` | MIT | LICENSE | OK |
+| `github.com/go-ole/go-ole` | `v1.3.0` | MIT | LICENSE | OK |
 | `github.com/godbus/dbus/v5` | `v5.2.2` | BSD-2-Clause | LICENSE | OK |
 | `github.com/google/uuid` | `v1.6.0` | BSD-3-Clause | LICENSE | OK |
 | `github.com/gorilla/websocket` | `v1.5.4-0.20240701034025-d67f41855da4` | BSD-2-Clause | LICENSE | OK |
 | `github.com/lucasb-eyer/go-colorful` | `v1.3.0` | MIT | LICENSE | OK |
+| `github.com/mattn/go-colorable` | `v0.1.15` | MIT | LICENSE | OK |
 | `github.com/mattn/go-isatty` | `v0.0.24` | MIT | LICENSE | OK |
+| `github.com/mattn/go-localereader` | `v0.0.1` | MISSING LICENSE FILE |  | REVIEW |
 | `github.com/mattn/go-runewidth` | `v0.0.19` | MIT | LICENSE | OK |
 | `github.com/muesli/ansi` | `v0.0.0-20230316100256-276c6243b2f6` | MIT | LICENSE | OK |
 | `github.com/muesli/cancelreader` | `v0.2.2` | MIT | LICENSE | OK |
 | `github.com/muesli/termenv` | `v0.16.0` | MIT | LICENSE | OK |
+| `github.com/ncruces/go-strftime` | `v1.0.0` | MIT | LICENSE | OK |
 | `github.com/nicksnyder/go-i18n/v2` | `v2.6.1` | MIT | LICENSE | OK |
 | `github.com/remyoudompheng/bigfft` | `v0.0.0-20230129092748-24d4a6f8daec` | BSD-3-Clause | LICENSE | OK |
 | `github.com/rivo/uniseg` | `v0.4.7` | MIT | LICENSE.txt | OK |

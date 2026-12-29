@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -96,9 +97,9 @@ def find_license(directory: Path) -> tuple[str, str]:
 
 
 def go_modules() -> list[dict]:
-    def run(args: list[str]) -> list[str]:
+    def run(args: list[str], **env: str) -> list[str]:
         completed = subprocess.run(
-            args, cwd=ROOT, capture_output=True, text=True, check=False
+            args, cwd=ROOT, env={**os.environ, "GOWORK": "off", **env}, capture_output=True, text=True, check=False
         )
         if completed.returncode != 0:
             sys.stderr.write(completed.stderr)
@@ -111,6 +112,7 @@ def go_modules() -> list[dict]:
     graph = run(["go", "list", "-m", "-f", "{{.Path}}\t{{.Version}}\t{{.Dir}}", "all"])
     referenced = {
         tuple(line.split("\t"))
+        for target, arch in (("linux", "amd64"), ("darwin", "arm64"), ("windows", "amd64"))
         for line in run(
             [
                 "go",
@@ -119,7 +121,7 @@ def go_modules() -> list[dict]:
                 "-f",
                 "{{if .Module}}{{.Module.Path}}\t{{.Module.Version}}{{end}}",
                 "./...",
-            ]
+            ], GOOS=target, GOARCH=arch, CGO_ENABLED="1"
         )
         if line.count("\t") == 1
     }
@@ -256,7 +258,7 @@ def main(argv: list[str]) -> int:
     go_doc = render(
         "Licenças do grafo Go",
         go_rows,
-        "Escopo: módulos efetivamente usados pelo build (`go list -deps ./...`), sem o módulo principal. "
+        "Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e windows/amd64 (`go list -deps ./...`), sem o módulo principal. "
         "A licença vem do arquivo publicado no diretório do módulo.",
     )
     web_doc = render(

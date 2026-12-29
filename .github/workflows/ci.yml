@@ -1143,6 +1143,8 @@ jobs:
         run: bun install --frozen-lockfile
       - working-directory: web
         run: bun run build
+      - name: Verify native Keychain create-only behavior
+        run: NEXUS_TEST_REMOTE_NATIVE_VAULT=1 go test -count=1 ./internal/core/security -run 'Test(DarwinKeychainCreateOnly|RemoteIdentityVaultLiveSecretService)$'
       - run: go vet ./...
       - name: Verify HUD macOS/Windows borderless window contract
         run: go test -count=1 ./cmd/nexus-hud

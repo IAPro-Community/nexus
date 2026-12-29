@@ -362,7 +362,7 @@ uses CGO and Apple frameworks. No package or module requirement was added.
 
 ## Local native-vault implementation follow-up — 2026-12-07 20:05 UTC
 
-The Nexus working tree now has a first Linux/macOS adapter using
+The first prototype used a Linux/macOS adapter using
 `github.com/nfx/go-keyring v0.1.1`; the dependency is pinned by `go.sum` and
 classified as direct by `go mod tidy`. It stores one identity per canonical
 physical data directory and uses the existing persistent interprocess lock for
@@ -472,7 +472,8 @@ plain OpenSession, `SearchItems` on the default collection,
 `CreateItem(replace=false)` for create-only semantics, bounded prompt
 resolution that fails closed, and exhaustive-search "missing" detection that
 never mistakes a D-Bus failure for an absent identity. `nfx/go-keyring`
-remains macOS-only until the create-only Keychain adapter lands.
+was subsequently removed. macOS now uses SecItemAdd directly via purego.
+Run the native duplicate and round-trip tests on macOS before distribution.
 
 Evidence: `NEXUS_TEST_REMOTE_NATIVE_VAULT=1 go test -run
 '^TestRemoteIdentityVaultLiveSecretService$'` PASS against the real Secret
