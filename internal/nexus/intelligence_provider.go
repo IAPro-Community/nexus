@@ -297,7 +297,11 @@ func executeCLIProfileFailover(
 			lastErr = fmt.Errorf("profile %s:%s build command: %w", providerID, cand.Name, err)
 			continue
 		}
-		out, err := runtime.RunCommandCapture(runCtx, bin, builtArgs, env, cwd)
+		capture := runtime.RunCommandCapture
+		if strings.EqualFold(providerID, "codex") {
+			capture = runtime.RunCommandStdout
+		}
+		out, err := capture(runCtx, bin, builtArgs, env, cwd)
 		if err == nil {
 			trimmed := strings.TrimSpace(out)
 			failure := classifier.Classify(nil, trimmed)
@@ -307,7 +311,7 @@ func executeCLIProfileFailover(
 			if trimmed == "" {
 				lastErr = fmt.Errorf("profile %s:%s returned empty output", providerID, cand.Name)
 			} else {
-				lastErr = fmt.Errorf("profile %s:%s reported quota/limit: %s", providerID, cand.Name, trimmed)
+				lastErr = fmt.Errorf("profile %s:%s reported quota/limit", providerID, cand.Name)
 			}
 		} else {
 			lastErr = fmt.Errorf("profile %s:%s error: %w", providerID, cand.Name, err)

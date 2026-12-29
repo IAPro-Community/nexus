@@ -522,6 +522,15 @@ func RunCommandCapture(ctx context.Context, bin string, args []string, env []str
 // it to record a traceable process identity before the command can outlive
 // them, so a crash does not require guessing whether work is still running.
 func RunCommandCaptureWithPID(ctx context.Context, bin string, args []string, env []string, cwd string, onStart func(pid int)) (string, error) {
+	return runCommandCapture(ctx, bin, args, env, cwd, onStart, true)
+}
+
+// RunCommandStdout keeps CLI diagnostics and echoed prompts out of model replies.
+func RunCommandStdout(ctx context.Context, bin string, args []string, env []string, cwd string) (string, error) {
+	return runCommandCapture(ctx, bin, args, env, cwd, nil, false)
+}
+
+func runCommandCapture(ctx context.Context, bin string, args []string, env []string, cwd string, onStart func(pid int), combined bool) (string, error) {
 	resolved, err := ResolveCommand(bin)
 	if err != nil {
 		return "", err
@@ -533,7 +542,9 @@ func RunCommandCaptureWithPID(ctx context.Context, bin string, args []string, en
 
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	if combined {
+		cmd.Stderr = &buf
+	}
 
 	if onStart == nil {
 		err = cmd.Run()
