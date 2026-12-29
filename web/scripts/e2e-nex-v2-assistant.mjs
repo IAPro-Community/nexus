@@ -30,7 +30,7 @@ async function main() {
   let collectors;
   let unauthApi;
   try {
-    ({ browser, context, page, collectors } = await launchFixtureBrowser(bootstrapUrl));
+    ({ browser, context, page, collectors } = await launchFixtureBrowser(bootstrapUrl, { blockServiceWorkers: true }));
     const { apiOrigin, project } = await seedFixtureProject(
       context,
       bootstrapUrl,
@@ -43,7 +43,8 @@ async function main() {
     const distRoot = path.resolve(repoRoot, 'web', 'dist');
     await page.route('**/*', async (route) => {
       const requestUrl = new URL(route.request().url());
-      if (requestUrl.origin !== apiOrigin || requestUrl.pathname.startsWith('/api/')) {
+      if (requestUrl.origin !== apiOrigin) return route.abort();
+      if (requestUrl.pathname.startsWith('/api/')) {
         await route.continue();
         return;
       }
@@ -706,26 +707,57 @@ async function main() {
     assert.equal(await threads.locator('option').filter({ hasText: 'Revisão local' }).count(), 0);
     await threadButton('Voltar ao chat').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-role="user"]').length > 1);
-    await page.locator('[data-nex-panel-settings]').click();
-    await page.waitForSelector('[data-nex-settings]', { timeout: 3000 });
+    const receiptToggle = page.locator('[data-nex-receipts-toggle]');
+    await receiptToggle.click();
+    const receipts = page.locator('[data-nex-receipts-list] [data-nex-receipt]');
+    await receipts.nth(3).waitFor();
+    const receiptCount = await receipts.count();
+    const privateDraft = 'Rascunho privado de teste';
+    const draft = page.locator('[data-nex-chat-input]');
+    await draft.fill(privateDraft);
+    const privateHistory = await page.locator('[data-role="user"]').allTextContents();
+    const sendsBeforePrivacy = sends();
+    await settingsButton.click();
     await page.locator('[data-nex-toggle="privacy-mode"]').click();
     await page.locator('[data-nex-settings-close]').click();
-    await page.locator('[data-nex-receipts-toggle]').click();
-
-    const maskedReceiptsText = await page.locator('[data-nex-receipts-list]').innerText();
-    assert.ok(
-      !maskedReceiptsText.includes('navigation approved'),
-      'Receipt summary must be masked under Privacy Mode',
+    const hiddenChat = page.locator('[data-nex-chat-private]');
+    await hiddenChat.waitFor({ state: 'visible' });
+    assert.ok((await hiddenChat.innerText()).includes('O chat está oculto'));
+    const markup = await hiddenChat.evaluate((node) => node.outerHTML);
+    for (const fragment of [privateDraft, ...privateHistory, project.id]) {
+      assert.ok(fragment && !markup.includes(fragment), 'Private content must leave the DOM');
+    }
+    assert.equal(
+      await page.locator(
+        '[data-nex-chat-input], [data-nex-chat-messages], [data-nex-receipt], [data-nex-chat-open-workspace], [data-nex-writing-open], [data-nex-memory-toggle], [data-nex-threads], [data-nex-cost-confirm]',
+      ).count(),
+      0,
     );
-    assert.ok(
-      !maskedReceiptsText.includes('Agents surface'),
-      'Delegation summary must be masked under Privacy Mode',
-    );
-    assert.ok(maskedReceiptsText.includes('•••'), 'Privacy Mode must display masked placeholder');
     await page.screenshot({ path: path.join(outDir, 'p4-p5-assistant-privacy.png') });
-
-    const receiptCount = await page.locator('[data-nex-receipts-list] [data-nex-receipt]').count();
-    assert.ok(receiptCount >= 4, `Expected at least 4 receipts, got ${receiptCount}`);
+    for (const [width, height] of [
+      [320, 568], [390, 844], [768, 1024], [820, 900],
+      [821, 900], [1024, 768], [1280, 800], [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await hiddenChat.getByRole('button').focus();
+      const fits = await hiddenChat.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const action = node.querySelector('button').getBoundingClientRect();
+        return node.scrollWidth <= node.clientWidth && box.left >= 0 && box.right <= innerWidth &&
+          action.top >= box.top && action.bottom <= box.bottom && action.height >= 44;
+      });
+      assert.ok(fits, 'Private Chat must fit at ' + width);
+      await page.screenshot({ path: path.join(outDir, `nex-chat-private-${width}.png`) });
+    }
+    assert.equal(sends(), sendsBeforePrivacy);
+    await hiddenChat.getByRole('button').press('Enter');
+    await page.locator('[data-nex-toggle="privacy-mode"]').click();
+    await page.locator('[data-nex-settings-back]').click();
+    await draft.waitFor();
+    assert.equal(await draft.inputValue(), privateDraft);
+    assert.deepEqual(await page.locator('[data-role="user"]').allTextContents(), privateHistory);
+    assert.equal(await receipts.count(), receiptCount);
+    assert.equal(sends(), sendsBeforePrivacy);
 
     assert.equal(chatApiResponses.filter((response) => response.method === 'POST' && response.status === 402).length, 1, 'Expected exactly one simulated budget refusal');
     const requestFailures = meaningfulFixtureRequestFailures(collectors.requestFailures);
@@ -754,6 +786,8 @@ async function main() {
       personalMemoryCrudVerified: true,
       receiptsVerified: receiptCount,
       privacyMaskingVerified: true,
+      chatPrivacyNoSensitiveDOM: true,
+      chatPrivacyRestoresDraftWithoutResend: true,
       workspaceHandoffDraftVerified: true,
       handoffFailurePreservesDraft: true,
       setupPreservesDraftWithoutResend: true,

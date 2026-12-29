@@ -5752,6 +5752,8 @@ export const ptBR = {
     hudOnDemandLabel: 'Modo econômico (sob demanda)',
     hudOnDemandDesc: 'Hiberna a janela quando ocioso e acorda ao receber avisos',
     privacyModeLabel: 'Modo privacidade',
+    chatPrivate:
+      'O chat está oculto. Para continuar a conversa, desative o modo privacidade nas configurações.',
     privacyModeDesc: 'Oculta perfis, projetos e valores',
     pauseMotionLabel: 'Pausar animações',
     pauseMotionDesc: 'Congela o movimento do personagem',

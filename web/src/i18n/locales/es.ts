@@ -5763,6 +5763,8 @@ export const es = {
     hudOnDemandLabel: 'Modo económico (bajo demanda)',
     hudOnDemandDesc: 'Hiberna la ventana en reposo y despierta al recibir avisos',
     privacyModeLabel: 'Modo privacidad',
+    chatPrivate:
+      'El chat está oculto. Para continuar la conversación, desactiva el modo privacidad en los ajustes.',
     privacyModeDesc: 'Oculta perfiles, proyectos y gastos',
     pauseMotionLabel: 'Pausar animaciones',
     pauseMotionDesc: 'Mantiene el personaje quieto',

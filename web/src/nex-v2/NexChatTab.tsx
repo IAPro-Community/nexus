@@ -6,6 +6,7 @@ import {
   Database,
   ExternalLink,
   History,
+  LockKeyhole,
   Pencil,
   Send,
   Sparkles,
@@ -134,7 +135,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const waiting = sending || clearing || (persistConversation && (loadingSaved || loadFailed));
   const [editingSequence, setEditingSequence] = useState<number | null>(null);
   const [chatEditError, setChatEditError] = useState<
-    'conflict' | 'failed' | 'unconfirmed' | 'clear' | null
+    'conflict' | 'failed' | 'unconfirmed' | 'clear' | 'interrupted' | null
   >(null);
   const [costReview, setCostReview] = useState<PendingNexCost | null>(null);
   const restoreCostFocus = useRef(false);
@@ -162,7 +163,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const [openingWorkspaceChat, setOpeningWorkspaceChat] = useState(false);
   const [workspaceChatError, setWorkspaceChatError] = useState(false);
   const [showLatestButton, setShowLatestButton] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const pendingRequest = useRef<{ controller: AbortController; restore: () => void } | null>(null);
   const submitLockRef = useRef(false);
   const submitTokenRef = useRef(0);
   const scopeKey = JSON.stringify([projectId, conversationId]);
@@ -201,7 +202,22 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   }, [history]);
 
   useLayoutEffect(() => {
-    activeScopeRef.current = scopeKey;
+    activeScopeRef.current = privacyMode ? '' : scopeKey;
+    if (privacyMode) {
+      // Refresh the saved thread on return before enabling another submission.
+      if (initialHistory === undefined || reload > 0) setLoadingSaved(true);
+      setPicking(false);
+      setClearing(false);
+      if (pendingRequest.current) {
+        const { controller, restore } = pendingRequest.current;
+        pendingRequest.current = null;
+        submitTokenRef.current += 1;
+        submitLockRef.current = false;
+        controller.abort();
+        setSending(false);
+        if (loadedScopeRef.current === scopeKey) restore();
+      }
+    }
     if (loadedScopeRef.current !== scopeKey) {
       loadedScopeRef.current = scopeKey;
       setLoadingSaved(initialHistory === undefined);
@@ -222,7 +238,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       setChatEditError(null);
       setChatRequestError(null);
     }
-  }, [scopeKey, initialHistory]);
+  }, [scopeKey, initialHistory, privacyMode, reload]);
 
   useLayoutEffect(() => {
     const messageList = chatMessagesRef.current;
@@ -236,6 +252,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   }, [history]);
 
   useEffect(() => {
+    if (privacyMode) return;
     let active = true;
     if (initialHistory === undefined || reload > 0) {
       void loadNexV2Conversation(projectId, conversationId).then((turns) => {
@@ -258,13 +275,14 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
     }
     return () => {
       active = false;
-      abortRef.current?.abort();
+      pendingRequest.current?.controller.abort();
       onSendingChange?.(false);
     };
   }, [
     initialHistory,
     initialMemories,
     initialReceipts,
+    privacyMode,
     onSendingChange,
     projectId,
     conversationId,
@@ -280,7 +298,14 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       approval?: PendingNexCost,
     ) => {
       const trimmed = rawText.trim();
-      if (!trimmed || waiting || submitLockRef.current || (regenerate && input)) return;
+      if (
+        activeScopeRef.current !== scopeKey ||
+        !trimmed ||
+        waiting ||
+        submitLockRef.current ||
+        (regenerate && input)
+      )
+        return;
       if ((retryDeadlines.get(trimmed) ?? 0) > Date.now()) return;
       if (
         approval &&
@@ -297,7 +322,16 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       const priorHistory =
         replaceSequence === undefined && !regenerate ? history : history.slice(0, -2);
       const controller = new AbortController();
-      abortRef.current = controller;
+      // Privacy can interrupt a stream after the provider has already received it.
+      // Restore the local draft, invalidate late callbacks and never retry it here.
+      pendingRequest.current = {
+        controller,
+        restore: () => {
+          setHistory(history);
+          setInput(input);
+          setChatEditError('interrupted');
+        },
+      };
       followsLatestMessageRef.current = true;
       setShowLatestButton(false);
       const userTurn: NexV2ChatTurn = { role: 'user', content: trimmed };
@@ -331,16 +365,17 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
         },
       });
       const conflict = replaceSequence !== undefined && reply.errorCode === 'request_conflict';
-      const refreshed = conflict
-        ? await loadNexV2Conversation(projectId, conversationId)
-        : undefined;
+      const refreshed =
+        conflict && !controller.signal.aborted
+          ? await loadNexV2Conversation(projectId, conversationId)
+          : undefined;
       if (activeScopeRef.current !== scopeKey || submitTokenRef.current !== submitToken) {
-        if (abortRef.current === controller) abortRef.current = null;
+        if (pendingRequest.current?.controller === controller) pendingRequest.current = null;
         if (submitTokenRef.current === submitToken) submitLockRef.current = false;
         return;
       }
-      if (abortRef.current === controller) {
-        abortRef.current = null;
+      if (pendingRequest.current?.controller === controller) {
+        pendingRequest.current = null;
       }
       setSending(false);
       onSendingChange?.(false);
@@ -545,7 +580,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
     event.preventDefault();
     if (!memKey.trim() || !memValue.trim()) return;
     const saved = await saveNexV2Memory(memKey.trim(), memValue.trim());
-    if (saved) {
+    if (saved && activeScopeRef.current === scopeKey) {
       setMemKey('');
       setMemValue('');
       const refreshed = await loadNexV2Memories();
@@ -635,7 +670,37 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
     t('nexV2.chatPromptAgents'),
   ];
 
-  if (costReview && !privacyMode)
+  // Keep the saved and temporary drafts in state. No sensitive nodes or
+  // actions, including disclosure through accessibility APIs, remain mounted.
+  if (privacyMode)
+    return (
+      <div className={styles.chatContainer} data-nex-chat data-nex-chat-private>
+        <div className={styles.chatMessages}>
+          <div className={styles.welcomeBox}>
+            <div className={styles.welcomeHeader}>
+              <LockKeyhole size={16} className={styles.welcomeIcon} aria-hidden="true" />
+              <strong className={styles.welcomeTitle}>{t('nexV2.privacyModeLabel')}</strong>
+            </div>
+            <p className={styles.chatText} role="status">
+              {t('nexV2.chatPrivate')}
+            </p>
+            {onOpenSettings && (
+              <div className={styles.promptChips}>
+                <button
+                  className={styles.smallBtn + ' ' + styles.copyReplyButton}
+                  type="button"
+                  onClick={onOpenSettings}
+                >
+                  {t('nexV2.openSettingsLabel')}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+
+  if (costReview)
     return (
       <NexCostReview
         review={costReview}
@@ -654,7 +719,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       />
     );
 
-  if (writing?.scope === scopeKey && !privacyMode)
+  if (writing?.scope === scopeKey)
     return (
       <React.Suspense fallback={<p role="status">{t('nexWriting:open')}</p>}>
         <NexWritingPanel
@@ -670,7 +735,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       </React.Suspense>
     );
 
-  if (maestroScope === scopeKey && projectId && !privacyMode)
+  if (maestroScope === scopeKey && projectId)
     return (
       <NexMaestroPanel
         key={scopeKey}
@@ -683,7 +748,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       />
     );
 
-  if (picking && onSelectThread && !privacyMode)
+  if (picking && onSelectThread)
     return (
       <NexConversationPicker
         initial={{ projectId, conversationId, label: conversationLabel ?? '' }}
@@ -697,7 +762,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   return (
     <div className={styles.chatContainer} data-nex-chat>
       <div className={styles.toolbar}>
-        {onSelectThread && !privacyMode && (
+        {onSelectThread && (
           <button
             type="button"
             data-nex-threads
@@ -720,26 +785,24 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
             </span>
           </button>
         )}
-        {!privacyMode && (
-          <button
-            type="button"
-            className={styles.toolbarBtn}
-            ref={writingTrigger}
-            data-nex-writing-open
-            disabled={sending || clearing || editingSequence !== null}
-            onClick={() => {
-              const field = chatInputRef.current;
-              const text =
-                field && field.selectionEnd > field.selectionStart
-                  ? input.slice(field.selectionStart, field.selectionEnd)
-                  : input;
-              setWriting({ scope: scopeKey, text });
-            }}
-          >
-            <Pencil size={12} aria-hidden="true" />
-            {t('nexWriting:open')}
-          </button>
-        )}
+        <button
+          type="button"
+          className={styles.toolbarBtn}
+          ref={writingTrigger}
+          data-nex-writing-open
+          disabled={sending || clearing || editingSequence !== null}
+          onClick={() => {
+            const field = chatInputRef.current;
+            const text =
+              field && field.selectionEnd > field.selectionStart
+                ? input.slice(field.selectionStart, field.selectionEnd)
+                : input;
+            setWriting({ scope: scopeKey, text });
+          }}
+        >
+          <Pencil size={12} aria-hidden="true" />
+          {t('nexWriting:open')}
+        </button>
         <div className={styles.toolbarGroup}>
           <button
             type="button"
@@ -865,8 +928,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
               {memories.map((entry) => (
                 <li key={entry.id} className={styles.memoryItem}>
                   <span className={styles.memoryText}>
-                    <strong>{entry.key}:</strong>{' '}
-                    {privacyMode ? t('nexV2.privacyMasked') : entry.value}
+                    <strong>{entry.key}:</strong> {entry.value}
                   </span>
                   <button
                     type="button"
@@ -1150,13 +1212,15 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       {chatEditError && (
         <p className={styles.chatEditError} role="alert" data-nex-chat-edit-error={chatEditError}>
           {t(
-            chatEditError === 'unconfirmed'
-              ? 'nexV2.chatRegenerateFailed'
-              : chatEditError === 'clear'
-                ? 'nexV2.chatClearFailed'
-                : chatEditError === 'conflict'
-                  ? 'nexV2.chatEditConflict'
-                  : 'nexV2.chatEditFailed',
+            chatEditError === 'interrupted'
+              ? 'nexV2.chatDeliveryUnknown'
+              : chatEditError === 'unconfirmed'
+                ? 'nexV2.chatRegenerateFailed'
+                : chatEditError === 'clear'
+                  ? 'nexV2.chatClearFailed'
+                  : chatEditError === 'conflict'
+                    ? 'nexV2.chatEditConflict'
+                    : 'nexV2.chatEditFailed',
           )}
         </p>
       )}
@@ -1229,7 +1293,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           <button
             type="button"
             className={styles.sendBtn}
-            onClick={() => abortRef.current?.abort()}
+            onClick={() => pendingRequest.current?.controller.abort()}
           >
             {t('nexV2.chatCancel')}
           </button>

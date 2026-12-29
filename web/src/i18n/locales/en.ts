@@ -5705,6 +5705,8 @@ export const en = {
     hudOnDemandLabel: 'Memory saver (on-demand)',
     hudOnDemandDesc: 'Hibernates window when idle and wakes automatically on alerts',
     privacyModeLabel: 'Privacy mode',
+    chatPrivate:
+      'Chat is hidden. To continue your conversation, turn off privacy mode in settings.',
     privacyModeDesc: 'Mask profiles, projects, and spend amounts',
     pauseMotionLabel: 'Pause animations',
     pauseMotionDesc: 'Keep character still on screen',

@@ -61,6 +61,8 @@ const resources = {
         hudOnDemandLabel: 'Modo econômico (sob demanda)',
         hudOnDemandDesc: 'Hiberna a janela quando ocioso e acorda ao receber avisos',
         privacyModeLabel: 'Modo privacidade',
+        chatPrivate:
+          'O chat está oculto. Para continuar a conversa, desative o modo privacidade nas configurações.',
         privacyModeDesc: 'Oculta perfis, projetos e valores',
         pauseMotionLabel: 'Pausar animações',
         pauseMotionDesc: 'Congela o movimento do personagem',
@@ -363,6 +365,8 @@ const resources = {
         hudOnDemandLabel: 'Memory saver (on-demand)',
         hudOnDemandDesc: 'Hibernates window when idle and wakes automatically on alerts',
         privacyModeLabel: 'Privacy mode',
+        chatPrivate:
+          'Chat is hidden. To continue your conversation, turn off privacy mode in settings.',
         privacyModeDesc: 'Mask profiles, projects, and spend amounts',
         pauseMotionLabel: 'Pause animations',
         pauseMotionDesc: 'Keep character still on screen',
@@ -661,6 +665,8 @@ const resources = {
         hudOnDemandLabel: 'Modo económico (bajo demanda)',
         hudOnDemandDesc: 'Hiberna la ventana en reposo y despierta al recibir avisos',
         privacyModeLabel: 'Modo privacidad',
+        chatPrivate:
+          'El chat está oculto. Para continuar la conversación, desactiva el modo privacidad en los ajustes.',
         privacyModeDesc: 'Oculta perfiles, proyectos y gastos',
         pauseMotionLabel: 'Pausar animaciones',
         pauseMotionDesc: 'Mantiene el personaje quieto',

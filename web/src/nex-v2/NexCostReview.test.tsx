@@ -129,10 +129,15 @@ it('expires the confirmation and removes it entirely after a conversation switch
 
 it('does not disclose fallback profile or amount in privacy mode', async () => {
   fetch.mockResolvedValueOnce(challenge());
-  await render('c', true);
+  await render();
   await submit();
+  expect(button('cost-confirm')).not.toBeNull();
+  await render('c', true);
   expect(button('cost-confirm')).toBeNull();
   expect(host.textContent).not.toContain('backup');
+  expect(input()).toBeNull();
+  await render();
+  expect(button('cost-confirm')).toBeNull();
   expect(input().value).toBe('Explique esta ideia');
   expect(fetch).toHaveBeenCalledOnce();
 });
