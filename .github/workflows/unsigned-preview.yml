@@ -151,7 +151,7 @@ jobs:
           foreach ($bin in @('nexus.exe','nexus-desktop.exe','nexus-hud.exe')) {
             if (-not (Test-Path "preview-out/payload/$bin")) { throw "missing $bin" }
             $metadata = (& go version -m "preview-out/payload/$bin") -join "`n"
-            if ($LASTEXITCODE -ne 0 -or $metadata -notmatch 'go1\.26\.11') { throw "unexpected Go toolchain for $bin" }
+            if ($LASTEXITCODE -ne 0 -or $metadata -notmatch 'go1\.26\.12') { throw "unexpected Go toolchain for $bin" }
           }
           Compress-Archive -Path preview-out/payload/* -DestinationPath preview-out/nexus-preview-windows-amd64.zip -Force
       - name: Produce V1 workspace acceptance record (windows-amd64)
@@ -191,6 +191,9 @@ jobs:
             "allowed=false" >> $env:GITHUB_OUTPUT
             Write-Host 'NEX binary upload is blocked until readiness passes for this exact SHA.'
           }
+          # A pwsh step exits with the last native exit code. A blocked gate
+          # must skip the upload through the output, not fail the job.
+          exit 0
       - uses: actions/upload-artifact@v4
         if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
@@ -329,6 +332,7 @@ jobs:
             --linux-amd64 acceptance/workspace-acceptance-linux-amd64.json \
             --windows-amd64 acceptance/workspace-acceptance-windows-amd64.json \
             --macos-arm64 acceptance/workspace-acceptance-macos-arm64.json \
+            --native-certification-job-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             --out hosted-cross-platform-proof.json
           test -s hosted-cross-platform-proof.json
       - uses: actions/upload-artifact@v4
@@ -352,7 +356,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.14.0'
+          node-version: '22.22.3'
       - name: Require approved NEX candidate before publishing preview
         env:
           NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}

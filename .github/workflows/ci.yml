@@ -93,6 +93,8 @@ jobs:
           node scripts/verify-agent-workspace-v1.mjs
       - name: Verify beta bump/rollback contract
         run: node --test scripts/release-version.test.mjs
+      - name: Verify workspace acceptance evidence contract
+        run: node --test scripts/workspace-acceptance-e2e.test.mjs
       - name: Verify frontend formatting
         working-directory: web
         run: |
@@ -777,7 +779,22 @@ jobs:
           grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-desktop-listing.txt"
           grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
           grep -Fxq nex-hud-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
+      - name: Check NEX gate for Linux desktop artifacts
+        id: nex-linux-artifacts
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Linux desktop/HUD artifact upload is blocked until NEX readiness passes for this exact SHA."
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.nex-linux-artifacts.outputs.allowed == 'true'
         with:
           name: desktop-linux-${{ github.sha }}
           path: |
@@ -831,6 +848,7 @@ jobs:
     timeout-minutes: 180
     outputs:
       runner_identity: ${{ steps.native_host.outputs.identity }}
+      nex_publication_allowed: ${{ steps.nex-windows-artifacts.outputs.allowed }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -1107,7 +1125,25 @@ jobs:
             if ($registered -and $registered.InstallLocation -eq $dir) { Remove-Item -LiteralPath $appKey -Recurse -Force }
             if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
           }
+      - name: Check NEX gate for native Windows artifacts
+        id: nex-windows-artifacts
+        shell: pwsh
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ inputs.native_target_sha }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $releaseVersion = "v$((Get-Content VERSION -Raw).Trim())"
+          node scripts/verify-nex-release-target.mjs $releaseVersion
+          $gateExitCode = $LASTEXITCODE
+          if ($gateExitCode -eq 0) {
+            "allowed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "allowed=false" >> $env:GITHUB_OUTPUT
+            Write-Host 'Native Windows artifact upload is blocked until NEX readiness passes for this exact SHA.'
+          }
+          exit 0
       - uses: actions/upload-artifact@v4
+        if: steps.nex-windows-artifacts.outputs.allowed == 'true'
         with:
           name: native-windows-${{ inputs.native_target_sha }}
           path: ${{ runner.temp }}\native-windows\*
@@ -1122,6 +1158,7 @@ jobs:
     timeout-minutes: 240
     outputs:
       runner_identity: ${{ steps.native_host.outputs.identity }}
+      nex_publication_allowed: ${{ steps.nex-macos-artifacts.outputs.allowed }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -1352,7 +1389,22 @@ jobs:
           test ! -e /usr/local/bin/nexus
           test ! -e "/Applications/IAPro Nexus.app"
           test ! -e "/Applications/IAPro Nexus HUD.app"
+      - name: Check NEX gate for native macOS artifacts
+        id: nex-macos-artifacts
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ inputs.native_target_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Native macOS artifact upload is blocked until NEX readiness passes for this exact SHA."
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.nex-macos-artifacts.outputs.allowed == 'true'
         with:
           name: native-macos-${{ inputs.native_target_sha }}
           path: ${{ runner.temp }}/native-macos/*
@@ -1362,7 +1414,10 @@ jobs:
 
   native-certification:
     name: Seal native certification evidence
-    if: github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && inputs.native_platform == 'all'
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.native_target_sha != '' && inputs.native_platform == 'all' &&
+      needs.native-windows.outputs.nex_publication_allowed == 'true' &&
+      needs.native-macos.outputs.nex_publication_allowed == 'true'
     needs: [native-windows, native-macos]
     runs-on: ubuntu-24.04
     steps:

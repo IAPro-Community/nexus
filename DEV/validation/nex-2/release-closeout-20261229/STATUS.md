@@ -151,3 +151,47 @@ Remaining blockers:
 
 - GitHub reports `IAPro-Community/Nexus-Site` as private. Remote ref `feat/nex-companion-integration-20261113` still mounts `NexShowcase`, and its `pages-preview.yml` allows manual dispatch. Its push trigger targets a different ref (`feat/nex-showcase-capabilities-20261024`).
 - The Pages API and deployments API return 404; no workflow run was found for `feat/nex-companion-integration-20261113`. Recent listed runs were in October on the other branch and failed/cancelled. No active preview deployment was confirmed; the old source ref and manual dispatch path remain a repository-admin cleanup item.
+
+## Update — static review of `bf2a8b0d..902b8869` (2026-12-29)
+
+`origin/release/v1.0.0` is at `902b8869` in the local tracking ref, seven commits ahead of this checkout. The remote was not queried again. The checkout was not updated because it holds uncommitted `scheduler`/`profilepolicy` work from another session. This was a read-only source review; no test, build or script ran.
+
+Open defects at `902b8869`, fixed by `post-902b8869-workflows.patch` in this directory (**not applied, not tested**):
+
+- `unsigned-preview.yml` seal job calls `assemble` without `--native-certification-job-url`, which the script has required since `461b86ac`. The job would fail.
+- `unsigned-preview.yml` Windows job installs Go 1.26.12 but requires `go1.26.11` in the binaries. The job would fail.
+- `unsigned-preview.yml` Windows NEX gate step leaves `$LASTEXITCODE=1` when blocked, so the step fails instead of only skipping the upload.
+- `unsigned-preview.yml` publish job still pins Node 22.14.0.
+- `scripts/workspace-acceptance-e2e.test.mjs` runs in no workflow.
+
+`5f4c3367` (launch intent): no defect found by reading `launch_intent*.go`, `runtime.go` and the Unix PTY backend. The uncommitted scheduler work relies on profile admission to exclude a surviving runtime, so it should be reconciled on top of this commit and tested there.
+
+After the other session's work is committed or set aside:
+
+1. `git merge --ff-only origin/release/v1.0.0`
+2. `git apply DEV/validation/nex-2/release-closeout-20261229/post-902b8869-workflows.patch`
+3. `node --test scripts/release-version.test.mjs scripts/workspace-acceptance-e2e.test.mjs`
+
+## Update — independent patch validation and CI artifact review (2026-12-29 20:20 UTC)
+
+- Rechecked `origin/release/v1.0.0` at `902b8869`; the active checkout remains seven commits behind and still has concurrent uncommitted scheduler/profilepolicy files. No branch update or changes to those files were made.
+- Extended `post-902b8869-workflows.patch` to gate the Linux desktop/HUD and Windows/macOS native binary artifact uploads on `verify-nex-release-target.mjs` for the exact artifact SHA. JSON workspace acceptance records remain uploadable while BLOCKED. The native certificate seal job skips unless both platform binary outputs were approved.
+- GitHub currently lists `desktop-linux-902b88690297489b6cc00e0db9bf325e21cab355` (34,707,387 bytes, expires 2026-12-31T20:17Z) and `hud-web-evidence-902b88690297489b6cc00e0db9bf325e21cab355` (401,254 bytes, expires 2027-01-12T20:20Z). The former is a release input with Linux desktop and HUD archives. The latter is test evidence, not a product installer. `snapshot-dist` is the CLI-only GoReleaser output and is not part of this binary gate patch. Existing artifacts were not deleted; authenticated repository readers can still retrieve them until expiration.
+- Patch application to a temporary copy of the exact `902b8869` workflows: `git apply --check` and apply passed. PyYAML parsing of both modified workflows passed. The current temporary-source `workspace-acceptance-e2e.test.mjs` passed 18/18; `release-version.test.mjs` passed 7/7. No GitHub Actions run, PowerShell execution, build, HUD, browser, or compositor validation was performed.
+- The workflow patch is ready for review but is not applied to the active branch. It must be applied after the concurrent worktree changes are safely reconciled and the release branch is fast-forwarded.
+
+## Update — patch applied and focused checks (2026-12-29 20:28 UTC)
+
+This update supersedes the earlier statement that the workflow patch was not applied.
+
+- Fast-forwarded `release/v1.0.0` from `bf2a8b0d` to `902b8869`. SHA-256 values for all four concurrent Go paths matched before/after; they remain unchanged and unstaged.
+- Applied `post-902b8869-workflows.patch` to `.github/workflows/ci.yml` and `.github/workflows/unsigned-preview.yml`. CI now gates the Linux desktop/HUD and Windows/macOS native binary artifact uploads on NEX readiness for the exact SHA, and the native certification seal is skipped unless both native artifacts are approved. Acceptance JSON records still upload while BLOCKED. The unsigned preview fixes its required provenance URL, Windows Go version check, PowerShell blocked-gate exit, and publish-job Node version; CI now runs the workspace-acceptance contract tests.
+- Focused checks on the applied checkout: release-version tests 7/7 PASS; workspace-acceptance tests 18/18 PASS; readiness verifier tests 4/4 PASS; `docs-verify` PASS (331 Markdown, 33 required files/assets); YAML parsing PASS for both workflows; Bash and PowerShell gate scripts PASS in the BLOCKED path (each outputs `allowed=false` and exits 0).
+- `verify-nex-visual.mjs` PASS; identity-lock verifier PASS with `NEX-ID-v1 FROZEN` and the existing master/versioning caveats; readiness reports `BLOCKED` (4 PASSED + 7 WAIVED_BY_OWNER, public site false); `--require-ready` fails as expected.
+- `shellcheck -s bash` and `bash -n` pass for the four new bash gate snippets; the blocked Windows gate was also exercised with local `pwsh` and exited 0 with `allowed=false`. `actionlint` is not installed. No GitHub Actions workflow dispatch, native Windows/macOS run, build, browser, HUD, compositor, E2E-wide suite, or new soak was run. No artifact was deleted; the existing 902b8869 desktop artifact remains until its scheduled expiry. No commit, push, tag, release, or deployment was made.
+
+Still open: active soak completion, final candidate/version decision, same-SHA quality/E2E and real Wayland review, external X11/Windows/macOS/mobile evidence, exact-SHA owner visual approval, and a fresh 72-hour soak for the final candidate. Keep release readiness BLOCKED/NO-GO.
+
+## Update — local workflow fix committed (2026-12-29 20:34 UTC)
+
+The workflow and closeout changes above are now recorded in a local Conventional Commit, `fix(release): gate NEX binary artifact uploads`, on `release/v1.0.0`. It has not been pushed. The four concurrent Go changes remain outside the commit and unchanged. No tag, release, public deployment, artifact deletion, readiness change, or owner approval was performed.
