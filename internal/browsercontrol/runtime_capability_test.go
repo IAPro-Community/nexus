@@ -153,17 +153,27 @@ func TestRuntimeCapabilityReissuePublishesFreshPrivateFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
+	// On Windows os.Stat(path) may defer reading the file ID until SameFile,
+	// when both paths already name the replacement. Snapshot the ID through
+	// the handle, then close it before the rename so Windows permits deletion.
+	identity := func() os.FileInfo {
+		t.Helper()
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
 	}
+	first := identity()
 	if _, err := IssueRuntimeCapability(runtimeID, "second"); err != nil {
 		t.Fatal(err)
 	}
-	second, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	second := identity()
 	if os.SameFile(first, second) {
 		t.Fatal("reissue must replace the capability atomically")
 	}
