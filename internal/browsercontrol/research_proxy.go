@@ -222,7 +222,9 @@ func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string)
 		if !researchHost.MatchString(host) {
 			return netip.Addr{}, errors.New("Research destination host is invalid")
 		}
-		resolved, err := p.policy.resolve(ctx, host)
+		// Keep the name absolute so the system resolver cannot append local
+		// search domains and route this request into a split-horizon zone.
+		resolved, err := p.policy.resolve(ctx, host+".")
 		if err != nil {
 			return netip.Addr{}, err
 		}

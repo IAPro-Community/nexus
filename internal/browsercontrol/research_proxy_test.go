@@ -214,6 +214,32 @@ func TestResearchProxyDialsPinnedVettedIP(t *testing.T) {
 	}
 }
 
+func TestResearchProxyResolvesAbsoluteHostname(t *testing.T) {
+	for _, rawHost := range []string{"docs.example.org", "docs.example.org."} {
+		t.Run(rawHost, func(t *testing.T) {
+			var resolvedHost string
+			proxy, err := newResearchEgressProxy(fixtureProxyPolicy(443, func(_ context.Context, host string) ([]netip.Addr, error) {
+				resolvedHost = host
+				return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+			}, func(context.Context, string, string) (net.Conn, error) {
+				t.Fatal("hostname resolution test unexpectedly dialed")
+				return nil, net.ErrClosed
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer proxy.Close()
+
+			if _, err := proxy.resolveTarget(context.Background(), rawHost); err != nil {
+				t.Fatalf("resolveTarget(%q): %v", rawHost, err)
+			}
+			if resolvedHost != "docs.example.org." {
+				t.Fatalf("resolver received %q, want absolute hostname docs.example.org.", resolvedHost)
+			}
+		})
+	}
+}
+
 func TestResearchProxyRejectsIPv6LiteralBeforeDial(t *testing.T) {
 	var lookups atomic.Int32
 	var dials atomic.Int32
