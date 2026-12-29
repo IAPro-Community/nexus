@@ -53,13 +53,13 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	onlyFixture := func(u *url.URL) bool { return u.Scheme+"://"+u.Host == server.URL }
 	var page NexResearchPage
 	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
-		page, err = s.nexResearchPage(ctx, "fixture", nil, onlyFixture)
+		page, err = s.nexResearchPage(ctx, "fixture", nil, onlyFixture, func(string) bool { return true })
 		if err == nil {
 			break
 		}
 	}
 	if err != nil || page.URL != server.URL+"/guide" || page.Title != "Reviewed title" || page.Text != "" || page.DocumentID == "" {
-		t.Fatalf("fixture preview: %+v %v", page, err)
+		t.Fatalf("fixture preview: %+v %v remote=%+v", page, err, s.researchRemoteIPs)
 	}
 	if _, err = s.NexResearchPreview(ctx, "fixture"); !errors.Is(err, ErrNexResearchUnavailable) {
 		t.Fatal("production preview allowed loopback")
@@ -67,7 +67,7 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	if _, err = s.NexResearchRead(ctx, "fixture", page); !errors.Is(err, ErrNexResearchUnavailable) {
 		t.Fatal("production read allowed loopback")
 	}
-	read, err := s.nexResearchPage(ctx, "fixture", &page, onlyFixture)
+	read, err := s.nexResearchPage(ctx, "fixture", &page, onlyFixture, func(string) bool { return true })
 	if err != nil || read.DocumentID != page.DocumentID || read.Text != "Public article\n[REDACTED_EMAIL]\nPublic link" || read.Truncated || loads.Load() != 1 {
 		t.Fatalf("unexpected fixture extraction %+v, loads=%d, err=%v", read, loads.Load(), err)
 	}
@@ -90,7 +90,28 @@ func TestNexResearchOrigins(t *testing.T) {
 	}
 }
 
+func TestNexResearchPublicConnectedAddress(t *testing.T) {
+	for _, raw := range []string{"8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"} {
+		if !publicResearchIP(raw) {
+			t.Errorf("public address rejected: %s", raw)
+		}
+	}
+	for _, raw := range []string{
+		"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.1.1",
+		"100.64.0.1", "198.18.0.1", "192.0.2.1", "203.0.113.1", "224.0.0.1",
+		"::1", "::", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "2001:db8::1", "64:ff9b::a00:1", "",
+	} {
+		if publicResearchIP(raw) {
+			t.Errorf("non-public address accepted: %s", raw)
+		}
+	}
+}
+
 func researchFixture(t *testing.T, loader, raw, title string, changeDuringRead bool) (*Session, *atomic.Int32) {
+	return researchFixtureWithIP(t, loader, raw, title, changeDuringRead, "8.8.8.8")
+}
+
+func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuringRead bool, remoteIP string) (*Session, *atomic.Int32) {
 	t.Helper()
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +161,17 @@ func researchFixture(t *testing.T, loader, raw, title string, changeDuringRead b
 				t.Errorf("unexpected command %q", request.Method)
 				return
 			}
+			if request.Method == "Page.getFrameTree" {
+				if err := conn.WriteJSON(map[string]any{
+					"method": "Network.responseReceived",
+					"params": map[string]any{
+						"frameId": "main", "loaderId": loader, "type": "Document",
+						"response": map[string]any{"url": raw, "remoteIPAddress": remoteIP},
+					},
+				}); err != nil {
+					return
+				}
+			}
 			if conn.WriteJSON(map[string]any{"id": request.ID, "result": result}) != nil {
 				return
 			}
@@ -153,6 +185,17 @@ func researchFixture(t *testing.T, loader, raw, title string, changeDuringRead b
 		}
 	})
 	return s, &reads
+}
+
+func TestNexResearchBindsConsentToPublicConnectedAddress(t *testing.T) {
+	for _, address := range []string{"127.0.0.1", "10.0.0.4", "169.254.10.20", "fd00::1"} {
+		t.Run(address, func(t *testing.T) {
+			s, reads := researchFixtureWithIP(t, "loader", "https://docs.example.org/guide", "Reviewed", false, address)
+			if _, err := s.NexResearchPreview(t.Context(), "project"); !errors.Is(err, ErrNexResearchUnavailable) || reads.Load() != 0 {
+				t.Fatalf("preview accepted private connection %s: reads=%d err=%v", address, reads.Load(), err)
+			}
+		})
+	}
 }
 
 func TestNexResearchLiveDocument(t *testing.T) {

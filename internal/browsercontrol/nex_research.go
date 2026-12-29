@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -17,6 +18,81 @@ var (
 	ErrNexResearchUnavailable = errors.New("browser page unavailable for research")
 	ErrNexResearchChanged     = errors.New("browser page changed since review")
 )
+
+type researchDocumentResponse struct {
+	frameID string
+	url     string
+	remote  string
+}
+
+var researchNonPublicRanges = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+}
+
+func publicResearchIP(raw string) bool {
+	addr, err := netip.ParseAddr(raw)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsUnspecified() || addr.IsMulticast() {
+		return false
+	}
+	for _, prefix := range researchNonPublicRanges {
+		if prefix.Contains(addr) {
+			return false
+		}
+	}
+	return true
+}
+
+// recordResearchResponse binds later page reads to the address Chrome actually
+// used for the main document. A separate DNS lookup would leave a rebinding
+// window and would not describe a cached page's connection.
+func (s *Session) recordResearchResponse(raw json.RawMessage) {
+	var event struct {
+		FrameID  string `json:"frameId"`
+		LoaderID string `json:"loaderId"`
+		Type     string `json:"type"`
+		Response struct {
+			URL               string `json:"url"`
+			RemoteIPAddress   string `json:"remoteIPAddress"`
+			FromDiskCache     bool   `json:"fromDiskCache"`
+			FromServiceWorker bool   `json:"fromServiceWorker"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(raw, &event) != nil || event.Type != "Document" || event.FrameID == "" || event.LoaderID == "" {
+		return
+	}
+	if s.researchRemoteIPs == nil {
+		s.researchRemoteIPs = make(map[string]researchDocumentResponse)
+	}
+	remote := event.Response.RemoteIPAddress
+	if event.Response.FromDiskCache || event.Response.FromServiceWorker {
+		remote = ""
+	}
+	s.researchRemoteIPs[event.LoaderID] = researchDocumentResponse{frameID: event.FrameID, url: event.Response.URL, remote: remote}
+	if len(s.researchRemoteIPs) > 32 {
+		for loader := range s.researchRemoteIPs {
+			if loader != event.LoaderID {
+				delete(s.researchRemoteIPs, loader)
+			}
+		}
+	}
+}
 
 // NexResearchPage contains untrusted display data. The Core must retain the
 // preview server-side, bound to a single-use, session-scoped approval.
@@ -31,13 +107,13 @@ type NexResearchPage struct {
 // NexResearchPreview reads live metadata only. Session.Info can be stale after
 // redirects, script navigation or a page reload.
 func (s *Session) NexResearchPreview(ctx context.Context, projectID string) (NexResearchPage, error) {
-	return s.nexResearchPage(ctx, projectID, nil, publicResearchOrigin)
+	return s.nexResearchPage(ctx, projectID, nil, publicResearchOrigin, publicResearchIP)
 }
 
 // NexResearchRead extracts rendered text only from the approved main document.
 // It never follows links or changes the current tab, focus, scroll or lease.
 func (s *Session) NexResearchRead(ctx context.Context, projectID string, expected NexResearchPage) (NexResearchPage, error) {
-	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin)
+	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin, publicResearchIP)
 }
 
 var (
@@ -157,7 +233,7 @@ const researchText = `(expected=>{
  return {...meta, text:text.slice(0,12000), truncated};
 })`
 
-func (s *Session) nexResearchPage(ctx context.Context, projectID string, expected *NexResearchPage, allowOrigin func(*url.URL) bool) (NexResearchPage, error) {
+func (s *Session) nexResearchPage(ctx context.Context, projectID string, expected *NexResearchPage, allowOrigin func(*url.URL) bool, allowRemote func(string) bool) (NexResearchPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ctx.Err() != nil || s.closed || s.info.ID == "" || strings.TrimSpace(projectID) == "" ||
@@ -171,6 +247,10 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 	frame, err := s.researchFrameLocked(ctx)
 	if err != nil {
 		return NexResearchPage{}, err
+	}
+	response, ok := s.researchRemoteIPs[frame.Loader]
+	if !ok || response.frameID != frame.ID || response.url != frame.URL || !allowRemote(response.remote) {
+		return NexResearchPage{}, ErrNexResearchUnavailable
 	}
 	raw := frame.URL + frame.Fragment
 	clean := researchURL(raw, allowOrigin)

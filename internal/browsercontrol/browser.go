@@ -146,6 +146,7 @@ type Session struct {
 	closed             bool
 	cdpConn            *websocket.Conn
 	cdpNextID          int
+	researchRemoteIPs  map[string]researchDocumentResponse
 	controller         string
 	controllerUntil    time.Time
 	handoff            Handoff
@@ -641,6 +642,9 @@ func (s *Session) call(ctx context.Context, method string, params any, into any)
 			return fail(err)
 		}
 		if msg.ID != id {
+			if msg.Method == "Network.responseReceived" {
+				s.recordResearchResponse(msg.Params)
+			}
 			if msg.Method == "Fetch.requestPaused" && s.previewOrigin != "" {
 				if err := s.handlePreviewRequestPaused(c, msg.Params); err != nil {
 					return err
