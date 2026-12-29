@@ -1,6 +1,10 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import hud from '../nex-v2/i18n';
+import '../nex-v2/nexHistoryMessages';
+import '../nex-v2/nexRoutineMessages';
+import '../nex-v2/nexMaestroMessages';
 import { en } from './resources';
 
 const walk = (dir: string, out: string[] = []): string[] => {
@@ -22,24 +26,44 @@ const flatten = (value: unknown, prefix = ''): string[] =>
   });
 
 describe('i18n key coverage', () => {
-  it('resolves every t() key against the en catalog (audit report)', () => {
+  it('resolves literal keys in the Workspace and standalone HUD catalogs', () => {
     const files = walk(join(__dirname, '..'));
-    const referenced = new Set<string>();
-    const withFallback = new Set<string>();
-    const callRe = /\bt\(\s*['"]([\w.:-]+)['"]\s*(,)?/g;
+    const enKeys = new Set(flatten(en));
+    const missingKeys = new Set<string>();
     for (const file of files) {
       const src = readFileSync(file, 'utf8');
-      let m: RegExpExecArray | null;
-      while ((m = callRe.exec(src))) {
-        referenced.add(m[1]);
-        if (m[2]) withFallback.add(m[1]);
+      if (file.includes(join('src', 'nex-v2'))) {
+        const translators = new Map([['t', 'translation']]);
+        for (const fixed of src.matchAll(
+          /const\s+(\w+)\s*=\s*\w+\.getFixedT\([^,]+,\s*['"]([\w-]+)['"]/g,
+        )) {
+          translators.set(fixed[1], fixed[2]);
+        }
+        for (const binding of src.matchAll(
+          /\{\s*t(?:\s*:\s*(\w+))?[^}]*\}\s*=\s*useTranslation\(['"]([\w-]+)['"]\)/g,
+        )) {
+          translators.set(binding[1] ?? 't', binding[2]);
+        }
+        for (const call of src.matchAll(/\b(\w+)\(\s*['"]([\w.:-]+)['"]/g)) {
+          const namespace = translators.get(call[1]);
+          if (!namespace || call[2].endsWith('.')) continue;
+          const [ns, key] = call[2].includes(':') ? call[2].split(':') : [namespace, call[2]];
+          for (const locale of ['pt-BR', 'en', 'es']) {
+            const has = (name: string) => typeof hud.getResource(locale, ns, name) === 'string';
+            if (!has(key) && !(has(key + '_one') && has(key + '_other')))
+              missingKeys.add(locale + '/' + ns + ':' + key);
+          }
+        }
+        continue;
+      }
+      for (const call of src.matchAll(/\bt\(\s*['"]([\w.:-]+)['"]/g)) {
+        if (!enKeys.has(call[1])) missingKeys.add(call[1]);
       }
     }
-    const enKeys = new Set(flatten(en));
     // Calls built by string concatenation (t('ns.prefix.' + value)) extract
     // as a key ending in a dot: they cannot be statically verified here and
     // are tracked separately instead of failing the gate.
-    const missing = [...referenced].filter((k) => !k.endsWith('.') && !enKeys.has(k)).sort();
+    const missing = [...missingKeys].filter((k) => !k.endsWith('.')).sort();
     // Strict gate: every t() key must resolve in the en catalog. Inline
     // fallbacks remain allowed at call sites, but the key itself must exist
     // — a raw key shown to the user is a bug, and parity between locales is
