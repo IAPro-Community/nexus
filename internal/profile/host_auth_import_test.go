@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -98,24 +97,19 @@ func setupHostImportTest(t *testing.T) {
 	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
 }
 
-func TestImportHostSessionRegistersVerifiedProfileAndIsIdempotent(t *testing.T) {
+func TestImportHostSessionRequiresExplicitLoginInsteadOfCopying(t *testing.T) {
 	setupHostImportTest(t)
 	adapter := fakeHostSessionProvider{installed: true, source: true}
 	result, profiles := importHostSession(t.Context(), adapter, nil)
-	if result.Status != HostSessionImported || result.Profile != "codex" {
-		t.Fatalf("first import = %+v, want imported codex profile", result)
+	if result.Status != HostSessionLoginRequired || result.Profile != "" {
+		t.Fatalf("import = %+v, want LOGIN_REQUIRED with no created profile", result)
 	}
-	if len(profiles) != 1 {
-		t.Fatalf("tracked profiles = %d, want 1", len(profiles))
+	if len(profiles) != 0 {
+		t.Fatalf("tracked profiles = %d, want 0", len(profiles))
 	}
-	cfg, err := config.LoadConfig()
-	if err != nil || cfg.Defaults["codex"] != "codex" {
-		t.Fatalf("default profile = %q, %v", cfg.Defaults["codex"], err)
-	}
-
-	result, _ = importHostSession(t.Context(), adapter, profiles)
-	if result.Status != HostSessionAlreadyAuthenticated {
-		t.Fatalf("repeat import = %+v, want already authenticated", result)
+	stored, err := List()
+	if err != nil || len(stored) != 0 {
+		t.Fatalf("persisted profiles = %v, %v; want empty", stored, err)
 	}
 }
 
@@ -145,8 +139,8 @@ func TestImportHostSessionDoesNotLeaveEmptyProfileWithoutSource(t *testing.T) {
 	result, profiles := importHostSession(
 		t.Context(), fakeHostSessionProvider{installed: true}, nil,
 	)
-	if result.Status != HostSessionNoSource {
-		t.Fatalf("import = %+v, want no session", result)
+	if result.Status != HostSessionLoginRequired {
+		t.Fatalf("import = %+v, want login required", result)
 	}
 	if len(profiles) != 0 {
 		t.Fatalf("profiles after unsuccessful import = %d, want 0", len(profiles))
@@ -157,26 +151,7 @@ func TestImportHostSessionDoesNotLeaveEmptyProfileWithoutSource(t *testing.T) {
 	}
 }
 
-func TestImportHostSessionReportsFailedWhenCopiedAuthCannotBeVerified(t *testing.T) {
-	setupHostImportTest(t)
-	result, profiles := importHostSession(
-		t.Context(),
-		fakeHostSessionProvider{installed: true, source: true, invalidImported: true},
-		nil,
-	)
-	if result.Status != HostSessionFailed {
-		t.Fatalf("import = %+v, want failed verification status", result)
-	}
-	if len(profiles) != 0 {
-		t.Fatalf("profiles after failed verification = %d, want 0", len(profiles))
-	}
-	stored, err := List()
-	if err != nil || len(stored) != 0 {
-		t.Fatalf("persisted profiles after failed verification = %v, %v", stored, err)
-	}
-}
-
-func TestImportHostSessionPreservesPendingProfileAndUsesSeparateProfile(t *testing.T) {
+func TestImportHostSessionPreservesPendingProfileWithoutCopying(t *testing.T) {
 	setupHostImportTest(t)
 	pending, err := Create("codex", "codex")
 	if err != nil {
@@ -190,14 +165,17 @@ func TestImportHostSessionPreservesPendingProfileAndUsesSeparateProfile(t *testi
 	result, profiles := importHostSession(
 		t.Context(), fakeHostSessionProvider{installed: true, source: true}, []model.Profile{pending},
 	)
-	if result.Status != HostSessionImported || result.Profile != "host-import" {
-		t.Fatalf("import with pending profile = %+v, want separate imported profile", result)
+	if result.Status != HostSessionLoginRequired || result.Profile != pending.Name {
+		t.Fatalf("import with pending profile = %+v, want LOGIN_REQUIRED on pending profile", result)
 	}
-	if len(profiles) != 2 {
-		t.Fatalf("tracked profiles = %d, want 2", len(profiles))
+	if len(profiles) != 1 {
+		t.Fatalf("tracked profiles = %d, want 1", len(profiles))
 	}
 	if _, err := os.Stat(filepath.Join(home, "reserved-auth")); err != nil {
 		t.Fatalf("pending profile credentials were not preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "imported-session")); !os.IsNotExist(err) {
+		t.Fatalf("host session must NOT be copied into pending profile (err=%v)", err)
 	}
 }
 
@@ -209,7 +187,7 @@ func TestImportHostSessionSkipsUnavailableProviders(t *testing.T) {
 	}
 }
 
-func TestImportHostSessionsComposesInstalledAdapterWithHostCredential(t *testing.T) {
+func TestImportHostSessionsDoesNotCopyHostCodexCredential(t *testing.T) {
 	dataDir := t.TempDir()
 	configDir := t.TempDir()
 	hostHome := t.TempDir()
@@ -220,7 +198,6 @@ func TestImportHostSessionsComposesInstalledAdapterWithHostCredential(t *testing
 	t.Setenv("HOME", hostHome)
 	t.Setenv("PATH", binDir)
 
-	// Only a version-probe fixture is installed; no provider request is made.
 	codexCLI := filepath.Join(binDir, "codex")
 	if err := os.WriteFile(codexCLI, []byte("#!/bin/sh\nprintf 'codex 0.1.0\\n'\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -267,33 +244,12 @@ func TestImportHostSessionsComposesInstalledAdapterWithHostCredential(t *testing
 			break
 		}
 	}
-	if codexResult == nil || codexResult.Status != HostSessionImported || codexResult.Profile != "codex" {
-		t.Fatalf("Codex import result = %+v, want imported codex profile", codexResult)
+	if codexResult == nil || codexResult.Status != HostSessionLoginRequired || codexResult.Profile != "" {
+		t.Fatalf("Codex import result = %+v, want LOGIN_REQUIRED with no copied profile", codexResult)
 	}
-	profileHome, err := config.ProfileHome("codex", codexResult.Profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	destination := filepath.Join(profileHome, "auth.json")
-	imported, err := os.ReadFile(destination)
-	if err != nil || string(imported) != string(hostAuth) {
-		t.Fatalf("isolated auth differs from fixture: %v", err)
-	}
-	info, err := os.Stat(destination)
-	// Windows carries no POSIX permission bits; the import still requests 0600.
-	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
-		t.Fatalf("imported auth mode = %v, %v; want 0600", info, err)
-	}
-	if got, err := os.ReadFile(source); err != nil || string(got) != string(hostAuth) {
-		t.Fatalf("host credential changed: %v", err)
-	}
-	cfg, err := config.LoadConfig()
-	if err != nil || cfg.Defaults["codex"] != codexResult.Profile {
-		t.Fatalf("Codex default = %q, %v", cfg.Defaults["codex"], err)
-	}
-	for _, result := range results {
-		if result.Provider != "codex" && result.Status != HostSessionNotInstalled {
-			t.Fatalf("unexpected non-fixture provider execution: %+v", result)
+	if profileHome, err := config.ProfileHome("codex", "codex"); err == nil {
+		if _, statErr := os.Stat(filepath.Join(profileHome, "auth.json")); !os.IsNotExist(statErr) {
+			t.Fatalf("isolated auth.json must NOT be copied from host (err=%v)", statErr)
 		}
 	}
 	encodedResults, err := json.Marshal(results)

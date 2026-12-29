@@ -286,7 +286,7 @@ func TestRemoteSessionOpensTheStartForMissionNotifications(t *testing.T) {
 	var opened []string
 	open := func(_, _, route string) (RemoteConnectSession, error) {
 		opened = append(opened, route)
-		return RemoteConnectSession{}, nil
+		return RemoteConnectSession{URL: "https://nexus.example/#ok"}, nil
 	}
 	for _, route := range []string{"/", "/agents"} {
 		payload, _ := json.Marshal(map[string]string{"route": route})

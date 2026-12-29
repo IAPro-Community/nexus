@@ -1,8 +1,9 @@
 # Provider Contract (frozen)
 
 This document freezes how Nexus talks to external AI CLIs (`codex`, `agy`,
-`claude`, `gemini`, `cursor`, `opencode`), how usage is measured, and how
-routing decides eligibility.
+`claude`, `cursor`, `opencode`, `zcode`; `gemini` is retired and unregistered
+from the runtime registry), how usage is measured, and how routing decides
+eligibility.
 
 ## Single source of truth
 

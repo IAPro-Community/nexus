@@ -1,3 +1,9 @@
+## Integração do IAPro-SDK v0.2.0 (2026-12-28)
+
+Com `GOWORK=off`, passaram as suítes Go de runtime, aplicação, web, scheduler e telemetria e a verificação com `-race` de Codex, handoff, runner, runtime e launcher. O build cruzado Windows do terminal e runtime passou. Os quatro testes de regressão e os testes de sandbox foram exercitados. A matriz de capacidade cobre 100 pares e há teste específico de divergência de prioridade.
+
+Na web passaram `bun install --frozen-lockfile`, `npm run quality` (1.850 testes Vitest), `bun run build` e `docker build --target web .`. Em Linux com GTK 4.14.5 e WebKitGTK 2.52.6 passaram os builds de produção desktop e HUD e `go vet ./...`. A cópia isolada com migrações adicionais passou após resolver a colisão do marcador 0071. Nenhuma credencial de provedor real foi utilizada.
+
 ## IAPro Design — integração em branches locais (2026-12-27)
 
 Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](validation/iapro-design/README.md).

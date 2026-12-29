@@ -143,6 +143,12 @@ func (s *Service) PerformAccountHandoffWithOptions(ctx context.Context, sourceRu
 		return nil, fmt.Errorf("failed to construct resume arguments: %w", err)
 	}
 
+	if strings.TrimSpace(source.Model) != "" {
+		snap := profile.PeekUsageSnapshot(targetProvider, targetProfile)
+		if err := checkHandoffQuota(targetProvider, targetProfile, source.Model, snap, time.Now()); err != nil {
+			return nil, err
+		}
+	}
 	tx.State = HandoffTargetValidated
 
 	// 6. Capture work checkpoint

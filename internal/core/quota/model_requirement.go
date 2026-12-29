@@ -18,8 +18,9 @@ func ModelGroupCapacity(provider, modelName string, view QuotaView) (available, 
 	}
 	groupKey, mapped := providerSpec.ResolveGroupForModel(modelName)
 	if !mapped {
-		if len(providerSpec.ModelGroups) <= 1 {
-			return true, true
+		if len(providerSpec.ModelGroups) == 1 && len(view.ModelGroups) > 0 {
+			remaining, measured := view.ModelGroups[0].GroupRemaining()
+			return measured && remaining > 0, measured
 		}
 		return false, false
 	}

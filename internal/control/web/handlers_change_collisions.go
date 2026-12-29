@@ -116,7 +116,7 @@ func (h *NexusHandler) handleProjectChangeCollisions(w http.ResponseWriter, r *h
 func worktreeUncommittedDiff(parent context.Context, dir string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
-	output, err := executil.CommandContext(ctx, "git", "-C", dir,
+	output, err := executil.GitCommandContext(ctx, "git", "-C", dir,
 		"diff", "HEAD", "-U0", "--no-color").Output()
 	if err != nil {
 		return nil, normalizeCollisionScanError(err)

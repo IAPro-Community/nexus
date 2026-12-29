@@ -46,7 +46,7 @@ func writeFakeCodexAuth(t *testing.T, authPath, accountID, email string) {
 	}
 }
 
-func TestAdoptHostAuthSkipsWhenAccountAlreadyOwnedByAnotherProfile(t *testing.T) {
+func TestAdoptHostAuthDisabledForNewProfiles(t *testing.T) {
 	dataDir := t.TempDir()
 	cfgDir := t.TempDir()
 	hostHome := t.TempDir()
@@ -65,8 +65,8 @@ func TestAdoptHostAuthSkipsWhenAccountAlreadyOwnedByAnotherProfile(t *testing.T)
 		t.Fatalf("Create first: %v", err)
 	}
 	firstInfo := GetAccountInfo("codex", "first")
-	if !firstInfo.Authenticated {
-		t.Fatalf("first profile should adopt host auth, got %+v", firstInfo)
+	if firstInfo.Authenticated {
+		t.Fatalf("first profile must NOT silently adopt host auth (D3 / P0-02), got %+v", firstInfo)
 	}
 
 	if _, err := Create("codex", "second"); err != nil {
@@ -74,7 +74,7 @@ func TestAdoptHostAuthSkipsWhenAccountAlreadyOwnedByAnotherProfile(t *testing.T)
 	}
 	secondInfo := GetAccountInfo("codex", "second")
 	if secondInfo.Authenticated {
-		t.Fatalf("second profile must NOT duplicate already-registered host account, got %+v", secondInfo)
+		t.Fatalf("second profile must NOT duplicate or adopt host account, got %+v", secondInfo)
 	}
 }
 

@@ -103,6 +103,21 @@ func TestRuntimeRoutingPinFailsClosed(t *testing.T) {
 	}
 }
 
+func TestRuntimeRoutingPinnedModelSelectsSupportingAccount(t *testing.T) {
+	// Account "agy:frontend" has higher quota (0.8) but does NOT offer "mimo";
+	// "opencode:qa" has lower quota (0.7) and DOES offer "mimo".
+	policy := RuntimeAffinityPolicy{
+		Model: AffinityPreference{Mode: AffinityPin, Value: "mimo"},
+	}
+	decision, err := ResolveRuntimeRouting(TaskRequirements{TaskKind: "coding"}, policy, testAccounts(), testModels())
+	if err != nil {
+		t.Fatalf("expected router to select supporting account, got %v", err)
+	}
+	if decision.SelectedProvider != "opencode" || decision.SelectedProfile != "qa" || decision.SelectedModel != "mimo" {
+		t.Fatalf("unexpected selection: %+v", decision)
+	}
+}
+
 func TestRuntimeRoutingUsesCheapCapableModelForSimpleTask(t *testing.T) {
 	policy := RuntimeAffinityPolicy{Provider: AffinityPreference{Mode: AffinityPrefer, Value: "agy"}}
 	decision, err := ResolveRuntimeRouting(TaskRequirements{TaskKind: "coding"}, policy, testAccounts(), testModels())

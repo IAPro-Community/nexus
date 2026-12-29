@@ -30,7 +30,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261223124929-8148a0df4219` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.2.0` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -39,7 +39,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 | `github.com/creack/pty` | `v1.1.24` |
 | `github.com/godbus/dbus/v5` | `v5.2.2` |
 | `github.com/gorilla/websocket` | `v1.5.4-0.20240701034025-d67f41855da4` |
-| `github.com/nfx/go-keyring` | `v0.1.1` |
+| `github.com/ebitengine/purego` | `v0.11.1` |
 | `github.com/nicksnyder/go-i18n/v2` | `v2.6.1` |
 | `github.com/wailsapp/wails/v3` | `v3.0.0-beta.25` |
 | `golang.org/x/image` | `v0.45.0` |
@@ -48,11 +48,10 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 | `golang.org/x/text` | `v0.44.0` |
 | `modernc.org/sqlite` | `v1.57.0` |
 
-**IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `a871489849f4e0e130c72642522db2c4b470e51c` (pin `v0.0.0-20261221125803-a871489849f4`, merge do PR #34 em `main`; a revisão do PR recebeu revisão independente por revisor de modelo LLM em `DEV/MUSE_SDK_REVIEW.md`, veredicto `APPROVED_WITH_CONDITIONS`, sem aceite humano independente). O `NOTICE`
-atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
-procedência (#74). Este inventário registra a dependência; não substitui a
-inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.
+O **IAPro-SDK** em `v0.2.0` (`3c6d5fcadb0162b3f946611584eaf3f2a1823962`) declara MIT.
+A evidência histórica de licença e avisos da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` permanece registrada.
+O módulo Go e o pacote React incluem `LICENSE` e `NOTICE`. Os avisos devem
+acompanhar os artefatos distribuídos. A revisão jurídica independente segue pendente.
 
 **Wails atual:** `github.com/wailsapp/wails/v3 v3.0.0-beta.25` (não Wails v2). O conjunto de bibliotecas transitorias, bindings nativos e demais obrigações deve ser revisto a partir do lock/build do SHA final.
 
@@ -61,6 +60,9 @@ inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação juríd
 | Pacote | Versão declarada |
 | --- | --- |
 | `@assistant-ui/react` | `^0.15.20` |
+| `@iapro-community/sdk-react` (MIT, alias `@iapro/sdk-react`) | `0.2.0` |
+| `jsqr` | `1.4.0` |
+| `qrcode-generator` | `2.0.4` |
 | `@radix-ui/react-alert-dialog` | `^1.1.23` |
 | `@radix-ui/react-dialog` | `^1.1.23` |
 | `@radix-ui/react-dropdown-menu` | `^2.1.24` |
@@ -104,38 +106,12 @@ ou assets estejam sob Apache-2.0. Cada componente deve manter licença e atribui
 próprias; gerar SBOM e notices para o exato artefato distribuído. O estado
 jurídico do source atual permanece conforme [LICENSE](../../LICENSE).
 
-## Candidate dependency notice — `github.com/nfx/go-keyring v0.1.1`
+## Candidate dependency notice — `github.com/ebitengine/purego v0.11.1`
 
-This module is now scoped to the macOS Keychain path of the Remote Connect
-vault adapter. Its license is MIT. Its use has not been approved for a release
-artifact: the current `Set` API performs an upsert and does not meet the Nexus
-identity vault's create-only contract. This notice records the source-tree
-dependency; the final artifact SBOM and notice must be regenerated after the
-backend is replaced or approved.
-
-```text
-MIT License
-
-Copyright (c) 2026 Serge Smertin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+Nexus uses purego (Apache-2.0) to bind CoreFoundation and Security on macOS.
+The identity vault creates generic passwords with SecItemAdd. Duplicate
+items are reported to the caller without changing the existing identity.
+See the [upstream license](https://github.com/ebitengine/purego/blob/v0.11.1/LICENSE).
 
 ## Candidate dependency notice — `github.com/godbus/dbus/v5 v5.2.2`
 

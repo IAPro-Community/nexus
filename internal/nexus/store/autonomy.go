@@ -41,6 +41,7 @@ type MissionRunRecord struct {
 	ExecutionOwner string
 	LeaseOwner     string
 	LeaseToken     string
+	LeaseFence     int64
 	LeaseExpiresAt *time.Time
 	HeartbeatAt    *time.Time
 	CreatedAt      time.Time
@@ -86,8 +87,8 @@ func (s *Store) UpsertMissionRun(rec MissionRunRecord) error {
 	// First persist is an INSERT. Existing rows are updated only if their lease
 	// is empty/expired, preventing pause/cancel/resume from racing a live worker.
 	res, err := s.db.Exec(`UPDATE mission_runs SET state=?,payload_json=?,updated_at=?
-		WHERE id=? AND execution_owner=? AND (lease_token='' OR lease_expires_at IS NULL OR lease_expires_at<=?)`,
-		rec.State, rec.PayloadJSON, rec.UpdatedAt.Format(time.RFC3339Nano), rec.ID, executionOwner, now.Format(time.RFC3339Nano))
+		WHERE id=? AND execution_owner=? AND (lease_token='' OR (lease_expires_at_unix_ns IS NULL AND (lease_expires_at IS NULL OR lease_expires_at<=?)) OR lease_expires_at_unix_ns<=?)`,
+		rec.State, rec.PayloadJSON, rec.UpdatedAt.Format(time.RFC3339Nano), rec.ID, executionOwner, now.Format(time.RFC3339Nano), now.UnixNano())
 	if err != nil {
 		return err
 	}
@@ -155,7 +156,7 @@ func (s *Store) CommitMissionInterventionResolution(run MissionRunRecord, resolu
 	if run.LeaseToken != "" {
 		result, err = tx.Exec(`UPDATE mission_runs SET state=?,payload_json=?,updated_at=? WHERE id=? AND lease_token=? AND execution_owner=?`, run.State, run.PayloadJSON, run.UpdatedAt.Format(time.RFC3339Nano), run.ID, run.LeaseToken, executionOwner)
 	} else {
-		result, err = tx.Exec(`UPDATE mission_runs SET state=?,payload_json=?,updated_at=? WHERE id=? AND execution_owner=? AND (lease_token='' OR lease_expires_at IS NULL OR lease_expires_at<=?)`, run.State, run.PayloadJSON, run.UpdatedAt.Format(time.RFC3339Nano), run.ID, executionOwner, now.Format(time.RFC3339Nano))
+		result, err = tx.Exec(`UPDATE mission_runs SET state=?,payload_json=?,updated_at=? WHERE id=? AND execution_owner=? AND (lease_token='' OR (lease_expires_at_unix_ns IS NULL AND (lease_expires_at IS NULL OR lease_expires_at<=?)) OR lease_expires_at_unix_ns<=?)`, run.State, run.PayloadJSON, run.UpdatedAt.Format(time.RFC3339Nano), run.ID, executionOwner, now.Format(time.RFC3339Nano), now.UnixNano())
 	}
 	if err != nil {
 		return fmt.Errorf("persist intervention run: %w", err)
@@ -216,12 +217,12 @@ func (s *Store) ListMissionRunEvents(runID string) ([]MissionRunEventRecord, err
 }
 
 func (s *Store) GetMissionRun(id string) (*MissionRunRecord, error) {
-	row := s.db.QueryRow(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_expires_at,heartbeat_at,created_at,updated_at FROM mission_runs WHERE id=?`, id)
+	row := s.db.QueryRow(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_fence,lease_expires_at,heartbeat_at,created_at,updated_at FROM mission_runs WHERE id=?`, id)
 	return scanMissionRun(row)
 }
 
 func (s *Store) ListMissionRuns() ([]MissionRunRecord, error) {
-	rows, err := s.db.Query(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_expires_at,heartbeat_at,created_at,updated_at FROM mission_runs ORDER BY updated_at DESC`)
+	rows, err := s.db.Query(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_fence,lease_expires_at,heartbeat_at,created_at,updated_at FROM mission_runs ORDER BY updated_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +248,7 @@ func (s *Store) ListMissionRunsForProject(projectID string, limit int) ([]Missio
 	if limit <= 0 || limit > 50 {
 		limit = 10
 	}
-	rows, err := s.db.Query(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_expires_at,heartbeat_at,created_at,updated_at
+	rows, err := s.db.Query(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_fence,lease_expires_at,heartbeat_at,created_at,updated_at
 		FROM mission_runs WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`, projectID, limit)
 	if err != nil {
 		return nil, err
@@ -270,7 +271,7 @@ func scanMissionRun(row missionRunScanner) (*MissionRunRecord, error) {
 	var rec MissionRunRecord
 	var leaseExp, heartbeat sql.NullString
 	var created, updated string
-	if err := row.Scan(&rec.ID, &rec.PlanID, &rec.ProjectID, &rec.State, &rec.PayloadJSON, &rec.ExecutionOwner, &rec.LeaseOwner, &rec.LeaseToken, &leaseExp, &heartbeat, &created, &updated); err != nil {
+	if err := row.Scan(&rec.ID, &rec.PlanID, &rec.ProjectID, &rec.State, &rec.PayloadJSON, &rec.ExecutionOwner, &rec.LeaseOwner, &rec.LeaseToken, &rec.LeaseFence, &leaseExp, &heartbeat, &created, &updated); err != nil {
 		return nil, err
 	}
 	rec.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
@@ -304,9 +305,9 @@ func (s *Store) AcquireMissionLease(id, owner string, ttl time.Duration) (*Missi
 	now := time.Now().UTC()
 	expires := now.Add(ttl)
 	token := "lease_" + ids.NewRuntimeID()
-	res, err := s.db.Exec(`UPDATE mission_runs SET lease_owner=?,lease_token=?,lease_expires_at=?,heartbeat_at=?,updated_at=?
-		WHERE id=? AND (lease_owner='' OR lease_expires_at IS NULL OR lease_expires_at<=?)`,
-		owner, token, expires.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), id, now.Format(time.RFC3339Nano))
+	res, err := s.db.Exec(`UPDATE mission_runs SET lease_owner=?,lease_token=?,lease_fence=lease_fence+1,lease_expires_at=?,lease_expires_at_unix_ns=?,heartbeat_at=?,updated_at=?
+		WHERE id=? AND (lease_owner='' OR (lease_expires_at_unix_ns IS NULL AND (lease_expires_at IS NULL OR lease_expires_at<=?)) OR lease_expires_at_unix_ns<=?)`,
+		owner, token, expires.Format(time.RFC3339Nano), expires.UnixNano(), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), id, now.Format(time.RFC3339Nano), now.UnixNano())
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +328,7 @@ func (s *Store) AcquireMissionLease(id, owner string, ttl time.Duration) (*Missi
 func (s *Store) RenewMissionLease(id, owner, token string, ttl time.Duration) error {
 	now := time.Now().UTC()
 	expires := now.Add(ttl)
-	res, err := s.db.Exec(`UPDATE mission_runs SET lease_expires_at=?,heartbeat_at=?,updated_at=? WHERE id=? AND lease_owner=? AND lease_token=?`, expires.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), id, owner, token)
+	res, err := s.db.Exec(`UPDATE mission_runs SET lease_expires_at=?,lease_expires_at_unix_ns=?,heartbeat_at=?,updated_at=? WHERE id=? AND lease_owner=? AND lease_token=?`, expires.Format(time.RFC3339Nano), expires.UnixNano(), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), id, owner, token)
 	if err != nil {
 		return err
 	}
@@ -338,7 +339,7 @@ func (s *Store) RenewMissionLease(id, owner, token string, ttl time.Duration) er
 	return nil
 }
 func (s *Store) ReleaseMissionLease(id, owner, token string) error {
-	res, err := s.db.Exec(`UPDATE mission_runs SET lease_owner='',lease_token='',lease_expires_at=NULL WHERE id=? AND lease_owner=? AND lease_token=?`, id, owner, token)
+	res, err := s.db.Exec(`UPDATE mission_runs SET lease_owner='',lease_token='',lease_expires_at=NULL,lease_expires_at_unix_ns=NULL WHERE id=? AND lease_owner=? AND lease_token=?`, id, owner, token)
 	if err != nil {
 		return err
 	}

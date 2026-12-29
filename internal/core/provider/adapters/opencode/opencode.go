@@ -71,17 +71,8 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		}
 	}
 
-	// Import only a recognized host provider credential, never arbitrary JSON.
-	profileAuth := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	hostHome := config.BaseHome()
-	if hostHome == "" {
-		hostHome, _ = os.UserHomeDir()
-	}
-	if hostHome != "" {
-		hostAuth := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
-		_, _ = authcopy.CopyValidatedFile(hostAuth, profileAuth, validHostOpenCodeAuth)
-	}
-
+	// Per security policy (D3 / P0-02), Prepare never copies host OpenCode
+	// credentials into an isolated profile home. Users authenticate explicitly.
 	cfgObj, _ := config.LoadConfig()
 	policy := security.GetPolicy(cfgObj.IsolationPreset)
 	if err := security.ApplyIsolationPreservingConfigDirs(home, policy, "opencode"); err != nil {
@@ -120,40 +111,10 @@ func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, 
 	return det, false
 }
 
-// ImportHostAuth reports an OpenCode host session only after Prepare has copied
-// a recognized auth entry into the isolated profile home.
-func (a *Adapter) ImportHostAuth(ctx context.Context, p model.Profile) (bool, error) {
-	hostHome := config.BaseHome()
-	if hostHome == "" {
-		hostHome, _ = os.UserHomeDir()
-	}
-	if hostHome == "" {
-		return false, nil
-	}
-	hostAuth := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
-	validHost, err := authcopy.ReadValidatedFile(hostAuth, validHostOpenCodeAuth)
-	if err != nil || !validHost {
-		return false, err
-	}
-	if err := a.Prepare(ctx, p); err != nil {
-		return false, err
-	}
-	home, err := config.ProfileHome(string(a.ID()), p.Name)
-	if err != nil {
-		return false, err
-	}
-	profileAuth := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	validProfile, err := authcopy.ReadValidatedFile(profileAuth, validHostOpenCodeAuth)
-	if err != nil {
-		return false, err
-	}
-	if !validProfile {
-		if _, err := os.Lstat(profileAuth); err == nil {
-			return false, authcopy.ErrDestinationExists
-		}
-		return false, nil
-	}
-	return a.InspectAuth(ctx, p).Authenticated, nil
+// ImportHostAuth is disabled per security policy (D3 / P0-02): OpenCode
+// credentials are never copied silently from the host home.
+func (a *Adapter) ImportHostAuth(_ context.Context, _ model.Profile) (bool, error) {
+	return false, nil
 }
 
 func validHostOpenCodeAuth(data []byte) bool {

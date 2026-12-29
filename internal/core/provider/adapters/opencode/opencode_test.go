@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
@@ -151,15 +152,12 @@ func TestOpenCode_InspectAuth_ExternalProvider(t *testing.T) {
 	}
 }
 
-func TestOpenCode_Prepare_CopiesHostAuth(t *testing.T) {
+func TestOpenCode_Prepare_DoesNotCopyHostAuth(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("AI_DATA_DIR", dataDir)
 	t.Setenv("NEXUS_DATA_DIR", dataDir)
 	hostHome := t.TempDir()
 	t.Setenv("HOME", hostHome)
-	// getBaseHome prefers NEXUS/AI_REAL_HOME, then USERPROFILE (always set
-	// on Windows runners), and only then $HOME: pin the override so host
-	// auth resolution stays hermetic on every OS.
 	t.Setenv("NEXUS_REAL_HOME", hostHome)
 
 	hostAuthDir := filepath.Join(hostHome, ".local", "share", "opencode")
@@ -188,16 +186,12 @@ func TestOpenCode_Prepare_CopiesHostAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	profileAuthFile := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	copiedData, err := os.ReadFile(profileAuthFile)
-	if err != nil {
-		t.Fatalf("expected profile auth.json to be copied: %v", err)
-	}
-	if string(copiedData) != string(raw) {
-		t.Fatalf("copied auth content mismatch: got %s, want %s", string(copiedData), string(raw))
+	if _, err := os.Stat(profileAuthFile); !os.IsNotExist(err) {
+		t.Fatalf("Prepare must NOT copy host auth.json into isolated profile (err=%v)", err)
 	}
 }
 
-func TestOpenCode_ImportHostAuthConfirmsIsolatedCopy(t *testing.T) {
+func TestOpenCode_ImportHostAuthDisabled(t *testing.T) {
 	stubOpenCodeBinary(t)
 	dataDir := t.TempDir()
 	t.Setenv("AI_DATA_DIR", dataDir)
@@ -223,20 +217,19 @@ func TestOpenCode_ImportHostAuthConfirmsIsolatedCopy(t *testing.T) {
 	profile := model.Profile{Provider: "opencode", Name: "imported"}
 	adapter := New()
 	copied, err := adapter.ImportHostAuth(t.Context(), profile)
-	if err != nil || !copied {
-		t.Fatalf("import = %v, %v; want true, nil", copied, err)
+	if err != nil || copied {
+		t.Fatalf("import = %v, %v; want false, nil", copied, err)
 	}
-	if !adapter.InspectAuth(t.Context(), profile).Authenticated {
-		t.Fatal("imported OpenCode profile was not authenticated")
+	if info := adapter.InspectAuth(t.Context(), profile); info.Email != "" || strings.Contains(info.Plan, "anthropic") {
+		t.Fatalf("disabled ImportHostAuth must NOT adopt host auth entry, got %+v", info)
 	}
 	home, err := config.ProfileHome("opencode", profile.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	destination := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	imported, err := os.ReadFile(destination)
-	if err != nil || string(imported) != string(raw) {
-		t.Fatalf("destination did not receive host auth: err=%v", err)
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("destination must NOT receive host auth: err=%v", err)
 	}
 	unchanged, err := os.ReadFile(source)
 	if err != nil || string(unchanged) != string(raw) {

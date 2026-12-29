@@ -1,16 +1,11 @@
 package spec
 
 import (
-	"encoding/json"
-	"flag"
-	"os"
-	"path/filepath"
+	sdkprovider "github.com/IAPro-Community/IAPro-SDK/providers/spec"
 	"reflect"
 	"sort"
 	"testing"
 )
-
-var updateGoldens = flag.Bool("update", false, "update provider contract goldens")
 
 type contractSnapshot struct {
 	ID                  string             `json:"id"`
@@ -27,36 +22,15 @@ type contractSnapshot struct {
 	KnownVersions       []string           `json:"known_versions"`
 }
 
+// The upstream SDK owns the golden files. Check the observable contract after
+// Nexus applies its environment injection, including the complete key set.
 func TestContractGoldens(t *testing.T) {
-	update := *updateGoldens || os.Getenv("UPDATE_GOLDENS") == "1"
-	for _, s := range All() {
-		t.Run(s.ID, func(t *testing.T) {
-			got := snapshotOf(s)
-			path := filepath.Join("testdata", s.ID, "contract.golden")
-			if update {
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				raw, err := json.MarshalIndent(got, "", "  ")
-				if err != nil {
-					t.Fatal(err)
-				}
-				raw = append(raw, '\n')
-				if err := os.WriteFile(path, raw, 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("read golden: %v (run with -update or UPDATE_GOLDENS=1)", err)
-			}
-			var want contractSnapshot
-			if err := json.Unmarshal(raw, &want); err != nil {
-				t.Fatal(err)
-			}
+	for _, base := range sdkprovider.All() {
+		t.Run(base.ID, func(t *testing.T) {
+			got := snapshotOf(MustGet(base.ID))
+			want := snapshotOf(Spec{Spec: base})
 			if !reflect.DeepEqual(got, want) {
-				gotRaw, _ := json.MarshalIndent(got, "", "  ")
-				t.Fatalf("contract drift for %s\ngot:\n%s\nwant file: %s", s.ID, gotRaw, path)
+				t.Fatalf("host contract drift: got %+v, SDK %+v", got, want)
 			}
 		})
 	}

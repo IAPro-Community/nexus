@@ -6,7 +6,7 @@
 
 Escopo: dependências declaradas em `web/package.json` presentes em `web/node_modules`. Pacotes não instalados aparecem como `NOT INSTALLED` e exigem `bun install` para revisão.
 
-- Componentes: 559
+- Componentes: 561
 - Precisam de revisão: 0
 
 | Componente | Versão | Licença | Arquivo | Estado |
@@ -88,6 +88,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `@humanfs/types` | `0.15.0` | Apache-2.0 | package.json | OK |
 | `@humanwhocodes/module-importer` | `1.0.1` | Apache-2.0 | package.json | OK |
 | `@humanwhocodes/retry` | `0.4.3` | Apache-2.0 | package.json | OK |
+| `@iapro-community/sdk-react` | `0.2.0` | MIT | package.json | OK |
 | `@isaacs/nonrecursive-glob-match` | `1.1.10` | BlueOak-1.0.0 | package.json | OK |
 | `@jridgewell/gen-mapping` | `0.3.13` | MIT | package.json | OK |
 | `@jridgewell/remapping` | `2.3.5` | MIT | package.json | OK |
@@ -382,6 +383,7 @@ Escopo: dependências declaradas em `web/package.json` presentes em `web/node_mo
 | `json-schema-traverse` | `0.4.1` | MIT | package.json | OK |
 | `json-stable-stringify-without-jsonify` | `1.0.1` | MIT | package.json | OK |
 | `json5` | `2.2.3` | MIT | package.json | OK |
+| `jsqr` | `1.4.0` | Apache-2.0 | package.json | OK |
 | `keyv` | `4.5.4` | MIT | package.json | OK |
 | `kind-of` | `6.0.3` | MIT | package.json | OK |
 | `known-css-properties` | `0.37.0` | MIT | package.json | OK |

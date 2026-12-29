@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:4cb1faed-cc35-33d7-a5b6-e11e0bfb410b",
+  "serialNumber": "urn:uuid:e9c5432e-e7c5-f263-f651-1a65573ecadb",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T00:52:21Z",
+    "timestamp": "2026-12-29T00:39:15Z",
     "component": {
       "type": "application",
       "name": "github.com/IAPro-Community/nexus",
@@ -63,8 +63,8 @@
     {
       "type": "library",
       "name": "github.com/IAPro-Community/IAPro-SDK",
-      "version": "v0.0.0-20261223124929-8148a0df4219",
-      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.0.0-20261223124929-8148a0df4219"
+      "version": "v0.2.0",
+      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.2.0"
     },
     {
       "type": "library",
@@ -621,8 +621,8 @@
     {
       "type": "library",
       "name": "github.com/mattn/go-colorable",
-      "version": "v0.1.14",
-      "purl": "pkg:golang/github.com/mattn/go-colorable@v0.1.14"
+      "version": "v0.1.15",
+      "purl": "pkg:golang/github.com/mattn/go-colorable@v0.1.15"
     },
     {
       "type": "library",
@@ -713,12 +713,6 @@
       "name": "github.com/nfnt/resize",
       "version": "v0.0.0-20180221191011-83c6a9932646",
       "purl": "pkg:golang/github.com/nfnt/resize@v0.0.0-20180221191011-83c6a9932646"
-    },
-    {
-      "type": "library",
-      "name": "github.com/nfx/go-keyring",
-      "version": "v0.1.1",
-      "purl": "pkg:golang/github.com/nfx/go-keyring@v0.1.1"
     },
     {
       "type": "library",
@@ -927,8 +921,8 @@
     {
       "type": "library",
       "name": "golang.org/x/crypto",
-      "version": "v0.53.0",
-      "purl": "pkg:golang/golang.org/x/crypto@v0.53.0"
+      "version": "v0.60.0",
+      "purl": "pkg:golang/golang.org/x/crypto@v0.60.0"
     },
     {
       "type": "library",
@@ -951,14 +945,14 @@
     {
       "type": "library",
       "name": "golang.org/x/mod",
-      "version": "v0.38.0",
-      "purl": "pkg:golang/golang.org/x/mod@v0.38.0"
+      "version": "v0.42.0",
+      "purl": "pkg:golang/golang.org/x/mod@v0.42.0"
     },
     {
       "type": "library",
       "name": "golang.org/x/net",
-      "version": "v0.56.0",
-      "purl": "pkg:golang/golang.org/x/net@v0.56.0"
+      "version": "v0.64.0",
+      "purl": "pkg:golang/golang.org/x/net@v0.64.0"
     },
     {
       "type": "library",
@@ -969,32 +963,32 @@
     {
       "type": "library",
       "name": "golang.org/x/sync",
-      "version": "v0.22.0",
-      "purl": "pkg:golang/golang.org/x/sync@v0.22.0"
+      "version": "v0.25.0",
+      "purl": "pkg:golang/golang.org/x/sync@v0.25.0"
     },
     {
       "type": "library",
       "name": "golang.org/x/sys",
-      "version": "v0.47.0",
-      "purl": "pkg:golang/golang.org/x/sys@v0.47.0"
+      "version": "v0.50.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.50.0"
     },
     {
       "type": "library",
       "name": "golang.org/x/term",
-      "version": "v0.45.0",
-      "purl": "pkg:golang/golang.org/x/term@v0.45.0"
+      "version": "v0.48.0",
+      "purl": "pkg:golang/golang.org/x/term@v0.48.0"
     },
     {
       "type": "library",
       "name": "golang.org/x/text",
-      "version": "v0.41.0",
-      "purl": "pkg:golang/golang.org/x/text@v0.41.0"
+      "version": "v0.44.0",
+      "purl": "pkg:golang/golang.org/x/text@v0.44.0"
     },
     {
       "type": "library",
       "name": "golang.org/x/tools",
-      "version": "v0.48.0",
-      "purl": "pkg:golang/golang.org/x/tools@v0.48.0"
+      "version": "v0.52.0",
+      "purl": "pkg:golang/golang.org/x/tools@v0.52.0"
     },
     {
       "type": "library",

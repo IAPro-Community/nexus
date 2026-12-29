@@ -16,14 +16,21 @@ import (
 
 // Only this dedicated operation requests details. Ordinary quota polling keeps
 // its cheaper read and can never consume a credit.
-type resetRPC struct{ *rateLimitsRecordingRPC }
+type resetRPC struct {
+	sdkparser.RPC
+	credits json.RawMessage
+}
 
-func (r resetRPC) Close() error { return nil } // caller owns the transport until the decision
-func (r resetRPC) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+func (r *resetRPC) Close() error { return nil } // caller owns the transport until the decision
+func (r *resetRPC) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	if method == appServerRateLimitsMethod {
 		params = map[string]bool{"excludeResetCreditDetails": false}
 	}
-	return r.rateLimitsRecordingRPC.Call(ctx, method, params)
+	raw, err := r.RPC.Call(ctx, method, params)
+	if err == nil && method == appServerRateLimitsMethod {
+		r.credits = append(json.RawMessage(nil), raw...)
+	}
+	return raw, err
 }
 
 func ProbeResets(ctx context.Context, p model.Profile, authorize reset.Authorize) (reset.Snapshot, string) {
@@ -54,7 +61,7 @@ func ProbeResets(ctx context.Context, p model.Profile, authorize reset.Authorize
 		return unknown, ""
 	}
 	defer rpc.Close()
-	recording := resetRPC{&rateLimitsRecordingRPC{rpc: rpc}}
+	recording := &resetRPC{RPC: rpc}
 	usage, err := sdkparser.Probe(ctx, recording, scope, scope.AccountID, probeHome, config.FilesystemPathsEquivalent, time.Now)
 	if err != nil {
 		return unknown, ""
@@ -62,8 +69,7 @@ func ProbeResets(ctx context.Context, p model.Profile, authorize reset.Authorize
 	if current, err := readProfileScope(home, p.Name); err != nil || current != scope {
 		return reset.Snapshot{Status: reset.Mismatch}, ""
 	}
-	normalizeOfficialWindowKinds(usage.Windows, recording.rateLimits)
-	snap, ids := codexCredits(recording.rateLimits, scope.AccountID, usage.Windows, time.Now())
+	snap, ids := codexCredits(recording.credits, scope.AccountID, usage.Windows, time.Now())
 	if authorize == nil || p.MonitoringOnly || p.Disabled {
 		return snap, ""
 	}

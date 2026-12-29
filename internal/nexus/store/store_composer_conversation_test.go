@@ -46,9 +46,13 @@ func TestRepairComposerConversationSchemaAddsMissingColumns(t *testing.T) {
 	}
 }
 
-func TestSplitSQLStatementsRunsAllClauses(t *testing.T) {
-	stmts := splitSQLStatements("ALTER TABLE t ADD COLUMN a TEXT;\nALTER TABLE t ADD COLUMN b TEXT;\n")
-	if len(stmts) != 2 {
-		t.Fatalf("expected 2 statements, got %#v", stmts)
+func TestMigrationDriverExecutesAllClauses(t *testing.T) {
+	s := openTestStore(t)
+	if _, err := s.db.Exec("CREATE TABLE t (id INTEGER); ALTER TABLE t ADD COLUMN a TEXT; ALTER TABLE t ADD COLUMN b TEXT; INSERT INTO t(a,b) VALUES('a;b','c');"); err != nil {
+		t.Fatal(err)
+	}
+	var value string
+	if err := s.db.QueryRow("SELECT a||b FROM t").Scan(&value); err != nil || value != "a;bc" {
+		t.Fatalf("unexpected result %q: %v", value, err)
 	}
 }

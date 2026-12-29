@@ -8,7 +8,11 @@ on:
       - 'docs/**'
       - 'docs-site/**'
       - '.github/workflows/docs-site.yml'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish_docs:
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -41,6 +45,7 @@ jobs:
         with:
           path: docs-site/build
   deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_docs && github.ref == 'refs/heads/release/v1.0.0'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20

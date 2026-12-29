@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	sdkcooldown "github.com/IAPro-Community/IAPro-SDK/cooldown"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
@@ -44,35 +45,17 @@ func NewTracker() *Tracker {
 
 // DefaultFallbackCooldown is the heuristic used only when the provider
 // supplies no usable Retry-After/ResetAt signal. Provider metadata always wins.
-const DefaultFallbackCooldown = 15 * time.Minute
+const DefaultFallbackCooldown = sdkcooldown.DefaultHeuristicDuration
 
-// EffectiveCooldown resolves the authoritative cooldown for a provider failure.
-// Precedence: valid ResetAt (absolute) > positive Retry-After > heuristic.
-// It never substitutes a known reset with an arbitrary cooldown: callers can
-// inspect hasProviderSignal to decide whether overwriting a longer known reset
-// is allowed. Malformed inputs (non-positive Retry-After, zero ResetAt) fall
-// back to the heuristic with hasProviderSignal=false. An expired ResetAt is a
-// valid provider signal (hasProviderSignal=true) so the tracker treats it as
-// expired instead of inventing a fresh 15m cooldown.
+// EffectiveCooldown delegates strict precedence resolution
+// (valid ResetAt > positive Retry-After > heuristic) to IAPro-SDK/cooldown.
 func EffectiveCooldown(failure model.Failure) (retryAfter time.Duration, resetAt time.Time, hasProviderSignal bool) {
-	now := time.Now()
-	if failure.ResetAt != nil && !failure.ResetAt.IsZero() {
-		reset := *failure.ResetAt
-		retry := time.Until(reset)
-		if retry < 0 {
-			retry = 0
-		}
-		// An expired absolute reset (retry == 0) keeps ResetAt precedence over a
-		// positive relative RetryAfter hint: keep the absolute signal expired
-		// and do not invent a fresh cooldown. Callers treat resetAt in the
-		// past as not rate-limited.
-		return retry, reset, true
-	}
-	if failure.RetryAfter != nil && *failure.RetryAfter > 0 {
-		retry := *failure.RetryAfter
-		return retry, now.Add(retry), true
-	}
-	return DefaultFallbackCooldown, now.Add(DefaultFallbackCooldown), false
+	retry, reset, _, hasSignal := sdkcooldown.EffectiveDeadline(sdkcooldown.FailureSignal{
+		Reason:     failure.Kind,
+		ResetAt:    failure.ResetAt,
+		RetryAfter: failure.RetryAfter,
+	}, time.Now())
+	return retry, reset, hasSignal
 }
 
 func key(provider, profile string) string {

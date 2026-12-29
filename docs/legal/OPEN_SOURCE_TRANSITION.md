@@ -34,6 +34,10 @@ Referências:
   alterações (fonte: herdrdev/herdr, canônico da Apache Foundation), copyright
   2026 IAPro; docs atualizados no mesmo commit. A auditoria histórica completa
   das partes permanece como follow-up de governança abaixo.
+- [x] 2026-12-28: Paridade de licenciamento verificada tecnicamente entre
+  `IAPro-SDK` (MIT + `NOTICE` atualizado), `Nexus` (Apache-2.0 + `LICENSING.md`
+  limpo de trechos PolyForm residuais) e `Calango` (AGPL-3.0). Revisão jurídica
+  externa permanece pendente acima.
 - [ ] Reexecutar `go test ./internal/release/...`, `go test ./...`, `bun run quality:full`, auditoria de links/documentação, varreduras privadas de segredos e a matriz de CI exact-SHA.
 - [ ] Publicar comunicado de mudança de licença com SHA efetivo. Não declarar relicenciamento retroativo de artefatos distribuídos com termos próprios sem exame específico.
 

@@ -36,6 +36,7 @@ import (
 const (
 	procThreadAttributePseudoConsole = 0x00020016
 	extendedStartupInfoPresent       = 0x00080000
+	createSuspended                  = 0x00000004
 	createUnicodeEnvironment         = 0x00000400
 	startfUseStdHandles              = 0x00000100
 	stillActive                      = 0x00000103 // 259
@@ -59,6 +60,7 @@ var (
 	procWaitForSingleObject               = modKernel32.NewProc("WaitForSingleObject")
 	procGetExitCodeProcess                = modKernel32.NewProc("GetExitCodeProcess")
 	procTerminateProcess                  = modKernel32.NewProc("TerminateProcess")
+	procResumeThread                      = modKernel32.NewProc("ResumeThread")
 	procTerminateJobObject                = modKernel32.NewProc("TerminateJobObject")
 	procCreateJobObjectW                  = modKernel32.NewProc("CreateJobObjectW")
 	procSetInformationJobObject           = modKernel32.NewProc("SetInformationJobObject")
@@ -360,7 +362,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		0,
 		uintptr(unsafe.Pointer(&commandLine[0])),
 		0, 0, 0,
-		extendedStartupInfoPresent|createUnicodeEnvironment,
+		extendedStartupInfoPresent|createUnicodeEnvironment|createSuspended,
 		uintptr(unsafe.Pointer(&envBlock[0])),
 		uintptr(unsafe.Pointer(dirPtr)),
 		uintptr(unsafe.Pointer(&siEx)),
@@ -373,7 +375,22 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		closePseudoConsole(hPC)
 		return fmt.Errorf("CreateProcessW failed for %q: %v", appPath, e)
 	}
+	job, jobErr := createKillOnCloseJob(pi.Process)
+	if jobErr != nil {
+		_, _, _ = procTerminateProcess.Call(pi.Process, 1)
+		if pi.Thread != 0 {
+			_ = closeHandle(pi.Thread)
+		}
+		_ = closeHandle(pi.Process)
+		_ = closeHandle(hInRead)
+		_ = closeHandle(hOutWrite)
+		_ = closeHandle(hInWrite)
+		_ = closeHandle(hOutRead)
+		closePseudoConsole(hPC)
+		return fmt.Errorf("supervise ConPTY process %q: %w", appPath, jobErr)
+	}
 	if pi.Thread != 0 {
+		_, _, _ = procResumeThread.Call(pi.Thread)
 		_ = closeHandle(pi.Thread)
 	}
 	_ = closeHandle(hInRead)
@@ -382,6 +399,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 	b.inPipe = os.NewFile(hInWrite, "conpty-in")
 	b.rPipe = os.NewFile(hOutRead, "conpty-out")
 	b.hProcess = pi.Process
+	b.hJob = job
 	b.pid = int(pi.ProcessId)
 	b.hPC = hPC
 	b.isConPTY = true
@@ -477,6 +495,27 @@ func (b *windowsBackend) Close() error {
 	return nil
 }
 
+func createKillOnCloseJob(process uintptr) (uintptr, error) {
+	job, _, err := procCreateJobObjectW.Call(0, 0)
+	if job == 0 {
+		return 0, fmt.Errorf("CreateJobObjectW failed: %v", err)
+	}
+	// JOBOBJECT_EXTENDED_LIMIT_INFORMATION size is 112 bytes on 32-bit Windows
+	// and 144 bytes on 64-bit Windows: 112 + 8*(sizeof(uintptr)-4).
+	infoSize := 112 + 8*(unsafe.Sizeof(uintptr(0))-4)
+	info := make([]byte, infoSize)
+	*(*uint32)(unsafe.Pointer(&info[16])) = 0x00002000 // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if result, _, callErr := procSetInformationJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info[0])), uintptr(len(info))); result == 0 {
+		_ = closeHandle(job)
+		return 0, fmt.Errorf("SetInformationJobObject failed: %v", callErr)
+	}
+	if result, _, callErr := procAssignProcessToJobObject.Call(job, process); result == 0 {
+		_ = closeHandle(job)
+		return 0, fmt.Errorf("AssignProcessToJobObject failed: %v", callErr)
+	}
+	return job, nil
+}
+
 func (b *windowsBackend) Supervise() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -501,22 +540,9 @@ func (b *windowsBackend) Supervise() error {
 	if process == 0 {
 		return errors.New("provider process handle unavailable")
 	}
-	job, _, err := procCreateJobObjectW.Call(0, 0)
-	if job == 0 {
-		return fmt.Errorf("CreateJobObjectW failed: %v", err)
-	}
-	// JOBOBJECT_EXTENDED_LIMIT_INFORMATION has the BasicLimitInformation
-	// block followed by IO counters and four memory limits. The kill-on-close
-	// bit is the first DWORD in the BasicLimitInformation.Flags field.
-	info := make([]byte, 144)
-	*(*uint32)(unsafe.Pointer(&info[16])) = 0x00002000
-	if result, _, callErr := procSetInformationJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info[0])), uintptr(len(info))); result == 0 {
-		_ = closeHandle(job)
-		return fmt.Errorf("SetInformationJobObject failed: %v", callErr)
-	}
-	if result, _, callErr := procAssignProcessToJobObject.Call(job, process); result == 0 {
-		_ = closeHandle(job)
-		return fmt.Errorf("AssignProcessToJobObject failed: %v", callErr)
+	job, err := createKillOnCloseJob(process)
+	if err != nil {
+		return err
 	}
 	b.hJob = job
 	return nil

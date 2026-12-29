@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/lease"
 	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
@@ -159,7 +160,7 @@ func selectLaunchProfile(ctx context.Context, selector profileSelector, provider
 	}
 	// Claim the account so a launch starting at the same moment picks another.
 	if s, ok := selector.(*scheduler.Selector); ok {
-		return s.SelectReserved(provider, choose)
+		return s.SelectReserved(ctx, provider, candidates, accounts, choose)
 	}
 	return choose()
 }
@@ -418,7 +419,10 @@ func launchWithBusyFailoverTrackedMode(
 		if strings.TrimSpace(opts.Workspace) == "" {
 			opts.Workspace = workspace
 		}
-		session, err := l.Launch(ctx, opts)
+		session, err := launchReserved(ctx, l, opts, candidates, accounts)
+		if errors.Is(err, lease.ErrReconcile) {
+			return session, selected, err
+		}
 		if err == nil {
 			return session, selected, nil
 		}
@@ -436,7 +440,7 @@ func launchWithBusyFailoverTrackedMode(
 }
 
 func isUnavailableProfileError(err error) bool {
-	return errors.Is(err, codex.ErrTUIBusy) || errors.Is(err, profilepolicy.ErrProfileBusy)
+	return errors.Is(err, lease.ErrBusy) || errors.Is(err, codex.ErrTUIBusy) || errors.Is(err, profilepolicy.ErrProfileBusy)
 }
 
 func launchRequestedModel(explicit string, args []string) string {
@@ -485,4 +489,25 @@ func containsProfileName(names []string, wanted string) bool {
 		}
 	}
 	return false
+}
+
+func launchReserved(ctx context.Context, l runtimeLauncher, opts launcher.LaunchOptions, profiles []model.Profile, accounts map[string]model.AccountInfo) (session *registry.RuntimeSession, err error) {
+	guard, err := scheduler.ReserveLaunch(ctx, opts.ProviderID, opts.ProfileID, profiles, accounts)
+	if err != nil {
+		return nil, err
+	}
+	finished := false
+	defer func() {
+		if finishErr := guard.Finish(finished); finishErr != nil {
+			err = errors.Join(lease.ErrReconcile, err, finishErr)
+		}
+	}()
+	valid, err := guard.Valid(ctx)
+	if err != nil || !valid {
+		finished = true
+		return nil, errors.Join(lease.ErrStale, err)
+	}
+	session, err = l.Launch(guard.Context(), opts)
+	finished = true
+	return session, err
 }

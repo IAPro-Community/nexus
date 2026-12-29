@@ -2,14 +2,10 @@ package profile
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	coreprovider "github.com/IAPro-Community/nexus/internal/core/provider"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/agy"
@@ -18,7 +14,6 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/cursor"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/opencode"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/zcode"
-	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 )
 
 const (
@@ -78,7 +73,6 @@ func importHostSession(
 		return result, profiles
 	}
 
-	importer, canImport := adapter.(coreprovider.HostAuthImporter)
 	authProvider, canInspect := adapter.(coreprovider.AuthProvider)
 	if !canInspect {
 		result.Status = HostSessionUnsupported
@@ -96,164 +90,15 @@ func importHostSession(
 			existing = append(existing, candidate)
 		}
 	}
-	if !canImport {
-		result.Status = HostSessionUnsupported
-		return result, profiles
-	}
 
-	var target model.Profile
-	created := false
+	// Per security policy (D3 / P0-02), automatic copying of raw host
+	// credential files into isolated profiles is disabled. Users must
+	// authenticate explicitly inside each profile.
 	if len(existing) > 0 {
-		target = preferredHostImportProfile(providerID, existing)
-	} else {
-		name := newHostImportProfileName(providerID, profiles)
-		var err error
-		target, err = Create(providerID, name)
-		if err != nil {
-			result.Status = HostSessionFailed
-			return result, profiles
-		}
-		created = true
+		result.Profile = existing[0].Name
 	}
-
-	// Create may already have adopted a host Codex login. Treat that as the
-	// import result instead of asking the adapter to copy over the credential
-	// it just adopted.
-	imported := created && authProvider.InspectAuth(providerCtx, target).Authenticated
-	var err error
-	if !imported {
-		imported, err = importer.ImportHostAuth(providerCtx, target)
-	}
-	if errors.Is(err, authcopy.ErrDestinationExists) && !created {
-		// Keep an existing invalid/pending profile intact. A separate profile
-		// lets a valid host session be imported without replacing its credentials.
-		name := newHostImportProfileName(providerID, profiles)
-		target, err = Create(providerID, name)
-		if err == nil {
-			created = true
-			imported, err = importer.ImportHostAuth(providerCtx, target)
-		}
-	}
-	if err != nil {
-		if created {
-			_ = Delete(providerID, target.Name)
-		}
-		result.Status = HostSessionFailed
-		return result, profiles
-	}
-	if !imported {
-		if created {
-			_ = Delete(providerID, target.Name)
-			result.Status = HostSessionNoSource
-			return result, profiles
-		}
-		result.Profile = target.Name
-		result.Status = HostSessionLoginRequired
-		return result, profiles
-	}
-
-	account := authProvider.InspectAuth(providerCtx, target)
-	if !account.Authenticated {
-		result.Status = HostSessionFailed
-		if created {
-			_ = Delete(providerID, target.Name)
-			return result, profiles
-		}
-		result.Profile = target.Name
-		result.Status = HostSessionLoginRequired
-		return result, profiles
-	}
-	if existingName, _, dup := FindDuplicateAccount(providerCtx, providerID, target.Name, account); dup {
-		if created {
-			_ = Delete(providerID, target.Name)
-		}
-		result.Profile = existingName
-		result.Status = HostSessionAlreadyAuthenticated
-		return result, profiles
-	}
-	identity := account.Email
-	if providerID == "codex" && account.ExternalAccountID != "" {
-		identity = account.ExternalAccountID
-	}
-	if _, err := AccountScope(providerID, target.Name, identity); err != nil {
-		if created {
-			_ = Delete(providerID, target.Name)
-		}
-		result.Status = HostSessionFailed
-		return result, profiles
-	}
-	setDefaultIfUnavailable(providerID, target, existing, authProvider, providerCtx)
-
-	result.Profile = target.Name
-	result.Status = HostSessionImported
-	if created {
-		profiles = append(profiles, target)
-		sort.Slice(profiles, func(i, j int) bool {
-			if profiles[i].Provider == profiles[j].Provider {
-				return profiles[i].Name < profiles[j].Name
-			}
-			return profiles[i].Provider < profiles[j].Provider
-		})
-	}
+	result.Status = HostSessionLoginRequired
 	return result, profiles
-}
-
-func preferredHostImportProfile(providerID string, profiles []model.Profile) model.Profile {
-	cfg, _ := config.LoadConfig()
-	defaultName := cfg.Defaults[providerID]
-	for _, candidate := range profiles {
-		if candidate.Name == defaultName {
-			return candidate
-		}
-	}
-	return profiles[0]
-}
-
-func newHostImportProfileName(providerID string, profiles []model.Profile) string {
-	hasProviderProfile := false
-	for _, candidate := range profiles {
-		if candidate.Provider == providerID {
-			hasProviderProfile = true
-		}
-	}
-	if !hasProviderProfile && !Exists(providerID, providerID) {
-		return providerID
-	}
-	for suffix := 1; ; suffix++ {
-		name := "host-import"
-		if suffix > 1 {
-			name = fmt.Sprintf("host-import-%d", suffix)
-		}
-		if !Exists(providerID, name) {
-			return name
-		}
-	}
-}
-
-func setDefaultIfUnavailable(
-	providerID string,
-	target model.Profile,
-	existing []model.Profile,
-	authProvider coreprovider.AuthProvider,
-	ctx context.Context,
-) {
-	cfg, err := config.LoadConfig()
-	if err != nil {
-		return
-	}
-	defaultName := cfg.Defaults[providerID]
-	if defaultName == "" {
-		_ = config.SetDefaultProfile(providerID, target.Name)
-		return
-	}
-	for _, candidate := range existing {
-		if candidate.Name == defaultName && authProvider.InspectAuth(ctx, candidate).Authenticated {
-			return
-		}
-	}
-	if defaultName != target.Name {
-		_ = config.SetDefaultProfile(providerID, target.Name)
-	}
 }
 
 // DetectHostAuth checks if an active authentication session exists on the host

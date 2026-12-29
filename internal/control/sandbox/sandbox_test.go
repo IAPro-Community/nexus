@@ -80,9 +80,9 @@ func TestBwrapSandboxEnforcesWorkspace(t *testing.T) {
 	if runtime.GOOS != "linux" || !SandboxAvailable(SandboxReadOnly) {
 		t.Skip("bwrap not available on this host")
 	}
-	workspace := t.TempDir()
-	profileHome := t.TempDir()
-	outside := t.TempDir()
+	workspace := physicalTempDir(t)
+	profileHome := physicalTempDir(t)
+	outside := physicalTempDir(t)
 	insideFile := filepath.Join(workspace, "inside.txt")
 	outsideFile := filepath.Join(outside, "outside.txt")
 	script := []string{"-c", "touch " + insideFile + " 2>/dev/null && echo inside=ok || echo inside=deny; touch " + outsideFile + " 2>/dev/null && echo outside=ok || echo outside=deny; echo done"}
@@ -130,7 +130,7 @@ func TestBwrapSandboxLocksNetworkToLoopback(t *testing.T) {
 	if runtime.GOOS != "linux" || !SandboxAvailable(SandboxReadOnly) {
 		t.Skip("bwrap not available on this host")
 	}
-	workspace := t.TempDir()
+	workspace := physicalTempDir(t)
 	// Serve the "gateway" from inside the sandbox: a host httptest listener is
 	// not reachable from the private network namespace, so the probe proves the
 	// namespace + proxy plumbing the way a provider gateway on loopback does.
@@ -138,7 +138,7 @@ func TestBwrapSandboxLocksNetworkToLoopback(t *testing.T) {
 	if err := os.WriteFile(gateway, []byte("import http.server\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200); self.end_headers(); self.wfile.write(b'pong')\n    def log_message(self,*a): pass\nhttp.server.HTTPServer(('127.0.0.1',48123),H).serve_forever()\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	profileHome := t.TempDir()
+	profileHome := physicalTempDir(t)
 	env := []string{"HOME=" + profileHome, "PATH=" + os.Getenv("PATH")}
 	// A compound script (newline-joined) keeps backgrounding semantics explicit;
 	// separate argv entries would each be its own shell command. The pid file
@@ -259,4 +259,14 @@ func socksConnect(t *testing.T, socketPath string, port int) string {
 	payload := make([]byte, 4)
 	n, _ := conn.Read(payload)
 	return string(payload[:n])
+}
+
+// bwrap resolves mount targets in its new namespace, which may lack host symlinks.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

@@ -271,7 +271,7 @@ func TestMissionRunnerMaterializesCoordinationAsDynamicWork(t *testing.T) {
 		Contract:     DefaultAutonomyContract(),
 		PackageRuns: []PackageRun{
 			{ID: "pkgrun_dep", PackageID: "dep", State: StateVerified, StartedAt: now},
-			{ID: "pkgrun_parent", PackageID: "parent", State: StateExecuting, Dependencies: []string{"dep"}, Priority: "HIGH", ResourcePolicy: "MANUAL", RelevantPaths: []string{"internal/auth"}, StartedAt: now},
+			{ID: "pkgrun_parent", PackageID: "parent", AssignedAgent: "agent_lead", State: StateExecuting, Dependencies: []string{"dep"}, Priority: "HIGH", ResourcePolicy: "MANUAL", RelevantPaths: []string{"internal/auth"}, StartedAt: now},
 		},
 		StartedAt: now,
 		UpdatedAt: now,
@@ -527,5 +527,18 @@ func TestMissionCoordinationTotalLimitPreservesIdempotentReplay(t *testing.T) {
 	}
 	if _, err := appendCoordinationRequestInRun(run, first); err != nil {
 		t.Fatalf("idempotent replay must remain valid at the total limit: %v", err)
+	}
+}
+
+func TestSDKCoordinationRejectsSpoofedSourceAndPreResolvedRequest(t *testing.T) {
+	run := &MissionRun{ID: "r", ProjectID: "p", State: StateExecuting, PackageRuns: []PackageRun{{PackageID: "t", AssignedAgent: "agent", State: StateExecuting}}}
+	req := CoordinationRequest{SourcePackageID: "t", SourceAgentID: "forged", Operation: CoordinationNeedInfo, Subject: "check rollout"}
+	if _, err := appendCoordinationRequestInRun(run, req); err == nil {
+		t.Fatal("spoofed agent admitted")
+	}
+	req.SourceAgentID = "agent"
+	req.Status = CoordinationResolved
+	if _, err := appendCoordinationRequestInRun(run, req); err == nil {
+		t.Fatal("pre-resolved request admitted")
 	}
 }

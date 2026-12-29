@@ -37,7 +37,7 @@ func pct(value float64) *float64 {
 	return &value
 }
 
-func TestNormalizeOfficialWindowKinds(t *testing.T) {
+func TestOfficialSDKWindowKinds(t *testing.T) {
 	tests := []struct {
 		name string
 		raw  string
@@ -54,14 +54,23 @@ func TestNormalizeOfficialWindowKinds(t *testing.T) {
 			want: []string{"window_90m", "daily"},
 		},
 		{
-			name: "untrusted payload",
+			name: "missing and nonpositive durations",
+			raw:  `{"rateLimits":{"primary":{"usedPercent":10},"secondary":{"usedPercent":20,"windowDurationMins":0}}}`,
 			want: []string{"unknown", "unknown"},
 		},
 	}
+	scope := model.AccountScope{ProviderID: "codex", ProfileID: "p", AccountID: "acct", IdentityVersion: "email"}
+	if _, err := sdkparser.ParseUsage(nil, scope, "acct", time.Now()); err == nil {
+		t.Fatal("untrusted payload accepted")
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			windows := []model.UsageWindow{{Kind: "5h"}, {Kind: "weekly"}}
-			normalizeOfficialWindowKinds(windows, []byte(tt.raw))
+			raw := `{"accountId":"acct",` + tt.raw[1:]
+			snap, err := sdkparser.ParseUsage([]byte(raw), scope, "acct", time.Now())
+			if err != nil || len(snap.Windows) != len(tt.want) {
+				t.Fatalf("unexpected snapshot %v, err=%v", snap.Windows, err)
+			}
+			windows := snap.Windows
 			for i, want := range tt.want {
 				if windows[i].Kind != want {
 					t.Fatalf("window %d kind=%s want %s", i, windows[i].Kind, want)

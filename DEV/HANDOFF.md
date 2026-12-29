@@ -1,3 +1,9 @@
+## Integração do IAPro-SDK v0.2.0 (2026-12-28)
+
+A integração usa IAPro-SDK v0.2.0 e o alias React documentado em `docs/engineering/REMOTE_CONNECT_INTEGRATION.md`. A publicação de Pages depende de acionamento manual. Nenhuma publicação de produto foi solicitada. Antes da distribuição, validar o cofre no macOS, os provedores em perfis autorizados e as obrigações de terceiros.
+
+O roteamento compara o SDK com a política local. Prioridades explícitas ainda podem mudar a seleção. A reserva de lançamento fica no diretório privado do Nexus. Para concorrer com o Calango no mesmo computador, ambos devem usar `IAPRO_SHARED_LEASE_DIR` com o mesmo diretório absoluto privado e a mesma identidade de conta verificada.
+
 ## IAPro Design — integração em branches locais (2026-12-27)
 
 Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](validation/iapro-design/README.md).

@@ -67,12 +67,11 @@ func IssueRuntimeCapability(runtimeID, projectID string) (string, error) {
 	if strings.TrimSpace(projectID) == "" || len(projectID) > 200 {
 		return "", errors.New("browser project scope required")
 	}
-	path, err := capFile(runtimeID)
-	if err != nil {
-		return "", err
+	if !safeRuntimeID(runtimeID) {
+		return "", errors.New("invalid runtime id")
 	}
 	secret := make([]byte, 32)
-	if _, err = rand.Read(secret); err != nil {
+	if _, err := rand.Read(secret); err != nil {
 		return "", err
 	}
 	token := "nbr_" + runtimeID + "." + hex.EncodeToString(secret)
@@ -82,13 +81,22 @@ func IssueRuntimeCapability(runtimeID, projectID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	dir, err := browserDataDir()
+	if err != nil {
 		return "", err
 	}
-	if err = os.Chmod(filepath.Dir(path), 0700); err != nil {
+	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err = os.Chmod(dir, 0700); err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	f, err := root.OpenFile("runtime-"+runtimeID+".json", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
 		return "", err
 	}
@@ -115,11 +123,14 @@ func ResolveRuntimeCapability(token string) (RuntimeCapability, bool) {
 	if len(parts) != 2 || len(parts[1]) != 64 {
 		return RuntimeCapability{}, false
 	}
-	path, err := capFile(parts[0])
+	if !safeRuntimeID(parts[0]) {
+		return RuntimeCapability{}, false
+	}
+	dir, err := browserDataDir()
 	if err != nil {
 		return RuntimeCapability{}, false
 	}
-	data, err := os.ReadFile(path)
+	data, err := readFileInDirRoot(dir, "runtime-"+parts[0]+".json")
 	if err != nil {
 		return RuntimeCapability{}, false
 	}
@@ -265,10 +276,27 @@ func DiscoverBrowserEndpoint() string {
 	return ""
 }
 
+func readFileInDirRoot(dir, name string) ([]byte, error) {
+	if name == "" || filepath.Base(name) != name || strings.ContainsAny(name, `/\`) {
+		return nil, errors.New("invalid file name")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 1<<20))
+}
+
 // endpointURLFromFile validates one endpoint record: the owner must be alive,
 // the URL must be the loopback MCP route and the broker must answer health.
 func endpointURLFromFile(path string) string {
-	b, err := os.ReadFile(path)
+	b, err := readFileInDirRoot(filepath.Dir(path), filepath.Base(path))
 	if err != nil {
 		return ""
 	}

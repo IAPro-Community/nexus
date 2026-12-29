@@ -58,7 +58,8 @@
     "test:e2e:composer-themes": "node scripts/e2e-composer-themes.mjs",
     "art:nex:hero:preview": "node scripts/nex-site-hero-preview.mjs",
     "art:nex:hybrid:qa": "node scripts/nex-hybrid-browser-qa.mjs --require-assets",
-    "test:e2e:onboarding-accounts": "node scripts/e2e-onboarding-accounts.mjs"
+    "test:e2e:onboarding-accounts": "node scripts/e2e-onboarding-accounts.mjs",
+    "postinstall": "node scripts/install-sdk-react.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.20",
@@ -81,7 +82,9 @@
     "sonner": "^2.0.8",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0",
-    "xterm-addon-search": "0.13.0"
+    "xterm-addon-search": "0.13.0",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
@@ -115,5 +118,8 @@
     "vite": "^7.3.8",
     "cross-spawn": "^7.1.0",
     "semver": "^7.8.6"
+  },
+  "optionalDependencies": {
+    "@iapro/sdk-react": "npm:@iapro-community/sdk-react@0.2.0"
   }
 }

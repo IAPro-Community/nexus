@@ -354,7 +354,7 @@ func executionBranch(ctx context.Context, workspace string) string {
 	}
 	branchCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := executil.CommandContext(branchCtx, "git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output()
+	out, err := executil.GitCommandContext(branchCtx, "git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output()
 	if err != nil {
 		return ""
 	}
@@ -671,7 +671,7 @@ func workspaceFingerprint(ctx context.Context, workspace string) (string, error)
 	if _, err := exec.LookPath("git"); err != nil {
 		return "", err
 	}
-	rootOut, err := executil.CommandContext(ctx, "git", "-C", workspace, "rev-parse", "--show-toplevel").Output()
+	rootOut, err := executil.GitCommandContext(ctx, "git", "-C", workspace, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return "", err
 	}
@@ -680,7 +680,7 @@ func workspaceFingerprint(ctx context.Context, workspace string) (string, error)
 
 	// Include the Git object identity, not only worktree/index deltas. A local
 	// commit can leave status/diff clean while still crossing a replay boundary.
-	headOut, err := executil.CommandContext(ctx, "git", "-C", root, "rev-parse", "HEAD").Output()
+	headOut, err := executil.GitCommandContext(ctx, "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return "", err
 	}
@@ -693,14 +693,14 @@ func workspaceFingerprint(ctx context.Context, workspace string) (string, error)
 		{"-C", root, "diff", "--binary", "--no-ext-diff"},
 		{"-C", root, "diff", "--binary", "--cached", "--no-ext-diff"},
 	} {
-		out, cmdErr := executil.CommandContext(ctx, "git", args...).Output()
+		out, cmdErr := executil.GitCommandContext(ctx, "git", args...).Output()
 		if cmdErr != nil {
 			return "", cmdErr
 		}
 		_, _ = h.Write(out)
 	}
 
-	untrackedOut, err := executil.CommandContext(ctx, "git", "-C", root, "ls-files", "--others", "--exclude-standard", "-z").Output()
+	untrackedOut, err := executil.GitCommandContext(ctx, "git", "-C", root, "ls-files", "--others", "--exclude-standard", "-z").Output()
 	if err != nil {
 		return "", err
 	}

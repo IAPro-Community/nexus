@@ -99,11 +99,11 @@ func TestLegacyAGYQuotaKeepsClaudeAtZero(t *testing.T) {
 
 func TestFormatAgyResetRelative(t *testing.T) {
 	future := time.Now().Add(90 * time.Minute).UTC().Format(time.RFC3339)
-	got := formatAgyReset(future)
+	got := parsedResetDescription(future)
 	if got != "Refreshes in 1h 30m" && got != "Refreshes in 1h 29m" && got != "Refreshes in 1h 31m" {
 		t.Fatalf("relative reset=%q", got)
 	}
-	if formatAgyReset("Quota available") != "Quota available" {
+	if parsedResetDescription("Quota available") != "Quota available" {
 		t.Fatal("passthrough reset text")
 	}
 }
@@ -597,7 +597,7 @@ func TestStaleCacheNotServedAfterSuccessfulLiveParse(t *testing.T) {
 
 func TestFormatAgyResetPastTimeReturnsRefreshing(t *testing.T) {
 	past := time.Now().Add(-1 * time.Hour).UTC().Format(time.RFC3339)
-	got := formatAgyReset(past)
+	got := parsedResetDescription(past)
 	if got != "Quota available" {
 		t.Fatalf("past time reset=%q want 'Quota available'", got)
 	}
@@ -605,7 +605,7 @@ func TestFormatAgyResetPastTimeReturnsRefreshing(t *testing.T) {
 
 func TestFormatAgyResetZeroDuration(t *testing.T) {
 	now := time.Now().UTC().Format(time.RFC3339)
-	got := formatAgyReset(now)
+	got := parsedResetDescription(now)
 	if got != "Quota available" {
 		t.Fatalf("zero duration reset=%q want 'Quota available'", got)
 	}
@@ -613,11 +613,11 @@ func TestFormatAgyResetZeroDuration(t *testing.T) {
 
 func TestFormatAgyResetPassthrough(t *testing.T) {
 	nonRFC := "Quota available"
-	if got := formatAgyReset(nonRFC); got != nonRFC {
+	if got := parsedResetDescription(nonRFC); got != nonRFC {
 		t.Fatalf("non-RFC3339 text should pass through, got %q", got)
 	}
 	empty := ""
-	if got := formatAgyReset(empty); got != "" {
+	if got := parsedResetDescription(empty); got != "" {
 		t.Fatalf("empty string should pass through, got %q", got)
 	}
 }
@@ -965,4 +965,13 @@ func TestReadCachedQuotaFilesAcceptsWhenNoAuthEmail(t *testing.T) {
 	if snap.Account != "any@gmail.com" {
 		t.Fatalf("account=%v want any@gmail.com", snap.Account)
 	}
+}
+
+// Exercise the complete CLI parser instead of independently formatting resets.
+func parsedResetDescription(raw string) string {
+	w, ok := parseAgyQuotaOutput("Gemini Flash\t5h\t75%\t" + raw)
+	if !ok || len(w) != 1 {
+		return ""
+	}
+	return w[0].ResetDescription
 }

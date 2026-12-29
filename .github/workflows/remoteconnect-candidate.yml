@@ -21,6 +21,11 @@ on:
       - 'go.mod'
       - 'go.sum'
   workflow_dispatch:
+    inputs:
+      sdk_sha:
+        description: 'Optional IAPro-SDK commit SHA override (defaults to go.mod pin)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -31,7 +36,7 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      SDK_SHA: e38612070f4c70c8d86e7b440e24bcc38ba1fd38
+      SDK_SHA_OVERRIDE: ${{ github.event.inputs.sdk_sha }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -43,11 +48,17 @@ jobs:
         run: |
           set -euo pipefail
           module=github.com/IAPro-Community/IAPro-SDK
-          go mod download -json "$module@$SDK_SHA" > "$RUNNER_TEMP/remote-sdk.json"
+          target="${SDK_SHA_OVERRIDE:-}"
+          if [ -z "$target" ]; then
+            target="$(go list -m -f '{{.Version}}' "$module")"
+          fi
+          go mod download -json "$module@$target" > "$RUNNER_TEMP/remote-sdk.json"
           cat "$RUNNER_TEMP/remote-sdk.json"
           version="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["Version"])' "$RUNNER_TEMP/remote-sdk.json")"
-          # Validate the full origin hash plus the Go-standard 12-digit suffix.
-          python -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("Origin", {}).get("Hash") == sys.argv[2] and data["Version"].endswith("-"+sys.argv[2][:12]), "unexpected candidate identity"' "$RUNNER_TEMP/remote-sdk.json" "$SDK_SHA"
+          if [ -n "${SDK_SHA_OVERRIDE:-}" ]; then
+            # Validate the full origin hash plus the Go-standard 12-digit suffix.
+            python -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("Origin", {}).get("Hash") == sys.argv[2] and data["Version"].endswith("-"+sys.argv[2][:12]), "unexpected candidate identity"' "$RUNNER_TEMP/remote-sdk.json" "$SDK_SHA_OVERRIDE"
+          fi
           cp go.mod remote-candidate.mod
           cp go.sum remote-candidate.sum
           go mod edit -modfile=remote-candidate.mod -require="$module@$version"
@@ -66,7 +77,7 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      SDK_SHA: e38612070f4c70c8d86e7b440e24bcc38ba1fd38
+      SDK_SHA_OVERRIDE: ${{ github.event.inputs.sdk_sha }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -80,8 +91,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go mod download -json "github.com/IAPro-Community/IAPro-SDK@$SDK_SHA" > "$RUNNER_TEMP/remote-sdk.json"
-          sdk_dir="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["Origin"]["Hash"] == sys.argv[2]; print(d["Dir"])' "$RUNNER_TEMP/remote-sdk.json" "$SDK_SHA")"
+          module=github.com/IAPro-Community/IAPro-SDK
+          target="${SDK_SHA_OVERRIDE:-}"
+          if [ -z "$target" ]; then
+            target="$(go list -m -f '{{.Version}}' "$module")"
+          fi
+          go mod download -json "$module@$target" > "$RUNNER_TEMP/remote-sdk.json"
+          sdk_dir="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2]; assert (not want) or d["Origin"]["Hash"] == want; print(d["Dir"])' "$RUNNER_TEMP/remote-sdk.json" "${SDK_SHA_OVERRIDE:-}")"
           mkdir -p "$RUNNER_TEMP/sdk-react"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/sdk-react" "$sdk_dir/ui/react"
           sha256sum "$RUNNER_TEMP"/sdk-react/*.tgz

@@ -17,7 +17,10 @@ import (
 
 func sandbox(t *testing.T) string {
 	t.Helper()
-	host := t.TempDir()
+	host, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
 	t.Setenv("NEXUS_REAL_HOME", host)

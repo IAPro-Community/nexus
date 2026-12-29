@@ -30,7 +30,9 @@ func DefaultRegistry() *Registry {
 		defaultRegistry.Register(NewCursorDriver())
 		defaultRegistry.Register(NewZCodeDriver())
 		defaultRegistry.Register(NewShellDriver())
-		defaultRegistry.Register(NewFakeDriver())
+		if os.Getenv("NEXUS_ENABLE_FAKE_DRIVER") == "1" {
+			defaultRegistry.Register(NewFakeDriver())
+		}
 		// Experimental harnesses are opt-in until their authenticated
 		// protocol/session E2E coverage is complete. DSH is discoverable
 		// but cannot be launched as an ordinary PTY.

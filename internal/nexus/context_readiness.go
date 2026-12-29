@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -48,7 +49,9 @@ type ContextReadiness struct {
 }
 
 func gitContextValue(root string, args ...string) string {
-	out, err := executil.Command("git", append([]string{"-C", root}, args...)...).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := executil.GitCommandContext(ctx, "git", append([]string{"-C", root}, args...)...).Output()
 	if err != nil {
 		return ""
 	}

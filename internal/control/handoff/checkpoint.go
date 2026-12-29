@@ -1,6 +1,7 @@
 package handoff
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -103,13 +104,16 @@ func CaptureWorkCheckpoint(workspace, sourceRuntimeID, sourceProvider, sourcePro
 	}
 	cp.MaestroContext = captureMaestroContext(workspace)
 
+	gitCtx, gitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer gitCancel()
+
 	// 1. Bounded git branch
-	if out, err := executil.Command("git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
+	if out, err := executil.GitCommandContext(gitCtx, "git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
 		cp.GitBranch = security.Redact(strings.TrimSpace(string(out)))
 	}
 
 	// 2. Bounded git status (up to 50 files)
-	if out, err := executil.Command("git", "-C", workspace, "status", "--short").Output(); err == nil {
+	if out, err := executil.GitCommandContext(gitCtx, "git", "-C", workspace, "status", "--short").Output(); err == nil {
 		rawStatus := string(out)
 		cp.GitStatus = security.Redact(rawStatus)
 
@@ -126,7 +130,7 @@ func CaptureWorkCheckpoint(workspace, sourceRuntimeID, sourceProvider, sourcePro
 	}
 
 	// 3. Bounded git diff stat (max 20 KB)
-	if out, err := executil.Command("git", "-C", workspace, "diff", "--stat").Output(); err == nil {
+	if out, err := executil.GitCommandContext(gitCtx, "git", "-C", workspace, "diff", "--stat").Output(); err == nil {
 		diffStat := string(out)
 		if len(diffStat) > 20*1024 {
 			diffStat = diffStat[:20*1024] + "\n... (truncated diff stat)"

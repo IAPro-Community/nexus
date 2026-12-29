@@ -209,7 +209,11 @@ func TestGitMutationsRespectAgentWorkspace(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	repo, data := t.TempDir(), t.TempDir()
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
 	initTestGitRepo(t, repo)
 	st, err := store.Open(filepath.Join(data, "test.db"))
