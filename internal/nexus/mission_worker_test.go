@@ -477,6 +477,10 @@ func TestRunApplicationServiceReconcilesEphemeralWorkersAtStartup(t *testing.T) 
 	}
 }
 
+// missionEventTimeout only bounds a hang: slow hosts spend seconds on Git and
+// process startup, so it must never decide whether a handoff worked.
+const missionEventTimeout = 15 * time.Second
+
 type delayedHandoffExecutor struct {
 	workspace     string
 	allocations   int
@@ -561,7 +565,7 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 	old := n.startMissionWorker(run.ID)
 	select {
 	case <-exec.firstStarted:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("old worker did not reach the blocking allocator")
 	}
 
@@ -572,7 +576,7 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 	close(exec.firstRelease)
 	select {
 	case <-exec.secondStart:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("pending resume was not retried after the old worker exited")
 	}
 	n.workersMu.Lock()
@@ -584,7 +588,7 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 	close(exec.secondRelease)
 	select {
 	case <-current.done:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("replacement worker did not finish")
 	}
 	final, err := repo.GetRun(ctx, run.ID)
@@ -622,7 +626,7 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 	old := n.startMissionWorker(run.ID)
 	select {
 	case <-exec.firstStarted:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("old worker did not reach the blocking allocator")
 	}
 
@@ -633,10 +637,10 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 		close(cancelCalled)
 	}
 	handoffDone := make(chan *missionWorker, 1)
-	go func() { handoffDone <- n.startMissionWorkerWithHandoffTimeout(run.ID, true, time.Second) }()
+	go func() { handoffDone <- n.startMissionWorkerWithHandoffTimeout(run.ID, true, missionEventTimeout) }()
 	select {
 	case <-cancelCalled:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("handoff did not cancel the old worker")
 	}
 	close(exec.firstRelease)
@@ -644,7 +648,7 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 	var replacement *missionWorker
 	select {
 	case replacement = <-handoffDone:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("handoff did not register a replacement after the old worker exited")
 	}
 	if replacement == nil || replacement == old {
@@ -652,7 +656,7 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 	}
 	select {
 	case <-exec.secondStart:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("replacement worker did not start the resumed run")
 	}
 	n.workersMu.Lock()
@@ -664,7 +668,7 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 	close(exec.secondRelease)
 	select {
 	case <-replacement.done:
-	case <-time.After(time.Second):
+	case <-time.After(missionEventTimeout):
 		t.Fatal("replacement worker did not finish")
 	}
 	final, err := repo.GetRun(ctx, run.ID)
