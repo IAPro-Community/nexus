@@ -298,6 +298,24 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The source must remain the exact approved candidate SHA.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Require approved NEX candidate before publishing preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          node scripts/verify-nex-release-target.mjs "$release_version"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          approved="$(jq -er '.reference_commit | select(type == "string")' docs/design/nex/RELEASE_READINESS.json)"
+          test "$approved" = "$GITHUB_SHA" || {
+            echo "Refusing preview publication: readiness is not approved for exact SHA $GITHUB_SHA" >&2
+            exit 1
+          }
       - uses: actions/download-artifact@v4
         with:
           pattern: preview-*

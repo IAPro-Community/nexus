@@ -1,0 +1,77 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const releaseReadinessPath = resolve(root, "docs/design/nex/RELEASE_READINESS.json");
+const readinessVerifierPath = resolve(root, "scripts/verify-nex-release-readiness.mjs");
+
+// SemVer 2.0.0 with the mandatory "v" tag prefix: no leading zeros and no empty
+// dot-separated identifiers. Without the "m" flag, "$" only matches at the very
+// end of the input, so a trailing newline is rejected too.
+const number = "(?:0|[1-9]\\d*)";
+const prereleaseId = `(?:${number}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const semverTag = new RegExp(
+  `^v${number}\\.${number}\\.${number}` +
+    `(?:-${prereleaseId}(?:\\.${prereleaseId})*)?` +
+    "(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+);
+
+function assertSemverTag(value, label) {
+  if (typeof value !== "string" || !semverTag.test(value)) {
+    throw new TypeError(`${label} must be a v-prefixed semantic version tag`);
+  }
+  return value;
+}
+
+export function validateNexReleaseTarget(value) {
+  return assertSemverTag(value, "release_target");
+}
+
+export function isNexReleaseTarget(releaseVersion, target) {
+  // Build metadata does not change version precedence, so it must not be usable
+  // to step around the gate.
+  const precedence = (tag) => tag.split("+", 1)[0];
+  return (
+    precedence(assertSemverTag(releaseVersion, "release version")) ===
+    precedence(validateNexReleaseTarget(target))
+  );
+}
+
+function main() {
+  const releaseVersion = process.argv[2];
+  const manifest = JSON.parse(readFileSync(releaseReadinessPath, "utf8"));
+  const target = validateNexReleaseTarget(manifest.release_target);
+  if (!isNexReleaseTarget(releaseVersion, target)) {
+    throw new Error(
+      `Release ${releaseVersion} does not match the declared NEX target ${target}; update the release target before publishing.`,
+    );
+  }
+
+  const result = spawnSync(process.execPath, [readinessVerifierPath, "--require-ready"], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+}
+
+// Compare real paths: a symlinked invocation must not skip main() and exit 0.
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

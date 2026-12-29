@@ -45,6 +45,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
+          # This step runs before checkout, so gh cannot infer the repository.
+          GH_REPO: ${{ github.repository }}
+          # Passed as data: never expand the input or ref name into the script.
+          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
           required=(
@@ -108,7 +112,6 @@ jobs:
           done
           echo "ci-run-id=$run_id" >> "$GITHUB_OUTPUT"
 
-          RELEASE_VERSION="${{ inputs.version || github.ref_name }}"
           # Consumer releases include the native installers. Windows and
           # macOS certification are mandatory; a repository waiver must never
           # silently turn a three-platform release into Linux-only.
@@ -162,34 +165,32 @@ jobs:
 
       - uses: actions/checkout@v5
         with:
+          # The approved commit precedes the release HEAD, and both the readiness
+          # verifier and the delta check need it in the local object store.
+          fetch-depth: 0
           persist-credentials: false
       - name: Enforce NEX readiness for its declared release target
         env:
           RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
-          nex_target="$(jq -er '.release_target | select(type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"))' docs/design/nex/RELEASE_READINESS.json)" || {
-            echo "Readiness manifest release_target must be a valid v-prefixed semantic version" >&2
-            exit 1
-          }
-          if [ "$RELEASE_VERSION" = "$nex_target" ]; then
-            node scripts/verify-nex-release-readiness.mjs --require-ready
-          else
-            echo "Release $RELEASE_VERSION is not the declared NEX target $nex_target; NEX release readiness gate not applicable."
-          fi
+          node scripts/verify-nex-release-target.mjs "$RELEASE_VERSION"
       - name: Require documentation-only delta from the approved code commit
         run: |
           set -euo pipefail
           approved="$(jq -r '.reference_commit // empty' docs/design/nex/RELEASE_READINESS.json)"
           test -n "$approved" || { echo "readiness lacks reference_commit" >&2; exit 1; }
-          test "${#approved}" -eq 40 || { echo "reference_commit is not a 40-char SHA" >&2; exit 1; }
+          [[ "$approved" =~ ^[0-9a-f]{40}$ ]] || { echo "reference_commit is not a 40-char SHA" >&2; exit 1; }
           if [ "$approved" != "$GITHUB_SHA" ]; then
-            git fetch --no-tags --depth=1 origin "$approved" >/dev/null 2>&1 || true
+            git fetch --no-tags origin "$approved" >/dev/null 2>&1 || true
             git cat-file -e "${approved}^{commit}" 2>/dev/null || {
               echo "approved commit $approved is unavailable in this checkout" >&2
               exit 1
             }
-            changed="$(git diff --name-only "$approved" "$GITHUB_SHA" | grep -vE '^(docs/|DEV/)' || true)"
+            # --no-renames lists the removed source when code moves into docs/.
+            # The diff runs on its own so that its failure stops the job.
+            delta="$(git diff --no-renames --name-only "$approved" "$GITHUB_SHA")"
+            changed="$(grep -vE '^(docs/|DEV/)' <<<"$delta" || true)"
             test -z "$changed" || {
               echo "Release HEAD differs from the approved code commit outside docs/DEV:" >&2
               printf '%s\n' "$changed" >&2

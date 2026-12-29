@@ -107,5 +107,35 @@ At SHA `8d5a0b95`, `release.yml` did not call `verify-nex-release-readiness.mjs 
 
 - The upstream `release/v1.0.0` advanced to `3ceaf767` with `758b5c76` and `3ceaf767`, both test reliability fixes. The local docs and release-gate commits were rebased onto that head; the release branch is clean and two local commits ahead. Nothing was pushed.
 - Focused tests passed for the ZCode admission regression and both mission-worker handoff cases. The earlier focused systemd and browser-profile tests also passed.
-- The NEX-target workflow branch was exercised: matching `release_target` invokes `--require-ready` and fails while readiness is BLOCKED; a non-target release skips that NEX-specific gate. Review found and closed a malformed-target bypass: the step now requires a string matching a v-prefixed SemVer tag before comparing. Invalid boolean/object/string targets fail closed. `docs-verify` and a YAML parse pass; `actionlint` is not installed.
+- At this earlier snapshot, the NEX-target workflow called `scripts/verify-nex-release-target.mjs`; matching `release_target` invoked `--require-ready`, while a non-target release skipped the NEX gate. The helper rejected malformed targets, including boolean/object/invalid strings. Its initial cases passed 6/6, with `docs-verify` and a YAML parse passing; the later hardening and test results are recorded below. `actionlint` is not installed.
 - Site audit confirmed the live production home page has no NEX HUD markup and no GitHub Pages preview deployment was found. The old remote feature ref remains a latent deploy path only; it was left untouched under the release-only branch rule.
+
+## Update — release gate hardening (2026-12-29 19:42 UTC)
+
+This update supersedes the earlier test status above. Claude's session could not run commands; Codex ran the focused checks after the edits.
+
+Fixed locally in `release.yml` and `verify-nex-release-target.mjs`:
+
+- The helper now applies strict SemVer 2.0.0 to both the release version and `release_target`, ignores build metadata when matching, and still runs when invoked through a symlink instead of exiting 0.
+- `same-sha-gate` checks out with `fetch-depth: 0`. The shallow checkout did not contain `reference_commit` when `--require-ready` ran, so a legitimate `READY` release would always have failed.
+- The docs/DEV-only delta check uses `--no-renames` and no longer passes when `git diff` fails.
+- The version or ref name is no longer interpolated into the shell script, and `gh` receives `GH_REPO` because it runs before checkout.
+- Any release version that differs from `release_target` now fails instead of skipping the NEX gate. The unsigned preview may still build and upload acceptance evidence, but its public preview-release job now requires NEX `--require-ready` and an exact `reference_commit` matching the triggering SHA.
+
+Checks run on this update:
+
+- `node --test scripts/release-version.test.mjs`: PASS, 7/7.
+- `node scripts/docs-verify.mjs --defer-visual-provenance`: PASS, 331 Markdown files and 33 required files/assets.
+- Python YAML parse: PASS for `.github/workflows/release.yml` and `.github/workflows/unsigned-preview.yml`.
+- `git diff --check`: PASS.
+- `node scripts/verify-nex-release-target.mjs v1.0.1`: expected exit 1 because readiness is BLOCKED.
+- `node scripts/verify-nex-release-target.mjs v1.0.2`: expected exit 1 because the version differs from the declared target; no version can skip the gate.
+- `actionlint` is unavailable and was not run.
+
+Remaining blockers:
+
+- `release_target` remains the already-tagged `v1.0.1`. Patch versus minor is still an owner decision; no version or target was changed. The gate now fails closed until the chosen future version and target are updated together.
+- `release_artifact_sha256` is still format-checked only. The manifest does not identify which file or deterministic bundle this value covers; define that contract before adding a comparison to built output.
+- The remote Nexus-Site preview ref can still deploy its stale NEX showcase. This requires repository-admin handling or a narrowly scoped Site release-path change; no Site push/deploy was made.
+- The active soak and exact-candidate work remain pending. Linux Wayland is the only available local homologation environment; Linux X11, Windows, macOS, and physical mobile QA remain unavailable.
+- Exact-SHA human visual approval and admin checks for the self-hosted `nexus-ci` runner and `beta-signing` environment remain outstanding.
