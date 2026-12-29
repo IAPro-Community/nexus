@@ -483,6 +483,17 @@ func (c *NexV2Controller) SetOverlayVisible(visible bool) (bool, error) {
 func (c *NexV2Controller) ResetTransientSurfaceState() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.resetTransientSurfaceStateLocked()
+}
+
+func (c *NexV2Controller) resetTransientSurfaceStateIfPresenceHiddenLocked(state NexV2PresenceState) {
+	if state.ShowAvatar || state.CompactBar {
+		return
+	}
+	c.resetTransientSurfaceStateLocked()
+}
+
+func (c *NexV2Controller) resetTransientSurfaceStateLocked() {
 	c.panelOpen = false
 	c.settingsOpen = false
 	c.overlayOpen = false
@@ -536,9 +547,10 @@ func (c *NexV2Controller) SetShowAvatar(visible bool) (NexV2PresenceState, error
 	if err := c.manager.Save(state); err != nil {
 		return state, err
 	}
+	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(visible || state.CompactBar || c.panelOpen || c.settingsOpen)
+		c.hooks.SetVisible(visible || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen)
 	}
 	return state, nil
 }
@@ -551,9 +563,10 @@ func (c *NexV2Controller) SetCompactBar(enabled bool) (NexV2PresenceState, error
 	if err := c.manager.Save(state); err != nil {
 		return state, err
 	}
+	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(state.ShowAvatar || enabled || c.panelOpen || c.settingsOpen)
+		c.hooks.SetVisible(state.ShowAvatar || enabled || c.panelOpen || c.settingsOpen || c.overlayOpen)
 	}
 	return state, nil
 }
@@ -570,9 +583,10 @@ func (c *NexV2Controller) SetDisplayMode(showAvatar bool, compactBar bool) (NexV
 	if err := c.manager.Save(state); err != nil {
 		return state, err
 	}
+	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(state.ShowAvatar || state.CompactBar || c.panelOpen || c.settingsOpen)
+		c.hooks.SetVisible(state.ShowAvatar || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen)
 	}
 	return state, nil
 }

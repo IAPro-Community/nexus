@@ -252,7 +252,6 @@ func (h *nexV2WindowHost) closeDirect() error {
 	if win == nil {
 		return nil
 	}
-	resetNexV2TransientSurfaceState(h.controller)
 	h.mu.Lock()
 	h.closingForHibernate = true
 	h.mu.Unlock()
@@ -292,6 +291,7 @@ func (h *nexV2WindowHost) ToggleFromGlobalHotkey() error {
 			}
 			return nil
 		case desktop.NexV2HotkeyHibernate:
+			resetNexV2TransientSurfaceState(h.controller)
 			return h.closeDirect()
 		default:
 			return fmt.Errorf("unknown Nex 2.0 hotkey toggle action")
@@ -576,6 +576,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 	tray.OnClick(func() {
 		if window := host.Current(); window != nil && window.IsVisible() {
 			if desktop.NormalizeHudMemoryMode(controller.GetPresenceState().HudMemoryMode) == desktop.NexV2HudMemoryOnDemand {
+				resetNexV2TransientSurfaceState(controller)
 				_ = host.Close()
 				return
 			}

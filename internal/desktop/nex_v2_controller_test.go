@@ -446,6 +446,88 @@ func TestNexV2ControllerResetTransientSurfaceStateDoesNotApplyRect(t *testing.T)
 	}
 }
 
+func TestNexV2ControllerHidingPresenceResetsTransientSurfacesBeforeVisibilityHook(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func(*NexV2Controller) error
+		hide    func(*NexV2Controller) error
+	}{
+		{
+			name: "avatar",
+			hide: func(controller *NexV2Controller) error {
+				_, err := controller.SetShowAvatar(false)
+				return err
+			},
+		},
+		{
+			name: "compact bar",
+			prepare: func(controller *NexV2Controller) error {
+				_, err := controller.SetShowAvatar(false)
+				if err != nil {
+					return err
+				}
+				_, err = controller.SetCompactBar(true)
+				return err
+			},
+			hide: func(controller *NexV2Controller) error {
+				_, err := controller.SetCompactBar(false)
+				return err
+			},
+		},
+		{
+			name: "display mode",
+			hide: func(controller *NexV2Controller) error {
+				_, err := controller.SetDisplayMode(false, false)
+				return err
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var visibilityCalls []bool
+			controller := NewNexV2Controller(
+				NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+				NexV2PlatformCapabilities{Platform: "linux", Session: "x11"},
+				NexV2WindowHooks{SetVisible: func(visible bool) {
+					visibilityCalls = append(visibilityCalls, visible)
+				}},
+			)
+			if test.prepare != nil {
+				if err := test.prepare(controller); err != nil {
+					t.Fatal(err)
+				}
+				visibilityCalls = nil
+			}
+			if _, err := controller.SetPanelOpen(true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := controller.SetSettingsOpen(true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := controller.SetOverlayVisible(true); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := test.hide(controller); err != nil {
+				t.Fatal(err)
+			}
+			if controller.GetPanelOpen() || controller.GetSettingsOpen() {
+				t.Fatal("hidden presence retained panel or settings state")
+			}
+			controller.mu.Lock()
+			overlayOpen := controller.overlayOpen
+			controller.mu.Unlock()
+			if overlayOpen {
+				t.Fatal("hidden presence retained transient overlay state")
+			}
+			if len(visibilityCalls) == 0 || visibilityCalls[len(visibilityCalls)-1] {
+				t.Fatalf("visibility hook did not receive a final hidden state: %v", visibilityCalls)
+			}
+		})
+	}
+}
+
 func TestNexV2ControllerDisplayTopologyRemovalFallsBackAndClamps(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "nex-v2-state.json")
 	manager := NewNexV2StateManager(statePath)
