@@ -478,6 +478,7 @@ func TestRunApplicationServiceReconcilesEphemeralWorkersAtStartup(t *testing.T) 
 }
 
 type delayedHandoffExecutor struct {
+	workspace     string
 	allocations   int
 	firstStarted  chan struct{}
 	firstRelease  chan struct{}
@@ -496,7 +497,7 @@ func (e *delayedHandoffExecutor) Allocate(_ context.Context, _ *runner.MissionRu
 		close(e.secondStart)
 		<-e.secondRelease
 	}
-	return runner.AllocationResult{AgentID: "agent", Workspace: "."}, nil
+	return runner.AllocationResult{AgentID: "agent", Workspace: e.workspace}, nil
 }
 
 func (*delayedHandoffExecutor) Compile(context.Context, *runner.MissionRun, *runner.PackageRun) (runner.PromptArtifact, error) {
@@ -540,6 +541,7 @@ func TestMissionWorkerHandoffRetriesAfterOldWorkerExceedsTimeout(t *testing.T) {
 	ctx := context.Background()
 	repo := runner.NewMemoryRunRepository()
 	exec := &delayedHandoffExecutor{
+		workspace:    t.TempDir(),
 		firstStarted: make(chan struct{}), firstRelease: make(chan struct{}),
 		secondStart: make(chan struct{}), secondRelease: make(chan struct{}),
 	}
@@ -600,6 +602,7 @@ func TestMissionWorkerHandoffRegistersReplacementWhenOldWorkerStopsInTime(t *tes
 	ctx := context.Background()
 	repo := runner.NewMemoryRunRepository()
 	exec := &delayedHandoffExecutor{
+		workspace:    t.TempDir(),
 		firstStarted: make(chan struct{}), firstRelease: make(chan struct{}),
 		secondStart: make(chan struct{}), secondRelease: make(chan struct{}),
 	}
