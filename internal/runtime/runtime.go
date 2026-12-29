@@ -309,6 +309,20 @@ func runInteractive(bin string, args []string, env []string, cwd, providerID, pr
 	interactiveTTY := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 	var terminalBackend controlterminal.Backend
 	var terminalOutputDone chan error
+	recordProvider := func(int) {}
+	if profileName != "" && providerID != "" {
+		if contained {
+			// BeginContainment already declared this launch durably.
+			recordProvider = func(pid int) { profilepolicy.RecordActiveProcess(providerID, profileName, pid) }
+		} else {
+			launch, err := profilepolicy.BeginActiveLaunch(providerID, profileName, cmd)
+			if err != nil {
+				return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+			}
+			defer launch.Finish()
+			recordProvider = launch.Started
+		}
+	}
 	if interactiveTTY {
 		terminalBackend = controlterminal.NewBackendForProvider(providerID)
 		rows, cols := 24, 80
@@ -322,9 +336,7 @@ func runInteractive(bin string, args []string, env []string, cwd, providerID, pr
 			_ = terminalBackend.Close()
 			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 		}
-		if profileName != "" && providerID != "" {
-			profilepolicy.RecordActiveProcess(providerID, profileName, terminalBackend.PID())
-		}
+		recordProvider(terminalBackend.PID())
 		if !terminalBackend.SupportsRawMode() {
 			mechanism := terminalBackend.Mechanism()
 			_ = terminalBackend.Kill()
@@ -363,9 +375,7 @@ func runInteractive(bin string, args []string, env []string, cwd, providerID, pr
 			}
 			return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
 		}
-		if profileName != "" && providerID != "" && cmd.Process != nil {
-			profilepolicy.RecordActiveProcess(providerID, profileName, cmd.Process.Pid)
-		}
+		recordProvider(cmd.Process.Pid)
 	}
 
 	go func() {

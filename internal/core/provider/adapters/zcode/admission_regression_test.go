@@ -5,7 +5,6 @@ package zcode
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,26 +56,6 @@ func waitForZCodePath(path string, timeout time.Duration) error {
 		}
 		if time.Now().After(deadline) {
 			return errors.New("timed out waiting for " + path)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-func waitForRecordedProvider(pid int, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		entries, err := profilepolicy.ListAdmissions()
-		if err == nil {
-			for _, entry := range entries {
-				for _, process := range entry.Processes {
-					if process.PID == pid {
-						return nil
-					}
-				}
-			}
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("provider %d never reached the reservation: %v", pid, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -172,11 +151,8 @@ func TestZCodeAdapterRunCrashKeepsBlockUntilProviderDies(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	})
-	// The provider can run before its PID reaches the durable reservation. This
-	// test covers a recorded provider, so the parent must die only after that.
-	if err := waitForRecordedProvider(providerPID, 15*time.Second); err != nil {
-		t.Fatal(err)
-	}
+	// The provider may not be recorded yet; the declared launch must hold the
+	// profile either way.
 	if err := helper.Process.Kill(); err != nil {
 		t.Fatalf("kill helper: %v", err)
 	}
@@ -203,10 +179,19 @@ func TestZCodeAdapterRunCrashKeepsBlockUntilProviderDies(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err := profilepolicy.ReconcileAdmissions(); err != nil {
-		t.Fatalf("reconcile after provider death: %v", err)
-	}
-	if err := profilepolicy.SetMonitoringOnly("zcode", "direct", true); err != nil {
-		t.Fatalf("activation must succeed once the provider is proven dead: %v", err)
+	// A child of the provider can outlive it for a moment and still counts as
+	// work on the profile, so activation succeeds once that child is gone too.
+	for {
+		if err := profilepolicy.ReconcileAdmissions(); err != nil {
+			t.Fatalf("reconcile after provider death: %v", err)
+		}
+		err := profilepolicy.SetMonitoringOnly("zcode", "direct", true)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, profilepolicy.ErrProfileBusy) || time.Now().After(deadline) {
+			t.Fatalf("activation must succeed once the provider is proven dead: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

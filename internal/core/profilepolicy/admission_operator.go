@@ -82,6 +82,9 @@ func admissionVerdict(rec admissionRecord) (bool, string) {
 		}
 		return false, "a recorded process identity is alive or ambiguous"
 	default:
+		if launchMayHaveProvider(rec) {
+			return false, "a launch was declared and its provider may still be running"
+		}
 		if len(rec.Processes) > 0 {
 			if recordedProcessesGone(rec) {
 				return true, "every recorded process identity is proven gone"

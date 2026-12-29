@@ -576,7 +576,8 @@ func realProcessGeneration(pid int) int64 {
 }
 
 // recordedProcessesGone reports whether every process identity stored in the
-// reservation is proven dead. It intentionally ignores the owner: a handed-off
+// reservation is proven dead and no declared launch may have left an unrecorded
+// provider. It intentionally ignores the owner: a handed-off
 // reservation no longer belongs to the admitting process, and a caller that
 // deliberately releases its own reservation is still alive by definition.
 func recordedProcessesGone(rec admissionRecord) bool {
@@ -585,7 +586,7 @@ func recordedProcessesGone(rec admissionRecord) bool {
 			return false
 		}
 	}
-	return true
+	return !launchMayHaveProvider(rec)
 }
 
 // recordProvablyGone reports whether the reservation's owner and every recorded
@@ -627,6 +628,7 @@ func autoReconcilable(rec admissionRecord) bool {
 // succeeded, so a failed write never strips the proof a still stored
 // reservation depends on. Runs that were not released keep their files.
 func cleanupReleasedContainment(released, remaining []admissionRecord) {
+	removeLaunchIntents(released)
 	referenced := make(map[string]bool, len(remaining))
 	for _, rec := range remaining {
 		if rec.Containment == nil {
@@ -1300,7 +1302,11 @@ func (a *Admission) Release() error {
 			return nil
 		}
 		st.Admissions = append(st.Admissions[:idx], st.Admissions[idx+1:]...)
-		return writeAdmissionState(st)
+		if err := writeAdmissionState(st); err != nil {
+			return err
+		}
+		removeLaunchIntents([]admissionRecord{rec})
+		return nil
 	})
 }
 
@@ -1350,7 +1356,7 @@ func recordStillOwned(rec admissionRecord) bool {
 			return true
 		}
 	}
-	return false
+	return launchMayHaveProvider(rec)
 }
 
 // ReconcileAdmissions removes reservations whose owner and recorded processes
@@ -1493,7 +1499,9 @@ func ActiveAdmissions(provider, name string) []*Admission {
 
 // RecordActiveProcess records the real child PID in the process-local
 // reservations of the profile. It is a no-op for logins and probes that never
-// acquired admission, so it cannot create state by itself.
+// acquired admission, so it cannot create state by itself. A launch without
+// containment must use BeginActiveLaunch, which also covers a crash before the
+// PID is recorded.
 func RecordActiveProcess(provider, name string, pid int) {
 	if pid <= 0 {
 		return
