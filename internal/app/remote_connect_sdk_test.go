@@ -9,7 +9,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/remoteconnect"
 	"github.com/IAPro-Community/nexus/internal/control/web"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -168,5 +170,98 @@ func TestComposeRemoteConnectHostWithLockFailsClosedWithoutEnrollment(t *testing
 	}
 	if lockCalled {
 		t.Fatal("failed composition installed the ownership lock")
+	}
+}
+
+type noopRemoteConnectHost struct {
+	web.RemoteConnectHost
+	deactivated int
+}
+
+func (h *noopRemoteConnectHost) Run(context.Context, string, func(error)) error { return nil }
+func (h *noopRemoteConnectHost) ServeHTTP(http.ResponseWriter, *http.Request)   {}
+func (h *noopRemoteConnectHost) Deactivate()                                    { h.deactivated++ }
+
+func TestComposeRemoteConnectLoopRetriesTransientVaultUntilReady(t *testing.T) {
+	ctx := context.Background()
+	attempts := 0
+	var sleeps []time.Duration
+	installed := false
+	fakeHost := &noopRemoteConnectHost{}
+
+	composeRemoteConnectLoop(
+		ctx,
+		func(context.Context) (web.RemoteConnectHost, http.Handler, error) {
+			attempts++
+			if attempts < 3 {
+				return nil, nil, remoteconnect.ErrIdentityVault
+			}
+			return fakeHost, http.NotFoundHandler(), nil
+		},
+		func(web.RemoteConnectHost, http.Handler) error {
+			installed = true
+			return nil
+		},
+		func(_ context.Context, d time.Duration) bool {
+			sleeps = append(sleeps, d)
+			return true
+		},
+	)
+
+	if !installed {
+		t.Fatal("expected SDK host to install after transient vault failures")
+	}
+	if attempts != 3 {
+		t.Fatalf("attempts = %d, want 3", attempts)
+	}
+	wantSleeps := []time.Duration{remoteConnectRetryMin, 2 * remoteConnectRetryMin}
+	if len(sleeps) != len(wantSleeps) || sleeps[0] != wantSleeps[0] || sleeps[1] != wantSleeps[1] {
+		t.Fatalf("sleeps = %v, want %v", sleeps, wantSleeps)
+	}
+}
+
+func TestComposeRemoteConnectLoopStopsOnMissingEnrollment(t *testing.T) {
+	attempts := 0
+	slept := false
+	composeRemoteConnectLoop(
+		context.Background(),
+		func(context.Context) (web.RemoteConnectHost, http.Handler, error) {
+			attempts++
+			return nil, nil, remoteconnect.ErrIdentityMissing
+		},
+		func(web.RemoteConnectHost, http.Handler) error {
+			t.Fatal("must not install when identity is missing")
+			return nil
+		},
+		func(context.Context, time.Duration) bool {
+			slept = true
+			return true
+		},
+	)
+	if attempts != 1 || slept {
+		t.Fatalf("expected immediate fail-fast on missing enrollment; attempts=%d slept=%v", attempts, slept)
+	}
+}
+
+func TestComposeRemoteConnectLoopStopsOnContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	attempts := 0
+	composeRemoteConnectLoop(
+		ctx,
+		func(context.Context) (web.RemoteConnectHost, http.Handler, error) {
+			attempts++
+			return nil, nil, remoteconnect.ErrIdentityVault
+		},
+		func(web.RemoteConnectHost, http.Handler) error {
+			t.Fatal("must not install after cancel")
+			return nil
+		},
+		func(context.Context, time.Duration) bool {
+			cancel()
+			return false
+		},
+	)
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
 	}
 }

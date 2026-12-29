@@ -178,11 +178,54 @@ func (s *Server) serveRemoteConnectOwner(owner http.Handler, w http.ResponseWrit
 	}
 	_ = json.Unmarshal(body, &request)
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	defer func() {
-		s.auth.RevokeConnectDevice(request.DeviceID)
-		s.forgetPush(func(owner PushOwner) bool {
-			return request.DeviceID != "" && owner.ConnectDeviceID == request.DeviceID
-		})
-	}()
-	owner.ServeHTTP(w, r)
+	result := newBufferedHTTPResponse()
+	owner.ServeHTTP(result, r)
+	s.auth.RevokeConnectDevice(request.DeviceID)
+	s.forgetPush(func(owner PushOwner) bool {
+		return request.DeviceID != "" && owner.ConnectDeviceID == request.DeviceID
+	})
+	if err := s.revokeRemoteResumeByConnectDevice(r.Context(), request.DeviceID); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "device sessions were revoked, but persistent resume revocation failed")
+		return
+	}
+	result.copyTo(w)
+}
+
+type bufferedHTTPResponse struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func newBufferedHTTPResponse() *bufferedHTTPResponse {
+	return &bufferedHTTPResponse{header: make(http.Header)}
+}
+
+func (r *bufferedHTTPResponse) Header() http.Header { return r.header }
+
+func (r *bufferedHTTPResponse) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+}
+
+func (r *bufferedHTTPResponse) Write(body []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.body.Write(body)
+}
+
+func (r *bufferedHTTPResponse) copyTo(w http.ResponseWriter) {
+	for name, values := range r.header {
+		for _, value := range values {
+			w.Header().Add(name, value)
+		}
+	}
+	status := r.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	w.WriteHeader(status)
+	_, _ = io.Copy(w, &r.body)
 }

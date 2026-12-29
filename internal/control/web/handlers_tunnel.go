@@ -13,8 +13,11 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/entitlement"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 	nexuscore "github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/service"
 )
 
 // TunnelStatusResponse is the contract returned by tunnel status/start/stop.
@@ -32,9 +35,15 @@ type TunnelStatusResponse struct {
 	// restart. A Quick Tunnel mints a random hostname every time, which
 	// breaks an installed PWA and its host-bound session cookie.
 	StableURL bool `json:"stable_url"`
-	// NamedHostname is the configured stable hostname, when the Named Tunnel
-	// transport is active.
+	// NamedHostname is the configured stable hostname, when a Named Tunnel
+	// transport is configured or active.
 	NamedHostname string `json:"named_hostname,omitempty"`
+	// NamedTunnelConfigured reports whether a Named Tunnel hostname+token pair
+	// is available from env or saved settings.
+	NamedTunnelConfigured bool `json:"named_tunnel_configured"`
+	// NamedTunnelSource identifies where the Named Tunnel config comes from:
+	// "env" or "saved". Empty when not configured.
+	NamedTunnelSource string `json:"named_tunnel_source,omitempty"`
 	// RemoteOrigin is the published private origin (a tailnet hostname or a
 	// private DNS name) when the operator configured one. It is stable by
 	// construction and needs no Cloudflare tunnel to serve the paired device.
@@ -194,6 +203,10 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 	tm.mu.Unlock()
 
 	stableURL, namedHostname := tunnelOriginStability(url)
+	namedCfg, namedSource, namedConfigured := ResolveNamedTunnelConfig()
+	if namedConfigured && namedHostname == "" {
+		namedHostname = namedCfg.Hostname
+	}
 	remoteOrigin, _ := originpolicy.RemoteOrigin()
 	if !stableURL && remoteOrigin != "" {
 		// A published private origin is stable by construction: it is a
@@ -204,17 +217,19 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, TunnelStatusResponse{
-		Active:               active,
-		Starting:             starting,
-		URL:                  url,
-		CloudflaredInstalled: installed,
-		CloudflaredVersion:   version,
-		StableURL:            stableURL,
-		NamedHostname:        namedHostname,
-		RemoteOrigin:         remoteOrigin,
-		AutoConnect:          remoteAutoConnectEnabled(),
-		StartingSince:        startingSince,
-		Error:                startError,
+		Active:                active,
+		Starting:              starting,
+		URL:                   url,
+		CloudflaredInstalled:  installed,
+		CloudflaredVersion:    version,
+		StableURL:             stableURL,
+		NamedHostname:         namedHostname,
+		NamedTunnelConfigured: namedConfigured,
+		NamedTunnelSource:     namedSource,
+		RemoteOrigin:          remoteOrigin,
+		AutoConnect:           remoteAutoConnectEnabled(),
+		StartingSince:         startingSince,
+		Error:                 startError,
 	})
 }
 
@@ -483,7 +498,7 @@ func tunnelOriginStability(tunnelURL string) (stable bool, namedHostname string)
 	if host == "" {
 		return false, ""
 	}
-	if named, ok := NamedTunnelConfigFromEnv(); ok {
+	if named, _, ok := ResolveNamedTunnelConfig(); ok {
 		configured := strings.ToLower(strings.TrimSpace(named.Hostname))
 		if configured != "" && configured == host {
 			return true, configured
@@ -541,5 +556,97 @@ func (s *Server) handleTunnelQR(w http.ResponseWriter, r *http.Request) {
 		"access_code":        accessCode,
 		"role":               role,
 		"expires_in_seconds": int(remoteBootstrapTTL.Seconds()),
+	})
+}
+
+// handleTunnelNamedConfig saves or removes the persistent Cloudflare Named
+// Tunnel configuration (hostname in config.json, token in 0600 token store).
+// It never echoes the token back in any response.
+func (s *Server) handleTunnelNamedConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	dataDir, err := config.DataDir()
+	if err != nil || strings.TrimSpace(dataDir) == "" {
+		writeError(w, http.StatusInternalServerError, "data directory unavailable")
+		return
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var body struct {
+			Hostname string `json:"hostname"`
+			Token    string `json:"token"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		host, err := ValidateNamedTunnelHostname(body.Hostname)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		token := strings.TrimSpace(body.Token)
+		if token != "" {
+			if err := security.SaveNamedTunnelToken(dataDir, token); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		} else if !security.HasNamedTunnelToken(dataDir) {
+			writeError(w, http.StatusBadRequest, "tunnel token is required")
+			return
+		}
+		cfg, err := config.LoadConfig()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		cfg.NamedTunnelHostname = host
+		if err := config.SaveConfig(cfg); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"named_tunnel_configured": true,
+			"named_hostname":          host,
+			"named_tunnel_source":     "saved",
+		})
+	case http.MethodDelete:
+		_ = security.DeleteNamedTunnelToken(dataDir)
+		cfg, err := config.LoadConfig()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		cfg.NamedTunnelHostname = ""
+		if err := config.SaveConfig(cfg); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"named_tunnel_configured": false,
+		})
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+// handleSystemServiceStatus reports the OS background service status and
+// whether the explicit headless sealed identity exists.
+func (s *Server) handleSystemServiceStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	st := service.GetStatus(ctx)
+	dataDir, _ := config.DataDir()
+	sealed := dataDir != "" && security.HasSealedHeadlessRemoteIdentity(dataDir)
+	writeJSON(w, http.StatusOK, struct {
+		service.Status
+		HeadlessVaultSealed bool `json:"headless_vault_sealed"`
+	}{
+		Status:              st,
+		HeadlessVaultSealed: sealed,
 	})
 }

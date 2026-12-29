@@ -733,6 +733,46 @@ func attachRuntime(runtimeID string) error {
 	return attachRuntimeWithInput(runtimeID, nil)
 }
 
+// validateAttachSessionStatus is the fail-closed process identity check shared
+// by the CLI attach path. After the live host proves the exact recorded
+// generation and PIDs, a row left STALE by a retired binary-fingerprint gate
+// is recovered to the active state the host reports.
+func validateAttachSessionStatus(reg *registry.Registry, session registry.RuntimeSession, status protocol.StatusData) error {
+	if err := registry.ValidateLiveProcessIdentity(session, status); err != nil {
+		if reg != nil {
+			_, _ = reg.MarkStaleIfProcessIdentity(session.RuntimeID, session)
+		}
+		return fmt.Errorf("runtime %q changed generation/PID before attach and was rejected; recreate the session with %s codex --yolo (the old process was not terminated): %w", session.RuntimeID, progName(), err)
+	}
+	if session.State != registry.StateStale || reg == nil {
+		return nil
+	}
+	hostState := registry.RuntimeState(status.State)
+	if !hostState.IsActive() {
+		return fmt.Errorf("runtime %q is not active (state %s); recreate the session with %s codex --yolo", session.RuntimeID, status.State, progName())
+	}
+	_, err := reg.RecoverStaleLiveRuntime(session.RuntimeID, session, hostState)
+	if err != nil {
+		return fmt.Errorf("runtime %q could not recover its live STALE state: %w", session.RuntimeID, err)
+	}
+	// The row may have moved on concurrently (for example a replacement
+	// generation or another attachment that recovered it). Never attach to a
+	// process generation that no longer matches the registry row, and never
+	// mark a concurrently replaced active generation STALE from this stale
+	// attach attempt.
+	latest, ok := reg.Get(session.RuntimeID)
+	if !ok {
+		return fmt.Errorf("runtime %q disappeared before attach; recreate the session with %s codex --yolo", session.RuntimeID, progName())
+	}
+	if !latest.IsActive() {
+		return fmt.Errorf("runtime %q is not active (state %s); recreate the session with %s codex --yolo", session.RuntimeID, latest.State, progName())
+	}
+	if err := registry.ValidateLiveProcessIdentity(latest, status); err != nil {
+		return fmt.Errorf("runtime %q changed generation/PID before attach and was rejected; recreate the session with %s codex --yolo (the old process was not terminated): %w", session.RuntimeID, progName(), err)
+	}
+	return nil
+}
+
 // attachRuntimeWithInput attaches to a supervised runtime and, for
 // interactive sessions, follows continuity replacements so an account handoff
 // never kicks the user back to the shell mid-work. Follow rules (Input
@@ -769,7 +809,8 @@ func attachRuntimeOnce(runtimeID string, input func(io.Writer) error) error {
 	// No compatibility gate here (retired with the maximus sync): the runtime
 	// handshake below (generation/PID check) is the fail-closed attach
 	// authority. Unknown IDs still fail fast with a recreate hint.
-	session, ok := registry.DefaultRegistry().Get(runtimeID)
+	reg := registry.DefaultRegistry()
+	session, ok := reg.Get(runtimeID)
 	if !ok {
 		return fmt.Errorf("runtime %q not found; start a new session with: %s codex --yolo", runtimeID, progName())
 	}
@@ -839,15 +880,11 @@ func attachRuntimeOnce(runtimeID string, input func(io.Writer) error) error {
 
 	status, err := client.Status()
 	if err != nil {
-		_ = registry.DefaultRegistry().UpdateState(runtimeID, registry.StateStale)
+		_, _ = reg.MarkStaleIfProcessIdentity(runtimeID, session)
 		return fmt.Errorf("runtime %q could not prove its process generation before attach: %v; recreate the session with %s codex --yolo", runtimeID, err, progName())
 	}
-	if status.RuntimeID != runtimeID || status.PID != session.PID ||
-		(status.ProviderGeneration > 0 && session.ProviderGeneration > 0 && status.ProviderGeneration != session.ProviderGeneration) ||
-		(status.HostPID > 0 && status.HostPID != session.HostPID) ||
-		(status.HostGeneration > 0 && status.HostGeneration != session.HostGeneration) {
-		_ = registry.DefaultRegistry().UpdateState(runtimeID, registry.StateStale)
-		return fmt.Errorf("runtime %q changed generation/PID before attach and was rejected; recreate the session with %s codex --yolo (the old process was not terminated)", runtimeID, progName())
+	if err := validateAttachSessionStatus(reg, session, status); err != nil {
+		return err
 	}
 
 	// 3. Send Attach command to switch connection to raw streaming

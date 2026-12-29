@@ -84,6 +84,7 @@ type Server struct {
 	pushErr            error
 
 	remotePresence RemotePresencePublisher
+	remoteResume   RemoteResumeStore
 
 	// remoteConnectMu orders the asynchronous SDK host installation with the
 	// readers that project it: the peer stream, the owner API and system info.
@@ -237,6 +238,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	nexusHandler.managerInternal = s.managerInternal
+	api.resumeSession = s.tryResumeRemoteSession
 	s.remotePresence = opts.RemotePresence
 	s.remoteConnect = opts.RemoteConnect
 	s.remoteConnectOwner = opts.RemoteConnectOwner
@@ -378,11 +380,21 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auth.RevokeSession(sess.ID)
+	var resumeRevokeErr error
 	if sess.DeviceID != "" {
+		resumeRevokeErr = s.revokeRemoteResumeByDevice(r.Context(), sess.DeviceID)
 		s.forgetPush(func(owner PushOwner) bool { return owner.DeviceID == sess.DeviceID })
 	}
+	if sess.ConnectDeviceID != "" && resumeRevokeErr == nil {
+		resumeRevokeErr = s.revokeRemoteResumeByConnectDevice(r.Context(), sess.ConnectDeviceID)
+	}
+	clearRemoteResumeCookie(w)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0), Secure: s.cookieSecure()})
 	s.clearLoopbackDeviceCookie(w)
+	if resumeRevokeErr != nil {
+		writeError(w, http.StatusServiceUnavailable, "session ended, but persistent resume revocation failed")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -919,6 +931,17 @@ func (s *Server) startBackgroundServices() func() {
 	if s.chatRuns != nil {
 		s.chatRuns.ReconcileWorkspaceChatRuns()
 	}
+	// Rows misclassified as STALE by the retired binary-fingerprint gate can
+	// still have a live SessionHost. Recover them before attention push starts
+	// so waiting agents and terminal attach see the real state again.
+	if s.api != nil && s.api.runtimes != nil {
+		recoverCtx, cancelRecover := context.WithTimeout(context.Background(), 2*time.Second)
+		recovered := s.api.runtimes.RecoverLiveStaleRuntimes(recoverCtx)
+		cancelRecover()
+		if recovered > 0 {
+			slog.Info("recovered live stale runtimes", "count", recovered)
+		}
+	}
 	// Notify paired phones only after the attention projection is wired.
 	s.startAttentionPush()
 	extensionsCtx, stopExtensions := context.WithCancel(context.Background())
@@ -962,6 +985,10 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	if s.auth == nil || (!s.auth.directLocalRequest(r) && !verifiedHTTPSRequest(r)) {
+		writeError(w, http.StatusUpgradeRequired, "HTTPS required for remote pairing")
+		return
+	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
 		if !originpolicy.Validate(r.Host, origin) {
 			writeError(w, http.StatusForbidden, "invalid origin")
@@ -1001,9 +1028,10 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 		label, kind := DeviceLabelFromUserAgent(r.UserAgent())
 		_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
+		s.maybeIssueRemoteResumeGrant(w, r, sess)
 	}
 	s.setAuthenticatedSessionCookie(w, r, sess)
-	s.setLoopbackDeviceCookie(w)
+	s.setLoopbackDeviceCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrf_token":    sess.CSRFToken,
@@ -1020,6 +1048,10 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAuthPair(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if s.auth == nil || (!s.auth.directLocalRequest(r) && !verifiedHTTPSRequest(r)) {
+		writeError(w, http.StatusUpgradeRequired, "HTTPS required for remote pairing")
 		return
 	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
@@ -1055,6 +1087,7 @@ func (s *Server) handleAuthPair(w http.ResponseWriter, r *http.Request) {
 	}
 	label, kind := DeviceLabelFromUserAgent(r.UserAgent())
 	_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
+	s.maybeIssueRemoteResumeGrant(w, r, sess)
 	s.setAuthenticatedSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
@@ -1073,12 +1106,8 @@ func (s *Server) handleAuthLoopbackReauth(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.auth == nil || !s.auth.isLoopbackListen() || s.auth.IsTunnelActive() {
+	if s.auth == nil || !s.auth.directLocalRequest(r) {
 		writeError(w, http.StatusForbidden, "loopback reauth unavailable")
-		return
-	}
-	if !clientIsLoopback(r) {
-		writeError(w, http.StatusForbidden, "loopback client required")
 		return
 	}
 	if !requireExactOrigin(r) || !sameOriginFetch(r) {
@@ -1096,7 +1125,7 @@ func (s *Server) handleAuthLoopbackReauth(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.setAuthenticatedSessionCookie(w, r, sess)
-	s.setLoopbackDeviceCookie(w)
+	s.setLoopbackDeviceCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrf_token":    sess.CSRFToken,
@@ -1105,11 +1134,11 @@ func (s *Server) handleAuthLoopbackReauth(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func (s *Server) setLoopbackDeviceCookie(w http.ResponseWriter) {
-	if s.auth == nil {
+func (s *Server) setLoopbackDeviceCookie(w http.ResponseWriter, r *http.Request) {
+	if s.auth == nil || !s.auth.directLocalRequest(r) {
 		return
 	}
-	token, err := s.auth.IssueLoopbackDeviceToken()
+	token, err := s.auth.IssueDirectLocalDeviceToken(r)
 	if err != nil || token == "" {
 		return
 	}
@@ -1119,7 +1148,7 @@ func (s *Server) setLoopbackDeviceCookie(w http.ResponseWriter) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   s.cookieSecure(),
+		Secure:   false,
 		MaxAge:   int(deviceCookieTTL.Seconds()),
 	})
 }

@@ -32,6 +32,10 @@ func (s *Server) handleRemoteDevices(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.forgetPush(func(owner PushOwner) bool { return owner.DeviceID == deviceID })
+		if err := s.revokeRemoteResumeByDevice(r.Context(), deviceID); err != nil {
+			writeError(w, http.StatusServiceUnavailable, "device sessions were revoked, but persistent resume revocation failed")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"revoked": deviceID})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

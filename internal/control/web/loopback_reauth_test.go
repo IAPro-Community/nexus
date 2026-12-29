@@ -112,12 +112,71 @@ func TestLoopbackReauthRejectsTunnel(t *testing.T) {
 	srv := newLoopbackTestServer(t)
 	cookies := bootstrapLoopback(t, srv)
 	srv.auth.SetTunnelActive(true)
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*http.Request)
+	}{
+		{"cf-connecting-ip", func(r *http.Request) { r.Header.Set("Cf-Connecting-Ip", "203.0.113.10") }},
+		{"cf-ray", func(r *http.Request) { r.Header.Set("Cf-Ray", "abc123-MIA") }},
+		{"x-forwarded-for", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10") }},
+		{"tunnel-host", func(r *http.Request) {
+			r.Host = "example.trycloudflare.com"
+			r.Header.Set("Origin", "https://example.trycloudflare.com")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := newLoopbackReauthRequest(t, srv, "127.0.0.1:54321")
+			attachCookies(req, cookies)
+			tc.mutate(req)
+			res := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(res, req)
+			if res.Code != http.StatusForbidden {
+				t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestLoopbackReauthAllowsDirectLocalBrowserWhileTunnelActive(t *testing.T) {
+	srv := newLoopbackTestServer(t)
+	cookies := bootstrapLoopback(t, srv)
+	srv.auth.SetTunnelActive(true)
+
 	req := newLoopbackReauthRequest(t, srv, "127.0.0.1:54321")
 	attachCookies(req, cookies)
 	res := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(res, req)
-	if res.Code != http.StatusForbidden {
+	if res.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["authenticated"] != true {
+		t.Fatalf("expected authenticated: %#v", body)
+	}
+	var sessCookie, devCookie *http.Cookie
+	for _, c := range res.Result().Cookies() {
+		switch c.Name {
+		case sessionCookieName:
+			sessCookie = c
+		case deviceCookieName:
+			devCookie = c
+		}
+	}
+	if sessCookie == nil || sessCookie.Value == "" || sessCookie.Secure {
+		t.Fatalf("expected non-Secure loopback session cookie, got %+v", sessCookie)
+	}
+	if devCookie == nil || devCookie.Value == "" || devCookie.Secure {
+		t.Fatalf("expected non-Secure loopback device cookie, got %+v", devCookie)
+	}
+	checkReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	checkReq.AddCookie(sessCookie)
+	sess := srv.auth.AuthenticateRequest(checkReq)
+	if sess == nil || sess.Remote {
+		t.Fatalf("expected non-remote local session, got %+v", sess)
 	}
 }
 

@@ -1126,6 +1126,18 @@ func (a *AuthManager) IssueLoopbackDeviceToken() (string, error) {
 	return a.ensureDeviceTokenLocked()
 }
 
+// IssueDirectLocalDeviceToken returns the durable loopback pairing token for a
+// verified direct local request even when an outbound Quick Tunnel is active.
+// Proxied, tunneled, or remote-origin requests are refused.
+func (a *AuthManager) IssueDirectLocalDeviceToken(r *http.Request) (string, error) {
+	if !a.directLocalRequest(r) {
+		return "", fmt.Errorf("loopback device token unavailable")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ensureDeviceTokenLocked()
+}
+
 // MatchLoopbackDeviceToken reports whether the HttpOnly device cookie matches
 // the pairing token persisted for this loopback install.
 func (a *AuthManager) MatchLoopbackDeviceToken(value string) bool {
@@ -1162,4 +1174,44 @@ func deviceTokenMatches(stored, provided string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(stored), []byte(provided)) == 1
+}
+
+// CreateResumedRemoteSession creates a fresh non-persistable in-memory remote
+// session from a validated, rotated SQLite resume grant. It preserves the
+// original device identity and permission role without ever persisting the
+// session cookie itself.
+func (a *AuthManager) CreateResumedRemoteSession(role, deviceID, deviceLabel, deviceKind, connectDeviceID string) (*Session, error) {
+	if role != RoleController && role != RoleViewer && role != RoleManager {
+		return nil, fmt.Errorf("unsupported resumed remote role")
+	}
+	if strings.TrimSpace(deviceID) == "" {
+		return nil, fmt.Errorf("resumed remote device_id is required")
+	}
+	idBytes := make([]byte, 32)
+	csrfBytes := make([]byte, 32)
+	if _, err := io.ReadFull(a.entropyReader(), idBytes); err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(a.entropyReader(), csrfBytes); err != nil {
+		return nil, err
+	}
+	now := a.now()
+	sess := &Session{
+		ID:              hex.EncodeToString(idBytes),
+		CSRFToken:       hex.EncodeToString(csrfBytes),
+		CreatedAt:       now,
+		ExpiresAt:       now.Add(sessionTTL),
+		LastActiveAt:    now,
+		NonPersistable:  true,
+		Remote:          true,
+		Role:            role,
+		DeviceID:        deviceID,
+		DeviceLabel:     deviceLabel,
+		DeviceKind:      deviceKind,
+		ConnectDeviceID: connectDeviceID,
+	}
+	a.mu.Lock()
+	a.sessions[sess.ID] = sess
+	a.mu.Unlock()
+	return sess, nil
 }

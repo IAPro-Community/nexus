@@ -6,5 +6,9 @@ import (
 )
 
 func newRemoteEnrollmentVault(dataDir string) (remoteconnect.IdentityVault, error) {
-	return security.NewWindowsRemoteIdentityVault(dataDir)
+	primary, err := security.NewWindowsRemoteIdentityVault(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	return security.NewFallbackRemoteIdentityVault(primary, dataDir), nil
 }

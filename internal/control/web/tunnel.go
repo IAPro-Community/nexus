@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
@@ -489,15 +490,76 @@ type NamedTunnelConfig struct {
 	Token    string
 }
 
+// ValidateNamedTunnelHostname validates a stable DNS hostname for a
+// Cloudflare Named Tunnel. It rejects schemes, paths, ports, IP literals,
+// loopback names, and ephemeral *.trycloudflare.com domains.
+func ValidateNamedTunnelHostname(raw string) (string, error) {
+	host := strings.ToLower(strings.TrimSpace(raw))
+	if host == "" {
+		return "", fmt.Errorf("hostname is required")
+	}
+	if strings.ContainsAny(host, "/\\:@?# \t\r\n") {
+		return "", fmt.Errorf("invalid hostname: provide only the DNS name (for example nexus.example.com)")
+	}
+	if net.ParseIP(host) != nil {
+		return "", fmt.Errorf("hostname must be a DNS name, not an IP address")
+	}
+	if isLoopbackHost(host) || strings.HasSuffix(host, ".localhost") {
+		return "", fmt.Errorf("hostname cannot be a loopback address")
+	}
+	if strings.HasSuffix(host, ".trycloudflare.com") {
+		return "", fmt.Errorf("temporary trycloudflare.com hostnames cannot be used as a named tunnel")
+	}
+	if !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") {
+		return "", fmt.Errorf("hostname must be a valid domain name")
+	}
+	for _, label := range strings.Split(host, ".") {
+		if len(label) == 0 || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return "", fmt.Errorf("invalid DNS label in hostname")
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return "", fmt.Errorf("hostname may contain only letters, digits, hyphens, and dots")
+			}
+		}
+	}
+	return host, nil
+}
+
 // NamedTunnelConfigFromEnv reads the optional named-tunnel configuration.
-// Absent or partial configuration falls back to the Quick Tunnel.
+// Absent or partial configuration falls back to the saved config or Quick Tunnel.
 func NamedTunnelConfigFromEnv() (NamedTunnelConfig, bool) {
 	token := strings.TrimSpace(os.Getenv(tunnelTokenEnv))
 	host := strings.TrimSpace(os.Getenv(tunnelHostnameEnv))
 	if token == "" || host == "" {
 		return NamedTunnelConfig{}, false
 	}
-	return NamedTunnelConfig{Hostname: host, Token: token}, true
+	return NamedTunnelConfig{Hostname: strings.ToLower(host), Token: token}, true
+}
+
+// ResolveNamedTunnelConfig returns the active Named Tunnel configuration and
+// its source ("env" or "saved"). Environment variables take precedence.
+func ResolveNamedTunnelConfig() (NamedTunnelConfig, string, bool) {
+	if cfg, ok := NamedTunnelConfigFromEnv(); ok {
+		return cfg, "env", true
+	}
+	loaded, err := config.LoadConfig()
+	if err != nil {
+		return NamedTunnelConfig{}, "", false
+	}
+	host, err := ValidateNamedTunnelHostname(loaded.NamedTunnelHostname)
+	if err != nil {
+		return NamedTunnelConfig{}, "", false
+	}
+	dataDir, err := config.DataDir()
+	if err != nil || strings.TrimSpace(dataDir) == "" {
+		return NamedTunnelConfig{}, "", false
+	}
+	token, err := security.LoadNamedTunnelToken(dataDir)
+	if err != nil || strings.TrimSpace(token) == "" {
+		return NamedTunnelConfig{}, "", false
+	}
+	return NamedTunnelConfig{Hostname: host, Token: token}, "saved", true
 }
 
 // StartNamedTunnel launches a Cloudflare Named Tunnel serving a stable
@@ -586,7 +648,7 @@ var (
 // Tunnel. The decision is extracted so it can be exercised with a stub
 // cloudflared instead of a real Cloudflare account.
 func startConfiguredTunnel(ctx context.Context, localPort int) (*Tunnel, error) {
-	if named, ok := NamedTunnelConfigFromEnv(); ok {
+	if named, _, ok := ResolveNamedTunnelConfig(); ok {
 		return startNamedTunnel(ctx, localPort, named.Hostname, named.Token)
 	}
 	return startQuickTunnel(ctx, localPort)

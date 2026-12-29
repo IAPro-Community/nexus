@@ -128,33 +128,98 @@ func composeRemoteConnectHostWithVault(ctx context.Context, vault remoteconnect.
 	return host, owner, nil
 }
 
-// composeRemoteConnectForStartup composes the SDK host when explicitly
-// enabled and installs it into the already-listening server. Logging never
-// includes identity material or credentials.
-func composeRemoteConnectForStartup(ctx context.Context, srv *web.Server, st *store.Store) {
-	if srv == nil || !remoteConnectSDKEnabled() || ctx.Err() != nil {
-		return
+const (
+	remoteConnectAttemptTimeout = 30 * time.Second
+	remoteConnectRetryMin       = 5 * time.Second
+	remoteConnectRetryMax       = 60 * time.Second
+)
+
+func sleepRemoteConnectContext(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
-	// Bounded deadline for every step that honors context. The native
-	// credential store itself may still block without a deadline; running in
-	// this goroutine keeps that pathology isolated from server readiness.
-	composeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	go func() {
-		defer cancel()
-		host, owner, err := composeRemoteConnectHost(composeCtx, st, web.RemoteConnectServices{Open: srv.OpenConnectSession, Push: srv})
+}
+
+func isPermanentRemoteConnectError(err error) bool {
+	return errors.Is(err, remoteconnect.ErrIdentityMissing)
+}
+
+func composeRemoteConnectLoop(
+	ctx context.Context,
+	compose func(context.Context) (web.RemoteConnectHost, http.Handler, error),
+	install func(web.RemoteConnectHost, http.Handler) error,
+	sleep func(context.Context, time.Duration) bool,
+) {
+	backoff := remoteConnectRetryMin
+	var lastLoggedBackoff time.Duration
+	for ctx.Err() == nil {
+		attemptCtx, cancel := context.WithTimeout(ctx, remoteConnectAttemptTimeout)
+		host, owner, err := compose(attemptCtx)
+		attemptErr := attemptCtx.Err()
+		cancel()
+		if ctx.Err() != nil {
+			if host != nil {
+				host.Deactivate()
+			}
+			return
+		}
 		if err != nil {
-			slog.Warn("remote connect SDK composition unavailable; keeping legacy remote access", "error", err)
-			return
+			if isPermanentRemoteConnectError(err) {
+				slog.Warn("remote connect SDK composition unavailable; keeping legacy remote access", "error", err)
+				return
+			}
+			if backoff != lastLoggedBackoff {
+				slog.Warn("remote connect SDK composition unavailable; retrying", "error", err, "retry_in", backoff)
+				lastLoggedBackoff = backoff
+			}
+			if !sleep(ctx, backoff) {
+				return
+			}
+			backoff = min(backoff*2, remoteConnectRetryMax)
+			continue
 		}
-		if composeCtx.Err() != nil {
+		if attemptErr != nil {
 			host.Deactivate()
-			return
+			if backoff != lastLoggedBackoff {
+				slog.Warn("remote connect SDK composition timed out; retrying", "error", attemptErr, "retry_in", backoff)
+				lastLoggedBackoff = backoff
+			}
+			if !sleep(ctx, backoff) {
+				return
+			}
+			backoff = min(backoff*2, remoteConnectRetryMax)
+			continue
 		}
-		if err := srv.InstallRemoteConnect(host, owner); err != nil {
+		if err := install(host, owner); err != nil {
 			host.Deactivate()
 			slog.Warn("remote connect SDK host installation refused", "error", err)
 			return
 		}
 		slog.Info("remote connect SDK host installed")
-	}()
+		return
+	}
+}
+
+// composeRemoteConnectForStartup composes the SDK host when explicitly
+// enabled and installs it into the already-listening server. Transient vault
+// or keyring startup errors are retried with bounded exponential backoff;
+// un-enrolled installations fail closed immediately. Logging never includes
+// identity material or credentials.
+func composeRemoteConnectForStartup(ctx context.Context, srv *web.Server, st *store.Store) {
+	if srv == nil || !remoteConnectSDKEnabled() || ctx.Err() != nil {
+		return
+	}
+	go composeRemoteConnectLoop(
+		ctx,
+		func(attemptCtx context.Context) (web.RemoteConnectHost, http.Handler, error) {
+			return composeRemoteConnectHost(attemptCtx, st, web.RemoteConnectServices{Open: srv.OpenConnectSession, Push: srv})
+		},
+		srv.InstallRemoteConnect,
+		sleepRemoteConnectContext,
+	)
 }

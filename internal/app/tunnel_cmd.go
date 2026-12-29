@@ -27,7 +27,7 @@ func extractTunnelHost(tunnelURL string) string {
 }
 
 func tunnelCmd(args []string) error {
-	if len(args) > 0 && (args[0] == "provision" || args[0] == "identity") {
+	if len(args) > 0 && (args[0] == "provision" || args[0] == "identity" || args[0] == "seal-headless" || args[0] == "unseal-remove") {
 		return remoteEnrollmentCmd(args, os.Stdout)
 	}
 	port := web.DefaultPort

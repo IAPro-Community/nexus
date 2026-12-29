@@ -155,7 +155,7 @@ func (a *AuthManager) loadPersistedLocked() {
 }
 
 func (a *AuthManager) persistDeviceTokenLocked() error {
-	if a.storeDir == "" || a.deviceToken == "" || a.effectiveExposureLocked() != ExposureLoopback {
+	if a.storeDir == "" || a.deviceToken == "" || !a.isLoopbackListen() || remoteOriginConfigured() {
 		return nil
 	}
 	if err := os.MkdirAll(a.storeDir, webAuthDirMode); err != nil {

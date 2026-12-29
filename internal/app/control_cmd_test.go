@@ -12,8 +12,90 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IAPro-Community/nexus/internal/control/protocol"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/control/web"
 )
+
+func TestValidateAttachSessionStatusRecoversLiveStaleAndRejectsMismatch(t *testing.T) {
+	reg := registry.NewRegistry(t.TempDir() + "/runtimes.json")
+	session := registry.RuntimeSession{
+		RuntimeID:          "rt-cli-stale",
+		State:              registry.StateStale,
+		PID:                os.Getpid(),
+		ProviderGeneration: 45,
+		HostPID:            os.Getpid(),
+		HostGeneration:     67,
+	}
+	if err := reg.Register(session); err != nil {
+		t.Fatal(err)
+	}
+	status := protocol.StatusData{
+		RuntimeID:          session.RuntimeID,
+		PID:                session.PID,
+		ProviderGeneration: session.ProviderGeneration,
+		HostPID:            session.HostPID,
+		HostGeneration:     session.HostGeneration,
+		State:              string(registry.StateWaiting),
+	}
+	if err := validateAttachSessionStatus(reg, session, status); err != nil {
+		t.Fatalf("recover live stale session: %v", err)
+	}
+	stored, ok := reg.Get(session.RuntimeID)
+	if !ok || stored.State != registry.StateWaiting {
+		t.Fatalf("expected WAITING after CLI handshake recovery, got %+v (found=%v)", stored, ok)
+	}
+
+	active := registry.RuntimeSession{
+		RuntimeID:          "rt-cli-mismatch",
+		State:              registry.StateRunning,
+		PID:                os.Getpid(),
+		ProviderGeneration: 45,
+		HostPID:            os.Getpid(),
+		HostGeneration:     67,
+	}
+	if err := reg.Register(active); err != nil {
+		t.Fatal(err)
+	}
+	mismatch := status
+	mismatch.RuntimeID = active.RuntimeID
+	mismatch.HostGeneration = active.HostGeneration + 1
+	if err := validateAttachSessionStatus(reg, active, mismatch); err == nil {
+		t.Fatal("expected mismatched generation to be rejected")
+	}
+	stored, ok = reg.Get(active.RuntimeID)
+	if !ok || stored.State != registry.StateStale {
+		t.Fatalf("mismatched identity must mark matching row STALE, got %+v (found=%v)", stored, ok)
+	}
+
+	// A delayed CLI recovery must not accept the old process after another
+	// path has replaced the registry row with a newer generation.
+	replacedID := "rt-cli-replaced"
+	stale := registry.RuntimeSession{
+		RuntimeID:          replacedID,
+		State:              registry.StateStale,
+		PID:                os.Getpid(),
+		ProviderGeneration: 45,
+		HostPID:            os.Getpid(),
+		HostGeneration:     67,
+	}
+	replacement := stale
+	replacement.State = registry.StateRunning
+	replacement.HostGeneration = 68
+	if err := reg.Register(replacement); err != nil {
+		t.Fatal(err)
+	}
+	oldStatus := status
+	oldStatus.RuntimeID = replacedID
+	oldStatus.HostGeneration = 67
+	if err := validateAttachSessionStatus(reg, stale, oldStatus); err == nil {
+		t.Fatal("expected concurrently replaced row to reject the old generation")
+	}
+	stored, ok = reg.Get(replacedID)
+	if !ok || stored.State != registry.StateRunning || stored.HostGeneration != 68 {
+		t.Fatalf("replaced active row must not be marked STALE by a stale attach, got %+v (found=%v)", stored, ok)
+	}
+}
 
 func TestParseControlWebArgsHelpDoesNotSelectServerStartup(t *testing.T) {
 	options, err := parseControlWebArgs([]string{"--help"}, "")

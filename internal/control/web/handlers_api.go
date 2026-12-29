@@ -30,11 +30,12 @@ import (
 )
 
 type APIHandler struct {
-	auth     *AuthManager
-	reg      *registry.Registry
-	runtimes *nexus.RuntimeApplicationService
-	drivers  *driver.Registry
-	quotaEng *quota.Engine
+	auth          *AuthManager
+	reg           *registry.Registry
+	runtimes      *nexus.RuntimeApplicationService
+	drivers       *driver.Registry
+	quotaEng      *quota.Engine
+	resumeSession func(http.ResponseWriter, *http.Request) (*Session, bool)
 }
 
 func (h *APIHandler) findProvider(id string) (driver.ControlDriver, bool) {
@@ -188,6 +189,13 @@ func (h *APIHandler) handleSystemInfoWith(w http.ResponseWriter, r *http.Request
 // Session Handler (checks authentication status & returns CSRF token)
 func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 	sess := h.auth.AuthenticateRequest(r)
+	resumed := false
+	if sess == nil && h.resumeSession != nil {
+		if resumedSess, ok := h.resumeSession(w, r); ok && resumedSess != nil {
+			sess = resumedSess
+			resumed = true
+		}
+	}
 	if sess == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"authenticated": false,
@@ -211,13 +219,17 @@ func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 			MaxAge:   remaining,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"authenticated": true,
 		"csrf_token":    sess.CSRFToken,
 		"expires_at":    sess.ExpiresAt,
 		"idle_timeout":  int(sessionIdleTTL.Seconds()),
 		"role":          sessionRole(sess),
-	})
+	}
+	if resumed {
+		payload["resumed"] = true
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 // Workspaces / Projects Handler
@@ -497,7 +509,7 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 			}
 			switch {
 			case errors.Is(err, nexus.ErrAttentionHostIncompatible):
-				writeError(w, http.StatusConflict, "runtime host binary is incompatible; restart the session or open the terminal")
+				writeError(w, http.StatusConflict, "runtime host does not support quick responses; open the terminal to answer")
 			case errors.Is(err, registry.ErrAttentionConflict):
 				writeError(w, http.StatusConflict, "attention changed or already submitted; open the terminal")
 			case errors.Is(err, nexus.ErrAttentionInput):

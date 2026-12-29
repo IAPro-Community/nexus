@@ -236,6 +236,8 @@ func runCommand(args []string) error {
 		return controlCmd(args[1:])
 	case "tunnel":
 		return tunnelCmd(args[1:])
+	case "service":
+		return serviceCmd(args[1:])
 	case "__control-host":
 		return controlHostCmd(args[1:])
 	case "sandbox-helper":

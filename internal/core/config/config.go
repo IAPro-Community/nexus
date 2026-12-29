@@ -80,6 +80,9 @@ type Config struct {
 	// RemoteAutoConnect starts the Remote Connect tunnel together with Nexus.
 	// It publishes this computer, so it stays off until the owner opts in.
 	RemoteAutoConnect bool `json:"remote_auto_connect,omitempty"`
+	// NamedTunnelHostname stores the non-secret hostname for a Cloudflare Named
+	// Tunnel. The token itself lives exclusively in the 0600 token store.
+	NamedTunnelHostname string `json:"named_tunnel_hostname,omitempty"`
 	// NexHistoryExchanges limits saved question/reply pairs per conversation.
 	// Zero preserves the existing default of 80 pairs.
 	NexHistoryExchanges   int                            `json:"nex_history_exchanges,omitempty"`
