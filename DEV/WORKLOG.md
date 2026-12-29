@@ -1,3 +1,7 @@
+## Integração do IAPro-SDK v0.2.0 (2026-12-28)
+
+Consolidados contratos, parsing de cota, coordenação, grupos de processos, reservas e painel de acesso remoto no SDK. A admissão de handoff verifica o grupo solicitado. A identidade no macOS é criada por inserção exclusiva. As migrações verificam SHA-256, removem apenas marcadores conhecidos de prévia e preservam as versões reais de conversas e recuperação. O histórico de telemetria importa o JSONL local uma vez. O inventário inclui Linux, macOS, Windows e aliases npm.
+
 ## IAPro Design — integração em branches locais (2026-12-27)
 
 Commits de adoção em 11 repositórios. Calango integrado por fast-forward na develop. SDK na branch ativa do launcher e Nexus em release/v1.0.0. [Tabela de branches, commits e evidências](validation/iapro-design/README.md).
