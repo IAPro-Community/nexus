@@ -289,6 +289,10 @@ func (h *NexusHandler) agentGitWorkspace(ctx context.Context, st *store.Store, p
 			return ""
 		}
 		path := filepath.Join(data, "worktrees", project.ID, a.ID)
+		path, err = store.CanonicalPath(path)
+		if err != nil {
+			return ""
+		}
 		trees, err := listProjectGitWorktrees(ctx, project.CanonicalPath)
 		if err != nil {
 			return ""
