@@ -1,0 +1,5 @@
+=== RUN   TestNexMaestroLiveReadAndCancelPendingSubmission
+    nex_maestro_live_test.go:162: Maestro v1 verified one pending submission, rejected missing target, confirmed cancellation, zero claims, runs and executions
+--- PASS: TestNexMaestroLiveReadAndCancelPendingSubmission (4.39s)
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/control/web	4.440s
