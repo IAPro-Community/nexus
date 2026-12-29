@@ -524,7 +524,11 @@ jobs:
           mkdir -p "$home/.local/share/applications" "$home/Desktop" "$home/.local/share/nexus" "$prefix/bin"
           touch "$prefix/bin/nexus" "$prefix/bin/nexus-desktop" "$prefix/bin/maestro" "$prefix/bin/orquestrador"
           touch "$home/.local/share/applications/iapro-nexus.desktop" "$home/Desktop/IAPro Nexus.desktop"
-          printf '# existing\n# IAPro Nexus\nexport PATH="$HOME/.local/bin:$PATH"\n' > "$home/.bashrc"
+          cat > "$home/.bashrc" <<'BASHRC'
+          # existing
+          # IAPro Nexus
+          export PATH="$HOME/.local/bin:$PATH"
+          BASHRC
           HOME="$home" PREFIX="$prefix" bash ./uninstall.sh
           HOME="$home" PREFIX="$prefix" bash ./uninstall.sh
           test ! -e "$prefix/bin/nexus"
@@ -532,7 +536,10 @@ jobs:
           test -e "$home/.local/share/applications/iapro-nexus.desktop"
           test -e "$home/Desktop/IAPro Nexus.desktop"
           test -d "$home/.local/share/nexus"
-          ! grep -Fq '# IAPro Nexus' "$home/.bashrc"
+          if grep -Fq '# IAPro Nexus' "$home/.bashrc"; then
+            echo "Nexus shell setup survived uninstall" >&2
+            exit 1
+          fi
           grep -Fq '# existing' "$home/.bashrc"
 
   continuity-fuzz:
@@ -656,7 +663,7 @@ jobs:
             return 1
           }
 
-          for attempt in $(seq 1 30); do
+          for _ in {1..30}; do
             hud_pid="$(find_launched_hud || true)"
             if [ -n "$hud_pid" ] && kill -0 "$hud_pid" 2>/dev/null; then break; fi
             if ! kill -0 "$launcher" 2>/dev/null; then
@@ -1204,7 +1211,16 @@ jobs:
           security import "$APP_P12" -k "$KEYCHAIN" -P "$APPLE_APP_CERT_PASSWORD" -T /usr/bin/codesign
           security import "$INSTALLER_P12" -k "$KEYCHAIN" -P "$APPLE_INSTALLER_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/pkgbuild
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          previous="$(security list-keychains -d user)"
+          search_paths=("$KEYCHAIN")
+          while read -r item; do
+            item="${item#\"}"
+            item="${item%\"}"
+            if [[ -n "$item" && "$item" != "$KEYCHAIN" ]]; then
+              search_paths+=("$item")
+            fi
+          done <<< "$previous"
+          security list-keychains -d user -s "${search_paths[@]}"
 
           APP_IDENTITY="$(security find-identity -v "$KEYCHAIN" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
           INSTALLER_IDENTITY="$(security find-identity -v "$KEYCHAIN" | awk -F'"' '/Developer ID Installer/{print $2; exit}')"
