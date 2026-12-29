@@ -169,11 +169,35 @@ function deduplicateNode(node: WorkspaceNode, seen: Set<string>): WorkspaceNode 
 }
 
 /**
+ * A Project Shell is keyed by its slot, which survives restarts. Links and
+ * attention items only know the runtime and arrive with a new slot, so the
+ * runtime decides whether that shell is already open.
+ */
+function projectShellRuntimeId(surface: WorkspaceSurface): string {
+  return surface.type === 'project-shell' ? surface.data?.runtimeId || '' : '';
+}
+
+function findOpenSurface(
+  model: WorkspaceModel,
+  surface: WorkspaceSurface,
+): WorkspaceSurface | undefined {
+  const runtimeId = projectShellRuntimeId(surface);
+  return listSurfaces(model.root).find(
+    (candidate) =>
+      isSurfaceMatch(candidate, surface.id) ||
+      surfaceLogicalKey(candidate) === surfaceLogicalKey(surface) ||
+      (runtimeId !== '' && projectShellRuntimeId(candidate) === runtimeId),
+  );
+}
+
+/**
  * Builds the identity used when repairing persisted layouts. Older versions
  * could persist the same logical surface with a new id and without a
  * logicalKey, so id alone is not safe here.
  */
 function surfaceDeduplicationKey(surface: WorkspaceSurface): string {
+  const shellRuntime = projectShellRuntimeId(surface);
+  if (shellRuntime) return `shell-runtime:${shellRuntime}`;
   if (surface.logicalKey) return `logical:${surface.logicalKey}`;
 
   const data = surface.data ?? {};
@@ -211,11 +235,7 @@ export function openSurface(
 ): WorkspaceModel {
   model = deduplicateWorkspaceSurfaces(model);
   const normalized = normalizeSurface(surface);
-  const existing = listSurfaces(model.root).find(
-    (candidate) =>
-      isSurfaceMatch(candidate, normalized.id) ||
-      surfaceLogicalKey(candidate) === surfaceLogicalKey(normalized),
-  );
+  const existing = findOpenSurface(model, normalized);
   if (existing) return setActiveSurface(model, existing.id);
   const stacks = listStacks(model.root);
   const target = (targetStackId && findStackById(model.root, targetStackId)) || stacks[0];
@@ -236,11 +256,7 @@ export function ensureSurface(
 ): WorkspaceModel {
   model = deduplicateWorkspaceSurfaces(model);
   const normalized = normalizeSurface(surface);
-  const existing = listSurfaces(model.root).find(
-    (candidate) =>
-      isSurfaceMatch(candidate, normalized.id) ||
-      surfaceLogicalKey(candidate) === surfaceLogicalKey(normalized),
-  );
+  const existing = findOpenSurface(model, normalized);
   if (existing) {
     if (normalized.closable === false && existing.closable !== false) {
       return updateSurface(model, existing.id, { closable: false });
