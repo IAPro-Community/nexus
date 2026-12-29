@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 )
 
 const (
+	NexActionStatusApproved    = "APPROVED"
 	NexActionStatusProposed    = "PROPOSED"
 	NexActionStatusDenied      = "DENIED"
 	NexActionStatusExecuted    = "EXECUTED"
@@ -106,8 +108,31 @@ func (s *NexActionService) Receipts() []NexActionReceipt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]NexActionReceipt, len(s.receipts))
-	copy(out, s.receipts)
+	for i, receipt := range s.receipts {
+		out[i] = receipt.clone()
+	}
 	return out
+}
+
+func (r NexActionReceipt) clone() NexActionReceipt {
+	r.Params = maps.Clone(r.Params)
+	if r.CompletedAt != nil {
+		completed := *r.CompletedAt
+		r.CompletedAt = &completed
+	}
+	return r
+}
+
+// Keep the in-memory decision consistent with the last persisted receipt.
+// Once dispatched, a failed final write must preserve the unknown outcome.
+func (s *NexActionService) replaceLocked(index int, receipt NexActionReceipt) error {
+	previous := s.receipts[index]
+	s.receipts[index] = receipt.clone()
+	if err := s.saveLocked(); err != nil {
+		s.receipts[index] = previous
+		return err
+	}
+	return nil
 }
 
 func (s *NexActionService) saveLocked() error {
@@ -118,11 +143,21 @@ func (s *NexActionService) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.filePath + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(s.filePath), ".nex-receipts-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.filePath)
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(raw); err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), s.filePath)
 }
 
 func redactParams(in map[string]string) map[string]string {
@@ -176,11 +211,13 @@ func (s *NexActionService) Propose(actionID string, params map[string]string, no
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.receipts = append(s.receipts, r)
+	previous := s.receipts
+	s.receipts = append(s.receipts, r.clone())
 	if len(s.receipts) > nexActionMaxReceipts {
 		s.receipts = append([]NexActionReceipt{}, s.receipts[len(s.receipts)-nexActionMaxReceipts:]...)
 	}
 	if err := s.saveLocked(); err != nil {
+		s.receipts = previous
 		return NexActionReceipt{}, err
 	}
 	return r, nil
@@ -204,7 +241,7 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 	if idx < 0 {
 		return NexActionReceipt{}, ErrNexReceiptUnknown
 	}
-	r := s.receipts[idx]
+	r := s.receipts[idx].clone()
 	if r.Status != NexActionStatusProposed {
 		return r, nil
 	}
@@ -217,13 +254,24 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 	case !approved:
 		r.Status = NexActionStatusDenied
 		r.Summary = "denied by user"
+	case now.Before(r.CreatedAt) || !now.Before(r.CreatedAt.Add(5*time.Minute)):
+		r.Status = NexActionStatusUnavailable
+		r.Summary = "proposal expired"
 	case exec == nil:
 		r.Status = NexActionStatusUnavailable
 		r.Summary = "no canonical executor configured"
 	default:
-		status, summary := exec(spec, r.Params)
+		// Persist an uncertain outcome before dispatch. If the process stops
+		// after the action, a repeated confirmation cannot run it again.
+		pending := r
+		pending.Status = NexActionStatusUnavailable
+		pending.Summary = "execution outcome unknown"
+		if err := s.replaceLocked(idx, pending); err != nil {
+			return r, err
+		}
+		status, summary := exec(spec, maps.Clone(r.Params))
 		switch status {
-		case NexActionStatusExecuted, NexActionStatusFailed, NexActionStatusUnavailable:
+		case NexActionStatusApproved, NexActionStatusExecuted, NexActionStatusFailed, NexActionStatusUnavailable:
 			r.Status = status
 		default:
 			r.Status = NexActionStatusFailed
@@ -231,9 +279,8 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 		r.Summary = trimValidUTF8(security.Redact(summary), 300)
 	}
 	r.CompletedAt = &done
-	s.receipts[idx] = r
-	if err := s.saveLocked(); err != nil {
-		return r, fmt.Errorf("persist receipt: %w", err)
+	if err := s.replaceLocked(idx, r); err != nil {
+		return s.receipts[idx].clone(), fmt.Errorf("persist receipt: %w", err)
 	}
 	return r, nil
 }

@@ -77,3 +77,90 @@ func nexActionContains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestNexActionExpiryAndImmutableTarget(t *testing.T) {
+	now := time.Now()
+	svc := NewNexActionService(filepath.Join(t.TempDir(), "receipts.json"))
+	for _, age := range []time.Duration{time.Minute, 5 * time.Minute} {
+		proposal, err := svc.Propose("open_nexus_surface", map[string]string{"target": "agents"}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proposal.Params["target"] = "changed"
+		svc.Receipts()[0].Params["target"] = "changed"
+		called := false
+		receipt, err := svc.Confirm(proposal.ReceiptID, true, func(_ NexActionSpec, params map[string]string) (string, string) {
+			called = true
+			if params["target"] != "agents" {
+				t.Fatal(params)
+			}
+			return NexActionStatusApproved, "accepted"
+		}, now.Add(age))
+		if err != nil || called != (age < 5*time.Minute) || receipt.Status == NexActionStatusExecuted {
+			t.Fatal(receipt, err)
+		}
+	}
+}
+
+func TestNexActionReceiptWriteFailuresPreserveLastRecordedState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "receipts.json")
+	svc := NewNexActionService(path)
+	now := time.Now().UTC()
+	proposal, err := svc.Propose("open_nexus_surface", map[string]string{"target": "agents"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A regular file cannot be the directory of another receipt file.
+	blocked := filepath.Join(path, "blocked")
+	svc.filePath = blocked
+	if _, err := svc.Propose("read_model_catalog", nil, now); err == nil || len(svc.Receipts()) != 1 {
+		t.Fatal("failed proposal leaked into the ledger")
+	}
+	calls := 0
+	exec := func(NexActionSpec, map[string]string) (string, string) {
+		calls++
+		// Only the post-dispatch write fails.
+		svc.filePath = blocked
+		return NexActionStatusApproved, "accepted"
+	}
+	for _, approve := range []bool{false, true} {
+		receipt, err := svc.Confirm(proposal.ReceiptID, approve, exec, now)
+		if err == nil || receipt.Status != NexActionStatusProposed || calls != 0 {
+			t.Fatalf("decision escaped before durable record: %+v, err=%v calls=%d", receipt, err, calls)
+		}
+		receipt.Params["target"] = "changed"
+		if got := svc.Receipts()[0]; got.Status != NexActionStatusProposed || got.Params["target"] != "agents" {
+			t.Fatalf("failed decision changed the stored proposal: %+v", got)
+		}
+	}
+	svc.filePath = path
+	receipt, err := svc.Confirm(proposal.ReceiptID, true, exec, now)
+	if err == nil || receipt.Status != NexActionStatusUnavailable || receipt.CompletedAt != nil || calls != 1 {
+		t.Fatalf("failed final write reported completion: %+v, err=%v calls=%d", receipt, err, calls)
+	}
+	for _, current := range []*NexActionService{svc, NewNexActionService(path)} {
+		again, err := current.Confirm(proposal.ReceiptID, true, exec, now)
+		if err != nil || again.Status != NexActionStatusUnavailable || again.Summary != "execution outcome unknown" || calls != 1 {
+			t.Fatalf("ambiguous dispatch was retried or lost: %+v, err=%v calls=%d", again, err, calls)
+		}
+	}
+}
+
+func TestNexActionCompletionTimeIsImmutable(t *testing.T) {
+	svc := NewNexActionService(filepath.Join(t.TempDir(), "receipts.json"))
+	now := time.Now().UTC()
+	proposal, err := svc.Propose("delegate_agent_task", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := svc.Confirm(proposal.ReceiptID, false, nil, now)
+	if err != nil || receipt.CompletedAt == nil {
+		t.Fatal(receipt, err)
+	}
+	*receipt.CompletedAt = time.Time{}
+	*svc.Receipts()[0].CompletedAt = time.Time{}
+	replay, err := svc.Confirm(proposal.ReceiptID, true, nil, now)
+	if err != nil || replay.Status != NexActionStatusDenied || !replay.CompletedAt.Equal(now) {
+		t.Fatal(replay, err)
+	}
+}

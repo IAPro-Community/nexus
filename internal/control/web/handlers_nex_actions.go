@@ -39,7 +39,8 @@ func (h *NexusHandler) handleNexActionPropose(w http.ResponseWriter, r *http.Req
 		ActionID string            `json:"action_id"`
 		Params   map[string]string `json:"params"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	if err := decoder.Decode(&body); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		writeError(w, http.StatusBadRequest, "invalid action payload")
 		return
 	}
@@ -67,16 +68,12 @@ func (h *NexusHandler) handleNexActionConfirm(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	var body struct {
-		ReceiptID string `json:"receipt_id"`
-		Approved  bool   `json:"approved"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+	receiptID, approved, valid := readNexActionDecision(http.MaxBytesReader(w, r.Body, 1<<16))
+	if !valid {
 		writeError(w, http.StatusBadRequest, "invalid confirmation payload")
 		return
 	}
-	ctxReq := r
-	receipt, err := h.nexActions.Confirm(body.ReceiptID, body.Approved, h.nexActionExecutor(ctxReq), time.Now().UTC())
+	receipt, err := h.nexActions.Confirm(receiptID, approved, h.nexActionExecutor(r), time.Now().UTC())
 	if errors.Is(err, nexus.ErrNexReceiptUnknown) {
 		writeError(w, http.StatusNotFound, "receipt not found")
 		return
@@ -86,6 +83,39 @@ func (h *NexusHandler) handleNexActionConfirm(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"receipt": receipt})
+}
+
+// A decision is single-use. Missing, null or conflicting fields must not
+// consume the proposal, and no second JSON value may follow the decision.
+func readNexActionDecision(body io.Reader) (receiptID string, approved, valid bool) {
+	decoder := json.NewDecoder(body)
+	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
+		return "", false, false
+	}
+	var id *string
+	var decision *bool
+	for decoder.More() {
+		field, err := decoder.Token()
+		if err != nil {
+			return "", false, false
+		}
+		switch field {
+		case "receipt_id":
+			if id != nil || decoder.Decode(&id) != nil || id == nil || strings.TrimSpace(*id) == "" {
+				return "", false, false
+			}
+		case "approved":
+			if decision != nil || decoder.Decode(&decision) != nil || decision == nil {
+				return "", false, false
+			}
+		default:
+			return "", false, false
+		}
+	}
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || id == nil || decision == nil || decoder.Decode(&struct{}{}) != io.EOF {
+		return "", false, false
+	}
+	return *id, *decision, true
 }
 
 // nexActionExecutor routes every allowlisted action to its canonical owner.

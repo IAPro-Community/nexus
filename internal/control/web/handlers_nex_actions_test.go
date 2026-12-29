@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
@@ -91,5 +93,26 @@ func TestNexActionEndpoints(t *testing.T) {
 	}
 	if res, _ := do(http.MethodGet, "/api/v1/nex/actions", nil, false); res.StatusCode != http.StatusOK {
 		t.Fatalf("list expected 200, got %d", res.StatusCode)
+	}
+}
+
+func TestNexActionAmbiguousConfirmationDoesNotConsumeProposal(t *testing.T) {
+	h := &NexusHandler{nexActions: nexus.NewNexActionService(filepath.Join(t.TempDir(), "receipts.json"))}
+	proposal, err := h.nexActions.Propose("delegate_agent_task", nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := `{"receipt_id":"` + proposal.ReceiptID + `"`
+	for _, suffix := range []string{
+		`}`, `,"approved":null}`, `,"approved":false,"approved":true}`,
+		`,"approved":true,"receipt_id":"other"}`, `,"approved":true,"params":{}}`,
+		`,"approved":true} {}`, `,"approved":true}` + strings.Repeat(" ", 1<<16),
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/nex/actions/confirm", strings.NewReader(prefix+suffix))
+		h.handleNexActionConfirm(w, r)
+		if w.Code != http.StatusBadRequest || h.nexActions.Receipts()[0].Status != nexus.NexActionStatusProposed {
+			t.Fatalf("invalid decision consumed the receipt: HTTP %d %s", w.Code, w.Body.String())
+		}
 	}
 }
