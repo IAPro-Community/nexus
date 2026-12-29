@@ -28,6 +28,10 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		loads.Add(1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		worker := ""
+		if r.URL.Query().Get("worker") == "1" {
+			worker = `<script>const w=new Worker(URL.createObjectURL(new Blob(["onmessage=()=>postMessage('ready')"],{type:'text/javascript'})));w.onmessage=()=>w.terminate();w.postMessage('start');</script>`
+		}
 		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Reviewed title</title><link rel="icon" href="data:,"></head><body>
 			<p>Public article</p><p>editor@example.org</p>
 			<form><label>Private label</label><input value="Private input"><textarea>Private textarea</textarea></form>
@@ -35,7 +39,7 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 			<p style="opacity:0">Private opacity</p><p aria-hidden="true">Private accessible</p>
 			<a href="/forbidden">Public link</a>
 			<script>document.createTreeWalker = () => { throw Error('page script') }</script>
-		</body></html>`)
+			`+worker+`</body></html>`)
 	}))
 	t.Cleanup(server.Close)
 	m := NewManager()
@@ -50,6 +54,9 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	if !ok {
 		t.Fatal("missing fixture session")
 	}
+	if !s.researchTargetsSeen {
+		t.Fatal("Chromium target discovery is unavailable; research must fail closed")
+	}
 	onlyFixture := func(u *url.URL) bool { return u.Scheme+"://"+u.Host == server.URL }
 	var page NexResearchPage
 	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
@@ -59,7 +66,13 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 		}
 	}
 	if err != nil || page.URL != server.URL+"/guide" || page.Title != "Reviewed title" || page.Text != "" || page.DocumentID == "" {
-		t.Fatalf("fixture preview: %+v %v remote=%+v", page, err, s.researchRemoteIPs)
+		t.Fatalf("fixture preview: %+v %v remote=%+v unsafe=%+v targets=%t", page, err, s.researchRemoteIPs, s.researchUnsafe, s.researchTargetsSeen)
+	}
+	if !s.researchNetworkGuard {
+		t.Fatal("preview did not enable temporary network isolation")
+	}
+	if err := s.NexResearchCancel(ctx, "fixture"); err != nil || s.researchNetworkGuard {
+		t.Fatalf("cancel did not restore network behavior: active=%t err=%v", s.researchNetworkGuard, err)
 	}
 	if _, err = s.NexResearchPreview(ctx, "fixture"); !errors.Is(err, ErrNexResearchUnavailable) {
 		t.Fatal("production preview allowed loopback")
@@ -70,6 +83,133 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	read, err := s.nexResearchPage(ctx, "fixture", &page, onlyFixture, func(string) bool { return true })
 	if err != nil || read.DocumentID != page.DocumentID || read.Text != "Public article\n[REDACTED_EMAIL]\nPublic link" || read.Truncated || loads.Load() != 1 {
 		t.Fatalf("unexpected fixture extraction %+v, loads=%d, err=%v", read, loads.Load(), err)
+	}
+
+	workerInfo, err := m.Create(ctx, "fixture", server.URL+"/guide")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerSession, ok := m.Get(workerInfo.ID)
+	if !ok {
+		t.Fatal("missing worker fixture session")
+	}
+	// Let the target monitor sit idle beyond the command setup deadline before
+	// creating a worker. The long lived event stream must still observe it.
+	time.Sleep(9 * time.Second)
+	if !workerSession.researchTargetsSeen {
+		t.Fatal("Chromium target monitor stopped during an idle period")
+	}
+	var workerResult struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	workerSession.mu.Lock()
+	workerErr := workerSession.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    `new Promise(resolve=>{const w=new Worker(URL.createObjectURL(new Blob(["onmessage=()=>postMessage('ready')"],{type:'text/javascript'})));window.__nexTestWorker=w;w.onmessage=()=>resolve('started');w.postMessage('start')})`,
+		"returnByValue": true, "awaitPromise": true,
+	}, &workerResult)
+	workerSession.mu.Unlock()
+	if workerErr != nil || workerResult.Result.Value != "started" {
+		t.Fatalf("could not start the page worker fixture: %+v %v", workerResult, workerErr)
+	}
+	workerBlocked := false
+	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
+		_, _ = workerSession.nexResearchPage(ctx, "fixture", nil, onlyFixture, func(string) bool { return true })
+		workerSession.mu.Lock()
+		workerBlocked = strings.HasPrefix(workerSession.researchUnsafe.source, "Target.") && strings.Contains(workerSession.researchUnsafe.source, "worker:")
+		workerSession.mu.Unlock()
+		if workerBlocked {
+			break
+		}
+	}
+	if !workerBlocked {
+		t.Fatal("page worker target was not associated with the current research session")
+	}
+
+	popupInfo, err := m.Create(ctx, "fixture", server.URL+"/popup-source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	popupSession, ok := m.Get(popupInfo.ID)
+	if !ok {
+		t.Fatal("missing popup fixture session")
+	}
+	createResearchBrowserTarget(t, popupSession, server.URL+"/popup")
+	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(25 * time.Millisecond) {
+		if popupSession.researchTargetUnsafe.Load() {
+			break
+		}
+	}
+	if !popupSession.researchTargetUnsafe.Load() {
+		t.Fatal("additional Chromium page target was not associated with the research session")
+	}
+	if _, err := popupSession.NexResearchPreview(ctx, "fixture"); !errors.Is(err, ErrNexResearchUnavailable) {
+		t.Fatalf("research accepted content while a popup target existed: %v", err)
+	}
+
+	monitorInfo, err := m.Create(ctx, "fixture", server.URL+"/monitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitorSession, ok := m.Get(monitorInfo.ID)
+	if !ok {
+		t.Fatal("missing monitor fixture session")
+	}
+	if err := monitorSession.researchTargetConn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for until := time.Now().Add(time.Second); time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
+		if !monitorSession.researchTargetMonitorHealthy.Load() {
+			break
+		}
+	}
+	if monitorSession.researchTargetMonitorHealthy.Load() {
+		t.Fatal("closed Browser target monitor remained marked healthy")
+	}
+	if _, err := monitorSession.NexResearchPreview(ctx, "fixture"); !errors.Is(err, ErrNexResearchUnavailable) {
+		t.Fatalf("research continued after target monitor loss: %v", err)
+	}
+}
+
+func createResearchBrowserTarget(t *testing.T, session *Session, targetURL string) {
+	t.Helper()
+	pageURL, err := url.Parse(session.wsURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserURL, err := findBrowser(pageURL.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, _, err := (&websocket.Dialer{HandshakeTimeout: 2 * time.Second}).Dial(browserURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.WriteJSON(map[string]any{
+		"id": 1, "method": "Target.createTarget", "params": map[string]any{"url": targetURL},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		var response struct {
+			ID    int `json:"id"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := conn.ReadJSON(&response); err != nil {
+			t.Fatal(err)
+		}
+		if response.ID != 1 {
+			continue
+		}
+		if response.Error != nil {
+			t.Fatal(response.Error.Message)
+		}
+		return
 	}
 }
 
@@ -148,6 +288,16 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 				"response": map[string]any{"url": "https://private.example.org/embed", "remoteIPAddress": "192.168.1.2"},
 			},
 		},
+		{
+			name: "public proxy endpoint",
+			event: map[string]any{
+				"frameId": "main", "loaderId": "main-loader", "type": "Image",
+				"response": map[string]any{
+					"url": "https://assets.example.org/image.png", "remoteIPAddress": "8.8.8.8",
+					"timing": map[string]any{"proxyStart": 0, "proxyEnd": 1},
+				},
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Session{}
@@ -171,10 +321,58 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 			t.Errorf("unverified transport is not classified: %s", event)
 			continue
 		}
-		s.markResearchUnverifiableResponse()
+		s.markResearchUnverifiableResponse(event)
 		if s.researchResponsesArePublic(publicResearchIP) {
 			t.Errorf("unverified transport did not block page reads: %s", event)
 		}
+	}
+	targetSession := &Session{researchMainTargetID: "main-page"}
+	for _, targetType := range []string{"worker", "shared_worker", "service_worker"} {
+		raw, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "child", "type": targetType, "url": "https://docs.example.org/worker.js"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !isResearchUnverifiableTarget(targetSession, raw) {
+			t.Errorf("worker target was not classified: %s", targetType)
+		}
+	}
+	extensionTarget, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "extension-worker", "type": "service_worker", "url": "chrome-extension://abc/background.js"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isResearchUnverifiableTarget(targetSession, extensionTarget) {
+		t.Fatal("extension worker without a disabled-extensions guarantee was accepted")
+	}
+	if isResearchUnverifiableTarget(&Session{researchExtensionsDisabled: true}, extensionTarget) {
+		t.Fatal("extension worker blocked research after extensions were disabled at launch")
+	}
+	mainPage, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "main-page", "type": "page", "url": "https://docs.example.org/"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isResearchUnverifiableTarget(targetSession, mainPage) {
+		t.Fatal("main page target was rejected")
+	}
+	popupPage, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "popup-page", "type": "page", "url": "https://docs.example.org/popup"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isResearchUnverifiableTarget(targetSession, popupPage) {
+		t.Fatal("additional page target did not block page research")
+	}
+	unknownTarget, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "unknown", "type": "new-target-type", "url": "https://docs.example.org/"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isResearchUnverifiableTarget(targetSession, unknownTarget) {
+		t.Fatal("unknown target type did not block page research")
+	}
+	browserUITarget, err := json.Marshal(map[string]any{"targetInfo": map[string]any{"targetId": "browser-ui", "type": "browser_ui", "url": "chrome://newtab/"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isResearchUnverifiableTarget(targetSession, browserUITarget) {
+		t.Fatal("isolated browser UI target blocked page research")
 	}
 
 	s := &Session{
@@ -184,7 +382,10 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 	}
 	publicNavigation, err := json.Marshal(map[string]any{
 		"frameId": "main", "loaderId": "new-loader", "type": "Document",
-		"response": map[string]any{"url": "https://docs.example.org/guide", "remoteIPAddress": "8.8.8.8"},
+		"response": map[string]any{
+			"url": "https://docs.example.org/guide", "remoteIPAddress": "8.8.8.8",
+			"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +396,10 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 	}
 	privateNavigation, err := json.Marshal(map[string]any{
 		"frameId": "main", "loaderId": "next-loader", "type": "Document",
-		"response": map[string]any{"url": "https://docs.example.org/guide", "remoteIPAddress": "10.0.0.2"},
+		"response": map[string]any{
+			"url": "https://docs.example.org/guide", "remoteIPAddress": "10.0.0.2",
+			"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +408,115 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 	if s.researchResponsesArePublic(publicResearchIP) {
 		t.Fatal("a private top-level navigation was accepted after marker reset")
 	}
+}
+
+func TestNexResearchNetworkGuardExpires(t *testing.T) {
+	s, _ := researchFixture(t, "loader", "https://docs.example.org/guide", "Reviewed", false)
+	s.mu.Lock()
+	if err := s.enableResearchNetworkGuardLocked(t.Context()); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	s.scheduleResearchNetworkGuardLocked(10 * time.Millisecond)
+	s.mu.Unlock()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		active := s.researchNetworkGuard
+		s.mu.Unlock()
+		if !active {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("temporary network guard remained active after expiry")
+}
+
+func TestNexResearchGuardRetriesPartialRestore(t *testing.T) {
+	var bypassFalseCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var upgrader websocket.Upgrader
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade: %v", err)
+			return
+		}
+		defer conn.Close()
+		for {
+			var request struct {
+				ID     int    `json:"id"`
+				Method string `json:"method"`
+				Params struct {
+					Bypass   bool `json:"bypass"`
+					BlockP2P bool `json:"blockP2P"`
+				} `json:"params"`
+			}
+			if err := conn.ReadJSON(&request); err != nil {
+				return
+			}
+			response := map[string]any{"id": request.ID, "result": map[string]any{}}
+			if request.Method == "Network.emulateNetworkConditionsByRule" && request.Params.BlockP2P {
+				response = map[string]any{"id": request.ID, "error": map[string]string{"message": "unsupported blockP2P"}}
+			}
+			if request.Method == "Network.setBypassServiceWorker" && !request.Params.Bypass && bypassFalseCalls.Add(1) == 1 {
+				response = map[string]any{"id": request.ID, "error": map[string]string{"message": "temporary restore failure"}}
+			}
+			if err := conn.WriteJSON(response); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	s := &Session{
+		info:  Info{ID: "session", ProjectID: "project"},
+		wsURL: "ws" + strings.TrimPrefix(server.URL, "http"),
+	}
+	s.mu.Lock()
+	if err := s.enableResearchNetworkGuardLocked(t.Context()); !errors.Is(err, ErrNexResearchUnavailable) {
+		s.mu.Unlock()
+		t.Fatalf("partial guard setup did not fail closed: %v", err)
+	}
+	if !s.researchNetworkGuard || s.researchNetworkGuardReady {
+		s.mu.Unlock()
+		t.Fatal("partial setup was not tracked as pending restoration")
+	}
+	s.scheduleResearchNetworkGuardLocked(10 * time.Millisecond)
+	s.mu.Unlock()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		active := s.researchNetworkGuard
+		s.mu.Unlock()
+		if !active {
+			if bypassFalseCalls.Load() < 2 {
+				t.Fatalf("partial guard was not retried: calls=%d", bypassFalseCalls.Load())
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("partial guard cleanup was not retried")
+}
+
+func TestNexResearchGuardStopsWhenBrowserExits(t *testing.T) {
+	done := make(chan struct{})
+	close(done)
+	s := &Session{done: done, researchNetworkGuard: true, researchNetworkGuardReady: true}
+	s.mu.Lock()
+	s.scheduleResearchNetworkGuardLocked(10 * time.Millisecond)
+	s.mu.Unlock()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		active := s.researchNetworkGuard
+		timer := s.researchGuardTimer
+		s.mu.Unlock()
+		if !active && timer == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("network guard retry timer remained active after Chromium exited")
 }
 
 func researchFixture(t *testing.T, loader, raw, title string, changeDuringRead bool) (*Session, *atomic.Int32) {
@@ -235,6 +548,10 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 			}
 			var result any
 			switch request.Method {
+			case "Network.setBypassServiceWorker", "Network.emulateNetworkConditionsByRule":
+				result = map[string]any{}
+			case "Target.getTargets":
+				result = map[string]any{"targetInfos": []any{}}
 			case "Page.getFrameTree":
 				frame := researchFrame{ID: "main", Loader: loader, URL: raw, Mime: "text/html"}
 				if changeDuringRead && reads.Load() > 0 {
@@ -265,7 +582,10 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 					"method": "Network.responseReceived",
 					"params": map[string]any{
 						"frameId": "main", "loaderId": loader, "type": "Document",
-						"response": map[string]any{"url": raw, "remoteIPAddress": remoteIP},
+						"response": map[string]any{
+							"url": raw, "remoteIPAddress": remoteIP,
+							"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+						},
 					},
 				}); err != nil {
 					return
@@ -277,7 +597,8 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 		}
 	}))
 	t.Cleanup(server.Close)
-	s := &Session{info: Info{ID: "session", ProjectID: "project", URL: "https://stale.example.org/", Title: "old"}, wsURL: "ws" + strings.TrimPrefix(server.URL, "http")}
+	s := &Session{info: Info{ID: "session", ProjectID: "project", URL: "https://stale.example.org/", Title: "old"}, wsURL: "ws" + strings.TrimPrefix(server.URL, "http"), researchTargetsSeen: true}
+	s.researchTargetMonitorHealthy.Store(true)
 	t.Cleanup(func() {
 		if s.cdpConn != nil {
 			_ = s.cdpConn.Close()

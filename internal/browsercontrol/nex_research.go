@@ -20,6 +20,8 @@ var (
 	ErrNexResearchChanged     = errors.New("browser page changed since review")
 )
 
+const researchNetworkGuardTTL = 90 * time.Second
+
 type researchDocumentResponse struct {
 	frameID string
 	url     string
@@ -28,6 +30,7 @@ type researchDocumentResponse struct {
 
 type researchUnsafeResponse struct {
 	remote       string
+	source       string
 	unverifiable bool
 }
 
@@ -75,10 +78,8 @@ func publicResearchIP(raw string) bool {
 	return true
 }
 
-func (s *Session) markResearchUnverifiableResponse() {
-	if s.researchUnsafe == (researchUnsafeResponse{}) {
-		s.researchUnsafe.unverifiable = true
-	}
+func (s *Session) markResearchUnverifiableResponse(source string) {
+	s.researchUnsafe = researchUnsafeResponse{source: source, unverifiable: true}
 }
 
 func isResearchUnverifiableNetworkEvent(method string) bool {
@@ -87,6 +88,63 @@ func isResearchUnverifiableNetworkEvent(method string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func isResearchUnverifiableTarget(s *Session, raw json.RawMessage) bool {
+	return researchUnverifiableTargetType(s, raw) != ""
+}
+
+func researchUnverifiableTargetType(s *Session, raw json.RawMessage) string {
+	var event struct {
+		TargetInfo struct {
+			TargetID string `json:"targetId"`
+			Type     string `json:"type"`
+			URL      string `json:"url"`
+		} `json:"targetInfo"`
+	}
+	if json.Unmarshal(raw, &event) != nil {
+		return "unparseable"
+	}
+	return researchUnverifiableTargetInfoForSession(s, event.TargetInfo.Type, event.TargetInfo.URL, event.TargetInfo.TargetID)
+}
+
+func researchUnverifiableTargetInfoForSession(s *Session, targetType, targetURL, targetID string) string {
+	if targetType == "page" {
+		if s != nil && s.researchMainTargetID != "" && targetID == s.researchMainTargetID {
+			return ""
+		}
+		return "page:additional"
+	}
+	classified := researchUnverifiableTargetInfo(targetType, targetURL)
+	// Chromium launches this profile with --disable-extensions. Component
+	// extension targets may still be reported, but cannot inject into the page.
+	if s != nil && s.researchExtensionsDisabled && strings.HasSuffix(classified, ":chrome-extension") {
+		return ""
+	}
+	return classified
+}
+
+func researchUnverifiableTargetInfo(targetType, targetURL string) string {
+	switch targetType {
+	case "browser_ui":
+		return ""
+	case "worker", "shared_worker", "service_worker":
+		parsed, err := url.Parse(targetURL)
+		if err != nil || parsed.Scheme == "" {
+			return targetType + ":unresolved"
+		}
+		if parsed.Scheme == "chrome" || parsed.Scheme == "devtools" {
+			return ""
+		}
+		return targetType + ":" + parsed.Scheme
+	case "iframe":
+		return "iframe"
+	default:
+		if targetType == "" {
+			return "target:unresolved"
+		}
+		return "target:" + targetType
 	}
 }
 
@@ -104,28 +162,34 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 			FromDiskCache     bool   `json:"fromDiskCache"`
 			FromServiceWorker bool   `json:"fromServiceWorker"`
 			FromPrefetchCache bool   `json:"fromPrefetchCache"`
+			Timing            *struct {
+				ProxyStart *float64 `json:"proxyStart"`
+				ProxyEnd   *float64 `json:"proxyEnd"`
+			} `json:"timing"`
 		} `json:"response"`
 	}
 	if json.Unmarshal(raw, &event) != nil {
-		s.markResearchUnverifiableResponse()
+		s.markResearchUnverifiableResponse("invalid response event")
 		return
 	}
 	parsed, parseErr := url.Parse(event.Response.URL)
 	if parseErr != nil {
-		s.markResearchUnverifiableResponse()
+		s.markResearchUnverifiableResponse("invalid response URL")
 		return
 	}
 	if parsed.Scheme == "about" || parsed.Scheme == "blob" || parsed.Scheme == "data" {
 		return
 	}
 	if event.FrameID == "" {
-		s.markResearchUnverifiableResponse()
+		s.markResearchUnverifiableResponse("response without frame")
 		return
 	}
 	remote := event.Response.RemoteIPAddress
 	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache {
 		remote = ""
 	}
+	proxyUnverified := event.Response.Timing == nil || event.Response.Timing.ProxyStart == nil || event.Response.Timing.ProxyEnd == nil ||
+		*event.Response.Timing.ProxyStart >= 0 || *event.Response.Timing.ProxyEnd >= 0
 	if event.Type == "Document" && event.LoaderID != "" {
 		if event.FrameID == s.researchMainFrameID && s.researchMainLoaderID != "" && event.LoaderID != s.researchMainLoaderID {
 			s.researchUnsafe = researchUnsafeResponse{}
@@ -144,16 +208,16 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 		}
 	}
 	unsafe := false
-	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache {
+	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache || proxyUnverified {
 		unsafe = true
 	} else if !publicResearchIP(remote) {
 		unsafe = true
 	}
 	if unsafe && s.researchUnsafe == (researchUnsafeResponse{}) {
-		if remote == "" {
-			s.researchUnsafe.unverifiable = true
+		if remote == "" || proxyUnverified {
+			s.researchUnsafe = researchUnsafeResponse{source: "response address or route unverifiable", unverifiable: true}
 		} else {
-			s.researchUnsafe.remote = remote
+			s.researchUnsafe = researchUnsafeResponse{remote: remote, source: "private response address"}
 		}
 	}
 }
@@ -178,6 +242,107 @@ func (s *Session) NexResearchPreview(ctx context.Context, projectID string) (Nex
 // It never follows links or changes the current tab, focus, scroll or lease.
 func (s *Session) NexResearchRead(ctx context.Context, projectID string, expected NexResearchPage) (NexResearchPage, error) {
 	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin, publicResearchIP)
+}
+
+func (s *Session) enableResearchNetworkGuardLocked(ctx context.Context) error {
+	if s.researchNetworkGuard {
+		if s.researchNetworkGuardReady {
+			return nil
+		}
+		return ErrNexResearchUnavailable
+	}
+	// Mark cleanup as pending before sending either command. A transport error
+	// does not tell us whether Chromium applied the command before disconnecting.
+	s.researchNetworkGuard = true
+	if err := s.call(ctx, "Network.setBypassServiceWorker", map[string]any{"bypass": true}, nil); err != nil {
+		var protocolErr cdpProtocolError
+		if errors.As(err, &protocolErr) {
+			s.researchNetworkGuard = false
+			return ErrNexResearchUnavailable
+		}
+		s.scheduleResearchNetworkGuardLocked(5 * time.Second)
+		return ErrNexResearchUnavailable
+	}
+	if err := s.call(ctx, "Network.emulateNetworkConditionsByRule", map[string]any{
+		"matchedNetworkConditions": []any{}, "blockP2P": true,
+	}, nil); err != nil {
+		var protocolErr cdpProtocolError
+		if errors.As(err, &protocolErr) {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if s.call(cleanupCtx, "Network.setBypassServiceWorker", map[string]any{"bypass": false}, nil) == nil {
+				s.researchNetworkGuard = false
+				return ErrNexResearchUnavailable
+			}
+		}
+		s.scheduleResearchNetworkGuardLocked(5 * time.Second)
+		return ErrNexResearchUnavailable
+	}
+	s.researchNetworkGuardReady = true
+	s.scheduleResearchNetworkGuardLocked(researchNetworkGuardTTL)
+	return nil
+}
+
+func (s *Session) disableResearchNetworkGuardLocked(ctx context.Context) error {
+	if !s.researchNetworkGuard {
+		return nil
+	}
+	s.researchNetworkGuardReady = false
+	firstErr := s.call(ctx, "Network.setBypassServiceWorker", map[string]any{"bypass": false}, nil)
+	secondErr := s.call(ctx, "Network.emulateNetworkConditionsByRule", map[string]any{
+		"matchedNetworkConditions": []any{}, "blockP2P": false,
+	}, nil)
+	if firstErr != nil || secondErr != nil {
+		s.scheduleResearchNetworkGuardLocked(5 * time.Second)
+		return ErrNexResearchUnavailable
+	}
+	s.researchNetworkGuard = false
+	s.researchNetworkGuardReady = false
+	if s.researchGuardTimer != nil {
+		s.researchGuardTimer.Stop()
+		s.researchGuardTimer = nil
+	}
+	s.researchGuardEpoch++
+	return nil
+}
+
+func (s *Session) scheduleResearchNetworkGuardLocked(delay time.Duration) {
+	if s.researchGuardTimer != nil {
+		s.researchGuardTimer.Stop()
+	}
+	s.researchGuardEpoch++
+	epoch := s.researchGuardEpoch
+	s.researchGuardTimer = time.AfterFunc(delay, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if epoch != s.researchGuardEpoch || !s.researchNetworkGuard {
+			return
+		}
+		if s.done != nil {
+			select {
+			case <-s.done:
+				s.researchNetworkGuard = false
+				s.researchNetworkGuardReady = false
+				s.researchGuardTimer = nil
+				s.researchGuardEpoch++
+				return
+			default:
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = s.disableResearchNetworkGuardLocked(ctx)
+	})
+}
+
+// NexResearchCancel restores Browser network behavior when a review is canceled.
+func (s *Session) NexResearchCancel(ctx context.Context, projectID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() != nil || s.closed || s.info.ProjectID != projectID {
+		return ErrNexResearchUnavailable
+	}
+	return s.disableResearchNetworkGuardLocked(ctx)
 }
 
 var (
@@ -238,8 +403,31 @@ func (s *Session) researchFrameLocked(ctx context.Context) (researchFrameTree, e
 	return result.Tree, nil
 }
 
+func (s *Session) researchTargetsAreSafeLocked(ctx context.Context) bool {
+	if !s.researchTargetsSeen || !s.researchTargetMonitorHealthy.Load() || s.researchTargetUnsafe.Load() {
+		return false
+	}
+	var result struct {
+		TargetInfos []struct {
+			TargetID string `json:"targetId"`
+			Type     string `json:"type"`
+			URL      string `json:"url"`
+		} `json:"targetInfos"`
+	}
+	if s.call(ctx, "Target.getTargets", map[string]any{}, &result) != nil {
+		return false
+	}
+	for _, target := range result.TargetInfos {
+		if targetType := researchUnverifiableTargetInfoForSession(s, target.Type, target.URL, target.TargetID); targetType != "" {
+			s.researchTargetUnsafe.Store(true)
+			s.markResearchUnverifiableResponse("Target.getTargets:" + targetType)
+		}
+	}
+	return true
+}
+
 func (s *Session) researchResponsesArePublic(allowRemote func(string) bool) bool {
-	return !s.researchUnsafe.unverifiable && (s.researchUnsafe.remote == "" || allowRemote(s.researchUnsafe.remote))
+	return !s.researchTargetUnsafe.Load() && !s.researchUnsafe.unverifiable && (s.researchUnsafe.remote == "" || allowRemote(s.researchUnsafe.remote))
 }
 
 type researchView struct {
@@ -307,6 +495,7 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ctx.Err() != nil || s.closed || s.info.ID == "" || strings.TrimSpace(projectID) == "" ||
+		!s.researchTargetsSeen || !s.researchTargetMonitorHealthy.Load() ||
 		s.info.ProjectID != projectID || s.info.OwnerRuntimeID != "" || s.previewOrigin != "" ||
 		(s.controller != "" && time.Now().Before(s.controllerUntil)) ||
 		(s.handoff.Status != "" && s.handoff.Status != "completed") {
@@ -314,6 +503,20 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if err := s.enableResearchNetworkGuardLocked(ctx); err != nil {
+		return NexResearchPage{}, err
+	}
+	keepNetworkGuard := false
+	defer func() {
+		if !keepNetworkGuard {
+			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cleanupCancel()
+			_ = s.disableResearchNetworkGuardLocked(cleanupCtx)
+		}
+	}()
+	if !s.researchTargetsAreSafeLocked(ctx) {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
 	tree, err := s.researchFrameLocked(ctx)
 	if err != nil {
 		return NexResearchPage{}, err
@@ -360,8 +563,12 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 		page.Truncated = view.Truncated
 	}
 	last, err := s.researchFrameLocked(ctx)
-	if err != nil || !reflect.DeepEqual(last, tree) || !s.researchResponsesArePublic(allowRemote) || ctx.Err() != nil {
+	if err != nil || !reflect.DeepEqual(last, tree) || !s.researchTargetMonitorHealthy.Load() || !s.researchResponsesArePublic(allowRemote) || ctx.Err() != nil {
 		return NexResearchPage{}, ErrNexResearchChanged
+	}
+	if expected == nil {
+		s.scheduleResearchNetworkGuardLocked(researchNetworkGuardTTL)
+		keepNetworkGuard = true
 	}
 	return page, nil
 }

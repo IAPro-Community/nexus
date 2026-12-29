@@ -115,7 +115,10 @@ try {
   async function capture(name, focus) {
     for (const [width, height] of [
       [320, 568],
+      [390, 844],
       [768, 1024],
+      [1024, 768],
+      [1280, 800],
       [1440, 900],
     ]) {
       await page.setViewportSize({ width, height });

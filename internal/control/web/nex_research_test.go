@@ -12,8 +12,9 @@ import (
 )
 
 type researchFixture struct {
-	page  browsercontrol.NexResearchPage
-	reads int
+	page    browsercontrol.NexResearchPage
+	reads   int
+	cancels int
 }
 
 func (f *researchFixture) NexResearchPreview(context.Context, string) (browsercontrol.NexResearchPage, error) {
@@ -24,6 +25,10 @@ func (f *researchFixture) NexResearchRead(_ context.Context, _ string, expected 
 	page := f.page
 	page.Text = "private fixture"
 	return page, nil
+}
+func (f *researchFixture) NexResearchCancel(context.Context, string) error {
+	f.cancels++
+	return nil
 }
 
 func TestNexResearchConsent(t *testing.T) {
@@ -86,6 +91,9 @@ func TestNexResearchConsent(t *testing.T) {
 	ticket := send(owner, "preview", "", 200)
 	send(api.session(t, ""), "read", ticket, 409)
 	send(owner, "cancel", ticket, 200)
+	if tab.cancels != 1 {
+		t.Fatal("cancel did not restore browser network settings")
+	}
 	send(owner, "read", ticket, 409)
 	expired := svc.issue(researchGrant{owner: owner.ID, project: project, browser: id}, time.Now().Add(-2*time.Minute))
 	send(owner, "read", expired, 409)

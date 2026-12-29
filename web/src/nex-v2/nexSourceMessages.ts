@@ -4,7 +4,7 @@ const pt = {
   browser: 'Escolher página do Nexus Browser',
   inspect: 'Ver título e endereço da página {{number}}',
   disclosure:
-    'Ler até 12.000 caracteres visíveis desta página aberta. Conteúdo não confiável. A busca não envia arquivos, notas ou termos ao site.',
+    'Ler até 12 mil caracteres visíveis. Por 90 s, Browser ignora Service Workers e bloqueia novas conexões P2P. Dados anteriores podem permanecer. Conteúdo não confiável; a busca não envia dados ao site.',
   readOnce: 'Ler uma vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura em {{date}}',
@@ -50,7 +50,7 @@ const en: typeof pt = {
   browser: 'Choose a Nexus Browser page',
   inspect: 'Preview title and address of page {{number}}',
   disclosure:
-    'Read up to 12,000 visible characters from this open page. Untrusted content. Search sends no files, notes or terms to the site.',
+    'Read up to 12k visible characters. For 90 sec, Browser bypasses Service Workers and blocks new P2P connections. Earlier data may remain visible. Untrusted content; search sends no data to the site.',
   readOnce: 'Read once',
   cancelResearch: 'Cancel',
   captured: 'Captured {{date}}',
@@ -96,7 +96,7 @@ const es: typeof pt = {
   browser: 'Elegir página de Nexus Browser',
   inspect: 'Ver título y dirección de la página {{number}}',
   disclosure:
-    'Leer hasta 12.000 caracteres visibles de esta página abierta. Contenido no confiable. La búsqueda no envía archivos, notas ni términos al sitio.',
+    'Leer hasta 12 mil caracteres visibles. Por 90 s, Browser omite los Service Workers y bloquea nuevas conexiones P2P. Los datos anteriores pueden permanecer. Contenido no confiable; la búsqueda no envía datos al sitio.',
   readOnce: 'Leer una vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura del {{date}}',

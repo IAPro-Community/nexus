@@ -24,6 +24,7 @@ type nexResearchRequest struct {
 type researchTab interface {
 	NexResearchPreview(context.Context, string) (browsercontrol.NexResearchPage, error)
 	NexResearchRead(context.Context, string, browsercontrol.NexResearchPage) (browsercontrol.NexResearchPage, error)
+	NexResearchCancel(context.Context, string) error
 }
 
 type researchGrant struct {
@@ -157,6 +158,12 @@ func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Operation == "cancel" {
+		if tab := s.get(req.Browser); tab != nil {
+			if err := tab.NexResearchCancel(ctx, req.Project); err != nil {
+				writeError(w, 409, "page unavailable")
+				return
+			}
+		}
 		writeJSON(w, 200, map[string]bool{"canceled": true})
 		return
 	}

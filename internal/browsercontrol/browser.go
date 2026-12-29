@@ -21,12 +21,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
 const MaxSessions = 4
+const chromiumDisableExtensionsFlag = "--disable-extensions"
 
 type Info struct {
 	ID             string    `json:"id"`
@@ -133,30 +135,47 @@ type Action struct {
 }
 
 type Session struct {
-	mu                   sync.Mutex
-	info                 Info
-	previewOrigin        string
-	previewRegistry      *RuntimePreviewRegistry
-	previewViolation     bool
-	onPreviewViolation   func()
-	wsURL                string
-	cmd                  *exec.Cmd
-	done                 chan struct{}
-	directory            string
-	closed               bool
-	cdpConn              *websocket.Conn
-	cdpNextID            int
-	researchRemoteIPs    map[string]researchDocumentResponse
-	researchMainFrameID  string
-	researchMainLoaderID string
-	researchUnsafe       researchUnsafeResponse
-	controller           string
-	controllerUntil      time.Time
-	handoff              Handoff
-	streamMu             sync.Mutex
-	streamReaders        map[chan []byte]struct{}
-	streamCancel         context.CancelFunc
+	mu                           sync.Mutex
+	info                         Info
+	previewOrigin                string
+	previewRegistry              *RuntimePreviewRegistry
+	previewViolation             bool
+	onPreviewViolation           func()
+	wsURL                        string
+	cmd                          *exec.Cmd
+	done                         chan struct{}
+	directory                    string
+	closed                       bool
+	cdpConn                      *websocket.Conn
+	cdpNextID                    int
+	researchRemoteIPs            map[string]researchDocumentResponse
+	researchMainTargetID         string
+	researchExtensionsDisabled   bool
+	researchMainFrameID          string
+	researchMainLoaderID         string
+	researchUnsafe               researchUnsafeResponse
+	researchTargetsSeen          bool
+	researchTargetConn           *websocket.Conn
+	researchTargetNextID         int
+	researchTargetMonitorHealthy atomic.Bool
+	researchTargetUnsafe         atomic.Bool
+	researchNetworkGuard         bool
+	researchNetworkGuardReady    bool
+	researchGuardTimer           *time.Timer
+	researchGuardEpoch           uint64
+	controller                   string
+	controllerUntil              time.Time
+	handoff                      Handoff
+	streamMu                     sync.Mutex
+	streamReaders                map[chan []byte]struct{}
+	streamCancel                 context.CancelFunc
 }
+
+type cdpProtocolError struct {
+	message string
+}
+
+func (e cdpProtocolError) Error() string { return e.message }
 
 type Manager struct {
 	runtimeMu       sync.Mutex
@@ -352,6 +371,185 @@ func findPage(port string) (string, error) {
 	return "", errors.New("chromium has no debuggable page")
 }
 
+func findBrowser(port string) (string, error) {
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/json/version")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("DevTools returned %d", resp.StatusCode)
+	}
+	var version struct {
+		BrowserWebSocketURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&version); err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(version.BrowserWebSocketURL, "ws://127.0.0.1:"+port+"/devtools/browser/") {
+		return "", errors.New("chromium browser target is not loopback")
+	}
+	return version.BrowserWebSocketURL, nil
+}
+
+func researchPageTargetID(wsURL string) string {
+	parsed, err := url.Parse(wsURL)
+	if err != nil || !strings.HasPrefix(parsed.Path, "/devtools/page/") {
+		return ""
+	}
+	return strings.TrimPrefix(parsed.Path, "/devtools/page/")
+}
+
+func setupResearchTargetMonitor(ctx context.Context, port string, s *Session) bool {
+	url, err := findBrowser(port)
+	if err != nil {
+		return false
+	}
+	dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+	conn, _, err := dialer.DialContext(ctx, url, nil)
+	if err != nil {
+		return false
+	}
+	var nextID int
+	call := func(method string, params any) error {
+		nextID++
+		commandID := nextID
+		_ = conn.SetReadDeadline(time.Now().Add(8 * time.Second))
+		_ = conn.SetWriteDeadline(time.Now().Add(8 * time.Second))
+		if err := conn.WriteJSON(map[string]any{"id": commandID, "method": method, "params": params}); err != nil {
+			return err
+		}
+		for {
+			var msg struct {
+				ID     int             `json:"id"`
+				Method string          `json:"method"`
+				Params json.RawMessage `json:"params"`
+				Error  *struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if err := conn.ReadJSON(&msg); err != nil {
+				return err
+			}
+			if msg.Method != "" {
+				if err := handleResearchTargetEvent(s, conn, &nextID, msg.Method, msg.Params); err != nil {
+					return err
+				}
+				continue
+			}
+			if msg.ID != commandID {
+				continue
+			}
+			if msg.Error != nil {
+				return cdpProtocolError{message: msg.Error.Message}
+			}
+			return nil
+		}
+	}
+	if err := call("Target.setAutoAttach", map[string]any{
+		"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
+	}); err != nil {
+		_ = conn.Close()
+		return false
+	}
+	if err := call("Target.setDiscoverTargets", map[string]any{"discover": true}); err != nil {
+		_ = conn.Close()
+		return false
+	}
+	// The setup calls need bounded reads, but the event monitor must remain
+	// alive across idle periods. Leaving the setup deadline in place would
+	// silently stop worker observation after eight seconds.
+	if err := conn.SetReadDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return false
+	}
+	s.researchTargetConn = conn
+	s.researchTargetNextID = nextID
+	s.researchTargetMonitorHealthy.Store(true)
+	go s.readResearchTargetEvents(conn)
+	return true
+}
+
+func handleResearchTargetEvent(s *Session, conn *websocket.Conn, nextID *int, method string, params json.RawMessage) error {
+	if method == "Target.targetCreated" || method == "Target.targetInfoChanged" {
+		if targetType := researchUnverifiableTargetType(s, params); targetType != "" {
+			s.researchTargetUnsafe.Store(true)
+			s.mu.Lock()
+			s.markResearchUnverifiableResponse(method + ":" + targetType)
+			s.mu.Unlock()
+		}
+		return nil
+	}
+	if method != "Target.attachedToTarget" {
+		return nil
+	}
+	var event struct {
+		SessionID          string `json:"sessionId"`
+		WaitingForDebugger bool   `json:"waitingForDebugger"`
+		TargetInfo         struct {
+			TargetID string `json:"targetId"`
+			Type     string `json:"type"`
+			URL      string `json:"url"`
+		} `json:"targetInfo"`
+	}
+	if err := json.Unmarshal(params, &event); err != nil {
+		s.researchTargetUnsafe.Store(true)
+		s.mu.Lock()
+		s.markResearchUnverifiableResponse("unparseable attached target")
+		s.mu.Unlock()
+		return err
+	}
+	if targetType := researchUnverifiableTargetInfoForSession(s, event.TargetInfo.Type, event.TargetInfo.URL, event.TargetInfo.TargetID); targetType != "" {
+		s.researchTargetUnsafe.Store(true)
+		s.mu.Lock()
+		s.markResearchUnverifiableResponse(method + ":" + targetType)
+		s.mu.Unlock()
+	}
+	if !event.WaitingForDebugger || event.SessionID == "" {
+		return nil
+	}
+	*nextID = *nextID + 1
+	_ = conn.SetWriteDeadline(time.Now().Add(8 * time.Second))
+	return conn.WriteJSON(map[string]any{
+		"id": *nextID, "sessionId": event.SessionID,
+		"method": "Runtime.runIfWaitingForDebugger", "params": map[string]any{},
+	})
+}
+
+func (s *Session) readResearchTargetEvents(conn *websocket.Conn) {
+	for {
+		var msg struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := conn.ReadJSON(&msg); err != nil {
+			s.researchTargetMonitorHealthy.Store(false)
+			s.mu.Lock()
+			if s.researchTargetConn == conn {
+				s.researchTargetsSeen = false
+			}
+			s.mu.Unlock()
+			_ = conn.Close()
+			return
+		}
+		if msg.Method == "" {
+			continue
+		}
+		nextID := s.researchTargetNextID
+		if err := handleResearchTargetEvent(s, conn, &nextID, msg.Method, msg.Params); err != nil {
+			s.researchTargetMonitorHealthy.Store(false)
+			s.mu.Lock()
+			s.researchTargetsSeen = false
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Lock()
+		s.researchTargetNextID = nextID
+		s.mu.Unlock()
+	}
+}
+
 func resolveChromeUserAgent(binary string) string {
 	fullVersion := "156.0.0.0"
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -429,7 +627,7 @@ func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntim
 	cmd := exec.Command(binary,
 		"--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
 		"--user-data-dir="+directory, "--no-first-run", "--no-default-browser-check",
-		"--disable-extensions", "--disable-background-networking", "--window-size=1280,800",
+		chromiumDisableExtensionsFlag, "--disable-background-networking", "--window-size=1280,800",
 		"--disable-blink-features=AutomationControlled",
 		"--lang=pt-BR,pt,en-US,en",
 		"--user-agent="+userAgent,
@@ -474,12 +672,14 @@ func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntim
 	s := &Session{
 		info:          Info{ID: id, ProjectID: projectID, URL: initialURL, Width: 1280, Height: 800, OwnerRuntimeID: ownerRuntimeID, LastActiveAt: time.Now()},
 		previewOrigin: previewOrigin, previewRegistry: previewRegistry,
-		wsURL: ws, cmd: cmd, done: done, directory: directory,
+		wsURL: ws, researchMainTargetID: researchPageTargetID(ws), researchExtensionsDisabled: true,
+		cmd: cmd, done: done, directory: directory,
 	}
 	if ownerRuntimeID != "" {
 		s.onPreviewViolation = func() { m.Close(id) }
 	}
 	_ = s.call(ctx, "Network.enable", map[string]any{}, nil)
+	s.researchTargetsSeen = setupResearchTargetMonitor(ctx, port, s)
 	_ = s.call(ctx, "Network.setUserAgentOverride", map[string]any{
 		"userAgent":      userAgent,
 		"acceptLanguage": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -571,6 +771,18 @@ func (m *Manager) Close(id string) bool {
 	s.stopStream()
 	s.mu.Lock()
 	s.closed = true
+	s.researchNetworkGuard = false
+	s.researchNetworkGuardReady = false
+	s.researchTargetMonitorHealthy.Store(false)
+	s.researchGuardEpoch++
+	if s.researchGuardTimer != nil {
+		s.researchGuardTimer.Stop()
+		s.researchGuardTimer = nil
+	}
+	if s.researchTargetConn != nil {
+		_ = s.researchTargetConn.Close()
+		s.researchTargetConn = nil
+	}
 	if s.cdpConn != nil {
 		_ = s.cdpConn.Close()
 		s.cdpConn = nil
@@ -649,7 +861,38 @@ func (s *Session) call(ctx context.Context, method string, params any, into any)
 				s.recordResearchResponse(msg.Params)
 			}
 			if isResearchUnverifiableNetworkEvent(msg.Method) {
-				s.markResearchUnverifiableResponse()
+				s.markResearchUnverifiableResponse(msg.Method)
+			}
+			if targetType := researchUnverifiableTargetType(s, msg.Params); (msg.Method == "Target.targetCreated" || msg.Method == "Target.targetInfoChanged") && targetType != "" {
+				s.researchTargetUnsafe.Store(true)
+				s.markResearchUnverifiableResponse(msg.Method + ":" + targetType)
+			}
+			if msg.Method == "Target.attachedToTarget" {
+				var event struct {
+					SessionID          string `json:"sessionId"`
+					WaitingForDebugger bool   `json:"waitingForDebugger"`
+					TargetInfo         struct {
+						TargetID string `json:"targetId"`
+						Type     string `json:"type"`
+						URL      string `json:"url"`
+					} `json:"targetInfo"`
+				}
+				if json.Unmarshal(msg.Params, &event) != nil {
+					s.researchTargetUnsafe.Store(true)
+					s.markResearchUnverifiableResponse("unparseable attached target")
+				} else if targetType := researchUnverifiableTargetInfoForSession(s, event.TargetInfo.Type, event.TargetInfo.URL, event.TargetInfo.TargetID); targetType != "" {
+					s.researchTargetUnsafe.Store(true)
+					s.markResearchUnverifiableResponse("Target.attachedToTarget:" + targetType)
+				}
+				if event.WaitingForDebugger && event.SessionID != "" {
+					s.cdpNextID++
+					if err := c.WriteJSON(map[string]any{
+						"id": s.cdpNextID, "sessionId": event.SessionID,
+						"method": "Runtime.runIfWaitingForDebugger", "params": map[string]any{},
+					}); err != nil {
+						return fail(err)
+					}
+				}
 			}
 			if msg.Method == "Fetch.requestPaused" && s.previewOrigin != "" {
 				if err := s.handlePreviewRequestPaused(c, msg.Params); err != nil {
@@ -659,7 +902,7 @@ func (s *Session) call(ctx context.Context, method string, params any, into any)
 			continue
 		}
 		if msg.Error != nil {
-			return errors.New(msg.Error.Message)
+			return cdpProtocolError{message: msg.Error.Message}
 		}
 		if into != nil {
 			return json.Unmarshal(msg.Result, into)
