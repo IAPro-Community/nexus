@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,8 +21,6 @@ const (
 	remoteResumeCookieName = "ai_control_remote_resume"
 	remoteResumeTTL        = 30 * 24 * time.Hour
 )
-
-var errRemoteResumeTransportNotHTTPS = errors.New("remote resume requires verified HTTPS")
 
 // RemoteResumeStore persists rotating hashed resume tokens for paired remote
 // devices on stable HTTPS origins (Named Tunnel or trusted private origin).
