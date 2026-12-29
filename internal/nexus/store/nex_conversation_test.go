@@ -88,3 +88,78 @@ func TestNexConversationLimits(t *testing.T) {
 		t.Fatalf("retention exceeded: %d %v", retained, err)
 	}
 }
+
+func TestDeleteLatestNexConversationExchangeUsesSequenceLock(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "edit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := st.StoreNexConversationExchange("", "edit-first-001", "primeira", "resposta 1", "nexus_snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	firstUserSequence, _, err := st.NexConversationExchangeSequences("", "edit-first-001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.StoreNexConversationExchange("", "edit-next-0001", "segunda", "resposta 2", "nexus_snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	secondUserSequence, _, err := st.NexConversationExchangeSequences("", "edit-next-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteLatestNexConversationExchange("", firstUserSequence); err != ErrNexConversationConflict {
+		t.Fatalf("stale edit should conflict, got %v", err)
+	}
+	if err := st.DeleteLatestNexConversationExchange("", secondUserSequence); err != nil {
+		t.Fatalf("delete latest exchange: %v", err)
+	}
+	turns, err := st.ListNexConversation("")
+	if err != nil || len(turns) != 2 || turns[0].Content != "primeira" || turns[1].Content != "resposta 1" {
+		t.Fatalf("editing latest must preserve earlier history: %+v, %v", turns, err)
+	}
+}
+
+func TestNexAtomicEditRollbackAndReplay(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "nex.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err = st.StoreNexConversationExchange("", "original", "old", "original reply", "nexus_snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	seq, _, err := st.NexConversationExchangeSequences("", "original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(id string) error {
+		_, err := st.SaveNexConversationExchange("", id, "edited", "new reply", "nexus_snapshot", seq)
+		return err
+	}
+	if _, err = st.db.Exec(`CREATE TRIGGER reject_reply BEFORE INSERT ON nex_conversation_turns WHEN NEW.role='assistant' BEGIN SELECT RAISE(ABORT,'disk failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if save("edit-001") == nil {
+		t.Fatal("expected failure")
+	}
+	if got, ok, err := st.FindNexConversationReply("", "original", "old"); err != nil || !ok || got != "original reply" {
+		t.Fatal(got, ok, err)
+	}
+	if _, err = st.db.Exec("DROP TRIGGER reject_reply"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = save("edit-001"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = save("edit-002"); err != ErrNexConversationConflict {
+		t.Fatal(err)
+	}
+	if turns, err := st.ListNexConversation(""); err != nil || len(turns) != 2 || turns[1].Content != "new reply" {
+		t.Fatal(turns, err)
+	}
+}

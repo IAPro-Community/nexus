@@ -2,24 +2,35 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
+var ErrNexConversationConflict = errors.New("nex conversation changed")
+
 // NexConversationTurn is operational chat history, not semantic project memory.
 // A paired remote Nexus client is the same local host owner; this store never
 // copies conversation content to Maestro or a third-party persistence service.
 type NexConversationTurn struct {
-	Sequence  int64     `json:"sequence"`
-	Role      string    `json:"role"`
-	Content   string    `json:"content"`
-	Source    string    `json:"source,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	EvidenceIDs []string  `json:"evidence_ids,omitempty"`
+	Sequence    int64     `json:"sequence"`
+	Role        string    `json:"role"`
+	Content     string    `json:"content"`
+	Source      string    `json:"source,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 const nexConversationHistoryLimit = 60
+const MaxNexHistoryExchanges = 80
+
+type NexExchangeOptions struct {
+	ReplaceSequence  int64
+	EvidenceIDs      []string
+	HistoryExchanges int
+}
 
 func nexConversationScope(projectID string) string {
 	if projectID == "" {
@@ -30,9 +41,13 @@ func nexConversationScope(projectID string) string {
 
 // ListNexConversation returns only the most recent bounded turns, chronologically.
 func (s *Store) ListNexConversation(projectID string) ([]NexConversationTurn, error) {
-	rows, err := s.db.Query(`SELECT seq,role,content,source,created_at
-		FROM nex_conversation_turns WHERE project_scope=?
-		ORDER BY seq DESC LIMIT ?`, nexConversationScope(projectID), nexConversationHistoryLimit)
+	return s.initialThread(projectID).ListNexConversation(nexConversationHistoryLimit)
+}
+
+func (s *NexThread) ListNexConversation(limit int) ([]NexConversationTurn, error) {
+	rows, err := s.db.Query(`SELECT seq,role,content,source,created_at,COALESCE(ref.evidence_ids,'[]')
+        FROM nex_conversation_turns LEFT JOIN nex_turn_references ref ON ref.turn_seq=seq WHERE project_scope=?
+		ORDER BY seq DESC LIMIT ?`, s.scope, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +55,11 @@ func (s *Store) ListNexConversation(projectID string) ([]NexConversationTurn, er
 	out := make([]NexConversationTurn, 0)
 	for rows.Next() {
 		var turn NexConversationTurn
-		var created string
-		if err := rows.Scan(&turn.Sequence, &turn.Role, &turn.Content, &turn.Source, &created); err != nil {
+		var created, refs string
+		if err := rows.Scan(&turn.Sequence, &turn.Role, &turn.Content, &turn.Source, &created, &refs); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(refs), &turn.EvidenceIDs); err != nil {
 			return nil, err
 		}
 		turn.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
@@ -59,13 +77,55 @@ func (s *Store) ListNexConversation(projectID string) ([]NexConversationTurn, er
 	return out, nil
 }
 
+// NexConversationExchangeSequences returns the durable sequence numbers for a
+// completed exchange. Callers use the user sequence as an optimistic lock when
+// editing the latest question.
+func (s *Store) NexConversationExchangeSequences(projectID, requestID string) (int64, int64, error) {
+	return s.initialThread(projectID).NexConversationExchangeSequences(requestID)
+}
+
+func (s *NexThread) NexConversationExchangeSequences(requestID string) (int64, int64, error) {
+	rows, err := s.db.Query(`SELECT role,seq FROM nex_conversation_turns
+		WHERE project_scope=? AND request_id=? AND role IN ('user','assistant')`,
+		s.scope, requestID)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	var userSequence, assistantSequence int64
+	for rows.Next() {
+		var role string
+		var sequence int64
+		if err := rows.Scan(&role, &sequence); err != nil {
+			return 0, 0, err
+		}
+		switch role {
+		case "user":
+			userSequence = sequence
+		case "assistant":
+			assistantSequence = sequence
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	if userSequence == 0 || assistantSequence == 0 {
+		return 0, 0, ErrNotFound
+	}
+	return userSequence, assistantSequence, nil
+}
+
 // FindNexConversationReply makes a retry with the same request ID idempotent.
 // A caller must never replace or reinterpret an already completed exchange.
 func (s *Store) FindNexConversationReply(projectID, requestID, message string) (string, bool, error) {
+	return s.initialThread(projectID).FindNexConversationReply(requestID, message)
+}
+
+func (s *NexThread) FindNexConversationReply(requestID, message string) (string, bool, error) {
 	var original string
 	err := s.db.QueryRow(`SELECT content FROM nex_conversation_turns
 		WHERE project_scope=? AND request_id=? AND role='user'`,
-		nexConversationScope(projectID), requestID).Scan(&original)
+		s.scope, requestID).Scan(&original)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -78,7 +138,7 @@ func (s *Store) FindNexConversationReply(projectID, requestID, message string) (
 	var reply string
 	err = s.db.QueryRow(`SELECT content FROM nex_conversation_turns
 		WHERE project_scope=? AND request_id=? AND role='assistant'`,
-		nexConversationScope(projectID), requestID).Scan(&reply)
+		s.scope, requestID).Scan(&reply)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -92,6 +152,28 @@ func (s *Store) FindNexConversationReply(projectID, requestID, message string) (
 // returns. Failed/canceled requests do not leave a misleading partial history.
 // requestID deduplicates client retries after uncertain network completion.
 func (s *Store) StoreNexConversationExchange(projectID, requestID, user, reply, source string) (string, error) {
+	return s.SaveNexConversationExchange(projectID, requestID, user, reply, source, 0)
+}
+
+// SaveNexConversationExchange optionally replaces the last pair in the same
+// transaction as the new answer. A retry is resolved before checking the old sequence.
+func (s *Store) SaveNexConversationExchange(projectID, requestID, user, reply, source string, replaceSequence int64) (string, error) {
+	return s.initialThread(projectID).SaveNexConversationExchange(requestID, user, reply, source, replaceSequence)
+}
+
+func (s *NexThread) SaveNexConversationExchange(requestID, user, reply, source string, replaceSequence int64) (string, error) {
+	return s.SaveExchange(requestID, user, reply, source, NexExchangeOptions{ReplaceSequence: replaceSequence})
+}
+
+func (s *NexThread) SaveExchange(requestID, user, reply, source string, options NexExchangeOptions) (string, error) {
+	replaceSequence, ids := options.ReplaceSequence, options.EvidenceIDs
+	limit := options.HistoryExchanges
+	if limit < 0 || limit > MaxNexHistoryExchanges {
+		return "", fmt.Errorf("invalid Nex history retention")
+	}
+	if limit == 0 {
+		limit = MaxNexHistoryExchanges
+	}
 	if len(requestID) < 8 || len(requestID) > 128 || strings.TrimSpace(requestID) != requestID {
 		return "", fmt.Errorf("invalid Nex request ID")
 	}
@@ -101,12 +183,15 @@ func (s *Store) StoreNexConversationExchange(projectID, requestID, user, reply, 
 	if source != "nexus_snapshot" && source != "configured_model" {
 		return "", fmt.Errorf("invalid Nex source")
 	}
-	scope := nexConversationScope(projectID)
+	scope := s.scope
 	tx, err := s.db.Begin()
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
+	if err := s.checkWritable(tx); err != nil {
+		return "", err
+	}
 	var previousUser, previousReply string
 	err = tx.QueryRow(`SELECT content FROM nex_conversation_turns WHERE project_scope=?
 		AND request_id=? AND role='user'`, scope, requestID).Scan(&previousUser)
@@ -123,6 +208,12 @@ func (s *Store) StoreNexConversationExchange(projectID, requestID, user, reply, 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
+	if replaceSequence != 0 {
+		if err := removeLatestNexExchange(tx, scope, replaceSequence); err != nil {
+			return "", err
+		}
+	}
+	projectID := s.projectID
 	var linkedProject any
 	if projectID != "" {
 		var count int
@@ -139,17 +230,34 @@ func (s *Store) StoreNexConversationExchange(projectID, requestID, user, reply, 
 		{"user", user, ""},
 		{"assistant", reply, source},
 	} {
-		if _, err := tx.Exec(`INSERT INTO nex_conversation_turns
+		result, err := tx.Exec(`INSERT INTO nex_conversation_turns
 			(project_scope,project_id,request_id,role,content,source,created_at)
 			VALUES(?,?,?,?,?,?,?)`, scope, linkedProject, requestID,
-			turn.role, turn.content, turn.source, now); err != nil {
+			turn.role, turn.content, turn.source, now)
+		if err != nil {
 			return "", err
 		}
+		if turn.role == "assistant" && source == "nexus_snapshot" && len(ids) > 0 {
+			seq, err := result.LastInsertId()
+			if err != nil {
+				return "", err
+			}
+			encoded, err := json.Marshal(ids)
+			if err != nil {
+				return "", err
+			}
+			if _, err := tx.Exec("INSERT INTO nex_turn_references(turn_seq,evidence_ids) VALUES(?,?)", seq, string(encoded)); err != nil {
+				return "", err
+			}
+		}
 	}
-	// Retain a maximum of 160 turns per scope; no unbounded transcripts.
+	// Prune complete pairs only when the new exchange commits in this scope.
+	if err := s.checkExchangePairs(tx); err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(`DELETE FROM nex_conversation_turns WHERE seq IN (
 		SELECT seq FROM nex_conversation_turns WHERE project_scope=?
-		ORDER BY seq DESC LIMIT -1 OFFSET 160)`, scope); err != nil {
+		ORDER BY seq DESC LIMIT -1 OFFSET ?)`, scope, 2*limit); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(); err != nil {
@@ -160,7 +268,112 @@ func (s *Store) StoreNexConversationExchange(projectID, requestID, user, reply, 
 
 // DeleteNexConversation permanently removes operational dialog for one scope.
 func (s *Store) DeleteNexConversation(projectID string) error {
-	_, err := s.db.Exec(`DELETE FROM nex_conversation_turns WHERE project_scope=?`,
-		nexConversationScope(projectID))
-	return err
+	return s.initialThread(projectID).DeleteNexConversation()
+}
+
+func (s *NexThread) DeleteNexConversation() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.checkWritable(tx); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM nex_conversation_turns WHERE project_scope=?`, s.scope); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteLatestNexConversationExchange removes only the latest complete user / assistant
+// pair when its user sequence still matches. The transaction prevents an edit
+// from silently deleting newer history written by another HUD window.
+func (s *Store) DeleteLatestNexConversationExchange(projectID string, expectedUserSequence int64) error {
+	return s.initialThread(projectID).DeleteLatestNexConversationExchange(expectedUserSequence)
+}
+
+func (s *NexThread) DeleteLatestNexConversationExchange(expectedUserSequence int64) error {
+	if expectedUserSequence <= 0 {
+		return ErrNexConversationConflict
+	}
+	scope := s.scope
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.checkWritable(tx); err != nil {
+		return err
+	}
+	if err := removeLatestNexExchange(tx, scope, expectedUserSequence); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func removeLatestNexExchange(tx *sql.Tx, scope string, expectedUserSequence int64) error {
+	rows, err := tx.Query(`SELECT seq,request_id,role FROM nex_conversation_turns
+		WHERE project_scope=? ORDER BY seq DESC LIMIT 2`, scope)
+	if err != nil {
+		return err
+	}
+	type latestTurn struct {
+		sequence  int64
+		requestID string
+		role      string
+	}
+	latest := make([]latestTurn, 0, 2)
+	for rows.Next() {
+		var turn latestTurn
+		if err := rows.Scan(&turn.sequence, &turn.requestID, &turn.role); err != nil {
+			rows.Close()
+			return err
+		}
+		latest = append(latest, turn)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if len(latest) != 2 || latest[0].role != "assistant" || latest[1].role != "user" ||
+		latest[0].requestID == "" || latest[0].requestID != latest[1].requestID ||
+		latest[1].sequence != expectedUserSequence {
+		return ErrNexConversationConflict
+	}
+	result, err := tx.Exec(`DELETE FROM nex_conversation_turns
+		WHERE project_scope=? AND request_id=? AND role IN ('user','assistant')`,
+		scope, latest[1].requestID)
+	if err != nil {
+		return err
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if deleted != 2 {
+		return ErrNexConversationConflict
+	}
+	return nil
+}
+
+// NexCompletedReply reconciles an uncertain transport result in one snapshot.
+// Absence is not proof that the provider never received the prompt.
+func (s *Store) NexCompletedReply(projectID, requestID string) (string, int64, error) {
+	return s.initialThread(projectID).NexCompletedReply(requestID)
+}
+
+func (s *NexThread) NexCompletedReply(requestID string) (string, int64, error) {
+	var answer string
+	var sequence int64
+	err := s.db.QueryRow(`SELECT a.content,u.seq FROM nex_conversation_turns u
+ JOIN nex_conversation_turns a ON u.project_scope=a.project_scope AND u.request_id=a.request_id
+ WHERE u.project_scope=? AND u.request_id=? AND u.role='user' AND a.role='assistant'`, s.scope, requestID).Scan(&answer, &sequence)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, ErrNotFound
+	}
+	return answer, sequence, err
 }
