@@ -55,9 +55,11 @@ try {
   const dialog = page.getByRole('dialog');
   await dialog.waitFor({ state: 'visible' });
   assert.equal(await page.getByRole('tab').nth(1).getAttribute('aria-selected'), 'true');
-  await dialog.getByRole('heading', { name: 'Provedores nesta máquina' }).waitFor({
-    state: 'visible',
-  });
+  // Without any provider CLI the guide starts from a local folder instead of the
+  // provider list. Both are valid first runs: CI hosts have none installed.
+  await dialog
+    .getByRole('heading', { name: /^(Provedores nesta máquina|Comece com uma pasta local)$/ })
+    .waitFor({ state: 'visible' });
   const localLink = page.getByRole('link', { name: /nexus\.localhost/i });
   await localLink.waitFor({ state: 'visible' });
   const localAddress = await localLink.getAttribute('href');
