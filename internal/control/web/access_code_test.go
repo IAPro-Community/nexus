@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -146,6 +147,7 @@ func TestAccessCodePairEndpointAuthenticatesAndRejects(t *testing.T) {
 			"https://"+host+"/api/v1/auth/pair",
 			strings.NewReader(`{"code":"`+code+`"}`))
 		req.Host = host
+		req.TLS = &tls.ConnectionState{}
 		rec := httptest.NewRecorder()
 		srv.handleAuthPair(rec, req)
 		return rec

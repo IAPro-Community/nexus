@@ -59,8 +59,9 @@ func TestProxiedBootstrapNeverBecomesLocalOwner(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv := newLoopbackTestServer(t)
 			srv.auth.SetTunnelActive(true)
-			headers := map[string]string{header: "192.0.2.1"}
-			res, sess := tunnelBootstrap(srv, loopbackHost(t, srv), "127.0.0.1:54321", headers)
+			host := loopbackHost(t, srv)
+			headers := map[string]string{header: "192.0.2.1", "Origin": "https://" + host}
+			res, sess := tunnelBootstrap(srv, host, "127.0.0.1:54321", headers)
 			if res.Code != http.StatusOK || sess == nil || !sess.Remote {
 				t.Fatalf("proxied login was not remote: %d %+v", res.Code, sess)
 			}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -99,6 +100,7 @@ func TestTunnelBootstrapSetsSecureCookieAndKeepsSession(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost,
 			"https://"+host+"/api/v1/auth/bootstrap", strings.NewReader(`{"token":"`+token+`"}`))
 		req.Header.Set("Origin", "https://"+host)
+		req.TLS = &tls.ConnectionState{}
 		return req
 	}
 	rec := httptest.NewRecorder()
@@ -193,6 +195,7 @@ func TestIPv6LoopbackBootstrapRemainsAllowed(t *testing.T) {
 	srv := &Server{auth: auth, loopback: true}
 	req := httptest.NewRequest(http.MethodPost,
 		"http://[::1]:13000/api/v1/auth/bootstrap", strings.NewReader(`{"token":"`+token+`"}`))
+	req.RemoteAddr = "[::1]:54321"
 	req.Header.Set("Origin", "http://[::1]:13000")
 	rec := httptest.NewRecorder()
 	srv.handleAuthBootstrap(rec, req)

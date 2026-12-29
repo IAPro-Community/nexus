@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -228,6 +229,7 @@ func TestPrivateRemoteOriginPairsThroughTheHTTPPath(t *testing.T) {
 		strings.NewReader(`{"code":"`+issued.AccessCode+`"}`))
 	pair.Host = "nexus.tail1234.ts.net"
 	pair.Header.Set("Origin", origin)
+	pair.TLS = &tls.ConnectionState{}
 	pairRec := httptest.NewRecorder()
 	srv.handleAuthPair(pairRec, pair)
 	if pairRec.Code != http.StatusOK {
