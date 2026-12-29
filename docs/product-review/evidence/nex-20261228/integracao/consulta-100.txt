@@ -1,0 +1,10 @@
+goos: linux
+goarch: amd64
+pkg: github.com/IAPro-Community/nexus/internal/control/web
+cpu: Intel(R) Xeon(R) Gold 5318Y CPU @ 2.10GHz
+BenchmarkNexAgentQuery/0-4 	     100	   4012857 ns/op	         6.961 ms/p95	  101920 B/op	    1383 allocs/op
+BenchmarkNexAgentQuery/1-4 	     100	   4525103 ns/op	         9.600 ms/p95	  127711 B/op	    2032 allocs/op
+BenchmarkNexAgentQuery/27-4         	     100	  25449967 ns/op	        41.99 ms/p95	  528441 B/op	   12420 allocs/op
+BenchmarkNexAgentQuery/200-4        	     100	 200993816 ns/op	       295.3 ms/p95	 2760435 B/op	   73693 allocs/op
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/control/web	24.612s
