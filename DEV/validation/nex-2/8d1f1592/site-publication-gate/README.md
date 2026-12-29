@@ -3,6 +3,8 @@
 - Nexus-Site code SHA: `21b7f8e60e748c2d61e6e07064322e0ebcbd8b18`.
 - Current UI-removal commit: `09e7321b31a59a220d5df4cdbfd7da495f17a414`.
 - Follow-up noindex/asset-guard commit: `21b7f8e60e748c2d61e6e07064322e0ebcbd8b18`.
+- Site mirror commit: `0caa70844cce1d87dcbeb2d4056ff59b10d59549`.
+- Canonical Nexus manifest source SHA in that mirror: `5f0afbabed0ec82e4bd449873e5ca47ae620f0b6`.
 
 ## Finding and correction
 
