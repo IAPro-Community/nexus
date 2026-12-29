@@ -36,9 +36,36 @@ writeFileSync(
   '# Nexus Demo Workspace\n\nSynthetic documentation fixture.\n',
 );
 
+// The collision scanner compares worktrees against HEAD. Give it a real base in
+// the disposable workspace, isolated from the caller's index, hooks and identity.
+const fixtureEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
+fixtureEnv.GIT_CONFIG_NOSYSTEM = '1';
+fixtureEnv.GIT_CONFIG_GLOBAL = path.join(fixtureRoot, 'gitconfig');
+for (const args of [
+  ['init', '--quiet', '--template=', '--initial-branch=demo'],
+  ['add', '--', 'README.md'],
+  [
+    '-c',
+    'user.name=Nexus Demo',
+    '-c',
+    'user.email=demo@example.invalid',
+    'commit',
+    '-qm',
+    'test(infra): seed isolated documentation workspace',
+  ],
+]) {
+  const result = spawnSync('git', args, { cwd: workspaceDir, env: fixtureEnv, encoding: 'utf8' });
+  if (result.status !== 0) {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+    throw new Error('Unable to initialize the isolated documentation repository');
+  }
+}
+
 const serverEnv = {
   // Legacy feature-specific documentation captures remain explicit opt-in.
-  ...fixtureFeatureEnvironment(process.env, { composerFlow: true }),
+  ...fixtureFeatureEnvironment(fixtureEnv, { composerFlow: true }),
   NEXUS_DATA_DIR: dataDir,
   NEXUS_CONFIG_DIR: path.join(dataDir, 'config'),
   NEXUS_STATE_DIR: path.join(dataDir, 'state'),
@@ -1161,14 +1188,7 @@ try {
       pattern: /providers|provedores/i,
     },
     { id: 'VIS-007', file: 'composer.png', surface: 'web/composer', pattern: /composer/i },
-    { id: 'VIS-008', file: 'flow.png', surface: 'web/flow', pattern: /flow/i },
     { id: 'VIS-006', file: 'agents.png', surface: 'web/agents', pattern: /agents|agentes/i },
-    {
-      id: 'VIS-009',
-      file: 'mission.png',
-      surface: 'web/mission',
-      pattern: /flow runs|missions|mission/i,
-    },
     {
       id: 'VIS-010',
       file: 'usage-quota.png',
@@ -1197,14 +1217,26 @@ try {
     await openProjectSurface('work');
     await capture('VIS-007', 'composer.png', 'web/composer');
   }
-  if (!captures.some((c) => c.id === 'VIS-008')) {
-    await openProjectSurface('missions');
-    await capture('VIS-008', 'flow.png', 'web/flow');
-  }
-  if (!captures.some((c) => c.id === 'VIS-009')) {
-    await openProjectSurface('missions');
-    await capture('VIS-009', 'mission.png', 'web/mission');
-  }
+  // Plans and run history share one route. Wait for the loaded empty state in
+  // each tab so a loading spinner or a failed request cannot serve as evidence.
+  await openProjectSurface('missions');
+  const tracks = page.locator('[data-tour="flow-tracks"]:visible');
+  await tracks.getByRole('radio', { name: /^(Planos|Plans|Planes)$/, checked: true }).waitFor();
+  await page
+    .getByText(/^(Nenhum plano esperando|No plans waiting|Ningún plan en espera)$/)
+    .waitFor();
+  await capture('VIS-008', 'flow.png', 'web/flow', {
+    scenario: 'isolated-synthetic-flow-plans-empty',
+  });
+  const history = /^(Histórico|History|Historial)$/;
+  await tracks.getByRole('radio', { name: history }).click();
+  await tracks.getByRole('radio', { name: history, checked: true }).waitFor();
+  await page
+    .getByText(/^(Nada foi executado ainda|Nothing has run yet|Aún no se ejecutó nada)$/)
+    .waitFor();
+  await capture('VIS-009', 'mission.png', 'web/flow-history', {
+    scenario: 'isolated-synthetic-flow-history-empty',
+  });
   await openProjectSurface('projects');
   await page.waitForTimeout(500);
   await capture('VIS-002', 'projects.png', 'web/projects');
