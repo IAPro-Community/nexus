@@ -514,6 +514,7 @@ jobs:
           bash -n install.sh
           bash -n uninstall.sh
           bash scripts/test-nex-installers.sh
+          PATH="/usr/bin:$PATH" python3 scripts/test_linux_bundle.py
           root="$(mktemp -d)"
           home="$root/home"
           prefix="$root/prefix"
@@ -814,16 +815,20 @@ jobs:
     runs-on: windows-2022
     environment: native-signing
     timeout-minutes: 180
+    outputs:
+      runner_identity: ${{ steps.native_host.outputs.identity }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.native_target_sha }}
           fetch-depth: 0
       - name: Verify exact SHA and architecture
+        id: native_host
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
         run: |
+          "identity=${{ runner.environment }}/${{ runner.os }}/${{ runner.arch }}" >> $env:GITHUB_OUTPUT
           $head = (git rev-parse HEAD).Trim()
           if ($head -ne $env:TARGET_SHA) { throw "Checked out $head, expected $env:TARGET_SHA" }
           if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -1000,32 +1005,12 @@ jobs:
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
-          NEXUS_DATA_DIR: ${{ runner.temp }}\nexus-hud-windows-smoke
-          LOCALAPPDATA: ${{ runner.temp }}\nexus-hud-windows-smoke\localappdata
         run: |
-          $out = Join-Path $env:RUNNER_TEMP "native-windows"
-          $hudExe = Join-Path $out "nexus-hud-smoke.exe"
-          go build -buildvcs=false -tags production -ldflags "-X main.hudSingleInstanceID=com.iapro.nexus.hud.windows-smoke" -o $hudExe ./cmd/nexus-hud
-          if ($LASTEXITCODE -ne 0) { throw "Nexus HUD smoke build failed" }
-          $stdout = Join-Path $out "nexus-hud-windows-smoke.stdout.log"
-          $stderr = Join-Path $out "nexus-hud-windows-smoke.stderr.log"
-          $evidence = Join-Path $out "nexus-hud-windows-smoke.txt"
-          $proc = Start-Process -FilePath $hudExe -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-          try {
-            Start-Sleep -Seconds 8
-            if ($proc.HasExited) { throw "Nexus HUD exited during Windows native smoke" }
-            $webviewUserDataPath = Join-Path $env:LOCALAPPDATA "IAPro\Nexus\hud\WebView2"
-            if (-not (Test-Path -LiteralPath $webviewUserDataPath -PathType Container)) { throw "Nexus HUD WebView2 user data folder was not created" }
-            @(
-              "sha=$env:TARGET_SHA"
-              "pid=$($proc.Id)"
-              "platform=windows"
-              "status=PASS"
-              "webview2_userdata=$webviewUserDataPath"
-            ) | Out-File -Encoding utf8 $evidence
-          } finally {
-            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
-          }
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP "nexus-hud-windows-smoke"
+          $hudExe = Join-Path $PWD "cmd/nexus-hud/build/bin/nexus-hud.exe"
+          & .\scripts\homologate-hud-native-windows.ps1 -HudExe $hudExe -ExpectedSha $env:TARGET_SHA -EvidenceDirectory $probe -NexPersistent -SmokeOnly
+          Copy-Item (Join-Path $probe "NEX_PERSISTENT_SMOKE.json") (Join-Path $env:RUNNER_TEMP "native-windows") -ErrorAction Stop
       - name: Smoke signed NSIS install and uninstall
         shell: pwsh
         run: |
@@ -1119,12 +1104,15 @@ jobs:
     runs-on: macos-15
     environment: native-signing
     timeout-minutes: 240
+    outputs:
+      runner_identity: ${{ steps.native_host.outputs.identity }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.native_target_sha }}
           fetch-depth: 0
       - name: Verify exact SHA and architecture
+        id: native_host
         shell: bash
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
@@ -1132,6 +1120,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test "$(uname -m)" = "arm64"
+          echo "identity=${{ runner.environment }}/${{ runner.os }}/${{ runner.arch }}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -1288,30 +1277,12 @@ jobs:
             pkgutil --check-signature "$PKG"
           } > "$OUT/apple-signing-evidence.txt"
       - name: Native macOS HUD launch smoke
-        env:
-          TARGET_SHA: ${{ inputs.native_target_sha }}
-          NEXUS_DATA_DIR: ${{ runner.temp }}/nexus-hud-macos-smoke
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/native-macos"
-          HUD_APP="$(find cmd/nexus-hud/build/bin -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$HUD_APP"
-          HUD_BIN="$(find "$HUD_APP/Contents/MacOS" -maxdepth 1 -type f -perm -111 -print -quit)"
-          test -n "$HUD_BIN"
-          log="$OUT/nexus-hud-macos-smoke.log"
-          evidence="$OUT/nexus-hud-macos-smoke.txt"
-          "$HUD_BIN" >"$log" 2>&1 &
-          pid=$!
-          cleanup() { kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
-          trap cleanup EXIT
-          sleep 8
-          kill -0 "$pid"
-          {
-            echo "sha=$TARGET_SHA"
-            echo "pid=$pid"
-            echo "platform=darwin"
-            echo "status=PASS"
-          } >"$evidence"
+          probe="$RUNNER_TEMP/nexus-hud-macos-smoke"
+          hud="cmd/nexus-hud/build/bin/IAPro Nexus HUD.app/Contents/MacOS/nexus-hud"
+          bash scripts/homologate-hud-native-macos.sh "$hud" "$probe" --nex-persistent --smoke-only
+          cp "$probe/NEX_PERSISTENT_SMOKE.json" "$RUNNER_TEMP/native-macos/"
       - name: Produce V1 workspace acceptance record (macos-arm64)
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
@@ -1388,6 +1359,8 @@ jobs:
         shell: bash
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
+          WINDOWS_RUNNER: ${{ needs.native-windows.outputs.runner_identity }}
+          MACOS_RUNNER: ${{ needs.native-macos.outputs.runner_identity }}
         run: |
           set -euo pipefail
           test "${#TARGET_SHA}" -eq 40
@@ -1396,15 +1369,34 @@ jobs:
           test -f native/windows/nexus-hud_Windows_x86_64.zip
           test -f native/windows/nexus-setup-Windows_x86_64.exe
           test -f native/windows/authenticode-evidence.json
-          test -f native/windows/nexus-hud-windows-smoke.txt
           grep -Fxq 'wails-v3.0.0-beta.25' native/windows/native-framework.txt
           test -f native/macos/nexus_Darwin_arm64.tar.gz
           test -f native/macos/nexus-desktop_Darwin_arm64.zip
           test -f native/macos/nexus-hud_Darwin_arm64.zip
           test -f native/macos/nexus-installer_Darwin_arm64.pkg
           test -f native/macos/apple-signing-evidence.txt
-          test -f native/macos/nexus-hud-macos-smoke.txt
           grep -Fxq 'wails-v3.0.0-beta.25' native/macos/native-framework.txt
+          # Compare the observed executable to the packaged HUD, independently of visual review.
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          for platform, directory, archive, binary in (
+              ("windows", "windows", "nexus-hud_Windows_x86_64.zip", "nexus-hud.exe"),
+              ("darwin", "macos", "nexus-hud_Darwin_arm64.zip", "IAPro Nexus HUD.app/Contents/MacOS/nexus-hud"),
+          ):
+              root = pathlib.Path("native", directory)
+              proof = json.loads((root / "NEX_PERSISTENT_SMOKE.json").read_text(encoding="utf-8-sig"))
+              with zipfile.ZipFile(root / archive) as package, package.open(binary) as executable:
+                  digest = hashlib.file_digest(executable, "sha256").hexdigest()
+              expected = dict(platform=platform, sha=os.environ["TARGET_SHA"], binary_sha256=digest,
+                              type="native_window_smoke", presentation="nex_v2_persistent", verdict="PASS_LAUNCH_ONLY")
+              if platform == "windows":
+                  expected["webview2_profile"] = "hud-v2"
+              if any(proof.get(key) != value for key, value in expected.items()):
+                  raise SystemExit(f"{platform}: inconsistent HUD smoke evidence")
+              width, height = proof["window_width"], proof["window_height"]
+              if type(width) is not int or type(height) is not int or min(width, height) < 128 or abs(width - height) > 2:
+                  raise SystemExit(f"{platform}: invalid NEX avatar bounds")
+          PY
           node -e '
             const { readFileSync } = require("node:fs");
             const windows = JSON.parse(readFileSync("native/acceptance/workspace-acceptance-windows-amd64.json", "utf8"));
@@ -1421,9 +1413,9 @@ jobs:
           find native -type f -print0 | sort -z | xargs -0 sha256sum > native-artifacts.sha256
           {
             printf 'sha=%s\n' "$TARGET_SHA"
-            printf 'windows_runner=self-hosted/windows/x64/nexus-windows\n'
+            printf 'windows_runner=%s\n' "${WINDOWS_RUNNER:?missing Windows runner identity}"
             printf 'windows_signing=authenticode+timestamp\n'
-            printf 'macos_runner=self-hosted/macos/arm64/nexus-macos\n'
+            printf 'macos_runner=%s\n' "${MACOS_RUNNER:?missing macOS runner identity}"
             printf 'macos_signing=developer-id+notarization+stapling\n'
             printf 'installer_lifecycle=passed\n'
             printf 'native_framework=wails-v3.0.0-beta.25\n'

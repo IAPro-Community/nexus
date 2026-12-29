@@ -4,18 +4,24 @@ param(
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [string]$ExpectedSha = '',
     [ValidateRange(1, 50)][int]$Cycles = 20,
-    [switch]$Detached
+    [switch]$Detached,
+    [switch]$NexPersistent,
+    [switch]$SmokeOnly
 )
 
-# Real mouse/geometry acceptance. Run in an INTERACTIVE Windows desktop session.
+# Real mouse/geometry acceptance needs an interactive desktop. The persistent
+# launch smoke only inspects an owned WebView2 window and never sends input.
 # No signing, installer, registry edits, credential access or global process kills.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Windows.Forms
-
+if ($SmokeOnly -and -not $NexPersistent) { throw '-SmokeOnly requires -NexPersistent.' }
+if ($Detached -and $NexPersistent) { throw '-Detached is a legacy HUD option.' }
 if (-not $IsWindows) { throw 'This HUD acceptance probe requires Windows.' }
-if (-not [Environment]::UserInteractive) { throw 'BLOCKED: an interactive desktop session is required.' }
+if (-not $SmokeOnly -and -not [Environment]::UserInteractive) { throw 'BLOCKED: an interactive desktop session is required.' }
+if (-not $SmokeOnly) {
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -AssemblyName System.Windows.Forms
+}
 $exe = (Resolve-Path -LiteralPath $HudExe -ErrorAction Stop).Path
 $root = Split-Path -Parent $PSScriptRoot
 $sha = (& git -C $root rev-parse HEAD).Trim()
@@ -30,11 +36,12 @@ if (@(Get-Process -Name 'nexus-hud*' -ErrorAction SilentlyContinue).Count -gt 0)
 $dest = [IO.Path]::GetFullPath($EvidenceDirectory)
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 $original = @{}
-foreach ($key in @('NEXUS_DATA_DIR', 'NEXUS_CONFIG_DIR', 'NEXUS_STATE_DIR', 'NEXUS_ENABLE_HUD', 'NEXUS_DISABLE_HUD', 'NEXUS_HUD_DETACHED_POPOVER')) {
+foreach ($key in @('NEXUS_DATA_DIR', 'NEXUS_CONFIG_DIR', 'NEXUS_STATE_DIR', 'NEXUS_ENABLE_HUD', 'NEXUS_DISABLE_HUD', 'NEXUS_HUD_DETACHED_POPOVER',
+                   'NEXUS_FEATURE_NEX_V2', 'NEXUS_HUD_MODE', 'NEXUS_HUD_LAB', 'LOCALAPPDATA', 'APPDATA', 'AI_MANAGER_DATA_DIR')) {
     $original[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
 }
-$isolated = Join-Path $dest 'isolated-state'
-foreach ($key in @('NEXUS_DATA_DIR', 'NEXUS_CONFIG_DIR', 'NEXUS_STATE_DIR')) {
+$isolated = Join-Path $dest ('isolated-state-' + [Guid]::NewGuid().ToString('N'))
+foreach ($key in @('NEXUS_DATA_DIR', 'NEXUS_CONFIG_DIR', 'NEXUS_STATE_DIR', 'LOCALAPPDATA', 'APPDATA')) {
     $value = Join-Path $isolated $key
     New-Item -ItemType Directory -Path $value -Force | Out-Null
     [Environment]::SetEnvironmentVariable($key, $value, 'Process')
@@ -42,6 +49,10 @@ foreach ($key in @('NEXUS_DATA_DIR', 'NEXUS_CONFIG_DIR', 'NEXUS_STATE_DIR')) {
 [Environment]::SetEnvironmentVariable('NEXUS_ENABLE_HUD', $null, 'Process')
 [Environment]::SetEnvironmentVariable('NEXUS_DISABLE_HUD', $null, 'Process')
 [Environment]::SetEnvironmentVariable('NEXUS_HUD_DETACHED_POPOVER', $(if ($Detached) { '1' } else { $null }), 'Process')
+$env:AI_MANAGER_DATA_DIR = $env:NEXUS_DATA_DIR
+$env:NEXUS_FEATURE_NEX_V2 = if ($NexPersistent) { 'true' } else { 'false' }
+$env:NEXUS_HUD_MODE = 'persistent'
+$env:NEXUS_HUD_LAB = '0'
 
 if (-not ('NexusHUDNativeMouseProbe' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -54,22 +65,25 @@ public static class NexusHUDNativeMouseProbe {
     private delegate bool Callback(IntPtr hwnd, IntPtr param);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Callback callback, IntPtr param);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-    [DllImport("user32.dll")] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr hwnd, Callback callback, IntPtr param);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
-    public static IntPtr Find(int processId) {
-        IntPtr found = IntPtr.Zero;
-        EnumWindows((hwnd, _) => {
+    public static bool HasWebView(IntPtr hwnd, int processId) {
+        var name = new StringBuilder(128);
+        GetClassName(hwnd, name, name.Capacity);
+        if (name.ToString() != "WailsWebviewWindow") return false;
+        bool found = false;
+        EnumChildWindows(hwnd, (child, _) => {
             uint pid;
-            GetWindowThreadProcessId(hwnd, out pid);
-            if (pid != processId || !IsWindowVisible(hwnd)) return true;
-            var title = new StringBuilder(512);
-            GetWindowText(hwnd, title, title.Capacity);
-            if (title.ToString().Contains("Nexus HUD")) { found = hwnd; return false; }
-            return true;
+            GetWindowThreadProcessId(child, out pid);
+            GetClassName(child, name, name.Capacity);
+            found = pid == processId && name.ToString() == "Chrome_WidgetWin_0";
+            return !found;
         }, IntPtr.Zero);
         return found;
     }
@@ -124,8 +138,10 @@ function Wait-Geometry([IntPtr]$Handle, [bool]$Expanded) {
     while ([DateTime]::UtcNow -lt $deadline) {
         $b = [NexusHUDNativeMouseProbe]::Bounds($Handle)
         if ($b.Count -eq 4) {
-            if ($Expanded -and $b[2] -ge 300 -and $b[3] -ge 300) { return ,$b }
-            if (-not $Expanded -and $b[2] -le 330 -and $b[3] -le 140) { return ,$b }
+            if ($Expanded -and $b[2] -ge 300 -and $b[3] -ge 300 -and
+                (-not $NexPersistent -or $b[3] -gt $b[2])) { return ,$b }
+            if (-not $Expanded -and $NexPersistent -and $b[2] -ge 128 -and $b[3] -ge 128 -and [Math]::Abs($b[2] - $b[3]) -le 2) { return ,$b }
+            if (-not $Expanded -and -not $NexPersistent -and $b[2] -le 330 -and $b[3] -le 140) { return ,$b }
         }
         Start-Sleep -Milliseconds 120
     }
@@ -148,13 +164,15 @@ function Wait-DetachedPopup([int]$ProcessId, [bool]$Visible) {
     throw "Detached popup did not change visibility to $Visible"
 }
 
+$title = if ($NexPersistent) { 'Nexus · Nex 2.0' } else { 'Nexus HUD' }
+$report = if ($SmokeOnly) { 'NEX_PERSISTENT_SMOKE.json' } else { 'HUD_NATIVE_RESULTS.json' }
 $proc = $null
 $result = [ordered]@{
     sha = $sha
     platform = 'windows'
-    type = 'native_interactive_mouse'
-    presentation = $(if ($Detached) { 'detached_popover' } else { 'legacy_single_window' })
-    cycles_requested = $Cycles
+    type = $(if ($SmokeOnly) { 'native_window_smoke' } else { 'native_interactive_mouse' })
+    presentation = $(if ($NexPersistent) { 'nex_v2_persistent' } elseif ($Detached) { 'detached_popover' } else { 'legacy_single_window' })
+    cycles_requested = $(if ($SmokeOnly) { 0 } else { $Cycles })
     cycles_completed = 0
     binary_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     screenshot_compact = $null
@@ -163,7 +181,7 @@ $result = [ordered]@{
     failure = $null
     visual_shadow_review = 'NOT_TESTED'
     transparent_click_through = 'NOT_TESTED'
-    note = 'Geometry and real mouse were tested; visual shadow and click-through require screenshot/manual review.'
+    note = 'Visual and click-through approval require separate manual review.'
 }
 try {
     $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput (Join-Path $dest 'private-stdout.log') -RedirectStandardError (Join-Path $dest 'private-stderr.log')
@@ -172,22 +190,43 @@ try {
     while ([DateTime]::UtcNow -lt $deadline) {
         $proc.Refresh()
         if ($proc.HasExited) { throw 'Native HUD exited before showing a window.' }
-        $handle = [NexusHUDNativeMouseProbe]::Find($proc.Id)
-        if ($handle -ne [IntPtr]::Zero) { break }
+        $handle = [NexusHUDNativeMouseProbe]::FindNamed($proc.Id, $title)
+        if ($handle -ne [IntPtr]::Zero -and (-not $NexPersistent -or [NexusHUDNativeMouseProbe]::HasWebView($handle, $proc.Id))) { break }
+        $handle = [IntPtr]::Zero
         Start-Sleep -Milliseconds 200
     }
     if ($handle -eq [IntPtr]::Zero) { throw 'No visible Nexus HUD window was found for the isolated process.' }
     $collapsed = Wait-Geometry $handle $false
+    if ($NexPersistent) {
+        $profile = Join-Path $env:LOCALAPPDATA 'IAPro\Nexus\hud-v2\WebView2'
+        if (-not (Test-Path -LiteralPath $profile -PathType Container)) { throw 'Missing isolated Nex 2.0 WebView2 profile.' }
+        $result.webview2_profile = 'hud-v2'
+        $result.window_width = $collapsed[2]
+        $result.window_height = $collapsed[3]
+    }
+    if ($SmokeOnly) {
+        Start-Sleep -Seconds 8
+        $proc.Refresh()
+        if ($proc.HasExited -or [NexusHUDNativeMouseProbe]::FindNamed($proc.Id, $title) -ne $handle -or
+            -not [NexusHUDNativeMouseProbe]::HasWebView($handle, $proc.Id)) { throw 'Nex 2.0 WebView2 did not remain open.' }
+        $null = Wait-Geometry $handle $false
+        $result.verdict = 'PASS_LAUNCH_ONLY'
+        return
+    }
     Capture-Hud $collapsed 'HUD_BEFORE.png'
     $result.screenshot_compact = 'HUD_BEFORE.png'
 
     for ($i=0; $i -lt $Cycles; $i++) {
         $b = [NexusHUDNativeMouseProbe]::Bounds($handle)
-        # Capsule is bottom-aligned; drag grip occupies the leftmost 24px.
-        $x = $b[0] + [int]($b[2]*0.68)
-        $y = $b[1] + $b[3] - 27
+        if ($NexPersistent) {
+            $x = $b[0] + [int]($b[2]/2)
+            $y = $b[1] + [int]($b[3]/2)
+        } else {
+            $x = $b[0] + [int]($b[2]*0.68)
+            $y = $b[1] + $b[3] - 27
+        }
         [NexusHUDNativeMouseProbe]::Click($handle, $x, $y)
-        if (-not $Detached -and $i -eq 0) {
+        if (-not $NexPersistent -and -not $Detached -and $i -eq 0) {
             # Current installs may start with Mascot + detached popup enabled.
             # Detect the actual native presentation instead of assuming that
             # the old single-window capsule grows on click.
@@ -233,6 +272,11 @@ try {
             }
             $x = $expanded[0] + [int]($expanded[2]*0.68)
             $y = $expanded[1] + $expanded[3] - 27
+            if ($NexPersistent) {
+                # The same square avatar toggles the panel from the lower right.
+                $x = $expanded[0] + $expanded[2] - [int]($collapsed[2]/2)
+                $y = $expanded[1] + $expanded[3] - [int]($collapsed[3]/2)
+            }
             [NexusHUDNativeMouseProbe]::Click($handle, $x, $y)
             $collapsed = Wait-Geometry $handle $false
         }
@@ -250,7 +294,7 @@ try {
     foreach ($key in $original.Keys) {
         [Environment]::SetEnvironmentVariable($key, $original[$key], 'Process')
     }
-    $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dest 'HUD_NATIVE_RESULTS.json') -Encoding utf8
+    $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dest $report) -Encoding utf8
 }
 Write-Host "HUD native evidence: $dest"
 Write-Host "Result: $($result.verdict); completed $($result.cycles_completed)/$Cycles"
