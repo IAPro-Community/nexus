@@ -90,17 +90,13 @@ async function main() {
       { timeout: 10000 },
     );
     console.log('PASS UI option is delivered by interaction ID; only Alpha settles and Beta remains pending');
-    const toastDismiss = page.locator('.nx-uui-notification__close');
-    const dismissToastCards = async () => {
-      const initialCount = await toastDismiss.count();
-      for (let index = 0; index < initialCount; index += 1) {
-        await toastDismiss.first().click();
-        await page.waitForFunction(
-          (remaining) =>
-            document.querySelectorAll('.nx-uui-notification__close').length < remaining,
-          initialCount - index,
-        );
-      }
+    const dismissPendingCard = async () => {
+      // The deck renders one card at a time. Alpha can still be visible
+      // while the UI catches up with the runtime API. Wait for its successor.
+      const betaAttention = page.getByRole('alertdialog', { name: /Attention Radar Beta/ });
+      await betaAttention.waitFor({ state: 'visible', timeout: 10000 });
+      await betaAttention.locator('.nx-uui-notification__close').click();
+      await page.locator('[data-attention-deck]').waitFor({ state: 'hidden', timeout: 10000 });
       const response = await context.request.get(`${apiOrigin}/api/v1/runtimes`);
       const stillPending = await response.json();
       const pendingById = new Map(stillPending.map((runtime) => [runtime.runtime_id, runtime]));
@@ -110,7 +106,7 @@ async function main() {
     const openRadar = async () => {
       // Persistent toast cards can overlap the drawer tab after a project
       // switch; dismissing them leaves Beta's attention active in the Radar.
-      await dismissToastCards();
+      await dismissPendingCard();
       await notifications.click();
       const radarTab = page.getByRole('tab', { name: /radar/i });
       await radarTab.waitFor({ state: 'visible', timeout: 5000 });
