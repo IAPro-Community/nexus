@@ -2,7 +2,8 @@
 set -euo pipefail
 
 export GOTOOLCHAIN=local
-export GOFLAGS=-mod=readonly
+# Match the Linux desktop build and CI WebKit target.
+export GOFLAGS="-mod=readonly -tags=gtk3"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
