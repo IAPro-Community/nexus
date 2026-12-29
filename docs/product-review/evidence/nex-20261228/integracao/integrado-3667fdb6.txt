@@ -1,4 +1,4 @@
-NEX · 29/12/2026 · Linux GTK3 · NO_GO
+NEX · 28/12/2026 (29/12 UTC) · Linux GTK3 · NO_GO
 SHA de fonte: 3667fdb6da79fd190fc62802dd14aa970054028b
 SHA-256 dos artefatos verificados
 9eff6371c9fcc659dc013bc129abc2f6315dc821983d11f5b2b954e882ee86b8  nexus
