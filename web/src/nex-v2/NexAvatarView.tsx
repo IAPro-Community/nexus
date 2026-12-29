@@ -99,15 +99,30 @@ export const NexAvatarView: React.FC<NexAvatarViewProps> = ({
   const [visible, setVisible] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.visibilityState === 'visible' : true,
   );
+  // Fail closed until the browser confirms that the avatar intersects its viewport.
+  const [inViewport, setInViewport] = useState(false);
+  const lastResolvedSignalRef = useRef(resolvedSignal);
   const [localInteraction, setLocalInteraction] = useState<'none' | 'greet' | 'look'>('none');
   const [idleAction, setIdleAction] = useState<NexIdleActionId | null>(null);
   const [resolvedActive, setResolvedActive] = useState(false);
   const [rigReady, setRigReady] = useState(false);
   const [atlasFallback, setAtlasFallback] = useState(false);
 
+  useEffect(() => {
+    const target = containerRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.find((candidate) => candidate.target === target);
+      if (entry) setInViewport(entry.isIntersecting && entry.intersectionRatio > 0);
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
   const resolvedState = useMemo(() => {
     if (labMode && labBehaviorOverride) {
-      const motionAllowed = motionEnabled && !reducedMotion && visible && mood !== 'offline';
+      const motionAllowed =
+        motionEnabled && !reducedMotion && visible && inViewport && mood !== 'offline';
       const exprMap: Record<NexBehavior, NexExpression> = {
         ambient: 'ambient',
         greet: 'greet',
@@ -132,7 +147,7 @@ export const NexAvatarView: React.FC<NexAvatarViewProps> = ({
       mood,
       motionEnabled,
       reducedMotion,
-      visible,
+      visible: visible && inViewport,
       localInteraction,
       idleAction,
       resolvedActive,
@@ -148,6 +163,7 @@ export const NexAvatarView: React.FC<NexAvatarViewProps> = ({
     reducedMotion,
     resolvedActive,
     thinkingActive,
+    inViewport,
     visible,
   ]);
 
@@ -174,6 +190,7 @@ export const NexAvatarView: React.FC<NexAvatarViewProps> = ({
       !motionEnabled ||
       reducedMotion ||
       !visible ||
+      !inViewport ||
       mood !== 'idle' ||
       localInteraction !== 'none' ||
       thinkingActive ||
@@ -210,17 +227,28 @@ export const NexAvatarView: React.FC<NexAvatarViewProps> = ({
     reducedMotion,
     resolvedActive,
     thinkingActive,
+    inViewport,
     visible,
   ]);
 
   useEffect(() => {
-    if (resolvedSignal <= 0 || !motionEnabled || reducedMotion || !visible || mood === 'offline') {
+    const isNewSignal = resolvedSignal !== lastResolvedSignalRef.current;
+    if (isNewSignal) lastResolvedSignalRef.current = resolvedSignal;
+    const canAnimate =
+      resolvedSignal > 0 &&
+      motionEnabled &&
+      !reducedMotion &&
+      visible &&
+      inViewport &&
+      mood !== 'offline';
+    if (!isNewSignal || !canAnimate) {
+      if (!canAnimate) setResolvedActive(false);
       return;
     }
     setResolvedActive(true);
     const timer = window.setTimeout(() => setResolvedActive(false), 1250);
     return () => window.clearTimeout(timer);
-  }, [mood, motionEnabled, reducedMotion, resolvedSignal, visible]);
+  }, [inViewport, mood, motionEnabled, reducedMotion, resolvedSignal, visible]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

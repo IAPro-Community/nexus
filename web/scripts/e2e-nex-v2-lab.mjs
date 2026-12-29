@@ -147,6 +147,51 @@ async function main() {
       `Reduced-motion must emit 0 animation frames (before=${beforeFrozen}, after=${afterFrozen})`,
     );
 
+    // The HUD should also stop drawing when its avatar surface is outside the
+    // browser viewport, then resume from current state without replaying work.
+    await page.click('[data-lab-reduced-motion]');
+    await page.waitForFunction(
+      () => document.querySelector('[data-nex-ready]')?.getAttribute('data-nex-motion') === 'on',
+    );
+    const avatarRoot = page.locator('[data-nex-ready]');
+    await avatarRoot.evaluate((element) => {
+      element.style.position = 'fixed';
+      element.style.left = '-2000px';
+      element.style.top = '0';
+    });
+    await page.waitForFunction(
+      () => document.querySelector('[data-nex-ready]')?.getAttribute('data-nex-motion') === 'off',
+      null,
+      { timeout: 3000 },
+    );
+    const beforeOffscreen = await page.evaluate(() => window.__nexV2Metrics.clock?.frameCount ?? 0);
+    await page.waitForTimeout(450);
+    const afterOffscreen = await page.evaluate(() => window.__nexV2Metrics.clock?.frameCount ?? 0);
+    assert.equal(
+      afterOffscreen,
+      beforeOffscreen,
+      `Offscreen avatar must emit 0 animation frames (before=${beforeOffscreen}, after=${afterOffscreen})`,
+    );
+
+    await avatarRoot.evaluate((element) => {
+      element.style.position = '';
+      element.style.left = '';
+      element.style.top = '';
+    });
+    await page.waitForFunction(
+      () => document.querySelector('[data-nex-ready]')?.getAttribute('data-nex-motion') === 'on',
+      null,
+      { timeout: 3000 },
+    );
+    await page.waitForFunction(
+      (priorFrames) => (window.__nexV2Metrics.clock?.frameCount ?? 0) > priorFrames,
+      afterOffscreen,
+      { timeout: 3000 },
+    );
+    const afterViewportResume = await page.evaluate(
+      () => window.__nexV2Metrics.clock?.frameCount ?? 0,
+    );
+
     const requestFailures = meaningfulFixtureRequestFailures(collectors.requestFailures);
     assert.equal(
       collectors.pageErrors.length,
@@ -166,6 +211,8 @@ async function main() {
       resizeCountDelta: idleMetrics.resizeCount - resizeBefore,
       idleMetrics: idleMetrics.clock,
       reducedMotionFramesDelta: afterFrozen - beforeFrozen,
+      offscreenFramesDelta: afterOffscreen - beforeOffscreen,
+      viewportResumeFramesDelta: afterViewportResume - afterOffscreen,
       moodResults,
       behaviorResults,
     };
@@ -178,6 +225,8 @@ async function main() {
         idleTargetFps: idleMetrics.clock?.targetFps,
         p95FrameMs: idleMetrics.clock?.p95FrameMs,
         reducedMotionFramesDelta: afterFrozen - beforeFrozen,
+        offscreenFramesDelta: afterOffscreen - beforeOffscreen,
+        viewportResumeFramesDelta: afterViewportResume - afterOffscreen,
       }),
     );
   } catch (error) {
