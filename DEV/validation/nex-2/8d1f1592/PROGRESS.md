@@ -97,3 +97,7 @@ Entregues no commit `432d4753d4a14f28c281ffd32489fb3c887fb138` o runner GNOME 50
 Passaram: 15 testes do runner, 11 do agregador, 7 do guard de fonte, 6 do controlador, sintaxe da extensão, YAML CI, `git diff --check` e `docs-verify --defer-visual-provenance` (331 Markdown/33 arquivos). Nada foi executado em compositor/HUD; sem build nativo nem evidência funcional.
 
 O único acesso do usuário é Linux Wayland. A próxima validação precisa usar binário produzido a partir do SHA imutável, num ambiente limpo, e ainda requer revisão humana/atestado do mesmo binário. Windows/macOS ficam sem cobertura disponível. A soak ativa ainda pertence ao SHA `3c94036f`, está parcial e não certifica o novo HEAD. O gate conjunto segue BLOCKED (4/11 gates, site/HUD desautorizados); não publicar.
+
+### 2026-12-29 15:29Z — preflight do host e proveniência do HUD
+
+No HEAD `f79debf78c2047f0edc16f402bad8793e10a786e`, a árvore está limpa. O host não tem metadados `pkg-config` para GTK3/WebKitGTK 4, GTK4/WebKitGTK 6, GLib, libsoup ou AppIndicator necessários ao build HUD. O binário local disponível no caminho de build foi compilado em 2026-11-24 com `production,gtk3` e `-buildvcs=false`; SHA-256 `c24778a3cd2df679c477a6617497a342a5878f068bd14a490e0a1a0f3d0a97b2`, sem revisão de origem verificável. Não reutilizar como artefato do candidato. O serviço de soak antigo segue ativo no PID `3870054`; nenhuma GUI/HUD foi iniciada.
