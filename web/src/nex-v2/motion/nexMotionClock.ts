@@ -18,7 +18,7 @@ const SAMPLE_CAPACITY = 120;
 /**
  * Single animation clock for Nex 2.0.
  * - Pauses completely (0 RAF callbacks) when hidden, offline, or reduced-motion.
- * - Paces idle rendering at 20 FPS to keep CPU <= 1% on Linux/Windows.
+ * - Paces idle rendering at 20 FPS; CPU budgets must be measured per renderer.
  * - Paces interactive/working expressions up to 60 FPS with rolling frame stats.
  */
 export class NexMotionClock {
