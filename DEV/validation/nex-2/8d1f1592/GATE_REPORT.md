@@ -128,8 +128,8 @@
 
 | Critério revalidado | Estado | Evidência / limite |
 |---|---|---|
-| P0 Nex 2.0 default-off | **PASS** | Commit `5718f0cf`; teste de feature flag e corrida focada passaram. |
-| P3 Guardian Attention independente de Flow | **PASS** | Commit `25bdcddb`; `go test -race ./internal/control/web/...` focado passou. |
+| P0 Nex 2.0 default-off | **PASS (unidade)** | Commit `5718f0cf`; `go test -race ./internal/nexus -run '^(TestNexV2EnabledDefaultsOffAndRequiresExplicitOptIn|TestNexV2SettingsCannotBypassGlobalOptIn)$' -count=1` e teste por arquivo de `nex_v2_mode.go` passaram. O pacote completo `internal/desktop` não compilou no host por falta de GTK4/WebKitGTK 6/GLib/libsoup. |
+| P3 Guardian Attention independente de Flow | **PASS** | Commit `25bdcddb`; `vitest run src/features/hud/NexusHud.resilience.test.tsx` passou (6/6), além da suíte web completa. |
 | Research: consentimento, sessão limpa e P2P | **PASS (Linux Chromium)** | Preview só expõe URL e ticket; uma leitura consentida abre Chromium descartável sem cookies, formulário ou login. WebRTC/P2P, cache e Service Workers são bloqueados antes dos scripts. Leitura, cancelamento, expiração e falha encerram a sessão. |
 | Research: SSRF, DNS rebinding e rota | **PASS (testes focados)** | Proxy local valida todos os IPs DNS, fixa o IP público aprovado, limita portas a 80/443 e rejeita HTTP/CONNECT privado antes de discar. Fixture real Chromium TLS/CONNECT confirmou a rota do proxy da sessão. |
 | Web Research | **PASS local** | `npm --prefix web run verify`: 324 arquivos, 2.217 testes e verificações de formatação, tipos, lint, styles, i18n, build e embed. E2E passou em seis larguras; capturas sintéticas locais não são homologação publicada. |
