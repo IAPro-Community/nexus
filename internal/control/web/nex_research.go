@@ -22,6 +22,7 @@ type nexResearchRequest struct {
 }
 
 type researchTab interface {
+	NexResearchSourceURL(context.Context, string) (string, error)
 	NexResearchPreview(context.Context, string) (browsercontrol.NexResearchPage, error)
 	NexResearchRead(context.Context, string, browsercontrol.NexResearchPage) (browsercontrol.NexResearchPage, error)
 	NexResearchCancel(context.Context, string) error
@@ -40,6 +41,8 @@ type researchService struct {
 	handler *NexusHandler
 	list    func(string) []browsercontrol.Info
 	get     func(string) researchTab
+	create  func(context.Context, string, string) (string, error)
+	close   func(string) bool
 	mu      sync.Mutex
 	grants  map[string]researchGrant
 }
@@ -48,6 +51,11 @@ func newResearchService(s *Server, h *NexusHandler) *researchService {
 	service := &researchService{auth: s.auth, handler: h, grants: make(map[string]researchGrant)}
 	if s.browsers != nil {
 		service.list = s.browsers.List
+		service.create = func(ctx context.Context, project, pageURL string) (string, error) {
+			info, err := s.browsers.CreateNexResearchSession(ctx, project, pageURL)
+			return info.ID, err
+		}
+		service.close = s.browsers.Close
 		service.get = func(id string) researchTab {
 			session, ok := s.browsers.Get(id)
 			if !ok {
@@ -61,30 +69,58 @@ func newResearchService(s *Server, h *NexusHandler) *researchService {
 
 func (s *researchService) issue(grant researchGrant, now time.Time) string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for id, entry := range s.grants {
 		if !now.Before(entry.expires) {
 			delete(s.grants, id)
 		}
 	}
 	if len(s.grants) >= 128 {
+		s.mu.Unlock()
 		return ""
 	}
 	grant.expires = now.Add(90 * time.Second)
 	id := rand.Text()
 	s.grants[id] = grant
+	s.mu.Unlock()
+	time.AfterFunc(time.Until(grant.expires), func() {
+		s.expire(id, grant.expires)
+	})
 	return id
 }
 
 func (s *researchService) take(req nexResearchRequest, owner string, now time.Time) (researchGrant, bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	grant, ok := s.grants[req.Ticket]
 	if !ok || grant.owner != owner || grant.project != req.Project || grant.browser != req.Browser {
+		s.mu.Unlock()
 		return researchGrant{}, false
 	}
 	delete(s.grants, req.Ticket)
-	return grant, now.Before(grant.expires)
+	valid := now.Before(grant.expires)
+	s.mu.Unlock()
+	return grant, valid
+}
+
+func (s *researchService) expire(ticket string, expires time.Time) {
+	s.mu.Lock()
+	grant, ok := s.grants[ticket]
+	if !ok || !grant.expires.Equal(expires) || time.Now().Before(grant.expires) {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.grants, ticket)
+	s.mu.Unlock()
+}
+
+func (s *researchService) closeResearchSessions(ids []string) {
+	if s.close == nil {
+		return
+	}
+	for _, id := range ids {
+		if id != "" {
+			s.close(id)
+		}
+	}
 }
 
 func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
@@ -130,22 +166,23 @@ func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if req.Operation == "preview" && req.Ticket == "" {
-		tab := s.get(req.Browser)
-		if tab == nil {
+		source := s.get(req.Browser)
+		if source == nil || s.create == nil {
 			writeError(w, 409, "page unavailable")
 			return
 		}
-		page, err := tab.NexResearchPreview(ctx, req.Project)
-		if err != nil || page.DocumentID == "" || page.URL == "" || page.Text != "" {
+		pageURL, err := source.NexResearchSourceURL(ctx, req.Project)
+		if err != nil || pageURL == "" {
 			writeError(w, 409, "page unavailable")
 			return
 		}
+		page := browsercontrol.NexResearchPage{URL: pageURL}
 		ticket := s.issue(researchGrant{owner: sess.ID, project: req.Project, browser: req.Browser, page: page}, time.Now())
 		if ticket == "" {
 			writeError(w, 429, "too many previews")
 			return
 		}
-		writeJSON(w, 200, map[string]string{"ticket": ticket, "title": page.Title, "url": page.URL})
+		writeJSON(w, 200, map[string]string{"ticket": ticket, "url": page.URL})
 		return
 	}
 	if (req.Operation != "read" && req.Operation != "cancel") || req.Ticket == "" {
@@ -158,22 +195,41 @@ func (s *researchService) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Operation == "cancel" {
-		if tab := s.get(req.Browser); tab != nil {
-			if err := tab.NexResearchCancel(ctx, req.Project); err != nil {
-				writeError(w, 409, "page unavailable")
-				return
-			}
-		}
 		writeJSON(w, 200, map[string]bool{"canceled": true})
 		return
 	}
-	tab := s.get(req.Browser)
+	if s.create == nil {
+		writeError(w, 503, "browser unavailable")
+		return
+	}
+	source := s.get(req.Browser)
+	if source == nil {
+		writeError(w, 409, "page changed or unavailable")
+		return
+	}
+	currentURL, err := source.NexResearchSourceURL(ctx, req.Project)
+	if err != nil || currentURL != grant.page.URL {
+		writeError(w, 409, "page changed or unavailable")
+		return
+	}
+	researchBrowser, err := s.create(ctx, req.Project, grant.page.URL)
+	if err != nil || researchBrowser == "" {
+		writeError(w, 409, "page unavailable")
+		return
+	}
+	defer s.closeResearchSessions([]string{researchBrowser})
+	tab := s.get(researchBrowser)
 	if tab == nil {
 		writeError(w, 409, "page unavailable")
 		return
 	}
-	page, err := tab.NexResearchRead(ctx, req.Project, grant.page)
-	if err != nil || page.DocumentID != grant.page.DocumentID || page.URL != grant.page.URL || page.Title != grant.page.Title || page.Text == "" {
+	preview, err := tab.NexResearchPreview(ctx, req.Project)
+	if err != nil || preview.DocumentID == "" || preview.URL != grant.page.URL || preview.Text != "" {
+		writeError(w, 409, "page changed or unavailable")
+		return
+	}
+	page, err := tab.NexResearchRead(ctx, req.Project, preview)
+	if err != nil || page.DocumentID != preview.DocumentID || page.URL != preview.URL || page.Title != preview.Title || page.Text == "" {
 		writeError(w, 409, "page changed or unavailable")
 		return
 	}

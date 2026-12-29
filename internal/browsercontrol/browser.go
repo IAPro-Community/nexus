@@ -145,6 +145,9 @@ type Session struct {
 	cmd                          *exec.Cmd
 	done                         chan struct{}
 	directory                    string
+	researchOnly                 bool
+	researchP2PBlocked           bool
+	researchProxy                *researchEgressProxy
 	closed                       bool
 	cdpConn                      *websocket.Conn
 	cdpNextID                    int
@@ -579,7 +582,27 @@ func (m *Manager) Create(ctx context.Context, projectID, initialURL string) (Inf
 	return m.create(ctx, projectID, initialURL, "", "", nil)
 }
 
+// CreateNexResearchSession starts a disposable, empty-profile Browser session
+// for one public page review. P2P and Service Workers are disabled before the
+// first page navigation so a pre-existing connection cannot feed the review.
+func (m *Manager) CreateNexResearchSession(ctx context.Context, projectID, initialURL string) (Info, error) {
+	cleanURL := researchURL(initialURL, publicResearchOrigin)
+	if cleanURL == "" {
+		return Info{}, ErrNexResearchUnavailable
+	}
+	info, err := m.createWithProxyPolicy(ctx, projectID, cleanURL, "", "", nil, true, researchProxyPolicy{})
+	if err != nil {
+		return Info{}, err
+	}
+	time.AfterFunc(researchNetworkGuardTTL, func() { m.Close(info.ID) })
+	return info, nil
+}
+
 func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry) (Info, error) {
+	return m.createWithProxyPolicy(ctx, projectID, initialURL, ownerRuntimeID, previewOrigin, previewRegistry, false, researchProxyPolicy{})
+}
+
+func (m *Manager) createWithProxyPolicy(ctx context.Context, projectID, initialURL, ownerRuntimeID, previewOrigin string, previewRegistry *RuntimePreviewRegistry, researchOnly bool, proxyPolicy researchProxyPolicy) (Info, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return Info{}, errors.New("project_id required")
 	}
@@ -623,22 +646,48 @@ func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntim
 		_ = os.RemoveAll(directory)
 		return Info{}, err
 	}
+	var researchProxy *researchEgressProxy
+	if researchOnly {
+		researchProxy, err = newResearchEgressProxy(proxyPolicy)
+		if err != nil {
+			_ = os.RemoveAll(directory)
+			return Info{}, fmt.Errorf("start Research egress proxy: %w", err)
+		}
+	}
 	userAgent := resolveChromeUserAgent(binary)
-	cmd := exec.Command(binary,
+	args := []string{
 		"--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
-		"--user-data-dir="+directory, "--no-first-run", "--no-default-browser-check",
+		"--user-data-dir=" + directory, "--no-first-run", "--no-default-browser-check",
 		chromiumDisableExtensionsFlag, "--disable-background-networking", "--window-size=1280,800",
 		"--disable-blink-features=AutomationControlled",
 		"--lang=pt-BR,pt,en-US,en",
-		"--user-agent="+userAgent,
-		"about:blank")
+		"--user-agent=" + userAgent,
+	}
+	if researchProxy != nil {
+		args = append(args, "--proxy-server=http://"+researchProxy.endpoint, "--proxy-bypass-list=<-loopback>", "--disable-quic")
+		if researchProxy.testOnlyAllowInsecureTLSCerts {
+			args = append(args, "--ignore-certificate-errors")
+		}
+	}
+	args = append(args, "about:blank")
+	cmd := exec.Command(binary, args...)
 	if err := cmd.Start(); err != nil {
+		if researchProxy != nil {
+			researchProxy.Close()
+		}
 		_ = os.RemoveAll(directory)
 		return Info{}, err
 	}
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
-	cleanup := func() { _ = cmd.Process.Kill(); <-done; _ = os.RemoveAll(directory) }
+	cleanup := func() {
+		_ = cmd.Process.Kill()
+		<-done
+		if researchProxy != nil {
+			researchProxy.Close()
+		}
+		_ = os.RemoveAll(directory)
+	}
 	deadline := time.NewTimer(25 * time.Second)
 	defer deadline.Stop()
 	var port, ws string
@@ -650,6 +699,9 @@ func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntim
 			cleanup()
 			return Info{}, ctx.Err()
 		case <-done:
+			if researchProxy != nil {
+				researchProxy.Close()
+			}
 			_ = os.RemoveAll(directory)
 			return Info{}, errors.New("chromium exited before DevTools became ready")
 		case <-deadline.C:
@@ -673,18 +725,45 @@ func (m *Manager) create(ctx context.Context, projectID, initialURL, ownerRuntim
 		info:          Info{ID: id, ProjectID: projectID, URL: initialURL, Width: 1280, Height: 800, OwnerRuntimeID: ownerRuntimeID, LastActiveAt: time.Now()},
 		previewOrigin: previewOrigin, previewRegistry: previewRegistry,
 		wsURL: ws, researchMainTargetID: researchPageTargetID(ws), researchExtensionsDisabled: true,
-		cmd: cmd, done: done, directory: directory,
+		cmd: cmd, done: done, directory: directory, researchOnly: researchOnly,
+		researchP2PBlocked: researchOnly, researchProxy: researchProxy,
 	}
 	if ownerRuntimeID != "" {
 		s.onPreviewViolation = func() { m.Close(id) }
 	}
 	_ = s.call(ctx, "Network.enable", map[string]any{}, nil)
+	if researchOnly {
+		if err := s.call(ctx, "Network.setCacheDisabled", map[string]any{"cacheDisabled": true}, nil); err != nil {
+			cleanup()
+			return Info{}, ErrNexResearchUnavailable
+		}
+		if err := s.call(ctx, "Network.setBypassServiceWorker", map[string]any{"bypass": true}, nil); err != nil {
+			cleanup()
+			return Info{}, ErrNexResearchUnavailable
+		}
+		if err := s.call(ctx, "Network.emulateNetworkConditionsByRule", map[string]any{
+			"matchedNetworkConditions": []any{}, "blockP2P": true,
+		}, nil); err != nil {
+			cleanup()
+			return Info{}, ErrNexResearchUnavailable
+		}
+		s.researchNetworkGuard = true
+		s.researchNetworkGuardReady = true
+	}
 	s.researchTargetsSeen = setupResearchTargetMonitor(ctx, port, s)
 	_ = s.call(ctx, "Network.setUserAgentOverride", map[string]any{
 		"userAgent":      userAgent,
 		"acceptLanguage": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 	}, nil)
 	_ = s.call(ctx, "Page.enable", map[string]any{}, nil)
+	if researchOnly {
+		if err := s.call(ctx, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+			"source": researchDisableWebRTCScript,
+		}, nil); err != nil {
+			cleanup()
+			return Info{}, ErrNexResearchUnavailable
+		}
+	}
 	if s.previewOrigin != "" {
 		if err := s.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*", "requestStage": "Request"}}}, nil); err != nil {
 			cleanup()
@@ -735,7 +814,7 @@ func (m *Manager) List(projectID string) []Info {
 	result := make([]Info, 0)
 	for _, s := range m.sessions {
 		s.mu.Lock()
-		if projectID == "" || s.info.ProjectID == projectID {
+		if !s.researchOnly && (projectID == "" || s.info.ProjectID == projectID) {
 			result = append(result, s.infoLocked())
 		}
 		s.mu.Unlock()
@@ -779,17 +858,26 @@ func (m *Manager) Close(id string) bool {
 		s.researchGuardTimer.Stop()
 		s.researchGuardTimer = nil
 	}
-	if s.researchTargetConn != nil {
-		_ = s.researchTargetConn.Close()
-		s.researchTargetConn = nil
-	}
 	if s.cdpConn != nil {
 		_ = s.cdpConn.Close()
 		s.cdpConn = nil
 	}
-	_ = s.cmd.Process.Kill()
-	<-s.done
-	_ = os.RemoveAll(s.directory)
+	if s.researchTargetConn != nil {
+		_ = s.researchTargetConn.Close()
+		s.researchTargetConn = nil
+	}
+	if s.cmd != nil && s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+	}
+	if s.done != nil {
+		<-s.done
+	}
+	if s.researchProxy != nil {
+		s.researchProxy.Close()
+	}
+	if s.directory != "" {
+		_ = os.RemoveAll(s.directory)
+	}
 	s.mu.Unlock()
 	return true
 }

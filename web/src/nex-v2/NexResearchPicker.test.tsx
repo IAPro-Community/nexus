@@ -116,11 +116,14 @@ it.each(['pt-BR', 'en', 'es'])(
     expect(host.innerHTML).not.toContain(browser);
     await inspect(2);
     expect(calls()).toEqual([listRequest, previewRequest]);
-    expect(host.textContent).toContain(title);
     expect(host.textContent).toContain(url);
+    expect(host.textContent).not.toContain(title);
     expect(host.textContent).toContain(label('disclosure'));
-    expect(label('disclosure')).toContain('90');
-    expect(label('disclosure')).toMatch(/received|receb|recibid/i);
+    expect(label('disclosure')).toMatch(/90|90 s/);
+    expect(label('disclosure')).toMatch(/isolated profile|perfil isolado|perfil aislado/i);
+    expect(label('disclosure')).toMatch(/cookies/i);
+    expect(label('disclosure')).toMatch(/P2P/i);
+    expect(label('disclosure')).toMatch(/read once|ler uma vez|leer una vez/i);
     expect(host.innerHTML).not.toContain(ticket);
     expect(host.querySelector('b, a, img, iframe')).toBeNull();
     expect(onPage).not.toHaveBeenCalled();
@@ -200,7 +203,6 @@ it('aborts a read on project change and discards late content', async () => {
 });
 
 it.each([
-  { title: 'Changed' },
   { url: 'https://example.invalid/replaced' },
   { untrusted: undefined },
   { untrusted: false },
@@ -249,7 +251,7 @@ it.each([
   expect(onPage).not.toHaveBeenCalled();
 });
 
-it.each([{ ticket: '' }, { url: 'http://example.invalid' }, { title: null }])(
+it.each([{ ticket: '' }, { url: 'http://example.invalid' }])(
   'never offers a malformed preview %#',
   async (override) => {
     api

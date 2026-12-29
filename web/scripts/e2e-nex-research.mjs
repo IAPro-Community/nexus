@@ -148,7 +148,9 @@ try {
     await sessions.locator('button').first().click();
     await preview.waitFor();
     const content = await preview.innerText();
-    assert.ok(content.includes(title) && content.includes(url) && !content.includes(webMarker));
+    assert.ok(content.includes(url) && !content.includes(title) && !content.includes(webMarker));
+    assert.match(content, /isolad|isolated|aislad/i);
+    assert.match(content, /ler uma vez|read once|leer una vez/i);
     assert.equal(await panel.locator('[data-source-file]').count(), 0);
   }
   const sourceChunk = page.waitForResponse((r) => {

@@ -22,10 +22,24 @@ var (
 
 const researchNetworkGuardTTL = 90 * time.Second
 
+const researchDisableWebRTCScript = `(()=>{
+ for (const name of ['RTCPeerConnection','webkitRTCPeerConnection']) {
+  try { Object.defineProperty(globalThis, name, {configurable:false, enumerable:false, get:()=>undefined, set:()=>{}}); }
+  catch { return false; }
+ }
+ return typeof globalThis.RTCPeerConnection === 'undefined' && typeof globalThis.webkitRTCPeerConnection === 'undefined';
+})()`
+
+const researchWebRTCBlockedExpression = `typeof globalThis.RTCPeerConnection === 'undefined' && typeof globalThis.webkitRTCPeerConnection === 'undefined'`
+
 type researchDocumentResponse struct {
-	frameID string
-	url     string
-	remote  string
+	frameID               string
+	url                   string
+	status                float64
+	mimeType              string
+	proxyTimingVerified   bool
+	proxyEndpointVerified bool
+	proxyVerified         bool
 }
 
 type researchUnsafeResponse struct {
@@ -64,6 +78,13 @@ var researchNonPublicRanges = []netip.Prefix{
 func publicResearchIP(raw string) bool {
 	addr, err := netip.ParseAddr(raw)
 	if err != nil {
+		return false
+	}
+	return publicResearchAddr(addr)
+}
+
+func publicResearchAddr(addr netip.Addr) bool {
+	if !addr.IsValid() || addr.Zone() != "" {
 		return false
 	}
 	addr = addr.Unmap()
@@ -157,11 +178,14 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 		LoaderID string `json:"loaderId"`
 		Type     string `json:"type"`
 		Response struct {
-			URL               string `json:"url"`
-			RemoteIPAddress   string `json:"remoteIPAddress"`
-			FromDiskCache     bool   `json:"fromDiskCache"`
-			FromServiceWorker bool   `json:"fromServiceWorker"`
-			FromPrefetchCache bool   `json:"fromPrefetchCache"`
+			URL               string  `json:"url"`
+			Status            float64 `json:"status"`
+			MIMEType          string  `json:"mimeType"`
+			RemoteIPAddress   string  `json:"remoteIPAddress"`
+			RemotePort        int     `json:"remotePort"`
+			FromDiskCache     bool    `json:"fromDiskCache"`
+			FromServiceWorker bool    `json:"fromServiceWorker"`
+			FromPrefetchCache bool    `json:"fromPrefetchCache"`
 			Timing            *struct {
 				ProxyStart *float64 `json:"proxyStart"`
 				ProxyEnd   *float64 `json:"proxyEnd"`
@@ -185,11 +209,13 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 		return
 	}
 	remote := event.Response.RemoteIPAddress
-	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache {
-		remote = ""
-	}
-	proxyUnverified := event.Response.Timing == nil || event.Response.Timing.ProxyStart == nil || event.Response.Timing.ProxyEnd == nil ||
-		*event.Response.Timing.ProxyStart >= 0 || *event.Response.Timing.ProxyEnd >= 0
+	proxyTimingVerified := event.Response.Timing != nil && event.Response.Timing.ProxyStart != nil && event.Response.Timing.ProxyEnd != nil &&
+		*event.Response.Timing.ProxyStart >= 0 && *event.Response.Timing.ProxyEnd >= 0
+	proxyEndpointVerified := s.researchProxy != nil && s.researchProxy.routeMatches(remote, event.Response.RemotePort)
+	// Chromium may report negative proxy timing values for requests that did
+	// traverse a loopback CONNECT proxy. The per-session remote port is the
+	// authoritative route check; an origin connection cannot match that socket.
+	proxyVerified := proxyEndpointVerified
 	if event.Type == "Document" && event.LoaderID != "" {
 		if event.FrameID == s.researchMainFrameID && s.researchMainLoaderID != "" && event.LoaderID != s.researchMainLoaderID {
 			s.researchUnsafe = researchUnsafeResponse{}
@@ -198,7 +224,12 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 		if s.researchRemoteIPs == nil {
 			s.researchRemoteIPs = make(map[string]researchDocumentResponse)
 		}
-		s.researchRemoteIPs[event.LoaderID] = researchDocumentResponse{frameID: event.FrameID, url: event.Response.URL, remote: remote}
+		s.researchRemoteIPs[event.LoaderID] = researchDocumentResponse{
+			frameID: event.FrameID, url: event.Response.URL, status: event.Response.Status, mimeType: event.Response.MIMEType,
+			proxyTimingVerified:   proxyTimingVerified,
+			proxyEndpointVerified: proxyEndpointVerified,
+			proxyVerified:         proxyVerified,
+		}
 		if len(s.researchRemoteIPs) > 32 {
 			for loader := range s.researchRemoteIPs {
 				if loader != event.LoaderID {
@@ -208,17 +239,11 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 		}
 	}
 	unsafe := false
-	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache || proxyUnverified {
-		unsafe = true
-	} else if !publicResearchIP(remote) {
+	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache || !proxyVerified {
 		unsafe = true
 	}
 	if unsafe && s.researchUnsafe == (researchUnsafeResponse{}) {
-		if remote == "" || proxyUnverified {
-			s.researchUnsafe = researchUnsafeResponse{source: "response address or route unverifiable", unverifiable: true}
-		} else {
-			s.researchUnsafe = researchUnsafeResponse{remote: remote, source: "private response address"}
-		}
+		s.researchUnsafe = researchUnsafeResponse{source: "response did not use the owned Research proxy", unverifiable: true}
 	}
 }
 
@@ -235,13 +260,46 @@ type NexResearchPage struct {
 // NexResearchPreview reads live metadata only. Session.Info can be stale after
 // redirects, script navigation or a page reload.
 func (s *Session) NexResearchPreview(ctx context.Context, projectID string) (NexResearchPage, error) {
-	return s.nexResearchPage(ctx, projectID, nil, publicResearchOrigin, publicResearchIP)
+	return s.nexResearchPage(ctx, projectID, nil, publicResearchOrigin)
 }
 
 // NexResearchRead extracts rendered text only from the approved main document.
 // It never follows links or changes the current tab, focus, scroll or lease.
 func (s *Session) NexResearchRead(ctx context.Context, projectID string, expected NexResearchPage) (NexResearchPage, error) {
-	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin, publicResearchIP)
+	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin)
+}
+
+// NexResearchSourceURL returns only the selected tab's current public address.
+// Research content is fetched in a new empty-profile Chromium session instead
+// of reading the original page, where live WebRTC connections may already exist.
+func (s *Session) NexResearchSourceURL(ctx context.Context, projectID string) (string, error) {
+	return s.nexResearchSourceURL(ctx, projectID, publicResearchOrigin)
+}
+
+func (s *Session) nexResearchSourceURL(ctx context.Context, projectID string, allowOrigin func(*url.URL) bool) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() != nil || s.closed || s.info.ID == "" || strings.TrimSpace(projectID) == "" ||
+		!s.researchTargetsSeen || !s.researchTargetMonitorHealthy.Load() ||
+		s.info.ProjectID != projectID || s.info.OwnerRuntimeID != "" || s.previewOrigin != "" ||
+		(s.controller != "" && time.Now().Before(s.controllerUntil)) ||
+		(s.handoff.Status != "" && s.handoff.Status != "completed") {
+		return "", ErrNexResearchUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if !s.researchTargetsAreSafeLocked(ctx) {
+		return "", ErrNexResearchUnavailable
+	}
+	tree, err := s.researchFrameLocked(ctx)
+	if err != nil {
+		return "", err
+	}
+	clean := researchURL(tree.Frame.URL+tree.Frame.Fragment, allowOrigin)
+	if clean == "" {
+		return "", ErrNexResearchUnavailable
+	}
+	return clean, nil
 }
 
 func (s *Session) enableResearchNetworkGuardLocked(ctx context.Context) error {
@@ -283,15 +341,33 @@ func (s *Session) enableResearchNetworkGuardLocked(ctx context.Context) error {
 	return nil
 }
 
+func (s *Session) researchWebRTCBlockedLocked(ctx context.Context) bool {
+	var out struct {
+		Result struct {
+			Value bool `json:"value"`
+		} `json:"result"`
+	}
+	if err := s.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    researchWebRTCBlockedExpression,
+		"returnByValue": true,
+	}, &out); err != nil {
+		return false
+	}
+	return out.Result.Value
+}
+
 func (s *Session) disableResearchNetworkGuardLocked(ctx context.Context) error {
 	if !s.researchNetworkGuard {
 		return nil
 	}
 	s.researchNetworkGuardReady = false
 	firstErr := s.call(ctx, "Network.setBypassServiceWorker", map[string]any{"bypass": false}, nil)
-	secondErr := s.call(ctx, "Network.emulateNetworkConditionsByRule", map[string]any{
-		"matchedNetworkConditions": []any{}, "blockP2P": false,
-	}, nil)
+	var secondErr error
+	if !s.researchP2PBlocked {
+		secondErr = s.call(ctx, "Network.emulateNetworkConditionsByRule", map[string]any{
+			"matchedNetworkConditions": []any{}, "blockP2P": false,
+		}, nil)
+	}
 	if firstErr != nil || secondErr != nil {
 		s.scheduleResearchNetworkGuardLocked(5 * time.Second)
 		return ErrNexResearchUnavailable
@@ -426,8 +502,8 @@ func (s *Session) researchTargetsAreSafeLocked(ctx context.Context) bool {
 	return true
 }
 
-func (s *Session) researchResponsesArePublic(allowRemote func(string) bool) bool {
-	return !s.researchTargetUnsafe.Load() && !s.researchUnsafe.unverifiable && (s.researchUnsafe.remote == "" || allowRemote(s.researchUnsafe.remote))
+func (s *Session) researchResponsesArePublic() bool {
+	return s.researchProxy != nil && !s.researchTargetUnsafe.Load() && !s.researchUnsafe.unverifiable
 }
 
 type researchView struct {
@@ -491,10 +567,11 @@ const researchText = `(expected=>{
  return {...meta, text:text.slice(0,12000), truncated};
 })`
 
-func (s *Session) nexResearchPage(ctx context.Context, projectID string, expected *NexResearchPage, allowOrigin func(*url.URL) bool, allowRemote func(string) bool) (NexResearchPage, error) {
+func (s *Session) nexResearchPage(ctx context.Context, projectID string, expected *NexResearchPage, allowOrigin func(*url.URL) bool) (NexResearchPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ctx.Err() != nil || s.closed || s.info.ID == "" || strings.TrimSpace(projectID) == "" ||
+		!s.researchOnly || !s.researchP2PBlocked ||
 		!s.researchTargetsSeen || !s.researchTargetMonitorHealthy.Load() ||
 		s.info.ProjectID != projectID || s.info.OwnerRuntimeID != "" || s.previewOrigin != "" ||
 		(s.controller != "" && time.Now().Before(s.controllerUntil)) ||
@@ -517,13 +594,16 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 	if !s.researchTargetsAreSafeLocked(ctx) {
 		return NexResearchPage{}, ErrNexResearchUnavailable
 	}
+	if !s.researchWebRTCBlockedLocked(ctx) {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
 	tree, err := s.researchFrameLocked(ctx)
 	if err != nil {
 		return NexResearchPage{}, err
 	}
 	frame := tree.Frame
 	response, ok := s.researchRemoteIPs[frame.Loader]
-	if !ok || response.frameID != frame.ID || response.url != frame.URL || !allowRemote(response.remote) || !s.researchResponsesArePublic(allowRemote) {
+	if !ok || response.frameID != frame.ID || response.url != frame.URL || !response.proxyVerified || !s.researchResponsesArePublic() {
 		return NexResearchPage{}, ErrNexResearchUnavailable
 	}
 	raw := frame.URL + frame.Fragment
@@ -563,7 +643,7 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 		page.Truncated = view.Truncated
 	}
 	last, err := s.researchFrameLocked(ctx)
-	if err != nil || !reflect.DeepEqual(last, tree) || !s.researchTargetMonitorHealthy.Load() || !s.researchResponsesArePublic(allowRemote) || ctx.Err() != nil {
+	if err != nil || !reflect.DeepEqual(last, tree) || !s.researchTargetMonitorHealthy.Load() || !s.researchResponsesArePublic() || ctx.Err() != nil {
 		return NexResearchPage{}, ErrNexResearchChanged
 	}
 	if expected == nil {

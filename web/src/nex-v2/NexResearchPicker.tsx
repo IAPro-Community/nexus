@@ -4,8 +4,9 @@ import { nexProjectChoices } from './nexV2Client';
 import { authedFetch } from './nexTransport';
 import styles from './NexAttentionTab.module.scss';
 
-type Preview = { project: string; browser: string; ticket: string; title: string; url: string };
-export type ResearchPage = Omit<Preview, 'browser' | 'ticket'> & {
+type Preview = { project: string; browser: string; ticket: string; url: string };
+export type ResearchPage = Pick<Preview, 'project' | 'url'> & {
+  title: string;
   text: string;
   date: number;
   truncated: boolean;
@@ -94,17 +95,16 @@ export default function NexResearchPicker({
   }
   function inspect(browser: string) {
     void run(async (signal) => {
-      const { title, url, ticket } = await post('preview', project, browser, undefined, signal);
+      const { url, ticket } = await post('preview', project, browser, undefined, signal);
       signal.throwIfAborted();
       if (
-        typeof title !== 'string' ||
         typeof url !== 'string' ||
         typeof ticket !== 'string' ||
         !ticket ||
         !url.startsWith('https://')
       )
         throw Error();
-      pending.current = { title, url, ticket, project, browser };
+      pending.current = { url, ticket, project, browser };
       setPreview(pending.current);
       return 'preview';
     });
@@ -120,8 +120,8 @@ export default function NexResearchPicker({
       );
       signal.throwIfAborted();
       if (
-        title !== p.title ||
         url !== p.url ||
+        typeof title !== 'string' ||
         typeof text !== 'string' ||
         !text.trim() ||
         text.length > 12000 ||
@@ -173,7 +173,6 @@ export default function NexResearchPicker({
         ))}
       {step === 'preview' && preview && (
         <>
-          <bdi>{preview.title}</bdi>
           <bdi>{preview.url}</bdi>
           <span>{t('disclosure')}</span>
           <button type="button" className={styles.primaryBtn} onClick={() => read(preview)}>

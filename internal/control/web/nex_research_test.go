@@ -15,8 +15,15 @@ type researchFixture struct {
 	page    browsercontrol.NexResearchPage
 	reads   int
 	cancels int
+	source  string
 }
 
+func (f *researchFixture) NexResearchSourceURL(context.Context, string) (string, error) {
+	if f.source != "" {
+		return f.source, nil
+	}
+	return f.page.URL, nil
+}
 func (f *researchFixture) NexResearchPreview(context.Context, string) (browsercontrol.NexResearchPage, error) {
 	return f.page, nil
 }
@@ -42,11 +49,33 @@ func TestNexResearchConsent(t *testing.T) {
 	server := &Server{auth: auth}
 	svc := newResearchService(server, h)
 	id := strings.Repeat("a", 32)
-	tab := &researchFixture{page: browsercontrol.NexResearchPage{DocumentID: "one", Title: "test", URL: "https://example.org/"}}
+	researchID := strings.Repeat("b", 32)
+	sourceTab := &researchFixture{page: browsercontrol.NexResearchPage{Title: "Original page", URL: "https://example.org/"}}
+	reviewTab := &researchFixture{page: browsercontrol.NexResearchPage{DocumentID: "one", Title: "test", URL: "https://example.org/"}}
+	closedResearch := make([]string, 0)
+	createdURL := ""
+	createCalls := 0
 	svc.list = func(string) []browsercontrol.Info {
 		return []browsercontrol.Info{{ID: id, ProjectID: project}, {ID: id, ProjectID: project, OwnerRuntimeID: "agent"}, {ID: id, ProjectID: "other"}}
 	}
-	svc.get = func(string) researchTab { return tab }
+	svc.get = func(browserID string) researchTab {
+		if browserID == id {
+			return sourceTab
+		}
+		if browserID == researchID {
+			return reviewTab
+		}
+		return nil
+	}
+	svc.create = func(_ context.Context, _, pageURL string) (string, error) {
+		createCalls++
+		createdURL = pageURL
+		return researchID, nil
+	}
+	svc.close = func(browserID string) bool {
+		closedResearch = append(closedResearch, browserID)
+		return browserID == researchID
+	}
 	api := &nexCompatibilityAPI{mux: http.NewServeMux(), auth: auth, project: project}
 	api.mux.HandleFunc(nexResearchPath, server.authMiddleware(svc.serve))
 	owner := api.session(t, "")
@@ -89,28 +118,56 @@ func TestNexResearchConsent(t *testing.T) {
 	api.expect(t, request(owner, `{"operation":"list","project_id":"other"}`), 404)
 	api.expect(t, request(api.session(t, "controller"), "{}"), 403)
 	ticket := send(owner, "preview", "", 200)
+	if createdURL != "" || createCalls != 0 || sourceTab.reads != 0 {
+		t.Fatal("preflight created or navigated an isolated session before consent")
+	}
 	send(api.session(t, ""), "read", ticket, 409)
 	send(owner, "cancel", ticket, 200)
-	if tab.cancels != 1 {
-		t.Fatal("cancel did not restore browser network settings")
+	if reviewTab.cancels != 0 || sourceTab.cancels != 0 || createCalls != 0 || len(closedResearch) != 0 {
+		t.Fatal("cancel started an isolated browser session")
 	}
 	send(owner, "read", ticket, 409)
 	expired := svc.issue(researchGrant{owner: owner.ID, project: project, browser: id}, time.Now().Add(-2*time.Minute))
 	send(owner, "read", expired, 409)
-	if tab.reads != 0 {
+	if reviewTab.reads != 0 {
 		t.Fatal("read without consent")
 	}
 	ticket = send(owner, "preview", "", 200)
-	tab.page.DocumentID = "two"
+	sourceTab.page.URL = "https://changed.example.org/"
 	if strings.Contains(send(owner, "read", ticket, 409), "private fixture") {
-		t.Fatal("leaked changed document")
+		t.Fatal("read accepted a changed source URL")
 	}
+	if createCalls != 0 {
+		t.Fatal("read created an isolated session after the source URL changed")
+	}
+	sourceTab.page.URL = "https://example.org/"
 	ticket = send(owner, "preview", "", 200)
 	if !strings.Contains(send(owner, "read", ticket, 200), "private fixture") {
 		t.Fatal("missing source")
 	}
+	if createCalls != 1 || createdURL != sourceTab.page.URL || sourceTab.reads != 0 || reviewTab.reads != 1 || len(closedResearch) != 1 {
+		t.Fatal("explicit read did not create, use, and close one isolated browser session")
+	}
 	send(owner, "read", ticket, 409)
-	if tab.reads != 2 || calls.Load() != 0 {
+	if reviewTab.reads != 1 || sourceTab.reads != 0 || calls.Load() != 0 {
 		t.Fatal("unexpected dispatch")
+	}
+}
+
+func TestNexResearchGrantExpiryDoesNotStartBrowser(t *testing.T) {
+	closed := make([]string, 0)
+	expires := time.Now().Add(-time.Second)
+	svc := &researchService{
+		grants: map[string]researchGrant{
+			"ticket": {expires: expires},
+		},
+		close: func(id string) bool {
+			closed = append(closed, id)
+			return true
+		},
+	}
+	svc.expire("ticket", expires)
+	if len(closed) != 0 || len(svc.grants) != 0 {
+		t.Fatalf("expired preflight unexpectedly created/closed a browser: closed=%v grants=%v", closed, svc.grants)
 	}
 }

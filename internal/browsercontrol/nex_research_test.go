@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +18,31 @@ import (
 
 	"github.com/gorilla/websocket"
 )
+
+// localResearchFixtureProxyPolicy is deliberately scoped to the test server's
+// loopback address and ephemeral port. Production Research never uses this policy.
+func localResearchFixtureProxyPolicy(t *testing.T, targetURL string) researchProxyPolicy {
+	t.Helper()
+	target, err := url.Parse(targetURL)
+	if err != nil {
+		t.Fatalf("parse local Research fixture URL: %v", err)
+	}
+	port, err := strconv.ParseUint(target.Port(), 10, 16)
+	if err != nil || port == 0 {
+		t.Fatalf("invalid local Research fixture port: %q", target.Port())
+	}
+	fixtureIP, err := netip.ParseAddr(target.Hostname())
+	if err != nil || !fixtureIP.IsLoopback() {
+		t.Fatalf("Research fixture did not bind loopback: %q", target.Hostname())
+	}
+	return researchProxyPolicy{
+		allowIP: func(addr netip.Addr) bool { return addr == fixtureIP },
+		allowedPorts: map[uint16]struct{}{
+			uint16(port): {},
+		},
+		testOnlyAllowInsecureTLSCerts: true,
+	}
+}
 
 func TestNexResearchChromiumFixture(t *testing.T) {
 	if os.Getenv("NEXUS_BROWSER_INTEGRATION") != "1" {
@@ -25,12 +52,51 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 		t.Skipf("no Chromium available: %v", err)
 	}
 	var loads atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fixtureHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		loads.Add(1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		worker := ""
+		webrtc := ""
 		if r.URL.Query().Get("worker") == "1" {
 			worker = `<script>const w=new Worker(URL.createObjectURL(new Blob(["onmessage=()=>postMessage('ready')"],{type:'text/javascript'})));w.onmessage=()=>w.terminate();w.postMessage('start');</script>`
+		}
+		if r.URL.Path == "/webrtc" {
+			webrtc = `<script>
+window.__nexP2PPromise = (async () => {
+ if (typeof RTCPeerConnection !== 'function') return '';
+ const waitForGathering = pc => pc.iceGatheringState === 'complete' ? Promise.resolve() : new Promise(resolve => {
+   const done = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', done); resolve(); } };
+   pc.addEventListener('icegatheringstatechange', done);
+   setTimeout(() => { pc.removeEventListener('icegatheringstatechange', done); resolve(); }, 4000);
+ });
+ const left = new RTCPeerConnection({iceServers: []});
+ const right = new RTCPeerConnection({iceServers: []});
+ const channel = left.createDataChannel('research-fixture');
+ let received = '';
+ right.ondatachannel = event => { event.channel.onmessage = message => {
+   received = message.data;
+   document.body.appendChild(document.createTextNode('P2P private payload'));
+ }; };
+ await left.setLocalDescription(await left.createOffer());
+ await waitForGathering(left);
+ await right.setRemoteDescription(left.localDescription);
+ await right.setLocalDescription(await right.createAnswer());
+ await waitForGathering(right);
+ await left.setRemoteDescription(right.localDescription);
+ const opened = await Promise.race([
+   new Promise(resolve => channel.readyState === 'open' ? resolve(true) : channel.addEventListener('open', () => resolve(true), {once: true})),
+   new Promise(resolve => setTimeout(() => resolve(false), 3500)),
+ ]);
+ if (opened) {
+   channel.send('P2P private payload');
+   await Promise.race([
+     new Promise(resolve => { const check = setInterval(() => { if (received) { clearInterval(check); resolve(); } }, 20); }),
+     new Promise(resolve => setTimeout(resolve, 1000)),
+   ]);
+ }
+ return received;
+})();
+</script>`
 		}
 		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Reviewed title</title><link rel="icon" href="data:,"></head><body>
 			<p>Public article</p><p>editor@example.org</p>
@@ -39,20 +105,30 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 			<p style="opacity:0">Private opacity</p><p aria-hidden="true">Private accessible</p>
 			<a href="/forbidden">Public link</a>
 			<script>document.createTreeWalker = () => { throw Error('page script') }</script>
-			`+worker+`</body></html>`)
-	}))
+			`+worker+webrtc+`</body></html>`)
+	})
+	server := httptest.NewTLSServer(fixtureHandler)
 	t.Cleanup(server.Close)
+	plainServer := httptest.NewServer(fixtureHandler)
+	t.Cleanup(plainServer.Close)
 	m := NewManager()
 	t.Cleanup(m.Shutdown)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
-	info, err := m.Create(ctx, "fixture", server.URL+"/guide?q=first#section")
+	createResearch := func(targetURL string) (*Session, error) {
+		info, createErr := m.createWithProxyPolicy(ctx, "fixture", targetURL, "", "", nil, true, localResearchFixtureProxyPolicy(t, server.URL))
+		if createErr != nil {
+			return nil, createErr
+		}
+		session, ok := m.Get(info.ID)
+		if !ok {
+			return nil, errors.New("missing fixture research session")
+		}
+		return session, nil
+	}
+	s, err := createResearch(server.URL + "/guide?q=first#section")
 	if err != nil {
 		t.Fatal(err)
-	}
-	s, ok := m.Get(info.ID)
-	if !ok {
-		t.Fatal("missing fixture session")
 	}
 	if !s.researchTargetsSeen {
 		t.Fatal("Chromium target discovery is unavailable; research must fail closed")
@@ -60,13 +136,19 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	onlyFixture := func(u *url.URL) bool { return u.Scheme+"://"+u.Host == server.URL }
 	var page NexResearchPage
 	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
-		page, err = s.nexResearchPage(ctx, "fixture", nil, onlyFixture, func(string) bool { return true })
+		page, err = s.nexResearchPage(ctx, "fixture", nil, onlyFixture)
 		if err == nil {
 			break
 		}
 	}
 	if err != nil || page.URL != server.URL+"/guide" || page.Title != "Reviewed title" || page.Text != "" || page.DocumentID == "" {
 		t.Fatalf("fixture preview: %+v %v remote=%+v unsafe=%+v targets=%t", page, err, s.researchRemoteIPs, s.researchUnsafe, s.researchTargetsSeen)
+	}
+	s.mu.Lock()
+	proxiedMainDocument := s.researchRemoteIPs[s.researchMainLoaderID].proxyVerified
+	s.mu.Unlock()
+	if !proxiedMainDocument {
+		t.Fatal("Chromium fixture succeeded without traversing the owned Research proxy")
 	}
 	if !s.researchNetworkGuard {
 		t.Fatal("preview did not enable temporary network isolation")
@@ -80,18 +162,14 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	if _, err = s.NexResearchRead(ctx, "fixture", page); !errors.Is(err, ErrNexResearchUnavailable) {
 		t.Fatal("production read allowed loopback")
 	}
-	read, err := s.nexResearchPage(ctx, "fixture", &page, onlyFixture, func(string) bool { return true })
+	read, err := s.nexResearchPage(ctx, "fixture", &page, onlyFixture)
 	if err != nil || read.DocumentID != page.DocumentID || read.Text != "Public article\n[REDACTED_EMAIL]\nPublic link" || read.Truncated || loads.Load() != 1 {
 		t.Fatalf("unexpected fixture extraction %+v, loads=%d, err=%v", read, loads.Load(), err)
 	}
 
-	workerInfo, err := m.Create(ctx, "fixture", server.URL+"/guide")
+	workerSession, err := createResearch(server.URL + "/guide")
 	if err != nil {
 		t.Fatal(err)
-	}
-	workerSession, ok := m.Get(workerInfo.ID)
-	if !ok {
-		t.Fatal("missing worker fixture session")
 	}
 	// Let the target monitor sit idle beyond the command setup deadline before
 	// creating a worker. The long lived event stream must still observe it.
@@ -115,7 +193,7 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	}
 	workerBlocked := false
 	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
-		_, _ = workerSession.nexResearchPage(ctx, "fixture", nil, onlyFixture, func(string) bool { return true })
+		_, _ = workerSession.nexResearchPage(ctx, "fixture", nil, onlyFixture)
 		workerSession.mu.Lock()
 		workerBlocked = strings.HasPrefix(workerSession.researchUnsafe.source, "Target.") && strings.Contains(workerSession.researchUnsafe.source, "worker:")
 		workerSession.mu.Unlock()
@@ -127,13 +205,9 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 		t.Fatal("page worker target was not associated with the current research session")
 	}
 
-	popupInfo, err := m.Create(ctx, "fixture", server.URL+"/popup-source")
+	popupSession, err := createResearch(server.URL + "/popup-source")
 	if err != nil {
 		t.Fatal(err)
-	}
-	popupSession, ok := m.Get(popupInfo.ID)
-	if !ok {
-		t.Fatal("missing popup fixture session")
 	}
 	createResearchBrowserTarget(t, popupSession, server.URL+"/popup")
 	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(25 * time.Millisecond) {
@@ -148,13 +222,9 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 		t.Fatalf("research accepted content while a popup target existed: %v", err)
 	}
 
-	monitorInfo, err := m.Create(ctx, "fixture", server.URL+"/monitor")
+	monitorSession, err := createResearch(server.URL + "/monitor")
 	if err != nil {
 		t.Fatal(err)
-	}
-	monitorSession, ok := m.Get(monitorInfo.ID)
-	if !ok {
-		t.Fatal("missing monitor fixture session")
 	}
 	if err := monitorSession.researchTargetConn.Close(); err != nil {
 		t.Fatal(err)
@@ -170,6 +240,101 @@ func TestNexResearchChromiumFixture(t *testing.T) {
 	if _, err := monitorSession.NexResearchPreview(ctx, "fixture"); !errors.Is(err, ErrNexResearchUnavailable) {
 		t.Fatalf("research continued after target monitor loss: %v", err)
 	}
+
+	// The selected Browser tab may already own a live WebRTC data channel. The
+	// review must load only its public URL in a fresh profile with P2P blocked
+	// before page scripts run; it must never extract from that original target.
+	p2pManager := NewManager()
+	t.Cleanup(p2pManager.Shutdown)
+	sourceInfo, err := p2pManager.Create(ctx, "fixture", plainServer.URL+"/webrtc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceSession, ok := p2pManager.Get(sourceInfo.ID)
+	if !ok {
+		t.Fatal("missing source browser session")
+	}
+	if message := awaitChromiumP2PMessage(t, ctx, sourceSession); message != "P2P private payload" {
+		t.Fatalf("source page did not establish its existing P2P connection: %q", message)
+	}
+	onlyPlainFixture := func(u *url.URL) bool { return u.Scheme+"://"+u.Host == plainServer.URL }
+	sourceURL, err := sourceSession.nexResearchSourceURL(ctx, "fixture", onlyPlainFixture)
+	if err != nil {
+		t.Fatalf("source URL was not available without reading page content: %v", err)
+	}
+	researchInfo, err := p2pManager.createWithProxyPolicy(ctx, "fixture", sourceURL, "", "", nil, true, localResearchFixtureProxyPolicy(t, plainServer.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	researchSession, ok := p2pManager.Get(researchInfo.ID)
+	if !ok || researchSession == sourceSession || researchInfo.ID == sourceInfo.ID || researchSession.directory == sourceSession.directory {
+		t.Fatal("Research reused the original Browser session or profile")
+	}
+	if !researchSession.researchP2PBlocked {
+		t.Fatal("Research session did not apply P2P isolation before navigation")
+	}
+	if !chromiumWebRTCDisabled(t, ctx, researchSession) {
+		t.Fatal("Research page did not disable the WebRTC API before page scripts ran")
+	}
+	if message := awaitChromiumP2PMessage(t, ctx, researchSession); message != "" {
+		t.Fatalf("Research page established P2P despite pre-navigation isolation: %q", message)
+	}
+	var isolatedPage NexResearchPage
+	for until := time.Now().Add(7 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
+		isolatedPage, err = researchSession.nexResearchPage(ctx, "fixture", nil, onlyPlainFixture)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil || strings.Contains(isolatedPage.Text, "P2P private payload") {
+		var frameDebug struct {
+			Tree researchFrameTree `json:"frameTree"`
+		}
+		researchSession.mu.Lock()
+		frameErr := researchSession.call(ctx, "Page.getFrameTree", map[string]any{}, &frameDebug)
+		webrtcBlocked := researchSession.researchWebRTCBlockedLocked(ctx)
+		researchSession.mu.Unlock()
+		t.Fatalf("Research read the original P2P-fed document: page=%+v err=%v responses=%+v unsafe=%+v targets=%t/%t seen=%t research=%t p2p=%t proxy=%t loader=%q frame=%+v frameErr=%v webrtcBlocked=%t", isolatedPage, err, researchSession.researchRemoteIPs, researchSession.researchUnsafe, researchSession.researchTargetUnsafe.Load(), researchSession.researchTargetMonitorHealthy.Load(), researchSession.researchTargetsSeen, researchSession.researchOnly, researchSession.researchP2PBlocked, researchSession.researchProxy != nil, researchSession.researchMainLoaderID, frameDebug.Tree, frameErr, webrtcBlocked)
+	}
+}
+
+func awaitChromiumP2PMessage(t *testing.T, ctx context.Context, session *Session) string {
+	t.Helper()
+	var result struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	session.mu.Lock()
+	err := session.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    `window.__nexP2PPromise`,
+		"returnByValue": true,
+		"awaitPromise":  true,
+	}, &result)
+	session.mu.Unlock()
+	if err != nil {
+		t.Fatalf("wait for local WebRTC fixture: %v", err)
+	}
+	return result.Result.Value
+}
+
+func chromiumWebRTCDisabled(t *testing.T, ctx context.Context, session *Session) bool {
+	t.Helper()
+	var result struct {
+		Result struct {
+			Value bool `json:"value"`
+		} `json:"result"`
+	}
+	session.mu.Lock()
+	err := session.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    researchWebRTCBlockedExpression,
+		"returnByValue": true,
+	}, &result)
+	session.mu.Unlock()
+	if err != nil {
+		t.Fatalf("check WebRTC research isolation: %v", err)
+	}
+	return result.Result.Value
 }
 
 func createResearchBrowserTarget(t *testing.T, session *Session, targetURL string) {
@@ -289,11 +454,11 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 			},
 		},
 		{
-			name: "public proxy endpoint",
+			name: "foreign proxy endpoint",
 			event: map[string]any{
 				"frameId": "main", "loaderId": "main-loader", "type": "Image",
 				"response": map[string]any{
-					"url": "https://assets.example.org/image.png", "remoteIPAddress": "8.8.8.8",
+					"url": "https://assets.example.org/image.png", "remoteIPAddress": "127.0.0.1", "remotePort": 43210,
 					"timing": map[string]any{"proxyStart": 0, "proxyEnd": 1},
 				},
 			},
@@ -306,8 +471,49 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.recordResearchResponse(payload)
-			if s.researchResponsesArePublic(publicResearchIP) {
+			if s.researchResponsesArePublic() {
 				t.Fatal("unsafe response from a current page frame was accepted")
+			}
+		})
+	}
+	ownedProxy := &Session{researchProxy: &researchEgressProxy{endpoint: "127.0.0.1:43210"}}
+	ownedEvent, err := json.Marshal(map[string]any{
+		"frameId": "main", "loaderId": "owned-loader", "type": "Document",
+		"response": map[string]any{
+			"url": "https://docs.example.org/guide", "remoteIPAddress": "127.0.0.1", "remotePort": 43210,
+			"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownedProxy.recordResearchResponse(ownedEvent)
+	if !ownedProxy.researchResponsesArePublic() || !ownedProxy.researchRemoteIPs["owned-loader"].proxyVerified {
+		t.Fatal("response through the exact owned proxy endpoint was not verified")
+	}
+	for _, tc := range []struct {
+		name string
+		ip   string
+		port int
+	}{
+		{name: "public direct response", ip: "8.8.8.8", port: 443},
+		{name: "loopback direct bypass", ip: "127.0.0.1", port: 54321},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Session{researchProxy: &researchEgressProxy{endpoint: "127.0.0.1:43210"}}
+			payload, err := json.Marshal(map[string]any{
+				"frameId": "main", "loaderId": "direct", "type": "Document",
+				"response": map[string]any{
+					"url": "https://docs.example.org/guide", "remoteIPAddress": tc.ip, "remotePort": tc.port,
+					"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.recordResearchResponse(payload)
+			if s.researchResponsesArePublic() || s.researchRemoteIPs["direct"].proxyVerified {
+				t.Fatal("direct or bypassed response matched the owned proxy route")
 			}
 		})
 	}
@@ -322,7 +528,7 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 			continue
 		}
 		s.markResearchUnverifiableResponse(event)
-		if s.researchResponsesArePublic(publicResearchIP) {
+		if s.researchResponsesArePublic() {
 			t.Errorf("unverified transport did not block page reads: %s", event)
 		}
 	}
@@ -378,26 +584,27 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 	s := &Session{
 		researchMainFrameID:  "main",
 		researchMainLoaderID: "old-loader",
+		researchProxy:        &researchEgressProxy{endpoint: "127.0.0.1:45678"},
 		researchUnsafe:       researchUnsafeResponse{remote: "127.0.0.1"},
 	}
 	publicNavigation, err := json.Marshal(map[string]any{
 		"frameId": "main", "loaderId": "new-loader", "type": "Document",
 		"response": map[string]any{
-			"url": "https://docs.example.org/guide", "remoteIPAddress": "8.8.8.8",
-			"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+			"url": "https://docs.example.org/guide", "remoteIPAddress": "127.0.0.1", "remotePort": 45678,
+			"timing": map[string]any{"proxyStart": 0, "proxyEnd": 1},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.recordResearchResponse(publicNavigation)
-	if !s.researchResponsesArePublic(publicResearchIP) {
+	if !s.researchResponsesArePublic() {
 		t.Fatal("a verified top-level navigation did not clear the prior page marker")
 	}
 	privateNavigation, err := json.Marshal(map[string]any{
 		"frameId": "main", "loaderId": "next-loader", "type": "Document",
 		"response": map[string]any{
-			"url": "https://docs.example.org/guide", "remoteIPAddress": "10.0.0.2",
+			"url": "https://docs.example.org/guide", "remoteIPAddress": "127.0.0.1", "remotePort": 45679,
 			"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
 		},
 	})
@@ -405,7 +612,7 @@ func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.recordResearchResponse(privateNavigation)
-	if s.researchResponsesArePublic(publicResearchIP) {
+	if s.researchResponsesArePublic() {
 		t.Fatal("a private top-level navigation was accepted after marker reset")
 	}
 }
@@ -430,6 +637,18 @@ func TestNexResearchNetworkGuardExpires(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("temporary network guard remained active after expiry")
+}
+
+func TestNexResearchRejectsOrdinaryBrowserSession(t *testing.T) {
+	s, reads := researchFixture(t, "loader", "https://docs.example.org/guide", "Reviewed", false)
+	s.researchOnly = false
+	s.researchP2PBlocked = false
+	if _, err := s.NexResearchPreview(t.Context(), "project"); !errors.Is(err, ErrNexResearchUnavailable) {
+		t.Fatalf("ordinary Browser session was accepted for Research: %v", err)
+	}
+	if reads.Load() != 0 || s.cdpNextID != 0 {
+		t.Fatalf("ordinary Browser session was queried: reads=%d commands=%d", reads.Load(), s.cdpNextID)
+	}
 }
 
 func TestNexResearchGuardRetriesPartialRestore(t *testing.T) {
@@ -520,10 +739,14 @@ func TestNexResearchGuardStopsWhenBrowserExits(t *testing.T) {
 }
 
 func researchFixture(t *testing.T, loader, raw, title string, changeDuringRead bool) (*Session, *atomic.Int32) {
-	return researchFixtureWithIP(t, loader, raw, title, changeDuringRead, "8.8.8.8")
+	return researchFixtureWithRoute(t, loader, raw, title, changeDuringRead, "127.0.0.1", 45678)
 }
 
 func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuringRead bool, remoteIP string) (*Session, *atomic.Int32) {
+	return researchFixtureWithRoute(t, loader, raw, title, changeDuringRead, remoteIP, 45679)
+}
+
+func researchFixtureWithRoute(t *testing.T, loader, raw, title string, changeDuringRead bool, remoteIP string, remotePort int) (*Session, *atomic.Int32) {
 	t.Helper()
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -548,7 +771,7 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 			}
 			var result any
 			switch request.Method {
-			case "Network.setBypassServiceWorker", "Network.emulateNetworkConditionsByRule":
+			case "Network.setCacheDisabled", "Network.setBypassServiceWorker", "Network.emulateNetworkConditionsByRule":
 				result = map[string]any{}
 			case "Target.getTargets":
 				result = map[string]any{"targetInfos": []any{}}
@@ -561,6 +784,10 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 			case "Page.createIsolatedWorld":
 				result = map[string]int{"executionContextId": 123}
 			case "Runtime.evaluate":
+				if request.Params.Expression == researchWebRTCBlockedExpression {
+					result = map[string]any{"result": map[string]any{"value": true}}
+					break
+				}
 				if request.Params.ContextID != 123 {
 					t.Error("did not use an isolated execution context")
 				}
@@ -583,8 +810,8 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 					"params": map[string]any{
 						"frameId": "main", "loaderId": loader, "type": "Document",
 						"response": map[string]any{
-							"url": raw, "remoteIPAddress": remoteIP,
-							"timing": map[string]any{"proxyStart": -1, "proxyEnd": -1},
+							"url": raw, "remoteIPAddress": remoteIP, "remotePort": remotePort,
+							"timing": map[string]any{"proxyStart": 0, "proxyEnd": 1},
 						},
 					},
 				}); err != nil {
@@ -597,7 +824,12 @@ func researchFixtureWithIP(t *testing.T, loader, raw, title string, changeDuring
 		}
 	}))
 	t.Cleanup(server.Close)
-	s := &Session{info: Info{ID: "session", ProjectID: "project", URL: "https://stale.example.org/", Title: "old"}, wsURL: "ws" + strings.TrimPrefix(server.URL, "http"), researchTargetsSeen: true}
+	s := &Session{
+		info:  Info{ID: "session", ProjectID: "project", URL: "https://stale.example.org/", Title: "old"},
+		wsURL: "ws" + strings.TrimPrefix(server.URL, "http"), researchTargetsSeen: true,
+		researchOnly: true, researchP2PBlocked: true,
+		researchProxy: &researchEgressProxy{endpoint: "127.0.0.1:45678"},
+	}
 	s.researchTargetMonitorHealthy.Store(true)
 	t.Cleanup(func() {
 		if s.cdpConn != nil {

@@ -2,9 +2,9 @@ import i18n from './i18n';
 
 const pt = {
   browser: 'Escolher página do Nexus Browser',
-  inspect: 'Ver título e endereço da página {{number}}',
+  inspect: 'Conferir o endereço da página {{number}}',
   disclosure:
-    'Ler até 12 mil caracteres visíveis. Por 90 s, Browser ignora Service Workers e bloqueia P2P novo. Dados recebidos antes da prévia podem permanecer. Conteúdo não confiável; nada é enviado ao site.',
+    'Ler uma vez faz nova requisição em perfil isolado, sem login, cookies ou formulário. WebRTC/P2P fica desativado antes dos scripts; Service Workers são ignorados por 90 s. Até 12 mil caracteres; conteúdo não confiável.',
   readOnce: 'Ler uma vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura em {{date}}',
@@ -48,9 +48,9 @@ const pt = {
 };
 const en: typeof pt = {
   browser: 'Choose a Nexus Browser page',
-  inspect: 'Preview title and address of page {{number}}',
+  inspect: 'Check the address of page {{number}}',
   disclosure:
-    'Read up to 12k visible chars. For 90 sec, Browser bypasses Service Workers and blocks new P2P. Data received before preview may remain. Untrusted content; nothing is sent to the site.',
+    'Read once makes a new request in an isolated profile without login, cookies, or form state. WebRTC/P2P is disabled before scripts; Service Workers are bypassed for 90 sec. Up to 12k chars; untrusted content.',
   readOnce: 'Read once',
   cancelResearch: 'Cancel',
   captured: 'Captured {{date}}',
@@ -94,9 +94,9 @@ const en: typeof pt = {
 };
 const es: typeof pt = {
   browser: 'Elegir página de Nexus Browser',
-  inspect: 'Ver título y dirección de la página {{number}}',
+  inspect: 'Ver la dirección de la página {{number}}',
   disclosure:
-    'Leer hasta 12 mil caracteres visibles. Por 90 s, Browser omite Service Workers y bloquea P2P nuevo. Datos recibidos antes de la vista previa pueden permanecer. Contenido no confiable; no se envía nada al sitio.',
+    'Leer una vez hace una nueva solicitud en un perfil aislado, sin inicio de sesión, cookies ni formularios. WebRTC/P2P se desactiva antes de los scripts; se omiten los Service Workers por 90 s. Hasta 12 mil caracteres; contenido no confiable.',
   readOnce: 'Leer una vez',
   cancelResearch: 'Cancelar',
   captured: 'Captura del {{date}}',
