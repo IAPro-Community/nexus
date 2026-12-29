@@ -1,0 +1,94 @@
+{
+  "captured_at_utc": "2026-12-29T04:33:11+00:00",
+  "source_commit": "ab6d27c2c808d2e504e1a53e26d5487fb13c911a",
+  "method": {
+    "browser": "Playwright Chromium",
+    "research_api": "isolated fixture stub",
+    "external_page": false,
+    "production_endpoint": false
+  },
+  "build": {
+    "research_chunk": "chunks/NexSourceSearch-ZHNPJBKD.js",
+    "research_chunk_sha256": "f2edfcfc8592fa3867cbe2246d065ff212c64a5a447972f3ecee15ee25d048e4",
+    "frontend_verify": "PASS"
+  },
+  "e2e": {
+    "status": "PASS",
+    "events": [
+      "list",
+      "preview",
+      "cancel",
+      "list",
+      "preview",
+      "read"
+    ],
+    "blocked_unexpected_requests": [],
+    "viewports": [
+      320,
+      390,
+      768,
+      1024,
+      1280,
+      1440
+    ],
+    "report_sha256": "bb97cf5e1d15ad6debba5d2625f8424b4a082ceda16a570ab4f113f2ee853898"
+  },
+  "checks": {
+    "browsercontrol_race": "PASS",
+    "control_web_race": "PASS",
+    "focused_golangci_lint": "PASS",
+    "focused_go_vet": "PASS",
+    "full_go_lint": "BLOCKED: GTK 3 development package gtk+-3.0 unavailable on host",
+    "joint_nex_release": "BLOCKED: 4 PASSED + 7 WAIVED_BY_OWNER / 11 gates; public site false"
+  },
+  "artifacts": [
+    {
+      "file": "comparison-1024.png",
+      "sha256": "0d49424f176d700ad20a9378b32b64942637391705fbfde82e2b42c1a91185b0"
+    },
+    {
+      "file": "comparison-1280.png",
+      "sha256": "83d034d12c8c022ce66a5a9419cd1be88570231c132069534cba88b61554414c"
+    },
+    {
+      "file": "comparison-1440.png",
+      "sha256": "c0a1e21377dbb6c246ed3a693e79f364d580c3bc9a113e4cc4eaefcf81c2b18b"
+    },
+    {
+      "file": "comparison-320.png",
+      "sha256": "4ea88f2f03c9405d45524f4b60693d118dde8dfe07439760f5623690c676b7a5"
+    },
+    {
+      "file": "comparison-390.png",
+      "sha256": "057370719ff8fc44c4a78ff2e20d97a4a4d415abc1ef22c52ee7da7527b808c4"
+    },
+    {
+      "file": "comparison-768.png",
+      "sha256": "2292e7d045abc4cab36546a4c0e5bcfcc8432598d8b5617f3de7676d596e1168"
+    },
+    {
+      "file": "preview-1024.png",
+      "sha256": "90310211cd7af5f5bfff4b602ad46b9b6872cd2fa8d1b6ce309d7f4021bf2bfe"
+    },
+    {
+      "file": "preview-1280.png",
+      "sha256": "d7b17ecd58d7f4b577cca368116a3bb8173d0f983e376965bec1432f0226b333"
+    },
+    {
+      "file": "preview-1440.png",
+      "sha256": "304d4ebf1f40a227cdf9b5bf7ef271e25a4c2a67ef33aaa007aa596dfb0b2b4b"
+    },
+    {
+      "file": "preview-320.png",
+      "sha256": "7e0e12f43cf59ca1bfa278bbb0bdc3747e3ddb0a8cb44bdbb7c962a21a410695"
+    },
+    {
+      "file": "preview-390.png",
+      "sha256": "ffa405c5ca884127e92c0411fe1d6e1d1bc7a0dda320f9c1d2164966735ef542"
+    },
+    {
+      "file": "preview-768.png",
+      "sha256": "ed9a6f260bc52d71e52ae1979e71fcc777788ac91de4cd9fafca644b1e55918a"
+    }
+  ]
+}
