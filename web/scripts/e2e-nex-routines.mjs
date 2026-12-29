@@ -14,7 +14,7 @@ mkdirSync(out, { recursive: true });
 const fixture = await startFixtureServer();
 let browser;
 try {
-  const launch = await launchFixtureBrowser(fixture.bootstrapUrl);
+  const launch = await launchFixtureBrowser(fixture.bootstrapUrl, { clearStorage: false });
   browser = launch.browser;
   const { page, context, collectors } = launch;
   const { apiOrigin } = await seedFixtureProject(
@@ -22,10 +22,13 @@ try {
     fixture.bootstrapUrl,
     fixture.isolatedProjectPath,
   );
-  await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="attention"]').click();
-  await page.locator('[data-nex-attention]').waitFor();
+  async function openAttention() {
+    await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
+    await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
+    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-attention]').waitFor();
+  }
+  await openAttention();
   const summary = page.locator('[data-nex-routines] summary');
   if (!process.env.NEX_BASELINE) {
     await summary.focus();
@@ -64,7 +67,14 @@ try {
     assert.equal(await reports.count(), 0);
     await page.locator('[data-routine-pause]').click();
     assert.equal(await reports.count(), 5);
+    await openAttention();
+    await reports.nth(4).waitFor();
+    await summary.click();
+    assert.equal(await page.locator('[data-nex-routines] input:checked').count(), 5);
     await page.locator('[data-routine-revoke]').click();
+    await openAttention();
+    await summary.waitFor();
+    assert.equal(await reports.count(), 0);
     assert.equal(await page.locator('[data-nex-routines] input:checked').count(), 0);
   }
   assert.deepEqual(collectors.pageErrors, []);
