@@ -20,7 +20,9 @@
 ## Remediation & Next Step
 1. Hand back for Gate G0 plan review (`enter_plan_mode`).
 2. Proceed to **P1 (NEX-01)**: build the lightweight Wails v3 HUD entrypoint (`DEV` / `NEX_V2` flagged) isolating avatar bounds and animation clock from Workspace OS and fixing the 60 FPS / bubble-resize / startup-race defects.
-3. Address the `NexusHud.tsx:171` attention-fetch decoupling during P2/P3 parity work (or before re-enabling `e2e-hud` in R1).
+3. **Resolved during P2/P3 parity work.** `NexusHud.tsx` now fetches `getAttention()` from `refresh` independently of `COMPOSER_FLOW_ENABLED`; that flag gates only the `currentMission` projection. The baseline failure remains historical, while P3 Guardian E2E evidence records authenticated Attention data and zero page, console, or request errors in `p3-guardian/summary.json`.
+
+The `e2e-hud` and `e2e-companion-lab` failures above describe the original baseline SHA `8d1f1592`, not the current P2/P3 implementation. The later passing evidence does not change that historical result.
 
 ---
 
@@ -275,3 +277,7 @@ No SHA `cdf835b9f13fc375f8c9fa93f3b510fae7145968`, `go list -tags=production,gtk
 O usuário confirmou que **só Linux Wayland está disponível**; Windows e macOS não podem ser homologados nesta sessão. A unidade `nex-soak-72h-3c94036f-final.service` segue ativa e pertence ao SHA `3c94036fc1f6e376a58285032b00dba68a0d0fc8`, não ao HEAD da release (`da9e94bce930a32e62e090b3f4350b6b1082475f`). O resumo de `2026-12-29T15:44:13.069Z` continua **PARTIAL**: 259 amostras idle (`15399228 ms`), 6628 API reads, 1950 polls em cada uma das três rotas, 9 posts de presença, 4 recibos de wake inalterados, zero domain writes, zero falhas inesperadas e 4 falhas esperadas durante checagens offline. O recibo final ainda não passou pela verificação. A janela requerida termina em `2027-01-01T11:24:21.665Z`.
 
 Esta confirmação não produz evidência nativa para o SHA atual. Manter a soak intacta e, depois de sua janela/análise, gerar o binário de um checkout limpo do candidato final e executar o probe Wayland com esse binário, preservando recibo e capturas para revisão. O runner pode contribuir para `runtime_qa` e fornecer evidência limitada de `interaction_safety` e `hud_integration`; sozinho não fecha gates, pois não cobre todos os hit regions, arrasto, DPI/acessibilidade, oclusão/hotplug nem as outras plataformas. A matriz agregada segue exigindo Windows, Linux X11, Linux Wayland e macOS no mesmo SHA com atestado e revisão. O manifesto continua em 4 `PASSED` + 7 `WAIVED_BY_OWNER`, com `public_site_allowed=false` e `replace_hud_allowed=false`.
+
+### Checkpoint 2026-12-29T15:55Z — regressão unitária no HEAD, sem GUI
+
+No código do HEAD `dd658eac`, passaram os testes unitários NEX sem iniciar Chromium: consentimento, expiração de grant, URL segura, IP público, recursos de frame, vínculo de consentimento e guards em `internal/browsercontrol`/`internal/control/web`; também passaram os dois testes de default-off/opt-in em `internal/nexus`. A suíte Vitest `web/src/nex-v2` passou em 35 arquivos/376 testes. As suítes do probe Wayland/agregador/guard/controlador passaram em 15/11/7/6 testes. Estes resultados não são build nativo, E2E real, nem nova homologação visual e não validam a soak em outro SHA.
