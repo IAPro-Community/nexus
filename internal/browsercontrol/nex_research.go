@@ -1,0 +1,216 @@
+package browsercontrol
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var (
+	ErrNexResearchUnavailable = errors.New("browser page unavailable for research")
+	ErrNexResearchChanged     = errors.New("browser page changed since review")
+)
+
+// NexResearchPage contains untrusted display data. The Core must retain the
+// preview server-side, bound to a single-use, session-scoped approval.
+type NexResearchPage struct {
+	URL        string `json:"url"`
+	Title      string `json:"title"`
+	Text       string `json:"text,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
+	DocumentID string `json:"-"`
+}
+
+// NexResearchPreview reads live metadata only. Session.Info can be stale after
+// redirects, script navigation or a page reload.
+func (s *Session) NexResearchPreview(ctx context.Context, projectID string) (NexResearchPage, error) {
+	return s.nexResearchPage(ctx, projectID, nil, publicResearchOrigin)
+}
+
+// NexResearchRead extracts rendered text only from the approved main document.
+// It never follows links or changes the current tab, focus, scroll or lease.
+func (s *Session) NexResearchRead(ctx context.Context, projectID string, expected NexResearchPage) (NexResearchPage, error) {
+	return s.nexResearchPage(ctx, projectID, &expected, publicResearchOrigin)
+}
+
+var (
+	researchHost    = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	researchPrivate = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:localhost|localdomain|internal|local|intranet|corp|lan|onion|home|arpa|test|invalid|admin|private|auth|oauth2?|sso|log-?in|sign-?in|account[s]?|dashboard|password|checkout|payment[s]?|banking|billing|wallet|mail|webmail|inbox|session|token|secrets?|credentials?)(?:[^a-z0-9]|$)`)
+	researchLink    = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s<>"']+`)
+	researchOpaque  = regexp.MustCompile(`[A-Za-z0-9_-]{40,}|[[:cntrl:]\x{202a}-\x{202e}\x{2066}-\x{2069}]`)
+)
+
+func publicResearchOrigin(u *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	return u.Scheme == "https" && (u.Port() == "" || u.Port() == "443") &&
+		len(host) <= 253 && researchHost.MatchString(host) && !researchPrivate.MatchString(host)
+}
+
+func researchURL(raw string, allowOrigin func(*url.URL) bool) string {
+	u, err := url.Parse(raw)
+	if err != nil || len(raw) > 2048 || u.User != nil || !allowOrigin(u) ||
+		researchPrivate.MatchString(u.Path) || researchOpaque.MatchString(u.Path) ||
+		strings.ContainsAny(u.Path, "%@?\\") || scrubBrowserText(u.Path) != u.Path {
+		return ""
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil || sensitiveURLParameter.MatchString(u.Fragment) {
+		return ""
+	}
+	for key := range query {
+		if sensitiveURLParameter.MatchString(key) {
+			return ""
+		}
+	}
+	u.RawQuery, u.Fragment, u.RawFragment, u.ForceQuery = "", "", "", false
+	return u.String()
+}
+
+type researchFrame struct {
+	ID          string `json:"id"`
+	Loader      string `json:"loaderId"`
+	URL         string `json:"url"`
+	Fragment    string `json:"urlFragment"`
+	Mime        string `json:"mimeType"`
+	Unreachable string `json:"unreachableUrl"`
+}
+
+func (s *Session) researchFrameLocked(ctx context.Context) (researchFrame, error) {
+	var result struct {
+		Tree struct {
+			Frame researchFrame `json:"frame"`
+		} `json:"frameTree"`
+	}
+	err := s.call(ctx, "Page.getFrameTree", map[string]any{}, &result)
+	frame := result.Tree.Frame
+	if err != nil || frame.Loader == "" || frame.ID == "" || frame.Mime != "text/html" || frame.Unreachable != "" {
+		return researchFrame{}, ErrNexResearchUnavailable
+	}
+	return frame, nil
+}
+
+type researchView struct {
+	URL       string `json:"url"`
+	Title     string `json:"title"`
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+	Changed   bool   `json:"changed"`
+}
+
+func (s *Session) researchEvalLocked(ctx context.Context, world int, expression string) (researchView, error) {
+	var out struct {
+		Result struct {
+			Value researchView `json:"value"`
+		} `json:"result"`
+		Exception json.RawMessage `json:"exceptionDetails"`
+	}
+	err := s.call(ctx, "Runtime.evaluate", map[string]any{
+		"contextId": world, "expression": expression, "returnByValue": true, "awaitPromise": false,
+		"silent": true, "timeout": 1500,
+	}, &out)
+	if err != nil || len(out.Exception) != 0 || ctx.Err() != nil {
+		return researchView{}, ErrNexResearchUnavailable
+	}
+	if out.Result.Value.Changed {
+		return researchView{}, ErrNexResearchChanged
+	}
+	return out.Result.Value, nil
+}
+
+// The isolated world prevents site scripts from replacing our DOM accessors.
+// The preview checks sensitive markers without collecting body text or values.
+const researchMetadata = `(()=>{
+ if (window !== top || !document.body || document.readyState !== 'complete' ||
+     location.href.length > 2048 || document.title.length > 200 ||
+     document.querySelector('input[type="password" i], [autocomplete*="password" i], [autocomplete*="one-time-code" i], [autocomplete*="cc-" i], [data-private], [data-sensitive], [data-secret]')) return {};
+ return {url: location.href, title: document.title};
+})()`
+
+// Examine only rendered text nodes, excluding forms, input surfaces, hidden
+// regions, subdocuments and embedded content. Cap both traversal and output.
+const researchText = `(expected=>{
+ const meta = ` + researchMetadata + `;
+ if (!meta.url || meta.url !== expected.url || meta.title !== expected.title) return {changed:true};
+ const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+ const excluded = 'script,style,noscript,template,form,input,textarea,select,option,button,datalist,output,iframe,object,embed,svg,canvas,[hidden],[inert],[aria-hidden="true"],[contenteditable],[role="textbox"],[role="combobox"],[role="searchbox"]';
+ let text = '', truncated = false, count = 0, node;
+ while ((node = walker.nextNode())) {
+   if (++count > 2000) { truncated = true; break; }
+   const el = node.parentElement;
+   if (!el || el.closest(excluded)) continue;
+   if (!el.checkVisibility || !el.checkVisibility({checkOpacity:true, checkVisibilityCSS:true, contentVisibilityAuto:true})) continue;
+   const range = document.createRange();
+   range.selectNodeContents(node);
+   const rect = range.getBoundingClientRect();
+   if (!(rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < innerWidth && rect.bottom + scrollY > 0)) continue;
+   const value = node.data.slice(0, 12001).replace(/\s+/g,' ').trim();
+   if (value) text += (text ? '\n' : '') + value;
+   if (text.length > 12000 || node.length > 12000) { truncated = true; break; }
+ }
+ return {...meta, text:text.slice(0,12000), truncated};
+})`
+
+func (s *Session) nexResearchPage(ctx context.Context, projectID string, expected *NexResearchPage, allowOrigin func(*url.URL) bool) (NexResearchPage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() != nil || s.closed || s.info.ID == "" || strings.TrimSpace(projectID) == "" ||
+		s.info.ProjectID != projectID || s.info.OwnerRuntimeID != "" || s.previewOrigin != "" ||
+		(s.controller != "" && time.Now().Before(s.controllerUntil)) ||
+		(s.handoff.Status != "" && s.handoff.Status != "completed") {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	frame, err := s.researchFrameLocked(ctx)
+	if err != nil {
+		return NexResearchPage{}, err
+	}
+	raw := frame.URL + frame.Fragment
+	clean := researchURL(raw, allowOrigin)
+	if clean == "" {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
+	var world struct {
+		ID int `json:"executionContextId"`
+	}
+	if s.call(ctx, "Page.createIsolatedWorld", map[string]any{"frameId": frame.ID, "worldName": "nexus-research"}, &world) != nil || world.ID <= 0 {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
+	meta, err := s.researchEvalLocked(ctx, world.ID, researchMetadata)
+	if err != nil || meta.URL != raw || strings.TrimSpace(meta.Title) == "" || utf8.RuneCountInString(meta.Title) > 200 ||
+		researchOpaque.MatchString(meta.Title) || scrubBrowserText(meta.Title) != meta.Title || researchLink.MatchString(meta.Title) {
+		return NexResearchPage{}, ErrNexResearchUnavailable
+	}
+	identity, _ := json.Marshal([]string{s.info.ID, projectID, frame.ID, frame.Loader, raw, meta.Title})
+	page := NexResearchPage{URL: clean, Title: meta.Title, DocumentID: fmt.Sprintf("%x", sha256.Sum256(identity))}
+	if expected != nil {
+		if expected.DocumentID != page.DocumentID || expected.URL != page.URL || expected.Title != page.Title {
+			return NexResearchPage{}, ErrNexResearchChanged
+		}
+		match, _ := json.Marshal(map[string]string{"url": raw, "title": meta.Title})
+		view, err := s.researchEvalLocked(ctx, world.ID, researchText+"("+string(match)+")")
+		if err != nil {
+			return NexResearchPage{}, err
+		}
+		if view.URL != raw || view.Title != meta.Title {
+			return NexResearchPage{}, ErrNexResearchChanged
+		}
+		page.Text = strings.TrimSpace(scrubBrowserText(researchLink.ReplaceAllString(view.Text, "[link]")))
+		if page.Text == "" || utf8.RuneCountInString(page.Text) > 12000 {
+			return NexResearchPage{}, ErrNexResearchUnavailable
+		}
+		page.Truncated = view.Truncated
+	}
+	last, err := s.researchFrameLocked(ctx)
+	if err != nil || last != frame || ctx.Err() != nil {
+		return NexResearchPage{}, ErrNexResearchChanged
+	}
+	return page, nil
+}
