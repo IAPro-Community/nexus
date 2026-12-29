@@ -40,7 +40,7 @@ async function main() {
     // The Go fixture binary may contain the last committed web assets. Serve
     // the just-built NEX bundle from web/dist while keeping API traffic on the
     // fixture Core and the same authenticated browser origin.
-    const distRoot = path.resolve(repoRoot, 'web', 'dist');
+    const distRoot = path.resolve(process.env.NEXUS_E2E_DIST_DIR || path.join(repoRoot, 'web', 'dist'));
     await page.route('**/*', async (route) => {
       const requestUrl = new URL(route.request().url());
       if (requestUrl.origin !== apiOrigin) return route.abort();
@@ -659,7 +659,15 @@ async function main() {
     await page.locator('[data-nex-settings-back]').click();
     await page.locator('[data-nex-threads]').filter({hasText:'Revisão'}).waitFor();
     await page.locator('[data-nex-chat-input]').fill('Onde parei ontem?');
-    await page.locator('[data-nex-chat-send]').click();
+    // Synchronize with the specific thread request before checking the response log.
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/v1/nex/threads/assistant' &&
+          response.request().method() === 'POST',
+      ),
+      page.locator('[data-nex-chat-send]').click(),
+    ]);
     await page.locator('[data-nex-chat-source="nexus_snapshot"]').waitFor();
     assert.equal(await page.locator('[data-role="user"]').count(),1);
     assert.deepEqual(

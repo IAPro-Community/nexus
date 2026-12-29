@@ -90,7 +90,7 @@ try {
         pending = 'fixture-' + events.length;
         return route.fulfill({ json: { title, url, ticket: pending } });
       case 'cancel':
-        return route.fulfill({ json: { cancelled: true } });
+        return route.fulfill({ json: { canceled: true } });
       case 'read':
         return route.fulfill({
           json: {
