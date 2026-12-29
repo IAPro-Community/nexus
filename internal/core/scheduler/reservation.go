@@ -1,74 +1,113 @@
 package scheduler
 
 import (
-	"encoding/json"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/IAPro-Community/IAPro-SDK/lease"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
-// reservationTTL covers the gap between choosing an account and the session
-// showing up in the runtime registry.
-const reservationTTL = 30 * time.Second
-
-var reservationNow = time.Now
-
-type launchReservation struct {
-	Key      string    `json:"key"`
-	Launcher int       `json:"launcher"`
-	Until    time.Time `json:"until"`
+// The default store is private to Nexus. Cross-product dispatch admission
+// requires a common private directory, local owner and verified provider ID.
+func launchStore() (*lease.FileStore, bool, error) {
+	dir := os.Getenv("IAPRO_SHARED_LEASE_DIR")
+	shared := dir != ""
+	if shared && !filepath.IsAbs(dir) {
+		return nil, false, errors.New("IAPRO_SHARED_LEASE_DIR must be absolute")
+	}
+	if !shared {
+		state, err := config.StateDir()
+		if err != nil {
+			return nil, false, err
+		}
+		dir = filepath.Join(state, "launch-leases")
+	}
+	store, err := lease.NewFileStore(dir)
+	return store, shared, err
 }
 
-// SelectReserved runs a selection that is about to launch. Claims of other
-// launchers count as open sessions and the winner is claimed before any other
-// launcher can choose, so simultaneous launches spread. A state failure only
-// loses that spreading: the selection still runs.
-func (s *Selector) SelectReserved(provider string, choose func() (*SelectionResult, error)) (*SelectionResult, error) {
-	stateDir, err := config.StateDir()
-	if err != nil || os.MkdirAll(stateDir, 0o700) != nil {
-		return choose()
+func launchKey(provider string, p model.Profile, accounts map[string]model.AccountInfo, shared bool) (lease.Key, error) {
+	scope := profileScope(p, accounts)
+	if scope.Verifiable() {
+		if scope.ProviderID != provider || scope.ProfileID != p.Name {
+			return lease.Key{}, errors.New("launch lease scope mismatch")
+		}
+		if other := accounts[p.Name].AccountScope; other.Verifiable() && other != scope {
+			return lease.Key{}, errors.New("launch identity changed")
+		}
+		return lease.PhysicalKey("owner", scope), nil
 	}
-	path := filepath.Join(stateDir, "launch-reservations.json")
-	unlock, err := acquireRotationLock(path + ".lock")
-	if err != nil {
-		return choose()
+	if shared || provider == "" || p.Name == "" {
+		return lease.Key{}, errors.New("verified account required for shared launch admission")
 	}
-	defer func() { _ = unlock() }()
+	// Legacy local profiles have no physical identity. Do not manufacture one
+	// or let a display label collide with a verified account's namespace.
+	return lease.Key{OwnerID: "nexus-profile", Provider: provider, AccountID: p.Name}, nil
+}
 
-	launcher := s.launcherID
-	if launcher == 0 {
-		launcher = os.Getpid()
-	}
-	var stored, live []launchReservation
-	if raw, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(raw, &stored)
+// Observe live claims for load-aware selection. Only AcquireManaged at the
+// dispatch boundary authorizes launching. Read failures never permit dispatch.
+func (s *Selector) SelectReserved(ctx context.Context, provider string, profiles []model.Profile, accounts map[string]model.AccountInfo, choose func() (*SelectionResult, error)) (*SelectionResult, error) {
+	store, shared, err := launchStore()
+	if err != nil {
+		return nil, err
 	}
 	base := s.load
 	load := maps.Clone(base)
 	if load == nil {
 		load = map[string]int{}
 	}
-	for _, r := range stored {
-		if r.Launcher != launcher && r.Until.After(reservationNow()) {
-			live = append(live, r)
-			load[r.Key]++
+	for _, p := range profiles {
+		key, err := launchKey(provider, p, accounts, shared)
+		if err != nil {
+			continue
+		}
+		record, err := store.Load(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if record.Holder != "" {
+			load[provider+":"+p.Name]++
 		}
 	}
 	s.load = load
-	result, err := choose()
-	s.load = base
-	if err == nil && result != nil && result.SelectedProfile != nil {
-		live = append(live, launchReservation{
-			Key:      provider + ":" + result.SelectedProfile.Name,
-			Launcher: launcher,
-			Until:    reservationNow().Add(reservationTTL),
-		})
-		if raw, marshalErr := json.Marshal(live); marshalErr == nil {
-			_ = os.WriteFile(path, raw, 0o600)
+	defer func() { s.load = base }()
+	return choose()
+}
+
+// ReserveLaunch protects the interval through the launcher's registry
+// handshake. Runtime lifetime exclusion remains the profile admission's job.
+func ReserveLaunch(ctx context.Context, provider, name string, profiles []model.Profile, accounts map[string]model.AccountInfo) (*lease.Guard, error) {
+	store, shared, err := launchStore()
+	if err != nil {
+		return nil, err
+	}
+	profile := model.Profile{Provider: provider, Name: name}
+	for _, p := range profiles {
+		if p.Name == name {
+			profile = p
+			break
 		}
 	}
-	return result, err
+	key, err := launchKey(provider, profile, accounts, shared)
+	if err != nil {
+		return nil, err
+	}
+	coordinator, err := lease.New(store, time.Now)
+	if err != nil {
+		return nil, err
+	}
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return nil, err
+	}
+	return coordinator.AcquireManaged(ctx, key, "nexus-"+hex.EncodeToString(nonce[:]), lease.ManagedOptions{TTL: 30 * time.Second, RenewEvery: 8 * time.Second, StoreTimeout: 3 * time.Second})
 }

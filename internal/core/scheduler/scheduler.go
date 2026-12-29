@@ -109,8 +109,6 @@ type Selector struct {
 	quotaEng *quota.Engine
 	cooldown *cooldown.Tracker
 	load     map[string]int
-	// launcherID identifies this process in launch reservations; tests set it.
-	launcherID int
 }
 
 // SetSessionLoad tells the selector how many sessions are open on each
