@@ -4,9 +4,10 @@ import { analyzeCombined } from './nex-soak-analysis.mjs';
 import { summarizeNexSoak } from './nex-soak-report.mjs';
 import { wakeSchedule } from './nex-soak-combined.mjs';
 
-function fixture() {
+function fixture(seconds = 28800) {
+  const cycles = seconds / 60 + 1;
   const log =
-    Array.from({ length: 481 }, (_, i) => {
+    Array.from({ length: cycles }, (_, i) => {
       const elapsedMs = 1000 + i * 60000;
       return JSON.stringify({
         utc: new Date(elapsedMs).toISOString(),
@@ -17,8 +18,8 @@ function fixture() {
         JSHeapUsedSize: 500,
         TaskDuration: i + 1,
       });
-    }).join('\n') + '\nPASS 28800 seconds 481 cycles';
-  const scheduledMs = wakeSchedule(28800000);
+    }).join('\n') + `\nPASS ${seconds} seconds ${cycles} cycles`;
+  const scheduledMs = wakeSchedule(seconds * 1000);
   const wakes = scheduledMs.map((elapsedMs) => ({
     elapsedMs,
     polls: 6,
@@ -41,19 +42,20 @@ function fixture() {
   const report = {
     revision: 'a'.repeat(40),
     status: 'PASS',
-    seconds: 28800,
+    seconds,
+    requiredSeconds: Math.max(28800, seconds),
     scheduledMs,
     wakes,
-    idleSamples: 8,
-    linuxSamples: 8,
-    idleMs: 480000,
+    idleSamples: scheduledMs.length,
+    linuxSamples: scheduledMs.length,
+    idleMs: scheduledMs.length * 60000,
     domainWrites: 0,
     repeatedNotifications: 0,
     unexpectedFailures: 0,
-    wakeReceiptsUnchanged: 8,
-    failedOfflinePolls: 8,
+    wakeReceiptsUnchanged: scheduledMs.length,
+    failedOfflinePolls: scheduledMs.length,
     finalReceiptsUnchanged: true,
-    integrity: summarizeNexSoak(log),
+    integrity: summarizeNexSoak(log, { requiredSeconds: Math.max(28800, seconds) }),
     pollPaths: ['hud', 'events', 'watch'],
   };
   return { report, records, log };
@@ -66,6 +68,27 @@ test('paired Linux measurements and hourly rates use measured idle time', () => 
   assert.equal(result.chromium.pssKiB.p95, 200000);
   assert.equal(analyzeCombined({ ...report, status: 'PARTIAL' }, records, log).status, 'PARTIAL');
 });
+
+test('combined analysis preserves 8h and enforces a requested 72h gate', () => {
+  const eightHour = fixture();
+  assert.equal(analyzeCombined(eightHour.report, eightHour.records, eightHour.log).status, 'PASS');
+
+  const falsePass = {
+    ...eightHour.report,
+    seconds: 259200,
+    requiredSeconds: 259200,
+    scheduledMs: wakeSchedule(259200000),
+  };
+  assert.throws(() => analyzeCombined(falsePass, eightHour.records, eightHour.log));
+
+  const sevenTwoHour = fixture(259200);
+  const result = analyzeCombined(sevenTwoHour.report, sevenTwoHour.records, sevenTwoHour.log);
+  assert.equal(result.status, 'PASS');
+  assert.equal(result.requiredSeconds, 259200);
+  assert.equal(result.elapsedMs, 259201000);
+  assert.equal(result.interruptions, 72);
+});
+
 test('rejects missing or duplicated rows, invalid counters and inconsistent receipts', () => {
   const { report, records, log } = fixture();
   for (const change of [

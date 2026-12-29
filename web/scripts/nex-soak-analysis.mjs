@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { wakeSchedule } from './nex-soak-combined.mjs';
+import { requiredSoakSeconds, wakeSchedule } from './nex-soak-combined.mjs';
 import { summarizeNexSoak } from './nex-soak-report.mjs';
 
 function stats(values) {
@@ -21,15 +21,18 @@ function stats(values) {
 }
 
 export function analyzeCombined(report, records, log) {
-  const timing = summarizeNexSoak(log);
-  assert.notEqual(timing.status, 'FAIL', timing.issues.join(', '));
-  assert.ok(['PARTIAL', 'SMOKE', 'PASS'].includes(report.status));
-  assert.match(report.revision, /^[a-f0-9]{40}$/);
   assert.ok(
     Number.isSafeInteger(report.seconds) &&
       report.seconds > 0 &&
       report.seconds <= Number.MAX_SAFE_INTEGER / 1000,
   );
+  const requiredSeconds = requiredSoakSeconds(report.seconds);
+  if (report.requiredSeconds !== undefined)
+    assert.equal(report.requiredSeconds, requiredSeconds, 'Required soak duration mismatch');
+  const timing = summarizeNexSoak(log, { requiredSeconds });
+  assert.notEqual(timing.status, 'FAIL', timing.issues.join(', '));
+  assert.ok(['PARTIAL', 'SMOKE', 'PASS'].includes(report.status));
+  assert.match(report.revision, /^[a-f0-9]{40}$/);
   const idle = [],
     wakes = [];
   let last = -1;
@@ -79,6 +82,7 @@ export function analyzeCombined(report, records, log) {
   return {
     status: report.status,
     revision: report.revision,
+    requiredSeconds,
     elapsedMs: timing.elapsedMs,
     idleMs: duration,
     windows: idle.length,

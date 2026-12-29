@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apiKind, idleGroup, wakeSchedule } from './nex-soak-combined.mjs';
+import { apiKind, idleGroup, requiredSoakSeconds, wakeSchedule } from './nex-soak-combined.mjs';
 
 test('the eight-hour runner crosses each hour with one wake and reserves room for reconnection', () => {
   const hour = 3600000;
@@ -12,6 +12,14 @@ test('the eight-hour runner crosses each hour with one wake and reserves room fo
   }
   assert.deepEqual(wakeSchedule(25000), [10000]);
   assert.deepEqual(wakeSchedule(10000), [5000]);
+});
+
+test('combined runs require at least eight hours and honor a 72-hour requested duration', () => {
+  assert.equal(requiredSoakSeconds(25), 28800);
+  assert.equal(requiredSoakSeconds(28800), 28800);
+  assert.equal(requiredSoakSeconds(259200), 259200);
+  for (const seconds of [0, 9, 259201, 1.5, Number.NaN])
+    assert.throws(() => requiredSoakSeconds(seconds), RangeError);
 });
 
 test('only presence POSTs are permitted while domain mutations are intercepted', () => {

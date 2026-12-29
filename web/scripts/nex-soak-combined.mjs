@@ -8,6 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { summarizeNexSoak } from './nex-soak-report.mjs';
 
 const hour = 3600000;
+const minimumCompletedSoakSeconds = 8 * 60 * 60;
+const maximumSoakSeconds = 72 * 60 * 60;
 const polls = ['/api/v1/hud', '/api/v1/nex/events', '/api/v1/nex/models/watch'];
 const hub = '/api/v1/nex/hub-status';
 const disconnected = 'net::ERR_INTERNET_DISCONNECTED';
@@ -17,6 +19,13 @@ const disconnected = 'net::ERR_INTERNET_DISCONNECTED';
 export function wakeSchedule(duration) {
   if (duration < hour) return [Math.min(10000, Math.floor(duration / 2))];
   return Array.from({ length: Math.floor(duration / hour) }, (_, i) => (i + 1) * hour - 30000);
+}
+
+export function requiredSoakSeconds(seconds) {
+  if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > maximumSoakSeconds) {
+    throw new RangeError(`seconds must be an integer between 10 and ${maximumSoakSeconds}`);
+  }
+  return Math.max(minimumCompletedSoakSeconds, seconds);
 }
 
 function readGroup(ids) {
@@ -80,6 +89,7 @@ function expectTransition(cdp, event) {
 
 export async function combinedSoak({ session, fixture, apiOrigin, cdp, seconds, out, dist }) {
   assert.ok(out && dist, 'Set NEXUS_E2E_ARTIFACTS_DIR and NEXUS_E2E_DIST_DIR for combined soak');
+  const requiredSeconds = requiredSoakSeconds(seconds);
   mkdirSync(out, { recursive: true });
   const log = path.join(out, 'combined.jsonl');
   writeFileSync(log, '', { flag: 'wx' });
@@ -103,6 +113,7 @@ export async function combinedSoak({ session, fixture, apiOrigin, cdp, seconds, 
     browser: browser.version(),
     method: 'Isolated browser, CDP JavaScript pause and simulated network outage',
     seconds,
+    requiredSeconds,
     scheduledMs: schedule,
     startedUtc: new Date().toISOString(),
     wakeReceiptsUnchanged: 0,
@@ -327,11 +338,11 @@ export async function combinedSoak({ session, fixture, apiOrigin, cdp, seconds, 
       samples.push(sample);
     },
     async finish(marker) {
-      const integrity = summarizeNexSoak([...samples, marker].join('\n'));
+      const integrity = summarizeNexSoak([...samples, marker].join('\n'), { requiredSeconds });
       report.integrity = integrity;
       assert.equal(
         integrity.status,
-        seconds >= 28800 ? 'PASS' : 'PARTIAL',
+        seconds >= minimumCompletedSoakSeconds ? 'PASS' : 'PARTIAL',
         'Invalid timing or metrics',
       );
       assert.equal(report.failedOfflinePolls, schedule.length, 'Missing offline checks');
@@ -341,7 +352,7 @@ export async function combinedSoak({ session, fixture, apiOrigin, cdp, seconds, 
       assert.ok((await receipts()) === original, 'Action receipts changed');
       check();
       report.finalReceiptsUnchanged = true;
-      report.status = seconds >= 28800 ? 'PASS' : 'SMOKE';
+      report.status = seconds >= minimumCompletedSoakSeconds ? 'PASS' : 'SMOKE';
       save();
     },
     failed() {
