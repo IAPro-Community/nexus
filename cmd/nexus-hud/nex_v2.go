@@ -99,7 +99,7 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 	}
 	var restorer desktop.NexV2StartupRestorer
 	win.OnWindowEvent(events.Common.WindowShow, func(_ *application.WindowEvent) {
-		handleNexV2WindowShow(&restorer, func() {
+		handleNexV2WindowShow(&restorer, h.labMode, func() {
 			if h.native == nil || h.labMode {
 				return
 			}
@@ -143,7 +143,7 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 // handleNexV2WindowShow applies startup geometry once, then reconciles the
 // current display layout on each later show after a possible monitor change.
 // The initial restore already applies geometry, so it must not be applied twice.
-func handleNexV2WindowShow(restorer *desktop.NexV2StartupRestorer, restore, reconcile func()) {
+func handleNexV2WindowShow(restorer *desktop.NexV2StartupRestorer, labMode bool, restore, reconcile func()) {
 	restored := false
 	restorer.Run(func() {
 		restored = true
@@ -151,7 +151,7 @@ func handleNexV2WindowShow(restorer *desktop.NexV2StartupRestorer, restore, reco
 			restore()
 		}
 	})
-	if !restored && reconcile != nil {
+	if !labMode && !restored && reconcile != nil {
 		reconcile()
 	}
 }

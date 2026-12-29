@@ -155,7 +155,7 @@ func TestNexV2WindowShowRestoresOnceAndReconcilesSubsequentShows(t *testing.T) {
 	}
 
 	for range 3 {
-		handleNexV2WindowShow(&restorer, restore, reconcile)
+		handleNexV2WindowShow(&restorer, false, restore, reconcile)
 	}
 
 	if restoreCalls != 1 {
@@ -166,6 +166,25 @@ func TestNexV2WindowShowRestoresOnceAndReconcilesSubsequentShows(t *testing.T) {
 	}
 	if geometryApplications != 3 {
 		t.Fatalf("geometry applications=%d for 3 show events, want exactly 1 per event", geometryApplications)
+	}
+}
+
+func TestNexV2WindowShowSkipsDisplayReconciliationInLabMode(t *testing.T) {
+	var restorer desktop.NexV2StartupRestorer
+	restoreCalls := 0
+	reconcileCalls := 0
+	restore := func() { restoreCalls++ }
+	reconcile := func() { reconcileCalls++ }
+
+	for range 3 {
+		handleNexV2WindowShow(&restorer, true, restore, reconcile)
+	}
+
+	if restoreCalls != 1 {
+		t.Fatalf("startup callback calls=%d, want the once-only callback", restoreCalls)
+	}
+	if reconcileCalls != 0 {
+		t.Fatalf("lab mode reconciled/persisted display layout %d times", reconcileCalls)
 	}
 }
 
