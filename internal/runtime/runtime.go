@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/term"
 
+	sdkprocess "github.com/IAPro-Community/IAPro-SDK/providers/process"
 	sdkruntime "github.com/IAPro-Community/IAPro-SDK/runtime"
 
 	controlterminal "github.com/IAPro-Community/nexus/internal/control/terminal"
@@ -526,27 +527,49 @@ func RunCommandCaptureWithPID(ctx context.Context, bin string, args []string, en
 	if err != nil {
 		return "", err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, resolved.LauncherPath, append(resolved.PrefixArgs, args...)...)
 	cmd.Env = env
 	cmd.Dir = cwd
 	executil.HideConsoleWindow(cmd)
 
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-
-	if onStart == nil {
-		err = cmd.Run()
-		return buf.String(), err
-	}
-	if err := cmd.Start(); err != nil {
+	buf := &captureBuffer{cancel: cancel}
+	cmd.Stdout, cmd.Stderr = buf, buf
+	child, err := sdkprocess.Start(cmd, sdkprocess.Options{ProcessGroup: true})
+	if err != nil {
 		return "", err
 	}
-	if cmd.Process != nil {
+	if onStart != nil {
 		onStart(cmd.Process.Pid)
 	}
-	err = cmd.Wait()
-	return buf.String(), err
+	err = child.Wait()
+	if buf.truncated {
+		err = errors.Join(ErrCaptureLimit, err)
+	}
+	return buf.data.String(), err
+}
+
+// A partial response must never be interpreted as a complete provider result.
+const maxCaptureBytes = 4 << 20
+
+var ErrCaptureLimit = errors.New("command output exceeds capture limit")
+
+type captureBuffer struct {
+	data      bytes.Buffer
+	truncated bool
+	cancel    context.CancelFunc
+}
+
+// os/exec serializes writes when stdout and stderr share this writer.
+func (b *captureBuffer) Write(p []byte) (int, error) {
+	n := min(len(p), maxCaptureBytes-b.data.Len())
+	_, _ = b.data.Write(p[:n])
+	if n < len(p) && !b.truncated {
+		b.truncated = true
+		b.cancel()
+	}
+	return len(p), nil
 }
 
 // InternalBinDir ensures helper binaries (such as ai-browser) exist in a runtime dir.
