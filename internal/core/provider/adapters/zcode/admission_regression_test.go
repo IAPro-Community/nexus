@@ -5,6 +5,7 @@ package zcode
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,6 +62,26 @@ func waitForZCodePath(path string, timeout time.Duration) error {
 	}
 }
 
+func waitForRecordedProvider(pid int, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		entries, err := profilepolicy.ListAdmissions()
+		if err == nil {
+			for _, entry := range entries {
+				for _, process := range entry.Processes {
+					if process.PID == pid {
+						return nil
+					}
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("provider %d never reached the reservation: %v", pid, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // Finding 10, real path: Adapter.Run → runtime.RunInteractive executes a bad
 // fake provider whose PID can be registered. Killing the admitting parent must
 // not free the reservation while that provider process is still alive; once
@@ -90,7 +111,7 @@ func TestZCodeAdapterRunCrashKeepsBlockUntilProviderDies(t *testing.T) {
 	ready := filepath.Join(t.TempDir(), "ready")
 	fakeBin := filepath.Join(t.TempDir(), "zcode")
 	script := "#!/bin/sh\n" +
-		"printf '%s\\n' $$ > \"" + pidFile + "\"\n" +
+		"printf '%s\\n' $$ > \"" + pidFile + ".tmp\" && mv \"" + pidFile + ".tmp\" \"" + pidFile + "\"\n" +
 		"while [ ! -f \"" + gate + "\" ]; do sleep 0.01; done\n" +
 		"exit 0\n"
 	if err := os.WriteFile(fakeBin, []byte(script), 0700); err != nil {
@@ -151,6 +172,11 @@ func TestZCodeAdapterRunCrashKeepsBlockUntilProviderDies(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	})
+	// The provider can run before its PID reaches the durable reservation. This
+	// test covers a recorded provider, so the parent must die only after that.
+	if err := waitForRecordedProvider(providerPID, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
 	if err := helper.Process.Kill(); err != nil {
 		t.Fatalf("kill helper: %v", err)
 	}
