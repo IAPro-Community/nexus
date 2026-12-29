@@ -105,3 +105,5 @@ No HEAD `f79debf78c2047f0edc16f402bad8793e10a786e`, a árvore está limpa. O hos
 ### 2026-12-29 15:40Z — build híbrido candidato
 
 O host tem GNOME 50.1 e GTK4/PyGObject para dirigir o compositor; a imagem `nexus-native-check:latest` tem libs de desenvolvimento GTK3/WebKitGTK 4.1/Soup, mas não toolchain Go/Node nem runtime GNOME. O host já tem Go/Node e dependências Web. O caminho viável a validar depois da soak é compilar `production,gtk3` numa worktree limpa, montando essa worktree e o toolchain/cache Go do host na imagem, gravar o binário em diretório temporário e executá-lo diretamente no host com o runner existente. Isso mantém o PID visível ao Mutter e evita substituir o binário do HUD instalado. Não foi compilado nem executado.
+
+No SHA `cdf835b9f13fc375f8c9fa93f3b510fae7145968`, `go list -tags=production,gtk3 ./cmd/nexus-hud` terminou com código 0 na imagem, com source e módulo Go somente leitura, rede desligada e cache de build em tmpfs. O pacote foi resolvido; compilação/link e interação Wayland seguem pendentes.
