@@ -125,38 +125,39 @@ GOTOOLCHAIN="$REQUIRED_GO" go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 log "Version contract"
 go run ./scripts/verify-version-contract.go . 2>&1 | tee "$OUT/version-contract.log"
 
-TEST_HOME="$OUT/isolated-test-home"
+TEST_HOME="$PWD/$OUT/isolated-test-home"
 mkdir -p "$TEST_HOME"
 EXISTING_GOPATH="$(go env GOPATH)"
 EXISTING_GOMODCACHE="$(go env GOMODCACHE)"
 EXISTING_GOCACHE="$(go env GOCACHE)"
-run_isolated_go() {
-  env \
-    HOME="$TEST_HOME" \
-    USERPROFILE="$TEST_HOME" \
-    XDG_CONFIG_HOME="$TEST_HOME/.config" \
-    XDG_DATA_HOME="$TEST_HOME/.local/share" \
-    XDG_CACHE_HOME="$TEST_HOME/.cache" \
-    NEXUS_DATA_DIR="$TEST_HOME/nexus-data" \
-    AI_MANAGER_DATA_DIR="$TEST_HOME/nexus-data" \
-    AI_CLI_DATA_DIR="$TEST_HOME/nexus-data" \
-    GOPATH="$EXISTING_GOPATH" \
-    GOMODCACHE="$EXISTING_GOMODCACHE" \
-    GOCACHE="$EXISTING_GOCACHE" \
-    "$@"
-}
+# Use a subshell so PATH wrappers for env cannot swallow the test command.
+run_isolated_go() (
+  local report="$1"
+  shift
+  export HOME="$TEST_HOME" USERPROFILE="$TEST_HOME"
+  export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_DATA_HOME="$TEST_HOME/.local/share"
+  export XDG_CACHE_HOME="$TEST_HOME/.cache"
+  export NEXUS_DATA_DIR="$TEST_HOME/nexus-data"
+  export AI_MANAGER_DATA_DIR="$NEXUS_DATA_DIR" AI_CLI_DATA_DIR="$NEXUS_DATA_DIR"
+  export GOPATH="$EXISTING_GOPATH" GOMODCACHE="$EXISTING_GOMODCACHE" GOCACHE="$EXISTING_GOCACHE"
+  "$@" 2>&1 | tee "$report" || return 1
+  if ! grep -Eq '^ok[[:space:]]+[^[:space:]]+[[:space:]]+[0-9.]+s' "$report"; then
+    echo "No passing Go package recorded in $report" >&2
+    return 1
+  fi
+)
 
 log "provider-native Mission/terminal regression preflight"
-run_isolated_go go test -race -count=1 ./internal/app ./internal/nexus/promotion ./internal/runtime 2>&1 | tee "$OUT/regression-interactive-terminal.log"
+run_isolated_go "$OUT/regression-interactive-terminal.log" go test -race -count=1 ./internal/app ./internal/nexus/promotion ./internal/runtime
 
 log "Go race suite (isolated profile)"
-run_isolated_go go test -race -count=1 ./... 2>&1 | tee "$OUT/go-test-race.log"
+run_isolated_go "$OUT/go-test-race.log" go test -race -count=1 ./...
 
 log "control/runtime E2E"
-run_isolated_go go test -race -count=1 ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/... 2>&1 | tee "$OUT/control-e2e.log"
+run_isolated_go "$OUT/control-e2e.log" go test -race -count=1 ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/... ./internal/control/web/...
 
 log "Agent Interop / OpenCode Projection regressions"
-run_isolated_go go test -race -count=1 ./internal/core/provider/agentprojection/opencode ./internal/control/launcher ./internal/control/web ./internal/nexus ./internal/nexus/store 2>&1 | tee "$OUT/agent-interop.log"
+run_isolated_go "$OUT/agent-interop.log" go test -race -count=1 ./internal/core/provider/agentprojection/opencode ./internal/control/launcher ./internal/control/web ./internal/nexus ./internal/nexus/store
 
 log "build CLI"
 make build 2>&1 | tee "$OUT/build-cli.log"
@@ -217,10 +218,10 @@ log "GoReleaser snapshot (Linux amd64)"
 # standalone binary (same distribution as goreleaser-action@v6 in CI) and keep
 # every product build on Go 1.25.14.
 GORELEASER_VERSION="v2.18.0"
-export PATH="$(go env GOPATH)/bin:$PATH"
+export PATH="$EXISTING_GOPATH/bin:$PATH"
 if ! command -v goreleaser >/dev/null 2>&1; then
   log "bootstrapping GoReleaser $GORELEASER_VERSION (build tool only)"
-  GOTOOLCHAIN=auto GOFLAGS= go install "github.com/goreleaser/goreleaser/v2@${GORELEASER_VERSION}"
+  GOTOOLCHAIN=auto GOFLAGS="" go install "github.com/goreleaser/goreleaser/v2@${GORELEASER_VERSION}"
 fi
 GORELEASER_GIT_VERSION="$(goreleaser --version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*//p' | head -n1)"
 if [ "$GORELEASER_GIT_VERSION" != "$GORELEASER_VERSION" ]; then
