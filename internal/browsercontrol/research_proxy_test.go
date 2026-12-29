@@ -214,6 +214,53 @@ func TestResearchProxyDialsPinnedVettedIP(t *testing.T) {
 	}
 }
 
+func TestResearchProxyRejectsIPv6LiteralBeforeDial(t *testing.T) {
+	var lookups atomic.Int32
+	var dials atomic.Int32
+	proxy, err := newResearchEgressProxy(fixtureProxyPolicy(443, func(context.Context, string) ([]netip.Addr, error) {
+		lookups.Add(1)
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}, func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, net.ErrClosed
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+
+	if _, err := proxy.dialTarget(context.Background(), "2001:4860:4860::8888", "443"); err == nil {
+		t.Fatal("IPv6 literal was accepted")
+	}
+	if lookups.Load() != 0 || dials.Load() != 0 {
+		t.Fatalf("IPv6 literal reached resolver or dialer: lookups=%d dials=%d", lookups.Load(), dials.Load())
+	}
+}
+
+func TestResearchProxyRejectsIPv6ResolverAnswerBeforeDial(t *testing.T) {
+	var dials atomic.Int32
+	proxy, err := newResearchEgressProxy(fixtureProxyPolicy(443, func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{
+			netip.MustParseAddr("8.8.8.8"),
+			netip.MustParseAddr("2001:4860:4860::8888"),
+		}, nil
+	}, func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, net.ErrClosed
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+
+	if _, err := proxy.dialTarget(context.Background(), "fixture.example.org", "443"); err == nil {
+		t.Fatal("resolver IPv6 answer was accepted")
+	}
+	if dials.Load() != 0 {
+		t.Fatalf("resolver IPv6 answer reached dialer: dials=%d", dials.Load())
+	}
+}
+
 func TestResearchProxyRejectsOtherProductionPorts(t *testing.T) {
 	var lookups atomic.Int32
 	proxy, err := newResearchEgressProxy(researchProxyPolicy{

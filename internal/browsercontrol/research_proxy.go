@@ -37,7 +37,9 @@ type researchEgressProxy struct {
 func newResearchEgressProxy(policy researchProxyPolicy) (*researchEgressProxy, error) {
 	if policy.resolve == nil {
 		policy.resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+			// IPv4-only egress avoids custom NAT64 prefixes translating a vetted
+			// global IPv6 address into a private IPv4 destination.
+			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
 		}
 	}
 	if policy.allowIP == nil {
@@ -211,6 +213,10 @@ func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string)
 	}
 	addresses := make([]netip.Addr, 0, 4)
 	if addr, err := netip.ParseAddr(host); err == nil {
+		// Never let a literal IPv6 destination reach a network-specific Pref64.
+		if !addr.Is4() {
+			return netip.Addr{}, errors.New("Research proxy rejected IPv6 destination")
+		}
 		addresses = append(addresses, addr)
 	} else {
 		if !researchHost.MatchString(host) {
@@ -228,8 +234,10 @@ func (p *researchEgressProxy) resolveTarget(ctx context.Context, rawHost string)
 	var selected netip.Addr
 	seen := make(map[netip.Addr]struct{}, len(addresses))
 	for _, addr := range addresses {
-		addr = addr.Unmap()
-		if !addr.IsValid() || !p.policy.allowIP(addr) {
+		if !addr.Is4() {
+			return netip.Addr{}, errors.New("Research resolver returned a non-IPv4 address")
+		}
+		if !p.policy.allowIP(addr) {
 			return netip.Addr{}, errors.New("Research destination resolved to a non-public address")
 		}
 		if _, ok := seen[addr]; ok {
