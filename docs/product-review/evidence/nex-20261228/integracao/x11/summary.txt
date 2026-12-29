@@ -1,0 +1,8 @@
+M0 L01 e L05 parcial. Testes em 28/12/2026 com o par de binários originais de d204770f5e10c4c727ae9a79ec54f44ae5b84abb.
+SHA-256 dos binários conferido contra docs/product-review/evidence/nex-20261228/integracao/wayland.txt.
+Perfil HOME, dados, runtime, display, autoridade e barramento D-Bus individuais. Sem interação com o desktop real.
+Lançamento direto por linha de comando de nexus-desktop e nexus-hud com GDK_BACKEND=x11, GDK_SCALE=1, HUD persistente e sem spawn automático. Monitor virtual 1440×900. Não instalados lançadores no perfil temporário.
+GNOME Shell 50.1 com Xwayland 24.1.10 em monitor virtual privado. Registro em gnome-xwayland.txt, processo terminou com código 0. Ausência de StatusNotifierWatcher confirmada nesse ambiente. Sem validação visual de dock, bandeja ou alternador do GNOME.
+Xfwm4 4.20.0, xfce4-panel 4.20.7, Xvfb 21.1.22. Registro em xfwm-stable.txt. As capturas xfwm-stable/desktop.png e xfwm-stable/switcher.png mostram painel e Alt+Tab com janelas e ícones distintos. Dois indicadores de bandeja. Painel exibe o rótulo técnico com.iapro.nexus.hud, alternador exibe Com iapro nexus desktop. O gerente registrou aviso de outro compositor e a seleção X11 _NET_WM_CM_S0 tinha um proprietário.
+Ambos mostraram os WM_CLASS e _GTK_APPLICATION_ID esperados, ícones _NET_WM_ICON distintos, janelas normais visíveis, Desktop 1280×800, HUD 160×160 com _NET_WM_STATE_ABOVE na posição final 1264×724 (16 px de margem).
+Pendências de L05 incluem KDE Plasma ausente, perfis instalados e migrados, remoção, autostart, atalhos, favoritos, múltiplos monitores, escala fracionária e reprodução no SHA final.

@@ -50,6 +50,18 @@ O [ensaio D07](../../web/scripts/e2e-nex-routines.mjs) usa a base `c7f22853` com
 
 Em `8ef61df6`, as conversas nomeadas passaram a usar rotas próprias. Os testes simulam respostas 404, 405 e HTML com status 200 do Core antigo. O E2E com o Core atualizado comprovou um único envio para a rota nomeada e a recuperação de duas cópias. A simulação não comprova a execução do binário histórico.
 
+### Privacidade do Chat e janelas Linux · verificação parcial
+
+Em `7e8315d7`, o modo privado remove mensagens, rascunhos, recibos e controles do DOM do Chat. A volta exige nova confirmação de custo. Uma chamada interrompida pode já ter chegado ao provedor. O Chat não a repete automaticamente. O E2E em Chromium usou dados sintéticos em oito larguras. A referência anterior usa `71833982` com D01 e a posterior usa `a0825cb3` com a correção de privacidade. Trata-se de proteção interna do HUD, sem nova superfície de anúncio no Workspace.
+
+| Largura | Antes | Depois |
+| --- | --- | --- |
+| 320 px | [Exposição sintética](../product-review/evidence/nex-20261228/integracao/privacidade/antes-320.png) | [Aviso privado](../product-review/evidence/nex-20261228/integracao/privacidade/depois-320.png) |
+| 768 px | [Exposição sintética](../product-review/evidence/nex-20261228/integracao/privacidade/antes-768.png) | [Aviso privado](../product-review/evidence/nex-20261228/integracao/privacidade/depois-768.png) |
+| 1440 px | [Exposição sintética](../product-review/evidence/nex-20261228/integracao/privacidade/antes-1440.png) | [Aviso privado](../product-review/evidence/nex-20261228/integracao/privacidade/depois-1440.png) |
+
+Os [testes Linux](../product-review/evidence/nex-20261228/integracao/x11/summary.txt) em `d204770f` distinguiram os ícones e identificadores no [GNOME com Xwayland](../product-review/evidence/nex-20261228/integracao/x11/gnome-xwayland.txt) e no [Xfwm4](../product-review/evidence/nex-20261228/integracao/x11/xfwm-stable.txt). No Xfwm4, o [painel](../product-review/evidence/nex-20261228/integracao/x11/xfwm-stable/desktop.png) e o [alternador](../product-review/evidence/nex-20261228/integracao/x11/xfwm-stable/switcher.png) ainda mostraram nomes técnicos no perfil sem lançadores instalados. A sessão GNOME estava sem serviço de bandeja. L05 permanece parcial.
+
 ### Busca e comparação local · D03 a D05
 
 No HUD independente, use **Atenção → Buscar e comparar** ou Ctrl+K. Projetos do Core e notas do escopo atual exigem seleção. Arquivos ficam em memória durante a busca. Desmarcar a fonte, fechar a busca ou sair da aba descarta os resultados associados. Não há varredura de diretórios. Links aparecem como texto e nenhum site é consultado. A pesquisa web autorizada e a indexação de links externos continuam pendentes.
