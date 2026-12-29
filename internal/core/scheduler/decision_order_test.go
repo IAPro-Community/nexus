@@ -63,16 +63,6 @@ func (f *orderFixture) pick(t *testing.T) string {
 	return res.SelectedProfile.Name
 }
 
-func TestDecisionOrderSpendsQuotaAboutToResetFirst(t *testing.T) {
-	f := newOrderFixture(t, nil)
-	soon, far := 20*time.Minute, 6*24*time.Hour
-	f.add(t, "fuller-resets-late", 60, &far)
-	f.add(t, "expiring-soon", 40, &soon)
-	if got := f.pick(t); got != "expiring-soon" {
-		t.Fatalf("selected %s, want expiring-soon", got)
-	}
-}
-
 func TestDecisionOrderPriorityOutranksCapacity(t *testing.T) {
 	f := newOrderFixture(t, func(cfg *config.Config) {
 		cfg.Priorities = map[string]map[string]int{"agy": {"preferred": 1}}

@@ -15,14 +15,16 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
-// Score bands keep the decision order strict: binding > priority > capacity >
-// default. Capacity points stay below 1000 (see quota SchedulingPointsAt), so
-// a user priority can never be outweighed by quota, and a binding can never be
-// outweighed by priority.
+// Score bands keep the entry order strict: binding > priority > fewer open
+// sessions > remaining quota > default. Each band is wider than everything the
+// bands below it can add up to, so a lower rule never outweighs a higher one.
 const (
-	priorityBand    = 1000.0
+	busyBand        = 200.0
+	maxBusy         = 40
+	priorityBand    = 10000.0
 	maxPriorityBand = 100
-	bindingBand     = 1000000.0
+	bindingBand     = 100000000.0
+	defaultBoost    = 0.001
 )
 
 // bindingMinRemaining is the remaining-quota floor, in percent, below which a
@@ -62,10 +64,17 @@ type CandidateEvaluation struct {
 	ActiveTier   quota.GroupTier       `json:"active_tier,omitempty"`
 	NeedsRefresh bool                  `json:"needs_refresh,omitempty"`
 	Projection   quota.QuotaProjection `json:"projection,omitempty"`
+	// OpenSessions and RemainingPercent are the evidence the entry order used.
+	// RemainingPercent is nil when the account exposes no measured capacity.
+	OpenSessions     int      `json:"open_sessions"`
+	RemainingPercent *float64 `json:"remaining_percent,omitempty"`
 }
 
 // SelectionResult represents the outcome of the smart account selection algorithm.
 type SelectionResult struct {
+	// Order lists the eligible profiles as they enter; Order[0] is the pick
+	// before :balance rotates among exact ties.
+	Order                 []string `json:"order"`
 	routingParity         bool
 	SelectedProfile       *model.Profile        `json:"selected_profile,omitempty"`
 	Reason                string                `json:"reason"`
@@ -229,6 +238,11 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 		slog.Debug("routing policy differs from SDK", "provider", provider, "policy", "automatic", "reason", decision.ReasonCode)
 	}
 
+	order := make([]string, len(eligible))
+	for i, ev := range eligible {
+		order[i] = ev.Profile.Name
+	}
+
 	reason := strings.Join(best.ScoreBreakdown, ", ")
 	if reason == "" {
 		reason = "highest available score"
@@ -236,6 +250,7 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 	return &SelectionResult{
 		routingParity: parity, SelectedProfile: &best.Profile,
 		Reason:                reason,
+		Order:                 order,
 		Evaluations:           evals,
 		ActiveTier:            best.ActiveTier,
 		UsedAuxiliaryFallback: best.Projection.AuxiliaryOnly,
@@ -502,24 +517,20 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		breakdown = append(breakdown, "authenticated")
 		var factors []ScoreFactor
 
-		// Opaque quota is routable but never capacity evidence. UNKNOWN is
-		// rejected by the canonical eligibility gate before scoring.
 		if qv.Status == string(model.UsageUnsupported) {
-			score -= 10.0
-			breakdown = append(breakdown, "opaque quota (-10.0)")
+			breakdown = append(breakdown, "opaque quota")
 			factors = append(factors, ScoreFactor{Code: "opaque_quota"})
 		} else if qv.AvailReasons.UnknownQuota {
-			score -= 10.0
-			breakdown = append(breakdown, "unknown quota (-10.0)")
+			breakdown = append(breakdown, "unknown quota")
 			factors = append(factors, ScoreFactor{Code: "unknown_quota"})
 		}
 
-		// Capacity ranking is an internal scheduler signal. It never becomes a
-		// public percentage. Quota whose limiting window resets soon is worth
-		// more, so it is spent before quota that would otherwise be lost.
-		now := time.Now()
+		// Free accounts enter before busy ones; then the most remaining quota.
+		ev.OpenSessions = openSessions[identityKey]
+		score += float64(maxBusy-min(ev.OpenSessions, maxBusy)) * busyBand
+
 		scoreView := quota.ModelGroupView(provider, modelName, qv)
-		points, tier, pointsOK := scoreView.SchedulingPointsAt(now)
+		_, tier, pointsOK := scoreView.SchedulingPointsAt(time.Now())
 		hasWindows := false
 		for _, window := range scoreView.AllWindows() {
 			if window.Kind != "unknown" {
@@ -539,24 +550,20 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 			if !remOK {
 				tierRemaining, _ = scoreView.BestGroupRemaining()
 			}
-			// Sessions already open share this quota, so its capacity is split.
-			busy := openSessions[identityKey]
-			score += points / float64(1+busy)
+			remaining := tierRemaining
+			ev.RemainingPercent = &remaining
+			score += tierRemaining
 			breakdown = append(breakdown, fmt.Sprintf("capacity %.0f%% remaining", tierRemaining))
 			factors = append(factors, ScoreFactor{Code: "capacity", Value: tierRemaining})
-			if busy > 0 {
-				breakdown = append(breakdown, fmt.Sprintf("%d open sessions", busy))
-				factors = append(factors, ScoreFactor{Code: "open_sessions", Value: float64(busy)})
-			}
-			if urgency := scoreView.ReplenishUrgencyForTierAt(tier, now); urgency >= 0.05 {
-				breakdown = append(breakdown, "quota resets soon, spend first")
-				factors = append(factors, ScoreFactor{Code: "resets_soon"})
-			}
 		} else {
 			// Opaque/unmeasured capacity never gets a synthetic percentage and
-			// must not outrank a resource backed by measured positive quota.
+			// ranks behind measured accounts with the same open sessions.
 			breakdown = append(breakdown, "opaque/unmeasured capacity")
 			factors = append(factors, ScoreFactor{Code: "unmeasured_capacity"})
+		}
+		if ev.OpenSessions > 0 {
+			breakdown = append(breakdown, fmt.Sprintf("%d open sessions", ev.OpenSessions))
+			factors = append(factors, ScoreFactor{Code: "open_sessions", Value: float64(ev.OpenSessions)})
 		}
 
 		// User configured priority outranks capacity.
@@ -591,7 +598,7 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 
 		// Default Profile Boost (minor tie-breaker)
 		if ev.IsDefault {
-			score += 1.0
+			score += defaultBoost
 			breakdown = append(breakdown, "default profile")
 			factors = append(factors, ScoreFactor{Code: "default"})
 		}

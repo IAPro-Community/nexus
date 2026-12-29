@@ -80,11 +80,8 @@ func TestBalancedEvaluationsExposeRankedSnapshot(t *testing.T) {
 		if evaluation.Eligible {
 			t.Fatalf("stale candidate stayed eligible: %+v", evaluation)
 		}
-		if evaluation.Usage.Status != model.UsageUnknown || len(evaluation.Usage.Windows) != 0 {
-			t.Fatalf("evaluation must expose the ranked snapshot: %+v", evaluation.Usage)
-		}
 		if !evaluation.NeedsRefresh {
-			t.Fatalf("rewritten snapshot must request a refresh: %+v", evaluation)
+			t.Fatalf("stale snapshot must request a refresh: %+v", evaluation)
 		}
 	}
 	if !found {

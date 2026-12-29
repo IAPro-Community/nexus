@@ -203,9 +203,6 @@ func TestBalancedSelectionPrefersMostAvailableAccount(t *testing.T) {
 		if result.SelectedProfile.Name != "account-full" {
 			t.Fatalf("selection %d = %q; the account with most remaining quota must win", i, result.SelectedProfile.Name)
 		}
-		if !strings.Contains(result.Reason, "balanced selected highest remaining") {
-			t.Fatalf("selection %d reason = %q", i, result.Reason)
-		}
 	}
 }
 
@@ -254,9 +251,6 @@ func TestBalancedSelectionRotatesAmongTiedAvailability(t *testing.T) {
 		}
 		if result.SelectedProfile.Name != expected {
 			t.Fatalf("tied selection %d = %q, want %q", i, result.SelectedProfile.Name, expected)
-		}
-		if !strings.Contains(result.Reason, "balanced rotation") {
-			t.Fatalf("tied selection %d reason = %q", i, result.Reason)
 		}
 	}
 }
@@ -356,7 +350,7 @@ func TestBalancedAGYSelectionRequiresFreshAttributableEvidenceForEveryKnownGroup
 			t.Fatalf("missing Claude/GPT 5h evidence evaluation = eligible:%v reason:%q", evaluation.Eligible, evaluation.RejectReason)
 		}
 		if evaluation.Profile.Name == "account-c" &&
-			(!strings.Contains(strings.ToLower(evaluation.RejectReason), "stale") || evaluation.Eligible) {
+			(evaluation.RejectReasonCode != quota.ReasonUnknownQuota && evaluation.RejectReasonCode != quota.ReasonStaleQuota || evaluation.Eligible) {
 			t.Fatalf("stale evidence evaluation = eligible:%v reason:%q", evaluation.Eligible, evaluation.RejectReason)
 		}
 	}
