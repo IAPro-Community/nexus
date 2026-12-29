@@ -129,6 +129,9 @@ it('asks again before deleting recovery points and never replays a failed write'
   fetchHistory.mockResolvedValueOnce(new Response(null, { status: 401 }));
   await act(async () => toggle.click());
   expect(fetchHistory).toHaveBeenCalledTimes(2);
+  expect(fetchHistory.mock.calls[1]?.[0]).toBe(
+    '/api/v1/nex/threads/conversation?project_id=project+a&recovery=true&conversation_id=thread-a',
+  );
   expect(fetchHistory.mock.calls[1]?.[1]).toMatchObject({
     method: 'POST',
     retryAuth: false,
