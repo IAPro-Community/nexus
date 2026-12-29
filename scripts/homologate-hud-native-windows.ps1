@@ -183,7 +183,36 @@ $result = [ordered]@{
     transparent_click_through = 'NOT_TESTED'
     note = 'Visual and click-through approval require separate manual review.'
 }
+function Assert-NativeSourceClean([string]$RepositoryRoot, [string]$OutputDirectory) {
+    $repoPath = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([char[]]@('\', '/'))
+    $evidencePath = [IO.Path]::GetFullPath($OutputDirectory)
+    $rootPrefix = $repoPath + [IO.Path]::DirectorySeparatorChar
+    $allowEvidence = $evidencePath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)
+    if ($allowEvidence) {
+        $evidenceRelative = [IO.Path]::GetRelativePath($repoPath, $evidencePath).Replace('\', '/')
+        $trackedEvidence = @(& git -c core.quotePath=false -C $repoPath ls-files -- "$evidenceRelative/")
+        if ($LASTEXITCODE -ne 0) { throw 'BLOCKED: cannot inspect tracked evidence directory contents.' }
+        if ($trackedEvidence.Count -gt 0) { $allowEvidence = $false }
+    }
+    $entries = @(& git -c core.quotePath=false -C $repoPath status --porcelain=v1 --untracked-files=all --no-renames)
+    if ($LASTEXITCODE -ne 0) { throw 'BLOCKED: cannot inspect source checkout status.' }
+    foreach ($entry in $entries) {
+        if ([string]::IsNullOrEmpty($entry)) { continue }
+        if ($entry.Length -lt 4) { throw 'BLOCKED: invalid Git status output.' }
+        $state = $entry.Substring(0, 2)
+        $relativePath = $entry.Substring(3)
+        if ($state -eq '??' -and $allowEvidence) {
+            $nativePath = $relativePath.Replace('/', [IO.Path]::DirectorySeparatorChar)
+            $changedPath = [IO.Path]::GetFullPath((Join-Path $repoPath $nativePath))
+            $evidencePrefix = $evidencePath.TrimEnd([char[]]@('\', '/')) + [IO.Path]::DirectorySeparatorChar
+            if ($changedPath.Equals($evidencePath, [StringComparison]::OrdinalIgnoreCase) -or
+                $changedPath.StartsWith($evidencePrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        }
+        throw "BLOCKED: source checkout is dirty: $relativePath"
+    }
+}
 try {
+    Assert-NativeSourceClean -RepositoryRoot $root -OutputDirectory $dest
     $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput (Join-Path $dest 'private-stdout.log') -RedirectStandardError (Join-Path $dest 'private-stderr.log')
     $handle = [IntPtr]::Zero
     $deadline = [DateTime]::UtcNow.AddSeconds(25)
@@ -284,7 +313,7 @@ try {
     }
     $result.verdict = 'PASS_FUNCTIONAL_PENDING_VISUAL'
 } catch {
-    $result.verdict = 'NO_GO'
+    $result.verdict = if ($_.Exception.Message.StartsWith('BLOCKED:')) { 'BLOCKED' } else { 'NO_GO' }
     $result.failure = $_.Exception.Message
 } finally {
     if ($null -ne $proc) {

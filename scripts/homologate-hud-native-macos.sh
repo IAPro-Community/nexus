@@ -65,6 +65,10 @@ for bin in swiftc python3 git shasum; do
     RESULT=BLOCKED; REASON="Missing $bin"; echo "$REASON" >&2; exit 1
   fi
 done
+if ! python3 "$ROOT/scripts/verify-native-source-tree-clean.py" --repo "$ROOT" --evidence-dir "$OUT"; then
+  RESULT=BLOCKED; REASON='Source checkout is dirty; native evidence requires a clean exact-SHA tree.'
+  echo "$REASON" >&2; exit 1
+fi
 if [[ $TYPE == native_interactive_mouse ]] && ! command -v screencapture >/dev/null; then
   RESULT=BLOCKED; REASON='Missing screencapture'; exit 1
 fi

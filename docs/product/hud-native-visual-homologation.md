@@ -1,8 +1,8 @@
 # Homologação gráfica nativa do Nexus HUD
 
 Este procedimento comprova clique, popup, geometria, sombra, transparência e
-arraste nos executáveis reais de Windows, Linux X11 e macOS. Não confundir com
-Playwright/Web E2E ou screenshot sintético.
+arraste nos executáveis reais de Windows, Linux X11, Linux Wayland e macOS. Não
+confundir com Playwright/Web E2E ou screenshot sintético.
 
 ## Preparação do candidato
 
@@ -44,6 +44,11 @@ a evidência não confunda o Mascote com a Barra antiga.
 Uma sessão Wayland retorna BLOCKED, não PASS; deve ter revisão separada,
 adequada ao compositor. Xvfb não substitui evidência de transparência no
 desktop de produção.
+
+O script `test-nex-wayland-identity.sh` verifica apenas os IDs das janelas e
+launchers em um compositor GNOME headless. Ele não cobre clique, hit regions,
+sombra, transparência nem oclusão e não pode preencher a evidência Wayland do
+agregador.
 
 ## macOS
 
@@ -95,17 +100,20 @@ Não inventar ou preencher PASS para verificações não realizadas.
 
 ## Agregação fail-closed no mesmo SHA
 
-    python3 scripts/verify-hud-native-evidence.py --sha SHA_COMPLETO --windows hud-evidence/windows --linux-x11 hud-evidence/linux-x11 --darwin hud-evidence/darwin --min-cycles 20 --output hud-evidence/HUD_CROSS_PLATFORM_SUMMARY.json
+    python3 scripts/verify-hud-native-evidence.py --sha SHA_COMPLETO --windows hud-evidence/windows --linux-x11 hud-evidence/linux-x11 --linux-wayland hud-evidence/linux-wayland --darwin hud-evidence/darwin --min-cycles 20 --output hud-evidence/HUD_CROSS_PLATFORM_SUMMARY.json
 
-O agregador aceita GO somente para três relatórios do mesmo SHA, vinte
+O agregador aceita GO somente para quatro relatórios do mesmo SHA, vinte
 ciclos completos por plataforma, screenshots, revisão visual e de interação
 explicitamente aprovadas, e atestado binário compatível. Falha funcional
 confirmada retorna NO_GO. Qualquer evidência ausente retorna INCONCLUSIVE.
+O relatório `linux-wayland` precisa vir de uma sessão Wayland real e de uma
+sonda interativa adequada ao compositor; evidência X11/Xvfb não é substituta.
+Enquanto não houver essa sonda e relatório, o agregador permanece INCONCLUSIVE.
 
-O gate acima não certifica Wayland, assinatura/notarização, instalador,
+O gate acima não certifica assinatura/notarização, instalador,
 todas as combinações de monitores ou permissões corporativas. Estes são
-gates complementares. A matriz HUD continua NO_GO enquanto faltarem
-evidências dos três sistemas para o mesmo commit.
+gates complementares. A matriz HUD continua NO_GO enquanto faltar evidência
+de qualquer uma das quatro plataformas para o mesmo commit.
 
 ## CI e limites
 

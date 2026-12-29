@@ -4,6 +4,7 @@ set -euo pipefail
 if [ "$#" -lt 2 ]; then echo "Usage: $0 HUD_BINARY EVIDENCE_DIRECTORY [CYCLES]" >&2; exit 2; fi
 HUD="$(realpath "$1")"
 OUT="$(realpath -m "$2")"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CYCLES=20
 if [ "$#" -ge 3 ]; then CYCLES="$3"; fi
 if ! [[ "$CYCLES" =~ ^[0-9]+$ ]] || (( CYCLES < 1 || CYCLES > 50 )); then
@@ -11,7 +12,7 @@ if ! [[ "$CYCLES" =~ ^[0-9]+$ ]] || (( CYCLES < 1 || CYCLES > 50 )); then
   exit 2
 fi
 mkdir -p "$OUT"
-SHA="$(git -C "$(cd "$(dirname "$0")/.." && pwd)" rev-parse HEAD)"
+SHA="$(git -C "$ROOT" rev-parse HEAD)"
 RESULT=INCONCLUSIVE
 REASON=''
 DONE=0
@@ -44,6 +45,10 @@ for bin in xdotool import python3 git realpath pgrep sha256sum; do
     RESULT=BLOCKED; REASON="Missing $bin"; echo "$REASON" >&2; exit 1
   fi
 done
+if ! python3 "$ROOT/scripts/verify-native-source-tree-clean.py" --repo "$ROOT" --evidence-dir "$OUT"; then
+  RESULT=BLOCKED; REASON='Source checkout is dirty; native evidence requires a clean exact-SHA tree.'
+  echo "$REASON" >&2; exit 1
+fi
 if pgrep -x nexus-hud >/dev/null 2>&1; then
   RESULT=BLOCKED; REASON='Existing Nexus HUD process; refusing to interfere.'
   echo "$REASON" >&2; exit 1

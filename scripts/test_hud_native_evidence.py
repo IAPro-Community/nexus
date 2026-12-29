@@ -44,7 +44,10 @@ class HUDNativeEvidenceTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
-        self.platforms = {p: self.root / p for p in ("windows", "linux-x11", "darwin")}
+        self.platforms = {
+            p: self.root / p
+            for p in ("windows", "linux-x11", "linux-wayland", "darwin")
+        }
         for path in self.platforms.values():
             path.mkdir(parents=True)
 
@@ -76,6 +79,7 @@ class HUDNativeEvidenceTests(unittest.TestCase):
             "--sha", SHA,
             "--windows", str(self.platforms["windows"]),
             "--linux-x11", str(self.platforms["linux-x11"]),
+            "--linux-wayland", str(self.platforms["linux-wayland"]),
             "--darwin", str(self.platforms["darwin"]),
             "--output", str(self.root / "summary.json"),
         ]
@@ -86,6 +90,18 @@ class HUDNativeEvidenceTests(unittest.TestCase):
         proc, report = self.verify()
         self.assertEqual(proc.returncode, 1)
         self.assertEqual(report["verdict"], "INCONCLUSIVE")
+
+    def test_missing_wayland_blocks_otherwise_complete_matrix(self):
+        for platform in ("windows", "linux-x11", "darwin"):
+            self.create_report(platform, review=True)
+        proc, report = self.verify()
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertEqual(report["platforms"][2]["platform"], "linux-wayland")
+        self.assertIn(
+            "missing HUD_NATIVE_RESULTS.json",
+            report["platforms"][2]["issues"],
+        )
 
     def test_click_success_cannot_automatically_claim_visual_parity(self):
         for platform in self.platforms:
@@ -103,7 +119,7 @@ class HUDNativeEvidenceTests(unittest.TestCase):
         proc, report = self.verify()
         self.assertEqual(proc.returncode, 1)
         self.assertEqual(report["verdict"], "INCONCLUSIVE")
-        self.assertIn("source SHA mismatch", report["platforms"][2]["issues"])
+        self.assertIn("source SHA mismatch", report["platforms"][3]["issues"])
 
     def test_all_approved_same_sha_evidence_is_go(self):
         for platform in self.platforms:

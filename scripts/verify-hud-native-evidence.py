@@ -15,7 +15,7 @@ import sys
 import struct
 import zlib
 
-PLATFORMS = ("windows", "linux-x11", "darwin")
+PLATFORMS = ("windows", "linux-x11", "linux-wayland", "darwin")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -119,6 +119,7 @@ def main() -> int:
     parser.add_argument("--sha", required=True, help="full immutable candidate SHA")
     parser.add_argument("--windows", type=pathlib.Path, required=True)
     parser.add_argument("--linux-x11", type=pathlib.Path, required=True)
+    parser.add_argument("--linux-wayland", type=pathlib.Path, required=True)
     parser.add_argument("--darwin", type=pathlib.Path, required=True)
     parser.add_argument("--min-cycles", type=int, default=20)
     parser.add_argument("--output", type=pathlib.Path, required=True)
@@ -127,7 +128,12 @@ def main() -> int:
         parser.error("--sha must be a full 40-character lowercase commit SHA")
     if args.min_cycles < 1:
         parser.error("--min-cycles must be positive")
-    locations = {"windows": args.windows, "linux-x11": args.linux_x11, "darwin": args.darwin}
+    locations = {
+        "windows": args.windows,
+        "linux-x11": args.linux_x11,
+        "linux-wayland": args.linux_wayland,
+        "darwin": args.darwin,
+    }
     reports = [validate(locations[p], p, args.sha, args.min_cycles) for p in PLATFORMS]
     overall = "GO" if all(x["status"] == "GO" for x in reports) else (
         "NO_GO" if any(x["status"] == "NO_GO" for x in reports) else "INCONCLUSIVE"
@@ -138,7 +144,7 @@ def main() -> int:
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "verdict": overall,
         "platforms": reports,
-        "note": "macOS/Windows/Linux X11 graphical evidence only; Wayland remains a separate compatibility gate.",
+        "note": "Windows/macOS/Linux X11 and real-compositor Wayland evidence required; X11/Xvfb evidence cannot satisfy Wayland.",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
