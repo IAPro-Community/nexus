@@ -6,6 +6,9 @@ import {
   loadNexV2Memories,
   nexThreads,
   openWorkspaceChatFromNex,
+  fetchNexV2Events,
+  fetchNexV2Hud,
+  reportNexHubStatus,
   sendNexV2Chat,
 } from './nexV2Client';
 
@@ -129,6 +132,55 @@ describe('NEX assistant client', () => {
       const reply = await sendNexV2Chat('question', [], 'project-1');
       expect(reply).toMatchObject({ answer: '', source: 'unavailable', errorCode: error });
     }
+  });
+});
+
+describe('NEX presence transport', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses read-only GETs without hub headers and reports presence with POST', async () => {
+    const requests: { path: string; init?: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      if (path === '/api/v1/session') return Response.json({ authenticated: true });
+      requests.push({ path, init });
+      if (path === '/api/v1/nex/events?since=4') {
+        return Response.json({ revision: 4, replay_truncated: false, events: [] });
+      }
+      if (path === '/api/v1/nex/hub-status') {
+        return Response.json({ active: true, reason: 'nex_dnd' });
+      }
+      return Response.json({ enabled: true, state: null });
+    });
+
+    const presence = {
+      paused: false,
+      showAvatar: true,
+      compactBar: false,
+      doNotDisturb: true,
+      notificationLevel: 'quiet' as const,
+      hudMemoryMode: 'ondemand' as const,
+    };
+    await fetchNexV2Hud(presence);
+    await fetchNexV2Events(4, presence);
+    await reportNexHubStatus(presence, false);
+
+    expect(requests.map(({ path, init }) => [path, init?.method ?? 'GET'])).toEqual([
+      ['/api/v1/hud', 'GET'],
+      ['/api/v1/nex/events?since=4', 'GET'],
+      ['/api/v1/nex/hub-status', 'POST'],
+    ]);
+    for (const request of requests.slice(0, 2)) {
+      expect(request.init?.headers).not.toHaveProperty('X-Nexus-Nex-Hub');
+      expect(request.init?.headers).not.toHaveProperty('X-Nexus-Nex-Dnd');
+    }
+    expect(JSON.parse(String(requests[2]?.init?.body))).toMatchObject({
+      can_notify: true,
+      do_not_disturb: true,
+      reason: 'nex_dnd',
+    });
   });
 });
 

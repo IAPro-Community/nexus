@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 // Run the production route registrations and middleware in memory. The only
@@ -15,6 +19,7 @@ import (
 type nexCompatibilityAPI struct {
 	mux     *http.ServeMux
 	auth    *AuthManager
+	handler *NexusHandler
 	project string
 	calls   *atomic.Int32
 }
@@ -30,7 +35,7 @@ func newNexCompatibilityAPI(t *testing.T) *nexCompatibilityAPI {
 	h.auth = auth
 	mux := http.NewServeMux()
 	registerSystemRoutes(mux, routeDependencies{server: &Server{auth: auth}, nexusHandler: h})
-	return &nexCompatibilityAPI{mux: mux, auth: auth, project: project, calls: calls}
+	return &nexCompatibilityAPI{mux: mux, auth: auth, handler: h, project: project, calls: calls}
 }
 
 func (api *nexCompatibilityAPI) session(t *testing.T, remoteRole string) *Session {
@@ -240,6 +245,87 @@ func TestNexCompatibilityRouteProtection(t *testing.T) {
 	}
 	if api.calls.Load() != 0 {
 		t.Fatalf("rejected requests dispatched %d model calls", api.calls.Load())
+	}
+}
+
+func TestNexPersonalMemoryRouteRequiresController(t *testing.T) {
+	api := newNexCompatibilityAPI(t)
+	owner := api.session(t, "")
+	controller := api.session(t, RoleController)
+	viewer := api.session(t, RoleViewer)
+	manager := api.session(t, RoleManager)
+	api.handler.nexMemory = nexus.NewNexPersonalMemoryStore(filepath.Join(t.TempDir(), "memory.json"))
+	entry, err := api.handler.nexMemory.Upsert("language", "private-value", "test", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		session *Session
+		status  int
+	}{
+		{name: "owner can read personal memory", session: owner, status: http.StatusOK},
+		{name: "remote controller can read personal memory", session: controller, status: http.StatusOK},
+		{name: "viewer cannot read personal memory", session: viewer, status: http.StatusForbidden},
+		{name: "manager cannot read personal memory", session: manager, status: http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := api.expect(t, nexCompatibilityRequest(http.MethodGet, "memory", "", tc.session), tc.status)
+			if tc.status == http.StatusForbidden && strings.Contains(w.Body.String(), entry.Value) {
+				t.Fatal("denied viewer response exposed personal memory")
+			}
+			if tc.status == http.StatusOK && !strings.Contains(w.Body.String(), entry.Value) {
+				t.Fatal("controller response did not include personal memory")
+			}
+		})
+	}
+}
+
+func TestNexConversationRoutesRequireController(t *testing.T) {
+	api := newNexCompatibilityAPI(t)
+	owner := api.session(t, "")
+	controller := api.session(t, RoleController)
+	viewer := api.session(t, RoleViewer)
+	manager := api.session(t, RoleManager)
+
+	base := "conversation?project_id=" + api.project
+	created := api.expect(t, nexCompatibilityRequest(http.MethodPost, base, `{"operation":"create","title":"private-thread-marker"}`, owner), http.StatusOK)
+	var result struct {
+		ID string `json:"conversation_id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &result); err != nil || result.ID == "" {
+		t.Fatalf("create private thread: id=%q err=%v", result.ID, err)
+	}
+	defaultReply := fmt.Sprintf(`{"project_id":%q,"message":"private-default-marker","persist":true,"request_id":"owner-default-request"}`, api.project)
+	api.expect(t, nexCompatibilityRequest(http.MethodPost, "assistant", defaultReply, owner), http.StatusOK)
+	namedReply := fmt.Sprintf(`{"project_id":%q,"conversation_id":%q,"message":"private-named-marker","persist":true,"request_id":"owner-named-request"}`, api.project, result.ID)
+	api.expect(t, nexCompatibilityRequest(http.MethodPost, "threads/assistant", namedReply, owner), http.StatusOK)
+
+	named := "threads/conversation?project_id=" + api.project + "&conversation_id=" + result.ID
+	for _, tc := range []struct {
+		name   string
+		path   string
+		marker string
+	}{
+		{name: "default history", path: base, marker: "private-default-marker"},
+		{name: "conversation list", path: base + "&list=true", marker: "private-thread-marker"},
+		{name: "default export", path: base + "&export=true", marker: "private-default-marker"},
+		{name: "named history", path: named, marker: "private-named-marker"},
+		{name: "named export", path: named + "&export=true", marker: "private-named-marker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ownerResponse := api.expect(t, nexCompatibilityRequest(http.MethodGet, tc.path, "", controller), http.StatusOK)
+			if !strings.Contains(ownerResponse.Body.String(), tc.marker) {
+				t.Fatalf("controller response missing private marker %q", tc.marker)
+			}
+			for role, session := range map[string]*Session{"viewer": viewer, "manager": manager} {
+				denied := api.expect(t, nexCompatibilityRequest(http.MethodGet, tc.path, "", session), http.StatusForbidden)
+				if strings.Contains(denied.Body.String(), tc.marker) {
+					t.Fatalf("%s response exposed private conversation marker", role)
+				}
+			}
+		})
 	}
 }
 

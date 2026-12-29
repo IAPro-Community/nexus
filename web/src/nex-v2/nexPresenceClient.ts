@@ -21,17 +21,6 @@ type NexV2HubPresenceInput = Pick<
 > &
   Partial<Pick<NexV2PresenceState, 'notificationLevel' | 'hudMemoryMode'>>;
 
-export function buildNexHubHeaders(presence?: NexV2HubPresenceInput): Record<string, string> {
-  if (!presence) return {};
-  // Keep NEX active across quiet/critical/important/on-demand modes so OS native popups stay suppressed.
-  const hub = presence.paused ? 'paused' : 'active';
-  const dnd = presence.doNotDisturb || presence.notificationLevel === 'quiet';
-  return {
-    'X-Nexus-Nex-Hub': hub,
-    'X-Nexus-Nex-Dnd': dnd ? '1' : '0',
-  };
-}
-
 export async function reportNexHubStatus(
   presence: NexV2HubPresenceInput,
   offline: boolean,
@@ -96,12 +85,10 @@ export function normalizeHudState(
 }
 
 export async function fetchNexV2Hud(
-  presence?: NexV2HubPresenceInput,
+  _presence?: NexV2HubPresenceInput,
 ): Promise<NexV2HudSnapshotResult> {
   try {
-    const res = await authedFetch('/api/v1/hud', {
-      extraHeaders: buildNexHubHeaders(presence),
-    });
+    const res = await authedFetch('/api/v1/hud');
     if (res.status >= 500) {
       return { offline: true, enabled: false, state: null, error: `HTTP ${res.status}` };
     }
@@ -134,13 +121,11 @@ export function computeReconnectBackoffMs(consecutiveFailures: number): number {
 
 export async function fetchNexV2Events(
   since = 0,
-  presence?: NexV2HubPresenceInput,
+  _presence?: NexV2HubPresenceInput,
 ): Promise<NexV2EventsPage> {
   try {
     const query = since > 0 ? `?since=${encodeURIComponent(String(since))}` : '';
-    const res = await authedFetch(`/api/v1/nex/events${query}`, {
-      extraHeaders: buildNexHubHeaders(presence),
-    });
+    const res = await authedFetch(`/api/v1/nex/events${query}`);
     if (res.status >= 500 || !res.ok) {
       return {
         offline: res.status >= 500,

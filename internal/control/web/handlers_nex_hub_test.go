@@ -14,7 +14,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
-func TestHandleNexHubStatusGetPostAndHeaders(t *testing.T) {
+func TestHandleNexHubStatusGetAndPost(t *testing.T) {
 	notify.ClearNexHub("nex_offline")
 	t.Cleanup(func() { notify.ClearNexHub("nex_offline") })
 
@@ -69,38 +69,52 @@ func TestHandleNexHubStatusGetPostAndHeaders(t *testing.T) {
 	}
 }
 
-func TestNexEventsRenewsNexHubLeaseOnlyWhenHeaderPresent(t *testing.T) {
-	t.Setenv("NEXUS_DISABLE_HUD", "1")
+func TestReadOnlyNexGetsIgnoreSpoofedHubHeaders(t *testing.T) {
+	t.Setenv("NEXUS_DISABLE_HUD", "")
 	notify.ClearNexHub("nex_offline")
 	t.Cleanup(func() { notify.ClearNexHub("nex_offline") })
-
+	h, _ := nexAgentPageFixture(t)
 	watch := nexus.NewModelCatalogWatchService(filepath.Join(t.TempDir(), "watch.json"))
-	stream := nexus.NewNexEventStream(16)
-	h := &NexusHandler{modelWatch: watch, nexEvents: stream}
+	h.modelWatch = watch
+	h.nexEvents = nexus.NewNexEventStream(16)
 
-	// Normal browser call without X-Nexus-Nex-Hub must NOT activate NEX hub.
-	plainReq := httptest.NewRequest(http.MethodGet, "/api/v1/nex/events", nil)
-	plainRec := httptest.NewRecorder()
-	h.handleNexEvents(plainRec, plainReq)
-	if plainRec.Code != http.StatusOK {
-		t.Fatalf("events status=%d want 200", plainRec.Code)
-	}
-	if notify.CurrentNexHubStatus().Active {
-		t.Fatal("events request without X-Nexus-Nex-Hub header must not activate hub")
-	}
+	for _, endpoint := range []string{"/api/v1/nex/events", "/api/v1/hud"} {
+		t.Run(endpoint, func(t *testing.T) {
+			notify.ClearNexHub("nex_offline")
+			beforeOffline := notify.CurrentNexHubStatus()
+			req := httptest.NewRequest(http.MethodGet, endpoint, nil)
+			req.Header.Set("X-Nexus-Nex-Hub", "active")
+			req.Header.Set("X-Nexus-Nex-Dnd", "1")
+			rec := httptest.NewRecorder()
+			if endpoint == "/api/v1/nex/events" {
+				h.handleNexEvents(rec, req)
+			} else {
+				h.handleHUDState(rec, req)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET status=%d want 200", rec.Code)
+			}
+			if after := notify.CurrentNexHubStatus(); after != beforeOffline {
+				t.Fatalf("spoofed active headers activated the NEX hub: before=%+v after=%+v", beforeOffline, after)
+			}
 
-	// NEX 2.0 poll with X-Nexus-Nex-Hub: active activates the lease.
-	nexReq := httptest.NewRequest(http.MethodGet, "/api/v1/nex/events", nil)
-	nexReq.Header.Set("X-Nexus-Nex-Hub", "active")
-	nexReq.Header.Set("X-Nexus-Nex-Dnd", "0")
-	nexRec := httptest.NewRecorder()
-	h.handleNexEvents(nexRec, nexReq)
-	if nexRec.Code != http.StatusOK {
-		t.Fatalf("events status=%d want 200", nexRec.Code)
-	}
-	status := notify.CurrentNexHubStatus()
-	if !status.Active || status.Reason != "nex_active" {
-		t.Fatalf("expected active NEX hub from events header, got %+v", status)
+			beforeActive := notify.ReportNexHubHeartbeat(true, false, "nex_active", 0)
+			req = httptest.NewRequest(http.MethodGet, endpoint, nil)
+			req.Header.Set("X-Nexus-Nex-Hub", "paused")
+			req.Header.Set("X-Nexus-Nex-Dnd", "1")
+			rec = httptest.NewRecorder()
+			if endpoint == "/api/v1/nex/events" {
+				h.handleNexEvents(rec, req)
+			} else {
+				h.handleHUDState(rec, req)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("second GET status=%d want 200", rec.Code)
+			}
+			if after := notify.CurrentNexHubStatus(); after != beforeActive {
+				t.Fatalf("spoofed paused headers altered the NEX hub lease: before=%+v after=%+v", beforeActive, after)
+			}
+		})
 	}
 }
 

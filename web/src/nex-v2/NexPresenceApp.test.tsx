@@ -8,7 +8,6 @@ import { NexNotificationBubble } from './NexNotificationBubble';
 import { isNexV2Hotkey, NexPresenceApp, deriveNexV2Mood } from './NexPresenceApp';
 import { NexSettingsDrawer } from './NexSettingsDrawer';
 import {
-  buildNexHubHeaders,
   defaultPlatformCapabilities,
   defaultNexV2Hotkey,
   defaultPresenceState,
@@ -458,16 +457,5 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
         'important',
       ),
     ).toBe(true);
-
-    expect(
-      buildNexHubHeaders({
-        ...defaultPresenceState(),
-        notificationLevel: 'quiet',
-        hudMemoryMode: 'ondemand',
-      }),
-    ).toEqual({
-      'X-Nexus-Nex-Hub': 'active',
-      'X-Nexus-Nex-Dnd': '1',
-    });
   });
 });

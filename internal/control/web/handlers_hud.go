@@ -55,7 +55,6 @@ func (h *NexusHandler) handleHUDState(w http.ResponseWriter, r *http.Request) {
 		notify.CategoryPreferenceEnabled(notify.CategoryCompletionRecovery),
 		notify.CategoryPreferenceEnabled(notify.CategoryCriticalFailure),
 	)
-	recordNexHubFromRequest(r)
 	writeJSON(w, http.StatusOK, hudResponse{
 		Enabled: true,
 		Rollout: "experimental",
