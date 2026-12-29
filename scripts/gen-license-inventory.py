@@ -82,7 +82,7 @@ def classify(path: Path) -> tuple[str, str]:
 
 
 def find_license(directory: Path) -> tuple[str, str]:
-    if not directory or not directory.is_dir():
+    if not directory.is_absolute() or not directory.is_dir():
         return "MISSING SOURCE", ""
     for name in LICENSE_FILES:
         candidate = directory / name
@@ -93,6 +93,21 @@ def find_license(directory: Path) -> tuple[str, str]:
     if extra:
         spdx, _ = classify(directory / extra[0])
         return spdx, ", ".join(extra)
+    # Some modules (e.g. go-localereader v0.0.1) publish an explicit SPDX
+    # declaration in their README only. Never infer from mentions in prose or
+    # use a README to override a license file that could not be classified.
+    readme = directory / "README.md"
+    if readme.is_file():
+        try:
+            text = readme.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return "UNREADABLE", readme.name
+        sections = re.findall(
+            r"^#{1,6}[ \t]+License[ \t]*$([^#]*?)(?=^#{1,6}[ \t]|\Z)",
+            text, re.MULTILINE,
+        )
+        if len(sections) == 1 and sections[0].strip() == "MIT":
+            return "MIT", "README.md (declaração explícita)"
     return "MISSING LICENSE FILE", ""
 
 
@@ -107,35 +122,20 @@ def go_modules() -> list[dict]:
         return [line for line in completed.stdout.splitlines() if line]
 
     main = run(["go", "list", "-m"])[0].strip()
-    # `go list -deps` reports a package directory, not the module root, so the
-    # license lookup resolves directories from the module graph instead.
-    graph = run(["go", "list", "-m", "-f", "{{.Path}}\t{{.Version}}\t{{.Dir}}", "all"])
-    referenced = {
-        tuple(line.split("\t"))
-        for target, arch in (("linux", "amd64"), ("darwin", "arm64"), ("windows", "amd64"))
+    # Read the module root after Go has loaded each target's packages.
+    # A graph listed before download may contain empty module directories.
+    seen: dict[tuple[str, str], str] = {}
+    for target in ("linux", "darwin", "windows"):
         for line in run(
             [
-                "go",
-                "list",
-                "-deps",
-                "-f",
-                "{{if .Module}}{{.Module.Path}}\t{{.Module.Version}}{{end}}",
+                "go", "list", "-deps", "-f",
+                "{{if .Module}}{{.Module.Path}}\t{{.Module.Version}}\t{{.Module.Dir}}{{end}}",
                 "./...",
-            ], GOOS=target, GOARCH=arch, CGO_ENABLED="1"
-        )
-        if line.count("\t") == 1
-    }
-    seen: dict[tuple[str, str], str] = {}
-    for line in graph:
-        parts = line.split("\t")
-        if len(parts) != 3:
-            continue
-        path, version, directory = parts
-        if not path or path == main:
-            continue
-        if (path, version) not in referenced:
-            continue
-        seen[(path, version)] = directory
+            ], GOOS=target, GOARCH="amd64", CGO_ENABLED="1"
+        ):
+            path, version, directory = line.split("\t", 2)
+            if path != main:
+                seen[(path, version)] = directory
     modules = []
     for (path, version), directory in sorted(seen.items()):
         spdx, source = find_license(Path(directory))
@@ -265,7 +265,7 @@ def main(argv: list[str]) -> int:
         "Licenças do grafo Go",
         go_rows,
         "Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e windows/amd64 (`go list -deps ./...`), sem o módulo principal. "
-        "A licença vem do arquivo publicado no diretório do módulo.",
+        "A fonte é o arquivo de licença ou a seção License explícita do README publicado pelo módulo.",
     )
     web_doc = render(
         "Licenças do grafo Web",

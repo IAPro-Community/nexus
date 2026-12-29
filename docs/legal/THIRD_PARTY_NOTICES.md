@@ -53,6 +53,12 @@ A evidência histórica de licença e avisos da revisão `aa2c954657a2853a3ca7cf
 O módulo Go e o pacote React incluem `LICENSE` e `NOTICE`. Os avisos devem
 acompanhar os artefatos distribuídos. A revisão jurídica independente segue pendente.
 
+O fornecedor de `github.com/mattn/go-localereader v0.0.1` declara MIT na seção
+`License` de seu README e identifica Yasuhiro Matsumoto como autor. O módulo
+não contém um arquivo LICENSE separado. A classificação técnica não comprova
+a inclusão do texto integral no instalador. A conferência de atribuição e do
+texto a distribuir continua pendente na revisão jurídica.
+
 **Wails atual:** `github.com/wailsapp/wails/v3 v3.0.0-beta.25` (não Wails v2). O conjunto de bibliotecas transitorias, bindings nativos e demais obrigações deve ser revisto a partir do lock/build do SHA final.
 
 ## Web — dependências de runtime declaradas
