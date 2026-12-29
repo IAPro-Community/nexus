@@ -111,19 +111,41 @@ func TestFeatureSettingsFileLockHonorsContextCancellation(t *testing.T) {
 	}
 }
 
-func TestNexV2EnabledDefaultsTrueWithExplicitOptOut(t *testing.T) {
+func TestNexV2EnabledDefaultsOffAndRequiresExplicitOptIn(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
-	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
-	if !NexV2Enabled() {
-		t.Fatal("NEX_V2 must default to enabled")
+	t.Setenv("NEXUS_FEATURE_NEX_V2", "true")
+	if NexV2Enabled() || AdvancedFeatureSnapshot().Features[FeatureNexV2] {
+		t.Fatal("NEX_V2 must remain disabled without the explicit global opt-in")
 	}
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
-	if !NexV2Enabled() {
-		t.Fatal("NEX_V2 must remain enabled when optional experimental flags are disabled")
+	t.Setenv("NEXUS_FEATURE_NEX_V2", "true")
+	if NexV2Enabled() {
+		t.Fatal("global feature gate must override the NEX_V2 opt-in")
+	}
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	if !NexV2Enabled() || !AdvancedFeatureSnapshot().Features[FeatureNexV2] {
+		t.Fatal("global and NEX_V2 opt-ins must agree with the effective snapshot")
 	}
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "false")
 	if NexV2Enabled() {
-		t.Fatal("NEXUS_FEATURE_NEX_V2=false must disable NEX_V2 for rollback")
+		t.Fatal("explicit NEX_V2 opt-out must roll back to the legacy HUD")
+	}
+}
+
+func TestNexV2SettingsCannotBypassGlobalOptIn(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_FEATURES_ENABLED", "")
+	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
+	if err := SetAdvancedFeature(FeatureNexV2, true); !errors.Is(err, ErrFeatureLocked) {
+		t.Fatalf("NEX_V2 settings bypassed global opt-in: %v", err)
+	}
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	if err := SetAdvancedFeature(FeatureNexV2, true); err != nil {
+		t.Fatalf("could not persist NEX_V2 after global opt-in: %v", err)
+	}
+	if !NexV2Enabled() {
+		t.Fatal("saved NEX_V2 opt-in did not enable the presenter")
 	}
 }
 

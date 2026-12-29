@@ -5,35 +5,37 @@ import (
 	"testing"
 )
 
-func TestNexV2DesktopFlagDefaultsOnWithOptOutAndMutualExclusion(t *testing.T) {
+func TestNexV2DesktopFlagDefaultsOffWithOptInAndMutualExclusion(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
-	if !NexV2DesktopEnabled() {
-		t.Fatal("Nex 2.0 desktop flag must default on")
+	if NexV2DesktopEnabled() {
+		t.Fatal("Nex 2.0 desktop flag must default off")
 	}
-	if got := ActiveHUDPresenter(); got != HUDPresenterNexV2 {
-		t.Fatalf("default presenter=%q, want %q", got, HUDPresenterNexV2)
+	if got := ActiveHUDPresenter(); got != HUDPresenterLegacy {
+		t.Fatalf("default presenter=%q, want %q", got, HUDPresenterLegacy)
 	}
 
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
+	t.Setenv("NEXUS_FEATURE_NEX_V2", "true")
+	if NexV2DesktopEnabled() {
+		t.Fatal("NEX_V2 opt-in must not override the global feature gate")
+	}
+
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
 	if !NexV2DesktopEnabled() {
-		t.Fatal("NEX_V2 must remain enabled independently of NEXUS_FEATURES_ENABLED")
+		t.Fatal("global plus NEX_V2 opt-in must enable the Nex 2.0 presenter")
+	}
+	if got := ActiveHUDPresenter(); got != HUDPresenterNexV2 {
+		t.Fatalf("opt-in presenter=%q, want %q", got, HUDPresenterNexV2)
 	}
 
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "false")
 	if NexV2DesktopEnabled() {
-		t.Fatal("NEXUS_FEATURE_NEX_V2=false must roll back to legacy HUD")
+		t.Fatal("explicit NEX_V2 opt-out must return to the legacy HUD")
 	}
 	if got := ActiveHUDPresenter(); got != HUDPresenterLegacy {
 		t.Fatalf("opt-out presenter=%q, want %q", got, HUDPresenterLegacy)
-	}
-
-	t.Setenv("NEXUS_FEATURE_NEX_V2", "true")
-	if !NexV2DesktopEnabled() {
-		t.Fatal("explicit NEX_V2=true must keep Nex 2.0 presenter enabled")
-	}
-	if got := ActiveHUDPresenter(); got != HUDPresenterNexV2 {
-		t.Fatalf("enabled presenter=%q, want %q", got, HUDPresenterNexV2)
 	}
 
 	if err := ValidateHUDPresenterMutualExclusion(true, true); !errors.Is(err, ErrHUDPresenterConflict) {
