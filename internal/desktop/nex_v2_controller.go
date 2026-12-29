@@ -298,6 +298,9 @@ func ResolveNexV2SurfaceRectForState(
 	switch {
 	case panelOpen || settingsOpen:
 		targetW, targetH = 440, 540
+		if panelOpen && !settingsOpen {
+			targetH = 620
+		}
 		if state.ShowAvatar && baseRect.Height > 160 {
 			targetH += baseRect.Height - 160
 		}

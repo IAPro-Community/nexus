@@ -181,8 +181,8 @@ func TestNexV2ControllerSurfaceRectTransitions(t *testing.T) {
 	if open, err := ctrl.SetPanelOpen(true); err != nil || !open {
 		t.Fatalf("SetPanelOpen(true) failed: open=%v err=%v", open, err)
 	}
-	if lastRect.Width != 440 || lastRect.Height != 540 {
-		t.Fatalf("expected 440x540 when panel open, got %+v", lastRect)
+	if lastRect.Width != 440 || lastRect.Height != 620 {
+		t.Fatalf("expected 440x620 when panel open, got %+v", lastRect)
 	}
 
 	if open, err := ctrl.SetPanelOpen(false); err != nil || open {

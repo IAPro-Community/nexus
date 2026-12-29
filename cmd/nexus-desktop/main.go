@@ -186,16 +186,29 @@ func main() {
 
 	// Another local surface (the HUD) can ask this window to open a flow. The
 	// request arrives through the Core API and is delivered in-process here.
-	desktopcmd.SetHandler(func(action string) bool {
+	desktopcmd.SetHandler(func(command desktopcmd.Command) bool {
 		if window == nil {
 			return false
 		}
 		window.Show()
 		window.Focus()
-		native.Event.Emit(desktopcmd.EventName, map[string]any{"action": action})
+		native.Event.Emit(desktopcmd.EventName, map[string]any{
+			"action":     command.Action,
+			"draft":      command.Draft,
+			"project_id": command.ProjectID,
+		})
 		return true
 	})
 	defer desktopcmd.SetHandler(nil)
+	if !backend.OwnsEmbeddedCore() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			if err := desktopcmd.FollowNavigation(ctx, backend.ServerURL, backend.Session.ID, backend.Session.CSRFToken); err != nil && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "Nexus Desktop: navigation from the separate Core is unavailable")
+			}
+		}()
+	}
 
 	if err := native.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Wails v3 application error: %v\n", err)

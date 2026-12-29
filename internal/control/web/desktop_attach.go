@@ -169,6 +169,12 @@ func NewLoopbackBackendHandler(baseURL string, assets fs.FS) (http.Handler, erro
 
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
+			// Wails can supply a WebKit stream without Content-Length. ReverseProxy
+			// drops zero-length bodies, so mark a real stream as unsized.
+			if req.ContentLength == 0 && req.Body != nil && req.Body != http.NoBody && req.Header.Get("Content-Length") == "" {
+				req = req.WithContext(req.Context())
+				req.ContentLength = -1
+			}
 			resolveProxy().ServeHTTP(w, req)
 			return
 		}

@@ -79,7 +79,7 @@ func TestNexActionEndpoints(t *testing.T) {
 		Receipt nexus.NexActionReceipt `json:"receipt"`
 	}
 	_ = json.Unmarshal(body, &done)
-	if res.StatusCode != http.StatusOK || done.Receipt.Status != nexus.NexActionStatusExecuted {
+	if res.StatusCode != http.StatusOK || done.Receipt.Status != nexus.NexActionStatusUnavailable {
 		t.Fatalf("confirm failed: %d %s", res.StatusCode, body)
 	}
 

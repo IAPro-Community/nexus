@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,8 @@ const (
 	NexActionStatusExecuted    = "EXECUTED"
 	NexActionStatusFailed      = "FAILED"
 	NexActionStatusUnavailable = "UNAVAILABLE"
+	NexReadMaestroSubmission   = "read_maestro_submission"
+	NexCancelMaestroSubmission = "cancel_maestro_submission"
 
 	nexActionMaxReceipts = 200
 )
@@ -48,6 +51,8 @@ var nexActionCatalog = []NexActionSpec{
 	{ID: "snooze_capacity_alert", Risk: "mutate", RequiresConfirmation: true, Owner: "nexus.capacity"},
 	{ID: "open_nexus_surface", Risk: "navigation", RequiresConfirmation: true, Owner: "nexus.ui"},
 	{ID: "delegate_agent_task", Risk: "delegate", RequiresConfirmation: true, Owner: "nexus.agents"},
+	{ID: NexReadMaestroSubmission, Risk: "read", RequiresConfirmation: false, Owner: "maestro"},
+	{ID: NexCancelMaestroSubmission, Risk: "mutate", RequiresConfirmation: true, Owner: "maestro"},
 }
 
 var nexForbiddenActions = map[string]struct{}{
@@ -64,6 +69,32 @@ type NexActionReceipt struct {
 	Params      map[string]string `json:"params,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
 	CompletedAt *time.Time        `json:"completed_at,omitempty"`
+	// Stored only on disk. Public copies never expose this session binding.
+	BoundSession string `json:"bound_session,omitempty"`
+}
+
+type NexActionAuthorization struct {
+	SessionID           string
+	ConfirmSubmissionID string
+}
+
+func (r NexActionReceipt) sessionBinding(sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(r.ReceiptID+"\x00"+sessionID)))
+}
+
+func (r NexActionReceipt) visibleTo(sessionID string) bool {
+	if r.ActionID == NexReadMaestroSubmission || r.ActionID == NexCancelMaestroSubmission {
+		return r.BoundSession != "" && r.BoundSession == r.sessionBinding(sessionID)
+	}
+	return r.BoundSession == ""
+}
+
+func (r NexActionReceipt) publicCopy() NexActionReceipt {
+	r.BoundSession = ""
+	return r.clone()
 }
 
 // NexActionExecutor runs one allowlisted action through its canonical owner
@@ -105,11 +136,17 @@ func (s *NexActionService) Catalog() []NexActionSpec {
 }
 
 func (s *NexActionService) Receipts() []NexActionReceipt {
+	return s.ReceiptsForSession("")
+}
+
+func (s *NexActionService) ReceiptsForSession(sessionID string) []NexActionReceipt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]NexActionReceipt, len(s.receipts))
-	for i, receipt := range s.receipts {
-		out[i] = receipt.clone()
+	out := make([]NexActionReceipt, 0, len(s.receipts))
+	for _, receipt := range s.receipts {
+		if receipt.visibleTo(sessionID) {
+			out = append(out, receipt.publicCopy())
+		}
 	}
 	return out
 }
@@ -189,6 +226,10 @@ func lookupNexActionSpec(id string) (NexActionSpec, error) {
 }
 
 func (s *NexActionService) Propose(actionID string, params map[string]string, now time.Time) (NexActionReceipt, error) {
+	return s.ProposeForSession(actionID, params, now, "")
+}
+
+func (s *NexActionService) ProposeForSession(actionID string, params map[string]string, now time.Time, sessionID string) (NexActionReceipt, error) {
 	spec, err := lookupNexActionSpec(actionID)
 	if err != nil {
 		return NexActionReceipt{}, err
@@ -209,6 +250,13 @@ func (s *NexActionService) Propose(actionID string, params map[string]string, no
 		Params:    redactParams(params),
 		CreatedAt: now.UTC(),
 	}
+	if spec.Owner == "maestro" {
+		if sessionID == "" || params["project_id"] == "" || params["submission_id"] == "" ||
+			params["revision"] == "" || params["status"] == "" || !maps.Equal(r.Params, params) {
+			return NexActionReceipt{}, ErrNexActionForbidden
+		}
+		r.BoundSession = r.sessionBinding(sessionID)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := s.receipts
@@ -220,12 +268,16 @@ func (s *NexActionService) Propose(actionID string, params map[string]string, no
 		s.receipts = previous
 		return NexActionReceipt{}, err
 	}
-	return r, nil
+	return r.publicCopy(), nil
 }
 
 // Confirm is single-use: only a PROPOSED receipt can be decided. A repeated
 // confirmation returns the already-final receipt without executing again.
 func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActionExecutor, now time.Time) (NexActionReceipt, error) {
+	return s.ConfirmAuthorized(receiptID, approved, exec, now, NexActionAuthorization{})
+}
+
+func (s *NexActionService) ConfirmAuthorized(receiptID string, approved bool, exec NexActionExecutor, now time.Time, auth NexActionAuthorization) (NexActionReceipt, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -242,12 +294,22 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 		return NexActionReceipt{}, ErrNexReceiptUnknown
 	}
 	r := s.receipts[idx].clone()
+	if !r.visibleTo(auth.SessionID) {
+		return NexActionReceipt{}, ErrNexReceiptUnknown
+	}
 	if r.Status != NexActionStatusProposed {
-		return r, nil
+		return r.publicCopy(), nil
+	}
+	if r.ActionID == NexCancelMaestroSubmission && approved {
+		if auth.ConfirmSubmissionID == "" || auth.ConfirmSubmissionID != r.Params["submission_id"] {
+			return NexActionReceipt{}, ErrNexActionForbidden
+		}
+	} else if auth.ConfirmSubmissionID != "" {
+		return NexActionReceipt{}, ErrNexActionForbidden
 	}
 	spec, err := lookupNexActionSpec(r.ActionID)
 	if err != nil {
-		return r, err
+		return r.publicCopy(), err
 	}
 	done := now.UTC()
 	switch {
@@ -267,7 +329,7 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 		pending.Status = NexActionStatusUnavailable
 		pending.Summary = "execution outcome unknown"
 		if err := s.replaceLocked(idx, pending); err != nil {
-			return r, err
+			return r.publicCopy(), err
 		}
 		status, summary := exec(spec, maps.Clone(r.Params))
 		switch status {
@@ -280,7 +342,7 @@ func (s *NexActionService) Confirm(receiptID string, approved bool, exec NexActi
 	}
 	r.CompletedAt = &done
 	if err := s.replaceLocked(idx, r); err != nil {
-		return s.receipts[idx].clone(), fmt.Errorf("persist receipt: %w", err)
+		return s.receipts[idx].publicCopy(), fmt.Errorf("persist receipt: %w", err)
 	}
-	return r, nil
+	return r.publicCopy(), nil
 }

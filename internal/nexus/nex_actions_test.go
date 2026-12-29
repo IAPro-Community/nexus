@@ -12,8 +12,8 @@ func TestNexActionServiceAllowlistConfirmationAndReceipts(t *testing.T) {
 	svc := NewNexActionService(path)
 	now := time.Date(2026, 11, 25, 15, 0, 0, 0, time.UTC)
 
-	if len(svc.Catalog()) != 6 {
-		t.Fatalf("expected 6 allowlisted actions, got %d", len(svc.Catalog()))
+	if len(svc.Catalog()) != 8 {
+		t.Fatalf("expected 8 allowlisted actions, got %d", len(svc.Catalog()))
 	}
 	for _, bad := range []string{"shell", "exec", "push", "deploy", "delete_repo", "paid_fallback"} {
 		if _, err := svc.Propose(bad, nil, now); !errors.Is(err, ErrNexActionForbidden) {

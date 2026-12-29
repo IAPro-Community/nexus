@@ -4,9 +4,37 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
+
+func TestLoopbackBackendPreservesNexWebViewBodyWithoutLength(t *testing.T) {
+	const message = "Resumo dos agentes ativos"
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body nexAssistantChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message != message {
+			t.Errorf("forwarded Nex message = %q, decode error = %v", body.Message, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer core.Close()
+	handler, err := NewLoopbackBackendHandler(core.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/nex/assistant",
+		strings.NewReader(`{"message":"Resumo dos agentes ativos","persist":true}`))
+	req.ContentLength = 0 // WebKit stream without a Content-Length header.
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("proxy status = %d", rec.Code)
+	}
+}
 
 func TestAttachLoopbackSessionReusesWebSession(t *testing.T) {
 	srv := newStartedTestServer(t)

@@ -12,6 +12,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/desktopcmd"
 	"github.com/IAPro-Community/nexus/internal/doctor"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
@@ -22,6 +23,7 @@ import (
 // NexusHandler serves the Nexus product API (projects, agents, generations,
 // lineage, layouts) on top of the shared control core.
 type NexusHandler struct {
+	desktopBridge         desktopcmd.Bridge
 	nexPendingRequests    sync.Map // [project, conversation] -> active request ID, or "" for mutations
 	maestroReviews        maestroReviews
 	auth                  *AuthManager

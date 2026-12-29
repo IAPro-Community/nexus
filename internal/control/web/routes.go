@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/desktopcmd"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -139,6 +140,7 @@ func registerNexusRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/resources/select", s.authMiddleware(h.handleResourceSelect))
 	mux.HandleFunc("/api/v1/resources/recommend", s.authMiddleware(h.handleResourceRecommend))
 	mux.HandleFunc("/api/v1/desktop/commands", s.authMiddleware(h.handleDesktopCommand))
+	mux.HandleFunc(desktopcmd.NavigationPath, s.authMiddleware(h.handleDesktopNavigation))
 }
 
 func registerMaestroRoutes(mux *http.ServeMux, deps routeDependencies) {

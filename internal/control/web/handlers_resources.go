@@ -195,22 +195,26 @@ func (h *NexusHandler) handleDesktopCommand(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var req struct {
-		Action string `json:"action"`
+		Action    string `json:"action"`
+		Draft     string `json:"draft"`
+		ProjectID string `json:"project_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	action := strings.TrimSpace(req.Action)
-	switch action {
-	case desktopcmd.ActionNewAgent, desktopcmd.ActionOpenChat:
-	default:
-		writeError(w, http.StatusBadRequest, "unknown desktop action")
+	command, err := desktopcmd.Validate(desktopcmd.Command{
+		Action:    req.Action,
+		Draft:     req.Draft,
+		ProjectID: req.ProjectID,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !desktopcmd.Dispatch(action) {
+	if !desktopcmd.Dispatch(command) {
 		writeError(w, http.StatusConflict, "desktop window unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "dispatched", "action": action})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "dispatched", "action": command.Action})
 }
