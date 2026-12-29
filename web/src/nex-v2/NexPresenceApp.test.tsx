@@ -5,7 +5,7 @@ import './i18n';
 import { NexCompactBar, resolveCompactQuotaLabel } from './NexCompactBar';
 import { NexInteractionPanel } from './NexInteractionPanel';
 import { NexNotificationBubble } from './NexNotificationBubble';
-import { NexPresenceApp, deriveNexV2Mood } from './NexPresenceApp';
+import { isNexV2Hotkey, NexPresenceApp, deriveNexV2Mood } from './NexPresenceApp';
 import { NexSettingsDrawer } from './NexSettingsDrawer';
 import {
   buildNexHubHeaders,
@@ -23,6 +23,21 @@ import type { NexV2HudState } from './nexV2Types';
 const noop = () => {};
 
 describe('Nex 2.0 presence shell and modular surfaces', () => {
+  it('accepts the platform modifier used by the global hotkey in the focused-window fallback', () => {
+    expect(
+      isNexV2Hotkey({ ctrlKey: true, metaKey: false, shiftKey: true, key: 'N' }, 'Ctrl+Shift+N'),
+    ).toBe(true);
+    expect(
+      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: true, key: 'n' }, 'Cmd+Shift+N'),
+    ).toBe(true);
+    expect(
+      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: true, key: 'n' }, 'Ctrl+Shift+N'),
+    ).toBe(false);
+    expect(
+      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: false, key: 'n' }, 'Cmd+Shift+N'),
+    ).toBe(false);
+  });
+
   it('mounts the presence shell without mounting the lazy interaction panel initially', () => {
     const html = renderToStaticMarkup(<NexPresenceApp />);
     expect(html).toContain('data-nex-presence="true"');
@@ -264,6 +279,30 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
     expect(normalized?.providers).toEqual([]);
     expect(normalized?.alerts).toEqual([]);
     expect(deriveNexV2Mood(normalized, true)).toBe('offline');
+  });
+
+  it('states when the native hotkey works while another application has focus', () => {
+    const html = renderToStaticMarkup(
+      <NexSettingsDrawer
+        open={true}
+        canGoBack={true}
+        state={defaultPresenceState()}
+        capabilities={{
+          ...defaultPlatformCapabilities(),
+          globalHotkey: true,
+          platform: 'windows',
+        }}
+        onClose={noop}
+        onPresetChange={noop}
+        onDisplayModeChange={noop}
+        onToggleAlwaysOnTop={noop}
+        onToggleDoNotDisturb={noop}
+        onTogglePaused={noop}
+        onToggleReducedMotion={noop}
+      />,
+    );
+
+    expect(html).toContain('Funciona mesmo quando outra janela está ativa.');
   });
 
   it('wires NexPresenceApp reconnect action when Core is offline', () => {

@@ -5777,6 +5777,7 @@ export const ptBR = {
     capabilityWaylandNotice:
       'Wayland limita posicionamento e atalho globais; use a bandeja do sistema ou a barra ancorada.',
     capabilityHotkeyNotice: 'Atalho: {{hotkey}}',
+    capabilityHotkeyGlobal: 'Funciona mesmo quando outra janela está ativa.',
     capabilityHotkeyWayland: 'Use o menu da bandeja ou o atalho dentro do painel.',
     capabilityHotkeyDefault: 'Use o menu da bandeja ou o atalho quando o painel estiver focado.',
     kpiAgents: 'Agentes',

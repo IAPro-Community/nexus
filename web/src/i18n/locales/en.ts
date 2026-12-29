@@ -5730,6 +5730,7 @@ export const en = {
     capabilityWaylandNotice:
       'Wayland restricts global positioning and hotkeys; use the system tray or anchored bar.',
     capabilityHotkeyNotice: 'Shortcut: {{hotkey}}',
+    capabilityHotkeyGlobal: 'Works even while another window is active.',
     capabilityHotkeyWayland: 'Use tray recovery or shortcut inside the panel.',
     capabilityHotkeyDefault: 'Use system tray or shortcut while panel is focused.',
     kpiAgents: 'Agents',

@@ -103,6 +103,11 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
 
   const currentMode = resolveCurrentDisplayMode(state);
   const isWayland = !capabilities.globalPositioning || capabilities.session === 'wayland';
+  const hotkeyCapabilityMessage = capabilities.globalHotkey
+    ? t('nexV2.capabilityHotkeyGlobal')
+    : isWayland
+      ? t('nexV2.capabilityHotkeyWayland')
+      : t('nexV2.capabilityHotkeyDefault');
 
   const handleSelectMode = (showAvatar: boolean, compactBar: boolean) => {
     if (onDisplayModeChange) {
@@ -332,7 +337,7 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
           {isWayland && <p className={styles.capText}>{t('nexV2.capabilityWaylandNotice')}</p>}
           <p className={styles.capText}>
             {t('nexV2.capabilityHotkeyNotice', { hotkey: state.hotkey })} ·{' '}
-            {isWayland ? t('nexV2.capabilityHotkeyWayland') : t('nexV2.capabilityHotkeyDefault')}
+            {hotkeyCapabilityMessage}
           </p>
         </section>
       </div>

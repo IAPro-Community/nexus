@@ -60,6 +60,15 @@ import type {
 } from './nexV2Types';
 import styles from './NexPresenceApp.module.scss';
 
+export function isNexV2Hotkey(
+  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'key'>,
+  shortcut: string,
+) {
+  const usesMetaKey = shortcut.trim().toLowerCase().startsWith('cmd+');
+  const primaryModifierPressed = usesMetaKey ? event.metaKey : event.ctrlKey;
+  return primaryModifierPressed && event.shiftKey && event.key.toLowerCase() === 'n';
+}
+
 const LazyNexInteractionPanel = React.lazy(() => import('./NexInteractionPanel'));
 
 declare global {
@@ -341,7 +350,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
         setSettingsVisibility(false);
         return;
       }
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'n') {
+      if (isNexV2Hotkey(event, presence.hotkey)) {
         event.preventDefault();
         if (settingsOpen) setSettingsVisibility(false);
         else setPanelVisibility(!panelOpen);
@@ -349,7 +358,7 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen, setPanelVisibility, settingsOpen, setSettingsVisibility]);
+  }, [panelOpen, presence.hotkey, setPanelVisibility, settingsOpen, setSettingsVisibility]);
 
   const mood = useMemo(() => deriveNexV2Mood(hudState, offline), [hudState, offline]);
   const presetPx = presetSizePixels(presence.placement.presetId);

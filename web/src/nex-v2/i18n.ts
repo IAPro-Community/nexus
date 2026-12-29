@@ -86,6 +86,7 @@ const resources = {
         capabilityWaylandNotice:
           'Wayland limita posicionamento e atalho globais; use a bandeja do sistema ou a barra ancorada.',
         capabilityHotkeyNotice: 'Atalho: {{hotkey}}',
+        capabilityHotkeyGlobal: 'Funciona mesmo quando outra janela está ativa.',
         capabilityHotkeyWayland: 'Use o menu da bandeja ou o atalho dentro do painel.',
         capabilityHotkeyDefault:
           'Use o menu da bandeja ou o atalho quando o painel estiver focado.',
@@ -390,6 +391,7 @@ const resources = {
         capabilityWaylandNotice:
           'Wayland restricts global positioning and hotkeys; use the system tray or anchored bar.',
         capabilityHotkeyNotice: 'Shortcut: {{hotkey}}',
+        capabilityHotkeyGlobal: 'Works even while another window is active.',
         capabilityHotkeyWayland: 'Use tray recovery or shortcut inside the panel.',
         capabilityHotkeyDefault: 'Use system tray or shortcut while panel is focused.',
         kpiAgents: 'Agents',
@@ -690,6 +692,7 @@ const resources = {
         capabilityWaylandNotice:
           'Wayland restringe posicionamiento y atajos globales; usa la bandeja del sistema o la barra anclada.',
         capabilityHotkeyNotice: 'Atajo: {{hotkey}}',
+        capabilityHotkeyGlobal: 'Funciona aunque otra ventana esté activa.',
         capabilityHotkeyWayland: 'Usa la bandeja del sistema o el atajo dentro del panel.',
         capabilityHotkeyDefault: 'Usa la bandeja del sistema o el atajo con el panel enfocado.',
         kpiAgents: 'Agentes',

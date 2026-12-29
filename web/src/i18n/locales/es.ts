@@ -5788,6 +5788,7 @@ export const es = {
     capabilityWaylandNotice:
       'Wayland restringe posicionamiento y atajos globales; usa la bandeja del sistema o la barra anclada.',
     capabilityHotkeyNotice: 'Atajo: {{hotkey}}',
+    capabilityHotkeyGlobal: 'Funciona aunque otra ventana esté activa.',
     capabilityHotkeyWayland: 'Usa la bandeja del sistema o el atajo dentro del panel.',
     capabilityHotkeyDefault: 'Usa la bandeja del sistema o el atajo con el panel enfocado.',
     kpiAgents: 'Agentes',
