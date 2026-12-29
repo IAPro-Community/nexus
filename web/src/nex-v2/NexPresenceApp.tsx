@@ -258,11 +258,29 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
     if (presence.paused) return;
     const baseMs = Math.min(hudState?.system.cache_ttl_millis || 8_000, 8_000);
     const intervalMs = backoffMs > 0 ? Math.max(backoffMs, 2000) : baseMs;
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      void pollHud();
-    }, intervalMs);
-    return () => window.clearInterval(timer);
+    let timer: number;
+    function schedule(delay: number) {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === 'visible') void pollHud();
+        schedule(intervalMs);
+      }, delay);
+    }
+    // Network hints alone cannot tell us whether the local Core is reachable.
+    // Coalesce wake-up signals and use only the existing read-only poll.
+    const refresh = () => {
+      if (document.visibilityState === 'visible') schedule(50);
+    };
+    schedule(intervalMs);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [backoffMs, hudState?.system.cache_ttl_millis, pollHud, presence.paused]);
 
   const setPanelVisibility = useCallback((nextOpen: boolean, tab?: NexV2TabId) => {
