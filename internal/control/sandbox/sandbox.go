@@ -25,6 +25,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -382,13 +383,15 @@ func intsToStrings(values []int) []string {
 }
 
 func seatbeltProfile(mode SandboxMode, workspace, profileHome string) (string, error) {
+	// The profile is always consumed by macOS, so its paths use slashes even
+	// when it is rendered on another platform.
 	workspaceLiteral, err := seatbeltPathLiteral(workspace, "workspace")
 	if err != nil {
 		return "", err
 	}
 	profileHomeLiteral := ""
 	if profileHome != "" {
-		profileHomeLiteral, err = seatbeltPathLiteral(filepath.Clean(profileHome), "profile home")
+		profileHomeLiteral, err = seatbeltPathLiteral(path.Clean(profileHome), "profile home")
 		if err != nil {
 			return "", err
 		}
@@ -403,7 +406,7 @@ func seatbeltProfile(mode SandboxMode, workspace, profileHome string) (string, e
 	} else {
 		writeRule += " (subpath " + workspaceLiteral + ") (subpath \"/dev\")"
 	}
-	if profileHomeLiteral != "" && strings.HasPrefix(filepath.Clean(profileHome), "/") {
+	if profileHomeLiteral != "" && strings.HasPrefix(path.Clean(profileHome), "/") {
 		writeRule += " (subpath " + profileHomeLiteral + ")"
 	}
 	writeRule += ")"
