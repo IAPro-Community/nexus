@@ -53,16 +53,10 @@ func safeRuntimeID(id string) bool {
 	}
 	return true
 }
-func capFile(id string) (string, error) {
-	if !safeRuntimeID(id) {
-		return "", errors.New("invalid runtime id")
-	}
-	dir, err := browserDataDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "runtime-"+id+".json"), nil
+func capabilityName(id string) string {
+	return "runtime-" + id + ".json"
 }
+
 func IssueRuntimeCapability(runtimeID, projectID string) (string, error) {
 	if strings.TrimSpace(projectID) == "" || len(projectID) > 200 {
 		return "", errors.New("browser project scope required")
@@ -96,10 +90,13 @@ func IssueRuntimeCapability(runtimeID, projectID string) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	f, err := root.OpenFile("runtime-"+runtimeID+".json", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	// Publish a complete, private file in one rename even when renewing an ID.
+	tmp := ".pending-" + rand.Text()
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return "", err
 	}
+	defer root.Remove(tmp)
 	_, writeErr := f.Write(data)
 	closeErr := f.Close()
 	if writeErr != nil {
@@ -108,12 +105,25 @@ func IssueRuntimeCapability(runtimeID, projectID string) (string, error) {
 	if closeErr != nil {
 		return "", closeErr
 	}
+	if err := root.Rename(tmp, capabilityName(runtimeID)); err != nil {
+		return "", err
+	}
 	return token, nil
 }
 func RevokeRuntimeCapability(runtimeID string) {
-	if path, err := capFile(runtimeID); err == nil {
-		_ = os.Remove(path)
+	if !safeRuntimeID(runtimeID) {
+		return
 	}
+	dir, err := browserDataDir()
+	if err != nil {
+		return
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	_ = root.Remove(capabilityName(runtimeID))
 }
 func ResolveRuntimeCapability(token string) (RuntimeCapability, bool) {
 	if !strings.HasPrefix(token, "nbr_") {
@@ -130,7 +140,7 @@ func ResolveRuntimeCapability(token string) (RuntimeCapability, bool) {
 	if err != nil {
 		return RuntimeCapability{}, false
 	}
-	data, err := readFileInDirRoot(dir, "runtime-"+parts[0]+".json")
+	data, err := readFileInDirRoot(dir, capabilityName(parts[0]))
 	if err != nil {
 		return RuntimeCapability{}, false
 	}
