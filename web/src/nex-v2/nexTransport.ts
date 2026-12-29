@@ -160,6 +160,7 @@ export async function authedFetch(
     extraHeaders?: Record<string, string>;
     keepalive?: boolean;
     retryAuth?: boolean;
+    redirect?: RequestRedirect;
   } = {},
 ): Promise<Response> {
   await ensureSessionAuth();
@@ -172,6 +173,7 @@ export async function authedFetch(
     signal: options.signal,
     body: options.body,
     keepalive: options.keepalive,
+    redirect: options.redirect,
   });
   if (options.retryAuth !== false && (res.status === 401 || res.status === 403)) {
     await ensureSessionAuth(true);
@@ -182,6 +184,7 @@ export async function authedFetch(
       signal: options.signal,
       body: options.body,
       keepalive: options.keepalive,
+      redirect: options.redirect,
     });
   }
   return res;

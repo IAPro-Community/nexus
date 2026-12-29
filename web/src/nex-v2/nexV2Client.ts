@@ -240,15 +240,56 @@ function temporaryChatHistory(history: NexV2ChatTurn[]) {
   return turns.map(({ role, content, evidence_ids }) => ({ role, content, evidence_ids }));
 }
 
+const writingEndpoint = '/api/v1/nex/writing';
+const writingBinding = /^[a-f0-9]{64}$/i;
+
+function parseCostEstimate(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return;
+  const {
+    provider,
+    profile = '',
+    model,
+    samples,
+    source,
+    fallback,
+    estimated_microusd: microUSD,
+  } = raw as Record<string, unknown>;
+  if (
+    typeof provider !== 'string' ||
+    !provider.trim() ||
+    provider.length > 128 ||
+    typeof profile !== 'string' ||
+    profile.length > 256 ||
+    typeof fallback !== 'boolean' ||
+    (fallback && !profile.trim()) ||
+    (model !== undefined && (typeof model !== 'string' || model.length > 256))
+  )
+    return;
+  const identity = { provider, profile, model, fallback };
+  if (source === 'unknown' && microUSD === undefined && samples === 0)
+    return { ...identity, samples, microUSD: undefined };
+  if (
+    source === 'provider_history' &&
+    typeof microUSD === 'number' &&
+    Number.isSafeInteger(microUSD) &&
+    microUSD > 0 &&
+    typeof samples === 'number' &&
+    Number.isSafeInteger(samples) &&
+    samples > 0 &&
+    profile.trim() &&
+    model?.trim()
+  )
+    return { ...identity, microUSD, samples };
+}
+
 // Never present consent from a generic budget refusal or an incomplete quote.
 function parseCostConfirmation(body: {
   cost_estimate?: unknown;
   cost_confirmation?: unknown;
 }): NexV2CostConfirmation | undefined {
-  const estimate = body.cost_estimate as Record<string, unknown> | undefined;
+  const estimate = parseCostEstimate(body.cost_estimate);
   const approval = body.cost_confirmation as Record<string, unknown> | undefined;
-  if (!estimate || !approval || estimate.fallback !== true) return;
-  const { provider, profile, model, samples, source, estimated_microusd: microUSD } = estimate;
+  if (!estimate?.fallback || !approval) return;
   const { token, expires_at } = approval;
   const expiresAt = typeof expires_at === 'string' ? Date.parse(expires_at) : NaN;
   if (
@@ -258,28 +299,59 @@ function parseCostConfirmation(body: {
     expiresAt <= Date.now()
   )
     return;
-  if (
-    typeof provider !== 'string' ||
-    !provider.trim() ||
-    typeof profile !== 'string' ||
-    !profile.trim() ||
-    (model !== undefined && typeof model !== 'string')
-  )
+  const { provider, profile, model, samples, microUSD } = estimate;
+  return { provider, profile, model, samples, microUSD, expiresAt, token };
+}
+
+// The preview has no text parameter. An older Core must never receive the
+// draft via a general chat endpoint, even if it ignores unknown JSON fields.
+export async function previewNexWriting(
+  projectId: string,
+  signal: AbortSignal,
+  priorBinding?: string,
+) {
+  try {
+    const response = await authedFetch(writingEndpoint, {
+      method: 'POST',
+      includeJson: true,
+      retryAuth: false,
+      signal,
+      redirect: 'error',
+      body: JSON.stringify({
+        project_id: projectId,
+        cost_preview: true,
+        writing_binding: priorBinding,
+      }),
+    });
+    if (response.status === 409) return 'changed' as const;
+    if (response.status === 503) {
+      const failure = (await response.json()) as { error?: unknown } | null;
+      if (failure?.error === 'writing_isolation_unavailable')
+        return 'isolationUnavailable' as const;
+    }
+    if (response.status !== 200) return;
+    const payload = (await response.json()) as {
+      error?: unknown;
+      cost_estimate?: unknown;
+      writing_destination?: unknown;
+      writing_binding?: unknown;
+    } | null;
+    if (payload?.error) return;
+    const estimate = parseCostEstimate(payload?.cost_estimate);
+    const destination = payload?.writing_destination;
+    const binding = payload?.writing_binding;
+    if (
+      !estimate ||
+      typeof destination !== 'string' ||
+      !destination.trim() ||
+      typeof binding !== 'string' ||
+      !writingBinding.test(binding)
+    )
+      return;
+    return { ...estimate, destination, binding };
+  } catch {
     return;
-  const identity = { provider, profile, model, expiresAt, token };
-  if (source === 'unknown' && microUSD === undefined && samples === 0)
-    return { ...identity, samples };
-  if (
-    source === 'provider_history' &&
-    typeof microUSD === 'number' &&
-    Number.isSafeInteger(microUSD) &&
-    microUSD > 0 &&
-    typeof samples === 'number' &&
-    Number.isSafeInteger(samples) &&
-    samples > 0 &&
-    model?.trim()
-  )
-    return { ...identity, microUSD, samples };
+  }
 }
 
 export async function sendNexV2Chat(
@@ -290,6 +362,7 @@ export async function sendNexV2Chat(
     persist?: boolean;
     replaceSequence?: number;
     costConfirmationToken?: string;
+    writing?: { provider: string; profile: string; model?: string; binding: string };
     conversationId?: string;
     onProgress?: (answer: string) => void;
     requestId?: string;
@@ -300,6 +373,15 @@ export async function sendNexV2Chat(
   const persist = options.persist ?? false;
   const cancelled = { answer: '', aborted: true, source: 'unavailable' };
   if (options.signal?.aborted) return cancelled;
+  if (
+    options.writing &&
+    (persist ||
+      !options.writing.provider.trim() ||
+      !writingBinding.test(options.writing.binding) ||
+      !message.startsWith('[NEX-WRITING]\n'))
+  ) {
+    return { answer: '', source: 'unavailable', errorCode: 'invalid_request' };
+  }
   const requestId = persist ? (options.requestId ?? newNexRequestId()) : '';
   if (persist && !validNexRequestId(requestId)) {
     return { answer: '', source: 'unavailable', errorCode: 'invalid_request' };
@@ -319,11 +401,15 @@ export async function sendNexV2Chat(
     return { answer, incomplete: true, source: 'unavailable' };
   };
   try {
-    const endpoint =
-      persist && options.conversationId ? '/api/v1/nex/threads/assistant' : '/api/v1/nex/assistant';
+    const endpoint = options.writing
+      ? writingEndpoint
+      : persist && options.conversationId
+        ? '/api/v1/nex/threads/assistant'
+        : '/api/v1/nex/assistant';
     const res = await authedFetch(endpoint, {
       method: 'POST',
       retryAuth: false,
+      redirect: options.writing ? 'error' : undefined,
       includeJson: true,
       extraHeaders: options.onProgress
         ? { Accept: 'application/x-ndjson, application/json' }
@@ -335,7 +421,11 @@ export async function sendNexV2Chat(
         language: options.language,
         time_zone: browserTimeZone(),
         // A saved conversation is read by the server from its own store.
-        history: persist ? [] : temporaryChatHistory(history),
+        history: persist || options.writing ? [] : temporaryChatHistory(history),
+        writing_provider: options.writing?.provider,
+        writing_binding: options.writing?.binding,
+        writing_profile: options.writing?.profile,
+        writing_model: options.writing ? (options.writing.model ?? '') : undefined,
         include_project_context: false,
         persist,
         request_id: persist ? requestId : undefined,

@@ -42,6 +42,9 @@ import { NexReceiptsPanel } from './NexReceiptsPanel';
 import { NexMaestroPanel } from './NexMaestroPanel';
 import { buildNexWorkspaceChatDraft } from './nexChatHandoff';
 import styles from './NexChatTab.module.scss';
+import './nexWritingEntry';
+
+const NexWritingPanel = React.lazy(() => import('./NexWritingPanel'));
 
 const chatErrorMessageKey: Record<NexV2ChatErrorCode, string> = {
   paid_fallback_denied: 'nexV2.chatErrorPaidFallbackDenied',
@@ -144,6 +147,9 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const [receipts, setReceipts] = useState<NexV2ActionReceipt[]>(initialReceipts ?? []);
   const [receiptsOpen, setReceiptsOpen] = useState(initialReceiptsOpen);
   const [maestroScope, setMaestroScope] = useState<string | null>(null);
+  const [writing, setWriting] = useState<{ scope: string; text: string } | null>(null);
+  const writingTrigger = useRef<HTMLButtonElement>(null);
+  const restoreWritingFocus = useRef(false);
   const maestroTrigger = useRef<HTMLButtonElement>(null);
   const restoreMaestroFocus = useRef(false);
   const visibleReceipts = receipts.filter(
@@ -163,6 +169,13 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const loadedScopeRef = useRef(scopeKey);
   const activeScopeRef = useRef(scopeKey);
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    if (privacyMode || writing?.scope !== scopeKey) setWriting(null);
+    if (!writing && restoreWritingFocus.current) {
+      restoreWritingFocus.current = false;
+      writingTrigger.current?.focus();
+    }
+  }, [privacyMode, scopeKey, writing]);
   useLayoutEffect(() => {
     if (privacyMode || maestroScope !== scopeKey) setMaestroScope(null);
     if (!maestroScope && restoreMaestroFocus.current) {
@@ -641,6 +654,22 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       />
     );
 
+  if (writing?.scope === scopeKey && !privacyMode)
+    return (
+      <React.Suspense fallback={<p role="status">{t('nexWriting:open')}</p>}>
+        <NexWritingPanel
+          key={scopeKey}
+          projectId={projectId}
+          initialText={writing.text}
+          onSendingChange={onSendingChange}
+          onClose={() => {
+            restoreWritingFocus.current = true;
+            setWriting(null);
+          }}
+        />
+      </React.Suspense>
+    );
+
   if (maestroScope === scopeKey && projectId && !privacyMode)
     return (
       <NexMaestroPanel
@@ -689,6 +718,26 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
               {conversationLabel || (projectId ? projectId : t('nexV2.threadGlobal'))} ·{' '}
               {t('nexV2.threads')}
             </span>
+          </button>
+        )}
+        {!privacyMode && (
+          <button
+            type="button"
+            className={styles.toolbarBtn}
+            ref={writingTrigger}
+            data-nex-writing-open
+            disabled={sending || clearing || editingSequence !== null}
+            onClick={() => {
+              const field = chatInputRef.current;
+              const text =
+                field && field.selectionEnd > field.selectionStart
+                  ? input.slice(field.selectionStart, field.selectionEnd)
+                  : input;
+              setWriting({ scope: scopeKey, text });
+            }}
+          >
+            <Pencil size={12} aria-hidden="true" />
+            {t('nexWriting:open')}
           </button>
         )}
         <div className={styles.toolbarGroup}>

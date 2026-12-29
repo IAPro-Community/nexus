@@ -70,6 +70,18 @@ O [E2E local](../../web/scripts/e2e-nex-meeting.mjs) verificou seleção, ediç�
 | 768 px | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/antes-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/calendar-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/edit-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/review-768.png) |
 | 1440 px | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/antes-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/calendar-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/edit-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/agenda/review-1440.png) |
 
+### Escrita e tradução · D01
+
+No Chat do HUD, cole o original e escolha idioma e tom. A primeira prévia mostra destino e condições de custo sem enviar o texto. Ao confirmar, o cliente revalida o destino sem o texto. A autorização vale dois minutos e admite um envio. Mudar a sessão, o projeto, o endereço do servidor, o modelo ou a cotação exige nova prévia. A rota dedicada não usa memória, histórico, ações, scanner ou resumo operacional. Ela admite somente o provedor HTTP compatível configurado. O CLI pode herdar a pasta de trabalho ou alternar perfis, por isso fica indisponível para esta operação. O provedor externo pode ter políticas próprias de retenção. O original e o resultado podem ser comparados e o resultado copiado.
+
+O [ensaio de interface](../../web/scripts/e2e-nex-writing.mjs) interceptou o provedor e simulou a área de transferência. A etapa extra de confirmação de custo foi simulada. Os testes do Core usaram servidores HTTP locais e incluíram mudança de endereço com o mesmo modelo e concorrência na confirmação. Não houve envio a provedor comercial. A entrada permanece interna ao HUD experimental sem destino em `openSurface`.
+
+| Largura | Antes | Original | Destino | Resultado |
+| --- | --- | --- | --- | --- |
+| 320 px | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/antes-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/editor-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/preview-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/result-320.png) |
+| 768 px | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/antes-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/editor-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/preview-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/result-768.png) |
+| 1440 px | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/antes-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/editor-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/preview-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/escrita/result-1440.png) |
+
 ### Rodada após a correção de reconexão
 
 O [gate web de 13a0c705](../product-review/evidence/nex-20261228/integracao/web-13a0c705.md) passou nas dez etapas com 2.022 testes Vitest. O relatório omite o caminho temporário do checkout. Também passaram os 38 testes Node, incluindo sete do relatório de estabilidade, e a verificação de estilos. Os dez roteiros de navegador listados acima passaram novamente usando o binário de `d45b7f2e` e os scripts de `3dbbdb6a`. Os controles de acesso e as transições de custo e Maestro no navegador continuam com dados sintéticos.
