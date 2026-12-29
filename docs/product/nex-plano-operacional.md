@@ -16,6 +16,22 @@ Esta seção atualiza as etapas anteriores. Todos os resultados são locais. A r
 - **Retomada.** Dez ciclos separados em [a31436f9](../product-review/evidence/nex-20261228/integracao/retomada/antes.json) e [d45b7f2e](../product-review/evidence/nex-20261228/integracao/retomada/summary.json) usaram o mesmo cenário isolado, com suspensão da thread JavaScript por CDP e perda de rede simulada. No segundo ensaio, a mudança de rede antecipou uma leitura do Core. O p95 do aviso offline caiu de 7.188 para 230 ms e o da reconexão visível de 2.076 para 408 ms. O p95 do primeiro byte da consulta foi 174 ms e o da edição do rascunho, 178 ms. Uma pergunta local gerou dois turnos, sem nova ação nem falha inesperada. A suspensão do sistema operacional permanece pendente. As medições variam com a carga do host.
 - **Gates.** A suíte Go em `a87af175` passou em 82 pacotes com testes. Os quatro pacotes alterados na integração seguinte passaram em `536b14ae`. Lint, vet, segurança e versão passaram em `d204770f`. O gate web passou nas dez etapas em `22fc6826` e `369546eb`. O manifesto de capturas foi regenerado em `d45b7f2e`. As dez capturas web foram revisadas, com a ressalva de que a tabela de capacidades dos provedores tem colunas muito próximas. O Desktop segue como evidência histórica. Em `369546eb`, passaram os dez roteiros de assistente, zoom, temas, presença, Guardian, laboratório, rotinas, custo, histórico e Maestro. A evidência de custo real continua limitada à chamada de CLI descrita abaixo.
 
+### Continuidade e notas no HUD experimental
+
+Em `c7f22853`, a retomada usa o mesmo interpretador da consulta anterior. Nove seguimentos antes recusados passaram nos três idiomas. Os 36 casos adicionais abrangem referências, troca de projeto, históricos inválidos e prioridades. Essa amostra sintética não estabelece uma taxa de acerto em uso livre.
+
+Em **Atenção → Notas locais**, ative o armazenamento para o escopo indicado. Sem projeto, o escopo é pessoal e separado dos projetos. As notas ficam sem criptografia no perfil local e não alimentam o contexto do assistente. O atalho Ctrl+Shift+F procura no texto e na origem com a aba aberta. Revogar remove o caderno daquele escopo. Lembretes exigem a aba Atenção aberta. Este recorte de D02 e D03 não pesquisa arquivos ou links externos.
+
+O HUD independente não oferece destino em `openSurface`. As notas e as rotinas D07 são controles experimentais internos do painel. O catálogo do Workspace não oferece um tour para uma superfície que não consegue abrir. A ativação e o acesso aos dados continuam manuais.
+
+O [roteiro das notas](../../web/scripts/e2e-nex-notes.mjs) usa dados sintéticos no Chromium e a área de transferência simulada. O ensaio local usou a base `034f82cc` com o escopo compacto de CSS e os arquivos das notas desta entrega. Conferiu oito larguras, persistência após recarregar, privacidade, edição, adiamento, busca, cópia e revogação. Em telas pequenas, role o painel para alcançar as ações inferiores. Evidência local, sem homologação Wails.
+
+| Largura | Antes | Depois |
+| --- | --- | --- |
+| 320 px | [Atenção](../product-review/evidence/nex-20261228/integracao/notas/antes-320.png) | [Notas](../product-review/evidence/nex-20261228/integracao/notas/depois-320.png) |
+| 768 px | [Atenção](../product-review/evidence/nex-20261228/integracao/notas/antes-768.png) | [Notas](../product-review/evidence/nex-20261228/integracao/notas/depois-768.png) |
+| 1440 px | [Atenção](../product-review/evidence/nex-20261228/integracao/notas/antes-1440.png) | [Notas](../product-review/evidence/nex-20261228/integracao/notas/depois-1440.png) |
+
 ### Rodada após a correção de reconexão
 
 O [gate web de 13a0c705](../product-review/evidence/nex-20261228/integracao/web-13a0c705.md) passou nas dez etapas com 2.022 testes Vitest. O relatório omite o caminho temporário do checkout. Também passaram os 38 testes Node, incluindo sete do relatório de estabilidade, e a verificação de estilos. Os dez roteiros de navegador listados acima passaram novamente usando o binário de `d45b7f2e` e os scripts de `3dbbdb6a`. Os controles de acesso e as transições de custo e Maestro no navegador continuam com dados sintéticos.
