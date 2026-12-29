@@ -24,9 +24,13 @@ func WindowsWebviewUserDataPath(surface string) string {
 func webviewUserDataPath(cacheRoot, surface string) string {
 	cacheRoot = strings.TrimSpace(cacheRoot)
 	surface = strings.ToLower(strings.TrimSpace(surface))
-	if cacheRoot == "" || (surface != "desktop" && surface != "hud") {
+	if cacheRoot == "" {
 		return ""
 	}
-
-	return filepath.Join(cacheRoot, "IAPro", "Nexus", surface, "WebView2")
+	switch surface {
+	case "desktop", "hud", "hud-v2":
+		return filepath.Join(cacheRoot, "IAPro", "Nexus", surface, "WebView2")
+	default:
+		return ""
+	}
 }
