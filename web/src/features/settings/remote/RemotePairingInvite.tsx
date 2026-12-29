@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RemotePairingQRCode } from '../../../../vendor/sdk-react/remote-qr.js';
-import type { OwnerOffer } from '../../../../vendor/sdk-react/remote-owner-client.mjs';
+import { RemotePairingQRCode } from '@iapro/sdk-react';
+import type { OwnerOffer } from '@iapro/sdk-react';
 import { CopyButton } from './CopyButton';
 import { nowSeconds } from './useRemoteOwner';
 import styles from './RemoteAccess.module.scss';

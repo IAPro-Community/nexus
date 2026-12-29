@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, Input } from '../../../design-system';
-import type { PendingOwnerApproval } from '../../../../vendor/sdk-react/remote-owner-client.mjs';
+import type { PendingOwnerApproval } from '@iapro/sdk-react';
 import styles from './RemoteAccess.module.scss';
 
 interface RemotePairingApprovalProps {

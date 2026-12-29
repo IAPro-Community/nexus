@@ -165,6 +165,8 @@ def web_packages() -> list[dict]:
                 "review": True,
             }
         ]
+    package = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
+    direct = {**package.get("dependencies", {}), **package.get("optionalDependencies", {})}
     seen: set[Path] = set()
     for manifest in sorted(node_modules.rglob("package.json")):
         if "node_modules/.bin" in manifest.as_posix():
@@ -191,7 +193,11 @@ def web_packages() -> list[dict]:
         directory_name = (
             parts[-2] + "/" + parts[-1] if len(parts) >= 2 and parts[-2].startswith("@") else parts[-1]
         )
-        if not name or name != directory_name:
+        # A direct npm alias has a different install path from its published name.
+        alias = f"npm:{name}@{data.get('version', '')}"
+        if not name or (name != directory_name and not (
+            top_level and direct.get(directory_name) == alias
+        )):
             continue
         raw = data.get("license")
         if isinstance(raw, dict):

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, ConfirmDialog, InlineAlert } from '../../../design-system';
-import type { OwnerDevice } from '../../../../vendor/sdk-react/remote-owner-client.mjs';
+import type { OwnerDevice } from '@iapro/sdk-react';
 import { RemotePairingDialog } from './RemotePairingDialog';
 import type { RemoteOwner } from './useRemoteOwner';
 import styles from './RemoteAccess.module.scss';

@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nexus } from '../../../nexus/api';
-import { createRemoteOwnerClient } from '../../../../vendor/sdk-react/remote-owner-client.mjs';
-import type {
-  OwnerOffer,
-  OwnerState,
-  PendingOwnerApproval,
-} from '../../../../vendor/sdk-react/remote-owner-client.mjs';
+import { createRemoteOwnerClient } from '@iapro/sdk-react';
+import type { OwnerOffer, OwnerState, PendingOwnerApproval } from '@iapro/sdk-react';
 import { requestStatus } from './requestStatus';
 
 const POLL_MS = 1500;

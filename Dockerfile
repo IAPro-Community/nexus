@@ -3,14 +3,20 @@
 # IAPro Nexus — Docker compatibility layer (CLI + web headless).
 # No Wails/desktop. Provider auth/history live on host mounts (host-parity).
 
+FROM golang:1.25.14-bookworm AS go-toolchain
+
 FROM oven/bun:1.3.9 AS web
+# Allow credential-free postinstall using the verified public Go module.
+COPY --from=go-toolchain /usr/local/go /usr/local/go
+COPY --from=go-toolchain /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENV PATH="/usr/local/go/bin:${PATH}" GOWORK=off
 WORKDIR /src
 COPY web ./web
 COPY internal/control/web/embedded/.keep ./internal/control/web/embedded/.keep
 WORKDIR /src/web
 RUN bun install --frozen-lockfile && bun run build
 
-FROM golang:1.25.14-bookworm AS build
+FROM go-toolchain AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

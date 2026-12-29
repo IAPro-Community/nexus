@@ -430,8 +430,12 @@ reports `remote_connect_sdk` from the same snapshot. A blocked composition can
 neither delay readiness nor expose a half-configured owner API, and it never
 replaces the legacy presence publisher.
 
-The owner panel is consumed from the candidate `ui/react` MIT sources vendored
-under `web/vendor/sdk-react/` (the package is still `private: true`).
+The owner panel consumes `@iapro/sdk-react`, an alias for the MIT package
+`@iapro-community/sdk-react@0.2.0`. Use `bun install --frozen-lockfile` with
+lifecycle scripts enabled. Without GitHub Packages access, postinstall uses
+Go to retrieve the same published files from IAPro-SDK v0.2.0. It verifies
+the Go module checksum and a digest of the package contents. The build fails
+if neither source can provide the verified files.
 `SettingsSurface` still passes no `persistentOwnerPanel`; `RemoteAccessTab`
 renders the SDK panel only when `/api/v1/system/info` reports the SDK host and
 an active HTTPS tunnel origin exists. Because the surface is opt-in and not

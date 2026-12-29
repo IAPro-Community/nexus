@@ -30,7 +30,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.0.0-20261223124929-8148a0df4219` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.2.0` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -48,11 +48,9 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 | `golang.org/x/text` | `v0.44.0` |
 | `modernc.org/sqlite` | `v1.57.0` |
 
-**IAPro-SDK:** o módulo fixado declara MIT e inclui `LICENSE` e `NOTICE` no
-source da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` (evidência histórica), também conferidos na revisão fixada `3c28c062b97e723ffce76f9dbede6bc555121593` (pin anterior) e na revisão atual `a871489849f4e0e130c72642522db2c4b470e51c` (pin `v0.0.0-20261221125803-a871489849f4`, merge do PR #34 em `main`; a revisão do PR recebeu revisão independente por revisor de modelo LLM em `DEV/MUSE_SDK_REVIEW.md`, veredicto `APPROVED_WITH_CONDITIONS`, sem aceite humano independente). O `NOTICE`
-atribui os trechos compartilhados ao Nexus e mantém aberta a revisão de
-procedência (#74). Este inventário registra a dependência; não substitui a
-inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação jurídica.
+O **IAPro-SDK** em `v0.2.0` (`3c6d5fcadb0162b3f946611584eaf3f2a1823962`) declara MIT.
+O módulo Go e o pacote React incluem `LICENSE` e `NOTICE`. Os avisos devem
+acompanhar os artefatos distribuídos. A revisão jurídica independente segue pendente.
 
 **Wails atual:** `github.com/wailsapp/wails/v3 v3.0.0-beta.25` (não Wails v2). O conjunto de bibliotecas transitorias, bindings nativos e demais obrigações deve ser revisto a partir do lock/build do SHA final.
 
@@ -61,6 +59,9 @@ inclusão dos avisos exigidos nos artefatos distribuídos nem aprovação juríd
 | Pacote | Versão declarada |
 | --- | --- |
 | `@assistant-ui/react` | `^0.15.20` |
+| `@iapro-community/sdk-react` (MIT, alias `@iapro/sdk-react`) | `0.2.0` |
+| `jsqr` (Apache-2.0) | `1.4.0` |
+| `qrcode-generator` (MIT) | `2.0.4` |
 | `@radix-ui/react-alert-dialog` | `^1.1.23` |
 | `@radix-ui/react-dialog` | `^1.1.23` |
 | `@radix-ui/react-dropdown-menu` | `^2.1.24` |
