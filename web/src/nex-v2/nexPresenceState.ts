@@ -9,6 +9,11 @@ import type {
   NexV2PresetId,
 } from './nexV2Types';
 const LOCAL_STATE_KEY = 'nexus.nexV2.presenceState.v1';
+
+export function defaultNexV2Hotkey(platform: string): string {
+  return /mac|iphone|ipad/i.test(platform) ? 'Cmd+Option+Shift+N' : 'Ctrl+Alt+Shift+N';
+}
+
 export function presetSizePixels(presetId: string): number {
   switch (presetId) {
     case 'compact':
@@ -37,7 +42,7 @@ export function defaultPresenceState(): NexV2PresenceState {
     privacyMode: false,
     paused: false,
     reducedMotion: false,
-    hotkey: 'Ctrl+Shift+N',
+    hotkey: defaultNexV2Hotkey(typeof navigator !== 'undefined' ? navigator.platform : ''),
     respectFullscreen: true,
     notificationLevel: 'important',
     notificationCooldownSec: 30,
@@ -46,15 +51,16 @@ export function defaultPresenceState(): NexV2PresenceState {
 }
 
 export function defaultPlatformCapabilities(): NexV2PlatformCapabilities {
+  const platform = typeof navigator !== 'undefined' ? navigator.platform || 'linux' : 'linux';
   return {
     globalPositioning: true,
     clickThrough: false,
     globalHotkey: false,
-    globalHotkeyReason: 'Use tray or Ctrl+Shift+N inside Nex.',
+    globalHotkeyReason: `Use tray or ${defaultNexV2Hotkey(platform)} inside Nex.`,
     secondaryWindow: true,
     tray: true,
     autoStart: true,
-    platform: typeof navigator !== 'undefined' ? navigator.platform || 'linux' : 'linux',
+    platform,
   };
 }
 
@@ -70,6 +76,7 @@ function readLocalState(): NexV2PresenceState {
     return {
       ...base,
       ...parsed,
+      hotkey: base.hotkey,
       placement: {
         ...base.placement,
         ...(parsed.placement ?? {}),

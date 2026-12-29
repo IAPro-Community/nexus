@@ -10,6 +10,7 @@ import { NexSettingsDrawer } from './NexSettingsDrawer';
 import {
   buildNexHubHeaders,
   defaultPlatformCapabilities,
+  defaultNexV2Hotkey,
   defaultPresenceState,
   normalizeHudState,
 } from './nexV2Client';
@@ -25,17 +26,37 @@ const noop = () => {};
 describe('Nex 2.0 presence shell and modular surfaces', () => {
   it('accepts the platform modifier used by the global hotkey in the focused-window fallback', () => {
     expect(
-      isNexV2Hotkey({ ctrlKey: true, metaKey: false, shiftKey: true, key: 'N' }, 'Ctrl+Shift+N'),
+      isNexV2Hotkey(
+        { ctrlKey: true, metaKey: false, altKey: true, shiftKey: true, key: 'N', code: 'KeyN' },
+        'Ctrl+Alt+Shift+N',
+      ),
     ).toBe(true);
     expect(
-      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: true, key: 'n' }, 'Cmd+Shift+N'),
+      isNexV2Hotkey(
+        { ctrlKey: false, metaKey: true, altKey: true, shiftKey: true, key: 'n', code: 'KeyN' },
+        'Cmd+Option+Shift+N',
+      ),
     ).toBe(true);
     expect(
-      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: true, key: 'n' }, 'Ctrl+Shift+N'),
+      isNexV2Hotkey(
+        { ctrlKey: false, metaKey: true, altKey: true, shiftKey: true, key: 'n', code: 'KeyN' },
+        'Ctrl+Alt+Shift+N',
+      ),
     ).toBe(false);
     expect(
-      isNexV2Hotkey({ ctrlKey: false, metaKey: true, shiftKey: false, key: 'n' }, 'Cmd+Shift+N'),
+      isNexV2Hotkey(
+        { ctrlKey: false, metaKey: true, altKey: false, shiftKey: true, key: 'n', code: 'KeyN' },
+        'Cmd+Option+Shift+N',
+      ),
     ).toBe(false);
+    expect(
+      isNexV2Hotkey(
+        { ctrlKey: false, metaKey: true, altKey: true, shiftKey: true, key: 'Dead', code: 'KeyN' },
+        'Cmd+Option+Shift+N',
+      ),
+    ).toBe(true);
+    expect(defaultNexV2Hotkey('MacIntel')).toBe('Cmd+Option+Shift+N');
+    expect(defaultNexV2Hotkey('Win32')).toBe('Ctrl+Alt+Shift+N');
   });
 
   it('mounts the presence shell without mounting the lazy interaction panel initially', () => {

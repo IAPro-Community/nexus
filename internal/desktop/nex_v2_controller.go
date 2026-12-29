@@ -113,9 +113,9 @@ func NormalizeHudMemoryMode(mode string) string {
 // that Wails resolves for CmdOrCtrl.
 func NexV2HotkeyLabel(platform string) string {
 	if strings.EqualFold(strings.TrimSpace(platform), "darwin") {
-		return "Cmd+Shift+N"
+		return "Cmd+Option+Shift+N"
 	}
-	return "Ctrl+Shift+N"
+	return "Ctrl+Alt+Shift+N"
 }
 
 func normalizeNexV2HotkeyLabel(platform, _ string) string {
@@ -475,6 +475,17 @@ func (c *NexV2Controller) SetOverlayVisible(visible bool) (bool, error) {
 	c.overlayOpen = visible
 	c.applySurfaceRectLocked(c.manager.Load(), c.currentDisplaysLocked())
 	return c.overlayOpen, nil
+}
+
+// ResetTransientSurfaceState clears UI state owned by a native webview that is
+// about to be destroyed. The replacement webview starts with those surfaces
+// closed, so this must not resize or move the closing window.
+func (c *NexV2Controller) ResetTransientSurfaceState() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.panelOpen = false
+	c.settingsOpen = false
+	c.overlayOpen = false
 }
 
 func (c *NexV2Controller) SetPreset(presetID string) (NexV2PresenceState, error) {

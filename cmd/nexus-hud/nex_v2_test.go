@@ -54,7 +54,7 @@ func TestNexV2GlobalShortcutRegistrationPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if calls != 1 || gotAccelerator != "CmdOrCtrl+Shift+N" || gotCallback == nil {
+		if calls != 1 || gotAccelerator != "CmdOrCtrl+Alt+Shift+N" || gotCallback == nil {
 			t.Fatalf("registration calls=%d accelerator=%q callbackNil=%v", calls, gotAccelerator, gotCallback == nil)
 		}
 		gotCallback()
@@ -137,5 +137,57 @@ func TestReconcileNexV2DisplayUsesControllerDisplayChange(t *testing.T) {
 	}})
 	if got := controller.GetPresenceState().Placement.DisplayID; got != "DP-2" {
 		t.Fatalf("reconciled display id=%q, want DP-2", got)
+	}
+}
+
+func TestNexV2WindowShowRestoresOnceAndReconcilesSubsequentShows(t *testing.T) {
+	var restorer desktop.NexV2StartupRestorer
+	restoreCalls := 0
+	reconcileCalls := 0
+	geometryApplications := 0
+	restore := func() {
+		restoreCalls++
+		geometryApplications++
+	}
+	reconcile := func() {
+		reconcileCalls++
+		geometryApplications++
+	}
+
+	for range 3 {
+		handleNexV2WindowShow(&restorer, restore, reconcile)
+	}
+
+	if restoreCalls != 1 {
+		t.Fatalf("startup geometry restore calls=%d, want 1", restoreCalls)
+	}
+	if reconcileCalls != 2 {
+		t.Fatalf("later show reconciliations=%d, want 2", reconcileCalls)
+	}
+	if geometryApplications != 3 {
+		t.Fatalf("geometry applications=%d for 3 show events, want exactly 1 per event", geometryApplications)
+	}
+}
+
+func TestNexV2HibernateResetsTransientSurfaceState(t *testing.T) {
+	controller := desktop.NewNexV2Controller(
+		desktop.NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+		desktop.NexV2PlatformCapabilities{Platform: "linux", Session: "x11", GlobalPositioning: true},
+		desktop.NexV2WindowHooks{},
+	)
+	if _, err := controller.SetPanelOpen(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controller.SetSettingsOpen(true); err != nil {
+		t.Fatal(err)
+	}
+
+	resetNexV2TransientSurfaceState(controller)
+
+	if controller.GetPanelOpen() {
+		t.Fatal("hibernation must close transient panel state before creating a new webview")
+	}
+	if controller.GetSettingsOpen() {
+		t.Fatal("hibernation must close transient settings state before creating a new webview")
 	}
 }

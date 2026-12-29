@@ -14,7 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-const nexV2GlobalHotkeyAccelerator = "CmdOrCtrl+Shift+N"
+const nexV2GlobalHotkeyAccelerator = "CmdOrCtrl+Alt+Shift+N"
 
 type nexV2GlobalShortcutRegister func(accelerator string, callback func()) error
 
@@ -99,7 +99,7 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 	}
 	var restorer desktop.NexV2StartupRestorer
 	win.OnWindowEvent(events.Common.WindowShow, func(_ *application.WindowEvent) {
-		restorer.Run(func() {
+		handleNexV2WindowShow(&restorer, func() {
 			if h.native == nil || h.labMode {
 				return
 			}
@@ -116,7 +116,7 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 			if h.caps.GlobalPositioning {
 				win.SetPosition(resolved.X, resolved.Y)
 			}
-		})
+		}, h.reconcileDisplayLayout)
 	})
 	win.OnWindowEvent(events.Common.WindowDPIChanged, func(_ *application.WindowEvent) {
 		h.reconcileDisplayLayout()
@@ -138,6 +138,22 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 		win.Hide()
 		event.Cancel()
 	})
+}
+
+// handleNexV2WindowShow applies startup geometry once, then reconciles the
+// current display layout on each later show after a possible monitor change.
+// The initial restore already applies geometry, so it must not be applied twice.
+func handleNexV2WindowShow(restorer *desktop.NexV2StartupRestorer, restore, reconcile func()) {
+	restored := false
+	restorer.Run(func() {
+		restored = true
+		if restore != nil {
+			restore()
+		}
+	})
+	if !restored && reconcile != nil {
+		reconcile()
+	}
 }
 
 func nexV2DisplayDescriptors(native *application.App, screens []*application.Screen) []desktop.DisplayDescriptor {
@@ -236,6 +252,7 @@ func (h *nexV2WindowHost) closeDirect() error {
 	if win == nil {
 		return nil
 	}
+	resetNexV2TransientSurfaceState(h.controller)
 	h.mu.Lock()
 	h.closingForHibernate = true
 	h.mu.Unlock()
@@ -247,6 +264,13 @@ func (h *nexV2WindowHost) closeDirect() error {
 	h.closingForHibernate = false
 	h.mu.Unlock()
 	return nil
+}
+
+func resetNexV2TransientSurfaceState(controller *desktop.NexV2Controller) {
+	if controller == nil {
+		return
+	}
+	controller.ResetTransientSurfaceState()
 }
 
 func (h *nexV2WindowHost) ToggleFromGlobalHotkey() error {

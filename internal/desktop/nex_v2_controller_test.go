@@ -191,22 +191,22 @@ func TestNexV2GlobalHotkeyCapabilityMatrix(t *testing.T) {
 }
 
 func TestNexV2HotkeyLabelMatchesCmdOrCtrlPlatformMapping(t *testing.T) {
-	if got := NexV2HotkeyLabel("darwin"); got != "Cmd+Shift+N" {
-		t.Fatalf("macOS hotkey label=%q, want Cmd+Shift+N", got)
+	if got := NexV2HotkeyLabel("darwin"); got != "Cmd+Option+Shift+N" {
+		t.Fatalf("macOS hotkey label=%q, want Cmd+Option+Shift+N", got)
 	}
-	if got := NexV2HotkeyLabel("windows"); got != "Ctrl+Shift+N" {
-		t.Fatalf("Windows hotkey label=%q, want Ctrl+Shift+N", got)
+	if got := NexV2HotkeyLabel("windows"); got != "Ctrl+Alt+Shift+N" {
+		t.Fatalf("Windows hotkey label=%q, want Ctrl+Alt+Shift+N", got)
 	}
-	if got := normalizeNexV2HotkeyLabel("darwin", ""); got != "Cmd+Shift+N" {
-		t.Fatalf("empty macOS hotkey label=%q, want Cmd+Shift+N", got)
+	if got := normalizeNexV2HotkeyLabel("darwin", ""); got != "Cmd+Option+Shift+N" {
+		t.Fatalf("empty macOS hotkey label=%q, want Cmd+Option+Shift+N", got)
 	}
-	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Shift+N"); got != "Cmd+Shift+N" {
-		t.Fatalf("legacy macOS hotkey label=%q, want Cmd+Shift+N", got)
+	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Shift+N"); got != "Cmd+Option+Shift+N" {
+		t.Fatalf("legacy macOS hotkey label=%q, want Cmd+Option+Shift+N", got)
 	}
-	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Alt+K"); got != "Cmd+Shift+N" {
+	if got := normalizeNexV2HotkeyLabel("darwin", "Ctrl+Alt+K"); got != "Cmd+Option+Shift+N" {
 		t.Fatalf("custom macOS hotkey label=%q, want the registered default chord", got)
 	}
-	if got := normalizeNexV2HotkeyLabel("windows", "Ctrl+Alt+K"); got != "Ctrl+Shift+N" {
+	if got := normalizeNexV2HotkeyLabel("windows", "Ctrl+Alt+K"); got != "Ctrl+Alt+Shift+N" {
 		t.Fatalf("custom Windows hotkey label=%q, want the registered default chord", got)
 	}
 }
@@ -406,6 +406,43 @@ func TestNexV2ControllerSurfaceRectTransitions(t *testing.T) {
 	}
 	if reloaded := ctrl.GetPresenceState(); !reloaded.PrivacyMode {
 		t.Fatalf("expected persisted PrivacyMode=true, got %+v", reloaded)
+	}
+}
+
+func TestNexV2ControllerResetTransientSurfaceStateDoesNotApplyRect(t *testing.T) {
+	applyCalls := 0
+	ctrl := NewNexV2Controller(
+		NewNexV2StateManager(filepath.Join(t.TempDir(), "nex-v2-state.json")),
+		NexV2PlatformCapabilities{GlobalPositioning: true, Platform: "linux", Session: "x11"},
+		NexV2WindowHooks{
+			ApplyRect: func(application.Rect) { applyCalls++ },
+			GetDisplays: func() []DisplayDescriptor {
+				return []DisplayDescriptor{{
+					ID: "DP-1", WorkArea: application.Rect{Width: 1920, Height: 1080}, ScaleFactor: 1,
+				}}
+			},
+		},
+	)
+	if _, err := ctrl.SetPanelOpen(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ctrl.SetSettingsOpen(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ctrl.SetOverlayVisible(true); err != nil {
+		t.Fatal(err)
+	}
+	applyCallsBeforeReset := applyCalls
+
+	ctrl.ResetTransientSurfaceState()
+
+	if applyCalls != applyCallsBeforeReset {
+		t.Fatalf("reset applied geometry while destroying a window: calls before=%d after=%d", applyCallsBeforeReset, applyCalls)
+	}
+	ctrl.mu.Lock()
+	defer ctrl.mu.Unlock()
+	if ctrl.panelOpen || ctrl.settingsOpen || ctrl.overlayOpen {
+		t.Fatalf("transient UI state was not fully reset: panel=%t settings=%t overlay=%t", ctrl.panelOpen, ctrl.settingsOpen, ctrl.overlayOpen)
 	}
 }
 

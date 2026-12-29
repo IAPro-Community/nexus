@@ -61,12 +61,22 @@ import type {
 import styles from './NexPresenceApp.module.scss';
 
 export function isNexV2Hotkey(
-  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'key'>,
+  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'key' | 'code'>,
   shortcut: string,
 ) {
-  const usesMetaKey = shortcut.trim().toLowerCase().startsWith('cmd+');
+  const modifiers = shortcut
+    .toLowerCase()
+    .split('+')
+    .map((modifier) => modifier.trim());
+  const usesMetaKey = modifiers.includes('cmd');
+  const usesAltKey = modifiers.includes('alt') || modifiers.includes('option');
   const primaryModifierPressed = usesMetaKey ? event.metaKey : event.ctrlKey;
-  return primaryModifierPressed && event.shiftKey && event.key.toLowerCase() === 'n';
+  return (
+    primaryModifierPressed &&
+    event.altKey === usesAltKey &&
+    event.shiftKey &&
+    (event.code ? event.code === 'KeyN' : event.key.toLowerCase() === 'n')
+  );
 }
 
 const LazyNexInteractionPanel = React.lazy(() => import('./NexInteractionPanel'));
