@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, X } from 'lucide-react';
 import type { NexOperationalMood } from './motion/nexBehaviorState';
@@ -99,6 +99,30 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
     attention: null,
     chat: null,
   });
+  const panel = useRef<HTMLElement>(null);
+  const lastTab = useRef<NexV2TabId | null>(null);
+  useLayoutEffect(() => {
+    if (hidden || lastTab.current === activeTab) return;
+    lastTab.current = activeTab;
+    tabRefs.current[activeTab]?.focus();
+  }, [activeTab, hidden]);
+
+  useEffect(() => {
+    if (hidden) return;
+    const keepFocusVisible = () => {
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement) || !panel.current?.contains(target)) return;
+      const body = target.closest('[role="tabpanel"]');
+      if (!body || !target.matches(':focus-visible')) return;
+      const bounds = body.getBoundingClientRect();
+      const focus = target.getBoundingClientRect();
+      if (focus.bottom > bounds.bottom || focus.top < bounds.top) {
+        target.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    window.addEventListener('resize', keepFocusVisible);
+    return () => window.removeEventListener('resize', keepFocusVisible);
+  }, [hidden]);
 
   useEffect(() => {
     if (hidden) return;
@@ -150,6 +174,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
 
   return (
     <section
+      ref={panel}
       className={styles.panel}
       hidden={hidden}
       aria-label={t('nexV2.presenceShellLabel')}
@@ -260,14 +285,16 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
           />
         )}
       </div>
-      {activeTab !== 'chat' && (
+      {(['resources', 'attention'] as const).map((tab) => (
         <div
+          key={tab}
           className={styles.body}
           role="tabpanel"
-          id={`nex-v2-tabpanel-${activeTab}`}
-          aria-labelledby={`nex-v2-tab-${activeTab}`}
+          id={`nex-v2-tabpanel-${tab}`}
+          aria-labelledby={`nex-v2-tab-${tab}`}
+          hidden={activeTab !== tab}
         >
-          {activeTab === 'resources' && (
+          {activeTab === tab && tab === 'resources' && (
             <NexResourcesTab
               hudState={hudState}
               modelWatch={modelWatch}
@@ -276,7 +303,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
             />
           )}
 
-          {activeTab === 'attention' && (
+          {activeTab === tab && tab === 'attention' && (
             <NexAttentionTab
               offline={offline}
               hudState={hudState}
@@ -287,7 +314,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
             />
           )}
         </div>
-      )}
+      ))}
     </section>
   );
 };
