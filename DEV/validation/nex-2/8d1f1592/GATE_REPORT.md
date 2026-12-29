@@ -118,3 +118,24 @@
 | Playwright E2E (`p4-p5-assistant`, `p3-guardian`, `p2-presence` 100-cycle) | **PASS** | `e2e-nex-v2-assistant.mjs` PASS (`receiptsVerified: 4`, `privacyMaskingVerified: true`, `0` errors); `e2e-nex-v2-guardian.mjs` PASS (`authEventsStatus: 200`, `authWatchStatus: 200`, `privacyMode: true`, `FRESH`, `0` errors); `e2e-nex-v2-presence.mjs` PASS (`initialPanelChunks: 0`, `postOpenPanelChunks: 1`, `panelOpenColdMs: 4`, `panelOpenWarmMs: 1`, `100` cycles / `204` toggles, `0` errors) |
 | Native Windows/macOS QA & Legacy HUD retirement | **BLOCKED / DEFERRED** | Windows/macOS native hardware unavailable (`BLOCKED`); legacy HUD remains untouched until P8 |
 
+---
+
+# Revalidação NEX P0–P3 — `release/v1.0.0` (29/12/2026)
+
+- **Código Research isolado:** `428708661bebb9082be6d48e2f51da517d8826c8`
+- **Estado do gate conjunto HUD + Site:** **BLOCKED** (`RELEASE_READINESS.json` preservado em 4 `PASSED`, 7 `WAIVED_BY_OWNER`; `public_site_allowed=false`, `replace_hud_allowed=false`)
+- **Estado do soak de 72h:** **PENDING**; requer build e execução com `requiredSeconds=259200` no SHA exato.
+
+| Critério revalidado | Estado | Evidência / limite |
+|---|---|---|
+| P0 Nex 2.0 default-off | **PASS** | Commit `5718f0cf`; teste de feature flag e corrida focada passaram. |
+| P3 Guardian Attention independente de Flow | **PASS** | Commit `25bdcddb`; `go test -race ./internal/control/web/...` focado passou. |
+| Research: consentimento, sessão limpa e P2P | **PASS (Linux Chromium)** | Preview só expõe URL e ticket; uma leitura consentida abre Chromium descartável sem cookies, formulário ou login. WebRTC/P2P, cache e Service Workers são bloqueados antes dos scripts. Leitura, cancelamento, expiração e falha encerram a sessão. |
+| Research: SSRF, DNS rebinding e rota | **PASS (testes focados)** | Proxy local valida todos os IPs DNS, fixa o IP público aprovado, limita portas a 80/443 e rejeita HTTP/CONNECT privado antes de discar. Fixture real Chromium TLS/CONNECT confirmou a rota do proxy da sessão. |
+| Web Research | **PASS local** | `npm --prefix web run verify`: 324 arquivos, 2.217 testes e verificações de formatação, tipos, lint, styles, i18n, build e embed. E2E passou em seis larguras; capturas sintéticas locais não são homologação publicada. |
+| Go Research | **PASS focado** | Testes `-race` de Browser e control/web, fixture Chromium, `go vet` focado e build de `cmd/nexus`. |
+| Manifesto visual e `docs-verify` | **BLOCKED** | Manifesto ainda aponta ao SHA visual anterior e não certifica alterações visuais locais. `docs-verify --defer-visual-provenance` passou. Não há recaptura oficial neste registro. |
+| Homologação nativa Windows/macOS, aceite visual do owner e publicação | **BLOCKED** | Exige dispositivos nativos, evidências visuais do candidato imutável e aceite explícito do owner. O gate `--require-ready` continua falhando deliberadamente. |
+
+O runner combinado grava e exige a duração solicitada: `498b104d` impede que um relatório de 8 horas satisfaça a janela de 72 horas. O resultado ainda depende da execução real e não foi presumido como PASS.
+

@@ -15,3 +15,11 @@
 | **P6 (NEX-06)** | Personal & Voice | PENDING | — | — | Depends on G5 | — |
 | **P7 (NEX-07)** | Continuous Proactivity & Overnight Workflow | PENDING | — | — | Depends on G6 | — |
 | **P8 (NEX-08)** | Release, Migration & Decommission Gate | PENDING | — | — | Depends on G7 | — |
+
+## Revalidação na `release/v1.0.0` — 29/12/2026
+
+Este registro supersede os estados de validação anteriores quando descreve o código atualmente integrado. P0 default-off e o desacoplamento da atenção Guardian estão nos commits `5718f0cf` e `25bdcddb`. A proteção contra falso PASS do soak está em `498b104d`. O isolamento de egress de Research, validado no SHA `428708661bebb9082be6d48e2f51da517d8826c8`, abre uma sessão Chromium descartável somente depois do consentimento, bloqueia WebRTC/P2P e Service Workers antes da primeira navegação e força HTTP/HTTPS por proxy local que rejeita respostas DNS não públicas e fixa o IP aprovado.
+
+Validação local: `npm --prefix web run verify` passou (324 arquivos Vitest, 2.217 testes, i18n, build e embed); E2E Research Chromium passou em 320, 390, 768, 1024, 1280 e 1440 px; testes Go `-race` de Research/proxy nos pacotes `internal/browsercontrol` e `internal/control/web`, fixture Chromium/TLS/CONNECT, `go vet` focado e `go build ./cmd/nexus` passaram. As imagens E2E são evidência sintética local, não homologação nativa.
+
+O soak de 72 horas segue **PENDENTE** até iniciar contra o SHA exato do binário. Os runners agora preservam `requiredSeconds` e rejeitam um resumo de 8 horas como PASS de 72 horas. A homologação Wails nativa, testes Windows/macOS, aprovação visual do owner e gate conjunto HUD + Site seguem bloqueados. `make docs-verify` também segue bloqueado pela proveniência do manifesto visual anterior; `docs-verify --defer-visual-provenance` passou (331 Markdown, 33 arquivos obrigatórios). Não atualizar o manifesto sem recaptura no candidato imutável.
