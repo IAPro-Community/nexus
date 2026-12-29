@@ -58,71 +58,86 @@ func ValidateCoordinationRequest(req CoordinationRequest) error {
 	return sdkcoordination.ValidateConcreteRequest(req)
 }
 
-func coordinationSemanticallyEqual(left, right CoordinationRequest) bool {
-	return sdkcoordination.SemanticallyEqual(left, right)
-}
-
 func cloneCoordinationRequest(in CoordinationRequest) CoordinationRequest {
 	return sdkcoordination.CloneRequest(in)
 }
 
-// SubmitCoordinationRequest durably appends a validated request to the owning
-// MissionRun. Replaying the same request ID is idempotent only when the
-// semantic request is unchanged.
-func coordinationRequestID(req CoordinationRequest) string {
-	return sdkcoordination.RequestID(req)
+func appendCoordinationRequestInRun(run *MissionRun, req CoordinationRequest) (*CoordinationRequest, error) {
+	return admitCoordination(run, req, 0)
 }
 
-func appendCoordinationRequestInRun(run *MissionRun, req CoordinationRequest) (*CoordinationRequest, error) {
-	if run == nil {
-		return nil, fmt.Errorf("mission run is required")
+// admitCoordination runs under the mission lease. Legacy clients use opaque
+// request IDs, while the SDK uses a content-derived ID for replay matching.
+// Translate only the matching key in a copy and retain the durable ID.
+func admitCoordination(run *MissionRun, req CoordinationRequest, turnCount int) (*CoordinationRequest, error) {
+	if err := requireLocalExecutionOwner(run); err != nil {
+		return nil, err
+	}
+	source := packageByID(run, req.SourcePackageID)
+	if source == nil {
+		return nil, fmt.Errorf("coordination source package %q does not belong to mission run %s", req.SourcePackageID, run.ID)
+	}
+	if req.Status != "" && req.Status != CoordinationPending {
+		return nil, sdkcoordination.ErrCoordinationDenied
 	}
 	if req.RunID == "" {
 		req.RunID = run.ID
 	}
-	if req.RunID != run.ID {
-		return nil, fmt.Errorf("coordination request run_id %q does not match owning run %q", req.RunID, run.ID)
+	agent := source.AssignedAgent
+	if agent == "" {
+		agent = run.LeadAgentID
+	}
+	if agent == "" {
+		agent = source.PackageID
 	}
 	if req.SourceAgentID == "" {
-		if source := packageByID(run, req.SourcePackageID); source != nil {
-			req.SourceAgentID = source.AssignedAgent
-		}
+		req.SourceAgentID = agent
 	}
-	if req.Status == "" {
-		req.Status = CoordinationPending
-	}
-	if req.CreatedAt.IsZero() {
-		req.CreatedAt = time.Now().UTC()
-	}
+	req.Status = CoordinationPending
+	derived := sdkcoordination.RequestID(req)
 	if req.ID == "" {
-		req.ID = coordinationRequestID(req)
+		req.ID = derived
 	}
 	if err := ValidateCoordinationRequest(req); err != nil {
 		return nil, err
 	}
-	if isTerminalRunState(run.State) {
-		return nil, fmt.Errorf("mission run %s is terminal and cannot accept coordination", run.ID)
-	}
-	if packageIndex(run, req.SourcePackageID) < 0 {
-		return nil, fmt.Errorf("coordination source package %q does not belong to mission run %s", req.SourcePackageID, run.ID)
-	}
-	for i := range run.CoordinationRequests {
-		existing := &run.CoordinationRequests[i]
-		if existing.ID != req.ID {
-			continue
+	durableID := req.ID
+	req.ID = derived
+	existing := append([]CoordinationRequest(nil), run.CoordinationRequests...)
+	for i := range existing {
+		if existing[i].ID == durableID {
+			existing[i].ID = derived
+		} else {
+			// Count every request against the run limit without conflating distinct client IDs.
+			existing[i].ID = ""
 		}
-		if coordinationSemanticallyEqual(*existing, req) {
-			copy := cloneCoordinationRequest(*existing)
-			return &copy, nil
+	}
+	var ancestors []string
+	seen := map[string]bool{source.PackageID: true}
+	for parent := source.ParentPackageID; parent != ""; {
+		pkg := packageByID(run, parent)
+		if pkg == nil || seen[parent] {
+			return nil, sdkcoordination.ErrCoordinationDenied
 		}
-		return nil, fmt.Errorf("coordination request id %q already exists with different semantics", req.ID)
+		seen[parent] = true
+		ancestors = append(ancestors, parent)
+		parent = pkg.ParentPackageID
 	}
-	if len(run.CoordinationRequests) >= maxCoordinationRequestsPerMission {
-		return nil, fmt.Errorf("mission coordination limit reached: %d requests", maxCoordinationRequestsPerMission)
+	now := time.Now().UTC()
+	saved, replay, err := sdkcoordination.Admit(sdkcoordination.Admission{
+		OwnerID: run.ProjectID, RunID: run.ID, SourceTaskID: source.PackageID, SourceAgent: agent,
+		TurnID: fmt.Sprintf("%s:%d", source.PackageID, source.Attempt), Authorized: true,
+		RunTerminal: isTerminalRunState(run.State), Depth: len(ancestors), MaxDepth: maxCoordinationRequestsPerMission,
+		Ancestors: ancestors, TargetTaskID: coordinationPackageID(durableID), Existing: existing, TurnCount: turnCount,
+	}, req, now)
+	if err != nil {
+		return nil, err
 	}
-	run.CoordinationRequests = append(run.CoordinationRequests, cloneCoordinationRequest(req))
-	run.UpdatedAt = time.Now().UTC()
-	saved := cloneCoordinationRequest(req)
+	saved.ID = durableID
+	if !replay {
+		run.CoordinationRequests = append(run.CoordinationRequests, cloneCoordinationRequest(saved))
+		run.UpdatedAt = now
+	}
 	return &saved, nil
 }
 
@@ -195,18 +210,15 @@ func (r *MissionRunner) ResolveCoordinationRequest(ctx context.Context, runID, r
 		if req.ID != requestID {
 			continue
 		}
-		if req.Status != CoordinationPending {
-			if req.Status == status && req.ResolutionSummary == summary && req.ResultReceiptID == receiptID {
-				copy := cloneCoordinationRequest(*req)
-				return &copy, nil
-			}
-			return nil, fmt.Errorf("coordination request %q is already %s", requestID, req.Status)
-		}
 		now := time.Now().UTC()
-		req.Status = status
-		req.ResolvedAt = &now
-		req.ResolutionSummary = summary
-		req.ResultReceiptID = receiptID
+		resolved, err := sdkcoordination.Resolve(*req, status, summary, receiptID, requireLocalExecutionOwner(run) == nil, now)
+		if err != nil {
+			return nil, err
+		}
+		if req.Status != CoordinationPending {
+			return &resolved, nil
+		}
+		*req = resolved
 		run.UpdatedAt = now
 		if err := r.saveRun(ctx, run); err != nil {
 			return nil, err
@@ -448,14 +460,14 @@ func (r *MissionRunner) acceptExecutionCoordination(run *MissionRun, sourcePacka
 		return fmt.Errorf("coordination source package %q not found", sourcePackageID)
 	}
 	childIDs := make([]string, 0, len(requests))
-	for _, incoming := range requests {
+	for index, incoming := range requests {
 		incoming.RunID = run.ID
 		incoming.SourcePackageID = source.PackageID
 		if strings.TrimSpace(incoming.SourceAgentID) == "" {
 			incoming.SourceAgentID = source.AssignedAgent
 		}
 		incoming.Status = CoordinationPending
-		saved, err := appendCoordinationRequestInRun(run, incoming)
+		saved, err := admitCoordination(run, incoming, index)
 		if err != nil {
 			return err
 		}
@@ -505,19 +517,18 @@ func reconcileCoordinationRequests(run *MissionRun) {
 		if child == nil || child.WorkReceipt == nil {
 			continue
 		}
-		now := time.Now().UTC()
-		req.ResolvedAt = &now
-		req.ResultReceiptID = child.WorkReceipt.ID
-		req.ResolutionSummary = child.WorkReceipt.Summary
+		var status CoordinationStatus
 		switch child.WorkReceipt.Status {
 		case "VERIFIED":
-			req.Status = CoordinationResolved
+			status = CoordinationResolved
 		case "FAILED":
-			req.Status = CoordinationFailed
+			status = CoordinationFailed
 		default:
-			req.ResolvedAt = nil
-			req.ResultReceiptID = ""
-			req.ResolutionSummary = ""
+			continue
+		}
+		resolved, err := sdkcoordination.Resolve(*req, status, boundedCoordinationSummary(child.WorkReceipt.Summary), child.WorkReceipt.ID, requireLocalExecutionOwner(run) == nil, time.Now())
+		if err == nil {
+			*req = resolved
 		}
 	}
 }
