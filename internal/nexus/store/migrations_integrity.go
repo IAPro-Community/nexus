@@ -44,7 +44,10 @@ func (s *Store) applyMigrations(files fs.FS) error {
 		if err != nil {
 			return err
 		}
-		sum := fmt.Sprintf("%x", sha256.Sum256(body))
+		// Windows preview builds could embed SQL from an autocrlf checkout.
+		// Apply the same canonical bytes that are recorded in the ledger.
+		script := strings.ReplaceAll(string(body), "\r\n", "\n")
+		sum := migrationChecksum(script)
 		version := versions[i]
 		var old sql.NullString
 		err = tx.QueryRow("SELECT checksum FROM schema_migrations WHERE version=?", version).Scan(&old)
@@ -52,7 +55,7 @@ func (s *Store) applyMigrations(files fs.FS) error {
 		case errors.Is(err, sql.ErrNoRows):
 			// The pinned modernc SQLite driver prepares the entire script, including
 			// quoted semicolons and trigger bodies. The ledger shares this transaction.
-			if _, err := tx.Exec(string(body)); err != nil {
+			if _, err := tx.Exec(script); err != nil {
 				return fmt.Errorf("apply migration %s: %w", name, err)
 			}
 			if _, err := tx.Exec("INSERT INTO schema_migrations(version,checksum) VALUES(?,?)", version, sum); err != nil {
@@ -60,16 +63,22 @@ func (s *Store) applyMigrations(files fs.FS) error {
 			}
 		case err != nil:
 			return err
-		case !old.Valid:
-			// A pre-checksum database can establish a baseline only at first upgrade.
+		case old.Valid && old.String == sum:
+			continue
+		case !old.Valid || old.String == migrationChecksum(strings.ReplaceAll(script, "\n", "\r\n")):
+			// Establish the original baseline or upgrade the exact CRLF variant.
 			if _, err := tx.Exec("UPDATE schema_migrations SET checksum=? WHERE version=?", sum, version); err != nil {
 				return err
 			}
-		case old.String != sum:
+		default:
 			return fmt.Errorf("migration checksum mismatch: %s", name)
 		}
 	}
 	return tx.Commit()
+}
+
+func migrationChecksum(script string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(script)))
 }
 
 func prepareMigrationHistory(tx *sql.Tx) error {
@@ -96,6 +105,7 @@ func prepareMigrationHistory(tx *sql.Tx) error {
 	// The second preview used a no-op marker. Lease columns are already
 	// maintained by repairMissionLeaseSchema. Never claim a version for it.
 	const preview = "1174e8fc2dbddbebbe2bbe44506a40210dacb2714dc83cef4f128a430d5d9a75"
-	_, err = tx.Exec("DELETE FROM schema_migrations WHERE version=71 AND checksum=?", preview)
+	const previewCRLF = "70aef5f57b3e45ee6bc4b7a34be8b7d7a8b9d1f41cec437679eb2f7b85c3d880"
+	_, err = tx.Exec("DELETE FROM schema_migrations WHERE version=71 AND checksum IN (?,?)", preview, previewCRLF)
 	return err
 }

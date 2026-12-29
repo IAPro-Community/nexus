@@ -17,39 +17,76 @@ func TestMigrationChecksums(t *testing.T) {
 }
 
 func TestMigrationLegacyLeaseAndThreads(t *testing.T) {
-	for _, threads := range []bool{false, true} {
-		s := openTestStore(t)
-		_, err := s.db.Exec(`ALTER TABLE schema_migrations DROP COLUMN checksum;
- DELETE FROM schema_migrations WHERE version IN (69,71);
- INSERT INTO schema_migrations(version) VALUES(69);`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if threads {
-			if _, err := s.db.Exec("CREATE TABLE IF NOT EXISTS nex_threads(id TEXT PRIMARY KEY)"); err != nil {
-				t.Fatal(err)
+	for _, tc := range []struct {
+		name       string
+		hasThreads bool
+	}{
+		{"lease preview before threads", false},
+		{"existing threads without checksums", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTestStore(t)
+			createThread := func() string {
+				t.Helper()
+				id, err := s.ChangeNexThread("", "create", "", "saved thread")
+				if err != nil {
+					t.Fatal(err)
+				}
+				thread, err := s.OpenNexThread("", id, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := thread.SaveExchange("request-1", "question", "answer", "nexus_snapshot", NexExchangeOptions{EvidenceIDs: []string{"agent-1"}}); err != nil {
+					t.Fatal(err)
+				}
+				return id
 			}
-		} else {
-			if _, err := s.db.Exec("DROP TABLE IF EXISTS nex_threads"); err != nil {
-				t.Fatal(err)
+			var id string
+			if tc.hasThreads {
+				id = createThread()
 			}
-		}
-		if err := s.migrate(); err != nil {
-			t.Fatal(err)
-		}
-		var old int
-		if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=69)").Scan(&old); err != nil {
-			t.Fatal(err)
-		}
-		if (old == 1) != (threads || hasThreadMigration()) {
-			t.Fatalf("threads=%v old=%d", threads, old)
-		}
-	}
-}
 
-func hasThreadMigration() bool {
-	_, err := migrationsFS.ReadFile("migrations/0069_nex_threads.sql")
-	return err == nil
+			// Both historical schemas had an entry for 69 and no checksums.
+			// Remove later migrations in foreign-key order before rewinding 69.
+			const original = "2001-01-01 00:00:00"
+			if _, err := s.db.Exec(`DROP TABLE nex_recovery_points;
+				DROP TABLE nex_recovery_turns;
+				DROP TABLE nex_recovery_settings;
+				DROP TABLE nex_model_requests;
+				DELETE FROM schema_migrations WHERE version IN (70,71);
+				ALTER TABLE schema_migrations DROP COLUMN checksum;
+				UPDATE schema_migrations SET applied_at=? WHERE version=69`, original); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.hasThreads {
+				if _, err := s.db.Exec("DROP TABLE nex_turn_references; DROP TABLE nex_threads"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := s.migrate(); err != nil {
+				t.Fatal(err)
+			}
+			var applied, checksum string
+			if err := s.db.QueryRow("SELECT applied_at, checksum FROM schema_migrations WHERE version=69").Scan(&applied, &checksum); err != nil {
+				t.Fatal(err)
+			}
+			if (applied == original) != tc.hasThreads || len(checksum) != 64 {
+				t.Fatalf("unexpected migration 69 history: applied=%q checksum=%q", applied, checksum)
+			}
+			if !tc.hasThreads {
+				id = createThread()
+			}
+			thread, err := s.OpenNexThread("", id, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			turns, err := thread.ListNexConversation(2)
+			if err != nil || len(turns) != 2 || turns[0].Content != "question" || turns[1].Content != "answer" ||
+				len(turns[1].EvidenceIDs) != 1 || turns[1].EvidenceIDs[0] != "agent-1" {
+				t.Fatalf("thread content and evidence after upgrade: %+v, %v", turns, err)
+			}
+		})
+	}
 }
 
 func TestMigrationScriptAndDuplicateVersion(t *testing.T) {

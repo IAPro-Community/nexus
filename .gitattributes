@@ -2,6 +2,7 @@
 # This prevents core.autocrlf from making Prettier/gofmt report the entire
 # checkout as modified during native Windows homologation.
 *.go text eol=lf
+*.sql text eol=lf
 *.mod text eol=lf
 *.sum text eol=lf
 *.js text eol=lf
