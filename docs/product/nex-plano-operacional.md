@@ -32,6 +32,18 @@ O [roteiro das notas](../../web/scripts/e2e-nex-notes.mjs) usa dados sintéticos
 | 768 px | [Atenção](../product-review/evidence/nex-20261228/integracao/notas/antes-768.png) | [Notas](../product-review/evidence/nex-20261228/integracao/notas/depois-768.png) |
 | 1440 px | [Atenção](../product-review/evidence/nex-20261228/integracao/notas/antes-1440.png) | [Notas](../product-review/evidence/nex-20261228/integracao/notas/depois-1440.png) |
 
+### Rotinas locais e segurança das conversas
+
+O [ensaio D07](../../web/scripts/e2e-nex-routines.mjs) usa a base `c7f22853` com o patch de rotinas. A revisão manual usa dados já observados no HUD. O histórico local exige adesão e limita-se ao horário e identificadores das etapas das dez últimas revisões. Revogar remove os registros. Não há execução de um modelo, leitura de calendário ou acesso a uma conta externa.
+
+| Largura | Antes | Etapa | Revisão | Histórico |
+| --- | --- | --- | --- | --- |
+| 320 px | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/antes-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/step-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/review-320.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/history-320.png) |
+| 768 px | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/antes-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/step-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/review-768.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/history-768.png) |
+| 1440 px | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/antes-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/step-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/review-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/history-1440.png) |
+
+Em `8ef61df6`, as conversas nomeadas passaram a usar rotas próprias. Os testes simulam respostas 404, 405 e HTML com status 200 do Core antigo. O E2E com o Core atualizado comprovou um único envio para a rota nomeada e a recuperação de duas cópias. A simulação não comprova a execução do binário histórico.
+
 ### Rodada após a correção de reconexão
 
 O [gate web de 13a0c705](../product-review/evidence/nex-20261228/integracao/web-13a0c705.md) passou nas dez etapas com 2.022 testes Vitest. O relatório omite o caminho temporário do checkout. Também passaram os 38 testes Node, incluindo sete do relatório de estabilidade, e a verificação de estilos. Os dez roteiros de navegador listados acima passaram novamente usando o binário de `d45b7f2e` e os scripts de `3dbbdb6a`. Os controles de acesso e as transições de custo e Maestro no navegador continuam com dados sintéticos.

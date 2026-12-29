@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NexV2HudState } from './nexV2Types';
-import {
-  defaults,
-  parseSchedule,
-  routineDue,
-  routineIds,
-  routineSnapshot,
-  type Schedule,
-} from './nexRoutines';
+import { routineIds, routineSnapshot, useDailyRoutines, type RoutineId } from './nexRoutines';
 import './nexRoutineMessages';
 import styles from './NexAttentionTab.module.scss';
+import controls from './NexChatTab.module.scss';
+
+const button = styles.secondaryBtn + ' ' + controls.copyReplyButton;
+const primary = styles.primaryBtn + ' ' + controls.copyReplyButton;
 
 export function NexDailyRoutines({
   hud,
@@ -22,50 +18,62 @@ export function NexDailyRoutines({
   privacy: boolean;
 }) {
   const { t, i18n } = useTranslation('nexRoutines');
-  const key = 'nexus:nex:routines:v1:' + JSON.stringify(hud.project_id ?? '');
-  const [schedule, setSchedule] = useState(() => {
-    try {
-      return parseSchedule(localStorage.getItem(key));
-    } catch {
-      return defaults;
-    }
-  });
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    function sync(event: StorageEvent) {
-      if (event.key === key || event.key === null) setSchedule(parseSchedule(event.newValue));
-    }
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, [key]);
-  function save(next: Schedule) {
-    try {
-      if (next.enabled.length === 0) localStorage.removeItem(key);
-      else localStorage.setItem(key, JSON.stringify(next));
-      setFailed(false);
-      setSchedule(next);
-    } catch {
-      setFailed(true);
-      if (next.paused || !next.enabled.length) setSchedule(next);
-    }
-  }
-  // Render against the existing HUD refresh. No background jobs or stored reports.
-  const now = new Date();
-  const timestamp = Date.parse(hud.generated_at);
-  const fresh =
-    !offline &&
-    !privacy &&
-    Number.isFinite(timestamp) &&
-    Math.abs(now.getTime() - timestamp) < 300000;
-  const due = routineDue(schedule, now);
-  const data = due && fresh ? routineSnapshot(hud, now) : null;
-  const number = new Intl.NumberFormat(i18n.language);
-  const values = data
-    ? Object.fromEntries(
-        Object.entries(data).map(([k, v]) => [k, v === null ? '' : number.format(v)]),
-      )
-    : {};
+  const {
+    active,
+    reviewing,
+    due,
+    fresh,
+    timestamp,
+    schedule,
+    history,
+    failed,
+    historyFailed,
+    heading,
+    startButton,
+    done,
+    start,
+    close,
+    setRun,
+    consent,
+    save,
+    revoke,
+  } = useDailyRoutines(hud, offline, privacy);
   const enabled = schedule.enabled;
+  const number = new Intl.NumberFormat(i18n.language);
+  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+
+  function report(data: ReturnType<typeof routineSnapshot>, id: RoutineId) {
+    if (
+      (id === 'morning' && (data.missions === null || data.alerts === null)) ||
+      (id === 'pending' && data.decisions === null)
+    )
+      return t('unavailable');
+    return t(id === 'savings' && data.quota === null ? 'unknown' : id + 'Text', {
+      ...Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [k, v === null ? '' : number.format(v)]),
+      ),
+      quota:
+        data.quota === null
+          ? ''
+          : new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(data.quota / 100),
+    });
+  }
+  const historyControl = (
+    <>
+      <label className={button}>
+        <input
+          type="checkbox"
+          data-routine-consent
+          checked={history !== null}
+          onChange={(e) => consent(e.target.checked)}
+        />
+        {t('remember')}
+      </label>
+      <p className={styles.cardMeta}>{t('notice')}</p>
+    </>
+  );
+  const data = due && fresh && !active ? routineSnapshot(hud, new Date()) : null;
   return (
     <div
       className={styles.group}
@@ -73,26 +81,12 @@ export function NexDailyRoutines({
       data-feature-tour-scope="nex-routines"
       data-tour="nex-daily-routines"
     >
-      {due && fresh && data && (
+      {data && (
         <div className={styles.updateRow}>
-          <strong>
-            {t('asOf', {
-              time: new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' }).format(
-                timestamp,
-              ),
-            })}
-          </strong>
+          <strong>{t('asOf', { time: time.format(timestamp) })}</strong>
           {enabled.map((id) => (
             <output key={id} aria-label={t(id)}>
-              {t(id === 'savings' && data.quota === null ? 'unknown' : id + 'Text', {
-                ...values,
-                quota:
-                  data.quota === null
-                    ? ''
-                    : new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(
-                        data.quota / 100,
-                      ),
-              })}
+              {report(data, id)}
             </output>
           ))}
         </div>
@@ -103,62 +97,164 @@ export function NexDailyRoutines({
         onToggle={(e) => {
           const section = e.currentTarget;
           if (section.open) section.scrollIntoView?.({ block: 'start' });
+          else setRun(null);
         }}
       >
-        <summary className={styles.updateTitle}>{t(schedule.paused ? 'paused' : 'title')}</summary>
+        <summary className={styles.updateTitle + ' ' + controls.copyReplyButton}>
+          {t(schedule.paused ? 'paused' : 'title')}
+        </summary>
         <div className={styles.group}>
-          <p className={styles.cardMeta}>{t('hint')}</p>
-          <label className={styles.cardHeader}>
-            {t('time')}
-            <input
-              type="time"
-              required
-              value={schedule.time}
-              onChange={(e) => {
-                if (e.target.value) save({ ...schedule, time: e.target.value });
-              }}
-            />
-          </label>
-          {routineIds.map((id) => (
-            <label className={styles.secondaryBtn} key={id}>
-              <input
-                type="checkbox"
-                checked={enabled.includes(id)}
-                onChange={(e) => {
-                  const selected = e.target.checked
-                    ? [...enabled, id]
-                    : enabled.filter((old) => old !== id);
-                  save({
-                    ...schedule,
-                    enabled: selected,
-                    paused: !!selected.length && schedule.paused,
-                  });
-                }}
-              />
-              {t(id)}
-            </label>
-          ))}
-          {enabled.length > 0 && (
-            <div className={styles.cardActions}>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                data-routine-pause
-                onClick={() => save({ ...schedule, paused: !schedule.paused })}
-              >
-                {t(schedule.paused ? 'resumeButton' : 'pause')}
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                data-routine-revoke
-                onClick={() => save(defaults)}
-              >
-                {t('remove')}
-              </button>
-            </div>
+          {active ? (
+            <section className={styles.group} data-routine-review>
+              <strong ref={heading} tabIndex={-1} data-routine-step>
+                {reviewing
+                  ? t('review')
+                  : t('step', {
+                      current: number.format(active.index + 1),
+                      total: number.format(active.steps.length),
+                    })}
+              </strong>
+              <span className={styles.cardMeta}>
+                {t('asOf', { time: time.format(active.timestamp) })}
+              </span>
+              {active.steps.map(
+                (id, i) =>
+                  (reviewing || i === active.index) && (
+                    <div key={id} className={styles.card} data-severity="INFO">
+                      <strong>{t(id)}</strong>
+                      <output aria-label={t(id)}>{report(active.data, id)}</output>
+                    </div>
+                  ),
+              )}
+              {reviewing && historyControl}
+              <div className={styles.cardActions}>
+                <button
+                  type="button"
+                  className={primary}
+                  data-routine-next
+                  onClick={() =>
+                    reviewing ? close(true) : setRun({ ...active, index: active.index + 1 })
+                  }
+                >
+                  {t(
+                    reviewing
+                      ? 'complete'
+                      : active.index + 1 === active.steps.length
+                        ? 'review'
+                        : 'next',
+                  )}
+                </button>
+                {active.index > 0 && (
+                  <button
+                    type="button"
+                    className={button}
+                    data-routine-back
+                    onClick={() => setRun({ ...active, index: active.index - 1 })}
+                  >
+                    {t('back')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={button}
+                  data-routine-cancel
+                  onClick={() => close(false)}
+                >
+                  {t('cancel')}
+                </button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {!schedule.paused && (
+                <>
+                  {fresh && (
+                    <button
+                      type="button"
+                      ref={startButton}
+                      className={primary}
+                      data-routine-run
+                      onClick={start}
+                    >
+                      {t('run')}
+                    </button>
+                  )}
+                  {(fresh || privacy || !due) && (
+                    <p className={styles.cardMeta}>
+                      {t(privacy ? 'privateMode' : fresh ? 'manual' : 'unavailable')}
+                    </p>
+                  )}
+                  {done && !privacy && <span role="status">{t('done')}</span>}
+                </>
+              )}
+              <p className={styles.cardMeta}>{t('hint')}</p>
+              <label className={styles.cardHeader}>
+                {t('time')}
+                <input
+                  type="time"
+                  className={controls.copyReplyButton}
+                  required
+                  value={schedule.time}
+                  onChange={(e) => {
+                    if (e.target.value) save({ ...schedule, time: e.target.value });
+                  }}
+                />
+              </label>
+              {routineIds.map((id) => (
+                <label className={button} key={id}>
+                  <input
+                    type="checkbox"
+                    data-routine-choice
+                    checked={enabled.includes(id)}
+                    onChange={(e) => {
+                      const selected = e.target.checked
+                        ? [...enabled, id]
+                        : enabled.filter((old) => old !== id);
+                      save({
+                        ...schedule,
+                        enabled: selected,
+                        paused: !!selected.length && schedule.paused,
+                      });
+                    }}
+                  />
+                  {t(id)}
+                </label>
+              ))}
+              {enabled.length > 0 && (
+                <div className={styles.cardActions}>
+                  <button
+                    type="button"
+                    className={button}
+                    data-routine-pause
+                    onClick={() => save({ ...schedule, paused: !schedule.paused })}
+                  >
+                    {t(schedule.paused ? 'resumeButton' : 'pause')}
+                  </button>
+                  <button type="button" className={button} data-routine-revoke onClick={revoke}>
+                    {t('remove')}
+                  </button>
+                </div>
+              )}
+              {failed && <p role="alert">{t('failed')}</p>}
+            </>
           )}
-          {failed && <p role="alert">{t('failed')}</p>}
+          {!active && (!privacy || history) && (
+            <>
+              {historyControl}
+              {!privacy && !!history?.length && (
+                <div className={styles.group} data-routine-history>
+                  <strong>{t('history')}</strong>
+                  {history.map((item, i) => (
+                    <p key={i} className={styles.cardMeta}>
+                      <time dateTime={new Date(item.at).toISOString()}>{date.format(item.at)}</time>{' '}
+                      · {item.steps.map((id) => t(id)).join(', ')}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {historyFailed && <p role="alert">{t('historyFailed')}</p>}
         </div>
       </details>
     </div>

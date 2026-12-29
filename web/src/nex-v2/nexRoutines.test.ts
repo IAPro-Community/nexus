@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { parseSchedule, routineDue, routineSnapshot, defaults } from './nexRoutines';
+import {
+  parseRoutineReviews,
+  parseSchedule,
+  routineDue,
+  routineSnapshot,
+  defaults,
+} from './nexRoutines';
 import type { NexV2HudState } from './nexV2Types';
 describe('local HUD routines', () => {
   it('rejects malformed schedules, defaults to disabled and filters unknown actions', () => {
@@ -43,4 +49,21 @@ describe('local HUD routines', () => {
       quota: null,
     });
   });
+});
+it('rejects invalid history and strips data outside the date and step whitelist', () => {
+  for (const raw of [
+    null,
+    '{',
+    '{}',
+    '[{}]',
+    '[{"at":42,"steps":["shell"]}]',
+    '[{"at":9999999999999999,"steps":["agents"]}]',
+    '[{"at":42,"steps":["agents","agents"]}]',
+  ]) {
+    expect(parseRoutineReviews(raw)).toBeNull();
+  }
+  expect(parseRoutineReviews('[]')).toEqual([]);
+  expect(parseRoutineReviews('[{"at":42,"steps":["morning"],"text":"private"}]')).toEqual([
+    { at: 42, steps: ['morning'] },
+  ]);
 });
