@@ -51,7 +51,7 @@ const click = (label: string) =>
     expect(button, label).toBeDefined();
     button!.click();
   });
-const label = (key: string) => i18n.t('nexSources:' + key);
+const label = i18n.getFixedT(null, 'nexSources');
 const open = () => click(label('browser'));
 const inspect = (number = 1) => click(i18n.t('nexSources:inspect', { number }));
 const read = () => click(label('readOnce'));
