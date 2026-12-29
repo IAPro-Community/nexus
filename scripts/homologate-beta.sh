@@ -134,11 +134,14 @@ EXISTING_GOCACHE="$(go env GOCACHE)"
 run_isolated_go() (
   local report="$1"
   shift
-  export HOME="$TEST_HOME" USERPROFILE="$TEST_HOME"
-  export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_DATA_HOME="$TEST_HOME/.local/share"
-  export XDG_CACHE_HOME="$TEST_HOME/.cache"
-  export NEXUS_DATA_DIR="$TEST_HOME/nexus-data"
-  export AI_MANAGER_DATA_DIR="$NEXUS_DATA_DIR" AI_CLI_DATA_DIR="$NEXUS_DATA_DIR"
+  local profile
+  profile="$(mktemp -d "$TEST_HOME/suite.XXXXXXXX")" || return 1
+  export HOME="$profile" USERPROFILE="$profile"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+  # Config prefers NEXUS_* and AI_MANAGER_* to the per-test AI_CLI_* paths.
+  # Let each fixture select its own directories under the isolated profile.
+  unset NEXUS_{DATA,CONFIG,STATE}_DIR AI_MANAGER_{DATA,CONFIG,STATE}_DIR AI_CLI_{DATA,CONFIG,STATE}_DIR
   export GOPATH="$EXISTING_GOPATH" GOMODCACHE="$EXISTING_GOMODCACHE" GOCACHE="$EXISTING_GOCACHE"
   "$@" 2>&1 | tee "$report" || return 1
   if ! grep -Eq '^ok[[:space:]]+[^[:space:]]+[[:space:]]+[0-9.]+s' "$report"; then
