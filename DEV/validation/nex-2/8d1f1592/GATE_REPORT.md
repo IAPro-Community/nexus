@@ -285,3 +285,9 @@ No código do HEAD `dd658eac`, passaram os testes unitários NEX sem iniciar Chr
 ### Checkpoint 2026-12-29T15:58Z — limitação de toolchain do host
 
 A tentativa de executar localmente os testes Go de NEX desktop (`go test ./internal/desktop -run 'NexV2|ResolveNexV2Lifecycle'`) não compilou: o host não possui metadados `pkg-config` para GTK4/WebKitGTK 6, GLib e libsoup exigidos pelo Wails v3. Nenhum teste desktop foi executado. A unidade da soak segue ativa no SHA `3c94036f`; o último resumo disponível (`15:58:20.884Z`) permanece PARTIAL, com 273 amostras idle, 6988 leituras API, 2056 polls em cada rota, 9 posts de presença, zero writes, zero falhas inesperadas e quatro falhas esperadas nas checagens offline. Nenhum compositor, HUD ou navegador adicional foi iniciado.
+
+### Reauditoria P0–P3 no HEAD `524934a9` — 2026-12-29
+
+No SHA exato `524934a975d6f151852d80e85ac2d3924751525f`, os testes unitários P0 de Research/consentimento e default-off/opt-in de NEX passaram sem iniciar Chromium. Três auditorias independentes read-only (P0/P1 segurança, P2/P3 produto e 11 gates) não encontraram novo gap de implementação que pudesse ser corrigido durante a soak. P2/P3 continuam com evidência funcional no candidato `3c94036f`; isso não promove o resultado para o SHA atual.
+
+A matriz de gates classifica `master_source`, `site_hero` e `hud_compact` como aprovados no conteúdo dos assets, mas não como atestados do pacote atual. `behavior_8`, `operational_5`, `interaction_safety`, `hud_integration`, `site_integration`, `runtime_qa` e `site_qa` permanecem parciais/waived sem prova completa no SHA corrente; `owner_visual_approval` continua vinculado a `1b588fdf`. Próximas ações são E2E comportamental/segurança no candidato final, build + prova Wayland real e revisão visual do binário exato, além da matriz Linux X11/Windows/macOS quando esses ambientes estiverem disponíveis. `RELEASE_READINESS.json` permanece BLOCKED, sem Site ou HUD público.
