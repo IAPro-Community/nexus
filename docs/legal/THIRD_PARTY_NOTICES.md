@@ -49,6 +49,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 | `modernc.org/sqlite` | `v1.57.0` |
 
 O **IAPro-SDK** em `v0.2.0` (`3c6d5fcadb0162b3f946611584eaf3f2a1823962`) declara MIT.
+A evidência histórica de licença e avisos da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` permanece registrada.
 O módulo Go e o pacote React incluem `LICENSE` e `NOTICE`. Os avisos devem
 acompanhar os artefatos distribuídos. A revisão jurídica independente segue pendente.
 
@@ -60,8 +61,8 @@ acompanhar os artefatos distribuídos. A revisão jurídica independente segue p
 | --- | --- |
 | `@assistant-ui/react` | `^0.15.20` |
 | `@iapro-community/sdk-react` (MIT, alias `@iapro/sdk-react`) | `0.2.0` |
-| `jsqr` (Apache-2.0) | `1.4.0` |
-| `qrcode-generator` (MIT) | `2.0.4` |
+| `jsqr` | `1.4.0` |
+| `qrcode-generator` | `2.0.4` |
 | `@radix-ui/react-alert-dialog` | `^1.1.23` |
 | `@radix-ui/react-dialog` | `^1.1.23` |
 | `@radix-ui/react-dropdown-menu` | `^2.1.24` |
