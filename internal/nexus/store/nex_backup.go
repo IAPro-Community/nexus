@@ -38,7 +38,7 @@ func (b NexConversationBackup) checksum() (string, error) {
 }
 
 // ConversationSnapshot is read-only. A damaged transcript remains exportable
-// for manual recovery but has no checksum authorizing a structured import.
+// for manual recovery but omits the checksum required for structured import.
 func (t *NexThread) ConversationSnapshot(limit int) (NexConversationBackup, error) {
 	var b NexConversationBackup
 	if limit < 1 || limit > MaxNexHistoryExchanges {

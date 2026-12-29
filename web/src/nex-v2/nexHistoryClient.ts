@@ -43,6 +43,7 @@ export async function previewNexHistory(scope: NexHistoryScope, signal: AbortSig
     data?.project_id !== scope.projectId ||
     data.conversation_id !== scope.conversationId ||
     data.external_sent !== false ||
+    typeof data.complete !== 'boolean' ||
     !Array.isArray(data.summary) ||
     !Array.isArray(data.context) ||
     !Array.isArray(data.recovery?.points) ||
@@ -51,11 +52,42 @@ export async function previewNexHistory(scope: NexHistoryScope, signal: AbortSig
     limit < 1 ||
     limit > 80 ||
     data.summary.length > limit ||
-    data.context.length > 8 ||
-    data.recovery.points.length > 3
+    data.context.length !== Math.min(8, data.summary.length * 2) ||
+    data.recovery.points.length > 3 ||
+    data.summary.some(
+      (item) =>
+        !Number.isSafeInteger(item?.user_sequence) ||
+        !Number.isSafeInteger(item.assistant_sequence) ||
+        !Number.isFinite(Date.parse(item.created_at)) ||
+        typeof item.question !== 'string' ||
+        typeof item.answer !== 'string' ||
+        (item.evidence_ids != null &&
+          (!Array.isArray(item.evidence_ids) ||
+            item.evidence_ids.some((id) => typeof id !== 'string'))),
+    ) ||
+    data.recovery.points.some(
+      (item) =>
+        !Number.isSafeInteger(item?.sequence) ||
+        !Number.isSafeInteger(item.exchanges) ||
+        !Number.isFinite(Date.parse(item.created_at)),
+    )
   )
     throw new Error('invalid history scope');
-  return { ...data, limit };
+  const references = data.summary.slice(-data.context.length / 2);
+  const context = data.context.map((turn, index) => {
+    const item = references[Math.floor(index / 2)];
+    if (
+      !item ||
+      turn?.role !== (index % 2 ? 'assistant' : 'user') ||
+      typeof turn.content !== 'string'
+    )
+      throw new Error('invalid history context');
+    return {
+      ...turn,
+      sequence: turn.role === 'user' ? item.user_sequence : item.assistant_sequence,
+    };
+  });
+  return { ...data, limit, context };
 }
 
 export async function readNexBackup(file: File, projectId: string, limit: number) {

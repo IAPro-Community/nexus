@@ -33,10 +33,12 @@ export function NexHistoryPanel(props: HistoryProps) {
   const alive = useRef(false);
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
   const numbers = new Intl.NumberFormat(i18n.language);
+  const pairs = (count: number) => t('pair', { count, total: numbers.format(count) });
   const point = preview?.recovery.points.find((p) => p.sequence === selection);
   const enabled = preview?.recovery.enabled;
   const reload = () => {
     setPreview(undefined);
+    setFile(undefined);
     setError(undefined);
     setRemoving(false);
     setRevision((previous) => previous + 1);
@@ -130,9 +132,10 @@ export function NexHistoryPanel(props: HistoryProps) {
               <details data-nex-history-context>
                 <summary className={styles.copyReplyButton}>{t('context')}</summary>
                 <p className={styles.emptyText}>{t('hint')}</p>
-                {preview.context.map((turn, index) => (
-                  <p className={styles.chatText} key={index}>
-                    <strong>{turn.role === 'user' ? t('you') : 'Nex'}</strong> · {turn.content}
+                {preview.context.map((turn) => (
+                  <p className={styles.chatText} key={turn.sequence}>
+                    <strong>{t(turn.role === 'user' ? 'you' : 'assistant')}</strong> ·{' '}
+                    {turn.content}
                   </p>
                 ))}
               </details>
@@ -166,7 +169,7 @@ export function NexHistoryPanel(props: HistoryProps) {
                   <option key={entry.sequence} value={entry.sequence}>
                     {t('point', {
                       date: dates.format(new Date(entry.created_at)),
-                      total: numbers.format(entry.exchanges),
+                      total: pairs(entry.exchanges),
                     })}
                   </option>
                 ))}
@@ -207,9 +210,7 @@ export function NexHistoryPanel(props: HistoryProps) {
           </label>
           {file && (
             <>
-              <p className={styles.emptyText}>
-                {t('fileInfo', { total: numbers.format(file.exchanges) })}
-              </p>
+              <p className={styles.emptyText}>{t('fileInfo', { total: pairs(file.exchanges) })}</p>
               <button
                 type="button"
                 className={button}
@@ -228,7 +229,7 @@ export function NexHistoryPanel(props: HistoryProps) {
       {error && (
         <>
           <p role="alert" className={styles.chatText}>
-            {t(error, { limit: preview?.limit ?? 80 })}
+            {t(error, { limit: pairs(preview?.limit ?? 80) })}
           </p>
           {error === 'failed' && (
             <button type="button" className={button} onClick={reload}>
